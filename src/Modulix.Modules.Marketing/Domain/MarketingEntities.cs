@@ -264,6 +264,9 @@ public sealed class JourneyMessage : IJournalEntity, ICompanyShared
     public const int CodeMaxLength = 60;
     public const int ProviderMessageIdMaxLength = 200;
 
+    /// <summary>Kural adım kimliğinin üst sınırı (<c>AutomationRun.StepIdMaxLength</c> ile aynı; modül Core'un iç koduna başvuramaz).</summary>
+    public const int RuleStepIdMaxLength = 50;
+
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     public Guid TenantId { get; private set; }
@@ -273,6 +276,12 @@ public sealed class JourneyMessage : IJournalEntity, ICompanyShared
     public Guid EnrollmentId { get; set; }
 
     public string StepKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Kuralın bu iletiyi gönderen adımının okunabilir kimliği (ör. <c>adim2</c>); rapor adıma göre bununla gruplar. <see cref="StepKey"/> tekilleştirme anahtarının
+    /// karmasıdır ve geri çevrilemez. Bu sütundan önce yazılan iletilerde ve kural dışı çağrılarda boştur.
+    /// </summary>
+    public string? RuleStepId { get; set; }
 
     public Guid ContentId { get; set; }
 

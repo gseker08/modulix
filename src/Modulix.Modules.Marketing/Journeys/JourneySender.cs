@@ -13,8 +13,9 @@ namespace Modulix.Modules.Marketing.Journeys;
 /// <param name="EnrollmentId">Yolculuk kaydı.</param>
 /// <param name="ContentId">Gönderilecek içerik (kampanya içeriği kaydı; kanal ve konu kampanyasından gelir).</param>
 /// <param name="StepKey">Adımın kararlı anahtarı; kayıt + adım başına tek ileti gider.</param>
+/// <param name="RuleStepId">Kuralın adım kimliği (okunabilir; rapor adıma göre bununla gruplar). Kural dışı çağrıda boş.</param>
 /// <param name="Rule">Firma hedefinde alıcı kişinin seçimi (kişi ve lead hedefinde yok sayılır).</param>
-public sealed record JourneySendRequest(Guid EnrollmentId, Guid ContentId, string StepKey, RecipientRule Rule = RecipientRule.PrimaryContact);
+public sealed record JourneySendRequest(Guid EnrollmentId, Guid ContentId, string StepKey, RecipientRule Rule = RecipientRule.PrimaryContact, string? RuleStepId = null);
 
 /// <param name="Outcome"><see cref="JourneyMessageOutcomes"/> değerlerinden biri.</param>
 /// <param name="Code">Gönderilmeyen ya da başarısız iletinin kararlı neden kodu; kabul edilen iletide boş.</param>
@@ -81,6 +82,7 @@ internal sealed class JourneySender(
             JourneyId = enrollment.JourneyId,
             EnrollmentId = enrollment.EnrollmentId,
             StepKey = request.StepKey,
+            RuleStepId = request.RuleStepId is { Length: > 0 } stepId ? stepId[..Math.Min(stepId.Length, JourneyMessage.RuleStepIdMaxLength)] : null,
             ContentId = request.ContentId,
             CreatedAt = time.GetUtcNow(),
             UpdatedAt = time.GetUtcNow(),

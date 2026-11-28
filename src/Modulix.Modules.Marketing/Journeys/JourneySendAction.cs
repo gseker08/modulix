@@ -36,7 +36,7 @@ internal sealed class JourneySendAction(IJourneySender sender) : IAutomationActi
             return new AutomationActionResult(AutomationActionStatus.Planned, "İleti gönderilecekti (deneme: gönderilmedi).");
         }
 
-        var result = await sender.SendAsync(new JourneySendRequest(target.Id, contentId, StepKey(request.IdempotencyKey), rule), cancellationToken);
+        var result = await sender.SendAsync(new JourneySendRequest(target.Id, contentId, StepKey(request.IdempotencyKey), rule, request.StepId), cancellationToken);
         return result.Outcome switch
         {
             JourneyMessageOutcomes.Accepted => new AutomationActionResult(AutomationActionStatus.Succeeded, "İleti sağlayıcıya iletildi."),

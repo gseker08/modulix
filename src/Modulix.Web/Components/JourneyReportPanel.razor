@@ -1,7 +1,7 @@
 @inject ApiClient Api
 
 @* Yolculuk raporu (ADR-0056): yalnızca sayılar; kişi, adres ya da hedef kimliği yoktur. "Kabul edildi" sağlayıcının iletiyi aldığı anlamına gelir, teslim edildi demek değildir.
-   Dönüşüm satırı içerik bazındadır (kural adımı değil): aynı içerik iki adımda kullanılırsa tek satırda toplanır. Rapor yetkisi (marketing.reports.read) ve yolculuğu
+   İçerik tablosu içerik bazındadır (aynı içerik iki adımda kullanılırsa tek satırda toplanır); adım tablosu kural adımı bazındadır ve yalnızca adım kimliği tutulan iletileri kapsar. Rapor yetkisi (marketing.reports.read) ve yolculuğu
    görme izni sunucuda denetlenir; sekme yetkisiz kullanıcıya hiç çizilmez ama bu gizleme yetki değildir. *@
 <section aria-labelledby="journey-report-title">
     <h2 id="journey-report-title" class="h5">@Texts.Get("marketing.journeyReport.title")</h2>
@@ -67,6 +67,44 @@
                     }
                 </tbody>
             </table>
+        }
+
+        @if (report.Steps is { Count: > 0 })
+        {
+            <h3 class="h6">@Texts.Get("marketing.journeyReport.steps")</h3>
+            <p class="small text-muted">@Texts.Get("marketing.journeyReport.stepsHelp")</p>
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("marketing.journeyReport.steps")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("marketing.journeyReport.step")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyReport.content")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyReport.col.total")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyReport.col.accepted")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyReport.col.skipped")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyReport.col.failed")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyReport.col.unknown")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in report.Steps)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("marketing.journeyReport.step")" class="primary">@s.StepId</td>
+                            <td data-label="@Texts.Get("marketing.journeyReport.content")">@(string.IsNullOrWhiteSpace(s.Subject) ? Texts.Get("marketing.journeyReport.noSubject") : s.Subject)</td>
+                            <td data-label="@Texts.Get("marketing.journeyReport.col.total")">@s.Total.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.journeyReport.col.accepted")">@s.Accepted.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.journeyReport.col.skipped")">@s.Skipped.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.journeyReport.col.failed")">@s.Failed.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.journeyReport.col.unknown")">@s.Unknown.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (report.Steps.Sum(s => s.Total) < report.Messages.Total)
+            {
+                <p class="small text-muted">@Texts.Get("marketing.journeyReport.stepsLegacy")</p>
+            }
         }
 
         @if (report.Contents.Count > 0)

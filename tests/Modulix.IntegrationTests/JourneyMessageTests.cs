@@ -258,6 +258,39 @@ public class JourneyMessageTests : IClassFixture<ModulixApiFactory>, IAsyncLifet
     }
 
     [Fact]
+    public async Task A_rule_driven_send_records_the_rule_step_id_and_the_report_groups_by_step_per_tenant()
+    {
+        var a = await WorldAsync("adim-a@a.test");
+        var b = await WorldAsync("adim-b@b.test");
+        await PublishJourneyRuleAsync(a.Preparer, a.Journey.Id, a.ContentId, "ilk", "ikinci");
+        await PublishJourneyRuleAsync(b.Preparer, b.Journey.Id, b.ContentId, "ilk");
+        await DeliverAndRunAsync(a.Tenant.Id);
+        await DeliverAndRunAsync(b.Tenant.Id);
+
+        var rows = await MessagesAsync(a.Tenant.Id, a.Enrollment);
+        Assert.Equal(new[] { "ilk", "ikinci" }, rows.OrderBy(m => m.CreatedAt).Select(m => m.RuleStepId!).ToArray());
+
+        var reportA = (await a.Preparer.GetFromJsonAsync<JourneyReportDto>($"/api/marketing/journeys/{a.Journey.Id}/report"))!;
+        Assert.Equal(2, reportA.Steps!.Count);
+        Assert.Equal(new[] { "ikinci", "ilk" }, reportA.Steps.Select(s => s.StepId).Order(StringComparer.Ordinal).ToArray());
+        Assert.All(reportA.Steps, s => { Assert.Equal(1, s.Total); Assert.Equal(1, s.Accepted); Assert.Equal(a.ContentId, s.ContentId); });
+
+        // Başka tenant'ın adımı bu raporda yok; kendi raporunda tek adım var.
+        var reportB = (await b.Preparer.GetFromJsonAsync<JourneyReportDto>($"/api/marketing/journeys/{b.Journey.Id}/report"))!;
+        Assert.Equal("ilk", Assert.Single(reportB.Steps!).StepId);
+    }
+
+    [Fact]
+    public async Task Messages_without_a_rule_step_are_counted_in_contents_but_not_in_steps()
+    {
+        var w = await WorldAsync("adimsiz@a.test");
+        await SendAsync(w, w.Enrollment, "elle-1");
+        var report = (await w.Preparer.GetFromJsonAsync<JourneyReportDto>($"/api/marketing/journeys/{w.Journey.Id}/report"))!;
+        Assert.Equal(1, report.Messages.Total);
+        Assert.Empty(report.Steps!);
+    }
+
+    [Fact]
     public async Task A_rule_bound_to_another_journey_does_not_run_and_a_denied_recipient_skips_the_step_without_failing_the_run()
     {
         var w = await WorldAsync("baska@a.test", consent: false);

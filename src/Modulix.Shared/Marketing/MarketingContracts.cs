@@ -133,10 +133,13 @@ public sealed record JourneyMessageTotalsDto(int Total, int Accepted, int Skippe
 
 public sealed record JourneyContentRowDto(Guid ContentId, string? Subject, int Total, int Accepted, int Skipped, int Failed, int Unknown);
 
-/// <summary>Yolculuk raporu (ADR-0056): yalnızca sayılar; kişi, adres ya da hedef kimliği yoktur.</summary>
+/// <summary>Kuralın bir adımının (okunabilir adım kimliği) bir içerikle sonucu. Adım kimliği kural düzenleyicisindeki kimliktir (ör. <c>adim2</c>).</summary>
+public sealed record JourneyStepRowDto(string StepId, Guid ContentId, string? Subject, int Total, int Accepted, int Skipped, int Failed, int Unknown);
+
+/// <summary>Yolculuk raporu (ADR-0056): yalnızca sayılar; kişi, adres ya da hedef kimliği yoktur. <c>Steps</c> yalnızca kural adımı bilinen iletileri kapsar.</summary>
 public sealed record JourneyReportDto(
     Guid JourneyId, int Enrolled, int Active, int Completed, int Exited, IReadOnlyList<JourneyExitReasonDto> ExitReasons,
-    JourneyMessageTotalsDto Messages, IReadOnlyList<JourneyContentRowDto> Contents, DateTimeOffset GeneratedAt);
+    JourneyMessageTotalsDto Messages, IReadOnlyList<JourneyContentRowDto> Contents, DateTimeOffset GeneratedAt, IReadOnlyList<JourneyStepRowDto>? Steps = null);
 
 public sealed record ExitJourneyEnrollmentRequest(long? Version = null, string? Reason = null);
 
