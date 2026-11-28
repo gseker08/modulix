@@ -131,6 +131,14 @@ else if (view is not null)
             {
                 <p class="small text-muted">@Texts.Get("crm.public-quote.unlisted-charges-note")</p>
             }
+            @if (content.ReportingCurrency is { } reporting && content.ReportingGross is { } reportingGross && content.ExchangeRate is { } reportingRate)
+            {
+                @* Gösterge tutarı yalnızca bilgidir: teklif para birimindeki toplam geçerlidir. *@
+                <p class="small text-muted">
+                    <strong>@Texts.Get("crm.public-quote.reporting-total", reporting): ≈ @QuoteLabels.Money(reportingGross, reporting)</strong><br />
+                    @Texts.Get("crm.public-quote.reporting-note", content.Currency, reportingRate.ToString("0.####", Regional.Numbers), reporting, content.ExchangeRateDate?.ToString("dd.MM.yyyy") ?? "-")
+                </p>
+            }
 
             @foreach (var (label, text) in Terms(content))
             {

@@ -30,7 +30,8 @@ public sealed record QuoteDocumentSnapshot(
     string? ContactName, string? ContactEmail, QuoteSellerInfo Seller, IReadOnlyList<QuoteSnapshotLine> Lines, IReadOnlyList<QuoteSnapshotTax> TaxGroups,
     decimal ListTotal, decimal DiscountTotal, decimal NetTotal, decimal TaxTotal, decimal GrossTotal, decimal OptionalNet,
     string? PaymentTerms, string? DeliveryTerms, string? CommercialTerms,
-    IReadOnlyList<QuoteSnapshotGroupSubtotal>? GroupSubtotals = null, bool IncludesUnlistedCharges = false);
+    IReadOnlyList<QuoteSnapshotGroupSubtotal>? GroupSubtotals = null, bool IncludesUnlistedCharges = false,
+    string? ReportingCurrency = null, decimal? ExchangeRate = null, DateOnly? ExchangeRateDate = null, decimal? ReportingGross = null);
 
 public sealed record QuoteDocumentInfo(Guid Id, int RevisionNo, string FileName, int SizeBytes, string Sha256, int TemplateVersion, DateTimeOffset CreatedAt);
 

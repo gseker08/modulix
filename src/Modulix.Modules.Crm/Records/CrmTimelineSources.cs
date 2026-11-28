@@ -182,8 +182,7 @@ internal sealed class OpportunityTimelineSource(IRecordPipeline pipeline, IModul
 
     protected override string EntityKey => CrmModule.Entities.Opportunity;
 
-    // Fırsatın "ilgili kişi" alanı (Opportunity.ContactId, mevcut alan ve süzgeç; migration yok). Yalnızca ana kişi sayılır: kişi rol tablosunda
-    // (OpportunityContacts) geçip ana kişi değilse fırsat kişi çizelgesinde çıkmaz, firma çizelgesindedir (ADR-0059).
+    // Fırsatın kişisi (ana ilgili kişi, `contactId`); kişi çizelgesinde kendiliğinden yer alır (ADR-0059).
     protected override Dictionary<string, string>? ContactScope(Guid contactId) => new() { ["contactId"] = contactId.ToString() };
 
     /// <summary>Kazanıldı/kaybedildi geçişleri fırsat tarihçesinden okunur (yeni alan ya da migration yok); tutar ve neden satıra girmez.</summary>
@@ -334,8 +333,7 @@ internal sealed class LeadTimelineSource(IRecordPipeline pipeline) : ICustomerTi
 {
     public string Key => "crm.leads";
 
-    // Kişi çizelgesinde: bu kişiye dönüşen adaylar (Lead.ConvertedContactId, mevcut alan ve süzgeç; migration yok). Kişiye dönüşmemiş aday
-    // (ConvertedContactId boş) kişi çizelgesinde çıkmaz; talebin geldiği mevcut kişi (Lead.ContactId) dönüşüm sayılmaz (ADR-0059).
+    // Kişi çizelgesinde yalnızca bu kişiye dönüşen adaylar (`convertedContactId`) yer alır (ADR-0059).
     public bool SupportsPerson => true;
 
     public async Task<CustomerTimelineSlice?> ReadAsync(CustomerTimelineQuery query, CancellationToken cancellationToken)

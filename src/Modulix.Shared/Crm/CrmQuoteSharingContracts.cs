@@ -54,7 +54,8 @@ public sealed record PublicQuoteContent(
     string? ContactName, string? ContactEmail, PublicQuoteSeller Seller, IReadOnlyList<PublicQuoteLine> Lines, IReadOnlyList<PublicQuoteTax> TaxGroups,
     decimal ListTotal, decimal DiscountTotal, decimal NetTotal, decimal TaxTotal, decimal GrossTotal, decimal OptionalNet,
     string? PaymentTerms, string? DeliveryTerms, string? CommercialTerms,
-    IReadOnlyList<PublicQuoteGroupSubtotal>? GroupSubtotals = null, bool IncludesUnlistedCharges = false);
+    IReadOnlyList<PublicQuoteGroupSubtotal>? GroupSubtotals = null, bool IncludesUnlistedCharges = false,
+    string? ReportingCurrency = null, decimal? ExchangeRate = null, DateOnly? ExchangeRateDate = null, decimal? ReportingGross = null);
 
 public sealed record PublicQuoteDecisionInfo(string Decision, string SignerName, DateTimeOffset At);
 
