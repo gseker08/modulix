@@ -19,6 +19,24 @@ public static class CrmText
     public static string Of(string group, string key, string fallback) =>
         Texts.GetOr($"{group}.{key.ToLowerInvariant()}", fallback);
 
+    public const string LeadScoreFieldGroup = "crm.lead-score-field";
+    public const string LeadScoreOperatorGroup = "crm.lead-score-operator";
+
+    /// <summary>Puan kuralı alanının adı (kaynak metin <see cref="LeadScoreCatalog"/>'taki Türkçe ad; ADR-0034).</summary>
+    public static string LeadScoreFieldName(string field) => Of(LeadScoreFieldGroup, field, LeadScoreCatalog.Find(field)?.Label ?? field);
+
+    public static string LeadScoreOperatorName(string op) => Of(LeadScoreOperatorGroup, op, LeadScoreCatalog.OperatorLabel(op));
+
+    /// <summary>Kuralın koşulu okunur metin olarak; <see cref="LeadScoreCatalog.ConditionText"/> ile aynı biçim, etkin dilde.</summary>
+    public static string LeadScoreCondition(string field, string op, string? value)
+    {
+        var label = LeadScoreFieldName(field);
+        var name = LeadScoreOperatorName(op);
+        return !LeadScoreCatalog.NeedsValue(op)
+            ? $"{label} {name}"
+            : op == LeadScoreCatalog.AtLeast ? $"{label} {name} {value}" : $"{label} {name} \"{value}\"";
+    }
+
     public static string LeadStatusName(string status) => Of(LeadStatusGroup, status, LeadStatus.Label(status));
 
     public static string LeadPriorityName(string priority) => Of(LeadPriorityGroup, priority, LeadPriority.Label(priority));

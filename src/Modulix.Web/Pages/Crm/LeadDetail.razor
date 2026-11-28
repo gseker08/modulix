@@ -190,7 +190,7 @@
                             <li>
                                 <div class="item-main">
                                     <strong>@reason.Name</strong>
-                                    <span class="text-muted">@LeadScoreCatalog.ConditionText(reason.Field, reason.Operator, reason.Value)</span>
+                                    <span class="text-muted">@CrmText.LeadScoreCondition(reason.Field, reason.Operator, reason.Value)</span>
                                 </div>
                                 <span class="badge @(reason.Points > 0 ? "stage-won" : "stage-lost")">@LeadScoreCatalog.PointsText(reason.Points)</span>
                             </li>

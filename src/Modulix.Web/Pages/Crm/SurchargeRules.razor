@@ -4,13 +4,13 @@
 @inject SessionState Session
 @inject ToastService Toasts
 
-<PageTitle>Ek ücret kuralları · Modulix</PageTitle>
+<PageTitle>@Texts.Get("crm.surcharge.title") · Modulix</PageTitle>
 
 @* Ek ücret kuralları (ADR-0018 devamı, dilim 2d). Kurallar tipli uçtadır (/api/crm/surcharge-rules); okuma crm.prices.read, yazma crm.prices.write ister.
    Sektöre özel davranış kodda değil kuralın koşullarında ve çarpan anahtarlarındadır; ekran hiçbir sektörü bilmez. *@
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.PricesRead">
-    <PageHeader Title="Ek ücret kuralları" Icon="zap"
-                Subtitle="Koşulu sağlayan etkin kurallar tekliflere ek ücret olarak eklenir: sabit tutar, yüzde, asgari bedel ve süreye bağlı ücret. Eksik girdi uydurulmaz; kural çalışmazsa teklifteki hesap dökümü nedenini gösterir." />
+    <PageHeader Title="@Texts.Get("crm.surcharge.title")" Icon="zap"
+                Subtitle="@Texts.Get("crm.surcharge.subtitle")" />
 
     @if (message is not null)
     {
@@ -20,23 +20,23 @@
     @if (form is not null)
     {
         <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? "Yeni ek ücret kuralı" : "Ek ücret kuralını düzenle")</h2>
-            <TabBar Tabs="FormTabItems" State="tabs" Label="Ek ücret kuralı bölümleri" />
+            <h2>@(form.Id is null ? Texts.Get("crm.surcharge.formNew") : Texts.Get("crm.surcharge.formEdit"))</h2>
+            <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("crm.surcharge.formSections")" />
             <TabPanel State="tabs" Key="genel">
                 <div class="form-grid">
                     <div>
-                        <label class="form-label" for="s-name">Ad *</label>
+                        <label class="form-label" for="s-name">@Texts.Get("crm.surcharge.field.name")</label>
                         <input id="s-name" class="form-control" maxlength="150" required aria-required="true" @bind="form.Name" />
                         <FieldError Field="name" Errors="errors" />
                     </div>
                     <div>
-                        <label class="form-label" for="s-priority">Öncelik</label>
+                        <label class="form-label" for="s-priority">@Texts.Get("crm.surcharge.field.priority")</label>
                         <input id="s-priority" class="form-control" type="number" step="1" @bind="form.Priority" />
                         <FieldError Field="priority" Errors="errors" />
-                        <div class="form-text">Küçük sayı önce uygulanır.</div>
+                        <div class="form-text">@Texts.Get("crm.surcharge.help.priority")</div>
                     </div>
                     <div>
-                        <label class="form-label" for="s-presentation">Teklifte görünüm *</label>
+                        <label class="form-label" for="s-presentation">@Texts.Get("crm.surcharge.field.presentation")</label>
                         <select id="s-presentation" class="form-select" @bind="form.Presentation">
                             @foreach (var p in SurchargeLabels.Presentations)
                             {
@@ -44,18 +44,18 @@
                             }
                         </select>
                         <FieldError Field="presentation" Errors="errors" />
-                        <div class="form-text">Ayrı satır teklife satır olarak eklenir; grubun içinde tutar grup toplamına karışır; yalnızca dökümde ise müşteriye satır gösterilmez.</div>
+                        <div class="form-text">@Texts.Get("crm.surcharge.help.presentation")</div>
                     </div>
                     <div class="form-check">
                         <input id="s-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
-                        <label class="form-check-label" for="s-active">Etkin</label>
+                        <label class="form-check-label" for="s-active">@Texts.Get("crm.surcharge.field.active")</label>
                     </div>
                     <div class="form-check">
                         <input id="s-stackable" class="form-check-input" type="checkbox" @bind="form.Stackable" />
-                        <label class="form-check-label" for="s-stackable">Diğer kurallarla birlikte uygulanabilir</label>
+                        <label class="form-check-label" for="s-stackable">@Texts.Get("crm.surcharge.field.stackable")</label>
                     </div>
                     <div class="wide">
-                        <label class="form-label" for="s-description">Açıklama</label>
+                        <label class="form-label" for="s-description">@Texts.Get("crm.surcharge.field.description")</label>
                         <textarea id="s-description" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
                         <FieldError Field="description" Errors="errors" />
                     </div>
@@ -64,7 +64,7 @@
             <TabPanel State="tabs" Key="hesap">
                 <div class="form-grid">
                     <div>
-                        <label class="form-label" for="s-kind">Kural türü *</label>
+                        <label class="form-label" for="s-kind">@Texts.Get("crm.surcharge.field.kind")</label>
                         <select id="s-kind" class="form-select" @bind="form.Kind">
                             @foreach (var k in SurchargeLabels.Kinds)
                             {
@@ -74,15 +74,15 @@
                         <FieldError Field="kind" Errors="errors" />
                     </div>
                     <div>
-                        <label class="form-label" for="s-currency">Para birimi *</label>
+                        <label class="form-label" for="s-currency">@Texts.Get("crm.surcharge.field.currency")</label>
                         <input id="s-currency" class="form-control" maxlength="3" @bind="form.Currency" />
                         <FieldError Field="currency" Errors="errors" />
-                        <div class="form-text">Kural yalnızca bu para birimindeki tekliflere uygulanır.</div>
+                        <div class="form-text">@Texts.Get("crm.surcharge.help.currency")</div>
                     </div>
                     @if (form.Kind is "Fixed" or "Minimum" or "Duration")
                     {
                         <div>
-                            <label class="form-label" for="s-amount">Tutar</label>
+                            <label class="form-label" for="s-amount">@Texts.Get("crm.surcharge.field.amount")</label>
                             <input id="s-amount" class="form-control" type="number" step="0.01" min="0" @bind="form.Amount" />
                             <FieldError Field="amount" Errors="errors" />
                         </div>
@@ -90,39 +90,39 @@
                     @if (form.Kind is "Percent" or "Duration")
                     {
                         <div>
-                            <label class="form-label" for="s-percent">Yüzde</label>
+                            <label class="form-label" for="s-percent">@Texts.Get("crm.surcharge.field.percent")</label>
                             <input id="s-percent" class="form-control" type="number" step="0.01" min="0" @bind="form.Percent" />
                             <FieldError Field="percent" Errors="errors" />
-                            <div class="form-text">Tutar ile yüzdeden yalnızca biri girilir.</div>
+                            <div class="form-text">@Texts.Get("crm.surcharge.help.percent")</div>
                         </div>
                     }
                     @if (form.Kind is "Percent" or "Duration")
                     {
                         <div>
-                            <label class="form-label" for="s-base">Yüzde tabanı</label>
+                            <label class="form-label" for="s-base">@Texts.Get("crm.surcharge.field.base")</label>
                             <input id="s-base" class="form-control" maxlength="100" placeholder="quote.subtotal" @bind="form.BaseKey" />
                             <FieldError Field="baseKey" Errors="errors" />
-                            <div class="form-text">quote.subtotal, group.&lt;grup&gt; ya da line.&lt;kalem&gt; gibi bir bağlam anahtarı.</div>
+                            <div class="form-text">@Texts.Get("crm.surcharge.help.base")</div>
                         </div>
                     }
                     @if (form.Kind is "Minimum")
                     {
                         <div>
-                            <label class="form-label" for="s-group">Grup *</label>
+                            <label class="form-label" for="s-group">@Texts.Get("crm.surcharge.field.group")</label>
                             <input id="s-group" class="form-control" maxlength="100" @bind="form.Group" />
                             <FieldError Field="group" Errors="errors" />
-                            <div class="form-text">Grup toplamı asgari bedelin altındaysa fark eklenir.</div>
+                            <div class="form-text">@Texts.Get("crm.surcharge.help.group")</div>
                         </div>
                     }
                     @if (form.Kind is "Duration")
                     {
                         <div>
-                            <label class="form-label" for="s-duration">Süre anahtarı *</label>
+                            <label class="form-label" for="s-duration">@Texts.Get("crm.surcharge.field.durationKey")</label>
                             <input id="s-duration" class="form-control" maxlength="100" placeholder="quantity.gun" @bind="form.DurationKey" />
                             <FieldError Field="durationKey" Errors="errors" />
                         </div>
                         <div>
-                            <label class="form-label" for="s-free">Ücretsiz birim</label>
+                            <label class="form-label" for="s-free">@Texts.Get("crm.surcharge.field.freeUnits")</label>
                             <input id="s-free" class="form-control" type="number" step="0.01" min="0" @bind="form.FreeUnits" />
                             <FieldError Field="freeUnits" Errors="errors" />
                         </div>
@@ -130,34 +130,34 @@
                     @if (form.Kind is "Fixed" or "Duration")
                     {
                         <div class="wide">
-                            <label class="form-label" for="s-qty">Çarpan anahtarları</label>
+                            <label class="form-label" for="s-qty">@Texts.Get("crm.surcharge.field.quantityKeys")</label>
                             <input id="s-qty" class="form-control" maxlength="400" placeholder="quantity.konteyner, quantity.arac" @bind="form.QuantityKeys" />
                             <FieldError Field="quantityKeys" Errors="errors" />
-                            <div class="form-text">Virgülle ayırın; tutar bu anahtarların değerleriyle çarpılır. Boşsa tek sefer uygulanır.</div>
+                            <div class="form-text">@Texts.Get("crm.surcharge.help.quantityKeys")</div>
                         </div>
                     }
                     <div>
-                        <label class="form-label" for="s-tax">KDV oranı (%) *</label>
+                        <label class="form-label" for="s-tax">@Texts.Get("crm.surcharge.field.taxRate")</label>
                         <input id="s-tax" class="form-control" type="number" step="0.01" min="0" max="100" @bind="form.TaxRatePercent" />
                         <FieldError Field="taxRatePercent" Errors="errors" />
-                        <div class="form-text">Ayrı satır olarak üretilen ek ücretin vergi oranı.</div>
+                        <div class="form-text">@Texts.Get("crm.surcharge.help.taxRate")</div>
                     </div>
                 </div>
             </TabPanel>
             <TabPanel State="tabs" Key="kosul">
-                <p class="text-muted">Kural yalnızca aşağıdaki koşulların tümü sağlanınca uygulanır. Koşul yoksa her teklife uygulanır. Anahtar teklif özel alanı ya da bağlam anahtarı olabilir.</p>
+                <p class="text-muted">@Texts.Get("crm.surcharge.conditions.help")</p>
                 <FieldError Field="conditions" Errors="errors" />
                 @foreach (var condition in form.Conditions)
                 {
                     var current = condition;
                     <div class="form-grid">
                         <div>
-                            <label class="form-label">Anahtar</label>
-                            <input class="form-control" maxlength="100" aria-label="Koşul anahtarı" @bind="current.Key" />
+                            <label class="form-label">@Texts.Get("crm.surcharge.conditions.key")</label>
+                            <input class="form-control" maxlength="100" aria-label="@Texts.Get("crm.surcharge.conditions.keyLabel")" @bind="current.Key" />
                         </div>
                         <div>
-                            <label class="form-label">Karşılaştırma</label>
-                            <select class="form-select" aria-label="Koşul karşılaştırması" @bind="current.Operator">
+                            <label class="form-label">@Texts.Get("crm.surcharge.conditions.operator")</label>
+                            <select class="form-select" aria-label="@Texts.Get("crm.surcharge.conditions.operatorLabel")" @bind="current.Operator">
                                 @foreach (var op in SurchargeLabels.Operators)
                                 {
                                     <option value="@op.Key">@op.Label</option>
@@ -165,33 +165,33 @@
                             </select>
                         </div>
                         <div>
-                            <label class="form-label">Değer</label>
-                            <input class="form-control" maxlength="100" aria-label="Koşul değeri" @bind="current.Value" />
+                            <label class="form-label">@Texts.Get("crm.surcharge.conditions.value")</label>
+                            <input class="form-control" maxlength="100" aria-label="@Texts.Get("crm.surcharge.conditions.valueLabel")" @bind="current.Value" />
                         </div>
                         <div>
-                            <IconAction Icon="x" Label="Koşulu kaldır" OnClick="() => RemoveCondition(current)" />
+                            <IconAction Icon="x" Label="@Texts.Get("crm.surcharge.conditions.remove")" OnClick="() => RemoveCondition(current)" />
                         </div>
                     </div>
                 }
-                <button type="button" class="btn btn-tonal" @onclick="AddCondition"><AppIcon Name="plus" Size="16" /> Koşul ekle</button>
+                <button type="button" class="btn btn-tonal" @onclick="AddCondition"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.surcharge.conditions.add")</button>
             </TabPanel>
             <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">İptal</button>
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">Kaydet</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.cancel")</button>
+                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
             </div>
         </form>
     }
 
-    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="Ek ücret kuralı görünümleri" />
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("crm.surcharge.views")" />
 
     <div class="list-toolbar">
         <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
-            <input class="form-control" type="search" aria-label="Kural ara" placeholder="Kural ara" @bind="search" />
+            <input class="form-control" type="search" aria-label="@Texts.Get("crm.surcharge.search")" placeholder="@Texts.Get("crm.surcharge.search")" @bind="search" />
         </form>
         <span class="ms-auto"></span>
         @if (form is null && Session.Can(CrmAccess.PricesWrite))
         {
-            <button type="button" class="btn btn-primary" @onclick="NewRule"><AppIcon Name="plus" Size="16" /> Yeni ek ücret kuralı</button>
+            <button type="button" class="btn btn-primary" @onclick="NewRule"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.surcharge.newButton")</button>
         }
     </div>
 
@@ -201,28 +201,28 @@
     }
     else if (page.Items.Count == 0)
     {
-        <EmptyState Icon="zap" Title="Ek ücret kuralı yok." Text="Kural eklenene kadar tekliflere otomatik ek ücret eklenmez." />
+        <EmptyState Icon="zap" Title="@Texts.Get("crm.surcharge.empty.title")" Text="@Texts.Get("crm.surcharge.empty.text")" />
     }
     else
     {
         <table class="table record-table">
-            <caption class="visually-hidden">Ek ücret kuralları</caption>
+            <caption class="visually-hidden">@Texts.Get("crm.surcharge.title")</caption>
             <thead>
                 <tr>
-                    <th scope="col"><SortHeader Label="Kural" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="Tür" ColumnIcon="list" Asc="kind" Desc="-kind" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><AppIcon Name="sliders" Size="14" /> Hesap</th>
-                    <th scope="col"><SortHeader Label="Görünüm" ColumnIcon="eye" Asc="presentation" Desc="-presentation" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="Öncelik" ColumnIcon="trending-up" Asc="priority" Desc="-priority" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="Durum" ColumnIcon="check-circle" Asc="isActive" Desc="-isActive" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">Eylemler</span></th>
+                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.rule")" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.kind")" ColumnIcon="list" Asc="kind" Desc="-kind" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                    <th scope="col"><AppIcon Name="sliders" Size="14" /> @Texts.Get("crm.surcharge.col.calc")</th>
+                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.presentation")" ColumnIcon="eye" Asc="presentation" Desc="-presentation" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.priority")" ColumnIcon="trending-up" Asc="priority" Desc="-priority" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.status")" ColumnIcon="check-circle" Asc="isActive" Desc="-isActive" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var rule in page.Items)
                 {
                     <tr>
-                        <td data-label="Kural" class="primary">
+                        <td data-label="@Texts.Get("crm.surcharge.col.rule")" class="primary">
                             @if (Session.Can(CrmAccess.PricesWrite))
                             {
                                 <button type="button" class="btn btn-link p-0" @onclick="() => Edit(rule)">@rule.Name</button>
@@ -236,26 +236,26 @@
                                 <div class="small text-muted">@rule.Description</div>
                             }
                         </td>
-                        <td data-label="Tür">@SurchargeLabels.Kind(rule.Kind)</td>
-                        <td data-label="Hesap">@SurchargeLabels.Summary(rule.Kind, rule.Currency, rule.Amount, rule.Percent, rule.Group, rule.BaseKey, rule.DurationKey, rule.FreeUnits)</td>
-                        <td data-label="Görünüm">@SurchargeLabels.Presentation(rule.Presentation)</td>
-                        <td data-label="Öncelik">@rule.Priority</td>
-                        <td data-label="Durum">
+                        <td data-label="@Texts.Get("crm.surcharge.col.kind")">@SurchargeLabels.Kind(rule.Kind)</td>
+                        <td data-label="@Texts.Get("crm.surcharge.col.calc")">@SurchargeLabels.Summary(rule.Kind, rule.Currency, rule.Amount, rule.Percent, rule.Group, rule.BaseKey, rule.DurationKey, rule.FreeUnits)</td>
+                        <td data-label="@Texts.Get("crm.surcharge.col.presentation")">@SurchargeLabels.Presentation(rule.Presentation)</td>
+                        <td data-label="@Texts.Get("crm.surcharge.col.priority")">@rule.Priority</td>
+                        <td data-label="@Texts.Get("crm.surcharge.col.status")">
                             @if (rule.IsActive)
                             {
-                                <span class="badge stage-won">Etkin</span>
+                                <span class="badge stage-won">@Texts.Get("crm.surcharge.view.active")</span>
                             }
                             else
                             {
-                                <span class="badge stage-cancelled">Pasif</span>
+                                <span class="badge stage-cancelled">@Texts.Get("crm.surcharge.view.passive")</span>
                             }
                         </td>
                         <td class="row-menu-cell">
                             @if (Session.Can(CrmAccess.PricesWrite))
                             {
-                                <RowMenu Label="@($"{rule.Name} eylemleri")">
-                                    <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">Düzenle</button>
-                                    <RowMenuDelete Question="Ek ücret kuralı silinsin mi? Mevcut tekliflerde üretilmiş satırlar kalır, kural yeniden hesaplamada uygulanmaz." OnConfirm="() => DeleteAsync(rule)" />
+                                <RowMenu Label="@Texts.Get("crm.surcharge.rowActions", rule.Name)">
+                                    <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
+                                    <RowMenuDelete Question="@Texts.Get("crm.surcharge.deleteQuestion")" OnConfirm="() => DeleteAsync(rule)" />
                                 </RowMenu>
                             }
                         </td>
@@ -285,18 +285,18 @@
     // Sıralama sunucudadır (SurchargeRuleRecordStore sort anahtarları); boş değer deponun varsayılan sırasıdır (öncelik, ad).
     private string sort = "";
 
-    private static readonly IReadOnlyList<ViewOption> ViewOptions =
+    private static IReadOnlyList<ViewOption> ViewOptions =>
     [
-        new(AllView, "Tüm kurallar", Icon: "zap"),
-        new(ActiveView, "Etkin", Icon: "check-circle"),
-        new(PassiveView, "Pasif", Icon: "x"),
+        new(AllView, Texts.Get("crm.surcharge.view.all"), Icon: "zap"),
+        new(ActiveView, Texts.Get("crm.surcharge.view.active"), Icon: "check-circle"),
+        new(PassiveView, Texts.Get("crm.surcharge.view.passive"), Icon: "x"),
     ];
 
     private IReadOnlyList<TabItem> FormTabItems =>
     [
-        new("genel", "Genel", Errors: Count("name", "priority", "presentation", "description")),
-        new("hesap", "Hesap", Errors: Count("kind", "currency", "amount", "percent", "baseKey", "group", "durationKey", "freeUnits", "quantityKeys", "taxRatePercent")),
-        new("kosul", "Koşullar", Count: form?.Conditions.Count, Errors: Count("conditions")),
+        new("genel", Texts.Get("crm.surcharge.tab.general"), Errors: Count("name", "priority", "presentation", "description")),
+        new("hesap", Texts.Get("crm.surcharge.tab.calc"), Errors: Count("kind", "currency", "amount", "percent", "baseKey", "group", "durationKey", "freeUnits", "quantityKeys", "taxRatePercent")),
+        new("kosul", Texts.Get("crm.surcharge.tab.conditions"), Count: form?.Conditions.Count, Errors: Count("conditions")),
     ];
 
     protected override async Task OnInitializedAsync()
@@ -437,7 +437,7 @@
 
         form = null;
         errors = null;
-        Toasts.Success("Ek ücret kuralı kaydedildi.");
+        Toasts.Success(Texts.Get("crm.surcharge.saved"));
         await LoadAsync(page?.Page ?? 1);
     }
 
@@ -449,7 +449,7 @@
         var result = await Api.DeleteAsync($"{Url}/{rule.Id}?version={rule.Version}");
         if (result.IsSuccess)
         {
-            Toasts.Success("Ek ücret kuralı silindi.");
+            Toasts.Success(Texts.Get("crm.surcharge.deleted"));
         }
 
         message = result.IsSuccess ? null : result.Error;
