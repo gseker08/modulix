@@ -78,6 +78,42 @@ public class QuoteSurchargeDocumentTests(ModulixApiFactory factory) : IClassFixt
         Assert.True(view.Content.GroupSubtotals is null or { Count: 0 });
     }
 
+    [Fact]
+    public async Task The_document_carries_the_reporting_amount_as_information_only_and_a_quote_without_one_has_none()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var quote = await PostAsync<QuoteDto>(admin, "/api/crm/quotes", new SaveQuoteRequest("Gösterge teklifi", s.CompanyId, Currency: "EUR", ReportingCurrency: "TRY",
+            ExchangeRate: 40.25m, ExchangeRateDate: DateOnly.FromDateTime(DateTime.UtcNow), ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        await PostAsync<QuoteLineDto>(admin, "/api/crm/quote-lines", new SaveQuoteLineRequest(quote.Id, "Kalem", "Free", null, 1m, 100m, TaxRatePercent: 20m));
+        var plain = await PostAsync<QuoteDto>(admin, "/api/crm/quotes", new SaveQuoteRequest("Düz teklif", s.CompanyId, Currency: "EUR", ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        await PostAsync<QuoteLineDto>(admin, "/api/crm/quote-lines", new SaveQuoteLineRequest(plain.Id, "Kalem", "Free", null, 1m, 100m));
+        foreach (var id in new[] { quote.Id, plain.Id })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/crm/quotes/{id}/present", new QuoteTransitionRequest((await admin.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{id}"))!.Version))).StatusCode);
+        }
+
+        var link = await PostAsync<QuoteShareLinkCreatedDto>(admin, $"/api/crm/quotes/{quote.Id}/share-links", new CreateQuoteShareLinkRequest());
+        using var anonymous = factory.CreateClient();
+        var content = (await (await anonymous.PostAsJsonAsync($"/api/public/quotes/{s.Slug}/view", new PublicQuoteTokenRequest(link.Token))).Content.ReadFromJsonAsync<PublicQuoteView>())!.Content!;
+
+        // Gösterge tutarı toplamdan hesaplanıp belgeyle sabitlenir; teklif toplamı değişmez (120 EUR brüt, 120 × 40,25 = 4830).
+        Assert.Equal(120m, content.GrossTotal);
+        Assert.Equal(("TRY", 40.25m, 4830m), (content.ReportingCurrency, content.ExchangeRate, content.ReportingGross));
+        Assert.NotNull(content.ExchangeRateDate);
+
+        var documents = (await admin.GetFromJsonAsync<List<QuoteDocumentDto>>($"/api/crm/quotes/{quote.Id}/documents"))!;
+        Assert.Equal(3, documents.Single().TemplateVersion);
+        var pdf = await admin.GetByteArrayAsync($"/api/crm/quotes/{quote.Id}/documents/{documents.Single().Id}/file");
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));
+
+        // Göstergesi olmayan teklifin belgesinde gösterge alanı yoktur.
+        var plainLink = await PostAsync<QuoteShareLinkCreatedDto>(admin, $"/api/crm/quotes/{plain.Id}/share-links", new CreateQuoteShareLinkRequest());
+        var plainContent = (await (await anonymous.PostAsJsonAsync($"/api/public/quotes/{s.Slug}/view", new PublicQuoteTokenRequest(plainLink.Token))).Content.ReadFromJsonAsync<PublicQuoteView>())!.Content!;
+        Assert.Null(plainContent.ReportingCurrency);
+        Assert.Null(plainContent.ReportingGross);
+    }
+
     private static async Task<SurchargeRuleDto> PostRuleAsync(HttpClient client, SaveSurchargeRuleRequest body) =>
         await PostAsync<SurchargeRuleDto>(client, Rules, body with { TaxRatePercent = body.TaxRatePercent ?? 20m });
 
