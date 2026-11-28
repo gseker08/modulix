@@ -14334,5 +14334,9 @@
   "admin.flow.edit": "{0}. addımı formada redaktə et",
   "marketing.journeyDetail.exit.previewTitle": "Öncədən baxış",
   "marketing.journeyDetail.exit.previewCount": "Bu şərti hazırda {0} hədəf ödəyir ({1})",
-  "marketing.journeyDetail.exit.previewHelp": "Say yadda saxlanmamış şərtlə və səlahiyyətinizlə hesablanır; heç nə yazılmır. Şərti artıq ödəyən hədəf səyahətə daxil olmur; şərti ödəyən aktiv qeydlər növbəti giriş turunda səyahətdən çıxır."
+  "marketing.journeyDetail.exit.previewHelp": "Say yadda saxlanmamış şərtlə və səlahiyyətinizlə hesablanır; heç nə yazılmır. Şərti artıq ödəyən hədəf səyahətə daxil olmur; şərti ödəyən aktiv qeydlər növbəti giriş turunda səyahətdən çıxır.",
+  "marketing.journeyReport.steps": "Qayda addımlarına görə",
+  "marketing.journeyReport.stepsHelp": "Qaydanın hər addımının göndərdiyi mesajlar. Addım identifikatoru qayda redaktorundakı identifikatordur; addımın məzmunu dəyişibsə ayrı sətirlərdə görünür.",
+  "marketing.journeyReport.step": "Addım",
+  "marketing.journeyReport.stepsLegacy": "Bu hesabatdakı bəzi mesajlar addım məlumatı saxlanmazdan əvvəl göndərilib; addım cədvəlində yoxdur, amma məzmun cədvəlində sayılır."
 }

@@ -87,7 +87,8 @@ internal static class MarketingEndpoints
                     r.Messages.Total, r.Messages.Accepted, r.Messages.Skipped, r.Messages.Failed, r.Messages.Unknown,
                     [.. r.Messages.SkipReasons.Select(s => new JourneySkipReasonDto(s.Code, s.Count))]),
                 [.. r.Contents.Select(c => new JourneyContentRowDto(c.ContentId, c.Subject, c.Total, c.Accepted, c.Skipped, c.Failed, c.Unknown))],
-                r.GeneratedAt));
+                r.GeneratedAt,
+                [.. (r.Steps ?? []).Select(s => new JourneyStepRowDto(s.StepId, s.ContentId, s.Subject, s.Total, s.Accepted, s.Skipped, s.Failed, s.Unknown))]));
         }).RequirePermission(MarketingModule.Permissions.ReportsRead);
         journeys.MapPost("/{id:guid}/publish", async (Guid id, JourneyActionRequest r, IJourneyService service, CancellationToken ct) =>
             JourneyRecord(await service.PublishAsync(id, r.Version, ct))).RequirePermission(MarketingModule.Permissions.JourneysPublish);

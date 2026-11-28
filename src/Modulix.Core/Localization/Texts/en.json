@@ -14334,5 +14334,9 @@
   "admin.flow.edit": "Edit step {0} in the form",
   "marketing.journeyDetail.exit.previewTitle": "Preview",
   "marketing.journeyDetail.exit.previewCount": "{0} targets meet this condition now ({1})",
-  "marketing.journeyDetail.exit.previewHelp": "The count is computed with the unsaved condition and your permissions; nothing is written. A target that already meets the condition does not enter the journey; active enrollments that meet it leave on the next entry round."
+  "marketing.journeyDetail.exit.previewHelp": "The count is computed with the unsaved condition and your permissions; nothing is written. A target that already meets the condition does not enter the journey; active enrollments that meet it leave on the next entry round.",
+  "marketing.journeyReport.steps": "By rule step",
+  "marketing.journeyReport.stepsHelp": "Messages sent by each step of the rule. The step id is the one shown in the rule editor; if a step's content was changed it appears on separate rows.",
+  "marketing.journeyReport.step": "Step",
+  "marketing.journeyReport.stepsLegacy": "Some messages in this report were sent before step information was recorded; they are not in the step table but are counted in the content table."
 }

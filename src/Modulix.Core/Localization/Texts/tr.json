@@ -14334,5 +14334,9 @@
   "admin.flow.edit": "{0}. adımı formda düzenle",
   "marketing.journeyDetail.exit.previewTitle": "Önizleme",
   "marketing.journeyDetail.exit.previewCount": "Bu koşulu şu an {0} hedef sağlıyor ({1})",
-  "marketing.journeyDetail.exit.previewHelp": "Sayı, kaydedilmemiş koşulla ve yetkinizle hesaplanır; hiçbir şey yazılmaz. Koşulu zaten sağlayan hedef yolculuğa girmez; etkin kayıtlardan koşulu sağlayanlar bir sonraki giriş turunda yolculuktan çıkar."
+  "marketing.journeyDetail.exit.previewHelp": "Sayı, kaydedilmemiş koşulla ve yetkinizle hesaplanır; hiçbir şey yazılmaz. Koşulu zaten sağlayan hedef yolculuğa girmez; etkin kayıtlardan koşulu sağlayanlar bir sonraki giriş turunda yolculuktan çıkar.",
+  "marketing.journeyReport.steps": "Kural adımlarına göre",
+  "marketing.journeyReport.stepsHelp": "Kuraldaki her adımın gönderdiği iletiler. Adım kimliği kural düzenleyicisindeki kimliktir; aynı adım içeriği değiştirildiyse ayrı satırlarda görünür.",
+  "marketing.journeyReport.step": "Adım",
+  "marketing.journeyReport.stepsLegacy": "Bu rapordaki bazı iletiler adım bilgisi tutulmadan önce gönderildi; adım tablosunda yer almaz ama içerik tablosunda sayılır."
 }

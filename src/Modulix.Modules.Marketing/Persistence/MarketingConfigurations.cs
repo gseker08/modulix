@@ -229,6 +229,7 @@ internal sealed class JourneyMessageConfiguration : IEntityTypeConfiguration<Jou
         builder.Property(m => m.Id).ValueGeneratedNever();
         builder.Property(m => m.TenantId).IsRequired();
         builder.Property(m => m.StepKey).HasMaxLength(JourneyMessage.StepKeyMaxLength).IsRequired();
+        builder.Property(m => m.RuleStepId).HasMaxLength(JourneyMessage.RuleStepIdMaxLength);
         builder.Property(m => m.Channel).HasMaxLength(JourneyMessage.ChannelMaxLength).IsRequired();
         builder.Property(m => m.Outcome).HasMaxLength(JourneyMessage.OutcomeMaxLength).IsRequired();
         builder.Property(m => m.Code).HasMaxLength(JourneyMessage.CodeMaxLength);

@@ -609,6 +609,7 @@ public sealed class AutomationRunner(
             {
                 StepStartedAt = startedAt,
                 FlowStartedAt = run.CreatedAt,
+                StepId = step.StepId,
             };
             var context = new AutomationCallContext(AutomationCallerKind.Automation, Guid.Empty, run.CorrelationId, run.EventId, run.Depth)
             {

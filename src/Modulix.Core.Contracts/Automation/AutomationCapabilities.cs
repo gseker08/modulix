@@ -235,6 +235,12 @@ public sealed record AutomationActionRequest(
     /// </summary>
     public DateTimeOffset? StepStartedAt { get; init; }
 
+    /// <summary>
+    /// Kuralın bu adımının kimliği (<c>AutomationActionStep.Id</c>; ADR-0027). Aksiyon, sonucunu okunabilir bir adım kimliğiyle kaydedebilsin diye verilir
+    /// (ör. yolculuk raporu, ADR-0056); tekilleştirme anahtarı bundan türetilemez ve değiştirilemez. Kural dışı çağrıda boş.
+    /// </summary>
+    public string? StepId { get; init; }
+
     /// <summary>Akışın (kural çalışmasının) başladığı an; önceki bir akıştan kalan sonuçları ayırmak için. Kural dışı çağrıda boş.</summary>
     public DateTimeOffset? FlowStartedAt { get; init; }
 }

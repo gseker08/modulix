@@ -18,10 +18,16 @@ public sealed record JourneyMessageTotals(int Total, int Accepted, int Skipped, 
 /// <summary>Bir içeriğin (adımın) dönüşümü: kaç kişiye gönderildi, kaçı atlandı. Aynı içerik birden çok adımda kullanılırsa tek satırda toplanır.</summary>
 public sealed record JourneyContentRow(Guid ContentId, string? Subject, int Total, int Accepted, int Skipped, int Failed, int Unknown);
 
+/// <summary>
+/// Kuralın bir adımının sonucu (ADR-0056, adım bazlı rapor): <paramref name="StepId"/> kuraldaki okunabilir adım kimliğidir. Aynı adım farklı içeriklerle çalışmış olabilir
+/// (kural sürümü değişti); her (adım, içerik) çifti ayrı satırdır.
+/// </summary>
+public sealed record JourneyStepRow(string StepId, Guid ContentId, string? Subject, int Total, int Accepted, int Skipped, int Failed, int Unknown);
+
 /// <summary>Yolculuk raporu (ADR-0056 dilim 4): yalnızca sayılar; kişi, adres ya da hedef kimliği içermez.</summary>
 public sealed record JourneyReport(
     Guid JourneyId, int Enrolled, int Active, int Completed, int Exited, IReadOnlyList<JourneyExitReasonCount> ExitReasons,
-    JourneyMessageTotals Messages, IReadOnlyList<JourneyContentRow> Contents, DateTimeOffset GeneratedAt);
+    JourneyMessageTotals Messages, IReadOnlyList<JourneyContentRow> Contents, DateTimeOffset GeneratedAt, IReadOnlyList<JourneyStepRow>? Steps = null);
 
 public interface IJourneyReports
 {
@@ -80,8 +86,21 @@ internal sealed class JourneyReports(IRecordPipeline pipeline, JourneyReportStor
             g.Where(IsUnknown).Sum(r => r.Count)))
             .OrderByDescending(c => c.Total).ThenBy(c => c.ContentId).ToList();
 
+        // Adıma göre: yalnızca kural adımı bilinen iletiler. Adımlar ilk iletilerinin zamanına göre sıralanır (kural tanımı bu modülden okunamaz; adımlar sırayla çalışır).
+        var stepRows = await store.StepCountsAsync(journeyId, cancellationToken);
+        var stepSubjects = await store.ContentSubjectsAsync([.. stepRows.Select(r => r.ContentId).Distinct()], cancellationToken);
+        var steps = stepRows.GroupBy(r => (r.StepId, r.ContentId)).Select(g => (Row: new JourneyStepRow(
+                g.Key.StepId, g.Key.ContentId, stepSubjects.GetValueOrDefault(g.Key.ContentId), g.Sum(r => r.Count),
+                g.Where(r => r.Outcome == JourneyMessageOutcomes.Accepted).Sum(r => r.Count),
+                g.Where(r => r.Outcome == JourneyMessageOutcomes.Skipped).Sum(r => r.Count),
+                g.Where(r => r.Outcome == JourneyMessageOutcomes.Failed).Sum(r => r.Count),
+                g.Where(r => r.Outcome is JourneyMessageOutcomes.Unknown or JourneyMessageOutcomes.Processing).Sum(r => r.Count)),
+                First: g.Min(r => r.FirstAt)))
+            .OrderBy(s => s.First).ThenBy(s => s.Row.StepId, StringComparer.Ordinal).ThenBy(s => s.Row.ContentId)
+            .Select(s => s.Row).ToList();
+
         return RecordResult<JourneyReport>.Ok(new JourneyReport(
             journeyId, statuses.Values.Sum(), Count(EnrollmentStatuses.Active), Count(EnrollmentStatuses.Completed), Count(EnrollmentStatuses.Exited),
-            exits, messages, contents, time.GetUtcNow()));
+            exits, messages, contents, time.GetUtcNow(), steps));
     }
 }
