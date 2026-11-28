@@ -1,6 +1,6 @@
 # ADR-0059: Kişi kartında zaman çizelgesi
 
-- **Durum:** Kabul edildi, 26 Kasım 2026; **dilim 1 (CRM kaynakları: aktivite, teklif; uç noktalar, kişi detayında sekme ve özet şeridi) teslim edildi.** **Dilim 2 (Sipariş, Sözleşme, Destek, Pazarlama kaynakları) 26 Kasım 2026'da teslim edildi.** Fırsat ve aday kişi alanı bekler.
+- **Durum:** Kabul edildi, 26 Kasım 2026; **dilim 1 (CRM kaynakları: aktivite, teklif; uç noktalar, kişi detayında sekme ve özet şeridi) teslim edildi.** **Dilim 2 (Sipariş, Sözleşme, Destek, Pazarlama kaynakları) 26 Kasım 2026'da teslim edildi.** **Dilim 3 (fırsat ve aday kaynakları) 28 Kasım 2026'da teslim edildi: migration gerekmedi (aşağıda).**
 - **Kaynak:** [ADR-0053](0053-musteri-zaman-cizelgesi.md) "Yapılmadı / sınırlar" (kişi kartında çizelge yok); `docs/oncelikli-isler.md` R3.
 - **Karar (önerilen):** Kaynak sözleşmesi (`ICustomerTimelineSource`) **geriye uyumlu genişletilir**: sorguya isteğe bağlı kişi kimlikleri eklenir, kişiye bağlanabilen kaynaklar kişi sorgusunu uygular, bağlayamayanlar `null`/boş dönmeden önce **kişi kapsamını desteklemediklerini bildirir**. Kişi kartı aynı birleştirici ve aynı arayüz bileşeniyle `GET /api/crm/contacts/{id}/timeline` ucundan beslenir.
 
@@ -14,7 +14,7 @@ Kaynakların bugünkü kişi bağları (koddan):
 |---|---|---|
 | `crm.activities` | katılımcı `ContactId` (CRM kişisi) | birden çok katılımcı olabilir |
 | `crm.quotes` | `Quote.ContactId` (CRM kişisi) | durum satırları da bu bağdan |
-| `crm.opportunities`, `crm.leads` | doğrudan kişi alanı yok | fırsat ve aday firmaya/ana kişiye bağlı; kapsam dışı kalabilir |
+| `crm.opportunities`, `crm.leads` | fırsat `ContactId` (ana kişi), aday `ConvertedContactId` (dönüştüğü kişi) | öneri yazılırken "doğrudan kişi alanı yok" sanılmıştı; alanlar vardı, dilim 3'te bağlandı (aşağıda) |
 | `orders.orders` | `Order.PersonId` (ortak kişi) | CRM kişisi değil, `core.person` |
 | `contracts.contracts` | `Contract.PersonId`, taraf `PersonId` | sözleşme ve taraf düzeyinde |
 | `support.tickets` | `Ticket.PersonId` (ortak kişi) | |
@@ -26,7 +26,7 @@ Kaynakların bugünkü kişi bağları (koddan):
 
 1. **Sorgu genişlemesi:** `CustomerTimelineQuery`'ye isteğe bağlı `Guid? PersonId` (ortak kişi) eklenir; ikisi birlikte verilmez: ya firma (`CompanyId`) ya kişi. Mevcut alanlar ve firma yolu değişmez; ikili kayıt (`record`) varsayılan parametreyle genişler, eski kaynaklar derlenmeye devam eder.
 2. **Kapsam bildirimi:** `ICustomerTimelineSource`'a varsayılan uygulamalı `bool SupportsPerson => false` eklenir. `true` diyen kaynak `PersonId` ile sorguyu uygular; `false` diyen kaynak kişi çizelgesinde **hiç çağrılmaz ve yanıtta kaynak listesine girmez** (böylece "okunabilir, boş" ile "kişiye bağlanamaz" karışmaz).
-3. **Kaynaklar:** ilk dilimde `crm.activities`, `crm.quotes` (+ durum satırları), `orders.orders`, `contracts.contracts`, `support.tickets` ve pazarlama iletim/yanıt kaynağı kişiyi destekler. `crm.opportunities` ve `crm.leads` desteklemez (kişi alanı yok); bunlar için alan eklemek ayrı karardır.
+3. **Kaynaklar:** ilk dilimde `crm.activities`, `crm.quotes` (+ durum satırları), `orders.orders`, `contracts.contracts`, `support.tickets` ve pazarlama iletim/yanıt kaynağı kişiyi destekler. `crm.opportunities` ve `crm.leads` ilk dilimde desteklemez; **dilim 3'te mevcut kişi alanlarıyla bağlandı** (alan eklenmedi).
 4. **Uç nokta:** `GET /api/crm/contacts/{id}/timeline` firma ucuyla aynı parametreleri (`before`, `take`, `sources`) ve aynı yanıt biçimini kullanır. Kişi kaydı kayıt boru hattından okunur; görünmeyen kişi 404. Yetki firma ucuyla aynıdır: her kaynak çağıranın izni, veri kapsamı ve lisansıyla kendi satırını üretir, birleştirici hiçbir yetki vermez. Kişi firmasızsa (`CompanyId` boş) yine çalışır.
 5. **Arayüz:** `CustomerTimeline.razor` firma yerine kişi ile de kullanılabilir (`Source` parametresi), kişi detayında "Zaman çizelgesi" sekmesi (ADR-0053'teki firma sekmesiyle aynı kalıp). Özet şeridi kişi için yalnızca desteklenen kaynakları sayar.
 6. **Migration yok.** Mevcut tablo ve dizinler kullanılır; kişi süzgeci her kaynakta zaten var olan `personId`/`contactId` alanıdır (gerekirse dizin ayrı küçük adımda eklenir).
@@ -54,7 +54,7 @@ Kaynakların bugünkü kişi bağları (koddan):
 
 ## Yapılmadı / sınırlar (öneri kabul edilirse de)
 
-- Fırsat ve müşteri adayı kişi çizelgesinde yoktur (kişi alanı yok); firmanın ana kişisi gibi dolaylı bir bağ kurulmaz.
+- Fırsat yalnızca ana kişisiyle (`Opportunity.ContactId`) kişi çizelgesine girer; kişi fırsatta yalnızca rol tablosunda (`OpportunityContacts`) geçiyorsa fırsat kişi çizelgesinde çıkmaz, firma çizelgesindedir. Aday yalnızca dönüştüğü kişiyle (`Lead.ConvertedContactId`) girer; talebin geldiği mevcut kişi (`Lead.ContactId`) dönüşüm sayılmaz. Firmanın ana kişisi gibi dolaylı bir bağ kurulmaz.
 - Aktivitede kişi katılımcıysa satır çıkar; kişinin firmasına bağlı ama kişiyi anmayan aktivite çıkmaz (firma çizelgesindedir).
 - Kişi firma değiştirirse eski firmayla kurulmuş kayıtlar kayıtların bağına göre görünür; geçmiş yeniden yazılmaz.
 - Kişiler arası birleştirme (`ContactMerge`) sonrası kimlik eşlemesi çizelgeyi izler; ayrıca bir geçiş yapılmaz.
@@ -79,3 +79,10 @@ Kaynakların bugünkü kişi bağları (koddan):
 - Pazarlama kaynağı geçmişi ortak kişi kimliğiyle sorar (`ICampaignReports.HistoryAsync`, iletim `PersonId`'si ve yanıt `personId`'si zaten eşleşir); rapor, alıcı ve yanıt izinleri aynen uygulanır.
 - Sözleşmede yalnızca sözleşmenin kendi `personId`'si sayılır; sözleşme tarafı (`ContractParty.PersonId`) olarak anılan kişi çizelgeye girmez (sınır; istenirse ayrı karar).
 - Hiçbir kaynak adı birleştiriciye ya da arayüze yazılmadı: bildirim kaynağın kendisindedir.
+
+## Dilim 3'te uygulanan ayrıntı (fırsat ve aday kişi alanı; karar 2'den sapma: migration yok)
+
+- **Kişi alanı zaten vardı.** Karar 2 ve bağlam tablosu "fırsat ve adayda doğrudan kişi alanı yok" demişti; koda bakıldığında `Opportunity.ContactId` ("ilgili kişi", formda ve `contactId` liste süzgecinde var) ve `Lead.ContactId` / `Lead.ConvertedContactId` (`convertedContactId` süzgeci var) mevcut çıktı. Bu yüzden **alan eklenmedi ve migration yazılmadı**; kaynaklar yalnızca kişiye bağlandıklarını bildirdi.
+- `OpportunityTimelineSource` `ContactScope` bildirir (`contactId = kişi`): fırsat satırları, kazanıldı/kaybedildi durum satırları ve özet şeridindeki açık fırsat sayısı bu bağdan gelir. `LeadTimelineSource` `SupportsPerson` bildirir ve kişi sorgusunda `convertedContactId` ile bu kişiye dönüşen adayları döndürür. Birleştirici, uç ve arayüz değişmedi; kaynak listesi yanıttaki `sources`'tan çizilir.
+- **Beklenen yan etki:** aday dönüşümü her zaman bir fırsat açar (`ConvertLeadResultDto.OpportunityId`) ve bu fırsat dönüştüğü kişiye bağlanır; kişinin çizelgesinde hem "aday dönüştü" hem "fırsat" satırı görünür.
+- **Dizin:** `Opportunities.ContactId` ve `Leads.ConvertedContactId` üzerinde dizin yoktur; aynı süzgeçler kişi detayındaki fırsat listesinde bugün de çalışır. Kişi başına kayıt sayısı küçüktür; ölçülmüş bir sorun çıkarsa dizin ayrı, geriye uyumlu küçük bir migration olarak eklenir.

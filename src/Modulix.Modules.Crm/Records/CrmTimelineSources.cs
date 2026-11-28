@@ -182,6 +182,10 @@ internal sealed class OpportunityTimelineSource(IRecordPipeline pipeline, IModul
 
     protected override string EntityKey => CrmModule.Entities.Opportunity;
 
+    // Fırsatın "ilgili kişi" alanı (Opportunity.ContactId, mevcut alan ve süzgeç; migration yok). Yalnızca ana kişi sayılır: kişi rol tablosunda
+    // (OpportunityContacts) geçip ana kişi değilse fırsat kişi çizelgesinde çıkmaz, firma çizelgesindedir (ADR-0059).
+    protected override Dictionary<string, string>? ContactScope(Guid contactId) => new() { ["contactId"] = contactId.ToString() };
+
     /// <summary>Kazanıldı/kaybedildi geçişleri fırsat tarihçesinden okunur (yeni alan ya da migration yok); tutar ve neden satıra girmez.</summary>
     protected override async Task<(IReadOnlyList<CustomerTimelineEntry> Entries, bool HasMore)> StatusRowsAsync(
         CustomerTimelineQuery query, int take, CancellationToken cancellationToken)
@@ -214,7 +218,10 @@ internal sealed class OpportunityTimelineSource(IRecordPipeline pipeline, IModul
 
     protected override Dictionary<string, string> Filters(CustomerTimelineQuery query, string? before)
     {
-        var filters = new Dictionary<string, string> { ["companyId"] = query.CompanyId.ToString(), ["sort"] = "-created" };
+        var filters = query.ContactId is { } contactId
+            ? ContactScope(contactId)!
+            : new Dictionary<string, string> { ["companyId"] = query.CompanyId.ToString() };
+        filters["sort"] = "-created";
         if (before is not null)
         {
             filters["createdBefore"] = before;
@@ -327,9 +334,15 @@ internal sealed class LeadTimelineSource(IRecordPipeline pipeline) : ICustomerTi
 {
     public string Key => "crm.leads";
 
+    // Kişi çizelgesinde: bu kişiye dönüşen adaylar (Lead.ConvertedContactId, mevcut alan ve süzgeç; migration yok). Kişiye dönüşmemiş aday
+    // (ConvertedContactId boş) kişi çizelgesinde çıkmaz; talebin geldiği mevcut kişi (Lead.ContactId) dönüşüm sayılmaz (ADR-0059).
+    public bool SupportsPerson => true;
+
     public async Task<CustomerTimelineSlice?> ReadAsync(CustomerTimelineQuery query, CancellationToken cancellationToken)
     {
-        var filters = new Dictionary<string, string> { ["convertedCompanyId"] = query.CompanyId.ToString() };
+        var filters = query.ContactId is { } contactId
+            ? new Dictionary<string, string> { ["convertedContactId"] = contactId.ToString() }
+            : new Dictionary<string, string> { ["convertedCompanyId"] = query.CompanyId.ToString() };
         if (query.Before is { } before)
         {
             filters["convertedBefore"] = before.ToString("O", CultureInfo.InvariantCulture);
