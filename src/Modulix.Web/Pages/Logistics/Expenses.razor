@@ -7,10 +7,10 @@
 @inject SessionState Session
 @inject CrmLookups Lookups
 
-<PageTitle>Masraflar · Modulix</PageTitle>
+<PageTitle>@Texts.Get("logistics.expenses.title") · Modulix</PageTitle>
 
 <AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@LogisticsAccess.ExpensesRead">
-    <PageHeader Title="Masraflar" Icon="wallet" Subtitle="@(page is null ? "Onay bekleyen sefer masraflarını karara bağlayın." : $"{page.TotalCount} masraf")" />
+    <PageHeader Title="@Texts.Get("logistics.expenses.title")" Icon="wallet" Subtitle="@(page is null ? Texts.Get("logistics.expenses.subtitle") : Texts.Get("logistics.expenses.count", page.TotalCount))" />
 
     @if (message is not null)
     {
@@ -19,43 +19,43 @@
 
     @if (selected is not null)
     {
-        <section class="settings-group" aria-label="Masraf">
+        <section class="settings-group" aria-label="@Texts.Get("logistics.expenses.section")">
             <h2>
                 @WarehouseLabels.Text(selected, "description")
                 <span class="badge @StatusBadge(WarehouseLabels.Text(selected, "status"))">@StatusLabel(WarehouseLabels.Text(selected, "status"))</span>
                 @if (WarehouseLabels.Flag(selected, "tripCancelled"))
                 {
-                    <span class="badge @LogisticsLabels.TripStatusBadge("cancelled")">Sefer iptal edildi</span>
+                    <span class="badge @LogisticsLabels.TripStatusBadge("cancelled")">@Texts.Get("logistics.expenses.trip-cancelled")</span>
                 }
             </h2>
             <dl class="summary-facts">
-                <div><dt>Sefer</dt><dd>@WarehouseLabels.NameOf(trips, WarehouseLabels.Id(selected, "tripId"))</dd></div>
-                <div><dt>Tür</dt><dd>@Lookups.Label(LogisticsAccess.ExpenseKindList, WarehouseLabels.Text(selected, "kindKey"))</dd></div>
-                <div><dt>Tarih</dt><dd>@DayText(selected)</dd></div>
-                <div><dt>Tutar</dt><dd>@FleetLabels.Money(Amount(selected), WarehouseLabels.Text(selected, "currency"))</dd></div>
+                <div><dt>@Texts.Get("logistics.expenses.f.trip")</dt><dd>@WarehouseLabels.NameOf(trips, WarehouseLabels.Id(selected, "tripId"))</dd></div>
+                <div><dt>@Texts.Get("common.field.kind")</dt><dd>@Lookups.Label(LogisticsAccess.ExpenseKindList, WarehouseLabels.Text(selected, "kindKey"))</dd></div>
+                <div><dt>@Texts.Get("logistics.expenses.f.date")</dt><dd>@DayText(selected)</dd></div>
+                <div><dt>@Texts.Get("logistics.expenses.f.amount")</dt><dd>@FleetLabels.Money(Amount(selected), WarehouseLabels.Text(selected, "currency"))</dd></div>
                 @if (selected.Values["vatAmount"]?.GetValue<decimal>() is { } vat)
                 {
-                    <div><dt>KDV</dt><dd>@FleetLabels.Money(vat, WarehouseLabels.Text(selected, "currency"))</dd></div>
+                    <div><dt>@Texts.Get("logistics.expenses.f.vat")</dt><dd>@FleetLabels.Money(vat, WarehouseLabels.Text(selected, "currency"))</dd></div>
                 }
                 @if (WarehouseLabels.Id(selected, "supplierPartyId") is { } supplier)
                 {
-                    <div><dt>Tedarikçi</dt><dd>@WarehouseLabels.NameOf(suppliers, supplier)</dd></div>
+                    <div><dt>@Texts.Get("logistics.expenses.f.supplier")</dt><dd>@WarehouseLabels.NameOf(suppliers, supplier)</dd></div>
                 }
                 @if (selected.Values["liters"]?.GetValue<decimal>() is { } liters)
                 {
-                    <div><dt>Litre</dt><dd>@FleetLabels.Capacity(liters, "L")</dd></div>
+                    <div><dt>@Texts.Get("logistics.expenses.f.liters")</dt><dd>@FleetLabels.Capacity(liters, "L")</dd></div>
                 }
                 @if (selected.Values["unitPrice"]?.GetValue<decimal>() is { } unitPrice)
                 {
-                    <div><dt>Litre fiyatı</dt><dd>@FleetLabels.Money(unitPrice, WarehouseLabels.Text(selected, "currency"))</dd></div>
+                    <div><dt>@Texts.Get("logistics.expenses.f.unit-price")</dt><dd>@FleetLabels.Money(unitPrice, WarehouseLabels.Text(selected, "currency"))</dd></div>
                 }
                 @if (selected.Values["odometerKm"]?.GetValue<int>() is { } km)
                 {
-                    <div><dt>Kilometre sayacı</dt><dd>@km.ToString("N0", Regional.Numbers) km</dd></div>
+                    <div><dt>@Texts.Get("logistics.expenses.f.odometer")</dt><dd>@km.ToString("N0", Regional.Numbers) km</dd></div>
                 }
                 @if (WarehouseLabels.Flag(selected, "chargeToDriver"))
                 {
-                    <div><dt>Sürücüye rücu</dt><dd><span class="badge stage-proposal">Rücu edilecek (bilgi)</span></dd></div>
+                    <div><dt>@Texts.Get("logistics.expenses.f.charge")</dt><dd><span class="badge stage-proposal">@Texts.Get("logistics.expenses.charge-badge")</span></dd></div>
                 }
                 @if (WarehouseLabels.Text(selected, "statusReason") is { Length: > 0 } reason)
                 {
@@ -64,18 +64,18 @@
             </dl>
             <LogisticsActionsBar Kind="expenses" Record="selected" Changed="DecidedAsync" />
             <ExpenseTransferPanel Expense="selected" Changed="DecidedAsync" />
-            <AttachmentPanel EntityKey="@LogisticsAccess.TripExpenseEntityKey" RecordId="selected.Id" CanWrite="@(Session.Can(LogisticsAccess.ExpensesWrite) && LogisticsAccess.ExpenseFilesWritable(WarehouseLabels.Text(selected, "status"), WarehouseLabels.Flag(selected, "tripCancelled")))" Title="Makbuz ve fiş" EmptyText="Makbuz ya da fiş eklenmedi." />
+            <AttachmentPanel EntityKey="@LogisticsAccess.TripExpenseEntityKey" RecordId="selected.Id" CanWrite="@(Session.Can(LogisticsAccess.ExpensesWrite) && LogisticsAccess.ExpenseFilesWritable(WarehouseLabels.Text(selected, "status"), WarehouseLabels.Flag(selected, "tripCancelled")))" Title="@Texts.Get("logistics.expenses.files.title")" EmptyText="@Texts.Get("logistics.expenses.files.empty")" />
             <div class="list-toolbar">
-                <button type="button" class="btn btn-outline-secondary" @onclick="Close">Kapat</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.close")</button>
             </div>
         </section>
     }
 
-    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="Masraf görünümleri" NewView="StartNaming" NewViewText="Görünüm" />
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("logistics.expenses.views")" NewView="StartNaming" NewViewText="@Texts.Get("logistics.expenses.new-view")" />
 
     <div class="list-toolbar">
         <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
-            <input class="form-control" type="search" aria-label="Masraflarda ara" placeholder="Açıklama ara" @bind="search" />
+            <input class="form-control" type="search" aria-label="@Texts.Get("logistics.expenses.search.label")" placeholder="@Texts.Get("logistics.expenses.search.placeholder")" @bind="search" />
         </form>
         <GridColumnPicker State="grid" Changed="ColumnsChanged" />
     </div>
@@ -89,20 +89,20 @@
     }
     else if (page.Items.Count == 0)
     {
-        <EmptyState Compact="true" Title="Bu görünüme uyan masraf yok." />
+        <EmptyState Compact="true" Title="@Texts.Get("logistics.expenses.empty")" />
     }
     else
     {
         <p class="text-muted" role="status" aria-live="polite">@Summary</p>
         <table class="table record-table">
-            <caption class="visually-hidden">Sefer masrafları</caption>
+            <caption class="visually-hidden">@Texts.Get("logistics.expenses.caption")</caption>
             <thead>
                 <tr>
                     @foreach (var column in grid.VisibleColumns)
                     {
                         <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                     }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">Eylemler</span></th>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -114,8 +114,8 @@
                             @Cell(column, record)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@($"{WarehouseLabels.Text(record, "description")} eylemleri")">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(record)"><AppIcon Name="pencil" Size="16" /> <span>Aç</span></button>
+                            <RowMenu Label="@Texts.Get("logistics.expenses.row-actions", WarehouseLabels.Text(record, "description"))">
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(record)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                             </RowMenu>
                         </td>
                     </tr>
@@ -130,12 +130,12 @@
     private const string Url = "/api/records/" + LogisticsAccess.TripExpenseEntityKey;
 
     /// <summary>Görünüm → durum süzgeci.</summary>
-    private static readonly IReadOnlyList<(string Key, string Label, string Icon, string? Status)> Views =
+    private static IReadOnlyList<(string Key, string Label, string Icon, string? Status)> Views =>
     [
-        ("pending", "Bekleyenler", "hourglass", "pending"),
-        ("approved", "Onaylananlar", "check-circle", "approved"),
-        ("rejected", "Reddedilenler", "x", "rejected"),
-        ("all", "Tüm masraflar", "list", null),
+        ("pending", Texts.Get("logistics.expenses.view.pending"), "hourglass", "pending"),
+        ("approved", Texts.Get("logistics.expenses.view.approved"), "check-circle", "approved"),
+        ("rejected", Texts.Get("logistics.expenses.view.rejected"), "x", "rejected"),
+        ("all", Texts.Get("logistics.expenses.view.all"), "list", null),
     ];
 
     private readonly Dictionary<Guid, string> trips = [];
@@ -165,12 +165,12 @@
         await Lookups.LoadAsync();
         grid.Define(
         [
-            new("expenseDate", "Tarih", "calendar", "expenseDate", "-expenseDate", Locked: true),
-            new("trip", "Sefer", "map-pin"),
-            new("kind", "Tür", "tag"),
-            new("description", "Açıklama", "type"),
-            new("amount", "Tutar", "hash", "amount", "-amount"),
-            new("status", "Durum", "tag", "status", "-status"),
+            new("expenseDate", Texts.Get("logistics.expenses.f.date"), "calendar", "expenseDate", "-expenseDate", Locked: true),
+            new("trip", Texts.Get("logistics.expenses.f.trip"), "map-pin"),
+            new("kind", Texts.Get("common.field.kind"), "tag"),
+            new("description", Texts.Get("common.field.description"), "type"),
+            new("amount", Texts.Get("logistics.expenses.f.amount"), "hash", "amount", "-amount"),
+            new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
         ]);
         await views.LoadAsync();
         await ChooseViewAsync(Views[0].Key);
@@ -270,9 +270,9 @@
     /// <summary>Durum gerekçesinin adı: son iş akışı adımının gerekçesidir (onay, ret; beklemede ise başka sefere aktarma, ADR-0038 bölüm 28).</summary>
     private static string ReasonLabel(string? status) => status switch
     {
-        "approved" => "Onay gerekçesi",
-        "rejected" => "Ret gerekçesi",
-        _ => "Aktarma gerekçesi",
+        "approved" => Texts.Get("logistics.expenses.reason.approved"),
+        "rejected" => Texts.Get("logistics.expenses.reason.rejected"),
+        _ => Texts.Get("logistics.expenses.reason.transfer"),
     };
 
     /// <summary>Karar verildi: liste yenilenir, karar verilmiş masraf (güncel haliyle) açık kalır.</summary>
@@ -294,7 +294,7 @@
 
             var approved = Total("approved");
             var pending = Total("pending");
-            return $"Bu sayfada — onaylı: {(approved.Length == 0 ? "—" : approved)} · beklemede: {(pending.Length == 0 ? "—" : pending)}";
+            return Texts.Get("logistics.expenses.summary", approved.Length == 0 ? "—" : approved, pending.Length == 0 ? "—" : pending);
         }
     }
 
@@ -310,7 +310,7 @@
         "amount" => @<text>@FleetLabels.Money(Amount(record), WarehouseLabels.Text(record, "currency"))</text>,
         "status" => @<text><span class="badge @StatusBadge(WarehouseLabels.Text(record, "status"))">@StatusLabel(WarehouseLabels.Text(record, "status"))</span>@if (WarehouseLabels.Flag(record, "tripCancelled"))
             {
-                <text> </text><span class="badge @LogisticsLabels.TripStatusBadge("cancelled")">Sefer iptal edildi</span>
+                <text> </text><span class="badge @LogisticsLabels.TripStatusBadge("cancelled")">@Texts.Get("logistics.expenses.trip-cancelled")</span>
             }</text>,
         _ => @<text></text>,
     };
@@ -320,7 +320,8 @@
     private static string DayText(RecordResponse record) =>
         FleetLabels.Day(WarehouseLabels.Text(record, "expenseDate")) is { } day ? FleetLabels.Date(day) : "—";
 
-    private static string StatusLabel(string key) => LogisticsAccess.ExpenseStatuses.FirstOrDefault(s => s.Key == key).Label ?? key;
+    private static string StatusLabel(string key) =>
+        Texts.GetOr($"logistics.expense-status.{key}", LogisticsAccess.ExpenseStatuses.FirstOrDefault(s => s.Key == key).Label ?? key);
 
     /// <summary>Beklemede dikkat tonu, onaylı başarı tonu, reddedilen kayıp tonu.</summary>
     private static string StatusBadge(string key) => key switch
