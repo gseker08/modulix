@@ -121,7 +121,7 @@ public class HrAutomationTests(CrmAutomationFixture fixture) : IClassFixture<Crm
         var post = await PostAsync(writer, "/api/records/hr.blog-post", new JsonObject { ["title"] = "Bahar şenliği", ["body"] = "Metin" });
         post = await BlogActAsync(writer, post, "submit");
         await DeliverAndRunAsync(a.TenantId);
-        Assert.Contains("Onay bekleyen blog yazısı: Bahar şenliği", await InboxAsync(admin));
+        await AssertInboxContainsAsync(admin, admin, "Onay bekleyen blog yazısı: Bahar şenliği");
         Assert.Empty(await InboxAsync(other));
 
         post = await BlogActAsync(admin, post, "return", "Fotoğraf ekleyin.");
@@ -131,7 +131,7 @@ public class HrAutomationTests(CrmAutomationFixture fixture) : IClassFixture<Crm
         post = await BlogActAsync(writer, await GetAsync(writer, $"/api/records/hr.blog-post/{post.Id}"), "submit");
         await BlogActAsync(admin, post, "publish");
         await DeliverAndRunAsync(a.TenantId);
-        Assert.Contains("Yazınız yayınlandı: Bahar şenliği", await InboxAsync(writer));
+        await AssertInboxContainsAsync(writer, admin, "Yazınız yayınlandı: Bahar şenliği");
         Assert.Equal(2, (await InboxAsync(writer)).Count);
 
         // B firmasında kural yok: bildirim yok.
@@ -207,7 +207,7 @@ public class HrAutomationTests(CrmAutomationFixture fixture) : IClassFixture<Crm
         // Yayında olmayan (taslak) duyuru: kural kaydı okur ve bildirim yazar; B firmasında kural yok.
         await PostAsync(admin, "/api/records/hr.announcement", new JsonObject { ["title"] = "Taslak duyuru", ["body"] = "Metin" });
         await DeliverAndRunAsync(a.TenantId);
-        Assert.Contains("Yeni duyuru hazırlandı", await InboxAsync(admin));
+        await AssertInboxContainsAsync(admin, admin, "Yeni duyuru hazırlandı");
         await DeliverAndRunAsync(b.TenantId);
         using var adminB = await LoginAsync(b.Admin);
         Assert.Empty(await InboxAsync(adminB));
@@ -276,6 +276,39 @@ public class HrAutomationTests(CrmAutomationFixture fixture) : IClassFixture<Crm
             draft.Name, draft.Description, draft.Priority, draft.StopProcessing, draft.ActiveFrom, draft.ActiveUntil,
             JsonSerializer.SerializeToElement(definition, AutomationJson.Options), rule.Rule.Version));
         Assert.True(update.IsSuccessStatusCode, await update.Content.ReadAsStringAsync());
+    }
+
+    // Bildirim beklenen yerde yoksa hata, o kiracının kural çalışmalarının dökümünü taşır. Bu test CI'da bir kez, kod değişmeden kırmızı çıkıp bir sonraki koşuda geçti
+    // (Bildirim kutusu boştu); neden kayıtlı kalmadığı için bir sonraki oluşta kural çalışmasının durumu (bekleyen, başarısız, adımı atlanmış) hatanın içinde görünür.
+    // Bekleme ya da yeniden deneme eklenmedi: bu, kararsızlığı gizlemez, yalnızca açıklar.
+    private async Task AssertInboxContainsAsync(HttpClient owner, HttpClient admin, string title)
+    {
+        var inbox = await InboxAsync(owner);
+        if (!inbox.Contains(title))
+        {
+            Assert.Fail($"Gelen kutusunda \"{title}\" yok. Gelen kutusu: [{string.Join(" | ", inbox)}]. Sahte saat: {fixture.Time.GetUtcNow():O}.\nKural çalışmaları:\n{await RunDumpAsync(admin)}");
+        }
+    }
+
+    private static async Task<string> RunDumpAsync(HttpClient admin)
+    {
+        try
+        {
+            var page = await admin.GetFromJsonAsync<AutomationRunPageDto>("/api/automation/runs?pageSize=30");
+            var lines = new List<string>();
+            foreach (var run in page?.Items ?? [])
+            {
+                var detail = await admin.GetFromJsonAsync<AutomationRunDetailDto>($"/api/automation/runs/{run.Id}");
+                var steps = string.Join("; ", (detail?.Steps ?? []).Select(s => $"{s.StepId}={s.Status} ({s.Summary})"));
+                lines.Add($"- {run.RuleName} v{run.VersionNo}: {run.Status} {run.Note} [sonraki deneme {detail?.NextAttemptAt:O}] {steps}");
+            }
+
+            return lines.Count == 0 ? "(hiç çalışma yok: olay kurala ulaşmadı ya da kural tetiklenmedi)" : string.Join('\n', lines);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or InvalidOperationException)
+        {
+            return $"(döküm alınamadı: {exception.Message})";
+        }
     }
 
     private static async Task<List<string>> InboxAsync(HttpClient client) =>
