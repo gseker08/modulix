@@ -14189,5 +14189,8 @@
   "admin.flow.outcome.notpermitted": "İstifadə oluna bilmir",
   "admin.flow.outcome.rulenotmatched": "Qayda şərti ödənmir, işləməz",
   "admin.flow.outcomeStale": "Nişanlar son yoxlamanın nümunə qeyddəki nəticəsidir; qaydanı dəyişmisinizsə yenidən yoxlayın. Heç nə işlədilmədi.",
-  "admin.flow.edit": "{0}. addımı formada redaktə et"
+  "admin.flow.edit": "{0}. addımı formada redaktə et",
+  "marketing.journeyDetail.exit.previewTitle": "Öncədən baxış",
+  "marketing.journeyDetail.exit.previewCount": "Bu şərti hazırda {0} hədəf ödəyir ({1})",
+  "marketing.journeyDetail.exit.previewHelp": "Say yadda saxlanmamış şərtlə və səlahiyyətinizlə hesablanır; heç nə yazılmır. Şərti artıq ödəyən hədəf səyahətə daxil olmur; şərti ödəyən aktiv qeydlər növbəti giriş turunda səyahətdən çıxır."
 }

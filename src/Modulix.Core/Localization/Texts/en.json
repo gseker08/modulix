@@ -14189,5 +14189,8 @@
   "admin.flow.outcome.notpermitted": "Unavailable",
   "admin.flow.outcome.rulenotmatched": "Rule condition not met, would not run",
   "admin.flow.outcomeStale": "The badges are the result of the last validation on the sample record; validate again if you changed the rule. Nothing was run.",
-  "admin.flow.edit": "Edit step {0} in the form"
+  "admin.flow.edit": "Edit step {0} in the form",
+  "marketing.journeyDetail.exit.previewTitle": "Preview",
+  "marketing.journeyDetail.exit.previewCount": "{0} targets meet this condition now ({1})",
+  "marketing.journeyDetail.exit.previewHelp": "The count is computed with the unsaved condition and your permissions; nothing is written. A target that already meets the condition does not enter the journey; active enrollments that meet it leave on the next entry round."
 }

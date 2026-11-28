@@ -14189,5 +14189,8 @@
   "admin.flow.outcome.notpermitted": "Kullanılamıyor",
   "admin.flow.outcome.rulenotmatched": "Kural koşulu sağlanmıyor, çalışmaz",
   "admin.flow.outcomeStale": "Rozetler son doğrulamanın örnek kayıttaki sonucudur; kuralı değiştirdiyseniz yeniden doğrulayın. Hiçbir şey çalıştırılmadı.",
-  "admin.flow.edit": "{0}. adımı formda düzenle"
+  "admin.flow.edit": "{0}. adımı formda düzenle",
+  "marketing.journeyDetail.exit.previewTitle": "Önizleme",
+  "marketing.journeyDetail.exit.previewCount": "Bu koşulu şu an {0} hedef sağlıyor ({1})",
+  "marketing.journeyDetail.exit.previewHelp": "Sayı, kaydedilmemiş koşulla ve yetkinizle hesaplanır; hiçbir şey yazılmaz. Koşulu zaten sağlayan hedef yolculuğa girmez; etkin kayıtlardan koşulu sağlayanlar bir sonraki giriş turunda yolculuktan çıkar."
 }
