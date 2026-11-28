@@ -31,6 +31,12 @@ internal static class SectorProfiles
             ],
             [
                 new(CrmModule.Lists.CompanySource, "Yük borsası"),
+
+                // Müşteri Tipi ve Müşteri Durumu tek listedir (Firma durumu); Makaroğlu Excel'indeki ek durumlar kategoriye bağlanır: Beklemede henüz müşteri olmamıştır
+                // (Potansiyel), eski müşteri ve kaybedilen firma Pasif'tir. Yalnızca eklenir, firmanın mevcut değerleri değişmez.
+                new(CrmModule.Lists.CompanyStatus, "Beklemede", CrmModule.CompanyStatusCategories.Prospect),
+                new(CrmModule.Lists.CompanyStatus, "Eski müşteri", CrmModule.CompanyStatusCategories.Inactive),
+                new(CrmModule.Lists.CompanyStatus, "Kaybedildi", CrmModule.CompanyStatusCategories.Inactive),
             ],
             ActivitySectorCode: "lojistik",
             Icon: "truck",

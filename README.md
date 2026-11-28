@@ -388,7 +388,7 @@ Firma yöneticisi her kayıt formunun düzenini kendine göre kurar: alanları t
 
 ### Sektör profilleri (Y9c)
 
-Profil, bir sektör için hazır başlangıç paketidir: modüller, özel alanlar ve liste değerleri. Dört profil kodda tanımlıdır (`Modulix.Api/Customization/SectorProfiles.cs`): Genel, Lojistik firması, Klinik, Üretici. Tanımlar açılışta modül kataloğuna göre doğrulanır; bilinmeyen modül, kayıt türü, liste veya kategori varsa uygulama açılmaz.
+Profil, bir sektör için hazır başlangıç paketidir: modüller, özel alanlar ve liste değerleri. Dört profil kodda tanımlıdır (`Modulix.Api/Customization/SectorProfiles.cs`): Genel, Lojistik firması, Klinik, Üretici. Tanımlar açılışta modül kataloğuna göre doğrulanır; bilinmeyen modül, kayıt türü, liste veya kategori varsa uygulama açılmaz. **Lojistik firması ve Firma durumu (27.11.2026):** Müşteri Tipi ve Müşteri Durumu tek listedir (Firma durumu: `crm.company-status`); lojistik profili listeye "Beklemede" (Potansiyel kategorisi), "Eski müşteri" ve "Kaybedildi" (Pasif kategorisi) değerlerini ekler. Yalnızca eklenir; profili olmayan ya da başka profildeki firmanın listesi değişmez, firma değerleri kendi liste ekranından ekleyip çıkarır.
 
 - Profil yalnızca ekler. Aynı adlı alan (arşivdekiler dahil) ve aynı adlı liste değeri (büyük/küçük harf fark etmez) atlanır; firmanın mevcut alanları ve değerleri değişmez. Yeni liste değeri kendi kategorisinin son değerinin arkasına eklenir. Alanlar ve değerler Y9a/Y9b servisleriyle eklenir, yani aynı kurallar ve denetim kayıtları geçerlidir. Hepsi tek işlemdir.
 - Profil yeniden uygulanabilir; o gün eksik olanlar eklenir. Profil tanımı sonradan değişirse firmalara kendiliğinden yansımaz.
