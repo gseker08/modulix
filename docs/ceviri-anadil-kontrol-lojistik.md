@@ -2,7 +2,7 @@
 
 Bu belge, Lojistik ekranlarının (Masraflar listesi, "Başka sefere aktar" paneli, sefer masraf paneli, teslim kanıtı paneli) sözlüğe taşınmasıyla eklenen **İngilizce (en)** ve **Azerice (az)** metinleri anadili konuşan bir gözden geçiren için toplar. Türkçe (tr) metinler kaynaktır; en/az metinleri taslaktır. Nasıl gözden geçirileceği için [ceviri-anadil-kontrol-e8.md](ceviri-anadil-kontrol-e8.md) belgesine bakın (yer tutucular `{0}`, `{1}` aynı sayıda kalır; anahtar adları değişmez). Lojistik'in kalan ekranları taşındıkça aynı belgeye eklenir.
 
-Toplam 82 anahtar (24a: masraf listesi ve aktarma paneli; 24b: sefer masraf paneli ve teslim kanıtı).
+Toplam 125 anahtar (24a: masraf listesi ve aktarma paneli; 24b: sefer masraf paneli ve teslim kanıtı; 24c: taşıma talepleri ve sevkiyat listesi ile formu)
 
 | Anahtar | Türkçe (kaynak) | English | Azərbaycanca | Öneri |
 |---|---|---|---|---|
@@ -88,3 +88,46 @@ Toplam 82 anahtar (24a: masraf listesi ve aktarma paneli; 24b: sefer masraf pane
 | `logistics.delivery-proof.reason` | Neden | Reason | Səbəb | |
 | `logistics.delivery-proof.files-title` | Fotoğraf ve imza | Photo and signature | Foto və imza | |
 | `logistics.delivery-proof.files-empty` | Teslim fotoğrafı ya da imzası henüz eklenmedi. | No delivery photo or signature added yet. | Təhvil fotosu və ya imzası hələ əlavə edilməyib. | |
+| `logistics.cargo-list.title.requests` | Taşıma talepleri | Transport requests | Daşıma sorğuları | |
+| `logistics.cargo-list.title.shipments` | Sevkiyatlar | Shipments | Göndərişlər | |
+| `logistics.cargo-list.subtitle.requests` | Müşterilerin taşıma isteklerini kaydedin; onaylanan talep sevkiyata dönüşür. | Record customers' transport requests; an approved request becomes a shipment. | Müştərilərin daşıma sorğularını qeyd edin; təsdiqlənən sorğu göndərişə çevrilir. | |
+| `logistics.cargo-list.subtitle.shipments` | Onaylanan taleplerden doğan yükleri planlamadan yola çıkışa kadar izleyin. | Follow the cargo created from approved requests from planning to departure. | Təsdiqlənən sorğulardan yaranan yükləri planlaşdırmadan yola çıxışa qədər izləyin. | |
+| `logistics.cargo-list.count` | {0} kayıt | {0} records | {0} qeyd | |
+| `logistics.cargo-list.views.requests` | Taşıma talepleri görünümleri | Transport request views | Daşıma sorğuları görünüşləri | |
+| `logistics.cargo-list.views.shipments` | Sevkiyatlar görünümleri | Shipment views | Göndərişlər görünüşləri | |
+| `logistics.cargo-list.search.requests` | Taşıma talepleri ara | Search transport requests | Daşıma sorğularında axtar | |
+| `logistics.cargo-list.search.shipments` | Sevkiyatlar ara | Search shipments | Göndərişlərdə axtar | |
+| `logistics.cargo-list.search-placeholder` | Müşteri, şehir veya yük tanımı ara | Search by customer, city or cargo description | Müştəri, şəhər və ya yük təsvirinə görə axtar | |
+| `logistics.cargo-list.new-request` | Yeni talep | New request | Yeni sorğu | |
+| `logistics.cargo-list.empty.requests` | Bu görünüme uyan taşıma talebi yok. | No transport requests match this view. | Bu görünüşə uyğun daşıma sorğusu yoxdur. | |
+| `logistics.cargo-list.empty.shipments` | Bu görünüme uyan sevkiyat yok; sevkiyat talep onaylanınca açılır. | No shipments match this view; a shipment is created when a request is approved. | Bu görünüşə uyğun göndəriş yoxdur; göndəriş sorğu təsdiqləndikdə yaranır. | |
+| `logistics.cargo-list.listed` | {0} kayıt listelendi. | {0} records listed. | {0} qeyd siyahılandı. | |
+| `logistics.cargo-list.view.new` | Onay bekleyen | Awaiting approval | Təsdiq gözləyən | |
+| `logistics.cargo-list.view.approved` | Onaylanan | Approved | Təsdiqlənən | |
+| `logistics.cargo-list.view.rejected` | Reddedilen | Rejected | Rədd edilən | |
+| `logistics.cargo-list.view.all-requests` | Tüm talepler | All requests | Bütün sorğular | |
+| `logistics.cargo-list.view.open` | Açık sevkiyatlar | Open shipments | Açıq göndərişlər | |
+| `logistics.cargo-list.view.pending` | Planlama bekleyen | Awaiting planning | Planlaşdırma gözləyən | |
+| `logistics.cargo-list.view.road` | Yolda | On the road | Yolda | |
+| `logistics.cargo-list.view.closed` | Kapanan | Closed | Bağlanan | |
+| `logistics.cargo-list.view.all-shipments` | Tüm sevkiyatlar | All shipments | Bütün göndərişlər | |
+| `logistics.cargo-list.col.customer` | Müşteri | Customer | Müştəri | |
+| `logistics.cargo-list.col.route` | Güzergâh | Route | Marşrut | |
+| `logistics.cargo-list.col.mode` | Taşıma türü | Transport mode | Daşıma növü | |
+| `logistics.cargo-list.col.pickup` | Yükleme | Loading | Yükləmə | |
+| `logistics.cargo-list.col.delivery-by` | En geç teslim | Deliver by | Ən gec təhvil | |
+| `logistics.cargo-list.col.cargo` | Yük | Cargo | Yük | |
+| `logistics.cargo-list.col.weight` | Ağırlık | Weight | Çəki | |
+| `logistics.cargo-editor.noun.request` | Taşıma talebi | Transport request | Daşıma sorğusu | |
+| `logistics.cargo-editor.noun.shipment` | Sevkiyat | Shipment | Göndəriş | |
+| `logistics.cargo-editor.heading-new` | Yeni taşıma talebi | New transport request | Yeni daşıma sorğusu | |
+| `logistics.cargo-editor.tabs-label` | {0} formu bölümleri | {0} form sections | {0} formasının bölmələri | |
+| `logistics.cargo-editor.customer-placeholder` | Müşteri firma seçin… | Select a customer company… | Müştəri şirkətini seçin… | |
+| `logistics.cargo-editor.sender-placeholder` | Boşsa müşteri | The customer if empty | Boşdursa müştəri | |
+| `logistics.cargo-editor.receiver-placeholder` | Alıcı firma seçin… | Select a receiver company… | Alıcı şirkətini seçin… | |
+| `logistics.cargo-editor.mode-help` | Komple: araç tek müşteriye; parsiyel: araç paylaşılır. Türleri firma ayarlarından yönetebilirsiniz. | Full load: the vehicle serves a single customer; part load: the vehicle is shared. You can manage the types in the company settings. | Tam yük: nəqliyyat vasitəsi tək müştəriyə xidmət edir; hissəli yük: vasitə paylaşılır. Növləri şirkət parametrlərindən idarə edə bilərsiniz. | |
+| `logistics.cargo-editor.ref-help` | Müşterinin sipariş ya da yük numarası; aynı referansla ikinci talep açılmaz. | The customer's order or cargo number; a second request cannot be opened with the same reference. | Müştərinin sifariş və ya yük nömrəsi; eyni istinadla ikinci sorğu açılmaz. | |
+| `logistics.cargo-editor.cargo-placeholder` | ör. 24 palet ambalajlı gıda, istiflenebilir | e.g. 24 pallets of packaged food, stackable | məs., 24 palet qablaşdırılmış qida, üst-üstə yığıla bilən | |
+| `logistics.cargo-editor.locked.request` | Bu talep kapandı (onaylandı, reddedildi ya da iptal edildi); bilgileri değiştirilemez. | This request is closed (approved, rejected or cancelled); its details cannot be changed. | Bu sorğu bağlandı (təsdiqləndi, rədd edildi və ya ləğv edildi); məlumatları dəyişdirilə bilməz. | |
+| `logistics.cargo-editor.locked.shipment` | Yüklemesi başlamış ya da kapanmış sevkiyatın yük bilgisi değiştirilemez. | The cargo details of a shipment whose loading has started or that is closed cannot be changed. | Yüklənməsi başlamış və ya bağlanmış göndərişin yük məlumatı dəyişdirilə bilməz. | |
+| `logistics.cargo-editor.layout-error` | Form düzeni yüklenemedi; sayfayı yenileyip yeniden deneyin. | The form layout could not be loaded; refresh the page and try again. | Forma düzəni yüklənə bilmədi; səhifəni yeniləyib yenidən cəhd edin. | |

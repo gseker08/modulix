@@ -19,13 +19,13 @@
         </div>
         <div class="form-toolbar-actions">
             <UnsavedChanges IsDirty="() => dirty" />
-            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">İptal</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
             <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">
                 @if (busy)
                 {
                     <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
                 }
-                Kaydet
+                @Texts.Get("common.save")
             </button>
         </div>
     </div>
@@ -50,23 +50,23 @@
     }
 
     <fieldset disabled="@ReadOnly">
-        <LayoutForm Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@($"{Noun} formu bölümleri")">
+        <LayoutForm Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("logistics.cargo-editor.tabs-label", Noun)">
             <Field Context="f">
                 @switch (f.Key)
                 {
                     case "customerPartyId":
                         <label class="@f.LabelClass()" for="cargo-customer">@f.Label</label>
-                        <LookupPicker Id="cargo-customer" LookupKey="@Lookup("customer")" @bind-Value="form.CustomerPartyId" Required="f.Required" Placeholder="Müşteri firma seçin…" Invalid="@(errors?.ContainsKey("customerPartyId") == true)" />
+                        <LookupPicker Id="cargo-customer" LookupKey="@Lookup("customer")" @bind-Value="form.CustomerPartyId" Required="f.Required" Placeholder="@Texts.Get("logistics.cargo-editor.customer-placeholder")" Invalid="@(errors?.ContainsKey("customerPartyId") == true)" />
                         <FieldError Field="customerPartyId" Errors="errors" />
                         break;
                     case "senderPartyId":
                         <label class="@f.LabelClass()" for="cargo-sender">@f.Label</label>
-                        <LookupPicker Id="cargo-sender" LookupKey="@Lookup("sender")" @bind-Value="form.SenderPartyId" Required="f.Required" Placeholder="Boşsa müşteri" Invalid="@(errors?.ContainsKey("senderPartyId") == true)" />
+                        <LookupPicker Id="cargo-sender" LookupKey="@Lookup("sender")" @bind-Value="form.SenderPartyId" Required="f.Required" Placeholder="@Texts.Get("logistics.cargo-editor.sender-placeholder")" Invalid="@(errors?.ContainsKey("senderPartyId") == true)" />
                         <FieldError Field="senderPartyId" Errors="errors" />
                         break;
                     case "receiverPartyId":
                         <label class="@f.LabelClass()" for="cargo-receiver">@f.Label</label>
-                        <LookupPicker Id="cargo-receiver" LookupKey="@Lookup("receiver")" @bind-Value="form.ReceiverPartyId" Required="f.Required" Placeholder="Alıcı firma seçin…" Invalid="@(errors?.ContainsKey("receiverPartyId") == true)" />
+                        <LookupPicker Id="cargo-receiver" LookupKey="@Lookup("receiver")" @bind-Value="form.ReceiverPartyId" Required="f.Required" Placeholder="@Texts.Get("logistics.cargo-editor.receiver-placeholder")" Invalid="@(errors?.ContainsKey("receiverPartyId") == true)" />
                         <FieldError Field="receiverPartyId" Errors="errors" />
                         break;
                     case "transportModeKey":
@@ -78,13 +78,13 @@
                             }
                         </select>
                         <FieldError Field="transportModeKey" Errors="errors" />
-                        <small class="text-muted">Komple: araç tek müşteriye; parsiyel: araç paylaşılır. Türleri firma ayarlarından yönetebilirsiniz.</small>
+                        <small class="text-muted">@Texts.Get("logistics.cargo-editor.mode-help")</small>
                         break;
                     case "externalRef":
                         <label class="@f.LabelClass()" for="cargo-ref">@f.Label</label>
                         <input id="cargo-ref" class="form-control" maxlength="100" required="@f.Required" aria-required="@f.AriaRequired()" disabled="@(form.Id is not null)" @bind="form.ExternalRef" />
                         <FieldError Field="externalRef" Errors="errors" />
-                        <small class="text-muted">Müşterinin sipariş ya da yük numarası; aynı referansla ikinci talep açılmaz.</small>
+                        <small class="text-muted">@Texts.Get("logistics.cargo-editor.ref-help")</small>
                         break;
                     case "pickupCity":
                         <label class="@f.LabelClass()" for="cargo-from">@f.Label</label>
@@ -138,7 +138,7 @@
                         break;
                     case "cargoDescription":
                         <label class="@f.LabelClass()" for="cargo-desc">@f.Label</label>
-                        <textarea id="cargo-desc" class="form-control" rows="2" maxlength="2000" required="@f.Required" aria-required="@f.AriaRequired()" placeholder="ör. 24 palet ambalajlı gıda, istiflenebilir" @bind="form.CargoDescription"></textarea>
+                        <textarea id="cargo-desc" class="form-control" rows="2" maxlength="2000" required="@f.Required" aria-required="@f.AriaRequired()" placeholder="@Texts.Get("logistics.cargo-editor.cargo-placeholder")" @bind="form.CargoDescription"></textarea>
                         <FieldError Field="cargoDescription" Errors="errors" />
                         break;
                     case "weightKg":
@@ -182,8 +182,8 @@
     </fieldset>
 
     <div class="form-actions">
-        <button type="button" class="btn btn-outline-secondary ms-auto" @onclick="Cancelled">İptal</button>
-        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">Kaydet</button>
+        <button type="button" class="btn btn-outline-secondary ms-auto" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
+        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
     </div>
 </form>
 
@@ -199,7 +199,7 @@
 }
 
 @code {
-    private static readonly IReadOnlyList<SegmentOption<bool>> HazardousOptions = [new(false, "Hayır"), new(true, "Evet")];
+    private static IReadOnlyList<SegmentOption<bool>> HazardousOptions => [new(false, Texts.Get("common.no")), new(true, Texts.Get("common.yes"))];
 
     private bool dirty;
     private FormLayoutDto? layout;
@@ -229,9 +229,9 @@
 
     private string Url => "/api/records/" + EntityKey;
 
-    private string Noun => IsRequest ? "Taşıma talebi" : "Sevkiyat";
+    private string Noun => Texts.Get(IsRequest ? "logistics.cargo-editor.noun.request" : "logistics.cargo-editor.noun.shipment");
 
-    private string Heading => Record is null ? "Yeni taşıma talebi" : Noun;
+    private string Heading => Record is null ? Texts.Get("logistics.cargo-editor.heading-new") : Noun;
 
     private string Status => Record is null ? string.Empty : WarehouseLabels.Text(Record, "status");
 
@@ -240,9 +240,7 @@
     /// <summary>Talep yalnızca "Yeni"yken, sevkiyat yükleme başlayana kadar düzenlenir.</summary>
     private bool ReadOnly => Record is not null && !(IsRequest ? Status == "new" : Status is "pending" or "planned");
 
-    private string LockedText => IsRequest
-        ? "Bu talep kapandı (onaylandı, reddedildi ya da iptal edildi); bilgileri değiştirilemez."
-        : "Yüklemesi başlamış ya da kapanmış sevkiyatın yük bilgisi değiştirilemez.";
+    private string LockedText => Texts.Get(IsRequest ? "logistics.cargo-editor.locked.request" : "logistics.cargo-editor.locked.shipment");
 
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
 
@@ -259,7 +257,7 @@
     protected override async Task OnInitializedAsync()
     {
         layout = await Layouts.ForAsync(EntityKey);
-        layoutError = layout is null ? "Form düzeni yüklenemedi; sayfayı yenileyip yeniden deneyin." : null;
+        layoutError = layout is null ? Texts.Get("logistics.cargo-editor.layout-error") : null;
     }
 
     /// <summary>Form yalnızca başka bir kayıt verildiğinde yeniden doldurulur; yazılanlar kaybolmaz.</summary>
