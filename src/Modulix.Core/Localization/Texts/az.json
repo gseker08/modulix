@@ -12290,6 +12290,8 @@
   "crm.public-quote.optional-note": "Seçimli və alternativ bəndlər cəmə daxil deyil (xalis {0}).",
   "crm.public-quote.group-subtotal": "{0} yekunu (əlavə haqlar daxil)",
   "crm.public-quote.unlisted-charges-note": "Yekunlara ayrıca sətir kimi göstərilməyən əlavə haqlar daxildir.",
+  "crm.public-quote.reporting-total": "Göstərici yekun ({0})",
+  "crm.public-quote.reporting-note": "1 {0} = {1} {2} ({3} tarixli məzənnə). Yalnız məlumat üçündür; qüvvədə olan məbləğ {0} üzrə yekundur.",
   "crm.public-quote.download": "PDF kimi yüklə",
   "crm.public-quote.digest": "Sənəd xülasəsi (SHA-256):",
   "crm.public-quote.decision": "Qərarınız",

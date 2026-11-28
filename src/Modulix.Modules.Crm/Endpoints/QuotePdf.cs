@@ -18,7 +18,7 @@ public static class QuotePdf
     /// Şablon sürümü: görünüm değiştiğinde artırılır; belgeyle birlikte saklanır. 2: grup alt toplam satırı ve "ayrıca gösterilmeyen ek ücretleri içerir" notu
     /// (ek ücret sunum seçimi, ADR-0018 Dilim 2c); eski belgeler 1 olarak kalır.
     /// </summary>
-    public const int TemplateVersion = 2;
+    public const int TemplateVersion = 3;
 
     private static readonly NumberFormatInfo Numbers = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = ".", NumberGroupSizes = [3] };
     private static readonly string Accent = "#1F4E79";
@@ -260,6 +260,14 @@ public static class QuotePdf
             if (quote.IncludesUnlistedCharges)
             {
                 column.Item().PaddingTop(4).Text(t.Get("crm.public-quote.unlisted-charges-note")).FontSize(7.5f).FontColor(Muted);
+            }
+
+            // Gösterge tutarı yalnızca bilgidir: teklif para birimindeki toplam geçerlidir.
+            if (quote.ReportingCurrency is { } reporting && quote.ReportingGross is { } reportingGross && quote.ExchangeRate is { } rate)
+            {
+                Row(t.Get("crm.public-quote.reporting-total", reporting), "≈ " + Money(reportingGross, reporting));
+                column.Item().PaddingTop(2).Text(t.Get("crm.public-quote.reporting-note", quote.Currency, rate.ToString("0.####", Numbers), reporting,
+                    quote.ExchangeRateDate?.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "-")).FontSize(7.5f).FontColor(Muted);
             }
         });
 

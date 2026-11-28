@@ -132,11 +132,26 @@ public class QuoteDocumentComposerTests
                 new QuoteSnapshotLine("Ardiye Bedeli", null, "Ayrı ücret", null, 1m, null, 10m, "None", 0m, 20m, "Standard", false, true, null, 10m, 0m, 10m, 2m, 12m),
             ],
             [new QuoteSnapshotTax(20m, 180m, 36m)], 160m, 0m, 180m, 36m, 216m, 0m, null, null, null,
-            [new QuoteSnapshotGroupSubtotal("Ardiye Bedeli", 180m)], IncludesUnlistedCharges: true);
+            [new QuoteSnapshotGroupSubtotal("Ardiye Bedeli", 180m)], IncludesUnlistedCharges: true,
+            ReportingCurrency: "TRY", ExchangeRate: 40.25m, ExchangeRateDate: new DateOnly(2026, 11, 24), ReportingGross: 8694m);
 
         var pdf = QuotePdf.Render(snapshot, new LocalizedTexts("tr", new KeyCatalog()));
 
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));
-        Assert.Equal(2, QuotePdf.TemplateVersion);
+        // Şablon sürümü 3: gösterge tutarı satırı eklendi; daha önce sunulmuş belgeler eski haliyle kalır.
+        Assert.Equal(3, QuotePdf.TemplateVersion);
+    }
+
+    [Fact]
+    public void The_pdf_renders_without_a_reporting_amount()
+    {
+        var snapshot = new QuoteDocumentSnapshot(
+            1, "TK-2026-2", 1, "Teklif", null, new DateOnly(2026, 11, 25), null, DateTimeOffset.UtcNow, "EUR", false, "Anka Ltd.", null, null, null, null,
+            new QuoteSellerInfo("Satıcı", null, null),
+            [new QuoteSnapshotLine(null, null, "Kalem", null, 1m, null, 100m, "None", 0m, 20m, "Standard", false, true, null, 100m, 0m, 100m, 20m, 120m)],
+            [new QuoteSnapshotTax(20m, 100m, 20m)], 100m, 0m, 100m, 20m, 120m, 0m, null, null, null);
+
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(QuotePdf.Render(snapshot, new LocalizedTexts("tr", new KeyCatalog())), 0, 5));
+        Assert.Null(snapshot.ReportingGross);
     }
 }

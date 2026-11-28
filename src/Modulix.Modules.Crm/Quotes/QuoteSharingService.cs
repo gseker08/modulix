@@ -105,7 +105,10 @@ internal sealed class QuoteSharing(
             company.IsSuccess ? Text(company.Value!, "city") : null, contactName is { Length: > 0 } ? contactName : null, contactEmail, seller, lines, taxGroups,
             quote.ListTotal, quote.DiscountTotal, quote.NetTotal, quote.TaxTotal, quote.GrossTotal, quote.OptionalNet,
             quote.PaymentTerms, quote.DeliveryTerms, quote.CommercialTerms, composed.GroupSubtotals.Count > 0 ? composed.GroupSubtotals : null,
-            composed.IncludesUnlistedCharges));
+            composed.IncludesUnlistedCharges,
+            // Gösterge (bilgi) tutarı: teklif toplamı değişmez; kur ve tutar belgeyle birlikte sabitlenir, PDF ve müşteri sayfası aynı tutarı gösterir.
+            quote.ReportingCurrency, quote.ExchangeRate, quote.ExchangeRateDate,
+            quote.ReportingCurrency is not null && quote.ExchangeRate is { } reportingRate ? decimal.Round(quote.GrossTotal * reportingRate, 2, MidpointRounding.AwayFromZero) : null));
     }
 
     public async Task<RecordResult<QuoteDocumentInfo>> StoreDocumentAsync(
