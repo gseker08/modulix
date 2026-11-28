@@ -137,6 +137,32 @@
                         <SegmentConditionEditor Node="exitRoot" Fields="exitCatalog.Fields" Changed="OnExitChanged" />
                     </fieldset>
                     <ErrorSummary Errors="exitErrors" />
+                    @if (exitPreview is not null)
+                    {
+                        <section aria-labelledby="exit-preview-title">
+                            <h3 id="exit-preview-title" class="h6">@Texts.Get("marketing.journeyDetail.exit.previewTitle")</h3>
+                            <p role="status" aria-live="polite">@Texts.Strong("marketing.journeyDetail.exit.previewCount", exitPreview.Count.ToString("N0"), MarketingLabels.Label(MarketingLabels.Targets, journey.Target)) · @exitPreview.DurationMs ms</p>
+                            <p class="small text-muted">@Texts.Get("marketing.journeyDetail.exit.previewHelp")</p>
+                            @if (exitPreview.RowsHidden)
+                            {
+                                <p class="text-muted">@Texts.Get("marketing.segmentDetail.rowsHidden")</p>
+                            }
+                            else if (exitPreview.Rows.Count > 0)
+                            {
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.previewCaption")</caption>
+                                    <thead><tr><th scope="col">@Texts.Get("marketing.col.target")</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var r in exitPreview.Rows) { <tr><td data-label="@Texts.Get("marketing.col.target")" class="primary">@(r.Label ?? r.Id.ToString())</td></tr> }
+                                    </tbody>
+                                </table>
+                            }
+                        </section>
+                    }
+
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" disabled="@(busy || previewing)" aria-busy="@(previewing ? "true" : "false")" @onclick="PreviewExitConditionAsync">@Texts.Get("marketing.preview")</button>
+                    </div>
                     @if (CanWrite && !IsArchived)
                     {
                         <div class="form-actions">
@@ -198,6 +224,8 @@
     private ConditionNode? exitRoot;
     private IReadOnlyDictionary<string, string[]>? exitErrors;
     private bool exitDirty;
+    private SegmentEvaluationDto? exitPreview;
+    private bool previewing;
 
     private IReadOnlyList<TabItem> Tabs =>
     [
@@ -244,6 +272,7 @@
         reentry = value.ReentryPolicy;
         exitRoot = ConditionNode.FromJson(value.ExitCondition);
         exitDirty = false;
+        exitPreview = null;
         segmentName = (await Api.GetAsync<SegmentDto>($"/api/marketing/segments/{value.SegmentId}")).Value?.Name;
     }
 
@@ -298,7 +327,36 @@
         exitDirty = true;
     }
 
-    private void OnExitChanged() => exitDirty = true;
+    // Koşul değişince önceki önizleme artık güncel değildir.
+    private void OnExitChanged()
+    {
+        exitDirty = true;
+        exitPreview = null;
+    }
+
+    // Önizleme yazmaz: koşulu şu an sağlayan hedef sayısını (alan yetkisi ve veri kapsamıyla) ve ilk satırları verir. Koşulu zaten sağlayan hedef yolculuğa girmez (dilim 2c-3).
+    private async Task PreviewExitConditionAsync()
+    {
+        if (exitRoot is null || journey is null)
+        {
+            return;
+        }
+
+        previewing = true;
+        exitErrors = null;
+        message = null;
+        var result = await Api.PostAsync<SegmentEvaluationDto>("/api/marketing/segments/preview", new PreviewSegmentRequest(journey.Target, exitRoot.ToJson(), 1, 5));
+        previewing = false;
+        if (result.IsSuccess)
+        {
+            exitPreview = result.Value;
+            return;
+        }
+
+        exitPreview = null;
+        exitErrors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+        Report(exitErrors is null ? result.Error : null, true);
+    }
 
     private async Task SaveExitConditionAsync()
     {
