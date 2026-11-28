@@ -2,7 +2,9 @@
 
 Bu belge, Lojistik ekranlarının (Masraflar listesi, "Başka sefere aktar" paneli, sefer masraf paneli, teslim kanıtı paneli) sözlüğe taşınmasıyla eklenen **İngilizce (en)** ve **Azerice (az)** metinleri anadili konuşan bir gözden geçiren için toplar. Türkçe (tr) metinler kaynaktır; en/az metinleri taslaktır. Nasıl gözden geçirileceği için [ceviri-anadil-kontrol-e8.md](ceviri-anadil-kontrol-e8.md) belgesine bakın (yer tutucular `{0}`, `{1}` aynı sayıda kalır; anahtar adları değişmez). Lojistik'in kalan ekranları taşındıkça aynı belgeye eklenir.
 
-Toplam 125 anahtar (24a: masraf listesi ve aktarma paneli; 24b: sefer masraf paneli ve teslim kanıtı; 24c: taşıma talepleri ve sevkiyat listesi ile formu)
+Toplam 195 anahtar (24a: masraf listesi ve aktarma paneli; 24b: sefer masraf paneli ve teslim kanıtı; 24c: taşıma talepleri ve sevkiyat listesi ile formu; 24d: Lojistik panosu ve güzergâh haritası).
+
+**Gözden geçirenin bilmesi gerekenler:** (1) İngilizce metinlerde çoğul biçim yoktur; sayı alan cümleler "1 deliveries failed", "1 documents have expired", "1 records" gibi tekil durumda hatalı okunur. Yeni çoğul altyapısı ayrı iştir; bu cümleler gözden geçirilirken sayıdan bağımsız bir ifade önerilebilir. (2) Pano yüzdesi `%95,6` biçimiyle yazılır (sayı ve yüzde biçimi dilden değil bölgesel ayardan gelir). (3) Ülke adları (`CountryCatalog.NameTr`), şehir adları (yer kataloğu) ve sunucudan gelen belge türü etiketleri Türkçe kalır.
 
 | Anahtar | Türkçe (kaynak) | English | Azərbaycanca | Öneri |
 |---|---|---|---|---|
@@ -131,3 +133,73 @@ Toplam 125 anahtar (24a: masraf listesi ve aktarma paneli; 24b: sefer masraf pan
 | `logistics.cargo-editor.locked.request` | Bu talep kapandı (onaylandı, reddedildi ya da iptal edildi); bilgileri değiştirilemez. | This request is closed (approved, rejected or cancelled); its details cannot be changed. | Bu sorğu bağlandı (təsdiqləndi, rədd edildi və ya ləğv edildi); məlumatları dəyişdirilə bilməz. | |
 | `logistics.cargo-editor.locked.shipment` | Yüklemesi başlamış ya da kapanmış sevkiyatın yük bilgisi değiştirilemez. | The cargo details of a shipment whose loading has started or that is closed cannot be changed. | Yüklənməsi başlamış və ya bağlanmış göndərişin yük məlumatı dəyişdirilə bilməz. | |
 | `logistics.cargo-editor.layout-error` | Form düzeni yüklenemedi; sayfayı yenileyip yeniden deneyin. | The form layout could not be loaded; refresh the page and try again. | Forma düzəni yüklənə bilmədi; səhifəni yeniləyib yenidən cəhd edin. | |
+| `logistics.dashboard.title` | Lojistik panosu | Logistics dashboard | Logistika paneli | |
+| `logistics.dashboard.subtitle-empty` | Operasyonun bugünkü durumu | Today's operations status | Əməliyyatların bugünkü vəziyyəti | |
+| `logistics.dashboard.subtitle` | {0} · talepten teslime operasyonun durumu | {0} · operations status from request to delivery | {0} · sorğudan təhvilə qədər əməliyyatların vəziyyəti | |
+| `logistics.dashboard.refresh` | Yenile | Refresh | Yenilə | |
+| `logistics.dashboard.trips-link` | Seferler | Trips | Reyslər | |
+| `logistics.dashboard.retry` | Tekrar dene | Try again | Yenidən cəhd et | |
+| `logistics.dashboard.hero.label` | Bugünün operasyonu | Today's operations | Bugünkü əməliyyatlar | |
+| `logistics.dashboard.hero.trips-on-road` | {0} sefer yolda | {0} trips on the road | {0} reys yolda | |
+| `logistics.dashboard.hero.trips-note` | {0} hazır · {1} sefer bugün başlıyor | {0} ready · {1} trips starting today | {0} hazır · {1} reys bu gün başlayır | |
+| `logistics.dashboard.hero.shipments-on-road` | {0} sevkiyat yolda | {0} shipments on the road | {0} göndəriş yolda | |
+| `logistics.dashboard.hero.summary` | Operasyon özeti | Operations summary | Əməliyyat xülasəsi | |
+| `logistics.dashboard.hero.deliveries30` | Son 30 günde {0} teslim kaydı | {0} delivery records in the last 30 days | Son 30 gündə {0} təhvil qeydi | |
+| `logistics.dashboard.hero.damaged` | {0} hasar işaretli | {0} flagged as damaged | {0} zədə qeyd olunub | |
+| `logistics.dashboard.stat.awaiting` | Onay bekleyen talep | Requests awaiting approval | Təsdiq gözləyən sorğu | |
+| `logistics.dashboard.stat.pending` | Planlama bekleyen sevkiyat | Shipments awaiting planning | Planlaşdırma gözləyən göndəriş | |
+| `logistics.dashboard.stat.late` | Teslim günü geçmiş | Past delivery date | Təhvil günü keçmiş | |
+| `logistics.dashboard.kpi.oldest-today` | En eskisi bugün açıldı | The oldest was opened today | Ən köhnəsi bu gün açılıb | |
+| `logistics.dashboard.kpi.oldest-days` | En eskisi {0} gündür bekliyor | The oldest has been waiting {0} days | Ən köhnəsi {0} gündür gözləyir | |
+| `logistics.dashboard.kpi.no-waiting` | Bekleyen talep yok | No waiting requests | Gözləyən sorğu yoxdur | |
+| `logistics.dashboard.kpi.pickup-soon` | {0} tanesinin yüklemesi yarına kadar | {0} of them load by tomorrow | {0} dənəsinin yüklənməsi sabaha qədərdir | |
+| `logistics.dashboard.kpi.no-pickup-soon` | Yarına kadar yüklemesi olan yok | None load by tomorrow | Sabaha qədər yüklənən yoxdur | |
+| `logistics.dashboard.kpi.trips-on-road` | Yoldaki sefer | Trips on the road | Yoldakı reyslər | |
+| `logistics.dashboard.kpi.trips-detail` | {0} hazır · {1} planlanıyor | {0} ready · {1} in planning | {0} hazır · {1} planlaşdırılır | |
+| `logistics.dashboard.kpi.success` | Teslim başarısı | Delivery success | Təhvil uğuru | |
+| `logistics.dashboard.kpi.no-data` | Veri yok | No data | Məlumat yoxdur | |
+| `logistics.dashboard.kpi.success-detail` | 30 gün: {0} teslim · {1} kısmi · {2} başarısız | 30 days: {0} delivered · {1} partial · {2} failed | 30 gün: {0} təhvil · {1} qismən · {2} uğursuz | |
+| `logistics.dashboard.active.title` | Yoldaki ve yaklaşan seferler | On-the-road and upcoming trips | Yoldakı və yaxınlaşan reyslər | |
+| `logistics.dashboard.active.link` | Seferlere git | Go to trips | Reyslərə keç | |
+| `logistics.dashboard.active.empty` | Yolda, hazır ya da bugün-yarın başlayacak sefer yok. | No trips on the road, ready or starting today or tomorrow. | Yolda, hazır və ya bu gün-sabah başlayacaq reys yoxdur. | |
+| `logistics.dashboard.active.help` | Çubuk, varış girilen durakların oranıdır; sefer adının üzerine gelince araç ve sıradaki durak görünür. | The bar is the share of stops with a recorded arrival; hover over the trip name to see the vehicle and the next stop. | Zolaq, gəliş daxil edilmiş dayanacaqların nisbətidir; reys adının üzərinə gələndə nəqliyyat vasitəsi və növbəti dayanacaq görünür. | |
+| `logistics.dashboard.open.link` | Sevkiyatlara git | Go to shipments | Göndərişlərə keç | |
+| `logistics.dashboard.open.empty` | Açık sevkiyat yok. | No open shipments. | Açıq göndəriş yoxdur. | |
+| `logistics.dashboard.open.chart` | Açık sevkiyatların duruma göre dağılımı | Open shipments by status | Açıq göndərişlərin statusa görə bölgüsü | |
+| `logistics.dashboard.open.caption` | açık sevkiyat | open shipments | açıq göndəriş | |
+| `logistics.dashboard.deliveries.title` | Son {0} günün teslimleri | Deliveries of the last {0} days | Son {0} günün təhvilləri | |
+| `logistics.dashboard.deliveries.empty` | Bu günlerde teslim kaydı yok. | No delivery records on these days. | Bu günlərdə təhvil qeydi yoxdur. | |
+| `logistics.dashboard.deliveries.chart` | Günlere göre teslim edilen ve kısmi teslim edilen sevkiyat | Delivered and partially delivered shipments by day | Günlərə görə təhvil verilən və qismən təhvil verilən göndərişlər | |
+| `logistics.dashboard.deliveries.failed` | Son 30 günde {0} teslim başarısız oldu. | {0} deliveries failed in the last 30 days. | Son 30 gündə {0} təhvil uğursuz oldu. | |
+| `logistics.dashboard.late.title` | Teslim günü geçenler | Past their delivery date | Təhvil günü keçənlər | |
+| `logistics.dashboard.late.all` | {0} sevkiyatın tümü | All {0} shipments | Bütün {0} göndəriş | |
+| `logistics.dashboard.late.empty` | En geç teslim günü geçmiş açık sevkiyat yok. | No open shipments past their latest delivery date. | Ən gec təhvil günü keçmiş açıq göndəriş yoxdur. | |
+| `logistics.dashboard.late.item` | En geç {0} · {1} | By {0} · {1} | Ən gec {0} · {1} | |
+| `logistics.dashboard.late.days` | {0} gün | {0} days | {0} gün | |
+| `logistics.dashboard.credentials.title` | Sürücü belgeleri | Driver documents | Sürücü sənədləri | |
+| `logistics.dashboard.credentials.link` | Belgelere git | Go to documents | Sənədlərə keç | |
+| `logistics.dashboard.credentials.empty` | Önümüzdeki 30 günde süresi dolan sürücü belgesi yok. | No driver documents expire in the next 30 days. | Növbəti 30 gündə müddəti bitən sürücü sənədi yoxdur. | |
+| `logistics.dashboard.credentials.summary` | {0} belgenin süresi dolmuş · {1} belge 30 gün içinde doluyor | {0} documents have expired · {1} documents expire within 30 days | {0} sənədin müddəti bitib · {1} sənədin müddəti 30 gün ərzində bitir | |
+| `logistics.dashboard.credentials.expired` | Süresi doldu | Expired | Müddəti bitdi | |
+| `logistics.dashboard.trip.no-vehicle` | Araç seçilmedi | No vehicle selected | Nəqliyyat vasitəsi seçilməyib | |
+| `logistics.dashboard.trip.next-stop` | sıradaki durak: {0} | next stop: {0} | növbəti dayanacaq: {0} | |
+| `logistics.dashboard.trip.all-arrived` | bütün duraklara varıldı | all stops reached | bütün dayanacaqlara çatılıb | |
+| `logistics.dashboard.trip.no-stops` | durak yok | no stops | dayanacaq yoxdur | |
+| `logistics.route-map.title` | Güzergâh haritası | Route map | Marşrut xəritəsi | |
+| `logistics.route-map.view-label` | Harita görünümü | Map view | Xəritə görünüşü | |
+| `logistics.route-map.view.auto` | Otomatik | Automatic | Avtomatik | |
+| `logistics.route-map.view.tr` | Türkiye | Turkey | Türkiyə | |
+| `logistics.route-map.view.europe` | Avrupa | Europe | Avropa | |
+| `logistics.route-map.view.world` | Dünya | World | Dünya | |
+| `logistics.route-map.failed` | Harita yüklenemedi. | The map could not be loaded. | Xəritə yüklənə bilmədi. | |
+| `logistics.route-map.loading` | Harita yükleniyor… | Loading the map… | Xəritə yüklənir… | |
+| `logistics.route-map.approx` | {0}: şehir katalogda yok, ülkenin yaklaşık merkezi | {0}: city not in the catalog, approximate center of the country | {0}: şəhər kataloqda yoxdur, ölkənin təxmini mərkəzi | |
+| `logistics.route-map.legend` | Güzergâhlar | Routes | Marşrutlar | |
+| `logistics.route-map.unmapped` | Haritada gösterilemeyen güzergâh: {0} (şehir adı yer kataloğunda yok). | Routes that cannot be shown on the map: {0} (the city name is not in the place catalog). | Xəritədə göstərilə bilməyən marşrut: {0} (şəhər adı yer kataloqunda yoxdur). | |
+| `logistics.route-map.none` | Yolda ya da planlı sevkiyat olmadığı için çizilecek güzergâh yok. | There is no route to draw because there are no shipments on the road or planned. | Yolda və ya planlı göndəriş olmadığı üçün çəkiləcək marşrut yoxdur. | |
+| `logistics.route-map.subtitle-empty` | Etkin sevkiyatların yükleme ve teslim şehirleri | Loading and delivery cities of active shipments | Aktiv göndərişlərin yükləmə və təhvil şəhərləri | |
+| `logistics.route-map.subtitle` | {0} etkin sevkiyat · {1} güzergâh | {0} active shipments · {1} routes | {0} aktiv göndəriş · {1} marşrut | |
+| `logistics.route-map.subtitle-international` | uluslararası açık sevkiyat: {0} | open international shipments: {0} | beynəlxalq açıq göndəriş: {0} | |
+| `logistics.route-map.desc-empty` | Güzergâh haritası, çizilecek güzergâh yok | Route map, no route to draw | Marşrut xəritəsi, çəkiləcək marşrut yoxdur | |
+| `logistics.route-map.desc` | Güzergâh haritası: {0} | Route map: {0} | Marşrut xəritəsi: {0} | |
+| `logistics.route-map.desc-item` | {0} {1} {2} sevkiyat | {0} {1} {2} shipments | {0} {1} {2} göndəriş | |

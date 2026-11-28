@@ -5,25 +5,25 @@
 @inject ApiClient Api
 @inject SessionState Session
 
-<PageTitle>Lojistik panosu · Modulix</PageTitle>
+<PageTitle>@Texts.Get("logistics.dashboard.title") · Modulix</PageTitle>
 
 <AuthGate Module="@LogisticsAccess.ModuleKey" AnyPermission="LogisticsAccess.DashboardAny">
     <div class="page-header">
         <div>
-            <h1>Lojistik panosu</h1>
-            <p class="page-subtitle">@(data is null ? "Operasyonun bugünkü durumu" : $"{FleetLabels.Date(data.Today)} · talepten teslime operasyonun durumu")</p>
+            <h1>@Texts.Get("logistics.dashboard.title")</h1>
+            <p class="page-subtitle">@(data is null ? Texts.Get("logistics.dashboard.subtitle-empty") : Texts.Get("logistics.dashboard.subtitle", FleetLabels.Date(data.Today)))</p>
         </div>
         <div class="header-actions">
             <button type="button" class="btn btn-outline-secondary" disabled="@loading" aria-busy="@(loading ? "true" : null)" @onclick="LoadAsync">
-                <AppIcon Name="repeat" Size="16" /> Yenile
+                <AppIcon Name="repeat" Size="16" /> @Texts.Get("logistics.dashboard.refresh")
             </button>
             @if (Session.Can(LogisticsAccess.TripsWrite))
             {
-                <a class="btn btn-outline-secondary" href="lojistik/seferler"><AppIcon Name="map-pin" Size="16" /> Seferler</a>
+                <a class="btn btn-outline-secondary" href="lojistik/seferler"><AppIcon Name="map-pin" Size="16" /> @Texts.Get("logistics.dashboard.trips-link")</a>
             }
             @if (Session.Can(LogisticsAccess.RequestsWrite))
             {
-                <a class="btn btn-primary" href="lojistik/talepler"><AppIcon Name="plus" Size="16" /> Yeni talep</a>
+                <a class="btn btn-primary" href="lojistik/talepler"><AppIcon Name="plus" Size="16" /> @Texts.Get("logistics.cargo-list.new-request")</a>
             }
         </div>
     </div>
@@ -32,7 +32,7 @@
     {
         <div class="alert alert-danger" role="alert">
             @error
-            <button type="button" class="btn btn-outline-secondary btn-sm ms-2" disabled="@loading" @onclick="LoadAsync">Tekrar dene</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm ms-2" disabled="@loading" @onclick="LoadAsync">@Texts.Get("logistics.dashboard.retry")</button>
         </div>
     }
 
@@ -46,31 +46,31 @@
     else
     {
         var d = data;
-        <section class="dash-hero" aria-label="Bugünün operasyonu">
+        <section class="dash-hero" aria-label="@Texts.Get("logistics.dashboard.hero.label")">
             <div>
-                <p class="dash-hero-kicker">Bugünün operasyonu</p>
+                <p class="dash-hero-kicker">@Texts.Get("logistics.dashboard.hero.label")</p>
                 <div class="dash-hero-headline">
                     @if (d.Trips is { } t)
                     {
-                        <span class="dash-hero-value">@Count(t.InProgress) sefer yolda</span>
-                        <span class="dash-hero-note">@Count(t.Ready) hazır · @Count(t.StartingToday) sefer bugün başlıyor</span>
+                        <span class="dash-hero-value">@Texts.Get("logistics.dashboard.hero.trips-on-road", Count(t.InProgress))</span>
+                        <span class="dash-hero-note">@Texts.Get("logistics.dashboard.hero.trips-note", Count(t.Ready), Count(t.StartingToday))</span>
                     }
                     else if (d.Shipments is { } s)
                     {
-                        <span class="dash-hero-value">@Count(s.InTransit) sevkiyat yolda</span>
+                        <span class="dash-hero-value">@Texts.Get("logistics.dashboard.hero.shipments-on-road", Count(s.InTransit))</span>
                     }
                     else
                     {
-                        <span class="dash-hero-value">Operasyon özeti</span>
+                        <span class="dash-hero-value">@Texts.Get("logistics.dashboard.hero.summary")</span>
                     }
                 </div>
                 @if (d.Deliveries is { } del)
                 {
                     <div class="dash-hero-legend">
-                        <span>Son 30 günde @Count(del.Delivered + del.Partial + del.Failed) teslim kaydı</span>
+                        <span>@Texts.Get("logistics.dashboard.hero.deliveries30", Count(del.Delivered + del.Partial + del.Failed))</span>
                         @if (del.Damaged > 0)
                         {
-                            <span>@Count(del.Damaged) hasar işaretli</span>
+                            <span>@Texts.Get("logistics.dashboard.hero.damaged", Count(del.Damaged))</span>
                         }
                     </div>
                 }
@@ -80,43 +80,43 @@
                 {
                     <div>
                         <dd>@Count(r.Awaiting)</dd>
-                        <dt>Onay bekleyen talep</dt>
+                        <dt>@Texts.Get("logistics.dashboard.stat.awaiting")</dt>
                     </div>
                 }
                 @if (d.Shipments is { } sh)
                 {
                     <div>
                         <dd>@Count(sh.Pending)</dd>
-                        <dt>Planlama bekleyen sevkiyat</dt>
+                        <dt>@Texts.Get("logistics.dashboard.stat.pending")</dt>
                     </div>
                     <div>
                         <dd>@Count(sh.Late)</dd>
-                        <dt>Teslim günü geçmiş</dt>
+                        <dt>@Texts.Get("logistics.dashboard.stat.late")</dt>
                     </div>
                 }
             </dl>
         </section>
 
-        <div class="dash-kpis" role="group" aria-label="Operasyon özeti">
+        <div class="dash-kpis" role="group" aria-label="@Texts.Get("logistics.dashboard.hero.summary")">
             @if (d.Requests is { } req)
             {
-                <DashKpi Label="Onay bekleyen talep" Icon="inbox" Tone="@(req.Awaiting > 0 ? "warning" : "brand")" Value="@Count(req.Awaiting)"
-                         Detail="@(req.OldestWaitingDays is { } days ? (days == 0 ? "En eskisi bugün açıldı" : $"En eskisi {days} gündür bekliyor") : "Bekleyen talep yok")" />
+                <DashKpi Label="@Texts.Get("logistics.dashboard.stat.awaiting")" Icon="inbox" Tone="@(req.Awaiting > 0 ? "warning" : "brand")" Value="@Count(req.Awaiting)"
+                         Detail="@(req.OldestWaitingDays is { } days ? (days == 0 ? Texts.Get("logistics.dashboard.kpi.oldest-today") : Texts.Get("logistics.dashboard.kpi.oldest-days", days)) : Texts.Get("logistics.dashboard.kpi.no-waiting"))" />
             }
             @if (d.Shipments is { } ship)
             {
-                <DashKpi Label="Planlama bekleyen sevkiyat" Icon="hourglass" Tone="@(ship.PickupSoonUnplanned > 0 ? "warning" : "brand")" Value="@Count(ship.Pending)"
-                         Detail="@(ship.PickupSoonUnplanned > 0 ? $"{ship.PickupSoonUnplanned} tanesinin yüklemesi yarına kadar" : "Yarına kadar yüklemesi olan yok")" />
+                <DashKpi Label="@Texts.Get("logistics.dashboard.stat.pending")" Icon="hourglass" Tone="@(ship.PickupSoonUnplanned > 0 ? "warning" : "brand")" Value="@Count(ship.Pending)"
+                         Detail="@(ship.PickupSoonUnplanned > 0 ? Texts.Get("logistics.dashboard.kpi.pickup-soon", ship.PickupSoonUnplanned) : Texts.Get("logistics.dashboard.kpi.no-pickup-soon"))" />
             }
             @if (d.Trips is { } trips)
             {
-                <DashKpi Label="Yoldaki sefer" Icon="truck" Tone="teal" Value="@Count(trips.InProgress)"
-                         Detail="@($"{trips.Ready} hazır · {trips.Planning} planlanıyor")" />
+                <DashKpi Label="@Texts.Get("logistics.dashboard.kpi.trips-on-road")" Icon="truck" Tone="teal" Value="@Count(trips.InProgress)"
+                         Detail="@Texts.Get("logistics.dashboard.kpi.trips-detail", trips.Ready, trips.Planning)" />
             }
             @if (d.Deliveries is { } dl)
             {
-                <DashKpi Label="Teslim başarısı" Icon="check-circle" Tone="success" Value="@(dl.SuccessPercent is { } rate ? $"%{rate.ToString("0.#", Regional.Numbers)}" : "Veri yok")"
-                         Detail="@($"30 gün: {dl.Delivered} teslim · {dl.Partial} kısmi · {dl.Failed} başarısız")"
+                <DashKpi Label="@Texts.Get("logistics.dashboard.kpi.success")" Icon="check-circle" Tone="success" Value="@(dl.SuccessPercent is { } rate ? $"%{rate.ToString("0.#", Regional.Numbers)}" : Texts.Get("logistics.dashboard.kpi.no-data"))"
+                         Detail="@Texts.Get("logistics.dashboard.kpi.success-detail", dl.Delivered, dl.Partial, dl.Failed)"
                          Trend="@(dl.Days.Select(x => (decimal)(x.Delivered + x.Partial)).ToList())" />
             }
         </div>
@@ -131,12 +131,12 @@
             {
                 <section class="dash-card" aria-labelledby="lp-trips">
                     <div class="dash-card-head">
-                        <h2 id="lp-trips">Yoldaki ve yaklaşan seferler</h2>
-                        <a href="lojistik/seferler">Seferlere git</a>
+                        <h2 id="lp-trips">@Texts.Get("logistics.dashboard.active.title")</h2>
+                        <a href="lojistik/seferler">@Texts.Get("logistics.dashboard.active.link")</a>
                     </div>
                     @if (tr.Active.Count == 0)
                     {
-                        <EmptyState Compact="true" Title="Yolda, hazır ya da bugün-yarın başlayacak sefer yok." />
+                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.active.empty")" />
                     }
                     else
                     {
@@ -149,7 +149,7 @@
                                 <span class="badge @LogisticsLabels.TripStatusBadge(trip.Status)">@LogisticsLabels.TripStatus(trip.Status)</span>
                             </div>
                         }
-                        <p class="small text-muted mb-0 mt-3"><AppIcon Name="info" Size="14" /> Çubuk, varış girilen durakların oranıdır; sefer adının üzerine gelince araç ve sıradaki durak görünür.</p>
+                        <p class="small text-muted mb-0 mt-3"><AppIcon Name="info" Size="14" /> @Texts.Get("logistics.dashboard.active.help")</p>
                     }
                 </section>
             }
@@ -158,17 +158,17 @@
             {
                 <section class="dash-card" aria-labelledby="lp-status">
                     <div class="dash-card-head">
-                        <h2 id="lp-status">Açık sevkiyatlar</h2>
-                        <a href="lojistik/sevkiyatlar">Sevkiyatlara git</a>
+                        <h2 id="lp-status">@Texts.Get("logistics.cargo-list.view.open")</h2>
+                        <a href="lojistik/sevkiyatlar">@Texts.Get("logistics.dashboard.open.link")</a>
                     </div>
                     @if (st.ByStatus.All(x => x.Count == 0))
                     {
-                        <EmptyState Compact="true" Title="Açık sevkiyat yok." />
+                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.open.empty")" />
                     }
                     else
                     {
                         <DonutChart Slices="@(st.ByStatus.Select(x => new ChartSlice(LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, x.Status), x.Count)).ToList())"
-                                    Title="Açık sevkiyatların duruma göre dağılımı" Caption="açık sevkiyat" />
+                                    Title="@Texts.Get("logistics.dashboard.open.chart")" Caption="@Texts.Get("logistics.dashboard.open.caption")" />
                     }
                 </section>
             }
@@ -176,18 +176,18 @@
             @if (d.Deliveries is { } dd)
             {
                 <section class="dash-card" aria-labelledby="lp-deliveries">
-                    <div class="dash-card-head"><h2 id="lp-deliveries">Son @dd.Days.Count günün teslimleri</h2></div>
+                    <div class="dash-card-head"><h2 id="lp-deliveries">@Texts.Get("logistics.dashboard.deliveries.title", dd.Days.Count)</h2></div>
                     @if (dd.Days.All(x => x.Delivered + x.Partial + x.Failed == 0))
                     {
-                        <EmptyState Compact="true" Title="Bu günlerde teslim kaydı yok." />
+                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.deliveries.empty")" />
                     }
                     else
                     {
-                        <ColumnChart Title="Günlere göre teslim edilen ve kısmi teslim edilen sevkiyat"
+                        <ColumnChart Title="@Texts.Get("logistics.dashboard.deliveries.chart")"
                                      Items="@(dd.Days.Select(x => new ColumnChart.Item(x.Day.Day.ToString(Regional.Numbers), FleetLabels.Date(x.Day), x.Delivered + x.Partial, Count(x.Delivered + x.Partial))).ToList())" />
                         @if (dd.Failed > 0)
                         {
-                            <p class="small text-muted mb-0 mt-3"><AppIcon Name="alert-circle" Size="14" /> Son 30 günde @dd.Failed teslim başarısız oldu.</p>
+                            <p class="small text-muted mb-0 mt-3"><AppIcon Name="alert-circle" Size="14" /> @Texts.Get("logistics.dashboard.deliveries.failed", dd.Failed)</p>
                         }
                     }
                 </section>
@@ -197,15 +197,15 @@
             {
                 <section class="dash-card" aria-labelledby="lp-late">
                     <div class="dash-card-head">
-                        <h2 id="lp-late">Teslim günü geçenler</h2>
+                        <h2 id="lp-late">@Texts.Get("logistics.dashboard.late.title")</h2>
                         @if (late.Late > late.LateItems.Count)
                         {
-                            <a href="lojistik/sevkiyatlar">@late.Late sevkiyatın tümü</a>
+                            <a href="lojistik/sevkiyatlar">@Texts.Get("logistics.dashboard.late.all", late.Late)</a>
                         }
                     </div>
                     @if (late.LateItems.Count == 0)
                     {
-                        <EmptyState Compact="true" Title="En geç teslim günü geçmiş açık sevkiyat yok." />
+                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.late.empty")" />
                     }
                     else
                     {
@@ -215,9 +215,9 @@
                                 <li>
                                     <div class="dash-list-main">
                                         <a href="lojistik/sevkiyatlar" title="@($"{item.PickupCity} → {item.DeliveryCity}")">@item.PickupCity → @item.DeliveryCity</a>
-                                        <small>@($"En geç {FleetLabels.Date(item.DeliveryBy)} · {LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, item.Status)}")</small>
+                                        <small>@Texts.Get("logistics.dashboard.late.item", FleetLabels.Date(item.DeliveryBy), LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, item.Status))</small>
                                     </div>
-                                    <span class="badge stage-lost">@item.DaysLate gün</span>
+                                    <span class="badge stage-lost">@Texts.Get("logistics.dashboard.late.days", item.DaysLate)</span>
                                 </li>
                             }
                         </ul>
@@ -229,16 +229,16 @@
             {
                 <section class="dash-card" aria-labelledby="lp-credentials">
                     <div class="dash-card-head">
-                        <h2 id="lp-credentials">Sürücü belgeleri</h2>
-                        <a href="lojistik/surucu-belgeleri">Belgelere git</a>
+                        <h2 id="lp-credentials">@Texts.Get("logistics.dashboard.credentials.title")</h2>
+                        <a href="lojistik/surucu-belgeleri">@Texts.Get("logistics.dashboard.credentials.link")</a>
                     </div>
                     @if (cr.Items.Count == 0)
                     {
-                        <EmptyState Compact="true" Title="Önümüzdeki 30 günde süresi dolan sürücü belgesi yok." />
+                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.credentials.empty")" />
                     }
                     else
                     {
-                        <p class="small text-muted">@($"{cr.Expired} belgenin süresi dolmuş · {cr.ExpiringSoon} belge 30 gün içinde doluyor")</p>
+                        <p class="small text-muted">@Texts.Get("logistics.dashboard.credentials.summary", cr.Expired, cr.ExpiringSoon)</p>
                         <ul class="dash-list">
                             @foreach (var item in cr.Items)
                             {
@@ -249,7 +249,7 @@
                                         <span>@item.DriverName</span>
                                         <small>@($"{item.TypeLabel} · {FleetLabels.Date(item.ValidTo)}")</small>
                                     </div>
-                                    <span class="badge @(expired ? "stage-lost" : "stage-negotiation")">@(expired ? "Süresi doldu" : $"{item.ValidTo.DayNumber - d.Today.DayNumber} gün")</span>
+                                    <span class="badge @(expired ? "stage-lost" : "stage-negotiation")">@(expired ? Texts.Get("logistics.dashboard.credentials.expired") : Texts.Get("logistics.dashboard.late.days", item.ValidTo.DayNumber - d.Today.DayNumber))</span>
                                 </li>
                             }
                         </ul>
@@ -298,8 +298,8 @@
     private string TripTitle(DashboardTripDto trip)
     {
         string[] vehicles = [.. new[] { trip.VehicleId, trip.TrailerId }.OfType<Guid>().Select(id => WarehouseLabels.NameOf(plates, id))];
-        var vehicle = vehicles.Length == 0 ? "Araç seçilmedi" : string.Join(" + ", vehicles);
-        var next = trip.NextCity is { } city ? $" · sıradaki durak: {city}" : trip.Stops > 0 ? " · bütün duraklara varıldı" : " · durak yok";
-        return $"{vehicle} · {FleetLabels.Date(trip.PlannedStart)}{next}";
+        var vehicle = vehicles.Length == 0 ? Texts.Get("logistics.dashboard.trip.no-vehicle") : string.Join(" + ", vehicles);
+        var next = trip.NextCity is { } city ? Texts.Get("logistics.dashboard.trip.next-stop", city) : trip.Stops > 0 ? Texts.Get("logistics.dashboard.trip.all-arrived") : Texts.Get("logistics.dashboard.trip.no-stops");
+        return $"{vehicle} · {FleetLabels.Date(trip.PlannedStart)} · {next}";
     }
 }
