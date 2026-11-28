@@ -82,7 +82,7 @@ public class SectorProfileTests(ModulixApiFactory factory) : IClassFixture<Modul
 
         // Lojistik firması: profil üç durumu kendi kategorisine bağlı ekler (yerleşik değerler listenin tanımından gelir).
         var statuses = await StatusesAsync(logistics);
-        Assert.Equal(("Prospect", "Inactive", "Inactive"), (
+        Assert.Equal((Modulix.Modules.Crm.CrmModule.CompanyStatusCategories.Prospect, Modulix.Modules.Crm.CrmModule.CompanyStatusCategories.Inactive, Modulix.Modules.Crm.CrmModule.CompanyStatusCategories.Inactive), (
             statuses.Single(v => v.Label == "Beklemede").Category,
             statuses.Single(v => v.Label == "Eski müşteri").Category,
             statuses.Single(v => v.Label == "Kaybedildi").Category));
