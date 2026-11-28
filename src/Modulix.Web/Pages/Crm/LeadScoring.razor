@@ -4,17 +4,17 @@
 @inject SessionState Session
 @inject ToastService Toasts
 
-<PageTitle>Müşteri adayı puanı · Modulix</PageTitle>
+<PageTitle>@Texts.Get("crm.leadScoring.title") · Modulix</PageTitle>
 
 @* Müşteri adayı puan kuralları (ADR-0050, dilim 1). Ayar ekranı; sekmeli form kuralının dışındadır, düzenleme formu FormTabs ile çizilir.
    Kurallar genel kayıt uçlarındadır (/api/records/crm.lead-score-rule); okumak ve yazmak crm.lead-scoring.manage ister. Puan, aday
    kaydedilirken sunucuda hesaplanır, kural değişince zamanlanmış iş (crm.lead-scoring, dilim 1b) açık adayları yeniden puanlar. *@
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.LeadScoringManage">
-    <PageHeader Title="Müşteri adayı puanı" Icon="trending-up"
-                Subtitle="Koşulu sağlayan her etkin kuralın puanı toplanır; toplam 0 ile 100 arasında tutulur. Puan, müşteri adayı kaydedildiğinde ve adaya bağlı aktivite değiştiğinde hesaplanır; hareketsizlik puanı her gün kendiliğinden güncellenir." />
+    <PageHeader Title="@Texts.Get("crm.leadScoring.title")" Icon="trending-up"
+                Subtitle="@Texts.Get("crm.leadScoring.subtitle")" />
 
     <p class="text-muted">
-        Kural değişikliği açık müşteri adaylarına birkaç dakika içinde arka planda yansır; elenmiş ve dönüştürülmüş adayların puanı değişmez. Tahmini bütçe gizli alan olduğu için puanlanamaz.
+        @Texts.Get("crm.leadScoring.note")
     </p>
 
     @if (message is not null)
@@ -25,31 +25,31 @@
     @if (form is not null)
     {
         <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? "Yeni puan kuralı" : "Puan kuralını düzenle")</h2>
-            <FormTabs Title="Kural" Label="Puan kuralı bölümleri">
+            <h2>@(form.Id is null ? Texts.Get("crm.leadScoring.formNew") : Texts.Get("crm.leadScoring.formEdit"))</h2>
+            <FormTabs Title="@Texts.Get("crm.leadScoring.formTitle")" Label="@Texts.Get("crm.leadScoring.formSections")">
                 <div class="form-grid">
                     <div>
-                        <label class="form-label" for="s-name">Ad *</label>
+                        <label class="form-label" for="s-name">@Texts.Get("crm.leadScoring.field.name")</label>
                         <input id="s-name" class="form-control" maxlength="150" required aria-required="true" @bind="form.Name" />
                         <FieldError Field="name" Errors="errors" />
                     </div>
                     <div>
-                        <label class="form-label" for="s-field">Alan *</label>
+                        <label class="form-label" for="s-field">@Texts.Get("crm.leadScoring.field.field")</label>
                         <select id="s-field" class="form-select" @bind="form.Field" @bind:after="FieldChanged">
-                            <option value="">Seçin</option>
+                            <option value="">@Texts.Get("crm.leadScoring.choose")</option>
                             @foreach (var field in LeadScoreCatalog.Fields)
                             {
-                                <option value="@field.Key">@field.Label</option>
+                                <option value="@field.Key">@CrmText.LeadScoreFieldName(field.Key)</option>
                             }
                         </select>
                         <FieldError Field="field" Errors="errors" />
                     </div>
                     <div>
-                        <label class="form-label" for="s-operator">Karşılaştırma *</label>
+                        <label class="form-label" for="s-operator">@Texts.Get("crm.leadScoring.field.operator")</label>
                         <select id="s-operator" class="form-select" @bind="form.Operator" disabled="@(SelectedField is null)">
                             @foreach (var op in SelectedField?.Operators ?? [])
                             {
-                                <option value="@op">@LeadScoreCatalog.OperatorLabel(op)</option>
+                                <option value="@op">@CrmText.LeadScoreOperatorName(op)</option>
                             }
                         </select>
                         <FieldError Field="operator" Errors="errors" />
@@ -57,40 +57,40 @@
                     @if (LeadScoreCatalog.NeedsValue(form.Operator))
                     {
                         <div>
-                            <label class="form-label" for="s-value">Değer *</label>
+                            <label class="form-label" for="s-value">@Texts.Get("crm.leadScoring.field.value")</label>
                             @if (form.Operator == LeadScoreCatalog.AtLeast)
                             {
                                 <input id="s-value" class="form-control" type="number" min="1" max="1000" step="1" inputmode="numeric" @bind="form.Value" />
                                 <FieldError Field="value" Errors="errors" />
-                                <div class="form-text">Sayı bu değere ulaşınca ya da geçince puan verilir. Temas ve toplantı yalnızca adaya bağlı, tamamlanmış ve gizli olmayan aktivitelerden sayılır; tekrar başvuru aynı e-posta ya da telefonla gelen diğer müşteri adaylarıdır. Hareketsiz gün sayısı son gerçekleşen temastan (yoksa adayın oluşturulmasından) bu yana geçen gündür; zamanla azalma için bu alana eksi puan verin.</div>
+                                <div class="form-text">@Texts.Get("crm.leadScoring.help.count")</div>
                             }
                             else
                             {
                                 <input id="s-value" class="form-control" maxlength="200" @bind="form.Value" />
                                 <FieldError Field="value" Errors="errors" />
-                                <div class="form-text">Kaynak, sektör, ülke ve öncelikte kayıttaki kodu yazın (ör. ülke için TR). Karşılaştırma büyük/küçük harfe duyarlı değildir.</div>
+                                <div class="form-text">@Texts.Get("crm.leadScoring.help.code")</div>
                             }
                         </div>
                     }
                     <div>
-                        <label class="form-label" for="s-points">Puan *</label>
+                        <label class="form-label" for="s-points">@Texts.Get("crm.leadScoring.field.points")</label>
                         <input id="s-points" class="form-control" type="number" min="-100" max="100" step="1" @bind="form.Points" />
                         <FieldError Field="points" Errors="errors" />
-                        <div class="form-text">-100 ile 100 arası; eksi puan uygun olmayan adayı geriye iter.</div>
+                        <div class="form-text">@Texts.Get("crm.leadScoring.help.points")</div>
                     </div>
                     <div class="form-check">
                         <input id="s-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
-                        <label class="form-check-label" for="s-active">Etkin</label>
+                        <label class="form-check-label" for="s-active">@Texts.Get("crm.leadScoring.field.active")</label>
                     </div>
                     <div class="wide">
-                        <label class="form-label" for="s-description">Açıklama</label>
+                        <label class="form-label" for="s-description">@Texts.Get("crm.leadScoring.field.description")</label>
                         <textarea id="s-description" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
                     </div>
                 </div>
             </FormTabs>
             <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">İptal</button>
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : null)">Kaydet</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.cancel")</button>
+                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : null)">@Texts.Get("common.save")</button>
             </div>
         </form>
     }
@@ -99,7 +99,7 @@
         <span class="ms-auto"></span>
         @if (form is null)
         {
-            <button type="button" class="btn btn-primary" @onclick="NewRule"><AppIcon Name="plus" Size="16" /> Yeni puan kuralı</button>
+            <button type="button" class="btn btn-primary" @onclick="NewRule"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.leadScoring.newButton")</button>
         }
     </div>
 
@@ -109,48 +109,48 @@
     }
     else if (page.Items.Count == 0)
     {
-        <EmptyState Icon="trending-up" Title="Henüz puan kuralı yok." Text="Kural eklenene kadar bütün müşteri adaylarının puanı 0'dır." />
+        <EmptyState Icon="trending-up" Title="@Texts.Get("crm.leadScoring.empty.title")" Text="@Texts.Get("crm.leadScoring.empty.text")" />
     }
     else
     {
         <table class="table record-table">
-            <caption class="visually-hidden">Müşteri adayı puan kuralları</caption>
+            <caption class="visually-hidden">@Texts.Get("crm.leadScoring.caption")</caption>
             <thead>
                 <tr>
-                    <th scope="col"><SortHeader Label="Kural" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><AppIcon Name="filter" Size="14" /> Koşul</th>
-                    <th scope="col"><SortHeader Label="Puan" ColumnIcon="trending-up" Asc="points" Desc="-points" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><AppIcon Name="check-circle" Size="14" /> Durum</th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">Eylemler</span></th>
+                    <th scope="col"><SortHeader Label="@Texts.Get("crm.leadScoring.col.rule")" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                    <th scope="col"><AppIcon Name="filter" Size="14" /> @Texts.Get("crm.leadScoring.col.condition")</th>
+                    <th scope="col"><SortHeader Label="@Texts.Get("crm.leadScoring.col.points")" ColumnIcon="trending-up" Asc="points" Desc="-points" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                    <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("crm.leadScoring.col.status")</th>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var rule in page.Items)
                 {
                     <tr>
-                        <td data-label="Kural" class="primary">
+                        <td data-label="@Texts.Get("crm.leadScoring.col.rule")" class="primary">
                             <button type="button" class="btn btn-link p-0" @onclick="() => Edit(rule)">@WarehouseLabels.Text(rule, "name")</button>
                             @if (WarehouseLabels.Text(rule, "description") is { Length: > 0 } description)
                             {
                                 <div class="small text-muted">@description</div>
                             }
                         </td>
-                        <td data-label="Koşul">@Condition(rule)</td>
-                        <td data-label="Puan">@PointsText(WarehouseLabels.Number(rule, "points"))</td>
-                        <td data-label="Durum">
+                        <td data-label="@Texts.Get("crm.leadScoring.col.condition")">@Condition(rule)</td>
+                        <td data-label="@Texts.Get("crm.leadScoring.col.points")">@PointsText(WarehouseLabels.Number(rule, "points"))</td>
+                        <td data-label="@Texts.Get("crm.leadScoring.col.status")">
                             @if (WarehouseLabels.Flag(rule, "isActive"))
                             {
-                                <span class="badge stage-won">Etkin</span>
+                                <span class="badge stage-won">@Texts.Get("crm.leadScoring.status.active")</span>
                             }
                             else
                             {
-                                <span class="badge stage-cancelled">Pasif</span>
+                                <span class="badge stage-cancelled">@Texts.Get("crm.leadScoring.status.passive")</span>
                             }
                         </td>
                         <td class="row-menu-cell">
-                            <RowMenu Label="@($"{WarehouseLabels.Text(rule, "name")} eylemleri")">
-                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">Düzenle</button>
-                                <RowMenuDelete Question="Puan kuralı silinsin mi? Açık adayların puanı birkaç dakika içinde güncellenir." OnConfirm="() => DeleteAsync(rule)" />
+                            <RowMenu Label="@Texts.Get("crm.leadScoring.rowActions", WarehouseLabels.Text(rule, "name"))">
+                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
+                                <RowMenuDelete Question="@Texts.Get("crm.leadScoring.deleteQuestion")" OnConfirm="() => DeleteAsync(rule)" />
                             </RowMenu>
                         </td>
                     </tr>
@@ -198,7 +198,7 @@
     }
 
     private static string Condition(RecordResponse rule) =>
-        LeadScoreCatalog.ConditionText(WarehouseLabels.Text(rule, "field"), WarehouseLabels.Text(rule, "operator"), WarehouseLabels.Text(rule, "value"));
+        CrmText.LeadScoreCondition(WarehouseLabels.Text(rule, "field"), WarehouseLabels.Text(rule, "operator"), WarehouseLabels.Text(rule, "value"));
 
     private static string PointsText(int points) => LeadScoreCatalog.PointsText(points);
 
@@ -275,7 +275,7 @@
 
         form = null;
         errors = null;
-        Toasts.Success("Puan kuralı kaydedildi.");
+        Toasts.Success(Texts.Get("crm.leadScoring.saved"));
         await LoadAsync();
     }
 
@@ -284,7 +284,7 @@
         var result = await Api.DeleteAsync($"{Url}/{rule.Id}?version={rule.Version}");
         if (result.IsSuccess)
         {
-            Toasts.Success("Puan kuralı silindi.");
+            Toasts.Success(Texts.Get("crm.leadScoring.deleted"));
         }
 
         message = result.IsSuccess ? null : result.Error;

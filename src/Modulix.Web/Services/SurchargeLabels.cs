@@ -2,10 +2,22 @@ using System.Text.Json.Nodes;
 
 namespace Modulix.Web.Services;
 
-/// <summary>Ek ücret kuralı ekranının Türkçe etiketleri ve metin dönüşümleri (ADR-0018 devamı, dilim 2d); anahtarlar sunucudaki kural sözlüğüdür.</summary>
+/// <summary>Ek ücret kuralı ekranının etiketleri ve metin dönüşümleri (Türkçe ad kaynak metindir, ADR-0034) (ADR-0018 devamı, dilim 2d); anahtarlar sunucudaki kural sözlüğüdür.</summary>
 public static class SurchargeLabels
 {
-    public static IReadOnlyList<(string Key, string Label)> Kinds { get; } =
+    public const string KindGroup = "crm.surcharge-kind";
+    public const string PresentationGroup = "crm.surcharge-presentation";
+    public const string OperatorGroup = "crm.surcharge-operator";
+
+    // Türkçe ad kaynak metindir; etkin dilin sözlüğünde `{grup}.{anahtar küçük harf}` yoksa o gösterilir. Özellik olarak tanımlıdır:
+    // metinler sınıf yüklenirken değil, her okunuşta çözülür (sözlük sonradan yüklenir).
+    public static IReadOnlyList<(string Key, string Label)> Kinds => Translate(KindGroup, KindSource);
+
+    public static IReadOnlyList<(string Key, string Label)> Presentations => Translate(PresentationGroup, PresentationSource);
+
+    public static IReadOnlyList<(string Key, string Label)> Operators => Translate(OperatorGroup, OperatorSource);
+
+    private static readonly (string Key, string Label)[] KindSource =
     [
         ("Fixed", "Sabit tutar"),
         ("Percent", "Yüzde"),
@@ -13,14 +25,14 @@ public static class SurchargeLabels
         ("Duration", "Süreye bağlı"),
     ];
 
-    public static IReadOnlyList<(string Key, string Label)> Presentations { get; } =
+    private static readonly (string Key, string Label)[] PresentationSource =
     [
         ("SeparateLine", "Ayrı satır"),
         ("IncludedInGroup", "Grubun içinde"),
         ("BreakdownOnly", "Yalnızca dökümde"),
     ];
 
-    public static IReadOnlyList<(string Key, string Label)> Operators { get; } =
+    private static readonly (string Key, string Label)[] OperatorSource =
     [
         ("Equals", "eşittir"),
         ("NotEquals", "eşit değildir"),
@@ -37,15 +49,22 @@ public static class SurchargeLabels
     public static string Operator(string key) => Find(Operators, key);
 
     /// <summary>Kuralın ne hesapladığını tek satırda özetler (liste sütunu).</summary>
+    private static IReadOnlyList<(string Key, string Label)> Translate(string group, (string Key, string Label)[] source) =>
+        [.. source.Select(x => (x.Key, CrmText.Of(group, x.Key, x.Label)))];
+
     public static string Summary(string kind, string currency, decimal? amount, decimal? percent, string? group, string? baseKey, string? durationKey, decimal freeUnits) => kind switch
     {
-        "Fixed" => $"{Money(amount, currency)} sabit",
-        "Percent" => $"%{Number(percent)} × {baseKey ?? "?"}",
-        "Minimum" => $"{group ?? "?"} grubu en az {Money(amount, currency)}",
-        "Duration" => $"{durationKey ?? "?"} süresi, ilk {Number(freeUnits)} birim ücretsiz, sonrası "
-            + (amount is not null ? Money(amount, currency) : $"%{Number(percent)} × {baseKey ?? "?"}"),
+        "Fixed" => Format("fixed", "{0} sabit", Money(amount, currency)),
+        "Percent" => Format("percent", "%{0} × {1}", Number(percent), baseKey ?? "?"),
+        "Minimum" => Format("minimum", "{0} grubu en az {1}", group ?? "?", Money(amount, currency)),
+        "Duration" => Format("duration", "{0} süresi, ilk {1} birim ücretsiz, sonrası {2}", durationKey ?? "?", Number(freeUnits),
+            amount is not null ? Money(amount, currency) : Format("percent", "%{0} × {1}", Number(percent), baseKey ?? "?")),
         _ => kind,
     };
+
+    // Özet cümleleri `crm.surcharge.summary.*` anahtarlarındadır; sözlük yüklenmemişken Türkçe kaynak metin kullanılır.
+    private static string Format(string name, string source, params object[] args) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, Texts.GetOr($"crm.surcharge.summary.{name}", source), args);
 
     public static string Money(decimal? value, string currency) => $"{Number(value)} {currency}";
 

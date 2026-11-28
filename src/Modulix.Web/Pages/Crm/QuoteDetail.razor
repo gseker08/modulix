@@ -116,7 +116,7 @@
                                     <label class="@f.LabelClass()" for="q-reporting">@f.Label</label>
                                     <input id="q-reporting" class="form-control" maxlength="3" placeholder="TRY" @bind="form.ReportingCurrency" />
                                     <FieldError Field="reportingCurrency" Errors="errors" />
-                                    <small class="text-muted">Boşsa gösterge yoktur. Kur, kur defterinden teklif tarihine göre otomatik alınır; toplamı değiştirmez.</small>
+                                    <small class="text-muted">@Texts.Get("crm.quoteDetail.reportingCurrencyHint")</small>
                                     break;
                                 case "validUntil":
                                     <label class="@f.LabelClass()" for="q-valid">@f.Label</label>
@@ -400,41 +400,41 @@
             @if (surcharges is { } breakdown && (breakdown.Applied.Count > 0 || breakdown.Skipped.Count > 0))
             {
                 <section aria-labelledby="surcharge-title">
-                    <h2 id="surcharge-title">Ek ücret hesabı <small class="text-muted">Taslak teklife uygulanan ek ücret kuralları (@quote.Currency)</small></h2>
+                    <h2 id="surcharge-title">@Texts.Get("crm.quoteDetail.surcharge.title") <small class="text-muted">@Texts.Get("crm.quoteDetail.surcharge.note", quote.Currency)</small></h2>
                     @if (breakdown.Applied.Count > 0)
                     {
                         <table class="table record-table">
-                            <caption class="visually-hidden">Uygulanan ek ücretler</caption>
+                            <caption class="visually-hidden">@Texts.Get("crm.quoteDetail.surcharge.captionApplied")</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col"><AppIcon Name="zap" Size="14" /> Kural</th>
-                                    <th scope="col"><AppIcon Name="list" Size="14" /> Tür</th>
-                                    <th scope="col"><AppIcon Name="eye" Size="14" /> Görünüm</th>
-                                    <th scope="col"><AppIcon Name="info" Size="14" /> Hesap</th>
-                                    <th scope="col" class="text-end">Tutar</th>
+                                    <th scope="col"><AppIcon Name="zap" Size="14" /> @Texts.Get("crm.surcharge.col.rule")</th>
+                                    <th scope="col"><AppIcon Name="list" Size="14" /> @Texts.Get("crm.surcharge.col.kind")</th>
+                                    <th scope="col"><AppIcon Name="eye" Size="14" /> @Texts.Get("crm.surcharge.col.presentation")</th>
+                                    <th scope="col"><AppIcon Name="info" Size="14" /> @Texts.Get("crm.surcharge.col.calc")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.surcharge.colAmount")</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach (var applied in breakdown.Applied)
                                 {
                                     <tr>
-                                        <td data-label="Kural" class="primary">@applied.Name</td>
-                                        <td data-label="Tür">@SurchargeLabels.Kind(applied.Kind)</td>
-                                        <td data-label="Görünüm">@SurchargeLabels.Presentation(applied.Presentation)@(applied.Group is { Length: > 0 } g ? $" · {g}" : "")</td>
-                                        <td data-label="Hesap">@applied.Explanation</td>
-                                        <td data-label="Tutar" class="text-end">@QuoteLabels.Money(applied.Amount, breakdown.Currency)</td>
+                                        <td data-label="@Texts.Get("crm.surcharge.col.rule")" class="primary">@applied.Name</td>
+                                        <td data-label="@Texts.Get("crm.surcharge.col.kind")">@SurchargeLabels.Kind(applied.Kind)</td>
+                                        <td data-label="@Texts.Get("crm.surcharge.col.presentation")">@SurchargeLabels.Presentation(applied.Presentation)@(applied.Group is { Length: > 0 } g ? $" · {g}" : "")</td>
+                                        <td data-label="@Texts.Get("crm.surcharge.col.calc")">@applied.Explanation</td>
+                                        <td data-label="@Texts.Get("crm.quoteDetail.surcharge.colAmount")" class="text-end">@QuoteLabels.Money(applied.Amount, breakdown.Currency)</td>
                                     </tr>
                                 }
                             </tbody>
                             <tfoot>
-                                <tr><th scope="row" colspan="4">Toplam ek ücret</th><td class="text-end"><strong>@QuoteLabels.Money(breakdown.Total, breakdown.Currency)</strong></td></tr>
+                                <tr><th scope="row" colspan="4">@Texts.Get("crm.quoteDetail.surcharge.total")</th><td class="text-end"><strong>@QuoteLabels.Money(breakdown.Total, breakdown.Currency)</strong></td></tr>
                             </tfoot>
                         </table>
                     }
 
                     @if (breakdown.Skipped.Count > 0)
                     {
-                        <h3>Uygulanmayan kurallar</h3>
+                        <h3>@Texts.Get("crm.quoteDetail.surcharge.skippedTitle")</h3>
                         <ul>
                             @foreach (var skipped in breakdown.Skipped)
                             {
