@@ -4,8 +4,8 @@
    eklenir. Onaysız masraf toplamlara girmez: "Beklemede" ayrı gösterilir. Kurallar sunucudadır; sayfa içi küçük eylem formu olduğu için sekmesizdir. *@
 @inject ApiClient Api
 
-<section class="settings-group" aria-label="Masraflar">
-    <h2>Masraflar</h2>
+<section class="settings-group" aria-label="@Texts.Get("logistics.expenses.title")">
+    <h2>@Texts.Get("logistics.expenses.title")</h2>
 
     @if (message is not null)
     {
@@ -14,10 +14,10 @@
 
     @if (CanEnter)
     {
-        <form class="record-form" novalidate aria-label="@(editing is null ? "Masraf ekle" : "Masrafı düzenle")" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <form class="record-form" novalidate aria-label="@(editing is null ? Texts.Get("logistics.trip-expenses.form-add") : Texts.Get("logistics.trip-expenses.form-edit"))" @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label required" for="expense-kind">Tür</label>
+                    <label class="form-label required" for="expense-kind">@Texts.Get("common.field.kind")</label>
                     <select id="expense-kind" class="form-select" required aria-required="true" @bind="form.KindKey">
                         @foreach (var kind in Lookups.Choices(LogisticsAccess.ExpenseKindList, form.KindKey))
                         {
@@ -27,51 +27,51 @@
                     <FieldError Field="kindKey" Errors="errors" />
                 </div>
                 <div class="col-md-5">
-                    <label class="form-label required" for="expense-description">Açıklama</label>
-                    <input id="expense-description" class="form-control" maxlength="200" required aria-required="true" placeholder="ör. Osmangazi Köprüsü geçişi" @bind="form.Description" />
+                    <label class="form-label required" for="expense-description">@Texts.Get("common.field.description")</label>
+                    <input id="expense-description" class="form-control" maxlength="200" required aria-required="true" placeholder="@Texts.Get("logistics.trip-expenses.desc-placeholder")" @bind="form.Description" />
                     <FieldError Field="description" Errors="errors" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label required" for="expense-date">Tarih</label>
+                    <label class="form-label required" for="expense-date">@Texts.Get("logistics.expenses.f.date")</label>
                     <input id="expense-date" class="form-control" type="date" required aria-required="true" @bind="form.ExpenseDate" />
                     <FieldError Field="expenseDate" Errors="errors" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label required" for="expense-amount">Tutar (KDV dahil)</label>
+                    <label class="form-label required" for="expense-amount">@Texts.Get("logistics.trip-expenses.amount-vat")</label>
                     <input id="expense-amount" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" required aria-required="true" @bind="form.Amount" />
                     <FieldError Field="amount" Errors="errors" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label required" for="expense-currency">Para birimi</label>
+                    <label class="form-label required" for="expense-currency">@Texts.Get("logistics.trip-expenses.currency")</label>
                     <input id="expense-currency" class="form-control" maxlength="3" list="expense-currencies" autocomplete="off" required aria-required="true" @bind="form.Currency" />
                     <datalist id="expense-currencies"><option value="TRY"></option><option value="EUR"></option><option value="USD"></option><option value="GBP"></option></datalist>
                     <FieldError Field="currency" Errors="errors" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="expense-vat">KDV tutarı</label>
+                    <label class="form-label" for="expense-vat">@Texts.Get("logistics.trip-expenses.vat-amount")</label>
                     <input id="expense-vat" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" @bind="form.VatAmount" />
                     <FieldError Field="vatAmount" Errors="errors" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="expense-supplier">Tedarikçi</label>
-                    <LookupPicker Id="expense-supplier" LookupKey="@LogisticsAccess.ExpenseSupplierLookup" @bind-Value="form.SupplierPartyId" Placeholder="İstasyon, işletme…" Invalid="@(errors?.ContainsKey("supplierPartyId") == true)" />
+                    <label class="form-label" for="expense-supplier">@Texts.Get("logistics.expenses.f.supplier")</label>
+                    <LookupPicker Id="expense-supplier" LookupKey="@LogisticsAccess.ExpenseSupplierLookup" @bind-Value="form.SupplierPartyId" Placeholder="@Texts.Get("logistics.trip-expenses.supplier-placeholder")" Invalid="@(errors?.ContainsKey("supplierPartyId") == true)" />
                     <FieldError Field="supplierPartyId" Errors="errors" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="expense-document">Belge no</label>
-                    <input id="expense-document" class="form-control" maxlength="50" placeholder="Fiş ya da fatura no" @bind="form.DocumentNo" />
+                    <label class="form-label" for="expense-document">@Texts.Get("logistics.trip-expenses.doc-no")</label>
+                    <input id="expense-document" class="form-control" maxlength="50" placeholder="@Texts.Get("logistics.trip-expenses.doc-placeholder")" @bind="form.DocumentNo" />
                     <FieldError Field="documentNo" Errors="errors" />
                 </div>
                 @if (IsFuel)
                 {
                     <div class="col-md-4">
-                        <label class="form-label required" for="expense-liters">Litre</label>
+                        <label class="form-label required" for="expense-liters">@Texts.Get("logistics.expenses.f.liters")</label>
                         <input id="expense-liters" class="form-control" type="number" min="0" step="0.001" inputmode="decimal" required aria-required="true" @bind="form.Liters" />
                         <FieldError Field="liters" Errors="errors" />
                         <small class="text-muted">@UnitPriceHint</small>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="expense-odometer">Kilometre sayacı</label>
+                        <label class="form-label" for="expense-odometer">@Texts.Get("logistics.expenses.f.odometer")</label>
                         <input id="expense-odometer" class="form-control" type="number" min="0" step="1" inputmode="numeric" @bind="form.OdometerKm" />
                         <FieldError Field="odometerKm" Errors="errors" />
                     </div>
@@ -79,8 +79,8 @@
                 else if (IsFine)
                 {
                     <div class="col-md-4">
-                        <SegmentedChoice Id="expense-charge" Label="Sürücüye rücu edilecek mi?" Options="YesNo" @bind-Value="form.ChargeToDriver" />
-                        <small class="text-muted">Yalnızca bilgidir; borç kaydı üretmez.</small>
+                        <SegmentedChoice Id="expense-charge" Label="@Texts.Get("logistics.trip-expenses.charge-question")" Options="YesNo" @bind-Value="form.ChargeToDriver" />
+                        <small class="text-muted">@Texts.Get("logistics.trip-expenses.charge-help")</small>
                         <FieldError Field="chargeToDriver" Errors="errors" />
                     </div>
                 }
@@ -88,10 +88,10 @@
             <div class="list-toolbar">
                 @if (editing is not null)
                 {
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelEdit">Vazgeç</button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelEdit">@Texts.Get("common.dismiss")</button>
                 }
                 <button type="submit" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : null)">
-                    <AppIcon Name="@(editing is null ? "plus" : "check")" Size="16" /> @(editing is null ? "Masraf ekle" : "Değişikliği kaydet")
+                    <AppIcon Name="@(editing is null ? "plus" : "check")" Size="16" /> @(editing is null ? Texts.Get("logistics.trip-expenses.form-add") : Texts.Get("logistics.trip-expenses.save-changes"))
                 </button>
             </div>
         </form>
@@ -103,21 +103,21 @@
     }
     else if (expenses.Count == 0)
     {
-        <EmptyState Compact="true" Title="Bu sefer için masraf girilmedi." />
+        <EmptyState Compact="true" Title="@Texts.Get("logistics.trip-expenses.empty")" />
     }
     else
     {
         <p class="text-muted" role="status" aria-live="polite">@Summary</p>
         <table class="table record-table">
-            <caption class="visually-hidden">Sefer masrafları</caption>
+            <caption class="visually-hidden">@Texts.Get("logistics.expenses.caption")</caption>
             <thead>
                 <tr>
-                    <th scope="col"><AppIcon Name="calendar" Size="14" /> Tarih</th>
-                    <th scope="col"><AppIcon Name="tag" Size="14" /> Tür</th>
-                    <th scope="col"><AppIcon Name="hash" Size="14" /> Açıklama</th>
-                    <th scope="col"><AppIcon Name="hash" Size="14" /> Tutar</th>
-                    <th scope="col"><AppIcon Name="check-circle" Size="14" /> Durum</th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">Eylemler</span></th>
+                    <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("logistics.expenses.f.date")</th>
+                    <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("common.field.kind")</th>
+                    <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("common.field.description")</th>
+                    <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("logistics.expenses.f.amount")</th>
+                    <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("common.field.status")</th>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -125,13 +125,13 @@
                 {
                     var status = WarehouseLabels.Text(expense, "status");
                     <tr>
-                        <td data-label="Tarih">@(FleetLabels.Day(WarehouseLabels.Text(expense, "expenseDate")) is { } day ? FleetLabels.Date(day) : "—")</td>
-                        <td data-label="Tür" class="primary">@Lookups.Label(LogisticsAccess.ExpenseKindList, WarehouseLabels.Text(expense, "kindKey"))</td>
-                        <td data-label="Açıklama">
+                        <td data-label="@Texts.Get("logistics.expenses.f.date")">@(FleetLabels.Day(WarehouseLabels.Text(expense, "expenseDate")) is { } day ? FleetLabels.Date(day) : "—")</td>
+                        <td data-label="@Texts.Get("common.field.kind")" class="primary">@Lookups.Label(LogisticsAccess.ExpenseKindList, WarehouseLabels.Text(expense, "kindKey"))</td>
+                        <td data-label="@Texts.Get("common.field.description")">
                             @WarehouseLabels.Text(expense, "description")
                             @if (WarehouseLabels.Text(expense, "documentNo") is { Length: > 0 } documentNo)
                             {
-                                <small class="text-muted"> · Belge: @documentNo</small>
+                                <small class="text-muted"> · @Texts.Get("logistics.trip-expenses.doc-label", documentNo)</small>
                             }
                             @if (expense.Values["liters"]?.GetValue<decimal>() is { } liters)
                             {
@@ -139,21 +139,21 @@
                             }
                             @if (WarehouseLabels.Flag(expense, "chargeToDriver"))
                             {
-                                <span class="badge stage-proposal">Sürücüye rücu</span>
+                                <span class="badge stage-proposal">@Texts.Get("logistics.expenses.f.charge")</span>
                             }
                             @if (WarehouseLabels.Text(expense, "statusReason") is { Length: > 0 } reason)
                             {
                                 <small class="text-muted"> · @reason</small>
                             }
                         </td>
-                        <td data-label="Tutar">@FleetLabels.Money(expense.Values["amount"]?.GetValue<decimal>(), WarehouseLabels.Text(expense, "currency"))</td>
-                        <td data-label="Durum"><span class="badge @StatusBadge(status)">@StatusLabel(status)</span></td>
+                        <td data-label="@Texts.Get("logistics.expenses.f.amount")">@FleetLabels.Money(expense.Values["amount"]?.GetValue<decimal>(), WarehouseLabels.Text(expense, "currency"))</td>
+                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @StatusBadge(status)">@StatusLabel(status)</span></td>
                         <td class="row-menu-cell actions">
                             @if (CanWrite && LogisticsAccess.ExpenseEditable(status, WarehouseLabels.Flag(expense, "tripCancelled")))
                             {
-                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => Edit(expense)">Düzenle</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => Edit(expense)">@Texts.Get("common.edit")</button>
                             }
-                            <button type="button" class="btn btn-ghost btn-sm" aria-expanded="@(receipts == expense.Id ? "true" : "false")" @onclick="() => ToggleReceipts(expense.Id)">Makbuz</button>
+                            <button type="button" class="btn btn-ghost btn-sm" aria-expanded="@(receipts == expense.Id ? "true" : "false")" @onclick="() => ToggleReceipts(expense.Id)">@Texts.Get("logistics.trip-expenses.receipts")</button>
                         </td>
                     </tr>
                     @if (status is "pending" or "rejected")
@@ -168,7 +168,7 @@
                     {
                         <tr>
                             <td colspan="6">
-                                <AttachmentPanel EntityKey="@LogisticsAccess.TripExpenseEntityKey" RecordId="expense.Id" CanWrite="@(CanWrite && LogisticsAccess.ExpenseFilesWritable(status, WarehouseLabels.Flag(expense, "tripCancelled")))" Title="Makbuz ve fiş" EmptyText="Makbuz ya da fiş eklenmedi." />
+                                <AttachmentPanel EntityKey="@LogisticsAccess.TripExpenseEntityKey" RecordId="expense.Id" CanWrite="@(CanWrite && LogisticsAccess.ExpenseFilesWritable(status, WarehouseLabels.Flag(expense, "tripCancelled")))" Title="@Texts.Get("logistics.expenses.files.title")" EmptyText="@Texts.Get("logistics.expenses.files.empty")" />
                             </td>
                         </tr>
                     }
@@ -179,7 +179,7 @@
 </section>
 
 @code {
-    private static readonly IReadOnlyList<SegmentOption<bool>> YesNo = [new(false, "Hayır"), new(true, "Evet")];
+    private static IReadOnlyList<SegmentOption<bool>> YesNo => [new(false, Texts.Get("common.no")), new(true, Texts.Get("common.yes"))];
 
     private List<RecordResponse>? expenses;
     private IReadOnlyDictionary<string, string[]>? errors;
@@ -209,7 +209,9 @@
     private bool IsFine => Category == LogisticsAccess.FineCategory;
 
     private string UnitPriceHint =>
-        form.Amount is > 0 && form.Liters is > 0 ? $"Litre fiyatı ≈ {FleetLabels.Money(decimal.Round(form.Amount.Value / form.Liters.Value, 2), form.Currency)}" : "Tutar ve litre girilince litre fiyatı hesaplanır.";
+        form.Amount is > 0 && form.Liters is > 0
+            ? Texts.Get("logistics.trip-expenses.unit-price", FleetLabels.Money(decimal.Round(form.Amount.Value / form.Liters.Value, 2), form.Currency))
+            : Texts.Get("logistics.trip-expenses.unit-price-help");
 
     /// <summary>Onaylı toplam para birimine göre; bekleyenler ayrı yazılır (onaysız masraf kârlılığa girmez).</summary>
     private string Summary
@@ -223,7 +225,7 @@
 
             var approved = Total("approved");
             var pending = Total("pending");
-            return $"Onaylı: {(approved.Length == 0 ? "—" : approved)} · Beklemede: {(pending.Length == 0 ? "—" : pending)}";
+            return Texts.Get("logistics.trip-expenses.summary", approved.Length == 0 ? "—" : approved, pending.Length == 0 ? "—" : pending);
         }
     }
 
@@ -330,7 +332,8 @@
         await Changed.InvokeAsync();
     }
 
-    private static string StatusLabel(string key) => LogisticsAccess.ExpenseStatuses.FirstOrDefault(s => s.Key == key).Label ?? key;
+    private static string StatusLabel(string key) =>
+        Texts.GetOr($"logistics.expense-status.{key}", LogisticsAccess.ExpenseStatuses.FirstOrDefault(s => s.Key == key).Label ?? key);
 
     /// <summary>Beklemede dikkat tonu, onaylı başarı tonu, reddedilen kayıp tonu.</summary>
     private static string StatusBadge(string key) => key switch
