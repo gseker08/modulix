@@ -71,6 +71,47 @@ public class SectorProfileTests(ModulixApiFactory factory) : IClassFixture<Modul
     }
 
     [Fact]
+    public async Task Logistics_profile_adds_customer_statuses_to_the_single_company_status_list_and_other_profiles_do_not()
+    {
+        var platformAdmin = await factory.CreateUserAsync();
+        await SetPlatformAdministratorAsync(platformAdmin);
+        using var client = await LoginAsync(platformAdmin);
+
+        var logistics = await CreateTenantAsync(client, "Yol Lojistik", "logistics");
+        var general = await CreateTenantAsync(client, "Genel Firma", "general");
+
+        // Lojistik firması: profil üç durumu kendi kategorisine bağlı ekler (yerleşik değerler listenin tanımından gelir).
+        var statuses = await StatusesAsync(logistics);
+        Assert.Equal((Modulix.Modules.Crm.CrmModule.CompanyStatusCategories.Prospect, Modulix.Modules.Crm.CrmModule.CompanyStatusCategories.Inactive, Modulix.Modules.Crm.CrmModule.CompanyStatusCategories.Inactive), (
+            statuses.Single(v => v.Label == "Beklemede").Category,
+            statuses.Single(v => v.Label == "Eski müşteri").Category,
+            statuses.Single(v => v.Label == "Kaybedildi").Category));
+        Assert.All(statuses.Where(v => v.Label is "Beklemede" or "Eski müşteri" or "Kaybedildi"), v => Assert.True(v.Active));
+
+        // Genel profildeki firma etkilenmez: tenant izolasyonu ve profile bağlılık.
+        Assert.DoesNotContain(await StatusesAsync(general), v => v.Label is "Beklemede" or "Eski müşteri" or "Kaybedildi");
+
+        // Profil yeniden uygulanınca değerler çoğalmaz.
+        var again = (await client.GetFromJsonAsync<ProfilePlanDto>($"/api/platform/tenants/{logistics}/profile/logistics"))!;
+        Assert.DoesNotContain(again.ListValues, v => v.Label is "Beklemede" or "Eski müşteri" or "Kaybedildi");
+    }
+
+    private static async Task<Guid> CreateTenantAsync(HttpClient client, string name, string profile)
+    {
+        var response = await client.PostAsJsonAsync("/api/platform/tenants", new CreateTenantRequest(
+            name, $"{profile[0]}-{Guid.NewGuid():N}"[..20], ["crm", "logistics"], [], $"y-{Guid.NewGuid():N}@test.modulix", "Yonetici", profile));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<CreateTenantResponse>())!.Tenant.Tenant.Id;
+    }
+
+    private async Task<IReadOnlyList<Modulix.Core.Customization.StoredChoiceValue>> StatusesAsync(Guid tenantId)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        return (await db.ChoiceLists.AsNoTracking().SingleOrDefaultAsync(l => l.ListKey == CrmLists.CompanyStatus))?.Values ?? [];
+    }
+
+    [Fact]
     public async Task Platform_administrator_applies_a_profile_to_an_existing_tenant_and_opens_its_modules()
     {
         var (tenant, _, _) = await SetUpAsync();
