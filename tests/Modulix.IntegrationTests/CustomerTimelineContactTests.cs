@@ -16,6 +16,8 @@ public class CustomerTimelineContactTests(ModulixApiFactory factory) : IClassFix
 {
     private const string Activities = "crm.activities";
     private const string Quotes = "crm.quotes";
+    private const string Leads = "crm.leads";
+    private const string Opportunities = "crm.opportunities";
 
     [Fact]
     public async Task Contact_timeline_shows_only_the_contacts_activities_and_quotes_and_lists_the_sources_that_support_persons()
@@ -29,24 +31,28 @@ public class CustomerTimelineContactTests(ModulixApiFactory factory) : IClassFix
         var ayseActivity = await CreateActivityAsync(client, "Ayşe ile görüşme", company.Id, ayse.Id);
         var aliQuote = await CreateQuoteAsync(client, company.Id, ali.Id);
         await CreateQuoteAsync(client, company.Id, ayse.Id);
-        await CreateOpportunityAsync(client, company.Id);
+        var aliOpportunity = await CreateOpportunityAsync(client, company.Id, ali.Id);
+        var ayseOpportunity = await CreateOpportunityAsync(client, company.Id, ayse.Id);
+        var companyOpportunity = await CreateOpportunityAsync(client, company.Id, null);
 
         var timeline = (await client.GetFromJsonAsync<CustomerTimelineDto>($"/api/crm/contacts/{ali.Id}/timeline?take=50"))!;
         Assert.Contains(timeline.Items, i => i.RecordId == aliActivity.Id);
         Assert.Contains(timeline.Items, i => i.RecordId == aliQuote.Id);
         Assert.DoesNotContain(timeline.Items, i => i.RecordId == ayseActivity.Id);
-        Assert.DoesNotContain(timeline.Items, i => i.EntityKey == CrmEntityKeys.Opportunity);
-        Assert.Equal([Activities, Quotes], timeline.Sources);
+        // Fırsat kişinin kendi fırsatıyla gelir; başka kişinin ya da kişisiz firma fırsatı gelmez.
+        Assert.Contains(timeline.Items, i => i.RecordId == aliOpportunity.Id);
+        Assert.DoesNotContain(timeline.Items, i => i.RecordId == ayseOpportunity.Id || i.RecordId == companyOpportunity.Id);
+        Assert.Equal([Activities, Leads, Opportunities, Quotes], timeline.Sources);
         Assert.Equal(timeline.Items.OrderByDescending(i => i.OccurredAt).Select(i => i.RecordId), timeline.Items.Select(i => i.RecordId));
 
         // Firma çizelgesi değişmez: iki kişinin kayıtları ve fırsat orada durur.
         var companyView = (await client.GetFromJsonAsync<CustomerTimelineDto>($"/api/crm/companies/{company.Id}/timeline?take=50"))!;
         Assert.Contains(companyView.Items, i => i.RecordId == ayseActivity.Id);
-        Assert.Contains(companyView.Items, i => i.EntityKey == CrmEntityKeys.Opportunity);
+        Assert.Equal(3, companyView.Items.Count(i => i.EntityKey == CrmEntityKeys.Opportunity));
 
-        // Özet şeridi aynı kaynaklardan beslenir: açık iş yalnızca kişinin aktivitesini sayar.
+        // Özet şeridi aynı kaynaklardan beslenir: açık iş yalnızca kişinin aktivitesini ve fırsatını sayar.
         var summary = (await client.GetFromJsonAsync<CustomerTimelineSummaryDto>($"/api/crm/contacts/{ali.Id}/timeline/summary"))!;
-        Assert.DoesNotContain(summary.Open, o => o.Source == "crm.opportunities");
+        Assert.Equal(1, summary.Open.Single(o => o.Source == Opportunities).Count);
         Assert.Equal(1, summary.Open.Single(o => o.Source == Activities).Count);
     }
 
@@ -61,8 +67,8 @@ public class CustomerTimelineContactTests(ModulixApiFactory factory) : IClassFix
         var timeline = (await client.GetFromJsonAsync<CustomerTimelineDto>($"/api/crm/contacts/{loner.Id}/timeline"))!;
         Assert.Equal(activity.Id, Assert.Single(timeline.Items).RecordId);
 
-        // Kişiyi desteklemeyen kaynak (fırsat) kişi çizelgesinde tanınmaz; sayı sınırı aşılamaz; olmayan kişi bulunamaz.
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/crm/contacts/{loner.Id}/timeline?sources=crm.opportunities")).StatusCode);
+        // Tanınmayan kaynak reddedilir; sayı sınırı aşılamaz; olmayan kişi bulunamaz.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/crm/contacts/{loner.Id}/timeline?sources=yok.boyle")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/crm/contacts/{loner.Id}/timeline?take=0")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/crm/contacts/{Guid.NewGuid()}/timeline")).StatusCode);
     }
@@ -90,6 +96,7 @@ public class CustomerTimelineContactTests(ModulixApiFactory factory) : IClassFix
         var contact = await CreateContactAsync(adminClient, "Yetki", "Kişisi", company.Id);
         await CreateActivityAsync(adminClient, "Görüşme", company.Id, contact.Id);
         await CreateQuoteAsync(adminClient, company.Id, contact.Id);
+        var opportunity = await CreateOpportunityAsync(adminClient, company.Id, contact.Id);
 
         // Kişiyi okuyabilir ama yalnızca aktiviteleri: teklif kaynağı yanıtta yoktur.
         var activitiesOnly = await factory.CreateUserAsync(tenant);
@@ -97,7 +104,15 @@ public class CustomerTimelineContactTests(ModulixApiFactory factory) : IClassFix
         using var activitiesClient = await LoginAsync(activitiesOnly);
         var view = (await activitiesClient.GetFromJsonAsync<CustomerTimelineDto>($"/api/crm/contacts/{contact.Id}/timeline?take=50"))!;
         Assert.Equal([Activities], view.Sources);
-        Assert.DoesNotContain(view.Items, i => i.EntityKey == CrmEntityKeys.Quote);
+        Assert.DoesNotContain(view.Items, i => i.EntityKey is CrmEntityKeys.Quote or CrmEntityKeys.Opportunity);
+
+        // Fırsat izni verilince fırsat kaynağı ve satırı gelir; teklif hâlâ yoktur.
+        var withOpportunities = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [ContactsRead, OpportunitiesRead, CompaniesRead], Scope.All, withOpportunities);
+        using var withOpportunitiesClient = await LoginAsync(withOpportunities);
+        var opportunityView = (await withOpportunitiesClient.GetFromJsonAsync<CustomerTimelineDto>($"/api/crm/contacts/{contact.Id}/timeline?take=50"))!;
+        Assert.Equal([Opportunities], opportunityView.Sources);
+        Assert.Equal(opportunity.Id, Assert.Single(opportunityView.Items).RecordId);
 
         // Kişi okuma izni olmayan kullanıcı uca giremez.
         var noContacts = await factory.CreateUserAsync(tenant);
@@ -151,9 +166,10 @@ public class CustomerTimelineContactTests(ModulixApiFactory factory) : IClassFix
         return (await response.Content.ReadFromJsonAsync<QuoteDto>())!;
     }
 
-    private static async Task CreateOpportunityAsync(HttpClient client, Guid companyId)
+    private static async Task<OpportunityDto> CreateOpportunityAsync(HttpClient client, Guid companyId, Guid? contactId)
     {
-        var response = await client.PostAsJsonAsync("/api/crm/opportunities", new SaveOpportunityRequest("Firma fırsatı", companyId, Amount: 1_000m, Currency: "TRY"));
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var response = await client.PostAsJsonAsync("/api/crm/opportunities", new SaveOpportunityRequest($"Fırsat {Guid.NewGuid():N}"[..14], companyId, contactId, Amount: 1_000m, Currency: "TRY"));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<OpportunityDto>())!;
     }
 }

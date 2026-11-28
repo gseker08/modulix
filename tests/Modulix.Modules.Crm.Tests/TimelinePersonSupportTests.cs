@@ -18,9 +18,9 @@ public class TimelinePersonSupportTests
     {
         Assert.True(((ICustomerTimelineSource)new ActivityTimelineSource(null!, null!)).SupportsPerson);
         Assert.True(((ICustomerTimelineSource)new QuoteTimelineSource(null!, null!)).SupportsPerson);
-        // Fırsat ve müşteri adayında kişi alanı yok (ADR-0059): alan eklenene kadar kişi çizelgesine girmezler.
-        Assert.False(((ICustomerTimelineSource)new OpportunityTimelineSource(null!, null!)).SupportsPerson);
-        Assert.False(((ICustomerTimelineSource)new LeadTimelineSource(null!)).SupportsPerson);
+        // Fırsatın kişisi (contactId) ve adayın dönüştüğü kişi (convertedContactId) zaten kayıtlıdır (ADR-0059, dilim 3).
+        Assert.True(((ICustomerTimelineSource)new OpportunityTimelineSource(null!, null!)).SupportsPerson);
+        Assert.True(((ICustomerTimelineSource)new LeadTimelineSource(null!)).SupportsPerson);
     }
 
     [Fact]
