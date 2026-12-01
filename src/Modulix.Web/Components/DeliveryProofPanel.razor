@@ -6,8 +6,8 @@
 @inject ApiClient Api
 @inject SessionState Session
 
-<section class="settings-group" aria-label="Teslim">
-    <h2>Teslim</h2>
+<section class="settings-group" aria-label="@Texts.Get("logistics.delivery-proof.title")">
+    <h2>@Texts.Get("logistics.delivery-proof.title")</h2>
 
     @if (message is not null)
     {
@@ -16,12 +16,12 @@
 
     @if (InTransit && CanWrite)
     {
-        <form class="record-form" novalidate aria-label="Teslimi kaydet" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <form class="record-form" novalidate aria-label="@Texts.Get("logistics.delivery-proof.form")" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label" for="delivery-outcome">Sonuç</label>
+                    <label class="form-label" for="delivery-outcome">@Texts.Get("logistics.delivery-proof.outcome")</label>
                     <select id="delivery-outcome" class="form-select" @bind="outcome">
-                        @foreach (var (key, label) in LogisticsAccess.DeliveryOutcomes)
+                        @foreach (var (key, label) in LogisticsLabels.DeliveryOutcomes)
                         {
                             <option value="@key">@label</option>
                         }
@@ -31,37 +31,37 @@
                 @if (outcome != "failed")
                 {
                     <div class="col-md-8">
-                        <label class="form-label required" for="delivery-receiver">Teslim alan</label>
-                        <input id="delivery-receiver" class="form-control" maxlength="200" required aria-required="true" placeholder="Ad soyad ya da unvan" @bind="receivedBy" />
+                        <label class="form-label required" for="delivery-receiver">@Texts.Get("logistics.delivery-proof.receiver")</label>
+                        <input id="delivery-receiver" class="form-control" maxlength="200" required aria-required="true" placeholder="@Texts.Get("logistics.delivery-proof.receiver-placeholder")" @bind="receivedBy" />
                         <FieldError Field="receivedBy" Errors="errors" />
                     </div>
                     <div class="col-md-6">
-                        <SegmentedChoice Id="delivery-damaged" Label="Hasar var mı?" Options="YesNo" @bind-Value="damaged" />
+                        <SegmentedChoice Id="delivery-damaged" Label="@Texts.Get("logistics.delivery-proof.damaged-question")" Options="YesNo" @bind-Value="damaged" />
                     </div>
                     <div class="col-md-6">
-                        <SegmentedChoice Id="delivery-shortage" Label="Eksik var mı?" Options="YesNo" @bind-Value="shortage" />
+                        <SegmentedChoice Id="delivery-shortage" Label="@Texts.Get("logistics.delivery-proof.shortage-question")" Options="YesNo" @bind-Value="shortage" />
                     </div>
                 }
                 else
                 {
                     <div class="col-md-8">
-                        <label class="form-label required" for="delivery-failure">Teslim edilememe nedeni</label>
-                        <textarea id="delivery-failure" class="form-control" rows="2" maxlength="2000" required aria-required="true" placeholder="ör. alıcı yerinde yoktu, adres bulunamadı" @bind="failureReason"></textarea>
+                        <label class="form-label required" for="delivery-failure">@Texts.Get("logistics.delivery-proof.failure-reason")</label>
+                        <textarea id="delivery-failure" class="form-control" rows="2" maxlength="2000" required aria-required="true" placeholder="@Texts.Get("logistics.delivery-proof.failure-placeholder")" @bind="failureReason"></textarea>
                         <FieldError Field="failureReason" Errors="errors" />
                     </div>
                 }
                 <div class="col-12">
-                    <label class="form-label @(outcome == "partial" ? "required" : null)" for="delivery-notes">Not</label>
-                    <textarea id="delivery-notes" class="form-control" rows="2" maxlength="2000" placeholder="@(outcome == "partial" ? "Neyin teslim edilmediğini açıklayın" : "İsteğe bağlı")" @bind="notes"></textarea>
+                    <label class="form-label @(outcome == "partial" ? "required" : null)" for="delivery-notes">@Texts.Get("logistics.delivery-proof.note")</label>
+                    <textarea id="delivery-notes" class="form-control" rows="2" maxlength="2000" placeholder="@(outcome == "partial" ? Texts.Get("logistics.delivery-proof.note-partial") : Texts.Get("logistics.delivery-proof.note-optional"))" @bind="notes"></textarea>
                     <FieldError Field="notes" Errors="errors" />
                 </div>
             </div>
             <div class="list-toolbar">
                 <button type="submit" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : null)">
-                    <AppIcon Name="check" Size="16" /> Teslimi kaydet
+                    <AppIcon Name="check" Size="16" /> @Texts.Get("logistics.delivery-proof.form")
                 </button>
             </div>
-            <small class="text-muted">Teslim zamanı sunucuda verilir ve kayıt değiştirilemez. Fotoğraf ve imzayı teslimden sonra kanıta ekleyebilirsiniz.</small>
+            <small class="text-muted">@Texts.Get("logistics.delivery-proof.help")</small>
         </form>
     }
 
@@ -71,14 +71,14 @@
     }
     else if (proofs.Count == 0)
     {
-        <p class="text-muted" role="status">@(InTransit ? "Teslim henüz kaydedilmedi." : "Bu sevkiyat için teslim kanıtı yok.")</p>
+        <p class="text-muted" role="status">@(InTransit ? Texts.Get("logistics.delivery-proof.none-in-transit") : Texts.Get("logistics.delivery-proof.none"))</p>
     }
     else
     {
         @foreach (var proof in proofs)
         {
             var result = WarehouseLabels.Text(proof, "outcome");
-            <article class="settings-group" aria-label="Teslim kanıtı">
+            <article class="settings-group" aria-label="@Texts.Get("logistics.delivery-proof.proof")">
                 <h3>
                     <span class="badge @LogisticsLabels.CargoStatusBadge(result)">@LogisticsLabels.DeliveryOutcome(result)</span>
                     <span class="text-muted">@Moment(WarehouseLabels.Text(proof, "receivedAt"))</span>
@@ -86,33 +86,33 @@
                 <dl class="summary-facts">
                     @if (WarehouseLabels.Text(proof, "receivedBy") is { Length: > 0 } receiver)
                     {
-                        <div><dt>Teslim alan</dt><dd>@receiver</dd></div>
+                        <div><dt>@Texts.Get("logistics.delivery-proof.receiver")</dt><dd>@receiver</dd></div>
                     }
                     @if (WarehouseLabels.Flag(proof, "damaged"))
                     {
-                        <div><dt>Hasar</dt><dd><span class="badge stage-lost">Hasarlı teslim</span></dd></div>
+                        <div><dt>@Texts.Get("logistics.delivery-proof.damage")</dt><dd><span class="badge stage-lost">@Texts.Get("logistics.delivery-proof.damaged-badge")</span></dd></div>
                     }
                     @if (WarehouseLabels.Flag(proof, "shortage"))
                     {
-                        <div><dt>Eksik</dt><dd><span class="badge stage-proposal">Eksik teslim</span></dd></div>
+                        <div><dt>@Texts.Get("logistics.delivery-proof.shortage")</dt><dd><span class="badge stage-proposal">@Texts.Get("logistics.delivery-proof.shortage-badge")</span></dd></div>
                     }
                     @if (WarehouseLabels.Text(proof, "failureReason") is { Length: > 0 } reason)
                     {
-                        <div><dt>Neden</dt><dd>@reason</dd></div>
+                        <div><dt>@Texts.Get("logistics.delivery-proof.reason")</dt><dd>@reason</dd></div>
                     }
                     @if (WarehouseLabels.Text(proof, "notes") is { Length: > 0 } note)
                     {
-                        <div><dt>Not</dt><dd>@note</dd></div>
+                        <div><dt>@Texts.Get("logistics.delivery-proof.note")</dt><dd>@note</dd></div>
                     }
                 </dl>
-                <AttachmentPanel EntityKey="@LogisticsAccess.DeliveryProofEntityKey" RecordId="proof.Id" CanWrite="@(CanWrite && LogisticsAccess.ProofFilesWritable(tripStatus))" Title="Fotoğraf ve imza" EmptyText="Teslim fotoğrafı ya da imzası henüz eklenmedi." />
+                <AttachmentPanel EntityKey="@LogisticsAccess.DeliveryProofEntityKey" RecordId="proof.Id" CanWrite="@(CanWrite && LogisticsAccess.ProofFilesWritable(tripStatus))" Title="@Texts.Get("logistics.delivery-proof.files-title")" EmptyText="@Texts.Get("logistics.delivery-proof.files-empty")" />
             </article>
         }
     }
 </section>
 
 @code {
-    private static readonly IReadOnlyList<SegmentOption<bool>> YesNo = [new(false, "Hayır"), new(true, "Evet")];
+    private static IReadOnlyList<SegmentOption<bool>> YesNo => [new(false, Texts.Get("common.no")), new(true, Texts.Get("common.yes"))];
 
     private List<RecordResponse>? proofs;
     private string? tripStatus; // sevkiyatın seferinin durumu; sefer okuma izni yoksa boş (karar sunucuda)

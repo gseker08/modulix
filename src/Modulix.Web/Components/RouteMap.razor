@@ -6,10 +6,10 @@
 <section class="dash-map" aria-labelledby="map-title">
     <header class="dash-map-head">
         <div>
-            <h2 id="map-title">Güzergâh haritası</h2>
+            <h2 id="map-title">@Texts.Get("logistics.route-map.title")</h2>
             <p>@Subtitle</p>
         </div>
-        <div class="segmented" role="group" aria-label="Harita görünümü">
+        <div class="segmented" role="group" aria-label="@Texts.Get("logistics.route-map.view-label")">
             @foreach (var (key, label) in Views)
             {
                 <button type="button" class="chip @(ActiveView == key ? "active" : null)" aria-pressed="@(ActiveView == key ? "true" : "false")" @onclick="() => Choose(key)">@label</button>
@@ -20,7 +20,7 @@
     <div class="dash-map-stage">
         @if (map is null)
         {
-            <p class="dash-map-note" role="status">@(failed ? "Harita yüklenemedi." : "Harita yükleniyor…")</p>
+            <p class="dash-map-note" role="status">@(failed ? Texts.Get("logistics.route-map.failed") : Texts.Get("logistics.route-map.loading"))</p>
         }
         else
         {
@@ -43,7 +43,7 @@
                 @foreach (var p in points)
                 {
                     <circle class="map-pulse" cx="@F(p.X)" cy="@F(p.Y)" r="@F(PointSize * 1.6)" />
-                    <circle class="map-dot @(p.Approximate ? "is-approx" : null)" cx="@F(p.X)" cy="@F(p.Y)" r="@F(PointSize)"><title>@(p.Approximate ? $"{p.Name}: şehir katalogda yok, ülkenin yaklaşık merkezi" : p.Name)</title></circle>
+                    <circle class="map-dot @(p.Approximate ? "is-approx" : null)" cx="@F(p.X)" cy="@F(p.Y)" r="@F(PointSize)"><title>@(p.Approximate ? Texts.Get("logistics.route-map.approx", p.Name) : p.Name)</title></circle>
                     @* Razor'da <text> etiketi özel anlamlıdır; SVG metni işaretlemeyle yazılır (ad katalogdan gelir, yine de kodlanır). *@
                     @((MarkupString)$"<text class=\"map-label\" x=\"{F(p.X + PointSize * 2)}\" y=\"{F(p.Y - PointSize * 1.4)}\" font-size=\"{F(LabelSize)}\">{System.Net.WebUtility.HtmlEncode(p.Name)}</text>")
                 }
@@ -52,7 +52,7 @@
 
         @if (drawn.Count > 0)
         {
-            <ul class="dash-map-legend" aria-label="Güzergâhlar">
+            <ul class="dash-map-legend" aria-label="@Texts.Get("logistics.route-map.legend")">
                 @for (var i = 0; i < drawn.Count; i++)
                 {
                     var index = i;
@@ -69,11 +69,11 @@
 
     @if (unmapped > 0)
     {
-        <p class="dash-map-note">Haritada gösterilemeyen güzergâh: @unmapped (şehir adı yer kataloğunda yok).</p>
+        <p class="dash-map-note">@Texts.Get("logistics.route-map.unmapped", unmapped)</p>
     }
     else if (Routes.Count == 0)
     {
-        <p class="dash-map-note">Yolda ya da planlı sevkiyat olmadığı için çizilecek güzergâh yok.</p>
+        <p class="dash-map-note">@Texts.Get("logistics.route-map.none")</p>
     }
 </section>
 
@@ -95,7 +95,7 @@
         "MK", "AL", "XK", "MD", "UA", "BY", "LT", "LV", "EE", "FI", "SE", "NO", "DK", "IS", "CY", "GE", "AM", "AZ", "MT", "LI", "MC", "AD", "SM", "VA",
     };
 
-    private static readonly (string Key, string Label)[] Views = [("auto", "Otomatik"), ("tr", "Türkiye"), ("europe", "Avrupa"), ("world", "Dünya")];
+    private static (string Key, string Label)[] Views => [("auto", Texts.Get("logistics.route-map.view.auto")), ("tr", Texts.Get("logistics.route-map.view.tr")), ("europe", Texts.Get("logistics.route-map.view.europe")), ("world", Texts.Get("logistics.route-map.view.world"))];
 
     [Parameter, EditorRequired] public IReadOnlyList<DashboardRouteDto> Routes { get; set; } = [];
 
@@ -115,12 +115,12 @@
     private string ActiveView => chosen;
 
     private string Subtitle => drawn.Count == 0
-        ? "Etkin sevkiyatların yükleme ve teslim şehirleri"
-        : $"{drawn.Sum(d => d.Count)} etkin sevkiyat · {drawn.Count} güzergâh" + (International > 0 ? $" · uluslararası açık sevkiyat: {International}" : string.Empty);
+        ? Texts.Get("logistics.route-map.subtitle-empty")
+        : Texts.Get("logistics.route-map.subtitle", drawn.Sum(d => d.Count), drawn.Count) + (International > 0 ? " · " + Texts.Get("logistics.route-map.subtitle-international", International) : string.Empty);
 
     private string Description => drawn.Count == 0
-        ? "Güzergâh haritası, çizilecek güzergâh yok"
-        : "Güzergâh haritası: " + string.Join(", ", drawn.Select(d => $"{d.From} {d.To} {d.Count} sevkiyat"));
+        ? Texts.Get("logistics.route-map.desc-empty")
+        : Texts.Get("logistics.route-map.desc", string.Join(", ", drawn.Select(d => Texts.Get("logistics.route-map.desc-item", d.From, d.To, d.Count))));
 
     private double PointSize => map is null ? 4 : map.Width / 220;
 

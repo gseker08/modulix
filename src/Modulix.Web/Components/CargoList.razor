@@ -9,7 +9,7 @@
 <PageTitle>@Title · Modulix</PageTitle>
 
 <AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@ReadPermission">
-    <PageHeader Title="@Title" Icon="@(IsRequest ? "inbox" : "truck")" Subtitle="@(page is null ? Subtitle : $"{page.TotalCount} kayıt")" />
+    <PageHeader Title="@Title" Icon="@(IsRequest ? "inbox" : "truck")" Subtitle="@(page is null ? Subtitle : Texts.Get("logistics.cargo-list.count", page.TotalCount))" />
 
     @if (message is not null)
     {
@@ -22,16 +22,16 @@
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@
-    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@($"{Title} görünümleri")" NewView="StartNaming" NewViewText="Görünüm" />
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get(IsRequest ? "logistics.cargo-list.views.requests" : "logistics.cargo-list.views.shipments")" NewView="StartNaming" NewViewText="@Texts.Get("logistics.expenses.new-view")" />
 
     <div class="list-toolbar">
         <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
-            <input class="form-control" type="search" aria-label="@($"{Title} ara")" placeholder="Müşteri, şehir veya yük tanımı ara" @bind="search" />
+            <input class="form-control" type="search" aria-label="@Texts.Get(IsRequest ? "logistics.cargo-list.search.requests" : "logistics.cargo-list.search.shipments")" placeholder="@Texts.Get("logistics.cargo-list.search-placeholder")" @bind="search" />
         </form>
         <GridColumnPicker State="grid" Changed="ColumnsChanged" />
         @if (IsRequest && Session.Can(LogisticsAccess.RequestsWrite) && !editing)
         {
-            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> Yeni talep</button>
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("logistics.cargo-list.new-request")</button>
         }
     </div>
 
@@ -44,11 +44,11 @@
     }
     else if (page.Items.Count == 0)
     {
-        <p class="text-muted" role="status">@(IsRequest ? "Bu görünüme uyan taşıma talebi yok." : "Bu görünüme uyan sevkiyat yok; sevkiyat talep onaylanınca açılır.")</p>
+        <p class="text-muted" role="status">@(IsRequest ? Texts.Get("logistics.cargo-list.empty.requests") : Texts.Get("logistics.cargo-list.empty.shipments"))</p>
     }
     else
     {
-        <p class="visually-hidden" role="status" aria-live="polite">@(page.TotalCount) kayıt listelendi.</p>
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("logistics.cargo-list.listed", page.TotalCount)</p>
         <table class="table record-table">
             <caption class="visually-hidden">@Title</caption>
             <thead>
@@ -57,7 +57,7 @@
                     {
                         <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                     }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">Eylemler</span></th>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -69,8 +69,8 @@
                             @Cell(column, record)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@($"{LogisticsLabels.Route(record)} eylemleri")">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(record)"><AppIcon Name="pencil" Size="16" /> <span>Aç</span></button>
+                            <RowMenu Label="@Texts.Get("logistics.expenses.row-actions", LogisticsLabels.Route(record))">
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(record)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                             </RowMenu>
                         </td>
                     </tr>
@@ -105,11 +105,9 @@
 
     private string ReadPermission => IsRequest ? LogisticsAccess.RequestsRead : LogisticsAccess.ShipmentsRead;
 
-    private string Title => IsRequest ? "Taşıma talepleri" : "Sevkiyatlar";
+    private string Title => Texts.Get(IsRequest ? "logistics.cargo-list.title.requests" : "logistics.cargo-list.title.shipments");
 
-    private string Subtitle => IsRequest
-        ? "Müşterilerin taşıma isteklerini kaydedin; onaylanan talep sevkiyata dönüşür."
-        : "Onaylanan taleplerden doğan yükleri planlamadan yola çıkışa kadar izleyin.";
+    private string Subtitle => Texts.Get(IsRequest ? "logistics.cargo-list.subtitle.requests" : "logistics.cargo-list.subtitle.shipments");
 
     private string CustomerLookup => IsRequest ? LogisticsAccess.RequestCustomerLookup : LogisticsAccess.ShipmentCustomerLookup;
 
@@ -117,18 +115,18 @@
     private IReadOnlyList<(string Key, string Label, string Icon, string? Status)> Views => IsRequest
         ?
         [
-            ("new", "Onay bekleyen", "hourglass", "new"),
-            ("approved", "Onaylanan", "check-circle", "approved"),
-            ("rejected", "Reddedilen", "x", "rejected,cancelled"),
-            ("all", "Tüm talepler", "inbox", null),
+            ("new", Texts.Get("logistics.cargo-list.view.new"), "hourglass", "new"),
+            ("approved", Texts.Get("logistics.cargo-list.view.approved"), "check-circle", "approved"),
+            ("rejected", Texts.Get("logistics.cargo-list.view.rejected"), "x", "rejected,cancelled"),
+            ("all", Texts.Get("logistics.cargo-list.view.all-requests"), "inbox", null),
         ]
         :
         [
-            ("open", "Açık sevkiyatlar", "truck", "pending,planned,loading,inTransit"),
-            ("pending", "Planlama bekleyen", "hourglass", "pending"),
-            ("road", "Yolda", "map-pin", "loading,inTransit"),
-            ("closed", "Kapanan", "check-circle", "delivered,partial,failed,cancelled"),
-            ("all", "Tüm sevkiyatlar", "list", null),
+            ("open", Texts.Get("logistics.cargo-list.view.open"), "truck", "pending,planned,loading,inTransit"),
+            ("pending", Texts.Get("logistics.cargo-list.view.pending"), "hourglass", "pending"),
+            ("road", Texts.Get("logistics.cargo-list.view.road"), "map-pin", "loading,inTransit"),
+            ("closed", Texts.Get("logistics.cargo-list.view.closed"), "check-circle", "delivered,partial,failed,cancelled"),
+            ("all", Texts.Get("logistics.cargo-list.view.all-shipments"), "list", null),
         ];
 
     private GridViewDto? Active => views.Find(view);
@@ -156,14 +154,14 @@
             await Lookups.LoadAsync();
             grid.Define(
             [
-                new("customer", "Müşteri", "building", "customer", "-customer", Locked: true),
-                new("route", "Güzergâh", "map-pin", "pickupCity", "-pickupCity"),
-                new("mode", "Taşıma türü", "tag", DefaultVisible: false),
-                new("pickupDate", "Yükleme", "calendar", "pickupDate", "-pickupDate"),
-                new("deliveryBy", "En geç teslim", "calendar", "deliveryBy", "-deliveryBy"),
-                new("cargo", "Yük", "package"),
-                new("weight", "Ağırlık", "hash", DefaultVisible: false),
-                new("status", "Durum", "tag", "status", "-status"),
+                new("customer", Texts.Get("logistics.cargo-list.col.customer"), "building", "customer", "-customer", Locked: true),
+                new("route", Texts.Get("logistics.cargo-list.col.route"), "map-pin", "pickupCity", "-pickupCity"),
+                new("mode", Texts.Get("logistics.cargo-list.col.mode"), "tag", DefaultVisible: false),
+                new("pickupDate", Texts.Get("logistics.cargo-list.col.pickup"), "calendar", "pickupDate", "-pickupDate"),
+                new("deliveryBy", Texts.Get("logistics.cargo-list.col.delivery-by"), "calendar", "deliveryBy", "-deliveryBy"),
+                new("cargo", Texts.Get("logistics.cargo-list.col.cargo"), "package"),
+                new("weight", Texts.Get("logistics.cargo-list.col.weight"), "hash", DefaultVisible: false),
+                new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
                 .. Lookups.FieldsOf(EntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList)),
             ]);
             await views.LoadAsync();
