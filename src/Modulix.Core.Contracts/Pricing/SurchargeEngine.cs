@@ -1,4 +1,5 @@
 using System.Globalization;
+using Modulix.Core.Contracts.Localization;
 
 namespace Modulix.Core.Contracts.Pricing;
 
@@ -76,10 +77,10 @@ public sealed record SurchargeLine(
     string? Group,
     SurchargePresentation Presentation,
     decimal Amount,
-    string Explanation);
+    ServerMessage Explanation);
 
 /// <summary>Uygulanmayan kural ve nedeni: satışçı "kural neden çalışmadı" sorusunu hesap dökümünde görür.</summary>
-public sealed record SurchargeSkip(Guid RuleId, string Name, string Reason);
+public sealed record SurchargeSkip(Guid RuleId, string Name, ServerMessage Reason);
 
 public sealed record SurchargeResult(
     IReadOnlyList<SurchargeLine> Applied,
@@ -182,13 +183,13 @@ public static class SurchargeEngine
             string group = rule.Group ?? string.Empty;
             if (!string.Equals(rule.Currency, context.Currency, StringComparison.Ordinal))
             {
-                skipped.Add(new(rule.Id, rule.Name, $"Kural {rule.Currency}, teklif {context.Currency} para biriminde."));
+                skipped.Add(new(rule.Id, rule.Name, ServerMessages.Surcharge.CurrencyMismatch(rule.Currency, context.Currency)));
                 continue;
             }
 
             if (closedGroups.Contains(group))
             {
-                skipped.Add(new(rule.Id, rule.Name, "Aynı gruptaki birleşmeyen bir kural çalıştı."));
+                skipped.Add(new(rule.Id, rule.Name, ServerMessages.Surcharge.GroupClosed));
                 continue;
             }
 
@@ -198,7 +199,7 @@ public static class SurchargeEngine
                 continue;
             }
 
-            SurchargeLine? line = Compute(rule, context, GroupTotal, out string? reason);
+            SurchargeLine? line = Compute(rule, context, GroupTotal, out ServerMessage? reason);
             if (line is null)
             {
                 skipped.Add(new(rule.Id, rule.Name, reason!));
@@ -216,7 +217,7 @@ public static class SurchargeEngine
         return new SurchargeResult(applied, skipped, groups.Where(g => g.Key.Length > 0).ToDictionary(g => g.Key, g => g.Value));
     }
 
-    private static SurchargeLine? Compute(SurchargeRule rule, SurchargeContext context, Func<string, decimal> groupTotal, out string? reason)
+    private static SurchargeLine? Compute(SurchargeRule rule, SurchargeContext context, Func<string, decimal> groupTotal, out ServerMessage? reason)
     {
         reason = null;
         decimal multiplier = 1m;
@@ -224,7 +225,7 @@ public static class SurchargeEngine
         {
             if (Number(context, key) is not { } value)
             {
-                reason = $"Eksik değer: {key}.";
+                reason = ServerMessages.Surcharge.MissingValue(key);
                 return null;
             }
 
@@ -235,17 +236,18 @@ public static class SurchargeEngine
         switch (rule.Kind)
         {
             case SurchargeKind.Fixed:
-                return Line(rule, rule.Amount!.Value * multiplier, $"{Fmt(rule.Amount!.Value)}{factors}", ref reason);
+                return Line(rule, rule.Amount!.Value * multiplier, total => ServerMessages.Surcharge.ExplainFixed(Fmt(rule.Amount!.Value), factors, total, rule.Currency), ref reason);
 
             case SurchargeKind.Percent:
             {
                 if (Base(rule, context, groupTotal) is not { } baseAmount)
                 {
-                    reason = $"Eksik taban: {rule.BaseKey}.";
+                    reason = ServerMessages.Surcharge.MissingBase(rule.BaseKey!);
                     return null;
                 }
 
-                return Line(rule, baseAmount * rule.Percent!.Value / 100m * multiplier, $"%{Fmt(rule.Percent.Value)} × {Fmt(baseAmount)}{factors}", ref reason);
+                return Line(rule, baseAmount * rule.Percent!.Value / 100m * multiplier,
+                    total => ServerMessages.Surcharge.ExplainPercent(Fmt(rule.Percent.Value), Fmt(baseAmount), factors, total, rule.Currency), ref reason);
             }
 
             case SurchargeKind.Minimum:
@@ -253,69 +255,65 @@ public static class SurchargeEngine
                 // Asgari bedel grubun kalemlerini korur: bağlamda grup toplamı yoksa (grupta kalem yok) tam asgari tutar eklenmez.
                 if (!context.Numbers.ContainsKey("group." + rule.Group))
                 {
-                    reason = "Grupta kalem yok.";
+                    reason = ServerMessages.Surcharge.NoGroupItems;
                     return null;
                 }
 
                 decimal total = groupTotal(rule.Group!);
                 if (total >= rule.Amount!.Value)
                 {
-                    reason = $"Asgari bedel aşıldı ({Fmt(total)} ≥ {Fmt(rule.Amount.Value)}).";
+                    reason = ServerMessages.Surcharge.MinimumMet(Fmt(total), Fmt(rule.Amount.Value));
                     return null;
                 }
 
-                return Line(rule, rule.Amount.Value - total, $"asgari {Fmt(rule.Amount.Value)} − mevcut {Fmt(total)}", ref reason);
+                return Line(rule, rule.Amount.Value - total,
+                    amount => ServerMessages.Surcharge.ExplainMinimum(Fmt(rule.Amount.Value), Fmt(total), amount, rule.Currency), ref reason);
             }
 
             default:
             {
                 if (Number(context, rule.DurationKey!) is not { } duration)
                 {
-                    reason = $"Eksik değer: {rule.DurationKey}.";
+                    reason = ServerMessages.Surcharge.MissingValue(rule.DurationKey!);
                     return null;
                 }
 
                 decimal units = duration - rule.FreeUnits;
                 if (units <= 0)
                 {
-                    reason = $"Süre serbest süre içinde ({Fmt(duration)} ≤ {Fmt(rule.FreeUnits)}).";
+                    reason = ServerMessages.Surcharge.WithinFree(Fmt(duration), Fmt(rule.FreeUnits));
                     return null;
                 }
 
-                decimal unitRate;
-                string rateText;
                 if (rule.Amount is { } flat)
                 {
-                    unitRate = flat;
-                    rateText = Fmt(flat);
+                    return Line(rule, flat * units * multiplier,
+                        total => ServerMessages.Surcharge.ExplainDurationFlat(Fmt(flat), Fmt(units), factors, total, rule.Currency), ref reason);
                 }
-                else
+
+                if (Base(rule, context, groupTotal) is not { } rateBase)
                 {
-                    if (Base(rule, context, groupTotal) is not { } baseAmount)
-                    {
-                        reason = $"Eksik taban: {rule.BaseKey}.";
-                        return null;
-                    }
-
-                    unitRate = baseAmount * rule.Percent!.Value / 100m;
-                    rateText = $"%{Fmt(rule.Percent.Value)} × {Fmt(baseAmount)}";
+                    reason = ServerMessages.Surcharge.MissingBase(rule.BaseKey!);
+                    return null;
                 }
 
-                return Line(rule, unitRate * units * multiplier, $"{rateText} × {Fmt(units)} birim{factors}", ref reason);
+                decimal unitRate = rateBase * rule.Percent!.Value / 100m;
+                return Line(rule, unitRate * units * multiplier,
+                    total => ServerMessages.Surcharge.ExplainDurationPercent(Fmt(rule.Percent.Value), Fmt(rateBase), Fmt(units), factors, total, rule.Currency), ref reason);
             }
         }
     }
 
-    private static SurchargeLine? Line(SurchargeRule rule, decimal raw, string how, ref string? reason)
+    private static SurchargeLine? Line(SurchargeRule rule, decimal raw, Func<string, ServerMessage> explain, ref ServerMessage? reason)
     {
         decimal amount = MoneyRounding.Round(raw);
         if (amount <= 0)
         {
-            reason = "Hesaplanan tutar sıfır.";
+            reason = ServerMessages.Surcharge.Zero;
             return null;
         }
 
-        return new SurchargeLine(rule.Id, rule.Name, rule.Kind, rule.Group, rule.Presentation, amount, $"{how} = {Fmt(amount)} {rule.Currency}");
+        return new SurchargeLine(rule.Id, rule.Name, rule.Kind, rule.Group, rule.Presentation, amount, explain(Fmt(amount)));
     }
 
     private static decimal? Base(SurchargeRule rule, SurchargeContext context, Func<string, decimal> groupTotal)
@@ -334,13 +332,13 @@ public static class SurchargeEngine
         : context.Texts.TryGetValue(key, out var text) && decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed
         : null;
 
-    private static string? FailedCondition(SurchargeRule rule, SurchargeContext context)
+    private static ServerMessage? FailedCondition(SurchargeRule rule, SurchargeContext context)
     {
         foreach (SurchargeCondition condition in rule.Conditions ?? [])
         {
             if (!Matches(condition, context))
             {
-                return $"Koşul sağlanmadı: {condition.Key} {Symbol(condition.Operator)} {condition.Value}.";
+                return ServerMessages.Surcharge.ConditionFailed(condition.Key, Symbol(condition.Operator), condition.Value);
             }
         }
 

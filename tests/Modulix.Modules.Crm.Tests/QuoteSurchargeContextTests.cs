@@ -91,6 +91,6 @@ public class QuoteSurchargeContextTests
         var result = SurchargeEngine.Evaluate([SurchargeRules.ToEngineRule(rule)], QuoteSurchargeContextBuilder.Build("EUR", [Line("g", "c", 1m, 10m)], new JsonObject()));
 
         Assert.Empty(result.Applied);
-        Assert.Contains("Eksik değer: sure", Assert.Single(result.Skipped).Reason);
+        Assert.Contains("Eksik değer: sure", Assert.Single(result.Skipped).Reason.Text);
     }
 }

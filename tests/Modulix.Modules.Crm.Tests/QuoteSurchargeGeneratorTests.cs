@@ -43,7 +43,7 @@ public class QuoteSurchargeGeneratorTests
 
         Assert.Equal(["Vergili"], result.Applied.Select(a => a.Name));
         var skipped = Assert.Single(result.Skipped);
-        Assert.Equal(("Vergisiz", "Vergi oranı tanımlı değil."), (skipped.Name, skipped.Reason));
+        Assert.Equal(("Vergisiz", "Vergi oranı tanımlı değil."), (skipped.Name, skipped.Reason.Text));
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class QuoteSurchargeGeneratorTests
 
         Assert.Empty(result.Applied);
         Assert.Equal(2, result.Skipped.Count);
-        Assert.All(result.Skipped, s => Assert.Equal("Teklifte kalem yok.", s.Reason));
+        Assert.All(result.Skipped, s => Assert.Equal("Teklifte kalem yok.", s.Reason.Text));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Modulix.Core.Localization;
 using Modulix.Core.Contracts.Pricing;
 
 namespace Modulix.Core.Tests.Pricing;
@@ -44,7 +45,7 @@ public class SurchargeEngineTests
 
         var skipped = Assert.Single(result.Skipped);
         Assert.Equal("Asgari ardiye bedeli", skipped.Name);
-        Assert.Contains("aşıldı", skipped.Reason);
+        Assert.Contains("aşıldı", skipped.Reason.Text);
     }
 
     [Fact]
@@ -57,7 +58,7 @@ public class SurchargeEngineTests
         var minimum = Assert.Single(result.Applied);
         Assert.Equal(25m, minimum.Amount);
         Assert.Equal(125m, result.GroupTotals["ardiye"]);
-        Assert.Contains(result.Skipped, s => s.Name == "Demuraj" && s.Reason.Contains("serbest süre"));
+        Assert.Contains(result.Skipped, s => s.Name == "Demuraj" && s.Reason.Text.Contains("serbest süre"));
     }
 
     [Fact]
@@ -66,7 +67,7 @@ public class SurchargeEngineTests
         var result = SurchargeEngine.Evaluate([Rule("Asgari", SurchargeKind.Minimum, amount: 125m)], Context(new() { ["group.baska"] = 500m }));
 
         Assert.Empty(result.Applied);
-        Assert.Contains("kalem yok", Assert.Single(result.Skipped).Reason);
+        Assert.Contains("kalem yok", Assert.Single(result.Skipped).Reason.Text);
     }
 
     [Fact]
@@ -105,10 +106,10 @@ public class SurchargeEngineTests
     {
         var withoutBase = SurchargeEngine.Evaluate([Rule("ÖTV", SurchargeKind.Percent, percent: 0.5m, baseKey: "teminat")], Context());
         Assert.Empty(withoutBase.Applied);
-        Assert.Contains("Eksik taban", Assert.Single(withoutBase.Skipped).Reason);
+        Assert.Contains("Eksik taban", Assert.Single(withoutBase.Skipped).Reason.Text);
 
         var withoutQuantity = SurchargeEngine.Evaluate([Rule("ADR", SurchargeKind.Fixed, amount: 100m, quantity: ["beyan"])], Context());
-        Assert.Contains("Eksik değer: beyan", Assert.Single(withoutQuantity.Skipped).Reason);
+        Assert.Contains("Eksik değer: beyan", Assert.Single(withoutQuantity.Skipped).Reason.Text);
 
         // Değeri olmayan alan "eşit değil" koşulunu da sağlamaz.
         var withoutField = SurchargeEngine.Evaluate(
@@ -120,10 +121,10 @@ public class SurchargeEngineTests
     public void Currency_mismatch_and_zero_amounts_are_reported_not_applied()
     {
         var result = SurchargeEngine.Evaluate([Rule("TL kural", SurchargeKind.Fixed, amount: 100m, currency: "TRY")], Context(currency: "EUR"));
-        Assert.Contains("TRY", Assert.Single(result.Skipped).Reason);
+        Assert.Contains("TRY", Assert.Single(result.Skipped).Reason.Text);
 
         var zero = SurchargeEngine.Evaluate([Rule("Sıfır", SurchargeKind.Fixed, amount: 0m)], Context());
-        Assert.Contains("sıfır", Assert.Single(zero.Skipped).Reason);
+        Assert.Contains("sıfır", Assert.Single(zero.Skipped).Reason.Text);
     }
 
     [Fact]
@@ -139,7 +140,7 @@ public class SurchargeEngineTests
         var result = SurchargeEngine.Evaluate(rules, Context());
 
         Assert.Equal(["Kampanya ücreti", "Başka grup"], result.Applied.Select(a => a.Name));
-        Assert.Contains(result.Skipped, s => s.Name == "Sonraki ardiye ücreti" && s.Reason.Contains("birleşmeyen"));
+        Assert.Contains(result.Skipped, s => s.Name == "Sonraki ardiye ücreti" && s.Reason.Text.Contains("birleşmeyen"));
     }
 
     [Fact]
@@ -221,5 +222,28 @@ public class SurchargeEngineTests
 
         Assert.All(invalid, rule =>
             Assert.Equal(PricingErrors.InvalidRule, Assert.Throws<PricingException>(() => SurchargeEngine.Evaluate([rule], Context())).Code));
+    }
+
+    [Fact]
+    public void Explanations_and_reasons_are_translatable_messages_with_the_turkish_text_unchanged()
+    {
+        var catalog = new TextCatalog();
+        var rules = new[]
+        {
+            Rule("Yüzde", SurchargeKind.Percent, percent: 10m, baseKey: "quote.subtotal", group: null),
+            Rule("Dolar", SurchargeKind.Fixed, amount: 5m, currency: "USD"),
+        };
+        var result = SurchargeEngine.Evaluate(rules, Context(new Dictionary<string, decimal> { ["quote.subtotal"] = 150m }));
+
+        var line = Assert.Single(result.Applied).Explanation;
+        Assert.Equal(("server.surcharge.explain.percent", "%10 × 150 = 15 EUR"), (line.Key, line.Text));
+        Assert.Equal("10% × 150 = 15 EUR", catalog.Translate("en", line));
+        Assert.Equal("%10 × 150 = 15 EUR", catalog.Translate("az", line));
+
+        var skip = Assert.Single(result.Skipped).Reason;
+        Assert.Equal("server.surcharge.skip.currency", skip.Key);
+        Assert.Equal("Kural USD, teklif EUR para biriminde.", skip.Text);
+        Assert.Equal("The rule is in USD; the quote is in EUR.", catalog.Translate("en", skip));
+        Assert.Equal("Kural USD, teklif EUR para biriminde.", catalog.Translate("tr", skip));
     }
 }

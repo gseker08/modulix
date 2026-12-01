@@ -72,6 +72,41 @@ public class QuoteSurchargePreviewTests(ModulixApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task Breakdown_sentences_follow_the_users_language_and_another_tenant_cannot_read_the_quote()
+    {
+        var s = await SetUpAsync();
+        var other = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var otherAdmin = await LoginAsync(other.Admin);
+        await PostRuleAsync(admin, new SaveSurchargeRuleRequest("Asgari ardiye", "Minimum", "EUR", Priority: 90, Amount: 125m, Group: "ardiye-bedeli"));
+        var short100 = await NewQuoteAsync(admin, s.CompanyId, null); // grup 100: asgari 125 − mevcut 100 → fark eklenir (uygulanan kural)
+        await AddLineAsync(admin, short100.Id, "Parsiyel ardiye", 100m, "Ardiye Bedeli");
+        var over150 = await NewQuoteAsync(admin, s.CompanyId, null); // grup 150: asgari aşıldı (uygulanmayan kural, neden yazılır)
+        await AddLineAsync(admin, over150.Id, "Parsiyel ardiye", 150m, "Ardiye Bedeli");
+
+        // Varsayılan dil Türkçedir: hesap ve neden cümleleri kaynak metindir.
+        Assert.Equal("asgari 125 − mevcut 100 = 25 EUR", Assert.Single((await GetBreakdownAsync(admin, short100.Id)).Applied).Explanation);
+        Assert.Equal("Asgari bedel aşıldı (150 ≥ 125).", Assert.Single((await GetBreakdownAsync(admin, over150.Id)).Skipped).Reason);
+
+        // Kullanıcı dilini değiştirince aynı döküm o dilde gelir; kural adı ve tutar değişmez.
+        await SetLanguageAsync(admin, "en");
+        var english = await GetBreakdownAsync(admin, short100.Id);
+        Assert.Equal("minimum 125 − current 100 = 25 EUR", Assert.Single(english.Applied).Explanation);
+        Assert.Equal(("Asgari ardiye", 25m), (english.Applied[0].Name, english.Applied[0].Amount));
+        Assert.Equal("Minimum charge exceeded (150 ≥ 125).", Assert.Single((await GetBreakdownAsync(admin, over150.Id)).Skipped).Reason);
+
+        await SetLanguageAsync(admin, "az");
+        Assert.Equal("minimum 125 − mövcud 100 = 25 EUR", Assert.Single((await GetBreakdownAsync(admin, short100.Id)).Applied).Explanation);
+        Assert.Equal("Minimum məbləğ aşılıb (150 ≥ 125).", Assert.Single((await GetBreakdownAsync(admin, over150.Id)).Skipped).Reason);
+
+        // Tenant izolasyonu: başka firmanın yöneticisi bu teklifin dökümünü okuyamaz (dil tercihi kullanıcıya özeldir).
+        Assert.Equal(HttpStatusCode.NotFound, (await otherAdmin.GetAsync($"/api/crm/quotes/{short100.Id}/surcharges")).StatusCode);
+    }
+
+    private static async Task SetLanguageAsync(HttpClient client, string language) =>
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/account/language", new Modulix.Shared.Account.UpdateLanguageRequest(language))).StatusCode);
+
+    [Fact]
     public async Task The_breakdown_needs_quote_read_and_never_crosses_tenants()
     {
         var a = await SetUpAsync();

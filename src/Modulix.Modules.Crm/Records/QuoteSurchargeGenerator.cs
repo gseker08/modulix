@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Modulix.Core.Contracts.Localization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Persistence;
@@ -30,12 +31,12 @@ internal static class QuoteSurchargeGenerator
     {
         if (!hasIncludedLines)
         {
-            return new SurchargeResult([], [.. rules.Select(r => new SurchargeSkip(r.Id, r.Name, "Teklifte kalem yok."))], new Dictionary<string, decimal>());
+            return new SurchargeResult([], [.. rules.Select(r => new SurchargeSkip(r.Id, r.Name, ServerMessages.Surcharge.NoQuoteLines))], new Dictionary<string, decimal>());
         }
 
         var usable = rules.Where(r => r.TaxRatePercent is not null).ToList();
         var result = SurchargeEngine.Evaluate(usable.Select(SurchargeRules.ToEngineRule), context);
-        var untaxed = rules.Where(r => r.TaxRatePercent is null).Select(r => new SurchargeSkip(r.Id, r.Name, "Vergi oranı tanımlı değil."));
+        var untaxed = rules.Where(r => r.TaxRatePercent is null).Select(r => new SurchargeSkip(r.Id, r.Name, ServerMessages.Surcharge.NoTaxRate));
         return result with { Skipped = [.. result.Skipped, .. untaxed] };
     }
 
@@ -49,7 +50,7 @@ internal static class QuoteSurchargeGenerator
             {
                 var rule = byId[a.RuleId];
                 return new DesiredLine(
-                    rule.Id, rule.Version, Truncate(a.Name, QuoteLine.NameMaxLength), Truncate(a.Explanation, QuoteLine.TextMaxLength), a.Amount,
+                    rule.Id, rule.Version, Truncate(a.Name, QuoteLine.NameMaxLength), Truncate(a.Explanation.Text, QuoteLine.TextMaxLength), a.Amount,
                     rule.TaxRatePercent!.Value, a.Presentation.ToString(), StableKey(familyId, rule.Id), rule.GroupKey);
             }),
         ];
