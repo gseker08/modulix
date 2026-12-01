@@ -130,6 +130,7 @@ public static class PersistenceSetup
         services.AddScoped<IUnsubscribeLinks, UnsubscribeLinks>();
         services.AddScoped<CommunicationCleanup>();
         services.AddScoped<IOptOutRecorder, OptOutRecorder>();
+        services.AddScoped<IDeliverySuppressions, DeliverySuppressions>();
         services.AddScoped<ICommunicationPortal, CommunicationPortal>();
         services.AddScoped<IJournalWriter, JournalWriter>();
         services.AddScoped<ICompanyAdministration, CompanyAdministration>();

@@ -10,6 +10,7 @@ using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Modules.Marketing.Audiences;
+using Modulix.Modules.Marketing.Delivery;
 using Modulix.Modules.Marketing.Journeys;
 using Modulix.Modules.Marketing.Records;
 using Modulix.Modules.Marketing.Responses;
@@ -24,7 +25,7 @@ namespace Modulix.Modules.Marketing;
 /// kayıttır, başka modüllerin alanları yalnızca <see cref="Modulix.Modules.Marketing.Contracts.ISegmentFieldSource"/> sözleşmesiyle kullanılır. İzin ve
 /// engel kararı çekirdeğin <see cref="Core.Contracts.Communication.ICommunicationPreferences"/> sözleşmesindedir; bu modül tercihin sahibi değildir.
 /// </summary>
-public sealed class MarketingModule : IModule, IModuleEndpoints
+public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEndpoints
 {
     public const string ModuleKey = "marketing";
 
@@ -385,6 +386,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints
             [DomainEventTypes.RecordDeleted],
             [Entities.JourneyEnrollment],
             [Permissions.SegmentsRead, Permissions.JourneysRead, Permissions.JourneysWrite]),
+        // Sağlayıcı teslim olayı webhook'unun (oturumsuz) sistem kimliği: izin gerektirmez, engeli çekirdek yazar (ADR-0060).
+        EventSubscription.For<MarketingDeliveryAnchor>(DeliveryWebhookEndpoints.WebhookIdentity, [DomainEventTypes.RecordDeleted], [], []),
     ];
 
     /// <summary>İş olayları (ADR-0039): yolculuğa giriş. Otomasyon kuralları bu olayla çalışabilir.</summary>
@@ -408,6 +411,9 @@ public sealed class MarketingModule : IModule, IModuleEndpoints
     /// <summary>Pazarlama uç noktaları (<c>/api/marketing</c>) modüldedir (ADR-0046); grup host tarafından açılır.</summary>
     public void MapEndpoints(IEndpointRouteBuilder routes) => MarketingEndpoints.MapEndpoints(routes);
 
+    /// <summary>Teslim olayı webhook'u (<c>/api/public/marketing/delivery/{provider}/events</c>): HMAC imzası, hız ve gövde sınırıyla korunur (ADR-0060).</summary>
+    public void MapPublicEndpoints(IEndpointRouteBuilder routes) => DeliveryWebhookEndpoints.MapPublic(routes);
+
     /// <summary>Kural altyapısı yetenekleri (ADR-0027, ADR-0056 dilim 2b): yolculuk kaydı üzerinde kural, "yolculuğa girildi" olayı ve "yolculuk iletisi gönder" aksiyonu.</summary>
     AutomationCapabilities IModule.Automation => JourneyAutomation.Capabilities;
 
@@ -415,6 +421,9 @@ public sealed class MarketingModule : IModule, IModuleEndpoints
     {
         services.AddScoped<JourneySendAction>();
         services.AddScoped<MarketingSenderAnchor>();
+        services.AddScoped<MarketingDeliveryAnchor>();
+        services.AddScoped<IDeliveryEvents, DeliveryEvents>();
+        services.AddDeliveryWebhookRateLimit();
         services.AddScoped<IMarketingPolicyProvider, MarketingPolicyProvider>();
         services.AddScoped<MarketingSendJob>();
         services.AddSingleton<MarketingSendErrors>();
