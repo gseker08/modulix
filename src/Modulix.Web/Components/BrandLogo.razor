@@ -4,8 +4,8 @@
 <span class="brand-logo">
     <img class="brand-full brand-light" src="@FullSrc" alt="Modulix" width="@FullWidth" height="@Size" />
     <img class="brand-full brand-dark" src="@FullDarkSrc" alt="Modulix" width="@FullWidth" height="@Size" />
-    <img class="brand-mark brand-light" src="img/modulix-mark.png" alt="Modulix" width="@MarkWidth" height="@Size" />
-    <img class="brand-mark brand-dark" src="img/modulix-mark-dark.png" alt="Modulix" width="@MarkWidth" height="@Size" />
+    <img class="brand-mark brand-light" src="img/modulix-mark.png?v=2" alt="Modulix" width="@MarkWidth" height="@Size" />
+    <img class="brand-mark brand-dark" src="img/modulix-mark-dark.png?v=2" alt="Modulix" width="@MarkWidth" height="@Size" />
 </span>
 
 @code {
@@ -21,9 +21,9 @@
     [Parameter]
     public bool ShowTagline { get; set; }
 
-    private string FullSrc => ShowTagline ? "img/modulix-logo.png" : "img/modulix-logo-wordmark.png";
+    private string FullSrc => ShowTagline ? "img/modulix-logo.png?v=2" : "img/modulix-logo-wordmark.png?v=2";
 
-    private string FullDarkSrc => ShowTagline ? "img/modulix-logo-dark.png" : "img/modulix-logo-wordmark-dark.png";
+    private string FullDarkSrc => ShowTagline ? "img/modulix-logo-dark.png?v=2" : "img/modulix-logo-wordmark-dark.png?v=2";
 
     private int FullWidth => (int)Math.Round(Size * FullRatio);
 
