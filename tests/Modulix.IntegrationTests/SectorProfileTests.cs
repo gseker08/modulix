@@ -50,7 +50,8 @@ public class SectorProfileTests(ModulixApiFactory factory) : IClassFixture<Modul
         {
             var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
             var fields = await db.CustomFields.AsNoTracking().Where(f => f.EntityKey == CrmEntityKeys.Opportunity).OrderBy(f => f.SortOrder).ToListAsync();
-            Assert.Equal(["Güzergâh", "Araç tipi", "Yük tipi"], fields.Select(f => f.Label));
+            Assert.Equal(["Güzergâh", "Araç tipi", "Yük tipi", "Operasyon grubu"], fields.Select(f => f.Label));
+            Assert.Equal(["Lojistik", "Antrepo", "Deniz", "Hava"], fields[3].Options.Select(o => o.Label));
             Assert.Equal(["Tır", "Kamyon", "Kamyonet", "Frigorifik"], fields[1].Options.Select(o => o.Label));
 
             var sources = await db.ChoiceLists.AsNoTracking().SingleAsync(l => l.ListKey == CrmLists.CompanySource);
@@ -154,7 +155,7 @@ public class SectorProfileTests(ModulixApiFactory factory) : IClassFixture<Modul
         var logistics = (await adminClient.GetFromJsonAsync<ProfilePlanDto>("/api/customization/profiles/logistics/preview"))!;
         Assert.Empty(logistics.ModulesToEnable);
         Assert.Equal(["Lojistik"], logistics.UnavailableModules);
-        Assert.Equal(["Güzergâh", "Yük tipi"], logistics.Fields.Select(f => f.Label));
+        Assert.Equal(["Güzergâh", "Yük tipi", "Operasyon grubu"], logistics.Fields.Select(f => f.Label));
 
         var clinic = (await adminClient.GetFromJsonAsync<ProfilePlanDto>("/api/customization/profiles/clinic/preview"))!;
         Assert.Equal(["Doğum tarihi", "Sigorta", "Tedavi türü"], clinic.Fields.Select(f => f.Label));
@@ -170,7 +171,7 @@ public class SectorProfileTests(ModulixApiFactory factory) : IClassFixture<Modul
         var fields = (await adminClient.GetFromJsonAsync<List<CustomFieldDto>>("/api/custom-fields"))!;
         var own = fields.Single(f => f.Label == "araç tipi");
         Assert.Equal(["Kendi aracımız", "Taşeron"], own.Options.Select(o => o.Label));
-        Assert.Equal(["araç tipi", "Tedavi türü", "Güzergâh", "Yük tipi"], fields.Where(f => f.EntityKey == CrmEntityKeys.Opportunity).Select(f => f.Label));
+        Assert.Equal(["araç tipi", "Tedavi türü", "Güzergâh", "Yük tipi", "Operasyon grubu"], fields.Where(f => f.EntityKey == CrmEntityKeys.Opportunity).Select(f => f.Label));
         var lists = (await adminClient.GetFromJsonAsync<List<ChoiceListDto>>("/api/choice-lists"))!;
         Assert.Equal(
             ["Ön Görüşme", "Nitelikli", "Teklif", "Pazarlık", "Tedavi planı", "Kazanıldı", "Kaybedildi"],
