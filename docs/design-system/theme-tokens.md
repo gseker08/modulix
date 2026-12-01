@@ -21,7 +21,7 @@ Birincil renk beyaz metinle 4.53:1 verir; 14px düğme metni için AA sınırın
 
 | Token | Açık | Koyu |
 |---|---|---|
-| `--mx-background` | `#F5F8FC` | `#0B1322` |
+| `--mx-background` | `#FFFFFF` | `#0B1322` |
 | `--mx-surface` | `#FFFFFF` | `#121D33` |
 | `--mx-surface-muted` | `#EEF5FA` (seçili menü, hafif vurgu) | `#192842` |
 | `--mx-surface-control` | `#E6EDF5` (ikincil düğme dolgusu) | `#1E2F4D` |
