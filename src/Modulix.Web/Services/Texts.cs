@@ -26,7 +26,7 @@ public static class Texts
     public static string Get(string key, params object?[] args)
     {
         var text = current.TryGetValue(key, out var found) ? found : key;
-        return args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
+        return args.Length == 0 ? text : PluralFormat.Format(text, args);
     }
 
     /// <summary>Anahtar sözlükte yoksa (ya da sözlük hiç yüklenmediyse) verilen metni döner; anahtar adını göstermez.</summary>

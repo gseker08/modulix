@@ -1,3 +1,5 @@
+using Modulix.Shared.Localization;
+
 namespace Modulix.Web.Services;
 
 // Bu dosyadaki tablolarda Türkçe ad kaynak metindir (ADR-0034, dilim 13); etkin dilin sözlüğünde `{grup}.{anahtar küçük harf}` yoksa o gösterilir
@@ -53,7 +55,7 @@ public static class MarketingLabels
 
     /// <summary>Sözlükteki yer tutuculu metin; sözlük yüklenmemişse Türkçe kaynak metin kullanılır.</summary>
     public static string Format(string key, string fallback, params object?[] args) =>
-        string.Format(System.Globalization.CultureInfo.InvariantCulture, Texts.GetOr(key, fallback), args);
+        PluralFormat.Format(Texts.GetOr(key, fallback), args);
 
     internal static readonly (string Key, string Label)[] TargetSource = [("Company", "Firma"), ("Person", "Kişi"), ("Lead", "Müşteri adayı")];
 

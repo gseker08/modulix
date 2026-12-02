@@ -48,6 +48,6 @@ public sealed class TextCatalog : ITextCatalog
     public string Get(string language, string key, params object?[] args)
     {
         var text = Bundle(language).TryGetValue(key, out var found) ? found : key;
-        return args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
+        return args.Length == 0 ? text : PluralFormat.Format(text, args);
     }
 }
