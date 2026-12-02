@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Modulix.Core.Hosting;
 using Modulix.Infrastructure.Identity;
+using Modulix.Modules.Marketing;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Communication;
 using static Modulix.Core.Modules.CoreModule.Permissions;
@@ -76,6 +77,7 @@ public class MarketingDeliveryWebhookTests(ModulixApiFactory factory) : IClassFi
     public async Task The_webhook_is_anonymous_but_a_user_without_the_read_permission_cannot_see_the_suppressions()
     {
         var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, MarketingModule.ModuleKey, enabled: true);
         var reader = await factory.CreateUserAsync(tenant);
         await factory.CreateRoleAsync(tenant.Id, [ReadAudit], reader);
         var address = $"yetki-{Guid.NewGuid():N}@a.test";
@@ -85,6 +87,14 @@ public class MarketingDeliveryWebhookTests(ModulixApiFactory factory) : IClassFi
 
         var client = await LoginAsync(reader);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/communication/suppressions?address={Uri.EscapeDataString(address)}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_tenant_without_the_marketing_module_gets_not_found_and_nothing_is_written()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        var address = $"kapali-{Guid.NewGuid():N}@a.test";
+        Assert.Equal(HttpStatusCode.NotFound, (await WebhookAsync(Payload(tenant.Id, "hard-bounce", address))).StatusCode);
     }
 
     private static object Payload(Guid tenantId, string type, string address, string channel = "email") =>
@@ -115,6 +125,9 @@ public class MarketingDeliveryWebhookTests(ModulixApiFactory factory) : IClassFi
     private async Task<(HttpClient Client, Guid TenantId)> ManagerAsync()
     {
         var tenant = await factory.CreateTenantAsync();
+
+        // Webhook yalnızca Pazarlama modülü açık (lisanslı) tenant için çalışır (IPublicTenantScopes lisansı denetler).
+        await factory.SetModuleAsync(tenant.Id, MarketingModule.ModuleKey, enabled: true);
         var manager = await factory.CreateUserAsync(tenant);
         await factory.CreateRoleAsync(tenant.Id, [ReadCommunication, ManageCommunication, SuppressCommunication, ReadAudit], manager);
         return (await LoginAsync(manager), tenant.Id);
