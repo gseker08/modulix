@@ -472,6 +472,7 @@ public sealed partial class SupportDemoPart : IDemoSeedPart
         using IServiceScope scope = context.Services.CreateScope();
         ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
         Guid tenantId = context.Tenant.Id;
+        int answered = 0;
         foreach ((string ticketKey, int rating, string? comment) in SurveyAnswers)
         {
             JsonNode? survey = (await context.Api.GetAsync($"{Api}/tickets/{tickets[ticketKey]}/surveys", ct))!.AsArray().FirstOrDefault();
@@ -489,6 +490,12 @@ public sealed partial class SupportDemoPart : IDemoSeedPart
             }
 
             await context.Api.PostAsync($"/api/public/support-survey/{link.Groups["tenant"].Value}/answer", new { token = link.Groups["token"].Value, rating, comment }, ct);
+            answered++;
+        }
+
+        if (answered == 0)
+        {
+            throw new DemoSeedException("Örnek veri: hiçbir memnuniyet anketi yanıtlanamadı (anket e-postası kuyrukta bulunamadı).");
         }
     }
 
