@@ -335,6 +335,9 @@
         await AfterAsync(result, Texts.Get("contracts.renewalPanel.declined"));
     }
 
+    /// <summary>Sunucunun "bildirim süresinden kısa fesih" iletisinin anahtarı (<c>ContractsMessages.Renewal.ShortNotice</c>); metin dile göre değişir, anahtar değişmez.</summary>
+    private const string ShortNoticeCode = "contracts.server.renewal.short-notice";
+
     private async Task TerminateAsync()
     {
         if (busy) { return; }
@@ -343,7 +346,7 @@
             $"/api/contracts/contracts/{Contract.Id}/terminate",
             new TerminateContractRequest(DateOnly.FromDateTime(terminateDate ?? DateTime.Today), terminateReason, confirmShortNotice));
         busy = false;
-        if (!result.IsSuccess && result.Status == System.Net.HttpStatusCode.Conflict && result.Error?.Contains("bildirim süresinin", StringComparison.Ordinal) == true)
+        if (!result.IsSuccess && result.Status == System.Net.HttpStatusCode.Conflict && result.MessageCode == ShortNoticeCode)
         {
             needsShortNoticeConfirmation = true;
         }

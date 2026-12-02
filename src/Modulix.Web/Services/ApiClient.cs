@@ -95,7 +95,7 @@ public sealed class ApiClient(HttpClient http, SessionExpiry? expiry = null)
                 _ => problem?.Title ?? Texts.GetOr("api.error.unexpected", "Beklenmeyen bir hata oluştu."),
             };
 
-            return ApiResult<T>.Fail(response.StatusCode, message, problem?.Errors, problem?.Code, problem?.Issues);
+            return ApiResult<T>.Fail(response.StatusCode, message, problem?.Errors, problem?.Code, problem?.Issues, problem?.MessageCode);
         }
     }
 
@@ -111,7 +111,7 @@ public sealed class ApiClient(HttpClient http, SessionExpiry? expiry = null)
         }
     }
 
-    private sealed record ApiProblem(string? Title, string? Detail, Dictionary<string, string[]>? Errors, string? Code = null, string? Message = null, List<ReportIssueDto>? Issues = null);
+    private sealed record ApiProblem(string? Title, string? Detail, Dictionary<string, string[]>? Errors, string? Code = null, string? Message = null, List<ReportIssueDto>? Issues = null, string? MessageCode = null);
 }
 
 public sealed class ApiResult<T>
@@ -121,9 +121,10 @@ public sealed class ApiResult<T>
     private static readonly IReadOnlyList<ReportIssueDto> NoIssues = [];
 
     private ApiResult(
-        T? value, HttpStatusCode status, string? error, IReadOnlyDictionary<string, string[]>? fieldErrors, string? code = null, IReadOnlyList<ReportIssueDto>? issues = null)
+        T? value, HttpStatusCode status, string? error, IReadOnlyDictionary<string, string[]>? fieldErrors, string? code = null, IReadOnlyList<ReportIssueDto>? issues = null, string? messageCode = null)
     {
         Code = code;
+        MessageCode = messageCode;
         Issues = issues ?? NoIssues;
         Value = value;
         Status = status;
@@ -146,12 +147,15 @@ public sealed class ApiResult<T>
     /// <summary>Sunucunun kararlı hata anahtarı (ör. price-not-found); yoksa null.</summary>
     public string? Code { get; }
 
+    /// <summary>Sunucu iletisinin kararlı anahtarı (<c>server.*</c> ya da modül anahtarı); dilden bağımsızdır, yoksa null. İleti metnini aramak yerine buna bakılır.</summary>
+    public string? MessageCode { get; }
+
     public static ApiResult<T> Ok(T value) => new(value, HttpStatusCode.OK, null, null);
 
     /// <summary>Rapor merkezi 422 yanıtının <c>issues</c> uzantısı (sütun/süzgeç sorunları); yoksa boş.</summary>
     public IReadOnlyList<ReportIssueDto> Issues { get; }
 
     public static ApiResult<T> Fail(
-        HttpStatusCode status, string error, IReadOnlyDictionary<string, string[]>? fieldErrors = null, string? code = null, IReadOnlyList<ReportIssueDto>? issues = null) =>
-        new(default, status, error, fieldErrors, code, issues);
+        HttpStatusCode status, string error, IReadOnlyDictionary<string, string[]>? fieldErrors = null, string? code = null, IReadOnlyList<ReportIssueDto>? issues = null, string? messageCode = null) =>
+        new(default, status, error, fieldErrors, code, issues, messageCode);
 }

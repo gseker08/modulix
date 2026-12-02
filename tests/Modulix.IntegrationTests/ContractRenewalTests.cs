@@ -188,6 +188,7 @@ public class ContractRenewalTests(ModulixApiFactory factory) : IClassFixture<Mod
         var shortNotice = await terminator.PostAsJsonAsync($"{Contracts}/{contract.Id}/terminate", new TerminateContractRequest(Today().AddDays(10), "Acil fesih"));
         Assert.Equal(HttpStatusCode.Conflict, shortNotice.StatusCode);
         Assert.Contains("bildirim süresinin", await shortNotice.Content.ReadAsStringAsync());
+        Assert.Contains("\"messageCode\":\"contracts.server.renewal.short-notice\"", await shortNotice.Content.ReadAsStringAsync());
 
         // Gelecek tarihli fesih planlanır: sözleşme yürürlükte kalır; tarih gelince zamanlayıcı feshedilmiş yapar ve taahhütleri kapatır.
         var scheduled = await ReadAsync<RenewalOverviewDto>(await terminator.PostAsJsonAsync($"{Contracts}/{contract.Id}/terminate", new TerminateContractRequest(Today().AddDays(60), "Müşteri talebi")));

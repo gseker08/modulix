@@ -11,7 +11,8 @@ public static class RecordProblems
     /// <summary>
     /// Kayıt hatasının HTTP karşılığı: doğrulama 422 (alan hatalarıyla), bulunamadı 404, çakışma 409, diğerleri (yetki) 403.
     /// Anahtarlı iletiler (ADR-0034 §6) yanıt yazılırken isteğin diline çevrilir; <c>code</c>, alan adları ve yanıtın biçimi dile
-    /// göre değişmez. Anahtarsız hata dil çözülmeden olduğu gibi döner.
+    /// göre değişmez. Anahtarsız hata dil çözülmeden olduğu gibi döner. İleti anahtarı varsa <c>messageCode</c> olarak da yazılır:
+    /// istemci ileti metnini aramak yerine bu kararlı koda bakar (ör. kısa bildirimli fesih onayı).
     /// </summary>
     public static IResult ToProblem(RecordError error) =>
         IsTranslatable(error) ? new TranslatedRecordProblem(error) : ToHttp(error);
@@ -58,6 +59,10 @@ public static class RecordProblems
     private static IResult ToHttp(RecordError error)
     {
         var extensions = new Dictionary<string, object?> { ["code"] = error.Code.ToString() };
+        if (error.MessageKey is not null)
+        {
+            extensions["messageCode"] = error.MessageKey;
+        }
 
         return error.Code switch
         {
