@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # Yerel dosya deposu (ADR-0040 Storage:LocalRoot varsayılanı): tenant dosyaları repoya girmez.
 src/Modulix.Api/App_Data/blobs/
+
+# Ajan ekibi görev dosyaları (docs/ai/tasks): geçici çalışma notları, repoya girmez.
+docs/ai/tasks/

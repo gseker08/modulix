@@ -6,6 +6,17 @@ Veritabanı modeli (ADR-0002, ADR-0020): **tek paylaşımlı veritabanı** `Modu
 
 Ayrıntılı davranış ve uç nokta belgeleri `README.md`'de, mimari kararlar `docs/adr/` altında. Gerekmedikçe README'nin tamamını okuma; ilgili bölümü ara.
 
+## Ajan ekibi (geliştirme akışı)
+
+- Her geliştirme görevinde ana oturum orkestratördür ve `.claude/skills/modulix-workflow/SKILL.md` kurallarına uyar.
+- Önce görev seviyesini (L1–L4) belirle; yalnızca gereken ajanları sırayla çalıştır (`.claude/agents/`), paralel çalıştırma.
+- Ajanlara yalnızca kısa görev kartı ver; uzun çıktılar `docs/ai/tasks/<TASK_ID>.md`'ye yazılır (git dışı).
+- Başlangıç bağlamı `docs/ai/PROJECT_MAP.md` ve `docs/ai/ARCHITECTURE_RULES.md`; depoyu baştan tarama.
+- Tenant, kimlik/yetki, migration, lisans ya da modüller arası sözleşmeye dokunan iş L4'tür: migration, güvenlik değişikliği ve geri dönüşü zor adımdan önce kullanıcı onayı.
+- Bir aşama en fazla 2 düzeltme turu alır; sonra dur ve kullanıcıya sor.
+- Kalite kapılarından geçen her görev kalıcı "PR inceleme ve merge" adımıyla biter (skill bölüm 6): commit, push, taslak PR, CI yeşil, code-reviewer PR incelemesi onaylı, çakışma ve açık yorum yok ise `main`'e merge commit ile birleştirilir. L4 görevlerde merge öncesi kullanıcı onayı alınır; deploy ve production migration yalnızca açık talep üzerine.
+- `project-reviewer` yalnızca kullanıcı istediğinde ("son durumu kontrol et") çalışır; çıktısı `docs/ai/STATUS.md`.
+
 ## Komutlar
 
 ```bash
@@ -59,7 +70,7 @@ dotnet run --project src/Modulix.Api -- audit-archive                        # 2
 - Yapay zekâ yalnızca tenant ve kullanıcı yetkisi sınırları içinde, modül servisleri üzerinden çalışır; tüm AI işlemleri denetim kaydına yazılır.
 - Her önemli yazma işlemi denetim kaydına yazılır; veri değişikliği ve olay yayını aynı transaction içinde yapılır (outbox).
 - Gizli bilgiler (şifre, API anahtarı) koda veya repoya yazılmaz.
-- Arayüz metinleri için TR/EN çeviri altyapısı **ayrı bir iş kalemidir** (henüz yok); bugün metinler Türkçe'dir.
+- Çeviri altyapısı vardır (ADR-0034): sözlükler `src/Modulix.Core/Localization/Texts/{tr,en,az}.json` (kaynak dil Türkçe, `TextCatalog`); arayüzde `Modulix.Web/Services/*Text.cs` yardımcıları ve `/api/i18n/{dil}` kullanılır. Yeni metin anahtarı üç sözlüğe birlikte eklenir (`LocalizationRulesTests` denetler); kalan ekranların sözlüğe taşınması sürüyor.
 - Her özellik dört testle teslim edilir: mutlu yol, hata/doğrulama, tenant izolasyonu (A tenant'ı B'nin verisine erişemez), yetki (yetkisiz kullanıcı işlemi yapamaz veya veriyi göremez).
 - Küçük, incelenebilir adımlarla ilerle; her adımın sonunda neyin yapıldığını ve neyin kaldığını özetle. Bu kurallara aykırı bir şey gerekiyorsa uygulamadan önce açıkça belirt.
 
