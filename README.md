@@ -105,14 +105,17 @@ Erişilebilir şirketler: **yönetici** (sistem rolü) tenant'ın bütün şirke
 
 **Kayıt şirket kapsamı (adım 3):** Bir kayıt türü şirket kapsamlıysa (`IRecordStore.CompanyField` dolu; ör. ileride fatura, cari hareket) kayıt boru hattı şirketi de uygular: okumada yalnızca erişilebilir şirketlerin kayıtları döner (yönetici ve şirket bağlamı olmayan arka plan/sistem tenant genelini görür), kapsam dışı kayıt "bulunamadı" görünür; oluştururken `CompanyId` verilmemişse aktif şirkete düşer ve erişilebilir olmalıdır; güncelleme kaydın şirketini değiştiremez (taşıma ayrı bir işlemdir). Olay zarfı yalnızca şirket kapsamlı kaydın `CompanyId`'sini taşır (CRM'deki müşteri-firma `companyId`'si sızmaz). Şu an bütün tenant tabloları "ortak"tır; mekanizma ilk şirket kapsamlı modül (Muhasebe/Depo) geldiğinde devreye girer.
 
-**Örnek kullanıcılar** (yalnızca geliştirme, `scripts\db-up.ps1` oluşturur; şifre `Modulix.Demo1`):
+**Örnek veri** (yalnızca geliştirme; `scripts\db-up.ps1` ya da `dotnet run --project src/Modulix.Api -- seed` oluşturur; şifre `Modulix.Demo1`):
 
 | Kullanıcı | Üyelik |
 | --- | --- |
-| `ayse@acme.demo` | Acme Lojistik |
-| `mehmet@beta.demo` | Beta Taşımacılık |
+| `ayse@acme.demo` | Acme Lojistik (Genel Müdür; firmanın yöneticisi) |
+| `can@acme.demo`, `elif@acme.demo`, `burak@acme.demo`, `zeynep@acme.demo` | Acme Lojistik (satış, destek, operasyon/depo, insan kaynakları) |
+| `mehmet@beta.demo`, `hakan@beta.demo` | Beta Taşımacılık |
 | `deniz@ortak.demo` | İkisi de (tenant seçmesi gerekir) |
 | `platform@modulix.demo` | Hiçbiri; platform yöneticisi (girişte `/platform`'a gider) |
+
+Acme'de bütün modüller, Beta'da yalnızca Lojistik açıktır; `seed` her firmanın açık modüllerini gerçekçi örnek kayıtlarla doldurur (firmalar ve kişiler, firma kurulumu, CRM, sipariş, sözleşme, destek, pazarlama, depo/antrepo, filo, lojistik, İK, platform planı ve faturalama). Temel (tenant, kullanıcı, üyelik, modül hakkı, "Yönetici" rolü) doğrudan kurulur; içerik ise **gerçek API uçlarından** demo kullanıcılarının oturumuyla yazılır: komut uygulamayı yalnızca bu makineden erişilen geçici bir HTTPS adresinde başlatır, bölümler (`src/Modulix.Api/Development/Demo`, `IDemoSeedPart`) kayıtları arayüzden girilmiş gibi oluşturur (izin, doğrulama, numara serisi, denetim kaydı, outbox ve onay/imza/teslim gibi yaşam döngüsü adımları çalışır) ve süreç kapanır. Boş veritabanında birkaç dakika sürer. Tekrar çalıştırmak güvenlidir: dolu bölüm atlanır. Yarıda kalan bir bölümü yeniden yazdırmak için firmayı `tenant-delete` ile silip `seed`'i yeniden çalıştırın. Çalıştırma sırasında arka plan işleyicileri kapalıdır; bekleyen e-posta ve olaylar uygulama açılınca işlenir. Kayıt zamanları (oluşturulma, onay, teslim anı) sunucu saatini taşır; geçmişe yayılan yalnızca kayıtların kendi tarih alanlarıdır.
 
 Elle denemek için Visual Studio'da `src/Modulix.Api/Modulix.Api.http` dosyasını açın.
 

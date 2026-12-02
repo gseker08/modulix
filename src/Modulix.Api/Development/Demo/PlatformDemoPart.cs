@@ -23,7 +23,7 @@ public sealed class PlatformDemoPart : IDemoSeedPart
     {
         DemoApi platform = await context.PlatformAsync();
         JsonNode? plan = await platform.GetAsync($"/api/platform/tenants/{context.Tenant.Id}/plan", cancellationToken);
-        return plan?["planKey"]?.GetValue<string>() is { Length: > 0 };
+        return plan?["subscription"] is not null;
     }
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)

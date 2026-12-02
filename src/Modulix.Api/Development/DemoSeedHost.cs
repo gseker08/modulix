@@ -48,6 +48,13 @@ public static class DemoSeedHost
             ["Platform:RequireTwoFactor"] = "false",
         });
 
+        // E-postalardaki bağlantılar (anket, abonelikten çıkma, teklif paylaşımı) uygulamanın genel adresiyle kurulur; ayarlı değilse
+        // geliştirme profilindeki yerel adres kullanılır ki bağlantılar uygulama açıkken çalışsın.
+        if (string.IsNullOrWhiteSpace(builder.Configuration["App:PublicUrl"]))
+        {
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["App:PublicUrl"] = "https://localhost:7026" });
+        }
+
         X509Certificate2 certificate = CreateCertificate();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
         return certificate;
