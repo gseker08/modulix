@@ -7,6 +7,54 @@ namespace Modulix.Core.Contracts.Localization;
 /// </summary>
 public static class ServerMessages
 {
+    /// <summary>Teklif ek ücret hesap dökümünün cümleleri (ADR-0018 devamı, ADR-0034 §6): uygulanmayan kuralın nedeni ve uygulanan kuralın hesabı.</summary>
+    public static class Surcharge
+    {
+        public static ServerMessage CurrencyMismatch(string rule, string quote) =>
+            ServerMessage.Of("server.surcharge.skip.currency", "Kural {0}, teklif {1} para biriminde.", rule, quote);
+
+        public static ServerMessage GroupClosed =>
+            ServerMessage.Of("server.surcharge.skip.group-closed", "Aynı gruptaki birleşmeyen bir kural çalıştı.");
+
+        public static ServerMessage ConditionFailed(string key, string symbol, string value) =>
+            ServerMessage.Of("server.surcharge.skip.condition", "Koşul sağlanmadı: {0} {1} {2}.", key, symbol, value);
+
+        public static ServerMessage MissingValue(string key) =>
+            ServerMessage.Of("server.surcharge.skip.missing-value", "Eksik değer: {0}.", key);
+
+        public static ServerMessage MissingBase(string key) =>
+            ServerMessage.Of("server.surcharge.skip.missing-base", "Eksik taban: {0}.", key);
+
+        public static ServerMessage NoGroupItems => ServerMessage.Of("server.surcharge.skip.no-group-items", "Grupta kalem yok.");
+
+        public static ServerMessage MinimumMet(string total, string minimum) =>
+            ServerMessage.Of("server.surcharge.skip.minimum-met", "Asgari bedel aşıldı ({0} ≥ {1}).", total, minimum);
+
+        public static ServerMessage WithinFree(string duration, string free) =>
+            ServerMessage.Of("server.surcharge.skip.within-free", "Süre serbest süre içinde ({0} ≤ {1}).", duration, free);
+
+        public static ServerMessage Zero => ServerMessage.Of("server.surcharge.skip.zero", "Hesaplanan tutar sıfır.");
+
+        public static ServerMessage NoQuoteLines => ServerMessage.Of("server.surcharge.skip.no-quote-lines", "Teklifte kalem yok.");
+
+        public static ServerMessage NoTaxRate => ServerMessage.Of("server.surcharge.skip.no-tax-rate", "Vergi oranı tanımlı değil.");
+
+        public static ServerMessage ExplainFixed(string rate, string factors, string total, string currency) =>
+            ServerMessage.Of("server.surcharge.explain.fixed", "{0}{1} = {2} {3}", rate, factors, total, currency);
+
+        public static ServerMessage ExplainPercent(string percent, string baseAmount, string factors, string total, string currency) =>
+            ServerMessage.Of("server.surcharge.explain.percent", "%{0} × {1}{2} = {3} {4}", percent, baseAmount, factors, total, currency);
+
+        public static ServerMessage ExplainMinimum(string minimum, string current, string total, string currency) =>
+            ServerMessage.Of("server.surcharge.explain.minimum", "asgari {0} − mevcut {1} = {2} {3}", minimum, current, total, currency);
+
+        public static ServerMessage ExplainDurationFlat(string rate, string units, string factors, string total, string currency) =>
+            ServerMessage.Of("server.surcharge.explain.duration-flat", "{0} × {1} birim{2} = {3} {4}", rate, units, factors, total, currency);
+
+        public static ServerMessage ExplainDurationPercent(string percent, string baseAmount, string units, string factors, string total, string currency) =>
+            ServerMessage.Of("server.surcharge.explain.duration-percent", "%{0} × {1} × {2} birim{3} = {4} {5}", percent, baseAmount, units, factors, total, currency);
+    }
+
     /// <summary>Döviz kuru kaydının iletileri (ADR-0049 dilim 5a).</summary>
     public static class ExchangeRate
     {

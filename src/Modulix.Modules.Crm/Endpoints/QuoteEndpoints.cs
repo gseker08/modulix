@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Contracts.Tenancy;
@@ -141,7 +142,7 @@ internal static class QuoteEndpoints
             : RecordProblems.ToProblem(result.Error!);
     }
 
-    private static async Task<IResult> SurchargesAsync(Guid id, IQuoteSurcharges surcharges, CancellationToken ct)
+    private static async Task<IResult> SurchargesAsync(Guid id, IQuoteSurcharges surcharges, ILocalizer localizer, CancellationToken ct)
     {
         var result = await surcharges.PreviewAsync(id, ct);
         if (!result.IsSuccess)
@@ -149,12 +150,21 @@ internal static class QuoteEndpoints
             return RecordProblems.ToProblem(result.Error!);
         }
 
+        // Hesap cümleleri isteğin dilinde yazılır (ADR-0034 §6); anahtarı olmayan ya da sözlükte bulunmayan ileti Türkçe kaynak metne düşer.
         var r = result.Value!.Result;
-        return Results.Ok(new QuoteSurchargeBreakdownDto(
-            result.Value.Currency, r.Total,
-            [.. r.Applied.Select(a => new QuoteSurchargeLineDto(a.RuleId, a.Name, a.Kind.ToString(), a.Group, a.Presentation.ToString(), a.Amount, a.Explanation))],
-            [.. r.Skipped.Select(s => new QuoteSurchargeSkipDto(s.RuleId, s.Name, s.Reason))],
-            r.GroupTotals));
+        var applied = new List<QuoteSurchargeLineDto>();
+        foreach (var a in r.Applied)
+        {
+            applied.Add(new QuoteSurchargeLineDto(a.RuleId, a.Name, a.Kind.ToString(), a.Group, a.Presentation.ToString(), a.Amount, await localizer.TextAsync(a.Explanation, ct)));
+        }
+
+        var skipped = new List<QuoteSurchargeSkipDto>();
+        foreach (var s in r.Skipped)
+        {
+            skipped.Add(new QuoteSurchargeSkipDto(s.RuleId, s.Name, await localizer.TextAsync(s.Reason, ct)));
+        }
+
+        return Results.Ok(new QuoteSurchargeBreakdownDto(result.Value.Currency, r.Total, applied, skipped, r.GroupTotals));
     }
 
     private static async Task<IResult> CompareAsync(Guid id, Guid with, IQuoteComparison comparison, CancellationToken ct)
