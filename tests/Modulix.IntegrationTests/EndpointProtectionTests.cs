@@ -50,6 +50,9 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
         // İmza sağlayıcısı webhook'u (ADR-0022 dilim 6): oturumsuzdur; kimlik doğrulama HMAC imzası ve zaman damgasıdır, gizli anahtar yapılandırmadan gelir
         // (yoksa uç nokta kapalı: 404), tenant sağlayıcı referansından çözülür, hız ve boyut sınırı uygulanır.
         "POST /api/public/contracts/signature/{provider}/events",
+        // Pazarlama teslim olayı webhook'u (ADR-0060 dilim b): oturumsuzdur; kimlik doğrulama HMAC imzası ve zaman damgasıdır, gizli anahtar yapılandırmadan gelir
+        // (yoksa uç nokta kapalı: 404), tenant olay referansından çözülür ve lisans denetlenir, hız ve boyut sınırı uygulanır.
+        "POST /api/public/marketing/delivery/{provider}/events",
     ];
 
     /// <summary>
