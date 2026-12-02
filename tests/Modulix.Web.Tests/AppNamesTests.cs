@@ -82,21 +82,13 @@ public class AppNamesTests
     }
 
     [Fact]
-    public void Every_card_illustration_file_exists()
+    public void Every_main_app_has_its_own_icon()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "src", "Modulix.Web", "wwwroot")))
-        {
-            directory = directory.Parent;
-        }
+        // Paneldeki kartlar ve sol menü modülü ikonla ayırt eder (2.12.2026 kararı): iki ana uygulama aynı ikonu paylaşmaz.
+        var roots = AppCatalog.All.Where(a => a.ParentId is null).ToList();
 
-        Assert.NotNull(directory);
-        var root = Path.Combine(directory!.FullName, "src", "Modulix.Web", "wwwroot");
-        var withArt = AppCatalog.All.Where(a => a.Art is not null).ToList();
-
-        // Her ana uygulamanın kart görseli vardır; yeni uygulama görselsiz eklenirse test hatırlatır.
-        Assert.All(AppCatalog.All.Where(a => a.ParentId is null), a => Assert.NotNull(a.Art));
-        Assert.All(withArt, a => Assert.True(a.ParentId is null && File.Exists(Path.Combine(root, AppCatalog.ArtUrl(a)!)), a.Id));
+        Assert.All(roots, a => Assert.False(string.IsNullOrWhiteSpace(a.Icon), a.Id));
+        Assert.Empty(roots.GroupBy(a => a.Icon).Where(g => g.Count() > 1).Select(g => $"{g.Key}: {string.Join(", ", g.Select(a => a.Id))}"));
     }
 
     [Fact]
