@@ -383,6 +383,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     public static class ApprovalCommands
     {
         public const string Win = "win";
+
+        /// <summary>Teklifin müşteriye sunulması (ADR-0061): firma teklif sunumunu genel onay sürecine bağlayabilir.</summary>
+        public const string Present = "present";
     }
 
     /// <summary>
@@ -432,6 +435,15 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             AmountField = "amount",
             CurrencyField = "currency",
             Commands = [new(ApprovalCommands.Win, "Kazanıldı olarak kapatma")],
+        },
+
+        // Teklif genel onaya gönderilebilir (ADR-0061 dilim 1): tutar genel toplamdır; kalem ya da indirim değişip genel toplam değişirse verilen onay
+        // geçersizleşir. Firma müşteriye sunmayı bir sürece bağlayabilir; CRM'in kendi teklif onay kuralları (ADR-0019) ayrıca geçerli kalır.
+        new(Entities.Quote, "Teklif", "title", "crm/teklifler/{id}")
+        {
+            AmountField = "grossTotal",
+            CurrencyField = "currency",
+            Commands = [new(ApprovalCommands.Present, "Müşteriye sunma")],
         },
     ];
 
@@ -1092,6 +1104,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordUpdated],
             [Entities.Quote],
             [Permissions.QuotesRead, Permissions.CompaniesRead, Permissions.OpportunitiesRead, Permissions.OpportunityAmountsRead, Permissions.OpportunitiesWrite, Permissions.OpportunitiesClose, Permissions.ActivitiesRead, Permissions.ActivitiesWrite]),
+        // Kalem değişince teklifin genel onayı geçersizleşir (ADR-0061): genel toplam kalem deposunda hesaplanır, teklif olayına girmez.
+        EventSubscription.For<QuoteLineApprovalSubscriber>(
+            "crm.quote-line-approval",
+            [DomainEventTypes.RecordCreated, DomainEventTypes.RecordUpdated, DomainEventTypes.RecordDeleted],
+            [Entities.QuoteLine],
+            [Permissions.QuotesRead]) with { Ordered = false },
         // Zamanlanmış süre dolumu işinin sistem kimliği: olay işlemez, yalnızca izinlerini tanımlar.
         // Diğer modüllerin zamanlanmış işleri (ör. sözleşme yenileme hatırlatması) için takip aktivitesi açan sistem kimliği: yalnızca aktivite izinleri.
         EventSubscription.For<CrmFollowUpAnchor>(
@@ -1218,6 +1236,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IAcceptedQuoteSource, AcceptedQuoteSource>();
         services.AddScoped<IQuoteOpportunitySync, QuoteOpportunitySync>();
         services.AddScoped<QuoteLifecycleSubscriber>();
+        services.AddScoped<QuoteLineApprovalSubscriber>();
         services.AddScoped<QuoteExpiryAnchor>();
         services.AddScoped<IQuoteCustomerPortal, QuoteCustomerPortal>();
         services.AddScoped<QuoteCustomerAnchor>();

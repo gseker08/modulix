@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Modulix.Core.Contracts.Approvals;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Tenancy;
@@ -85,7 +86,8 @@ internal sealed class QuoteWorkflow(
     ITenantContextAccessor tenant,
     IQuotePolicyProvider? policyProvider = null,
     IActivityCodeCatalog? activityCodes = null,
-    Modulix.Core.Contracts.Events.IBusinessEventPublisher? events = null) : IQuoteWorkflow
+    Modulix.Core.Contracts.Events.IBusinessEventPublisher? events = null,
+    IApprovalGate? approvalGate = null) : IQuoteWorkflow
 {
     private const string Key = CrmModule.Entities.Quote;
     private const string RequiredApproval = "Required";
@@ -166,7 +168,7 @@ internal sealed class QuoteWorkflow(
             ["customerNameSnapshot"] = Text(q, "customerName"),
             // Bağlı fırsatın hizmet kapsamı da o anda adlarıyla sabitlenir (ADR-0029 Dilim F3); fırsat/katalog sonradan değişse de belge aynı kalır.
             ["serviceScopeSnapshot"] = q.Values["serviceScopeToFreeze"]?.DeepClone(),
-        }, "Presented", cancellationToken, enrichWithCompanyName: true, enrichWithServiceScope: true);
+        }, "Presented", cancellationToken, enrichWithCompanyName: true, enrichWithServiceScope: true, gatedCommand: CrmModule.ApprovalCommands.Present);
 
     public Task<RecordResult<RecordData>> RecordAcceptedAsync(Guid id, long version, string? note, CancellationToken cancellationToken) =>
         Transition(id, version, QuoteAction.Accept, CrmModule.Permissions.QuotesRecordDecision, note, (q, now) => new JsonObject
@@ -287,7 +289,7 @@ internal sealed class QuoteWorkflow(
     private async Task<RecordResult<RecordData>> Transition(
         Guid id, long version, string action, string permission, string? reason, Func<RecordData, DateTimeOffset, JsonObject> build, string eventKind,
         CancellationToken cancellationToken, bool reasonRequired = false, bool checkSelfApproval = false, bool enrichWithCompanyName = false, bool checkApprover = false, string? historyReason = null,
-        bool enrichWithServiceScope = false)
+        bool enrichWithServiceScope = false, string? gatedCommand = null)
     {
         var loaded = await pipeline.GetAsync(new RecordRef(Key, id), cancellationToken);
         if (!loaded.IsSuccess)
@@ -312,6 +314,13 @@ internal sealed class QuoteWorkflow(
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, rule.Message ?? CrmMessages.Quote.ActionNotAllowed,
                 [new RecordFieldError(rule.Code ?? "status", rule.Message ?? CrmMessages.Quote.ActionNotAllowed)]);
+        }
+
+        // Firma işlemi genel onay sürecine bağladıysa (ADR-0061, ADR-0027 Ç6a.3) kaydın son talebi onaylı olmalıdır; CRM'in kendi onay kuralı ayrıca geçerlidir.
+        if (gatedCommand is not null && approvalGate is not null
+            && await approvalGate.BlockReasonAsync(new RecordRef(Key, id), gatedCommand, cancellationToken) is { } awaiting)
+        {
+            return Invalid(awaiting, "approval");
         }
 
         if (checkSelfApproval && !(await PolicyAsync(cancellationToken)).AllowSelfApproval && await SubmittedByCurrentUserAsync(id, cancellationToken))
