@@ -90,3 +90,7 @@ CRM'de karar bekleyenler: A-12 bağları (ürün önceliği), çok kanallı gön
 Otomasyon 5a/5b/5c ekranları, raporlama ekranları (dilim 1–4), rejim profili platform ekranı, içe aktarma tasarım ekranı,
 onay merkezi dolu liste ve pasif kartlar, depo Partiler/Stok hareketleri/Stok bakiyeleri ekranları: hiçbiri tarayıcıda açık ve koyu temada gözle doğrulanmadı. Tam entegrasyon
 paketi CI'da temiz veritabanıyla koşuyor; yerelde yalnızca değişen alanın testleri çalıştırılıyor.
+
+CRM gözle kontrolü (2 Aralık 2026, 1440 px, açık ve koyu tema; Müşteri adayları, Fırsatlar, Teklif ayrıntısı): renkler, rozetler ve kampanya süzgeci iki temada da doğru. Bulgular (düzeltilmedi, karar gerekir):
+- Müşteri adayları ve Fırsatlar listesi varsayılan sütunlarla içerik paneline sığmıyor, sayfa yatay kayıyor (araç çubuğundaki "Yeni" düğmesi kesiliyor); hücreler kaydırıldığı için satırlar 44 px'i aşıyor. Fırsatlar'da sektör profilinin özel alanları (Güzergâh, Araç tipi, Depolama süresi) varsayılan görünür geliyor. `record-table` satır menüsü taşabilsin diye `overflow` almıyor; yatay kaydırma sarmalayıcısı ya da varsayılan sütun azaltımı tasarım sistemi kararıdır. Firmalar ve Teklifler listesi sığıyor.
+- Teklif ayrıntısında "Paylaşım bağlantıları" boş durumu ile "Müşteri kararı", "Sipariş oluştur" düğmesi ile "Notlar" başlığı arasında boşluk yok.
