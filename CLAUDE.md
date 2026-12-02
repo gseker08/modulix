@@ -69,7 +69,7 @@ dotnet run --project src/Modulix.Api -- audit-archive                        # 2
 - Yapay zekâ yalnızca tenant ve kullanıcı yetkisi sınırları içinde, modül servisleri üzerinden çalışır; tüm AI işlemleri denetim kaydına yazılır.
 - Her önemli yazma işlemi denetim kaydına yazılır; veri değişikliği ve olay yayını aynı transaction içinde yapılır (outbox).
 - Gizli bilgiler (şifre, API anahtarı) koda veya repoya yazılmaz.
-- Arayüz metinleri için TR/EN çeviri altyapısı **ayrı bir iş kalemidir** (henüz yok); bugün metinler Türkçe'dir.
+- Çeviri altyapısı vardır (ADR-0034): sözlükler `src/Modulix.Core/Localization/Texts/{tr,en,az}.json` (kaynak dil Türkçe, `TextCatalog`); arayüzde `Modulix.Web/Services/*Text.cs` yardımcıları ve `/api/i18n/{dil}` kullanılır. Yeni metin anahtarı üç sözlüğe birlikte eklenir (`LocalizationRulesTests` denetler); kalan ekranların sözlüğe taşınması sürüyor.
 - Her özellik dört testle teslim edilir: mutlu yol, hata/doğrulama, tenant izolasyonu (A tenant'ı B'nin verisine erişemez), yetki (yetkisiz kullanıcı işlemi yapamaz veya veriyi göremez).
 - Küçük, incelenebilir adımlarla ilerle; her adımın sonunda neyin yapıldığını ve neyin kaldığını özetle. Bu kurallara aykırı bir şey gerekiyorsa uygulamadan önce açıkça belirt.
 

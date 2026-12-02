@@ -77,7 +77,7 @@ UI pages per module: `src/Modulix.Web/Pages/<Crm|Orders|Support|...>`.
   Turkish is the source language. Web side helpers in `src/Modulix.Web/Services/*Text.cs`; API `/api/i18n/{lang}`.
 - Gate: `tests/Modulix.ArchitectureTests/LocalizationRulesTests.cs` (dictionaries consistent, every key exists in tr).
 - No `.resx` files.
-- Note: `CLAUDE.md` still says "TR/EN translation infrastructure does not exist yet"; the code shows it does (ADR-0034, migration ongoing). Treat the code as current.
+- Remaining screens are still being migrated to the dictionaries (ADR-0034).
 
 ## Docs worth knowing (read only the relevant part)
 - `docs/adr/` (~60 ADRs; e.g. 0028 tenant status/license, 0044 module contracts, 0046 module vertical slices, 0051 dependencies).
