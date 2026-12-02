@@ -621,6 +621,7 @@ html.app-launcher-open {
     }
 
     .app-card.is-planned .app-card-icon {
+        margin-bottom: 0;
         background: transparent;
         color: var(--mx-text-secondary);
     }
