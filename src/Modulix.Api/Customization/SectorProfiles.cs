@@ -28,6 +28,10 @@ internal static class SectorProfiles
                 new(CrmModule.Entities.Opportunity, "Güzergâh", CustomFieldType.Text, ShowInList: true),
                 new(CrmModule.Entities.Opportunity, "Araç tipi", CustomFieldType.Choice, ShowInList: true, Options: ["Tır", "Kamyon", "Kamyonet", "Frigorifik"]),
                 new(CrmModule.Entities.Opportunity, "Yük tipi", CustomFieldType.Choice, Options: ["Paletli", "Dökme", "Soğuk zincir", "Parsiyel"]),
+
+                // Hizmetlerin iç gruplaması (Makaroğlu Excel'inde "Operasyon Grubu"). Sorumlu departmanla otomatik bağlı değildir: departman ve şube
+                // (Hopa, Bakü) firmanın organizasyon verisidir, kod ya da profil değildir. Firma değer ekleyip çıkarabilir.
+                new(CrmModule.Entities.Opportunity, "Operasyon grubu", CustomFieldType.Choice, ShowInList: true, Options: ["Lojistik", "Antrepo", "Deniz", "Hava"]),
             ],
             [
                 new(CrmModule.Lists.CompanySource, "Yük borsası"),
