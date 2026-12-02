@@ -268,11 +268,11 @@ public sealed partial class ContractsDemoPart
             "Depo ve dağıtım projesi öncesinde paylaşılacak hacim, fiyat ve süreç bilgilerinin gizliliği.",
             [new("Gizlilik yükümlülüğü (bedelsiz)", 1m, "adet", 0m, TaxRate: 0m, Kind: "Text")])
         {
-            Confidentiality = "Confidential", Signature = "Provider",
+            Confidentiality = "Confidential", Signature = "Provider", PaymentTerms = "Bu sözleşme bedelsizdir; taraflar birbirinden ücret talep etmez",
         },
 
         // ---- Satın alma (tedarikçi) sözleşmeleri
-        new(DemoMasterData.YildizNakliyat, "Taşeron taşıyıcı çerçeve sözleşmesi", "Purchase", Purchasing, DemoContractStage.Signed, -150, 12,
+        new(DemoMasterData.YildizNakliyat, "Taşeron taşıyıcı çerçeve sözleşmesi", "Purchase", Purchasing, DemoContractStage.Signed, -310, 12,
             "Yoğun dönemlerde Çukurova ve Güneydoğu hatlarında taşeron araç temini.",
             [new("Taşeron komple araç seferi (ortalama)", 140m, "sefer", 23500m)])
         {
@@ -285,7 +285,6 @@ public sealed partial class ContractsDemoPart
                     After = "Cancel", AfterReason = "Belgeler araç evrakı taahhüdüyle birlikte izlenecek; mükerrer taahhüt kapatıldı.",
                 },
             ],
-            After = "Revise", AfterReason = "Akaryakıt fiyat farkı maddesi ve sefer birim fiyatı güncellenecek.",
         },
         new(DemoMasterData.PetroYakit, "Akaryakıt tedarik sözleşmesi", "Purchase", Purchasing, DemoContractStage.Signed, -300, 12,
             "Filo araçları için istasyon ve tanker dolumlu motorin tedariki; pompa fiyatı üzerinden iskonto.",
@@ -311,6 +310,7 @@ public sealed partial class ContractsDemoPart
         {
             PaymentTerms = "Peşinat %25, kalan dokuz eşit taksit",
             Commitments = [new("Hasar bildirim sürelerine uyum raporu", "Reporting", "Customer", "deniz", "Quarterly", 85, 0) { GraceDays = 10 }],
+            After = "Revise", AfterReason = "Filoya dört yeni çekici eklendi; araç listesi ve prim tutarı güncellenecek.",
         },
         new(DemoMasterData.SahinGumruk, "Gümrük müşavirliği hizmet sözleşmesi", "Purchase", Purchasing, DemoContractStage.Signed, -500, 0,
             "İthalat, ihracat ve antrepo beyannamelerinin hazırlanması ve gümrük işlemlerinin takibi.",
