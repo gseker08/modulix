@@ -32,6 +32,8 @@ public partial class ModuleEndpointRulesTests
             "Herkese açık teklif PDF'i: bağlantı belirteciyle, hız ve gövde sınırıyla; yalnızca sabitlenmiş belge döner.",
         ["Modulix.Modules.Crm/Endpoints/QuoteSharingEndpoints.cs: /decision"] =
             "Herkese açık teklif kararı: bağlantı belirteci, belge özeti, daha sıkı hız sınırı; salt okunur lisansta yazılamaz (IPublicTenantScopes write).",
+        ["Modulix.Modules.Marketing/Endpoints/DeliveryWebhookEndpoints.cs: /marketing/delivery/{provider}/events"] =
+            "Teslim olayı webhook'u (geri dönen ileti, şikâyet, geçersiz adres): kimlik doğrulama HMAC-SHA256 imzası ve zaman damgasıdır; hız ve gövde sınırı var; sistem kimliği marketing.delivery-webhook.",
         ["Modulix.Modules.Contracts/Endpoints/ContractSignatureEndpoints.cs: /contracts/signature/{provider}/events"] =
             "İmza sağlayıcısı webhook'u: kimlik doğrulama HMAC-SHA256 imzası ve zaman damgasıdır; hız ve gövde sınırı var; sistem kimliği contracts.signature-webhook.",
     };
