@@ -78,30 +78,22 @@ public sealed partial class WorkspaceDemoPart : IDemoSeedPart
         new(DemoMasterData.GuvenSigorta, "deniz", "Filo kasko poliçeleri ocak sonunda yenilenecek; taşıyıcı sorumluluk sigortası teminatı 250.000 EUR'ya çıkarıldı."),
     ];
 
-    private static readonly DemoNote[] BetaNotes =
-    [
-        new(DemoMasterData.KaradenizFindik, "mehmet", "Yusuf Bey ihracat sezonunda haftada 3 konteyner çıkışı planlıyor. Giresun-Mersin limanı hattı için sabit fiyat istendi."),
-        new(DemoMasterData.KaradenizFindik, "hakan", "Yükleme rampası tek; aynı anda en fazla 2 araç kabul ediliyor. Randevu bir gün önce alınmalı."),
-        new(DemoMasterData.IcAnadoluCelik, "hakan", "Rulo sac yüklerinde havuzlu dorse şart. Fabrika çıkışı kantar fişi irsaliyeye eklenecek."),
-        new(DemoMasterData.IcAnadoluCelik, "deniz", "Navlun faturaları 30 gün vadeli; ekim ayı mutabakatı tamamlandı."),
-        new(DemoMasterData.TrakyaCam, "hakan", "Cam paletleri için A-frame ekipmanlı araç gerekiyor; sigorta kırılma teminatı ayrıca soruldu."),
-        new(DemoMasterData.AkdenizNarenciye, "mehmet", "Sezon başında deneme seferi yapılacak. Frigorifik araç bulunursa aralık ortasında başlayabiliriz."),
-        new(DemoMasterData.DoguNakliyat, "mehmet", "Erzurum ve Kars bölgesi için alt yüklenici anlaşması yenilendi. Kış lastiği ve zincir zorunlu."),
-    ];
-
-    private static readonly string?[] OpenShipmentStatuses = ["pending", "planned", "loading", "inTransit"];
+    /// <summary>Kapanmış sevkiyat ve sefer kilitlidir; not yalnızca bu durumlardaki kayda eklenir.</summary>
+    private static readonly string?[] OpenStatuses = ["pending", "planned", "loading", "inTransit", "planning", "ready", "inProgress"];
 
     private static async Task SeedNotesAsync(DemoSeedContext context, CancellationToken ct)
     {
-        bool crm = context.HasModule("crm");
-        string companyKey = crm ? "crm.company" : "core.party";
-        foreach (DemoNote note in crm ? AcmeNotes : BetaNotes)
+        // Firma notları CRM firma kaydına yazılır; CRM kapalı firmada ortak firma kaydı salt okunurdur (not eklenemez), notlar iş kayıtlarındadır.
+        if (context.HasModule("crm"))
         {
-            Guid companyId = await context.Api.RequireRecordAsync(companyKey, note.Company, ct);
-            await AddNoteAsync(await ApiOfAsync(context, note.UserKey), companyKey, companyId, note.Body, ct);
+            foreach (DemoNote note in AcmeNotes)
+            {
+                Guid companyId = await context.Api.RequireRecordAsync("crm.company", note.Company, ct);
+                await AddNoteAsync(await ApiOfAsync(context, note.UserKey), "crm.company", companyId, note.Body, ct);
+            }
         }
 
-        // Modül kayıtlarına birkaç not (varsa): fırsat ve sevkiyat.
+        // Modül kayıtlarına notlar (varsa): fırsat, açık sevkiyat ve sefer.
         (string EntityKey, string UserKey, string[] Bodies)[] moduleNotes =
         [
             ("crm.opportunity", "can",
@@ -114,7 +106,16 @@ public sealed partial class WorkspaceDemoPart : IDemoSeedPart
             [
                 "Alıcı depo teslimatı 14:00'ten sonra kabul etmiyor; sürücü bilgilendirildi.",
                 "Yükleme sırasında 2 palet streçsiz geldi, fotoğraflandı ve gönderici onayıyla yüklendi.",
-                "Teslim evrakı (CMR) imzalı olarak ofise ulaştı.",
+                "Gönderici yükleme saatini 09:30'a çekti; araç bir gün önceden bölgede olacak.",
+                "Müşteri teslimat öncesi SMS ile bilgilendirme istiyor; irtibat kişisi irsaliyede yazılı.",
+                "Yük sigortası poliçesi teyit edildi; teminat tutarı beyan edilen mal bedelini karşılıyor.",
+            ]),
+            ("logistics.trip", context.Users[0].Key,
+            [
+                "Sürücü ile güzergâh üzerinden geçildi; yakıt alımı anlaşmalı istasyondan yapılacak.",
+                "Dönüş yükü aranıyor; boş dönüş olursa maliyet müşteriye yansıtılmayacak.",
+                "Araç muayenesi ve takograf kalibrasyonu sefer öncesi kontrol edildi.",
+                "Köprü ve otoyol geçişleri HGS hesabından karşılanacak; fişler sefer kapanışında eklenecek.",
             ]),
         ];
         foreach ((string entityKey, string userKey, string[] bodies) in moduleNotes)
@@ -126,11 +127,10 @@ public sealed partial class WorkspaceDemoPart : IDemoSeedPart
 
             DemoApi api = await ApiOfAsync(context, userKey);
 
-            // Teslim edilmiş ya da iptal edilmiş sevkiyat kilitlidir; not yalnızca açık sevkiyata eklenir.
             List<JsonNode> records =
             [
                 .. (await FirstRecordsAsync(api, entityKey, 50, ct))
-                    .Where(r => entityKey != "logistics.shipment" || OpenShipmentStatuses.Contains(r["values"]?["status"]?.GetValue<string>()))
+                    .Where(r => !entityKey.StartsWith("logistics.", StringComparison.Ordinal) || OpenStatuses.Contains(r["values"]?["status"]?.GetValue<string>()))
                     .Take(bodies.Length),
             ];
             for (int i = 0; i < records.Count; i++)
