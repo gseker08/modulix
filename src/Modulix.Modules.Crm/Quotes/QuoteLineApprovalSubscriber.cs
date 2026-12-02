@@ -22,11 +22,18 @@ internal sealed class QuoteLineApprovalSubscriber(IRecordPipeline pipeline, IRec
 {
     private static readonly string[] ChangedFields = ["grossTotal"];
 
+    /// <summary>Teklif toplamını değiştirmeyen kalem alanları: yalnızca bunlar değiştiyse (ad, sıra, açıklama...) olay yayınlanmaz.</summary>
+    private static readonly HashSet<string> CosmeticLineFields = new(StringComparer.Ordinal)
+    {
+        "position", "groupName", "name", "description", "productCode", "unitName", "unitId", "taxCode", "surchargePresentation", "unitCost",
+        "updatedAt", "updatedBy",
+    };
+
     public async Task HandleAsync(EventEnvelope envelope, CancellationToken cancellationToken)
     {
         Guid? quoteId = envelope.EntityKey == CrmModule.Entities.Quote
-            ? TotalsChanged(envelope.Payload) ? envelope.RecordId : null
-            : await QuoteIdAsync(envelope, cancellationToken);
+            ? TotalsChanged(envelope) ? envelope.RecordId : null
+            : LineMayChangeTotals(envelope) ? await QuoteIdAsync(envelope, cancellationToken) : null;
         if (quoteId is not { } id)
         {
             return;
@@ -54,8 +61,15 @@ internal sealed class QuoteLineApprovalSubscriber(IRecordPipeline pipeline, IRec
         await events.PublishAsync(new BusinessEvent(CrmModule.Events.QuoteTotalsChanged, id, payload), cancellationToken);
     }
 
-    private static bool TotalsChanged(JsonObject payload) =>
-        payload.ContainsKey("grossTotal") || payload.ContainsKey("discountPercent");
+    // Abonelik kimliğinin göremediği alan farkta değil HiddenFields'tadır.
+    private static bool TotalsChanged(EventEnvelope envelope) =>
+        envelope.Payload.ContainsKey("grossTotal") || envelope.Payload.ContainsKey("discountPercent")
+        || envelope.HiddenFields.Contains("grossTotal") || envelope.HiddenFields.Contains("discountPercent");
+
+    private static bool LineMayChangeTotals(EventEnvelope envelope) =>
+        envelope.EventType != DomainEventTypes.RecordUpdated
+        || envelope.HiddenFields.Count > 0
+        || envelope.Payload.Select(p => p.Key).Any(k => !CosmeticLineFields.Contains(k));
 
     // Oluşturma ve silme farkı kalemin bütün alanlarını taşır (silmede eski değer); güncellemede teklif değişmediği için kalemin kendisinden okunur.
     private async Task<Guid?> QuoteIdAsync(EventEnvelope envelope, CancellationToken cancellationToken)

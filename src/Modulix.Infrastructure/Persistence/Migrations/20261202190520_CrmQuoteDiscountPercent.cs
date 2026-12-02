@@ -19,7 +19,7 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                 scale: 2,
                 nullable: false,
                 computedColumnSql: "CAST(CASE WHEN [ListTotal] <= 0 OR [DiscountTotal] <= 0 THEN 0 WHEN [DiscountTotal] >= [ListTotal] THEN 100 ELSE ROUND([DiscountTotal] * 100 / [ListTotal], 2) END AS decimal(5, 2))",
-                stored: true);
+                stored: false);
         }
 
         /// <inheritdoc />

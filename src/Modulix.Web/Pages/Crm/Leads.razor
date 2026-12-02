@@ -339,7 +339,8 @@
             priority = filters.GetValueOrDefault("priority") ?? string.Empty;
             owner = filters.GetValueOrDefault("owner") ?? string.Empty;
             scope = filters.GetValueOrDefault("serviceScope") ?? string.Empty;
-            campaign = Guid.TryParse(filters.GetValueOrDefault("campaign"), out var c) ? c : null;
+            // Pazarlama kapalıysa kayıtlı kampanya süzgeci uygulanmaz: seçici çizilmediği için kullanıcı kaldıramazdı.
+            campaign = CampaignsOn && Guid.TryParse(filters.GetValueOrDefault("campaign"), out var c) ? c : null;
             from = DateOnly.TryParse(filters.GetValueOrDefault("from"), out var f) ? f : null;
             to = DateOnly.TryParse(filters.GetValueOrDefault("to"), out var t) ? t : null;
         }

@@ -4,7 +4,7 @@ namespace Modulix.Web.Services;
 
 /// <summary>
 /// Liste ekranlarının lookup kimliklerini ada çevirmesi: seçim kutusunun çözümleme ucu (en çok 50'şer kimlik) kullanılır, böylece hedef
-/// kaydı okuma izni, hedef modülün açık olması ve kapsam sunucuda uygulanır. Ad dönmeyen kimlik "—" görünür; zaten bilinen kimlik tekrar sorulmaz.
+/// kaydı okuma izni, hedef modülün açık olması ve kapsam sunucuda uygulanır. Ad dönmeyen kimlik "—" görünür; zaten bilinen kimlik tekrar sorulmaz, başarısız istek saklanmaz.
 /// </summary>
 public static class LookupNames
 {
@@ -16,18 +16,19 @@ public static class LookupNames
             var resolved = await api.PostAsync<LookupResolveDto>($"/api/lookups/{Uri.EscapeDataString(lookupKey)}/resolve", new ResolveLookupRequest(chunk));
             if (!resolved.IsSuccess)
             {
-                // Hedef modül kapalı ya da izin yok: kimlikler "—" kalır, liste yine çizilir.
-                foreach (Guid id in chunk)
-                {
-                    names[id] = "—";
-                }
-
+                // Hedef modül kapalı, izin yok ya da geçici hata: kimlikler saklanmaz ("—" görünür), sonraki yüklemede yeniden sorulur.
                 continue;
             }
 
             foreach (LookupItemDto item in resolved.Value?.Items ?? [])
             {
                 names[item.Id] = item.Label ?? "—";
+            }
+
+            // Başarılı yanıtta dönmeyen kimlik (silinmiş ya da görünmeyen kayıt) "—" olarak saklanır; her sayfada yeniden sorulmaz.
+            foreach (Guid id in chunk.Where(id => !names.ContainsKey(id)))
+            {
+                names[id] = "—";
             }
         }
     }

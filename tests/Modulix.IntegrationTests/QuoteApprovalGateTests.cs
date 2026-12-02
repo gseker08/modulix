@@ -10,6 +10,7 @@ using Modulix.Modules.Crm;
 using Modulix.Shared.Approvals;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Records;
 
 namespace Modulix.IntegrationTests;
 
@@ -77,6 +78,33 @@ public class QuoteApprovalGateTests(ModulixApiFactory factory) : IClassFixture<M
             new SaveQuoteLineRequest(quote.Id, "Ek hizmet", "Free", null, 1m, 5_000m)), HttpStatusCode.Created);
         Assert.Equal("Invalidated", (await WaitForStatusAsync(rep, team.Tenant.Id, opened.Id, "Invalidated")).Status);
 
+        Assert.Contains("geçersizleşti", await RefusedPresentAsync(rep, quote.Id));
+    }
+
+    [Fact]
+    public async Task The_gate_closes_at_once_when_the_total_changes_and_a_rename_never_invalidates_the_approval()
+    {
+        Team team = await SetUpAsync();
+        using HttpClient rep = await LoginAsync(team.Rep);
+        using HttpClient manager = await LoginAsync(team.Manager);
+        ApprovalDefinitionDto process = await CreateProcessAsync(team, [Present]);
+        QuoteDto quote = await CreateQuoteAsync(rep, 1_000m);
+        ApprovalRequestDto opened = await ReadAsync<ApprovalRequestDto>(await rep.PostAsJsonAsync("/api/approvals/requests",
+            new OpenApprovalRequest(process.Id, null, null, null, null, quote.Id)), HttpStatusCode.Created);
+        await ReadAsync<ApprovalRequestDto>(await manager.PostAsJsonAsync(
+            $"/api/approvals/requests/{opened.Id}/approve", new DecideApprovalRequest(null, opened.Version)), HttpStatusCode.OK);
+
+        // Yalnızca kalem adı değişir: toplam aynı, onay bozulmaz.
+        RecordPageResponse lines = await GetAsync<RecordPageResponse>(rep, $"/api/records/{CrmModule.Entities.QuoteLine}?quoteId={quote.Id}");
+        RecordResponse line = Assert.Single(lines.Items);
+        HttpResponseMessage renamed = await rep.PutAsJsonAsync($"/api/records/{CrmModule.Entities.QuoteLine}/{line.Id}",
+            new RecordWriteRequest(new System.Text.Json.Nodes.JsonObject { ["name"] = "Yeni ad" }, line.Version));
+        Assert.True(renamed.IsSuccessStatusCode, await renamed.Content.ReadAsStringAsync());
+        Assert.Equal("Approved", (await WaitForStatusAsync(rep, team.Tenant.Id, opened.Id, "Invalidated")).Status);
+
+        // Kalem eklenir ve olaylar işlenmeden sunulmak istenir: kapı tutar farkını görüp hemen kapanır.
+        await ReadAsync<QuoteLineDto>(await rep.PostAsJsonAsync("/api/crm/quote-lines",
+            new SaveQuoteLineRequest(quote.Id, "Ek hizmet", "Free", null, 1m, 5_000m)), HttpStatusCode.Created);
         Assert.Contains("geçersizleşti", await RefusedPresentAsync(rep, quote.Id));
     }
 
