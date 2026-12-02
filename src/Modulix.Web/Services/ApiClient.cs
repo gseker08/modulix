@@ -52,7 +52,7 @@ public sealed class ApiClient(HttpClient http, SessionExpiry? expiry = null)
         }
         catch (HttpRequestException)
         {
-            return ApiResult<T>.Fail(0, "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.");
+            return ApiResult<T>.Fail(0, Texts.GetOr("api.error.unreachable", "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin."));
         }
 
         using (response)
@@ -81,18 +81,18 @@ public sealed class ApiClient(HttpClient http, SessionExpiry? expiry = null)
 
             var message = response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized => "Oturumunuz kapanmış. Lütfen yeniden giriş yapın.",
-                HttpStatusCode.Forbidden => problem?.Detail ?? problem?.Title ?? "Bu işlem için yetkiniz yok.",
-                HttpStatusCode.NotFound => problem?.Title ?? "Kayıt bulunamadı.",
-                HttpStatusCode.Conflict => problem?.Title ?? "Kayıt başka biri tarafından değiştirildi.",
+                HttpStatusCode.Unauthorized => Texts.GetOr("api.error.unauthorized", "Oturumunuz kapanmış. Lütfen yeniden giriş yapın."),
+                HttpStatusCode.Forbidden => problem?.Detail ?? problem?.Title ?? Texts.GetOr("api.error.forbidden", "Bu işlem için yetkiniz yok."),
+                HttpStatusCode.NotFound => problem?.Title ?? Texts.GetOr("api.error.not-found", "Kayıt bulunamadı."),
+                HttpStatusCode.Conflict => problem?.Title ?? Texts.GetOr("api.error.conflict", "Kayıt başka biri tarafından değiştirildi."),
                 // Alan hatası (errors) varsa sayfa üstü genel metindir, somut ileti alanın altında kalır. Alan hatası yoksa iş kuralı reddidir
                 // ("Ret için gerekçe yazın.", "adımda talep sahibinden başka etkin onaycı yok"): somut ileti başlıktadır, kullanıcıya gösterilir.
                 HttpStatusCode.UnprocessableEntity => problem?.Message
                     ?? (problem?.Issues is not null || problem?.Errors is not { Count: > 0 } ? problem?.Title : null)
-                    ?? "Lütfen işaretli alanları düzeltin.",
-                HttpStatusCode.TooManyRequests => "Çok fazla istek gönderdiniz. Lütfen biraz bekleyip tekrar deneyin.",
+                    ?? Texts.GetOr("api.error.validation", "Lütfen işaretli alanları düzeltin."),
+                HttpStatusCode.TooManyRequests => Texts.GetOr("api.error.too-many-requests", "Çok fazla istek gönderdiniz. Lütfen biraz bekleyip tekrar deneyin."),
                 HttpStatusCode.BadRequest when problem?.Errors is { Count: > 0 } errors => errors.Values.SelectMany(e => e).First(),
-                _ => problem?.Title ?? "Beklenmeyen bir hata oluştu.",
+                _ => problem?.Title ?? Texts.GetOr("api.error.unexpected", "Beklenmeyen bir hata oluştu."),
             };
 
             return ApiResult<T>.Fail(response.StatusCode, message, problem?.Errors, problem?.Code, problem?.Issues);

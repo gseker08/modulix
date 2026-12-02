@@ -1,6 +1,6 @@
 # ADR-0060: İYS (İleti Yönetim Sistemi) entegrasyonu ve gerçek e-posta sağlayıcısı
 
-- **Durum:** Önerildi (taslak), 28 Kasım 2026; **sahibin kararlarını bekliyor** (aşağıdaki "Açık kararlar"). Kod yazılmadı.
+- **Durum:** Önerildi (taslak), 28 Kasım 2026; İYS ve SMTP için **sahibin kararlarını bekliyor** (aşağıdaki "Açık kararlar"). **Dilim (b) teslim edildi** (sağlayıcıdan bağımsız teslim olayı webhook'u; bu karar bekleyen bir şeye dayanmaz).
 - **Kaynak:** [ADR-0056](0056-musteri-yolculuklari.md) epik E3; `docs/pazarlama-isletim.md` ("Sağlayıcı bağlanmadan önce" şartları); [ADR-0025](0025-kampanya-ve-segment-yonetimi.md) (izin ve engelin tek sahibi Core).
 - **Karar (önerilen):** İYS, Core'daki izin kaydının **dış bir yansımasıdır**, ikinci bir izin kaynağı değildir. İzin ve ret değişiklikleri outbox ile İYS'ye gönderilir; İYS'den gelen değişiklikler Core'daki izin kaydına `provider`/`iys` kaynağıyla yazılır. Gerçek e-posta, mevcut MailKit altyapısıyla `smtp` sağlayıcısı olarak eklenir.
 
@@ -26,6 +26,15 @@ Bugün iletinin gitmesi `ICommunicationPreferences` kararına bağlıdır (izin,
 4. **SMTP:** tek paylaşımlı sunucu mu, tenant başına ayar mı? Gönderen alan adı doğrulaması (SPF/DKIM/DMARC) kimin sorumluluğunda?
 5. **SMS:** kapsama alınacak mı (ayrı sağlayıcı kararı).
 
+## Dilim (b) — teslim olayı webhook'u (teslim edildi)
+
+- **Uç:** `POST /api/public/marketing/delivery/{provider}/events` (`IModulePublicEndpoints`; oturumsuz). Kimlik doğrulama HMAC-SHA256 imzasıdır: `X-Modulix-Timestamp` + `X-Modulix-Signature` (`v1=hex(HMAC(secret, "{zaman}.{gövde}"))`, 5 dakika tolerans). Algoritma `Core.Hosting.WebhookSignature`'a taşındı; sözleşme imza webhook'u aynı yardımcıyı kullanır (davranış değişmedi). Gizli anahtar `Marketing:Delivery:{Sağlayıcı}:WebhookSecret` yapılandırmasından gelir; yoksa uç o sağlayıcı için 404'tür. Hız sınırı `Marketing:Delivery:RateLimitPerMinute` (varsayılan 600, IP + sağlayıcı), gövde 16 KB.
+- **Gövde (sağlayıcıdan bağımsız):** `{ type, channel, address, reference, note? }`. `type`: `hard-bounce`, `complaint`, `invalid-address` (başkası 400; yumuşak geri dönüş, açılma, tıklama bu dilimde işlenmez). `channel`: `email`, `sms`. `reference` `{tenant:N}.{rastgele}` biçimindedir; tenant buradan çözülür (gizli değil, doğrulama imzadadır). Gerçek sağlayıcı bağdaştırıcısı kendi yükünü bu biçime çevirir; giden iletiye bu referansı koymak dilim (c)'nin işidir.
+- **Etki:** istek `marketing.delivery-webhook` sistem kimliğiyle (izin gerektirmez) kendi tenant kapsamında çalışır. Core'daki yeni sözleşme `IDeliverySuppressions` olayı `ICommunicationAdministration.SuppressAsync` ile engele çevirir (kaynak `provider`; aynı kanal, adres ve nedenle aktif engel varsa yenisi açılmaz, yani tekrar güvenlidir; denetim kaydı çekirdekte). Engel pazarlama kararında `suppressed:*` kodudur; gönderim durur.
+- **Tenant izolasyonu:** olay yalnızca referanstaki tenant'a yazılır; yazılamayan (kapalı, salt okunur, erişime açık olmayan) tenant ve bilinmeyen tenant aynı 404'ü alır.
+- **Testler:** `MarketingDeliveryWebhookTests` (entegrasyon, SQL Server gerektirir, CI koşar): mutlu yol ve tekrar, hatalı imza/zaman damgası/gövde/tür/kanal/adres/sağlayıcı, tenant izolasyonu, yetki (oturumsuz ama imzalı; engelleri izinsiz kullanıcı göremez). `DeliveryEventsTests` (birim).
+- **Bilerek yapılmadı:** olay kimliğiyle tekilleştirme tablosu (engel zaten idempotent; gereksiz tablo ve RLS yükü), yumuşak geri dönüş sayacı, açılma/tıklama, gerçek sağlayıcı yükü eşlemesi, giden iletiye referans yazılması ve arayüz (dilim c ve sonrası).
+
 ## Yapılmadı / sınırlar
 
-Kod, migration, arayüz ve gerçek İYS çağrısı yoktur. Bu ADR kabul edilmeden dilim (b)'den ilerlenmez.
+İYS çağrısı, `smtp` sağlayıcısı ve arayüz yoktur; dilimler (c)–(f) açık kararları bekler.

@@ -5,7 +5,7 @@ Bu not kampanya/segment modülünü işleten kişi içindir. Davranışın ayrı
 ## 1. Gönderim hâlâ kapalıdır
 
 - Gerçek e-posta/SMS/WhatsApp sağlayıcısı **yoktur**. Firma ayarı `marketing.provider` varsayılan "yok"tur; bu durumda çalıştırma başlatılamaz. Seçilebilen tek sağlayıcı iletiyi hiçbir yere göndermeyen test sağlayıcısıdır. Bu sürümde hiçbir ileti müşteriye ulaşmaz.
-- Sağlayıcı bağlanmadan önce: İYS ve KVKK kararları (aydınlatma/rıza metni sürümü, İYS kaydı), `List-Unsubscribe` başlıklarının sağlayıcıda yazılması (RFC 8058), geri dönen ileti ve şikâyet olaylarının (webhook) engel olarak işlenmesi. Bunlar yapılmadan gerçek gönderim açılmamalıdır.
+- Sağlayıcı bağlanmadan önce: İYS ve KVKK kararları (aydınlatma/rıza metni sürümü, İYS kaydı), `List-Unsubscribe` başlıklarının sağlayıcıda yazılması (RFC 8058), geri dönen ileti ve şikâyet olaylarının (webhook) engel olarak işlenmesi (webhook ucu hazır, ADR-0060 dilim b: `POST /api/public/marketing/delivery/{sağlayıcı}/events`, gizli anahtar `Marketing:Delivery:{Sağlayıcı}:WebhookSecret`; sağlayıcı bağdaştırıcısı ve giden iletiye referans yazımı henüz yok). Bunlar yapılmadan gerçek gönderim açılmamalıdır.
 - **Gönderim işçisi (dilim 10):** kullanıcı bir çalıştırmayı "başlat" ile başlattıktan sonra sıradaki satırları arka plan işçisi gönderir (`marketing.send` işi, host'taki tek zamanlayıcıdan; `Jobs:marketing.send:Enabled`, varsayılan açık). Erişime açık (Active ve Trial) firmalarda çalışır. İşçi başlatmaz, onaylamaz; planlanan zamanda kendiliğinden başlama **yoktur**. Elle "sıradaki grubu işle" de çalışmaya devam eder.
 
 ## 2. Gerekli yapılandırma

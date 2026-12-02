@@ -32,6 +32,7 @@ public sealed class ModulixApiFactory : WebApplicationFactory<Program>
 {
     public const string Password = "Test.Password1";
     public const string SignatureWebhookSecret = "test-only-signature-webhook-secret";
+    public const string DeliveryWebhookSecret = "test-only-delivery-webhook-secret";
 
     /// <summary>Dosya içerik deposunun bu fabrikaya özel kökü (ADR-0040).</summary>
     public string BlobRoot { get; } = Path.Combine(Path.GetTempPath(), "modulix-blobs-" + Guid.NewGuid().ToString("N"));
@@ -79,6 +80,9 @@ public sealed class ModulixApiFactory : WebApplicationFactory<Program>
 
             // Sözleşme imza simülasyonunun webhook gizli anahtarı (yalnızca testlerde; gerçek ortamda ortam değişkeniyle verilir).
             .UseSetting("ContractSignature:Simulation:WebhookSecret", ModulixApiFactory.SignatureWebhookSecret)
+
+            // Pazarlama teslim olayı webhook'unun (ADR-0060) gizli anahtarı: yalnızca "test" sağlayıcısı için, yalnızca testlerde.
+            .UseSetting("Marketing:Delivery:Test:WebhookSecret", ModulixApiFactory.DeliveryWebhookSecret)
 
             // Yetki önbelleği (ADR-0048) bu fabrikanın ve WithWebHostBuilder ile türetilen bütün sunucuların ortak örneğidir. Testler
             // veriyi çoğu zaman bir sunucunun kapsamından değiştirip başka bir türetilmiş sunucuya istek atar; gerçekte bu iki ayrı sunucu

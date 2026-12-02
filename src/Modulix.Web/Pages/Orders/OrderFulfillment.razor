@@ -424,14 +424,14 @@
         else
         {
             if (string.IsNullOrWhiteSpace(reason)) { formError = Texts.Get("orders.actions.reason-required"); return; }
-            if (action == "reschedule" && rescheduleDate is null) { formError = "Yeni teslim tarihi zorunludur."; return; }
+            if (action == "reschedule" && rescheduleDate is null) { formError = Texts.Get("orders.fulfillment-page.reschedule-required"); return; }
             request = new DeliveryActionRequest(delivery.Version, reason.Trim(), PlannedDate: rescheduleDate);
         }
 
         busy = true;
         var result = await Api.PostAsync<DeliveryViewDto>($"/api/orders/deliveries/{id}/{action}", request);
         busy = false;
-        Report(result.IsSuccess, $"{DeliveryAction(action)}: kaydedildi.", result.Error);
+        Report(result.IsSuccess, Texts.Get("orders.fulfillment-page.saved", DeliveryAction(action)), result.Error);
         formError = result.IsSuccess ? null : result.Error;
         if (result.IsSuccess) { CancelForm(); await LoadAsync(); }
     }
@@ -504,7 +504,7 @@
         var request = new ServiceActionRequest(service.Start.Version, string.IsNullOrWhiteSpace(confirmedBy) ? null : confirmedBy.Trim(), string.IsNullOrWhiteSpace(confirmNote) ? null : confirmNote.Trim());
         var result = await Api.PostAsync<ServiceLineDto>($"/api/orders/service-starts/{service.Start.Id}/{action}", request);
         busy = false;
-        Report(result.IsSuccess, $"{ServiceAction(action)}: kaydedildi.", result.Error);
+        Report(result.IsSuccess, Texts.Get("orders.fulfillment-page.saved", ServiceAction(action)), result.Error);
         formError = result.IsSuccess ? null : result.Error;
         if (result.IsSuccess) { CancelForm(); }
         await LoadAsync();
