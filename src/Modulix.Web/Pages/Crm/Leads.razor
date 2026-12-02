@@ -176,7 +176,7 @@
         new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
         new("priority", Texts.Get("crm.leads.col.priority"), "alert-circle", "priority", "-priority"),
         // Otomatik puan (ADR-0050): firmanın puan kurallarından kayıtta hesaplanır.
-        new("score", "Puan", "trending-up", "score", "-score"),
+        new("score", Texts.Get("crm.leads.col.score"), "trending-up", "score", "-score"),
         new("source", Texts.Get("crm.company.source"), "globe", "source", "-source"),
         new("owner", Texts.Get("common.field.owner"), "user"),
         new("received", Texts.Get("crm.leads.col.received"), "calendar", "received", "-received"),
@@ -450,7 +450,7 @@
             }
             else if (IsOverdue(lead))
             {
-                <span class="badge stage-lost">Gecikti</span>
+                <span class="badge stage-lost">@Texts.Get("crm.leads.firstContactOverdue")</span>
             }
             else
             {
