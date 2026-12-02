@@ -4,7 +4,7 @@ Bu belge, Lojistik ekranlarının (Masraflar listesi, "Başka sefere aktar" pane
 
 Toplam 195 anahtar (24a: masraf listesi ve aktarma paneli; 24b: sefer masraf paneli ve teslim kanıtı; 24c: taşıma talepleri ve sevkiyat listesi ile formu; 24d: Lojistik panosu ve güzergâh haritası).
 
-**Gözden geçirenin bilmesi gerekenler:** (1) İngilizce metinlerde çoğul biçim yoktur; sayı alan cümleler "1 deliveries failed", "1 documents have expired", "1 records" gibi tekil durumda hatalı okunur. Yeni çoğul altyapısı ayrı iştir; bu cümleler gözden geçirilirken sayıdan bağımsız bir ifade önerilebilir. (2) Pano yüzdesi `%95,6` biçimiyle yazılır (sayı ve yüzde biçimi dilden değil bölgesel ayardan gelir). (3) Ülke adları (`CountryCatalog.NameTr`), şehir adları (yer kataloğu) ve sunucudan gelen belge türü etiketleri Türkçe kalır.
+**Gözden geçirenin bilmesi gerekenler:** (1) İngilizce çoğul biçimi artık altyapıdadır (`{0:plural:delivery|deliveries}`, ADR-0034 dilim 27); "1 delivery failed" gibi tekil durumlar doğru çıkar. Bu yer tutucuyu yeni metinlerde kullanın. (2) Pano yüzdesi `%95,6` biçimiyle yazılır (sayı ve yüzde biçimi dilden değil bölgesel ayardan gelir). (3) Ülke adları (`CountryCatalog.NameTr`), şehir adları (yer kataloğu) ve sunucudan gelen belge türü etiketleri Türkçe kalır.
 
 | Anahtar | Türkçe (kaynak) | English | Azərbaycanca | Öneri |
 |---|---|---|---|---|

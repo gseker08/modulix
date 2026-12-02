@@ -29,7 +29,7 @@ public static class ServerMessageTranslation
 
         try
         {
-            return string.Format(CultureInfo.InvariantCulture, text, [.. args]);
+            return PluralFormat.Format(text, [.. args]);
         }
         catch (FormatException)
         {

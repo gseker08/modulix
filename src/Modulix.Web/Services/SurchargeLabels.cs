@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 
+using Modulix.Shared.Localization;
+
 namespace Modulix.Web.Services;
 
 /// <summary>Ek ücret kuralı ekranının etiketleri ve metin dönüşümleri (Türkçe ad kaynak metindir, ADR-0034) (ADR-0018 devamı, dilim 2d); anahtarlar sunucudaki kural sözlüğüdür.</summary>
@@ -64,7 +66,7 @@ public static class SurchargeLabels
 
     // Özet cümleleri `crm.surcharge.summary.*` anahtarlarındadır; sözlük yüklenmemişken Türkçe kaynak metin kullanılır.
     private static string Format(string name, string source, params object[] args) =>
-        string.Format(System.Globalization.CultureInfo.InvariantCulture, Texts.GetOr($"crm.surcharge.summary.{name}", source), args);
+        PluralFormat.Format(Texts.GetOr($"crm.surcharge.summary.{name}", source), args);
 
     public static string Money(decimal? value, string currency) => $"{Number(value)} {currency}";
 

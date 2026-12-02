@@ -116,12 +116,13 @@ public partial class LocalizationRulesTests
     }
 
     private static string Placeholders(string text) =>
-        string.Join(",", PlaceholderPattern().Matches(text).Select(m => m.Value).Distinct().Order());
+        string.Join(",", PlaceholderPattern().Matches(text).Select(m => m.Groups["index"].Value).Distinct().Order());
 
     [GeneratedRegex(@"^[a-z][a-z0-9-]*(\.[A-Za-z0-9-]+)+$")]
     private static partial Regex KeyPattern();
 
-    [GeneratedRegex(@"\{\d+\}")]
+    // {0} ve çoğul biçimli {0:plural:tekil|çoğul} aynı yer tutucudur (dizin karşılaştırılır).
+    [GeneratedRegex(@"\{(?<index>\d+)(?::[^{}]*)?\}")]
     private static partial Regex PlaceholderPattern();
 
     [GeneratedRegex(@"Texts\.(?:Get|Strong)\(\s*""(?<key>[^""]+)""")]
