@@ -111,8 +111,17 @@ panelindeki **sırasını** (dilim 4) değiştirebilir. Bir uygulamanın uygulam
 - **Bölüm düzeyinde gizleme:** bölüm gizlenemez; bir bölüm yalnızca bütün öğeleri gizlenince kaybolur.
 - **CTA degradesi ve marka turkuazı** sabit onaltılık değerle yazıldığı için vurgu rengine bağlı değildir. Bağlanması önce `tokens.css`'te türetmeye
   çevrilmeyi ve ayrı bir kontrast kuralını gerektirir.
-- **Görsel doğrulama:** vurgu rengi ve rol menüsü ekranlarının açık ve koyu temada, telefon genişliğinde ekran görüntüsü kontrolü yapılmadı
-  (CLAUDE.md arayüz kuralı). Düzenleyicideki "kaydederken ekranda olmayan satırları ekle" adımı Razor bileşeninin içindedir ve bileşen düzeyinde
+- **Görsel doğrulama (1 Aralık 2026):** rol menüsü ("Menü düzeni" sekmesi; satırlar kapalı ve "Tüm bölümleri aç" ile açık) ve Kuruluş ayarlarındaki
+  vurgu rengi bölümü gerçek uygulamada (yerel SQL Server, örnek `acme` verisi, Playwright) açık ve koyu temada (`data-theme`; ikisinde de öznitelik
+  ve zemin rengi doğrulandı), 1280 px masaüstü ve 390 px telefon genişliğinde ekran görüntüsüyle gözle kontrol edildi: dört kombinasyonda yatay taşma yok
+  (ölçüldü), metin ve düğmeler okunaklı, koyu temada yüzeyler ve düğmeler token'lara uyuyor. Vurgu rengi işlevsel olarak da denendi: kontrastı düşük renk
+  (`#F5F500`, 1,2:1) alanın yanında "en az 4,5:1 gerekir" iletisiyle reddedildi ve kayıt "Lütfen işaretli alanları düzeltin." döndü; geçerli renk
+  (`#B3261E`) kaydedilince bağlantılara, etkin menü noktasına ve zil rozetine yansıdı, marka turkuazı ve CTA degradesi değişmedi (yukarıdaki sınırla
+  uyumlu); ardından varsayılana dönüldü. **Sınırlar:** kontrast sayısal olarak ölçülmedi, gözle bakıldı; yalnızca bu iki ekran ve Acme örnek verisiyle
+  bakıldı; kaydedilmiş vurgu renginin koyu temada tam ekran etkisi (ör. koyu rengin koyu zeminde okunurluğu) ayrıca denenmedi. **Gözlemler (hata değil):**
+  "Görünür" sütun başlığı tüm bölümler açıkken yedi tabloda 818–901 px arasında değişiyor (her tablo sütunlarını içeriğine göre boyutlandırıyor; satırlardaki
+  geçiş düğmeleri kendi başlığının altında hizalı); ayar kartlarında tek sekmeli başlık hapı kart başlığını tekrarlıyor (ör. "Görünüm" / "Görünüm").
+  Düzenleyicideki "kaydederken ekranda olmayan satırları ekle" adımı Razor bileşeninin içindedir ve bileşen düzeyinde
   testi yoktur; mantığın kendisi `RoleMenuSaveRules` birim testleriyle sınanır.
 - **Entegrasyon testleri:** uç noktaların yetki, tenant izolasyonu, sistem rolü ve doğrulama senaryoları `RoleMenuLayoutTests` ve
   `SettingsTests` içindedir; yerel ortamda koşmadı, CI'da koşar.
