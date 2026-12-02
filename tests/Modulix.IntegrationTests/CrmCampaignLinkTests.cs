@@ -7,6 +7,7 @@ using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Lookups;
 using Modulix.Shared.Marketing;
+using Modulix.Shared.Reporting;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 
 namespace Modulix.IntegrationTests;
@@ -131,6 +132,42 @@ public class CrmCampaignLinkTests(ModulixApiFactory factory) : IClassFixture<Mod
         var cleared = await ReadAsync<LeadDto>(await seller.PutAsJsonAsync($"/api/crm/leads/{lead.Id}", new SaveLeadRequest(
             "Konu güncellendi", LastName: "Kaya", Version: edited.Version)));
         Assert.Null(cleared.CampaignId);
+    }
+
+    [Fact]
+    public async Task Report_groups_leads_by_campaign_name_only_for_campaign_readers()
+    {
+        var tenant = await TenantAsync();
+        using var marketer = await UserClientAsync(tenant, [.. Sales, .. Marketing, "core.reports.read"]);
+        using var seller = await UserClientAsync(tenant, [.. Sales, "core.reports.read"]);
+        var campaign = await CampaignAsync(marketer, "bahar");
+        await PostAsync<LeadDto>(marketer, "/api/crm/leads", new SaveLeadRequest("Konu 1", LastName: "Kaya", CampaignId: campaign.Id));
+        await PostAsync<LeadDto>(marketer, "/api/crm/leads", new SaveLeadRequest("Konu 2", LastName: "Demir", CampaignId: campaign.Id));
+        await PostAsync<LeadDto>(marketer, "/api/crm/leads", new SaveLeadRequest("Konu 3", LastName: "Çelik"));
+        var spec = new ReportSpecDto
+        {
+            Dataset = "crm.leads",
+            Filters = [new() { Field = "campaignId", Operator = "equals", Value = campaign.Id.ToString() }],
+            Groups = [new() { Field = "campaignId" }],
+            Measures = [new() { Aggregation = "count" }],
+        };
+
+        // Kampanya okuyabilen kullanıcı kampanya adını ve doğru sayıyı görür; süzgeç kampanyasız kaydı dışarıda bırakır.
+        var result = await ReadAsync<ReportResultDto>(await marketer.PostAsJsonAsync("/api/reports/run", new RunReportRequest(spec, null)));
+        Assert.Equal("ok", result.Status);
+        var row = Assert.Single(result.Rows);
+        Assert.Equal("Kampanya bahar", row.Cells[0].GetString());
+        Assert.Equal(2, row.Cells[1].GetInt32());
+
+        // Kampanya okuma izni olmayan kullanıcı adı göremez (Pazarlama'nın kaydı; çözümleme ucu izni denetler).
+        var hidden = await ReadAsync<ReportResultDto>(await seller.PostAsJsonAsync("/api/reports/run", new RunReportRequest(spec, null)));
+        Assert.DoesNotContain(hidden.Rows, r => r.Cells[0].ValueKind == System.Text.Json.JsonValueKind.String && r.Cells[0].GetString() == "Kampanya bahar");
+
+        // Başka tenant aynı süzgeçle hiçbir kayıt görmez.
+        var other = await TenantAsync();
+        using var outsider = await UserClientAsync(other, [.. Sales, .. Marketing, "core.reports.read"]);
+        var foreign = await ReadAsync<ReportResultDto>(await outsider.PostAsJsonAsync("/api/reports/run", new RunReportRequest(spec, null)));
+        Assert.Empty(foreign.Rows);
     }
 
     // ---- Yardımcılar

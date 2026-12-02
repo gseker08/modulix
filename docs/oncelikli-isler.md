@@ -43,7 +43,7 @@ firma alt profili, sektör bilgisi tablosu, AI erişimi menüsü) bu sıraya al�
 
 - **Antrepo 6b:** partide beyanname satırı seçimi, bakiyede stok kartı/birim sütunu, toplu (barkod) hareket ekranı; ekranlar tarayıcıda açık/koyu temada gözle doğrulanmadı (C listesine eklendi).
 - **Depo seçim kutuları:** hareketin lokasyon seçimi tesise bağlı değil (hareketin tesisi yok); çok tesisli müşteride uzun liste olursa tesis süzgeci eklenmeli.
-- **CRM kampanya bağı:** müşteri adayı/fırsat listesinde kampanya sütunu ve süzgeç seçicisi, kampanya raporuna elle bağlanan kayıtların girmesi (atıf modeli kararı), içe aktarma ve rapor veri kümesinde kampanya sütunu; formdaki alan tarayıcıda gözle doğrulanmadı.
+- **CRM kampanya bağı:** ~~müşteri adayı/fırsat listesinde kampanya sütunu ve süzgeç seçicisi~~ ve ~~rapor veri kümesinde kampanya sütunu~~ **yapıldı** (2 Aralık 2026; Pazarlama kapalıysa sütun ve süzgeç görünmez, ad lookup çözümleme ucundan gelir). Kalan: kampanya raporuna elle bağlanan kayıtların girmesi (atıf modeli kararı), içe aktarmada kampanya sütunu (Pazarlama kampanya deposuna ad/kod süzgeci gerekir); liste ve formdaki alan tarayıcıda gözle doğrulanmadı.
 
 ## A3. Güncel sıra: önce Core, sonra CRM (15 Kasım 2026)
 

@@ -88,6 +88,10 @@
                     <option value="@a.Code">@Activities.PathOf(a)</option>
                 }
             </select>
+            @if (CampaignsOn)
+            {
+                <LookupPicker Id="lead-campaign-filter" LookupKey="crm.lead.campaign" Value="campaign" ValueChanged="CampaignChangedAsync" Placeholder="@Texts.Get("crm.leads.filter.campaignAll")" />
+            }
             <label class="form-label-inline">@Texts.Get("crm.leads.filter.received")<input class="form-control" type="date" aria-label="@Texts.Get("crm.link.editor.start")" @bind="from" @bind:after="() => LoadAsync(1)" /></label>
             <label class="form-label-inline">– <input class="form-control" type="date" aria-label="@Texts.Get("crm.party.end")" @bind="to" @bind:after="() => LoadAsync(1)" /></label>
         </div>
@@ -146,7 +150,7 @@
     private bool filtersOpen;
 
     /// <summary>Etkin süzgeç sayısı ("Filtrele" rozeti); süzgeç satırı etkin süzgeç varken açık kalır.</summary>
-    private int ActiveFilters => (status.Length > 0 ? 1 : 0) + (source.Length > 0 ? 1 : 0) + (priority.Length > 0 ? 1 : 0) + (owner.Length > 0 ? 1 : 0) + (scope.Length > 0 ? 1 : 0) + (from is null ? 0 : 1) + (to is null ? 0 : 1);
+    private int ActiveFilters => (status.Length > 0 ? 1 : 0) + (source.Length > 0 ? 1 : 0) + (priority.Length > 0 ? 1 : 0) + (owner.Length > 0 ? 1 : 0) + (scope.Length > 0 ? 1 : 0) + (campaign is null ? 0 : 1) + (from is null ? 0 : 1) + (to is null ? 0 : 1);
 
     private const string Url = "/api/crm/leads";
 
@@ -183,6 +187,8 @@
         new("city", Texts.Get("common.field.city"), "map-pin", "city", "-city", DefaultVisible: false),
         new("industry", Texts.Get("crm.companies.col.industry"), "briefcase", "industry", "-industry", DefaultVisible: false),
         new("productInterest", Texts.Get("crm.leads.col.productInterest"), "package", "productInterest", "-productInterest", DefaultVisible: false),
+        // Pazarlama kampanyası bağı (ADR-0025): adı Pazarlama'nın kaydıdır, sıralanamaz; Pazarlama kapalıysa sütun ve süzgeç yoktur.
+        new("campaign", Texts.Get("crm.leads.col.campaign"), "target", DefaultVisible: false),
     ];
 
     private IReadOnlyList<ViewOption> ViewOptions =>
@@ -205,6 +211,8 @@
     private string priority = string.Empty;
     private string owner = string.Empty;
     private string scope = string.Empty;
+    private Guid? campaign;
+    private readonly Dictionary<Guid, string> campaignNames = [];
     private IReadOnlyList<ActivityOptionDto> activities = [];
     private DateOnly? from;
     private DateOnly? to;
@@ -220,7 +228,7 @@
         {
             await Lookups.LoadAsync(contacts: true);
             activities = await Activities.LoadAsync();
-            grid.Define(Columns);
+            grid.Define([.. Columns.Where(c => c.Key != "campaign" || CampaignsOn)]);
             await views.LoadAsync();
             target = (await Api.GetAsync<LeadSettingsDto>($"{Url}/settings")).Value?.FirstContactTargetHours;
             await LoadAsync(1);
@@ -228,6 +236,9 @@
     }
 
     private GridViewDto? Active => views.Find(view);
+
+    /// <summary>Kampanya sütunu ve süzgeci yalnızca Pazarlama modülü firmada açıkken görünür (bağın hedefi orada).</summary>
+    private bool CampaignsOn => Session.IsModuleEnabled("marketing");
 
     // Kayıtlı süzgeç: sistem görünümü + açık süzgeç satırı (durum, kaynak, öncelik, sorumlu, geliş aralığı). Sayfa içi anahtarlardır, API'ye gitmez.
     private string? CurrentFilters => GridFilters.Build(
@@ -237,6 +248,7 @@
         priority.Length > 0 ? ("priority", priority) : null,
         owner.Length > 0 ? ("owner", owner) : null,
         scope.Length > 0 ? ("serviceScope", scope) : null,
+        campaign is { } c ? ("campaign", c.ToString()) : null,
         from is { } f ? ("from", f.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) : null,
         to is { } t ? ("to", t.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) : null);
 
@@ -256,6 +268,11 @@
         Add(parts, "priority", priority);
         Add(parts, "ownerId", owner);
         Add(parts, "serviceScope", scope);
+        if (campaign is { } campaignId)
+        {
+            parts.Add($"campaignId={campaignId}");
+        }
+
         if (from is { } f)
         {
             parts.Add($"receivedFrom={Uri.EscapeDataString(Regional.FromTenant(f.ToDateTime(TimeOnly.MinValue)).ToString("O"))}");
@@ -322,6 +339,7 @@
             priority = filters.GetValueOrDefault("priority") ?? string.Empty;
             owner = filters.GetValueOrDefault("owner") ?? string.Empty;
             scope = filters.GetValueOrDefault("serviceScope") ?? string.Empty;
+            campaign = Guid.TryParse(filters.GetValueOrDefault("campaign"), out var c) ? c : null;
             from = DateOnly.TryParse(filters.GetValueOrDefault("from"), out var f) ? f : null;
             to = DateOnly.TryParse(filters.GetValueOrDefault("to"), out var t) ? t : null;
         }
@@ -373,6 +391,16 @@
         var result = await Api.GetAsync<CrmPage<LeadDto>>($"{Url}?{Query(pageNumber)}");
         page = result.Value;
         message = result.Error;
+        if (page is not null && CampaignsOn)
+        {
+            await LookupNames.ResolveAsync(Api, "crm.lead.campaign", page.Items.Where(l => l.CampaignId is not null).Select(l => l.CampaignId!.Value), campaignNames);
+        }
+    }
+
+    private async Task CampaignChangedAsync(Guid? value)
+    {
+        campaign = value;
+        await LoadAsync(1);
     }
 
     private Task ToggleReportAsync()
@@ -407,6 +435,7 @@
         "city" => @<text>@lead.City</text>,
         "industry" => @<text>@(lead.IndustryName ?? lead.LegacyIndustry)</text>,
         "productInterest" => @<text>@lead.ProductInterest</text>,
+        "campaign" => @<text>@(lead.CampaignId is null ? null : LookupNames.NameOf(campaignNames, lead.CampaignId))</text>,
         _ => @<text></text>,
     };
 

@@ -45,6 +45,10 @@
                 <option value="@a.Code">@Activities.PathOf(a)</option>
             }
         </select>
+        @if (CampaignsOn)
+        {
+            <LookupPicker Id="opportunity-campaign-filter" LookupKey="crm.opportunity.campaign" Value="campaign" ValueChanged="CampaignChangedAsync" Placeholder="@Texts.Get("crm.leads.filter.campaignAll")" />
+        }
     </div>
 
     <div class="list-toolbar">
@@ -210,6 +214,8 @@
         new("type", Texts.Get("crm.company.editor.kind"), "tag", "type", "-type", DefaultVisible: false),
         new("source", Texts.Get("crm.company.source"), "globe", "source", "-source", DefaultVisible: false),
         new("nextActionDate", Texts.Get("crm.opportunities.col.nextAction"), "clock", "nextActionDate", "-nextActionDate", DefaultVisible: false),
+        // Pazarlama kampanyası bağı (ADR-0025): adı Pazarlama'nın kaydıdır, sıralanamaz; Pazarlama kapalıysa sütun ve süzgeç yoktur.
+        new("campaign", Texts.Get("crm.leads.col.campaign"), "target", DefaultVisible: false),
     ];
 
     private readonly GridViewState grid = new("crm.opportunities", "default");
@@ -227,6 +233,8 @@
     private string current = AllView;
     private string status = string.Empty;
     private string scope = string.Empty;
+    private Guid? campaign;
+    private readonly Dictionary<Guid, string> campaignNames = [];
     private IReadOnlyList<ActivityOptionDto> activities = [];
     private string? message;
     private string? search;
@@ -243,7 +251,7 @@
             await Lookups.LoadAsync(contacts: true);
             activities = await Activities.LoadAsync();
             grid.Define([
-                .. BaseColumns.Where(c => ShowAmounts || c.Key is not ("amount" or "probability")),
+                .. BaseColumns.Where(c => (ShowAmounts || c.Key is not ("amount" or "probability")) && (CampaignsOn || c.Key != "campaign")),
                 .. Lookups.FieldsOf(CrmEntityKeys.Opportunity).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList)),
             ]);
             await views.LoadAsync();
@@ -260,6 +268,9 @@
 
     private GridViewDto? Active => views.Find(view);
 
+    /// <summary>Kampanya sütunu ve süzgeci yalnızca Pazarlama modülü firmada açıkken görünür (bağın hedefi orada).</summary>
+    private bool CampaignsOn => Session.IsModuleEnabled("marketing");
+
     // Görünümler yalnızca süzgeçtir (Benim, Tümü, Kapanışı geçenler, Aksiyonsuz, kişisel); kapsamı sunucu uygular.
     private IReadOnlyList<ViewOption> ViewOptions =>
     [
@@ -274,7 +285,8 @@
     private string? CurrentFilters => GridFilters.Build(
         current != AllView ? ("view", current) : null,
         status.Length > 0 ? ("status", status) : null,
-        scope.Length > 0 ? ("serviceScope", scope) : null);
+        scope.Length > 0 ? ("serviceScope", scope) : null,
+        campaign is { } c ? ("campaign", c.ToString()) : null);
 
     // Kaydedilmemiş değişiklik: sütun/sıralama ya da (kişisel görünümde) süzgeç kayıtlı hâlden farklı.
     private bool IsDirty => grid.Differs(Active) || (Active is { } saved && CurrentFilters != (string.IsNullOrEmpty(saved.Filters) ? null : saved.Filters));
@@ -296,6 +308,7 @@
         if (current == NoActionView) { filters += "&noNextAction=true"; }
         if (status.Length > 0) { filters += $"&status={status}"; }
         if (scope.Length > 0) { filters += $"&serviceScope={Uri.EscapeDataString(scope)}"; }
+        if (campaign is { } campaignId) { filters += $"&campaignId={campaignId}"; }
         return filters;
     }
 
@@ -318,6 +331,7 @@
             current = filters.GetValueOrDefault("view") is { } baseView && baseView is MineView or OverdueView or NoActionView ? baseView : AllView;
             status = filters.GetValueOrDefault("status") ?? string.Empty;
             scope = filters.GetValueOrDefault("serviceScope") ?? string.Empty;
+            campaign = Guid.TryParse(filters.GetValueOrDefault("campaign"), out var c) ? c : null;
         }
         else
         {
@@ -395,6 +409,16 @@
         var result = await Api.GetAsync<CrmPage<OpportunityDto>>($"{Url}?page={pageNumber}&pageSize={ListPaging.Size}{Filters()}{sort}");
         page = result.Value;
         message = result.Error;
+        if (page is not null && CampaignsOn)
+        {
+            await LookupNames.ResolveAsync(Api, "crm.opportunity.campaign", page.Items.Where(o => o.CampaignId is not null).Select(o => o.CampaignId!.Value), campaignNames);
+        }
+    }
+
+    private async Task CampaignChangedAsync(Guid? value)
+    {
+        campaign = value;
+        await LoadAsync(1);
     }
 
     private RenderFragment Cell(GridColumnDef column, OpportunityDto opportunity) =>
@@ -414,6 +438,7 @@
         "type" => @<text>@Lookups.Label(CrmLists.OpportunityType, opportunity.Type)</text>,
         "source" => @<text>@Lookups.Label(CrmLeadLists.Source, opportunity.Source)</text>,
         "nextActionDate" => @<text>@(opportunity.NextActionDate is { } next ? CrmLabels.Date(next) : null)</text>,
+        "campaign" => @<text>@(opportunity.CampaignId is null ? null : LookupNames.NameOf(campaignNames, opportunity.CampaignId))</text>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(CrmEntityKeys.Opportunity).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, opportunity.Custom)</text>,
         _ => @<text></text>,

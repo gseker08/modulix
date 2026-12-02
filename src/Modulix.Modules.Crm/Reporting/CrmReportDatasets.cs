@@ -96,6 +96,8 @@ internal static class CrmReportDatasets
             new("ownerTopUnit", "Sorumlunun ana departmanı (alt birimler dahil)", DatasetColumnKind.BusinessUnit, All) { DerivedFrom = "ownerId", RollUpToDepth = 1 },
             new("ownerTeam", "Sorumlunun ekibi", DatasetColumnKind.Team, All) { DerivedFrom = "ownerId" },
             new("companyId", "Firma", DatasetColumnKind.Lookup, All) { LookupKey = CrmLookupDefinitions.OpportunityCompany, StoreFilter = "companyId" },
+            // Kampanya bağı (ADR-0025): adı Pazarlama'nın kaydıdır, Firma sütunu gibi lookup çözümleme ucundan gelir (izin ve modül hakkı orada denetlenir).
+            new("campaignId", "Kampanya", DatasetColumnKind.Lookup, All) { LookupKey = CrmLookupDefinitions.OpportunityCampaign, StoreFilter = "campaignId" },
             new("amount", "Tutar", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
             new("wonAmount", "Kazanılan tutar", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "wonCurrency" },
             new("currency", "Para birimi", DatasetColumnKind.Text, All) { StoreFilter = "currency" },
@@ -156,6 +158,7 @@ internal static class CrmReportDatasets
             new("country", "Ülke", DatasetColumnKind.Text, All),
             new("city", "Şehir", DatasetColumnKind.Text, All),
             new("utmCampaign", "Kampanya (UTM)", DatasetColumnKind.Text, All),
+            new("campaignId", "Kampanya", DatasetColumnKind.Lookup, All) { LookupKey = CrmLookupDefinitions.LeadCampaign, StoreFilter = "campaignId" },
             new("firstReceivedAt", "Alınma zamanı", DatasetColumnKind.DateTime, All),
             new("convertedAt", "Dönüşüm zamanı", DatasetColumnKind.DateTime, All),
         ])
