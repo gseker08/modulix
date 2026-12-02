@@ -202,7 +202,7 @@ public sealed partial class MarketingDemoPart
             RunStage.None, -180, 90, Budget: 20000m, ActualCost: 19400m, TestSend: false, Archive: true),
     ];
 
-    /// <summary>Kampanya yanıtı: tür, not, yanıtı işleyen üye, uygulanan eylemler (take, convert-to-lead, create-activity, close).</summary>
+    /// <summary>Kampanya yanıtı: tür, not, yanıtı işleyen üye, uygulanan eylemler (take, convert-to-lead, create-activity, apply-opt-out, close).</summary>
     private sealed record ResponseSpec(string Kind, string Note, string Owner, string[] Actions, string? CloseReason = null);
 
     private static readonly (string Campaign, ResponseSpec[] Specs)[] Responses =
@@ -213,7 +213,7 @@ public sealed partial class MarketingDemoPart
             new("MeetingRequest", "Tesisi görmek için önümüzdeki hafta ziyaret planlamak istiyorlar.", "can", ["take", "create-activity"]),
             new("Question", "Antrepoda ADR'li ürün kabul ediliyor mu diye sordular.", "elif", ["take", "close"], "ADR sınıf 3 ve 8 kabul edildiği bilgisi verildi."),
             new("NotInterested", "Kendi depoları yeterli; şu an ihtiyaç yok.", "can", ["close"], "İhtiyaç yok; altı ay sonra yeniden aranacak."),
-            new("OptOut", "Bu tür duyuruları almak istemediklerini yazdılar.", "elif", []),
+            new("OptOut", "Bu tür duyuruları almak istemediklerini yazdılar.", "elif", ["apply-opt-out"]),
             new("Other", "İleti lojistik müdürüne iletilmiş, o dönüş yapacak.", "can", []),
         ]),
         ("soguk-zincir",

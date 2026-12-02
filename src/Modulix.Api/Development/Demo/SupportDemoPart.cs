@@ -407,7 +407,15 @@ public sealed partial class SupportDemoPart : IDemoSeedPart
                     continue;
                 }
 
-                await elif.PostAsync($"{Api}/tickets/{tickets[ticketKey]}/links", new { entityKey, recordId = Id(record) }, ct);
+                try
+                {
+                    await elif.PostAsync($"{Api}/tickets/{tickets[ticketKey]}/links", new { entityKey, recordId = Id(record) }, ct);
+                }
+                catch (DemoSeedException)
+                {
+                    // Kapanmış ya da iptal edilmiş talebe kayıt bağlanamaz; ilişki isteğe bağlı zenginleştirmedir, bölümü durdurmaz.
+                    linked.Remove(tickets[ticketKey]);
+                }
             }
         }
     }

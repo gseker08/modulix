@@ -281,6 +281,7 @@ public sealed partial class SupportDemoPart
                 Priority("ayse", "High", "Şantiyede ekip ve beton pompası bekliyor; gecikme cezası riski var."),
                 Note("elif", "Plaka 06 DLT 318 şantiye güvenliğine e-postayla bildirildi, onay bekleniyor."),
                 Reply("elif", "Kerem Bey, aracın plakasını şantiye güvenlik birimine ilettik. Giriş listesine eklenmesi için sizin de onay vermeniz gerekiyor."),
+                WaitCustomer("elif", "Müşterinin şantiye giriş onayı bekleniyor."),
             ]),
         new("anadolu-sayim", "Depo sayım farkı: 12 koli eksik görünüyor",
             "Ay sonu stok mutabakatında Dudullu depomuzda 12 koli kulaklık (SKU AE-KLK-220) eksik çıktı. Sayım kayıtlarının kontrolünü talep ediyoruz.",
