@@ -99,8 +99,21 @@ public sealed class MasterDataDemoPart : IDemoSeedPart
             City = company.City,
             Address = company.Address,
             IndustryCode = company.Industry,
+            RelationshipRoles = string.Join(',', DemoMasterData.RolesOf(company)),
         };
         db.Add(party);
+        foreach (string role in DemoMasterData.RolesOf(company))
+        {
+            db.Add(new PartyRelationship
+            {
+                PartyId = party.Id,
+                RoleCode = role,
+                Status = Enum.Parse<PartyRelationshipStatus>(DemoMasterData.RelationshipStatusOf(company)),
+                StartDate = context.Today.AddMonths(-(6 + company.Name.Length % 30)),
+                Notes = DemoMasterData.RelationshipNote(role),
+            });
+        }
+
         foreach (DemoPerson person in company.People)
         {
             db.Add(new Person
@@ -168,6 +181,35 @@ public static class DemoMasterData
     public const string DoguNakliyat = "Doğu Nakliyat ve Lojistik Ltd. Şti.";
 
     public static IReadOnlyList<DemoCompany> For(string tenantSlug) => tenantSlug == "acme" ? Acme : Beta;
+
+    /// <summary>Firmanın ilişki rolü kodları (platformun ilişki rolü kataloğundan).</summary>
+    public static string[] RolesOf(DemoCompany company) => company.Name switch
+    {
+        SahinGumruk => ["gumruk-musaviri"],
+        YildizNakliyat or DoguNakliyat => ["alt-yuklenici", "tasiyici"],
+        PetroYakit or GuvenSigorta => ["tedarikci"],
+        BosforKimya => ["ithalatci-malik", "musteri"],
+        _ => ["musteri"],
+    };
+
+    /// <summary>İlişkinin durumu: aday firma "Prospect", pasif firma "Ended", diğerleri "Active".</summary>
+    public static string RelationshipStatusOf(DemoCompany company) => company.Status switch
+    {
+        "Prospect" => "Prospect",
+        "Inactive" => "Ended",
+        _ => "Active",
+    };
+
+    public static string RelationshipNote(string roleCode) => roleCode switch
+    {
+        "musteri" => "Taşıma ve depolama hizmeti alan müşteri.",
+        "ithalatci-malik" => "Gümrüklü antrepodaki eşyanın maliki (ithalatçı).",
+        "tasiyici" => "Yoğun dönemde sefer verilen anlaşmalı taşıyıcı.",
+        "alt-yuklenici" => "Çerçeve sözleşmeyle çalışan alt yüklenici.",
+        "gumruk-musaviri" => "Antrepo beyannamelerini yürüten gümrük müşaviri.",
+        "tedarikci" => "Hizmet ve sarf malzemesi tedarikçisi.",
+        _ => "İş ortağı.",
+    };
 
     public static readonly IReadOnlyList<DemoCompany> Acme =
     [
