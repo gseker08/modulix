@@ -20,6 +20,7 @@ The main session is the orchestrator. It is not a separate agent. It decides the
   identity, license, `*.Contracts` / `Core.Contracts` changes are L4.
 - L4 model raise: pass `model: "sonnet"` in the Agent call for code-reviewer and qa-engineer (per-call model override is
   supported and beats the agent file). Never use opus by default.
+- Every level (L1-L4) ends with the PR review and merge step (section 6).
 - project-reviewer runs **only** when the user asks (e.g. "Son durumu kontrol et ve öneri ver"). It is not part of any level flow.
 
 ## 2. Task card (only format between agents)
@@ -61,8 +62,26 @@ PREVIOUS_RESULT: short result of previous agent, or path docs/ai/tasks/<TASK_ID>
 - An open tenant or permission risk.
 - Architecture tests (`tests/Modulix.ArchitectureTests`) not green after structural changes.
 
-## 6. Git
-- Agents work on the current branch. No commit, push, deploy or production migration unless the user explicitly asks.
+## 6. Git, PR review and merge (standing step at the end of every task)
+- Agents work on the current branch and never commit, push or merge themselves; only the orchestrator does the steps below.
+- Deploy and production migration: only on the user's explicit request. Never force-push, never rewrite history.
+
+When a task has passed all quality gates (section 5), the orchestrator runs this step without asking again
+(the user made it standing on 2026-12-02):
+1. **Commit + push**: Turkish commit message, on the task branch (never directly on `main`). Then open a
+   **draft** PR to `main`, or reuse the open PR for that branch.
+2. **CI**: wait for CI on the current head (event or check, no polling loop). Required gate is `build-and-test`;
+   every check must be green. Red CI → back to developer with the failure only (counts toward the 2 rounds).
+3. **PR review**: run code-reviewer in PR mode (`git diff origin/main...HEAD`), model `sonnet` for L4.
+   CRITICAL/HIGH → back to developer. Small MEDIUM/LOW doc or style fixes may be done in the same PR.
+   Also read the PR's open review comments; any unresolved human comment blocks the merge.
+4. **Merge** only when all of these hold: CI green on the current head, code-reviewer APPROVED on that head,
+   no merge conflict (`mergeable_state` clean), no unresolved review comment, quality gates met.
+   Then mark the PR ready for review and merge it with a **merge commit** (repo convention). Do not delete the branch.
+5. **L4 exception**: for L4 tasks (migration, tenant/RLS, identity/permission, license, shared contracts) do steps 1-3,
+   then stop and ask the user before merging. Never merge a PR whose migration was not approved.
+6. If a condition cannot be met after 2 correction rounds, leave the PR open and report what blocks it.
+7. Add `PR` and `Merge` (link + result) to the final report.
 
 ## 7. Status check (project-reviewer)
 1. Run project-reviewer with a card `OBJECTIVE: status check` (add "run build/arch test summary" only if the user wants it).
@@ -72,5 +91,5 @@ PREVIOUS_RESULT: short result of previous agent, or path docs/ai/tasks/<TASK_ID>
 
 ## 8. Final report to the user (Turkish, short)
 ```
-Görev: · Seviye: · Çalışan ajanlar: · Değişen dosyalar: · Build: · Review: · Test: · Kalan riskler: · Durum:
+Görev: · Seviye: · Çalışan ajanlar: · Değişen dosyalar: · Build: · Review: · Test: · PR: · Merge: · Kalan riskler: · Durum:
 ```

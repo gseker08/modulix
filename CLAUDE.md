@@ -13,7 +13,8 @@ Ayrıntılı davranış ve uç nokta belgeleri `README.md`'de, mimari kararlar `
 - Ajanlara yalnızca kısa görev kartı ver; uzun çıktılar `docs/ai/tasks/<TASK_ID>.md`'ye yazılır (git dışı).
 - Başlangıç bağlamı `docs/ai/PROJECT_MAP.md` ve `docs/ai/ARCHITECTURE_RULES.md`; depoyu baştan tarama.
 - Tenant, kimlik/yetki, migration, lisans ya da modüller arası sözleşmeye dokunan iş L4'tür: migration, güvenlik değişikliği ve geri dönüşü zor adımdan önce kullanıcı onayı.
-- Bir aşama en fazla 2 düzeltme turu alır; sonra dur ve kullanıcıya sor. Commit/push yalnızca açık talep üzerine.
+- Bir aşama en fazla 2 düzeltme turu alır; sonra dur ve kullanıcıya sor.
+- Kalite kapılarından geçen her görev kalıcı "PR inceleme ve merge" adımıyla biter (skill bölüm 6): commit, push, taslak PR, CI yeşil, code-reviewer PR incelemesi onaylı, çakışma ve açık yorum yok ise `main`'e merge commit ile birleştirilir. L4 görevlerde merge öncesi kullanıcı onayı alınır; deploy ve production migration yalnızca açık talep üzerine.
 - `project-reviewer` yalnızca kullanıcı istediğinde ("son durumu kontrol et") çalışır; çıktısı `docs/ai/STATUS.md`.
 
 ## Komutlar
