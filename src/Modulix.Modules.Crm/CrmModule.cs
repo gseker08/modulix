@@ -399,6 +399,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string LeadConverted = "crm.lead.converted";
         public const string QuoteAccepted = "crm.quote.accepted";
 
+        /// <summary>
+        /// Teklifin genel toplamı ya da indirim yüzdesi değişti (ADR-0061 dilim 2): kalem eklendi, değişti, silindi ya da başlıktaki belge
+        /// indirimi değişti. Kalem değişikliği teklif kaydının olayına girmediği için kural altyapısı bu olayla "indirim % &gt; X ise onaya gönder"
+        /// kuralını tetikler. Yayıncı <c>QuoteLineApprovalSubscriber</c>'dır; payload teklifin güncel değerleridir.
+        /// </summary>
+        public const string QuoteTotalsChanged = "crm.quote.totals-changed";
+
         /// <summary>Payload alanları kaydın alan adlarıdır; <c>wonAmount</c> fırsatın hassas alanıdır, tutar iznini bildirmeyen aboneye gitmez.</summary>
         public static IReadOnlyList<string> OpportunityWonFields { get; } = ["companyId", "ownerId", "stage", "actualCloseDate", "wonAmount", "wonCurrency"];
 
@@ -415,6 +422,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// </summary>
         public static IReadOnlyList<string> QuoteAcceptedFields { get; } =
             ["companyId", "contactId", "opportunityId", "quoteNumber", "revisionNo", "currency", "netTotal", "grossTotal", "decidedAt", "acceptanceMethod"];
+
+        public static IReadOnlyList<string> QuoteTotalsChangedFields { get; } =
+            ["ownerId", "status", "currency", "listTotal", "discountTotal", "grossTotal", "discountPercent"];
     }
 
     /// <summary>İş olayı beyanları (ADR-0039); alanlar <see cref="Events"/> altındadır ve yayıncılar aynı listeyi kullanır.</summary>
@@ -424,6 +434,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Events.OpportunityLost, 1, Entities.Opportunity, "Fırsat kaybedildi", Events.OpportunityLostFields),
         new(Events.LeadConverted, 1, Entities.Lead, "Müşteri adayı dönüştürüldü", Events.LeadConvertedFields),
         new(Events.QuoteAccepted, 1, Entities.Quote, "Teklif kabul edildi", Events.QuoteAcceptedFields),
+        new(Events.QuoteTotalsChanged, 1, Entities.Quote, "Teklif toplamı değişti", Events.QuoteTotalsChangedFields),
     ];
 
     // Fırsat onaya gönderilebilir (ADR-0027 Dilim 4c): tutar ve para birimi kayıttan okunur, değişirse bekleyen talep ve verilmiş onay geçersizleşir.
@@ -1109,6 +1120,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             "crm.quote-line-approval",
             [DomainEventTypes.RecordCreated, DomainEventTypes.RecordUpdated, DomainEventTypes.RecordDeleted],
             [Entities.QuoteLine],
+            [Permissions.QuotesRead]) with { Ordered = false },
+        // Başlıktaki belge indirimi toplamı değiştirince aynı abone "teklif toplamı değişti" olayını yayınlar (ADR-0061 dilim 2).
+        EventSubscription.For<QuoteLineApprovalSubscriber>(
+            "crm.quote-totals",
+            [DomainEventTypes.RecordUpdated],
+            [Entities.Quote],
             [Permissions.QuotesRead]) with { Ordered = false },
         // Zamanlanmış süre dolumu işinin sistem kimliği: olay işlemez, yalnızca izinlerini tanımlar.
         // Diğer modüllerin zamanlanmış işleri (ör. sözleşme yenileme hatırlatması) için takip aktivitesi açan sistem kimliği: yalnızca aktivite izinleri.

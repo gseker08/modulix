@@ -90,6 +90,7 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         Field.Money<Quote>("netTotal", q => q.NetTotal, (q, v) => q.NetTotal = v ?? 0m).AsSystem(),
         Field.Money<Quote>("taxTotal", q => q.TaxTotal, (q, v) => q.TaxTotal = v ?? 0m).AsSystem(),
         Field.Money<Quote>("grossTotal", q => q.GrossTotal, (q, v) => q.GrossTotal = v ?? 0m).AsSystem(),
+        Field.Rate<Quote>("discountPercent", q => q.DiscountPercent, (q, v) => q.DiscountPercent = v ?? 0m).AsSystem(),
         Field.Money<Quote>("optionalNet", q => q.OptionalNet, (q, v) => q.OptionalNet = v ?? 0m).AsSystem(),
         Field.Text<Quote>("recurringSummary", 2000, q => q.RecurringSummary, (q, v) => q.RecurringSummary = v).AsSystem(),
         Field.Time<Quote>("calculatedAt", q => q.CalculatedAt, (q, v) => q.CalculatedAt = v).AsSystem(),

@@ -21,7 +21,10 @@ public class CrmAutomationDeclarationTests
         Assert.NotNull(Catalog.FindAutomationEntity(CrmModule.Entities.Opportunity));
         Assert.NotNull(Catalog.FindAutomationRelation(CrmAutomation.LeadActivities));
         Assert.NotNull(Catalog.FindAutomationRelation(CrmAutomation.OpportunityActivities));
-        Assert.All(Catalog.AutomationEntities, e => Assert.NotNull(e.Entity.RecordSource));
+        Assert.NotNull(Catalog.FindAutomationEntity(CrmModule.Entities.Quote));
+        // Tarama tetikleyicili kayıt türlerinin kaynağı vardır; teklif yalnızca olay tetikleyicisiyle çalışır (ADR-0061 dilim 2), doğrulayıcı taramayı reddeder.
+        Assert.All(Catalog.AutomationEntities.Where(e => e.Entity.EntityKey != CrmModule.Entities.Quote), e => Assert.NotNull(e.Entity.RecordSource));
+        Assert.Null(Catalog.FindAutomationEntity(CrmModule.Entities.Quote)!.Value.Entity.RecordSource);
     }
 
     [Fact]

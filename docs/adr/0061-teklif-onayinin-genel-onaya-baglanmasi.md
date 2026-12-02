@@ -1,6 +1,6 @@
 # ADR-0061: Teklif (indirim) onayının genel onay servisine bağlanması
 
-- **Durum:** Kabul edildi, dilim 1 uygulandı (2 Aralık 2026). Dilim 2 ve 3 karar bekliyor (aşağıda "Sonraki dilimler").
+- **Durum:** Kabul edildi; dilim 1 ve dilim 2 uygulandı (2 Aralık 2026; sahip dilim 2 migration'ını aynı gün onayladı). Dilim 3 karar bekliyor (aşağıda "Sonraki dilimler").
 - **Kaynak:** `docs/oncelikli-isler.md` A-12 ("indirim onayının genel onay servisine bağlanması"); [ADR-0018](0018-urun-hizmet-fiyat-yonetimi.md) "Onay kuyruğu"; [ADR-0019](0019-teklif-yonetimi.md) iç onay; [ADR-0027](0027-kural-ve-is-akisi-altyapisi.md) Dilim 4a–4c-3 (genel onay, kayda bağlı onay, onay kapısı). Sahip 2 Aralık 2026'da A-12 bağlarından önce bunun yapılmasını seçti.
 
 ## Bağlam
@@ -24,9 +24,15 @@ Teklifin onayı **aşamalı** olarak genel onaya taşınır. Mevcut CRM kurallar
 - **Arayüz:** teklif ayrıntısına `RecordApprovalPanel` eklendi. Firma teklif için süreç tanımlamadıysa panel hiç çizilmez.
 - **Değişmeyenler:** `QuoteApprovalRule`, `QuoteApprovalDelegation`, `crm/teklif-onaylari`, teklifin `ApprovalStatus` alanı. Şema değişmedi.
 
+### Dilim 2 (uygulandı): indirim yüzdesiyle otomatik talep
+
+- **Kalıcı sütun:** `crm.Quotes.DiscountPercent` (`decimal(5,2)`), `ListTotal` ve `DiscountTotal`'dan hesaplanan **kalıcı hesaplanmış sütundur** (`PERSISTED`): toplam indirim / liste toplamı × 100, 2 haneye yuvarlanır, 0-100 aralığına sıkıştırılır (`QuoteDiscount.PercentSql`). Hesaplanan sütun seçildi çünkü tek paylaşımlı veritabanında migration'dan veri doldurma RLS altında satır göremez; sütun eski tekliflerde de doğrudan dolu gelir. Bellekte aynı formül `QuoteDiscount.Percent` ile `QuoteTotals` içinde yazılır (kayıt olayı ve yanıt aynı değeri taşır; veritabanı yazılan değeri yok sayar). Kayıt alanı `discountPercent` sistem alanıdır, istemci yazamaz. Migration geriye uyumludur (eski kod sütunu bilmez, INSERT'ler etkilenmez); `Down` sütunu düşürür ve veri kaybı yoktur (değer yeniden hesaplanabilir).
+- **Kural kayıt türü:** CRM `crm.quote`'u kural altyapısına beyan eder (`QuotesRead`; etiket `title`, sorumlu `ownerId`; tarama kaynağı yok, zamanlanmış tetikleyici doğrulayıcıda reddedilir). Alanlar: başlık, durum, sorumlu, genel toplam (para), indirim (%). Olaylar: teklif oluşturuldu, güncellendi ve **teklif toplamı değişti**.
+- **"Teklif toplamı değişti" iş olayı (`crm.quote.totals-changed`):** kalem değişikliği teklif kaydının olayına girmediği için "teklif güncellendi" indirim kuralını tetikleyemezdi. Dilim 1'in kalem abonesi (`QuoteLineApprovalSubscriber`) önce onayı geçersiz kılar, sonra teklifi boru hattından okuyup olayı yayınlar; ikinci abonelik (`crm.quote-totals`) başlık güncellemesinde fark `grossTotal` ya da `discountPercent` içeriyorsa aynısını yapar. Önce geçersiz kılma şarttır: "Onaya gönder" aksiyonu bekleyen talep varken ikincisini açmaz.
+- **Örnek kural:** tetikleyici "Teklif toplamı değişti", koşul `crm.quote.discountPercent > 10`, aksiyon "Onaya gönder" (teklife bağlı süreç). Onaydan sonra indirim değişirse onay geçersizleşir ve kural yeni talep açar.
+
 ### Sonraki dilimler (karar bekliyor)
 
-- **Dilim 2: indirim yüzdesiyle otomatik talep.** Genel sürecin eşiği yalnızca tutardır. İndirim yüzdesine göre otomatik talep açmak için teklif otomasyon kayıt türü olur ve "indirim yüzdesi" alanı koşulda kullanılabilir hâle gelir (kural: "teklif güncellenince, indirim % > X ise onaya gönder"). Yüzde bugün kaydedilmiyor (liste toplamı ve indirim toplamından türüyor); koşulda sorgulanabilmesi için **kalıcı bir sütun ve migration** gerekir. Sahip onayı beklenir.
 - **Dilim 3: CRM kurallarının emekliye ayrılması.** Firma tercih ettiğinde `QuoteApprovalRule` satırları genel süreç tanımlarına çevrilir, teklif onay merkezi genel onay merkezine yönlendirilir, `QuoteApprovalDelegation` genel vekâlete taşınır. Veri taşıması ve eski uçların kaldırılması geri alınamaz adımlar içerdiği için ayrıca onay istenir.
 
 ## Sonuçlar
@@ -34,6 +40,10 @@ Teklifin onayı **aşamalı** olarak genel onaya taşınır. Mevcut CRM kurallar
 - Firma bugün teklif sunumunu kişi ya da rol onaycılı, eskalasyonlu, bildirimli bir genel sürece bağlayabilir; talepler genel onay merkezinde (`/onaylar`) görünür.
 - İki sistem birlikte tanımlanabildiği için ayar ekranında açıklama gerekir: teklif kuralları ekranı genel sürece bağlantı vermez (dilim 3'e kadar).
 - `IRecordApprovalInvalidation` başka modüllerin alt kayıtla değişen tutarlarında da (sipariş kalemi, masraf satırı) aynı sorunu çözmek için kullanılabilir.
+
+## Testler (dilim 2)
+
+`QuoteDiscountApprovalTests` (SQL Server): mutlu yol (%20 indirim tek talep açar, tutar ve talep sahibi kayıttan; %5 açmaz; bekleyen talep varken ikincisi açılmaz; hesaplanan sütun bellekteki değerle aynı), hata (istemcinin yazdığı yüzde yok sayılır; onaydan sonra indirim artınca onay `Invalidated`, kural yeni talep açar), tenant izolasyonu (A'nın kuralı B'nin teklifine talep açmaz), yetki (teklif okuma izni olmayan indirim kuralı yayınlayamaz). Birim: `QuoteDiscountTests` (yuvarlama ve sınırlar).
 
 ## Testler (dilim 1)
 

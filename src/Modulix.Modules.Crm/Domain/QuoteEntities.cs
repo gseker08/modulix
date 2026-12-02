@@ -96,6 +96,13 @@ public sealed class Quote : CrmEntity, IOwnedEntity
 
     public decimal GrossTotal { get; internal set; }
 
+    /// <summary>
+    /// Toplam indirimin liste toplamına oranı (%, 2 hane; 0-100). Veritabanında <see cref="ListTotal"/> ve <see cref="DiscountTotal"/>'dan
+    /// hesaplanan kalıcı sütundur (ADR-0061 dilim 2): eski teklifler de geriye dönük doldurma olmadan değer taşır, kural koşulunda ve
+    /// süzgeçte sorgulanabilir. Bellekteki değer <see cref="QuoteDiscount.Percent"/> ile aynı formülle yazılır; veritabanı yazılan değeri yok sayar.
+    /// </summary>
+    public decimal DiscountPercent { get; internal set; }
+
     /// <summary>Seçilmemiş opsiyonel/alternatif kalemlerin ana toplamdan ayrı net tutarı.</summary>
     public decimal OptionalNet { get; internal set; }
 

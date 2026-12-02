@@ -107,6 +107,7 @@ internal static class QuoteTotals
         quote.NetTotal = calc.OneTime.Net;
         quote.TaxTotal = calc.OneTime.Tax;
         quote.GrossTotal = calc.OneTime.Gross;
+        quote.DiscountPercent = QuoteDiscount.Percent(quote.ListTotal, quote.DiscountTotal);
         quote.OptionalNet = calc.OptionalNet;
         quote.RecurringSummary = calc.Recurring.Count == 0
             ? null

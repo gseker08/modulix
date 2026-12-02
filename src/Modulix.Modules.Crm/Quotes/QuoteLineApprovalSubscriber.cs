@@ -6,22 +6,56 @@ using Modulix.Core.Contracts.Records;
 namespace Modulix.Modules.Crm.Quotes;
 
 /// <summary>
-/// Teklif kalemi değişince teklifin genel onayını geçersiz kılar (<c>crm.quote-line-approval</c>, ADR-0061). Kalem kendi kaydıdır; teklifin genel
-/// toplamını kalem deposu yeniden hesaplar ve bu değişiklik teklif kaydının olayına girmez. Bu yüzden kalemin oluşturma, güncelleme ve silme olayı
-/// teklifin "grossTotal" alanı değişmiş gibi bildirilir. Firma teklifi bir genel onay sürecine bağlamamışsa ya da talep yoksa hiçbir şey olmaz.
-/// Teslim en az bir kezdir; geçersizleşmiş talep yeniden geçersizleşmez (yalnızca bekleyen ve onaylanmış talepler işlenir).
+/// Teklif toplamı değişince teklifin genel onayını geçersiz kılar ve "teklif toplamı değişti" iş olayını yayınlar (ADR-0061).
+/// <list type="bullet">
+///   <item><b>Kalem olayı</b> (<c>crm.quote-line-approval</c>): teklifin genel toplamını kalem deposu yeniden hesaplar ve bu değişiklik teklif
+///   kaydının olayına girmez. Bu yüzden kalemin oluşturma, güncelleme ve silme olayı teklifin "grossTotal" alanı değişmiş gibi bildirilir.</item>
+///   <item><b>Teklif güncellemesi</b> (<c>crm.quote-totals</c>): belge indirimi gibi başlık değişikliği toplamı değiştirdiyse (fark
+///   <c>grossTotal</c> ya da <c>discountPercent</c> içeriyorsa). Onayı genel abone de geçersiz kılar; burada da çağrılması olay sırası
+///   garanti olmadığı için gereklidir: kural "bekleyen talep varsa açma" der, eski talep önce geçersizleşmelidir.</item>
+/// </list>
+/// İş olayı (<see cref="CrmModule.Events.QuoteTotalsChanged"/>) geçersiz kılmadan sonra yayınlanır; böylece "indirim % &gt; X ise onaya gönder"
+/// kuralı yeni talebi eski talep kapandıktan sonra açar (dilim 2). Firma teklifi bir genel onay sürecine bağlamamışsa geçersiz kılma bir şey
+/// yapmaz. Teslim en az bir kezdir; geçersizleşmiş talep yeniden geçersizleşmez, kural adımı aynı kayıt için bekleyen talep varsa ikincisini açmaz.
 /// </summary>
-internal sealed class QuoteLineApprovalSubscriber(IRecordPipeline pipeline, IRecordApprovalInvalidation approvals) : IEventSubscriber
+internal sealed class QuoteLineApprovalSubscriber(IRecordPipeline pipeline, IRecordApprovalInvalidation approvals, IBusinessEventPublisher events) : IEventSubscriber
 {
     private static readonly string[] ChangedFields = ["grossTotal"];
 
     public async Task HandleAsync(EventEnvelope envelope, CancellationToken cancellationToken)
     {
-        if (await QuoteIdAsync(envelope, cancellationToken) is { } quoteId)
+        Guid? quoteId = envelope.EntityKey == CrmModule.Entities.Quote
+            ? TotalsChanged(envelope.Payload) ? envelope.RecordId : null
+            : await QuoteIdAsync(envelope, cancellationToken);
+        if (quoteId is not { } id)
         {
-            await approvals.InvalidateForRecordAsync(new RecordRef(CrmModule.Entities.Quote, quoteId), ChangedFields, cancellationToken);
+            return;
         }
+
+        var quote = new RecordRef(CrmModule.Entities.Quote, id);
+        await approvals.InvalidateForRecordAsync(quote, ChangedFields, cancellationToken);
+
+        // Teklif silinmiş ya da abonelik kimliği göremiyorsa olay yayınlanmaz.
+        var current = await pipeline.GetAsync(quote, cancellationToken);
+        if (!current.IsSuccess)
+        {
+            return;
+        }
+
+        var payload = new JsonObject();
+        foreach (var field in CrmModule.Events.QuoteTotalsChangedFields)
+        {
+            if (current.Value!.Values[field] is { } value)
+            {
+                payload[field] = value.DeepClone();
+            }
+        }
+
+        await events.PublishAsync(new BusinessEvent(CrmModule.Events.QuoteTotalsChanged, id, payload), cancellationToken);
     }
+
+    private static bool TotalsChanged(JsonObject payload) =>
+        payload.ContainsKey("grossTotal") || payload.ContainsKey("discountPercent");
 
     // Oluşturma ve silme farkı kalemin bütün alanlarını taşır (silmede eski değer); güncellemede teklif değişmediği için kalemin kendisinden okunur.
     private async Task<Guid?> QuoteIdAsync(EventEnvelope envelope, CancellationToken cancellationToken)
