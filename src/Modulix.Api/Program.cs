@@ -131,21 +131,12 @@ builder.Services.AddHealthChecks()
     .AddCheck<EventHealthCheck>("events")
     .AddCheck<Modulix.Api.Observability.ReadSnapshotHealthCheck>("read-snapshot");
 
-var app = builder.Build();
-
-// "seed" komutu: yalnızca geliştirme ortamında örnek tenant ve kullanıcıları oluşturur ve çıkar.
+// "seed" komutu: yalnızca geliştirme ortamında örnek tenant, kullanıcı ve içerik oluşturur ve çıkar. İçerik gerçek uçlardan
+// yazıldığı için uygulama geçici bir yerel adreste ayağa kalkar (DemoSeedHost); komut uç noktalar eşlendikten sonra çalışır.
 //   dotnet run --project src/Modulix.Api -- seed
-if (args.Contains("seed", StringComparer.OrdinalIgnoreCase))
-{
-    if (!app.Environment.IsDevelopment())
-    {
-        throw new InvalidOperationException("Örnek veri yalnızca Development ortamında oluşturulabilir.");
-    }
+var seedCertificate = DemoSeedHost.Matches(args) ? DemoSeedHost.Configure(builder) : null;
 
-    await DemoDataSeeder.SeedAsync(app.Services);
-    Console.WriteLine($"Örnek veri hazır. Kullanıcılar: ayse@acme.demo, mehmet@beta.demo, deniz@ortak.demo, platform yöneticisi platform@modulix.demo (şifre: {DemoDataSeeder.DemoPassword})");
-    return;
-}
+var app = builder.Build();
 
 // "platform-admin" komutu: kişiyi platform yöneticisi yapar (--remove: kaldırır) ve çıkar. Arayüzden atanamaz.
 //   dotnet run --project src/Modulix.Api -- platform-admin kisi@ornek.com
@@ -278,6 +269,12 @@ app.MapTextEndpoints();
 // Bilinmeyen API adresi 404 döner; diğer adresler arayüzün sayfalarıdır.
 app.Map("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
+
+if (seedCertificate is not null)
+{
+    await DemoSeedHost.RunAsync(app, seedCertificate);
+    return;
+}
 
 app.Run();
 
