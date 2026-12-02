@@ -19,7 +19,8 @@ marked "only shrinks" may be shortened).
 
 ## Module boundaries
 9. Project references are fixed: `ProjectReferenceRulesTests.AllowedReferences`. Modules reference only
-   `Core.Contracts`, `Core.Hosting`, `Shared` and other modules' `*.Contracts` projects. `Web` → `Shared` only.
+   `Core.Contracts`, `Core.Hosting`, `Shared` and other modules' `*.Contracts` projects
+   (this matches the test; CLAUDE.md's short line omits Core.Hosting/Shared). `Web` → `Shared` only.
 10. New cross-module contract goes to the owning module's `*.Contracts` project, not `Core.Contracts`
     (`CoreContractsNamespaceRulesTests`, `ModuleContractsRulesTests`, ADR-0044).
 11. Using another module's contracts requires `IModule.Dependencies` (`ModuleDependencyRulesTests`, ADR-0051).
@@ -52,7 +53,7 @@ marked "only shrinks" may be shortened).
 ## UI (Blazor)
 26. Form layout from metadata (`IModule.Forms`, `LayoutForm`, ADR-0021); forms are tabbed; no hard-coded field layout.
 27. Design tokens only (`--mx-*`), Manrope, no screen-specific CSS, no underlines; one primary button per screen.
-28. Submit primary buttons carry `aria-busy` (`ButtonBusyRulesTests`, `PendingCleanup` only shrinks).
+28. Submit primary buttons carry `aria-busy` (`ButtonBusyRulesTests`; no exception list, any violation fails).
 29. Destructive actions need confirmation (`ConfirmAction` / `RowMenuDelete` / `ConfirmBox`).
 30. Loading/empty/feedback: `LoadingState`, `EmptyState`, `ToastService`.
 31. UI text: "Müşteri adayı", never "Lead". Every text key exists in `tr.json` and stays consistent across
@@ -69,6 +70,6 @@ marked "only shrinks" may be shortened).
 - `Modulix.AI` LLM layer and tool contract: project is empty.
 - E2E tests (`tests/Modulix.E2ETests` is empty).
 - Personal saved list views (grid template "slice 2"); all grids migrated to the `Companies.razor` template.
-- `PendingCleanup` lists (`ApiModuleFolderRulesTests`, `ButtonBusyRulesTests`) reaching zero.
+- `ApiModuleFolderRulesTests.PendingCleanup` list reaching zero.
 - Full TR/EN/AZ migration of remaining UI texts (ADR-0034 ongoing).
 - Roadmap sectors not yet built (next: Accounting, then HR payroll), 10-sector target.
