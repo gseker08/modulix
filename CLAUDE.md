@@ -6,6 +6,16 @@ Veritabanı modeli (ADR-0002, ADR-0020): **tek paylaşımlı veritabanı** `Modu
 
 Ayrıntılı davranış ve uç nokta belgeleri `README.md`'de, mimari kararlar `docs/adr/` altında. Gerekmedikçe README'nin tamamını okuma; ilgili bölümü ara.
 
+## Ajan ekibi (geliştirme akışı)
+
+- Her geliştirme görevinde ana oturum orkestratördür ve `.claude/skills/modulix-workflow/SKILL.md` kurallarına uyar.
+- Önce görev seviyesini (L1–L4) belirle; yalnızca gereken ajanları sırayla çalıştır (`.claude/agents/`), paralel çalıştırma.
+- Ajanlara yalnızca kısa görev kartı ver; uzun çıktılar `docs/ai/tasks/<TASK_ID>.md`'ye yazılır (git dışı).
+- Başlangıç bağlamı `docs/ai/PROJECT_MAP.md` ve `docs/ai/ARCHITECTURE_RULES.md`; depoyu baştan tarama.
+- Tenant, kimlik/yetki, migration, lisans ya da modüller arası sözleşmeye dokunan iş L4'tür: migration, güvenlik değişikliği ve geri dönüşü zor adımdan önce kullanıcı onayı.
+- Bir aşama en fazla 2 düzeltme turu alır; sonra dur ve kullanıcıya sor. Commit/push yalnızca açık talep üzerine.
+- `project-reviewer` yalnızca kullanıcı istediğinde ("son durumu kontrol et") çalışır; çıktısı `docs/ai/STATUS.md`.
+
 ## Komutlar
 
 ```bash
