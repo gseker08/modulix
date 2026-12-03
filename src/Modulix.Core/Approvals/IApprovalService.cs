@@ -86,7 +86,8 @@ public sealed record ApproverOptions(IReadOnlyList<ApproverOption> People, IRead
 /// <c>core.approval-request</c> kaydı olarak denetime yazılır. <c>seeAll</c> parametreleri çağıranın <c>core.approvals.manage</c>
 /// iznini taşır; görünürlük sorgu seviyesinde uygulanır.
 /// </summary>
-public interface IApprovalService
+/// <remarks>Korunan alan değişince geçersiz kılma (<see cref="Contracts.Approvals.IRecordApprovalInvalidation"/>) modüllere sözleşmeden açıktır (ADR-0061).</remarks>
+public interface IApprovalService : Contracts.Approvals.IRecordApprovalInvalidation
 {
     Task<IReadOnlyList<ApprovalDefinition>> ListDefinitionsAsync(bool activeOnly, CancellationToken cancellationToken);
 
@@ -128,9 +129,6 @@ public interface IApprovalService
 
     /// <summary>Süresi geçen etkin adımları işler (arka plan): eskalasyon onaycısını açar, ilgilileri bir kez bilgilendirir. İşlenen adım sayısını döner.</summary>
     Task<int> EscalateDueAsync(CancellationToken cancellationToken);
-
-    /// <summary>Kaydın korunan alanı (tutar, para birimi) değiştiyse kayda bağlı bekleyen talepleri geçersiz kılar. Geçersizleşen talep sayısını döner.</summary>
-    Task<int> InvalidateForRecordAsync(Contracts.Records.RecordRef record, IReadOnlyCollection<string> changedFields, CancellationToken cancellationToken);
 
     /// <summary>Kayıt ekranının onay paneli. Kullanıcı kaydı okuyamıyorsa null.</summary>
     Task<RecordApprovalView?> RecordViewAsync(Contracts.Records.RecordRef record, CancellationToken cancellationToken);

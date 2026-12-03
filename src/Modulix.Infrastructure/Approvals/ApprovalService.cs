@@ -537,6 +537,14 @@ internal sealed class ApprovalService(
             .Where(r => r.TargetEntityKey == record.EntityKey && r.TargetRecordId == record.Id
                 && (r.Status == ApprovalRequestStatus.Pending || r.Status == ApprovalRequestStatus.Approved))
             .ToListAsync(cancellationToken);
+
+        // Olay sırası garanti değildir ve bir kayıt birden çok olay üretebilir (ör. teklifin birkaç kalemi): kaydın güncel tutarı ve para
+        // birimi talebin bağlı olduğu değerle aynıysa talep bozulmaz. Tutar okunamıyorsa (kayıt yok, alan gizli) eski davranış: geçersizleşir.
+        if (pending.Count > 0 && await CurrentAmountAsync(record, found.Target, cancellationToken) is { } current)
+        {
+            pending.RemoveAll(r => r.Amount == current.Amount && string.Equals(r.Currency, current.Currency, StringComparison.Ordinal));
+        }
+
         DateTimeOffset now = time.GetUtcNow();
         foreach (ApprovalRequest request in pending)
         {
@@ -591,6 +599,24 @@ internal sealed class ApprovalService(
             .Where(s => s.RequestId == latest.Id && s.Status == ApprovalStepStatus.Active)
             .OrderBy(s => s.StepOrder).Select(s => s.Name).FirstOrDefaultAsync(cancellationToken);
         return new RecordApprovalStatus(latest.Id, latest.DefinitionName, latest.Status.ToString(), latest.SubmittedAt, latest.CompletedAt, step);
+    }
+
+    /// <summary>Kaydın güncel tutarı ve para birimi (geçerli kimliğin yetkisiyle); kayıt ya da tutar okunamıyorsa boş.</summary>
+    private async Task<(decimal Amount, string? Currency)?> CurrentAmountAsync(RecordRef record, ApprovalTargetDefinition target, CancellationToken cancellationToken)
+    {
+        if (target.AmountField is not { } amountField)
+        {
+            return null;
+        }
+
+        RecordResult<RecordData> read = await pipeline.GetAsync(record, cancellationToken);
+        if (!read.IsSuccess || read.Value is null || read.Value.Values[amountField] is not JsonValue raw
+            || !decimal.TryParse(raw.ToString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal amount))
+        {
+            return null;
+        }
+
+        return (amount, target.CurrencyField is { } currencyField ? read.Value.Values[currencyField]?.ToString() : null);
     }
 
     // Kayıt, talep sahibinin kendi yetkisiyle (izin, veri kapsamı, hassas alan) okunur; göremediği kayıt onaya gönderilemez.
@@ -664,6 +690,16 @@ internal sealed class ApprovalService(
             .OrderByDescending(r => r.SubmittedAt).ThenByDescending(r => r.Id).FirstOrDefaultAsync(cancellationToken);
         string action = CommandName(record.EntityKey, command);
         string processes = string.Join(" ya da ", gating.Select(d => $"\"{d.Name}\"").Order(StringComparer.CurrentCulture));
+        // Verilen onay açılış anındaki tutara bağlıdır. Geçersiz kılma olay aboneliğinde sonradan çalışır; arada tutar değiştiyse kapı
+        // beklemeden kapanır (ör. onaylı teklife kalem eklenip hemen sunulması).
+        if (latest?.Status == ApprovalRequestStatus.Approved && latest.Amount is not null
+            && modules.FindApprovalTarget(record.EntityKey)?.Target is { } target
+            && await CurrentAmountAsync(record, target, cancellationToken) is { } current
+            && (current.Amount != latest.Amount || !string.Equals(current.Currency, latest.Currency, StringComparison.Ordinal)))
+        {
+            return $"{action} için verilen onay, tutar değiştiği için geçersizleşti; kaydı yeniden onaya gönderin.";
+        }
+
         return latest?.Status switch
         {
             ApprovalRequestStatus.Approved => null,

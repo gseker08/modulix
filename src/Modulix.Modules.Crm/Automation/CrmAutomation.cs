@@ -3,6 +3,7 @@ using Modulix.Core.Contracts.Automation;
 using Modulix.Core.Contracts.Events;
 using Modulix.Modules.Crm.Activities;
 using Modulix.Modules.Crm.Domain;
+using Modulix.Modules.Crm.Quotes;
 using Modulix.Modules.Crm.Records;
 
 namespace Modulix.Modules.Crm.Automation;
@@ -73,6 +74,8 @@ public static class CrmAutomation
         [
             new(CrmModule.Entities.Lead, "Müşteri adayı", CrmModule.Permissions.LeadsRead) { RecordSource = typeof(CrmAutomationRecordSource), LabelField = "subject", OwnerField = "ownerId" },
             new(CrmModule.Entities.Opportunity, "Fırsat", CrmModule.Permissions.OpportunitiesRead) { RecordSource = typeof(CrmAutomationRecordSource), LabelField = "title", OwnerField = "ownerId" },
+            // Teklif (ADR-0061 dilim 2): yalnızca olay tetikleyicileri; tarama kaynağı yok (tarih alanı beyan edilmez).
+            new(CrmModule.Entities.Quote, "Teklif", CrmModule.Permissions.QuotesRead) { LabelField = "title", OwnerField = "ownerId" },
         ],
         Events =
         [
@@ -84,6 +87,9 @@ public static class CrmAutomation
             new(CrmModule.Events.OpportunityWon, CrmModule.Entities.Opportunity, CrmModule.Events.OpportunityWon, "Fırsat kazanıldı"),
             new(CrmModule.Events.OpportunityLost, CrmModule.Entities.Opportunity, CrmModule.Events.OpportunityLost, "Fırsat kaybedildi"),
             new(CrmModule.Events.LeadConverted, CrmModule.Entities.Lead, CrmModule.Events.LeadConverted, "Müşteri adayı dönüştürüldü"),
+            new("crm.quote.created", CrmModule.Entities.Quote, DomainEventTypes.RecordCreated, "Teklif oluşturuldu"),
+            new("crm.quote.updated", CrmModule.Entities.Quote, DomainEventTypes.RecordUpdated, "Teklif güncellendi"),
+            new(CrmModule.Events.QuoteTotalsChanged, CrmModule.Entities.Quote, CrmModule.Events.QuoteTotalsChanged, "Teklif toplamı değişti"),
         ],
         Fields =
         [
@@ -137,6 +143,28 @@ public static class CrmAutomation
             Date(CrmModule.Entities.Opportunity, "expectedCloseDate", "Beklenen kapanış tarihi", "Kapanış tarihi yaklaşan ya da geçen fırsatlar için."),
             Date(CrmModule.Entities.Opportunity, "nextActionDate", "Sonraki adım tarihi", "Sonraki adımı gecikmiş fırsatlar için."),
             Date(CrmModule.Entities.Opportunity, "targetDecisionDate", "Hedef karar tarihi", "Karar tarihi yaklaşan fırsatlar için."),
+
+            // Teklif (ADR-0061 dilim 2). Kalem değişikliği teklifin "güncellendi" olayına girmez; indirim kuralı "teklif toplamı değişti" ile kurulur.
+            new(CrmModule.Entities.Quote, "title", "Başlık", AutomationFieldType.Text),
+            new(CrmModule.Entities.Quote, "status", "Durum", AutomationFieldType.Choice)
+            {
+                Options =
+                [
+                    new(QuoteStatus.Draft, "Taslak"), new(QuoteStatus.Presented, "Sunuldu"), new(QuoteStatus.Accepted, "Kabul edildi"),
+                    new(QuoteStatus.Rejected, "Reddedildi"), new(QuoteStatus.Expired, "Süresi doldu"), new(QuoteStatus.Cancelled, "İptal"),
+                    new(QuoteStatus.Superseded, "Yeni sürümle geçersizleşti"),
+                ],
+            },
+            new(CrmModule.Entities.Quote, "ownerId", "Sorumlu", AutomationFieldType.Lookup) { LookupKey = CrmLookupDefinitions.QuoteOwner },
+            new(CrmModule.Entities.Quote, "grossTotal", "Genel toplam", AutomationFieldType.Money)
+            {
+                CurrencyField = "currency",
+                Hint = "Farklı para birimleri karşılaştırılmaz.",
+            },
+            new(CrmModule.Entities.Quote, "discountPercent", "İndirim (%)", AutomationFieldType.Number)
+            {
+                Hint = "Toplam indirimin liste toplamına oranı (0-100, 2 hane). Kalem ya da belge indirimi değişince \"teklif toplamı değişti\" tetikleyicisi çalışır.",
+            },
         ],
         Relations =
         [

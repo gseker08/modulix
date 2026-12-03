@@ -383,6 +383,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     public static class ApprovalCommands
     {
         public const string Win = "win";
+
+        /// <summary>Teklifin müşteriye sunulması (ADR-0061): firma teklif sunumunu genel onay sürecine bağlayabilir.</summary>
+        public const string Present = "present";
     }
 
     /// <summary>
@@ -395,6 +398,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string OpportunityLost = "crm.opportunity.lost";
         public const string LeadConverted = "crm.lead.converted";
         public const string QuoteAccepted = "crm.quote.accepted";
+
+        /// <summary>
+        /// Teklifin genel toplamı ya da indirim yüzdesi değişti (ADR-0061 dilim 2): kalem eklendi, değişti, silindi ya da başlıktaki belge
+        /// indirimi değişti. Kalem değişikliği teklif kaydının olayına girmediği için kural altyapısı bu olayla "indirim % &gt; X ise onaya gönder"
+        /// kuralını tetikler. Yayıncı <c>QuoteLineApprovalSubscriber</c>'dır; payload teklifin güncel değerleridir.
+        /// </summary>
+        public const string QuoteTotalsChanged = "crm.quote.totals-changed";
 
         /// <summary>Payload alanları kaydın alan adlarıdır; <c>wonAmount</c> fırsatın hassas alanıdır, tutar iznini bildirmeyen aboneye gitmez.</summary>
         public static IReadOnlyList<string> OpportunityWonFields { get; } = ["companyId", "ownerId", "stage", "actualCloseDate", "wonAmount", "wonCurrency"];
@@ -412,6 +422,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// </summary>
         public static IReadOnlyList<string> QuoteAcceptedFields { get; } =
             ["companyId", "contactId", "opportunityId", "quoteNumber", "revisionNo", "currency", "netTotal", "grossTotal", "decidedAt", "acceptanceMethod"];
+
+        public static IReadOnlyList<string> QuoteTotalsChangedFields { get; } =
+            ["ownerId", "status", "currency", "listTotal", "discountTotal", "grossTotal", "discountPercent"];
     }
 
     /// <summary>İş olayı beyanları (ADR-0039); alanlar <see cref="Events"/> altındadır ve yayıncılar aynı listeyi kullanır.</summary>
@@ -421,6 +434,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Events.OpportunityLost, 1, Entities.Opportunity, "Fırsat kaybedildi", Events.OpportunityLostFields),
         new(Events.LeadConverted, 1, Entities.Lead, "Müşteri adayı dönüştürüldü", Events.LeadConvertedFields),
         new(Events.QuoteAccepted, 1, Entities.Quote, "Teklif kabul edildi", Events.QuoteAcceptedFields),
+        new(Events.QuoteTotalsChanged, 1, Entities.Quote, "Teklif toplamı değişti", Events.QuoteTotalsChangedFields),
     ];
 
     // Fırsat onaya gönderilebilir (ADR-0027 Dilim 4c): tutar ve para birimi kayıttan okunur, değişirse bekleyen talep ve verilmiş onay geçersizleşir.
@@ -432,6 +446,15 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             AmountField = "amount",
             CurrencyField = "currency",
             Commands = [new(ApprovalCommands.Win, "Kazanıldı olarak kapatma")],
+        },
+
+        // Teklif genel onaya gönderilebilir (ADR-0061 dilim 1): tutar genel toplamdır; kalem ya da indirim değişip genel toplam değişirse verilen onay
+        // geçersizleşir. Firma müşteriye sunmayı bir sürece bağlayabilir; CRM'in kendi teklif onay kuralları (ADR-0019) ayrıca geçerli kalır.
+        new(Entities.Quote, "Teklif", "title", "crm/teklifler/{id}")
+        {
+            AmountField = "grossTotal",
+            CurrencyField = "currency",
+            Commands = [new(ApprovalCommands.Present, "Müşteriye sunma")],
         },
     ];
 
@@ -1092,6 +1115,18 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordUpdated],
             [Entities.Quote],
             [Permissions.QuotesRead, Permissions.CompaniesRead, Permissions.OpportunitiesRead, Permissions.OpportunityAmountsRead, Permissions.OpportunitiesWrite, Permissions.OpportunitiesClose, Permissions.ActivitiesRead, Permissions.ActivitiesWrite]),
+        // Kalem değişince teklifin genel onayı geçersizleşir (ADR-0061): genel toplam kalem deposunda hesaplanır, teklif olayına girmez.
+        EventSubscription.For<QuoteLineApprovalSubscriber>(
+            "crm.quote-line-approval",
+            [DomainEventTypes.RecordCreated, DomainEventTypes.RecordUpdated, DomainEventTypes.RecordDeleted],
+            [Entities.QuoteLine],
+            [Permissions.QuotesRead]) with { Ordered = false },
+        // Başlıktaki belge indirimi toplamı değiştirince aynı abone "teklif toplamı değişti" olayını yayınlar (ADR-0061 dilim 2).
+        EventSubscription.For<QuoteLineApprovalSubscriber>(
+            "crm.quote-totals",
+            [DomainEventTypes.RecordUpdated],
+            [Entities.Quote],
+            [Permissions.QuotesRead]) with { Ordered = false },
         // Zamanlanmış süre dolumu işinin sistem kimliği: olay işlemez, yalnızca izinlerini tanımlar.
         // Diğer modüllerin zamanlanmış işleri (ör. sözleşme yenileme hatırlatması) için takip aktivitesi açan sistem kimliği: yalnızca aktivite izinleri.
         EventSubscription.For<CrmFollowUpAnchor>(
@@ -1218,6 +1253,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IAcceptedQuoteSource, AcceptedQuoteSource>();
         services.AddScoped<IQuoteOpportunitySync, QuoteOpportunitySync>();
         services.AddScoped<QuoteLifecycleSubscriber>();
+        services.AddScoped<QuoteLineApprovalSubscriber>();
         services.AddScoped<QuoteExpiryAnchor>();
         services.AddScoped<IQuoteCustomerPortal, QuoteCustomerPortal>();
         services.AddScoped<QuoteCustomerAnchor>();

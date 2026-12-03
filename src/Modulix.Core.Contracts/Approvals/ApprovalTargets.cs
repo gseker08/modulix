@@ -51,3 +51,14 @@ public interface IApprovalGate
     /// <summary>İşlem engelliyse kullanıcıya gösterilecek neden; serbestse <c>null</c>.</summary>
     Task<string?> BlockReasonAsync(RecordRef record, string command, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Kayda bağlı onayın bütünlüğü (ADR-0061): kaydın korunan alanı (tutar, para birimi) kayıt boru hattı dışında, alt kayıt değişikliğiyle değiştiğinde
+/// (ör. teklif kalemi eklenince teklifin genel toplamı) modül bunu bildirir. Bekleyen talep ve verilmiş onay geçersizleşir. Korunan alan
+/// değişmediyse hiçbir şey olmaz. Aktif tenant'ta çalışır; kayıt olayı abonesinden çağrılır (kendi kaydını yazar).
+/// </summary>
+public interface IRecordApprovalInvalidation
+{
+    /// <summary>Geçersizleşen talep sayısı.</summary>
+    Task<int> InvalidateForRecordAsync(RecordRef record, IReadOnlyCollection<string> changedFields, CancellationToken cancellationToken);
+}

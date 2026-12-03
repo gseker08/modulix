@@ -8658,6 +8658,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<decimal>("DiscountPercent")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)")
+                        .HasComputedColumnSql("CAST(CASE WHEN [ListTotal] <= 0 OR [DiscountTotal] <= 0 THEN 0 WHEN [DiscountTotal] >= [ListTotal] THEN 100 ELSE ROUND([DiscountTotal] * 100 / [ListTotal], 2) END AS decimal(5, 2))", false);
+
                     b.Property<decimal>("DiscountTotal")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");

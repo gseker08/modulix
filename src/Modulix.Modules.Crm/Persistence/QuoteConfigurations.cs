@@ -33,6 +33,7 @@ internal sealed class QuoteConfiguration : IEntityTypeConfiguration<Quote>
         builder.Property(q => q.TaxTotal).HasPrecision(18, 2);
         builder.Property(q => q.GrossTotal).HasPrecision(18, 2);
         builder.Property(q => q.OptionalNet).HasPrecision(18, 2);
+        builder.Property(q => q.DiscountPercent).HasPrecision(5, 2).HasComputedColumnSql(Quotes.QuoteDiscount.PercentSql, stored: false);
         builder.Property(q => q.CustomerNameSnapshot).HasMaxLength(300);
         builder.Property(q => q.ServiceScopeSnapshot).HasMaxLength(Quote.ServiceScopeSnapshotMaxLength);
 

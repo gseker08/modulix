@@ -558,6 +558,8 @@
                 </section>
             }
 
+            @* Genel onay (ADR-0061): firma teklif için onay süreci tanımladıysa kartta son talep ve "Onaya gönder" görünür; süreç yoksa hiçbir şey çizilmez. *@
+            <RecordApprovalPanel EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" />
             @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
             <NotesPanel ParentEntityKey="@CrmEntityKeys.Quote" ParentId="quote.Id" CanWrite="Session.Can(CrmAccess.QuotesWrite)" />
             <section aria-labelledby="hist-title">
