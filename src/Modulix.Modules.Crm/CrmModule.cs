@@ -8,12 +8,12 @@ using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
-using Modulix.Modules.Crm.Endpoints;
 using Modulix.Modules.Crm.Activities;
+using Modulix.Modules.Crm.Contracts.Sales;
+using Modulix.Modules.Crm.Endpoints;
 using Modulix.Modules.Crm.Leads;
 using Modulix.Modules.Crm.Opportunities;
 using Modulix.Modules.Crm.Pricing;
-using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Crm.Quotes;
 using Modulix.Modules.Crm.Records;
 using Modulix.Modules.Crm.Reporting;
@@ -621,9 +621,75 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ]),
     ];
 
+    /// <summary>Bölüm anahtarları (ADR-0062): firma yöneticisi bunları CRM Ayarları > "Kullanılan bölümler"den kapatır.</summary>
+    public static class Features
+    {
+        public const string Leads = "crm.leads";
+        public const string Opportunities = "crm.opportunities";
+        public const string Quotes = "crm.quotes";
+    }
+
+    /// <summary>
+    /// Kapatılabilir bölümler (ADR-0062 dilim 1): müşteri adayları, fırsatlar, teklifler. Firma, kişi, aktivite, ürün ve fiyat çekirdektir.
+    /// Teklif fırsata yumuşak bağlıdır (fırsatsız çalışır), bu yüzden sert bağımlılık beyan edilmez. Satış sözleşmeleri ayrı modüldür (<c>contracts</c>).
+    /// </summary>
+    IReadOnlyList<ModuleFeature> IModule.OptionalFeatures { get; } =
+    [
+        new(
+            Features.Leads,
+            "Müşteri adayları",
+            [Entities.Lead, Entities.LeadForm, Entities.LeadScoreRule],
+            [
+                Permissions.LeadsRead, Permissions.LeadsCreate, Permissions.LeadsUpdate, Permissions.LeadsDelete, Permissions.LeadsAssign,
+                Permissions.LeadsQualify, Permissions.LeadsDisqualify, Permissions.LeadsConvert, Permissions.LeadsExport,
+                Permissions.LeadFormsManage, Permissions.LeadScoringManage,
+            ],
+            [])
+        {
+            Description = "Müşteri adayı, web formu ve puanlama kuralı. Kapalıyken adaylar gizlenir; kayıtlar silinmez.",
+        },
+        new(
+            Features.Opportunities,
+            "Fırsatlar",
+            [
+                Entities.Opportunity, Entities.OpportunityContact, Entities.OpportunityCompetitor, Entities.SalesTarget, Entities.SalesTargetRevision,
+                Entities.ForecastSubmission, Entities.ForecastItem, Entities.ForecastAdjustment,
+            ],
+            [
+                Permissions.OpportunitiesRead, Permissions.OpportunitiesWrite, Permissions.OpportunitiesChangeStage, Permissions.OpportunitiesClose,
+                Permissions.OpportunitiesReopen, Permissions.OpportunitiesExport, Permissions.OpportunityAmountsRead, Permissions.SalesReportsRead,
+                Permissions.SalesTargetsRead, Permissions.SalesTargetsManage, Permissions.ForecastsRead, Permissions.ForecastsWrite,
+                Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
+            ],
+            [])
+        {
+            Description = "Fırsat, fırsat kişisi ve rakibi, satış hedefi ve tahmin. Kapalıyken müşteri adayı dönüşümü fırsat oluşturmaz.",
+        },
+        new(
+            Features.Quotes,
+            "Teklifler",
+            [Entities.Quote, Entities.QuoteLine, Entities.QuoteApprovalRule, Entities.QuoteApprovalDelegation],
+            [
+                Permissions.QuotesRead, Permissions.QuotesWrite, Permissions.QuotesDiscount, Permissions.QuotesManualPrice, Permissions.QuotesApprove,
+                Permissions.QuotesPresent, Permissions.QuotesRecordDecision, Permissions.QuotesCancel, Permissions.QuotesShare,
+                Permissions.QuoteRulesManage, Permissions.QuotesExport, Permissions.QuoteCostsRead,
+            ],
+            [])
+        {
+            Description = "Teklif, kalem, onay kuralı ve vekâlet. Fırsatlar kapalıyken teklifteki fırsat alanı gizlenir.",
+        },
+    ];
+
     /// <summary>İlk temas hedefi: Lead'in ilk temasının beklenen en uzun süresi. Çalışma saati takvimi olmadığı için TAKVİM saati cinsindendir.</summary>
     IReadOnlyList<SettingDefinition> IModule.Settings { get; } =
     [
+        // Bölüm tercihi (ADR-0062): kapalı bölüm anahtarları virgülle. Ayar "Kullanılan bölümler" ekranından yazılır; doğrulama
+        // (bilinmeyen anahtar, bağımlılık) FeatureDependencyRules'tadır. Boş ya da bozuk değer hiçbir bölümü kapatmaz.
+        new(SettingKeys.FeaturesDisabled, "Kapalı CRM bölümleri", "CRM Bölümler", SettingType.Text)
+        {
+            Description = "Firmada kullanılmayan CRM bölümleri (virgülle ayrılmış anahtarlar). Kapalı bölümün verisi silinmez, yalnızca gizlenir.",
+            MaxLength = 200,
+        },
         new(SettingKeys.LeadFirstContactTargetHours, "İlk temas hedefi (takvim saati)", "CRM Müşteri adayı", SettingType.Text, "24")
         {
             Description = "Müşteri adayının ilk temasının hedeflenen en uzun süresi, takvim saati olarak (iş saati değildir). Boş bırakılırsa hedef uygulanmaz.",
@@ -1169,6 +1235,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     /// <summary>Tenant ayar anahtarları.</summary>
     public static class SettingKeys
     {
+        /// <summary>Kapalı bölüm anahtarları, virgülle (ADR-0062).</summary>
+        public const string FeaturesDisabled = "crm.features.disabled";
         public const string LeadFirstContactTargetHours = "crm.lead.first-contact-target-hours";
         public const string OpportunityStageRequirements = "crm.opportunity.stage-requirements";
         public const string OpportunityStageProbabilities = "crm.opportunity.stage-probabilities";

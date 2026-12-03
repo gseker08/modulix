@@ -38,7 +38,7 @@ public interface IAutomationCatalog
 }
 
 public sealed class AutomationCatalogService(
-    ModuleCatalog modules, ICurrentAccess access, ICustomFieldService customFields) : IAutomationCatalog
+    ModuleCatalog modules, ICurrentAccess access, ICustomFieldService customFields, Modulix.Core.Contracts.Modules.IFeatureAccess? features = null) : IAutomationCatalog
 {
     public async Task<AutomationCatalogView> GetAsync(CancellationToken cancellationToken)
     {
@@ -110,7 +110,9 @@ public sealed class AutomationCatalogService(
     private async Task<AutomationEntityView?> BuildEntityAsync(
         string moduleKey, AutomationEntityDefinition entity, IReadOnlySet<string> permissions, CancellationToken cancellationToken)
     {
+        // Kapalı bölümün (ADR-0062) kayıt türünde kural yazılamaz; mevcut kural çökmeden atlanır (AutomationScanner).
         if (!await access.IsModuleEnabledAsync(moduleKey, cancellationToken)
+            || (features is not null && !await features.IsEntityOpenAsync(entity.EntityKey, cancellationToken))
             || (entity.ReadPermission is { } read && !permissions.Contains(read))
             || (entity.RecordReadPermission is { } recordRead && !permissions.Contains(recordRead)))
         {

@@ -1,12 +1,12 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Settings;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Infrastructure.Records;
-using Modulix.Core.Contracts.Localization;
 
 namespace Modulix.Infrastructure.Settings;
 
@@ -68,7 +68,10 @@ internal sealed class TenantSettings(
                     catalog.FindSetting(key) is null ? "Tanımlı bir ayar değil." : "Bu ayarın modülü bu firmada kapalı.", key);
             }
 
-            if (SettingRules.Validate(setting.Definition, write?.Value) is { } error)
+            if ((SettingRules.Validate(setting.Definition, write?.Value)
+                    ?? (FeatureDependencyRules.ModuleOfSettingKey(key) is { } featureModule
+                        ? FeatureDependencyRules.Validate(catalog, featureModule, write?.Value)
+                        : null)) is { } error)
             {
                 errors.Add(new RecordFieldError(key, error));
             }

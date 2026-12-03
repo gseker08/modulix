@@ -17,7 +17,12 @@ public class MetadataTextsCatalogTests
         (IModule[])typeof(Program).Assembly.GetType("ModulixModules", throwOnError: true)!.GetMethod("Create")!.Invoke(null, null)!);
 
     private static IEnumerable<(string Key, string Source)> Names() =>
-        AuditedNames().Concat(AccessNames()).Concat(FormNames()).Concat(SettingNames()).Concat(CustomizationNames()).Concat(ImportNames());
+        AuditedNames().Concat(AccessNames()).Concat(FormNames()).Concat(SettingNames()).Concat(CustomizationNames()).Concat(ImportNames()).Concat(FeatureNames());
+
+    private static IEnumerable<(string Key, string Source)> FeatureNames() =>
+        Catalog.Features.SelectMany(f =>
+            new[] { (MetadataTexts.FeatureKey(f.Feature.Key), f.Feature.DisplayName) }
+                .Concat(f.Feature.Description is { } description ? [(MetadataTexts.FeatureDescriptionKey(f.Feature.Key), description)] : []));
 
     private static IEnumerable<(string Key, string Source)> ImportNames() =>
         Catalog.ImportDefinitions.SelectMany(i =>

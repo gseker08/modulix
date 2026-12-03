@@ -1,5 +1,6 @@
 using System.Globalization;
 using Modulix.Core.Contracts.Events;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Leads;
 
@@ -10,10 +11,15 @@ namespace Modulix.Modules.Crm.Opportunities;
 /// temaslar sayılır (<see cref="LeadRules.CountsAsContact"/>, Lead ile aynı kural): planlanmış arama, görev ve not etkileşim değildir.
 /// "Son güncelleme" ile karıştırılmaz. Teslim en az bir kezdir; <see cref="IOpportunityWorkflow.RecordInteractionAsync"/> idempotenttir.
 /// </summary>
-internal sealed class OpportunityInteractionSubscriber(IRecordPipeline pipeline, IOpportunityWorkflow workflow) : IEventSubscriber
+internal sealed class OpportunityInteractionSubscriber(IRecordPipeline pipeline, IOpportunityWorkflow workflow, IFeatureAccess? features = null) : IEventSubscriber
 {
     public async Task HandleAsync(EventEnvelope envelope, CancellationToken cancellationToken)
     {
+        if (features is not null && !await features.IsFeatureOpenAsync(CrmModule.Features.Opportunities, cancellationToken))
+        {
+            return;
+        }
+
         var activity = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.Activity, envelope.RecordId), cancellationToken);
         if (!activity.IsSuccess)
         {

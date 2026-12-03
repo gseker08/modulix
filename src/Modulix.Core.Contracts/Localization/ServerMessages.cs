@@ -80,8 +80,9 @@ public static class ServerMessages
         public static ServerMessage UnknownEntity(string entityKey) =>
             ServerMessage.Of("server.record.unknown-entity", "Bilinmeyen kayıt türü: {0}", entityKey);
 
+        /// <summary>Kayıt türü lisansta yok ya da bölümü firmada kapatılmış (ADR-0062); ikisi de aynı 403'tür.</summary>
         public static ServerMessage FeatureNotLicensed =>
-            ServerMessage.Of("server.record.feature-not-licensed", "Bu özellik tenant'ın lisansında yok.");
+            ServerMessage.Of("server.record.feature-not-licensed", "Bu bölüm firmanızda kapalı ya da lisansınızda yok.");
 
         public static ServerMessage PermissionDenied => ServerMessage.Of("server.record.permission-denied", "Bu işlem için yetkiniz yok.");
 
@@ -435,6 +436,14 @@ public static class ServerMessages
 
         public static ServerMessage KeyRequired =>
             ServerMessage.Of("server.setting.key-required", "Anahtar zorunludur.");
+
+        /// <summary>Kapalı bölüm listesinde modülün tanımlamadığı anahtar var (ADR-0062).</summary>
+        public static ServerMessage FeatureUnknown(string featureKey) =>
+            ServerMessage.Of("server.setting.feature-unknown", "Tanımlı olmayan bölüm: {0}.", featureKey);
+
+        /// <summary>Açık kalan <paramref name="dependent"/> bölümü <paramref name="required"/> bölümüne bağlı; ikincisi kapatılamaz (ADR-0062).</summary>
+        public static ServerMessage FeatureDependency(string dependent, string required) =>
+            ServerMessage.Of("server.setting.feature-dependency", "'{0}' bölümü açıkken '{1}' bölümü kapatılamaz.", dependent, required);
 
         public static ServerMessage SaveFailed =>
             ServerMessage.Of("server.setting.save-failed", "Ayarlar kaydedilemedi.");

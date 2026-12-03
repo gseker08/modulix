@@ -1,4 +1,5 @@
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Events;
 using Modulix.Core.Modules;
@@ -16,12 +17,14 @@ internal sealed class CurrentAccess(
     ModuleCatalog catalog,
     IModuleEntitlements entitlements,
     MembershipPermissions membershipPermissions,
-    EventHandlingScope handling) : ICurrentAccess
+    EventHandlingScope handling,
+    IFeatureAccess features) : ICurrentAccess
 {
     private static readonly IReadOnlySet<string> None = new HashSet<string>();
 
     private IReadOnlySet<string>? enabledModules;
     private IReadOnlySet<string>? permissions;
+    private bool permissionsFiltered;
 
     public async Task<bool> IsModuleEnabledAsync(string moduleKey, CancellationToken cancellationToken)
     {
@@ -57,6 +60,15 @@ internal sealed class CurrentAccess(
 
         permissions ??= (await membershipPermissions.GetAsync(tenant.MembershipId, await GetEnabledModulesAsync(cancellationToken), cancellationToken))
             .Permissions;
+
+        // Kapalı bölümün izinleri (ADR-0062) iki daldan biriyle gelmiş olsun, geçersizdir: uç noktalar, kayıt boru hattı, menü ve arama kapanır.
+        if (!permissionsFiltered)
+        {
+            var closed = await features.ClosedPermissionsAsync(cancellationToken);
+            permissions = closed.Count == 0 ? permissions : permissions.Where(p => !closed.Contains(p)).ToHashSet(StringComparer.Ordinal);
+            permissionsFiltered = true;
+        }
+
         return permissions;
     }
 

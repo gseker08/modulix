@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Credentials;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Events;
@@ -246,13 +247,14 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
 
 /// <summary>
 /// Boru hattının lisans adımı: özelliğin modülü (FeatureKey'in ilk bölümü, ör. "crm.company" → "crm")
-/// aktif tenant için açık mı? Core özellikleri her zaman açıktır. Plan bazlı özellik hakları E5'te gelir.
+/// aktif tenant için açık mı ve kayıt türünün bölümü firmada kapatılmamış mı (ADR-0062)? Core özellikleri her zaman açıktır.
 /// </summary>
-internal sealed class ModuleEntitlementService(ITenantContextAccessor tenantAccessor, ICurrentAccess access) : IEntitlementService
+internal sealed class ModuleEntitlementService(ITenantContextAccessor tenantAccessor, ICurrentAccess access, IFeatureAccess features) : IEntitlementService
 {
     public async Task<bool> CanUseAsync(Guid tenantId, string featureKey, CancellationToken cancellationToken) =>
         tenantAccessor.Current?.TenantId == tenantId
-        && await access.IsModuleEnabledAsync(AccessKeys.ModuleOf(featureKey), cancellationToken);
+        && await access.IsModuleEnabledAsync(AccessKeys.ModuleOf(featureKey), cancellationToken)
+        && await features.IsEntityOpenAsync(featureKey, cancellationToken);
 }
 
 /// <summary>
@@ -284,6 +286,7 @@ public static class RecordsSetup
     /// </summary>
     public static IServiceCollection AddModulixRecords(this IServiceCollection services)
     {
+        services.TryAddScoped<IFeatureAccess, Modulix.Infrastructure.Modules.FeatureAccess>();
         services.TryAddScoped<IEntitlementService, ModuleEntitlementService>();
         services.TryAddScoped<IPermissionService, StorePermissionService>();
         services.TryAddScoped<IDataScopeService, MembershipDataScope>();

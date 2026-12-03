@@ -55,6 +55,12 @@ public static class MetadataTexts
     /// <summary>Firma ayarının açıklaması.</summary>
     public static string SettingDescriptionKey(string settingKey) => $"meta.setting.{settingKey}.description";
 
+    /// <summary>Modül bölümünün adı (ADR-0062): <c>meta.feature.{bölüm anahtarı}</c>.</summary>
+    public static string FeatureKey(string featureKey) => $"meta.feature.{featureKey}";
+
+    /// <summary>Modül bölümünün açıklaması (ADR-0062).</summary>
+    public static string FeatureDescriptionKey(string featureKey) => $"meta.feature.{featureKey}.description";
+
     /// <summary>Ayarın biçim hatası iletisi (<see cref="SettingDefinition.PatternMessage"/>); yalnızca bu alanı dolu olan ayarlar için.</summary>
     public static string SettingPatternMessageKey(string settingKey) => $"meta.setting.{settingKey}.pattern-message";
 

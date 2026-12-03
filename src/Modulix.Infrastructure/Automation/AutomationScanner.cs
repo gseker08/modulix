@@ -55,6 +55,7 @@ public sealed class AutomationScanner(
         var day = await services.GetRequiredService<ITenantClock>().GetAsync(cancellationToken);
         var period = AutomationScanCursor.PeriodOf(day.Today);
         var enabledModules = await services.GetRequiredService<IModuleEntitlements>().GetEnabledAsync(tenantId, cancellationToken);
+        var closedFeatures = await services.GetRequiredService<Modulix.Core.Contracts.Modules.IFeatureAccess>().ClosedFeaturesAsync(cancellationToken);
         var now = time.GetUtcNow();
         var enqueued = 0;
         foreach (var (rule, version) in candidates)
@@ -68,6 +69,7 @@ public sealed class AutomationScanner(
             if ((version.ActiveFrom is { } from && now < from) || (version.ActiveUntil is { } until && now > until)
                 || !AutomationScanPlan.IsDue(trigger, day)
                 || (rule.ModuleKey != CoreModule.ModuleKey && !enabledModules.Contains(rule.ModuleKey))
+                || (catalog.FeatureOfEntity(rule.EntityKey) is { } closedFeature && closedFeatures.Contains(closedFeature))
                 || catalog.FindAutomationEntity(rule.EntityKey)?.Entity.RecordSource is not { } sourceType)
             {
                 continue;

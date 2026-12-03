@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
-using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Contracts.Automation;
+using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Contracts.SharedRecords;
 
 namespace Modulix.Core.Contracts.Modules;
@@ -157,6 +157,12 @@ public interface IModule
     /// Çalışma zamanını değiştirmez: sağlayan modül kapalıysa çağıran bugünkü gibi "yok" sonucu alır (ADR-0044).
     /// </summary>
     IReadOnlyList<ModuleDependency> Dependencies => [];
+
+    /// <summary>
+    /// Firmanın kapatabildiği bölümler (ADR-0062): kayıt türleri ve izinleri. Beyan açılışta doğrulanır; tercih firma ayarında tutulur
+    /// (<see cref="Settings"/>, anahtar <c>modül.features.disabled</c>). Beyan etmeyen modül tek parçadır.
+    /// </summary>
+    IReadOnlyList<ModuleFeature> OptionalFeatures => [];
 
     /// <summary>Modülün kendi servislerini kaydeder. Modül başka modülün servisine erişmez.</summary>
     void ConfigureServices(IServiceCollection services)

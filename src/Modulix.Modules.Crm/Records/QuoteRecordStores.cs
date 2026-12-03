@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Pricing;
+using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Pricing;
 using Modulix.Modules.Crm.Quotes;
@@ -224,6 +224,13 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
             throw new RecordValidationException(errors);
         }
 
+        // Fırsatlar bölümü kapalıyken teklifin fırsat bağı yok sayılır (yumuşak bağımlılık, ADR-0062): teklif fırsatsız çalışır.
+        if (values.ContainsKey("opportunityId") && !await Context.IsFeatureOpenAsync(CrmModule.Features.Opportunities, cancellationToken))
+        {
+            values = (JsonObject)values.DeepClone();
+            values.Remove("opportunityId");
+        }
+
         return (values, false);
     }
 
@@ -267,7 +274,15 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         var original = isNew
             ? null
             : await Context.Data.Set<Quote>().AsNoTracking().Where(q => q.Id == entity.Id)
-                .Select(q => new { q.Status, q.ApprovalStatus, q.DocumentDiscountKind, q.DocumentDiscountValue, q.CustomFields, q.Currency, q.ReportingCurrency, q.ExchangeRate }).SingleOrDefaultAsync(cancellationToken);
+                .Select(q => new { q.Status, q.ApprovalStatus, q.DocumentDiscountKind, q.DocumentDiscountValue, q.CustomFields, q.Currency, q.ReportingCurrency, q.ExchangeRate, q.OpportunityId }).SingleOrDefaultAsync(cancellationToken);
+
+        // Fırsatlar bölümü kapalıyken güncellemede de fırsat bağı değişmez (ADR-0062): gizli fırsata bağlanılamaz, mevcut bağ korunur.
+        if (!isNew && original is not null && values.ContainsKey("opportunityId") && entity.OpportunityId != original.OpportunityId
+            && !await Context.IsFeatureOpenAsync(CrmModule.Features.Opportunities, cancellationToken))
+        {
+            entity.OpportunityId = original.OpportunityId;
+        }
+
         var commercialTouched = values.Any(kv => CommercialFields.Contains(kv.Key));
 
         // Sunulmuş ya da sonuçlanmış sürümün ticari içeriği yerinde değişmez; değişiklik için yeni revizyon açılır.

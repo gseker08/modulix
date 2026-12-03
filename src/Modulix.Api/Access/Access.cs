@@ -6,6 +6,7 @@ using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Tenancy;
+using Modulix.Core.Customization;
 using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Shared.Access;
@@ -22,6 +23,7 @@ public static class AccessEndpoints
             .WithTags("Tenant");
         tenant.MapGet("/modules", GetModulesAsync);
         tenant.MapGet("/access", GetMyAccessAsync);
+        tenant.MapGet("/features", GetFeaturesAsync);
 
         var roles = app.MapGroup("/api/roles")
             .RequireAuthorization()
@@ -63,6 +65,41 @@ public static class AccessEndpoints
         return Results.Ok(modules);
     }
 
+    /// <summary>
+    /// Açık modüllerin kapatılabilir bölümleri ve firmadaki durumları (ADR-0062). Okuma her üyeye açıktır (ayarlar gibi); yazma
+    /// <c>core.settings.manage</c> ister ve <c>/api/settings</c> üzerinden geçer. Firmanın sektör profili kapalı bölümün kayıt türlerine
+    /// alan ya da değer eklemişse sayısı uyarı için döner.
+    /// </summary>
+    private static async Task<IResult> GetFeaturesAsync(
+        ModuleCatalog catalog,
+        ICurrentAccess access,
+        IFeatureAccess features,
+        ISectorProfileService profileService,
+        SectorProfileCatalog profiles,
+        CancellationToken ct)
+    {
+        var closed = await features.ClosedFeaturesAsync(ct);
+        var applied = profiles.Find((await profileService.GetAsync(ct)).ProfileKey);
+        var result = new List<ModuleFeatureDto>();
+        foreach (var (moduleKey, feature) in catalog.Features)
+        {
+            if (!await access.IsModuleEnabledAsync(moduleKey, ct))
+            {
+                continue;
+            }
+
+            var count = applied is null
+                ? 0
+                : applied.Fields.Count(f => feature.EntityKeys.Contains(f.EntityKey))
+                    + applied.ListValues.Count(v => catalog.ChoiceLists.Any(l => l.List.Key == v.ListKey && feature.EntityKeys.Contains(l.List.EntityKey)));
+            result.Add(new ModuleFeatureDto(
+                feature.Key, moduleKey, feature.DisplayName, feature.Description, feature.DependsOn, closed.Contains(feature.Key),
+                count > 0 ? applied!.Name : null, count));
+        }
+
+        return Results.Ok(result);
+    }
+
     private static async Task<IResult> GetMyAccessAsync(
         ModuleCatalog catalog,
         ICurrentAccess access,
@@ -72,6 +109,7 @@ public static class AccessEndpoints
         ICompanyContextAccessor company,
         IModuleLicense license,
         IRoleMenuLayouts menus,
+        IFeatureAccess features,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -102,6 +140,8 @@ public static class AccessEndpoints
             await LicenseWarningsAsync(catalog, license, tenant.Current!.TenantId, time.GetUtcNow(), ct),
             isAdministrator ? MissingDependencies(catalog, enabled) : [])
         {
+            // Kapalı bölümler (ADR-0062): menü ve ekranlar gizler; sunucu kapalı bölümün izinlerini zaten geçersiz sayar.
+            ClosedFeatures = [.. (await features.ClosedFeaturesAsync(ct)).Order(StringComparer.Ordinal)],
             // Yönetici menüyü her zaman tam görür: düzen satırı gönderilmez.
             RoleIds = [.. myRoles.Select(r => r.Id)],
             MenuLayout = isAdministrator

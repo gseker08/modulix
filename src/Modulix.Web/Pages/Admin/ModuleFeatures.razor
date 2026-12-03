@@ -1,0 +1,145 @@
+@page "/modul-ayarlari/{ModuleKey}/bolumler"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("modulefeatures.title") · Modulix</PageTitle>
+
+@* Modülün kapatılabilir bölümlerini açıp kapatır (ADR-0062). Tercih firma ayarı olarak (<modül>.features.disabled) /api/settings üzerinden yazılır:
+   izin (core.settings.manage), sürüm denetimi, bağımlılık doğrulaması ve denetim kaydı sunucudadır; ekranda gizlemek yetkilendirme değildir.
+   Kapalı bölümün verisi silinmez, yalnızca gizlenir. *@
+<AuthGate Module="@ModuleKey" AnyPermission="CoreAccess.AdministrationPermissions">
+    <a class="back-link" href="modul-ayarlari/@ModuleKey">← @Texts.Get("modulefeatures.back")</a>
+    <h1>@Texts.Get("modulefeatures.title")</h1>
+    <p class="text-muted">@Texts.Get("modulefeatures.intro")</p>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (!canEdit)
+    {
+        <p class="text-muted">@Texts.Get("admin.settings.readOnly")</p>
+    }
+
+    @if (features is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState />
+        }
+    }
+    else if (features.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("modulefeatures.empty")" />
+    }
+    else
+    {
+        <FieldError Field="@SettingKey" Errors="errors" />
+        @foreach (var feature in features)
+        {
+            <section class="record-form settings-group">
+                <h2>
+                    @NameOf(feature)
+                    <span class="badge @(feature.Closed ? "user-disabled" : "user-active")">@Texts.Get(feature.Closed ? "modulefeatures.closed" : "modulefeatures.open")</span>
+                </h2>
+                @if (feature.Description is not null)
+                {
+                    <p class="text-muted">@Texts.GetOr($"meta.feature.{feature.Key}.description", feature.Description)</p>
+                }
+                @if (feature.DependsOn.Count > 0)
+                {
+                    <p class="form-text">@Texts.Get("modulefeatures.dependsOn", string.Join(", ", feature.DependsOn.Select(NameOf)))</p>
+                }
+                @if (feature.ProfileName is not null && feature.ProfileItemCount > 0)
+                {
+                    <div class="alert alert-warning" role="status">@Texts.Get("modulefeatures.profileWarning", feature.ProfileName, feature.ProfileItemCount)</div>
+                }
+                @if (canEdit)
+                {
+                    <div class="form-actions">
+                        @if (feature.Closed)
+                        {
+                            <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => SetAsync(feature, closed: false)">@Texts.Get("modulefeatures.turnOn")</button>
+                        }
+                        else
+                        {
+                            <ConfirmAction Class="btn btn-outline-danger" Disabled="@busy" Question="@Texts.Get("modulefeatures.confirm")" OnConfirm="() => SetAsync(feature, closed: true)">@Texts.Get("modulefeatures.turnOff")</ConfirmAction>
+                        }
+                    </div>
+                }
+            </section>
+        }
+    }
+</AuthGate>
+
+@code {
+    [Parameter] public string ModuleKey { get; set; } = string.Empty;
+
+    private string SettingKey => $"{ModuleKey}.features.disabled";
+
+    private IReadOnlyList<ModuleFeatureDto>? features;
+    private SettingDto? setting;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool canEdit;
+    private bool busy;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        canEdit = Session.Can(CoreAccess.ManageSettings);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var list = await Api.GetAsync<List<ModuleFeatureDto>>("/api/tenant/features");
+        var settings = await Api.GetAsync<SettingsResponse>("/api/settings");
+        message = list.Error ?? settings.Error;
+        features = list.Value?.Where(f => f.ModuleKey == ModuleKey).ToList();
+        setting = settings.Value?.Settings.FirstOrDefault(s => s.Key == SettingKey);
+        if (message is null && setting is null)
+        {
+            features = [];
+        }
+    }
+
+    private string NameOf(ModuleFeatureDto feature) => Texts.GetOr($"meta.feature.{feature.Key}", feature.DisplayName);
+
+    private string NameOf(string key) => features?.FirstOrDefault(f => f.Key == key) is { } found ? NameOf(found) : key;
+
+    private async Task SetAsync(ModuleFeatureDto feature, bool closed)
+    {
+        if (setting is null || features is null)
+        {
+            return;
+        }
+
+        var keys = features.Where(f => f.Closed && f.Key != feature.Key).Select(f => f.Key).ToList();
+        if (closed)
+        {
+            keys.Add(feature.Key);
+        }
+
+        busy = true;
+        message = null;
+        var result = await Api.PutAsync<SettingsResponse>("/api/settings",
+            new SaveSettingsRequest(new Dictionary<string, SettingWriteDto> { [SettingKey] = new(string.Join(',', keys.Order(StringComparer.Ordinal)), setting.Version) }));
+        busy = false;
+        errors = result.FieldErrors;
+        if (result.Value is not null)
+        {
+            await LoadAsync();
+            Toasts.Success(Texts.Get("common.saved"));
+
+            // Menü ve ekranlar yeni tercihle yenilenir.
+            await Session.RefreshAsync();
+        }
+        else
+        {
+            message = result.Error;
+        }
+    }
+}

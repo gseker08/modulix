@@ -6,6 +6,15 @@ namespace Modulix.Shared.Access;
 public sealed record ModuleDto(string Key, string DisplayName, bool IsEnabled);
 
 /// <summary>
+/// Modülün firma bazında kapatılabilen bir bölümü ve durumu (ADR-0062). <see cref="DependsOn"/> bu bölümün açık olması için açık kalması gereken bölümlerdir.
+/// <see cref="ProfileName"/> ve <see cref="ProfileItemCount"/>: firmanın sektör profili bu bölümün kayıt türlerine alan ya da değer eklemişse profilin adı ve
+/// sayısı (kapatmak yalnızca uyarır, engellemez).
+/// </summary>
+public sealed record ModuleFeatureDto(
+    string Key, string ModuleKey, string DisplayName, string? Description, IReadOnlyList<string> DependsOn, bool Closed,
+    string? ProfileName = null, int ProfileItemCount = 0);
+
+/// <summary>
 /// Atanabilir izin. Rol ekranı izinleri modüle (<see cref="ModuleName"/>) ve kaynağa (<see cref="ResourceName"/>, ör.
 /// "Firmalar") göre gruplar; aynı kaynağın okuma ve yazma izinleri matriste aynı satırdadır.
 /// </summary>
@@ -39,6 +48,9 @@ public sealed record MyAccessResponse(
 
     /// <summary>Süresi dolmuş, ek sürede ya da yakında dolacak modül hakları (ADR-0028); yöneticiye uyarı için.</summary>
     public IReadOnlyList<ModuleLicenseDto> Licenses { get; init; } = Licenses ?? [];
+
+    /// <summary>Firmanın kapattığı modül bölümlerinin anahtarları (ADR-0062, ör. "crm.leads"); menü ve ekranlar bunları gizler. Gizlemek yetki değildir.</summary>
+    public IReadOnlyList<string> ClosedFeatures { get; init; } = [];
 
     /// <summary>Firmada karşılanmayan modül bağımlılıkları (ADR-0051); yalnızca yöneticiye, bilgi için. Hakkı platform yönetir.</summary>
     public IReadOnlyList<TenantMissingDependencyDto> MissingDependencies { get; init; } = MissingDependencies ?? [];

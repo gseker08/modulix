@@ -21,7 +21,8 @@ internal sealed class CustomFieldService(
     ModuleCatalog catalog,
     IModuleEntitlements entitlements,
     IAuditWriter audit,
-    CustomizationLimits limits) : ICustomFieldService, ICustomFieldProvider, Modulix.Core.Contracts.Customization.ICommercialCustomFields
+    CustomizationLimits limits,
+    Modulix.Core.Contracts.Modules.IFeatureAccess features) : ICustomFieldService, ICustomFieldProvider, Modulix.Core.Contracts.Customization.ICommercialCustomFields
 {
     private readonly Dictionary<(Guid TenantId, string EntityKey), IReadOnlyList<CustomFieldInfo>> cache = [];
 
@@ -48,7 +49,10 @@ internal sealed class CustomFieldService(
     public async Task<IReadOnlyList<CustomizableEntity>> ListEntitiesAsync(CancellationToken cancellationToken)
     {
         var enabled = await entitlements.GetEnabledAsync(RequireTenant().TenantId, cancellationToken);
-        return catalog.CustomizableEntities.Where(e => catalog.IsEnabled(e.ModuleKey, enabled)).Select(e => e.Entity).ToList();
+        var closed = await features.ClosedFeaturesAsync(cancellationToken);
+        return catalog.CustomizableEntities
+            .Where(e => catalog.IsEnabled(e.ModuleKey, enabled) && (catalog.FeatureOfEntity(e.Entity.EntityKey) is not { } f || !closed.Contains(f)))
+            .Select(e => e.Entity).ToList();
     }
 
     public async Task<IReadOnlyList<CustomFieldInfo>> ListAsync(string? entityKey, bool includeArchived, CancellationToken cancellationToken)

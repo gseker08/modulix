@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
@@ -9,7 +10,6 @@ using Modulix.Core.Lookups;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Infrastructure.Persistence;
-using Modulix.Core.Contracts.Localization;
 
 namespace Modulix.Infrastructure.Lookups;
 
@@ -27,7 +27,8 @@ internal sealed class LookupService(
     IRecordPipeline pipeline,
     IRecordAccess access,
     ITenantMembers members,
-    IDataScopeService scope) : ILookupSettings, ILookupSearch
+    IDataScopeService scope,
+    IFeatureAccess features) : ILookupSettings, ILookupSearch
 {
     // Üye adı araması: tr-TR kültüründe büyük/küçük harf ve aksan duyarsız ("gul" → "Gül", "ISIK" → "Işık").
     private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
@@ -38,15 +39,27 @@ internal sealed class LookupService(
     {
         var enabled = await EnabledAsync(cancellationToken);
         var stored = await db.LookupSettings.AsNoTracking().ToListAsync(cancellationToken);
+        var closed = await features.ClosedFeaturesAsync(cancellationToken);
         return catalog.Lookups
-            .Where(l => catalog.IsEnabled(l.ModuleKey, enabled))
+            .Where(l => catalog.IsEnabled(l.ModuleKey, enabled) && IsOpen(l.Lookup, closed))
             .Select(l => Info(l.ModuleKey, l.Lookup, stored.FirstOrDefault(s => s.LookupKey == l.Lookup.Key)))
             .ToList();
     }
 
+    // Tanımlı ama bölümü firmada kapalı lookup: arama ve çözümleme 404 değil, kayıt boru hattıyla aynı 403'tür.
+    private async Task<bool> IsClosedAsync(string key, CancellationToken cancellationToken) =>
+        catalog.FindLookup(key) is { } found && !IsOpen(found.Lookup, await features.ClosedFeaturesAsync(cancellationToken));
+
+    // Kapalı bölümün (ADR-0062) kayıt türünü kaynak ya da hedef alan lookup yoktur: ne listelenir ne aranır.
+    private bool IsOpen(LookupDefinition lookup, IReadOnlySet<string> closed) =>
+        closed.Count == 0
+        || ((catalog.FeatureOfEntity(lookup.SourceEntityKey) is not { } source || !closed.Contains(source))
+            && (lookup.TargetEntityKey is null || catalog.FeatureOfEntity(lookup.TargetEntityKey) is not { } target || !closed.Contains(target)));
+
     public async Task<LookupInfo?> FindAsync(string key, CancellationToken cancellationToken)
     {
-        if (catalog.FindLookup(key) is not { } found || !await IsEnabledAsync(found.ModuleKey, cancellationToken))
+        if (catalog.FindLookup(key) is not { } found || !await IsEnabledAsync(found.ModuleKey, cancellationToken)
+            || !IsOpen(found.Lookup, await features.ClosedFeaturesAsync(cancellationToken)))
         {
             return null;
         }
@@ -109,6 +122,11 @@ internal sealed class LookupService(
 
     public async Task<RecordResult<LookupPage>> SearchAsync(LookupSearch request, CancellationToken cancellationToken)
     {
+        if (await IsClosedAsync(request.Key, cancellationToken))
+        {
+            return RecordResult<LookupPage>.Fail(RecordErrorCode.FeatureNotLicensed, ServerMessages.Record.FeatureNotLicensed);
+        }
+
         if (await FindAsync(request.Key, cancellationToken) is not { } info)
         {
             return RecordResult<LookupPage>.Fail(RecordErrorCode.NotFound, ServerMessages.Lookup.NotFound);
@@ -147,6 +165,11 @@ internal sealed class LookupService(
     public async Task<RecordResult<IReadOnlyList<LookupItem>>> ResolveAsync(
         string key, IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
     {
+        if (await IsClosedAsync(key, cancellationToken))
+        {
+            return RecordResult<IReadOnlyList<LookupItem>>.Fail(RecordErrorCode.FeatureNotLicensed, ServerMessages.Record.FeatureNotLicensed);
+        }
+
         if (await FindAsync(key, cancellationToken) is not { } info)
         {
             return RecordResult<IReadOnlyList<LookupItem>>.Fail(RecordErrorCode.NotFound, ServerMessages.Lookup.NotFound);

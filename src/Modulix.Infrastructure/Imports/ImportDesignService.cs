@@ -2,11 +2,11 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Audit;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
-using Modulix.Core.Audit;
 using Modulix.Core.Imports;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
@@ -35,7 +35,8 @@ internal sealed class ImportDesignService(
     ImportSchema schema,
     IAuditWriter audit,
     IRequestLanguage language,
-    ITextCatalog texts) : IImportDesignService
+    ITextCatalog texts,
+    IFeatureAccess features) : IImportDesignService
 {
     public async Task<IReadOnlyList<ImportDesignInfo>> ListAsync(CancellationToken cancellationToken)
     {
@@ -46,6 +47,12 @@ internal sealed class ImportDesignService(
         var result = new List<ImportDesignInfo>();
         foreach (var (moduleKey, definition) in catalog.ImportDefinitions.Where(i => catalog.IsEnabled(i.ModuleKey, enabled)))
         {
+            // Kapalı bölümün (ADR-0062) kayıt türü içe aktarma tasarımında görünmez.
+            if (!await features.IsEntityOpenAsync(definition.EntityKey, cancellationToken))
+            {
+                continue;
+            }
+
             var fields = await schema.AllFieldsAsync(tenant, definition, cancellationToken);
             result.Add(ToInfo(definition, fields, rows.SingleOrDefault(r => r.EntityKey == definition.EntityKey), bundle));
         }
@@ -58,7 +65,8 @@ internal sealed class ImportDesignService(
         ArgumentNullException.ThrowIfNull(input);
         var tenant = RequireTenant();
         var enabled = await entitlements.GetEnabledAsync(tenant.TenantId, cancellationToken);
-        if (catalog.FindImport(entityKey) is not { } found || !catalog.IsEnabled(found.ModuleKey, enabled))
+        if (catalog.FindImport(entityKey) is not { } found || !catalog.IsEnabled(found.ModuleKey, enabled)
+            || !await features.IsEntityOpenAsync(entityKey, cancellationToken))
         {
             return RecordResult<ImportDesignInfo>.Fail(RecordErrorCode.NotFound, ServerMessages.Import.EntityNotFound);
         }

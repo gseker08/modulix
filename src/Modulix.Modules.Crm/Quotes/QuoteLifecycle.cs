@@ -3,10 +3,11 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
-using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Crm.Activities;
+using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Opportunities;
 using Modulix.Modules.Crm.Records;
@@ -63,7 +64,7 @@ public static class QuoteMarkerKinds
 /// </summary>
 internal sealed class QuoteLifecycleSubscriber(
     IRecordPipeline pipeline, IOpportunityWorkflow opportunities, IActivityWorkflow activities, QuoteMarkers markers, QuoteReader reader, IQuoteOpportunitySync opportunitySync,
-    IQuotePolicyProvider? policyProvider = null) : IEventSubscriber
+    IQuotePolicyProvider? policyProvider = null, IFeatureAccess? features = null) : IEventSubscriber
 {
     private static readonly string[] MarkPermissions = [CrmModule.Permissions.QuotesRead];
 
@@ -77,6 +78,13 @@ internal sealed class QuoteLifecycleSubscriber(
             return;
         }
 
+        // Teklifler bölümü kapalıysa atlanır; Fırsatlar kapalıysa yalnızca fırsat tarafı (kazanma, tutar eşitleme) atlanır (ADR-0062).
+        if (features is not null && !await features.IsFeatureOpenAsync(CrmModule.Features.Quotes, cancellationToken))
+        {
+            return;
+        }
+
+        var opportunitiesOpen = features is null || await features.IsFeatureOpenAsync(CrmModule.Features.Opportunities, cancellationToken);
         var record = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.Quote, envelope.RecordId), cancellationToken);
         if (!record.IsSuccess)
         {
@@ -85,14 +93,14 @@ internal sealed class QuoteLifecycleSubscriber(
 
         var policy = policyProvider is null ? new QuotePolicySettings() : await policyProvider.GetAsync(cancellationToken);
         var status = Text(record.Value!, "status");
-        if (status == QuoteStatus.Accepted && reason is "quote.Accepted" or "quote.CustomerAccepted" && policy.OnAcceptWinOpportunity)
+        if (opportunitiesOpen && status == QuoteStatus.Accepted && reason is "quote.Accepted" or "quote.CustomerAccepted" && policy.OnAcceptWinOpportunity)
         {
             await WinOpportunityAsync(record.Value!, cancellationToken);
         }
         else if (status == QuoteStatus.Presented && reason == "quote.Presented")
         {
             // Fırsatın esas teklifi yoksa ilk sunulan teklif esas olur; ayar açıksa fırsat tutarı eşitlenir (işaretle tek kez).
-            if (!await markers.HasAsync(record.Value!.Id, QuoteMarkerKinds.OpportunitySynced, cancellationToken))
+            if (opportunitiesOpen && !await markers.HasAsync(record.Value!.Id, QuoteMarkerKinds.OpportunitySynced, cancellationToken))
             {
                 var note = await opportunitySync.OnPresentedAsync(record.Value!, policy.SyncOpportunityAmount, cancellationToken);
                 if (note is not null)
