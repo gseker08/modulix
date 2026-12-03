@@ -17,7 +17,7 @@ namespace Modulix.Infrastructure.Numbering;
 /// </summary>
 internal sealed class NumberSeriesAdmin(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ITenantClock clock, IAuditWriter audit, TimeProvider time,
-    Modulix.Core.Contracts.Authorization.ICurrentAccess access) : INumberSeriesAdmin
+    Modulix.Core.Contracts.Authorization.ICurrentAccess access, Modulix.Core.Contracts.Modules.IFeatureAccess features) : INumberSeriesAdmin
 {
     public async Task<IReadOnlyList<NumberSeriesView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -28,7 +28,8 @@ internal sealed class NumberSeriesAdmin(
         foreach ((string moduleKey, NumberSeriesDefinition series) in modules.NumberSeries)
         {
             // Firmada açık olmayan modülün serisi listelenmez ve yönetilemez.
-            if (await access.IsModuleEnabledAsync(moduleKey, cancellationToken))
+            // Kapalı bölümün (ADR-0062) serisi de listelenmez (seri anahtarı kayıt türüyle aynıdır, ör. teklif).
+            if (await access.IsModuleEnabledAsync(moduleKey, cancellationToken) && await features.IsEntityOpenAsync(series.Key, cancellationToken))
             {
                 views.Add(View(moduleKey, series, settings.GetValueOrDefault(series.Key), counters, year));
             }
@@ -104,7 +105,8 @@ internal sealed class NumberSeriesAdmin(
     {
         foreach ((string ModuleKey, NumberSeriesDefinition Series) entry in modules.NumberSeries)
         {
-            if (entry.Series.Key == seriesKey && await access.IsModuleEnabledAsync(entry.ModuleKey, cancellationToken))
+            if (entry.Series.Key == seriesKey && await access.IsModuleEnabledAsync(entry.ModuleKey, cancellationToken)
+                && await features.IsEntityOpenAsync(entry.Series.Key, cancellationToken))
             {
                 return entry;
             }

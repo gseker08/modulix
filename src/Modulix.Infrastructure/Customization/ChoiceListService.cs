@@ -25,7 +25,8 @@ internal sealed class ChoiceListService(
     IAuditWriter audit,
     CustomizationLimits limits,
     IRequestLanguage language,
-    ITextCatalog texts) : IChoiceListService, IChoiceLists
+    ITextCatalog texts,
+    Modulix.Core.Contracts.Modules.IFeatureAccess features) : IChoiceListService, IChoiceLists
 {
     private readonly Dictionary<(Guid TenantId, string ListKey), ChoiceList> cache = [];
 
@@ -120,7 +121,10 @@ internal sealed class ChoiceListService(
     {
         var tenant = tenantAccessor.Current ?? throw new InvalidOperationException("Aktif tenant olmadan listeler okunamaz.");
         var enabled = await entitlements.GetEnabledAsync(tenant.TenantId, cancellationToken);
-        return catalog.ChoiceLists.Where(l => catalog.IsEnabled(l.ModuleKey, enabled)).Select(l => l.List).ToList();
+        var closed = await features.ClosedFeaturesAsync(cancellationToken);
+        return catalog.ChoiceLists
+            .Where(l => catalog.IsEnabled(l.ModuleKey, enabled) && (catalog.FeatureOfEntity(l.List.EntityKey) is not { } f || !closed.Contains(f)))
+            .Select(l => l.List).ToList();
     }
 
     // Denetim kaydında liste tek satırdır: değerler sırasıyla, pasifler işaretli.

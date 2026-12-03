@@ -210,6 +210,8 @@ public sealed partial class ModuleCatalog
                     throw new InvalidOperationException($"Ayar iki kez tanımlı: '{setting.Key}'.");
                 }
             }
+
+            RegisterFeatures(module);
         }
 
         // Denetim kaydında ayarın adı gösterilir (ör. "core.regional.currency" yerine "Para birimi").

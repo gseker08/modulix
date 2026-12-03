@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Approvals;
 using Modulix.Core.Contracts.Events;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 
 namespace Modulix.Modules.Crm.Quotes;
@@ -18,7 +19,7 @@ namespace Modulix.Modules.Crm.Quotes;
 /// kuralı yeni talebi eski talep kapandıktan sonra açar (dilim 2). Firma teklifi bir genel onay sürecine bağlamamışsa geçersiz kılma bir şey
 /// yapmaz. Teslim en az bir kezdir; geçersizleşmiş talep yeniden geçersizleşmez, kural adımı aynı kayıt için bekleyen talep varsa ikincisini açmaz.
 /// </summary>
-internal sealed class QuoteLineApprovalSubscriber(IRecordPipeline pipeline, IRecordApprovalInvalidation approvals, IBusinessEventPublisher events) : IEventSubscriber
+internal sealed class QuoteLineApprovalSubscriber(IRecordPipeline pipeline, IRecordApprovalInvalidation approvals, IBusinessEventPublisher events, IFeatureAccess? features = null) : IEventSubscriber
 {
     private static readonly string[] ChangedFields = ["grossTotal"];
 
@@ -31,6 +32,11 @@ internal sealed class QuoteLineApprovalSubscriber(IRecordPipeline pipeline, IRec
 
     public async Task HandleAsync(EventEnvelope envelope, CancellationToken cancellationToken)
     {
+        if (features is not null && !await features.IsFeatureOpenAsync(CrmModule.Features.Quotes, cancellationToken))
+        {
+            return;
+        }
+
         Guid? quoteId = envelope.EntityKey == CrmModule.Entities.Quote
             ? TotalsChanged(envelope) ? envelope.RecordId : null
             : LineMayChangeTotals(envelope) ? await QuoteIdAsync(envelope, cancellationToken) : null;

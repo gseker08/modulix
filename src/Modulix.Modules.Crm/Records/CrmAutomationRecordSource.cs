@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Automation;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Modules.Crm.Automation;
 using Modulix.Modules.Crm.Domain;
@@ -18,10 +19,16 @@ namespace Modulix.Modules.Crm.Records;
 ///   Özel aktiviteler sayılmaz (kural kimliği onları göremez).</item>
 /// </list>
 /// </summary>
-internal sealed class CrmAutomationRecordSource(IModuleData data) : IAutomationRecordSource
+internal sealed class CrmAutomationRecordSource(IModuleData data, IFeatureAccess? features = null) : IAutomationRecordSource
 {
     public async Task<AutomationScanPage> ScanAsync(AutomationScanQuery query, CancellationToken cancellationToken)
     {
+        // Kapalı bölümün kayıt türü taranmaz (ADR-0062).
+        if (features is not null && !await features.IsEntityOpenAsync(query.EntityKey, cancellationToken))
+        {
+            return new AutomationScanPage([]);
+        }
+
         var ids = query.EntityKey switch
         {
             CrmModule.Entities.Lead => await ScanLeadsAsync(query, cancellationToken),

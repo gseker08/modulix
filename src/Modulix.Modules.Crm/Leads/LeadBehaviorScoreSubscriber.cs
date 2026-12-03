@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Events;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Records;
 
@@ -11,12 +12,17 @@ namespace Modulix.Modules.Crm.Leads;
 /// başka adaya taşınınca ikisi de). Puan yalnızca değişecekse, kayıt boru hattından boş değerli güncellemeyle yazılır; tekrar teslimde puan zaten
 /// doğru olduğu için ikinci yazım olmaz. Kaçan durum (ör. aynı kişiden yeni başvuru) toplu yeniden puanlama işiyle (<see cref="LeadScoreJob"/>) düzelir.
 /// </summary>
-internal sealed class LeadBehaviorScoreSubscriber(LeadScoreReader reader, IRecordPipeline pipeline) : IEventSubscriber
+internal sealed class LeadBehaviorScoreSubscriber(LeadScoreReader reader, IRecordPipeline pipeline, IFeatureAccess? features = null) : IEventSubscriber
 {
     public const string Key = "crm.lead-behavior-score";
 
     public async Task HandleAsync(EventEnvelope envelope, CancellationToken cancellationToken)
     {
+        if (features is not null && !await features.IsFeatureOpenAsync(CrmModule.Features.Leads, cancellationToken))
+        {
+            return;
+        }
+
         HashSet<Guid> leads = [];
         if (envelope.Payload["leadId"] is JsonObject change)
         {

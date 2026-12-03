@@ -1,8 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Communication;
-using Modulix.Modules.Marketing.Contracts;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Modules.Crm.Domain;
+using Modulix.Modules.Marketing.Contracts;
 
 namespace Modulix.Modules.Crm.Records;
 
@@ -12,7 +13,7 @@ namespace Modulix.Modules.Crm.Records;
 /// Kural eşleşmezse rastgele kişiye gidilmez; nedeni (<see cref="RecipientCodes"/>) hedefle birlikte döner. İletişim noktası pazarlama izni değildir:
 /// izin ve engel kararı çekirdekte, pazarlama modülündedir. SMS ve WhatsApp telefon noktalarını kullanır.
 /// </summary>
-internal sealed class CrmRecipientResolver(IModuleData data, TimeProvider time) : IRecipientResolver, IAddressLookup
+internal sealed class CrmRecipientResolver(IModuleData data, TimeProvider time, IFeatureAccess? features = null) : IRecipientResolver, IAddressLookup
 {
     private const int ChunkSize = 1000;
 
@@ -63,6 +64,11 @@ internal sealed class CrmRecipientResolver(IModuleData data, TimeProvider time) 
 
     private async Task<List<ResolvedAddress>> LookupLeadsAsync(AddressLookup[] items, CommunicationChannel channel, CancellationToken cancellationToken)
     {
+        if (!await LeadsOpenAsync(cancellationToken))
+        {
+            return [];
+        }
+
         var ids = items.Select(i => i.TargetId).ToList();
         var leads = await data.Set<Lead>().AsNoTracking().Where(l => ids.Contains(l.Id)).Select(l => new { l.Id, l.Email, l.Phone, l.FirstName, l.LastName, l.CompanyName }).ToListAsync(cancellationToken);
         return [.. leads
@@ -263,6 +269,12 @@ internal sealed class CrmRecipientResolver(IModuleData data, TimeProvider time) 
 
     private async Task<RecipientResolution> ResolveLeadsAsync(Guid[] leadIds, RecipientRequest request, CancellationToken cancellationToken)
     {
+        // Müşteri adayları bölümü firmada kapalıysa (ADR-0062) aday alıcı çözülmez: veri gizlidir, gönderim yapılmaz.
+        if (!await LeadsOpenAsync(cancellationToken))
+        {
+            return new RecipientResolution([], [.. leadIds.Select(id => new UnresolvedTarget(id, RecipientCodes.TargetNotFound))]);
+        }
+
         var leads = await data.Set<Lead>().AsNoTracking().Where(l => leadIds.Contains(l.Id)).Select(l => new { l.Id, l.Email, l.Phone }).ToListAsync(cancellationToken);
         var unresolved = leadIds.Except(leads.Select(l => l.Id)).Select(id => new UnresolvedTarget(id, RecipientCodes.TargetNotFound)).ToList();
         var contacts = new List<ResolvedContact>();
@@ -281,4 +293,7 @@ internal sealed class CrmRecipientResolver(IModuleData data, TimeProvider time) 
 
         return new RecipientResolution(contacts, unresolved);
     }
+
+    private async Task<bool> LeadsOpenAsync(CancellationToken cancellationToken) =>
+        features is null || await features.IsEntityOpenAsync(CrmModule.Entities.Lead, cancellationToken);
 }

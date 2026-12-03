@@ -1,12 +1,12 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Settings;
 using Modulix.Infrastructure.Persistence;
-using Modulix.Core.Contracts.Localization;
 
 namespace Modulix.Infrastructure.Records;
 
@@ -163,6 +163,13 @@ internal sealed class TenantSettingRecordStore(
         {
             throw new RecordValidationException([new RecordFieldError(ValueField, error)]);
         }
+        // ADR-0062: bölüm tercihinde bilinmeyen bölüm ya da açık kalan bölümün bağlı olduğu bölümü kapatma reddedilir.
+        if (FeatureDependencyRules.ModuleOfSettingKey(key) is { } featureModule
+            && FeatureDependencyRules.Validate(catalog, featureModule, value) is { } featureError)
+        {
+            throw new RecordValidationException([new RecordFieldError(ValueField, featureError)]);
+        }
+
         // Y7b: zorunluluğu açan kendisi iki adımlı doğrulamasız kalıp firmadan dışarıda kalmasın.
         if (key == CoreModule.SettingKeys.RequireTwoFactor && value == CoreModule.SettingValues.Yes
             && !await db.Users.AnyAsync(u => u.Id == tenant.UserId && u.TwoFactorEnabled, cancellationToken))

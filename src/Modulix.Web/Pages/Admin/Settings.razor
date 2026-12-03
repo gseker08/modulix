@@ -34,6 +34,11 @@
     }
     else
     {
+        @if (ModuleKey is not null && settings.Any(s => s.ModuleKey == ModuleKey && IsFeaturePreference(s)))
+        {
+            <p><a class="btn btn-tonal" href="modul-ayarlari/@ModuleKey/bolumler">@Texts.Get("modulefeatures.title")</a></p>
+        }
+
         @if (ModuleKey is not null && !settings.Any(InScope))
         {
             <EmptyState Compact="true" Title="@Texts.Get("admin.settings.empty")" />
@@ -147,7 +152,10 @@
         ? AppNames.Of(screen)
         : Texts.Get("admin.home.moduleSettings");
 
-    private bool InScope(SettingDto setting) => setting.ModuleKey == (ModuleKey ?? CoreAccess.ModuleKey);
+    // Bölüm tercihi (ADR-0062) ham metin olarak değil, "Kullanılan bölümler" ekranından yönetilir.
+    private static bool IsFeaturePreference(SettingDto setting) => setting.Key.EndsWith(".features.disabled", StringComparison.Ordinal);
+
+    private bool InScope(SettingDto setting) => setting.ModuleKey == (ModuleKey ?? CoreAccess.ModuleKey) && !IsFeaturePreference(setting);
 
     private IReadOnlyList<SettingDto>? settings;
     private readonly Dictionary<string, string> values = new(StringComparer.Ordinal);

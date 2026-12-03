@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Customization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Sectors;
@@ -57,6 +58,13 @@ internal sealed class CrmStoreContext(
         return pipeline is not null
             && (await pipeline.GetAsync(new RecordRef(CrmModule.ExternalEntities.Campaign, campaignId), cancellationToken)).IsSuccess;
     }
+
+    /// <summary>
+    /// CRM bölümü firmada açık mı (ADR-0062)? Servis sağlayıcı yoksa (birim testi) açık sayılır. Yazma sırasında yumuşak bağımlılıkları (ör. teklifin fırsat bağı)
+    /// çözmek içindir; erişim kararını kayıt boru hattı verir.
+    /// </summary>
+    public async Task<bool> IsFeatureOpenAsync(string featureKey, CancellationToken cancellationToken) =>
+        services?.GetService(typeof(IFeatureAccess)) is not IFeatureAccess features || await features.IsFeatureOpenAsync(featureKey, cancellationToken);
 
     /// <summary>Sektör kataloğunu okuma sınırı (ADR-0043); yoksa (ör. birim testi) sektör kodu denetimi atlanır.</summary>
     public IIndustryCatalog? Industries { get; } = industries;

@@ -4,6 +4,7 @@ using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Sectors;
 using Modulix.Core.Contracts.Tenancy;
@@ -71,6 +72,7 @@ public sealed record LeadConversionPreview(
     Guid? ExistingCompanyId,
     Guid? ExistingContactId);
 
+/// <summary><see cref="OpportunityId"/>: Fırsatlar bölümü firmada kapalıysa fırsat açılmaz ve değer <see cref="Guid.Empty"/>'dir (ADR-0062).</summary>
 public sealed record LeadConversionResult(RecordData Lead, Guid CompanyId, Guid? ContactId, Guid OpportunityId, bool CompanyCreated, bool ContactCreated);
 
 internal sealed class LeadConversion(
@@ -82,6 +84,7 @@ internal sealed class LeadConversion(
     IChoiceLists choiceLists,
     IBusinessEventPublisher events,
     TimeProvider time,
+    IFeatureAccess features,
     IIndustryCatalog? industries = null) : ILeadConversion
 {
     /// <summary>Dönüşümle açılan fırsatın başlangıç aşaması (firmanın listesinde etkinse); Lead zaten nitelikli olduğu için.</summary>
@@ -268,17 +271,24 @@ internal sealed class LeadConversion(
             contactCreated = true;
         }
 
-        // 3) Fırsat (kaynak Lead izlenebilir; kapı yalnızca bu oluşturma için açılır)
-        RecordResult<RecordData> opportunity;
-        using (gate.Open(CrmModule.Permissions.LeadsConvert))
+        // 3) Fırsat (kaynak Lead izlenebilir; kapı yalnızca bu oluşturma için açılır). Fırsatlar bölümü firmada kapalıysa fırsat atlanır:
+        // firma ve kişi yine oluşur, işlem yarım kalmaz (ADR-0062).
+        Guid? opportunityId = null;
+        if (await features.IsFeatureOpenAsync(CrmModule.Features.Opportunities, cancellationToken))
         {
-            opportunity = await pipeline.CreateAsync(
-                new RecordCommand(CrmModule.Entities.Opportunity, null, await OpportunityValuesAsync(lead, request, companyId, contactId, cancellationToken)), cancellationToken);
-        }
+            RecordResult<RecordData> opportunity;
+            using (gate.Open(CrmModule.Permissions.LeadsConvert))
+            {
+                opportunity = await pipeline.CreateAsync(
+                    new RecordCommand(CrmModule.Entities.Opportunity, null, await OpportunityValuesAsync(lead, request, companyId, contactId, cancellationToken)), cancellationToken);
+            }
 
-        if (!opportunity.IsSuccess)
-        {
-            return Fail<LeadConversionResult>(opportunity.Error!, "opportunity");
+            if (!opportunity.IsSuccess)
+            {
+                return Fail<LeadConversionResult>(opportunity.Error!, "opportunity");
+            }
+
+            opportunityId = opportunity.Value!.Id;
         }
 
         // 4) Lead'i dönüştürülmüş yap: sürüm denetimi eşzamanlı ikinci dönüşümü durdurur.
@@ -294,7 +304,7 @@ internal sealed class LeadConversion(
                 ["convertedBy"] = tenant.Current?.UserId.ToString(),
                 ["convertedCompanyId"] = companyId.ToString(),
                 ["convertedContactId"] = contactId?.ToString(),
-                ["convertedOpportunityId"] = opportunity.Value!.Id.ToString(),
+                ["convertedOpportunityId"] = opportunityId?.ToString(),
             }, request.Version) { Reason = LeadEventReasons.Converted }, cancellationToken);
         }
 
@@ -310,13 +320,13 @@ internal sealed class LeadConversion(
             ["ownerId"] = ownerId,
             ["convertedCompanyId"] = companyId.ToString(),
             ["convertedContactId"] = contactId?.ToString(),
-            ["convertedOpportunityId"] = opportunity.Value!.Id.ToString(),
+            ["convertedOpportunityId"] = opportunityId?.ToString(),
             ["companyCreated"] = companyCreated,
             ["contactCreated"] = contactCreated,
         }) { RecordVersion = converted.Value.Version }, cancellationToken);
 
         return RecordResult<LeadConversionResult>.Ok(new LeadConversionResult(
-            converted.Value, companyId, contactId, opportunity.Value.Id, companyCreated, contactCreated));
+            converted.Value, companyId, contactId, opportunityId ?? Guid.Empty, companyCreated, contactCreated));
     }
 
     private static JsonObject CompanyValues(RecordData lead, LeadConversionRequest request)

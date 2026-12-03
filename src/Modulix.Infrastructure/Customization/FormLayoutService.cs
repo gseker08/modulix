@@ -26,7 +26,8 @@ internal sealed class FormLayoutService(
     ICustomFieldProvider customFields,
     IAuditWriter audit,
     IRequestLanguage language,
-    ITextCatalog texts) : IFormLayoutService, IFormLayoutProvider
+    ITextCatalog texts,
+    Modulix.Core.Contracts.Modules.IFeatureAccess features) : IFormLayoutService, IFormLayoutProvider
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -63,6 +64,12 @@ internal sealed class FormLayoutService(
         var result = new List<FormLayoutInfo>();
         foreach (var (moduleKey, form) in catalog.Forms.Where(f => catalog.IsEnabled(f.ModuleKey, enabled)))
         {
+            // Kapalı bölümün (ADR-0062) formu tasarım ekranında görünmez.
+            if (!await features.IsEntityOpenAsync(form.EntityKey, cancellationToken))
+            {
+                continue;
+            }
+
             var custom = await customFields.GetFieldsAsync(tenant, form.EntityKey, cancellationToken);
             result.Add(FormLayoutRules.Localize(Resolve(form, custom, rows.FirstOrDefault(r => r.EntityKey == form.EntityKey)), form, bundle));
         }
@@ -184,7 +191,7 @@ internal sealed class FormLayoutService(
         }
 
         var enabled = await entitlements.GetEnabledAsync(tenant.TenantId, cancellationToken);
-        return catalog.IsEnabled(found.ModuleKey, enabled) ? found.Form : null;
+        return catalog.IsEnabled(found.ModuleKey, enabled) && await features.IsEntityOpenAsync(entityKey, cancellationToken) ? found.Form : null;
     }
 
     private static JsonObject Snapshot(FormLayoutInfo info) => new()

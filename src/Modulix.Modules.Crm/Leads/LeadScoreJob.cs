@@ -14,7 +14,7 @@ namespace Modulix.Modules.Crm.Leads;
 /// kez çalışan tur ikinci kez bir şey yazmaz. Bir turda en çok <see cref="BatchSize"/> aday güncellenir; kalanlar sonraki turlara kalır.
 /// Kapanmış (elenmiş ya da dönüştürülmüş) adayın puanı donar: o anki puan tarihî bilgidir.
 /// </summary>
-internal sealed class LeadScoreJob(LeadScoreReader reader, IRecordPipeline pipeline) : IModuleJob
+internal sealed class LeadScoreJob(LeadScoreReader reader, IRecordPipeline pipeline, IFeatureAccess? features = null) : IModuleJob
 {
     /// <summary>İşin anahtarı: yapılandırma (<c>Jobs:crm.lead-scoring</c>), ölçüm adı ve kilit bu ada bağlıdır.</summary>
     public const string JobKey = "crm.lead-scoring";
@@ -27,6 +27,12 @@ internal sealed class LeadScoreJob(LeadScoreReader reader, IRecordPipeline pipel
 
     public async Task<ModuleJobResult> RunAsync(ModuleJobContext context, CancellationToken cancellationToken)
     {
+        // Müşteri adayları kapalıyken puanlama atlanır (ADR-0062).
+        if (features is not null && !await features.IsFeatureOpenAsync(CrmModule.Features.Leads, cancellationToken))
+        {
+            return new ModuleJobResult(null, new LeadScoreJobRun(0, 0, 0));
+        }
+
         List<Guid> stale = await reader.StaleOpenLeadsAsync(BatchSize, cancellationToken);
         int updated = 0;
         int failed = 0;
