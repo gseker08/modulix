@@ -78,6 +78,7 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
         "GET /api/tenant/access",    // kişinin kendi izinleri ve kapsamı (menü)
         "GET /api/tenant/modules",   // açık modüller (menü)
         "GET /api/tenant/members",   // sorumlu seçimi için üye adları; e-posta ve rol yok
+        "GET /api/tenant/features",  // modül bölümleri (ADR-0062): yalnızca açık/kapalı ve sektör profili uyarı sayısı; yazmak core.settings.manage
         "GET /api/settings/",        // firma ayarları: okumak izin istemez (Y6), yazmak core.settings.manage
         "GET /api/custom-fields/",   // özel alan tanımları (Y9a): formlar kurulur; değerler kayıtla ve kayıt izniyle gelir
         "GET /api/choice-lists/",    // seçim listeleri (Y9b): aynı gerekçe

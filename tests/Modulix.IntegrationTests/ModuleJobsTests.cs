@@ -91,6 +91,14 @@ public class ModuleJobsTests(ModulixApiFactory factory) : IClassFixture<ModulixA
 
         Assert.Equal(ModuleJobRunStatus.Locked, (await Runner.RunTenantAsync(JobKey, tenant.Id, CancellationToken.None)).Status);
 
+        await using (var release = other.CreateCommand())
+        {
+            // Bağlantı havuza döndüğünde oturum kilidi hemen bırakılmaz (sıfırlama yeniden kullanımda olur); kilit açıkça bırakılır.
+            release.CommandText = "EXEC sys.sp_releaseapplock @Resource = @name, @LockOwner = N'Session';";
+            release.Parameters.AddWithValue("@name", ModuleJobRunner.LockResource(JobKey, tenant.Id));
+            await release.ExecuteNonQueryAsync();
+        }
+
         await other.CloseAsync();
         Assert.Equal(ModuleJobRunStatus.Completed, (await Runner.RunTenantAsync(JobKey, tenant.Id, CancellationToken.None)).Status);
     }

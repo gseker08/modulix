@@ -215,6 +215,14 @@ public class QuotePostAcceptTests(ModulixApiFactory factory) : IClassFixture<Mod
         Assert.True(skipped.Skipped);
         Assert.Equal((0, 0), (skipped.Expired, skipped.RemindersCreated));
 
+        await using (var release = other.CreateCommand())
+        {
+            // Bağlantı havuza döndüğünde oturum kilidi hemen bırakılmaz (sıfırlama yeniden kullanımda olur); kilit açıkça bırakılır.
+            release.CommandText = "EXEC sys.sp_releaseapplock @Resource = @name, @LockOwner = N'Session';";
+            release.Parameters.AddWithValue("@name", QuoteExpiryRunner.LockResource(s.TenantId));
+            await release.ExecuteNonQueryAsync();
+        }
+
         await other.CloseAsync();
         var normal = await runner.RunTenantAsync(s.TenantId, CancellationToken.None);
         Assert.False(normal.Skipped);
