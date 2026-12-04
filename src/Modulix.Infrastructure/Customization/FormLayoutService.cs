@@ -185,7 +185,9 @@ internal sealed class FormLayoutService(
     private async Task<FormLayoutInput> WithClosedFieldsAsync(
         FormDefinition form, IReadOnlyList<CustomFieldInfo> custom, FormLayoutInput input, TenantFormLayout? row, CancellationToken cancellationToken)
     {
-        var closedKeys = catalog.ClosedFieldKeys(form.EntityKey, await features.ClosedFeaturesAsync(cancellationToken));
+        // Lookup tanımındaki alan yazımı formdakinden harf düzeyinde farklı olabilir; karşılaştırma büyük/küçük harfe duyarsızdır.
+        var closedKeys = catalog.ClosedFieldKeys(form.EntityKey, await features.ClosedFeaturesAsync(cancellationToken))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (closedKeys.Count == 0)
         {
             return input;
@@ -193,12 +195,12 @@ internal sealed class FormLayoutService(
 
         var stored = row?.LayoutJson is null ? null : Parse(row.LayoutJson);
         var defaults = FormLayoutRules.Resolve(form, custom, null, 0).Fields;
-        var present = input.Fields.Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
+        var present = input.Fields.Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var firstSection = input.Sections.Count > 0 ? input.Sections[0].Key : string.Empty;
         var kept = new List<FormFieldInput>(input.Fields);
         foreach (FormFieldLayout field in defaults.Where(f => closedKeys.Contains(f.Key) && !present.Contains(f.Key)))
         {
-            FormFieldInput? old = stored?.Fields.FirstOrDefault(f => f.Key == field.Key);
+            FormFieldInput? old = stored?.Fields.FirstOrDefault(f => string.Equals(f.Key, field.Key, StringComparison.OrdinalIgnoreCase));
             FormFieldInput candidate = old ?? new FormFieldInput(field.Key, field.Section, field.Span, field.Required, Visible: true);
             string section = input.Sections.Any(s => s.Key == candidate.Section) ? candidate.Section : firstSection;
             kept.Add(candidate with { Section = section });
