@@ -4,11 +4,13 @@ using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Contracts.Endpoints;
 using Modulix.Modules.Contracts.Lifecycle;
 using Modulix.Modules.Contracts.Records;
+using Modulix.Modules.Contracts.Reporting;
 
 namespace Modulix.Modules.Contracts;
 
@@ -359,6 +361,9 @@ public sealed class ContractsModule : IModule, IModuleEndpoints, IModulePublicEn
     ];
 
     IReadOnlyList<LookupDefinition> IModule.Lookups => ContractsLookupDefinitions.All;
+
+    /// <summary>Rapor merkezine katkı (ADR-0054, dilim 4b): sözleşmeler veri kümesi.</summary>
+    ModuleReporting IModule.Reports => ContractsReportDatasets.Reporting;
 
     /// <summary>Sözleşme formunun varsayılan düzeni; firma Form tasarımı ekranından özelleştirir (ADR-0021 form düzeni).</summary>
     IReadOnlyList<FormDefinition> IModule.Forms => ContractsForms.All;
