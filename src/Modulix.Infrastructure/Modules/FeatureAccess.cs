@@ -22,88 +22,114 @@ internal sealed class FeatureAccess(ModulixDbContext db, ModuleCatalog catalog, 
     private Guid? closedTenant;
     private IReadOnlySet<string>? closedPermissions;
     private IReadOnlySet<string>? unlicensed;
-    private Guid? unlicensedTenant;
 
     public async Task<IReadOnlySet<string>> UnlicensedFeaturesAsync(CancellationToken cancellationToken)
     {
         // Tenant yokken sonuç saklanmaz; saklanan sonuç yalnızca kendi tenant'ı için geçerlidir.
-        var tenantId = tenantAccessor.Current?.TenantId;
-        if (tenantId is null)
+        if (tenantAccessor.Current is null)
         {
             return new HashSet<string>(StringComparer.Ordinal);
         }
 
-        if (unlicensed is not null && unlicensedTenant == tenantId)
-        {
-            return unlicensed;
-        }
-
-        if (!catalog.Features.Any())
-        {
-            return unlicensed = new HashSet<string>(StringComparer.Ordinal);
-        }
-
-        var tenant = tenantId.Value;
-        var subscription = await db.TenantSubscriptions.AsNoTracking()
-            .Where(s => s.TenantId == tenant && s.EndedAt == null)
-            .Select(s => new { Excluded = db.Set<PlanFeature>().Where(f => f.PlanId == s.PlanId).Select(f => f.FeatureKey).ToList() })
-            .FirstOrDefaultAsync(cancellationToken);
-        var overrides = await db.TenantFeatureOverrides.AsNoTracking()
-            .Where(o => o.TenantId == tenant && o.RevokedAt == null)
-            .Select(o => new { o.FeatureKey, o.Allow })
-            .ToListAsync(cancellationToken);
-
-        unlicensedTenant = tenant;
-        closed = null;
-        closedPermissions = null;
-        return unlicensed = FeatureLicenseRules.ResolveUnlicensed(
-            catalog,
-            subscription is null ? new HashSet<string>(StringComparer.Ordinal) : subscription.Excluded.ToHashSet(StringComparer.Ordinal),
-            subscription is not null,
-            overrides.ToDictionary(o => o.FeatureKey, o => o.Allow, StringComparer.Ordinal));
+        await LoadAsync(cancellationToken);
+        return unlicensed!;
     }
 
     public async Task<IReadOnlySet<string>> ClosedFeaturesAsync(CancellationToken cancellationToken)
     {
-        // Tenant yokken sonuç saklanmaz (fail-open olmasın); saklanan sonuç yalnızca kendi tenant'ı için geçerlidir.
-        if (closed is not null && closedTenant == tenantAccessor.Current?.TenantId)
+        // Tenant yokken hiçbir şey okunmaz ve saklanmaz (fail-open olmasın; kapsamsız yolda tercih ve lisans yoktur).
+        if (tenantAccessor.Current is null)
         {
-            return closed;
+            return new HashSet<string>(StringComparer.Ordinal);
         }
 
-        var result = new HashSet<string>(StringComparer.Ordinal);
-        if (tenantAccessor.Current is not null)
+        await LoadAsync(cancellationToken);
+        return closed!;
+    }
+
+    /// <summary>
+    /// Firma tercihi ve lisans verisini tek sorgu turunda okur (istek başına sorgu bütçesi, ADR-0048): firma ayarı, geçerli abonelik işareti,
+    /// planın dışladığı bölümler ve geçerli istisnalar tek <c>UNION ALL</c> ile gelir. Ham SQL olduğundan her parça tenant'ı açıkça süzer
+    /// (platform tabloları RLS dışıdır). Katalogda bölüm yoksa hiç sorgu atılmaz.
+    /// </summary>
+    private async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        Guid tenant = tenantAccessor.Current!.TenantId;
+        if (closed is not null && closedTenant == tenant)
         {
-            var settingKeys = catalog.Modules.Where(m => m.OptionalFeatures.Count > 0).Select(m => FeatureDependencyRules.SettingKey(m.Key)).ToList();
-            if (settingKeys.Count > 0)
+            return;
+        }
+
+        var preference = new HashSet<string>(StringComparer.Ordinal);
+        var planExcluded = new HashSet<string>(StringComparer.Ordinal);
+        var overrides = new Dictionary<string, bool>(StringComparer.Ordinal);
+        bool hasSubscription = false;
+        if (catalog.Features.Any())
+        {
+            List<FeatureRow> rows = await db.Database.SqlQuery<FeatureRow>($"""
+                SELECT 0 AS [Kind], s.[Key] AS [Key], CAST(s.[Value] AS nvarchar(max)) AS [Value]
+                FROM [core].[TenantSettings] AS s
+                WHERE s.[TenantId] = {tenant} AND s.[CompanyId] IS NULL AND s.[Key] LIKE N'%.features.disabled'
+                UNION ALL
+                SELECT 1, N'', CAST(NULL AS nvarchar(max))
+                FROM [platform].[TenantSubscriptions] AS t
+                WHERE t.[TenantId] = {tenant} AND t.[EndedAt] IS NULL
+                UNION ALL
+                SELECT 2, p.[FeatureKey], CAST(NULL AS nvarchar(max))
+                FROM [platform].[TenantSubscriptions] AS t
+                JOIN [platform].[PlanFeatures] AS p ON p.[PlanId] = t.[PlanId]
+                WHERE t.[TenantId] = {tenant} AND t.[EndedAt] IS NULL
+                UNION ALL
+                SELECT 3, o.[FeatureKey], CASE WHEN o.[Allow] = 1 THEN N'1' ELSE N'0' END
+                FROM [platform].[TenantFeatureOverrides] AS o
+                WHERE o.[TenantId] = {tenant} AND o.[RevokedAt] IS NULL
+                """).ToListAsync(cancellationToken);
+            foreach (FeatureRow row in rows)
             {
-                var rows = await db.TenantSettings.AsNoTracking()
-                    .Where(s => s.CompanyId == null && settingKeys.Contains(s.Key))
-                    .Select(s => new { s.Key, s.Value })
-                    .ToListAsync(cancellationToken);
-                foreach (var row in rows)
+                switch (row.Kind)
                 {
-                    var moduleKey = FeatureDependencyRules.ModuleOfSettingKey(row.Key);
-                    var declared = moduleKey is null ? [] : catalog.Find(moduleKey)?.OptionalFeatures ?? [];
-                    foreach (var key in FeatureDependencyRules.Parse(row.Value).Where(k => declared.Any(f => f.Key == k)))
-                    {
-                        result.Add(key);
-                    }
+                    case 0:
+                        AddPreference(preference, row.Key, row.Value);
+                        break;
+                    case 1:
+                        hasSubscription = true;
+                        break;
+                    case 2:
+                        planExcluded.Add(row.Key);
+                        break;
+                    case 3:
+                        overrides[row.Key] = row.Value == "1";
+                        break;
                 }
             }
         }
 
-        if (tenantAccessor.Current is null)
+        IReadOnlySet<string> license = FeatureLicenseRules.ResolveUnlicensed(catalog, planExcluded, hasSubscription, overrides);
+
+        // Lisanssız bölümler de kapalı sayılır; firma tercihi olduğu gibi korunur, yalnızca sonuç birleştirilir.
+        preference.UnionWith(license);
+        unlicensed = license;
+        closedTenant = tenant;
+        closedPermissions = null;
+        closed = preference;
+    }
+
+    private void AddPreference(HashSet<string> result, string settingKey, string? value)
+    {
+        var moduleKey = FeatureDependencyRules.ModuleOfSettingKey(settingKey);
+        var declared = moduleKey is null ? [] : catalog.Find(moduleKey)?.OptionalFeatures ?? [];
+        if (declared.Count == 0 || value is null)
         {
-            return result;
+            return;
         }
 
-        // Lisanssız bölümler de kapalı sayılır; firma tercihi (yukarıdaki küme) olduğu gibi korunur, yalnızca sonuç birleştirilir.
-        result.UnionWith(await UnlicensedFeaturesAsync(cancellationToken));
-        closedTenant = tenantAccessor.Current.TenantId;
-        closedPermissions = null;
-        return closed = result;
+        foreach (var key in FeatureDependencyRules.Parse(value).Where(k => declared.Any(f => f.Key == k)))
+        {
+            result.Add(key);
+        }
     }
+
+    private sealed record FeatureRow(int Kind, string Key, string? Value);
 
     public async Task<bool> IsEntityOpenAsync(string entityKey, CancellationToken cancellationToken)
     {
