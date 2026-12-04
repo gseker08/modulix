@@ -4,11 +4,13 @@ using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Support.Endpoints;
 using Modulix.Modules.Support.Lifecycle;
 using Modulix.Modules.Support.Records;
+using Modulix.Modules.Support.Reporting;
 
 namespace Modulix.Modules.Support;
 
@@ -397,6 +399,9 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
     ];
 
     IReadOnlyList<LookupDefinition> IModule.Lookups => SupportLookupDefinitions.All;
+
+    /// <summary>Rapor merkezine katkı (ADR-0054, dilim 4b): destek talepleri veri kümesi ve Destek raporları bağlantısı.</summary>
+    ModuleReporting IModule.Reports => SupportReportDatasets.Reporting;
 
     /// <summary>Ortak kayıtlar (ADR-0006): müşteri ve kişi, talep okuma izniyle okunur. Destek modülü ortak kayıt oluşturmaz.</summary>
     IReadOnlyList<SharedRecordAccess> IModule.SharedRecordAccess { get; } =
