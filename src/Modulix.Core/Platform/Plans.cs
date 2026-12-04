@@ -55,6 +55,25 @@ public sealed class Plan
 
     public List<PlanLimit> Limits { get; private set; } = [];
 
+    /// <summary>Planın dışladığı modül bölümleri (ADR-0062 dilim 2); satır yoksa bölüm dahildir.</summary>
+    public List<PlanFeature> ExcludedFeatures { get; private set; } = [];
+
+    /// <summary>
+    /// Dışlanan bölüm kümesini kurar (çağıran anahtarları katalogdan doğrulamış olmalıdır). Planda olmayan modüle ait bölümlerin satırı
+    /// tutulmaz (<paramref name="isInPlan"/>); önceki satırlar da buna göre temizlenir.
+    /// </summary>
+    public void SetExcludedFeatures(IEnumerable<string> featureKeys, Func<string, bool> isInPlan)
+    {
+        ArgumentNullException.ThrowIfNull(featureKeys);
+        ArgumentNullException.ThrowIfNull(isInPlan);
+        var wanted = featureKeys.Select(k => k.Trim()).Where(k => k.Length > 0 && isInPlan(k)).ToHashSet(StringComparer.Ordinal);
+        ExcludedFeatures.RemoveAll(f => !wanted.Contains(f.FeatureKey));
+        foreach (var key in wanted.Where(k => ExcludedFeatures.All(f => f.FeatureKey != k)).Order(StringComparer.Ordinal))
+        {
+            ExcludedFeatures.Add(new PlanFeature(Id, key));
+        }
+    }
+
     /// <summary>Ad, modüller, limitler ve etkinlik birlikte değişir; kayıt silinmez. Limit yoksa sınırsızdır.</summary>
     public void Update(string name, IEnumerable<string> modules, IReadOnlyDictionary<string, int>? limits, bool isActive)
     {

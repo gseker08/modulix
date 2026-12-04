@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Shared.Platform;
 
@@ -17,10 +18,12 @@ public static class PlanEndpoints
             .AddEndpointFilter<RequirePlatformAdministratorFilter>()
             .WithTags("Platform");
 
-        platform.MapGet("/plans", async (IPlanAdministration plans, CancellationToken ct) =>
+        // Bölüm kataloğu modül beyanlarından gelir (ADR-0062 dilim 2): yeni modülün bölümü plan editörüne kendiliğinden girer.
+        platform.MapGet("/plans", async (IPlanAdministration plans, ModuleCatalog catalog, CancellationToken ct) =>
             new PlansResponse(
                 [.. (await plans.ListPlansAsync(ct)).Select(ToDto)],
-                [.. LimitKeys.All.Select(l => new LimitDefinitionDto(l.Key, l.Name))]));
+                [.. LimitKeys.All.Select(l => new LimitDefinitionDto(l.Key, l.Name))],
+                [.. catalog.Features.Select(f => new FeatureDefinitionDto(f.Feature.Key, f.ModuleKey, f.Feature.DisplayName, f.Feature.DependsOn))]));
 
         platform.MapPost("/plans", (SavePlanRequest request, ClaimsPrincipal user, IPlanAdministration plans, CancellationToken ct) =>
             Run(async () => Results.Created("/api/platform/plans", ToDto(await plans.CreatePlanAsync(ToInput(request), PlatformEndpoints.UserId(user), ct)))));
@@ -68,9 +71,9 @@ public static class PlanEndpoints
         }
     }
 
-    private static PlanInput ToInput(SavePlanRequest request) => new(request.Key, request.Name, request.Modules ?? [], request.Limits, request.IsActive);
+    private static PlanInput ToInput(SavePlanRequest request) => new(request.Key, request.Name, request.Modules ?? [], request.Limits, request.IsActive, request.ExcludedFeatures);
 
-    private static PlanDto ToDto(PlanInfo plan) => new(plan.Id, plan.Key, plan.Name, plan.IsActive, plan.Modules, plan.Limits, plan.SubscriberCount);
+    private static PlanDto ToDto(PlanInfo plan) => new(plan.Id, plan.Key, plan.Name, plan.IsActive, plan.Modules, plan.Limits, plan.SubscriberCount, plan.ExcludedFeatures);
 
     private static TenantPlanResponse ToDto(TenantPlanOverview overview) => new(
         overview.Subscription is { } s ? new SubscriptionDto(s.PlanId, s.PlanKey, s.PlanName, s.StartsAt, s.ValidUntil) : null,

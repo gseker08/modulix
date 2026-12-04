@@ -2951,6 +2951,20 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("Plans", "platform");
                 });
 
+            modelBuilder.Entity("Modulix.Core.Platform.PlanFeature", b =>
+                {
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FeatureKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("PlanId", "FeatureKey");
+
+                    b.ToTable("PlanFeatures", "platform");
+                });
+
             modelBuilder.Entity("Modulix.Core.Platform.PlanLimit", b =>
                 {
                     b.Property<Guid>("PlanId")
@@ -3134,6 +3148,46 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Tenants", "platform");
+                });
+
+            modelBuilder.Entity("Modulix.Core.Platform.TenantFeatureOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Allow")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FeatureKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("RevokeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "FeatureKey")
+                        .IsUnique()
+                        .HasFilter("[RevokedAt] IS NULL");
+
+                    b.ToTable("TenantFeatureOverrides", "platform");
                 });
 
             modelBuilder.Entity("Modulix.Core.Platform.TenantScopeLimit", b =>
@@ -17240,6 +17294,15 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Modulix.Core.Platform.PlanFeature", b =>
+                {
+                    b.HasOne("Modulix.Core.Platform.Plan", null)
+                        .WithMany("ExcludedFeatures")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Modulix.Core.Platform.PlanLimit", b =>
                 {
                     b.HasOne("Modulix.Core.Platform.Plan", null)
@@ -19102,6 +19165,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Modulix.Core.Platform.Plan", b =>
                 {
+                    b.Navigation("ExcludedFeatures");
+
                     b.Navigation("Limits");
 
                     b.Navigation("Modules");

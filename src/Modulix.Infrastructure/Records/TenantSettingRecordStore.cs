@@ -20,7 +20,8 @@ internal sealed class TenantSettingRecordStore(
     ModuleCatalog catalog,
     IModuleEntitlements entitlements,
     ITenantContextAccessor tenantAccessor,
-    ICompanyContextAccessor companyAccessor) : IRecordStore
+    ICompanyContextAccessor companyAccessor,
+    Modulix.Core.Contracts.Modules.IFeatureAccess features) : IRecordStore
 {
     public const string Key = "core.tenant-setting";
 
@@ -165,7 +166,7 @@ internal sealed class TenantSettingRecordStore(
         }
         // ADR-0062: bölüm tercihinde bilinmeyen bölüm ya da açık kalan bölümün bağlı olduğu bölümü kapatma reddedilir.
         if (FeatureDependencyRules.ModuleOfSettingKey(key) is { } featureModule
-            && FeatureDependencyRules.Validate(catalog, featureModule, value) is { } featureError)
+            && FeatureDependencyRules.Validate(catalog, featureModule, value, await features.UnlicensedFeaturesAsync(cancellationToken)) is { } featureError)
         {
             throw new RecordValidationException([new RecordFieldError(ValueField, featureError)]);
         }

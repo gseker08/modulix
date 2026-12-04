@@ -79,11 +79,14 @@ public static class AccessEndpoints
         CancellationToken ct)
     {
         var closed = await features.ClosedFeaturesAsync(ct);
+
+        // Lisanssız bölüm firma ekranında gösterilmez ve açılamaz (ADR-0062 dilim 2); firmanın kayıtlı tercihi korunur.
+        var unlicensed = await features.UnlicensedFeaturesAsync(ct);
         var applied = profiles.Find((await profileService.GetAsync(ct)).ProfileKey);
         var result = new List<ModuleFeatureDto>();
         foreach (var (moduleKey, feature) in catalog.Features)
         {
-            if (!await access.IsModuleEnabledAsync(moduleKey, ct))
+            if (unlicensed.Contains(feature.Key) || !await access.IsModuleEnabledAsync(moduleKey, ct))
             {
                 continue;
             }

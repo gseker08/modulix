@@ -8,10 +8,14 @@ public sealed record PlanInfo(
     bool IsActive,
     IReadOnlyList<string> Modules,
     IReadOnlyDictionary<string, int> Limits,
-    int SubscriberCount);
+    int SubscriberCount,
+    IReadOnlyList<string>? ExcludedFeatures = null);
 
-/// <summary>Plan oluşturma/güncelleme girdisi. <see cref="Limits"/>'te olmayan limit sınırsızdır.</summary>
-public sealed record PlanInput(string Key, string Name, IReadOnlyCollection<string> Modules, IReadOnlyDictionary<string, int>? Limits, bool IsActive = true);
+/// <summary>
+/// Plan oluşturma/güncelleme girdisi. <see cref="Limits"/>'te olmayan limit sınırsızdır. <see cref="ExcludedFeatures"/> planın dışladığı modül
+/// bölümleridir (ADR-0062 dilim 2); <c>null</c> mevcut dışlamayı değiştirmez, boş liste hepsini temizler.
+/// </summary>
+public sealed record PlanInput(string Key, string Name, IReadOnlyCollection<string> Modules, IReadOnlyDictionary<string, int>? Limits, bool IsActive = true, IReadOnlyCollection<string>? ExcludedFeatures = null);
 
 /// <summary>Firmanın geçerli aboneliği.</summary>
 public sealed record SubscriptionInfo(Guid PlanId, string PlanKey, string PlanName, DateTimeOffset StartsAt, DateTimeOffset? ValidUntil);

@@ -47,6 +47,32 @@
                            Selected="editing.Modules" SelectedChanged="keys => editing.Modules = [.. keys]" />
                 <FieldError Field="modules" Errors="errors" />
             </div>
+            @if (features.Count > 0)
+            {
+                <div class="mt-3">
+                    <label class="form-label">@Texts.Get("platform.plans.features")</label>
+                    <p class="text-muted">@Texts.Get("platform.plans.featuresHint")</p>
+                    @foreach (var group in VisibleFeatures().GroupBy(f => f.ModuleKey))
+                    {
+                        <fieldset class="mb-2">
+                            <legend class="form-label">@(modules.Modules.FirstOrDefault(m => m.Key == group.Key)?.DisplayName ?? group.Key)</legend>
+                            @foreach (var feature in group)
+                            {
+                                <div class="form-check">
+                                    <input id="feat-@feature.Key" class="form-check-input" type="checkbox"
+                                           checked="@(!editing.Excluded.Contains(feature.Key))" @onchange="e => ToggleFeature(feature.Key, (bool)e.Value!)" />
+                                    <label class="form-check-label" for="feat-@feature.Key">@Texts.GetOr($"meta.feature.{feature.Key}", feature.Name)</label>
+                                </div>
+                                @if (DependencyViolation(feature) is { } missing)
+                                {
+                                    <div class="field-error" role="alert">@Texts.Get("platform.plans.featureDependsOn", Texts.GetOr($"meta.feature.{missing}", missing))</div>
+                                }
+                            }
+                        </fieldset>
+                    }
+                    <FieldError Field="excludedFeatures" Errors="errors" />
+                </div>
+            }
             <div class="form-check mt-3">
                 <input id="planActive" class="form-check-input" type="checkbox" @bind="editing.IsActive" />
                 <label class="form-check-label" for="planActive">@Texts.Get("platform.plans.activeHint")</label>
@@ -116,6 +142,8 @@
         public bool IsActive { get; set; } = true;
 
         public HashSet<string> Modules { get; set; } = [];
+
+        public HashSet<string> Excluded { get; set; } = [];
     }
 
     private IReadOnlyList<PlanDto>? plans;
@@ -133,6 +161,7 @@
         ["subscribers"] = p => p.SubscriberCount,
         ["active"] = p => p.IsActive,
     };
+    private IReadOnlyList<FeatureDefinitionDto> features = [];
     private PlatformModulesResponse? modules;
     private PlanEditor? editing;
     private IReadOnlyDictionary<string, string[]>? errors;
@@ -150,6 +179,7 @@
     {
         var result = await Api.GetAsync<PlansResponse>("/api/platform/plans");
         plans = result.Value?.Plans;
+        features = result.Value?.Features ?? [];
         if (!result.IsSuccess)
         {
             (notice, failed) = (result.Error, true);
@@ -172,15 +202,22 @@
             IsActive = plan.IsActive,
             Seats = plan.Limits.TryGetValue("seats", out var seats) ? seats : null,
             Modules = [.. plan.Modules],
+            Excluded = [.. plan.ExcludedFeatures ?? []],
         };
         errors = null;
     }
 
     private async Task SaveAsync()
     {
+        if (features.Any(f => DependencyViolation(f) is not null))
+        {
+            return;
+        }
+
         busy = true;
         var limits = editing!.Seats is { } seats ? new Dictionary<string, int> { ["seats"] = seats } : new Dictionary<string, int>();
-        var request = new SavePlanRequest(editing.Key, editing.Name, [.. editing.Modules], limits, editing.IsActive);
+        var request = new SavePlanRequest(editing.Key, editing.Name, [.. editing.Modules], limits, editing.IsActive,
+            [.. VisibleFeatures().Where(f => editing.Excluded.Contains(f.Key)).Select(f => f.Key)]);
         var result = editing.Id is { } id
             ? await Api.PutAsync<PlanDto>($"/api/platform/plans/{id}", request)
             : await Api.PostAsync<PlanDto>("/api/platform/plans", request);
@@ -195,6 +232,28 @@
         (notice, failed, editing) = (Texts.Get("platform.plans.saved"), false, null);
         await LoadAsync();
     }
+
+    // Yalnızca planda seçili modüllerin bölümleri gösterilir.
+    private IEnumerable<FeatureDefinitionDto> VisibleFeatures() =>
+        features.Where(f => editing is not null && editing.Modules.Contains(f.ModuleKey));
+
+    private void ToggleFeature(string key, bool included)
+    {
+        if (included)
+        {
+            editing!.Excluded.Remove(key);
+        }
+        else
+        {
+            editing!.Excluded.Add(key);
+        }
+    }
+
+    // Dahil bırakılmış bölümün bağımlılığı dışlanmışsa ilk eksik bağımlılığı döner.
+    private string? DependencyViolation(FeatureDefinitionDto feature) =>
+        editing is null || !editing.Modules.Contains(feature.ModuleKey) || editing.Excluded.Contains(feature.Key)
+            ? null
+            : feature.DependsOn.FirstOrDefault(d => editing.Excluded.Contains(d));
 
     private string ModuleNames(IReadOnlyList<string> keys) =>
         keys.Count == 0 ? "—" : string.Join(", ", keys.Select(k => modules?.Modules.FirstOrDefault(m => m.Key == k)?.DisplayName ?? k));
