@@ -7044,6 +7044,8 @@
   "platform.audit-action.tenant.support-access-granted": "Destek erişimi açıldı",
   "platform.audit-action.tenant.support-access-revoked": "Destek erişimi kapatıldı",
   "platform.audit-action.tenant.plan-assigned": "Plan atandı",
+  "platform.audit-action.tenant.feature-license-set": "Bölüm lisansı istisnası verildi",
+  "platform.audit-action.tenant.feature-license-revoked": "Bölüm lisansı istisnası geri alındı",
   "platform.audit-action.tenant.license-applied": "Lisans dosyası uygulandı",
   "platform.audit-action.tenant.billing-created": "Ödeme kaydı açıldı",
   "platform.audit-action.tenant.billing-paid": "Ödeme alındı",

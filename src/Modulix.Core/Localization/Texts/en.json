@@ -7044,6 +7044,8 @@
   "platform.audit-action.tenant.support-access-granted": "Support access granted",
   "platform.audit-action.tenant.support-access-revoked": "Support access revoked",
   "platform.audit-action.tenant.plan-assigned": "Plan assigned",
+  "platform.audit-action.tenant.feature-license-set": "Section license exception granted",
+  "platform.audit-action.tenant.feature-license-revoked": "Section license exception revoked",
   "platform.audit-action.tenant.license-applied": "License file applied",
   "platform.audit-action.tenant.billing-created": "Billing record created",
   "platform.audit-action.tenant.billing-paid": "Payment received",

@@ -7044,6 +7044,8 @@
   "platform.audit-action.tenant.support-access-granted": "Dəstək girişi açıldı",
   "platform.audit-action.tenant.support-access-revoked": "Dəstək girişi bağlandı",
   "platform.audit-action.tenant.plan-assigned": "Plan təyin edildi",
+  "platform.audit-action.tenant.feature-license-set": "Bölmə lisenziyası istisnası verildi",
+  "platform.audit-action.tenant.feature-license-revoked": "Bölmə lisenziyası istisnası geri alındı",
   "platform.audit-action.tenant.license-applied": "Lisenziya faylı tətbiq edildi",
   "platform.audit-action.tenant.billing-created": "Ödəniş qeydi açıldı",
   "platform.audit-action.tenant.billing-paid": "Ödəniş alındı",
