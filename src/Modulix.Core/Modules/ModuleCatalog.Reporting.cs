@@ -81,13 +81,17 @@ public sealed partial class ModuleCatalog
             return true;
         }
 
-        // DerivedFrom'suz departman: değer kayıtta zaten departman kimliğidir (kayıt deposunun alanı). Ekip her zaman kaynak ister.
+        // DerivedFrom'suz departman: değer kayıtta zaten departman kimliğidir (kayıt deposunun alanı); yuvarlanmaz (yuvarlama için ondan türetilmiş
+        // ayrı bir sütun bildirilir). Ekip her zaman kaynak ister.
         if (column.DerivedFrom is null)
         {
-            return column.Kind != DatasetColumnKind.BusinessUnit;
+            return column.Kind != DatasetColumnKind.BusinessUnit || column.RollUpToDepth is not null;
         }
 
-        return !dataset.Columns.Any(c => c.Field == column.DerivedFrom && c.Kind is DatasetColumnKind.User or DatasetColumnKind.Lookup);
+        // Kaynak: kullanıcı kimliği tutan kullanıcı/lookup sütunu; departman sütununda ayrıca kayıttaki (DerivedFrom'suz) departman sütunu.
+        return !dataset.Columns.Any(c => c.Field == column.DerivedFrom
+            && (c.Kind is DatasetColumnKind.User or DatasetColumnKind.Lookup
+                || (column.Kind == DatasetColumnKind.BusinessUnit && c is { Kind: DatasetColumnKind.BusinessUnit, DerivedFrom: null })));
     }
 
     private void ValidateDataset(string moduleKey, DatasetDefinition dataset)

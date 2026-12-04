@@ -142,7 +142,7 @@ public class ReportCenterHrTests(ModulixApiFactory factory) : IClassFixture<Modu
         var org = await SetUpAsync();
         await SeedLeavesAsync(org);
 
-        var byUnit = await RunAsync(org.Admin, CountBy(Leaves, "employeeUnit", org));
+        var byUnit = await RunAsync(org.Admin, CountBy(Leaves, "employeeUnitId", org));
         Assert.Equal("ok", byUnit.Status);
         Assert.Equal(2m, Cell(byUnit.Rows.Single(r => Label(r)!.EndsWith("Satış", StringComparison.Ordinal)), 1));    // hesapsız çalışan
         Assert.Equal(1m, Cell(byUnit.Rows.Single(r => Label(r)!.EndsWith("Destek", StringComparison.Ordinal)), 1));   // hesaplı çalışan: hesabın departmanı
@@ -159,7 +159,7 @@ public class ReportCenterHrTests(ModulixApiFactory factory) : IClassFixture<Modu
 
         var catalog = await ReadAsync<ReportCatalogDto>(await org.Admin.GetAsync($"{Reports}/catalog"));
         var dataset = catalog.Datasets.Single(d => d.Key == Leaves);
-        Assert.Contains(dataset.Columns.Single(c => c.Field == "employeeUnit").Options!, o => o.Key == org.SalesUnit.ToString());
+        Assert.Contains(dataset.Columns.Single(c => c.Field == "employeeUnitId").Options!, o => o.Key == org.SalesUnit.ToString());
         foreach (var ready in dataset.ReadyReports)
         {
             Assert.Equal("ok", (await RunAsync(org.Admin, ready.Spec)).Status);
@@ -172,7 +172,7 @@ public class ReportCenterHrTests(ModulixApiFactory factory) : IClassFixture<Modu
         var org = await SetUpAsync();
         await SeedExpensesAsync(org);
 
-        var byUnit = await RunAsync(org.Admin, CountBy(Expenses, "employeeUnit", org));
+        var byUnit = await RunAsync(org.Admin, CountBy(Expenses, "employeeUnitId", org));
         Assert.Equal(2m, Cell(byUnit.Rows.Single(r => Label(r)!.EndsWith("Satış", StringComparison.Ordinal)), 1));
         Assert.Equal(3m, byUnit.Rows.Sum(r => Cell(r, 1)));
 
@@ -189,9 +189,9 @@ public class ReportCenterHrTests(ModulixApiFactory factory) : IClassFixture<Modu
         Assert.Equal("invalid", (await RunAsync(org.Admin, new ReportSpecDto { Dataset = Leaves, Columns = ["nope"] })).Status);
         Assert.Equal("invalid", (await RunAsync(org.Admin, new ReportSpecDto
         {
-            Dataset = Leaves, Columns = ["startDate"], Filters = [new() { Field = "employeeUnit", Operator = "equals", Value = "Satış" }],
+            Dataset = Leaves, Columns = ["startDate"], Filters = [new() { Field = "employeeUnitId", Operator = "equals", Value = "Satış" }],
         })).Status);
-        Assert.Equal("invalid", (await RunAsync(org.Admin, new ReportSpecDto { Dataset = Leaves, Measures = [new() { Field = "employeeUnit", Aggregation = "sum" }] })).Status);
+        Assert.Equal("invalid", (await RunAsync(org.Admin, new ReportSpecDto { Dataset = Leaves, Measures = [new() { Field = "employeeUnitId", Aggregation = "sum" }] })).Status);
         Assert.Equal("invalid", (await RunAsync(org.Admin, new ReportSpecDto { Dataset = Expenses, Groups = [new() { Field = "totalAmount" }] })).Status);
     }
 
@@ -203,18 +203,18 @@ public class ReportCenterHrTests(ModulixApiFactory factory) : IClassFixture<Modu
         var other = await SetUpAsync();
         await SeedLeavesAsync(other);
 
-        var spec = CountBy(Leaves, "employeeUnit", other);
+        var spec = CountBy(Leaves, "employeeUnitId", other);
         spec.Filters = [new() { Field = "employeeId", Operator = "in", Values = [other.EmployeeA.ToString(), other.EmployeeB.ToString(), org.EmployeeA.ToString(), org.EmployeeB.ToString()] }];
         Assert.Equal(3m, (await RunAsync(other.Admin, spec)).Rows.Sum(r => Cell(r, 1)));                              // yalnız kendi üç izni
 
         var foreign = await RunAsync(other.Admin, new ReportSpecDto
         {
-            Dataset = Leaves, Columns = ["startDate"], Filters = [new() { Field = "employeeUnit", Operator = "equals", Value = org.SalesUnit.ToString() }],
+            Dataset = Leaves, Columns = ["startDate"], Filters = [new() { Field = "employeeUnitId", Operator = "equals", Value = org.SalesUnit.ToString() }],
         });
         Assert.Empty(foreign.Rows);
 
         var catalog = await ReadAsync<ReportCatalogDto>(await other.Admin.GetAsync($"{Reports}/catalog"));
-        var options = catalog.Datasets.Single(d => d.Key == Leaves).Columns.Where(c => c.Field is "employeeUnit" or "employeeTeam").SelectMany(c => c.Options!).Select(o => o.Key).ToList();
+        var options = catalog.Datasets.Single(d => d.Key == Leaves).Columns.Where(c => c.Field is "employeeUnitId" or "employeeTeam").SelectMany(c => c.Options!).Select(o => o.Key).ToList();
         Assert.DoesNotContain(org.SalesUnit.ToString(), options);
         Assert.DoesNotContain(org.Team.ToString(), options);
     }
@@ -226,14 +226,14 @@ public class ReportCenterHrTests(ModulixApiFactory factory) : IClassFixture<Modu
         await SeedLeavesAsync(org);
 
         var noLeaves = await UserAsync(org, [.. CoreRead], Scope.All);
-        Assert.Equal("forbidden", (await RunAsync(noLeaves, CountBy(Leaves, "employeeUnit", org))).Status);
+        Assert.Equal("forbidden", (await RunAsync(noLeaves, CountBy(Leaves, "employeeUnitId", org))).Status);
 
         // "Kendi" kapsamındaki çalışan (B) yalnız kendi izinini sayar; hesapsız A çalışanının izinleri görünmez.
         var own = await UserAsync(org, [.. CoreRead, LeavesRead], Scope.Own, org.StaffUser);
-        var result = await RunAsync(own, CountBy(Leaves, "employeeUnit", org));
+        var result = await RunAsync(own, CountBy(Leaves, "employeeUnitId", org));
         Assert.Equal(1m, result.Rows.Sum(r => Cell(r, 1)));
 
         var all = await UserAsync(org, [.. CoreRead, LeavesRead], Scope.All);
-        Assert.Equal(3m, (await RunAsync(all, CountBy(Leaves, "employeeUnit", org))).Rows.Sum(r => Cell(r, 1)));
+        Assert.Equal(3m, (await RunAsync(all, CountBy(Leaves, "employeeUnitId", org))).Rows.Sum(r => Cell(r, 1)));
     }
 }

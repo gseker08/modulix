@@ -88,16 +88,15 @@ public sealed class ReportRunner(
             .Concat(spec.Sort is { } sort ? [sort.Field] : [])
             .Distinct(StringComparer.Ordinal)
             .Select(columns.Find)
-            .Where(c => c is { Kind: DatasetColumnKind.BusinessUnit or DatasetColumnKind.Team })
-            .Where(c => c!.DerivedFrom is not null || c.RollUpToDepth is not null)
+            .Where(c => c is { Kind: DatasetColumnKind.BusinessUnit or DatasetColumnKind.Team, DerivedFrom: not null })
             .Select(c => c!)
             .ToList();
         foreach (var column in used)
         {
-            if (column.DerivedFrom is null)
+            if (columns.Find(column.DerivedFrom!) is { Kind: DatasetColumnKind.BusinessUnit })
             {
-                // DerivedFrom'suz departman: değer kayıtta zaten departman kimliği; yalnız üst departmana yuvarlanır.
-                await RollUpOwnUnitAsync(column, rows, cancellationToken);
+                // Kaynağı kayıttaki departman sütunu olan departman (ör. İK'da ana departman): kaynak değer kopyalanır, gerekirse üst departmana yuvarlanır.
+                await CopyUnitAsync(column, rows, cancellationToken);
                 continue;
             }
 
@@ -125,21 +124,20 @@ public sealed class ReportRunner(
         }
     }
 
-    private async Task RollUpOwnUnitAsync(DatasetColumn column, List<RecordData> rows, CancellationToken cancellationToken)
+    private async Task CopyUnitAsync(DatasetColumn column, List<RecordData> rows, CancellationToken cancellationToken)
     {
-        if (column.RollUpToDepth is not { } depth)
-        {
-            return;
-        }
-
-        var tree = (await units.ListAsync(cancellationToken)).ToDictionary(u => u.Id);
+        var tree = column.RollUpToDepth is null ? null : (await units.ListAsync(cancellationToken)).ToDictionary(u => u.Id);
         foreach (var row in rows)
         {
-            if (Guid.TryParse(ReportAggregator.Text(ReportAggregator.Raw(row.Values, column.Field)), out var unitId)
-                && tree.TryGetValue(unitId, out var unit) && unit.PathIds.Count > depth)
+            if (!Guid.TryParse(ReportAggregator.Text(ReportAggregator.Raw(row.Values, column.DerivedFrom!)), out var unitId))
             {
-                row.Values[column.Field] = unit.PathIds[depth].ToString();
+                continue;
             }
+
+            var target = tree is not null && column.RollUpToDepth is { } depth && tree.TryGetValue(unitId, out var unit) && unit.PathIds.Count > depth
+                ? unit.PathIds[depth]
+                : unitId;
+            row.Values[column.Field] = target.ToString();
         }
     }
 

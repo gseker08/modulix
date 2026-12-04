@@ -51,8 +51,8 @@ internal static class HrReportDatasets
             new("days", "Gün", DatasetColumnKind.Number, ColumnUse.Measure | FilterShow),
             new("halfDay", "Yarım gün", DatasetColumnKind.Flag, All),
             new("employeeUserId", "Çalışanın kullanıcısı", DatasetColumnKind.User, All) { StoreFilter = "employeeUserId" },
-            new("employeeUnit", "Çalışanın departmanı", DatasetColumnKind.BusinessUnit, All) { StoreFilter = "employeeUnitId" },
-            new("employeeTopUnit", "Çalışanın ana departmanı (alt birimler dahil)", DatasetColumnKind.BusinessUnit, All) { RollUpToDepth = 1 },
+            new("employeeUnitId", "Çalışanın departmanı", DatasetColumnKind.BusinessUnit, All) { StoreFilter = "employeeUnitId" },
+            new("employeeTopUnit", "Çalışanın ana departmanı (alt birimler dahil)", DatasetColumnKind.BusinessUnit, All) { DerivedFrom = "employeeUnitId", RollUpToDepth = 1 },
             new("employeeTeam", "Çalışanın ekibi", DatasetColumnKind.Team, All) { DerivedFrom = "employeeUserId" },
             new("approverUserId", "Onaylayan", DatasetColumnKind.User, All) { StoreFilter = "approverUserId" },
         ])
@@ -61,7 +61,7 @@ internal static class HrReportDatasets
         ReadyReports =
         [
             new("hr.leave-requests.approved-days-by-unit", "Departmana göre onaylı izin günleri", "Onaylanan izinlerin çalışan kartındaki departman bazında gün toplamı (her talep tek departmanda sayılır).",
-                new(LeaveRequests, [], [new("status", FilterOperator.Equals, LeaveRequest.Statuses.Approved)], [new("employeeUnit")],
+                new(LeaveRequests, [], [new("status", FilterOperator.Equals, LeaveRequest.Statuses.Approved)], [new("employeeUnitId")],
                     [new(null, Aggregation.Count), new("days", Aggregation.Sum)], new("sum:days", SortDirection.Descending), ChartKind.Bar)),
             new("hr.leave-requests.days-by-type", "İzin türüne göre izin günleri", "Bekleyen ve onaylı izinlerin tür bazında gün toplamı.",
                 new(LeaveRequests, [], [new("status", FilterOperator.In, null, LeaveRequest.Statuses.Active)], [new("leaveTypeKey")],
@@ -83,8 +83,8 @@ internal static class HrReportDatasets
             new("decidedAt", "Karar zamanı", DatasetColumnKind.DateTime, All),
             new("paidAt", "Ödeme zamanı", DatasetColumnKind.DateTime, All),
             new("employeeUserId", "Çalışanın kullanıcısı", DatasetColumnKind.User, All) { StoreFilter = "employeeUserId" },
-            new("employeeUnit", "Çalışanın departmanı", DatasetColumnKind.BusinessUnit, All) { StoreFilter = "employeeUnitId" },
-            new("employeeTopUnit", "Çalışanın ana departmanı (alt birimler dahil)", DatasetColumnKind.BusinessUnit, All) { RollUpToDepth = 1 },
+            new("employeeUnitId", "Çalışanın departmanı", DatasetColumnKind.BusinessUnit, All) { StoreFilter = "employeeUnitId" },
+            new("employeeTopUnit", "Çalışanın ana departmanı (alt birimler dahil)", DatasetColumnKind.BusinessUnit, All) { DerivedFrom = "employeeUnitId", RollUpToDepth = 1 },
             new("employeeTeam", "Çalışanın ekibi", DatasetColumnKind.Team, All) { DerivedFrom = "employeeUserId" },
             new("approverUserId", "Onaylayan", DatasetColumnKind.User, All) { StoreFilter = "approverUserId" },
         ])
@@ -93,7 +93,7 @@ internal static class HrReportDatasets
         ReadyReports =
         [
             new("hr.expense-claims.amount-by-unit", "Departmana göre masraf tutarı", "Onaylanan ve ödenen masrafların çalışan kartındaki departman bazında adedi ve tutarı (para birimine göre ayrı).",
-                new(ExpenseClaims, [], [new("status", FilterOperator.In, null, [ExpenseClaim.Statuses.Approved, ExpenseClaim.Statuses.Paid])], [new("employeeUnit")],
+                new(ExpenseClaims, [], [new("status", FilterOperator.In, null, [ExpenseClaim.Statuses.Approved, ExpenseClaim.Statuses.Paid])], [new("employeeUnitId")],
                     [new(null, Aggregation.Count), new("totalAmount", Aggregation.Sum)], new("count", SortDirection.Descending), ChartKind.Bar)),
         ],
     };

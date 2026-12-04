@@ -34,11 +34,13 @@ public class HrReportDatasetsTests
     {
         foreach (var dataset in new[] { Leave, Expense })
         {
-            var unit = dataset.Columns.Single(c => c.Field == "employeeUnit");
+            var unit = dataset.Columns.Single(c => c.Field == "employeeUnitId");
             Assert.Equal(DatasetColumnKind.BusinessUnit, unit.Kind);
             Assert.Null(unit.DerivedFrom);
             Assert.Equal("employeeUnitId", unit.StoreFilter);
-            Assert.Equal(1, dataset.Columns.Single(c => c.Field == "employeeTopUnit").RollUpToDepth);
+            var top = dataset.Columns.Single(c => c.Field == "employeeTopUnit");
+            Assert.Equal("employeeUnitId", top.DerivedFrom);
+            Assert.Equal(1, top.RollUpToDepth);
             Assert.Equal("employeeUserId", dataset.Columns.Single(c => c.Field == "employeeTeam").DerivedFrom);
         }
     }
@@ -61,8 +63,7 @@ public class HrReportDatasetsTests
                     Assert.True(filters.Contains(name), $"'{name}' süzgeci ({column.Field}) depoda yok.");
                 }
 
-                var source = column.Field switch { "employeeUnit" => "employeeUnitId", "employeeTopUnit" => "employeeUnitId", _ => column.Field };
-                Assert.True(column.DerivedFrom is not null || fields.Contains(source), $"'{column.Field}' kayıt alanı değil.");
+                Assert.True(column.DerivedFrom is not null || fields.Contains(column.Field), $"'{column.Field}' kayıt alanı değil.");
             }
         }
     }
