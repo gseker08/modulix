@@ -65,6 +65,12 @@ public sealed class SessionState
 
     public bool IsModuleEnabled(string moduleKey) => Access?.EnabledModules.Contains(moduleKey) == true;
 
+    /// <summary>Kayıt türü firmanın kapattığı bir bölüme ait değilse <c>true</c> (ADR-0062); yalnızca gizleme içindir, sunucu denetler.</summary>
+    public bool IsEntityOpen(string entityKey) => Access?.ClosedEntities.Contains(entityKey) != true;
+
+    /// <summary>Bölüm kapalı değilse <c>true</c> (ADR-0062); yalnızca gizleme içindir, sunucu denetler.</summary>
+    public bool IsFeatureOpen(string featureKey) => Access?.ClosedFeatures.Contains(featureKey) != true;
+
     public bool Can(string permission) => Access?.Permissions.Contains(permission) == true;
 
     /// <summary>Yönetici (sistem) rolü var mı? Yönetici rolünü vermek ve yöneticileri yönetmek yalnızca ona açıktır.</summary>

@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using Modulix.Modules.Contracts;
 using Modulix.Modules.Crm;
+using Modulix.Modules.Marketing;
 using Modulix.Modules.Orders;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Customization;
+using Modulix.Shared.Marketing;
 using Modulix.Shared.Settings;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 
@@ -25,6 +27,8 @@ public class FeatureFieldTests(ModulixApiFactory factory) : IClassFixture<Moduli
         "core.settings.manage", "core.customization.manage",
         OrdersModule.Permissions.OrdersRead, OrdersModule.Permissions.OrdersCreate, OrdersModule.Permissions.FinancialsRead,
         ContractsModule.Permissions.ContractsRead, ContractsModule.Permissions.ContractsWrite, ContractsModule.Permissions.FinancialsRead,
+        MarketingModule.Permissions.SegmentsRead, MarketingModule.Permissions.SegmentsWrite,
+        MarketingModule.Permissions.CampaignsRead, MarketingModule.Permissions.CampaignsWrite,
     ];
 
     [Fact]
@@ -90,6 +94,33 @@ public class FeatureFieldTests(ModulixApiFactory factory) : IClassFixture<Moduli
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync($"/api/orders/from-quote/{id}")).StatusCode);
     }
 
+    [Fact]
+    public async Task Segments_and_campaigns_cannot_target_a_closed_lead_section_and_other_tenants_are_unaffected()
+    {
+        using var client = await ClientAsync(Permissions);
+        using var other = await ClientAsync(Permissions);
+        await SetAsync(client, CrmModule.Features.Leads);
+
+        var segment = await client.PostAsJsonAsync("/api/marketing/segments", new SaveSegmentRequest(Code: "adaylar", Name: "Adaylar", Target: "Lead", Kind: "Static"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, segment.StatusCode);
+        Assert.Contains("target", await segment.Content.ReadAsStringAsync());
+
+        var campaign = await client.PostAsJsonAsync("/api/marketing/campaigns", new SaveCampaignRequest(
+            Code: "aday-kampanya", Name: "Aday kampanyası", Target: "Lead", Channel: "Email", RecipientRule: "PrimaryContact"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, campaign.StatusCode);
+        var body = await campaign.Content.ReadAsStringAsync(); Assert.True(body.Contains("target"), body);
+
+        // Çekirdek hedef türü açıktır; başka firmada bölüm açıkken aynı istek başarılı olur.
+        var company = await client.PostAsJsonAsync("/api/marketing/segments", new SaveSegmentRequest(Code: "firmalar", Name: "Firmalar", Target: "Company", Kind: "Static"));
+        Assert.True(company.StatusCode == HttpStatusCode.Created, await company.Content.ReadAsStringAsync());
+        var open = await other.PostAsJsonAsync("/api/marketing/segments", new SaveSegmentRequest(Code: "adaylar", Name: "Adaylar", Target: "Lead", Kind: "Static"));
+        Assert.True(open.StatusCode == HttpStatusCode.Created, await open.Content.ReadAsStringAsync());
+
+        // Yetkisiz kullanıcı segment oluşturamaz.
+        using var member = await ClientAsync([QuotesRead]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync("/api/marketing/segments", new SaveSegmentRequest(Code: "x1", Name: "X", Target: "Company", Kind: "Static"))).StatusCode);
+    }
+
     private static async Task<List<string>> FieldsAsync(HttpClient client, string entityKey) =>
         [.. (await client.GetFromJsonAsync<List<FormLayoutDto>>("/api/form-layouts"))!.Single(l => l.EntityKey == entityKey).Fields.Select(f => f.Key)];
 
@@ -107,6 +138,7 @@ public class FeatureFieldTests(ModulixApiFactory factory) : IClassFixture<Moduli
         await factory.SetModuleAsync(tenant.Id, CrmModule.ModuleKey, enabled: true);
         await factory.SetModuleAsync(tenant.Id, OrdersModule.ModuleKey, enabled: true);
         await factory.SetModuleAsync(tenant.Id, ContractsModule.ModuleKey, enabled: true);
+        await factory.SetModuleAsync(tenant.Id, MarketingModule.ModuleKey, enabled: true);
         var user = await factory.CreateUserAsync(tenant);
         await factory.CreateRoleAsync(tenant.Id, permissions, user);
         var client = factory.CreateBrowserClient();

@@ -27,7 +27,7 @@
         </form>
         <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
         <GridColumnPicker State="grid" Changed="@(() => Task.CompletedTask)" />
-        @if (Session.Can(OrdersAccess.OrdersCreate))
+        @if (Session.Can(OrdersAccess.OrdersCreate) && Session.IsEntityOpen(CrmEntityKeys.Quote))
         {
             <a class="btn btn-primary" href="crm/teklifler"><AppIcon Name="plus" Size="16" /> @Texts.Get("orders.list.pick-quote")</a>
         }
@@ -140,8 +140,10 @@
     protected override async Task OnInitializedAsync()
     {
         views = new PersonalGridViews(Api, "orders.orders");
-        grid.Define(Columns);
         await Session.EnsureLoadedAsync();
+
+        // Teklifler bölümü kapalıysa Teklif sütunu hiç sunulmaz (ADR-0062); sunucu zaten bağlantıyı geçersiz sayar.
+        grid.Define([.. Columns.Where(c => c.Key != "quote" || Session.IsEntityOpen(CrmEntityKeys.Quote))]);
         if (Session.Can(OrdersAccess.OrdersRead))
         {
             await Lookups.LoadAsync();

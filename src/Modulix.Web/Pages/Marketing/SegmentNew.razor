@@ -50,7 +50,7 @@
                     <div class="span-6">
                         <label class="form-label" for="s-target">@Texts.Get("marketing.targetType")</label>
                         <select id="s-target" class="form-select" @bind="target">
-                            @foreach (var t in MarketingLabels.Targets) { <option value="@t.Key">@t.Label</option> }
+                            @foreach (var t in MarketingLabels.Targets.Where(t => t.Key != "Lead" || Session.IsEntityOpen(CrmEntityKeys.Lead))) { <option value="@t.Key">@t.Label</option> }
                         </select>
                         <FieldError Field="target" Errors="errors" />
                     </div>

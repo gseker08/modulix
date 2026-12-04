@@ -268,6 +268,7 @@
                             <fieldset disabled="@busy">
                                 <legend class="h6">@Texts.Get("marketing.segmentDetail.addTarget")</legend>
                                 <p class="small text-muted">@Texts.Get("marketing.segmentDetail.addTargetHelp")</p>
+                                @if (TargetSectionClosed) { <div class="alert alert-warning" role="status">@Texts.Get("marketing.targetSectionClosedNote")</div> }
                                 <div class="filters">
                                     <label class="visually-hidden" for="t-search">@Texts.Get("marketing.searchTarget")</label>
                                     <input id="t-search" class="form-control" type="search" placeholder="@Texts.Get("marketing.searchName")" @bind="targetSearch" />
@@ -565,10 +566,19 @@
     }
 
     /// <summary>Hedef arama CRM kayıtlarından yapılır (ortak firma/kişi/lead); CRM kapalı ya da yetki yoksa nedeni gösterilir.</summary>
+    /// <summary>Segmentin hedef türü (Müşteri adayı) firmada kapalı bölümdeyse hedef aranamaz ve eklenemez (ADR-0062); sunucu da reddeder.</summary>
+    private bool TargetSectionClosed => segment?.Target == "Lead" && !Session.IsEntityOpen(CrmEntityKeys.Lead);
+
     private async Task SearchTargetsAsync()
     {
         targetMessage = null;
         targetResults = null;
+        if (TargetSectionClosed)
+        {
+            targetMessage = Texts.Get("marketing.targetSectionClosedNote");
+            return;
+        }
+
         var term = Uri.EscapeDataString(targetSearch.Trim());
         switch (segment!.Target)
         {

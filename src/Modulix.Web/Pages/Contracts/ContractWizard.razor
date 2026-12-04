@@ -62,7 +62,7 @@
                     <input id="src-template" class="form-check-input" type="radio" name="source" checked="@(source == "template")" @onchange='() => source = "template"' />
                     <label class="form-check-label" for="src-template">@Texts.Get("contracts.wizard.sourceTemplate")</label>
                 </div>
-                @if (Session.IsModuleEnabled("crm") && Session.Can(CrmAccess.QuotesRead))
+                @if (Session.IsModuleEnabled("crm") && Session.Can(CrmAccess.QuotesRead) && Session.IsEntityOpen(CrmEntityKeys.Quote))
                 {
                     <div class="form-check">
                         <input id="src-quote" class="form-check-input" type="radio" name="source" checked="@(source == "quote")" @onchange='() => source = "quote"' />
@@ -515,7 +515,7 @@
         await Lookups.LoadAsync();
         var published = await Api.GetAsync<PagedResult<ContractTemplateDto>>("/api/contracts/templates?status=Published&pageSize=100");
         templates = [.. published.Value?.Items ?? []];
-        if (Session.IsModuleEnabled("crm") && Session.Can(CrmAccess.QuotesRead))
+        if (Session.IsModuleEnabled("crm") && Session.Can(CrmAccess.QuotesRead) && Session.IsEntityOpen(CrmEntityKeys.Quote))
         {
             var accepted = await Api.GetAsync<CrmPage<QuoteDto>>("/api/crm/quotes?status=Accepted&pageSize=20");
             quotes = [.. accepted.Value?.Items ?? []];

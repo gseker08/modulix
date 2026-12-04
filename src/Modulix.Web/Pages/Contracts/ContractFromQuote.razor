@@ -21,6 +21,10 @@
     {
         <div class="alert alert-warning" role="alert">@((MarkupString)Texts.Get("contracts.fromQuote.needsFinancials", $"<code>{ContractsAccess.FinancialsRead}</code>"))</div>
     }
+    else if (denied is not null)
+    {
+        <div class="alert alert-warning" role="alert">@denied</div>
+    }
     else if (notFound)
     {
         <div class="alert alert-warning" role="alert">@Texts.Get("contracts.fromQuote.notFound") <a href="crm/teklifler">@Texts.Get("contracts.fromQuote.backToQuotes")</a></div>
@@ -144,6 +148,7 @@
     ];
     private string? message;
     private bool notFound;
+    private string? denied;
     private bool busy;
     private string type = string.Empty;
     private DateOnly? startDate;
@@ -168,6 +173,13 @@
         var result = await Api.GetAsync<QuoteSourceDto>($"/api/contracts/from-quote/{QuoteId}");
         if (!result.IsSuccess)
         {
+            // Teklifler bölümü kapalıysa sunucu 403 ve açıklayıcı ileti döner (ADR-0062); "bulunamadı" denmez.
+            if (result.Status == System.Net.HttpStatusCode.Forbidden && !string.IsNullOrWhiteSpace(result.Error))
+            {
+                denied = result.Error;
+                return;
+            }
+
             notFound = true;
             return;
         }

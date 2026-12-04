@@ -56,8 +56,18 @@
         <section aria-labelledby="source-title">
             <h2 id="source-title">@Texts.Get("orders.detail.source")</h2>
             <dl class="detail-list">
-                <dt>@Texts.Get("orders.list.col.quote")</dt><dd><a href="crm/teklifler/@order.SourceQuoteId">@order.SourceQuoteNumber · V@(order.SourceQuoteRevisionNo)</a></dd>
-                @if (order.SourceOpportunityId is { } opportunity)
+                <dt>@Texts.Get("orders.list.col.quote")</dt>
+                <dd>
+                    @if (Session.IsEntityOpen(CrmEntityKeys.Quote))
+                    {
+                        <a href="crm/teklifler/@order.SourceQuoteId">@order.SourceQuoteNumber · V@(order.SourceQuoteRevisionNo)</a>
+                    }
+                    else
+                    {
+                        @($"{order.SourceQuoteNumber} · V{order.SourceQuoteRevisionNo}")
+                    }
+                </dd>
+                @if (order.SourceOpportunityId is { } opportunity && Session.IsEntityOpen(CrmEntityKeys.Opportunity))
                 {
                     <dt>@Texts.Get("orders.detail.opportunity")</dt><dd><a href="crm/firsatlar/@opportunity">@Texts.Get("orders.detail.opportunity-open")</a></dd>
                 }

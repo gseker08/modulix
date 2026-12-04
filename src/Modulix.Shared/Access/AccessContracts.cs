@@ -52,6 +52,9 @@ public sealed record MyAccessResponse(
     /// <summary>Firmanın kapattığı modül bölümlerinin anahtarları (ADR-0062, ör. "crm.leads"); menü ve ekranlar bunları gizler. Gizlemek yetki değildir.</summary>
     public IReadOnlyList<string> ClosedFeatures { get; init; } = [];
 
+    /// <summary>Kapalı bölümlerin kapsadığı kayıt türü anahtarları (ADR-0062, ör. "crm.quote"); ekranlar kapalı türe bağlantı ve seçenek göstermez. Gizlemek yetki değildir.</summary>
+    public IReadOnlyList<string> ClosedEntities { get; init; } = [];
+
     /// <summary>Firmada karşılanmayan modül bağımlılıkları (ADR-0051); yalnızca yöneticiye, bilgi için. Hakkı platform yönetir.</summary>
     public IReadOnlyList<TenantMissingDependencyDto> MissingDependencies { get; init; } = MissingDependencies ?? [];
 }

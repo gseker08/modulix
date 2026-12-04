@@ -131,6 +131,13 @@ internal sealed partial class SegmentRecordStore(MarketingStoreContext context) 
             }
         }
 
+        // Hedef türünün bölümü firmada kapalıysa (ör. Müşteri adayları) segment bu türe oluşturulamaz ya da bu türe çevrilemez (ADR-0062).
+        var targetChanged = isNew || !before.TryGetValue(entity.Id, out var previous) || previous.Target != entity.Target;
+        if (targetChanged && !await Context.IsTargetOpenAsync(entity.Target, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("target", MarketingMessages.Audience.TargetSectionClosed));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
