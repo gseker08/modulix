@@ -111,7 +111,6 @@ public sealed class DatasetCatalogTests
         DatasetColumn team = new("ownerTeam", "Sorumlunun ekibi", DatasetColumnKind.Team, All) { DerivedFrom = "ownerId" };
         Assert.Equal(2, Catalog(With(Dataset with { Columns = [.. Dataset.Columns, unit, team] })).FindDataset("sales.deals")!.Value.Dataset.Columns.Count(c => c.DerivedFrom is not null));
 
-        Assert.Throws<InvalidOperationException>(() => Catalog(With(Dataset with { Columns = [.. Dataset.Columns, unit with { DerivedFrom = null }] })));
         Assert.Throws<InvalidOperationException>(() => Catalog(With(Dataset with { Columns = [.. Dataset.Columns, unit with { DerivedFrom = "missing" }] })));
         Assert.Throws<InvalidOperationException>(() => Catalog(With(Dataset with { Columns = [.. Dataset.Columns, unit with { DerivedFrom = "stage" }] })));
         Assert.Throws<InvalidOperationException>(() => Catalog(With(Dataset with { Columns = [.. Dataset.Columns, unit with { Use = ColumnUse.Measure | ColumnUse.Show }] })));
@@ -125,6 +124,23 @@ public sealed class DatasetCatalogTests
         Assert.Throws<InvalidOperationException>(() => Catalog(With(Dataset with
         {
             Columns = [.. Dataset.Columns, new DatasetColumn("note", "Not", DatasetColumnKind.Text, All) { DerivedFrom = "ownerId" }],
+        })));
+    }
+
+    [Fact]
+    public void A_unit_column_without_a_source_is_valid_but_a_team_column_without_a_source_and_a_measure_are_not()
+    {
+        DatasetColumn unit = new("employeeUnit", "Çalışanın departmanı", DatasetColumnKind.BusinessUnit, All);
+        DatasetColumn top = unit with { Field = "employeeTop", RollUpToDepth = 1 };
+
+        var columns = Catalog(With(Dataset with { Columns = [.. Dataset.Columns, unit, top] })).FindDataset("sales.deals")!.Value.Dataset.Columns;
+        Assert.Equal(2, columns.Count(c => c.Kind == DatasetColumnKind.BusinessUnit && c.DerivedFrom is null));
+
+        Assert.Throws<InvalidOperationException>(() => Catalog(With(Dataset with { Columns = [.. Dataset.Columns, unit with { Use = ColumnUse.Measure | ColumnUse.Show }] })));
+        Assert.Throws<InvalidOperationException>(() => Catalog(With(Dataset with { Columns = [.. Dataset.Columns, unit with { RollUpToDepth = -1 }] })));
+        Assert.Throws<InvalidOperationException>(() => Catalog(With(Dataset with
+        {
+            Columns = [.. Dataset.Columns, new DatasetColumn("team", "Ekip", DatasetColumnKind.Team, All)],
         })));
     }
 

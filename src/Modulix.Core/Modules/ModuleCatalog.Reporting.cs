@@ -76,8 +76,18 @@ public sealed partial class ModuleCatalog
             return true;
         }
 
-        return column.DerivedFrom is not { } source || !dataset.Columns.Any(c => c.Field == source && c.Kind is DatasetColumnKind.User or DatasetColumnKind.Lookup)
-            || column.Use.HasFlag(ColumnUse.Measure);
+        if (column.Use.HasFlag(ColumnUse.Measure))
+        {
+            return true;
+        }
+
+        // DerivedFrom'suz departman: değer kayıtta zaten departman kimliğidir (kayıt deposunun alanı). Ekip her zaman kaynak ister.
+        if (column.DerivedFrom is null)
+        {
+            return column.Kind != DatasetColumnKind.BusinessUnit;
+        }
+
+        return !dataset.Columns.Any(c => c.Field == column.DerivedFrom && c.Kind is DatasetColumnKind.User or DatasetColumnKind.Lookup);
     }
 
     private void ValidateDataset(string moduleKey, DatasetDefinition dataset)

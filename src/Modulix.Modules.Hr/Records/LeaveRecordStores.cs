@@ -29,6 +29,29 @@ internal static class EmployeeNames
 }
 
 /// <summary>
+/// Çalışan kimliği → çalışan kartındaki departman (Employee.BusinessUnitId); rapor merkezinin departman kırılımı içindir ve toplu yüklenir.
+/// Kartta departmanı olmayan çalışan sözlükte yer almaz.
+/// </summary>
+internal static class EmployeeUnits
+{
+    public static async Task LoadAsync(HrStoreContext context, IEnumerable<Guid> employeeIds, Dictionary<Guid, Guid?> units, CancellationToken cancellationToken)
+    {
+        Guid[] missing = [.. employeeIds.Where(id => id != Guid.Empty && !units.ContainsKey(id)).Distinct()];
+        if (missing.Length == 0)
+        {
+            return;
+        }
+
+        var rows = await context.Data.Set<Employee>().AsNoTracking().Where(e => missing.Contains(e.Id))
+            .Select(e => new { e.Id, e.BusinessUnitId }).ToListAsync(cancellationToken);
+        foreach (var row in rows)
+        {
+            units[row.Id] = row.BusinessUnitId;
+        }
+    }
+}
+
+/// <summary>
 /// Yıllık izin hakkı (ADR-0042 dilim 2). Çalışan ve yıl yalnızca oluştururken verilir; bir çalışanın bir yılda tek hakkı olur. Hak ve devreden gün
 /// İK tarafından girilir; kullanılan gün yalnızca izin talebi iş akışınca güncellenir ve hak, kullanılandan aşağı çekilemez. Kayıt sahibi çalışanın
 /// kullanıcısıdır (veri kapsamı "kendi" olan çalışan yalnızca kendi hakkını görür). İzin kullanılmış hak silinmez.
@@ -149,6 +172,7 @@ internal sealed class LeaveBalanceRecordStore(HrStoreContext context) : HrRecord
 internal sealed class LeaveRequestRecordStore(HrStoreContext context) : HrRecordStore<LeaveRequest>(context)
 {
     private readonly Dictionary<Guid, string> names = [];
+    private readonly Dictionary<Guid, Guid?> units = [];
 
     public override string EntityKey => HrModule.Entities.LeaveRequest;
 
@@ -192,12 +216,18 @@ internal sealed class LeaveRequestRecordStore(HrStoreContext context) : HrRecord
         Field.Computed<LeaveRequest>("decidedAt", r => r.DecidedAt?.ToString("O")),
         Field.Computed<LeaveRequest>("decisionReason", r => r.DecisionReason),
         Field.Computed<LeaveRequest>("employeeName", r => names.GetValueOrDefault(r.EmployeeId)),
+
+        // Rapor merkezi departman kırılımı: çalışan kartındaki departman (hesabı olmayan çalışanda da dolu). Okuma iznini değiştirmez.
+        Field.Computed<LeaveRequest>("employeeUnitId", r => units.GetValueOrDefault(r.EmployeeId)?.ToString()),
     ];
 
     private IReadOnlyList<RecordField<LeaveRequest>>? fields;
 
-    protected override IReadOnlyDictionary<string, RecordFilter<LeaveRequest>> Filters { get; } = new Dictionary<string, RecordFilter<LeaveRequest>>
+    private IReadOnlyDictionary<string, RecordFilter<LeaveRequest>>? filters;
+
+    protected override IReadOnlyDictionary<string, RecordFilter<LeaveRequest>> Filters => filters ??= new Dictionary<string, RecordFilter<LeaveRequest>>
     {
+        ["employeeUnitId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(r => Employees.Any(e => e.Id == r.EmployeeId && e.BusinessUnitId == id)) : null,
         ["status"] = (q, v) => v.Split(',') is var statuses && statuses.All(LeaveRequest.Statuses.All.Contains) ? q.Where(r => statuses.Contains(r.Status)) : null,
         ["employeeId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(r => r.EmployeeId == id) : null,
         ["leaveTypeKey"] = (q, v) => v.Length is > 0 and <= 100 ? q.Where(r => r.LeaveTypeKey == v) : null,
@@ -240,8 +270,11 @@ internal sealed class LeaveRequestRecordStore(HrStoreContext context) : HrRecord
         return source.Where(r => employees.Contains(r.EmployeeId) || (r.Description != null && r.Description.Contains(term)));
     }
 
-    protected override Task PrepareAsync(IReadOnlyCollection<LeaveRequest> entities, CancellationToken cancellationToken) =>
-        EmployeeNames.LoadAsync(Context, entities.Select(r => r.EmployeeId), names, cancellationToken);
+    protected override async Task PrepareAsync(IReadOnlyCollection<LeaveRequest> entities, CancellationToken cancellationToken)
+    {
+        await EmployeeNames.LoadAsync(Context, entities.Select(r => r.EmployeeId), names, cancellationToken);
+        await EmployeeUnits.LoadAsync(Context, entities.Select(r => r.EmployeeId), units, cancellationToken);
+    }
 
     protected override Task BeforeDeleteAsync(LeaveRequest entity, CancellationToken cancellationToken) =>
         throw new RecordConflictException(HrMessages.Leave.NoDelete);

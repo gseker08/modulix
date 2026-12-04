@@ -5,11 +5,13 @@ using Modulix.Core.Contracts.Credentials;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Hr.Domain;
 using Modulix.Modules.Hr.Endpoints;
 using Modulix.Modules.Hr.Records;
+using Modulix.Modules.Hr.Reporting;
 
 namespace Modulix.Modules.Hr;
 
@@ -336,6 +338,9 @@ public sealed class HrModule : IModule, IModuleEndpoints
             UserFields = ["authorUserId"],
         },
     ];
+
+    /// <summary>Rapor merkezine katkı (ADR-0054, dilim 4b): izin talepleri ve masraf beyanları veri kümeleri.</summary>
+    ModuleReporting IModule.Reports => HrReportDatasets.Reporting;
 
     IReadOnlyList<SensitiveFields> IModule.SensitiveFields { get; } =
     [

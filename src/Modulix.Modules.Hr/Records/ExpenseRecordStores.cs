@@ -17,6 +17,7 @@ namespace Modulix.Modules.Hr.Records;
 internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : HrRecordStore<ExpenseClaim>(context)
 {
     private readonly Dictionary<Guid, string> names = [];
+    private readonly Dictionary<Guid, Guid?> units = [];
 
     public override string EntityKey => HrModule.Entities.ExpenseClaim;
 
@@ -57,12 +58,18 @@ internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : 
         Field.Computed<ExpenseClaim>("paidAt", c => c.PaidAt?.ToString("O")),
         Field.Computed<ExpenseClaim>("paymentReference", c => c.PaymentReference),
         Field.Computed<ExpenseClaim>("employeeName", c => names.GetValueOrDefault(c.EmployeeId)),
+
+        // Rapor merkezi departman kırılımı: çalışan kartındaki departman. Okuma iznini değiştirmez.
+        Field.Computed<ExpenseClaim>("employeeUnitId", c => units.GetValueOrDefault(c.EmployeeId)?.ToString()),
     ];
 
     private IReadOnlyList<RecordField<ExpenseClaim>>? fields;
 
-    protected override IReadOnlyDictionary<string, RecordFilter<ExpenseClaim>> Filters { get; } = new Dictionary<string, RecordFilter<ExpenseClaim>>
+    private IReadOnlyDictionary<string, RecordFilter<ExpenseClaim>>? filters;
+
+    protected override IReadOnlyDictionary<string, RecordFilter<ExpenseClaim>> Filters => filters ??= new Dictionary<string, RecordFilter<ExpenseClaim>>
     {
+        ["employeeUnitId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(c => Employees.Any(e => e.Id == c.EmployeeId && e.BusinessUnitId == id)) : null,
         ["status"] = (q, v) => v.Split(',') is var statuses && statuses.All(ExpenseClaim.Statuses.All.Contains) ? q.Where(c => statuses.Contains(c.Status)) : null,
         ["employeeId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(c => c.EmployeeId == id) : null,
         ["approverUserId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(c => c.ApproverUserId == id) : null,
@@ -101,8 +108,11 @@ internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : 
         return source.Where(c => employees.Contains(c.EmployeeId) || c.Title.Contains(term));
     }
 
-    protected override Task PrepareAsync(IReadOnlyCollection<ExpenseClaim> entities, CancellationToken cancellationToken) =>
-        EmployeeNames.LoadAsync(Context, entities.Select(c => c.EmployeeId), names, cancellationToken);
+    protected override async Task PrepareAsync(IReadOnlyCollection<ExpenseClaim> entities, CancellationToken cancellationToken)
+    {
+        await EmployeeNames.LoadAsync(Context, entities.Select(c => c.EmployeeId), names, cancellationToken);
+        await EmployeeUnits.LoadAsync(Context, entities.Select(c => c.EmployeeId), units, cancellationToken);
+    }
 
     protected override Task<string?> FileWriteDeniedAsync(ExpenseClaim entity, CancellationToken cancellationToken) =>
         ExpenseAccess.CannotChangeFilesAsync(Context, entity.Id, cancellationToken);

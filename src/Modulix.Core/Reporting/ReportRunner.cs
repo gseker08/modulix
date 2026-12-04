@@ -88,11 +88,19 @@ public sealed class ReportRunner(
             .Concat(spec.Sort is { } sort ? [sort.Field] : [])
             .Distinct(StringComparer.Ordinal)
             .Select(columns.Find)
-            .Where(c => c is { Kind: DatasetColumnKind.BusinessUnit or DatasetColumnKind.Team, DerivedFrom: not null })
+            .Where(c => c is { Kind: DatasetColumnKind.BusinessUnit or DatasetColumnKind.Team })
+            .Where(c => c!.DerivedFrom is not null || c.RollUpToDepth is not null)
             .Select(c => c!)
             .ToList();
         foreach (var column in used)
         {
+            if (column.DerivedFrom is null)
+            {
+                // DerivedFrom'suz departman: değer kayıtta zaten departman kimliği; yalnız üst departmana yuvarlanır.
+                await RollUpOwnUnitAsync(column, rows, cancellationToken);
+                continue;
+            }
+
             var userIds = rows
                 .Select(r => Guid.TryParse(ReportAggregator.Text(ReportAggregator.Raw(r.Values, column.DerivedFrom!)), out var id) ? id : Guid.Empty)
                 .Where(id => id != Guid.Empty)
@@ -113,6 +121,24 @@ public sealed class ReportRunner(
                 {
                     row.Values[column.Field] = target.ToString();
                 }
+            }
+        }
+    }
+
+    private async Task RollUpOwnUnitAsync(DatasetColumn column, List<RecordData> rows, CancellationToken cancellationToken)
+    {
+        if (column.RollUpToDepth is not { } depth)
+        {
+            return;
+        }
+
+        var tree = (await units.ListAsync(cancellationToken)).ToDictionary(u => u.Id);
+        foreach (var row in rows)
+        {
+            if (Guid.TryParse(ReportAggregator.Text(ReportAggregator.Raw(row.Values, column.Field)), out var unitId)
+                && tree.TryGetValue(unitId, out var unit) && unit.PathIds.Count > depth)
+            {
+                row.Values[column.Field] = unit.PathIds[depth].ToString();
             }
         }
     }
