@@ -16,7 +16,8 @@ internal sealed class TenantSettings(
     IModuleEntitlements entitlements,
     ITenantContextAccessor tenantAccessor,
     ICompanyContextAccessor companyAccessor,
-    IRecordPipeline pipeline) : ITenantSettings
+    IRecordPipeline pipeline,
+    Modulix.Core.Contracts.Modules.IFeatureAccess features) : ITenantSettings
 {
     public async Task<IReadOnlyList<TenantSettingValue>> GetAsync(CancellationToken cancellationToken)
     {
@@ -59,6 +60,8 @@ internal sealed class TenantSettings(
         ArgumentNullException.ThrowIfNull(values);
         var current = (await GetAsync(cancellationToken)).ToDictionary(s => s.Definition.Key, StringComparer.Ordinal);
 
+        // Lisanssız bölüm (ADR-0062 dilim 2) kapalı sayılır: bağımlılık denetimi buna göre yapılır, tercihteki lisanssız anahtar sessizce kabul edilir.
+        var unlicensed = await features.UnlicensedFeaturesAsync(cancellationToken);
         var errors = new List<RecordFieldError>();
         foreach (var (key, write) in values)
         {
@@ -70,7 +73,7 @@ internal sealed class TenantSettings(
 
             if ((SettingRules.Validate(setting.Definition, write?.Value)
                     ?? (FeatureDependencyRules.ModuleOfSettingKey(key) is { } featureModule
-                        ? FeatureDependencyRules.Validate(catalog, featureModule, write?.Value)
+                        ? FeatureDependencyRules.Validate(catalog, featureModule, write?.Value, unlicensed)
                         : null)) is { } error)
             {
                 errors.Add(new RecordFieldError(key, error));

@@ -206,3 +206,7 @@ Bilinen sınırlar: okumalar artık tek tek kaydedilir (aşağıdaki not); hassa
 - **Erişimle bağ yok:** vadesi geçen kayıt erişimi kesmez; yalnızca uyarı gösterir. Lisans bitişi plan/abonelikte (Dilim 3-4) açıkça yönetilir. Otomatik kesme istenirse ayrı karar olur.
 - **Silinmez:** iptal gerekçesiyle kalır; ödenen/iptal edilen kayıt yeniden açılmaz.
 - **Bilinen sınırlar:** KDV/vergi, kısmi ödeme, tekrarlayan fatura üretimi, firma tarafında görüntüleme yoktur.
+
+## Not (4 Aralık 2026): modül bölümü lisansı
+
+`PlanFeatures` (planın dışladığı özellikler) ve firma bazlı istisna `TenantFeatureOverrides` olarak ADR-0062 dilim 2'de eklendi; ayrıntı orada. Varsayılan hepsi dahildir, boş tablo davranışı değiştirmez.

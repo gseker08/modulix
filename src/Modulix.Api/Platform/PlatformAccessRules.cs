@@ -78,6 +78,9 @@ public static class PlatformAccessRules
         ["POST /api/platform/plans"] = Fin,
         ["PUT /api/platform/plans/{planId}"] = Fin,
         ["PUT /api/platform/tenants/{tenantId}/plan"] = Fin,
+        // Modül bölümü lisansı (ADR-0062 dilim 2): plan lisansı plan uçlarıyla (Finans); firma istisnası modül hakkı gibi Operasyon ya da Finans.
+        ["PUT /api/platform/tenants/{tenantId}/features/{featureKey}"] = Ops | Fin,
+        ["POST /api/platform/tenants/{tenantId}/features/{featureKey}/revoke"] = Ops | Fin,
         ["PUT /api/platform/tenants/{tenantId}/limits/{limitKey}"] = Fin,
         ["POST /api/platform/tenants/{tenantId}/limits/{limitKey}/revoke"] = Fin,
         // Ödeme kayıtları (Dilim 7c): Finans yönetir.

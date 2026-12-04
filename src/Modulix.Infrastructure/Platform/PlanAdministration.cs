@@ -60,6 +60,7 @@ internal sealed class PlanAdministration(
     {
         ArgumentNullException.ThrowIfNull(input);
         var plan = new Plan(input.Key, input.Name, ValidateModules(input.Modules), input.Limits);
+        ApplyExcludedFeatures(plan, input.ExcludedFeatures, previous: null);
         if (await db.Plans.AnyAsync(p => p.Key == plan.Key, cancellationToken))
         {
             throw new UserAdministrationException(UserAdministrationError.Conflict, $"'{plan.Key}' anahtarlı plan zaten var.");
@@ -78,7 +79,14 @@ internal sealed class PlanAdministration(
             ?? throw new UserAdministrationException(UserAdministrationError.NotFound, "Plan bulunamadı.");
         var before = Describe(plan);
         var modulesBefore = plan.Modules.Select(m => m.ModuleKey).ToHashSet(StringComparer.Ordinal);
+        var excludedBefore = plan.ExcludedFeatures.Select(f => f.FeatureKey).ToHashSet(StringComparer.Ordinal);
         plan.Update(input.Name, ValidateModules(input.Modules), input.Limits, input.IsActive);
+        ApplyExcludedFeatures(plan, input.ExcludedFeatures, excludedBefore);
+        if (!excludedBefore.SetEquals(plan.ExcludedFeatures.Select(f => f.FeatureKey)))
+        {
+            await EnsureSubscribersFitAsync(plan, excludedBefore, cancellationToken);
+        }
+
         if (!modulesBefore.SetEquals(plan.Modules.Select(m => m.ModuleKey)))
         {
             // Plan kaydedilmeden önce: değişiklik hiçbir geçerli abonede zorunlu bağımlılığı bozmamalı (ADR-0051).
@@ -114,6 +122,56 @@ internal sealed class PlanAdministration(
 
         var count = await db.TenantSubscriptions.CountAsync(s => s.PlanId == plan.Id && s.EndedAt == null, cancellationToken);
         return ToInfo(plan, count);
+    }
+
+    // Dışlanan bölümler katalogdan doğrulanır (bilinmeyen anahtar reddedilir); null mevcut dışlamayı korur (yalnızca planda olmayan modülün
+    // satırları temizlenir). Lisanslı kalan bölümün bağımlılığı dışlanamaz; önceden var olan tutarsızlık yeni değişikliği engellemez.
+    private void ApplyExcludedFeatures(Plan plan, IReadOnlyCollection<string>? requested, IReadOnlySet<string>? previous)
+    {
+        var keys = requested?.Select(k => (k ?? string.Empty).Trim()).Where(k => k.Length > 0).ToList()
+            ?? [.. plan.ExcludedFeatures.Select(f => f.FeatureKey)];
+        var unknown = keys.Where(k => catalog.FindFeature(k) is null).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new ArgumentException($"Tanımlı olmayan bölüm: {string.Join(", ", unknown)}.", "excludedFeatures");
+        }
+
+        var planModules = plan.Modules.Select(m => m.ModuleKey).ToHashSet(StringComparer.Ordinal);
+        plan.SetExcludedFeatures(keys, k => planModules.Contains(catalog.FindFeature(k)!.Value.ModuleKey));
+        var excluded = plan.ExcludedFeatures.Select(f => f.FeatureKey).ToHashSet(StringComparer.Ordinal);
+        var ignore = previous is null ? null : FeatureLicenseRules.ViolatingFeatures(catalog, previous);
+        if (FeatureLicenseRules.FindViolation(catalog, excluded, ignore) is { } violation)
+        {
+            throw new ArgumentException(FeatureLicenseRules.Describe(violation), "excludedFeatures");
+        }
+    }
+
+    // Plan dışlaması değişince geçerli abonelerin (firma istisnalarıyla birlikte) lisans kümesi de tutarlı kalmalı (EnsureFits kalıbı).
+    private async Task EnsureSubscribersFitAsync(Plan plan, IReadOnlySet<string> excludedBefore, CancellationToken cancellationToken)
+    {
+        var subscriberIds = await db.TenantSubscriptions.AsNoTracking()
+            .Where(s => s.PlanId == plan.Id && s.EndedAt == null)
+            .Select(s => s.TenantId)
+            .ToListAsync(cancellationToken);
+        if (subscriberIds.Count == 0)
+        {
+            return;
+        }
+
+        var overrides = await db.TenantFeatureOverrides.AsNoTracking()
+            .Where(o => subscriberIds.Contains(o.TenantId) && o.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+        var excludedAfter = plan.ExcludedFeatures.Select(f => f.FeatureKey).ToHashSet(StringComparer.Ordinal);
+        foreach (var tenantId in subscriberIds)
+        {
+            var tenantOverrides = overrides.Where(o => o.TenantId == tenantId).ToDictionary(o => o.FeatureKey, o => o.Allow, StringComparer.Ordinal);
+            var before = FeatureLicenseRules.DirectUnlicensed(catalog, excludedBefore, true, tenantOverrides);
+            var after = FeatureLicenseRules.DirectUnlicensed(catalog, excludedAfter, true, tenantOverrides);
+            if (FeatureLicenseRules.FindViolation(catalog, after, FeatureLicenseRules.ViolatingFeatures(catalog, before)) is { } violation)
+            {
+                throw new UserAdministrationException(UserAdministrationError.Conflict, FeatureLicenseRules.Describe(violation));
+            }
+        }
     }
 
     public async Task<TenantPlanOverview> GetTenantPlanAsync(Guid tenantId, CancellationToken cancellationToken)
@@ -292,6 +350,7 @@ internal sealed class PlanAdministration(
         ["isActive"] = plan.IsActive,
         ["modules"] = new JsonArray([.. plan.Modules.Select(m => m.ModuleKey).Order(StringComparer.Ordinal).Select(k => JsonValue.Create(k))]),
         ["limits"] = new JsonObject(plan.Limits.OrderBy(l => l.LimitKey, StringComparer.Ordinal).Select(l => KeyValuePair.Create(l.LimitKey, (JsonNode?)JsonValue.Create(l.Value)))),
+        ["excludedFeatures"] = new JsonArray([.. plan.ExcludedFeatures.Select(f => f.FeatureKey).Order(StringComparer.Ordinal).Select(k => JsonValue.Create(k))]),
     };
 
     private PlanInfo ToInfo(Plan plan, int subscribers) => new(
@@ -301,7 +360,8 @@ internal sealed class PlanAdministration(
         plan.IsActive,
         [.. catalog.Modules.Select(m => m.Key).Where(k => plan.Modules.Any(m => m.ModuleKey == k))],
         plan.Limits.ToDictionary(l => l.LimitKey, l => l.Value),
-        subscribers);
+        subscribers,
+        [.. catalog.Features.Select(f => f.Feature.Key).Where(k => plan.ExcludedFeatures.Any(f => f.FeatureKey == k))]);
 
     private static string Required(string? value, string field, string message) =>
         string.IsNullOrWhiteSpace(value) ? throw new ArgumentException(message, field) : value.Trim();

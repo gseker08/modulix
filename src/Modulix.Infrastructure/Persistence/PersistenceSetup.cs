@@ -108,6 +108,7 @@ public static class PersistenceSetup
         services.AddScoped<IModuleWriteAccess>(provider => provider.GetRequiredService<IModuleLicense>());
         services.AddScoped<IEntitlementResolver, Modulix.Infrastructure.Platform.EntitlementResolver>();
         services.AddScoped<IPlanAdministration, Modulix.Infrastructure.Platform.PlanAdministration>();
+        services.AddScoped<IFeatureLicenseAdministration, Modulix.Infrastructure.Platform.FeatureLicenseAdministration>();
         services.AddScoped<ILicenseApplier, Modulix.Infrastructure.Platform.LicenseApplier>();
         services.AddScoped<IBillingLedger, Modulix.Infrastructure.Platform.BillingLedger>();
         services.AddScoped<IPlatformHealth, Modulix.Infrastructure.Platform.PlatformHealth>();

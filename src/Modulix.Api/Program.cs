@@ -256,6 +256,7 @@ app.MapCommunicationPublicEndpoints();
 app.MapPlatformEndpoints();
 app.MapPlatformEventEndpoints();
 app.MapPlatformPlanEndpoints();
+app.MapPlatformFeatureLicenseEndpoints();
 app.MapPlatformHealthEndpoints();
 app.MapSupportAccessEndpoints();
 app.MapPlatformBillingEndpoints();

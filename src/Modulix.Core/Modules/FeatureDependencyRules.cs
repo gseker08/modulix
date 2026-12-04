@@ -33,9 +33,10 @@ public static class FeatureDependencyRules
 
     /// <summary>
     /// Kapalı bölüm listesi geçerliyse <c>null</c>; değilse ilk hata: modülün tanımlamadığı anahtar ya da açık kalan bir bölümün
-    /// bağlı olduğu bölümü kapatma.
+    /// bağlı olduğu bölümü kapatma. <paramref name="unlicensed"/> (lisans katmanı, dilim 2) lisanssız bölümlerdir: bunlar zaten kapalı sayılır,
+    /// yani bağımlıları lisanssızsa kapatma engellenmez ve tercihte yer alan lisanssız anahtar sessizce kabul edilir.
     /// </summary>
-    public static ServerMessage? Validate(ModuleCatalog catalog, string moduleKey, string? value)
+    public static ServerMessage? Validate(ModuleCatalog catalog, string moduleKey, string? value, IReadOnlySet<string>? unlicensed = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(moduleKey);
@@ -56,7 +57,7 @@ public static class FeatureDependencyRules
             }
         }
 
-        foreach (var feature in declared.Where(f => !closed.Contains(f.Key)))
+        foreach (var feature in declared.Where(f => !closed.Contains(f.Key) && unlicensed?.Contains(f.Key) != true))
         {
             foreach (var dependency in feature.DependsOn.Where(closed.Contains))
             {

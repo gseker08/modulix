@@ -73,6 +73,11 @@ public partial class PlatformAdministrationTests
         Assert.Equal(HttpStatusCode.Forbidden, (await operations.PostAsJsonAsync("/api/platform/plans", new SavePlanRequest(NewPlanKey(), "Ad", ["crm"]))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await operations.PutAsJsonAsync($"/api/platform/tenants/{tenant.Id}/plan", new AssignPlanRequest("x", "x"))).StatusCode);
 
+        // Bölüm lisansı istisnası: Destek yazamaz, Operasyon yazar (plan lisansı ise Finans'ta).
+        Assert.Equal(HttpStatusCode.Forbidden, (await support.PutAsJsonAsync($"/api/platform/tenants/{tenant.Id}/features/crm.quotes", new SetFeatureLicenseRequest(false, "x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await operations.PutAsJsonAsync($"/api/platform/tenants/{tenant.Id}/features/crm.quotes", new SetFeatureLicenseRequest(false, "Operasyon"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await operations.PostAsJsonAsync($"/api/platform/tenants/{tenant.Id}/features/crm.quotes/revoke", new RevokeFeatureLicenseRequest("Operasyon"))).StatusCode);
+
         // Finans: plan, abonelik, limit ve modül koşulları; firma durumu yok.
         var plan = await CreatePlanAsync(finance, NewPlanKey(), ["crm"], seats: 10);
         Assert.Equal(HttpStatusCode.NoContent, (await finance.PutAsJsonAsync($"/api/platform/tenants/{tenant.Id}/plan", new AssignPlanRequest(plan.Key, "Finans"))).StatusCode);

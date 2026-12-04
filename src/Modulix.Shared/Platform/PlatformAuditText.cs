@@ -19,6 +19,8 @@ public static class PlatformAuditText
         ("tenant.support-access-granted", "Destek erişimi açıldı"),
         ("tenant.support-access-revoked", "Destek erişimi kapatıldı"),
         ("tenant.plan-assigned", "Plan atandı"),
+        ("tenant.feature-license-set", "Bölüm lisansı istisnası verildi"),
+        ("tenant.feature-license-revoked", "Bölüm lisansı istisnası geri alındı"),
         ("tenant.license-applied", "Lisans dosyası uygulandı"),
         ("tenant.billing-created", "Ödeme kaydı açıldı"),
         ("tenant.billing-paid", "Ödeme alındı"),

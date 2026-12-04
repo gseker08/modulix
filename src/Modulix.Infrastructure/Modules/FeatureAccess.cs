@@ -2,15 +2,18 @@ using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
+using Modulix.Core.Platform;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Modules;
 
 /// <summary>
-/// Modül bölümü çözümleyicisi (ADR-0062): etkin hak = modül açık VE lisans izin veriyor VE firma kapatmamış. Dilim 1'de her bölüm
-/// lisanslı sayılır (lisans katmanı dilim 2'de eklenir); modülün açık/salt okunur olması <c>ICurrentAccess</c> ve lisans adımında zaten önceliklidir.
-/// Tenant oturumdan gelir; tercih firma ayarından (<c>modül.features.disabled</c>) istek başına bir kez okunur (scoped), yazan istek
-/// bittiğinde önbellek de biter. Ayar okunamayacak kadar bozuksa hiçbir bölüm kapalı sayılmaz. Doğrudan veritabanını okur
+/// Modül bölümü çözümleyicisi (ADR-0062): etkin hak = modül açık VE lisans izin veriyor VE firma kapatmamış. Lisans (dilim 2) platform
+/// tablolarından gelir: geçerli firma istisnası > planın dışlaması (geçerli abonelik varsa) > izinli (<see cref="FeatureLicenseRules"/>); lisanssız
+/// bölüm kapalı bölümlere katılır, böylece menü, izin, uç nokta, lookup, otomasyon ve işler ek kod olmadan uyar. Modülün açık/salt okunur
+/// olması <c>ICurrentAccess</c> ve lisans adımında zaten önceliklidir. Tenant oturumdan gelir; tercih firma ayarından
+/// (<c>modül.features.disabled</c>) ve lisans platform tablolarından (açık TenantId süzgeciyle; bu tablolar RLS dışıdır) istek başına bir kez
+/// okunur (scoped), yazan istek bittiğinde önbellek de biter. Ayar okunamayacak kadar bozuksa hiçbir bölüm kapalı sayılmaz. Doğrudan veritabanını okur
 /// (<c>ITenantSettings</c> kayıt boru hattına, o da <c>ICurrentAccess</c>'e bağlı olduğundan döngü olurdu).
 /// </summary>
 internal sealed class FeatureAccess(ModulixDbContext db, ModuleCatalog catalog, ITenantContextAccessor tenantAccessor) : IFeatureAccess
@@ -18,6 +21,47 @@ internal sealed class FeatureAccess(ModulixDbContext db, ModuleCatalog catalog, 
     private IReadOnlySet<string>? closed;
     private Guid? closedTenant;
     private IReadOnlySet<string>? closedPermissions;
+    private IReadOnlySet<string>? unlicensed;
+    private Guid? unlicensedTenant;
+
+    public async Task<IReadOnlySet<string>> UnlicensedFeaturesAsync(CancellationToken cancellationToken)
+    {
+        // Tenant yokken sonuç saklanmaz; saklanan sonuç yalnızca kendi tenant'ı için geçerlidir.
+        var tenantId = tenantAccessor.Current?.TenantId;
+        if (tenantId is null)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        if (unlicensed is not null && unlicensedTenant == tenantId)
+        {
+            return unlicensed;
+        }
+
+        if (!catalog.Features.Any())
+        {
+            return unlicensed = new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        var tenant = tenantId.Value;
+        var subscription = await db.TenantSubscriptions.AsNoTracking()
+            .Where(s => s.TenantId == tenant && s.EndedAt == null)
+            .Select(s => new { Excluded = db.Set<PlanFeature>().Where(f => f.PlanId == s.PlanId).Select(f => f.FeatureKey).ToList() })
+            .FirstOrDefaultAsync(cancellationToken);
+        var overrides = await db.TenantFeatureOverrides.AsNoTracking()
+            .Where(o => o.TenantId == tenant && o.RevokedAt == null)
+            .Select(o => new { o.FeatureKey, o.Allow })
+            .ToListAsync(cancellationToken);
+
+        unlicensedTenant = tenant;
+        closed = null;
+        closedPermissions = null;
+        return unlicensed = FeatureLicenseRules.ResolveUnlicensed(
+            catalog,
+            subscription is null ? new HashSet<string>(StringComparer.Ordinal) : subscription.Excluded.ToHashSet(StringComparer.Ordinal),
+            subscription is not null,
+            overrides.ToDictionary(o => o.FeatureKey, o => o.Allow, StringComparer.Ordinal));
+    }
 
     public async Task<IReadOnlySet<string>> ClosedFeaturesAsync(CancellationToken cancellationToken)
     {
@@ -54,6 +98,8 @@ internal sealed class FeatureAccess(ModulixDbContext db, ModuleCatalog catalog, 
             return result;
         }
 
+        // Lisanssız bölümler de kapalı sayılır; firma tercihi (yukarıdaki küme) olduğu gibi korunur, yalnızca sonuç birleştirilir.
+        result.UnionWith(await UnlicensedFeaturesAsync(cancellationToken));
         closedTenant = tenantAccessor.Current.TenantId;
         closedPermissions = null;
         return closed = result;

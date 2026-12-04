@@ -69,6 +69,8 @@ public class ModulixDbContext(
 
     public DbSet<LimitOverride> LimitOverrides => Set<LimitOverride>();
 
+    public DbSet<TenantFeatureOverride> TenantFeatureOverrides => Set<TenantFeatureOverride>();
+
     public DbSet<SupportAccessGrant> SupportAccessGrants => Set<SupportAccessGrant>();
 
     public DbSet<SupportAccessRead> SupportAccessReads => Set<SupportAccessRead>();

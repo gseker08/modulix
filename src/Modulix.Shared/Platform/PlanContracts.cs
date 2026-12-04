@@ -4,16 +4,43 @@ namespace Modulix.Shared.Platform;
 
 /// <summary>Plan. <see cref="Limits"/>'te olmayan limit sınırsızdır; <see cref="SubscriberCount"/> geçerli abone firma sayısıdır.</summary>
 public sealed record PlanDto(
-    Guid Id, string Key, string Name, bool IsActive, IReadOnlyList<string> Modules, IReadOnlyDictionary<string, int> Limits, int SubscriberCount);
+    Guid Id, string Key, string Name, bool IsActive, IReadOnlyList<string> Modules, IReadOnlyDictionary<string, int> Limits, int SubscriberCount,
+    IReadOnlyList<string>? ExcludedFeatures = null);
 
-/// <summary>Plan oluşturma/güncelleme. Anahtar yalnızca oluştururken kullanılır, sonradan değişmez.</summary>
+/// <summary>
+/// Plan oluşturma/güncelleme. Anahtar yalnızca oluştururken kullanılır, sonradan değişmez. <see cref="ExcludedFeatures"/> planın dışladığı
+/// modül bölümleridir (ADR-0062 dilim 2); <c>null</c> mevcut dışlamayı değiştirmez.
+/// </summary>
 public sealed record SavePlanRequest(
-    string Key, string Name, IReadOnlyList<string>? Modules = null, IReadOnlyDictionary<string, int>? Limits = null, bool IsActive = true);
+    string Key, string Name, IReadOnlyList<string>? Modules = null, IReadOnlyDictionary<string, int>? Limits = null, bool IsActive = true,
+    IReadOnlyList<string>? ExcludedFeatures = null);
 
 /// <summary>Satışa konu limit tanımı (ekranda alan adı için).</summary>
 public sealed record LimitDefinitionDto(string Key, string Name);
 
-public sealed record PlansResponse(IReadOnlyList<PlanDto> Plans, IReadOnlyList<LimitDefinitionDto> Limits);
+/// <summary>Katalogdaki bir modül bölümü (plan editöründe gruplamak için): anahtar, modül, ad ve bağlı olduğu bölümler.</summary>
+public sealed record FeatureDefinitionDto(string Key, string ModuleKey, string Name, IReadOnlyList<string> DependsOn);
+
+public sealed record PlansResponse(IReadOnlyList<PlanDto> Plans, IReadOnlyList<LimitDefinitionDto> Limits, IReadOnlyList<FeatureDefinitionDto>? Features = null);
+
+/// <summary>Firmadaki bir bölümün lisansı: planın izni, geçerli istisna ve etkin sonuç (<see cref="Licensed"/>).</summary>
+public sealed record TenantFeatureLicenseDto(
+    string FeatureKey,
+    string ModuleKey,
+    string Name,
+    bool PlanAllows,
+    bool? OverrideAllow,
+    string? OverrideReason,
+    DateTimeOffset? OverrideCreatedAt,
+    bool Licensed);
+
+/// <summary>Firmanın bölüm lisansı. <see cref="PlanKey"/> boşsa geçerli abonelik yoktur (kısıt yok).</summary>
+public sealed record TenantFeatureLicenseResponse(string? PlanKey, string? PlanName, IReadOnlyList<TenantFeatureLicenseDto> Features);
+
+/// <summary>Firma bölüm lisansı istisnası: <see cref="Allow"/> plan dışlasa da izin verir, değilse plan izin verse de yasaklar; gerekçe zorunludur.</summary>
+public sealed record SetFeatureLicenseRequest(bool Allow, string Reason);
+
+public sealed record RevokeFeatureLicenseRequest(string Reason);
 
 public enum LimitSourceDto
 {

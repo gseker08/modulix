@@ -32,6 +32,12 @@ public interface IFeatureAccess
     /// <summary>Bölüm açık mı? Bilinmeyen anahtar açık sayılır.</summary>
     Task<bool> IsFeatureOpenAsync(string featureKey, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Platform lisansının (plan dışlaması ve firma istisnası) bu firmada izin vermediği bölümler (ADR-0062 dilim 2); bağımlılığı
+    /// lisanssız olan da dahildir. <see cref="ClosedFeaturesAsync"/> bunları da içerir; firma ekranı ayırt etmek için kullanır.
+    /// </summary>
+    Task<IReadOnlySet<string>> UnlicensedFeaturesAsync(CancellationToken cancellationToken);
+
     /// <summary>Kapalı bölümlerin izinleri.</summary>
     Task<IReadOnlySet<string>> ClosedPermissionsAsync(CancellationToken cancellationToken);
 }

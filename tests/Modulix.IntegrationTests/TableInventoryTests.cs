@@ -32,6 +32,8 @@ public class TableInventoryTests(ModulixApiFactory factory) : IClassFixture<Modu
         ["platform.Plans"] = "Satış planı tanımı (ADR-0028 Dilim 4): TenantId yok, platform geneli; silinmez, kapatılır.",
         ["platform.PlanModules"] = "Planın modül seti (ADR-0028): TenantId yok.",
         ["platform.PlanLimits"] = "Planın limitleri (ADR-0028): TenantId yok.",
+        ["platform.PlanFeatures"] = "Planın dışladığı modül bölümleri (ADR-0062 dilim 2): TenantId yok, platform geneli plan tanımı.",
+        ["platform.TenantFeatureOverrides"] = "TenantId: firmaya özel bölüm lisansı istisnası; platform yöneticisi yönetir, gerekçe zorunlu, firma okuyup yazamaz. Geri alınır (RevokedAt), silinmez.",
         ["platform.TenantSubscriptions"] = "TenantId: firmanın plan aboneliği; platform yöneticisi yönetir, firma yazamaz. Geçmiş korunur (EndedAt).",
         ["platform.SupportAccessGrants"] = "TenantId: destek erişimi kaydı (ADR-0028 Dilim 7); platform yöneticisi yönetir, firma yazamaz. Süresi dolan/kapatılan kayıt silinmez.",
         ["platform.SupportAccessReads"] = "TenantId: destek oturumunda yapılan istekler (ADR-0028); ekleme-yalnız, platform ve firma yöneticisi okur, firma yazamaz.",

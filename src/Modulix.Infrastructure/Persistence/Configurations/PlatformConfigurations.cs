@@ -121,8 +121,10 @@ internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
         builder.Property(p => p.UpdatedAt).IsRequired();
         builder.HasMany(p => p.Modules).WithOne().HasForeignKey(m => m.PlanId).OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(p => p.Limits).WithOne().HasForeignKey(l => l.PlanId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(p => p.ExcludedFeatures).WithOne().HasForeignKey(f => f.PlanId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(p => p.Modules).AutoInclude();
         builder.Navigation(p => p.Limits).AutoInclude();
+        builder.Navigation(p => p.ExcludedFeatures).AutoInclude();
     }
 }
 
@@ -144,6 +146,35 @@ internal sealed class PlanLimitConfiguration : IEntityTypeConfiguration<PlanLimi
         builder.HasKey(l => new { l.PlanId, l.LimitKey });
         builder.Property(l => l.LimitKey).HasMaxLength(64).IsRequired();
         builder.Property(l => l.Value).IsRequired();
+    }
+}
+
+internal sealed class PlanFeatureConfiguration : IEntityTypeConfiguration<PlanFeature>
+{
+    public void Configure(EntityTypeBuilder<PlanFeature> builder)
+    {
+        // Planın dışladığı modül bölümü (ADR-0062 dilim 2); plan silinirse (silinmez ama) satırları birlikte gider.
+        builder.ToTable("PlanFeatures", DatabaseSchemas.Platform);
+        builder.HasKey(f => new { f.PlanId, f.FeatureKey });
+        builder.Property(f => f.FeatureKey).HasMaxLength(PlanFeature.KeyMaxLength).IsRequired();
+    }
+}
+
+internal sealed class TenantFeatureOverrideConfiguration : IEntityTypeConfiguration<TenantFeatureOverride>
+{
+    public void Configure(EntityTypeBuilder<TenantFeatureOverride> builder)
+    {
+        // Platform tablosu (RLS dışı): TenantId taşır, yabancı anahtarı yoktur (LimitOverride gibi); firma okuyup yazamaz.
+        builder.ToTable("TenantFeatureOverrides", DatabaseSchemas.Platform);
+        builder.HasKey(o => o.Id);
+        builder.Property(o => o.Id).ValueGeneratedNever();
+        builder.Property(o => o.FeatureKey).HasMaxLength(PlanFeature.KeyMaxLength).IsRequired();
+        builder.Property(o => o.Reason).HasMaxLength(TenantFeatureOverride.ReasonMaxLength).IsRequired();
+        builder.Property(o => o.RevokeReason).HasMaxLength(TenantFeatureOverride.ReasonMaxLength);
+        builder.Property(o => o.CreatedAt).IsRequired();
+
+        // Firma + bölüm başına en çok bir geçerli (geri alınmamış) istisna; eşzamanlı yazımda ikincisi çakışır.
+        builder.HasIndex(o => new { o.TenantId, o.FeatureKey }).IsUnique().HasFilter("[RevokedAt] IS NULL");
     }
 }
 
