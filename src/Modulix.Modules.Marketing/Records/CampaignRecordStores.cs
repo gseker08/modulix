@@ -283,6 +283,18 @@ internal sealed class CampaignAudienceRecordStore(MarketingStoreContext context)
 
         if (isNew)
         {
+            // Kampanyanın hedef türünün bölümü firmada kapalıysa (ör. Müşteri adayları) yeni hedef kitle girişi eklenemez (ADR-0062).
+            string targetEntity = campaign.Target switch
+            {
+                SegmentTargets.Person => SharedEntities.Person,
+                SegmentTargets.Lead => "crm.lead",
+                _ => SharedEntities.Party,
+            };
+            if (!await Context.IsEntityOpenAsync(targetEntity, cancellationToken))
+            {
+                throw new RecordValidationException([new RecordFieldError(entity.SegmentId is null ? "targetId" : "segmentId", MarketingMessages.Audience.TargetSectionClosed)]);
+            }
+
             if (entity.SegmentId is { } segmentId)
             {
                 var segment = await Context.ReadRecordAsync(MarketingModule.Entities.Segment, segmentId, cancellationToken);

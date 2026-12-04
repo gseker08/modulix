@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Modules.Marketing.Contracts;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
@@ -17,7 +18,7 @@ namespace Modulix.Modules.Marketing.Records;
 /// kümesi olduğundan ilişki geçişi üyeleri mükerrerleştirmez. Alan görme yetkisi olmayan kişi o alanla filtreleyemez, sayı alamaz.
 /// </summary>
 internal sealed class SegmentEngine(
-    IModuleData data, IEnumerable<ISegmentFieldSource> sources, IRecordAccess access, ITenantClock clock) : ISegmentEngine
+    IModuleData data, IEnumerable<ISegmentFieldSource> sources, IRecordAccess access, ITenantClock clock, IFeatureAccess? features = null) : ISegmentEngine
 {
     /// <summary>Tek hesaplamanın süre sınırı; aşılırsa iptal edilir ve kullanıcıya bildirilir.</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
@@ -33,7 +34,9 @@ internal sealed class SegmentEngine(
         {
             if (!allowed.TryGetValue(field.ReadEntityKey, out var can))
             {
-                allowed[field.ReadEntityKey] = can = await access.CanAsync(field.ReadEntityKey, RecordOperation.Read, cancellationToken);
+                // Okunacağı kayıt türünün bölümü firmada kapalıysa (ADR-0062) alan kullanılamaz; yetki sorulmaz.
+                allowed[field.ReadEntityKey] = can = await IsOpenAsync(field.ReadEntityKey, cancellationToken)
+                    && await access.CanAsync(field.ReadEntityKey, RecordOperation.Read, cancellationToken);
             }
 
             if (can)
@@ -194,10 +197,15 @@ internal sealed class SegmentEngine(
     }
 
     /// <summary>Satır (ad) gösterimi alıcı görüntüleme yetkisine bağlıdır: ortak kaydı (ya da lead'i) okuyamayan satır görmez.</summary>
-    private Task<bool> CanSeeRowsAsync(SegmentTarget target, CancellationToken cancellationToken) => access.CanAsync(
-        target switch { SegmentTarget.Person => SharedEntities.Person, SegmentTarget.Lead => "crm.lead", _ => SharedEntities.Party },
-        RecordOperation.Read,
-        cancellationToken);
+    private async Task<bool> CanSeeRowsAsync(SegmentTarget target, CancellationToken cancellationToken)
+    {
+        string key = target switch { SegmentTarget.Person => SharedEntities.Person, SegmentTarget.Lead => "crm.lead", _ => SharedEntities.Party };
+        return await IsOpenAsync(key, cancellationToken) && await access.CanAsync(key, RecordOperation.Read, cancellationToken);
+    }
+
+    // Bölüm hizmeti yoksa (birim test) açık sayılır; çekirdek (bölümsüz) tür her zaman açıktır.
+    private async Task<bool> IsOpenAsync(string entityKey, CancellationToken cancellationToken) =>
+        features is null || await features.IsEntityOpenAsync(entityKey, cancellationToken);
 
     private async Task<IReadOnlyList<SegmentRow>> LabelsAsync(SegmentTarget target, List<Guid> ids, CancellationToken cancellationToken)
     {

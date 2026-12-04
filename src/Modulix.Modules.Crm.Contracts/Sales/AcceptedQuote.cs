@@ -105,5 +105,11 @@ public sealed record AcceptedQuote(
 /// </summary>
 public interface IAcceptedQuoteSource
 {
+    /// <summary>
+    /// Teklif kayıt türünün anahtarı. Tüketici modüller (sipariş, sözleşme) teklif bölümünün firmada kapalı olup olmadığını bununla sorar
+    /// (<c>IFeatureAccess.IsEntityOpenAsync</c>, ADR-0062); kapalıyken kabul edilmiş teklif de devredilmez.
+    /// </summary>
+    const string QuoteEntityKey = "crm.quote";
+
     Task<AcceptedQuote?> GetAsync(Guid quoteId, CancellationToken cancellationToken);
 }

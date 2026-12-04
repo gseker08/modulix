@@ -346,6 +346,23 @@ public static partial class FormLayoutRules
         };
     }
 
+    /// <summary>
+    /// Verilen anahtarlı alanları etkin düzenden çıkarır (kapalı bölüme referans veren alanlar, ADR-0062). Bölüm ve sekmeler kalır;
+    /// anahtar karşılaştırması büyük/küçük harfe duyarsızdır. Kayıtlı firma düzenine dokunmaz, yalnızca okuma görünümünü süzer.
+    /// </summary>
+    public static FormLayoutInfo WithoutFields(FormLayoutInfo layout, IReadOnlySet<string> keys)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(keys);
+        if (keys.Count == 0)
+        {
+            return layout;
+        }
+
+        var hidden = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+        return layout with { Fields = [.. layout.Fields.Where(f => !hidden.Contains(f.Key))] };
+    }
+
     /// <summary>Firmanın düzeniyle zorunlu olmuş alanlar (tanımın zaten zorunlu tuttukları hariç); boru hattı bunları denetler.</summary>
     public static IReadOnlySet<string> ExtraRequired(FormLayoutInfo layout)
     {

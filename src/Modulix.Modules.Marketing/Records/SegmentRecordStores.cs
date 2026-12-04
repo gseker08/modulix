@@ -266,6 +266,12 @@ internal sealed class SegmentMemberRecordStore(MarketingStoreContext context) : 
                 _ => SharedEntities.Party,
             };
 
+            // Hedef türünün bölümü firmada kapalıysa (ör. Müşteri adayları) üye eklenemez; mevcut üyeler korunur.
+            if (!await Context.IsEntityOpenAsync(key, cancellationToken))
+            {
+                throw new RecordValidationException([new RecordFieldError("targetId", MarketingMessages.Audience.TargetSectionClosed)]);
+            }
+
             // Hedef çağıranın yetkisi ve veri kapsamıyla okunur; başka tenant'ın ya da erişemediği kayıt aynı hatayı verir.
             if (await Context.ReadRecordAsync(key, entity.TargetId, cancellationToken) is null)
             {

@@ -34,7 +34,8 @@ public sealed class RecordPipeline(
     ISharedReferenceMerger? references = null,
     RecordCommandContext? commandContext = null,
     IFormLayoutProvider? formLayouts = null,
-    FieldRules.IFieldRuleGate? fieldRules = null) : IRecordPipeline
+    FieldRules.IFieldRuleGate? fieldRules = null,
+    ClosedFeatureFields? closedFields = null) : IRecordPipeline
 {
     public async Task<RecordResult<RecordData>> GetAsync(RecordRef record, CancellationToken cancellationToken)
     {
@@ -131,6 +132,12 @@ public sealed class RecordPipeline(
         if (WithoutHidden(command.Values, hidden) is not { } values)
         {
             return HiddenFieldDenied<RecordData>();
+        }
+
+        // Kapalı bölüme referans veren alanlar yok sayılır (ADR-0062); güncellemede kayıttaki değer korunur.
+        if (closedFields is not null)
+        {
+            values = await closedFields.StripAsync(store.EntityKey, command.Source, values, cancellationToken);
         }
 
         var custom = await CustomFieldsAsync(tenant!, store, cancellationToken);
@@ -232,6 +239,12 @@ public sealed class RecordPipeline(
         if (WithoutHidden(command.Values, hidden) is not { } values)
         {
             return HiddenFieldDenied<RecordData>();
+        }
+
+        // Kapalı bölüme referans veren alanlar yok sayılır (ADR-0062); güncellemede kayıttaki değer korunur.
+        if (closedFields is not null)
+        {
+            values = await closedFields.StripAsync(store.EntityKey, command.Source, values, cancellationToken);
         }
 
         var custom = await CustomFieldsAsync(tenant!, store, cancellationToken);

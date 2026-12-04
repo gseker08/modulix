@@ -437,6 +437,9 @@ internal static class OrdersMessages
         public static ServerMessage SourceUnavailable =>
             ServerMessage.Of("orders.server.from-quote.source-unavailable", "Teklif kaynağı kullanılamıyor; kabul edilmiş teklif bulunamadı.");
 
+        public static ServerMessage SectionClosed =>
+            ServerMessage.Of("orders.server.from-quote.section-closed", "Bu bölüm firmanızda kapalı");
+
         public static ServerMessage QuoteNotFound =>
             ServerMessage.Of("orders.server.from-quote.quote-not-found", "Kabul edilmiş teklif bulunamadı.");
 

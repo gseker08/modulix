@@ -96,6 +96,9 @@ internal static class MarketingMessages
         public static ServerMessage TargetInaccessible =>
             ServerMessage.Of("marketing.server.audience.target-inaccessible", "Hedef kayıt bulunamadı ya da erişiminiz yok.");
 
+        public static ServerMessage TargetSectionClosed =>
+            ServerMessage.Of("marketing.server.audience.target-section-closed", "Bu hedef türünün bölümü firmanızda kapalı; hedef eklenemez.");
+
         public static ServerMessage AlreadyIn =>
             ServerMessage.Of("marketing.server.audience.already-in", "Bu kaynak kampanyanın hedef kitlesinde zaten var.");
 

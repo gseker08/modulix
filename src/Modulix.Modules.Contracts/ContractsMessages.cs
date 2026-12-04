@@ -488,6 +488,9 @@ internal static class ContractsMessages
     /// <summary>Kabul edilmiş tekliften sözleşme.</summary>
     public static class FromQuote
     {
+        public static ServerMessage SectionClosed =>
+            ServerMessage.Of("contracts.server.from-quote.section-closed", "Bu bölüm firmanızda kapalı");
+
         public static ServerMessage PartyNotMatched =>
             ServerMessage.Of("contracts.server.from-quote.party-not-matched",
                 "Teklifin müşterisi ortak kayıtla eşleşmedi; sözleşme boş taslaktan açılmalıdır.");
