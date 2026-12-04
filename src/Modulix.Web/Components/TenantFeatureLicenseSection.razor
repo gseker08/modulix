@@ -1,0 +1,148 @@
+@inject ApiClient Api
+
+@* Firmanın modül bölümü lisansı (ADR-0062 dilim 2): planın izni, platform istisnası ve etkin sonuç. İstisna ekleme ve geri alma gerekçe ister;
+   hiçbir veri silinmez, kapalı bölüm yalnızca gizlenir. *@
+<section class="detail-section">
+    <div class="section-header"><h2>@Texts.Get("platform.features.title")</h2></div>
+    <Notice Text="@notice" Failed="failed" />
+
+    @if (overview is null)
+    {
+        <LoadingState />
+    }
+    else if (overview.Features.Count == 0)
+    {
+        <EmptyState Title="@Texts.Get("platform.features.empty")" />
+    }
+    else
+    {
+        <p class="text-muted">@(overview.PlanName is null ? Texts.Get("platform.features.noPlan") : Texts.Get("platform.features.planOf", overview.PlanName))</p>
+
+        <table class="table record-table">
+            <thead>
+                <tr>
+                    <th scope="col">@Texts.Get("platform.features.col.feature")</th>
+                    <th scope="col">@Texts.Get("platform.features.col.plan")</th>
+                    <th scope="col">@Texts.Get("platform.features.col.override")</th>
+                    <th scope="col">@Texts.Get("common.field.status")</th>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var feature in overview.Features)
+                {
+                    <tr>
+                        <td data-label="@Texts.Get("platform.features.col.feature")" class="primary">@Texts.GetOr($"meta.feature.{feature.FeatureKey}", feature.Name)</td>
+                        <td data-label="@Texts.Get("platform.features.col.plan")">@(feature.PlanAllows ? Texts.Get("platform.features.included") : Texts.Get("platform.features.excluded"))</td>
+                        <td data-label="@Texts.Get("platform.features.col.override")">
+                            @if (feature.OverrideAllow is { } allow)
+                            {
+                                <span class="badge @(allow ? "user-active" : "user-disabled")" title="@feature.OverrideReason">@(allow ? Texts.Get("platform.features.override.allow") : Texts.Get("platform.features.override.deny"))</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </td>
+                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @(feature.Licensed ? "user-active" : "user-disabled")">@(feature.Licensed ? Texts.Get("platform.features.licensed") : Texts.Get("platform.features.notLicensed"))</span></td>
+                        <td class="row-menu-cell">
+                            @if (feature.OverrideAllow is not null)
+                            {
+                                <ConfirmAction Icon="unlink" AriaLabel="@Texts.Get("platform.features.revoke")" Disabled="@(busy || string.IsNullOrWhiteSpace(reason))"
+                                               OnConfirm="() => RevokeAsync(feature.FeatureKey)">@Texts.Get("platform.features.revoke")</ConfirmAction>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <form class="inline-form" novalidate @onsubmit="SetAsync" @onsubmit:preventDefault>
+            <h3>@Texts.Get("platform.features.add")</h3>
+            <p class="text-muted">@Texts.Get("platform.features.addIntro")</p>
+            <div class="form-grid">
+                <div>
+                    <label class="form-label" for="featKey">@Texts.Get("platform.features.col.feature")</label>
+                    <select id="featKey" class="form-select" @bind="featureKey">
+                        <option value="">@Texts.Get("support.choose")</option>
+                        @foreach (var feature in overview.Features)
+                        {
+                            <option value="@feature.FeatureKey">@Texts.GetOr($"meta.feature.{feature.FeatureKey}", feature.Name)</option>
+                        }
+                    </select>
+                    <FieldError Field="featureKey" Errors="errors" />
+                </div>
+                <div>
+                    <label class="form-label" for="featAllow">@Texts.Get("platform.features.col.override")</label>
+                    <select id="featAllow" class="form-select" @bind="allow">
+                        <option value="true">@Texts.Get("platform.features.override.allow")</option>
+                        <option value="false">@Texts.Get("platform.features.override.deny")</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="featReason">@Texts.Get("platform.reasonRequired")</label>
+                    <input id="featReason" class="form-control" maxlength="500" @bind="reason" @bind:event="oninput" />
+                    <FieldError Field="reason" Errors="errors" />
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrEmpty(featureKey) || string.IsNullOrWhiteSpace(reason))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("platform.features.addSubmit")</button>
+            </div>
+        </form>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+
+    private TenantFeatureLicenseResponse? overview;
+    private string featureKey = string.Empty;
+    private bool allow = true;
+    private string reason = string.Empty;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? notice;
+    private bool failed;
+    private bool busy;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetAsync<TenantFeatureLicenseResponse>($"/api/platform/tenants/{TenantId}/features");
+        overview = result.Value;
+        if (!result.IsSuccess)
+        {
+            (notice, failed) = (result.Error, true);
+        }
+    }
+
+    private async Task SetAsync()
+    {
+        busy = true;
+        var result = await Api.PutAsync<bool>($"/api/platform/tenants/{TenantId}/features/{featureKey}", new SetFeatureLicenseRequest(allow, reason));
+        busy = false;
+        errors = result.FieldErrors;
+        if (!result.IsSuccess)
+        {
+            (notice, failed) = (result.FieldErrors.Count > 0 ? null : result.Error, true);
+            return;
+        }
+
+        (notice, failed, featureKey, reason) = (Texts.Get("platform.features.added"), false, string.Empty, string.Empty);
+        await LoadAsync();
+    }
+
+    private async Task RevokeAsync(string key)
+    {
+        busy = true;
+        var result = await Api.PostAsync<bool>($"/api/platform/tenants/{TenantId}/features/{key}/revoke", new RevokeFeatureLicenseRequest(reason));
+        busy = false;
+        (notice, failed) = result.IsSuccess ? (Texts.Get("platform.features.revoked"), false) : (result.Error, true);
+        if (result.IsSuccess)
+        {
+            reason = string.Empty;
+        }
+
+        await LoadAsync();
+    }
+}
