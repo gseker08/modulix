@@ -218,6 +218,14 @@ public static class PersistenceSetup
         services.AddScoped<Modulix.Core.Contracts.Files.IFileLimits>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
         services.AddScoped<Modulix.Core.Contracts.Files.IModuleFiles>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
 
+        // Giden webhook (ADR-0064): yönetim, olaydan teslim satırı, teslim işi; taşıyıcı iç ağ engelini bağlantı anında uygular.
+        services.AddSingleton<Modulix.Core.Webhooks.IWebhookTransport, Modulix.Infrastructure.Webhooks.HttpWebhookTransport>();
+        services.AddSingleton<Modulix.Infrastructure.Webhooks.WebhookSecretProtector>();
+        services.AddScoped<Modulix.Infrastructure.Webhooks.WebhookSender>();
+        services.AddScoped<Modulix.Core.Webhooks.IWebhookAdministration, Modulix.Infrastructure.Webhooks.WebhookAdministration>();
+        services.AddScoped<Modulix.Core.Webhooks.IWebhookOutbox, Modulix.Infrastructure.Webhooks.WebhookOutbox>();
+        services.AddScoped<Modulix.Core.Webhooks.IWebhookDispatcher, Modulix.Infrastructure.Webhooks.WebhookDispatcher>();
+
         // Dosya yaşam döngüsü temizliği (ADR-0040 dilim 3): silinen kaydın dosyaları ve yetim içerik.
         services.AddScoped<Modulix.Infrastructure.Files.FileCleanup>();
         services.AddScoped<Modulix.Core.Contracts.Files.IRecordFileCleanup>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileCleanup>());
