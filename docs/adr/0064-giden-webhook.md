@@ -35,7 +35,7 @@
 ### İç ağ engeli (SSRF)
 
 - Kayıtta ve her gönderimde adres doğrulanır: mutlak `https`, kullanıcı bilgisi ve `#` yok, port 443 ya da ≥ 1024, `localhost`/`.local`/`.internal`/`.localdomain`/`.home.arpa` adları ve noktasız adlar reddedilir, IP yazılmışsa genel adres olmalı.
-- Bağlantı anında (`SocketsHttpHandler.ConnectCallback`) ad **her bağlantıda** yeniden çözülür; adreslerden biri bile engelli aralıktaysa bağlantı kurulmaz ve bağlantı denetlenen adrese yapılır (DNS yeniden bağlama). Engelli aralıklar: 0/8, 10/8, 100.64/10, 127/8, 169.254/16 (bulut metadata), 172.16/12, 192.0.0/24, 192.0.2/24, 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24, 224/4 ve üstü; IPv6'da `::`, `::1`, fc00::/7, fe80::/10, fec0::/10, ff00::/8, 2001:db8::/32, 6to4 (2002::/16), NAT64 (64:ff9b::/96), ::/80 ve IPv4 eşlenmiş adreslerin IPv4 karşılığı.
+- Bağlantı anında (`SocketsHttpHandler.ConnectCallback`) ad **her bağlantıda** yeniden çözülür; adreslerden biri bile engelli aralıktaysa bağlantı kurulmaz ve bağlantı denetlenen adrese yapılır (DNS yeniden bağlama). Engelli aralıklar: 0/8, 10/8, 100.64/10, 127/8, 169.254/16 (bulut metadata), 172.16/12, 192.0.0/24, 192.0.2/24, 192.168/16, 192.88.99/24, 198.18/15, 198.51.100/24, 203.0.113/24, 224/4 ve üstü; IPv6'da `::`, `::1`, fc00::/7, fe80::/10, fec0::/10, ff00::/8, 2001:db8::/32, 6to4 (2002::/16), Teredo (2001::/32), NAT64 (64:ff9b::/96, 64:ff9b:1::/48), ::/80 ve IPv4 eşlenmiş adreslerin IPv4 karşılığı.
 - Vekil sunucu kullanılmaz (vekil üzerinden bağlantı adres denetimini atlatırdı), çerez tutulmaz, yanıt gövdesi okunmaz.
 
 ### Yönetim ve yetki
@@ -57,6 +57,8 @@
 
 - Yeni modül iş olayı beyan edince olay kendiliğinden webhook'a seçilebilir; modül kodu değişmez.
 - Alıcıya giden veri kullanıcı yetkisinden bağımsızdır (sistem kimliği); bu yüzden hassas alanlar varsayılan kapalıdır ve yönetim izni ayrıcalıklıdır. KVKK açısından firmanın kendi sistemine aktarımı firmanın sorumluluğundadır; ekran metni bunu belirtir (dilim 1b).
+- Teslim satırları şimdilik silinmez (gövde dahil); saklama ve temizlik işi dilim 2'dedir. Aynı olayın iki düğümde aynı anda işlenmesi tekil dizinde kayıt hatası verir; olay dağıtıcısı teslimi yeniden dener ve ikinci denemede satır zaten vardır (en az bir kez korunur).
+- Adresin sorgu dizesindeki belirteç (ör. Slack tarzı adres) yönetim izni olan herkese ve denetim kaydında görünür; gizli belirteç için adres yerine imza sırrı kullanılmalıdır.
 - Data Protection anahtarı kaybolursa sır çözülemez: teslim "İmza sırrı çözülemedi" hatasıyla düşer, uç nokta yeniden oluşturulur (dilim 2'deki rotasyon bunu kolaylaştırır).
 
 ## Testler
