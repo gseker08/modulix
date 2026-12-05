@@ -321,6 +321,12 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         },
     ];
 
+    /// <summary>CRM olmadan muhasebe tek başına çalışır; CRM'deki müşteri zaman çizelgesi fatura ve tahsilatları da gösterir (ADR-0051, ADR-0053).</summary>
+    public IReadOnlyList<ModuleDependency> Dependencies { get; } =
+    [
+        new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde fatura, tahsilat ve ödemeler"),
+    ];
+
     IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
     [
         new(Entities.Account, "Cari hesap", Permissions.AccountsRead, new Dictionary<string, string>
@@ -462,5 +468,9 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<ITrialBalance, TrialBalance>();
         services.AddScoped<ILedgerTemplateLoader, LedgerTemplateLoader>();
         services.AddScoped<AutoJournal>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, SalesInvoiceTimelineSource>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, PurchaseInvoiceTimelineSource>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, ReceiptTimelineSource>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, DisbursementTimelineSource>();
     }
 }
