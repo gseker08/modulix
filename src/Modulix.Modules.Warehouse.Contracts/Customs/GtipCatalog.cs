@@ -1,3 +1,5 @@
+using Modulix.Core.Contracts.Localization;
+
 namespace Modulix.Modules.Warehouse.Contracts.Customs;
 
 /// <summary>İçe aktarılacak tarife satırı (doğrulanmış ve normalleştirilmiş).</summary>
@@ -12,11 +14,48 @@ public sealed record GtipCatalogEntryView(string Code, string Description, strin
 
 public sealed record GtipCatalogEntryPage(IReadOnlyList<GtipCatalogEntryView> Items, int TotalCount, int Page, int PageSize);
 
-/// <summary>Katalog kaydı bulunamadı (404).</summary>
-public sealed class GtipCatalogNotFoundException(string message) : Exception(message);
+/// <summary>Katalog kaydı bulunamadı (404). <see cref="Localized"/> HTTP sınırında isteğin diline çevrilir (ADR-0034 §6).</summary>
+public sealed class GtipCatalogNotFoundException(ServerMessage message) : Exception(message.Text)
+{
+    public GtipCatalogNotFoundException(string message) : this(new ServerMessage(message))
+    {
+    }
 
-/// <summary>Aynı yürürlük tarihli sürüm gibi veri durumundan doğan hata (409).</summary>
-public sealed class GtipCatalogConflictException(string message) : Exception(message);
+    public ServerMessage Localized { get; } = message;
+}
+
+/// <summary>Aynı yürürlük tarihli sürüm gibi veri durumundan doğan hata (409). <see cref="Localized"/> HTTP sınırında isteğin diline çevrilir.</summary>
+public sealed class GtipCatalogConflictException(ServerMessage message) : Exception(message.Text)
+{
+    public GtipCatalogConflictException(string message) : this(new ServerMessage(message))
+    {
+    }
+
+    public ServerMessage Localized { get; } = message;
+}
+
+/// <summary>
+/// GTİP kataloğu yönetiminin sunucu iletileri (ADR-0034 §6, dilim 28c). Anahtarlar <c>warehouse.server.gtip.*</c>; Türkçe metin <c>tr.json</c>'daki
+/// kalıpla aynıdır. Sözleşme projesinde durur çünkü iletiyi fırlatan hizmet (modül) ile çeviren uç (host) bu tipleri paylaşır.
+/// </summary>
+public static class GtipMessages
+{
+    public static ServerMessage VersionNotFound =>
+        ServerMessage.Of("warehouse.server.gtip.version-not-found", "Katalog sürümü bulunamadı.");
+
+    /// <param name="date">Yürürlük tarihi, <c>dd.MM.yyyy</c> biçiminde.</param>
+    public static ServerMessage VersionExists(string date) =>
+        ServerMessage.Of("warehouse.server.gtip.version-exists", "{0} yürürlük tarihli bir sürüm zaten var; yanlışsa önce o sürümü silin.", date);
+
+    public static ServerMessage VersionRequired =>
+        ServerMessage.Of("warehouse.server.gtip.version-required", "Sürüm adı ve yürürlük tarihi (yyyy-aa-gg) gerekli.");
+
+    public static ServerMessage RowErrors(int count) =>
+        ServerMessage.Of("warehouse.server.gtip.row-errors", "Dosyada {0} hatalı satır var; önizlemeden düzeltip yeniden yükleyin.", count);
+
+    public static ServerMessage NoRows =>
+        ServerMessage.Of("warehouse.server.gtip.no-rows", "Dosyada içe aktarılacak GTİP satırı yok.");
+}
 
 /// <summary>
 /// Platform yöneticisinin GTİP kataloğu yönetimi. Yazmalar, değiştiren yönetici ile birlikte platform denetim kaydına aynı işlemde yazılır.

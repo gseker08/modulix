@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Events;
 using Modulix.Shared.Platform;
 
@@ -31,8 +32,7 @@ public static class EventEndpoints
             // Başlığa göre sıralama (ADR-0036): yalnızca bilinen anahtarlar kabul edilir.
             if (!string.IsNullOrEmpty(sort) && !EventDeliveryQuery.SortKeys.Contains(sort))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["sort"] = ["Geçersiz sıralama."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                return LocalizedProblems.ValidationProblem("sort", ServerMessages.Validation.InvalidSort, StatusCodes.Status422UnprocessableEntity);
             }
 
             var query = Query(new EventDeliveryFilterDto(tenantId, subscription, eventType, state, from, to)) with
@@ -55,7 +55,7 @@ public static class EventEndpoints
 
     private static async Task<IResult> RunAsync(EventDeliveryActionRequest request, Func<Task<int>> action) =>
         request.Ids is not { Count: > 0 } && request.Filter is null
-            ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Teslim seçin veya süzgeç verin.")
+            ? LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.Platform.SelectDelivery)
             : Results.Ok(new EventDeliveryActionResponse(await action()));
 
     private static EventDeliveryQuery? Filter(EventDeliveryActionRequest request) =>

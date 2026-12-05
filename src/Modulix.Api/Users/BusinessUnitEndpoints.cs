@@ -110,8 +110,8 @@ public static class BusinessUnitEndpoints
     private static BusinessUnitRoleDto ToDto(BusinessUnitRoleAssignment role) =>
         new(role.RoleId, role.RoleName, (Shared.Access.RecordScope)role.Scope, role.InheritToChildren);
 
-    private static IResult UnitNotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Departman bulunamadı.");
+    private static IResult UnitNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.UnitNotFound);
 
     // Başka tenant'ın üyeliği de "bulunamadı" döner; varlığı belli edilmez.
-    private static IResult UserNotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Kullanıcı bulunamadı.");
+    private static IResult UserNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.NotFound);
 }

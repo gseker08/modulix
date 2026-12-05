@@ -911,5 +911,23 @@ internal static class CrmMessages
 
         public static ServerMessage QuoteStateChanged =>
             ServerMessage.Of("crm.server.endpoint.quote-state-changed", "Teklif durumu değişti.");
+
+        public static ServerMessage OneOf(string values) =>
+            ServerMessage.Of("crm.server.endpoint.one-of", "Şunlardan biri olmalıdır: {0}.", values);
+
+        public static ServerMessage ExportFormat =>
+            ServerMessage.Of("crm.server.endpoint.export-format", "Biçim csv ya da xlsx olmalıdır.");
+
+        public static ServerMessage TimelineTake(int max) =>
+            ServerMessage.Of("crm.server.endpoint.timeline-take", "Satır sayısı 1 ile {0} arasında olmalıdır.", max);
+
+        public static ServerMessage UnknownSource(string source) =>
+            ServerMessage.Of("crm.server.endpoint.unknown-source", "Tanınmayan kaynak: {0}.", source);
+
+        public static ServerMessage DecisionInvalid =>
+            ServerMessage.Of("crm.server.endpoint.decision-invalid", "Karar 'accept' ya da 'reject' olmalıdır.");
+
+        public static ServerMessage FormNotSubmitted =>
+            ServerMessage.Of("crm.server.endpoint.form-not-submitted", "Form gönderilemedi.");
     }
 }

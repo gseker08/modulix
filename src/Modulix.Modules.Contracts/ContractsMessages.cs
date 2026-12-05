@@ -9,6 +9,19 @@ namespace Modulix.Modules.Contracts;
 /// </summary>
 internal static class ContractsMessages
 {
+    /// <summary>Uç nokta (imza geri çağrısı) iletileri.</summary>
+    public static class Endpoint
+    {
+        public static ServerMessage BodyTooLarge => ServerMessage.Of("contracts.server.endpoint.body-too-large", "Gövde çok büyük.");
+
+        public static ServerMessage SignatureInvalid => ServerMessage.Of("contracts.server.endpoint.signature-invalid", "İmza geçersiz.");
+
+        public static ServerMessage EventInvalid => ServerMessage.Of("contracts.server.endpoint.event-invalid", "Olay geçersiz.");
+
+        public static ServerMessage EventNotApplied =>
+            ServerMessage.Of("contracts.server.endpoint.event-not-applied", "Olay şu an uygulanamadı; yeniden deneyin.");
+    }
+
     /// <summary>Sözleşme kaydı, tarafları, kalemleri ve bağlı kayıt denetimleri.</summary>
     public static class Contract
     {

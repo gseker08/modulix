@@ -585,6 +585,12 @@ internal static class MarketingMessages
     {
         public static ServerMessage InvalidTarget =>
             ServerMessage.Of("marketing.server.endpoint.invalid-target", "Geçersiz hedef türü (Company, Person, Lead).");
+
+        public static ServerMessage BodyTooLarge => ServerMessage.Of("marketing.server.endpoint.body-too-large", "Gövde çok büyük.");
+
+        public static ServerMessage SignatureInvalid => ServerMessage.Of("marketing.server.endpoint.signature-invalid", "İmza geçersiz.");
+
+        public static ServerMessage EventInvalid => ServerMessage.Of("marketing.server.endpoint.event-invalid", "Olay geçersiz.");
     }
 
     /// <summary>Müşteri yolculuğu ve kayıtları.</summary>

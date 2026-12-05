@@ -118,7 +118,7 @@ public static class AccountEndpoints
         {
             if (!await sessions.CloseAsync(user.Id, sessionId, ct))
             {
-                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Oturum bulunamadı veya zaten kapalı.");
+                return LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Account.SessionNotFound);
             }
 
             await RecordClosedAsync(audit, user, http, 1, ct);

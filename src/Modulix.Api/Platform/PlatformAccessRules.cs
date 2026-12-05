@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Platform;
 
 namespace Modulix.Api.Platform;
@@ -139,28 +140,28 @@ public sealed class RequirePlatformAdministratorFilter(IPlatformAdministration p
             : null;
         if (access is null)
         {
-            return Forbidden("Bu alan platform yöneticilerine açıktır.");
+            return Forbidden(HostMessages.Platform.AdminOnly);
         }
 
         if (options.Value.RequireTwoFactor && !access.TwoFactorEnabled)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status403Forbidden,
-                title: "Platform işlemleri için iki adımlı doğrulama zorunludur.",
-                detail: "Hesabım sayfasından iki adımlı doğrulamayı açın.",
-                extensions: new Dictionary<string, object?> { ["code"] = "two-factor-required" });
+            return LocalizedProblems.Problem(
+                StatusCodes.Status403Forbidden,
+                HostMessages.Platform.TwoFactorTitle,
+                HostMessages.Platform.TwoFactorDetail,
+                new Dictionary<string, object?> { ["code"] = "two-factor-required" });
         }
 
         var pattern = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
         var required = PlatformAccessRules.RequiredFor(http.Request.Method, pattern);
         return PlatformRoles.Allows(access.Roles, required)
             ? await next(context)
-            : Forbidden($"Bu işlem için şu platform rollerinden biri gerekir: {string.Join(", ", RoleNames(required))}.");
+            : Forbidden(HostMessages.Platform.RoleRequired(string.Join(", ", RoleNames(required))));
     }
 
     private static IEnumerable<string> RoleNames(PlatformRole required) =>
         PlatformRoles.Split(required | PlatformRole.Owner).Select(PlatformRoles.NameOf);
 
-    private static IResult Forbidden(string detail) =>
-        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Bu işlem için yetkiniz yok.", detail: detail);
+    private static IResult Forbidden(ServerMessage detail) =>
+        LocalizedProblems.Problem(StatusCodes.Status403Forbidden, ServerMessages.Record.PermissionDenied, detail);
 }

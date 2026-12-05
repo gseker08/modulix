@@ -62,5 +62,5 @@ public static class SectorProfileEndpoints
         [.. plan.ListValues.Select(v => new ProfileListValueDto(modules.FindChoiceList(v.ListKey) is { } list ? MetadataTexts.Text(bundle, MetadataTexts.ChoiceListKey(v.ListKey), list.List.DisplayName) : v.ListKey, v.Label))],
         plan.IsEmpty);
 
-    internal static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Sektör profili bulunamadı.");
+    internal static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Customization.SectorProfileNotFound);
 }

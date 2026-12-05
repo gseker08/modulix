@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Modulix.Api.Imports;
 using Modulix.Api.Users;
+using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Hosting;
 using Modulix.Modules.Warehouse.Contracts.Customs;
 using Modulix.Shared.Customs;
 
@@ -27,8 +29,7 @@ public static class GtipCatalogEndpoints
                 // Başlığa göre sıralama (ADR-0036): yalnızca bilinen anahtarlar kabul edilir.
                 if (!string.IsNullOrEmpty(sort) && !GtipEntrySort.Keys.Contains(sort))
                 {
-                    return Results.ValidationProblem(
-                        new Dictionary<string, string[]> { ["sort"] = ["Geçersiz sıralama."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                    return LocalizedProblems.ValidationProblem("sort", ServerMessages.Validation.InvalidSort, StatusCodes.Status422UnprocessableEntity);
                 }
 
                 var result = await catalog.SearchEntriesAsync(id, search, page ?? 1, pageSize ?? 50, ct, string.IsNullOrEmpty(sort) ? null : sort);
@@ -54,7 +55,7 @@ public static class GtipCatalogEndpoints
         {
             if (string.IsNullOrWhiteSpace(name) || effectiveFrom is null)
             {
-                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Sürüm adı ve yürürlük tarihi (yyyy-aa-gg) gerekli.");
+                return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, GtipMessages.VersionRequired);
             }
 
             var (content, problem) = await LimitedBody.ReadAsync(http, GtipImportRules.MaxFileBytes, ct);
@@ -67,9 +68,9 @@ public static class GtipCatalogEndpoints
             var read = reader.Read(content, fileName);
             if (!read.CanImport)
             {
-                return Results.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: read.FatalError ?? (read.ErrorCount > 0 ? $"Dosyada {read.ErrorCount} hatalı satır var; önizlemeden düzeltip yeniden yükleyin." : "Dosyada içe aktarılacak GTİP satırı yok."));
+                return LocalizedProblems.Problem(
+                    StatusCodes.Status400BadRequest,
+                    read.FatalError is { } fatal ? new ServerMessage(fatal) : read.ErrorCount > 0 ? GtipMessages.RowErrors(read.ErrorCount) : GtipMessages.NoRows);
             }
 
             return await Run(async () =>
@@ -96,11 +97,11 @@ public static class GtipCatalogEndpoints
         }
         catch (GtipCatalogNotFoundException ex)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: ex.Message);
+            return LocalizedProblems.Problem(StatusCodes.Status404NotFound, ex.Localized);
         }
         catch (GtipCatalogConflictException ex)
         {
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.Message);
+            return LocalizedProblems.Problem(StatusCodes.Status409Conflict, ex.Localized);
         }
         catch (ArgumentException ex)
         {
