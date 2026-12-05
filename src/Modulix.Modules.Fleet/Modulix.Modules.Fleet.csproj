@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Modulix.Core.Contracts\Modulix.Core.Contracts.csproj" />
     <ProjectReference Include="..\Modulix.Modules.Fleet.Contracts\Modulix.Modules.Fleet.Contracts.csproj" />
+    <ProjectReference Include="..\Modulix.Modules.Crm.Contracts\Modulix.Modules.Crm.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

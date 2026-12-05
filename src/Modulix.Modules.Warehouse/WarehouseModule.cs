@@ -109,6 +109,12 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
 
     public string DisplayName => "Depo";
 
+    /// <summary>CRM olmadan Depo çalışır; firma kartının zaman çizelgesi beyannameleri ve partileri gösterir (ADR-0053).</summary>
+    public IReadOnlyList<ModuleDependency> Dependencies { get; } =
+    [
+        new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde gümrük beyannameleri ve partiler"),
+    ];
+
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.FacilitiesRead, "Tesisleri görüntüler", "Tesisler"),
@@ -475,6 +481,8 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, LotRecordStore>();
         services.AddScoped<IRecordStore, StockMovementRecordStore>();
         services.AddScoped<IRecordStore, StockBalanceRecordStore>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, CustomsDeclarationTimelineSource>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, LotTimelineSource>();
         services.AddScoped<IRegistrationNoCheck, RegistrationNoCheck>();
         services.AddScoped<Dashboard.IWarehouseDashboard, WarehouseDashboard>();
 

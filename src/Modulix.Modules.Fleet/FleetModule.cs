@@ -69,6 +69,12 @@ public sealed class FleetModule : IModule
 
     public string DisplayName => "Filo";
 
+    /// <summary>CRM olmadan Filo çalışır; firma kartının zaman çizelgesi servis firması olduğu bakım kayıtlarını gösterir (ADR-0053).</summary>
+    public IReadOnlyList<ModuleDependency> Dependencies { get; } =
+    [
+        new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde bakım kayıtları"),
+    ];
+
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.VehiclesRead, "Araçları görüntüler", "Araçlar"),
@@ -239,6 +245,7 @@ public sealed class FleetModule : IModule
         services.AddScoped<FleetStoreContext>();
         services.AddScoped<IRecordStore, VehicleRecordStore>();
         services.AddScoped<IRecordStore, MaintenanceRecordStore>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, MaintenanceTimelineSource>();
         services.AddScoped<FleetAutomationRecordSource>();
         services.AddScoped<IVehicleDirectory, VehicleDirectory>();
     }

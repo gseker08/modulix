@@ -1,0 +1,145 @@
+@* İlişkili gümrük beyannameleri ve partiler (ADR-0053, dilim 2g): firma kartında firmanın ithalatçı olduğu beyannameler ve malik olduğu partiler (en yeni önce).
+   Depo bu tenant için kapalıysa ya da kullanıcının ilgili okuma izni yoksa o bölüm hiçbir şey çizmez ve istek yapmaz; liste sunucuda izin ve veri kapsamıyla süzülür. *@
+@using Modulix.Shared.Warehouse
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+
+@if (DeclarationsAvailable)
+{
+    <section class="detail-section" aria-labelledby="related-customs-title">
+        <div class="section-header">
+            <h2 id="related-customs-title">@TitleText</h2>
+        </div>
+        @if (declarationError is not null)
+        {
+            <p class="text-muted" role="status">@declarationError</p>
+        }
+        else if (declarations is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else if (declarations.Count == 0)
+        {
+            <EmptyState Title="@Texts.Get("warehouse.related.empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@TitleText</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("warehouse.registrationNo")</th>
+                        <th scope="col">@Texts.Get("warehouse.regime")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var declaration in declarations)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("warehouse.registrationNo")" class="primary"><a href="depo/beyannameler">@WarehouseLabels.Text(declaration, "registrationNo")</a></td>
+                            <td data-label="@Texts.Get("warehouse.regime")">@Lookups.Label(WarehouseAccess.CustomsRegimeList, WarehouseLabels.Text(declaration, "regimeKey"))</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @WarehouseLabels.DeclarationBadge(Lookups.CategoryOf(WarehouseAccess.DeclarationStatusList, WarehouseLabels.Text(declaration, "statusKey")))">@Lookups.Label(WarehouseAccess.DeclarationStatusList, WarehouseLabels.Text(declaration, "statusKey"))</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@if (LotsAvailable)
+{
+    <section class="detail-section" aria-labelledby="related-lots-title">
+        <div class="section-header">
+            <h2 id="related-lots-title">@Texts.Get("crm.company.lots")</h2>
+        </div>
+        @if (lotError is not null)
+        {
+            <p class="text-muted" role="status">@lotError</p>
+        }
+        else if (lots is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else if (lots.Count == 0)
+        {
+            <EmptyState Title="@Texts.Get("warehouse.related.lots.empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("crm.company.lots")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("warehouse.lotNo")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var lot in lots)
+                    {
+                        bool active = lot.Values["isActive"]?.GetValue<bool>() ?? true;
+                        <tr>
+                            <td data-label="@Texts.Get("warehouse.lotNo")" class="primary"><a href="depo/partiler">@WarehouseLabels.Text(lot, "lotNo")</a></td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @(active ? "status-customer" : "status-inactive")">@WarehouseLabels.ActiveText(active)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<RecordResponse>? declarations;
+    private IReadOnlyList<RecordResponse>? lots;
+    private string? declarationError;
+    private string? lotError;
+    private string? loadedFor;
+
+    [Parameter] public string? Title { get; set; }
+
+    private string TitleText => Title ?? Texts.Get("crm.company.customs");
+
+    /// <summary>Ortak müşteri (taraf) kaydı; firma kartında firmanın <c>PartyId</c> değeri.</summary>
+    [Parameter] public Guid? PartyId { get; set; }
+
+    private bool ModuleOpen => PartyId is not null && Session.IsModuleEnabled(WarehouseAccess.ModuleKey);
+
+    private bool DeclarationsAvailable => ModuleOpen && Session.Can(WarehouseAccess.DeclarationsRead);
+
+    private bool LotsAvailable => ModuleOpen && Session.Can(WarehouseAccess.LotsRead);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PartyId is not { } party || !ModuleOpen)
+        {
+            return;
+        }
+
+        string key = party.ToString();
+        if (loadedFor == key)
+        {
+            return;
+        }
+
+        loadedFor = key;
+        // Rejim ve durum seçim listesi kodlarının görünen adları için (liste ekranıyla aynı kaynak).
+        await Lookups.LoadAsync();
+        if (DeclarationsAvailable)
+        {
+            var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{WarehouseAccess.CustomsDeclarationEntityKey}?importerPartyId={party}&sort=-createdAt&pageSize=20");
+            declarations = result.Value?.Items;
+            declarationError = result.IsSuccess ? null : result.Error;
+        }
+
+        if (LotsAvailable)
+        {
+            var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{WarehouseAccess.LotEntityKey}?ownerPartyId={party}&sort=-createdAt&pageSize=20");
+            lots = result.Value?.Items;
+            lotError = result.IsSuccess ? null : result.Error;
+        }
+    }
+}

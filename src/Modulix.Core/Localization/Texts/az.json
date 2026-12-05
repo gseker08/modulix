@@ -15641,5 +15641,16 @@
   "crm.timeline.source.shipments": "Göndərişlər",
   "crm.timeline.open.transportRequests": "Gözləyən daşıma sorğusu",
   "crm.timeline.open.shipments": "Açıq göndəriş",
-  "logistics.related.empty": "Əlaqəli göndəriş yoxdur."
+  "logistics.related.empty": "Əlaqəli göndəriş yoxdur.",
+  "crm.company.customs": "Gömrük bəyannamələri",
+  "crm.company.lots": "Anbardakı partiyalar",
+  "crm.company.vehicles": "Subpodrat nəqliyyat vasitələri",
+  "warehouse.related.empty": "Əlaqəli bəyannamə yoxdur.",
+  "warehouse.related.lots.empty": "Anbarda bu firmaya aid partiya yoxdur.",
+  "crm.timeline.kind.customsDeclaration": "Gömrük bəyannaməsi",
+  "crm.timeline.kind.lot": "Partiya",
+  "crm.timeline.kind.maintenance": "Texniki xidmət",
+  "crm.timeline.source.customsDeclarations": "Gömrük bəyannamələri",
+  "crm.timeline.source.lots": "Partiyalar",
+  "crm.timeline.source.maintenance": "Texniki xidmət qeydləri"
 }
