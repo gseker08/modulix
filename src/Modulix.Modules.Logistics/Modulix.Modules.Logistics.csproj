@@ -6,6 +6,8 @@
     <ProjectReference Include="..\Modulix.Shared\Modulix.Shared.csproj" />
     <!-- Araç okuma sözleşmesi (ADR-0044): yalnızca Filo'nun sözleşme projesi, Filo modülünün kendisi değil. -->
     <ProjectReference Include="..\Modulix.Modules.Fleet.Contracts\Modulix.Modules.Fleet.Contracts.csproj" />
+    <!-- Müşteri zaman çizelgesi kaynağı sözleşmesi (ADR-0053): yalnızca CRM'in sözleşme projesi. -->
+    <ProjectReference Include="..\Modulix.Modules.Crm.Contracts\Modulix.Modules.Crm.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

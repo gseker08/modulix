@@ -83,6 +83,7 @@ token yoktur. Fırsat ve teklif satırı kendi sayfasına bağlanır; "Daha eski
      Belgeler cari üzerinden ortak taraf kaydına (`partyId`) bağlanır; fatura ve makbuz depolarına `partyId` (cari alt sorgusu) ve `createdBefore` süzgeci eklendi.
      Satır tutar taşımaz (belge no, durum, ödeme durumu/yöntem). Açık iş yalnız satış faturasında: kesilmiş ve tamamen tahsil edilmemiş. Fatura bölümü (ADR-0062)
      kapalıysa ya da izin yoksa kaynak yoktur. Muhasebe, CRM'e `Optional` bağımlıdır; firma kartında `RelatedInvoices` bileşeni eklendi. Cari bakiye şeridi sonraya kaldı.
+   - **2f Lojistik (5 Aralık 2026):** `TransportRequestTimelineSource` (`logistics.transport-requests`) ve `ShipmentTimelineSource` (`logistics.shipments`); müşteri `customerPartyId` süzgeciyle, `createdBefore` ile sayfalanır. Satır başlığı güzergâhtır ("İstanbul → Ankara"), navlun taşınmaz. Açık iş: yeni talep, teslime ulaşmamış sevkiyat. Firma kartında `RelatedShipments`.
 3. Kaynak türüne göre süzgeç ve özet şeridi (son temas, açık iş sayısı).
    - **Süzgeç (22 Kasım 2026):** `GET .../timeline?sources=a,b` kaynak anahtarlarıyla süzer; seçilmeyen kaynak hiç okunmaz, yanıttaki `sources`
      listesi yalnızca sorgulananlardan okunabilenleri sayar. Tanınmayan anahtar 400 döner; izni ya da lisansı olmayan kaynağın anahtarı geçerlidir

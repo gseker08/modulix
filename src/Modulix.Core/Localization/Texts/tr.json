@@ -15586,5 +15586,13 @@
   "hr.payroll.status.cancelled": "İptal",
   "hr.payroll.status.draft": "Taslak",
   "hr.payroll.status.locked": "Kilitli",
-  "hr.payroll.suggest.done": "{0} satırın izin günleri güncellendi."
+  "hr.payroll.suggest.done": "{0} satırın izin günleri güncellendi.",
+  "crm.company.shipments": "Sevkiyatlar",
+  "crm.timeline.kind.transportRequest": "Taşıma talebi",
+  "crm.timeline.kind.shipment": "Sevkiyat",
+  "crm.timeline.source.transportRequests": "Taşıma talepleri",
+  "crm.timeline.source.shipments": "Sevkiyatlar",
+  "crm.timeline.open.transportRequests": "Bekleyen taşıma talebi",
+  "crm.timeline.open.shipments": "Açık sevkiyat",
+  "logistics.related.empty": "İlişkili sevkiyat yok."
 }

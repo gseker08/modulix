@@ -15586,5 +15586,13 @@
   "hr.payroll.status.cancelled": "Ləğv edilib",
   "hr.payroll.status.draft": "Layihə",
   "hr.payroll.status.locked": "Kilidli",
-  "hr.payroll.suggest.done": "{0} sətrin məzuniyyət günləri yeniləndi."
+  "hr.payroll.suggest.done": "{0} sətrin məzuniyyət günləri yeniləndi.",
+  "crm.company.shipments": "Göndərişlər",
+  "crm.timeline.kind.transportRequest": "Daşıma sorğusu",
+  "crm.timeline.kind.shipment": "Göndəriş",
+  "crm.timeline.source.transportRequests": "Daşıma sorğuları",
+  "crm.timeline.source.shipments": "Göndərişlər",
+  "crm.timeline.open.transportRequests": "Gözləyən daşıma sorğusu",
+  "crm.timeline.open.shipments": "Açıq göndəriş",
+  "logistics.related.empty": "Əlaqəli göndəriş yoxdur."
 }

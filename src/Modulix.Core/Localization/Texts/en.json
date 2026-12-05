@@ -15586,5 +15586,13 @@
   "hr.payroll.status.cancelled": "Cancelled",
   "hr.payroll.status.draft": "Draft",
   "hr.payroll.status.locked": "Locked",
-  "hr.payroll.suggest.done": "Leave days updated on {0} lines."
+  "hr.payroll.suggest.done": "Leave days updated on {0} lines.",
+  "crm.company.shipments": "Shipments",
+  "crm.timeline.kind.transportRequest": "Transport request",
+  "crm.timeline.kind.shipment": "Shipment",
+  "crm.timeline.source.transportRequests": "Transport requests",
+  "crm.timeline.source.shipments": "Shipments",
+  "crm.timeline.open.transportRequests": "Pending transport request",
+  "crm.timeline.open.shipments": "Open shipment",
+  "logistics.related.empty": "No related shipments."
 }
