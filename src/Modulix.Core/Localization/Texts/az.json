@@ -15754,5 +15754,21 @@
   "meta.setting.accounting.journal.map.sales-return": "Hesab uyğunlaşdırması: satışdan qaytarmalar",
   "meta.setting.accounting.journal.map.sales-return.description": "Satışdan qaytarma fakturasının ƏDV-siz məbləği (alışdan qaytarma 153 və 191 uyğunlaşdırmalarından istifadə edir).",
   "meta.setting.accounting.journal.map.sales-return.group": "Mühasibat Jurnal",
-  "meta.setting.accounting.journal.map.sales-return.pattern-message": "Hesab kodu daxil edin (məs. 120 və ya 120.01)."
+  "meta.setting.accounting.journal.map.sales-return.pattern-message": "Hesab kodu daxil edin (məs. 120 və ya 120.01).",
+  "meta.field.accounting.disbursement.exchangeRate": "Məzənnə",
+  "meta.field.accounting.disbursement.exchangeRateDate": "Məzənnə tarixi",
+  "meta.field.accounting.disbursement.fxDifferenceLocal": "Məzənnə fərqi (TRY)",
+  "meta.field.accounting.receipt.exchangeRate": "Məzənnə",
+  "meta.field.accounting.receipt.exchangeRateDate": "Məzənnə tarixi",
+  "meta.field.accounting.receipt.fxDifferenceLocal": "Məzənnə fərqi (TRY)",
+  "meta.option.core.tenant-setting.key.accounting.journal.map.fx-gain": "Hesab uyğunlaşdırması: məzənnə fərqi gəlirləri",
+  "meta.option.core.tenant-setting.key.accounting.journal.map.fx-loss": "Hesab uyğunlaşdırması: məzənnə fərqi zərərləri",
+  "meta.setting.accounting.journal.map.fx-gain": "Hesab uyğunlaşdırması: məzənnə fərqi gəlirləri",
+  "meta.setting.accounting.journal.map.fx-gain.description": "Xarici valyutada mədaxil/ödənişdə yaranan məzənnə fərqi gəliri.",
+  "meta.setting.accounting.journal.map.fx-gain.group": "Mühasibat Jurnal",
+  "meta.setting.accounting.journal.map.fx-gain.pattern-message": "Hesab kodu daxil edin (məs. 120 və ya 120.01).",
+  "meta.setting.accounting.journal.map.fx-loss": "Hesab uyğunlaşdırması: məzənnə fərqi zərərləri",
+  "meta.setting.accounting.journal.map.fx-loss.description": "Xarici valyutada mədaxil/ödənişdə yaranan məzənnə fərqi zərəri.",
+  "meta.setting.accounting.journal.map.fx-loss.group": "Mühasibat Jurnal",
+  "meta.setting.accounting.journal.map.fx-loss.pattern-message": "Hesab kodu daxil edin (məs. 120 və ya 120.01)."
 }

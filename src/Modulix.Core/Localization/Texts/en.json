@@ -15754,5 +15754,21 @@
   "meta.setting.accounting.journal.map.sales-return": "Account mapping: sales returns",
   "meta.setting.accounting.journal.map.sales-return.description": "Net amount of the sales return invoice excluding VAT (purchase returns use the 153 and 191 mappings).",
   "meta.setting.accounting.journal.map.sales-return.group": "Accounting Journal",
-  "meta.setting.accounting.journal.map.sales-return.pattern-message": "Enter an account code (e.g. 120 or 120.01)."
+  "meta.setting.accounting.journal.map.sales-return.pattern-message": "Enter an account code (e.g. 120 or 120.01).",
+  "meta.field.accounting.disbursement.exchangeRate": "Rate",
+  "meta.field.accounting.disbursement.exchangeRateDate": "Rate date",
+  "meta.field.accounting.disbursement.fxDifferenceLocal": "Exchange difference (TRY)",
+  "meta.field.accounting.receipt.exchangeRate": "Rate",
+  "meta.field.accounting.receipt.exchangeRateDate": "Rate date",
+  "meta.field.accounting.receipt.fxDifferenceLocal": "Exchange difference (TRY)",
+  "meta.option.core.tenant-setting.key.accounting.journal.map.fx-gain": "Account mapping: exchange gains",
+  "meta.option.core.tenant-setting.key.accounting.journal.map.fx-loss": "Account mapping: exchange losses",
+  "meta.setting.accounting.journal.map.fx-gain": "Account mapping: exchange gains",
+  "meta.setting.accounting.journal.map.fx-gain.description": "Exchange gain arising on foreign-currency receipts/payments.",
+  "meta.setting.accounting.journal.map.fx-gain.group": "Accounting Journal",
+  "meta.setting.accounting.journal.map.fx-gain.pattern-message": "Enter an account code (e.g. 120 or 120.01).",
+  "meta.setting.accounting.journal.map.fx-loss": "Account mapping: exchange losses",
+  "meta.setting.accounting.journal.map.fx-loss.description": "Exchange loss arising on foreign-currency receipts/payments.",
+  "meta.setting.accounting.journal.map.fx-loss.group": "Accounting Journal",
+  "meta.setting.accounting.journal.map.fx-loss.pattern-message": "Enter an account code (e.g. 120 or 120.01)."
 }

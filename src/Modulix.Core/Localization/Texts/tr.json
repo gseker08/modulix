@@ -15754,5 +15754,21 @@
   "meta.setting.accounting.journal.map.sales-return": "Hesap eşlemesi: satıştan iadeler",
   "meta.setting.accounting.journal.map.sales-return.description": "Satıştan iade faturasının KDV hariç tutarı (alıştan iade 153 ve 191 eşlemelerini kullanır).",
   "meta.setting.accounting.journal.map.sales-return.group": "Muhasebe Yevmiye",
-  "meta.setting.accounting.journal.map.sales-return.pattern-message": "Hesap kodu girin (ör. 120 ya da 120.01)."
+  "meta.setting.accounting.journal.map.sales-return.pattern-message": "Hesap kodu girin (ör. 120 ya da 120.01).",
+  "meta.field.accounting.disbursement.exchangeRate": "Kur",
+  "meta.field.accounting.disbursement.exchangeRateDate": "Kur tarihi",
+  "meta.field.accounting.disbursement.fxDifferenceLocal": "Kur farkı (TRY)",
+  "meta.field.accounting.receipt.exchangeRate": "Kur",
+  "meta.field.accounting.receipt.exchangeRateDate": "Kur tarihi",
+  "meta.field.accounting.receipt.fxDifferenceLocal": "Kur farkı (TRY)",
+  "meta.option.core.tenant-setting.key.accounting.journal.map.fx-gain": "Hesap eşlemesi: kur farkı kârları",
+  "meta.option.core.tenant-setting.key.accounting.journal.map.fx-loss": "Hesap eşlemesi: kur farkı zararları",
+  "meta.setting.accounting.journal.map.fx-gain": "Hesap eşlemesi: kur farkı kârları",
+  "meta.setting.accounting.journal.map.fx-gain.description": "Dövizli tahsilat/ödemede oluşan kur farkı kârı.",
+  "meta.setting.accounting.journal.map.fx-gain.group": "Muhasebe Yevmiye",
+  "meta.setting.accounting.journal.map.fx-gain.pattern-message": "Hesap kodu girin (ör. 120 ya da 120.01).",
+  "meta.setting.accounting.journal.map.fx-loss": "Hesap eşlemesi: kur farkı zararları",
+  "meta.setting.accounting.journal.map.fx-loss.description": "Dövizli tahsilat/ödemede oluşan kur farkı zararı.",
+  "meta.setting.accounting.journal.map.fx-loss.group": "Muhasebe Yevmiye",
+  "meta.setting.accounting.journal.map.fx-loss.pattern-message": "Hesap kodu girin (ör. 120 ya da 120.01)."
 }
