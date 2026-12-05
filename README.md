@@ -770,6 +770,16 @@ Modül anahtarı `accounting`, şema `accounting`; CRM'e bağlı değildir (firm
 - **Ekranlar:** `/muhasebe/hesap-plani` (şablon yükleme, hesap formu), `/muhasebe/yevmiye` (durum görünümleri, kaynak ve tarih süzgeci, `?hesap=`), `/muhasebe/yevmiye/yeni` ve `/{id}` (satır tablosu, borç/alacak toplamı ve farkı, kesinleştir, ters kayıt, kaynak belgeye bağlantı), `/muhasebe/mizan`.
 - **Henüz yok:** dönem kapanışı ve kilit, cari bazlı alt hesap (120.01.xxx) açılışı, kur farkı fişi, KDV beyannamesi, e-Defter.
 
+## İK bordro — dilim 1 ([ADR-0063](docs/adr/0063-ik-bordro.md); ücret kartı, mevzuat tablosu, dönem, brütten nete hesap)
+
+- **Mevzuat tablosu** (`/api/records/hr.payroll-parameter-set`): geçerlilik başlangıcı ayın 1'i olan kayıtlar; asgari ücret, SGK/işsizlik oranları (kesir), işveren indirim puanı, tavan katsayısı, damga oranı, gelir vergisi dilimleri (`[{"upTo":190000,"rate":0.15},…,{"rate":0.4}]`). `POST /api/hr/payroll/parameter-sets/template/preview` (`{ year }`) 2026 şablonunu döner, yazmaz. Kilitli dönemde kullanılan kayıt değişmez.
+- **Ücret kartı** (`/api/records/hr.salary-card`): `employeeId`, `effectiveFrom`, `kind` (`gross|net`), `amount`, `currency` (yalnız `TRY`), aylık. Silinmez; kilitli dönemde kullanılmamışsa `POST /api/hr/payroll/salary-cards/{id}/cancel` (`version`, `reason`) ile iptal edilir.
+- **Bordro dönemi** (`/api/records/hr.payroll-period`; `year`, `month`, `companyId` boşsa aktif şirket; şirket+yıl+ay iptal olmayanlar arasında tek): satırlar `hr.payroll-line` (`workedDays`, `paidLeaveDays`, `unpaidLeaveDays` 0,5 adımlı, `overtimeHours`), kalemler `hr.payroll-line-item` (`addition|deduction`, en çok 50). Komutlar (`/api/hr/payroll/periods/{id}/…`): `fetch-employees` (ayda çalışmış çalışanlara satır), `suggest-leaves` (onaylı izinlerden gün), `GET calculation` (taslakta canlı, kilitte dondurulmuş hesap), `lock` (`version`; kartı eksik çalışan 409 + `missingEmployees`, dönemler artan ay sırasıyla), `cancel` (`version`, `reason`), `GET export.csv` (yalnız kilitli dönem).
+- **Hesap:** SGK matrahı taban/tavanlı, kümülatif gelir vergisi, asgari ücret GV ve damga istisnası, net ücret kartında brüt ikili aramayla; ayrıntı ve basitleştirmeler ADR-0063 K7. Hesap resmi bordro yerine geçmez.
+- **İzinler:** `hr.payroll.read|manage|export`; yalnız `hr.payroll-specialist` "Bordro uzmanı" şablonunda (ve sistem rolünde). Kimse kendi ücret kartını ya da bordro satırını yazamaz (403). CSV'de T.C. kimlik no yalnız `hr.employees.personal` ile dolu.
+- **Ekranlar:** `/ik/bordro/donemler` ve `/{id}` (Genel, Çalışanlar, Hesap sekmeleri), `/ik/bordro/ucret-kartlari`, `/ik/bordro/mevzuat`.
+- **Henüz yok:** pusula PDF ve self servis, muhasebe tahakkuk fişi, kıst ücret, teşvikler.
+
 ## Destek modülü ([ADR-0024](docs/adr/0024-destek-ve-sikayet-yonetimi.md)) — dilim 1-6 (EPIC 10 kısmen)
 
 Modül anahtarı `support`, şema `support`; sektörden bağımsızdır, **CRM kapalıyken de çalışır** (müşteri ve kişi ortak kayıttır: `core.Parties`/`core.Persons`) ve diğer modüllerin tablolarına bağlanmaz. Talep, aktivite (görev/görüşme) değildir; aktivite talebe `IActivityLinkTarget` ile bağlanır (aktivite altyapısı CRM'e ait olduğundan yalnızca bu bağlantı CRM ister).
