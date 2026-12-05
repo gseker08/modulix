@@ -12,11 +12,6 @@ namespace Modulix.Infrastructure.Persistence.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // Belge sayacı şirket başına seriyi destekler (satış faturası); ortak seride şirket alanı boştur (varsayılan Guid.Empty), eski sürüm etkilenmez.
-            migrationBuilder.DropIndex(
-                name: "IX_NumberCounters_TenantId_SeriesKey_Period",
-                schema: "core",
-                table: "NumberCounters");
-
             migrationBuilder.EnsureSchema(
                 name: "accounting");
 
@@ -157,6 +152,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                 table: "NumberCounters",
                 columns: new[] { "TenantId", "SeriesKey", "CompanyId", "Period" },
                 unique: true);
+
+            // Yeni dizin önce kurulur, eski dizin sonra kaldırılır: sayaçta benzersizliksiz an kalmaz.
+            migrationBuilder.DropIndex(
+                name: "IX_NumberCounters_TenantId_SeriesKey_Period",
+                schema: "core",
+                table: "NumberCounters");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Accounts_Status",
