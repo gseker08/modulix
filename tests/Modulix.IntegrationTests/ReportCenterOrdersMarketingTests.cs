@@ -223,7 +223,7 @@ public partial class OrderFulfillmentTests
         foreach (var owner in owners)
         {
             var order = await ApprovedOrderAsync(s, sales);
-            await SqlAsync(s.Tenant.Id, "UPDATE orders.Orders SET OwnerId = {0} WHERE Id = {1}", owner, order.Id);
+            await SqlAsync(s.Tenant.Id, "UPDATE orders.Orders SET OwnerId = {0} WHERE Id = {1} AND TenantId = {2}", owner, order.Id, s.Tenant.Id);
             netSum += order.NetTotal!.Value;
         }
 
