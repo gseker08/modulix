@@ -168,17 +168,24 @@ internal sealed class AutoJournal(IServiceProvider services)
         }
     }
 
+    /// <summary>Otomatik fiş bu şirkette çalışır mı? Ayar açık, genel muhasebe bölümü açık ve şirkette hesap planı yüklü olmalı.</summary>
+    internal async Task<bool> IsActiveAsync(AccountingStoreContext store, Guid companyId, CancellationToken cancellationToken)
+    {
+        ITenantSettingReader settings = services.GetRequiredService<ITenantSettingReader>();
+        return string.Equals(await settings.GetValueAsync(AccountingModule.SettingKeys.AutoPost, cancellationToken), "true", StringComparison.OrdinalIgnoreCase)
+            && await services.GetRequiredService<IFeatureAccess>().IsFeatureOpenAsync(AccountingModule.Features.GeneralLedger, cancellationToken)
+            && await store.Data.Set<LedgerAccount>().AsNoTracking().AnyAsync(a => a.CompanyId == companyId, cancellationToken);
+    }
+
     /// <summary>Otomatik fiş bu şirkette çalışır mı? Çalışıyorsa eşlemeler; değilse null.</summary>
     private async Task<JournalMapping?> MappingAsync(AccountingStoreContext store, Guid companyId, CancellationToken cancellationToken)
     {
-        ITenantSettingReader settings = services.GetRequiredService<ITenantSettingReader>();
-        if (!string.Equals(await settings.GetValueAsync(AccountingModule.SettingKeys.AutoPost, cancellationToken), "true", StringComparison.OrdinalIgnoreCase)
-            || !await services.GetRequiredService<IFeatureAccess>().IsFeatureOpenAsync(AccountingModule.Features.GeneralLedger, cancellationToken)
-            || !await store.Data.Set<LedgerAccount>().AsNoTracking().AnyAsync(a => a.CompanyId == companyId, cancellationToken))
+        if (!await IsActiveAsync(store, companyId, cancellationToken))
         {
             return null;
         }
 
+        ITenantSettingReader settings = services.GetRequiredService<ITenantSettingReader>();
         async Task<string> CodeAsync(string key, string fallback) =>
             (await settings.GetValueAsync(key, cancellationToken)).Trim() is { Length: > 0 } code ? code : fallback;
 
@@ -198,14 +205,14 @@ internal sealed class AutoJournal(IServiceProvider services)
             await CodeAsync(AccountingModule.SettingKeys.MapOther, d.Other));
     }
 
-    private static async Task WriteAsync(
+    internal static async Task<JournalEntry?> WriteAsync(
         AccountingStoreContext store, Guid companyId, DateOnly date, string source, Guid sourceId, string? sourceNumber, string? accountName,
         IReadOnlyList<AutoLine> lines, CancellationToken cancellationToken)
     {
         List<AutoLine> used = [.. lines.Where(l => l.Debit != 0m || l.Credit != 0m)];
         if (used.Count < 2)
         {
-            return;
+            return null;
         }
 
         List<string> codes = [.. used.Select(l => l.Code).Distinct()];
@@ -247,5 +254,6 @@ internal sealed class AutoJournal(IServiceProvider services)
 
         await JournalPoster.PostAsync(store, entry, cancellationToken);
         store.Data.Set<JournalEntry>().Add(entry);
+        return entry;
     }
 }

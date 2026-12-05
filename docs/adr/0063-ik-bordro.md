@@ -54,7 +54,7 @@ Bu hesap resmi bordro yerine geçmez; ekranda mali müşavir doğrulaması notu 
 ## Sonraki dilimler
 
 2. Bordro pusulası (PDF) ve çalışanın kendi pusulasını görmesi (self servis).
-3. Kilitli dönemin muhasebe yevmiyesine tahakkuk fişi (ADR-0044 sözleşmesiyle; muhasebe modülü isteğe bağlı bağımlılık).
+3. (Yapıldı, aşağıdaki "Dilim 3" bölümü.) Kilitli dönemin muhasebe yevmiyesine tahakkuk fişi.
 
 ## Dilim 2: bordro pusulası ve çalışanın kendi pusulası (5 Aralık 2026)
 
@@ -65,3 +65,13 @@ Bu hesap resmi bordro yerine geçmez; ekranda mali müşavir doğrulaması notu 
 - **Kendi pusulam:** oturum kullanıcısına bağlı çalışan kartının yalnız kilitli (iptal edilmemiş) dönem satırları. Bordro okuma izni gerekmediği için servis kayıt boru hattı dışında okur; tenant süzgeci (EF filtresi + RLS) geçerlidir, şirket kapsamı uygulanmaz (kişinin kendi verisi). Başkasının satırı, taslak ya da iptal dönem 404 döner (varlık sızdırılmaz). Her pusula indirmesi `IRecordExportAudit` ile denetime yazılır (tutar yok).
 - **Ekranlar:** `/ik/pusulalarim` ("Pusulalarım"; yıl görünümleri, telefonda kart listesi), dönem detayında kilitli dönem için "Pusulalar (PDF)" ve Hesap tablosunda satır başına pusula.
 - **Bilinen sınırlar:** pusulada şirket adı yok (İK modülü Core şirket kaydının adına sözleşmeyle erişmiyor); toplu PDF bellekte üretilir.
+
+## Dilim 3: tahakkuk fişi (5 Aralık 2026)
+
+- **Karar:** bordro dönemi kilitlenirken, kilitle aynı işlemde muhasebe yevmiyesine tahakkuk fişi yazılır. İK, muhasebeye `Modulix.Modules.Accounting.Contracts.IPayrollJournalPoster` sözleşmesiyle erişir (ADR-0044); muhasebe **isteğe bağlı bağımlılıktır** (`IModule.Dependencies`, ADR-0051): modül yoksa ya da kapalıysa kilit fişsiz başarılır. Fiş kaydedilmeden değişiklik izleyiciye eklenir; kilit geri alınırsa fiş de yazılmamış olur.
+- **Atlama (kilit başarılı, yanıtta `journal.status = skipped` + `reason`/`reasonKey`):** muhasebe modülü yazılamıyor (kapalı ya da lisans salt okunur), genel muhasebe bölümü kapalı, `accounting.journal.auto-post` kapalı, dönemin şirketinde hesap planı yok, toplamlar sıfır. Yazıldıysa `journal.status = posted` + `number`.
+- **Eşleme bozuksa 409:** otomatik fiş açıkken eşlenen hesap yoksa (pasif ya da grup hesabı dahil) ya da fiş denk değilse kilit 409 döner ve geri alınır (dönem kilitlenmez, fiş yok); muhasebe tarafındaki otomatik fişlerle aynı davranış.
+- **İzin:** fişi tetikleyen bordro yöneticisidir (`hr.payroll.manage`); muhasebe izni gerekmez ve fiş muhasebe kayıt boru hattının izin kontrolünden geçmez. Bu bilinçlidir: fiş kullanıcı girdisi değil, kilitlenen dönemin dondurulmuş toplamlarından sunucuda üretilir. Sözleşme yalnızca dönem toplamlarını taşır, çalışan bilgisi muhasebeye gitmez. Fiş dönemin şirketine yazılır, kaynak `payroll`, kaynak kimliği dönem kimliği (aynı dönem için ikinci fiş yazılmaz), tarih ayın son günüdür.
+- **Satır şeması** (kodlar `accounting.journal.map.payroll-*` ayarlarıyla değişir): borç 770 (toplam brüt + işveren SGK ve işsizlik payı); alacak 335 (net ücret; kesinti hesabı eşlenmemişse net + kesintiler), 360 (gelir vergisi + damga vergisi), 361 (işçi ve işveren SGK ile işsizlik primleri), kesinti hesabı eşlenmişse (ör. 196) kesintiler o hesaba alacak. Sıfır tutarlı satır yazılmaz.
+- **İptal:** kilitli dönem iptal edilince tahakkuk fişi aynı işlemde ters kayıtla sıfırlanır (gerekçe ters kayıt gerekçesidir; yanıtta `journal.status = posted`); fiş yoksa bir şey yapılmaz. Ters kayıt başarısızsa iptal de geri alınır. Ters kayıt, faturadaki iptal gibi, muhasebe sonradan salt okunur ya da otomatik fiş kapalı olsa da yazılır (açık kalan fiş dönemle çelişmesin diye bilinçli).
+- **Bilinen sınırlar:** tek fiş dönem toplamıdır; çalışan, masraf merkezi ya da departman kırılımı yoktur. Kilitten sonra yeniden hesap olmadığı için fiş düzeltmesi yalnızca iptal + yeni dönem ile yapılır.

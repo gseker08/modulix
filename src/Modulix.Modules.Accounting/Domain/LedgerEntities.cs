@@ -65,9 +65,12 @@ public sealed class JournalEntry : AccountingEntity
         public const string PurchaseInvoice = "purchase-invoice";
         public const string Receipt = "receipt";
         public const string Disbursement = "disbursement";
+
+        /// <summary>Bordro dönemi tahakkuk fişi (İK; <c>SourceId</c> = dönem kimliği).</summary>
+        public const string Payroll = "payroll";
         public const string Reversal = "reversal";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, Receipt, Disbursement, Reversal];
+        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, Receipt, Disbursement, Payroll, Reversal];
     }
 
     /// <summary>Kesinleştirmede verilir; taslakta boştur.</summary>

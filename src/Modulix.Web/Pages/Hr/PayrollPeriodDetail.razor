@@ -562,11 +562,31 @@
             period = result.Value;
             editing = false;
             Toasts.Success(Texts.Get("hr.payroll.lock.done"));
+            ShowJournalNote("hr.payroll.lock.journal-posted");
             await LoadLinesAsync(1);
             return;
         }
 
         message = result.Error;
+    }
+
+    /// <summary>Kilit ve iptal yanıtındaki muhasebe fişi bilgisini bildirir (yanıtta "journal" yoksa muhasebe bağlı değildir).</summary>
+    private void ShowJournalNote(string postedKey)
+    {
+        if (period?.Values["journal"] is not System.Text.Json.Nodes.JsonObject info)
+        {
+            return;
+        }
+
+        if ((string?)info["status"] == "posted")
+        {
+            Toasts.Info(Texts.Get(postedKey, (string?)info["number"] ?? string.Empty));
+        }
+        else if (postedKey == "hr.payroll.lock.journal-posted")
+        {
+            string reason = (string?)info["reasonKey"] is { } key ? Texts.GetOr(key, (string?)info["reason"] ?? string.Empty) : (string?)info["reason"] ?? string.Empty;
+            Toasts.Info(Texts.Get("hr.payroll.lock.journal-skipped", reason));
+        }
     }
 
     private void StartCancel()
@@ -593,6 +613,7 @@
             cancelling = false;
             editing = false;
             Toasts.Success(Texts.Get("hr.payroll.cancel.done"));
+            ShowJournalNote("hr.payroll.cancel.journal-reversed");
             calc = null;
             return;
         }
