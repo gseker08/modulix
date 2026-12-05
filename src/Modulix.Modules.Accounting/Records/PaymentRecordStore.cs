@@ -189,6 +189,9 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
 
         // En son adım: numara kayıtla aynı işlemde alınır; işlem geri alınırsa numara da geri döner (seri boşluksuz kalır).
         entity.Number = await Context.Numbers.NextAsync(NumberSeries, cancellationToken: cancellationToken, companyId: entity.CompanyId);
+
+        // Otomatik yevmiye fişi (ayar açıksa) aynı işlemde; eşlenen hesap ya da dövizli kayıtta kur yoksa kayıt durur.
+        await Context.AutoJournal.PaymentRecordedAsync(Context, entity, cancellationToken);
     }
 
     /// <summary>

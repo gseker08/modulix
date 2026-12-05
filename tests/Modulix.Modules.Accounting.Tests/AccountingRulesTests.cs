@@ -6,7 +6,7 @@ using Modulix.Shared.Accounting;
 namespace Modulix.Modules.Accounting.Tests;
 
 /// <summary>
-/// Muhasebe dilim 1–2 (veritabanı gerektirmez): fatura tutar hesabı (satır iskontosu, KDV hariç fiyat, satır düzeyinde yuvarlama), kesim ve
+/// Muhasebe dilim 1–3 (veritabanı gerektirmez): fatura tutar hesabı (satır iskontosu, KDV hariç fiyat, satır düzeyinde yuvarlama), kesim ve
 /// iptal kuralları, modül kaydı (izinler, rol şablonları, şirket başına seri, bölümler) ve arayüzün kullandığı anahtarların sunucuyla aynılığı.
 /// </summary>
 public class AccountingRulesTests
@@ -89,6 +89,7 @@ public class AccountingRulesTests
         Assert.Equal(InvoiceRules.TaxRates, AccountingAccess.TaxRates);
         Assert.False(InvoiceRules.IsValidTaxRate(18m));
         Assert.Equal(Invoice.MaxLines, AccountingAccess.MaxLines);
+        Assert.Equal(JournalEntry.MaxLines, AccountingAccess.MaxJournalLines);
     }
 
     [Fact]
@@ -104,12 +105,14 @@ public class AccountingRulesTests
         Assert.Equal("OD-2026-00001", catalog.FindNumberSeries(AccountingModule.DisbursementNumberSeries)!.Format(1, 2026));
         Assert.True(catalog.FindNumberSeries(AccountingModule.ReceiptNumberSeries)!.PerCompany);
         Assert.True(catalog.FindNumberSeries(AccountingModule.DisbursementNumberSeries)!.PerCompany);
+        Assert.Equal("YF-2026-00001", catalog.FindNumberSeries(AccountingModule.JournalNumberSeries)!.Format(1, 2026));
+        Assert.True(catalog.FindNumberSeries(AccountingModule.JournalNumberSeries)!.PerCompany);
         Assert.Equal(
-            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices],
+            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices, AccountingModule.Features.GeneralLedger],
             Module.OptionalFeatures.Select(f => f.Key));
         Assert.Equal(
-            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices],
-            [AccountingAccess.SalesInvoicesFeature, AccountingAccess.PurchaseInvoicesFeature]);
+            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices, AccountingModule.Features.GeneralLedger],
+            [AccountingAccess.SalesInvoicesFeature, AccountingAccess.PurchaseInvoicesFeature, AccountingAccess.GeneralLedgerFeature]);
     }
 
     [Fact]
@@ -125,7 +128,8 @@ public class AccountingRulesTests
         });
 
         RoleTemplate clerk = Assert.Single(Module.RoleTemplates, t => t.Key == "accounting.clerk");
-        Assert.DoesNotContain(clerk.Permissions, p => p.EndsWith(".issue", StringComparison.Ordinal) || p.EndsWith(".cancel", StringComparison.Ordinal));
+        Assert.DoesNotContain(clerk.Permissions, p => p.EndsWith(".issue", StringComparison.Ordinal) || p.EndsWith(".cancel", StringComparison.Ordinal)
+            || p.EndsWith(".post", StringComparison.Ordinal) || p.EndsWith(".reverse", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -141,6 +145,8 @@ public class AccountingRulesTests
                 AccountingModule.Permissions.PurchaseInvoicesIssue, AccountingModule.Permissions.PurchaseInvoicesCancel,
                 AccountingModule.Permissions.ReceiptsRead, AccountingModule.Permissions.ReceiptsWrite, AccountingModule.Permissions.ReceiptsCancel,
                 AccountingModule.Permissions.DisbursementsRead, AccountingModule.Permissions.DisbursementsWrite, AccountingModule.Permissions.DisbursementsCancel,
+                AccountingModule.Permissions.LedgerRead, AccountingModule.Permissions.LedgerWrite, AccountingModule.Permissions.JournalRead,
+                AccountingModule.Permissions.JournalWrite, AccountingModule.Permissions.JournalPost, AccountingModule.Permissions.JournalReverse,
             ],
             [
                 AccountingAccess.AccountsRead, AccountingAccess.AccountsWrite,
@@ -150,15 +156,19 @@ public class AccountingRulesTests
                 AccountingAccess.PurchaseInvoicesIssue, AccountingAccess.PurchaseInvoicesCancel,
                 AccountingAccess.ReceiptsRead, AccountingAccess.ReceiptsWrite, AccountingAccess.ReceiptsCancel,
                 AccountingAccess.DisbursementsRead, AccountingAccess.DisbursementsWrite, AccountingAccess.DisbursementsCancel,
+                AccountingAccess.LedgerRead, AccountingAccess.LedgerWrite, AccountingAccess.JournalRead,
+                AccountingAccess.JournalWrite, AccountingAccess.JournalPost, AccountingAccess.JournalReverse,
             ]);
         Assert.Equal(
             [
                 AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice,
                 AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
+                AccountingModule.Entities.LedgerAccount, AccountingModule.Entities.JournalEntry,
             ],
             [
                 AccountingAccess.AccountEntityKey, AccountingAccess.SalesInvoiceEntityKey, AccountingAccess.PurchaseInvoiceEntityKey,
                 AccountingAccess.ReceiptEntityKey, AccountingAccess.DisbursementEntityKey,
+                AccountingAccess.LedgerAccountEntityKey, AccountingAccess.JournalEntryEntityKey,
             ]);
         Assert.Equal(
             [
@@ -182,6 +192,7 @@ public class AccountingRulesTests
             [
                 AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice,
                 AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
+                AccountingModule.Entities.LedgerAccount, AccountingModule.Entities.JournalEntry,
             ],
             AccountingForms.All.Select(f => f.EntityKey));
         foreach (FormDefinition form in AccountingForms.All)
@@ -195,5 +206,48 @@ public class AccountingRulesTests
             Assert.All(form.Fields, f => Assert.Contains(f.Span, FormSpans.Allowed));
             Assert.Contains(form.EntityKey, Module.CustomizableEntities.Select(c => c.EntityKey));
         }
+    }
+
+    [Fact]
+    public void Only_a_balanced_draft_with_two_one_sided_lines_not_in_the_future_can_be_posted()
+    {
+        Assert.Null(JournalRules.CanPost(JournalEntry.Statuses.Draft, [(100m, 0m), (0m, 60m), (0m, 40m)], Today, Today));
+        Assert.Equal(AccountingMessages.Journal.NotDraft.Key, JournalRules.CanPost(JournalEntry.Statuses.Posted, [(1m, 0m), (0m, 1m)], Today, Today)?.Message.Key);
+        Assert.Equal(AccountingMessages.Journal.TooFewLines.Key, JournalRules.CanPost(JournalEntry.Statuses.Draft, [(0m, 0m)], Today, Today)?.Message.Key);
+        Assert.Equal(AccountingMessages.Journal.LineSide.Key, JournalRules.CanPost(JournalEntry.Statuses.Draft, [(1m, 1m), (0m, 0m)], Today, Today)?.Message.Key);
+        Assert.Equal(AccountingMessages.Journal.Unbalanced(0m, 0m).Key, JournalRules.CanPost(JournalEntry.Statuses.Draft, [(100m, 0m), (0m, 99.99m)], Today, Today)?.Message.Key);
+        Assert.Equal("entryDate", JournalRules.CanPost(JournalEntry.Statuses.Draft, [(1m, 0m), (0m, 1m)], Today.AddDays(1), Today)?.Field);
+        Assert.False(JournalRules.IsOneSided(-1m, 0m));
+        Assert.True(JournalRules.IsOneSided(0m, 0.01m));
+    }
+
+    [Fact]
+    public void Only_a_posted_original_entry_is_reversed_with_a_reason()
+    {
+        Assert.Null(JournalRules.CanReverse(JournalEntry.Statuses.Posted, null, "Yanlış hesap"));
+        Assert.Equal(AccountingMessages.Journal.NotPosted.Key, JournalRules.CanReverse(JournalEntry.Statuses.Draft, null, "Yanlış")?.Message.Key);
+        Assert.Equal(AccountingMessages.Journal.NotPosted.Key, JournalRules.CanReverse(JournalEntry.Statuses.Reversed, null, "Tekrar")?.Message.Key);
+        Assert.Equal(AccountingMessages.Journal.ReversalNotReversible.Key, JournalRules.CanReverse(JournalEntry.Statuses.Posted, Guid.NewGuid(), "Geri")?.Message.Key);
+        Assert.Equal("reason", JournalRules.CanReverse(JournalEntry.Statuses.Posted, null, "x")?.Field);
+    }
+
+    [Fact]
+    public void Tdhp_template_has_unique_valid_codes_and_covers_the_default_mapping()
+    {
+        System.Text.RegularExpressions.Regex pattern = new(LedgerAccount.CodePattern);
+        Assert.All(LedgerTemplate.Tdhp, a => Assert.Matches(pattern, a.Code));
+        Assert.Equal(LedgerTemplate.Tdhp.Count, LedgerTemplate.Tdhp.Select(a => a.Code).Distinct().Count());
+        Assert.DoesNotMatch(pattern, "12");
+        Assert.DoesNotMatch(pattern, "120.");
+        Assert.Matches(pattern, "120.01.003");
+
+        JournalMapping map = JournalMapping.Default;
+        HashSet<string> codes = [.. LedgerTemplate.Tdhp.Select(a => a.Code)];
+        Assert.All(
+            new[] { map.Receivable, map.Sales, map.SalesTax, map.Payable, map.Purchase, map.PurchaseTax, map.Cash, map.Bank, map.Card, map.CheckReceived, map.CheckGiven, map.Other },
+            code => Assert.Contains(code, codes));
+        Assert.Equal("101", map.CashAccountFor(Payment.Methods.Check, disbursement: false));
+        Assert.Equal("103", map.CashAccountFor(Payment.Methods.Check, disbursement: true));
+        Assert.Equal("100", map.CashAccountFor(Payment.Methods.Cash, disbursement: true));
     }
 }

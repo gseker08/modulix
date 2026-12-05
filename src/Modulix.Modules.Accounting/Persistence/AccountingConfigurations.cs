@@ -163,3 +163,67 @@ internal sealed class PaymentAllocationConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(a => new { a.TenantId, a.InvoiceId }).HasDatabaseName("IX_PaymentAllocations_Invoice");
     }
 }
+
+internal sealed class LedgerAccountConfiguration : IEntityTypeConfiguration<LedgerAccount>
+{
+    public void Configure(EntityTypeBuilder<LedgerAccount> builder)
+    {
+        AccountingTables.ConfigureCommon(builder, "LedgerAccounts");
+        builder.Property(a => a.Code).HasMaxLength(LedgerAccount.CodeMaxLength).IsUnicode(false).IsRequired();
+        builder.Property(a => a.Name).HasMaxLength(LedgerAccount.NameMaxLength).IsRequired();
+        builder.Property(a => a.Status).HasMaxLength(20).IsUnicode(false).IsRequired();
+
+        // Hesap kodu şirketin hesap planında tektir.
+        builder.HasIndex(a => new { a.TenantId, a.CompanyId, a.Code }).IsUnique().HasDatabaseName("UX_LedgerAccounts_Code");
+    }
+}
+
+internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<JournalEntry>
+{
+    public void Configure(EntityTypeBuilder<JournalEntry> builder)
+    {
+        AccountingTables.ConfigureCommon(builder, "JournalEntries");
+        builder.Property(e => e.Number).HasMaxLength(JournalEntry.NumberMaxLength);
+        builder.Property(e => e.Description).HasMaxLength(JournalEntry.DescriptionMaxLength);
+        builder.Property(e => e.Status).HasMaxLength(20).IsUnicode(false).IsRequired();
+        builder.Property(e => e.Source).HasMaxLength(30).IsUnicode(false).IsRequired();
+        builder.Property(e => e.SourceNumber).HasMaxLength(JournalEntry.SourceNumberMaxLength);
+        builder.Property(e => e.ReverseReason).HasMaxLength(JournalEntry.ReasonMaxLength);
+        builder.Property(e => e.TotalDebit).HasPrecision(18, 2);
+        builder.Property(e => e.TotalCredit).HasPrecision(18, 2);
+
+        builder.HasMany(e => e.Lines).WithOne().HasForeignKey(l => new { l.TenantId, l.JournalEntryId })
+            .HasPrincipalKey(e => new { e.TenantId, e.Id }).OnDelete(DeleteBehavior.Cascade);
+
+        // Fiş numarası şirket içinde tektir (seri şirket başınadır).
+        builder.HasIndex(e => new { e.TenantId, e.CompanyId, e.Number }).IsUnique().HasFilter("[Number] IS NOT NULL").HasDatabaseName("UX_JournalEntries_Number");
+        builder.HasIndex(e => new { e.TenantId, e.CompanyId, e.Status, e.EntryDate }).HasDatabaseName("IX_JournalEntries_List");
+        builder.HasIndex(e => new { e.TenantId, e.Source, e.SourceId }).HasDatabaseName("IX_JournalEntries_Source");
+    }
+}
+
+internal sealed class JournalLineConfiguration : IEntityTypeConfiguration<JournalLine>
+{
+    public void Configure(EntityTypeBuilder<JournalLine> builder)
+    {
+        builder.ToTable("JournalLines", AccountingTables.Schema);
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.Id).ValueGeneratedNever();
+        builder.Property(l => l.TenantId).IsRequired();
+        builder.Property(l => l.CompanyId).IsRequired();
+        builder.Property(l => l.Debit).HasPrecision(18, 2);
+        builder.Property(l => l.Credit).HasPrecision(18, 2);
+        builder.Property(l => l.Description).HasMaxLength(JournalLine.DescriptionMaxLength);
+        builder.Ignore(l => l.LedgerCode);
+        builder.Ignore(l => l.LedgerName);
+
+        // Hesap ve cari bağı (TenantId, Id) üzerinden: başka tenant'ın hesabına bağlanılamaz; kullanılmış hesap ve cari silinemez.
+        builder.HasOne<LedgerAccount>().WithMany().HasForeignKey(l => new { l.TenantId, l.LedgerAccountId })
+            .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Account>().WithMany().HasForeignKey(l => new { l.TenantId, l.AccountId })
+            .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(l => new { l.TenantId, l.JournalEntryId, l.Position }).HasDatabaseName("IX_JournalLines_Entry");
+        builder.HasIndex(l => new { l.TenantId, l.LedgerAccountId }).HasDatabaseName("IX_JournalLines_Ledger");
+        builder.HasIndex(l => new { l.TenantId, l.AccountId }).HasDatabaseName("IX_JournalLines_Account");
+    }
+}

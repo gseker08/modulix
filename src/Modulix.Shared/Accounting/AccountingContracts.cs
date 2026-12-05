@@ -27,16 +27,25 @@ public static class AccountingAccess
     public const string DisbursementsRead = "accounting.disbursements.read";
     public const string DisbursementsWrite = "accounting.disbursements.write";
     public const string DisbursementsCancel = "accounting.disbursements.cancel";
+    public const string LedgerRead = "accounting.ledger.read";
+    public const string LedgerWrite = "accounting.ledger.write";
+    public const string JournalRead = "accounting.journal.read";
+    public const string JournalWrite = "accounting.journal.write";
+    public const string JournalPost = "accounting.journal.post";
+    public const string JournalReverse = "accounting.journal.reverse";
 
     public const string AccountEntityKey = "accounting.account";
     public const string SalesInvoiceEntityKey = "accounting.sales-invoice";
     public const string PurchaseInvoiceEntityKey = "accounting.purchase-invoice";
     public const string ReceiptEntityKey = "accounting.receipt";
     public const string DisbursementEntityKey = "accounting.disbursement";
+    public const string LedgerAccountEntityKey = "accounting.ledger-account";
+    public const string JournalEntryEntityKey = "accounting.journal-entry";
 
     /// <summary>Bölümler (ADR-0062): firma yöneticisi kapatabilir.</summary>
     public const string SalesInvoicesFeature = "accounting.sales-invoices";
     public const string PurchaseInvoicesFeature = "accounting.purchase-invoices";
+    public const string GeneralLedgerFeature = "accounting.general-ledger";
 
     public const string AccountPartyLookup = "accounting.account.party";
     public const string SalesInvoiceAccountLookup = "accounting.sales-invoice.account";
@@ -53,6 +62,9 @@ public static class AccountingAccess
 
     /// <summary>Fatura kalemi sınırı (sunucudaki <c>Invoice.MaxLines</c>).</summary>
     public const int MaxLines = 200;
+
+    /// <summary>Yevmiye fişi satır sınırı (sunucudaki <c>JournalEntry.MaxLines</c>).</summary>
+    public const int MaxJournalLines = 200;
 }
 
 /// <summary>Fatura kesme isteği: faturanın okunan sürümü (eşzamanlı değişiklikte 409).</summary>
@@ -92,3 +104,26 @@ public sealed record AccountStatementDto(
     Guid AccountId, string? AccountName, string Currency, DateOnly? From, DateOnly? To, decimal OpeningBalance,
     IReadOnlyList<AccountStatementLineDto> Lines, decimal TotalDebit, decimal TotalCredit, decimal ClosingBalance, bool Truncated,
     IReadOnlyList<string> ExcludedTypes);
+
+/// <summary>Yevmiye fişini kesinleştirme isteği (dilim 3): fişin okunan sürümü.</summary>
+public sealed record PostJournalRequest(long Version);
+
+/// <summary>Ters kayıt isteği: sürüm ve gerekçe (3–500 karakter).</summary>
+public sealed record ReverseJournalRequest(long Version, string? Reason);
+
+/// <summary>Tekdüzen şablonu yükleme isteği: şirket (boşsa aktif şirket).</summary>
+public sealed record LoadLedgerTemplateRequest(Guid? CompanyId);
+
+/// <summary>Şablon yükleme sonucu: eklenen ve zaten var olduğu için atlanan hesap sayısı.</summary>
+public sealed record LoadLedgerTemplateResponse(int Added, int Skipped);
+
+/// <summary>
+/// Mizan satırı: hesap, dönem başı bakiye (borç − alacak), dönem borç ve alacak toplamı, dönem sonu bakiye. Tutarlar TRY'dir; yalnızca
+/// kesinleşmiş fişler (ters kaydı alınanlar ve ters kayıtlar dahil, birbirini sıfırlar) sayılır.
+/// </summary>
+public sealed record TrialBalanceRowDto(
+    Guid LedgerAccountId, string Code, string Name, decimal OpeningBalance, decimal PeriodDebit, decimal PeriodCredit, decimal ClosingBalance);
+
+/// <summary>Mizan (dilim 3): şirket ve dönem; dönem borç ve alacak toplamı eşittir.</summary>
+public sealed record TrialBalanceDto(
+    Guid CompanyId, DateOnly? From, DateOnly? To, IReadOnlyList<TrialBalanceRowDto> Rows, decimal TotalDebit, decimal TotalCredit);

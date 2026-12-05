@@ -37,6 +37,31 @@ public static class AccountingForms
         InvoiceForm(AccountingModule.Entities.PurchaseInvoice, "Alış faturası", purchase: true),
         PaymentForm(AccountingModule.Entities.Receipt, "Tahsilat"),
         PaymentForm(AccountingModule.Entities.Disbursement, "Ödeme"),
+
+        new(AccountingModule.Entities.LedgerAccount, "Hesap planı hesabı",
+        [new(General, "Genel bilgiler"), new("ek", "Ek bilgiler")],
+        [
+            new("hesap", "Hesap", "file-text"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "ek"),
+        ],
+        [
+            new("code", "Hesap kodu", "hesap", 4, Required: true, Fixed: true),
+            new("name", "Hesap adı", "hesap", 8, Required: true, Fixed: true),
+            new("allowsPosting", "Hareket görür", "hesap", 4, Fixed: true),
+            new("status", "Durum", "hesap", 4, Fixed: true),
+        ]),
+
+        // Yevmiye fişi: satırlar formun altındaki satır tablosundadır.
+        new(AccountingModule.Entities.JournalEntry, "Yevmiye fişi",
+        [new(General, "Genel bilgiler"), new("ek", "Ek bilgiler")],
+        [
+            new("fis", "Fiş", "file-text"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "ek"),
+        ],
+        [
+            new("entryDate", "Fiş tarihi", "fis", 4, Required: true, Fixed: true),
+            new("description", "Açıklama", "fis", 8),
+        ]),
     ];
 
     // Tahsilat/ödeme: eşlenen faturalar formun altındaki eşleme tablosundadır (yalnızca kayıtta seçilir).

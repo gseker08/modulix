@@ -75,6 +75,10 @@ internal sealed class PaymentWorkflow(IRecordPipeline pipeline, ICurrentAccess a
             payment.CancelledAt = DateTimeOffset.UtcNow;
             payment.CancelledBy = store.CurrentUserId;
             payment.CancelReason = text;
+
+            // Kaydın otomatik fişi varsa ters kayıtla sıfırlanır.
+            string source = payment.Kind == Payment.Kinds.Disbursement ? JournalEntry.Sources.Disbursement : JournalEntry.Sources.Receipt;
+            await store.AutoJournal.SourceCancelledAsync(store, source, payment.Id, text!, ct);
         }
 
         using (gate.Open<Payment>([permission], CancelEffectAsync))

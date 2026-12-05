@@ -1,0 +1,224 @@
+@page "/muhasebe/yevmiye"
+@* Yevmiye fişleri (dilim 3): elle hazırlanan ve fatura, tahsilat, ödemeden otomatik oluşan fişler. Görünümler durumdur; kaynak ve tarih
+   süzgeçleri "Filtrele" altındadır. Hesap planından gelinirse (?hesap=) o hesabın geçtiği fişler listelenir. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+
+<PageTitle>@Texts.Get("nav.app.accounting.journal") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.JournalRead">
+    <PageHeader Title="@Texts.Get("nav.app.accounting.journal")" Icon="clipboard-list" Subtitle="@(page is null ? Texts.Get("accounting.journal.intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("accounting.journal.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("accounting.journal.search-label")" placeholder="@Texts.Get("accounting.journal.search-placeholder")" @bind="search" />
+        </form>
+        <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(AccountingAccess.JournalWrite))
+        {
+            <a class="btn btn-primary" href="muhasebe/yevmiye/yeni"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.journal.new")</a>
+        }
+    </div>
+
+    @if (filtersOpen || ActiveFilters > 0)
+    {
+        <div class="filters">
+            <label class="visually-hidden" for="journal-source">@Texts.Get("accounting.journal.source")</label>
+            <select id="journal-source" class="form-select" @bind="source" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("accounting.journal.all-sources")</option>
+                @foreach (var (key, label) in AccountingLabels.JournalSources)
+                {
+                    <option value="@key">@label</option>
+                }
+            </select>
+            <label class="visually-hidden" for="journal-from">@Texts.Get("accounting.invoices.date-from")</label>
+            <input id="journal-from" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-from")" @bind="dateFrom" @bind:after="() => LoadAsync(1)" />
+            <label class="visually-hidden" for="journal-to">@Texts.Get("accounting.invoices.date-to")</label>
+            <input id="journal-to" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-to")" @bind="dateTo" @bind:after="() => LoadAsync(1)" />
+            @if (LedgerId is not null)
+            {
+                <button type="button" class="chip active" aria-pressed="true" @onclick="ClearLedgerAsync">@Texts.Get("accounting.journal.ledger-filter") <AppIcon Name="x" Size="14" /></button>
+            }
+        </div>
+    }
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("accounting.journal.empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("accounting.journal.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("nav.app.accounting.journal")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, entry)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", AccountingLabels.JournalTitle(entry))">
+                                <a class="view-menu-item" role="menuitem" href="@($"muhasebe/yevmiye/{entry.Id}")"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                @if (AccountingLabels.JournalSourceRoute(entry) is { } sourceRoute)
+                                {
+                                    <a class="view-menu-item" role="menuitem" href="@sourceRoute"><AppIcon Name="file-text" Size="16" /> <span>@Texts.Get("accounting.journal.open-source")</span></a>
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string AllView = "all";
+    private static readonly string Url = "/api/records/" + AccountingAccess.JournalEntryEntityKey;
+
+    /// <summary>Hesap planından gelinirse yalnızca o hesabın geçtiği fişler.</summary>
+    [SupplyParameterFromQuery(Name = "hesap")] public Guid? LedgerId { get; set; }
+
+    private readonly GridViewState grid = new("accounting.journal", "-entryDate");
+    private RecordPageResponse? page;
+    private bool filtersOpen;
+    private string? message;
+    private string? search;
+    private string? source;
+    private string view = AllView;
+    private DateOnly? dateFrom;
+    private DateOnly? dateTo;
+
+    private int ActiveFilters => (string.IsNullOrEmpty(source) ? 0 : 1) + (dateFrom is null ? 0 : 1) + (dateTo is null ? 0 : 1) + (LedgerId is null ? 0 : 1);
+
+    // Sıralama anahtarları JournalEntryRecordStore.SortKeys'tir.
+    private static GridColumnDef[] BaseColumns =>
+    [
+        new("number", Texts.Get("accounting.journal.col.number"), "hash", "number", "-number", Locked: true),
+        new("entryDate", Texts.Get("accounting.journal.col.date"), "calendar", "entryDate", "-entryDate"),
+        new("description", Texts.Get("accounting.journal.col.description"), "file-text"),
+        new("source", Texts.Get("accounting.journal.source"), "tag", "source", "-source"),
+        new("totalDebit", Texts.Get("accounting.journal.col.amount"), "coins", "totalDebit", "-totalDebit"),
+        new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(AccountingAccess.JournalRead))
+        {
+            await Lookups.LoadAsync();
+            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(AccountingAccess.JournalEntryEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            await LoadAsync(1);
+        }
+    }
+
+    private static IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("accounting.journal.view.all"), Icon: "clipboard-list"),
+        new(AccountingLabels.Draft, Texts.Get("accounting.journal.status.draft"), Icon: "square-pen"),
+        new(AccountingLabels.Posted, Texts.Get("accounting.journal.status.posted"), Icon: "check-circle"),
+        new(AccountingLabels.Reversed, Texts.Get("accounting.journal.status.reversed"), Icon: "repeat"),
+    ];
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task ClearLedgerAsync()
+    {
+        LedgerId = null;
+        await LoadAsync(1);
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        string url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        if (view != AllView)
+        {
+            url += $"&status={view}";
+        }
+
+        if (!string.IsNullOrEmpty(source))
+        {
+            url += $"&source={source}";
+        }
+
+        if (LedgerId is { } ledger)
+        {
+            url += $"&ledgerAccountId={ledger}";
+        }
+
+        if (dateFrom is { } from)
+        {
+            url += $"&dateFrom={from:yyyy-MM-dd}";
+        }
+
+        if (dateTo is { } to)
+        {
+            url += $"&dateTo={to:yyyy-MM-dd}";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse entry) =>
+        @<td data-label="@column.Label" class="@(column.Locked ? "primary" : null)">@CellContent(column.Key, entry)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse entry) => key switch
+    {
+        "number" => @<a href="@($"muhasebe/yevmiye/{entry.Id}")">@AccountingLabels.JournalTitle(entry)</a>,
+        "entryDate" => @<text>@AccountingLabels.Date(WarehouseLabels.Text(entry, "entryDate"))</text>,
+        "description" => @<text>@(WarehouseLabels.Text(entry, "description") is { Length: > 0 } text ? text : "—")</text>,
+        "source" => @<text>@AccountingLabels.JournalSource(WarehouseLabels.Text(entry, "source"))</text>,
+        "totalDebit" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(entry, "totalDebit"), AccountingLabels.LocalCurrency)</text>,
+        "status" => @<span class="badge @AccountingLabels.JournalBadge(WarehouseLabels.Text(entry, "status"))">@AccountingLabels.JournalStatus(WarehouseLabels.Text(entry, "status"))</span>,
+        _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(AccountingAccess.JournalEntryEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
+            @<text>@CustomFieldText.Format(field, entry.Values["custom"] as JsonObject)</text>,
+        _ => @<text></text>,
+    };
+}
