@@ -11,9 +11,9 @@ ADR-0042 bordroyu kapsam dışı bırakmıştı (M4.6–M4.7, D4) ve ücret bilg
 
 **K1 — Bordro İK modülündedir** (`hr` şeması, `Modulix.Modules.Hr`). Ayrı modül açılmaz; ayrı lisans ihtiyacı doğarsa kayıt türleri taşınabilir.
 
-**K2 — Ayrı izin ailesi:** `hr.payroll.read` (ücret kartı, mevzuat tablosu, dönem, satır, hesap), `hr.payroll.manage` (yazma, çalışanları getir, izinden öner, kilitle, iptal), `hr.payroll.export` (kilitli dönemin CSV'si; dönem okunduğu için `read` de gerekir). Hiçbir mevcut rol şablonuna eklenmez (İK uzmanı dahil); yeni şablon `hr.payroll-specialist` "Bordro uzmanı" (`hr.employees.read` + üç bordro izni). Tenant sistem rolü "Yönetici" açık modüllerin bütün izinlerini aldığı için bordroyu görür (kullanıcı onayı). Migration izin ya da rol satırı yazmaz.
+**K2 — Ayrı izin ailesi:** `hr.payroll.view` (ücret kartı, mevzuat tablosu, dönem, satır, hesap), `hr.payroll.manage` (yazma, çalışanları getir, izinden öner, kilitle, iptal), `hr.payroll.export` (kilitli dönemin CSV'si; dönem okunduğu için `read` de gerekir). Hiçbir mevcut rol şablonuna eklenmez (İK uzmanı dahil); yeni şablon `hr.payroll-specialist` "Bordro uzmanı" (`hr.employees.read` + üç bordro izni). Tenant sistem rolü "Yönetici" açık modüllerin bütün izinlerini aldığı için bordroyu görür (kullanıcı onayı). Migration izin ya da rol satırı yazmaz.
 
-**K3 — Ücret, çalışan kartına yazılmaz.** Ayrı kayıt türleri: `hr.salary-card`, `hr.payroll-parameter-set`, `hr.payroll-period`, `hr.payroll-line`, `hr.payroll-line-item`. Rehber, çalışan API'si, rapor veri kümeleri, otomasyon alanları, özel alanlar ve arama bu türleri içermez. Denetim kaydı okuma izni `hr.payroll.read`'dir.
+**K3 — Ücret, çalışan kartına yazılmaz.** Ayrı kayıt türleri: `hr.salary-card`, `hr.payroll-parameter-set`, `hr.payroll-period`, `hr.payroll-line`, `hr.payroll-line-item`. Rehber, çalışan API'si, rapor veri kümeleri, otomasyon alanları, özel alanlar ve arama bu türleri içermez. Denetim kaydı okuma izni `hr.payroll.view`'dir.
 
 **K4 — Görev ayrımı:** oturum kullanıcısı, kendi çalışan kartına bağlı ücret kartını, bordro satırını ya da kalemini yazamaz ve kendi satırı olan dönemi kilitleyemez (403); "Çalışanları getir" kendi satırını açmaz.
 
@@ -55,3 +55,13 @@ Bu hesap resmi bordro yerine geçmez; ekranda mali müşavir doğrulaması notu 
 
 2. Bordro pusulası (PDF) ve çalışanın kendi pusulasını görmesi (self servis).
 3. Kilitli dönemin muhasebe yevmiyesine tahakkuk fişi (ADR-0044 sözleşmesiyle; muhasebe modülü isteğe bağlı bağımlılık).
+
+## Dilim 2: bordro pusulası ve çalışanın kendi pusulası (5 Aralık 2026)
+
+- **Karar sahibi seçimi (5 Aralık 2026):** çalışanlar kendi pusulalarını varsayılan olarak görür; yeni izin `hr.payroll.own-payslips` "Çalışan (rehber)" ve "Yönetici (izin onayı)" şablonlarındadır.
+- **Güvenlik düzeltmesi (K2 değişti):** bordro okuma izni `hr.payroll.read` idi. ".read" ile biten izinler platformun "Salt okur" hazır rolüne (`ModuleCatalog.TemplatesFor`) ve destek erişim rolüne (`SupportAccessService`, yalnız `SensitiveFields` izinlerini dışlar) kendiliğinden girdiğinden, o rolleri alan biri maaşları görebilirdi. Anahtar `hr.payroll.view` oldu; hiçbir `hr.payroll.*` izni ".read" ile bitmez (birim testle sabit). Dilim 1 hiçbir ortama dağıtılmadığı için rol verisi taşınmadı. Kural: hassas yeni izinler ".read" ile bitmez.
+- **Pusula PDF** (QuestPDF): yalnız kilitlenmiş dönemin dondurulmuş satırlarından (kilitlenip iptal edilen dönemde "İPTAL" başlığıyla). Gün ve izin bilgisi, brüt ve ek ödemeler, SGK ve işsizlik payı, GV matrahı ve kümülatifi, GV ve asgari ücret istisnası, damga ve istisnası, kesintiler, net. İşveren maliyeti yalnız bordro yetkilisinin pusulasında; T.C. kimlik no hiçbir pusulada yok; altta "resmi bordro yerine geçmez" notu.
+- **Uçlar:** `GET /api/hr/payroll/lines/{lineId}/payslip.pdf` (`hr.payroll.view`; satır kayıt boru hattından okunur, şirket kapsamı uygulanır), `GET /api/hr/payroll/periods/{id}/payslips.pdf` (`hr.payroll.export` + view; en çok 500 satır, aşınca 409), `GET /api/hr/payroll/my-payslips` ve `GET /api/hr/payroll/my-payslips/{lineId}.pdf` (`hr.payroll.own-payslips`).
+- **Kendi pusulam:** oturum kullanıcısına bağlı çalışan kartının yalnız kilitli (iptal edilmemiş) dönem satırları. Bordro okuma izni gerekmediği için servis kayıt boru hattı dışında okur; tenant süzgeci (EF filtresi + RLS) geçerlidir, şirket kapsamı uygulanmaz (kişinin kendi verisi). Başkasının satırı, taslak ya da iptal dönem 404 döner (varlık sızdırılmaz). Her pusula indirmesi `IRecordExportAudit` ile denetime yazılır (tutar yok).
+- **Ekranlar:** `/ik/pusulalarim` ("Pusulalarım"; yıl görünümleri, telefonda kart listesi), dönem detayında kilitli dönem için "Pusulalar (PDF)" ve Hesap tablosunda satır başına pusula.
+- **Bilinen sınırlar:** pusulada şirket adı yok (İK modülü Core şirket kaydının adına sözleşmeyle erişmiyor); toplu PDF bellekte üretilir.

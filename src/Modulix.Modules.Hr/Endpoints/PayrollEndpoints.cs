@@ -13,7 +13,7 @@ namespace Modulix.Modules.Hr.Endpoints;
 /// <summary>
 /// Bordro komut uçları (ADR-0063, <c>/api/hr/payroll/...</c>). Ücret kartı, mevzuat tablosu, dönem, satır ve kalem CRUD'u genel kayıt uçlarındadır
 /// (<c>/api/records/hr.salary-card</c> vb.); burada yalnızca komutlar, hesap önizlemesi ve CSV vardır. İzinler uç noktada denetlenir
-/// (<c>hr.payroll.read|manage|export</c>); şirket kapsamı ve sürüm denetimi kayıt boru hattındadır. Şablon önizlemesi yazmaz (yolu <c>/preview</c> ile biter).
+/// (<c>hr.payroll.view|manage|export</c>); şirket kapsamı ve sürüm denetimi kayıt boru hattındadır. Şablon önizlemesi yazmaz (yolu <c>/preview</c> ile biter).
 /// </summary>
 internal static class PayrollEndpoints
 {
@@ -31,7 +31,7 @@ internal static class PayrollEndpoints
 
         group.MapGet("/periods/{id:guid}/calculation", async (Guid id, IPayrollWorkflow workflow, CancellationToken ct) =>
             Respond(await workflow.CalculationAsync(id, ct)))
-            .RequirePermission(HrModule.Permissions.PayrollRead);
+            .RequirePermission(HrModule.Permissions.PayrollView);
 
         // Kilit: ücret kartı eksikse 409 ve eksik çalışanların listesi (kimlik ve ad; tutar yok).
         group.MapPost("/periods/{id:guid}/lock", async (Guid id, PayrollVersionRequest request, IPayrollWorkflow workflow, CancellationToken ct) =>
@@ -99,7 +99,30 @@ internal static class PayrollEndpoints
                 ? Results.File(result.Value!.Content, "text/csv; charset=utf-8", result.Value.FileName)
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(HrModule.Permissions.PayrollExport);
+
+        // Pusula PDF (dilim 2): bordro yetkilisi için tek satır ve dönemin tümü (işveren maliyeti dahil); çalışan için yalnızca kendi satırı.
+        // Yetkili uçlarında şirket kapsamı kayıt boru hattında; toplu PDF'de ayrıca bordro okuma izni serviste denetlenir. Hepsi denetime yazılır.
+        group.MapGet("/lines/{lineId:guid}/payslip.pdf", async (Guid lineId, IPayslipService payslips, CancellationToken ct) =>
+            File(await payslips.LinePdfAsync(lineId, ct)))
+            .RequirePermission(HrModule.Permissions.PayrollView);
+
+        group.MapGet("/periods/{id:guid}/payslips.pdf", async (Guid id, IPayslipService payslips, CancellationToken ct) =>
+            File(await payslips.PeriodPdfAsync(id, ct)))
+            .RequirePermission(HrModule.Permissions.PayrollExport);
+
+        group.MapGet("/my-payslips", async (IPayslipService payslips, CancellationToken ct) =>
+            Results.Ok(await payslips.MineAsync(ct)))
+            .RequirePermission(HrModule.Permissions.PayrollOwnPayslips);
+
+        group.MapGet("/my-payslips/{lineId:guid}.pdf", async (Guid lineId, IPayslipService payslips, CancellationToken ct) =>
+            File(await payslips.MyPdfAsync(lineId, ct)))
+            .RequirePermission(HrModule.Permissions.PayrollOwnPayslips);
     }
+
+    private static IResult File(RecordResult<PayslipFile> result) =>
+        result.IsSuccess
+            ? Results.File(result.Value!.Content, "application/pdf", result.Value.FileName)
+            : RecordProblems.ToProblem(result.Error!);
 
     private static IResult Respond<T>(RecordResult<T> result) =>
         result.IsSuccess
