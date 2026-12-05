@@ -1,0 +1,172 @@
+@page "/muhasebe/cariler/{Id:guid}/ekstre"
+@* Cari ekstresi (dilim 2): dönem başı devir, belgeler (kesilmiş fatura, kayıtlı tahsilat ve ödeme) ve yürüyen bakiye. Borç cari bize
+   borçlanır (satış faturası, ödeme), alacak tersidir (tahsilat, alış faturası); pozitif bakiye carinin bize borcudur. Hesap sunucudadır. *@
+@inject ApiClient Api
+@inject SessionState Session
+
+<PageTitle>@Texts.Get("accounting.statement.title") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.AccountsRead">
+    <PageHeader Title="@Texts.Get("accounting.statement.title")" Icon="list" Subtitle="@(statement?.AccountName ?? Texts.Get("accounting.statement.intro"))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <div class="filters">
+        <label class="visually-hidden" for="statement-from">@Texts.Get("accounting.invoices.date-from")</label>
+        <input id="statement-from" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-from")" @bind="from" @bind:after="LoadAsync" />
+        <label class="visually-hidden" for="statement-to">@Texts.Get("accounting.invoices.date-to")</label>
+        <input id="statement-to" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-to")" @bind="to" @bind:after="LoadAsync" />
+    </div>
+
+    <div class="list-toolbar">
+        @if (Session.Can(AccountingAccess.ReceiptsWrite) && statement is not null)
+        {
+            <a class="btn btn-tonal" href="@($"muhasebe/tahsilatlar/yeni?cari={Id}")"><AppIcon Name="wallet" Size="16" /> @Texts.Get("accounting.receipts.new")</a>
+        }
+        @if (Session.Can(AccountingAccess.DisbursementsWrite) && statement is not null)
+        {
+            <a class="btn btn-tonal" href="@($"muhasebe/odemeler/yeni?cari={Id}")"><AppIcon Name="wallet" Size="16" /> @Texts.Get("accounting.disbursements.new")</a>
+        }
+    </div>
+
+    @if (statement is null && message is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (statement is not null)
+    {
+        <div class="card">
+            <div class="card-body">
+                <dl class="summary-facts">
+                    <div><dt>@Texts.Get("accounting.statement.opening")</dt><dd>@AccountingLabels.Money(statement.OpeningBalance, statement.Currency)</dd></div>
+                    <div><dt>@Texts.Get("accounting.statement.debit")</dt><dd>@AccountingLabels.Money(statement.TotalDebit, statement.Currency)</dd></div>
+                    <div><dt>@Texts.Get("accounting.statement.credit")</dt><dd>@AccountingLabels.Money(statement.TotalCredit, statement.Currency)</dd></div>
+                    <div><dt>@Texts.Get("accounting.statement.closing")</dt><dd><strong>@AccountingLabels.Money(statement.ClosingBalance, statement.Currency)</strong> · @BalanceSide(statement.ClosingBalance)</dd></div>
+                </dl>
+            </div>
+        </div>
+
+        @if (statement.ExcludedTypes.Count > 0)
+        {
+            <div class="alert alert-warning" role="status">@Texts.Get("accounting.statement.partial", string.Join(", ", statement.ExcludedTypes.Select(t => Texts.Get($"accounting.statement.type.{t}"))))</div>
+        }
+
+        @if (statement.Truncated)
+        {
+            <div class="alert alert-warning" role="status">@Texts.Get("accounting.statement.truncated")</div>
+        }
+
+        @if (statement.Lines.Count == 0)
+        {
+            <EmptyState Compact="true" Title="@Texts.Get("accounting.statement.empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("accounting.statement.title")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("accounting.payment.date")</th>
+                        <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("accounting.statement.document")</th>
+                        <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.statement.number")</th>
+                        <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("accounting.invoices.col.due")</th>
+                        <th scope="col"><AppIcon Name="arrow-up" Size="14" /> @Texts.Get("accounting.statement.debit")</th>
+                        <th scope="col"><AppIcon Name="arrow-down" Size="14" /> @Texts.Get("accounting.statement.credit")</th>
+                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.accounts.col.balance")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (AccountStatementLineDto line in statement.Lines)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("accounting.payment.date")">@AccountingLabels.Date(line.Date.ToString("yyyy-MM-dd"))</td>
+                            <td data-label="@Texts.Get("accounting.statement.document")">@Texts.Get($"accounting.statement.type.{line.DocumentType}")</td>
+                            <td data-label="@Texts.Get("accounting.statement.number")" class="primary">
+                                @if (RouteOf(line.DocumentType) is { } route && Session.Can(ReadOf(line.DocumentType)))
+                                {
+                                    <a href="@($"{route}/{line.DocumentId}")">@(line.Number ?? "—")</a>
+                                }
+                                else
+                                {
+                                    @(line.Number ?? "—")
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("accounting.invoices.col.due")">@AccountingLabels.Date(line.DueDate?.ToString("yyyy-MM-dd"))</td>
+                            <td data-label="@Texts.Get("accounting.statement.debit")">@(line.Debit == 0m ? "—" : AccountingLabels.Money(line.Debit, statement.Currency))</td>
+                            <td data-label="@Texts.Get("accounting.statement.credit")">@(line.Credit == 0m ? "—" : AccountingLabels.Money(line.Credit, statement.Currency))</td>
+                            <td data-label="@Texts.Get("accounting.accounts.col.balance")">@AccountingLabels.Money(line.Balance, statement.Currency)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <p class="text-muted">@Texts.Get("accounting.statement.hint")</p>
+    }
+</AuthGate>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private AccountStatementDto? statement;
+    private string? message;
+    private DateOnly? from;
+    private DateOnly? to;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(AccountingAccess.AccountsRead))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        string url = $"/api/accounting/accounts/{Id}/statement";
+        List<string> query = [];
+        if (from is { } start)
+        {
+            query.Add($"from={start:yyyy-MM-dd}");
+        }
+
+        if (to is { } end)
+        {
+            query.Add($"to={end:yyyy-MM-dd}");
+        }
+
+        if (query.Count > 0)
+        {
+            url += "?" + string.Join("&", query);
+        }
+
+        var result = await Api.GetAsync<AccountStatementDto>(url);
+        statement = result.Value;
+        message = result.Error;
+    }
+
+    private static string BalanceSide(decimal balance) =>
+        balance > 0m ? Texts.Get("accounting.statement.they-owe")
+        : balance < 0m ? Texts.Get("accounting.statement.we-owe")
+        : Texts.Get("accounting.statement.settled");
+
+    private static string? RouteOf(string type) => type switch
+    {
+        "sales-invoice" => "muhasebe/satis-faturalari",
+        "purchase-invoice" => "muhasebe/alis-faturalari",
+        "receipt" => "muhasebe/tahsilatlar",
+        "disbursement" => "muhasebe/odemeler",
+        _ => null,
+    };
+
+    private static string ReadOf(string type) => type switch
+    {
+        "sales-invoice" => AccountingAccess.SalesInvoicesRead,
+        "purchase-invoice" => AccountingAccess.PurchaseInvoicesRead,
+        "receipt" => AccountingAccess.ReceiptsRead,
+        _ => AccountingAccess.DisbursementsRead,
+    };
+}

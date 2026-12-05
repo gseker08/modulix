@@ -1,0 +1,179 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Modules;
+using Modulix.Core.Contracts.Records;
+using Modulix.Modules.Accounting.Domain;
+using Modulix.Shared.Accounting;
+
+namespace Modulix.Modules.Accounting.Records;
+
+/// <summary>
+/// Cari ekstresi (dilim 2). Hareketler: kesilmiş satış faturası ve ödeme borç, tahsilat ve kesinleşmiş alış faturası alacak yazar; taslak ve
+/// iptal edilmiş belgeler hareket değildir. Cari ve her hareket türü kayıt boru hattıyla okunur: çağıranın okuma izni, kapalı bölüm (ADR-0062),
+/// şirket ve veri kapsamı (kendi/ekip/birim) her tür için ayrı uygulanır. Okunamayan tür ekstreye girmez ve <c>ExcludedTypes</c> ile bildirilir
+/// (ekstre o zaman kısmidir; uydurulmaz).
+/// </summary>
+public interface IAccountStatement
+{
+    Task<RecordResult<AccountStatementDto>> GetAsync(Guid accountId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
+}
+
+internal sealed class AccountStatement(IRecordPipeline pipeline, AccountingStoreContext context) : IAccountStatement
+{
+    /// <summary>Tür başına okunan en çok hareket; aşılırsa ekstre <c>Truncated</c> olur.</summary>
+    public const int MaxLinesPerType = 2000;
+
+    private sealed record Movement(string DocumentType, int TypeOrder, Guid DocumentId, DateOnly Date, string? Number, DateOnly? DueDate, decimal Debit, decimal Credit);
+
+    private sealed record MovementSource(string DocumentType, string EntityKey, string Status, string DateField, string NumberField, string AmountField, bool IsDebit);
+
+    // Sıra aynı gündeki hareketlerin sırasıdır: önce faturalar, sonra tahsilat/ödeme.
+    private static readonly MovementSource[] Sources =
+    [
+        new("sales-invoice", AccountingModule.Entities.SalesInvoice, Invoice.Statuses.Issued, "invoiceDate", "number", "grossTotal", IsDebit: true),
+        new("purchase-invoice", AccountingModule.Entities.PurchaseInvoice, Invoice.Statuses.Issued, "invoiceDate", "supplierDocumentNo", "grossTotal", IsDebit: false),
+        new("receipt", AccountingModule.Entities.Receipt, Payment.Statuses.Recorded, "paymentDate", "number", "amount", IsDebit: false),
+        new("disbursement", AccountingModule.Entities.Disbursement, Payment.Statuses.Recorded, "paymentDate", "number", "amount", IsDebit: true),
+    ];
+
+    public async Task<RecordResult<AccountStatementDto>> GetAsync(Guid accountId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
+    {
+        RecordResult<RecordData> loaded = await pipeline.GetAsync(new RecordRef(AccountingModule.Entities.Account, accountId), cancellationToken);
+        if (!loaded.IsSuccess)
+        {
+            return RecordResult<AccountStatementDto>.Fail(loaded.Error!);
+        }
+
+        Account account = await context.Data.Set<Account>().AsNoTracking().SingleAsync(a => a.Id == accountId, cancellationToken);
+        string? name = loaded.Value!.Values["name"]?.GetValue<string>();
+
+        List<Movement> movements = [];
+        List<string> excluded = [];
+        bool truncated = false;
+        for (int order = 0; order < Sources.Length; order++)
+        {
+            MovementSource source = Sources[order];
+            // En eskiden okunur: sınır aşılırsa düşen hareketler en yenilerdir (devir doğru kalır, ekstre "kesik" işaretlenir).
+            Dictionary<string, string> filters = new() { ["accountId"] = accountId.ToString(), ["status"] = source.Status, ["sort"] = source.DateField };
+            if (to is { } end)
+            {
+                filters["dateTo"] = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+
+            int read = 0;
+            for (int page = 1; read < MaxLinesPerType; page++)
+            {
+                RecordResult<RecordPage> result = await pipeline.QueryAsync(
+                    new RecordQuery(source.EntityKey, page, RecordQuery.MaxBulkPageSize, null, filters) { Bulk = true }, cancellationToken);
+                if (!result.IsSuccess)
+                {
+                    if (result.Error!.Code is RecordErrorCode.PermissionDenied or RecordErrorCode.FeatureNotLicensed)
+                    {
+                        excluded.Add(source.DocumentType);
+                        break;
+                    }
+
+                    return RecordResult<AccountStatementDto>.Fail(result.Error);
+                }
+
+                RecordPage records = result.Value!;
+
+                // Tutar alanı alan seviyesi yetkiyle gizliyse hareket 0 sayılmaz: tür ekstreye girmez (yanlış bakiye gösterilmez).
+                if (records.Items.Any(r => r.Values[source.AmountField] is null))
+                {
+                    movements.RemoveAll(m => m.TypeOrder == order);
+                    excluded.Add(source.DocumentType);
+                    break;
+                }
+
+                foreach (RecordData record in records.Items.Take(MaxLinesPerType - read))
+                {
+                    movements.Add(ToMovement(source, order, record));
+                }
+
+                read += records.Items.Count;
+                if (records.TotalCount > MaxLinesPerType)
+                {
+                    truncated = true;
+                }
+
+                if (page * records.PageSize >= records.TotalCount)
+                {
+                    break;
+                }
+            }
+        }
+
+        decimal opening = 0m;
+        List<AccountStatementLineDto> lines = [];
+        decimal running = 0m;
+        foreach (Movement movement in movements.OrderBy(m => m.Date).ThenBy(m => m.TypeOrder).ThenBy(m => m.Number, StringComparer.Ordinal))
+        {
+            if (from is { } start && movement.Date < start)
+            {
+                opening += movement.Debit - movement.Credit;
+                running = opening;
+                continue;
+            }
+
+            running = (lines.Count == 0 ? opening : running) + movement.Debit - movement.Credit;
+            lines.Add(new AccountStatementLineDto(movement.DocumentType, movement.DocumentId, movement.Date, movement.Number, movement.DueDate,
+                movement.Debit, movement.Credit, running));
+        }
+
+        decimal debit = lines.Sum(l => l.Debit);
+        decimal credit = lines.Sum(l => l.Credit);
+        return RecordResult<AccountStatementDto>.Ok(new AccountStatementDto(
+            accountId, name, account.Currency, from, to, opening, lines, debit, credit, opening + debit - credit, truncated, excluded));
+    }
+
+    private static Movement ToMovement(MovementSource source, int order, RecordData record)
+    {
+        decimal amount = record.Values[source.AmountField]?.GetValue<decimal>() ?? 0m;
+        return new Movement(
+            source.DocumentType, order, record.Id, Day(record.Values[source.DateField]) ?? default, Text(record.Values[source.NumberField]),
+            record.Values.ContainsKey("dueDate") ? Day(record.Values["dueDate"]) : null,
+            source.IsDebit ? amount : 0m, source.IsDebit ? 0m : amount);
+    }
+
+    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+
+    private static DateOnly? Day(JsonNode? node) =>
+        Text(node) is { } text && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day) ? day : null;
+}
+
+/// <summary>
+/// Cari bakiyesinin görünürlüğü: bakiye bütün hareket türlerinden hesaplanır, bu yüzden yalnızca dört türün hepsini okuyabilen (izin, açık
+/// bölüm) ve kayıt kapsamı "tümü" olan kullanıcıya gösterilir; diğerlerine boş döner (kısmi bakiye yanıltıcı olur, gizli veri sızmaz).
+/// </summary>
+internal sealed class BalanceVisibility(ICurrentAccess access, IFeatureAccess features)
+{
+    private static readonly (string Entity, string Permission)[] Types =
+    [
+        (AccountingModule.Entities.SalesInvoice, AccountingModule.Permissions.SalesInvoicesRead),
+        (AccountingModule.Entities.PurchaseInvoice, AccountingModule.Permissions.PurchaseInvoicesRead),
+        (AccountingModule.Entities.Receipt, AccountingModule.Permissions.ReceiptsRead),
+        (AccountingModule.Entities.Disbursement, AccountingModule.Permissions.DisbursementsRead),
+    ];
+
+    private bool? visible;
+
+    public async Task<bool> IsVisibleAsync(CancellationToken cancellationToken)
+    {
+        if (visible is { } known)
+        {
+            return known;
+        }
+
+        bool result = await access.GetScopeAsync(cancellationToken) == RecordScope.All;
+        foreach ((string entity, string permission) in Types)
+        {
+            result = result && await access.HasPermissionAsync(permission, cancellationToken) && await features.IsEntityOpenAsync(entity, cancellationToken);
+        }
+
+        visible = result;
+        return result;
+    }
+}

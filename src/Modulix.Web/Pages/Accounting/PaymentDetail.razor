@@ -1,0 +1,561 @@
+@page "/muhasebe/tahsilatlar/yeni"
+@page "/muhasebe/tahsilatlar/{Id:guid}"
+@page "/muhasebe/odemeler/yeni"
+@page "/muhasebe/odemeler/{Id:guid}"
+@* Tahsilat/ödeme ekranı (dilim 2). Yeni kayıtta cari, tarih, tutar, yöntem ve eşleme seçilir (firmanın form düzeninden); eşleme otomatik
+   (vadesi en eski faturadan) ya da açık faturalardan elle yapılır, kalan tutar avanstır. Kaydedilen kayıt değişmez: yalnızca referans, not
+   ve sorumlu düzeltilir; yanlış kayıt gerekçeyle iptal edilir. Numara, para birimi ve eşleme sonucu sunucuda belirlenir. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject FormLayouts Layouts
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@Heading · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@Kind.Read">
+    @if (loading)
+    {
+        <LoadingState />
+    }
+    else if (Id is not null && payment is null)
+    {
+        <EmptyState Title="@Texts.Get("accounting.payment.not-found")" Icon="wallet" />
+    }
+    else
+    {
+        <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <div class="form-toolbar">
+                <div>
+                    <h2>@Heading</h2>
+                    <p>
+                        @if (payment is not null)
+                        {
+                            <span class="badge @AccountingLabels.PaymentBadge(Status)">@AccountingLabels.PaymentStatus(Status)</span>
+                            <span> · @Value("accountName")</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">@Kind.Text("intro")</span>
+                        }
+                    </p>
+                </div>
+                <div class="form-toolbar-actions">
+                    @if (CanSave)
+                    {
+                        <UnsavedChanges IsDirty="() => dirty" />
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">
+                            @if (saving)
+                            {
+                                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                            }
+                            @Texts.Get("common.save")
+                        </button>
+                    }
+                    @if (payment is not null && Status == AccountingLabels.Recorded && Session.Can(Kind.Cancel) && !cancelling)
+                    {
+                        <button type="button" class="btn btn-outline-danger" @onclick="() => cancelling = true">@Texts.Get("accounting.payment.cancel")</button>
+                    }
+                </div>
+            </div>
+
+            @if (message is not null)
+            {
+                <div class="alert alert-danger" role="alert">@message</div>
+            }
+
+            @if (cancelling)
+            {
+                <div class="card">
+                    <div class="card-body">
+                        <label class="form-label required" for="payment-cancel-reason">@Texts.Get("accounting.invoice.cancel-reason")</label>
+                        <textarea id="payment-cancel-reason" class="form-control" rows="2" maxlength="500" aria-required="true" @bind="cancelReason"></textarea>
+                        <FieldError Field="reason" Errors="errors" />
+                        <ConfirmBox Text="@Kind.Text("cancel-question")" ConfirmLabel="@Texts.Get("accounting.payment.cancel")" Busy="busy" Confirm="CancelAsync" Cancel="() => cancelling = false" />
+                    </div>
+                </div>
+            }
+
+            <div class="record-layout">
+                <aside class="record-summary" aria-label="@Texts.Get("accounting.invoice.summary")">
+                    <div class="summary-card">
+                        <div class="summary-identity">
+                            <span class="summary-avatar" aria-hidden="true"><AppIcon Name="wallet" Size="24" /></span>
+                            <strong class="summary-name">@Heading</strong>
+                            <span class="summary-sub">@(payment is null ? Kind.Text("new") : AccountingLabels.PaymentStatus(Status))</span>
+                        </div>
+                        <h3 class="summary-heading">@Texts.Get("accounting.invoice.summary")</h3>
+                        <dl class="summary-facts">
+                            <div><dt>@Texts.Get("accounting.payments.col.amount")</dt><dd><strong>@AccountingLabels.Money(payment is null ? form.Amount : Amount("amount"), Currency)</strong></dd></div>
+                            <div><dt>@Texts.Get("accounting.payment.allocated")</dt><dd>@AccountingLabels.Money(payment is null ? PlannedAllocation : Amount("allocatedAmount"), Currency)</dd></div>
+                            <div><dt>@Texts.Get("accounting.payment.unallocated")</dt><dd>@AccountingLabels.Money(payment is null ? PlannedAdvance : Amount("unallocatedAmount"), Currency)</dd></div>
+                            @if (Status == AccountingLabels.Cancelled)
+                            {
+                                <div><dt>@Texts.Get("accounting.invoice.cancel-reason")</dt><dd>@Value("cancelReason")</dd></div>
+                            }
+                        </dl>
+                        @if (AccountId is { } account)
+                        {
+                            <a class="btn btn-ghost" href="@($"muhasebe/cariler/{account}/ekstre")"><AppIcon Name="list" Size="16" /> @Texts.Get("accounting.statement.open")</a>
+                        }
+                    </div>
+                </aside>
+
+                <div class="record-main">
+                    @if (payment is null)
+                    {
+                        <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("accounting.payment.tabs")">
+                            <Field Context="f">
+                                @switch (f.Key)
+                                {
+                                    case "accountId":
+                                        <label class="@f.LabelClass()" for="payment-account">@f.Label</label>
+                                        <LookupPicker Id="payment-account" LookupKey="@Kind.AccountLookup" @bind-Value="form.AccountId" @bind-Value:after="LoadOpenInvoicesAsync" Required="true"
+                                                      Placeholder="@Texts.Get("accounting.invoice.account-placeholder")" Invalid="@(errors?.ContainsKey("accountId") == true)" />
+                                        <FieldError Field="accountId" Errors="errors" />
+                                        break;
+                                    case "paymentDate":
+                                        <label class="@f.LabelClass()" for="payment-date">@f.Label</label>
+                                        <input id="payment-date" class="form-control" type="date" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.PaymentDate" />
+                                        <FieldError Field="paymentDate" Errors="errors" />
+                                        break;
+                                    case "amount":
+                                        <label class="@f.LabelClass()" for="payment-amount">@f.Label</label>
+                                        <input id="payment-amount" class="form-control" type="number" min="0.01" step="0.01" inputmode="decimal" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Amount" @bind:event="oninput" />
+                                        <FieldError Field="amount" Errors="errors" />
+                                        <small class="text-muted">@Texts.Get("accounting.payment.amount-hint")</small>
+                                        break;
+                                    case "method":
+                                        <label class="@f.LabelClass()" for="payment-method">@f.Label</label>
+                                        <select id="payment-method" class="form-select" @bind="form.Method">
+                                            @foreach (var (key, label) in AccountingLabels.PaymentMethods)
+                                            {
+                                                <option value="@key">@label</option>
+                                            }
+                                        </select>
+                                        <FieldError Field="method" Errors="errors" />
+                                        break;
+                                    case "reference":
+                                        <label class="@f.LabelClass()" for="payment-reference">@f.Label</label>
+                                        <input id="payment-reference" class="form-control" maxlength="100" @bind="form.Reference" />
+                                        <FieldError Field="reference" Errors="errors" />
+                                        break;
+                                    case "ownerId":
+                                        <label class="@f.LabelClass()" for="payment-owner">@f.Label</label>
+                                        <LookupPicker Id="payment-owner" LookupKey="@Kind.OwnerLookup" @bind-Value="form.OwnerId" Required="@f.Required" Invalid="@(errors?.ContainsKey("ownerId") == true)" />
+                                        <FieldError Field="ownerId" Errors="errors" />
+                                        break;
+                                    case "notes":
+                                        <label class="@f.LabelClass()" for="payment-notes">@f.Label</label>
+                                        <textarea id="payment-notes" class="form-control" rows="3" maxlength="1000" @bind="form.Notes"></textarea>
+                                        <FieldError Field="notes" Errors="errors" />
+                                        break;
+                                }
+                            </Field>
+                        </LayoutForm>
+
+                        <FormSection Title="@Texts.Get("accounting.payment.allocation")" Icon="file-text">
+                            <div class="form-check">
+                                <input id="allocation-auto" class="form-check-input" type="radio" name="allocation-mode" checked="@(!manual)" @onchange="() => manual = false" />
+                                <label class="form-check-label" for="allocation-auto">@Texts.Get("accounting.payment.allocation.auto")</label>
+                            </div>
+                            <div class="form-check">
+                                <input id="allocation-manual" class="form-check-input" type="radio" name="allocation-mode" checked="@manual" @onchange="() => manual = true" />
+                                <label class="form-check-label" for="allocation-manual">@Texts.Get("accounting.payment.allocation.manual")</label>
+                            </div>
+                            <FieldError Field="allocations" Errors="errors" />
+
+                            @if (form.AccountId is null)
+                            {
+                                <EmptyState Compact="true" Title="@Texts.Get("accounting.payment.choose-account")" />
+                            }
+                            else if (openInvoices is null)
+                            {
+                                <LoadingState Kind="LoadingKind.Table" />
+                            }
+                            else if (openInvoices.Count == 0)
+                            {
+                                <EmptyState Compact="true" Title="@Texts.Get("accounting.payment.no-open-invoices")" />
+                            }
+                            else
+                            {
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("accounting.payment.open-invoices")</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.invoices.col.number")</th>
+                                            <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("accounting.invoices.col.date")</th>
+                                            <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("accounting.invoices.col.due")</th>
+                                            <th scope="col"><AppIcon Name="wallet" Size="14" /> @Texts.Get("accounting.invoices.col.open")</th>
+                                            <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.payment.allocate")</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (OpenInvoice row in openInvoices)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("accounting.invoices.col.number")" class="primary">@row.Number</td>
+                                                <td data-label="@Texts.Get("accounting.invoices.col.date")">@AccountingLabels.Date(row.Date)</td>
+                                                <td data-label="@Texts.Get("accounting.invoices.col.due")">@AccountingLabels.Date(row.DueDate)</td>
+                                                <td data-label="@Texts.Get("accounting.invoices.col.open")">@AccountingLabels.Money(row.Open, Currency)</td>
+                                                <td data-label="@Texts.Get("accounting.payment.allocate")">
+                                                    @if (manual)
+                                                    {
+                                                        <label class="visually-hidden" for="@($"allocate-{row.Id}")">@Texts.Get("accounting.payment.allocate-to", row.Number)</label>
+                                                        <input id="@($"allocate-{row.Id}")" class="form-control" type="number" min="0" max="@row.Open" step="0.01" inputmode="decimal" @bind="row.Amount" @bind:event="oninput" />
+                                                    }
+                                                    else
+                                                    {
+                                                        @AccountingLabels.Money(AutoPlan.GetValueOrDefault(row.Id), Currency)
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                <p class="text-muted">@Texts.Get("accounting.payment.advance-hint", AccountingLabels.Money(PlannedAdvance, Currency))</p>
+                            }
+                        </FormSection>
+                    }
+                    else
+                    {
+                        <FormSection Title="@Texts.Get("accounting.invoice.document")" Icon="wallet">
+                            <dl class="summary-facts">
+                                <div><dt>@Texts.Get("accounting.invoice.account")</dt><dd>@Value("accountName")</dd></div>
+                                <div><dt>@Texts.Get("accounting.payment.date")</dt><dd>@AccountingLabels.Date(Value("paymentDate"))</dd></div>
+                                <div><dt>@Texts.Get("accounting.payment.method")</dt><dd>@AccountingLabels.PaymentMethod(Value("method"))</dd></div>
+                            </dl>
+                        </FormSection>
+
+                        <FormSection Title="@Texts.Get("accounting.payment.details")" Icon="square-pen">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="payment-reference">@Texts.Get("accounting.payment.reference")</label>
+                                    <input id="payment-reference" class="form-control" maxlength="100" readonly="@(!CanSave)" @bind="form.Reference" />
+                                    <FieldError Field="reference" Errors="errors" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="payment-owner">@Texts.Get("accounting.payment.owner")</label>
+                                    <LookupPicker Id="payment-owner" LookupKey="@Kind.OwnerLookup" @bind-Value="form.OwnerId" ReadOnly="@(!CanSave)" Invalid="@(errors?.ContainsKey("ownerId") == true)" />
+                                    <FieldError Field="ownerId" Errors="errors" />
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label" for="payment-notes">@Texts.Get("accounting.invoice.notes")</label>
+                                    <textarea id="payment-notes" class="form-control" rows="3" maxlength="1000" readonly="@(!CanSave)" @bind="form.Notes"></textarea>
+                                    <FieldError Field="notes" Errors="errors" />
+                                </div>
+                            </div>
+                        </FormSection>
+
+                        <FormSection Title="@Texts.Get("accounting.payment.allocated-invoices")" Icon="file-text">
+                            @if (Allocations.Count == 0)
+                            {
+                                <EmptyState Compact="true" Title="@Texts.Get("accounting.payment.no-allocations")" />
+                            }
+                            else
+                            {
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("accounting.payment.allocated-invoices")</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.invoices.col.number")</th>
+                                            <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.payment.allocated")</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var (invoiceId, number, amount) in Allocations)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("accounting.invoices.col.number")" class="primary"><a href="@($"{Kind.InvoiceRoute}/{invoiceId}")">@number</a></td>
+                                                <td data-label="@Texts.Get("accounting.payment.allocated")">@AccountingLabels.Money(amount, Currency)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                @if (Status == AccountingLabels.Cancelled)
+                                {
+                                    <p class="text-muted">@Texts.Get("accounting.payment.cancelled-allocations")</p>
+                                }
+                            }
+                        </FormSection>
+                    }
+
+                    @if (CanSave)
+                    {
+                        <div class="form-actions">
+                            <a class="btn btn-outline-secondary" href="@Kind.Route">@Texts.Get("common.cancel")</a>
+                            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">@Texts.Get("common.save")</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </form>
+    }
+</AuthGate>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    /// <summary>Faturadan "Tahsilat gir" ile gelinirse carisi hazır gelir.</summary>
+    [SupplyParameterFromQuery(Name = "cari")] public Guid? PresetAccountId { get; set; }
+
+    private PaymentKind Kind = PaymentKind.Receipt;
+    private RecordResponse? payment;
+    private FormLayoutDto? layout;
+    private PaymentForm form = new();
+    private List<OpenInvoice>? openInvoices;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string? cancelReason;
+    private string? currency;
+    private bool loading = true;
+    private bool busy;
+    private bool saving;
+    private bool dirty;
+    private bool cancelling;
+    private bool manual;
+
+    private string Status => payment is null ? AccountingLabels.Recorded : WarehouseLabels.Text(payment, "status");
+
+    // Yeni kayıt yazma izniyle; kayıtlı kaydın yalnızca referansı, notu ve sorumlusu düzeltilir.
+    private bool CanSave => Session.Can(Kind.Write) && Status == AccountingLabels.Recorded;
+
+    private string Currency => payment is not null ? WarehouseLabels.Text(payment, "currency") : currency ?? Regional.Currency;
+
+    private Guid? AccountId => payment is not null ? WarehouseLabels.Id(payment, "accountId") : form.AccountId;
+
+    private string Heading => payment is null ? Kind.Text("new") : WarehouseLabels.Text(payment, "number");
+
+    private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(Kind.EntityKey)];
+
+    private string Value(string field) => payment is null ? string.Empty : WarehouseLabels.Text(payment, field);
+
+    private decimal? Amount(string field) => payment is null ? null : AccountingLabels.Amount(payment, field);
+
+    // Otomatik eşleme önizlemesi: sunucuyla aynı kural (sıra vadesi en eski fatura, tutar bitince durur); kesin sonuç kayıttan döner.
+    private Dictionary<Guid, decimal> AutoPlan
+    {
+        get
+        {
+            Dictionary<Guid, decimal> plan = [];
+            decimal remaining = form.Amount ?? 0m;
+            foreach (OpenInvoice row in openInvoices ?? [])
+            {
+                if (remaining <= 0m)
+                {
+                    break;
+                }
+
+                decimal part = Math.Min(row.Open, remaining);
+                plan[row.Id] = part;
+                remaining -= part;
+            }
+
+            return plan;
+        }
+    }
+
+    private decimal PlannedAllocation => manual ? (openInvoices ?? []).Sum(r => r.Amount ?? 0m) : AutoPlan.Values.Sum();
+
+    private decimal PlannedAdvance => Math.Max(0m, (form.Amount ?? 0m) - PlannedAllocation);
+
+    private IReadOnlyList<(Guid InvoiceId, string Number, decimal Amount)> Allocations =>
+        payment?.Values["allocations"] is JsonArray items
+            ? [.. items.OfType<JsonObject>().Select(a => (
+                Guid.TryParse(a["invoiceId"]?.GetValue<string>(), out Guid id) ? id : Guid.Empty,
+                a["invoiceNumber"]?.GetValue<string>() ?? "—",
+                a["amount"]?.GetValue<decimal>() ?? 0m))]
+            : [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Kind = Navigation.Uri.Contains("/odemeler", StringComparison.Ordinal) ? PaymentKind.Disbursement : PaymentKind.Receipt;
+        loading = true;
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(Kind.Read))
+        {
+            loading = false;
+            return;
+        }
+
+        await Lookups.LoadAsync();
+        layout = await Layouts.ForAsync(Kind.EntityKey);
+        payment = null;
+        if (Id is { } id)
+        {
+            var result = await Api.GetAsync<RecordResponse>($"/api/records/{Kind.EntityKey}/{id}");
+            payment = result.Value;
+            message = result.Error;
+        }
+
+        Fill();
+        loading = false;
+        if (payment is null && form.AccountId is not null)
+        {
+            await LoadOpenInvoicesAsync();
+        }
+    }
+
+    private void Fill()
+    {
+        form = payment is { } r
+            ? new PaymentForm
+            {
+                AccountId = WarehouseLabels.Id(r, "accountId"), Reference = WarehouseLabels.Text(r, "reference"), OwnerId = WarehouseLabels.Id(r, "ownerId"),
+                Notes = WarehouseLabels.Text(r, "notes"), Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
+            }
+            : new PaymentForm { PaymentDate = DateOnly.FromDateTime(DateTime.Now), AccountId = PresetAccountId };
+        dirty = false;
+        cancelling = false;
+        errors = null;
+    }
+
+    // Seçilen carinin açık (kesilmiş, ödenmemiş ya da kısmi) faturaları, vadesi en eskiden; para birimi cariden gelir.
+    private async Task LoadOpenInvoicesAsync()
+    {
+        openInvoices = null;
+        currency = null;
+        if (form.AccountId is not { } accountId)
+        {
+            return;
+        }
+
+        var account = await Api.GetAsync<RecordResponse>($"/api/records/{AccountingAccess.AccountEntityKey}/{accountId}");
+        currency = account.Value is { } a ? WarehouseLabels.Text(a, "currency") : null;
+        var result = await Api.GetAsync<RecordPageResponse>(
+            $"/api/records/{Kind.InvoiceEntityKey}?accountId={accountId}&paymentStatus=open&sort=dueDate&pageSize=100");
+        openInvoices = result.Value is { } page
+            ? [.. page.Items.Where(i => currency is null || WarehouseLabels.Text(i, "currency") == currency).Select(i => new OpenInvoice
+            {
+                Id = i.Id,
+                Number = WarehouseLabels.Text(i, Kind.IsDisbursement ? "supplierDocumentNo" : "number"),
+                Date = WarehouseLabels.Text(i, "invoiceDate"),
+                DueDate = WarehouseLabels.Text(i, "dueDate"),
+                Open = AccountingLabels.Amount(i, "openAmount") ?? 0m,
+            })]
+            : [];
+
+        // Sunucu sırası: vade (yoksa fatura tarihi), sonra fatura tarihi.
+        openInvoices = [.. openInvoices.OrderBy(i => string.IsNullOrEmpty(i.DueDate) ? i.Date : i.DueDate, StringComparer.Ordinal).ThenBy(i => i.Date, StringComparer.Ordinal)];
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = saving = true;
+        JsonObject values;
+        if (payment is null)
+        {
+            values = new JsonObject
+            {
+                ["accountId"] = form.AccountId?.ToString(),
+                ["paymentDate"] = form.PaymentDate?.ToString("yyyy-MM-dd"),
+                ["amount"] = form.Amount,
+                ["method"] = form.Method,
+                ["reference"] = string.IsNullOrWhiteSpace(form.Reference) ? null : form.Reference.Trim(),
+                ["ownerId"] = form.OwnerId?.ToString(),
+                ["notes"] = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim(),
+                ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
+            };
+
+            // Elle eşlemede yalnızca tutar girilen faturalar gönderilir; otomatikte alan hiç gönderilmez (sunucu en eski vadeden eşler).
+            if (manual)
+            {
+                values["allocations"] = new JsonArray([.. (openInvoices ?? []).Where(r => r.Amount > 0m)
+                    .Select(r => (JsonNode)new JsonObject { ["invoiceId"] = r.Id.ToString(), ["amount"] = r.Amount })]);
+            }
+        }
+        else
+        {
+            values = new JsonObject
+            {
+                ["reference"] = string.IsNullOrWhiteSpace(form.Reference) ? null : form.Reference.Trim(),
+                ["ownerId"] = form.OwnerId?.ToString(),
+                ["notes"] = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim(),
+            };
+        }
+
+        var request = new RecordWriteRequest(values, payment?.Version);
+        var result = payment is { } current
+            ? await Api.PutAsync<RecordResponse>($"/api/records/{Kind.EntityKey}/{current.Id}", request)
+            : await Api.PostAsync<RecordResponse>($"/api/records/{Kind.EntityKey}", request);
+        busy = saving = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.saved"));
+        message = null;
+        if (payment is null)
+        {
+            dirty = false;
+            Navigation.NavigateTo($"{Kind.Route}/{result.Value!.Id}");
+            return;
+        }
+
+        payment = result.Value;
+        Fill();
+    }
+
+    private async Task CancelAsync()
+    {
+        if (payment is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"/api/accounting/{Kind.ActionSegment}/{payment.Id}/cancel", new CancelPaymentRequest(payment.Version, cancelReason));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        payment = result.Value;
+        message = null;
+        cancelReason = null;
+        Fill();
+        Toasts.Success(Texts.Get("accounting.payment.cancelled"));
+    }
+
+    private sealed class PaymentForm
+    {
+        public JsonObject Custom { get; set; } = [];
+
+        public Guid? AccountId { get; set; }
+
+        public DateOnly? PaymentDate { get; set; }
+
+        public decimal? Amount { get; set; }
+
+        public string Method { get; set; } = "bank";
+
+        public string? Reference { get; set; }
+
+        public Guid? OwnerId { get; set; }
+
+        public string? Notes { get; set; }
+    }
+
+    private sealed class OpenInvoice
+    {
+        public Guid Id { get; init; }
+
+        public string Number { get; init; } = string.Empty;
+
+        public string Date { get; init; } = string.Empty;
+
+        public string DueDate { get; init; } = string.Empty;
+
+        public decimal Open { get; init; }
+
+        public decimal? Amount { get; set; }
+    }
+}

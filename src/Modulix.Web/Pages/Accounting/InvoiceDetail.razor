@@ -54,7 +54,11 @@
                             @Texts.Get("common.save")
                         </button>
                     }
-                    else if (Status == AccountingLabels.Issued && Session.Can(Kind.Cancel) && !cancelling)
+                    @if (!Editable && Status == AccountingLabels.Issued && Amount("openAmount") > 0m && Session.Can(PaymentOf.Write))
+                    {
+                        <a class="btn btn-tonal" href="@($"{PaymentOf.Route}/yeni?cari={Value("accountId")}")"><AppIcon Name="wallet" Size="16" /> @PaymentOf.Text("new")</a>
+                    }
+                    @if (!Editable && Status == AccountingLabels.Issued && Session.Can(Kind.Cancel) && !cancelling)
                     {
                         <button type="button" class="btn btn-outline-danger" @onclick="() => cancelling = true">@Texts.Get("accounting.invoice.cancel")</button>
                     }
@@ -108,6 +112,12 @@
                             {
                                 <div><dt>@Texts.Get("accounting.invoice.tax-number")</dt><dd>@(Value("taxNumber") is { Length: > 0 } tax ? tax : "—")</dd></div>
                                 <div><dt>@Texts.Get("accounting.invoice.address")</dt><dd>@(Value("address") is { Length: > 0 } address ? address : "—")</dd></div>
+                            }
+                            @if (Status == AccountingLabels.Issued)
+                            {
+                                <div><dt>@Texts.Get("accounting.invoice.paid")</dt><dd>@AccountingLabels.Money(Amount("paidAmount"), Currency)</dd></div>
+                                <div><dt>@Texts.Get("accounting.invoice.open")</dt><dd><strong>@AccountingLabels.Money(Amount("openAmount"), Currency)</strong></dd></div>
+                                <div><dt>@Texts.Get("accounting.invoices.col.payment")</dt><dd><span class="badge @AccountingLabels.InvoicePaymentBadge(Value("paymentStatus"))">@AccountingLabels.InvoicePaymentStatus(Value("paymentStatus"))</span></dd></div>
                             }
                             @if (Status == AccountingLabels.Cancelled)
                             {
@@ -207,6 +217,9 @@
     [Parameter] public Guid? Id { get; set; }
 
     private InvoiceKind Kind = InvoiceKind.Sales;
+
+    // Faturanın türüne uyan tahsilat (satış) ya da ödeme (alış) ekranı.
+    private PaymentKind PaymentOf => Kind.IsPurchase ? PaymentKind.Disbursement : PaymentKind.Receipt;
     private RecordResponse? invoice;
     private FormLayoutDto? layout;
     private InvoiceForm form = new();

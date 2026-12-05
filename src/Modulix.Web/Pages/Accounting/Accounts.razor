@@ -64,12 +64,13 @@
                             @Cell(column, account)
                         }
                         <td class="row-menu-cell">
-                            @if (Session.Can(AccountingAccess.AccountsWrite))
-                            {
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "name"))">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "name"))">
+                                <a class="view-menu-item" role="menuitem" href="@($"muhasebe/cariler/{account.Id}/ekstre")"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("accounting.statement.open")</span></a>
+                                @if (Session.Can(AccountingAccess.AccountsWrite))
+                                {
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(account)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                </RowMenu>
-                            }
+                                }
+                            </RowMenu>
                         </td>
                     </tr>
                 }
@@ -97,6 +98,7 @@
         new("currency", Texts.Get("accounting.accounts.col.currency"), "coins", "currency", "-currency"),
         new("paymentTermDays", Texts.Get("accounting.accounts.col.payment-term"), "calendar"),
         new("riskLimit", Texts.Get("accounting.accounts.col.risk-limit"), "wallet", DefaultVisible: false),
+        new("balance", Texts.Get("accounting.accounts.col.balance"), "coins"),
         new("status", Texts.Get("common.field.status"), "tag"),
     ];
 
@@ -174,6 +176,7 @@
         "currency" => @<text>@WarehouseLabels.Text(account, "currency")</text>,
         "paymentTermDays" => @<text>@Texts.Get("accounting.accounts.days", account.Values["paymentTermDays"]?.GetValue<int>() ?? 0)</text>,
         "riskLimit" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(account, "riskLimit"), WarehouseLabels.Text(account, "currency"))</text>,
+        "balance" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(account, "balance"), WarehouseLabels.Text(account, "currency"))</text>,
         "status" => @<span class="badge @AccountingLabels.AccountBadge(WarehouseLabels.Text(account, "status"))">@AccountingLabels.AccountStatus(WarehouseLabels.Text(account, "status"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(AccountingAccess.AccountEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, account.Values["custom"] as JsonObject)</text>,

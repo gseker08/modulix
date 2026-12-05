@@ -1,0 +1,217 @@
+@page "/muhasebe/tahsilatlar"
+@page "/muhasebe/odemeler"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject NavigationManager Navigation
+
+<PageTitle>@Kind.Text("title") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@Kind.Read">
+    <PageHeader Title="@Kind.Text("title")" Icon="wallet" Subtitle="@(page is null ? Kind.Text("intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("accounting.payments.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("accounting.payments.search-label")" placeholder="@Texts.Get("accounting.payments.search-placeholder")" @bind="search" />
+        </form>
+        <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(Kind.Write))
+        {
+            <a class="btn btn-primary" href="@($"{Kind.Route}/yeni")"><AppIcon Name="plus" Size="16" /> @Kind.Text("new")</a>
+        }
+    </div>
+
+    @if (filtersOpen || ActiveFilters > 0)
+    {
+        <div class="filters">
+            <label class="visually-hidden" for="payment-method">@Texts.Get("accounting.payment.method")</label>
+            <select id="payment-method" class="form-select" @bind="method" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("accounting.payments.all-methods")</option>
+                @foreach (var (key, label) in AccountingLabels.PaymentMethods)
+                {
+                    <option value="@key">@label</option>
+                }
+            </select>
+            <label class="visually-hidden" for="payment-from">@Texts.Get("accounting.invoices.date-from")</label>
+            <input id="payment-from" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-from")" @bind="dateFrom" @bind:after="() => LoadAsync(1)" />
+            <label class="visually-hidden" for="payment-to">@Texts.Get("accounting.invoices.date-to")</label>
+            <input id="payment-to" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-to")" @bind="dateTo" @bind:after="() => LoadAsync(1)" />
+        </div>
+    }
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Kind.Text("empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("accounting.invoices.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Kind.Text("title")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var payment in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, payment)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(payment, "number"))">
+                                <a class="view-menu-item" role="menuitem" href="@($"{Kind.Route}/{payment.Id}")"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                <a class="view-menu-item" role="menuitem" href="@($"muhasebe/cariler/{WarehouseLabels.Text(payment, "accountId")}/ekstre")"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("accounting.statement.open")</span></a>
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string AllView = "all";
+
+    private PaymentKind Kind = PaymentKind.Receipt;
+    private GridViewState grid = new("accounting.receipts", "-paymentDate");
+    private RecordPageResponse? page;
+    private bool filtersOpen;
+    private string? message;
+    private string? search;
+    private string? method;
+    private string view = AllView;
+    private DateOnly? dateFrom;
+    private DateOnly? dateTo;
+
+    private int ActiveFilters => (string.IsNullOrEmpty(method) ? 0 : 1) + (dateFrom is null ? 0 : 1) + (dateTo is null ? 0 : 1);
+
+    // Sıralama anahtarları PaymentRecordStore.SortKeys'tir.
+    private GridColumnDef[] BaseColumns =>
+    [
+        new("number", Texts.Get("accounting.payments.col.number"), "hash", "number", "-number", Locked: true),
+        new("accountName", Texts.Get("accounting.invoices.col.account"), "building"),
+        new("paymentDate", Texts.Get("accounting.payment.date"), "calendar", "paymentDate", "-paymentDate"),
+        new("method", Texts.Get("accounting.payment.method"), "tag", "method", "-method"),
+        new("amount", Texts.Get("accounting.payments.col.amount"), "coins", "amount", "-amount"),
+        new("unallocatedAmount", Texts.Get("accounting.payment.unallocated"), "wallet"),
+        new("reference", Texts.Get("accounting.payment.reference"), "hash", DefaultVisible: false),
+        new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        PaymentKind kind = Navigation.Uri.Contains("/odemeler", StringComparison.Ordinal) ? PaymentKind.Disbursement : PaymentKind.Receipt;
+        if (page is not null && kind == Kind)
+        {
+            return;
+        }
+
+        // Aynı bileşen iki türü gösterir; tür değişince durum sıfırlanır.
+        Kind = kind;
+        grid = new GridViewState(kind.IsDisbursement ? "accounting.disbursements" : "accounting.receipts", "-paymentDate");
+        page = null;
+        view = AllView;
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(Kind.Read))
+        {
+            await Lookups.LoadAsync();
+            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(Kind.EntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            await LoadAsync(1);
+        }
+    }
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("accounting.payments.view.all"), Icon: "wallet"),
+        new(AccountingLabels.Recorded, Texts.Get("accounting.payments.view.recorded"), Icon: "check-circle"),
+        new(AccountingLabels.Cancelled, Texts.Get("accounting.invoices.view.cancelled"), Icon: "x"),
+    ];
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        string url = $"/api/records/{Kind.EntityKey}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        if (view != AllView)
+        {
+            url += $"&status={view}";
+        }
+
+        if (!string.IsNullOrEmpty(method))
+        {
+            url += $"&method={method}";
+        }
+
+        if (dateFrom is { } from)
+        {
+            url += $"&dateFrom={from:yyyy-MM-dd}";
+        }
+
+        if (dateTo is { } to)
+        {
+            url += $"&dateTo={to:yyyy-MM-dd}";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse payment) =>
+        @<td data-label="@column.Label" class="@(column.Locked ? "primary" : null)">@CellContent(column.Key, payment)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse payment) => key switch
+    {
+        "number" => @<a href="@($"{Kind.Route}/{payment.Id}")">@WarehouseLabels.Text(payment, "number")</a>,
+        "accountName" => @<text>@WarehouseLabels.Text(payment, "accountName")</text>,
+        "paymentDate" => @<text>@AccountingLabels.Date(WarehouseLabels.Text(payment, "paymentDate"))</text>,
+        "method" => @<text>@AccountingLabels.PaymentMethod(WarehouseLabels.Text(payment, "method"))</text>,
+        "amount" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(payment, "amount"), WarehouseLabels.Text(payment, "currency"))</text>,
+        "unallocatedAmount" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(payment, "unallocatedAmount"), WarehouseLabels.Text(payment, "currency"))</text>,
+        "reference" => @<text>@(WarehouseLabels.Text(payment, "reference") is { Length: > 0 } reference ? reference : "—")</text>,
+        "status" => @<span class="badge @AccountingLabels.PaymentBadge(WarehouseLabels.Text(payment, "status"))">@AccountingLabels.PaymentStatus(WarehouseLabels.Text(payment, "status"))</span>,
+        _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(Kind.EntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
+            @<text>@CustomFieldText.Format(field, payment.Values["custom"] as JsonObject)</text>,
+        _ => @<text></text>,
+    };
+}

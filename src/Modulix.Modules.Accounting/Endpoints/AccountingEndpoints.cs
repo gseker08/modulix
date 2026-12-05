@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Accounting.Domain;
@@ -30,6 +31,45 @@ internal static class AccountingEndpoints
         routes.MapPost("/purchase-invoices/{id:guid}/cancel", (Guid id, CancelInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct) =>
             CancelAsync(AccountingModule.Entities.PurchaseInvoice, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
 
+        // Tahsilat/ödeme iptali (dilim 2): izin kayıt türüne göre serviste denetlenir.
+        routes.MapPost("/receipts/{id:guid}/cancel", (Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct) =>
+            CancelPaymentAsync(AccountingModule.Entities.Receipt, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapPost("/disbursements/{id:guid}/cancel", (Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct) =>
+            CancelPaymentAsync(AccountingModule.Entities.Disbursement, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+
+        // Cari ekstresi: cari okuma izniyle; cari kayıt boru hattından okunur (şirket ve kapsam orada denetlenir).
+        routes.MapGet("/accounts/{id:guid}/statement", async (Guid id, string? from, string? to, IAccountStatement statement, CancellationToken ct) =>
+        {
+            DateOnly? start = null;
+            DateOnly? end = null;
+            List<RecordFieldError> errors = [];
+            if (!string.IsNullOrEmpty(from))
+            {
+                start = FilterValue.Day(from);
+                if (start is null)
+                {
+                    errors.Add(new RecordFieldError("from", ServerMessages.Validation.DateFormat));
+                }
+            }
+
+            if (!string.IsNullOrEmpty(to))
+            {
+                end = FilterValue.Day(to);
+                if (end is null)
+                {
+                    errors.Add(new RecordFieldError("to", ServerMessages.Validation.DateFormat));
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                return RecordProblems.ToProblem(new RecordError(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed, errors));
+            }
+
+            RecordResult<AccountStatementDto> result = await statement.GetAsync(id, start, end, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.AccountsRead);
+
         // Toplam önizlemesi: kalem tutarlarını sunucunun hesabıyla verir, hiçbir şey yazmaz (salt okunur lisansta da çalışır).
         routes.MapPost("/invoices/preview", (InvoicePreviewRequest request) =>
         {
@@ -48,6 +88,12 @@ internal static class AccountingEndpoints
     }
 
     private static async Task<IResult> CancelAsync(string entityKey, Guid id, CancelInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct)
+    {
+        RecordResult<RecordData> result = await service.CancelAsync(entityKey, id, request.Version, request.Reason, ct);
+        return result.IsSuccess ? Results.Ok(ToResponse(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+    }
+
+    private static async Task<IResult> CancelPaymentAsync(string entityKey, Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct)
     {
         RecordResult<RecordData> result = await service.CancelAsync(entityKey, id, request.Version, request.Reason, ct);
         return result.IsSuccess ? Results.Ok(ToResponse(result.Value!)) : RecordProblems.ToProblem(result.Error!);

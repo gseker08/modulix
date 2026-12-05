@@ -44,6 +44,9 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             Field.Computed<Invoice>("taxTotal", i => JsonValue.Create(i.TaxTotal)),
             Field.Computed<Invoice>("grossTotal", i => JsonValue.Create(i.GrossTotal)),
             Field.Computed<Invoice>("grossTotalLocal", i => i.GrossTotalLocal is { } local ? JsonValue.Create(local) : null),
+            Field.Computed<Invoice>("paidAmount", i => JsonValue.Create(i.PaidAmount)),
+            Field.Computed<Invoice>("openAmount", i => JsonValue.Create(i.OpenAmount)),
+            Field.Computed<Invoice>("paymentStatus", i => InvoiceRules.PaymentStatus(i.Status, i.GrossTotal, i.PaidAmount)),
             Field.Computed<Invoice>("accountName", i => i.AccountName),
             Field.Computed<Invoice>("taxNumber", i => i.TaxNumber),
             Field.Computed<Invoice>("taxOffice", i => i.TaxOffice),
@@ -76,6 +79,17 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
         ["currency"] = (q, v) => v.Length == 3 ? q.Where(i => i.Currency == v.ToUpperInvariant()) : null,
         ["dateFrom"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(i => i.InvoiceDate >= day) : null,
         ["dateTo"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(i => i.InvoiceDate <= day) : null,
+
+        // Ödeme durumu (dilim 2): yalnızca kesilmiş faturalar; "open" ödenmemiş ya da kısmi ödenmiş (açık tutarı olan) faturalardır.
+        ["paymentStatus"] = (q, v) => v switch
+        {
+            InvoiceRules.PaymentStatuses.Unpaid => q.Where(i => i.Status == Invoice.Statuses.Issued && i.PaidAmount == 0m && i.GrossTotal > 0m),
+            InvoiceRules.PaymentStatuses.Partial => q.Where(i => i.Status == Invoice.Statuses.Issued && i.PaidAmount > 0m && i.PaidAmount < i.GrossTotal),
+            InvoiceRules.PaymentStatuses.Paid => q.Where(i => i.Status == Invoice.Statuses.Issued && i.PaidAmount >= i.GrossTotal),
+            "open" => q.Where(i => i.Status == Invoice.Statuses.Issued && i.PaidAmount < i.GrossTotal),
+            _ => null,
+        },
+        ["dueTo"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(i => i.DueDate != null && i.DueDate <= day) : null,
     };
 
     protected override IQueryable<Invoice> Restrict(IQueryable<Invoice> source)
@@ -96,7 +110,7 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
     protected override IOrderedQueryable<Invoice> Order(IQueryable<Invoice> source) =>
         source.OrderByDescending(i => i.InvoiceDate).ThenByDescending(i => i.CreatedAt);
 
-    protected override IReadOnlyCollection<string>? SortKeys { get; } = WithDescending("invoiceDate", "number", "dueDate", "grossTotal", "status", "createdAt");
+    protected override IReadOnlyCollection<string>? SortKeys { get; } = WithDescending("invoiceDate", "number", "dueDate", "grossTotal", "status", "createdAt", "openAmount");
 
     protected override IOrderedQueryable<Invoice> Order(IQueryable<Invoice> source, string? sort)
     {
@@ -109,6 +123,7 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             "grossTotal" => By(source, i => i.GrossTotal, desc),
             "status" => By(source, i => i.Status, desc),
             "createdAt" => By(source, i => i.CreatedAt, desc),
+            "openAmount" => By(source, i => i.GrossTotal - i.PaidAmount, desc),
             _ => Order(source),
         };
     }

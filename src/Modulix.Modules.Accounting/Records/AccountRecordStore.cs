@@ -34,6 +34,7 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
         Field.Text<Account>("notes", Account.NotesMaxLength, a => a.Notes, (a, v) => a.Notes = string.IsNullOrEmpty(v) ? null : v),
         Field.Computed<Account>("name", a => a.PartyName),
         Field.Computed<Account>("taxNumber", a => a.PartyTaxNumber),
+        Field.Computed<Account>("balance", a => a.Balance is { } balance ? JsonValue.Create(balance) : null),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<Account>> Filters { get; } = new Dictionary<string, RecordFilter<Account>>
@@ -86,6 +87,48 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
                 (account.PartyName, account.PartyTaxNumber) = party;
             }
         }
+
+        await DecorateBalancesAsync(entities, cancellationToken);
+    }
+
+    /// <summary>
+    /// Cari bakiyeleri (kesilmiş faturalar ve kayıtlı tahsilat/ödemeler; pozitif: cari bize borçlu) sayfadaki cariler için toplu hesaplanır;
+    /// yalnızca bütün hareket türlerini okuyabilen ve kapsamı "tümü" olan kullanıcıya (<see cref="BalanceVisibility"/>).
+    /// </summary>
+    private async Task DecorateBalancesAsync(IReadOnlyList<Account> entities, CancellationToken cancellationToken)
+    {
+        // Bakiye bütün hareket türlerinden toplanır; türlerden birini göremeyen kullanıcıya gösterilmez (sızıntı ve yanıltıcı kısmi bakiye yok).
+        if (entities.Count == 0 || Context.CurrentUserId is null || !await Context.Balances.IsVisibleAsync(cancellationToken))
+        {
+            return;
+        }
+
+        List<Guid> ids = [.. entities.Select(a => a.Id)];
+        List<BalanceRow> invoices = await Context.Data.Set<Invoice>().AsNoTracking()
+            .Where(i => ids.Contains(i.AccountId) && i.Status == Invoice.Statuses.Issued)
+            .GroupBy(i => new { i.AccountId, i.Kind })
+            .Select(g => new BalanceRow(g.Key.AccountId, g.Key.Kind, g.Sum(i => i.GrossTotal)))
+            .ToListAsync(cancellationToken);
+        List<BalanceRow> payments = await Context.Data.Set<Payment>().AsNoTracking()
+            .Where(p => ids.Contains(p.AccountId) && p.Status == Payment.Statuses.Recorded)
+            .GroupBy(p => new { p.AccountId, p.Kind })
+            .Select(g => new BalanceRow(g.Key.AccountId, g.Key.Kind, g.Sum(p => p.Amount)))
+            .ToListAsync(cancellationToken);
+        foreach (Account account in entities)
+        {
+            decimal balance = 0m;
+            foreach (BalanceRow row in invoices.Where(r => r.AccountId == account.Id))
+            {
+                balance += row.Kind == Invoice.Kinds.Sales ? row.Total : -row.Total;
+            }
+
+            foreach (BalanceRow row in payments.Where(r => r.AccountId == account.Id))
+            {
+                balance += row.Kind == Payment.Kinds.Disbursement ? row.Total : -row.Total;
+            }
+
+            account.Balance = balance;
+        }
     }
 
     protected override async Task AppliedAsync(Account entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
@@ -101,7 +144,8 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
             errors.Add(new RecordFieldError("currency", ServerMessages.Validation.Currency));
         }
         else if (!isNew && values.ContainsKey("currency")
-            && await Context.Data.Set<Invoice>().AsNoTracking().AnyAsync(i => i.AccountId == entity.Id && i.Currency != entity.Currency, cancellationToken))
+            && (await Context.Data.Set<Invoice>().AsNoTracking().AnyAsync(i => i.AccountId == entity.Id && i.Currency != entity.Currency, cancellationToken)
+                || await Context.Data.Set<Payment>().AsNoTracking().AnyAsync(p => p.AccountId == entity.Id && p.Currency != entity.Currency, cancellationToken)))
         {
             errors.Add(new RecordFieldError("currency", AccountingMessages.Account.CurrencyLocked));
         }
@@ -130,7 +174,14 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
         {
             throw new RecordConflictException(AccountingMessages.Account.NoDelete);
         }
+
+        if (await Context.Data.Set<Payment>().AsNoTracking().AnyAsync(p => p.AccountId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(AccountingMessages.Account.HasPaymentsNoDelete);
+        }
     }
+
+    private sealed record BalanceRow(Guid AccountId, string Kind, decimal Total);
 
     [GeneratedRegex("^[A-Z]{3}$")]
     private static partial Regex CurrencyPattern();

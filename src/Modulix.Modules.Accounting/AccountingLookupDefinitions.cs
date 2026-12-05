@@ -14,6 +14,10 @@ public static class AccountingLookupDefinitions
     public const string SalesInvoiceOwner = "accounting.sales-invoice.owner";
     public const string PurchaseInvoiceAccount = "accounting.purchase-invoice.account";
     public const string PurchaseInvoiceOwner = "accounting.purchase-invoice.owner";
+    public const string ReceiptAccount = "accounting.receipt.account";
+    public const string ReceiptOwner = "accounting.receipt.owner";
+    public const string DisbursementAccount = "accounting.disbursement.account";
+    public const string DisbursementOwner = "accounting.disbursement.owner";
 
     private static readonly string[] PartyLabel = ["name"];
     private static readonly string[] PartySecondary = ["city", "taxNumber"];
@@ -49,6 +53,30 @@ public static class AccountingLookupDefinitions
             FixedFilterValue = "supplier",
         },
         new(PurchaseInvoiceOwner, AccountingModule.Entities.PurchaseInvoice, "ownerId", "Sorumlu", LookupTargetKind.Member)
+        {
+            SearchDescription = "Üyenin görünen adı",
+        },
+        new(ReceiptAccount, AccountingModule.Entities.Receipt, "accountId", "Cari hesap", LookupTargetKind.Record, AccountingModule.Entities.Account)
+        {
+            LabelFields = AccountLabel,
+            SecondaryFields = AccountSecondary,
+            SearchDescription = "Firma ünvanı, vergi numarası ve cari kodu (yalnızca müşteri cariler)",
+            FixedFilterName = "role",
+            FixedFilterValue = "customer",
+        },
+        new(ReceiptOwner, AccountingModule.Entities.Receipt, "ownerId", "Sorumlu", LookupTargetKind.Member)
+        {
+            SearchDescription = "Üyenin görünen adı",
+        },
+        new(DisbursementAccount, AccountingModule.Entities.Disbursement, "accountId", "Cari hesap", LookupTargetKind.Record, AccountingModule.Entities.Account)
+        {
+            LabelFields = AccountLabel,
+            SecondaryFields = AccountSecondary,
+            SearchDescription = "Firma ünvanı, vergi numarası ve cari kodu (yalnızca tedarikçi cariler)",
+            FixedFilterName = "role",
+            FixedFilterValue = "supplier",
+        },
+        new(DisbursementOwner, AccountingModule.Entities.Disbursement, "ownerId", "Sorumlu", LookupTargetKind.Member)
         {
             SearchDescription = "Üyenin görünen adı",
         },

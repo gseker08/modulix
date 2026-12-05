@@ -324,10 +324,12 @@ public static class AppCatalog
         new("fleet.maintenance", Fleet, "Bakım kayıtları", "wrench", "filo/bakimlar", 20, FleetAccess.ModuleKey, FleetAccess.MaintenanceRead, Tone: AppTone.Teal),
         new("fleet.credentials", Fleet, "Araç belgeleri", "calendar", "filo/belgeler", 30, FleetAccess.ModuleKey, FleetAccess.VehiclesRead, Tone: AppTone.Indigo),
 
-        new(Accounting, null, "Muhasebe", "landmark", null, 48, ModuleKey: AccountingAccess.ModuleKey, Group: ManagementGroup, Description: "Cari hesapları, satış ve alış faturalarını yönetin."),
+        new(Accounting, null, "Muhasebe", "landmark", null, 48, ModuleKey: AccountingAccess.ModuleKey, Group: ManagementGroup, Description: "Cari hesapları, satış ve alış faturalarını, tahsilat ve ödemeleri yönetin."),
         new("accounting.accounts", Accounting, "Cari hesaplar", "users", "muhasebe/cariler", 10, AccountingAccess.ModuleKey, AccountingAccess.AccountsRead),
         new("accounting.sales-invoices", Accounting, "Satış faturaları", "file-text", "muhasebe/satis-faturalari", 20, AccountingAccess.ModuleKey, AccountingAccess.SalesInvoicesRead, Tone: AppTone.Teal),
         new("accounting.purchase-invoices", Accounting, "Alış faturaları", "file-pen-line", "muhasebe/alis-faturalari", 30, AccountingAccess.ModuleKey, AccountingAccess.PurchaseInvoicesRead, Tone: AppTone.Indigo),
+        new("accounting.receipts", Accounting, "Tahsilatlar", "wallet", "muhasebe/tahsilatlar", 40, AccountingAccess.ModuleKey, AccountingAccess.ReceiptsRead, Tone: AppTone.Teal),
+        new("accounting.disbursements", Accounting, "Ödemeler", "coins", "muhasebe/odemeler", 50, AccountingAccess.ModuleKey, AccountingAccess.DisbursementsRead, Tone: AppTone.Indigo),
 
         // Rapor merkezi çekirdeğe aittir (modül anahtarı yok; yönetim girdileri gibi yalnızca izne bağlıdır). Tek ekranlı olduğu için alt uygulaması yoktur,
         // kendi route'u vardır; /raporlar altındaki oluşturucu ve çalıştırma ekranları da bu uygulamanın bağlamında kalır.
