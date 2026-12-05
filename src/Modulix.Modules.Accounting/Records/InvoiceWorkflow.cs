@@ -108,6 +108,12 @@ internal sealed class InvoiceWorkflow(
                 }
             }
 
+            // Siparişten oluşan satış faturası iptal edilince faturalanan miktar siparişe geri verilir (dilim 5; iade defteri değiştirmez).
+            if (invoice.Kind == Invoice.Kinds.Sales)
+            {
+                await store.Billing.ReleaseAsync(BillingMath.SumBySource(invoice.Lines), ct);
+            }
+
             invoice.Status = Invoice.Statuses.Cancelled;
             invoice.CancelledAt = DateTimeOffset.UtcNow;
             invoice.CancelledBy = store.CurrentUserId;

@@ -15004,6 +15004,16 @@
   "accounting.server.invoice.original-not-issued": "İade yalnızca kesilmiş (kesinleşmiş) faturadan açılır.",
   "accounting.server.invoice.return-other-company": "İade, asıl faturanın şirketinde açılır.",
   "accounting.server.invoice.return-date-before-original": "İade tarihi asıl fatura tarihinden önce olamaz.",
+  "accounting.server.order-billing.orders-unavailable": "Siparişler modülü kapalı ya da kullanılamıyor; siparişten fatura oluşturulamaz.",
+  "accounting.server.order-billing.account-not-found": "Siparişin firması için bu şirkette cari hesap yok; önce cari hesap açın.",
+  "accounting.server.order-billing.currency-mismatch": "Siparişin para birimi ({0}) carinin para biriminden ({1}) farklı.",
+  "accounting.server.order-billing.no-billable-lines": "Faturalanacak kalan sipariş kalemi yok.",
+  "accounting.server.order-billing.line-unknown": "Sipariş kalemi bulunamadı ya da faturalanamaz.",
+  "accounting.server.order-billing.line-duplicate": "Aynı sipariş kalemi bir kez yer alabilir.",
+  "accounting.server.order-billing.quantity-exceeds": "Miktar kalemin kalan faturalanabilir miktarını ({0}) aşıyor.",
+  "accounting.server.order-billing.other-company": "Bu sipariş başka bir şirkette faturalanmış; kalanı da aynı şirkette faturalayın.",
+  "accounting.server.order-billing.source-line-forged": "Kalemin kaynak sipariş kalemi sonradan eklenemez ya da değiştirilemez.",
+  "accounting.server.order-billing.price-rounded": "Birim fiyat 4 ondalığa yuvarlandı; fatura tutarı sipariş tutarından kuruş farkla ayrılabilir.",
   "accounting.server.invoice.return-line-unknown": "İade kalemi asıl faturanın bir kalemine bağlı olmalı.",
   "accounting.server.invoice.return-line-duplicate": "Asıl faturanın aynı kalemi iadede bir kez yer alabilir.",
   "accounting.server.invoice.return-quantity-exceeds": "İade miktarı kalem için iade edilebilir kalan miktarı ({0}) aşıyor.",
@@ -15793,5 +15803,9 @@
   "crm.timeline.source.shipments": "Sevkiyatlar",
   "crm.timeline.open.transportRequests": "Bekleyen taşıma talebi",
   "crm.timeline.open.shipments": "Açık sevkiyat",
-  "logistics.related.empty": "İlişkili sevkiyat yok."
+  "logistics.related.empty": "İlişkili sevkiyat yok.",
+  "meta.field.accounting.purchase-invoice.sourceOrderNumber": "Kaynak sipariş",
+  "meta.field.accounting.purchase-return.sourceOrderNumber": "Kaynak sipariş",
+  "meta.field.accounting.sales-invoice.sourceOrderNumber": "Kaynak sipariş",
+  "meta.field.accounting.sales-return.sourceOrderNumber": "Kaynak sipariş"
 }

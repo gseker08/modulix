@@ -15004,6 +15004,16 @@
   "accounting.server.invoice.original-not-issued": "A return can only be opened from an issued (finalized) invoice.",
   "accounting.server.invoice.return-other-company": "A return is opened in the company of the original invoice.",
   "accounting.server.invoice.return-date-before-original": "The return date cannot be earlier than the original invoice date.",
+  "accounting.server.order-billing.orders-unavailable": "The Orders module is disabled or unavailable; an invoice cannot be created from an order.",
+  "accounting.server.order-billing.account-not-found": "There is no account for the order's company in this legal entity; create an account first.",
+  "accounting.server.order-billing.currency-mismatch": "The order currency ({0}) differs from the account currency ({1}).",
+  "accounting.server.order-billing.no-billable-lines": "There are no remaining billable order lines.",
+  "accounting.server.order-billing.line-unknown": "The order line was not found or cannot be invoiced.",
+  "accounting.server.order-billing.line-duplicate": "The same order line can appear only once.",
+  "accounting.server.order-billing.quantity-exceeds": "The quantity exceeds the remaining billable quantity of the line ({0}).",
+  "accounting.server.order-billing.other-company": "This order was invoiced in another legal entity; invoice the rest there too.",
+  "accounting.server.order-billing.source-line-forged": "The source order line of a line cannot be added or changed afterwards.",
+  "accounting.server.order-billing.price-rounded": "The unit price was rounded to 4 decimals; the invoice amount may differ from the order amount by a few cents.",
   "accounting.server.invoice.return-line-unknown": "A return line must be linked to a line of the original invoice.",
   "accounting.server.invoice.return-line-duplicate": "A line of the original invoice can appear only once in a return.",
   "accounting.server.invoice.return-quantity-exceeds": "The return quantity exceeds the remaining returnable quantity ({0}) for the line.",
@@ -15793,5 +15803,9 @@
   "crm.timeline.source.shipments": "Shipments",
   "crm.timeline.open.transportRequests": "Pending transport request",
   "crm.timeline.open.shipments": "Open shipment",
-  "logistics.related.empty": "No related shipments."
+  "logistics.related.empty": "No related shipments.",
+  "meta.field.accounting.purchase-invoice.sourceOrderNumber": "Source order",
+  "meta.field.accounting.purchase-return.sourceOrderNumber": "Source order",
+  "meta.field.accounting.sales-invoice.sourceOrderNumber": "Source order",
+  "meta.field.accounting.sales-return.sourceOrderNumber": "Source order"
 }

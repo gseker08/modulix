@@ -405,6 +405,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             ["cancelReason"] = "İptal gerekçesi", ["createdBy"] = "Oluşturan", ["lines"] = "Kalemler", ["paidAmount"] = "Ödenen tutar",
             ["openAmount"] = "Açık tutar", ["paymentStatus"] = "Ödeme durumu", ["returnedAmount"] = "İade edilen tutar",
             ["originalInvoiceId"] = "Asıl fatura", ["originalInvoiceNumber"] = "Asıl fatura no",
+            ["sourceOrderNumber"] = "Kaynak sipariş",
         }, "number")
         {
             References = originalEntity is null
@@ -466,6 +467,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, PurchaseReturnRecordStore>();
         services.AddScoped<IReturnableLines, ReturnableLines>();
         services.AddScoped<IInvoiceWorkflow, InvoiceWorkflow>();
+        services.AddScoped<IOrderInvoicing, OrderInvoicing>();
         services.AddScoped<IRecordStore, ReceiptRecordStore>();
         services.AddScoped<IRecordStore, DisbursementRecordStore>();
         services.AddScoped<IPaymentWorkflow, PaymentWorkflow>();
