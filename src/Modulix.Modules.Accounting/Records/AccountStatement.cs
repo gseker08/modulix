@@ -55,7 +55,8 @@ internal sealed class AccountStatement(IRecordPipeline pipeline, AccountingStore
         for (int order = 0; order < Sources.Length; order++)
         {
             MovementSource source = Sources[order];
-            Dictionary<string, string> filters = new() { ["accountId"] = accountId.ToString(), ["status"] = source.Status };
+            // En eskiden okunur: sınır aşılırsa düşen hareketler en yenilerdir (devir doğru kalır, ekstre "kesik" işaretlenir).
+            Dictionary<string, string> filters = new() { ["accountId"] = accountId.ToString(), ["status"] = source.Status, ["sort"] = source.DateField };
             if (to is { } end)
             {
                 filters["dateTo"] = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -78,6 +79,15 @@ internal sealed class AccountStatement(IRecordPipeline pipeline, AccountingStore
                 }
 
                 RecordPage records = result.Value!;
+
+                // Tutar alanı alan seviyesi yetkiyle gizliyse hareket 0 sayılmaz: tür ekstreye girmez (yanlış bakiye gösterilmez).
+                if (records.Items.Any(r => r.Values[source.AmountField] is null))
+                {
+                    movements.RemoveAll(m => m.TypeOrder == order);
+                    excluded.Add(source.DocumentType);
+                    break;
+                }
+
                 foreach (RecordData record in records.Items.Take(MaxLinesPerType - read))
                 {
                     movements.Add(ToMovement(source, order, record));
