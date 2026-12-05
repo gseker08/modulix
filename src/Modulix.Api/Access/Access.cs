@@ -125,6 +125,7 @@ public static class AccessEndpoints
             }
         }
 
+        var closedFeatures = await features.ClosedFeaturesAsync(ct);
         var permissions = (await access.GetPermissionsAsync(ct)).Order(StringComparer.Ordinal).ToList();
         var myRoles = await roles.GetMembershipRolesAsync(tenant.Current!.MembershipId, ct) ?? [];
         var isAdministrator = myRoles.Any(r => r.IsSystem);
@@ -144,7 +145,8 @@ public static class AccessEndpoints
             isAdministrator ? MissingDependencies(catalog, enabled) : [])
         {
             // Kapalı bölümler (ADR-0062): menü ve ekranlar gizler; sunucu kapalı bölümün izinlerini zaten geçersiz sayar.
-            ClosedFeatures = [.. (await features.ClosedFeaturesAsync(ct)).Order(StringComparer.Ordinal)],
+            ClosedFeatures = [.. closedFeatures.Order(StringComparer.Ordinal)],
+            ClosedEntities = [.. catalog.Features.Where(f => closedFeatures.Contains(f.Feature.Key)).SelectMany(f => f.Feature.EntityKeys).Distinct().Order(StringComparer.Ordinal)],
             // Yönetici menüyü her zaman tam görür: düzen satırı gönderilmez.
             RoleIds = [.. myRoles.Select(r => r.Id)],
             MenuLayout = isAdministrator

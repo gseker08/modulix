@@ -2,6 +2,7 @@ using System.Globalization;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Communication;
 using Modulix.Core.Contracts.Customization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
@@ -34,6 +35,14 @@ internal sealed class MarketingStoreContext(
 
     /// <summary>İletişim konusu tanımları (çekirdek sözleşmesi, ADR-0025 dilim 14).</summary>
     public ICommunicationTopics Topics => (ICommunicationTopics)services.GetService(typeof(ICommunicationTopics))!;
+
+    /// <summary>Kayıt türünün bölümü firmada açık mı (ADR-0062)? Bölüm hizmeti yoksa açık sayılır.</summary>
+    public async Task<bool> IsEntityOpenAsync(string entityKey, CancellationToken cancellationToken) =>
+        services.GetService(typeof(IFeatureAccess)) is not IFeatureAccess features || await features.IsEntityOpenAsync(entityKey, cancellationToken);
+
+    /// <summary>Segment ya da kampanya hedef türünün kayıt türü firmada açık mı (ADR-0062)? Firma ve kişi çekirdektir, yalnızca Müşteri adayı kapanabilir.</summary>
+    public async Task<bool> IsTargetOpenAsync(string target, CancellationToken cancellationToken) =>
+        target != Domain.SegmentTargets.Lead || await IsEntityOpenAsync(MarketingModule.ExternalEntities.Lead, cancellationToken);
 
     /// <summary>Başka bir kaydı (ör. ortak taraf) çağıranın yetkisiyle kayıt boru hattından okur; yoksa ya da okunamıyorsa null.</summary>
     public async Task<RecordData?> ReadRecordAsync(string entityKey, Guid id, CancellationToken cancellationToken)

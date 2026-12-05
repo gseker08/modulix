@@ -33,7 +33,7 @@ Etkin hak şöyle hesaplanır: **modül açık VE lisans izin veriyor VE firma k
 
 - **Sunucu:** kayıt boru hattı, lookup, rapor veri kümesi, dışa aktarma ve iş akışı uçları 403 döner ("Bu bölüm firmanızda kapalı"). Arka plan işleri ve olay aboneleri o özelliğin işini atlar.
 - **Arayüz:** menü öğesi, liste, form sekmesi, ilgili alan (ör. teklifte "Fırsat" alanı), rapor kaynağı, otomasyon kayıt türü ve form tasarımı gizlenir.
-- **Diğer modüller (ADR-0044):** sözleşme servisleri "yok" döner. Örnekler: Sipariş ve Destek'te fırsat bağı gizlenir; aday dönüşümünde fırsat oluşturulmaz; Pazarlama kampanyasının aday bağı gizlenir.
+- **Diğer modüller (ADR-0044):** sözleşme servisleri "yok" döner. Örnekler: Sipariş ekranında kaynak teklif ve fırsat bağlantısı gizlenir (Destek modülünde fırsat bağı yoktur); aday dönüşümünde fırsat oluşturulmaz; Pazarlama kampanyasının aday bağı gizlenir.
 - **Veri:** silinmez, dışa aktarmada (tenant-export) kalır. Özellik yeniden açılınca her şey yerinde olur.
 - **Denetim:** açma ve kapama denetim kaydına yazılır.
 
@@ -71,3 +71,8 @@ Her dilimde dört test türü yazılır: mutlu yol, hata/doğrulama (bağımlı 
 - Tutarlılık: lisanslı bölümün bağımlılığı lisanssız bırakılamaz (plan kaydı ve istisna yazımı reddeder; plan değişikliği geçerli abonelerin istisnalarıyla birlikte denetlenir; önceden var olan ihlal engellemez).
 - Uçlar: plan lisansı `POST/PUT /api/platform/plans` (`ExcludedFeatures`, Finans; `GET` yanıtı bölüm kataloğunu da verir), firma lisansı `GET/PUT /api/platform/tenants/{id}/features[/{key}]` ve `POST .../revoke` (istisna yazma Operasyon veya Finans, `PlatformAccessRules`). Önbellek geçersiz kılma gerekmez: `FeatureAccess` istek başına veritabanından okur. Platform denetimi `tenant.feature-license-set/-revoked` ve plan before/after; firma denetimine de yazılır.
 - Arayüz (plan editörü, firma detayı bölümü) dilim 2b'dedir.
+
+## Dilim 3 notları (4 Aralık 2026): diğer modüller
+
+- Kayıt boru hattı kapalı bölümün türüne referans veren alanı yazmada sessizce atar; form düzeni o alanı göstermez. Tekliften sipariş/sözleşme oluşturma (önizleme dahil) Teklifler kapalıyken 403 verir. Segment ve kampanya, hedef türü kapalı bölümün kayıt türüyse (Müşteri adayı) oluşturulamaz ya da bu türe çevrilemez; mevcut kayıtlar ve üyeler korunur, yeni hedef eklenemez.
+- Arayüz (3b): `GET /api/tenant/access` yanıtı `ClosedEntities` (kapalı bölümlerin kayıt türleri) taşır; `SessionState.IsEntityOpen/IsFeatureOpen` yalnızca gizleme içindir. Sipariş ve sözleşme ekranlarında teklif/fırsat bağlantısı, "Teklif" sütunu, tekliften sözleşme girişi ve segment/kampanya hedef türü seçicisindeki "Müşteri adayı" kapalıyken gizlenir; mevcut kayıt kapalı türdeyse uyarı gösterilir. Sunucu denetimi asıldır.

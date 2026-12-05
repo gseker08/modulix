@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Orders.Domain;
@@ -62,7 +63,8 @@ internal sealed class OrderFromQuote(
     ICurrentAccess access,
     OrdersStoreContext storeContext,
     OrderReader reader,
-    IAcceptedQuoteSource? quotes = null) : IOrderFromQuote
+    IAcceptedQuoteSource? quotes = null,
+    IFeatureAccess? features = null) : IOrderFromQuote
 {
     public async Task<RecordResult<OrderSourcePreview>> PreviewAsync(Guid quoteId, CancellationToken cancellationToken)
     {
@@ -309,6 +311,12 @@ internal sealed class OrderFromQuote(
         if (quotes is null)
         {
             return (null, RecordResult<T>.Fail(RecordErrorCode.NotFound, OrdersMessages.FromQuote.SourceUnavailable));
+        }
+
+        // Teklifler bölümü firmada kapalıysa (ADR-0062) kabul edilmiş teklif de siparişe çevrilemez; kaynak okunmadan reddedilir.
+        if (features is not null && !await features.IsEntityOpenAsync(IAcceptedQuoteSource.QuoteEntityKey, cancellationToken))
+        {
+            return (null, RecordResult<T>.Fail(RecordErrorCode.PermissionDenied, OrdersMessages.FromQuote.SectionClosed));
         }
 
         var quote = await quotes.GetAsync(quoteId, cancellationToken);

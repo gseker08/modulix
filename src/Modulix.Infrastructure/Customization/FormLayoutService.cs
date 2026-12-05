@@ -47,7 +47,8 @@ internal sealed class FormLayoutService(
             if (row?.LayoutJson is not null)
             {
                 var custom = await customFields.GetFieldsAsync(tenant, entityKey, cancellationToken);
-                required = FormLayoutRules.ExtraRequired(FormLayoutRules.Resolve(found.Form, custom, Parse(row.LayoutJson), row.Version));
+                var resolved = await ResolveOpenAsync(found.Form, custom, row, cancellationToken);
+                required = FormLayoutRules.ExtraRequired(resolved);
             }
         }
 
@@ -71,7 +72,8 @@ internal sealed class FormLayoutService(
             }
 
             var custom = await customFields.GetFieldsAsync(tenant, form.EntityKey, cancellationToken);
-            result.Add(FormLayoutRules.Localize(Resolve(form, custom, rows.FirstOrDefault(r => r.EntityKey == form.EntityKey)), form, bundle));
+            var resolved = await ResolveOpenAsync(form, custom, rows.FirstOrDefault(r => r.EntityKey == form.EntityKey), cancellationToken);
+            result.Add(FormLayoutRules.Localize(resolved, form, bundle));
         }
 
         return result;
@@ -86,8 +88,8 @@ internal sealed class FormLayoutService(
         }
 
         var row = await db.FormLayouts.AsNoTracking().SingleOrDefaultAsync(l => l.EntityKey == entityKey, cancellationToken);
-        return FormLayoutRules.Localize(
-            Resolve(form, await customFields.GetFieldsAsync(tenant, entityKey, cancellationToken), row), form, await TextsAsync(cancellationToken));
+        var resolved = await ResolveOpenAsync(form, await customFields.GetFieldsAsync(tenant, entityKey, cancellationToken), row, cancellationToken);
+        return FormLayoutRules.Localize(resolved, form, await TextsAsync(cancellationToken));
     }
 
     public Task<RecordResult<FormLayoutInfo>> SaveAsync(string entityKey, FormLayoutInput input, long version, CancellationToken cancellationToken) =>
@@ -106,10 +108,12 @@ internal sealed class FormLayoutService(
 
         var custom = await customFields.GetFieldsAsync(tenant, entityKey, cancellationToken);
         var bundle = await TextsAsync(cancellationToken);
+        var existing = await db.FormLayouts.AsNoTracking().SingleOrDefaultAsync(l => l.EntityKey == entityKey, cancellationToken);
         if (input is not null)
         {
             // Okurun dilinde gösterilen varsayılan sekme/bölüm adları Türkçe kaynağa döner (değiştirilmiş ad firmanın verisidir).
             input = FormLayoutRules.Delocalize(input, form, bundle);
+            input = await WithClosedFieldsAsync(form, custom, input, existing, cancellationToken);
             var errors = FormLayoutRules.Validate(form, custom, input);
             if (errors.Count > 0)
             {
@@ -123,7 +127,7 @@ internal sealed class FormLayoutService(
             return Conflict(row?.Version ?? 0, version);
         }
 
-        var before = Resolve(form, custom, row);
+        var before = await ResolveOpenAsync(form, custom, row, cancellationToken);
         var created = row is null;
         if (created && input is null)
         {
@@ -137,7 +141,7 @@ internal sealed class FormLayoutService(
         }
 
         row.Set(input is null ? null : JsonSerializer.Serialize(input, Json), tenant.UserId);
-        var after = Resolve(form, custom, row);
+        var after = await ResolveOpenAsync(form, custom, row, cancellationToken);
         audit.Add(new AuditEntry(
             tenant.TenantId,
             tenant.UserId,
@@ -166,6 +170,44 @@ internal sealed class FormLayoutService(
 
     private async ValueTask<IReadOnlyDictionary<string, string>> TextsAsync(CancellationToken cancellationToken) =>
         bundle ??= texts.Bundle(await language.GetAsync(cancellationToken));
+
+    // Etkin düzen, kapalı bölümün türüne referans veren alanlar çıkarılmış halde (ADR-0062): yerleşim satırda durur, görünümden süzülür.
+    private async Task<FormLayoutInfo> ResolveOpenAsync(
+        FormDefinition form, IReadOnlyList<CustomFieldInfo> custom, TenantFormLayout? row, CancellationToken cancellationToken)
+    {
+        var layout = Resolve(form, custom, row);
+        var closedKeys = catalog.ClosedFieldKeys(form.EntityKey, await features.ClosedFeaturesAsync(cancellationToken));
+        return FormLayoutRules.WithoutFields(layout, closedKeys);
+    }
+
+    // Arayüz süzülmüş düzeni geri gönderir; kapalı bölüme referans veren alanların yerleşimi (kayıtlı ya da varsayılan) korunur,
+    // bölüm açılınca alan kaybolmadan döner.
+    private async Task<FormLayoutInput> WithClosedFieldsAsync(
+        FormDefinition form, IReadOnlyList<CustomFieldInfo> custom, FormLayoutInput input, TenantFormLayout? row, CancellationToken cancellationToken)
+    {
+        // Lookup tanımındaki alan yazımı formdakinden harf düzeyinde farklı olabilir; karşılaştırma büyük/küçük harfe duyarsızdır.
+        var closedKeys = catalog.ClosedFieldKeys(form.EntityKey, await features.ClosedFeaturesAsync(cancellationToken))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (closedKeys.Count == 0)
+        {
+            return input;
+        }
+
+        var stored = row?.LayoutJson is null ? null : Parse(row.LayoutJson);
+        var defaults = FormLayoutRules.Resolve(form, custom, null, 0).Fields;
+        var present = input.Fields.Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var firstSection = input.Sections.Count > 0 ? input.Sections[0].Key : string.Empty;
+        var kept = new List<FormFieldInput>(input.Fields);
+        foreach (FormFieldLayout field in defaults.Where(f => closedKeys.Contains(f.Key) && !present.Contains(f.Key)))
+        {
+            FormFieldInput? old = stored?.Fields.FirstOrDefault(f => string.Equals(f.Key, field.Key, StringComparison.OrdinalIgnoreCase));
+            FormFieldInput candidate = old ?? new FormFieldInput(field.Key, field.Section, field.Span, field.Required, Visible: true);
+            string section = input.Sections.Any(s => s.Key == candidate.Section) ? candidate.Section : firstSection;
+            kept.Add(candidate with { Section = section });
+        }
+
+        return input with { Fields = kept };
+    }
 
     private static FormLayoutInfo Resolve(FormDefinition form, IReadOnlyList<CustomFieldInfo> custom, TenantFormLayout? row) =>
         FormLayoutRules.Resolve(form, custom, row?.LayoutJson is null ? null : Parse(row.LayoutJson), row?.Version ?? 0);

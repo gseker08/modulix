@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Contracts.Records;
@@ -49,7 +50,8 @@ internal sealed class ContractFromQuote(
     ContractWorkflowGate gate,
     ICurrentAccess access,
     ContractReader reader,
-    IAcceptedQuoteSource? quotes = null) : IContractFromQuote
+    IAcceptedQuoteSource? quotes = null,
+    IFeatureAccess? features = null) : IContractFromQuote
 {
     public async Task<RecordResult<QuoteSourcePreview>> PreviewAsync(Guid quoteId, CancellationToken cancellationToken)
     {
@@ -200,6 +202,12 @@ internal sealed class ContractFromQuote(
         if (quotes is null)
         {
             return (null, RecordResult<T>.Fail(RecordErrorCode.NotFound, ContractsMessages.FromQuote.SourceUnavailable));
+        }
+
+        // Teklifler bölümü firmada kapalıysa (ADR-0062) kabul edilmiş teklif de sözleşmeye çevrilemez; kaynak okunmadan reddedilir.
+        if (features is not null && !await features.IsEntityOpenAsync(IAcceptedQuoteSource.QuoteEntityKey, cancellationToken))
+        {
+            return (null, RecordResult<T>.Fail(RecordErrorCode.PermissionDenied, ContractsMessages.FromQuote.SectionClosed));
         }
 
         var quote = await quotes.GetAsync(quoteId, cancellationToken);

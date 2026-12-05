@@ -131,6 +131,13 @@ internal sealed partial class SegmentRecordStore(MarketingStoreContext context) 
             }
         }
 
+        // Hedef türünün bölümü firmada kapalıysa (ör. Müşteri adayları) segment bu türe oluşturulamaz ya da bu türe çevrilemez (ADR-0062).
+        var targetChanged = isNew || !before.TryGetValue(entity.Id, out var previous) || previous.Target != entity.Target;
+        if (targetChanged && !await Context.IsTargetOpenAsync(entity.Target, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("target", MarketingMessages.Audience.TargetSectionClosed));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
@@ -265,6 +272,12 @@ internal sealed class SegmentMemberRecordStore(MarketingStoreContext context) : 
                 SegmentTargets.Lead => "crm.lead",
                 _ => SharedEntities.Party,
             };
+
+            // Hedef türünün bölümü firmada kapalıysa (ör. Müşteri adayları) üye eklenemez; mevcut üyeler korunur.
+            if (!await Context.IsEntityOpenAsync(key, cancellationToken))
+            {
+                throw new RecordValidationException([new RecordFieldError("targetId", MarketingMessages.Audience.TargetSectionClosed)]);
+            }
 
             // Hedef çağıranın yetkisi ve veri kapsamıyla okunur; başka tenant'ın ya da erişemediği kayıt aynı hatayı verir.
             if (await Context.ReadRecordAsync(key, entity.TargetId, cancellationToken) is null)

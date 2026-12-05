@@ -151,6 +151,13 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
             errors.Add(new RecordFieldError("topic", MarketingMessages.Campaign.TopicInvalid));
         }
 
+        // Hedef türünün bölümü firmada kapalıysa (ör. Müşteri adayları) kampanya bu türe oluşturulamaz ya da bu türe çevrilemez (ADR-0062).
+        var targetChanged = isNew || !before.TryGetValue(entity.Id, out var previous) || previous.Target != entity.Target;
+        if (targetChanged && !await Context.IsTargetOpenAsync(entity.Target, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("target", MarketingMessages.Audience.TargetSectionClosed));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
@@ -283,6 +290,18 @@ internal sealed class CampaignAudienceRecordStore(MarketingStoreContext context)
 
         if (isNew)
         {
+            // Kampanyanın hedef türünün bölümü firmada kapalıysa (ör. Müşteri adayları) yeni hedef kitle girişi eklenemez (ADR-0062).
+            string targetEntity = campaign.Target switch
+            {
+                SegmentTargets.Person => SharedEntities.Person,
+                SegmentTargets.Lead => "crm.lead",
+                _ => SharedEntities.Party,
+            };
+            if (!await Context.IsEntityOpenAsync(targetEntity, cancellationToken))
+            {
+                throw new RecordValidationException([new RecordFieldError(entity.SegmentId is null ? "targetId" : "segmentId", MarketingMessages.Audience.TargetSectionClosed)]);
+            }
+
             if (entity.SegmentId is { } segmentId)
             {
                 var segment = await Context.ReadRecordAsync(MarketingModule.Entities.Segment, segmentId, cancellationToken);
