@@ -29,7 +29,7 @@
     }
 
     <div class="list-toolbar">
-        <span class="text-muted">@Texts.Get("admin.webhooks.kvkk")</span>
+        <span class="text-muted me-auto">@Texts.Get("admin.webhooks.kvkk")</span>
         <button type="button" class="btn btn-primary" disabled="@(endpoints is null || endpoints.Count >= MaxEndpoints)" @onclick="New">
             <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.webhooks.new")
         </button>
