@@ -15830,5 +15830,19 @@
   "crm.timeline.kind.maintenance": "Texniki xidmət",
   "crm.timeline.source.customsDeclarations": "Gömrük bəyannamələri",
   "crm.timeline.source.lots": "Partiyalar",
-  "crm.timeline.source.maintenance": "Texniki xidmət qeydləri"
+  "crm.timeline.source.maintenance": "Texniki xidmət qeydləri",
+  "orders.invoice.title": "Fakturaya çevir",
+  "orders.invoice.open": "Fakturaya çevir",
+  "orders.invoice.company": "Faktura şirkəti",
+  "orders.invoice.account": "Cari: {0} · Valyuta: {1}",
+  "orders.invoice.caption": "Fakturalanacaq sifariş maddələri",
+  "orders.invoice.col.ordered": "Sifariş",
+  "orders.invoice.col.billed": "Fakturalanan",
+  "orders.invoice.col.remaining": "Qalan",
+  "orders.invoice.col.quantity": "Bu fakturada",
+  "orders.invoice.empty": "Fakturalana bilən maddə qalmayıb.",
+  "orders.invoice.create": "Layihə yarat",
+  "orders.invoice.created": "Faktura layihəsi yaradıldı.",
+  "orders.invoice.quantity-invalid": "Miqdar sıfır və ya müsbət ədəd olmalıdır.",
+  "accounting.invoice.source-order": "Mənbə sifariş"
 }

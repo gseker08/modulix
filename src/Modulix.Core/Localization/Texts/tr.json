@@ -15830,5 +15830,19 @@
   "crm.timeline.kind.maintenance": "Bakım",
   "crm.timeline.source.customsDeclarations": "Gümrük beyannameleri",
   "crm.timeline.source.lots": "Partiler",
-  "crm.timeline.source.maintenance": "Bakım kayıtları"
+  "crm.timeline.source.maintenance": "Bakım kayıtları",
+  "orders.invoice.title": "Faturaya dönüştür",
+  "orders.invoice.open": "Faturaya dönüştür",
+  "orders.invoice.company": "Fatura şirketi",
+  "orders.invoice.account": "Cari: {0} · Para birimi: {1}",
+  "orders.invoice.caption": "Faturalanacak sipariş kalemleri",
+  "orders.invoice.col.ordered": "Sipariş",
+  "orders.invoice.col.billed": "Faturalanan",
+  "orders.invoice.col.remaining": "Kalan",
+  "orders.invoice.col.quantity": "Bu faturada",
+  "orders.invoice.empty": "Faturalanabilir kalem kalmadı.",
+  "orders.invoice.create": "Taslak oluştur",
+  "orders.invoice.created": "Fatura taslağı oluşturuldu.",
+  "orders.invoice.quantity-invalid": "Miktar sıfır ya da daha büyük bir sayı olmalı.",
+  "accounting.invoice.source-order": "Kaynak sipariş"
 }

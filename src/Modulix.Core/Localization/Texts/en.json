@@ -15830,5 +15830,19 @@
   "crm.timeline.kind.maintenance": "Maintenance",
   "crm.timeline.source.customsDeclarations": "Customs declarations",
   "crm.timeline.source.lots": "Lots",
-  "crm.timeline.source.maintenance": "Maintenance records"
+  "crm.timeline.source.maintenance": "Maintenance records",
+  "orders.invoice.title": "Convert to invoice",
+  "orders.invoice.open": "Convert to invoice",
+  "orders.invoice.company": "Invoicing company",
+  "orders.invoice.account": "Account: {0} · Currency: {1}",
+  "orders.invoice.caption": "Order lines to invoice",
+  "orders.invoice.col.ordered": "Ordered",
+  "orders.invoice.col.billed": "Invoiced",
+  "orders.invoice.col.remaining": "Remaining",
+  "orders.invoice.col.quantity": "On this invoice",
+  "orders.invoice.empty": "No invoiceable lines left.",
+  "orders.invoice.create": "Create draft",
+  "orders.invoice.created": "Invoice draft created.",
+  "orders.invoice.quantity-invalid": "Quantity must be zero or a positive number.",
+  "accounting.invoice.source-order": "Source order"
 }
