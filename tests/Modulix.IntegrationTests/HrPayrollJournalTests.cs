@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Accounting.Domain;
 using Modulix.Shared.Accounting;
 using Modulix.Shared.Auth;
@@ -155,6 +156,86 @@ public class HrPayrollJournalTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(HttpStatusCode.Forbidden, (await LockAsync(readerClient, period)).StatusCode);
         Assert.Empty(await EntriesAsync(s, period.Id));
         Assert.NotEqual("locked", (await GetAsync(admin, $"{Periods}/{period.Id}")).Values["status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Cancelling_a_locked_period_with_a_stale_version_fails_and_changes_nothing()
+    {
+        var s = await SetUpAsync(accounting: true);
+        using var admin = await LoginAsync(s.Admin);
+        await LoadTemplateAsync(admin);
+        await SetSettingAsync(admin, AutoPost, "true");
+        var period = await LockablePeriodAsync(admin, s);
+        Assert.Equal(HttpStatusCode.OK, (await LockAsync(admin, period)).StatusCode);
+        var locked = await GetAsync(admin, $"{Periods}/{period.Id}");
+
+        var cancel = await admin.PostAsJsonAsync($"{Api}/periods/{period.Id}/cancel", new { version = locked.Version + 100, reason = "Bayat sürüm" });
+        Assert.True(cancel.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed, $"{(int)cancel.StatusCode} {await cancel.Content.ReadAsStringAsync()}");
+        Assert.Equal("locked", (await GetAsync(admin, $"{Periods}/{period.Id}")).Values["status"]!.GetValue<string>());
+        var entry = Assert.Single(await EntriesAsync(s, period.Id));
+        Assert.Equal(JournalEntry.Statuses.Posted, entry.Status);
+    }
+
+    [Fact]
+    public async Task A_user_without_payroll_manage_cannot_cancel_a_locked_period()
+    {
+        var s = await SetUpAsync(accounting: true);
+        using var admin = await LoginAsync(s.Admin);
+        await LoadTemplateAsync(admin);
+        await SetSettingAsync(admin, AutoPost, "true");
+        var period = await LockablePeriodAsync(admin, s);
+        Assert.Equal(HttpStatusCode.OK, (await LockAsync(admin, period)).StatusCode);
+        var locked = await GetAsync(admin, $"{Periods}/{period.Id}");
+
+        var reader = await ReaderAsync(s);
+        using var readerClient = await LoginAsync(reader);
+        var cancel = await readerClient.PostAsJsonAsync($"{Api}/periods/{period.Id}/cancel", new { version = locked.Version, reason = "Yetkisiz" });
+        Assert.Equal(HttpStatusCode.Forbidden, cancel.StatusCode);
+        Assert.Equal("locked", (await GetAsync(admin, $"{Periods}/{period.Id}")).Values["status"]!.GetValue<string>());
+        var entry = Assert.Single(await EntriesAsync(s, period.Id));
+        Assert.Equal(JournalEntry.Statuses.Posted, entry.Status);
+    }
+
+    [Fact]
+    public async Task Locking_when_the_chart_is_loaded_only_for_another_company_skips_the_entry()
+    {
+        var s = await SetUpAsync(accounting: true);
+        using var admin = await LoginAsync(s.Admin);
+        var other = await factory.CreateCompanyAsync(s.TenantId);
+        var load = await admin.PostAsJsonAsync("/api/accounting/ledger-accounts/load-template", new LoadLedgerTemplateRequest(other.Id));
+        Assert.True(load.StatusCode == HttpStatusCode.OK, await load.Content.ReadAsStringAsync());
+        await SetSettingAsync(admin, AutoPost, "true");
+        var period = await LockablePeriodAsync(admin, s);
+
+        var response = await LockAsync(admin, period);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        Assert.Equal("skipped", (await response.Content.ReadFromJsonAsync<JsonObject>())!["values"]!["journal"]!["status"]!.GetValue<string>());
+        Assert.Empty(await EntriesAsync(s, period.Id));
+        Assert.Equal("locked", (await GetAsync(admin, $"{Periods}/{period.Id}")).Values["status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Posting_the_same_period_twice_returns_the_same_entry()
+    {
+        var s = await SetUpAsync(accounting: true);
+        using var admin = await LoginAsync(s.Admin);
+        await LoadTemplateAsync(admin);
+        await SetSettingAsync(admin, AutoPost, "true");
+        var period = await LockablePeriodAsync(admin, s);
+        Assert.Equal(HttpStatusCode.OK, (await LockAsync(admin, period)).StatusCode);
+        var entry = Assert.Single(await EntriesAsync(s, period.Id));
+
+        var request = new PayrollJournalRequest(s.CompanyId, period.Id, "2026/1", new DateOnly(2026, 1, 31), 33030m, 4624.20m, 330.30m, 0m, 0m, 0m, 28075.50m, 6000m, 660.60m);
+        using IServiceScope scope = factory.OpenScope(s.TenantId);
+        IPayrollJournalPoster poster = scope.ServiceProvider.GetRequiredService<IPayrollJournalPoster>();
+        PayrollJournalResult first = await poster.PostPayrollAsync(request, CancellationToken.None);
+        PayrollJournalResult second = await poster.PostPayrollAsync(request, CancellationToken.None);
+        Assert.Equal(PayrollJournalOutcome.Posted, first.Outcome);
+        Assert.Equal(entry.Id, first.EntryId);
+        Assert.Equal(entry.Number, first.Number);
+        Assert.Equal(first.EntryId, second.EntryId);
+        Assert.Equal(first.Number, second.Number);
+        Assert.Single(await EntriesAsync(s, period.Id));
     }
 
     // --- yardımcılar ---
