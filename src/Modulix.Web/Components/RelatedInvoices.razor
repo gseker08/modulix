@@ -5,6 +5,26 @@
 @inject ApiClient Api
 @inject SessionState Session
 
+@if (balances is { Count: > 0 })
+{
+    <section class="detail-section" aria-labelledby="related-balance-title">
+        <div class="section-header">
+            <h2 id="related-balance-title">@Texts.Get("accounting.related.balance-title")</h2>
+        </div>
+        <div class="summary" role="group" aria-label="@Texts.Get("accounting.related.balance-title")">
+            @foreach (var account in balances)
+            {
+                string currency = WarehouseLabels.Text(account, "currency");
+                <div class="summary-item">
+                    <span>@(WarehouseLabels.Text(account, "name") is { Length: > 0 } accountName ? accountName : Texts.Get("accounting.related.balance-title"))</span>
+                    <strong>@AccountingLabels.Money(Amount(account, "balance"), currency)</strong>
+                    <small><a href="muhasebe/cariler/@account.Id/ekstre">@Texts.Get("accounting.statement.open")</a></small>
+                </div>
+            }
+        </div>
+    </section>
+}
+
 @if (Available)
 {
     <section class="detail-section" aria-labelledby="related-invoices-title">
@@ -44,6 +64,7 @@
 @code {
     private IReadOnlyList<RecordResponse>? sales;
     private IReadOnlyList<RecordResponse>? purchases;
+    private IReadOnlyList<RecordResponse>? balances;
     private string? error;
     private string? loadedFor;
 
@@ -59,6 +80,8 @@
 
     private bool PurchaseAvailable => PartyId is not null && Session.IsModuleEnabled(AccountingAccess.ModuleKey)
         && Session.IsFeatureOpen(AccountingAccess.PurchaseInvoicesFeature) && Session.Can(AccountingAccess.PurchaseInvoicesRead);
+
+    private bool AccountsAvailable => PartyId is not null && Session.IsModuleEnabled(AccountingAccess.ModuleKey) && Session.Can(AccountingAccess.AccountsRead);
 
     private RenderFragment InvoiceTable(IReadOnlyList<RecordResponse> rows, bool purchase, string caption) =>
         @<table class="table record-table">
@@ -118,8 +141,11 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (PartyId is not { } party || (!Available && !PurchaseAvailable))
+        if (PartyId is not { } party || (!Available && !PurchaseAvailable && !AccountsAvailable))
         {
+            // Önceki firmanın bakiyesi başka bir firmada kalmasın.
+            balances = null;
+            loadedFor = null;
             return;
         }
 
@@ -130,6 +156,13 @@
         }
 
         loadedFor = key;
+        if (AccountsAvailable)
+        {
+            // Bakiye sunucuda yalnız bakiye görünürlüğü koşulunu sağlayana dolu gelir; null bakiyeli cari şeritte yer almaz.
+            var accounts = await Api.GetAsync<RecordPageResponse>($"/api/records/{AccountingAccess.AccountEntityKey}?partyId={party}&pageSize=20");
+            balances = accounts.Value?.Items.Where(a => a.Values["balance"] is not null).ToList();
+        }
+
         if (Available)
         {
             var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{AccountingAccess.SalesInvoiceEntityKey}?partyId={party}&pageSize=20");

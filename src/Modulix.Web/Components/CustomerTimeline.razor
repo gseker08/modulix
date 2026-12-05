@@ -31,11 +31,12 @@
             <button type="button" class="chip @(selected.Count == 0 ? "active" : null)" aria-pressed="@(selected.Count == 0 ? "true" : "false")" disabled="@loading" @onclick="ClearFilterAsync">
                 @Texts.Get("crm.timeline.filter.all")
             </button>
-            @foreach (var key in available)
+            @foreach (var chip in Chips())
             {
-                var on = selected.Contains(key);
-                <button type="button" class="chip @(on ? "active" : null)" aria-pressed="@(on ? "true" : "false")" disabled="@loading" @onclick="() => ToggleSourceAsync(key)">
-                    @SourceLabel(key)
+                var keys = chip.Keys;
+                var on = keys.All(selected.Contains);
+                <button type="button" class="chip @(on ? "active" : null)" aria-pressed="@(on ? "true" : "false")" disabled="@loading" @onclick="() => ToggleSourcesAsync(keys)">
+                    @chip.Label
                 </button>
             }
         </div>
@@ -200,11 +201,55 @@
         _ => key,
     };
 
-    private async Task ToggleSourceAsync(string key)
+    // CRM kaynakları tek tek, diğer modüllerin kaynakları modül anahtarına göre tek çipte toplanır; tek kaynaklı modülde kaynak etiketi korunur.
+    private IEnumerable<(string Label, IReadOnlyList<string> Keys)> Chips()
     {
-        if (!selected.Remove(key))
+        var groups = new List<(string Module, List<string> Keys)>();
+        foreach (string key in available)
         {
-            selected.Add(key);
+            int dot = key.IndexOf('.');
+            string module = dot > 0 ? key[..dot] : key;
+            if (module == "crm")
+            {
+                groups.Add((key, [key]));
+                continue;
+            }
+
+            var group = groups.Find(g => g.Module == module);
+            if (group.Keys is null)
+            {
+                groups.Add((module, [key]));
+            }
+            else
+            {
+                group.Keys.Add(key);
+            }
+        }
+
+        foreach (var (module, keys) in groups)
+        {
+            yield return (keys.Count == 1 ? SourceLabel(keys[0]) : GroupLabel(module), keys);
+        }
+    }
+
+    private static string GroupLabel(string module) => module switch
+    {
+        "accounting" or "logistics" or "warehouse" or "fleet" or "orders" or "contracts" or "support" or "marketing" => Texts.Get($"crm.timeline.group.{module}"),
+        _ => module,
+    };
+
+    private async Task ToggleSourcesAsync(IReadOnlyList<string> keys)
+    {
+        if (keys.All(selected.Contains))
+        {
+            foreach (string key in keys)
+            {
+                selected.Remove(key);
+            }
+        }
+        else
+        {
+            selected.UnionWith(keys);
         }
 
         await ReloadAsync();
@@ -358,12 +403,12 @@
         AccountingAccess.ReceiptEntityKey => $"muhasebe/tahsilatlar/{item.RecordId}",
         AccountingAccess.DisbursementEntityKey => $"muhasebe/odemeler/{item.RecordId}",
         // Lojistikte talep ve sevkiyatın detay sayfası yoktur; satır listeye bağlanır.
-        LogisticsAccess.TransportRequestEntityKey => "lojistik/talepler",
-        LogisticsAccess.ShipmentEntityKey => "lojistik/sevkiyatlar",
+        LogisticsAccess.TransportRequestEntityKey => $"lojistik/talepler?ac={item.RecordId}",
+        LogisticsAccess.ShipmentEntityKey => $"lojistik/sevkiyatlar?ac={item.RecordId}",
         // Depo ve Filo kayıtlarının detay sayfası yoktur; satır listeye bağlanır.
-        WarehouseAccess.CustomsDeclarationEntityKey => "depo/beyannameler",
-        WarehouseAccess.LotEntityKey => "depo/partiler",
-        FleetAccess.MaintenanceEntityKey => "filo/bakimlar",
+        WarehouseAccess.CustomsDeclarationEntityKey => $"depo/beyannameler?ac={item.RecordId}",
+        WarehouseAccess.LotEntityKey => $"depo/partiler?ac={item.RecordId}",
+        FleetAccess.MaintenanceEntityKey => $"filo/bakimlar?ac={item.RecordId}",
         ContractsAccess.ContractEntityKey => $"sozlesmeler/{item.RecordId}",
         SupportAccess.TicketEntityKey => $"destek/talepler/{item.RecordId}",
         // Pazarlama satırlarının kayıt kimliği kampanyadır.

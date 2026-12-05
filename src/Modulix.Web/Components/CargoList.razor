@@ -5,6 +5,7 @@
 @inject ApiClient Api
 @inject SessionState Session
 @inject CrmLookups Lookups
+@inject NavigationManager Navigation
 
 <PageTitle>@Title · Modulix</PageTitle>
 
@@ -166,6 +167,17 @@
             ]);
             await views.LoadAsync();
             await ChooseViewAsync(Views[0].Key);
+            await OpenLinkedAsync();
+        }
+    }
+
+    // Doğrudan bağlantı (?ac={id}): kaydı getirip düzenleme panelini açar; bulunamaz ya da okunamazsa liste olduğu gibi kalır.
+    private async Task OpenLinkedAsync()
+    {
+        string? raw = System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query)["ac"];
+        if (Guid.TryParse(raw, out Guid id) && (await Api.GetAsync<RecordResponse>($"{Url}/{id}")).Value is { } record)
+        {
+            Open(record);
         }
     }
 

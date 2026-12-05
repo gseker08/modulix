@@ -15509,6 +15509,7 @@
   "accounting.related.title": "Satış faturaları",
   "accounting.related.purchase-title": "Alış faturaları",
   "accounting.related.empty": "İlişkili fatura yok.",
+  "accounting.related.balance-title": "Cari bakiye",
   "accounting.related.note": "Faturalar carinin kendi para biriminde gösterilir; para birimleri toplanmaz.",
   "nav.app.hr.payroll-periods": "Bordro dönemleri",
   "nav.app.hr.salary-cards": "Ücret kartları",
@@ -15846,5 +15847,13 @@
   "orders.invoice.create": "Taslak oluştur",
   "orders.invoice.created": "Fatura taslağı oluşturuldu.",
   "orders.invoice.quantity-invalid": "Miktar sıfır ya da daha büyük bir sayı olmalı.",
-  "accounting.invoice.source-order": "Kaynak sipariş"
+  "accounting.invoice.source-order": "Kaynak sipariş",
+  "crm.timeline.group.accounting": "Muhasebe",
+  "crm.timeline.group.logistics": "Lojistik",
+  "crm.timeline.group.warehouse": "Depo",
+  "crm.timeline.group.fleet": "Filo",
+  "crm.timeline.group.orders": "Siparişler",
+  "crm.timeline.group.contracts": "Sözleşmeler",
+  "crm.timeline.group.support": "Destek",
+  "crm.timeline.group.marketing": "Pazarlama"
 }
