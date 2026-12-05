@@ -61,13 +61,14 @@
                 <li class="timeline-item @(family is null ? null : $"fam-{family}")">
                     <span class="timeline-icon" aria-hidden="true"><AppIcon Name="@Icon(item, family)" Size="16" /></span>
                     <div class="timeline-body">
+                        @* Başlığı boş satır (numarasız taslak fatura, plakası gösterilmeyen bakım) kayıt türünün adıyla çizilir; bağlantı kaybolmaz. *@
                         @if (Href(item) is { } href)
                         {
-                            <a href="@href"><strong>@item.Title</strong></a>
+                            <a href="@href"><strong>@TitleOf(item)</strong></a>
                         }
                         else
                         {
-                            <strong>@item.Title</strong>
+                            <strong>@TitleOf(item)</strong>
                         }
                         <span class="timeline-meta">
                             @Kind(item)
@@ -100,6 +101,10 @@
                             else if (item.EntityKey is LogisticsAccess.TransportRequestEntityKey or LogisticsAccess.ShipmentEntityKey)
                             {
                                 <span class="badge @LogisticsLabels.CargoStatusBadge(status)">@LogisticsLabels.CargoStatus(item.EntityKey == LogisticsAccess.ShipmentEntityKey ? LogisticsLabels.Shipments : LogisticsLabels.Requests, status)</span>
+                            }
+                            else if (item.EntityKey == WarehouseAccess.CustomsDeclarationEntityKey)
+                            {
+                                <span class="badge @WarehouseLabels.DeclarationBadge(Lookups.CategoryOf(WarehouseAccess.DeclarationStatusList, status))">@Lookups.Label(WarehouseAccess.DeclarationStatusList, status)</span>
                             }
                             else if (item.EntityKey == ContractsAccess.ContractEntityKey)
                             {
@@ -232,6 +237,9 @@
         "accounting.disbursements" => Texts.Get("crm.timeline.source.disbursements"),
         "logistics.transport-requests" => Texts.Get("crm.timeline.source.transportRequests"),
         "logistics.shipments" => Texts.Get("crm.timeline.source.shipments"),
+        "warehouse.customs-declarations" => Texts.Get("crm.timeline.source.customsDeclarations"),
+        "warehouse.lots" => Texts.Get("crm.timeline.source.lots"),
+        "fleet.maintenance" => Texts.Get("crm.timeline.source.maintenance"),
         "contracts.contracts" => Texts.Get("crm.timeline.source.contracts"),
         "support.tickets" => Texts.Get("crm.timeline.source.tickets"),
         "marketing.touches" => Texts.Get("crm.timeline.source.marketing"),
@@ -288,6 +296,9 @@
         AccountingAccess.ReceiptEntityKey or AccountingAccess.DisbursementEntityKey => "wallet",
         LogisticsAccess.TransportRequestEntityKey => "inbox",
         LogisticsAccess.ShipmentEntityKey => "truck",
+        WarehouseAccess.CustomsDeclarationEntityKey => "landmark",
+        WarehouseAccess.LotEntityKey => "package",
+        FleetAccess.MaintenanceEntityKey => "wrench",
         ContractsAccess.ContractEntityKey => "clipboard-list",
         SupportAccess.TicketEntityKey => "inbox",
         MarketingTimelineKeys.Delivery => "mail",
@@ -297,6 +308,8 @@
     };
 
     private static string Kind(CustomerTimelineItemDto item) => KindOf(item.EntityKey, item.Type);
+
+    private static string TitleOf(CustomerTimelineItemDto item) => string.IsNullOrWhiteSpace(item.Title) ? Kind(item) : item.Title;
 
     private static string KindOf(string entityKey, string? type) => entityKey switch
     {
@@ -319,6 +332,9 @@
         AccountingAccess.DisbursementEntityKey => Texts.Get("crm.timeline.kind.disbursement"),
         LogisticsAccess.TransportRequestEntityKey => Texts.Get("crm.timeline.kind.transportRequest"),
         LogisticsAccess.ShipmentEntityKey => Texts.Get("crm.timeline.kind.shipment"),
+        WarehouseAccess.CustomsDeclarationEntityKey => Texts.Get("crm.timeline.kind.customsDeclaration"),
+        WarehouseAccess.LotEntityKey => Texts.Get("crm.timeline.kind.lot"),
+        FleetAccess.MaintenanceEntityKey => Texts.Get("crm.timeline.kind.maintenance"),
         ContractsAccess.ContractEntityKey => Texts.Get("crm.timeline.kind.contract"),
         SupportAccess.TicketEntityKey => Texts.Get("crm.timeline.kind.ticket"),
         MarketingTimelineKeys.Delivery => Texts.Get("crm.timeline.kind.delivery"),
@@ -344,6 +360,10 @@
         // Lojistikte talep ve sevkiyatın detay sayfası yoktur; satır listeye bağlanır.
         LogisticsAccess.TransportRequestEntityKey => "lojistik/talepler",
         LogisticsAccess.ShipmentEntityKey => "lojistik/sevkiyatlar",
+        // Depo ve Filo kayıtlarının detay sayfası yoktur; satır listeye bağlanır.
+        WarehouseAccess.CustomsDeclarationEntityKey => "depo/beyannameler",
+        WarehouseAccess.LotEntityKey => "depo/partiler",
+        FleetAccess.MaintenanceEntityKey => "filo/bakimlar",
         ContractsAccess.ContractEntityKey => $"sozlesmeler/{item.RecordId}",
         SupportAccess.TicketEntityKey => $"destek/talepler/{item.RecordId}",
         // Pazarlama satırlarının kayıt kimliği kampanyadır.

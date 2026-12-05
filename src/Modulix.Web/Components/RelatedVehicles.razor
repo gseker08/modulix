@@ -1,0 +1,81 @@
+@* İlişkili araçlar (ADR-0053, dilim 2h): firma kartında firmanın taşeron taşıyıcı olduğu araçlar (plaka sırasıyla). Filo bu tenant için kapalıysa ya da kullanıcının
+   araç okuma izni yoksa bileşen hiçbir şey çizmez ve istek yapmaz; liste sunucuda izin ve veri kapsamıyla süzülür. Çoğu müşteri taşıyıcı olmadığından
+   taşeron aracı olmayan firmada bölüm hiç çizilmez (boş durum gösterilmez). *@
+@using Modulix.Shared.Fleet
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+
+@if (Available && rows is not { Count: 0 })
+{
+    <section class="detail-section" aria-labelledby="related-vehicles-title">
+        <div class="section-header">
+            <h2 id="related-vehicles-title">@TitleText</h2>
+        </div>
+        @if (error is not null)
+        {
+            <p class="text-muted" role="status">@error</p>
+        }
+        else if (rows is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@TitleText</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("fleet.vehicles.col.plate")</th>
+                        <th scope="col">@Texts.Get("common.field.kind")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var vehicle in rows)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("fleet.vehicles.col.plate")" class="primary"><a href="filo/araclar">@WarehouseLabels.Text(vehicle, "plate")</a></td>
+                            <td data-label="@Texts.Get("common.field.kind")"><span class="badge @FleetLabels.KindBadge(Lookups.CategoryOf(FleetAccess.VehicleKindList, WarehouseLabels.Text(vehicle, "kindKey")))">@Lookups.Label(FleetAccess.VehicleKindList, WarehouseLabels.Text(vehicle, "kindKey"))</span></td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @FleetLabels.StatusBadge(WarehouseLabels.Text(vehicle, "status"))">@FleetLabels.Status(WarehouseLabels.Text(vehicle, "status"))</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<RecordResponse>? rows;
+    private string? error;
+    private string? loadedFor;
+
+    [Parameter] public string? Title { get; set; }
+
+    private string TitleText => Title ?? Texts.Get("crm.company.vehicles");
+
+    /// <summary>Ortak müşteri (taraf) kaydı; firma kartında firmanın <c>PartyId</c> değeri.</summary>
+    [Parameter] public Guid? PartyId { get; set; }
+
+    private bool Available => PartyId is not null && Session.IsModuleEnabled(FleetAccess.ModuleKey) && Session.Can(FleetAccess.VehiclesRead);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PartyId is not { } party || !Available)
+        {
+            return;
+        }
+
+        string key = party.ToString();
+        if (loadedFor == key)
+        {
+            return;
+        }
+
+        loadedFor = key;
+        var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{FleetAccess.VehicleEntityKey}?carrierPartyId={party}&sort=plate&pageSize=20");
+        rows = result.Value?.Items;
+        error = result.IsSuccess ? null : result.Error;
+    }
+}

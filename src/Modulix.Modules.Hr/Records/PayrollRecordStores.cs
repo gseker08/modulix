@@ -13,7 +13,7 @@ namespace Modulix.Modules.Hr.Records;
 
 // Bordro kayıt depoları (ADR-0063). Ücret kartı ve mevzuat tablosu ortak (HrRecordStore), dönem, satır ve kalem şirket kapsamlıdır
 // (PayrollCompanyRecordStore). Hiçbir tür silinmez; yalnızca taslak dönemin satırı ve kalemi silinebilir. Özel alan, hassas alan ve otomasyon
-// yoktur; yazma izni hr.payroll.manage, okuma hr.payroll.read'dir. Kimse kendi ücret kartını, satırını ya da kalemini yazamaz (403).
+// yoktur; yazma izni hr.payroll.manage, okuma hr.payroll.view'dir. Kimse kendi ücret kartını, satırını ya da kalemini yazamaz (403).
 
 /// <summary>Bordro sunucu iletileri (düz metin; çeviri sözlüğe taşınınca anahtarlanır).</summary>
 internal static class PayrollMessages
@@ -154,7 +154,7 @@ internal sealed class SalaryCardRecordStore(HrStoreContext context) : HrRecordSt
 
     public override bool SupportsCustomFields => false;
 
-    protected override string ReadPermission => HrModule.Permissions.PayrollRead;
+    protected override string ReadPermission => HrModule.Permissions.PayrollView;
 
     protected override string WritePermission => HrModule.Permissions.PayrollManage;
 
@@ -282,7 +282,7 @@ internal sealed class PayrollParameterSetRecordStore(HrStoreContext context) : H
 
     public override bool SupportsCustomFields => false;
 
-    protected override string ReadPermission => HrModule.Permissions.PayrollRead;
+    protected override string ReadPermission => HrModule.Permissions.PayrollView;
 
     protected override string WritePermission => HrModule.Permissions.PayrollManage;
 
@@ -412,7 +412,7 @@ internal abstract class PayrollCompanyRecordStore<TEntity>(HrStoreContext contex
 
     private Dictionary<string, RecordField<TEntity>> FieldsByName => fieldsByName ??= Fields.ToDictionary(f => f.Name, StringComparer.Ordinal);
 
-    public string? PermissionFor(RecordOperation operation) => operation == RecordOperation.Read ? HrModule.Permissions.PayrollRead : HrModule.Permissions.PayrollManage;
+    public string? PermissionFor(RecordOperation operation) => operation == RecordOperation.Read ? HrModule.Permissions.PayrollView : HrModule.Permissions.PayrollManage;
 
     public virtual IReadOnlyList<RecordFieldError> Validate(RecordOperation operation, JsonObject values)
     {

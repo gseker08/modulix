@@ -1,0 +1,98 @@
+@page "/ik/pusulalarim"
+@using Microsoft.JSInterop
+@inject ApiClient Api
+@inject SessionState Session
+@inject IJSRuntime Js
+
+<PageTitle>@Texts.Get("nav.app.hr.my-payslips") · Modulix</PageTitle>
+
+@* Self servis (ADR-0063 dilim 2): kullanıcının kendi çalışan kartına bağlı, kilitli bordro dönemlerinin pusulaları. Kapsam sunucudadır
+   (yalnızca kendi satırları; başkasının satırı 404); işveren maliyeti pusulada yer almaz. *@
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollOwnPayslips">
+    <PageHeader Title="@Texts.Get("nav.app.hr.my-payslips")" Icon="wallet" Subtitle="@Texts.Get("hr.my-payslips.intro")" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (payslips is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (payslips.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("hr.my-payslips.empty")" />
+    }
+    else
+    {
+        <ViewTabs Items="YearViews" Value="@year" ValueChanged="ChooseYear" Label="@Texts.Get("hr.my-payslips.views")" />
+
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("nav.app.hr.my-payslips")</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@Texts.Get("hr.my-payslips.col.period")</th>
+                    <th scope="col">@Texts.Get("hr.my-payslips.col.gross")</th>
+                    <th scope="col">@Texts.Get("hr.my-payslips.col.net")</th>
+                    <th scope="col"><span class="visually-hidden">@Texts.Get("hr.my-payslips.download")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Visible)
+                {
+                    <tr>
+                        <td data-label="@Texts.Get("hr.my-payslips.col.period")" class="primary">@PayrollLabels.Period(row.Year, row.Month)</td>
+                        <td data-label="@Texts.Get("hr.my-payslips.col.gross")">@PayrollLabels.Money(row.TotalGross)</td>
+                        <td data-label="@Texts.Get("hr.my-payslips.col.net")"><strong>@PayrollLabels.Money(row.NetPay)</strong></td>
+                        <td class="actions">
+                            <IconAction Icon="download" Label="@Texts.Get("hr.my-payslips.download")" Disabled="busy" OnClick="() => DownloadAsync(row)" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</AuthGate>
+
+@code {
+    private List<MyPayslipDto>? payslips;
+    private string? message;
+    private string year = string.Empty;
+    private bool busy;
+
+    private IEnumerable<MyPayslipDto> Visible => payslips!.Where(p => p.Year.ToString() == year);
+
+    private IReadOnlyList<ViewOption> YearViews =>
+        [.. payslips!.Select(p => p.Year).Distinct().OrderByDescending(y => y).Select(y => new ViewOption(y.ToString(), y.ToString(), Icon: "calendar"))];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.Can(HrAccess.PayrollOwnPayslips))
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<List<MyPayslipDto>>("/api/hr/payroll/my-payslips");
+        message = result.Error;
+        payslips = result.Value ?? [];
+        year = payslips.Select(p => p.Year).DefaultIfEmpty().Max().ToString();
+    }
+
+    private void ChooseYear(string value) => year = value;
+
+    private async Task DownloadAsync(MyPayslipDto row)
+    {
+        busy = true;
+        var file = await Api.GetAsync<byte[]>($"/api/hr/payroll/my-payslips/{row.LineId}.pdf");
+        busy = false;
+        if (file.Value is not { } content)
+        {
+            message = file.Error;
+            return;
+        }
+
+        message = null;
+        await Js.InvokeVoidAsync("modulixDownload", $"pusula-{row.Year}-{row.Month:00}.pdf", "application/pdf", Convert.ToBase64String(content));
+    }
+}
