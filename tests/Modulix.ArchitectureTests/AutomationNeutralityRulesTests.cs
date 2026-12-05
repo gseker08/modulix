@@ -9,7 +9,7 @@ namespace Modulix.ArchitectureTests;
 /// </summary>
 public partial class AutomationNeutralityRulesTests
 {
-    private static readonly string[] ModuleKeys = ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr"];
+    private static readonly string[] ModuleKeys = ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"];
 
     private static IEnumerable<FileInfo> AutomationSources(string project)
     {

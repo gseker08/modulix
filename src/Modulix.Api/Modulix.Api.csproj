@@ -25,6 +25,7 @@
     <ProjectReference Include="..\Modulix.Modules.Support\Modulix.Modules.Support.csproj" />
     <ProjectReference Include="..\Modulix.Modules.Warehouse\Modulix.Modules.Warehouse.csproj" />
     <ProjectReference Include="..\Modulix.Modules.Fleet\Modulix.Modules.Fleet.csproj" />
+    <ProjectReference Include="..\Modulix.Modules.Accounting\Modulix.Modules.Accounting.csproj" />
     <ProjectReference Include="..\Modulix.Modules.Hr\Modulix.Modules.Hr.csproj" />
     <ProjectReference Include="..\Modulix.AI\Modulix.AI.csproj" />
     <ProjectReference Include="..\Modulix.Shared\Modulix.Shared.csproj" />

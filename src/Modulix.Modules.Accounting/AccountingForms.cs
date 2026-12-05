@@ -1,0 +1,56 @@
+using Modulix.Core.Contracts.Modules;
+
+namespace Modulix.Modules.Accounting;
+
+/// <summary>
+/// Muhasebe formlarının varsayılan düzeni (ADR-0021 form düzeni). Alan anahtarları kayıt alanlarının teknik adlarıdır; editör her anahtar için
+/// kendi girdisini çizer, yer ve genişlik buradan (ya da firmanın düzeninden) gelir. Fatura kalemleri formun altındaki kalem tablosundadır.
+/// </summary>
+public static class AccountingForms
+{
+    private const string General = FormDefinition.DefaultTab;
+    private const string Extras = FormDefinition.ExtrasSection;
+
+    public static IReadOnlyList<FormDefinition> All { get; } =
+    [
+        new(AccountingModule.Entities.Account, "Cari hesap",
+        [new(General, "Genel bilgiler"), new("kosullar", "Ticari koşullar")],
+        [
+            new("kimlik", "Cari", "building"),
+            new("rol", "Cari türü", "users"),
+            new("odeme", "Ödeme ve risk", "wallet", Tab: "kosullar"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "kosullar"),
+        ],
+        [
+            new("partyId", "Firma", "kimlik", 8, Required: true, Fixed: true),
+            new("code", "Cari kodu", "kimlik", 4),
+            new("isCustomer", "Müşteri", "rol", 4, Fixed: true),
+            new("isSupplier", "Tedarikçi", "rol", 4, Fixed: true),
+            new("status", "Durum", "rol", 4, Fixed: true),
+            new("currency", "Para birimi", "odeme", 4, Fixed: true),
+            new("paymentTermDays", "Vade (gün)", "odeme", 4),
+            new("riskLimit", "Risk limiti", "odeme", 4),
+            new("notes", "Notlar", Extras, 12),
+        ]),
+
+        InvoiceForm(AccountingModule.Entities.SalesInvoice, "Satış faturası", purchase: false),
+        InvoiceForm(AccountingModule.Entities.PurchaseInvoice, "Alış faturası", purchase: true),
+    ];
+
+    private static FormDefinition InvoiceForm(string entityKey, string displayName, bool purchase) =>
+        new(entityKey, displayName,
+        [new(General, "Genel bilgiler"), new("notlar", "Notlar")],
+        [
+            new("belge", "Belge", "file-text"),
+            new("tarih", "Tarih ve sorumlu", "calendar"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "notlar"),
+        ],
+        [
+            new("accountId", "Cari hesap", "belge", purchase ? 8 : 12, Required: true, Fixed: true),
+            .. (purchase ? new FormFieldDefinition[] { new("supplierDocumentNo", "Tedarikçi belge no", "belge", 4, Fixed: true) } : []),
+            new("invoiceDate", "Fatura tarihi", "tarih", 4, Required: true, Fixed: true),
+            new("dueDate", "Vade tarihi", "tarih", 4),
+            new("ownerId", "Sorumlu", "tarih", 4),
+            new("notes", "Notlar", Extras, 12),
+        ]);
+}

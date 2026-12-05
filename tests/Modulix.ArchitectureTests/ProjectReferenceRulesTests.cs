@@ -39,6 +39,7 @@ public class ProjectReferenceRulesTests
         ["Modulix.Modules.Warehouse"] = [CoreContracts, CoreHosting, Shared, WarehouseContracts],
         ["Modulix.Modules.Fleet"] = [CoreContracts, FleetContracts],
         ["Modulix.Modules.Hr"] = [CoreContracts, CoreHosting, Shared],
+        ["Modulix.Modules.Accounting"] = [CoreContracts, CoreHosting, Shared],
 
         // Modül sözleşme projeleri (ADR-0044): yalnızca arayüz ve veri tipleri; başka modüle ya da sözleşmeye bağlanmaz.
         [CrmContracts] = [CoreContracts],
@@ -65,6 +66,7 @@ public class ProjectReferenceRulesTests
             "Modulix.Modules.Warehouse",
             "Modulix.Modules.Fleet",
             "Modulix.Modules.Hr",
+            "Modulix.Modules.Accounting",
             "Modulix.AI",
             "Modulix.Shared",
             "Modulix.Web",

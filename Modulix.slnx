@@ -19,6 +19,7 @@
     <Project Path="src/Modulix.Modules.Fleet/Modulix.Modules.Fleet.csproj" />
     <Project Path="src/Modulix.Modules.Fleet.Contracts/Modulix.Modules.Fleet.Contracts.csproj" />
     <Project Path="src/Modulix.Modules.Hr/Modulix.Modules.Hr.csproj" />
+    <Project Path="src/Modulix.Modules.Accounting/Modulix.Modules.Accounting.csproj" />
     <Project Path="src/Modulix.Shared/Modulix.Shared.csproj" />
     <Project Path="src/Modulix.Web/Modulix.Web.csproj" />
   </Folder>
@@ -36,6 +37,7 @@
     <Project Path="tests/Modulix.Modules.Warehouse.Tests/Modulix.Modules.Warehouse.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Fleet.Tests/Modulix.Modules.Fleet.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Hr.Tests/Modulix.Modules.Hr.Tests.csproj" />
+    <Project Path="tests/Modulix.Modules.Accounting.Tests/Modulix.Modules.Accounting.Tests.csproj" />
     <Project Path="tests/Modulix.Web.Tests/Modulix.Web.Tests.csproj" />
   </Folder>
 </Solution>

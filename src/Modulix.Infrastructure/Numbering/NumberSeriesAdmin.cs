@@ -73,12 +73,18 @@ internal sealed class NumberSeriesAdmin(
         TenantContext tenant = RequireTenant();
         NumberSeriesSetting setting = await LoadAsync(seriesKey, expectedVersion, tenant, cancellationToken);
         NumberSeriesDefinition series = setting.Apply(found.Series);
+        if (series.PerCompany)
+        {
+            // Şirket başına seride sayaç şirket başınadır; tenant geneli ekrandan hangi şirketin ileri alınacağı seçilemez (sonraki dilim).
+            throw new NumberSeriesException("Şirket başına seride sayaç bu ekrandan ileri alınamaz.");
+        }
+
         int year = (await clock.GetAsync(cancellationToken)).Today.Year;
         int period = series.PeriodOf(year);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         NumberCounter? counter = await db.NumberCounters.AsNoTracking()
-            .SingleOrDefaultAsync(c => c.SeriesKey == seriesKey && c.Period == period, cancellationToken);
+            .SingleOrDefaultAsync(c => c.SeriesKey == seriesKey && c.CompanyId == Guid.Empty && c.Period == period, cancellationToken);
         if (counter is null)
         {
             throw new NumberSeriesException("Bu dönemde henüz numara verilmedi; ilk belge açıldıktan sonra sayaç ileri alınabilir.");
@@ -86,7 +92,7 @@ internal sealed class NumberSeriesAdmin(
 
         // Yalnızca ileri: koşul ifadenin içinde, aynı anda verilen numara değeri geçmişse güncelleme olmaz.
         int updated = await db.NumberCounters
-            .Where(c => c.SeriesKey == seriesKey && c.Period == period && c.LastValue < nextValue - 1)
+            .Where(c => c.SeriesKey == seriesKey && c.CompanyId == Guid.Empty && c.Period == period && c.LastValue < nextValue - 1)
             .ExecuteUpdateAsync(u => u.SetProperty(c => c.LastValue, nextValue - 1).SetProperty(c => c.UpdatedAt, time.GetUtcNow()), cancellationToken);
         if (updated == 0)
         {
@@ -147,7 +153,8 @@ internal sealed class NumberSeriesAdmin(
     {
         NumberSeriesDefinition effective = setting?.Apply(declared) ?? declared;
         int period = effective.PeriodOf(year);
-        long last = counters.FirstOrDefault(c => c.SeriesKey == declared.Key && c.Period == period)?.LastValue ?? 0;
+        // Şirket başına seride en ileri şirketin sayacı gösterilir.
+        long last = counters.Where(c => c.SeriesKey == declared.Key && c.Period == period).Select(c => c.LastValue).DefaultIfEmpty(0).Max();
         return new NumberSeriesView(moduleKey, declared, effective, setting?.IsCustomized ?? false, year, last, effective.Format(last + 1, year), setting?.Version ?? 0);
     }
 

@@ -14,7 +14,12 @@ public interface IDocumentNumbers
     /// Seri bu dönemde ilk kez kullanılıyorsa çağrılır ve o ana dek verilmiş en büyük sıra numarasını döndürür (parametre: dönemin yılı).
     /// Numarasını daha önce kendisi üreten kayıt türleri ortak seriye geçerken kaldıkları yerden devam etsin diye vardır; yeni seride verilmez.
     /// </param>
-    Task<string> NextAsync(string seriesKey, Func<int, CancellationToken, Task<long>>? seedLastValue = null, CancellationToken cancellationToken = default);
+    /// <param name="companyId">
+    /// Şirket başına seride (<see cref="NumberSeriesDefinition.PerCompany"/>) numarayı alan kaydın şirketi; her şirketin sayacı ayrıdır.
+    /// Ortak seride verilmez; şirket başına seride verilmezse hata verir.
+    /// </param>
+    Task<string> NextAsync(
+        string seriesKey, Func<int, CancellationToken, Task<long>>? seedLastValue = null, CancellationToken cancellationToken = default, Guid? companyId = null);
 }
 
 /// <summary>Sayacın ne zaman 1'e döndüğü.</summary>
@@ -30,13 +35,16 @@ public enum NumberSeriesReset
 /// <summary>
 /// Bir belge serisi. <see cref="Key"/> modül anahtarıyla başlar (ör. <c>logistics.trip</c>) ve değişmez: sayaç bu anahtarla saklanır.
 /// Önek ve basamak sayısı kodda tanımlı varsayılandır; firmanın değiştirebilmesi sonraki dilimdir (ADR-0049).
+/// <see cref="PerCompany"/> seride her işletici şirketin kendi sayacı vardır (ör. her şirketin satış faturası kendi SF-2026-00001'inden başlar);
+/// önek ve basamak ayarı şirketler arasında ortaktır.
 /// </summary>
 public sealed record NumberSeriesDefinition(
     string Key,
     string DisplayName,
     string Prefix,
     int Digits = 5,
-    NumberSeriesReset Reset = NumberSeriesReset.Yearly)
+    NumberSeriesReset Reset = NumberSeriesReset.Yearly,
+    bool PerCompany = false)
 {
     public const int KeyMaxLength = 100;
     public const int PrefixMaxLength = 10;
