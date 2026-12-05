@@ -78,6 +78,12 @@ token yoktur. Fırsat ve teklif satırı kendi sayfasına bağlanır; "Daha eski
      ve yanıt izni (yoksa yanıt satırı gelmez) aynen uygulanır; izin yoksa kaynak `sources` listesinde yoktur. Satırın kayıt kimliği kampanyadır
      (kampanya sayfasına bağlanır), başlık kampanya adı, durum teslimat ya da yanıt durumu, tür kodu yanıt türüdür; adres ve ileti içeriği
      satıra girmez. Yanıt deposuna `receivedBefore` süzgeci eklendi. Teslimat satırının anı kayıt oluşturulma anıdır (gönderim anı değil).
+   - **2e Muhasebe (5 Aralık 2026):** `SalesInvoiceTimelineSource` (`accounting.sales-invoices`), `PurchaseInvoiceTimelineSource` (`accounting.purchase-invoices`),
+     `ReceiptTimelineSource` (`accounting.receipts`) ve `DisbursementTimelineSource` (`accounting.disbursements`), Muhasebe modülünde; yeni migration yoktur.
+     Belgeler cari üzerinden ortak taraf kaydına (`partyId`) bağlanır; fatura ve makbuz depolarına `partyId` (cari alt sorgusu) ve `createdBefore` süzgeci eklendi.
+     Satır tutar taşımaz (belge no, durum, ödeme durumu/yöntem). Açık iş yalnız satış faturasında: kesilmiş ve tamamen tahsil edilmemiş. Fatura bölümü (ADR-0062)
+     kapalıysa ya da izin yoksa kaynak yoktur. Muhasebe, CRM'e `Optional` bağımlıdır; firma kartında `RelatedInvoices` bileşeni eklendi. Cari bakiye şeridi sonraya kaldı.
+   - **2f Lojistik (5 Aralık 2026):** `TransportRequestTimelineSource` (`logistics.transport-requests`) ve `ShipmentTimelineSource` (`logistics.shipments`); müşteri `customerPartyId` süzgeciyle, `createdBefore` ile sayfalanır. Satır başlığı güzergâhtır ("İstanbul → Ankara"), navlun taşınmaz. Açık iş: yeni talep, teslime ulaşmamış sevkiyat. Firma kartında `RelatedShipments`.
 3. Kaynak türüne göre süzgeç ve özet şeridi (son temas, açık iş sayısı).
    - **Süzgeç (22 Kasım 2026):** `GET .../timeline?sources=a,b` kaynak anahtarlarıyla süzer; seçilmeyen kaynak hiç okunmaz, yanıttaki `sources`
      listesi yalnızca sorgulananlardan okunabilenleri sayar. Tanınmayan anahtar 400 döner; izni ya da lisansı olmayan kaynağın anahtarı geçerlidir

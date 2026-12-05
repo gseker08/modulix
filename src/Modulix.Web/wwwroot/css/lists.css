@@ -325,15 +325,35 @@ tr.done td.primary {
     color: var(--bs-secondary-color);
 }
 
+/* Birincil hücredeki kayıt adı düğmesi (btn-link) bağlantı gibi hizalanır: düğme dolgusu adı başlığın sağına itmez,
+   telefon kartında ortalanmaz (Firmalar'daki <a> bağlantısıyla aynı). */
+.record-table td.primary > .btn-link {
+    padding: 0;
+    border: 0;
+    text-align: start;
+    vertical-align: baseline;
+}
+
+/* Tablo içindeki dar seçim kutusu (ör. KDV oranı) değeri ok simgesinin altında kesmesin. */
+.record-table td > .form-select {
+    min-width: 5.5rem;
+}
+
 /* Telefonda tablo kart listesine döner; her hücre etiketini data-label'dan alır. */
 @media (max-width: 767.98px) {
     .record-table thead {
         display: none;
     }
 
-    .record-table, .record-table tbody, .record-table tr, .record-table td {
+    .record-table, .record-table tbody, .record-table tfoot, .record-table tr, .record-table td, .record-table tfoot th {
         display: block;
         width: 100%;
+    }
+
+    /* Toplam satırı (tfoot) da tam genişlikte kart olur; başlığı kartın üst satırıdır. */
+    .record-table tfoot th {
+        border: 0;
+        padding: 0.25rem 0;
     }
 
     .record-table tr {
