@@ -34,8 +34,11 @@ public static class WebhookEndpoints
         group.MapPut("/{id:guid}", (Guid id, SaveWebhookEndpointRequest request, IWebhookAdministration admin, CancellationToken ct) => RunAsync(async () =>
             await admin.UpdateAsync(id, ToInput(request), request.Version, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound()));
 
-        group.MapDelete("/{id:guid}", (Guid id, long version, IWebhookAdministration admin, CancellationToken ct) => RunAsync(async () =>
-            await admin.DeleteAsync(id, version, ct) ? Results.NoContent() : NotFound()));
+        // Sürüm sorgu parametresidir; bağlama hatası izin denetiminden önce 400 vermesin diye boş olabilir ve kuralda reddedilir.
+        group.MapDelete("/{id:guid}", (Guid id, long? version, IWebhookAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            version is null
+                ? throw new WebhookValidationException("Silmek için sürüm (version) gerekli.")
+                : await admin.DeleteAsync(id, version.Value, ct) ? Results.NoContent() : NotFound()));
 
         group.MapPost("/{id:guid}/test", async (Guid id, IWebhookAdministration admin, CancellationToken ct) =>
             await admin.SendTestAsync(id, ct) is { } delivery ? Results.Ok(ToDto(delivery)) : NotFound());
