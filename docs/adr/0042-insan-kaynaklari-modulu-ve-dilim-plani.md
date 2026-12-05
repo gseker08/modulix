@@ -26,7 +26,7 @@ Bu ADR on bir başlığı (epic) analiz eder, her biri için ekranları ve iş a
 | E10 | Blog | Kurum içi yazılar | Kurum içi iletişim: `hr.post` (yazı + yayın durumu) | Dilim 8 |
 | E11 | Galeri | Etkinlik fotoğraf albümleri | Kurum içi iletişim: `hr.album` + ADR-0040 dosyaları | Dilim 8 |
 
-Kapsam dışı (bu ADR'de yok): bordro ve SGK/vergi bildirimleri (M4.6–M4.7, D4), puantaj/vardiya (M4.4), aday ve işe alım (M4.8 ikinci yarısı), performans ve hedef yönetimi, eğitim planlama.
+Kapsam dışı (bu ADR'de yok): bordro (sonradan [ADR-0063](0063-ik-bordro.md) ile eklendi) ve SGK/vergi bildirimleri (M4.6–M4.7, D4), puantaj/vardiya (M4.4), aday ve işe alım (M4.8 ikinci yarısı), performans ve hedef yönetimi, eğitim planlama.
 
 ## 3. Kararlar
 

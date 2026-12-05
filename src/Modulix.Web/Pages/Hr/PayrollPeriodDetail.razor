@@ -1,0 +1,753 @@
+@page "/ik/bordro/donemler/{Id:guid}"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject IJSRuntime Js
+@inject ToastService Toasts
+
+<PageTitle>@Heading · Modulix</PageTitle>
+
+@* Bordro dönemi (ADR-0063): Genel (özet ve eylemler), Çalışanlar (satır girdileri, ek ödeme ve kesinti kalemleri), Hesap (brütten nete önizleme).
+   Yalnızca taslak dönem düzenlenir; kilitte ücret ve hesap sonuçları satıra donar. Kilit geri alınmaz, düzeltme iptal + yeni dönemledir.
+   Hesap mevzuat tablosundaki değerlerle yapılır ve resmi bordro yerine geçmez. *@
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollRead">
+    @if (loading)
+    {
+        <LoadingState />
+    }
+    else if (period is null)
+    {
+        <EmptyState Title="@Texts.Get("hr.payroll.period.not-found")" Icon="coins" />
+    }
+    else
+    {
+        <PageHeader Title="@Heading" Icon="coins" Subtitle="@PayrollLabels.PeriodStatus(Status)" />
+
+        <div class="alert alert-info" role="note">@Texts.Get("hr.payroll.disclaimer")</div>
+
+        @if (message is not null)
+        {
+            <div class="alert alert-danger" role="alert">@message</div>
+        }
+
+        <div class="list-toolbar">
+            <a class="btn btn-ghost" href="/ik/bordro/donemler"><AppIcon Name="chevron-left" Size="16" /> @Texts.Get("hr.payroll.period.back")</a>
+            @if (Draft && CanManage)
+            {
+                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="FetchAsync"><AppIcon Name="users" Size="16" /> @Texts.Get("hr.payroll.action.fetch")</button>
+                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="SuggestAsync"><AppIcon Name="calendar" Size="16" /> @Texts.Get("hr.payroll.action.suggest")</button>
+                <ConfirmAction Class="btn btn-outline-secondary" Question="@Texts.Get("hr.payroll.lock.confirm", Heading)" Disabled="busy" OnConfirm="LockAsync"><AppIcon Name="shield" Size="16" /> @Texts.Get("hr.payroll.action.lock")</ConfirmAction>
+            }
+            @if (Status == "locked" && Session.Can(HrAccess.PayrollExport))
+            {
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="DownloadAsync"><AppIcon Name="download" Size="16" /> @Texts.Get("hr.payroll.action.csv")</button>
+            }
+            @if (Status != "cancelled" && CanManage && !cancelling)
+            {
+                <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="StartCancel"><AppIcon Name="x" Size="16" /> @Texts.Get("hr.payroll.action.cancel")</button>
+            }
+        </div>
+
+        @if (cancelling)
+        {
+            <div class="form-grid">
+                <div class="span-6">
+                    <label class="form-label required" for="pd-reason">@Texts.Get("hr.payroll.cancel-reason")</label>
+                    <input id="pd-reason" class="form-control" maxlength="500" @bind="reason" @bind:event="oninput" />
+                </div>
+            </div>
+            <ConfirmBox Text="@Texts.Get("hr.payroll.cancel.confirm", Heading)" ConfirmLabel="@Texts.Get("hr.payroll.action.cancel")" Busy="busy" Confirm="CancelAsync" Cancel="() => cancelling = false" />
+        }
+
+        <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("hr.payroll.period.sections")" Changed="TabChangedAsync" />
+
+        <TabPanel State="tabs" Key="general">
+            <FormSection Title="@Texts.Get("hr.payroll.period.summary")" Icon="file-text">
+                <dl class="summary-facts">
+                    <div><dt>@Texts.Get("hr.payroll.col.period")</dt><dd>@Heading</dd></div>
+                    <div><dt>@Texts.Get("common.field.status")</dt><dd><span class="badge @PayrollLabels.PeriodStatusBadge(Status)">@PayrollLabels.PeriodStatus(Status)</span></dd></div>
+                    <div><dt>@Texts.Get("hr.payroll.period.employees")</dt><dd>@(lines?.TotalCount ?? 0)</dd></div>
+                    @if (WarehouseLabels.Text(period, "lockedAt") is { Length: >= 10 } lockedAt)
+                    {
+                        <div><dt>@Texts.Get("hr.payroll.col.locked-at")</dt><dd>@HrLabels.Date(lockedAt[..10])</dd></div>
+                    }
+                    @if (WarehouseLabels.Text(period, "cancelReason") is { Length: > 0 } cancelReason)
+                    {
+                        <div><dt>@Texts.Get("hr.payroll.cancel-reason")</dt><dd>@cancelReason</dd></div>
+                    }
+                    @if (WarehouseLabels.Text(period, "notes") is { Length: > 0 } notes)
+                    {
+                        <div><dt>@Texts.Get("common.field.notes")</dt><dd>@notes</dd></div>
+                    }
+                </dl>
+            </FormSection>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="lines">
+            @if (editing)
+            {
+                <form class="record-form" novalidate @onsubmit="SaveLineAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+                    <div class="form-toolbar">
+                        <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.line-form.new") : Texts.Get("hr.payroll.line-form.title", form.EmployeeName))</h2></div>
+                        <div class="form-toolbar-actions">
+                            <UnsavedChanges IsDirty="() => dirty" />
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CloseEditor">@Texts.Get("common.close")</button>
+                            <button type="submit" class="btn btn-primary" disabled="@(busy || !Draft)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                        </div>
+                    </div>
+                    <TabBar Tabs="LineTabItems" State="lineTabs" Label="@Texts.Get("hr.payroll.line-form.sections")" />
+                    <TabPanel State="lineTabs" Key="inputs">
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label required" for="pl-employee">@Texts.Get("hr.leave.col.employee")</label>
+                                <select id="pl-employee" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.EmployeeId">
+                                    <option value="">@Texts.Get("hr.leave-form.choose-employee")</option>
+                                    @foreach (var employee in employees)
+                                    {
+                                        <option value="@employee.Id">@employee.Name</option>
+                                    }
+                                </select>
+                                <FieldError Field="employeeId" Errors="errors" />
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="pl-worked">@Texts.Get("hr.payroll.col.worked-days")</label>
+                                <input id="pl-worked" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.WorkedDays" />
+                                <FieldError Field="workedDays" Errors="errors" />
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="pl-paid">@Texts.Get("hr.payroll.col.paid-leave-days")</label>
+                                <input id="pl-paid" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.PaidLeaveDays" />
+                                <FieldError Field="paidLeaveDays" Errors="errors" />
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="pl-unpaid">@Texts.Get("hr.payroll.col.unpaid-leave-days")</label>
+                                <input id="pl-unpaid" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.UnpaidLeaveDays" />
+                                <FieldError Field="unpaidLeaveDays" Errors="errors" />
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="pl-overtime">@Texts.Get("hr.payroll.col.overtime")</label>
+                                <input id="pl-overtime" class="form-control" type="number" min="0" max="744" step="0.5" @bind="form.OvertimeHours" />
+                                <FieldError Field="overtimeHours" Errors="errors" />
+                                <small class="text-muted">@Texts.Get("hr.payroll.line-form.overtime-help")</small>
+                            </div>
+                            <div class="span-12">
+                                <label class="form-label" for="pl-note">@Texts.Get("hr.payroll.col.note")</label>
+                                <input id="pl-note" class="form-control" maxlength="500" @bind="form.Note" />
+                                <FieldError Field="note" Errors="errors" />
+                            </div>
+                        </div>
+                    </TabPanel>
+                    <TabPanel State="lineTabs" Key="items">
+                        @if (form.Id is null)
+                        {
+                            <p class="text-muted">@Texts.Get("hr.payroll.items.save-first")</p>
+                        }
+                        else
+                        {
+                            @if (items is null)
+                            {
+                                <LoadingState />
+                            }
+                            else if (items.Count == 0)
+                            {
+                                <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.items.empty")" />
+                            }
+                            else
+                            {
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("hr.payroll.items.title")</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">@Texts.Get("hr.payroll.items.kind")</th>
+                                            <th scope="col">@Texts.Get("hr.payroll.items.description")</th>
+                                            <th scope="col">@Texts.Get("hr.payroll.col.amount")</th>
+                                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in items)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("hr.payroll.items.kind")">@(WarehouseLabels.Text(item, "kind") == "deduction" ? Texts.Get("hr.payroll.items.deduction") : Texts.Get("hr.payroll.items.addition"))</td>
+                                                <td data-label="@Texts.Get("hr.payroll.items.description")" class="primary">@WarehouseLabels.Text(item, "description")</td>
+                                                <td data-label="@Texts.Get("hr.payroll.col.amount")">@PayrollLabels.Money(PayrollLabels.Decimal(item, "amount"))</td>
+                                                <td class="row-menu-cell">
+                                                    @if (Draft && CanManage)
+                                                    {
+                                                        <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("hr.payroll.items.remove", WarehouseLabels.Text(item, "description"))" Question="@Texts.Get("hr.payroll.items.remove-confirm")" OnConfirm="() => RemoveItemAsync(item)">@Texts.Get("hr.payroll.items.remove-action")</ConfirmAction>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+
+                            @if (Draft && CanManage)
+                            {
+                                <FormSection Title="@Texts.Get("hr.payroll.items.add")" Icon="plus">
+                                    <div class="form-grid">
+                                        <div class="span-3">
+                                            <label class="form-label" for="pi-kind">@Texts.Get("hr.payroll.items.kind")</label>
+                                            <select id="pi-kind" class="form-select" @bind="itemKind">
+                                                <option value="addition">@Texts.Get("hr.payroll.items.addition")</option>
+                                                <option value="deduction">@Texts.Get("hr.payroll.items.deduction")</option>
+                                            </select>
+                                            <FieldError Field="kind" Errors="itemErrors" />
+                                        </div>
+                                        <div class="span-6">
+                                            <label class="form-label required" for="pi-desc">@Texts.Get("hr.payroll.items.description")</label>
+                                            <input id="pi-desc" class="form-control" maxlength="200" @bind="itemDescription" />
+                                            <FieldError Field="description" Errors="itemErrors" />
+                                        </div>
+                                        <div class="span-3">
+                                            <label class="form-label required" for="pi-amount">@Texts.Get("hr.payroll.col.amount")</label>
+                                            <input id="pi-amount" class="form-control" type="number" min="0" step="0.01" @bind="itemAmount" />
+                                            <FieldError Field="amount" Errors="itemErrors" />
+                                        </div>
+                                    </div>
+                                    <p class="text-muted">@Texts.Get("hr.payroll.items.help")</p>
+                                    <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="AddItemAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.items.add")</button>
+                                </FormSection>
+                            }
+                        }
+                    </TabPanel>
+                </form>
+            }
+
+            <div class="list-toolbar">
+                <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+                @if (Draft && CanManage && !editing)
+                {
+                    <button type="button" class="btn btn-primary" @onclick="() => OpenLineAsync(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.line-form.new")</button>
+                }
+            </div>
+
+            @if (lines is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else if (lines.Items.Count == 0)
+            {
+                <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.lines.empty")" />
+            }
+            else
+            {
+                <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.payroll.lines.listed", lines.TotalCount)</p>
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("hr.payroll.period.employees")</caption>
+                    <thead>
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                            }
+                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in lines.Items)
+                        {
+                            <tr>
+                                @foreach (var column in grid.VisibleColumns)
+                                {
+                                    @Cell(column, line)
+                                }
+                                <td class="row-menu-cell">
+                                    <RowMenu Label="@Texts.Get("hr.payroll.lines.row-actions", WarehouseLabels.Text(line, "employeeName"))">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenLineAsync(line)"><AppIcon Name="@(Draft && CanManage ? "pencil" : "eye")" Size="16" /> <span>@(Draft && CanManage ? Texts.Get("common.edit") : Texts.Get("common.open"))</span></button>
+                                        @if (Draft && CanManage)
+                                        {
+                                            <RowMenuDelete Label="@Texts.Get("hr.payroll.lines.remove")" Question="@Texts.Get("hr.payroll.lines.remove-confirm", WarehouseLabels.Text(line, "employeeName"))" OnConfirm="() => RemoveLineAsync(line)" />
+                                        }
+                                    </RowMenu>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <Pager PageSizeChoice="true" Page="lines.Page" PageSize="lines.PageSize" TotalCount="lines.TotalCount" PageChanged="LoadLinesAsync" />
+            }
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="calc">
+            @if (calcLoading)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else if (calc is null)
+            {
+                <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.calc.unavailable")" />
+            }
+            else
+            {
+                @foreach (var warning in calc.Warnings)
+                {
+                    <div class="alert alert-warning" role="status">@warning</div>
+                }
+
+                @if (calc.Frozen)
+                {
+                    <div class="alert alert-info" role="status">@Texts.Get("hr.payroll.calc.frozen")</div>
+                }
+                else
+                {
+                    <div class="alert alert-info" role="status">@Texts.Get("hr.payroll.calc.preview")</div>
+                }
+
+                <FormSection Title="@Texts.Get("hr.payroll.calc.totals")" Icon="coins">
+                    <dl class="summary-facts">
+                        <div><dt>@Texts.Get("hr.payroll.calc.total-gross")</dt><dd>@PayrollLabels.Money(calc.Totals.TotalGross)</dd></div>
+                        <div><dt>@Texts.Get("hr.payroll.calc.income-tax")</dt><dd>@PayrollLabels.Money(calc.Totals.IncomeTaxPayable)</dd></div>
+                        <div><dt>@Texts.Get("hr.payroll.calc.stamp")</dt><dd>@PayrollLabels.Money(calc.Totals.StampTax)</dd></div>
+                        <div><dt>@Texts.Get("hr.payroll.calc.net")</dt><dd><strong>@PayrollLabels.Money(calc.Totals.NetPay)</strong></dd></div>
+                        <div><dt>@Texts.Get("hr.payroll.calc.employer-cost")</dt><dd>@PayrollLabels.Money(calc.Totals.EmployerCost)</dd></div>
+                    </dl>
+                </FormSection>
+
+                @if (calc.Lines.Count == 0)
+                {
+                    <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.lines.empty")" />
+                }
+                else
+                {
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("hr.payroll.calc.title")</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("hr.leave.col.employee")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.payable-days")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.total-gross")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.sgk")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.unemployment")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.income-tax")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.stamp")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.deductions")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.net")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.calc.employer-cost")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in calc.Lines)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("hr.leave.col.employee")" class="primary">
+                                        @row.EmployeeName
+                                        @if (row.CardMissing)
+                                        {
+                                            <span class="badge stage-lost">@Texts.Get("hr.payroll.calc.card-missing")</span>
+                                        }
+                                        @foreach (var warning in row.Warnings)
+                                        {
+                                            <div class="text-muted">@warning</div>
+                                        }
+                                    </td>
+                                    @if (row.Result is { } r)
+                                    {
+                                        <td data-label="@Texts.Get("hr.payroll.calc.payable-days")">@HrLabels.Days(r.PayableDays)</td>
+                                        <td data-label="@Texts.Get("hr.payroll.calc.total-gross")">@PayrollLabels.Money(r.TotalGross)</td>
+                                        <td data-label="@Texts.Get("hr.payroll.calc.sgk")">@PayrollLabels.Money(r.SgkEmployee)</td>
+                                        <td data-label="@Texts.Get("hr.payroll.calc.unemployment")">@PayrollLabels.Money(r.UnemploymentEmployee)</td>
+                                        <td data-label="@Texts.Get("hr.payroll.calc.income-tax")">@PayrollLabels.Money(r.IncomeTax - r.IncomeTaxExemption)</td>
+                                        <td data-label="@Texts.Get("hr.payroll.calc.stamp")">@PayrollLabels.Money(r.StampTax)</td>
+                                        <td data-label="@Texts.Get("hr.payroll.calc.deductions")">@PayrollLabels.Money(r.DeductionsTotal)</td>
+                                        <td data-label="@Texts.Get("hr.payroll.calc.net")"><strong>@PayrollLabels.Money(r.NetPay)</strong></td>
+                                        <td data-label="@Texts.Get("hr.payroll.calc.employer-cost")">@PayrollLabels.Money(r.EmployerCost)</td>
+                                    }
+                                    else
+                                    {
+                                        <td colspan="9" data-label="@Texts.Get("hr.payroll.calc.net")">—</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+        </TabPanel>
+    }
+</AuthGate>
+
+@code {
+    private static GridColumnDef[] Columns =>
+    [
+        new("employee", Texts.Get("hr.leave.col.employee"), "user", "employee", "-employee", Locked: true),
+        new("worked", Texts.Get("hr.payroll.col.worked-days"), "check-circle"),
+        new("paidLeave", Texts.Get("hr.payroll.col.paid-leave-days"), "calendar"),
+        new("unpaidLeave", Texts.Get("hr.payroll.col.unpaid-leave-days"), "calendar"),
+        new("overtime", Texts.Get("hr.payroll.col.overtime"), "clock"),
+        new("note", Texts.Get("hr.payroll.col.note"), "type", DefaultVisible: false),
+    ];
+
+    private readonly GridViewState grid = new("hr.payroll-lines", "employee");
+    private readonly TabState tabs = new("general");
+    private readonly TabState lineTabs = new("inputs");
+    private List<(Guid Id, string Name)> employees = [];
+    private RecordResponse? period;
+    private RecordPageResponse? lines;
+    private List<RecordResponse>? items;
+    private PayrollCalcDto? calc;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private IReadOnlyDictionary<string, string[]>? itemErrors;
+    private LineForm form = new();
+    private string? message;
+    private string? reason;
+    private string itemKind = "addition";
+    private string? itemDescription;
+    private decimal? itemAmount;
+    private bool loading = true;
+    private bool calcLoading;
+    private bool editing;
+    private bool dirty;
+    private bool busy;
+    private bool cancelling;
+
+    [Parameter] public Guid Id { get; set; }
+
+    private string Status => period is null ? "draft" : WarehouseLabels.Text(period, "status");
+
+    private bool Draft => Status == "draft";
+
+    private bool CanManage => Session.Can(HrAccess.PayrollManage);
+
+    private string Heading => period is null ? Texts.Get("nav.app.hr.payroll-periods") : PayrollLabels.Period(WarehouseLabels.Number(period, "year"), WarehouseLabels.Number(period, "month"));
+
+    private IReadOnlyList<TabItem> Tabs =>
+    [
+        new("general", Texts.Get("form.general")),
+        new("lines", Texts.Get("hr.payroll.period.employees"), lines?.TotalCount),
+        new("calc", Texts.Get("hr.payroll.calc.title")),
+    ];
+
+    private IReadOnlyList<TabItem> LineTabItems =>
+    [
+        new("inputs", Texts.Get("hr.payroll.line-form.inputs"), Errors: errors is { Count: > 0 } ? errors.Count : 0),
+        new("items", Texts.Get("hr.payroll.items.title"), items?.Count),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(HrAccess.PayrollRead))
+        {
+            loading = false;
+            return;
+        }
+
+        grid.Define(Columns);
+        await ReloadPeriodAsync();
+        if (period is not null)
+        {
+            await LoadLinesAsync(1);
+        }
+
+        loading = false;
+    }
+
+    private async Task ReloadPeriodAsync()
+    {
+        var result = await Api.GetAsync<RecordResponse>($"{PayrollLabels.PeriodUrl}/{Id}");
+        period = result.Value;
+        message = result.Error;
+    }
+
+    private async Task LoadLinesAsync(int pageNumber)
+    {
+        var url = $"{PayrollLabels.LineUrl}?page={pageNumber}&pageSize={ListPaging.Size}&periodId={Id}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+        else
+        {
+            url += "&sort=employee";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        lines = result.Value;
+        message = result.Error ?? message;
+        calc = null;
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadLinesAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task TabChangedAsync(string key)
+    {
+        if (key == "calc" && calc is null)
+        {
+            calcLoading = true;
+            var result = await Api.GetAsync<PayrollCalcDto>($"/api/hr/payroll/periods/{Id}/calculation");
+            calc = result.Value;
+            message = result.Error;
+            calcLoading = false;
+        }
+    }
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse line) => @<td data-label="@column.Label" class="@(column.Key == "employee" ? "primary" : null)">@CellContent(column.Key, line)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse line) => key switch
+    {
+        "employee" => @<text>@(WarehouseLabels.Text(line, "employeeName") is { Length: > 0 } name ? name : "—")</text>,
+        "worked" => @<text>@HrLabels.Days(PayrollLabels.Decimal(line, "workedDays"))</text>,
+        "paidLeave" => @<text>@HrLabels.Days(PayrollLabels.Decimal(line, "paidLeaveDays"))</text>,
+        "unpaidLeave" => @<text>@HrLabels.Days(PayrollLabels.Decimal(line, "unpaidLeaveDays"))</text>,
+        "overtime" => @<text>@PayrollLabels.Decimal(line, "overtimeHours").ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))</text>,
+        "note" => @<text>@WarehouseLabels.Text(line, "note")</text>,
+        _ => @<text></text>,
+    };
+
+    private async Task FetchAsync()
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<PayrollFetchDto>($"/api/hr/payroll/periods/{Id}/fetch-employees", new { });
+        busy = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("hr.payroll.fetch.done", result.Value!.Added, result.Value.Existing, result.Value.SkippedOwn));
+            await LoadLinesAsync(1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private async Task SuggestAsync()
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<PayrollSuggestDto>($"/api/hr/payroll/periods/{Id}/suggest-leaves", new { });
+        busy = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("hr.payroll.suggest.done", result.Value!.Updated));
+            await LoadLinesAsync(lines?.Page ?? 1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private async Task LockAsync()
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<RecordResponse>($"/api/hr/payroll/periods/{Id}/lock", new { version = period!.Version });
+        busy = false;
+        if (result.IsSuccess)
+        {
+            period = result.Value;
+            editing = false;
+            Toasts.Success(Texts.Get("hr.payroll.lock.done"));
+            await LoadLinesAsync(1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private void StartCancel()
+    {
+        cancelling = true;
+        reason = null;
+        message = null;
+    }
+
+    private async Task CancelAsync()
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            message = Texts.Get("hr.payroll.reason-required");
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"/api/hr/payroll/periods/{Id}/cancel", new { version = period!.Version, reason = reason.Trim() });
+        busy = false;
+        if (result.IsSuccess)
+        {
+            period = result.Value;
+            cancelling = false;
+            editing = false;
+            Toasts.Success(Texts.Get("hr.payroll.cancel.done"));
+            calc = null;
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private async Task DownloadAsync()
+    {
+        busy = true;
+        var file = await Api.GetAsync<byte[]>($"/api/hr/payroll/periods/{Id}/export.csv");
+        busy = false;
+        if (file.Value is not { } content)
+        {
+            message = file.Error;
+            return;
+        }
+
+        await Js.InvokeVoidAsync("modulixDownload", $"bordro-{Heading.Replace(" / ", "-")}.csv", "text/csv", Convert.ToBase64String(content));
+    }
+
+    private async Task OpenLineAsync(RecordResponse? line)
+    {
+        if (employees.Count == 0 && line is null)
+        {
+            employees = await PayrollLabels.LoadEmployeesAsync(Api);
+        }
+
+        errors = null;
+        itemErrors = null;
+        message = null;
+        dirty = false;
+        items = null;
+        lineTabs.Select("inputs");
+        form = line is null
+            ? new LineForm()
+            : new LineForm
+            {
+                Id = line.Id, Version = line.Version, EmployeeId = WarehouseLabels.Text(line, "employeeId"), EmployeeName = WarehouseLabels.Text(line, "employeeName"),
+                WorkedDays = PayrollLabels.Decimal(line, "workedDays"), PaidLeaveDays = PayrollLabels.Decimal(line, "paidLeaveDays"),
+                UnpaidLeaveDays = PayrollLabels.Decimal(line, "unpaidLeaveDays"), OvertimeHours = PayrollLabels.Decimal(line, "overtimeHours"),
+                Note = WarehouseLabels.Text(line, "note"),
+            };
+        if (employees.Count == 0 && line is not null)
+        {
+            employees = [(Guid.TryParse(form.EmployeeId, out var current) ? current : Guid.Empty, form.EmployeeName ?? string.Empty)];
+        }
+
+        editing = true;
+        if (line is not null)
+        {
+            await LoadItemsAsync(line.Id);
+        }
+    }
+
+    private void CloseEditor() => editing = false;
+
+    private async Task LoadItemsAsync(Guid lineId)
+    {
+        var result = await Api.GetAsync<RecordPageResponse>($"{PayrollLabels.ItemUrl}?page=1&pageSize=100&lineId={lineId}");
+        items = result.Value is { } page ? [.. page.Items] : [];
+        message = result.Error ?? message;
+    }
+
+    private async Task SaveLineAsync()
+    {
+        busy = true;
+        errors = null;
+        message = null;
+        var values = new JsonObject
+        {
+            ["workedDays"] = form.WorkedDays ?? 0m,
+            ["paidLeaveDays"] = form.PaidLeaveDays ?? 0m,
+            ["unpaidLeaveDays"] = form.UnpaidLeaveDays ?? 0m,
+            ["overtimeHours"] = form.OvertimeHours ?? 0m,
+            ["note"] = string.IsNullOrWhiteSpace(form.Note) ? null : form.Note.Trim(),
+        };
+        if (form.Id is null)
+        {
+            values["periodId"] = Id.ToString();
+            values["employeeId"] = string.IsNullOrEmpty(form.EmployeeId) ? null : form.EmployeeId;
+        }
+
+        var request = new RecordWriteRequest(values, form.Version);
+        var result = form.Id is { } id
+            ? await Api.PutAsync<RecordResponse>($"{PayrollLabels.LineUrl}/{id}", request)
+            : await Api.PostAsync<RecordResponse>(PayrollLabels.LineUrl, request);
+        busy = false;
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            Toasts.Success(Texts.Get("common.saved"));
+            await LoadLinesAsync(lines?.Page ?? 1);
+            // Yeni satır kaydedilince editör açık kalır: kalemler artık eklenebilir.
+            await OpenLineAsync(result.Value);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+        lineTabs.RevealFirstFailing(LineTabItems);
+    }
+
+    private async Task RemoveLineAsync(RecordResponse line)
+    {
+        var result = await Api.DeleteAsync($"{PayrollLabels.LineUrl}/{line.Id}?version={line.Version}");
+        if (result.IsSuccess)
+        {
+            editing = false;
+            Toasts.Success(Texts.Get("hr.payroll.lines.removed"));
+            await LoadLinesAsync(1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private async Task AddItemAsync()
+    {
+        if (form.Id is not { } lineId)
+        {
+            return;
+        }
+
+        busy = true;
+        itemErrors = null;
+        message = null;
+        var values = new JsonObject { ["lineId"] = lineId.ToString(), ["kind"] = itemKind, ["description"] = itemDescription?.Trim(), ["amount"] = itemAmount };
+        var result = await Api.PostAsync<RecordResponse>(PayrollLabels.ItemUrl, new RecordWriteRequest(values, null));
+        busy = false;
+        if (result.IsSuccess)
+        {
+            itemDescription = null;
+            itemAmount = null;
+            await LoadItemsAsync(lineId);
+            return;
+        }
+
+        itemErrors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private async Task RemoveItemAsync(RecordResponse item)
+    {
+        var result = await Api.DeleteAsync($"{PayrollLabels.ItemUrl}/{item.Id}?version={item.Version}");
+        if (result.IsSuccess && form.Id is { } lineId)
+        {
+            await LoadItemsAsync(lineId);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private sealed class LineForm
+    {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public string? EmployeeId { get; set; }
+
+        public string? EmployeeName { get; init; }
+
+        public decimal? WorkedDays { get; set; }
+
+        public decimal? PaidLeaveDays { get; set; }
+
+        public decimal? UnpaidLeaveDays { get; set; }
+
+        public decimal? OvertimeHours { get; set; }
+
+        public string? Note { get; set; }
+    }
+}

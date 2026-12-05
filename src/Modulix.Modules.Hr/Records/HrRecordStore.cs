@@ -106,8 +106,8 @@ internal abstract class HrRecordStore<TEntity>(HrStoreContext context) : IRecord
     /// <summary>Doluysa genel uçtan güncelleme bu iletiyle çakışma (409) döner (ör. durumu komutla değişen kayıt; kapı açıkken null verilir).</summary>
     protected virtual ServerMessage? UpdateBlockedMessage => null;
 
-    /// <summary>Tüm İK kayıtlarına özel alan eklenebilir (Y9a).</summary>
-    public bool SupportsCustomFields => true;
+    /// <summary>İK kayıtlarına özel alan eklenebilir (Y9a); ücret verisi taşıyan bordro depoları kapatır (ADR-0063).</summary>
+    public virtual bool SupportsCustomFields => true;
 
     public virtual IReadOnlyList<RecordFieldError> Validate(RecordOperation operation, JsonObject values)
     {

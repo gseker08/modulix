@@ -26,6 +26,24 @@ internal static class HrTables
     }
 }
 
+internal static class HrCompanyTables
+{
+    public static void ConfigureCommon<TEntity>(EntityTypeBuilder<TEntity> builder, string table)
+        where TEntity : HrCompanyScopedEntity
+    {
+        builder.ToTable(table, HrTables.Schema);
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).ValueGeneratedNever();
+        builder.Property(e => e.TenantId).IsRequired();
+        builder.Property(e => e.CompanyId).IsRequired();
+        builder.Property(e => e.CreatedAt).IsRequired();
+        builder.Property(e => e.UpdatedAt).IsRequired();
+        builder.Property(e => e.Version).IsConcurrencyToken();
+        builder.Property(e => e.CustomFields);
+        builder.HasAlternateKey(e => new { e.TenantId, e.Id });
+    }
+}
+
 internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
 {
     public void Configure(EntityTypeBuilder<Employee> builder)

@@ -54,6 +54,11 @@ public sealed class HrModule : IModule, IModuleEndpoints
         public const string BlogWrite = "hr.blog.write";
         public const string GalleryRead = "hr.gallery.read";
         public const string GalleryManage = "hr.gallery.manage";
+
+        /// <summary>Bordro (ADR-0063): ücret, mevzuat tablosu, dönem ve hesap sonuçları; hiçbir varsayılan rol şablonunda yoktur ("Bordro uzmanı" hariç).</summary>
+        public const string PayrollRead = "hr.payroll.read";
+        public const string PayrollManage = "hr.payroll.manage";
+        public const string PayrollExport = "hr.payroll.export";
     }
 
     public static class Entities
@@ -82,6 +87,11 @@ public sealed class HrModule : IModule, IModuleEndpoints
         public const string BlogPost = "hr.blog-post";
         public const string PhotoAlbum = "hr.photo-album";
         public const string EmployeePosition = "hr.employee-position";
+        public const string SalaryCard = "hr.salary-card";
+        public const string PayrollParameterSet = "hr.payroll-parameter-set";
+        public const string PayrollPeriod = "hr.payroll-period";
+        public const string PayrollLine = "hr.payroll-line";
+        public const string PayrollLineItem = "hr.payroll-line-item";
     }
 
     public static class Lists
@@ -161,6 +171,9 @@ public sealed class HrModule : IModule, IModuleEndpoints
         new(Permissions.BlogManage, "Bütün blog yazılarını yazar, onaylar, geri çevirir, yayınlar, ek ekler ve kaldırır (yazma izniyle birlikte)", "Blog"),
         new(Permissions.GalleryRead, "Yayındaki fotoğraf albümlerini görür", "Galeri"),
         new(Permissions.GalleryManage, "Albüm açar, fotoğraf ekler ve kaldırır, albümü yayınlar", "Galeri"),
+        new(Permissions.PayrollRead, "Ücret kartlarını, mevzuat tablosunu, bordro dönemlerini ve hesap sonuçlarını görüntüler", "Bordro"),
+        new(Permissions.PayrollManage, "Ücret kartı, mevzuat tablosu ve bordro dönemi yönetir; girdileri girer, hesaplar, kilitler ve iptal eder", "Bordro"),
+        new(Permissions.PayrollExport, "Kilitli bordro dönemini CSV olarak dışa aktarır", "Bordro"),
     ];
 
     /// <summary>Denetim kaydında görünen kayıt türleri (Y5); hassas alanların değeri denetim kaydında gizlenir.</summary>
@@ -336,6 +349,67 @@ public sealed class HrModule : IModule, IModuleEndpoints
         }, "title")
         {
             UserFields = ["authorUserId"],
+        },
+
+        // Bordro (ADR-0063): ücret ve hesap sonuçları denetim kaydında yalnızca hr.payroll.read ile görünür.
+        new(Entities.SalaryCard, "Ücret kartı", Permissions.PayrollRead, new Dictionary<string, string>
+        {
+            ["employeeId"] = "Çalışan", ["effectiveFrom"] = "Geçerlilik başlangıcı", ["kind"] = "Tür", ["amount"] = "Tutar",
+            ["currency"] = "Para birimi", ["frequency"] = "Sıklık", ["status"] = "Durum", ["cancelReason"] = "İptal gerekçesi",
+        }, "employeeName")
+        {
+            References = new Dictionary<string, string> { ["employeeId"] = Entities.Employee },
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["kind"] = new Dictionary<string, string> { [Domain.SalaryCard.Kinds.Gross] = "Brüt", [Domain.SalaryCard.Kinds.Net] = "Net" },
+                ["status"] = new Dictionary<string, string> { [Domain.SalaryCard.Statuses.Active] = "Etkin", [Domain.SalaryCard.Statuses.Cancelled] = "İptal edildi" },
+            },
+        },
+        new(Entities.PayrollParameterSet, "Bordro mevzuat tablosu", Permissions.PayrollRead, new Dictionary<string, string>
+        {
+            ["effectiveFrom"] = "Geçerlilik başlangıcı", ["minWageGross"] = "Brüt asgari ücret", ["sgkEmployeeRate"] = "SGK işçi oranı",
+            ["unemploymentEmployeeRate"] = "İşsizlik işçi oranı", ["sgkEmployerRate"] = "SGK işveren oranı", ["employerDiscountRate"] = "İşveren indirimi",
+            ["unemploymentEmployerRate"] = "İşsizlik işveren oranı", ["sgkCeilingMultiplier"] = "SGK tavan katsayısı", ["stampTaxRate"] = "Damga vergisi oranı",
+            ["incomeTaxBrackets"] = "Gelir vergisi dilimleri", ["notes"] = "Notlar",
+        }, "effectiveFrom"),
+        new(Entities.PayrollPeriod, "Bordro dönemi", Permissions.PayrollRead, new Dictionary<string, string>
+        {
+            ["year"] = "Yıl", ["month"] = "Ay", ["status"] = "Durum", ["notes"] = "Notlar", ["lockedAt"] = "Kilit zamanı",
+            ["parameterSetId"] = "Mevzuat tablosu", ["cancelReason"] = "İptal gerekçesi",
+        }, "year")
+        {
+            References = new Dictionary<string, string> { ["parameterSetId"] = Entities.PayrollParameterSet },
+            UserFields = ["lockedByUserId"],
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["status"] = new Dictionary<string, string>
+                {
+                    [Domain.PayrollPeriod.Statuses.Draft] = "Taslak", [Domain.PayrollPeriod.Statuses.Locked] = "Kilitli", [Domain.PayrollPeriod.Statuses.Cancelled] = "İptal edildi",
+                },
+            },
+        },
+        new(Entities.PayrollLine, "Bordro satırı", Permissions.PayrollRead, new Dictionary<string, string>
+        {
+            ["periodId"] = "Dönem", ["employeeId"] = "Çalışan", ["workedDays"] = "Çalışılan gün", ["paidLeaveDays"] = "Ücretli izin günü",
+            ["unpaidLeaveDays"] = "Ücretsiz izin günü", ["overtimeHours"] = "Fazla mesai (saat)", ["note"] = "Not", ["monthlyGross"] = "Aylık brüt",
+            ["netPay"] = "Net ödenecek", ["totalGross"] = "Toplam brüt", ["employerCost"] = "İşveren maliyeti",
+        }, "employeeName")
+        {
+            References = new Dictionary<string, string> { ["periodId"] = Entities.PayrollPeriod, ["employeeId"] = Entities.Employee },
+        },
+        new(Entities.PayrollLineItem, "Bordro kalemi", Permissions.PayrollRead, new Dictionary<string, string>
+        {
+            ["lineId"] = "Bordro satırı", ["kind"] = "Tür", ["description"] = "Açıklama", ["amount"] = "Tutar",
+        }, "description")
+        {
+            References = new Dictionary<string, string> { ["lineId"] = Entities.PayrollLine },
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["kind"] = new Dictionary<string, string>
+                {
+                    [Domain.PayrollLineItem.Kinds.Addition] = "Ek ödeme", [Domain.PayrollLineItem.Kinds.Deduction] = "Kesinti",
+                },
+            },
         },
     ];
 
@@ -528,6 +602,11 @@ public sealed class HrModule : IModule, IModuleEndpoints
             "Bütün masraf beyanlarını görür ve onaylanmış beyanları ödendi olarak işaretler; beyana karar vermez.",
             [Permissions.EmployeesRead, Permissions.ExpensesRead, Permissions.ExpensesPay]),
         new(
+            "hr.payroll-specialist",
+            "Bordro uzmanı",
+            "Ücret kartlarını, mevzuat tablosunu ve bordro dönemlerini yönetir, hesaplar, kilitler ve CSV olarak dışa aktarır; özlük ve izin verisine erişmez.",
+            [Permissions.EmployeesRead, Permissions.PayrollRead, Permissions.PayrollManage, Permissions.PayrollExport]),
+        new(
             "hr.staff",
             "Çalışan (rehber)",
             "Rehberi ve organizasyon şemasını görüntüler, kendi izin hakkını görür ve kendi adına izin talebi açar; özlük bilgilerini göremez.",
@@ -587,6 +666,13 @@ public sealed class HrModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, AnnouncementLikeRecordStore>();
         services.AddScoped<IRecordStore, BlogLikeRecordStore>();
         services.AddScoped<IContentInteractions, ContentInteractions>();
+        services.AddScoped<PayrollFreeze>();
+        services.AddScoped<IRecordStore, SalaryCardRecordStore>();
+        services.AddScoped<IRecordStore, PayrollParameterSetRecordStore>();
+        services.AddScoped<IRecordStore, PayrollPeriodRecordStore>();
+        services.AddScoped<IRecordStore, PayrollLineRecordStore>();
+        services.AddScoped<IRecordStore, PayrollLineItemRecordStore>();
+        services.AddScoped<IPayrollWorkflow, PayrollWorkflow>();
         services.AddScoped<HrAutomationRecordSource>();
         services.AddScoped<Automation.StartChecklistAction>();
     }
