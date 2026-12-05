@@ -15013,6 +15013,8 @@
   "accounting.server.order-billing.quantity-exceeds": "Miktar kalemin kalan faturalanabilir miktarını ({0}) aşıyor.",
   "accounting.server.order-billing.other-company": "Bu sipariş başka bir şirkette faturalanmış; kalanı da aynı şirkette faturalayın.",
   "accounting.server.order-billing.source-line-forged": "Kalemin kaynak sipariş kalemi sonradan eklenemez ya da değiştirilemez.",
+  "accounting.server.order-billing.account-locked": "Siparişten oluşan taslakta cari hesap değiştirilemez.",
+  "accounting.server.order-billing.company-locked": "Siparişten oluşan taslakta şirket değiştirilemez.",
   "accounting.server.order-billing.price-rounded": "Birim fiyat 4 ondalığa yuvarlandı; fatura tutarı sipariş tutarından kuruş farkla ayrılabilir.",
   "accounting.server.invoice.return-line-unknown": "İade kalemi asıl faturanın bir kalemine bağlı olmalı.",
   "accounting.server.invoice.return-line-duplicate": "Asıl faturanın aynı kalemi iadede bir kez yer alabilir.",

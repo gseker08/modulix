@@ -45,6 +45,12 @@ internal static class AccountingMessages
         public static ServerMessage SourceLineForged =>
             ServerMessage.Of("accounting.server.order-billing.source-line-forged", "Kalemin kaynak sipariş kalemi sonradan eklenemez ya da değiştirilemez.");
 
+        public static ServerMessage AccountLocked =>
+            ServerMessage.Of("accounting.server.order-billing.account-locked", "Siparişten oluşan taslakta cari hesap değiştirilemez.");
+
+        public static ServerMessage CompanyLocked =>
+            ServerMessage.Of("accounting.server.order-billing.company-locked", "Siparişten oluşan taslakta şirket değiştirilemez.");
+
         public static ServerMessage PriceRounded =>
             ServerMessage.Of("accounting.server.order-billing.price-rounded", "Birim fiyat 4 ondalığa yuvarlandı; fatura tutarı sipariş tutarından kuruş farkla ayrılabilir.");
     }

@@ -162,6 +162,38 @@ public class AccountingFromOrderTests(ModulixApiFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task Draft_from_order_cannot_move_to_another_account()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto order = await ApprovedOrderAsync(admin, s);
+        await CreateAccountAsync(admin, order.PartyId);
+        HttpResponseMessage otherCrm = await admin.PostAsJsonAsync("/api/crm/companies", new SaveCompanyRequest("Başka Ltd."));
+        Assert.Equal(HttpStatusCode.Created, otherCrm.StatusCode);
+        Guid otherParty = (await otherCrm.Content.ReadFromJsonAsync<CompanyDto>())!.PartyId!.Value;
+        RecordResponse otherAccount = await CreateAccountAsync(admin, otherParty);
+
+        RecordResponse draft = await CreateAsync(admin, new FromOrderRequest(order.Id, s.CompanyId));
+        HttpResponseMessage moved = await admin.PutAsJsonAsync($"{Sales}/{draft.Id}", new RecordWriteRequest(new JsonObject { ["accountId"] = otherAccount.Id.ToString() }, draft.Version));
+        Assert.True((await ValidationProblemAsync(moved)).Errors.ContainsKey("accountId"));
+    }
+
+    [Fact]
+    public async Task Parallel_from_order_requests_for_the_same_remainder_do_not_leak_a_server_error()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto order = await ApprovedOrderAsync(admin, s);
+        await CreateAccountAsync(admin, order.PartyId);
+
+        HttpResponseMessage[] results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => admin.PostAsJsonAsync(FromOrder, new FromOrderRequest(order.Id, s.CompanyId))));
+        Assert.DoesNotContain(results, r => (int)r.StatusCode >= 500);
+        Assert.Equal(1, results.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.All(results.Where(r => r.StatusCode != HttpStatusCode.Created), r => Assert.True(r.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity));
+        Assert.Single((await admin.GetFromJsonAsync<RecordPageResponse>(Sales))!.Items);
+    }
+
+    [Fact]
     public async Task Another_tenant_cannot_invoice_the_order()
     {
         Setup a = await SetUpAsync();

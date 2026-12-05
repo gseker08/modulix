@@ -15013,6 +15013,8 @@
   "accounting.server.order-billing.quantity-exceeds": "Miqdar sətrin qalan qaimələnə bilən miqdarını ({0}) aşır.",
   "accounting.server.order-billing.other-company": "Bu sifariş başqa şirkətdə qaimələnib; qalanını da eyni şirkətdə qaimələyin.",
   "accounting.server.order-billing.source-line-forged": "Sətrin mənbə sifariş sətri sonradan əlavə edilə və ya dəyişdirilə bilməz.",
+  "accounting.server.order-billing.account-locked": "Sifarişdən yaranan qaralamada cari hesab dəyişdirilə bilməz.",
+  "accounting.server.order-billing.company-locked": "Sifarişdən yaranan qaralamada şirkət dəyişdirilə bilməz.",
   "accounting.server.order-billing.price-rounded": "Vahid qiymət 4 onluğa yuvarlaqlaşdırıldı; qaimə məbləği sifariş məbləğindən qəpik fərqi ilə ayrıla bilər.",
   "accounting.server.invoice.return-line-unknown": "Qaytarma sətri əsas qaimənin bir sətrinə bağlı olmalıdır.",
   "accounting.server.invoice.return-line-duplicate": "Əsas qaimənin eyni sətri qaytarmada yalnız bir dəfə yer ala bilər.",

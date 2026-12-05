@@ -15013,6 +15013,8 @@
   "accounting.server.order-billing.quantity-exceeds": "The quantity exceeds the remaining billable quantity of the line ({0}).",
   "accounting.server.order-billing.other-company": "This order was invoiced in another legal entity; invoice the rest there too.",
   "accounting.server.order-billing.source-line-forged": "The source order line of a line cannot be added or changed afterwards.",
+  "accounting.server.order-billing.account-locked": "The account of a draft created from an order cannot be changed.",
+  "accounting.server.order-billing.company-locked": "The company of a draft created from an order cannot be changed.",
   "accounting.server.order-billing.price-rounded": "The unit price was rounded to 4 decimals; the invoice amount may differ from the order amount by a few cents.",
   "accounting.server.invoice.return-line-unknown": "A return line must be linked to a line of the original invoice.",
   "accounting.server.invoice.return-line-duplicate": "A line of the original invoice can appear only once in a return.",

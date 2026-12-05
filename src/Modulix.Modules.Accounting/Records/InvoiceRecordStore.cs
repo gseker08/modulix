@@ -306,6 +306,31 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             return errors;
         }
 
+        // Siparişten oluşan taslakta cari ve şirket değişmez: sipariş bağı ve defter kaydı ilk cari/şirkete göre tutulur.
+        if (entity.SourceOrderId is not null && (values.ContainsKey("accountId") || values.ContainsKey("companyId")))
+        {
+            Guid invoiceId = entity.Id;
+            var stored = await Context.Data.Set<Invoice>().AsNoTracking().Where(i => i.Id == invoiceId)
+                .Select(i => new { i.AccountId, i.CompanyId }).SingleOrDefaultAsync(cancellationToken);
+            if (stored is not null)
+            {
+                if (stored.AccountId != entity.AccountId)
+                {
+                    errors.Add(new RecordFieldError("accountId", AccountingMessages.OrderBilling.AccountLocked));
+                }
+
+                if (stored.CompanyId != entity.CompanyId)
+                {
+                    errors.Add(new RecordFieldError("companyId", AccountingMessages.OrderBilling.CompanyLocked));
+                }
+
+                if (errors.Count > 0)
+                {
+                    return errors;
+                }
+            }
+        }
+
         if (!values.ContainsKey("lines"))
         {
             return errors;
