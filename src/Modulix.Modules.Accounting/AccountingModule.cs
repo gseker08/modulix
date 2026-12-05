@@ -332,6 +332,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde fatura, tahsilat ve ödemeler"),
+        new ModuleDependency("orders", ModuleDependencyKind.Optional, "Onaylı siparişten taslak satış faturası oluşturma"),
     ];
 
     IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =

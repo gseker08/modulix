@@ -13987,6 +13987,7 @@
   "orders.server.job-service.dependency-not-found": "Bu bağımlılık yok.",
   "orders.server.change-service.reason-too-long": "Gerekçe en fazla {0} karakter olabilir.",
   "orders.server.change-service.pending-exists": "Bu siparişin karar bekleyen #{0} numaralı değişiklik talebi var; önce karara bağlanmalı ya da geri çekilmeli.",
+  "orders.server.billing-source.status-not-billable": "Yalnızca onaylı ya da kapalı sipariş faturalanabilir (durum: {0}).",
   "orders.server.change-service.not-found": "Değişiklik talebi bulunamadı.",
   "orders.server.change-service.reject-reason": "Reddetmek için gerekçe zorunludur.",
   "orders.server.change-service.already-decided": "Bu talep zaten karara bağlanmış ya da geri çekilmiş.",

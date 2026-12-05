@@ -13987,6 +13987,7 @@
   "orders.server.job-service.dependency-not-found": "This dependency does not exist.",
   "orders.server.change-service.reason-too-long": "The reason can be at most {0} {0:plural:character|characters}.",
   "orders.server.change-service.pending-exists": "This order has change request #{0} awaiting a decision; it must be decided or withdrawn first.",
+  "orders.server.billing-source.status-not-billable": "Only an approved or closed order can be invoiced (status: {0}).",
   "orders.server.change-service.not-found": "Change request not found.",
   "orders.server.change-service.reject-reason": "A reason is required to reject.",
   "orders.server.change-service.already-decided": "This request has already been decided or withdrawn.",

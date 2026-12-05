@@ -214,6 +214,12 @@ public sealed class Invoice : AccountingEntity
     /// <summary>Asıl faturanın numarası (saklanmaz; iade okunurken doldurulur).</summary>
     public string? OriginalInvoiceNumber { get; internal set; }
 
+    /// <summary>Faturanın oluşturulduğu sipariş (dilim 5); siparişten oluşmadıysa boştur. Kimlik anlık referanstır, siparişe bağ yoktur (ADR-0044).</summary>
+    public Guid? SourceOrderId { get; internal set; }
+
+    /// <summary>Kaynak siparişin numarası (oluşturma anındaki anlık görüntü).</summary>
+    public string? SourceOrderNumber { get; internal set; }
+
     public List<InvoiceLine> Lines { get; } = [];
 
     /// <summary>Açık (ödenmemiş) tutar: genel toplam − eşlenen tahsilat/ödeme − iade; taslak, iptal ve iade belgelerinde sıfır.</summary>
@@ -262,6 +268,9 @@ public sealed class InvoiceLine : ITenantEntity, ICompanyScoped
 
     /// <summary>İade kaleminde asıl faturanın kalemi; iade dışında boştur.</summary>
     public Guid? OriginalLineId { get; internal set; }
+
+    /// <summary>Siparişten oluşan faturada kaynak sipariş kalemi (dilim 5); faturalama defteri bu kalem üzerinden tutulur.</summary>
+    public Guid? SourceOrderLineId { get; internal set; }
 }
 
 /// <summary>
