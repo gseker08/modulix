@@ -1,0 +1,432 @@
+@page "/ik/bordro/mevzuat"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.hr.payroll-parameters") · Modulix</PageTitle>
+
+@* Mevzuat tablosu (ADR-0063): bordro hesabının kullandığı yıllık değerler (asgari ücret, SGK ve damga oranları, gelir vergisi dilimleri). Değerler koda yazılmaz;
+   firma kendi kaydını tutar, yıl içi değişiklik yeni geçerlilik tarihli kayıtla yapılır. Oranlar ekranda yüzde olarak gösterilir ve girilir, sunucuya kesir gider. *@
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollRead">
+    <PageHeader Title="@Texts.Get("nav.app.hr.payroll-parameters")" Icon="landmark" Subtitle="@(page is null ? Texts.Get("hr.payroll.params.intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    <div class="alert alert-info" role="note">@Texts.Get("hr.payroll.disclaimer")</div>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (editing)
+    {
+        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <div class="form-toolbar">
+                <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.params-form.new") : Texts.Get("hr.payroll.params-form.title"))</h2></div>
+                <div class="form-toolbar-actions">
+                    <UnsavedChanges IsDirty="() => dirty" />
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = false">@Texts.Get("common.cancel")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            </div>
+            <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.params-form.sections")" />
+            <TabPanel State="tabs" Key="general">
+                @if (form.Id is null)
+                {
+                    <div class="form-grid">
+                        <div class="span-3">
+                            <label class="form-label" for="ps-template-year">@Texts.Get("hr.payroll.params-form.template-year")</label>
+                            <input id="ps-template-year" class="form-control" type="number" min="2000" max="2100" @bind="templateYear" />
+                        </div>
+                        <div class="span-6">
+                            <span class="form-label">&nbsp;</span>
+                            <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="LoadTemplateAsync">@Texts.Get("hr.payroll.params-form.load-template", templateYear)</button>
+                        </div>
+                    </div>
+                }
+                <div class="form-grid">
+                    <div class="span-3">
+                        <label class="form-label required" for="ps-from">@Texts.Get("hr.payroll.col.effective-from")</label>
+                        <input id="ps-from" class="form-control" type="date" required aria-required="true" @bind="form.EffectiveFrom" />
+                        <FieldError Field="effectiveFrom" Errors="errors" />
+                        <small class="text-muted">@Texts.Get("hr.payroll.params-form.first-of-month")</small>
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="ps-minwage">@Texts.Get("hr.payroll.params.min-wage")</label>
+                        <input id="ps-minwage" class="form-control" type="number" min="0.01" step="0.01" required aria-required="true" @bind="form.MinWageGross" />
+                        <FieldError Field="minWageGross" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="ps-ceiling">@Texts.Get("hr.payroll.params.ceiling")</label>
+                        <input id="ps-ceiling" class="form-control" type="number" min="1" max="100" step="0.01" required aria-required="true" @bind="form.SgkCeilingMultiplier" />
+                        <FieldError Field="sgkCeilingMultiplier" Errors="errors" />
+                    </div>
+                    <div class="span-12">
+                        <label class="form-label" for="ps-notes">@Texts.Get("hr.payroll.params.source")</label>
+                        <textarea id="ps-notes" class="form-control" rows="3" maxlength="2000" @bind="form.Notes"></textarea>
+                        <FieldError Field="notes" Errors="errors" />
+                    </div>
+                </div>
+            </TabPanel>
+            <TabPanel State="tabs" Key="rates">
+                <div class="form-grid">
+                    @RateInput("ps-sgk-emp", "hr.payroll.params.sgk-employee", "sgkEmployeeRate", form.SgkEmployeeRate, v => form.SgkEmployeeRate = v)
+                    @RateInput("ps-unemp-emp", "hr.payroll.params.unemployment-employee", "unemploymentEmployeeRate", form.UnemploymentEmployeeRate, v => form.UnemploymentEmployeeRate = v)
+                    @RateInput("ps-sgk-er", "hr.payroll.params.sgk-employer", "sgkEmployerRate", form.SgkEmployerRate, v => form.SgkEmployerRate = v)
+                    @RateInput("ps-discount", "hr.payroll.params.employer-discount", "employerDiscountRate", form.EmployerDiscountRate, v => form.EmployerDiscountRate = v)
+                    @RateInput("ps-unemp-er", "hr.payroll.params.unemployment-employer", "unemploymentEmployerRate", form.UnemploymentEmployerRate, v => form.UnemploymentEmployerRate = v)
+                    @RateInput("ps-stamp", "hr.payroll.params.stamp", "stampTaxRate", form.StampTaxRate, v => form.StampTaxRate = v)
+                </div>
+            </TabPanel>
+            <TabPanel State="tabs" Key="brackets">
+                <FormSection Title="@Texts.Get("hr.payroll.params.brackets")" Icon="percent" Description="@Texts.Get("hr.payroll.params.brackets-help")">
+                    <FieldError Field="incomeTaxBrackets" Errors="errors" />
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("hr.payroll.params.brackets")</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("hr.payroll.params.bracket-limit")</th>
+                                <th scope="col">@Texts.Get("hr.payroll.params.bracket-rate")</th>
+                                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (var i = 0; i < form.Brackets.Count; i++)
+                            {
+                                var row = form.Brackets[i];
+                                var index = i;
+                                var last = i == form.Brackets.Count - 1;
+                                <tr>
+                                    <td data-label="@Texts.Get("hr.payroll.params.bracket-limit")">
+                                        <input class="form-control" type="number" min="0" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-limit-n", i + 1)"
+                                               placeholder="@(last ? Texts.Get("hr.payroll.params.bracket-unlimited") : null)" disabled="@last" @bind="row.UpTo" />
+                                    </td>
+                                    <td data-label="@Texts.Get("hr.payroll.params.bracket-rate")">
+                                        <input class="form-control" type="number" min="0" max="100" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-rate-n", i + 1)" @bind="row.RatePercent" />
+                                    </td>
+                                    <td class="row-menu-cell">
+                                        <IconAction Icon="x" Label="@Texts.Get("hr.payroll.params.bracket-remove", i + 1)" Disabled="@(form.Brackets.Count <= 1)" OnClick="() => RemoveBracket(index)" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <button type="button" class="btn btn-tonal" @onclick="AddBracket"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.params.bracket-add")</button>
+                </FormSection>
+            </TabPanel>
+        </form>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.payroll.params.views")" />
+
+    <div class="list-toolbar">
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(HrAccess.PayrollManage) && !editing)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.params-form.new")</button>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.params.empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.payroll.params.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("nav.app.hr.payroll-parameters")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var set in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, set)
+                        }
+                        <td class="row-menu-cell">
+                            @if (Session.Can(HrAccess.PayrollManage))
+                            {
+                                <RowMenu Label="@Texts.Get("hr.payroll.params.row-actions", HrLabels.Date(WarehouseLabels.Text(set, "effectiveFrom")))">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(set)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                </RowMenu>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string AllViews = "all";
+
+    // Mevzuat tablosu listesinin sunucuda sıralama anahtarı yoktur (geçerlilik tarihine göre yeniden eskiye); başlıklar sıralanmaz.
+    private static GridColumnDef[] Columns =>
+    [
+        new("effectiveFrom", Texts.Get("hr.payroll.col.effective-from"), "calendar", Locked: true),
+        new("minWage", Texts.Get("hr.payroll.params.min-wage"), "coins"),
+        new("sgkEmployee", Texts.Get("hr.payroll.params.sgk-employee"), "percent"),
+        new("unemploymentEmployee", Texts.Get("hr.payroll.params.unemployment-employee"), "percent"),
+        new("sgkEmployer", Texts.Get("hr.payroll.params.sgk-employer"), "percent"),
+        new("stamp", Texts.Get("hr.payroll.params.stamp"), "percent"),
+        new("ceiling", Texts.Get("hr.payroll.params.ceiling"), "layers", DefaultVisible: false),
+    ];
+
+    private readonly GridViewState grid = new("hr.payroll-parameters", "effectiveFrom");
+    private readonly TabState tabs = new("general");
+    private RecordPageResponse? page;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private ParameterForm form = new();
+    private string? message;
+    private string view = DateTime.Today.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private int templateYear = DateTime.Today.Year;
+    private bool editing;
+    private bool dirty;
+    private bool busy;
+
+    private IReadOnlyList<TabItem> FormTabItems =>
+    [
+        new("general", Texts.Get("form.general"), Errors: Count("effectiveFrom", "minWageGross", "sgkCeilingMultiplier", "notes")),
+        new("rates", Texts.Get("hr.payroll.params-form.rates"), Errors: Count("sgkEmployeeRate", "unemploymentEmployeeRate", "sgkEmployerRate", "employerDiscountRate", "unemploymentEmployerRate", "stampTaxRate")),
+        new("brackets", Texts.Get("hr.payroll.params.brackets"), form.Brackets.Count, Count("incomeTaxBrackets")),
+    ];
+
+    private int Count(params string[] fields) => errors is null ? 0 : fields.Count(errors.ContainsKey);
+
+    private static IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(DateTime.Today.Year.ToString(System.Globalization.CultureInfo.InvariantCulture), $"{DateTime.Today.Year}", Icon: "calendar"),
+        new((DateTime.Today.Year - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), $"{DateTime.Today.Year - 1}", Icon: "history"),
+        new(AllViews, Texts.Get("hr.payroll.params.view.all"), Icon: "list"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(HrAccess.PayrollRead))
+        {
+            grid.Define(Columns);
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{PayrollLabels.SetUrl}?page={pageNumber}&pageSize={ListPaging.Size}";
+        if (view != AllViews)
+        {
+            url += $"&year={view}";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse set) => @<td data-label="@column.Label" class="@(column.Key == "effectiveFrom" ? "primary" : null)">@CellContent(column.Key, set)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse set) => key switch
+    {
+        "effectiveFrom" => @<strong>@HrLabels.Date(WarehouseLabels.Text(set, "effectiveFrom"))</strong>,
+        "minWage" => @<text>@PayrollLabels.Money(PayrollLabels.Decimal(set, "minWageGross"))</text>,
+        "sgkEmployee" => @<text>@PayrollLabels.Percent(PayrollLabels.Decimal(set, "sgkEmployeeRate"))</text>,
+        "unemploymentEmployee" => @<text>@PayrollLabels.Percent(PayrollLabels.Decimal(set, "unemploymentEmployeeRate"))</text>,
+        "sgkEmployer" => @<text>@PayrollLabels.Percent(PayrollLabels.Decimal(set, "sgkEmployerRate"))</text>,
+        "stamp" => @<text>@PayrollLabels.Percent(PayrollLabels.Decimal(set, "stampTaxRate"))</text>,
+        "ceiling" => @<text>@PayrollLabels.Decimal(set, "sgkCeilingMultiplier").ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))</text>,
+        _ => @<text></text>,
+    };
+
+    // Oran girişi: yüzde olarak gösterilir, değer formda yüzde tutulur.
+    private RenderFragment RateInput(string id, string labelKey, string field, decimal? value, Action<decimal?> set) => @<div class="span-3">
+        <label class="form-label required" for="@id">@Texts.Get(labelKey)</label>
+        <input id="@id" class="form-control" type="number" min="0" max="100" step="0.0001" required aria-required="true" value="@value" @onchange="e => set(decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null)" />
+        <FieldError Field="@field" Errors="errors" />
+    </div>;
+
+    private void Open(RecordResponse? set)
+    {
+        errors = null;
+        message = null;
+        dirty = false;
+        tabs.Select("general");
+        form = set is null
+            ? new ParameterForm { EffectiveFrom = new DateOnly(DateTime.Today.Year, 1, 1), Brackets = [new() { RatePercent = 15m }, new()] }
+            : FromRecord(set);
+        editing = true;
+    }
+
+    private static ParameterForm FromRecord(RecordResponse set) => new()
+    {
+        Id = set.Id,
+        Version = set.Version,
+        EffectiveFrom = DateOnly.TryParse(WarehouseLabels.Text(set, "effectiveFrom"), out var from) ? from : null,
+        MinWageGross = PayrollLabels.Decimal(set, "minWageGross"),
+        SgkEmployeeRate = PayrollLabels.ToPercent(PayrollLabels.Decimal(set, "sgkEmployeeRate")),
+        UnemploymentEmployeeRate = PayrollLabels.ToPercent(PayrollLabels.Decimal(set, "unemploymentEmployeeRate")),
+        SgkEmployerRate = PayrollLabels.ToPercent(PayrollLabels.Decimal(set, "sgkEmployerRate")),
+        EmployerDiscountRate = PayrollLabels.ToPercent(PayrollLabels.Decimal(set, "employerDiscountRate")),
+        UnemploymentEmployerRate = PayrollLabels.ToPercent(PayrollLabels.Decimal(set, "unemploymentEmployerRate")),
+        SgkCeilingMultiplier = PayrollLabels.Decimal(set, "sgkCeilingMultiplier"),
+        StampTaxRate = PayrollLabels.ToPercent(PayrollLabels.Decimal(set, "stampTaxRate")),
+        Brackets = BracketsOf(set.Values["incomeTaxBrackets"] as JsonArray),
+        Notes = WarehouseLabels.Text(set, "notes"),
+    };
+
+    private static List<BracketRow> BracketsOf(JsonArray? array) =>
+        array is null
+            ? [new()]
+            : [.. array.OfType<JsonObject>().Select(b => new BracketRow
+            {
+                UpTo = b["upTo"]?.GetValue<decimal>(),
+                RatePercent = PayrollLabels.ToPercent(b["rate"]?.GetValue<decimal>() ?? 0m),
+            })];
+
+    // "2026 şablonunu yükle": değerleri sunucudan alır ve formu doldurur; kayıt açmaz, kullanıcı düzenleyip kaydeder.
+    private async Task LoadTemplateAsync()
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<JsonObject>("/api/hr/payroll/parameter-sets/template/preview", new { year = templateYear });
+        busy = false;
+        if (!result.IsSuccess || result.Value?["values"] as JsonObject is not { } v)
+        {
+            message = result.Error;
+            return;
+        }
+
+        var filled = FromRecord(new RecordResponse("hr.payroll-parameter-set", Guid.Empty, 0, v));
+        filled.EffectiveFrom = DateOnly.TryParse(v["effectiveFrom"]?.GetValue<string>(), out var from) ? from : form.EffectiveFrom;
+        form = filled;
+        dirty = true;
+        Toasts.Success(Texts.Get("hr.payroll.params-form.template-loaded", templateYear));
+    }
+
+    private void AddBracket()
+    {
+        // Son dilim sınırsızdır: yeni dilim sondan önce eklenir, eski son dilim sınırlı olur.
+        form.Brackets.Insert(form.Brackets.Count - 1, new BracketRow());
+        dirty = true;
+    }
+
+    private void RemoveBracket(int index)
+    {
+        if (form.Brackets.Count > 1)
+        {
+            form.Brackets.RemoveAt(index);
+            dirty = true;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        errors = null;
+        message = null;
+        var brackets = new JsonArray();
+        for (var i = 0; i < form.Brackets.Count; i++)
+        {
+            var row = form.Brackets[i];
+            var last = i == form.Brackets.Count - 1;
+            brackets.Add(new JsonObject { ["upTo"] = last ? null : row.UpTo, ["rate"] = PayrollLabels.ToFraction(row.RatePercent) });
+        }
+
+        var values = new JsonObject
+        {
+            ["effectiveFrom"] = form.EffectiveFrom?.ToString("yyyy-MM-dd"),
+            ["minWageGross"] = form.MinWageGross,
+            ["sgkEmployeeRate"] = PayrollLabels.ToFraction(form.SgkEmployeeRate),
+            ["unemploymentEmployeeRate"] = PayrollLabels.ToFraction(form.UnemploymentEmployeeRate),
+            ["sgkEmployerRate"] = PayrollLabels.ToFraction(form.SgkEmployerRate),
+            ["employerDiscountRate"] = PayrollLabels.ToFraction(form.EmployerDiscountRate),
+            ["unemploymentEmployerRate"] = PayrollLabels.ToFraction(form.UnemploymentEmployerRate),
+            ["sgkCeilingMultiplier"] = form.SgkCeilingMultiplier,
+            ["stampTaxRate"] = PayrollLabels.ToFraction(form.StampTaxRate),
+            ["incomeTaxBrackets"] = brackets,
+            ["notes"] = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim(),
+        };
+        var request = new RecordWriteRequest(values, form.Version);
+        var result = form.Id is { } id
+            ? await Api.PutAsync<RecordResponse>($"{PayrollLabels.SetUrl}/{id}", request)
+            : await Api.PostAsync<RecordResponse>(PayrollLabels.SetUrl, request);
+        busy = false;
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            editing = false;
+            Toasts.Success(Texts.Get("common.saved"));
+            await LoadAsync(page?.Page ?? 1);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+        tabs.RevealFirstFailing(FormTabItems);
+    }
+
+    private sealed class BracketRow
+    {
+        public decimal? UpTo { get; set; }
+
+        public decimal? RatePercent { get; set; }
+    }
+
+    private sealed class ParameterForm
+    {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public DateOnly? EffectiveFrom { get; set; }
+
+        public decimal? MinWageGross { get; set; }
+
+        public decimal? SgkEmployeeRate { get; set; }
+
+        public decimal? UnemploymentEmployeeRate { get; set; }
+
+        public decimal? SgkEmployerRate { get; set; }
+
+        public decimal? EmployerDiscountRate { get; set; }
+
+        public decimal? UnemploymentEmployerRate { get; set; }
+
+        public decimal? SgkCeilingMultiplier { get; set; }
+
+        public decimal? StampTaxRate { get; set; }
+
+        public List<BracketRow> Brackets { get; set; } = [new()];
+
+        public string? Notes { get; set; }
+    }
+}

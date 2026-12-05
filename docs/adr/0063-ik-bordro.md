@@ -1,0 +1,56 @@
+# ADR-0063: İK bordro — ücret kartı, mevzuat tablosu, bordro dönemi ve brütten nete hesap
+
+- **Durum:** Kabul edildi (5 Aralık 2026), dilim 1.
+- **Karar sahibi seçimleri (5 Aralık 2026):** ilk dilim "girdiler + brütten nete hesap" (yol haritası K5'teki "önce yalnız girdi ve dışa aktarım" önerisi yerine); plan, migration ve sistem rolü "Yönetici"nin bordroyu görmesi onaylandı.
+
+## Bağlam
+
+ADR-0042 bordroyu kapsam dışı bırakmıştı (M4.6–M4.7, D4) ve ücret bilgisinin hiçbir dilimde rehber izniyle açılmayacağını söylüyordu (K4). Yol haritası (K5) mevzuat parametrelerinin koda değil yıllık tabloya yazılmasını istiyor. Muhasebe modülü (dilim 3) yevmiye ve otomatik fiş altyapısını kurdu; bordro tahakkuk fişi bunun üstüne sonraki dilimde gelir.
+
+## Kararlar
+
+**K1 — Bordro İK modülündedir** (`hr` şeması, `Modulix.Modules.Hr`). Ayrı modül açılmaz; ayrı lisans ihtiyacı doğarsa kayıt türleri taşınabilir.
+
+**K2 — Ayrı izin ailesi:** `hr.payroll.read` (ücret kartı, mevzuat tablosu, dönem, satır, hesap), `hr.payroll.manage` (yazma, çalışanları getir, izinden öner, kilitle, iptal), `hr.payroll.export` (kilitli dönemin CSV'si; dönem okunduğu için `read` de gerekir). Hiçbir mevcut rol şablonuna eklenmez (İK uzmanı dahil); yeni şablon `hr.payroll-specialist` "Bordro uzmanı" (`hr.employees.read` + üç bordro izni). Tenant sistem rolü "Yönetici" açık modüllerin bütün izinlerini aldığı için bordroyu görür (kullanıcı onayı). Migration izin ya da rol satırı yazmaz.
+
+**K3 — Ücret, çalışan kartına yazılmaz.** Ayrı kayıt türleri: `hr.salary-card`, `hr.payroll-parameter-set`, `hr.payroll-period`, `hr.payroll-line`, `hr.payroll-line-item`. Rehber, çalışan API'si, rapor veri kümeleri, otomasyon alanları, özel alanlar ve arama bu türleri içermez. Denetim kaydı okuma izni `hr.payroll.read`'dir.
+
+**K4 — Görev ayrımı:** oturum kullanıcısı, kendi çalışan kartına bağlı ücret kartını, bordro satırını ya da kalemini yazamaz ve kendi satırı olan dönemi kilitleyemez (403); "Çalışanları getir" kendi satırını açmaz.
+
+**K5 — Şirket kapsamı:** dönem, satır ve kalem `ICompanyScoped`'dir (`HrCompanyScopedEntity`; satır ve kalem şirketi dönemden alır); ücret kartı ve mevzuat tablosu tenant geneli (`ICompanyShared`). Çalışan kartında işveren şirket olmadığından çalışan–şirket eşleşmesi doğrulanmaz (bilinen boşluk; işveren şirket alanı geldiğinde kapanır). Kümülatif vergi matrahı aynı yıl, aynı şirket, aynı çalışanın kilitli dönemlerinden okunur.
+
+**K6 — Mevzuat değerleri veridir.** `hr.payroll-parameter-set` geçerlilik başlangıcı (ayın 1'i) ile tutulur; yıl içi değişiklik yeni kayıtla. Alanlar: brüt asgari ücret, SGK işçi / işsizlik işçi, SGK işveren, işveren indirim puanı, işsizlik işveren oranları (kesir), SGK tavan katsayısı, damga vergisi oranı, gelir vergisi dilimleri (JSON, artan üst sınır, son dilim sınırsız). Kilitli dönemde kullanılan kayıt değişmez. `POST /api/hr/payroll/parameter-sets/template/preview` 2026 şablonunu döner, yazmaz; kullanıcı kaydeder. Hesap kodu sabit değer taşımaz.
+
+2026 şablonu: asgari ücret brüt 33.030,00 TL; SGK işçi %14, işsizlik işçi %1; SGK işveren %21,75, indirim 2 puan (imalatta 5 puan, kullanıcı değiştirir), işsizlik işveren %2; tavan asgari ücretin 9 katı (297.270,00 TL); damga binde 7,59; gelir vergisi 190.000 %15 / 400.000 %20 / 1.500.000 %27 / 5.300.000 %35 / üstü %40. Kaynaklar (5 Aralık 2026'da okundu): Gelir Vergisi Genel Tebliği Seri No: 332 (PwC Vergi Bülteni 2026/02), kolayik.com "2026 bordro parametreleri", alomaliye.com "2026 yılı vergi dilimleri". Sağlama: asgari ücret neti 28.075,50, GV istisnası 4.211,33, damga istisnası 250,70.
+
+**K7 — Hesap (`PayrollCalculator`, saf fonksiyon):**
+1. Ödenecek gün: çalışılan + ücretli izin ayın takvim gününe eşitse 30, değilse en çok 30. Brüt = aylık brüt × gün / 30; brüt ek ödemeler eklenir.
+2. SGK matrahı = toplam brüt, günlük asgari ve günlük tavan × gün arasına çekilir; işçi SGK ve işsizlik payı matrahtan.
+3. GV matrahı = toplam brüt − işçi SGK − işsizlik; vergi = tarife(kümülatif) − tarife(önceki kümülatif).
+4. Asgari ücret istisnası: asgari ücretin (gün oranlı) kümülatif matrahı üzerinden aynı yöntemle, hesaplanan vergiyi aşmaz. Damga = (toplam brüt − asgari ücret × gün/30) × oran, en az 0.
+5. Net = toplam brüt − işçi SGK − işsizlik − ödenecek GV − damga − kesintiler. İşveren maliyeti = toplam brüt + matrah × (işveren SGK − indirim) + matrah × işveren işsizlik.
+6. Net ücret kartında brüt, hedef neti veren tutar ikili aramayla bulunur (tam ay, ek ödeme ve kesinti hariç).
+7. Tutarlar kuruşa yuvarlanır (`MidpointRounding.AwayFromZero`).
+
+Basitleştirmeler: ek ödemeler yalnız brüt, kesintiler netten; fazla mesai yalnız saat olarak tutulur (tutar ek ödeme kalemiyle girilir); engelli indirimi, teşvikler (indirim puanı dışında), kısmi süreli SGK gün kuralı, yemek/yol istisnası, BES, icra, kıdem/ihbar yoktur.
+
+**K8 — Dönem akışı:** taslak → kilitli → iptal. Taslakta hesap canlı gösterilir; önceki ay kilitli değilse uyarı verilir. Kilit önkoşulları: en az bir satır, her satırda dönemin son gününde geçerli ücret kartı (yoksa 409 ve eksik çalışan listesi), mevzuat kaydı, gün toplamı ayı aşmaz, aynı yıl ve şirkette sonraki ay kilitli değil (dönemler artan sırayla kilitlenir). Kilitte kart, aylık brüt ve bütün sonuçlar satıra kopyalanır; sonradan eklenen kart ya da mevzuat kaydı kilitli dönemi değiştirmez. Kilit açılmaz; düzeltme iptal (gerekçe zorunlu) ve yeni dönemle yapılır. Silme yoktur (ADR-0042 K9); yalnız taslak dönemin satırı ve kalemi silinir.
+
+**K9 — İzinden öneri:** onaylı izinler ay sınırına bölünür; `unpaid` ücretsiz, diğer kategoriler ücretli sayılır. Yalnız gün sayıları yazılır ve döner; bordro kullanıcısına `hr.leaves.*` gerekmez.
+
+**K10 — CSV:** `GET /api/hr/payroll/periods/{id}/export.csv` yalnız kilitli dönem; UTF-8 BOM, `;`, virgüllü ondalık, `CsvText.Escape`. T.C. kimlik no sütunu yalnız `hr.employees.personal` olan kullanıcıda doludur; IBAN yoktur. Her dışa aktarım `IRecordExportAudit` ile denetime yazılır (tutar içermez).
+
+## Bilinen sınırlar
+
+- Kayıt olaylarının (outbox) alan farkı tutar alanlarını içerir; abonelere izin süzgeciyle gider. Olay yükünden alan çıkarma kancası Core'da yoktur.
+- CSV belleğe alınarak yazılır (akış değil); 2000+ çalışanlı dönemde gözden geçirilmeli.
+- Ay ortası zamda tek kart (dönem son günü) kullanılır, kıst hesap yoktur; satırda uyarı çıkar.
+
+## Doğrulanmadı (mevzuat)
+
+Bu hesap resmi bordro yerine geçmez; ekranda mali müşavir doğrulaması notu vardır. Doğrulanması gerekenler: asgari ücret istisnasının kısmi ay ve ücretsiz izinde gün oranlaması, rapor (hastalık) günlerinin ücret ve SGK günü etkisi, SGK prim günü ile 30 gün kuralı, ay ortası işe giriş/çıkışta matrah, yıl içi parametre değişikliğinin kümülatife etkisi, KVKK açısından ücret verisinin saklama süresi.
+
+## Sonraki dilimler
+
+2. Bordro pusulası (PDF) ve çalışanın kendi pusulasını görmesi (self servis).
+3. Kilitli dönemin muhasebe yevmiyesine tahakkuk fişi (ADR-0044 sözleşmesiyle; muhasebe modülü isteğe bağlı bağımlılık).
