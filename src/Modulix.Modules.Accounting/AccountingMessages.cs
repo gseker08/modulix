@@ -250,5 +250,26 @@ internal static class AccountingMessages
 
         public static ServerMessage AutoNoExchangeRate(string currency) =>
             ServerMessage.Of("accounting.server.journal.auto-no-exchange-rate", "Otomatik fiş için {0} kuru bulunamadı; önce kur girin.", currency);
+
+        public static ServerMessage PayrollDescription =>
+            ServerMessage.Of("accounting.server.journal.payroll-description", "Bordro tahakkuku");
+
+        public static ServerMessage PayrollSkippedModule =>
+            ServerMessage.Of("accounting.server.journal.payroll-skipped-module", "Muhasebe modülü kapalı ya da salt okunur.");
+
+        public static ServerMessage PayrollSkippedLedgerClosed =>
+            ServerMessage.Of("accounting.server.journal.payroll-skipped-ledger-closed", "Genel muhasebe bölümü kapalı.");
+
+        public static ServerMessage PayrollSkippedAutoPostOff =>
+            ServerMessage.Of("accounting.server.journal.payroll-skipped-auto-post-off", "Otomatik yevmiye fişi ayarı kapalı.");
+
+        public static ServerMessage PayrollSkippedNoChart =>
+            ServerMessage.Of("accounting.server.journal.payroll-skipped-no-chart", "Şirkette hesap planı yüklü değil.");
+
+        public static ServerMessage PayrollSkippedZero =>
+            ServerMessage.Of("accounting.server.journal.payroll-skipped-zero", "Dönemin tutarı sıfır olduğu için fiş yazılmadı.");
+
+        public static ServerMessage PayrollNothingToReverse =>
+            ServerMessage.Of("accounting.server.journal.payroll-nothing-to-reverse", "Dönem için ters kaydı alınacak fiş yok.");
     }
 }

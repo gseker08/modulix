@@ -20,6 +20,7 @@
     <Project Path="src/Modulix.Modules.Fleet.Contracts/Modulix.Modules.Fleet.Contracts.csproj" />
     <Project Path="src/Modulix.Modules.Hr/Modulix.Modules.Hr.csproj" />
     <Project Path="src/Modulix.Modules.Accounting/Modulix.Modules.Accounting.csproj" />
+    <Project Path="src/Modulix.Modules.Accounting.Contracts/Modulix.Modules.Accounting.Contracts.csproj" />
     <Project Path="src/Modulix.Shared/Modulix.Shared.csproj" />
     <Project Path="src/Modulix.Web/Modulix.Web.csproj" />
   </Folder>
