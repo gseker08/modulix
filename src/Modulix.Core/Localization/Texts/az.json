@@ -15375,5 +15375,19 @@
   "accounting.trial.total": "Cəmi",
   "nav.app.accounting.journal": "Jurnal qeydləri",
   "nav.app.accounting.ledger": "Hesablar planı",
-  "nav.app.accounting.trial-balance": "Dövriyyə balansı"
+  "nav.app.accounting.trial-balance": "Dövriyyə balansı",
+  "crm.company.invoices": "Fakturalar",
+  "crm.timeline.kind.salesInvoice": "Satış fakturası",
+  "crm.timeline.kind.purchaseInvoice": "Alış fakturası",
+  "crm.timeline.kind.receipt": "Tədiyə (daxilolma)",
+  "crm.timeline.kind.disbursement": "Ödəniş",
+  "crm.timeline.source.salesInvoices": "Satış fakturaları",
+  "crm.timeline.source.purchaseInvoices": "Alış fakturaları",
+  "crm.timeline.source.receipts": "Daxilolmalar",
+  "crm.timeline.source.disbursements": "Ödənişlər",
+  "crm.timeline.open.salesInvoices": "Açıq faktura",
+  "accounting.related.title": "Satış fakturaları",
+  "accounting.related.purchase-title": "Alış fakturaları",
+  "accounting.related.empty": "Əlaqəli faktura yoxdur.",
+  "accounting.related.note": "Fakturalar cari hesabın öz valyutasında göstərilir; valyutalar toplanmır."
 }

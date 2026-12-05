@@ -15375,5 +15375,19 @@
   "accounting.trial.total": "Toplam",
   "nav.app.accounting.journal": "Yevmiye fişleri",
   "nav.app.accounting.ledger": "Hesap planı",
-  "nav.app.accounting.trial-balance": "Mizan"
+  "nav.app.accounting.trial-balance": "Mizan",
+  "crm.company.invoices": "Faturalar",
+  "crm.timeline.kind.salesInvoice": "Satış faturası",
+  "crm.timeline.kind.purchaseInvoice": "Alış faturası",
+  "crm.timeline.kind.receipt": "Tahsilat",
+  "crm.timeline.kind.disbursement": "Ödeme",
+  "crm.timeline.source.salesInvoices": "Satış faturaları",
+  "crm.timeline.source.purchaseInvoices": "Alış faturaları",
+  "crm.timeline.source.receipts": "Tahsilatlar",
+  "crm.timeline.source.disbursements": "Ödemeler",
+  "crm.timeline.open.salesInvoices": "Açık fatura",
+  "accounting.related.title": "Satış faturaları",
+  "accounting.related.purchase-title": "Alış faturaları",
+  "accounting.related.empty": "İlişkili fatura yok.",
+  "accounting.related.note": "Faturalar carinin kendi para biriminde gösterilir; para birimleri toplanmaz."
 }

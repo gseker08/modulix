@@ -15375,5 +15375,19 @@
   "accounting.trial.total": "Total",
   "nav.app.accounting.journal": "Journal entries",
   "nav.app.accounting.ledger": "Chart of accounts",
-  "nav.app.accounting.trial-balance": "Trial balance"
+  "nav.app.accounting.trial-balance": "Trial balance",
+  "crm.company.invoices": "Invoices",
+  "crm.timeline.kind.salesInvoice": "Sales invoice",
+  "crm.timeline.kind.purchaseInvoice": "Purchase invoice",
+  "crm.timeline.kind.receipt": "Receipt",
+  "crm.timeline.kind.disbursement": "Payment",
+  "crm.timeline.source.salesInvoices": "Sales invoices",
+  "crm.timeline.source.purchaseInvoices": "Purchase invoices",
+  "crm.timeline.source.receipts": "Receipts",
+  "crm.timeline.source.disbursements": "Payments",
+  "crm.timeline.open.salesInvoices": "Open invoice",
+  "accounting.related.title": "Sales invoices",
+  "accounting.related.purchase-title": "Purchase invoices",
+  "accounting.related.empty": "No related invoices.",
+  "accounting.related.note": "Invoices are shown in the account's own currency; currencies are not summed."
 }
