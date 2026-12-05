@@ -10123,6 +10123,8 @@
   "meta.permission.marketing.recipients.read.resource": "Recipients",
   "meta.permission.marketing.campaigns.read": "Views campaigns and audience entries; gets audience counts",
   "meta.permission.marketing.campaigns.read.resource": "Campaigns",
+  "meta.permission.marketing.financials.read": "Sees campaign budget and actual cost",
+  "meta.permission.marketing.financials.read.resource": "Campaign budget",
   "meta.permission.marketing.campaigns.write": "Creates and edits campaigns; adds and removes audience entries",
   "meta.permission.marketing.campaigns.write.resource": "Campaigns",
   "meta.permission.marketing.campaigns.audience": "Freezes the audience; archives and restores campaigns",

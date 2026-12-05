@@ -10123,6 +10123,8 @@
   "meta.permission.marketing.recipients.read.resource": "Alıcılar",
   "meta.permission.marketing.campaigns.read": "Kampaniyalara və hədəf auditoriya qeydlərinə baxır; hədəf auditoriya saylarını alır",
   "meta.permission.marketing.campaigns.read.resource": "Kampaniyalar",
+  "meta.permission.marketing.financials.read": "Kampaniyanın büdcəsini və faktiki xərcini görür",
+  "meta.permission.marketing.financials.read.resource": "Kampaniya büdcəsi",
   "meta.permission.marketing.campaigns.write": "Kampaniya yaradır, redaktə edir; hədəf auditoriya qeydi əlavə edir və çıxarır",
   "meta.permission.marketing.campaigns.write.resource": "Kampaniyalar",
   "meta.permission.marketing.campaigns.audience": "Hədəf auditoriyanı dondurur; kampaniyanı arxivləşdirir və geri qaytarır",
