@@ -309,7 +309,7 @@ public class PayrollCalculatorTests
     public void Payroll_permissions_are_in_the_payroll_group_and_only_the_payroll_specialist_template_has_them()
     {
         IModule module = new HrModule();
-        string[] payroll = [HrModule.Permissions.PayrollRead, HrModule.Permissions.PayrollManage, HrModule.Permissions.PayrollExport];
+        string[] payroll = [HrModule.Permissions.PayrollView, HrModule.Permissions.PayrollManage, HrModule.Permissions.PayrollExport];
 
         Assert.All(payroll, key => Assert.Equal("Bordro", Assert.Single(module.Permissions, p => p.Key == key).ResourceName));
         foreach (RoleTemplate template in module.RoleTemplates)
@@ -326,6 +326,6 @@ public class PayrollCalculatorTests
 
         Assert.All(
             module.AuditedEntities.Where(a => a.EntityKey.StartsWith("hr.payroll-", StringComparison.Ordinal) || a.EntityKey == HrModule.Entities.SalaryCard),
-            a => Assert.Equal(HrModule.Permissions.PayrollRead, a.ReadPermission));
+            a => Assert.Equal(HrModule.Permissions.PayrollView, a.ReadPermission));
     }
 }

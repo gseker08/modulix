@@ -40,6 +40,8 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context) 
         ["vehicleId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(m => m.VehicleId == id) : null,
         ["kindKey"] = (q, v) => v.Length is > 0 and <= 100 ? q.Where(m => m.KindKey == v) : null,
         ["supplierPartyId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(m => m.SupplierPartyId == id) : null,
+        // Müşteri zaman çizelgesi sayfalaması (ADR-0053): bu andan önce oluşturulanlar.
+        ["createdBefore"] = (q, v) => FilterValue.Time(v) is { } time ? q.Where(m => m.CreatedAt < time) : null,
         ["performedFrom"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(m => m.PerformedOn >= day) : null,
     };
 
