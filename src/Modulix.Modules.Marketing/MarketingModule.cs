@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Reporting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Authorization;
@@ -395,6 +396,9 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
     [
         new(Events.JourneyEntered, 1, Entities.JourneyEnrollment, "Yolculuğa girildi", Events.JourneyEnteredFields),
     ];
+
+    /// <summary>Rapor merkezine katkı (ADR-0054, dilim 4b): kampanyalar veri kümesi.</summary>
+    ModuleReporting IModule.Reports => Reporting.MarketingReportDatasets.Reporting;
 
     /// <summary>
     /// Gönderim işi (ADR-0046 kuyruk modu): host'taki tek zamanlayıcı, iş yokken 15 sn, satır işlendiyse 2 sn sonra yeniden çalıştırır.

@@ -1,0 +1,60 @@
+using Modulix.Core.Contracts.Reporting;
+
+namespace Modulix.Modules.Marketing.Reporting;
+
+/// <summary>
+/// Pazarlama modülünün ortak rapor merkezine katkısı (ADR-0054, dilim 4b): kampanyalar veri kümesi. Veri kümesi kayıt boru hattından okunur
+/// (izin, veri kapsamı ve hassas alan kuralları kampanya kayıt türünündür). Sorumlunun departmanı, ana departmanı ve ekibi kayıtta saklanmaz;
+/// rapor çalışırken ortak motor çözer. Gönderim ve yanıt göstergeleri bu veri kümesinden değil, kampanya raporundan okunur.
+/// </summary>
+internal static class MarketingReportDatasets
+{
+    public const string Campaigns = "marketing.campaigns";
+
+    private static readonly IReadOnlyList<DatasetOption> Statuses = [new("Draft", "Taslak"), new("Archived", "Arşiv")];
+
+    private static readonly IReadOnlyList<DatasetOption> Channels =
+        [new("Email", "E-posta"), new("Phone", "Telefon"), new("Sms", "SMS"), new("WhatsApp", "WhatsApp")];
+
+    private static readonly IReadOnlyList<DatasetOption> Targets = [new("Company", "Firma"), new("Person", "Kişi"), new("Lead", "Müşteri adayı")];
+
+    private const ColumnUse All = ColumnUse.Group | ColumnUse.Filter | ColumnUse.Show;
+    private const ColumnUse FilterShow = ColumnUse.Filter | ColumnUse.Show;
+
+    public static ModuleReporting Reporting { get; } = new([CampaignDataset()], []);
+
+    private static DatasetDefinition CampaignDataset() => new(
+        Campaigns, "Kampanyalar", MarketingModule.Entities.Campaign, 1,
+        [
+            new("code", "Kod", DatasetColumnKind.Text, FilterShow),
+            new("name", "Ad", DatasetColumnKind.Text, FilterShow),
+            new("status", "Durum", DatasetColumnKind.Choice, All) { Options = Statuses, StoreFilter = "status" },
+            new("channel", "Kanal", DatasetColumnKind.Choice, All) { Options = Channels, StoreFilter = "channel" },
+            new("target", "Hedef", DatasetColumnKind.Choice, All) { Options = Targets, StoreFilter = "target" },
+            new("ownerId", "Sorumlu", DatasetColumnKind.User, All) { StoreFilter = "ownerId" },
+            new("ownerUnit", "Sorumlunun departmanı", DatasetColumnKind.BusinessUnit, All) { DerivedFrom = "ownerId" },
+            new("ownerTopUnit", "Sorumlunun ana departmanı (alt birimler dahil)", DatasetColumnKind.BusinessUnit, All) { DerivedFrom = "ownerId", RollUpToDepth = 1 },
+            new("ownerTeam", "Sorumlunun ekibi", DatasetColumnKind.Team, All) { DerivedFrom = "ownerId" },
+            new("startsOn", "Başlangıç", DatasetColumnKind.Date, All),
+            new("endsOn", "Bitiş", DatasetColumnKind.Date, All),
+            new("costCurrency", "Maliyet para birimi", DatasetColumnKind.Text, All),
+            new("budget", "Bütçe", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
+            new("actualCost", "Gerçekleşen maliyet", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
+        ])
+    {
+        DefaultColumns = ["code", "name", "status", "channel", "ownerId", "startsOn", "budget"],
+        RecordPath = "pazarlama/kampanyalar/{id}",
+        ReadyReports =
+        [
+            new("marketing.campaigns.budget-by-unit", "Departmana göre kampanya bütçesi", "Kampanyaların sorumlunun departmanı bazında adedi ve bütçe toplamı (her kampanya tek departmanda sayılır).",
+                new(Campaigns, [], [], [new("ownerUnit")], [new(null, Aggregation.Count), new("budget", Aggregation.Sum)],
+                    new("count", SortDirection.Descending), ChartKind.Bar)),
+            new("marketing.campaigns.by-team", "Ekibe göre kampanyalar", "Kampanyaların sorumlunun birincil ekibi bazında adedi.",
+                new(Campaigns, [], [], [new("ownerTeam")], [new(null, Aggregation.Count)],
+                    new("count", SortDirection.Descending), ChartKind.Bar)),
+            new("marketing.campaigns.by-status", "Duruma göre kampanyalar", "Kampanyaların durum bazında adedi.",
+                new(Campaigns, [], [], [new("status")], [new(null, Aggregation.Count)],
+                    new("count", SortDirection.Descending), ChartKind.Pie)),
+        ],
+    };
+}

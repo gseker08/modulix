@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Reporting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Authorization;
@@ -337,6 +338,9 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
     ];
 
     IReadOnlyList<LookupDefinition> IModule.Lookups => OrdersLookupDefinitions.All;
+
+    /// <summary>Rapor merkezine katkı (ADR-0054, dilim 4b): siparişler veri kümesi.</summary>
+    ModuleReporting IModule.Reports => Reporting.OrdersReportDatasets.Reporting;
 
     /// <summary>Ortak kayıtlar (ADR-0006): müşteri ve kişi, sipariş okuma izniyle okunur. Sipariş modülü ortak kayıt oluşturmaz.</summary>
     IReadOnlyList<SharedRecordAccess> IModule.SharedRecordAccess { get; } =
