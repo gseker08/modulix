@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Modules.Accounting.Domain;
 
 namespace Modulix.Modules.Accounting.Records;
@@ -174,6 +175,14 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             }
 
             entity.Currency = account.Currency;
+
+            // Taslakta listede görünsün diye carinin güncel adı yazılır; kesimde tam snapshot (ad, vergi, adres) yeniden alınır.
+            if (isNew || values.ContainsKey("accountId"))
+            {
+                entity.AccountName = await Context.Data.Set<Party>().AsNoTracking()
+                    .Where(p => p.Id == account.PartyId).Select(p => p.Name).SingleOrDefaultAsync(cancellationToken);
+            }
+
             if (isNew && entity.DueDate is null && !values.ContainsKey("dueDate") && account.PaymentTermDays > 0)
             {
                 entity.DueDate = entity.InvoiceDate.AddDays(account.PaymentTermDays);

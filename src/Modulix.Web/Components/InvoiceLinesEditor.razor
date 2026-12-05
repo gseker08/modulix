@@ -1,0 +1,177 @@
+@* Fatura kalem tablosu: taslakta satır eklenir, düzenlenir, silinir ve sırası değişir; kesilmiş ya da iptal edilmiş faturada salt okunurdur.
+   Satır tutarları sunucunun önizleme ucundan gelir (Changed sonrası sayfa yazar); kayıtta yalnızca girdiler gönderilir, sunucu yeniden hesaplar. *@
+@using System.Text.Json.Nodes
+
+@if (Lines.Count == 0)
+{
+    <EmptyState Compact="true" Title="@Texts.Get("accounting.lines.empty")" Icon="list" />
+}
+else
+{
+    <table class="table record-table">
+        <caption class="visually-hidden">@Texts.Get("accounting.lines.caption")</caption>
+        <thead>
+            <tr>
+                <th scope="col">@Texts.Get("accounting.lines.col.name")</th>
+                <th scope="col">@Texts.Get("accounting.lines.col.quantity")</th>
+                <th scope="col">@Texts.Get("accounting.lines.col.unit")</th>
+                <th scope="col">@Texts.Get("accounting.lines.col.price")</th>
+                <th scope="col">@Texts.Get("accounting.lines.col.discount")</th>
+                <th scope="col">@Texts.Get("accounting.lines.col.tax-rate")</th>
+                <th scope="col">@Texts.Get("accounting.lines.col.gross")</th>
+                @if (!ReadOnly)
+                {
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @for (int index = 0; index < Lines.Count; index++)
+            {
+                int i = index;
+                LineRow line = Lines[i];
+                <tr>
+                    @if (ReadOnly)
+                    {
+                        <td data-label="@Texts.Get("accounting.lines.col.name")" class="primary">@line.Name@(string.IsNullOrEmpty(line.Description) ? "" : " · " + line.Description)</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.quantity")">@line.Quantity?.ToString("0.####", Regional.Numbers)</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.unit")">@(string.IsNullOrEmpty(line.UnitName) ? "—" : line.UnitName)</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.price")">@AccountingLabels.Money(line.UnitPrice, Currency)</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.discount")">@($"%{(line.DiscountPercent ?? 0).ToString("0.##", Regional.Numbers)}")</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.tax-rate")">@($"%{line.TaxRatePercent.ToString("0.##", Regional.Numbers)}")</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.gross")">@AccountingLabels.Money(line.Gross, Currency)</td>
+                    }
+                    else
+                    {
+                        <td data-label="@Texts.Get("accounting.lines.col.name")">
+                            <input class="form-control" maxlength="200" aria-label="@Texts.Get("accounting.lines.name-of", i + 1)" @bind="line.Name" />
+                        </td>
+                        <td data-label="@Texts.Get("accounting.lines.col.quantity")">
+                            <input class="form-control" type="number" min="0" step="0.0001" aria-label="@Texts.Get("accounting.lines.quantity-of", i + 1)" @bind="line.Quantity" @bind:after="NotifyAsync" />
+                        </td>
+                        <td data-label="@Texts.Get("accounting.lines.col.unit")">
+                            <input class="form-control" maxlength="20" aria-label="@Texts.Get("accounting.lines.unit-of", i + 1)" @bind="line.UnitName" />
+                        </td>
+                        <td data-label="@Texts.Get("accounting.lines.col.price")">
+                            <input class="form-control" type="number" min="0" step="0.0001" aria-label="@Texts.Get("accounting.lines.price-of", i + 1)" @bind="line.UnitPrice" @bind:after="NotifyAsync" />
+                        </td>
+                        <td data-label="@Texts.Get("accounting.lines.col.discount")">
+                            <input class="form-control" type="number" min="0" max="100" step="0.01" aria-label="@Texts.Get("accounting.lines.discount-of", i + 1)" @bind="line.DiscountPercent" @bind:after="NotifyAsync" />
+                        </td>
+                        <td data-label="@Texts.Get("accounting.lines.col.tax-rate")">
+                            <select class="form-select" aria-label="@Texts.Get("accounting.lines.tax-rate-of", i + 1)" @bind="line.TaxRatePercent" @bind:after="NotifyAsync">
+                                @foreach (decimal rate in AccountingAccess.TaxRates)
+                                {
+                                    <option value="@rate">%@rate.ToString("0", Regional.Numbers)</option>
+                                }
+                            </select>
+                        </td>
+                        <td data-label="@Texts.Get("accounting.lines.col.gross")">@AccountingLabels.Money(line.Gross, Currency)</td>
+                        <td class="row-menu-cell actions">
+                            <IconAction Icon="arrow-up" Label="@Texts.Get("accounting.lines.up")" Disabled="@(i == 0)" OnClick="() => MoveAsync(i, -1)" />
+                            <IconAction Icon="arrow-down" Label="@Texts.Get("accounting.lines.down")" Disabled="@(i == Lines.Count - 1)" OnClick="() => MoveAsync(i, 1)" />
+                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("accounting.lines.remove-of", i + 1)" OnConfirm="() => RemoveAsync(i)">@Texts.Get("accounting.lines.remove")</ConfirmAction>
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (!ReadOnly)
+{
+    <button type="button" class="btn btn-tonal" disabled="@(Lines.Count >= AccountingAccess.MaxLines)" @onclick="AddAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.lines.add")</button>
+}
+
+@code {
+    [Parameter, EditorRequired] public List<LineRow> Lines { get; set; } = [];
+
+    [Parameter] public bool ReadOnly { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "TRY";
+
+    /// <summary>Tutarı etkileyen bir değer değişti, satır eklendi ya da silindi: sayfa toplamı önizleme ucundan yeniler.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task NotifyAsync() => Changed.InvokeAsync();
+
+    private async Task AddAsync()
+    {
+        Lines.Add(new LineRow());
+        await Changed.InvokeAsync();
+    }
+
+    private async Task RemoveAsync(int index)
+    {
+        Lines.RemoveAt(index);
+        await Changed.InvokeAsync();
+    }
+
+    private async Task MoveAsync(int index, int offset)
+    {
+        (Lines[index], Lines[index + offset]) = (Lines[index + offset], Lines[index]);
+        await Changed.InvokeAsync();
+    }
+
+    /// <summary>Sunucudaki kalem dizisini düzenlenebilir satırlara çevirir.</summary>
+    public static List<LineRow> Parse(JsonArray? lines) =>
+        [.. (lines ?? []).OfType<JsonObject>().Select(l => new LineRow
+        {
+            Name = l["name"]?.GetValue<string>() ?? string.Empty,
+            Description = l["description"]?.GetValue<string>(),
+            Quantity = Normalize(l["quantity"]?.GetValue<decimal>()),
+            UnitName = l["unitName"]?.GetValue<string>(),
+            UnitPrice = Normalize(l["unitPrice"]?.GetValue<decimal>()),
+            DiscountPercent = Normalize(l["discountPercent"]?.GetValue<decimal>()),
+            TaxRatePercent = Normalize(l["taxRatePercent"]?.GetValue<decimal>()) ?? 20m,
+            Gross = l["gross"]?.GetValue<decimal>(),
+        })];
+
+    // Sunucu ondalıkları sabit hane ile döner (3.0000); girdide ve KDV seçicisinde eşleşsin diye sondaki sıfırlar atılır.
+    private static decimal? Normalize(decimal? value) =>
+        value is { } v ? decimal.Parse(v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture) : null;
+
+    /// <summary>Kayıtta gönderilen kalemler: yalnızca girdiler (tutarları sunucu hesaplar). Tamamen boş satır gönderilmez.</summary>
+    public static JsonArray ToJson(IEnumerable<LineRow> lines) =>
+        [.. lines.Where(l => !l.IsBlank).Select(l => (JsonNode)new JsonObject
+        {
+            ["name"] = l.Name.Trim(),
+            ["description"] = string.IsNullOrWhiteSpace(l.Description) ? null : l.Description.Trim(),
+            ["quantity"] = l.Quantity,
+            ["unitName"] = string.IsNullOrWhiteSpace(l.UnitName) ? null : l.UnitName.Trim(),
+            ["unitPrice"] = l.UnitPrice,
+            ["discountPercent"] = l.DiscountPercent ?? 0m,
+            ["taxRatePercent"] = l.TaxRatePercent,
+        })];
+
+    /// <summary>Önizleme yanıtının satır tutarlarını tablodaki satırlara yazar (sıra aynıdır).</summary>
+    public static void Apply(List<LineRow> lines, InvoicePreviewDto preview)
+    {
+        for (int i = 0; i < lines.Count && i < preview.Lines.Count; i++)
+        {
+            lines[i].Gross = preview.Lines[i].Gross;
+        }
+    }
+
+    public sealed class LineRow
+    {
+        public string Name { get; set; } = string.Empty;
+
+        public string? Description { get; set; }
+
+        public decimal? Quantity { get; set; } = 1m;
+
+        public string? UnitName { get; set; }
+
+        public decimal? UnitPrice { get; set; }
+
+        public decimal? DiscountPercent { get; set; }
+
+        public decimal TaxRatePercent { get; set; } = 20m;
+
+        public decimal? Gross { get; set; }
+
+        public bool IsBlank => string.IsNullOrWhiteSpace(Name) && UnitPrice is null;
+    }
+}

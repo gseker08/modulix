@@ -26,6 +26,10 @@ public static class AccountingAccess
     public const string SalesInvoiceEntityKey = "accounting.sales-invoice";
     public const string PurchaseInvoiceEntityKey = "accounting.purchase-invoice";
 
+    /// <summary>Bölümler (ADR-0062): firma yöneticisi kapatabilir.</summary>
+    public const string SalesInvoicesFeature = "accounting.sales-invoices";
+    public const string PurchaseInvoicesFeature = "accounting.purchase-invoices";
+
     public const string AccountPartyLookup = "accounting.account.party";
     public const string SalesInvoiceAccountLookup = "accounting.sales-invoice.account";
     public const string SalesInvoiceOwnerLookup = "accounting.sales-invoice.owner";

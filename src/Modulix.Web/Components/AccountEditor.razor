@@ -1,0 +1,261 @@
+@* Cari hesap ekleme/düzenleme formu; Cari hesaplar ekranı kullanır. Düzen firmanın form düzenine (ADR-0021) göre çizilir. Kayıt genel kayıt
+   uçlarından (/api/records/accounting.account) yapılır. Firma başına tek cari, kod benzersizliği, en az bir rol ve faturası olan carinin para
+   birimi kuralı sunucudadır; ileti alanın altında gösterilir. Faturası olan cari silinmez, durumu "Pasif" yapılır. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject FormLayouts Layouts
+@inject ToastService Toasts
+
+<form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+    <div class="form-toolbar">
+        <div>
+            <h2>@(Account is null ? Texts.Get("accounting.account-form.new") : Texts.Get("accounting.account-form.card"))</h2>
+            @if (Account is not null)
+            {
+                <p>@WarehouseLabels.Text(Account, "name") · @AccountingLabels.Roles(Account)</p>
+            }
+        </div>
+        <div class="form-toolbar-actions">
+            <UnsavedChanges IsDirty="() => dirty" />
+            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
+            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">
+                @if (busy)
+                {
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                }
+                @Texts.Get("common.save")
+            </button>
+        </div>
+    </div>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+    @if (layoutError is not null)
+    {
+        <div class="alert alert-danger" role="alert">@layoutError</div>
+    }
+
+    <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("accounting.account-form.tabs")">
+        <Field Context="f">
+            @switch (f.Key)
+            {
+                case "partyId":
+                    <label class="@f.LabelClass()" for="account-party">@f.Label</label>
+                    <LookupPicker Id="account-party" LookupKey="@AccountingAccess.AccountPartyLookup" @bind-Value="form.PartyId" Required="true" ReadOnly="@(form.Id is not null)"
+                                  Placeholder="@Texts.Get("accounting.account-form.party-placeholder")" Invalid="@(errors?.ContainsKey("partyId") == true)" />
+                    <FieldError Field="partyId" Errors="errors" />
+                    <small class="text-muted">@Texts.Get("accounting.account-form.party-hint")</small>
+                    break;
+                case "code":
+                    <label class="@f.LabelClass()" for="account-code">@f.Label</label>
+                    <input id="account-code" class="form-control" maxlength="30" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Code" />
+                    <FieldError Field="code" Errors="errors" />
+                    break;
+                case "isCustomer":
+                    <div class="form-check">
+                        <input id="account-customer" class="form-check-input" type="checkbox" @bind="form.IsCustomer" />
+                        <label class="form-check-label" for="account-customer">@f.Label</label>
+                    </div>
+                    <FieldError Field="isCustomer" Errors="errors" />
+                    break;
+                case "isSupplier":
+                    <div class="form-check">
+                        <input id="account-supplier" class="form-check-input" type="checkbox" @bind="form.IsSupplier" />
+                        <label class="form-check-label" for="account-supplier">@f.Label</label>
+                    </div>
+                    <FieldError Field="isSupplier" Errors="errors" />
+                    break;
+                case "status":
+                    <label class="@f.LabelClass()" for="account-status">@f.Label</label>
+                    <select id="account-status" class="form-select" @bind="form.Status">
+                        @foreach (var (key, label) in AccountingLabels.AccountStatuses)
+                        {
+                            <option value="@key">@label</option>
+                        }
+                    </select>
+                    <FieldError Field="status" Errors="errors" />
+                    break;
+                case "currency":
+                    <label class="@f.LabelClass()" for="account-currency">@f.Label</label>
+                    <input id="account-currency" class="form-control" maxlength="3" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Currency" />
+                    <FieldError Field="currency" Errors="errors" />
+                    <small class="text-muted">@Texts.Get("accounting.account-form.currency-hint")</small>
+                    break;
+                case "paymentTermDays":
+                    <label class="@f.LabelClass()" for="account-term">@f.Label</label>
+                    <input id="account-term" class="form-control" type="number" min="0" max="365" step="1" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.PaymentTermDays" />
+                    <FieldError Field="paymentTermDays" Errors="errors" />
+                    <small class="text-muted">@Texts.Get("accounting.account-form.term-hint")</small>
+                    break;
+                case "riskLimit":
+                    <label class="@f.LabelClass()" for="account-risk">@f.Label</label>
+                    <input id="account-risk" class="form-control" type="number" min="0" step="0.01" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.RiskLimit" />
+                    <FieldError Field="riskLimit" Errors="errors" />
+                    <small class="text-muted">@Texts.Get("accounting.account-form.risk-hint")</small>
+                    break;
+                case "notes":
+                    <label class="@f.LabelClass()" for="account-notes">@f.Label</label>
+                    <textarea id="account-notes" class="form-control" rows="3" maxlength="1000" @bind="form.Notes"></textarea>
+                    <FieldError Field="notes" Errors="errors" />
+                    break;
+            }
+        </Field>
+    </LayoutForm>
+
+    <div class="form-actions">
+        @if (form.Id is not null && Session.Can(AccountingAccess.AccountsWrite))
+        {
+            <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get("accounting.account-form.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+        }
+        <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
+        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+    </div>
+</form>
+
+@code {
+    private bool dirty;
+    private const string EntityKey = AccountingAccess.AccountEntityKey;
+    private static readonly string Url = "/api/records/" + EntityKey;
+
+    private FormLayoutDto? layout;
+    private string? layoutError;
+    private AccountForm form = new();
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool busy;
+    private RecordResponse? source;
+    private bool initialized;
+
+    /// <summary>Düzenlenecek cari; null ise yeni cari.</summary>
+    [Parameter] public RecordResponse? Account { get; set; }
+
+    [Parameter, EditorRequired] public CrmLookups Lookups { get; set; } = default!;
+
+    [Parameter] public EventCallback<RecordResponse?> Saved { get; set; }
+
+    [Parameter] public EventCallback Cancelled { get; set; }
+
+    private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
+
+    protected override async Task OnInitializedAsync()
+    {
+        layout = await Layouts.ForAsync(EntityKey);
+        layoutError = layout is null ? Texts.Get("common.form.loadFailed") : null;
+    }
+
+    /// <summary>Form yalnızca başka bir cari verildiğinde yeniden doldurulur; yazılanlar kaybolmaz.</summary>
+    protected override void OnParametersSet()
+    {
+        if (initialized && ReferenceEquals(source, Account))
+        {
+            return;
+        }
+
+        initialized = true;
+        source = Account;
+        form = Account is { } r
+            ? new AccountForm
+            {
+                Id = r.Id, Version = r.Version, PartyId = WarehouseLabels.Id(r, "partyId"), Code = WarehouseLabels.Text(r, "code"),
+                IsCustomer = AccountingLabels.Flag(r, "isCustomer"), IsSupplier = AccountingLabels.Flag(r, "isSupplier"),
+                Currency = WarehouseLabels.Text(r, "currency"), PaymentTermDays = r.Values["paymentTermDays"]?.GetValue<int>() ?? 0,
+                RiskLimit = AccountingLabels.Amount(r, "riskLimit"), Status = WarehouseLabels.Text(r, "status"), Notes = WarehouseLabels.Text(r, "notes"),
+                Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
+            }
+            : new AccountForm { Currency = Regional.Currency };
+        errors = null;
+        message = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        var values = new JsonObject
+        {
+            ["code"] = Empty(form.Code),
+            ["isCustomer"] = form.IsCustomer,
+            ["isSupplier"] = form.IsSupplier,
+            ["currency"] = Empty(form.Currency)?.ToUpperInvariant(),
+            ["paymentTermDays"] = form.PaymentTermDays,
+            ["riskLimit"] = form.RiskLimit,
+            ["status"] = form.Status,
+            ["notes"] = Empty(form.Notes),
+            ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
+        };
+        if (form.Id is null)
+        {
+            // Firma yalnızca açılışta seçilir; sonra değişmez (cari geçmişi firmaya bağlıdır).
+            values["partyId"] = form.PartyId?.ToString();
+        }
+
+        var request = new RecordWriteRequest(values, form.Version);
+        var result = form.Id is { } id
+            ? await Api.PutAsync<RecordResponse>($"{Url}/{id}", request)
+            : await Api.PostAsync<RecordResponse>(Url, request);
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            Toasts.Success(Texts.Get("common.saved"));
+            await Saved.InvokeAsync(result.Value!);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (form.Id is not { } id)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.DeleteAsync($"{Url}/{id}?version={form.Version}");
+        busy = false;
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            Toasts.Success(Texts.Get("common.deleted"));
+            await Saved.InvokeAsync(null);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private static string? Empty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private sealed class AccountForm
+    {
+        public JsonObject Custom { get; set; } = [];
+
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public Guid? PartyId { get; set; }
+
+        public string? Code { get; set; }
+
+        public bool IsCustomer { get; set; } = true;
+
+        public bool IsSupplier { get; set; }
+
+        public string Currency { get; set; } = "TRY";
+
+        public int PaymentTermDays { get; set; }
+
+        public decimal? RiskLimit { get; set; }
+
+        public string Status { get; set; } = "active";
+
+        public string? Notes { get; set; }
+    }
+}

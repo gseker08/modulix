@@ -1,0 +1,427 @@
+@page "/muhasebe/satis-faturalari/yeni"
+@page "/muhasebe/satis-faturalari/{Id:guid}"
+@page "/muhasebe/alis-faturalari/yeni"
+@page "/muhasebe/alis-faturalari/{Id:guid}"
+@* Fatura ekranı (satış ve alış): taslak düzenlenir (üst bilgiler firmanın form düzeninden, kalemler kalem tablosundan), kesilir ya da silinir;
+   kesilmiş fatura salt okunurdur ve gerekçeyle iptal edilir. Tutarlar sunucuda hesaplanır; tablo altındaki toplam önizleme ucundan gelir.
+   Numara, kur, cari snapshot'ı ve durum yalnızca kesimde sunucu tarafından yazılır. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject FormLayouts Layouts
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@Heading · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@Kind.Read">
+    @if (loading)
+    {
+        <LoadingState />
+    }
+    else if (Id is not null && invoice is null)
+    {
+        <EmptyState Title="@Texts.Get("accounting.invoice.not-found")" Icon="file-text" />
+    }
+    else
+    {
+        <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <div class="form-toolbar">
+                <div>
+                    <h2>@Heading</h2>
+                    <p>
+                        <span class="badge @AccountingLabels.InvoiceBadge(Status)">@AccountingLabels.InvoiceStatus(Status)</span>
+                        @if (invoice is not null && WarehouseLabels.Text(invoice, "accountName") is { Length: > 0 } accountName)
+                        {
+                            <span> · @accountName</span>
+                        }
+                    </p>
+                </div>
+                <div class="form-toolbar-actions">
+                    @if (Editable)
+                    {
+                        <UnsavedChanges IsDirty="() => dirty" />
+                        @if (invoice is not null && Session.Can(Kind.Issue))
+                        {
+                            <ConfirmAction Class="btn btn-tonal" Disabled="@(busy || dirty)" Question="@Kind.Text("issue-question")" OnConfirm="IssueAsync">@Kind.Text("issue")</ConfirmAction>
+                        }
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">
+                            @if (saving)
+                            {
+                                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                            }
+                            @Texts.Get("common.save")
+                        </button>
+                    }
+                    else if (Status == AccountingLabels.Issued && Session.Can(Kind.Cancel) && !cancelling)
+                    {
+                        <button type="button" class="btn btn-outline-danger" @onclick="() => cancelling = true">@Texts.Get("accounting.invoice.cancel")</button>
+                    }
+                </div>
+            </div>
+
+            @if (message is not null)
+            {
+                <div class="alert alert-danger" role="alert">@message</div>
+            }
+            @if (warning is not null)
+            {
+                <div class="alert alert-warning" role="status">@warning</div>
+            }
+            @if (Editable && invoice is not null && dirty && Session.Can(Kind.Issue))
+            {
+                <p class="text-muted">@Texts.Get("accounting.invoice.save-before-issue")</p>
+            }
+
+            @if (cancelling)
+            {
+                <div class="card">
+                    <div class="card-body">
+                        <label class="form-label required" for="invoice-cancel-reason">@Texts.Get("accounting.invoice.cancel-reason")</label>
+                        <textarea id="invoice-cancel-reason" class="form-control" rows="2" maxlength="500" aria-required="true" @bind="cancelReason"></textarea>
+                        <FieldError Field="reason" Errors="errors" />
+                        <ConfirmBox Text="@Kind.Text("cancel-question")" ConfirmLabel="@Texts.Get("accounting.invoice.cancel")" Busy="busy" Confirm="CancelAsync" Cancel="() => cancelling = false" />
+                    </div>
+                </div>
+            }
+
+            <div class="record-layout">
+                <aside class="record-summary" aria-label="@Texts.Get("accounting.invoice.summary")">
+                    <div class="summary-card">
+                        <div class="summary-identity">
+                            <span class="summary-avatar" aria-hidden="true"><AppIcon Name="file-text" Size="24" /></span>
+                            <strong class="summary-name">@Heading</strong>
+                            <span class="summary-sub">@AccountingLabels.InvoiceStatus(Status)</span>
+                        </div>
+                        <h3 class="summary-heading">@Texts.Get("accounting.invoice.summary")</h3>
+                        <dl class="summary-facts">
+                            <div><dt>@Texts.Get("accounting.invoice.net")</dt><dd>@AccountingLabels.Money(totals?.NetTotal ?? Amount("netTotal"), Currency)</dd></div>
+                            <div><dt>@Texts.Get("accounting.invoice.tax")</dt><dd>@AccountingLabels.Money(totals?.TaxTotal ?? Amount("taxTotal"), Currency)</dd></div>
+                            <div><dt>@Texts.Get("accounting.invoice.gross")</dt><dd><strong>@AccountingLabels.Money(totals?.GrossTotal ?? Amount("grossTotal"), Currency)</strong></dd></div>
+                            @if (Amount("exchangeRate") is { } rate && Currency != Regional.Currency)
+                            {
+                                <div><dt>@Texts.Get("accounting.invoice.rate")</dt><dd>@rate.ToString("N4", Regional.Numbers) (@AccountingLabels.Date(Value("exchangeRateDate")))</dd></div>
+                                <div><dt>@Texts.Get("accounting.invoice.gross-local")</dt><dd>@AccountingLabels.Money(Amount("grossTotalLocal"), Regional.Currency)</dd></div>
+                            }
+                            @if (!Editable)
+                            {
+                                <div><dt>@Texts.Get("accounting.invoice.tax-number")</dt><dd>@(Value("taxNumber") is { Length: > 0 } tax ? tax : "—")</dd></div>
+                                <div><dt>@Texts.Get("accounting.invoice.address")</dt><dd>@(Value("address") is { Length: > 0 } address ? address : "—")</dd></div>
+                            }
+                            @if (Status == AccountingLabels.Cancelled)
+                            {
+                                <div><dt>@Texts.Get("accounting.invoice.cancel-reason")</dt><dd>@Value("cancelReason")</dd></div>
+                            }
+                        </dl>
+                    </div>
+                </aside>
+
+                <div class="record-main">
+                    @if (Editable)
+                    {
+                        <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("accounting.invoice.tabs")">
+                            <Field Context="f">
+                                @switch (f.Key)
+                                {
+                                    case "accountId":
+                                        <label class="@f.LabelClass()" for="invoice-account">@f.Label</label>
+                                        <LookupPicker Id="invoice-account" LookupKey="@Kind.AccountLookup" @bind-Value="form.AccountId" Required="true"
+                                                      Placeholder="@Texts.Get("accounting.invoice.account-placeholder")" Invalid="@(errors?.ContainsKey("accountId") == true)" />
+                                        <FieldError Field="accountId" Errors="errors" />
+                                        <small class="text-muted">@Texts.Get("accounting.invoice.account-hint")</small>
+                                        break;
+                                    case "supplierDocumentNo":
+                                        <label class="@f.LabelClass()" for="invoice-supplier-document">@f.Label</label>
+                                        <input id="invoice-supplier-document" class="form-control" maxlength="50" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.SupplierDocumentNo" />
+                                        <FieldError Field="supplierDocumentNo" Errors="errors" />
+                                        <small class="text-muted">@Texts.Get("accounting.invoice.supplier-document-hint")</small>
+                                        break;
+                                    case "invoiceDate":
+                                        <label class="@f.LabelClass()" for="invoice-date">@f.Label</label>
+                                        <input id="invoice-date" class="form-control" type="date" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.InvoiceDate" />
+                                        <FieldError Field="invoiceDate" Errors="errors" />
+                                        break;
+                                    case "dueDate":
+                                        <label class="@f.LabelClass()" for="invoice-due">@f.Label</label>
+                                        <input id="invoice-due" class="form-control" type="date" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.DueDate" />
+                                        <FieldError Field="dueDate" Errors="errors" />
+                                        <small class="text-muted">@Texts.Get("accounting.invoice.due-hint")</small>
+                                        break;
+                                    case "ownerId":
+                                        <label class="@f.LabelClass()" for="invoice-owner">@f.Label</label>
+                                        <LookupPicker Id="invoice-owner" LookupKey="@Kind.OwnerLookup" @bind-Value="form.OwnerId" Required="@f.Required" Invalid="@(errors?.ContainsKey("ownerId") == true)" />
+                                        <FieldError Field="ownerId" Errors="errors" />
+                                        break;
+                                    case "notes":
+                                        <label class="@f.LabelClass()" for="invoice-notes">@f.Label</label>
+                                        <textarea id="invoice-notes" class="form-control" rows="3" maxlength="2000" @bind="form.Notes"></textarea>
+                                        <FieldError Field="notes" Errors="errors" />
+                                        break;
+                                }
+                            </Field>
+                        </LayoutForm>
+                    }
+                    else if (invoice is not null)
+                    {
+                        <FormSection Title="@Texts.Get("accounting.invoice.document")" Icon="file-text">
+                            <dl class="summary-facts">
+                                <div><dt>@Texts.Get("accounting.invoice.account")</dt><dd>@Value("accountName")</dd></div>
+                                @if (Kind.IsPurchase)
+                                {
+                                    <div><dt>@Texts.Get("accounting.invoices.col.supplier-document")</dt><dd>@Value("supplierDocumentNo")</dd></div>
+                                }
+                                <div><dt>@Texts.Get("accounting.invoices.col.date")</dt><dd>@AccountingLabels.Date(Value("invoiceDate"))</dd></div>
+                                <div><dt>@Texts.Get("accounting.invoices.col.due")</dt><dd>@AccountingLabels.Date(Value("dueDate"))</dd></div>
+                                @if (Value("notes") is { Length: > 0 } notes)
+                                {
+                                    <div><dt>@Texts.Get("accounting.invoice.notes")</dt><dd>@notes</dd></div>
+                                }
+                            </dl>
+                        </FormSection>
+                    }
+
+                    <FormSection Title="@Texts.Get("accounting.invoice.lines")" Icon="list">
+                        <InvoiceLinesEditor Lines="form.Lines" ReadOnly="@(!Editable)" Currency="@Currency" Changed="LinesChangedAsync" />
+                        <FieldError Field="lines" Errors="errors" />
+                    </FormSection>
+
+                    @if (Editable)
+                    {
+                        <div class="form-actions">
+                            @if (invoice is not null && Session.Can(Kind.Write))
+                            {
+                                <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get("accounting.invoice.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                            }
+                            <a class="btn btn-outline-secondary" href="@Kind.Route">@Texts.Get("common.cancel")</a>
+                            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">@Texts.Get("common.save")</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </form>
+    }
+</AuthGate>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private InvoiceKind Kind = InvoiceKind.Sales;
+    private RecordResponse? invoice;
+    private FormLayoutDto? layout;
+    private InvoiceForm form = new();
+    private InvoicePreviewDto? totals;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string? warning;
+    private string? cancelReason;
+    private bool loading = true;
+    private bool busy;
+    private bool saving;
+    private bool dirty;
+    private bool cancelling;
+
+    private string Status => invoice is null ? AccountingLabels.Draft : WarehouseLabels.Text(invoice, "status");
+
+    private bool Editable => Status == AccountingLabels.Draft && Session.Can(Kind.Write);
+
+    private string Currency => invoice is not null ? WarehouseLabels.Text(invoice, "currency") : Regional.Currency;
+
+    private string Heading => invoice is null
+        ? Kind.Text("new")
+        : WarehouseLabels.Text(invoice, Kind.IsPurchase ? "supplierDocumentNo" : "number") is { Length: > 0 } number ? number : Texts.Get("accounting.invoice.draft-title");
+
+    private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(Kind.EntityKey)];
+
+    private string Value(string field) => invoice is null ? string.Empty : WarehouseLabels.Text(invoice, field);
+
+    private decimal? Amount(string field) => invoice is null ? null : AccountingLabels.Amount(invoice, field);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Kind = Navigation.Uri.Contains("/alis-faturalari", StringComparison.Ordinal) ? InvoiceKind.Purchase : InvoiceKind.Sales;
+        loading = true;
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(Kind.Read))
+        {
+            loading = false;
+            return;
+        }
+
+        await Lookups.LoadAsync();
+        layout = await Layouts.ForAsync(Kind.EntityKey);
+        invoice = null;
+        if (Id is { } id)
+        {
+            var result = await Api.GetAsync<RecordResponse>($"/api/records/{Kind.EntityKey}/{id}");
+            invoice = result.Value;
+            message = result.Error;
+        }
+
+        Fill();
+        loading = false;
+    }
+
+    private void Fill()
+    {
+        form = invoice is { } r
+            ? new InvoiceForm
+            {
+                AccountId = WarehouseLabels.Id(r, "accountId"), SupplierDocumentNo = WarehouseLabels.Text(r, "supplierDocumentNo"),
+                InvoiceDate = Day(WarehouseLabels.Text(r, "invoiceDate")), DueDate = Day(WarehouseLabels.Text(r, "dueDate")),
+                OwnerId = WarehouseLabels.Id(r, "ownerId"), Notes = WarehouseLabels.Text(r, "notes"),
+                Lines = InvoiceLinesEditor.Parse(r.Values["lines"] as JsonArray), Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
+            }
+            : new InvoiceForm { InvoiceDate = DateOnly.FromDateTime(DateTime.Now), Lines = [new()] };
+        totals = null;
+        dirty = false;
+        cancelling = false;
+        errors = null;
+    }
+
+    private static DateOnly? Day(string? iso) =>
+        DateOnly.TryParseExact(iso, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateOnly d) ? d : null;
+
+    // Kalem değişince toplam sunucunun önizleme ucundan alınır (hesap kuralı tek yerde, sunucuda kalır).
+    private async Task LinesChangedAsync()
+    {
+        dirty = true;
+        var request = new InvoicePreviewRequest([.. form.Lines.Select(l => new InvoicePreviewLine(l.Quantity ?? 0, l.UnitPrice ?? 0, l.DiscountPercent ?? 0, l.TaxRatePercent))]);
+        var result = await Api.PostAsync<InvoicePreviewDto>("/api/accounting/invoices/preview", request);
+        if (result.IsSuccess)
+        {
+            totals = result.Value;
+            InvoiceLinesEditor.Apply(form.Lines, totals!);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = saving = true;
+        var values = new JsonObject
+        {
+            ["accountId"] = form.AccountId?.ToString(),
+            ["invoiceDate"] = form.InvoiceDate?.ToString("yyyy-MM-dd"),
+            ["dueDate"] = form.DueDate?.ToString("yyyy-MM-dd"),
+            ["ownerId"] = form.OwnerId?.ToString(),
+            ["notes"] = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim(),
+            ["lines"] = InvoiceLinesEditor.ToJson(form.Lines),
+            ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
+        };
+        if (Kind.IsPurchase)
+        {
+            values["supplierDocumentNo"] = string.IsNullOrWhiteSpace(form.SupplierDocumentNo) ? null : form.SupplierDocumentNo.Trim();
+        }
+
+        var request = new RecordWriteRequest(values, invoice?.Version);
+        var result = invoice is { } current
+            ? await Api.PutAsync<RecordResponse>($"/api/records/{Kind.EntityKey}/{current.Id}", request)
+            : await Api.PostAsync<RecordResponse>($"/api/records/{Kind.EntityKey}", request);
+        busy = saving = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.saved"));
+        message = null;
+        if (invoice is null)
+        {
+            Navigation.NavigateTo($"{Kind.Route}/{result.Value!.Id}");
+            return;
+        }
+
+        invoice = result.Value;
+        Fill();
+    }
+
+    private async Task IssueAsync()
+    {
+        if (invoice is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<IssueInvoiceResponse>($"/api/accounting/{Kind.ActionSegment}/{invoice.Id}/issue", new IssueInvoiceRequest(invoice.Version));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        invoice = result.Value!.Invoice;
+        warning = result.Value.Warning;
+        message = null;
+        Fill();
+        Toasts.Success(Kind.Text("issued"));
+    }
+
+    private async Task CancelAsync()
+    {
+        if (invoice is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"/api/accounting/{Kind.ActionSegment}/{invoice.Id}/cancel", new CancelInvoiceRequest(invoice.Version, cancelReason));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        invoice = result.Value;
+        message = null;
+        cancelReason = null;
+        Fill();
+        Toasts.Success(Texts.Get("accounting.invoice.cancelled"));
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (invoice is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.DeleteAsync($"/api/records/{Kind.EntityKey}/{invoice.Id}?version={invoice.Version}");
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        dirty = false;
+        Toasts.Success(Texts.Get("common.deleted"));
+        Navigation.NavigateTo(Kind.Route);
+    }
+
+    private sealed class InvoiceForm
+    {
+        public JsonObject Custom { get; set; } = [];
+
+        public Guid? AccountId { get; set; }
+
+        public string? SupplierDocumentNo { get; set; }
+
+        public DateOnly? InvoiceDate { get; set; }
+
+        public DateOnly? DueDate { get; set; }
+
+        public Guid? OwnerId { get; set; }
+
+        public string? Notes { get; set; }
+
+        public List<InvoiceLinesEditor.LineRow> Lines { get; set; } = [];
+    }
+}

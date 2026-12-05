@@ -76,6 +76,9 @@ public class AccountingRulesTests
         Assert.Equal(
             [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices],
             Module.OptionalFeatures.Select(f => f.Key));
+        Assert.Equal(
+            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices],
+            [AccountingAccess.SalesInvoicesFeature, AccountingAccess.PurchaseInvoicesFeature]);
     }
 
     [Fact]
