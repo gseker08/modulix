@@ -104,8 +104,11 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
         }
 
         List<Guid> ids = [.. entities.Select(a => a.Id)];
+
+        // Kapalı iade bölümünün belgeleri ekstreye girmez; bakiye de onları saymaz (bakiye = ekstre toplamı).
+        List<string> hiddenKinds = [.. await Context.Balances.HiddenKindsAsync(cancellationToken)];
         List<BalanceRow> invoices = await Context.Data.Set<Invoice>().AsNoTracking()
-            .Where(i => ids.Contains(i.AccountId) && i.Status == Invoice.Statuses.Issued)
+            .Where(i => ids.Contains(i.AccountId) && i.Status == Invoice.Statuses.Issued && !hiddenKinds.Contains(i.Kind))
             .GroupBy(i => new { i.AccountId, i.Kind })
             .Select(g => new BalanceRow(g.Key.AccountId, g.Key.Kind, g.Sum(i => i.GrossTotal)))
             .ToListAsync(cancellationToken);
@@ -119,7 +122,8 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
             decimal balance = 0m;
             foreach (BalanceRow row in invoices.Where(r => r.AccountId == account.Id))
             {
-                balance += row.Kind == Invoice.Kinds.Sales ? row.Total : -row.Total;
+                // İşaret ekstreyle aynı yardımcıdan gelir (bakiye = ekstre toplamı): satış +, alış −, satıştan iade −, alıştan iade +.
+                balance += InvoiceRules.BalanceSign(row.Kind) * row.Total;
             }
 
             foreach (BalanceRow row in payments.Where(r => r.AccountId == account.Id))

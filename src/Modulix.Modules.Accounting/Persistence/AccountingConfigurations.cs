@@ -74,17 +74,25 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.Notes).HasMaxLength(Invoice.NotesMaxLength);
         builder.Property(i => i.CancelReason).HasMaxLength(Invoice.ReasonMaxLength);
         builder.Property(i => i.PaidAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+        builder.Property(i => i.ReturnedAmount).HasPrecision(18, 2).HasDefaultValue(0m);
         builder.Ignore(i => i.OpenAmount);
+        builder.Ignore(i => i.OriginalInvoiceNumber);
 
         builder.HasOne<Account>().WithMany().HasForeignKey(i => new { i.TenantId, i.AccountId })
             .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        // İade faturası asıl faturaya bağlanır (dilim 4); aynı tenant'ta olmak zorundadır, iade yoksa boştur (kısmi null: kısıt işlemez).
+        builder.HasOne<Invoice>().WithMany().HasForeignKey(i => new { i.TenantId, i.OriginalInvoiceId })
+            .HasPrincipalKey(i => new { i.TenantId, i.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(i => i.Lines).WithOne().HasForeignKey(l => new { l.TenantId, l.InvoiceId })
             .HasPrincipalKey(i => new { i.TenantId, i.Id }).OnDelete(DeleteBehavior.Cascade);
 
-        // Numara şirket içinde tektir (seri şirket başınadır; iptal edilen de numarasını tutar); alışta tedarikçi belge numarası aynı caride tektir.
+        // Numara şirket içinde tektir (seri şirket başınadır; iptal edilen de numarasını tutar); alışta tedarikçinin, satıştan iadede müşterinin belge numarası
+        // aynı caride ve aynı türde tektir (alış faturası ile satıştan iade numaraları birbirine çarpmaz).
         builder.HasIndex(i => new { i.TenantId, i.CompanyId, i.Number }).IsUnique().HasFilter("[Number] IS NOT NULL").HasDatabaseName("UX_Invoices_Number");
-        builder.HasIndex(i => new { i.TenantId, i.AccountId, i.SupplierDocumentNo }).IsUnique()
+        builder.HasIndex(i => new { i.TenantId, i.AccountId, i.Kind, i.SupplierDocumentNo }).IsUnique()
             .HasFilter("[SupplierDocumentNo] IS NOT NULL").HasDatabaseName("UX_Invoices_SupplierDocument");
+        builder.HasIndex(i => new { i.TenantId, i.OriginalInvoiceId }).HasFilter("[OriginalInvoiceId] IS NOT NULL").HasDatabaseName("IX_Invoices_Original");
         builder.HasIndex(i => new { i.TenantId, i.CompanyId, i.Kind, i.Status, i.InvoiceDate }).HasDatabaseName("IX_Invoices_List");
         builder.HasIndex(i => new { i.TenantId, i.AccountId }).HasDatabaseName("IX_Invoices_Account");
         builder.HasIndex(i => new { i.TenantId, i.OwnerId }).HasDatabaseName("IX_Invoices_Owner");

@@ -2,9 +2,13 @@
 @page "/muhasebe/satis-faturalari/{Id:guid}"
 @page "/muhasebe/alis-faturalari/yeni"
 @page "/muhasebe/alis-faturalari/{Id:guid}"
+@page "/muhasebe/satis-iadeleri/{Id:guid}"
+@page "/muhasebe/alis-iadeleri/{Id:guid}"
 @* Fatura ekranı (satış ve alış): taslak düzenlenir (üst bilgiler firmanın form düzeninden, kalemler kalem tablosundan), kesilir ya da silinir;
    kesilmiş fatura salt okunurdur ve gerekçeyle iptal edilir. Tutarlar sunucuda hesaplanır; tablo altındaki toplam önizleme ucundan gelir.
-   Numara, kur, cari snapshot'ı ve durum yalnızca kesimde sunucu tarafından yazılır. *@
+   Numara, kur, cari snapshot'ı ve durum yalnızca kesimde sunucu tarafından yazılır.
+   İade (satıştan/alıştan): asıl faturadan "İade oluştur" ile taslak açılır; kalemler asıl kalemdir (yalnız miktar düzenlenir, kalem çıkarılabilir),
+   tahsilat/ödeme eylemi yoktur. Asıl faturada iade edilen tutar ve bağlı iadeler görünür. *@
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 @inject SessionState Session
@@ -54,9 +58,13 @@
                             @Texts.Get("common.save")
                         </button>
                     }
-                    @if (!Editable && Status == AccountingLabels.Issued && Amount("openAmount") > 0m && Session.Can(PaymentOf.Write))
+                    @if (!Kind.IsReturn && !Editable && Status == AccountingLabels.Issued && Amount("openAmount") > 0m && Session.Can(PaymentOf.Write))
                     {
                         <a class="btn btn-tonal" href="@($"{PaymentOf.Route}/yeni?cari={Value("accountId")}")"><AppIcon Name="wallet" Size="16" /> @PaymentOf.Text("new")</a>
+                    }
+                    @if (returnable is { CanReturn: true } && Kind.ReturnKind is { } returnKind && Session.Can(returnKind.Write) && Status == AccountingLabels.Issued)
+                    {
+                        <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="CreateReturnAsync"><AppIcon Name="repeat" Size="16" /> @Texts.Get("accounting.invoice.return-create")</button>
                     }
                     @if (!Editable && Status == AccountingLabels.Issued && Session.Can(Kind.Cancel) && !cancelling)
                     {
@@ -113,7 +121,15 @@
                                 <div><dt>@Texts.Get("accounting.invoice.tax-number")</dt><dd>@(Value("taxNumber") is { Length: > 0 } tax ? tax : "—")</dd></div>
                                 <div><dt>@Texts.Get("accounting.invoice.address")</dt><dd>@(Value("address") is { Length: > 0 } address ? address : "—")</dd></div>
                             }
-                            @if (Status == AccountingLabels.Issued)
+                            @if (Kind.IsReturn && invoice is not null && Value("originalInvoiceId") is { Length: > 0 } originalId)
+                            {
+                                <div><dt>@Texts.Get("accounting.invoice.original")</dt><dd><a href="@($"{Kind.OriginalKind!.Route}/{originalId}")">@(Value("originalInvoiceNumber") is { Length: > 0 } originalNumber ? originalNumber : "—")</a></dd></div>
+                            }
+                            @if (!Kind.IsReturn && Status == AccountingLabels.Issued && Amount("returnedAmount") is > 0m)
+                            {
+                                <div><dt>@Texts.Get("accounting.invoice.returned")</dt><dd>@AccountingLabels.Money(Amount("returnedAmount"), Currency)</dd></div>
+                            }
+                            @if (!Kind.IsReturn && Status == AccountingLabels.Issued)
                             {
                                 <div><dt>@Texts.Get("accounting.invoice.paid")</dt><dd>@AccountingLabels.Money(Amount("paidAmount"), Currency)</dd></div>
                                 <div><dt>@Texts.Get("accounting.invoice.open")</dt><dd><strong>@AccountingLabels.Money(Amount("openAmount"), Currency)</strong></dd></div>
@@ -145,7 +161,7 @@
                                         <label class="@f.LabelClass()" for="invoice-supplier-document">@f.Label</label>
                                         <input id="invoice-supplier-document" class="form-control" maxlength="50" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.SupplierDocumentNo" />
                                         <FieldError Field="supplierDocumentNo" Errors="errors" />
-                                        <small class="text-muted">@Texts.Get("accounting.invoice.supplier-document-hint")</small>
+                                        <small class="text-muted">@Texts.Get(Kind.IsReturn ? "accounting.invoice.customer-document-hint" : "accounting.invoice.supplier-document-hint")</small>
                                         break;
                                     case "invoiceDate":
                                         <label class="@f.LabelClass()" for="invoice-date">@f.Label</label>
@@ -177,12 +193,19 @@
                         <FormSection Title="@Texts.Get("accounting.invoice.document")" Icon="file-text">
                             <dl class="summary-facts">
                                 <div><dt>@Texts.Get("accounting.invoice.account")</dt><dd>@Value("accountName")</dd></div>
-                                @if (Kind.IsPurchase)
+                                @if (Kind.IsReturn && !Kind.HasDocumentNo)
                                 {
-                                    <div><dt>@Texts.Get("accounting.invoices.col.supplier-document")</dt><dd>@Value("supplierDocumentNo")</dd></div>
+                                    <div><dt>@Texts.Get("accounting.invoices.col.number")</dt><dd>@(Value("number") is { Length: > 0 } serial ? serial : "—")</dd></div>
+                                }
+                                @if (Kind.HasDocumentNo)
+                                {
+                                    <div><dt>@Texts.Get(Kind.IsReturn ? "accounting.invoices.col.customer-document" : "accounting.invoices.col.supplier-document")</dt><dd>@Value("supplierDocumentNo")</dd></div>
                                 }
                                 <div><dt>@Texts.Get("accounting.invoices.col.date")</dt><dd>@AccountingLabels.Date(Value("invoiceDate"))</dd></div>
-                                <div><dt>@Texts.Get("accounting.invoices.col.due")</dt><dd>@AccountingLabels.Date(Value("dueDate"))</dd></div>
+                                @if (!Kind.IsReturn)
+                                {
+                                    <div><dt>@Texts.Get("accounting.invoices.col.due")</dt><dd>@AccountingLabels.Date(Value("dueDate"))</dd></div>
+                                }
                                 @if (Value("notes") is { Length: > 0 } notes)
                                 {
                                     <div><dt>@Texts.Get("accounting.invoice.notes")</dt><dd>@notes</dd></div>
@@ -192,9 +215,41 @@
                     }
 
                     <FormSection Title="@Texts.Get("accounting.invoice.lines")" Icon="list">
-                        <InvoiceLinesEditor Lines="form.Lines" ReadOnly="@(!Editable)" Currency="@Currency" Changed="LinesChangedAsync" />
+                        @if (Kind.IsReturn && Editable)
+                        {
+                            <p class="text-muted">@Texts.Get("accounting.invoice.return-lines-hint")</p>
+                        }
+                        <InvoiceLinesEditor Lines="form.Lines" ReadOnly="@(!Editable)" ReturnMode="Kind.IsReturn" Currency="@Currency" Changed="LinesChangedAsync" />
                         <FieldError Field="lines" Errors="errors" />
                     </FormSection>
+
+                    @if (!Kind.IsReturn && returns is { Count: > 0 } && Kind.ReturnKind is { } listKind)
+                    {
+                        <FormSection Title="@Texts.Get("accounting.invoice.returns")" Icon="repeat">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("accounting.invoice.returns")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@Texts.Get("accounting.invoices.col.number")</th>
+                                        <th scope="col">@Texts.Get("accounting.invoices.col.date")</th>
+                                        <th scope="col">@Texts.Get("common.field.status")</th>
+                                        <th scope="col">@Texts.Get("accounting.invoices.col.total")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in returns)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("accounting.invoices.col.number")" class="primary"><a href="@($"{listKind.Route}/{item.Id}")">@(WarehouseLabels.Text(item, "number") is { Length: > 0 } itemNumber ? itemNumber : Texts.Get("accounting.invoice.draft-title"))</a></td>
+                                            <td data-label="@Texts.Get("accounting.invoices.col.date")">@AccountingLabels.Date(WarehouseLabels.Text(item, "invoiceDate"))</td>
+                                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @AccountingLabels.InvoiceBadge(WarehouseLabels.Text(item, "status"))">@AccountingLabels.InvoiceStatus(WarehouseLabels.Text(item, "status"))</span></td>
+                                            <td data-label="@Texts.Get("accounting.invoices.col.total")">@AccountingLabels.Money(AccountingLabels.Amount(item, "grossTotal"), Currency)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </FormSection>
+                    }
 
                     @if (Editable)
                     {
@@ -219,6 +274,8 @@
     private InvoiceKind Kind = InvoiceKind.Sales;
 
     // Faturanın türüne uyan tahsilat (satış) ya da ödeme (alış) ekranı.
+    private ReturnableLinesDto? returnable;
+    private IReadOnlyList<RecordResponse>? returns;
     private PaymentKind PaymentOf => Kind.IsPurchase ? PaymentKind.Disbursement : PaymentKind.Receipt;
     private RecordResponse? invoice;
     private FormLayoutDto? layout;
@@ -242,7 +299,8 @@
 
     private string Heading => invoice is null
         ? Kind.Text("new")
-        : WarehouseLabels.Text(invoice, Kind.IsPurchase ? "supplierDocumentNo" : "number") is { Length: > 0 } number ? number : Texts.Get("accounting.invoice.draft-title");
+        : WarehouseLabels.Text(invoice, Kind.NumberField) is { Length: > 0 } number ? number
+        : Texts.Get("accounting.invoice.draft-title");
 
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(Kind.EntityKey)];
 
@@ -252,7 +310,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        Kind = Navigation.Uri.Contains("/alis-faturalari", StringComparison.Ordinal) ? InvoiceKind.Purchase : InvoiceKind.Sales;
+        Kind = InvoiceKind.FromUri(Navigation.Uri);
         loading = true;
         await Session.EnsureLoadedAsync();
         if (!Session.Can(Kind.Read))
@@ -264,15 +322,68 @@
         await Lookups.LoadAsync();
         layout = await Layouts.ForAsync(Kind.EntityKey);
         invoice = null;
+        returnable = null;
+        returns = null;
         if (Id is { } id)
         {
             var result = await Api.GetAsync<RecordResponse>($"/api/records/{Kind.EntityKey}/{id}");
             invoice = result.Value;
             message = result.Error;
+            await LoadReturnsAsync(id);
         }
 
         Fill();
         loading = false;
+    }
+
+    // Kesilmiş asıl faturada: iade edilebilir kalemler ("İade oluştur") ve bağlı iadeler (iade okuma izniyle, sunucudaki originalInvoiceId süzgeciyle).
+    private async Task LoadReturnsAsync(Guid id)
+    {
+        if (Kind.ReturnKind is not { } returnKind || invoice is null || WarehouseLabels.Text(invoice, "status") != AccountingLabels.Issued)
+        {
+            return;
+        }
+
+        if (Session.Can(returnKind.Write))
+        {
+            returnable = (await Api.GetAsync<ReturnableLinesDto>($"/api/accounting/{Kind.ActionSegment}/{id}/returnable-lines")).Value;
+        }
+
+        if (Session.Can(returnKind.Read))
+        {
+            returns = (await Api.GetAsync<RecordPageResponse>($"/api/records/{returnKind.EntityKey}?originalInvoiceId={id}&pageSize=50")).Value?.Items;
+        }
+    }
+
+    // Kalan miktarlarla iade taslağı açar ve iade ekranına gider; müşteri belge no kesimden önce ekranda girilir.
+    private async Task CreateReturnAsync()
+    {
+        if (invoice is null || Kind.ReturnKind is not { } returnKind || returnable is not { CanReturn: true })
+        {
+            return;
+        }
+
+        busy = true;
+        JsonObject values = new()
+        {
+            ["originalInvoiceId"] = invoice.Id.ToString(),
+            ["invoiceDate"] = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd"),
+            ["lines"] = new JsonArray([.. returnable.Lines.Where(l => l.RemainingQuantity > 0m).Select(l => (JsonNode)new JsonObject
+            {
+                ["originalLineId"] = l.LineId.ToString(),
+                ["quantity"] = l.RemainingQuantity,
+            })]),
+        };
+        var result = await Api.PostAsync<RecordResponse>($"/api/records/{returnKind.EntityKey}", new RecordWriteRequest(values));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("accounting.invoice.return-created"));
+        Navigation.NavigateTo($"{returnKind.Route}/{result.Value!.Id}");
     }
 
     private void Fill()
@@ -313,15 +424,19 @@
         busy = saving = true;
         var values = new JsonObject
         {
-            ["accountId"] = form.AccountId?.ToString(),
             ["invoiceDate"] = form.InvoiceDate?.ToString("yyyy-MM-dd"),
-            ["dueDate"] = form.DueDate?.ToString("yyyy-MM-dd"),
             ["ownerId"] = form.OwnerId?.ToString(),
             ["notes"] = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim(),
-            ["lines"] = InvoiceLinesEditor.ToJson(form.Lines),
+            ["lines"] = Kind.IsReturn ? InvoiceLinesEditor.ToReturnJson(form.Lines) : InvoiceLinesEditor.ToJson(form.Lines),
             ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
         };
-        if (Kind.IsPurchase)
+        if (!Kind.IsReturn)
+        {
+            values["accountId"] = form.AccountId?.ToString();
+            values["dueDate"] = form.DueDate?.ToString("yyyy-MM-dd");
+        }
+
+        if (Kind.HasDocumentNo)
         {
             values["supplierDocumentNo"] = string.IsNullOrWhiteSpace(form.SupplierDocumentNo) ? null : form.SupplierDocumentNo.Trim();
         }
@@ -368,6 +483,7 @@
         }
 
         invoice = result.Value!.Invoice;
+        await LoadReturnsAsync(invoice.Id);
         warning = result.Value.Warning;
         message = null;
         Fill();
@@ -392,6 +508,7 @@
         }
 
         invoice = result.Value;
+        await LoadReturnsAsync(invoice!.Id);
         message = null;
         cancelReason = null;
         Fill();

@@ -15,7 +15,8 @@ public sealed record InvoiceIssueResult(RecordData Invoice, string? Warning);
 /// <summary>
 /// Fatura iş akışı: kesme ve iptal. Tek yazma yolu kayıt boru hattıdır; kapı eylemin izniyle açılır, kapsam, şirket, bölüm, audit, olay ve
 /// sürüm denetimi (409) boru hattında uygulanır. Kesim tek işlemdedir: denetimler, cari snapshot'ı, kur ve toplamlar önce; satış faturasının
-/// numarası en son alınır. Herhangi bir hata işlemi geri alır ve numara harcanmaz (seri boşluksuz kalır).
+/// numarası en son alınır. Satıştan iade ve alıştan iade aynı adımlardan geçer; iade kesimi asıl faturanın iade edilen tutarını artırır, iptali geri alır.
+/// Herhangi bir hata işlemi geri alır ve numara harcanmaz (seri boşluksuz kalır).
 /// </summary>
 public interface IInvoiceWorkflow
 {
@@ -91,10 +92,20 @@ internal sealed class InvoiceWorkflow(
                     : new RecordValidationException([new RecordFieldError(denied.Field, denied.Message)]);
             }
 
-            // Tahsilatı/ödemesi eşlenmiş fatura iptal edilmez: önce eşlenen tahsilat ya da ödeme iptal edilir (bakiye tutarlı kalır).
-            if (invoice.PaidAmount > 0m)
+            bool isReturn = InvoiceRules.IsReturnKind(invoice.Kind);
+            if (!isReturn)
             {
-                throw new RecordConflictException(AccountingMessages.Invoice.HasPayments);
+                // Tahsilatı/ödemesi eşlenmiş fatura iptal edilmez: önce eşlenen tahsilat ya da ödeme iptal edilir (bakiye tutarlı kalır).
+                if (invoice.PaidAmount > 0m)
+                {
+                    throw new RecordConflictException(AccountingMessages.Invoice.HasPayments);
+                }
+
+                // Kesilmiş (iptal edilmemiş) iadesi olan fatura iptal edilmez: önce iade iptal edilir.
+                if (invoice.ReturnedAmount > 0m || await ReturnWorkflow.HasIssuedReturnsAsync(store, invoice.Id, ct))
+                {
+                    throw new RecordConflictException(AccountingMessages.Invoice.HasReturns);
+                }
             }
 
             invoice.Status = Invoice.Statuses.Cancelled;
@@ -103,8 +114,13 @@ internal sealed class InvoiceWorkflow(
             invoice.CancelReason = text;
 
             // Faturanın otomatik fişi varsa ters kayıtla sıfırlanır.
-            string source = invoice.Kind == Invoice.Kinds.Purchase ? JournalEntry.Sources.PurchaseInvoice : JournalEntry.Sources.SalesInvoice;
-            await store.AutoJournal.SourceCancelledAsync(store, source, invoice.Id, text!, ct);
+            if (isReturn)
+            {
+                // İade edilen tutar asıl faturadan geri alınır (asıl fatura sürümü artar; eşzamanlı değişiklik 409).
+                await ReturnWorkflow.ReleaseAsync(store, invoice, ct);
+            }
+
+            await store.AutoJournal.SourceCancelledAsync(store, JournalSourceOf(invoice.Kind), invoice.Id, text!, ct);
         }
 
         using (gate.Open<Invoice>([permissions.Cancel], CancelEffectAsync))
@@ -130,6 +146,14 @@ internal sealed class InvoiceWorkflow(
             throw denied.Field == "status"
                 ? new RecordConflictException(denied.Message)
                 : new RecordValidationException([new RecordFieldError(denied.Field, denied.Message)]);
+        }
+
+        // İade (bilinmeyen tür burada açık hatadır): asıl faturadan kopyalanan cari/kur ve kalem kuralları; fişi iade yöntemi yazar.
+        if (InvoiceRules.IsReturnKind(invoice.Kind))
+        {
+            await ReturnWorkflow.IssueAsync(store, invoice, cancellationToken);
+            await store.AutoJournal.ReturnIssuedAsync(store, invoice, cancellationToken);
+            return;
         }
 
         Account account = await store.Data.Set<Account>().AsNoTracking().SingleAsync(a => a.Id == invoice.AccountId, cancellationToken);
@@ -209,7 +233,7 @@ internal sealed class InvoiceWorkflow(
 
         decimal open = await context.Data.Set<Invoice>().AsNoTracking()
             .Where(i => i.AccountId == account.Id && i.Kind == Invoice.Kinds.Sales && i.Status == Invoice.Statuses.Issued)
-            .SumAsync(i => i.GrossTotal - i.PaidAmount, cancellationToken);
+            .SumAsync(i => i.GrossTotal - i.PaidAmount - i.ReturnedAmount, cancellationToken);
         return open > limit ? AccountingMessages.Invoice.RiskLimitExceeded.Text : null;
     }
 
@@ -217,7 +241,19 @@ internal sealed class InvoiceWorkflow(
     {
         AccountingModule.Entities.SalesInvoice => (AccountingModule.Permissions.SalesInvoicesIssue, AccountingModule.Permissions.SalesInvoicesCancel),
         AccountingModule.Entities.PurchaseInvoice => (AccountingModule.Permissions.PurchaseInvoicesIssue, AccountingModule.Permissions.PurchaseInvoicesCancel),
+        AccountingModule.Entities.SalesReturn => (AccountingModule.Permissions.SalesReturnsIssue, AccountingModule.Permissions.SalesReturnsCancel),
+        AccountingModule.Entities.PurchaseReturn => (AccountingModule.Permissions.PurchaseReturnsIssue, AccountingModule.Permissions.PurchaseReturnsCancel),
         _ => null,
+    };
+
+    /// <summary>Belge türünün otomatik fiş kaynağı; bilinmeyen tür açık hatadır.</summary>
+    private static string JournalSourceOf(string kind) => kind switch
+    {
+        Invoice.Kinds.Sales => JournalEntry.Sources.SalesInvoice,
+        Invoice.Kinds.Purchase => JournalEntry.Sources.PurchaseInvoice,
+        Invoice.Kinds.SalesReturn => JournalEntry.Sources.SalesReturn,
+        Invoice.Kinds.PurchaseReturn => JournalEntry.Sources.PurchaseReturn,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Bilinmeyen fatura türü."),
     };
 
     private static RecordResult<T> Fail<T>(RecordResult<RecordData> result) =>

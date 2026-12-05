@@ -14,6 +14,10 @@ public static class AccountingLookupDefinitions
     public const string SalesInvoiceOwner = "accounting.sales-invoice.owner";
     public const string PurchaseInvoiceAccount = "accounting.purchase-invoice.account";
     public const string PurchaseInvoiceOwner = "accounting.purchase-invoice.owner";
+    public const string SalesReturnAccount = "accounting.sales-return.account";
+    public const string SalesReturnOwner = "accounting.sales-return.owner";
+    public const string PurchaseReturnAccount = "accounting.purchase-return.account";
+    public const string PurchaseReturnOwner = "accounting.purchase-return.owner";
     public const string ReceiptAccount = "accounting.receipt.account";
     public const string ReceiptOwner = "accounting.receipt.owner";
     public const string DisbursementAccount = "accounting.disbursement.account";
@@ -53,6 +57,26 @@ public static class AccountingLookupDefinitions
             FixedFilterValue = "supplier",
         },
         new(PurchaseInvoiceOwner, AccountingModule.Entities.PurchaseInvoice, "ownerId", "Sorumlu", LookupTargetKind.Member)
+        {
+            SearchDescription = "Üyenin görünen adı",
+        },
+        new(SalesReturnAccount, AccountingModule.Entities.SalesReturn, "accountId", "Cari hesap", LookupTargetKind.Record, AccountingModule.Entities.Account)
+        {
+            LabelFields = AccountLabel,
+            SecondaryFields = AccountSecondary,
+            SearchDescription = "Firma ünvanı, vergi numarası ve cari kodu (iade asıl faturanın carisine yapılır)",
+        },
+        new(SalesReturnOwner, AccountingModule.Entities.SalesReturn, "ownerId", "Sorumlu", LookupTargetKind.Member)
+        {
+            SearchDescription = "Üyenin görünen adı",
+        },
+        new(PurchaseReturnAccount, AccountingModule.Entities.PurchaseReturn, "accountId", "Cari hesap", LookupTargetKind.Record, AccountingModule.Entities.Account)
+        {
+            LabelFields = AccountLabel,
+            SecondaryFields = AccountSecondary,
+            SearchDescription = "Firma ünvanı, vergi numarası ve cari kodu (iade asıl faturanın carisine yapılır)",
+        },
+        new(PurchaseReturnOwner, AccountingModule.Entities.PurchaseReturn, "ownerId", "Sorumlu", LookupTargetKind.Member)
         {
             SearchDescription = "Üyenin görünen adı",
         },
