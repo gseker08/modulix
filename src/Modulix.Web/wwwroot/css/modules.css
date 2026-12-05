@@ -221,8 +221,14 @@
 }
 
 /* ---- Rapor merkezi (ADR-0035 dilim 3) ---- */
+/* Geniş rapor tablosu kendi kabında yatay kayar: içerik paneli (width: fit-content) tablonun genişliğine göre büyümez,
+   yoksa telefonda bütün sayfa yatay kayar. inline-size kapsaması kabın içerik genişliğini panelin hesabından çıkarır;
+   position: relative gizli tablo başlığını (visually-hidden caption, mutlak konumlu) da kabın kırpmasına alır. */
 .report-table-wrap {
+    position: relative;
     margin-bottom: .5rem;
+    width: 100%;
+    contain: inline-size;
 }
 
 .report-table {

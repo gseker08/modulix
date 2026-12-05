@@ -217,7 +217,7 @@
                         }
                         @if (CanEdit)
                         {
-                            <button type="button" class="btn btn-tonal" disabled="@(form.Lines.Count >= AccountingAccess.MaxJournalLines)" @onclick="AddLine"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.journal.add-line")</button>
+                            <button type="button" class="btn btn-tonal mt-3" disabled="@(form.Lines.Count >= AccountingAccess.MaxJournalLines)" @onclick="AddLine"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.journal.add-line")</button>
                             @if (ledgerOptions.Count == 0)
                             {
                                 <p class="text-muted">@Texts.Get("accounting.journal.no-ledger-hint")</p>

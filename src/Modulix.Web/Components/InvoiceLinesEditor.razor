@@ -15,10 +15,10 @@ else
                 <th scope="col">@Texts.Get("accounting.lines.col.name")</th>
                 <th scope="col">@Texts.Get("accounting.lines.col.quantity")</th>
                 <th scope="col">@Texts.Get("accounting.lines.col.unit")</th>
-                <th scope="col">@Texts.Get("accounting.lines.col.price")</th>
+                <th scope="col" class="text-end">@Texts.Get("accounting.lines.col.price")</th>
                 <th scope="col">@Texts.Get("accounting.lines.col.discount")</th>
                 <th scope="col">@Texts.Get("accounting.lines.col.tax-rate")</th>
-                <th scope="col">@Texts.Get("accounting.lines.col.gross")</th>
+                <th scope="col" class="text-end">@Texts.Get("accounting.lines.col.gross")</th>
                 @if (!ReadOnly)
                 {
                     <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
@@ -36,10 +36,10 @@ else
                         <td data-label="@Texts.Get("accounting.lines.col.name")" class="primary">@line.Name@(string.IsNullOrEmpty(line.Description) ? "" : " · " + line.Description)</td>
                         <td data-label="@Texts.Get("accounting.lines.col.quantity")">@line.Quantity?.ToString("0.####", Regional.Numbers)</td>
                         <td data-label="@Texts.Get("accounting.lines.col.unit")">@(string.IsNullOrEmpty(line.UnitName) ? "—" : line.UnitName)</td>
-                        <td data-label="@Texts.Get("accounting.lines.col.price")">@AccountingLabels.Money(line.UnitPrice, Currency)</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.price")" class="text-end">@AccountingLabels.Money(line.UnitPrice, Currency)</td>
                         <td data-label="@Texts.Get("accounting.lines.col.discount")">@($"%{(line.DiscountPercent ?? 0).ToString("0.##", Regional.Numbers)}")</td>
                         <td data-label="@Texts.Get("accounting.lines.col.tax-rate")">@($"%{line.TaxRatePercent.ToString("0.##", Regional.Numbers)}")</td>
-                        <td data-label="@Texts.Get("accounting.lines.col.gross")">@AccountingLabels.Money(line.Gross, Currency)</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.gross")" class="text-end">@AccountingLabels.Money(line.Gross, Currency)</td>
                     }
                     else
                     {
@@ -66,7 +66,7 @@ else
                                 }
                             </select>
                         </td>
-                        <td data-label="@Texts.Get("accounting.lines.col.gross")">@AccountingLabels.Money(line.Gross, Currency)</td>
+                        <td data-label="@Texts.Get("accounting.lines.col.gross")" class="text-end">@AccountingLabels.Money(line.Gross, Currency)</td>
                         <td class="row-menu-cell actions">
                             <IconAction Icon="arrow-up" Label="@Texts.Get("accounting.lines.up")" Disabled="@(i == 0)" OnClick="() => MoveAsync(i, -1)" />
                             <IconAction Icon="arrow-down" Label="@Texts.Get("accounting.lines.down")" Disabled="@(i == Lines.Count - 1)" OnClick="() => MoveAsync(i, 1)" />
@@ -81,7 +81,7 @@ else
 
 @if (!ReadOnly)
 {
-    <button type="button" class="btn btn-tonal" disabled="@(Lines.Count >= AccountingAccess.MaxLines)" @onclick="AddAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.lines.add")</button>
+    <button type="button" class="btn btn-tonal mt-3" disabled="@(Lines.Count >= AccountingAccess.MaxLines)" @onclick="AddAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.lines.add")</button>
 }
 
 @code {
