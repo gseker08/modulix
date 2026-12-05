@@ -38,7 +38,7 @@
                     {
                         <tr>
                             <td data-label="@Texts.Get("logistics.cargo-list.col.pickup")">@(FleetLabels.Day(WarehouseLabels.Text(shipment, "pickupDate")) is { } day ? FleetLabels.Date(day) : "—")</td>
-                            <td data-label="@Texts.Get("logistics.cargo-list.col.route")" class="primary"><a href="lojistik/sevkiyatlar">@LogisticsLabels.Route(shipment)</a></td>
+                            <td data-label="@Texts.Get("logistics.cargo-list.col.route")" class="primary"><a href="lojistik/sevkiyatlar?ac=@shipment.Id">@LogisticsLabels.Route(shipment)</a></td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @LogisticsLabels.CargoStatusBadge(WarehouseLabels.Text(shipment, "status"))">@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, WarehouseLabels.Text(shipment, "status"))</span></td>
                         </tr>
                     }

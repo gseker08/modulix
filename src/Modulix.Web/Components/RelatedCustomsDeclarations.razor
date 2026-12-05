@@ -38,7 +38,7 @@
                     @foreach (var declaration in declarations)
                     {
                         <tr>
-                            <td data-label="@Texts.Get("warehouse.registrationNo")" class="primary"><a href="depo/beyannameler">@WarehouseLabels.Text(declaration, "registrationNo")</a></td>
+                            <td data-label="@Texts.Get("warehouse.registrationNo")" class="primary"><a href="depo/beyannameler?ac=@declaration.Id">@WarehouseLabels.Text(declaration, "registrationNo")</a></td>
                             <td data-label="@Texts.Get("warehouse.regime")">@Lookups.Label(WarehouseAccess.CustomsRegimeList, WarehouseLabels.Text(declaration, "regimeKey"))</td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @WarehouseLabels.DeclarationBadge(Lookups.CategoryOf(WarehouseAccess.DeclarationStatusList, WarehouseLabels.Text(declaration, "statusKey")))">@Lookups.Label(WarehouseAccess.DeclarationStatusList, WarehouseLabels.Text(declaration, "statusKey"))</span></td>
                         </tr>
@@ -82,7 +82,7 @@
                     {
                         bool active = lot.Values["isActive"]?.GetValue<bool>() ?? true;
                         <tr>
-                            <td data-label="@Texts.Get("warehouse.lotNo")" class="primary"><a href="depo/partiler">@WarehouseLabels.Text(lot, "lotNo")</a></td>
+                            <td data-label="@Texts.Get("warehouse.lotNo")" class="primary"><a href="depo/partiler?ac=@lot.Id">@WarehouseLabels.Text(lot, "lotNo")</a></td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @(active ? "status-customer" : "status-inactive")">@WarehouseLabels.ActiveText(active)</span></td>
                         </tr>
                     }

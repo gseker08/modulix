@@ -15452,6 +15452,7 @@
   "accounting.related.title": "Sales invoices",
   "accounting.related.purchase-title": "Purchase invoices",
   "accounting.related.empty": "No related invoices.",
+  "accounting.related.balance-title": "Account balance",
   "accounting.related.note": "Invoices are shown in the account's own currency; currencies are not summed.",
   "nav.app.hr.payroll-periods": "Payroll periods",
   "nav.app.hr.salary-cards": "Salary cards",
@@ -15617,5 +15618,13 @@
   "crm.timeline.kind.maintenance": "Maintenance",
   "crm.timeline.source.customsDeclarations": "Customs declarations",
   "crm.timeline.source.lots": "Lots",
+  "crm.timeline.group.accounting": "Accounting",
+  "crm.timeline.group.logistics": "Logistics",
+  "crm.timeline.group.warehouse": "Warehouse",
+  "crm.timeline.group.fleet": "Fleet",
+  "crm.timeline.group.orders": "Orders",
+  "crm.timeline.group.contracts": "Contracts",
+  "crm.timeline.group.support": "Support",
+  "crm.timeline.group.marketing": "Marketing",
   "crm.timeline.source.maintenance": "Maintenance records"
 }

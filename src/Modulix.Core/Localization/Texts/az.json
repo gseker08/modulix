@@ -15452,6 +15452,7 @@
   "accounting.related.title": "Satış fakturaları",
   "accounting.related.purchase-title": "Alış fakturaları",
   "accounting.related.empty": "Əlaqəli faktura yoxdur.",
+  "accounting.related.balance-title": "Cari balans",
   "accounting.related.note": "Fakturalar cari hesabın öz valyutasında göstərilir; valyutalar toplanmır.",
   "nav.app.hr.payroll-periods": "Əmək haqqı dövrləri",
   "nav.app.hr.salary-cards": "Maaş kartları",
@@ -15617,5 +15618,13 @@
   "crm.timeline.kind.maintenance": "Texniki xidmət",
   "crm.timeline.source.customsDeclarations": "Gömrük bəyannamələri",
   "crm.timeline.source.lots": "Partiyalar",
+  "crm.timeline.group.accounting": "Mühasibat",
+  "crm.timeline.group.logistics": "Logistika",
+  "crm.timeline.group.warehouse": "Anbar",
+  "crm.timeline.group.fleet": "Park",
+  "crm.timeline.group.orders": "Sifarişlər",
+  "crm.timeline.group.contracts": "Müqavilələr",
+  "crm.timeline.group.support": "Dəstək",
+  "crm.timeline.group.marketing": "Marketinq",
   "crm.timeline.source.maintenance": "Texniki xidmət qeydləri"
 }
