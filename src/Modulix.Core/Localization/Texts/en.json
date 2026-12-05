@@ -15606,5 +15606,16 @@
   "crm.timeline.source.shipments": "Shipments",
   "crm.timeline.open.transportRequests": "Pending transport request",
   "crm.timeline.open.shipments": "Open shipment",
-  "logistics.related.empty": "No related shipments."
+  "logistics.related.empty": "No related shipments.",
+  "crm.company.customs": "Customs declarations",
+  "crm.company.lots": "Lots in warehouse",
+  "crm.company.vehicles": "Subcontracted vehicles",
+  "warehouse.related.empty": "No related declarations.",
+  "warehouse.related.lots.empty": "No lots in the warehouse for this company.",
+  "crm.timeline.kind.customsDeclaration": "Customs declaration",
+  "crm.timeline.kind.lot": "Lot",
+  "crm.timeline.kind.maintenance": "Maintenance",
+  "crm.timeline.source.customsDeclarations": "Customs declarations",
+  "crm.timeline.source.lots": "Lots",
+  "crm.timeline.source.maintenance": "Maintenance records"
 }
