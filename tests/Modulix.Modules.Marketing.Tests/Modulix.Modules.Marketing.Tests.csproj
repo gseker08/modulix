@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modulix.Modules.Marketing\Modulix.Modules.Marketing.csproj" />
+    <ProjectReference Include="..\..\src\Modulix.Core\Modulix.Core.csproj" />
   </ItemGroup>
 
 </Project>
