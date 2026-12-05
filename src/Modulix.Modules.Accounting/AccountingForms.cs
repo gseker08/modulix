@@ -35,6 +35,8 @@ public static class AccountingForms
 
         InvoiceForm(AccountingModule.Entities.SalesInvoice, "Satış faturası", purchase: false),
         InvoiceForm(AccountingModule.Entities.PurchaseInvoice, "Alış faturası", purchase: true),
+        ReturnForm(AccountingModule.Entities.SalesReturn, "Satıştan iade", counterpartyDocument: "Müşteri belge no"),
+        ReturnForm(AccountingModule.Entities.PurchaseReturn, "Alıştan iade", counterpartyDocument: null),
         PaymentForm(AccountingModule.Entities.Receipt, "Tahsilat"),
         PaymentForm(AccountingModule.Entities.Disbursement, "Ödeme"),
 
@@ -80,6 +82,22 @@ public static class AccountingForms
             new("method", "Ödeme yöntemi", "odeme", 4, Fixed: true),
             new("reference", "Referans (dekont, çek no)", "odeme", 4),
             new("ownerId", "Sorumlu", "odeme", 4),
+            new("notes", "Notlar", Extras, 12),
+        ]);
+
+    // İade: cari ve kalemler asıl faturadan gelir (kalem tablosu formun altındadır); asıl fatura formda seçilmez, "İade oluştur" ile bağlanır.
+    private static FormDefinition ReturnForm(string entityKey, string displayName, string? counterpartyDocument) =>
+        new(entityKey, displayName,
+        [new(General, "Genel bilgiler"), new("notlar", "Notlar")],
+        [
+            new("belge", "Belge", "file-text"),
+            new("tarih", "Tarih ve sorumlu", "calendar"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "notlar"),
+        ],
+        [
+            .. (counterpartyDocument is null ? [] : new FormFieldDefinition[] { new("supplierDocumentNo", counterpartyDocument, "belge", 12, Fixed: true) }),
+            new("invoiceDate", "İade tarihi", "tarih", 6, Required: true, Fixed: true),
+            new("ownerId", "Sorumlu", "tarih", 6),
             new("notes", "Notlar", Extras, 12),
         ]);
 

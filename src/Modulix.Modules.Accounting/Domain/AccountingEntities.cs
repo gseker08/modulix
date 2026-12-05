@@ -103,7 +103,8 @@ public sealed class Account : AccountingEntity
 /// Satış ya da alış faturası (yol haritası M5.2 alt kümesi). Taslak serbestçe düzenlenir; kesildiğinde cari, kur, kalem ve vergi bilgileri belgede
 /// donar (ana kart sonradan değişse de belge değişmez). Satış faturası kesilirken boşluksuz seriden numara alır; alış faturası tedarikçinin belge
 /// numarasını taşır. Kesilmiş fatura düzenlenemez ve silinemez, yalnızca gerekçeyle iptal edilir; iptal edilen fatura numarasını korur.
-/// Bu belge ön muhasebe kaydıdır; e-Fatura/e-Arşiv yerine geçmez.
+/// Satıştan iade ve alıştan iade aynı tablodadır (Kind): kesilmiş asıl faturadan, kalem bazında miktarla açılır; fiyat, iskonto ve KDV asıl
+/// kalemden gelir. Bu belge ön muhasebe kaydıdır; e-Fatura/e-Arşiv yerine geçmez.
 /// </summary>
 public sealed class Invoice : AccountingEntity
 {
@@ -118,6 +119,12 @@ public sealed class Invoice : AccountingEntity
     {
         public const string Sales = "sales";
         public const string Purchase = "purchase";
+
+        /// <summary>Satıştan iade (müşteriden gelen iade): asıl satış faturasına bağlı; cari bakiyeyi düşürür.</summary>
+        public const string SalesReturn = "sales-return";
+
+        /// <summary>Alıştan iade (tedarikçiye giden iade): asıl alış faturasına bağlı; cari bakiyeyi artırır.</summary>
+        public const string PurchaseReturn = "purchase-return";
     }
 
     public static class Statuses
@@ -136,7 +143,9 @@ public sealed class Invoice : AccountingEntity
     /// <summary>Satış faturasının numarası; taslakta boştur, kesimde seriden verilir ve bir daha değişmez.</summary>
     public string? Number { get; internal set; }
 
-    /// <summary>Alış faturasında tedarikçinin belge numarası; aynı caride tekrar edemez (iptal edilmiş olsa da).</summary>
+    /// <summary>
+    /// Alış faturasında tedarikçinin, satıştan iadede müşterinin belge numarası; aynı caride ve aynı türde tekrar edemez (iptal edilmiş olsa da).
+    /// </summary>
     public string? SupplierDocumentNo { get; internal set; }
 
     public string Status { get; internal set; } = Statuses.Draft;
@@ -191,10 +200,25 @@ public sealed class Invoice : AccountingEntity
     /// </summary>
     public decimal PaidAmount { get; internal set; }
 
+    /// <summary>
+    /// İade faturalarında asıl fatura (aynı şirket ve cari); iade dışındaki faturada boştur. Kesimde cari, kur ve kalem fiyatları asıl faturadan gelir.
+    /// </summary>
+    public Guid? OriginalInvoiceId { get; internal set; }
+
+    /// <summary>
+    /// Asıl faturaya karşı kesilmiş (iptal edilmemiş) iadelerin genel toplamı (belge para biriminde). Yalnızca iade kesimi ve iptali yazar; her
+    /// değişiklik asıl faturanın sürümünü artırır (eşzamanlı iade 409 ile durur). Açık tutarı düşürür.
+    /// </summary>
+    public decimal ReturnedAmount { get; internal set; }
+
+    /// <summary>Asıl faturanın numarası (saklanmaz; iade okunurken doldurulur).</summary>
+    public string? OriginalInvoiceNumber { get; internal set; }
+
     public List<InvoiceLine> Lines { get; } = [];
 
-    /// <summary>Açık (ödenmemiş) tutar; taslak ve iptalde sıfır.</summary>
-    public decimal OpenAmount => Status == Statuses.Issued ? Math.Max(0m, GrossTotal - PaidAmount) : 0m;
+    /// <summary>Açık (ödenmemiş) tutar: genel toplam − eşlenen tahsilat/ödeme − iade; taslak, iptal ve iade belgelerinde sıfır.</summary>
+    public decimal OpenAmount =>
+        Status == Statuses.Issued && !InvoiceRules.IsReturnKind(Kind) ? Math.Max(0m, GrossTotal - PaidAmount - ReturnedAmount) : 0m;
 }
 
 /// <summary>Fatura kalemi. Tutarlar sunucuda hesaplanır (<see cref="InvoiceCalculator"/>); istemciden gelen toplam kullanılmaz.</summary>
@@ -235,6 +259,9 @@ public sealed class InvoiceLine : ITenantEntity, ICompanyScoped
     public decimal Tax { get; internal set; }
 
     public decimal Gross { get; internal set; }
+
+    /// <summary>İade kaleminde asıl faturanın kalemi; iade dışında boştur.</summary>
+    public Guid? OriginalLineId { get; internal set; }
 }
 
 /// <summary>

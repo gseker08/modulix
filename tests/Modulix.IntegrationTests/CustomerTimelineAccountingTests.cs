@@ -155,7 +155,8 @@ public class CustomerTimelineAccountingTests(ModulixApiFactory factory) : IClass
         Assert.Equal([AccountingAccess.SalesInvoiceEntityKey], visible.Items.Select(i => i.EntityKey));
 
         // Satış faturaları bölümü kapalı (ADR-0062): tahsilat da bu bölüme bağlıdır; ikisinin de kaynağı ve satırı yok, alış bölümü açık kalır.
-        await CloseSectionAsync(adminClient, AccountingAccess.SalesInvoicesFeature);
+        // Satıştan iadeler bölümü satış faturalarına bağlıdır; birlikte kapatılır.
+        await CloseSectionAsync(adminClient, AccountingAccess.SalesInvoicesFeature + ",accounting.sales-returns");
         var closed = (await adminClient.GetFromJsonAsync<CustomerTimelineDto>($"/api/crm/companies/{company.Id}/timeline"))!;
         Assert.DoesNotContain(SalesSource, closed.Sources);
         Assert.DoesNotContain(ReceiptSource, closed.Sources);

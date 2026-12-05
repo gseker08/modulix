@@ -31,15 +31,30 @@ else
                 int i = index;
                 LineRow line = Lines[i];
                 <tr>
-                    @if (ReadOnly)
+                    @if (ReadOnly || ReturnMode)
                     {
                         <td data-label="@Texts.Get("accounting.lines.col.name")" class="primary">@line.Name@(string.IsNullOrEmpty(line.Description) ? "" : " · " + line.Description)</td>
-                        <td data-label="@Texts.Get("accounting.lines.col.quantity")">@line.Quantity?.ToString("0.####", Regional.Numbers)</td>
+                        @if (ReturnMode && !ReadOnly)
+                        {
+                            <td data-label="@Texts.Get("accounting.lines.col.quantity")">
+                                <input class="form-control" type="number" min="0" step="0.0001" aria-label="@Texts.Get("accounting.lines.quantity-of", i + 1)" @bind="line.Quantity" @bind:after="NotifyAsync" />
+                            </td>
+                        }
+                        else
+                        {
+                            <td data-label="@Texts.Get("accounting.lines.col.quantity")">@line.Quantity?.ToString("0.####", Regional.Numbers)</td>
+                        }
                         <td data-label="@Texts.Get("accounting.lines.col.unit")">@(string.IsNullOrEmpty(line.UnitName) ? "—" : line.UnitName)</td>
                         <td data-label="@Texts.Get("accounting.lines.col.price")" class="text-end">@AccountingLabels.Money(line.UnitPrice, Currency)</td>
                         <td data-label="@Texts.Get("accounting.lines.col.discount")">@($"%{(line.DiscountPercent ?? 0).ToString("0.##", Regional.Numbers)}")</td>
                         <td data-label="@Texts.Get("accounting.lines.col.tax-rate")">@($"%{line.TaxRatePercent.ToString("0.##", Regional.Numbers)}")</td>
                         <td data-label="@Texts.Get("accounting.lines.col.gross")" class="text-end">@AccountingLabels.Money(line.Gross, Currency)</td>
+                        @if (ReturnMode && !ReadOnly)
+                        {
+                            <td class="row-menu-cell actions">
+                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("accounting.lines.remove-of", i + 1)" OnConfirm="() => RemoveAsync(i)">@Texts.Get("accounting.lines.remove")</ConfirmAction>
+                            </td>
+                        }
                     }
                     else
                     {
@@ -79,7 +94,7 @@ else
     </table>
 }
 
-@if (!ReadOnly)
+@if (!ReadOnly && !ReturnMode)
 {
     <button type="button" class="btn btn-tonal mt-3" disabled="@(Lines.Count >= AccountingAccess.MaxLines)" @onclick="AddAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.lines.add")</button>
 }
@@ -88,6 +103,9 @@ else
     [Parameter, EditorRequired] public List<LineRow> Lines { get; set; } = [];
 
     [Parameter] public bool ReadOnly { get; set; }
+
+    /// <summary>İade faturası: kalemler asıl kalemden gelir; yalnız miktar düzenlenir, kalem çıkarılabilir, eklenemez ya da taşınamaz.</summary>
+    [Parameter] public bool ReturnMode { get; set; }
 
     [Parameter] public string Currency { get; set; } = "TRY";
 
@@ -118,6 +136,7 @@ else
     public static List<LineRow> Parse(JsonArray? lines) =>
         [.. (lines ?? []).OfType<JsonObject>().Select(l => new LineRow
         {
+            OriginalLineId = l["originalLineId"]?.GetValue<string>(),
             Name = l["name"]?.GetValue<string>() ?? string.Empty,
             Description = l["description"]?.GetValue<string>(),
             Quantity = Normalize(l["quantity"]?.GetValue<decimal>()),
@@ -145,6 +164,14 @@ else
             ["taxRatePercent"] = l.TaxRatePercent,
         })];
 
+    /// <summary>İade kaydında gönderilen kalemler: yalnızca asıl kalem kimliği ve miktar (ad, fiyat, KDV asıl kalemden kopyalanır).</summary>
+    public static JsonArray ToReturnJson(IEnumerable<LineRow> lines) =>
+        [.. lines.Where(l => l.OriginalLineId is not null).Select(l => (JsonNode)new JsonObject
+        {
+            ["originalLineId"] = l.OriginalLineId,
+            ["quantity"] = l.Quantity,
+        })];
+
     /// <summary>Önizleme yanıtının satır tutarlarını tablodaki satırlara yazar (sıra aynıdır).</summary>
     public static void Apply(List<LineRow> lines, InvoicePreviewDto preview)
     {
@@ -156,6 +183,8 @@ else
 
     public sealed class LineRow
     {
+        public string? OriginalLineId { get; set; }
+
         public string Name { get; set; } = string.Empty;
 
         public string? Description { get; set; }

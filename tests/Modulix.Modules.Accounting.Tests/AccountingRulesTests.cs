@@ -1,4 +1,5 @@
 using Modulix.Core.Contracts.Modules;
+using Modulix.Core.Contracts.Pricing;
 using Modulix.Core.Modules;
 using Modulix.Modules.Accounting.Domain;
 using Modulix.Shared.Accounting;
@@ -108,11 +109,66 @@ public class AccountingRulesTests
         Assert.Equal("YF-2026-00001", catalog.FindNumberSeries(AccountingModule.JournalNumberSeries)!.Format(1, 2026));
         Assert.True(catalog.FindNumberSeries(AccountingModule.JournalNumberSeries)!.PerCompany);
         Assert.Equal(
-            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices, AccountingModule.Features.GeneralLedger],
+            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices,
+                AccountingModule.Features.SalesReturns, AccountingModule.Features.PurchaseReturns, AccountingModule.Features.GeneralLedger],
             Module.OptionalFeatures.Select(f => f.Key));
         Assert.Equal(
-            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices, AccountingModule.Features.GeneralLedger],
-            [AccountingAccess.SalesInvoicesFeature, AccountingAccess.PurchaseInvoicesFeature, AccountingAccess.GeneralLedgerFeature]);
+            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices, AccountingModule.Features.SalesReturns, AccountingModule.Features.PurchaseReturns, AccountingModule.Features.GeneralLedger],
+            [AccountingAccess.SalesInvoicesFeature, AccountingAccess.PurchaseInvoicesFeature, AccountingAccess.SalesReturnsFeature, AccountingAccess.PurchaseReturnsFeature, AccountingAccess.GeneralLedgerFeature]);
+    }
+
+    [Fact]
+    public void Return_remaining_quantity_follows_previous_returns_and_a_full_return_matches_the_original_totals_without_rounding_drift()
+    {
+        // 3 x 33,33 + %20 KDV: asıl kalem net 99,99, KDV 20,00 (yuvarlanmış), brüt 119,99.
+        InvoiceTotals original = InvoiceCalculator.Calculate([new InvoiceLineInput(3m, 33.33m, 0m, 20m)]);
+        ReturnOriginalLine line = new(3m, 33.33m, 0m, 20m, original.Lines[0].Net, original.Lines[0].Tax, original.Lines[0].Gross);
+
+        Assert.Equal(3m, ReturnRules.Remaining(line, ReturnedSoFar.None));
+        Assert.False(ReturnRules.ExceedsRemaining(line, ReturnedSoFar.None, 3m));
+        Assert.True(ReturnRules.ExceedsRemaining(line, ReturnedSoFar.None, 3.01m));
+
+        // Önce 1 adet iade: tutar tek kalemden hesaplanır.
+        LineAmounts first = ReturnRules.Amounts(line, ReturnedSoFar.None, 1m);
+        ReturnedSoFar afterFirst = new(1m, first.Net, first.Tax, first.Gross);
+        Assert.Equal(2m, ReturnRules.Remaining(line, afterFirst));
+        Assert.True(ReturnRules.ExceedsRemaining(line, afterFirst, 2.5m));
+
+        // Kalanın tamamı: tutar asıl toplamdan önceki iadeler düşülerek bulunur; iki iade asıl toplamla birebir eşittir.
+        LineAmounts rest = ReturnRules.Amounts(line, afterFirst, 2m);
+        Assert.Equal(original.Lines[0].Net, first.Net + rest.Net);
+        Assert.Equal(original.Lines[0].Tax, first.Tax + rest.Tax);
+        Assert.Equal(original.Lines[0].Gross, first.Gross + rest.Gross);
+        Assert.Equal(0m, ReturnRules.Remaining(line, new ReturnedSoFar(3m, original.Lines[0].Net, original.Lines[0].Tax, original.Lines[0].Gross)));
+
+        Assert.False(ReturnRules.ExceedsOriginalTotal(100m, 40m, 60m));
+        Assert.True(ReturnRules.ExceedsOriginalTotal(100m, 40m, 60.01m));
+    }
+
+    [Fact]
+    public void Return_amounts_reduce_the_open_amount_and_the_balance_sign_is_negative_for_sales_returns_and_positive_for_purchase_returns()
+    {
+        Invoice invoice = new() { Kind = Invoice.Kinds.Sales, Status = Invoice.Statuses.Issued, GrossTotal = 1000m, PaidAmount = 300m, ReturnedAmount = 200m };
+        Assert.Equal(500m, invoice.OpenAmount);
+        invoice.ReturnedAmount = 900m;
+        Assert.Equal(0m, invoice.OpenAmount);
+
+        // Tahsilat ve iade birlikte toplamı karşılayınca ödeme durumu "ödendi" olur.
+        Assert.Equal(InvoiceRules.PaymentStatuses.Partial, InvoiceRules.PaymentStatus(Invoice.Statuses.Issued, 1000m, 300m, 200m));
+        Assert.Equal(InvoiceRules.PaymentStatuses.Paid, InvoiceRules.PaymentStatus(Invoice.Statuses.Issued, 1000m, 300m, 700m));
+        Assert.Equal(InvoiceRules.PaymentStatuses.Paid, InvoiceRules.PaymentStatus(Invoice.Statuses.Issued, 1000m, 0m, 1000m));
+
+        // İade belgesinin kendi açık tutarı yoktur.
+        Assert.Equal(0m, new Invoice { Kind = Invoice.Kinds.SalesReturn, Status = Invoice.Statuses.Issued, GrossTotal = 50m }.OpenAmount);
+
+        Assert.Equal(1, InvoiceRules.BalanceSign(Invoice.Kinds.Sales));
+        Assert.Equal(-1, InvoiceRules.BalanceSign(Invoice.Kinds.Purchase));
+        Assert.Equal(-1, InvoiceRules.BalanceSign(Invoice.Kinds.SalesReturn));
+        Assert.Equal(1, InvoiceRules.BalanceSign(Invoice.Kinds.PurchaseReturn));
+        Assert.Equal(Invoice.Kinds.Sales, InvoiceRules.OriginalKindOf(Invoice.Kinds.SalesReturn));
+        Assert.Equal(Invoice.Kinds.Purchase, InvoiceRules.OriginalKindOf(Invoice.Kinds.PurchaseReturn));
+        Assert.True(InvoiceRules.IsReturnKind(Invoice.Kinds.PurchaseReturn));
+        Assert.False(InvoiceRules.IsReturnKind(Invoice.Kinds.Sales));
     }
 
     [Fact]
@@ -162,11 +218,12 @@ public class AccountingRulesTests
         Assert.Equal(
             [
                 AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice,
-                AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
+                AccountingModule.Entities.SalesReturn, AccountingModule.Entities.PurchaseReturn, AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
                 AccountingModule.Entities.LedgerAccount, AccountingModule.Entities.JournalEntry,
             ],
             [
                 AccountingAccess.AccountEntityKey, AccountingAccess.SalesInvoiceEntityKey, AccountingAccess.PurchaseInvoiceEntityKey,
+                AccountingAccess.SalesReturnEntityKey, AccountingAccess.PurchaseReturnEntityKey,
                 AccountingAccess.ReceiptEntityKey, AccountingAccess.DisbursementEntityKey,
                 AccountingAccess.LedgerAccountEntityKey, AccountingAccess.JournalEntryEntityKey,
             ]);
@@ -191,7 +248,7 @@ public class AccountingRulesTests
         Assert.Equal(
             [
                 AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice,
-                AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
+                AccountingModule.Entities.SalesReturn, AccountingModule.Entities.PurchaseReturn, AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
                 AccountingModule.Entities.LedgerAccount, AccountingModule.Entities.JournalEntry,
             ],
             AccountingForms.All.Select(f => f.EntityKey));

@@ -11,6 +11,8 @@ internal static class AccountingReportDatasets
 {
     public const string SalesInvoices = "accounting.sales-invoices";
     public const string PurchaseInvoices = "accounting.purchase-invoices";
+    public const string SalesReturns = "accounting.sales-returns";
+    public const string PurchaseReturns = "accounting.purchase-returns";
     public const string Receipts = "accounting.receipts";
     public const string Disbursements = "accounting.disbursements";
 
@@ -36,6 +38,10 @@ internal static class AccountingReportDatasets
                 AccountingLookupDefinitions.SalesInvoiceOwner, "muhasebe/satis-faturalari/{id}", "satış"),
             InvoiceDataset(PurchaseInvoices, "Alış faturaları", AccountingModule.Entities.PurchaseInvoice, AccountingLookupDefinitions.PurchaseInvoiceAccount,
                 AccountingLookupDefinitions.PurchaseInvoiceOwner, "muhasebe/alis-faturalari/{id}", "alış"),
+            ReturnDataset(SalesReturns, "Satıştan iadeler", AccountingModule.Entities.SalesReturn, AccountingLookupDefinitions.SalesReturnAccount,
+                AccountingLookupDefinitions.SalesReturnOwner, "muhasebe/satis-iadeleri/{id}", "satıştan iade", "supplierDocumentNo", "Müşteri belge no"),
+            ReturnDataset(PurchaseReturns, "Alıştan iadeler", AccountingModule.Entities.PurchaseReturn, AccountingLookupDefinitions.PurchaseReturnAccount,
+                AccountingLookupDefinitions.PurchaseReturnOwner, "muhasebe/alis-iadeleri/{id}", "alıştan iade", "number", "İade no"),
             PaymentDataset(Receipts, "Tahsilatlar", AccountingModule.Entities.Receipt, AccountingLookupDefinitions.ReceiptAccount,
                 AccountingLookupDefinitions.ReceiptOwner, "muhasebe/tahsilatlar/{id}", "tahsilat"),
             PaymentDataset(Disbursements, "Ödemeler", AccountingModule.Entities.Disbursement, AccountingLookupDefinitions.DisbursementAccount,
@@ -59,6 +65,7 @@ internal static class AccountingReportDatasets
             new("taxTotal", "KDV", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
             new("grossTotal", "Genel toplam", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
             new("paidAmount", "Ödenen tutar", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
+            new("returnedAmount", "İade edilen tutar", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
             new("openAmount", "Açık tutar", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
             new("paymentStatus", "Ödeme durumu", DatasetColumnKind.Choice, All) { Options = PaymentStatuses, StoreFilter = "paymentStatus" },
             new("invoiceDate", "Fatura tarihi", DatasetColumnKind.Date, All) { StoreFilterFrom = "dateFrom", StoreFilterTo = "dateTo" },
@@ -77,6 +84,41 @@ internal static class AccountingReportDatasets
                 new(key, [], [new ReportFilter("status", FilterOperator.Equals, "issued")], [new("ownerTeam")],
                     [new(null, Aggregation.Count)], new("count", SortDirection.Descending), ChartKind.Bar)),
             new($"{key}.monthly", $"Aylık {kindLabel} faturaları", $"Fatura tarihine göre kesilmiş {kindLabel} faturalarının aylık genel toplamı.",
+                new(key, [], [new ReportFilter("status", FilterOperator.Equals, "issued")], [new("invoiceDate", DateGrain.Month)],
+                    [new("grossTotal", Aggregation.Sum)], new("invoiceDate"), ChartKind.Line)),
+        ],
+    };
+
+    // İade (dilim 4): ödeme alanları yoktur; belge numarası satıştan iadede müşterinin, alıştan iadede bizim numaramızdır.
+    private static DatasetDefinition ReturnDataset(
+        string key, string name, string entityKey, string accountLookup, string ownerLookup, string recordPath, string kindLabel,
+        string documentColumn, string documentLabel) => new(
+        key, name, entityKey, 1,
+        [
+            new(documentColumn, documentLabel, DatasetColumnKind.Text, FilterShow),
+            new("originalInvoiceNumber", "Asıl fatura no", DatasetColumnKind.Text, FilterShow),
+            new("accountId", "Cari hesap", DatasetColumnKind.Lookup, All) { LookupKey = accountLookup, StoreFilter = "accountId" },
+            new("ownerId", "Sorumlu", DatasetColumnKind.Lookup, All) { LookupKey = ownerLookup, StoreFilter = "ownerId" },
+            new("ownerUnit", "Sorumlunun departmanı", DatasetColumnKind.BusinessUnit, All) { DerivedFrom = "ownerId" },
+            new("ownerTopUnit", "Sorumlunun ana departmanı (alt birimler dahil)", DatasetColumnKind.BusinessUnit, All) { DerivedFrom = "ownerId", RollUpToDepth = 1 },
+            new("ownerTeam", "Sorumlunun ekibi", DatasetColumnKind.Team, All) { DerivedFrom = "ownerId" },
+            new("status", "Durum", DatasetColumnKind.Choice, All) { Options = Statuses, StoreFilter = "status" },
+            new("currency", "Para birimi", DatasetColumnKind.Text, All) { StoreFilter = "currency" },
+            new("netTotal", "Ara toplam", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
+            new("taxTotal", "KDV", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
+            new("grossTotal", "Genel toplam", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "currency" },
+            new("invoiceDate", "İade tarihi", DatasetColumnKind.Date, All) { StoreFilterFrom = "dateFrom", StoreFilterTo = "dateTo" },
+        ])
+    {
+        DefaultColumns = [documentColumn, "originalInvoiceNumber", "accountId", "ownerId", "status", "grossTotal", "invoiceDate"],
+        RecordPath = recordPath,
+        ReadyReports =
+        [
+            new($"{key}.by-unit", $"Departmana göre {kindLabel} faturaları",
+                $"Kesilmiş {kindLabel} faturalarının sorumlunun departmanı bazında adedi ve genel toplamı (her fatura tek departmanda sayılır).",
+                new(key, [], [new ReportFilter("status", FilterOperator.Equals, "issued")], [new("ownerUnit")],
+                    [new(null, Aggregation.Count), new("grossTotal", Aggregation.Sum)], new("count", SortDirection.Descending), ChartKind.Bar)),
+            new($"{key}.monthly", $"Aylık {kindLabel} faturaları", $"İade tarihine göre kesilmiş {kindLabel} faturalarının aylık genel toplamı.",
                 new(key, [], [new ReportFilter("status", FilterOperator.Equals, "issued")], [new("invoiceDate", DateGrain.Month)],
                     [new("grossTotal", Aggregation.Sum)], new("invoiceDate"), ChartKind.Line)),
         ],

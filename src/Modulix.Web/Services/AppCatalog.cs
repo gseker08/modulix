@@ -336,6 +336,8 @@ public static class AppCatalog
         new("accounting.accounts", Accounting, "Cari hesaplar", "users", "muhasebe/cariler", 10, AccountingAccess.ModuleKey, AccountingAccess.AccountsRead),
         new("accounting.sales-invoices", Accounting, "Satış faturaları", "file-text", "muhasebe/satis-faturalari", 20, AccountingAccess.ModuleKey, AccountingAccess.SalesInvoicesRead, Tone: AppTone.Teal),
         new("accounting.purchase-invoices", Accounting, "Alış faturaları", "file-pen-line", "muhasebe/alis-faturalari", 30, AccountingAccess.ModuleKey, AccountingAccess.PurchaseInvoicesRead, Tone: AppTone.Indigo),
+        new("accounting.sales-returns", Accounting, "Satıştan iadeler", "repeat", "muhasebe/satis-iadeleri", 35, AccountingAccess.ModuleKey, AccountingAccess.SalesReturnsRead, Tone: AppTone.Teal),
+        new("accounting.purchase-returns", Accounting, "Alıştan iadeler", "repeat", "muhasebe/alis-iadeleri", 36, AccountingAccess.ModuleKey, AccountingAccess.PurchaseReturnsRead, Tone: AppTone.Indigo),
         new("accounting.receipts", Accounting, "Tahsilatlar", "wallet", "muhasebe/tahsilatlar", 40, AccountingAccess.ModuleKey, AccountingAccess.ReceiptsRead, Tone: AppTone.Teal),
         new("accounting.disbursements", Accounting, "Ödemeler", "coins", "muhasebe/odemeler", 50, AccountingAccess.ModuleKey, AccountingAccess.DisbursementsRead, Tone: AppTone.Indigo),
         new("accounting.ledger", Accounting, "Hesap planı", "layers", "muhasebe/hesap-plani", 60, AccountingAccess.ModuleKey, AccountingAccess.LedgerRead),
