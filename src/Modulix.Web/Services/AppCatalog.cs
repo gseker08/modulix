@@ -306,6 +306,7 @@ public static class AppCatalog
         new("hr.leave-balances", Hr, "İzin hakları", "star", "ik/izin-haklari", 60, HrAccess.ModuleKey, HrAccess.LeavesManage, Tone: AppTone.Teal),
         new("hr.holidays", Hr, "Resmî tatiller", "sun", "ik/resmi-tatiller", 70, HrAccess.ModuleKey, CoreAccess.ManageHolidays), // liste Core'dadır (ADR-0049 dilim 6a)
         new("hr.my-expenses", Hr, "Masraflarım", "wallet", "ik/masraflarim", 80, HrAccess.ModuleKey, HrAccess.ExpensesRequest, Tone: AppTone.Teal),
+        new("hr.my-payslips", Hr, "Pusulalarım", "wallet", "ik/pusulalarim", 85, HrAccess.ModuleKey, HrAccess.PayrollOwnPayslips, Tone: AppTone.Teal),
         new("hr.my-assets", Hr, "Zimmetlerim", "package", "ik/zimmetlerim", 100, HrAccess.ModuleKey, HrAccess.AssetsRead, Tone: AppTone.Teal),
         new("hr.assets", Hr, "Demirbaşlar", "clipboard-list", "ik/demirbaslar", 110, HrAccess.ModuleKey, HrAccess.AssetsManage),
         new("hr.my-tasks", Hr, "Görevlerim", "check-circle", "ik/gorevlerim", 120, HrAccess.ModuleKey, HrAccess.ChecklistsRead, Tone: AppTone.Teal),
@@ -322,10 +323,10 @@ public static class AppCatalog
         new("hr.announcement-admin", Hr, "Duyuru yönetimi", "bell", "ik/duyuru-yonetimi", 150, HrAccess.ModuleKey, HrAccess.AnnouncementsManage),
         new("hr.expense-claims", Hr, "Masraf beyanları", "coins", "ik/masraf-beyanlari", 90, HrAccess.ModuleKey, AnyPermission: [HrAccess.ExpensesApprove, HrAccess.ExpensesManage, HrAccess.ExpensesPay]),
 
-        // Bordro (ADR-0063): yalnız hr.payroll.read izinli kullanıcıya görünür; hiçbir varsayılan rol şablonunda (İK uzmanı dahil) bu izin yoktur.
-        new("hr.payroll-periods", Hr, "Bordro dönemleri", "coins", "ik/bordro/donemler", 200, HrAccess.ModuleKey, HrAccess.PayrollRead, Group: HrPayrollGroup),
-        new("hr.salary-cards", Hr, "Ücret kartları", "wallet", "ik/bordro/ucret-kartlari", 210, HrAccess.ModuleKey, HrAccess.PayrollRead, Tone: AppTone.Teal, Group: HrPayrollGroup),
-        new("hr.payroll-parameters", Hr, "Mevzuat tablosu", "landmark", "ik/bordro/mevzuat", 220, HrAccess.ModuleKey, HrAccess.PayrollRead, Group: HrPayrollGroup),
+        // Bordro (ADR-0063): yalnız hr.payroll.view izinli kullanıcıya görünür; hiçbir varsayılan rol şablonunda (İK uzmanı dahil) bu izin yoktur.
+        new("hr.payroll-periods", Hr, "Bordro dönemleri", "coins", "ik/bordro/donemler", 200, HrAccess.ModuleKey, HrAccess.PayrollView, Group: HrPayrollGroup),
+        new("hr.salary-cards", Hr, "Ücret kartları", "wallet", "ik/bordro/ucret-kartlari", 210, HrAccess.ModuleKey, HrAccess.PayrollView, Tone: AppTone.Teal, Group: HrPayrollGroup),
+        new("hr.payroll-parameters", Hr, "Mevzuat tablosu", "landmark", "ik/bordro/mevzuat", 220, HrAccess.ModuleKey, HrAccess.PayrollView, Group: HrPayrollGroup),
 
         new(Fleet, null, "Filo", "car-front", null, 45, ModuleKey: FleetAccess.ModuleKey, Group: OperationsGroup, Description: "Araçları, bakımları ve araç belgelerini izleyin."),
         new("fleet.vehicles", Fleet, "Araçlar", "truck", "filo/araclar", 10, FleetAccess.ModuleKey, FleetAccess.VehiclesRead),
