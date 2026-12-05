@@ -38,7 +38,7 @@
     }
     else if (statement is not null)
     {
-        <div class="card">
+        <div class="card mb-3">
             <div class="card-body">
                 <dl class="summary-facts">
                     <div><dt>@Texts.Get("accounting.statement.opening")</dt><dd>@AccountingLabels.Money(statement.OpeningBalance, statement.Currency)</dd></div>
@@ -73,9 +73,9 @@
                         <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("accounting.statement.document")</th>
                         <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.statement.number")</th>
                         <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("accounting.invoices.col.due")</th>
-                        <th scope="col"><AppIcon Name="arrow-up" Size="14" /> @Texts.Get("accounting.statement.debit")</th>
-                        <th scope="col"><AppIcon Name="arrow-down" Size="14" /> @Texts.Get("accounting.statement.credit")</th>
-                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.accounts.col.balance")</th>
+                        <th scope="col" class="text-end"><AppIcon Name="arrow-up" Size="14" /> @Texts.Get("accounting.statement.debit")</th>
+                        <th scope="col" class="text-end"><AppIcon Name="arrow-down" Size="14" /> @Texts.Get("accounting.statement.credit")</th>
+                        <th scope="col" class="text-end"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.accounts.col.balance")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -95,9 +95,9 @@
                                 }
                             </td>
                             <td data-label="@Texts.Get("accounting.invoices.col.due")">@AccountingLabels.Date(line.DueDate?.ToString("yyyy-MM-dd"))</td>
-                            <td data-label="@Texts.Get("accounting.statement.debit")">@(line.Debit == 0m ? "—" : AccountingLabels.Money(line.Debit, statement.Currency))</td>
-                            <td data-label="@Texts.Get("accounting.statement.credit")">@(line.Credit == 0m ? "—" : AccountingLabels.Money(line.Credit, statement.Currency))</td>
-                            <td data-label="@Texts.Get("accounting.accounts.col.balance")">@AccountingLabels.Money(line.Balance, statement.Currency)</td>
+                            <td data-label="@Texts.Get("accounting.statement.debit")" class="text-end">@(line.Debit == 0m ? "—" : AccountingLabels.Money(line.Debit, statement.Currency))</td>
+                            <td data-label="@Texts.Get("accounting.statement.credit")" class="text-end">@(line.Credit == 0m ? "—" : AccountingLabels.Money(line.Credit, statement.Currency))</td>
+                            <td data-label="@Texts.Get("accounting.accounts.col.balance")" class="text-end">@AccountingLabels.Money(line.Balance, statement.Currency)</td>
                         </tr>
                     }
                 </tbody>

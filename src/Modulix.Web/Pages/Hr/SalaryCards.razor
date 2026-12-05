@@ -1,0 +1,339 @@
+@page "/ik/bordro/ucret-kartlari"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.hr.salary-cards") · Modulix</PageTitle>
+
+@* Ücret kartları (ADR-0063): çalışan başına tarihli brüt ya da net aylık ücret. Silinmez; kilitli bordroda kullanılmamışsa iptal edilir.
+   Kimse kendi ücret kartını yazamaz (sunucu 403 verir). Tutarlar yalnızca hr.payroll.* izinli kullanıcıya görünür. *@
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollRead">
+    <PageHeader Title="@Texts.Get("nav.app.hr.salary-cards")" Icon="wallet" Subtitle="@(page is null ? Texts.Get("hr.payroll.cards.intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (editing)
+    {
+        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <div class="form-toolbar">
+                <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.card-form.new") : Texts.Get("hr.payroll.card-form.title"))</h2></div>
+                <div class="form-toolbar-actions">
+                    <UnsavedChanges IsDirty="() => dirty" />
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = false">@Texts.Get("common.cancel")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            </div>
+            <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.card-form.sections")" />
+            <TabPanel State="tabs" Key="general">
+                <div class="form-grid">
+                    <div class="span-6">
+                        <label class="form-label required" for="sc-employee">@Texts.Get("hr.leave.col.employee")</label>
+                        <select id="sc-employee" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.EmployeeId">
+                            <option value="">@Texts.Get("hr.leave-form.choose-employee")</option>
+                            @foreach (var employee in employees)
+                            {
+                                <option value="@employee.Id">@employee.Name</option>
+                            }
+                        </select>
+                        <FieldError Field="employeeId" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="sc-from">@Texts.Get("hr.payroll.col.effective-from")</label>
+                        <input id="sc-from" class="form-control" type="date" required aria-required="true" @bind="form.EffectiveFrom" />
+                        <FieldError Field="effectiveFrom" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="sc-kind">@Texts.Get("hr.payroll.col.kind")</label>
+                        <select id="sc-kind" class="form-select" @bind="form.Kind">
+                            <option value="gross">@Texts.Get("hr.payroll.kind.gross")</option>
+                            <option value="net">@Texts.Get("hr.payroll.kind.net")</option>
+                        </select>
+                        <FieldError Field="kind" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="sc-amount">@Texts.Get("hr.payroll.col.amount")</label>
+                        <input id="sc-amount" class="form-control" type="number" min="0.01" step="0.01" required aria-required="true" @bind="form.Amount" />
+                        <FieldError Field="amount" Errors="errors" />
+                        <small class="text-muted">@Texts.Get("hr.payroll.card-form.amount-help")</small>
+                    </div>
+                </div>
+            </TabPanel>
+        </form>
+    }
+
+    @if (cancelling is not null)
+    {
+        <div class="form-grid">
+            <div class="span-6">
+                <label class="form-label required" for="sc-reason">@Texts.Get("hr.payroll.cancel-reason")</label>
+                <input id="sc-reason" class="form-control" maxlength="500" @bind="reason" @bind:event="oninput" />
+            </div>
+        </div>
+        <ConfirmBox Text="@Texts.Get("hr.payroll.card-cancel.confirm", WarehouseLabels.Text(cancelling, "employeeName"))" ConfirmLabel="@Texts.Get("hr.payroll.card-cancel.action")"
+                    Busy="busy" Confirm="CancelCardAsync" Cancel="() => cancelling = null" />
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.payroll.cards.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("hr.payroll.cards.search-label")" placeholder="@Texts.Get("hr.payroll.cards.search-placeholder")" @bind="search" />
+        </form>
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(HrAccess.PayrollManage) && !editing)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.card-form.new")</button>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.cards.empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.payroll.cards.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("nav.app.hr.salary-cards")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var card in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, card)
+                        }
+                        <td class="row-menu-cell">
+                            @if (Session.Can(HrAccess.PayrollManage) && WarehouseLabels.Text(card, "status") != "cancelled")
+                            {
+                                <RowMenu Label="@Texts.Get("hr.payroll.cards.row-actions", WarehouseLabels.Text(card, "employeeName"))">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(card)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => AskCancel(card)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("hr.payroll.card-cancel.action")</span></button>
+                                </RowMenu>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string ActiveView = "active";
+    private const string CancelledView = "cancelled";
+    private const string AllViews = "all";
+
+    // Sıralama anahtarları kayıt deposunun beyanıdır (SalaryCardRecordStore.SortKeys).
+    private static GridColumnDef[] Columns =>
+    [
+        new("employee", Texts.Get("hr.leave.col.employee"), "user", "employee", "-employee", Locked: true),
+        new("effectiveFrom", Texts.Get("hr.payroll.col.effective-from"), "calendar", "effectiveFrom", "-effectiveFrom"),
+        new("kind", Texts.Get("hr.payroll.col.kind"), "tag"),
+        new("amount", Texts.Get("hr.payroll.col.amount"), "coins", "amount", "-amount"),
+        new("status", Texts.Get("common.field.status"), "check-circle", "status", "-status"),
+    ];
+
+    private readonly GridViewState grid = new("hr.salary-cards", "-effectiveFrom");
+    private readonly TabState tabs = new("general");
+    private List<(Guid Id, string Name)> employees = [];
+    private RecordPageResponse? page;
+    private RecordResponse? cancelling;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private CardForm form = new();
+    private string? message;
+    private string? search;
+    private string? reason;
+    private string view = ActiveView;
+    private bool editing;
+    private bool dirty;
+    private bool busy;
+
+    private IReadOnlyList<TabItem> FormTabItems => [new("general", Texts.Get("form.general"), Errors: errors is { Count: > 0 } ? errors.Count : 0)];
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(ActiveView, Texts.Get("hr.payroll.card.active"), Icon: "check-circle"),
+        new(CancelledView, Texts.Get("hr.payroll.status.cancelled"), Icon: "x"),
+        new(AllViews, Texts.Get("hr.payroll.cards.view.all"), Icon: "list"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(HrAccess.PayrollRead))
+        {
+            grid.Define(Columns);
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{PayrollLabels.CardUrl}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        if (view != AllViews)
+        {
+            url += $"&status={view}";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse card) => @<td data-label="@column.Label" class="@(column.Key == "employee" ? "primary" : null)">@CellContent(column.Key, card)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse card) => key switch
+    {
+        "employee" => @<text>@(WarehouseLabels.Text(card, "employeeName") is { Length: > 0 } name ? name : "—")</text>,
+        "effectiveFrom" => @<text>@HrLabels.Date(WarehouseLabels.Text(card, "effectiveFrom"))</text>,
+        "kind" => @<text>@PayrollLabels.CardKind(WarehouseLabels.Text(card, "kind"))</text>,
+        "amount" => @<strong>@PayrollLabels.Money(PayrollLabels.Decimal(card, "amount"))</strong>,
+        "status" => @<span class="badge @PayrollLabels.PeriodStatusBadge(WarehouseLabels.Text(card, "status") == "cancelled" ? "cancelled" : "locked")">@PayrollLabels.CardStatus(WarehouseLabels.Text(card, "status"))</span>,
+        _ => @<text></text>,
+    };
+
+    private async Task Open(RecordResponse? card)
+    {
+        if (employees.Count == 0)
+        {
+            employees = await PayrollLabels.LoadEmployeesAsync(Api);
+        }
+
+        cancelling = null;
+        errors = null;
+        message = null;
+        dirty = false;
+        tabs.Select("general");
+        form = card is null
+            ? new CardForm { EffectiveFrom = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1) }
+            : new CardForm
+            {
+                Id = card.Id, Version = card.Version, EmployeeId = WarehouseLabels.Text(card, "employeeId"),
+                EffectiveFrom = DateOnly.TryParse(WarehouseLabels.Text(card, "effectiveFrom"), out var from) ? from : null,
+                Kind = WarehouseLabels.Text(card, "kind"), Amount = PayrollLabels.Decimal(card, "amount"),
+            };
+        editing = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        errors = null;
+        message = null;
+        var values = new JsonObject
+        {
+            ["effectiveFrom"] = form.EffectiveFrom?.ToString("yyyy-MM-dd"),
+            ["kind"] = form.Kind,
+            ["amount"] = form.Amount,
+        };
+        if (form.Id is null)
+        {
+            values["employeeId"] = string.IsNullOrEmpty(form.EmployeeId) ? null : form.EmployeeId;
+        }
+
+        var request = new RecordWriteRequest(values, form.Version);
+        var result = form.Id is { } id
+            ? await Api.PutAsync<RecordResponse>($"{PayrollLabels.CardUrl}/{id}", request)
+            : await Api.PostAsync<RecordResponse>(PayrollLabels.CardUrl, request);
+        busy = false;
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            editing = false;
+            Toasts.Success(Texts.Get("common.saved"));
+            await LoadAsync(page?.Page ?? 1);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+        tabs.RevealFirstFailing(FormTabItems);
+    }
+
+    private void AskCancel(RecordResponse card)
+    {
+        cancelling = card;
+        reason = null;
+        message = null;
+    }
+
+    private async Task CancelCardAsync()
+    {
+        if (cancelling is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            message = Texts.Get("hr.payroll.reason-required");
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"/api/hr/payroll/salary-cards/{cancelling.Id}/cancel", new { version = cancelling.Version, reason = reason.Trim() });
+        busy = false;
+        if (result.IsSuccess)
+        {
+            cancelling = null;
+            Toasts.Success(Texts.Get("hr.payroll.card-cancelled"));
+            await LoadAsync(page?.Page ?? 1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private sealed class CardForm
+    {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public string? EmployeeId { get; set; }
+
+        public DateOnly? EffectiveFrom { get; set; }
+
+        public string Kind { get; set; } = "gross";
+
+        public decimal? Amount { get; set; }
+    }
+}

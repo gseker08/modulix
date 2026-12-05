@@ -1,0 +1,83 @@
+@* İlişkili sevkiyatlar (ADR-0053, dilim 2f): firma kartında müşterinin sevkiyatları (en yeni yükleme önce). Lojistik bu tenant için kapalıysa, sevkiyat bölümü
+   kapalıysa ya da kullanıcının okuma izni yoksa bileşen hiçbir şey çizmez ve istek yapmaz; liste sunucuda izin ve veri kapsamıyla süzülür. Navlun gösterilmez. *@
+@using Modulix.Shared.Logistics
+@inject ApiClient Api
+@inject SessionState Session
+
+@if (Available)
+{
+    <section class="detail-section" aria-labelledby="related-shipments-title">
+        <div class="section-header">
+            <h2 id="related-shipments-title">@TitleText</h2>
+        </div>
+        @if (error is not null)
+        {
+            <p class="text-muted" role="status">@error</p>
+        }
+        else if (rows is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else if (rows.Count == 0)
+        {
+            <EmptyState Title="@Texts.Get("logistics.related.empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@TitleText</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("logistics.cargo-list.col.pickup")</th>
+                        <th scope="col">@Texts.Get("logistics.cargo-list.col.route")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var shipment in rows)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("logistics.cargo-list.col.pickup")">@(FleetLabels.Day(WarehouseLabels.Text(shipment, "pickupDate")) is { } day ? FleetLabels.Date(day) : "—")</td>
+                            <td data-label="@Texts.Get("logistics.cargo-list.col.route")" class="primary"><a href="lojistik/sevkiyatlar">@LogisticsLabels.Route(shipment)</a></td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @LogisticsLabels.CargoStatusBadge(WarehouseLabels.Text(shipment, "status"))">@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, WarehouseLabels.Text(shipment, "status"))</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<RecordResponse>? rows;
+    private string? error;
+    private string? loadedFor;
+
+    [Parameter] public string? Title { get; set; }
+
+    private string TitleText => Title ?? Texts.Get("crm.company.shipments");
+
+    /// <summary>Ortak müşteri (taraf) kaydı; firma kartında firmanın <c>PartyId</c> değeri.</summary>
+    [Parameter] public Guid? PartyId { get; set; }
+
+    private bool Available => PartyId is not null && Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.ShipmentsRead);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PartyId is not { } party || !Available)
+        {
+            return;
+        }
+
+        string key = party.ToString();
+        if (loadedFor == key)
+        {
+            return;
+        }
+
+        loadedFor = key;
+        var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{LogisticsAccess.ShipmentEntityKey}?customerPartyId={party}&sort=-pickupDate&pageSize=20");
+        rows = result.Value?.Items;
+        error = result.IsSuccess ? null : result.Error;
+    }
+}

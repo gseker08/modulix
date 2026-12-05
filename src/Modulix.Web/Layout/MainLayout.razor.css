@@ -161,9 +161,14 @@
         justify-content: flex-end;
     }
 
-    /* İsim kısalır, menü ekrandan taşmaz. */
+    /* İsim kısalır, menü ekrandan taşmaz. Profil kutusu avatar + oktan dar sıkışmaz; yer arama kutusundan açılır
+       (yoksa düğme kutusundan taşar ve telefonda sayfa yatay kayar). */
     .profile-button {
         max-width: 12rem;
+    }
+
+    .profile-menu {
+        flex-shrink: 0;
     }
 
     /* Telefonda arama kutusuna yer kalsın diye ad gizlenir; avatar ve profil menüsü kalır. */

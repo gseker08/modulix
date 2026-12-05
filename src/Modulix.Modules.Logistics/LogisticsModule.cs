@@ -87,6 +87,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
         new ModuleDependency("fleet", ModuleDependencyKind.Optional, "Seferde ve sürücüde araç ve dorse seçimi"),
+        new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde taşıma talepleri ve sevkiyatlar"),
     ];
 
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
@@ -627,6 +628,8 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         services.AddScoped<ILogisticsPolicyProvider, LogisticsPolicyProvider>();
         services.AddScoped<LogisticsWorkflowGate>();
         services.AddScoped<LogisticsStoreContext>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, TransportRequestTimelineSource>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, ShipmentTimelineSource>();
         services.AddScoped<IRecordStore, DriverRecordStore>();
         services.AddScoped<IRecordStore, CarrierTermsRecordStore>();
         services.AddScoped<IRecordStore, TransportRequestRecordStore>();

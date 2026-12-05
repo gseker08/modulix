@@ -1,0 +1,229 @@
+@page "/ik/bordro/donemler"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.hr.payroll-periods") · Modulix</PageTitle>
+
+@* Bordro dönemleri (ADR-0063): taslak → kilitli → iptal. Liste yetkiye göre sunucuda süzülür; yeni dönem yalnızca bordro yönetimi izniyle açılır.
+   Dönem şirketi oluşturulurken aktif şirketten gelir ve sonra değişmez. Kilit ve iptal dönem ekranındadır. *@
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollRead">
+    <PageHeader Title="@Texts.Get("nav.app.hr.payroll-periods")" Icon="coins" Subtitle="@(page is null ? Texts.Get("hr.payroll.periods.intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    <div class="alert alert-info" role="note">@Texts.Get("hr.payroll.disclaimer")</div>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (creating)
+    {
+        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div class="form-toolbar">
+                <div><h2>@Texts.Get("hr.payroll.period-form.new")</h2></div>
+                <div class="form-toolbar-actions">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => creating = false">@Texts.Get("common.cancel")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            </div>
+            <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.period-form.sections")" />
+            <TabPanel State="tabs" Key="general">
+                <div class="form-grid">
+                    <div class="span-3">
+                        <label class="form-label required" for="pp-year">@Texts.Get("hr.payroll.col.year")</label>
+                        <input id="pp-year" class="form-control" type="number" min="2000" max="2100" required aria-required="true" @bind="year" />
+                        <FieldError Field="year" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="pp-month">@Texts.Get("hr.payroll.col.month")</label>
+                        <input id="pp-month" class="form-control" type="number" min="1" max="12" required aria-required="true" @bind="monthNo" />
+                        <FieldError Field="month" Errors="errors" />
+                    </div>
+                    <div class="span-12">
+                        <label class="form-label" for="pp-notes">@Texts.Get("common.field.notes")</label>
+                        <textarea id="pp-notes" class="form-control" rows="2" maxlength="1000" @bind="notes"></textarea>
+                        <FieldError Field="notes" Errors="errors" />
+                    </div>
+                </div>
+            </TabPanel>
+        </form>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.payroll.periods.views")" />
+
+    <div class="list-toolbar">
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(HrAccess.PayrollManage) && !creating)
+        {
+            <button type="button" class="btn btn-primary" @onclick="Create"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.period-form.new")</button>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.periods.empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.payroll.periods.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("nav.app.hr.payroll-periods")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var period in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, period)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("hr.payroll.periods.row-actions", PeriodName(period))">
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(period)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string DraftView = "draft";
+    private const string LockedView = "locked";
+    private const string CancelledView = "cancelled";
+    private const string AllViews = "all";
+
+    // Sıralama anahtarları kayıt deposunun beyanıdır (PayrollPeriodRecordStore.SortKeys).
+    private static GridColumnDef[] Columns =>
+    [
+        new("period", Texts.Get("hr.payroll.col.period"), "calendar", "period", "-period", Locked: true),
+        new("status", Texts.Get("common.field.status"), "check-circle", "status", "-status"),
+        new("lockedAt", Texts.Get("hr.payroll.col.locked-at"), "clock"),
+        new("notes", Texts.Get("common.field.notes"), "type"),
+    ];
+
+    private readonly GridViewState grid = new("hr.payroll-periods", "-period");
+    private readonly TabState tabs = new("general");
+    private RecordPageResponse? page;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string view = DraftView;
+    private bool creating;
+    private bool busy;
+    private int year = DateTime.Today.Year;
+    private int monthNo = DateTime.Today.Month;
+    private string? notes;
+
+    private IReadOnlyList<TabItem> FormTabItems => [new("general", Texts.Get("form.general"), Errors: errors is { Count: > 0 } ? errors.Count : 0)];
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(DraftView, Texts.Get("hr.payroll.status.draft"), Icon: "pencil"),
+        new(LockedView, Texts.Get("hr.payroll.status.locked"), Icon: "shield"),
+        new(CancelledView, Texts.Get("hr.payroll.status.cancelled"), Icon: "x"),
+        new(AllViews, Texts.Get("hr.payroll.periods.view.all"), Icon: "list"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(HrAccess.PayrollRead))
+        {
+            grid.Define(Columns);
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{PayrollLabels.PeriodUrl}?page={pageNumber}&pageSize={ListPaging.Size}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        if (view != AllViews)
+        {
+            url += $"&status={view}";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private static string PeriodName(RecordResponse period) => PayrollLabels.Period(WarehouseLabels.Number(period, "year"), WarehouseLabels.Number(period, "month"));
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse period) => @<td data-label="@column.Label" class="@(column.Key == "period" ? "primary" : null)">@CellContent(column.Key, period)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse period) => key switch
+    {
+        "period" => @<button type="button" class="btn btn-link" @onclick="() => Open(period)">@PeriodName(period)</button>,
+        "status" => @<span class="badge @PayrollLabels.PeriodStatusBadge(WarehouseLabels.Text(period, "status"))">@PayrollLabels.PeriodStatus(WarehouseLabels.Text(period, "status"))</span>,
+        "lockedAt" => @<text>@HrLabels.Date(WarehouseLabels.Text(period, "lockedAt") is { Length: >= 10 } at ? at[..10] : null)</text>,
+        "notes" => @<text>@WarehouseLabels.Text(period, "notes")</text>,
+        _ => @<text></text>,
+    };
+
+    private void Open(RecordResponse period) => Navigation.NavigateTo($"/ik/bordro/donemler/{period.Id}");
+
+    private void Create()
+    {
+        creating = true;
+        errors = null;
+        message = null;
+        tabs.Select("general");
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        errors = null;
+        message = null;
+        var values = new JsonObject { ["year"] = year, ["month"] = monthNo, ["notes"] = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim() };
+        var result = await Api.PostAsync<RecordResponse>(PayrollLabels.PeriodUrl, new RecordWriteRequest(values, null));
+        busy = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.saved"));
+            Navigation.NavigateTo($"/ik/bordro/donemler/{result.Value!.Id}");
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+        tabs.RevealFirstFailing(FormTabItems);
+    }
+}
