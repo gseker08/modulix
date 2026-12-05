@@ -111,6 +111,62 @@ public static class AccountingLabels
         _ => "stage-lost",
     };
 
+    /// <summary>Yevmiye tutarlarının para birimi (sunucudaki yerel para birimi).</summary>
+    public const string LocalCurrency = "TRY";
+
+    public const string Posted = "posted";
+    public const string Reversed = "reversed";
+
+    /// <summary>Yevmiye fişi durumları (dilim 3).</summary>
+    public static IReadOnlyList<(string Key, string Label)> JournalStatuses =>
+    [
+        (Draft, Texts.Get("accounting.journal.status.draft")),
+        (Posted, Texts.Get("accounting.journal.status.posted")),
+        (Reversed, Texts.Get("accounting.journal.status.reversed")),
+    ];
+
+    /// <summary>Fişin kaynağı (sunucudaki <c>JournalEntry.Sources</c> ile aynı anahtarlar).</summary>
+    public static IReadOnlyList<(string Key, string Label)> JournalSources =>
+    [
+        ("manual", Texts.Get("accounting.journal.source.manual")),
+        ("sales-invoice", Texts.Get("accounting.journal.source.sales-invoice")),
+        ("purchase-invoice", Texts.Get("accounting.journal.source.purchase-invoice")),
+        ("receipt", Texts.Get("accounting.journal.source.receipt")),
+        ("disbursement", Texts.Get("accounting.journal.source.disbursement")),
+        ("reversal", Texts.Get("accounting.journal.source.reversal")),
+    ];
+
+    public static string JournalStatus(string? key) => JournalStatuses.FirstOrDefault(s => s.Key == key).Label ?? key ?? string.Empty;
+
+    public static string JournalSource(string? key) => JournalSources.FirstOrDefault(s => s.Key == key).Label ?? key ?? string.Empty;
+
+    /// <summary>Kesinleşti başarı tonu, taslak ikincil ton, ters kaydı alındı kayıp tonu.</summary>
+    public static string JournalBadge(string? key) => key switch
+    {
+        Posted => "status-customer",
+        Reversed => "stage-lost",
+        _ => "stage-proposal",
+    };
+
+    /// <summary>Fişin başlığı: numarası, taslakta "Taslak fiş".</summary>
+    public static string JournalTitle(RecordResponse entry) =>
+        entry.Values["number"]?.GetValue<string>() is { Length: > 0 } number ? number : Texts.Get("accounting.journal.draft-title");
+
+    /// <summary>Otomatik fişin kaynak belgesinin ekran adresi; elle fişte ve ters kayıtta null.</summary>
+    public static string? JournalSourceRoute(RecordResponse entry)
+    {
+        string? id = entry.Values["sourceId"]?.GetValue<string>();
+        string? route = entry.Values["source"]?.GetValue<string>() switch
+        {
+            "sales-invoice" => "muhasebe/satis-faturalari",
+            "purchase-invoice" => "muhasebe/alis-faturalari",
+            "receipt" => "muhasebe/tahsilatlar",
+            "disbursement" => "muhasebe/odemeler",
+            _ => null,
+        };
+        return id is null || route is null ? null : $"{route}/{id}";
+    }
+
     /// <summary>Satış ve alış faturasının adres ve anahtarları.</summary>
     public static InvoiceKind KindOf(bool purchase) => purchase ? InvoiceKind.Purchase : InvoiceKind.Sales;
 }

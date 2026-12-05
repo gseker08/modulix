@@ -1,0 +1,112 @@
+@page "/muhasebe/mizan"
+@* Mizan (dilim 3): aktif şirketin hesap bazında dönem başı bakiyesi, dönem borç ve alacak toplamları ve dönem sonu borç/alacak bakiyesi.
+   Yalnızca kesinleşmiş fişler sayılır (ters kaydı alınan fiş ve ters kaydı birbirini sıfırlar); tutarlar yerel para birimindedir. Hesap sunucudadır. *@
+@inject ApiClient Api
+@inject SessionState Session
+
+<PageTitle>@Texts.Get("nav.app.accounting.trial-balance") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.JournalRead">
+    <PageHeader Title="@Texts.Get("nav.app.accounting.trial-balance")" Icon="chart-column" Subtitle="@Texts.Get("accounting.trial.intro")" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <div class="filters">
+        <label class="visually-hidden" for="trial-from">@Texts.Get("accounting.invoices.date-from")</label>
+        <input id="trial-from" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-from")" @bind="from" @bind:after="LoadAsync" />
+        <label class="visually-hidden" for="trial-to">@Texts.Get("accounting.invoices.date-to")</label>
+        <input id="trial-to" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-to")" @bind="to" @bind:after="LoadAsync" />
+    </div>
+
+    @if (trial is null && message is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (trial is not null)
+    {
+        @if (trial.Rows.Count == 0)
+        {
+            <EmptyState Compact="true" Title="@Texts.Get("accounting.trial.empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.accounting.trial-balance")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.ledger.col.code")</th>
+                        <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("accounting.ledger.col.name")</th>
+                        <th scope="col"><AppIcon Name="history" Size="14" /> @Texts.Get("accounting.trial.opening")</th>
+                        <th scope="col"><AppIcon Name="arrow-down" Size="14" /> @Texts.Get("accounting.journal.col.debit")</th>
+                        <th scope="col"><AppIcon Name="arrow-up" Size="14" /> @Texts.Get("accounting.journal.col.credit")</th>
+                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.trial.debit-balance")</th>
+                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.trial.credit-balance")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (TrialBalanceRowDto row in trial.Rows)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("accounting.ledger.col.code")" class="primary"><a href="@($"muhasebe/yevmiye?hesap={row.LedgerAccountId}")">@row.Code</a></td>
+                            <td data-label="@Texts.Get("accounting.ledger.col.name")">@row.Name</td>
+                            <td data-label="@Texts.Get("accounting.trial.opening")">@Amount(row.OpeningBalance)</td>
+                            <td data-label="@Texts.Get("accounting.journal.col.debit")">@Amount(row.PeriodDebit)</td>
+                            <td data-label="@Texts.Get("accounting.journal.col.credit")">@Amount(row.PeriodCredit)</td>
+                            <td data-label="@Texts.Get("accounting.trial.debit-balance")">@Amount(Math.Max(0m, row.ClosingBalance))</td>
+                            <td data-label="@Texts.Get("accounting.trial.credit-balance")">@Amount(Math.Max(0m, -row.ClosingBalance))</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row" colspan="3">@Texts.Get("accounting.trial.total")</th>
+                        <td data-label="@Texts.Get("accounting.journal.col.debit")"><strong>@Amount(trial.TotalDebit)</strong></td>
+                        <td data-label="@Texts.Get("accounting.journal.col.credit")"><strong>@Amount(trial.TotalCredit)</strong></td>
+                        <td data-label="@Texts.Get("accounting.trial.debit-balance")"><strong>@Amount(trial.Rows.Sum(r => Math.Max(0m, r.ClosingBalance)))</strong></td>
+                        <td data-label="@Texts.Get("accounting.trial.credit-balance")"><strong>@Amount(trial.Rows.Sum(r => Math.Max(0m, -r.ClosingBalance)))</strong></td>
+                    </tr>
+                </tfoot>
+            </table>
+        }
+        <p class="text-muted">@Texts.Get("accounting.trial.hint")</p>
+    }
+</AuthGate>
+
+@code {
+    private TrialBalanceDto? trial;
+    private string? message;
+    private DateOnly? from = new(DateTime.Now.Year, 1, 1);
+    private DateOnly? to;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(AccountingAccess.JournalRead))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        List<string> query = [];
+        if (from is { } start)
+        {
+            query.Add($"from={start:yyyy-MM-dd}");
+        }
+
+        if (to is { } end)
+        {
+            query.Add($"to={end:yyyy-MM-dd}");
+        }
+
+        var result = await Api.GetAsync<TrialBalanceDto>("/api/accounting/trial-balance" + (query.Count > 0 ? "?" + string.Join("&", query) : string.Empty));
+        trial = result.Value;
+        message = result.Error;
+    }
+
+    private static string Amount(decimal value) => value == 0m ? "—" : AccountingLabels.Money(value, null);
+}

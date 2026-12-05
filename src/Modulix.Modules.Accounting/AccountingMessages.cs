@@ -41,6 +41,9 @@ internal static class AccountingMessages
 
         public static ServerMessage HasPaymentsNoDelete =>
             ServerMessage.Of("accounting.server.account.has-payments-no-delete", "Tahsilatı ya da ödemesi olan cari hesap silinmez; kullanılmayan cariyi \"Pasif\" yapın.");
+
+        public static ServerMessage HasJournalNoDelete =>
+            ServerMessage.Of("accounting.server.account.has-journal-no-delete", "Yevmiye fişinde kullanılmış cari hesap silinmez; kullanılmayan cariyi \"Pasif\" yapın.");
     }
 
     /// <summary>Faturalar.</summary>
@@ -182,5 +185,70 @@ internal static class AccountingMessages
 
         public static ServerMessage AllocationExceedsAmount =>
             ServerMessage.Of("accounting.server.payment.allocation-exceeds-amount", "Eşlenen tutarların toplamı kaydın tutarını aşıyor.");
+    }
+
+    /// <summary>Hesap planı (dilim 3).</summary>
+    public static class Ledger
+    {
+        public static ServerMessage CodeFormat =>
+            ServerMessage.Of("accounting.server.ledger.code-format", "Hesap kodu üç haneli ana hesapla başlar; alt düzeyler noktayla ayrılır (ör. 120 ya da 120.01).");
+
+        public static ServerMessage CodeTaken =>
+            ServerMessage.Of("accounting.server.ledger.code-taken", "Bu hesap kodu bu şirketin hesap planında zaten var.");
+
+        public static ServerMessage InUseNoDelete =>
+            ServerMessage.Of("accounting.server.ledger.in-use-no-delete", "Fişte kullanılmış hesap silinmez; kullanılmayan hesabı \"Pasif\" yapın.");
+    }
+
+    /// <summary>Yevmiye fişleri (dilim 3).</summary>
+    public static class Journal
+    {
+        public static ServerMessage NotDraft =>
+            ServerMessage.Of("accounting.server.journal.not-draft", "Yalnızca taslak fiş kesinleştirilebilir.");
+
+        public static ServerMessage NotPosted =>
+            ServerMessage.Of("accounting.server.journal.not-posted", "Yalnızca kesinleşmiş fişin ters kaydı alınabilir.");
+
+        public static ServerMessage ReversalNotReversible =>
+            ServerMessage.Of("accounting.server.journal.reversal-not-reversible", "Ters kayıt fişinin ters kaydı alınmaz.");
+
+        public static ServerMessage Locked =>
+            ServerMessage.Of("accounting.server.journal.locked", "Kesinleşmiş fiş değiştirilemez ve silinemez; yanlış fişin ters kaydını alın.");
+
+        public static ServerMessage TooFewLines =>
+            ServerMessage.Of("accounting.server.journal.too-few-lines", "Fişte en az iki satır olmalı.");
+
+        public static ServerMessage TooManyLines(int max) =>
+            ServerMessage.Of("accounting.server.journal.too-many-lines", "Bir fişte en fazla {0} satır olabilir.", max);
+
+        public static ServerMessage LineSide =>
+            ServerMessage.Of("accounting.server.journal.line-side", "Her satırda yalnızca borç ya da yalnızca alacak tutarı olmalı.");
+
+        public static ServerMessage LineFormat =>
+            ServerMessage.Of("accounting.server.journal.line-format", "Fiş satırları bir liste olmalı; her satır hesap ve borç ya da alacak tutarı taşır (en çok 2 ondalık).");
+
+        public static ServerMessage LineAccountInvalid =>
+            ServerMessage.Of("accounting.server.journal.line-account-invalid", "Satırdaki hesap bu şirketin hesap planında yok.");
+
+        public static ServerMessage LineAccountNotPostable =>
+            ServerMessage.Of("accounting.server.journal.line-account-not-postable", "Satırdaki hesap pasif ya da hareket görmeyen bir grup hesabı.");
+
+        public static ServerMessage LineCariInvalid =>
+            ServerMessage.Of("accounting.server.journal.line-cari-invalid", "Satırdaki cari hesap bu şirkete ait değil.");
+
+        public static ServerMessage Unbalanced(decimal debit, decimal credit) =>
+            ServerMessage.Of("accounting.server.journal.unbalanced", "Borç ({0}) ve alacak ({1}) toplamı eşit olmalı.", debit, credit);
+
+        public static ServerMessage DateInFuture =>
+            ServerMessage.Of("accounting.server.journal.date-in-future", "İleri tarihli fiş kesinleştirilemez.");
+
+        public static ServerMessage ReasonRequired(int min, int max) =>
+            ServerMessage.Of("accounting.server.journal.reason-required", "Ters kayıt gerekçesi {0}–{1} karakter olmalı.", min, max);
+
+        public static ServerMessage AutoAccountMissing(string code) =>
+            ServerMessage.Of("accounting.server.journal.auto-account-missing", "Otomatik fiş için {0} kodlu hesap şirketin hesap planında yok, pasif ya da grup hesabı. Hesabı açın ya da hesap eşlemesini değiştirin.", code);
+
+        public static ServerMessage AutoNoExchangeRate(string currency) =>
+            ServerMessage.Of("accounting.server.journal.auto-no-exchange-rate", "Otomatik fiş için {0} kuru bulunamadı; önce kur girin.", currency);
     }
 }

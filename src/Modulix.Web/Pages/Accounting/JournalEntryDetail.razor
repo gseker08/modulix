@@ -1,0 +1,514 @@
+@page "/muhasebe/yevmiye/yeni"
+@page "/muhasebe/yevmiye/{Id:guid}"
+@* Yevmiye fişi ekranı (dilim 3). Taslak serbestçe düzenlenir: tarih ve açıklama firmanın form düzeninden, satırlar (hesap, borç ya da alacak)
+   formun altındaki tablodan girilir; borç ve alacak toplamı ile fark anlık görünür. Kaydedilmiş taslak kesinleştirilince numara alır ve
+   değişmez; yanlış fiş gerekçeyle ters kayıtla iptal edilir. Otomatik fişler (fatura, tahsilat, ödeme) yalnızca okunur ve kaynak belgeye bağlıdır.
+   Denklik, hesapların şirkete aitliği ve hareket görebilirliği sunucuda denetlenir. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject FormLayouts Layouts
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@Heading · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.JournalRead">
+    @if (loading)
+    {
+        <LoadingState />
+    }
+    else if (Id is not null && entry is null)
+    {
+        <EmptyState Title="@Texts.Get("accounting.journal.not-found")" Icon="clipboard-list" />
+    }
+    else
+    {
+        <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <div class="form-toolbar">
+                <div>
+                    <h2>@Heading</h2>
+                    <p>
+                        <span class="badge @AccountingLabels.JournalBadge(Status)">@AccountingLabels.JournalStatus(Status)</span>
+                        <span> · @AccountingLabels.JournalSource(Source)</span>
+                    </p>
+                </div>
+                <div class="form-toolbar-actions">
+                    @if (entry is not null && Status == AccountingLabels.Draft && Session.Can(AccountingAccess.JournalPost))
+                    {
+                        <button type="button" class="btn btn-tonal" disabled="@(busy || dirty)" aria-busy="@(busy ? "true" : "false")" title="@(dirty ? Texts.Get("accounting.journal.save-first") : null)" @onclick="PostAsync">
+                            <AppIcon Name="check" Size="16" /> @Texts.Get("accounting.journal.post")
+                        </button>
+                    }
+                    @if (entry is not null && Status == AccountingLabels.Posted && IsOriginal && Session.Can(AccountingAccess.JournalReverse) && !reversing)
+                    {
+                        <button type="button" class="btn btn-outline-danger" @onclick="() => reversing = true"><AppIcon Name="repeat" Size="16" /> @Texts.Get("accounting.journal.reverse")</button>
+                    }
+                    @if (CanEdit)
+                    {
+                        <UnsavedChanges IsDirty="() => dirty" />
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">
+                            @if (saving)
+                            {
+                                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                            }
+                            @Texts.Get("common.save")
+                        </button>
+                    }
+                </div>
+            </div>
+
+            @if (message is not null)
+            {
+                <div class="alert alert-danger" role="alert">@message</div>
+            }
+
+            @if (reversing)
+            {
+                <div class="card">
+                    <div class="card-body">
+                        <label class="form-label required" for="journal-reverse-reason">@Texts.Get("accounting.journal.reverse-reason")</label>
+                        <textarea id="journal-reverse-reason" class="form-control" rows="2" maxlength="500" aria-required="true" @bind="reverseReason"></textarea>
+                        <FieldError Field="reason" Errors="errors" />
+                        <ConfirmBox Text="@Texts.Get("accounting.journal.reverse-question")" ConfirmLabel="@Texts.Get("accounting.journal.reverse")" Busy="busy" Confirm="ReverseAsync" Cancel="() => reversing = false" />
+                    </div>
+                </div>
+            }
+
+            <div class="record-layout">
+                <aside class="record-summary" aria-label="@Texts.Get("accounting.invoice.summary")">
+                    <div class="summary-card">
+                        <div class="summary-identity">
+                            <span class="summary-avatar" aria-hidden="true"><AppIcon Name="clipboard-list" Size="24" /></span>
+                            <strong class="summary-name">@Heading</strong>
+                            <span class="summary-sub">@AccountingLabels.JournalStatus(Status)</span>
+                        </div>
+                        <h3 class="summary-heading">@Texts.Get("accounting.invoice.summary")</h3>
+                        <dl class="summary-facts">
+                            <div><dt>@Texts.Get("accounting.journal.total-debit")</dt><dd><strong>@AccountingLabels.Money(TotalDebit, AccountingLabels.LocalCurrency)</strong></dd></div>
+                            <div><dt>@Texts.Get("accounting.journal.total-credit")</dt><dd><strong>@AccountingLabels.Money(TotalCredit, AccountingLabels.LocalCurrency)</strong></dd></div>
+                            @if (TotalDebit != TotalCredit)
+                            {
+                                <div><dt>@Texts.Get("accounting.journal.difference")</dt><dd>@AccountingLabels.Money(TotalDebit - TotalCredit, AccountingLabels.LocalCurrency)</dd></div>
+                            }
+                            @if (Value("sourceNumber") is { Length: > 0 } sourceNumber)
+                            {
+                                <div><dt>@Texts.Get("accounting.journal.source-document")</dt><dd>@sourceNumber</dd></div>
+                            }
+                            @if (Value("reverseReason") is { Length: > 0 } reason)
+                            {
+                                <div><dt>@Texts.Get("accounting.journal.reverse-reason")</dt><dd>@reason</dd></div>
+                            }
+                        </dl>
+                        @if (entry is not null && AccountingLabels.JournalSourceRoute(entry) is { } sourceRoute)
+                        {
+                            <a class="btn btn-ghost" href="@sourceRoute"><AppIcon Name="file-text" Size="16" /> @Texts.Get("accounting.journal.open-source")</a>
+                        }
+                        @if (Value("reversalOfId") is { Length: > 0 } originalId)
+                        {
+                            <a class="btn btn-ghost" href="@($"muhasebe/yevmiye/{originalId}")"><AppIcon Name="repeat" Size="16" /> @Texts.Get("accounting.journal.open-original")</a>
+                        }
+                        @if (Value("reversedById") is { Length: > 0 } reversalId)
+                        {
+                            <a class="btn btn-ghost" href="@($"muhasebe/yevmiye/{reversalId}")"><AppIcon Name="repeat" Size="16" /> @Texts.Get("accounting.journal.open-reversal")</a>
+                        }
+                    </div>
+                </aside>
+
+                <div class="record-main">
+                    @if (CanEdit)
+                    {
+                        <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("accounting.journal.tabs")">
+                            <Field Context="f">
+                                @switch (f.Key)
+                                {
+                                    case "entryDate":
+                                        <label class="@f.LabelClass()" for="journal-date">@f.Label</label>
+                                        <input id="journal-date" class="form-control" type="date" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.EntryDate" />
+                                        <FieldError Field="entryDate" Errors="errors" />
+                                        break;
+                                    case "description":
+                                        <label class="@f.LabelClass()" for="journal-description">@f.Label</label>
+                                        <input id="journal-description" class="form-control" maxlength="500" @bind="form.Description" />
+                                        <FieldError Field="description" Errors="errors" />
+                                        break;
+                                }
+                            </Field>
+                        </LayoutForm>
+                    }
+                    else
+                    {
+                        <FormSection Title="@Texts.Get("accounting.journal.document")" Icon="clipboard-list">
+                            <dl class="summary-facts">
+                                <div><dt>@Texts.Get("accounting.journal.col.date")</dt><dd>@AccountingLabels.Date(Value("entryDate"))</dd></div>
+                                <div><dt>@Texts.Get("accounting.journal.col.description")</dt><dd>@(Value("description") is { Length: > 0 } description ? description : "—")</dd></div>
+                            </dl>
+                        </FormSection>
+                    }
+
+                    <FormSection Title="@Texts.Get("accounting.journal.lines")" Icon="list">
+                        <FieldError Field="lines" Errors="errors" />
+                        @if (form.Lines.Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("accounting.journal.no-lines")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("accounting.journal.lines")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col"><AppIcon Name="layers" Size="14" /> @Texts.Get("accounting.journal.col.account")</th>
+                                        <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("accounting.journal.col.description")</th>
+                                        <th scope="col"><AppIcon Name="arrow-down" Size="14" /> @Texts.Get("accounting.journal.col.debit")</th>
+                                        <th scope="col"><AppIcon Name="arrow-up" Size="14" /> @Texts.Get("accounting.journal.col.credit")</th>
+                                        @if (CanEdit)
+                                        {
+                                            <th scope="col" class="actions"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (int i = 0; i < form.Lines.Count; i++)
+                                    {
+                                        JournalLineForm line = form.Lines[i];
+                                        int number = i + 1;
+                                        <tr>
+                                            @if (CanEdit)
+                                            {
+                                                <td data-label="@Texts.Get("accounting.journal.col.account")">
+                                                    <label class="visually-hidden" for="@($"line-account-{number}")">@Texts.Get("accounting.journal.line-account", number)</label>
+                                                    <select id="@($"line-account-{number}")" class="form-select" @bind="line.LedgerAccountId">
+                                                        <option value="">@Texts.Get("accounting.journal.choose-account")</option>
+                                                        @foreach (LedgerOption option in ledgerOptions)
+                                                        {
+                                                            <option value="@option.Id">@option.Code · @option.Name</option>
+                                                        }
+                                                    </select>
+                                                </td>
+                                                <td data-label="@Texts.Get("accounting.journal.col.description")">
+                                                    <label class="visually-hidden" for="@($"line-description-{number}")">@Texts.Get("accounting.journal.line-description", number)</label>
+                                                    <input id="@($"line-description-{number}")" class="form-control" maxlength="200" @bind="line.Description" />
+                                                </td>
+                                                <td data-label="@Texts.Get("accounting.journal.col.debit")">
+                                                    <label class="visually-hidden" for="@($"line-debit-{number}")">@Texts.Get("accounting.journal.line-debit", number)</label>
+                                                    <input id="@($"line-debit-{number}")" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.Debit" @bind:event="oninput" />
+                                                </td>
+                                                <td data-label="@Texts.Get("accounting.journal.col.credit")">
+                                                    <label class="visually-hidden" for="@($"line-credit-{number}")">@Texts.Get("accounting.journal.line-credit", number)</label>
+                                                    <input id="@($"line-credit-{number}")" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" @bind="line.Credit" @bind:event="oninput" />
+                                                </td>
+                                                <td class="actions">
+                                                    <IconAction Icon="x" Label="@Texts.Get("accounting.journal.remove-line", number)" OnClick="() => RemoveLine(line)" />
+                                                </td>
+                                            }
+                                            else
+                                            {
+                                                <td data-label="@Texts.Get("accounting.journal.col.account")" class="primary">@line.Code · @line.Name</td>
+                                                <td data-label="@Texts.Get("accounting.journal.col.description")">@(string.IsNullOrEmpty(line.Description) ? "—" : line.Description)</td>
+                                                <td data-label="@Texts.Get("accounting.journal.col.debit")">@(line.Debit > 0m ? AccountingLabels.Money(line.Debit, null) : "—")</td>
+                                                <td data-label="@Texts.Get("accounting.journal.col.credit")">@(line.Credit > 0m ? AccountingLabels.Money(line.Credit, null) : "—")</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        @if (CanEdit)
+                        {
+                            <button type="button" class="btn btn-tonal" disabled="@(form.Lines.Count >= AccountingAccess.MaxJournalLines)" @onclick="AddLine"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.journal.add-line")</button>
+                            @if (ledgerOptions.Count == 0)
+                            {
+                                <p class="text-muted">@Texts.Get("accounting.journal.no-ledger-hint")</p>
+                            }
+                        }
+                    </FormSection>
+
+                    @if (CanEdit)
+                    {
+                        <div class="form-actions">
+                            @if (entry is not null)
+                            {
+                                <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get("accounting.journal.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                            }
+                            <a class="btn btn-outline-secondary" href="muhasebe/yevmiye">@Texts.Get("common.cancel")</a>
+                            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">@Texts.Get("common.save")</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </form>
+    }
+</AuthGate>
+
+@code {
+    private const string EntityKey = AccountingAccess.JournalEntryEntityKey;
+    private static readonly string Url = "/api/records/" + EntityKey;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private RecordResponse? entry;
+    private FormLayoutDto? layout;
+    private JournalForm form = new();
+    private List<LedgerOption> ledgerOptions = [];
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string? reverseReason;
+    private bool loading = true;
+    private bool busy;
+    private bool saving;
+    private bool dirty;
+    private bool reversing;
+
+    private string Status => entry is null ? AccountingLabels.Draft : WarehouseLabels.Text(entry, "status");
+
+    private string Source => entry is null ? "manual" : WarehouseLabels.Text(entry, "source");
+
+    // Yalnızca elle hazırlanan taslak düzenlenir.
+    private bool CanEdit => Session.Can(AccountingAccess.JournalWrite) && Status == AccountingLabels.Draft && Source == "manual";
+
+    // Ters kayıt fişinin ters kaydı alınmaz.
+    private bool IsOriginal => string.IsNullOrEmpty(Value("reversalOfId"));
+
+    private string Heading => entry is null ? Texts.Get("accounting.journal.new") : AccountingLabels.JournalTitle(entry);
+
+    private decimal TotalDebit => form.Lines.Sum(l => l.Debit ?? 0m);
+
+    private decimal TotalCredit => form.Lines.Sum(l => l.Credit ?? 0m);
+
+    private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
+
+    private string Value(string field) => entry is null ? string.Empty : WarehouseLabels.Text(entry, field);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(AccountingAccess.JournalRead))
+        {
+            loading = false;
+            return;
+        }
+
+        await Lookups.LoadAsync();
+        layout = await Layouts.ForAsync(EntityKey);
+        entry = null;
+        if (Id is { } id)
+        {
+            var result = await Api.GetAsync<RecordResponse>($"{Url}/{id}");
+            entry = result.Value;
+            message = result.Error;
+        }
+
+        Fill();
+        if (CanEdit)
+        {
+            await LoadLedgerAsync();
+        }
+
+        loading = false;
+    }
+
+    // Fişe yazılabilen (etkin, hareket gören) hesaplar, koda göre; en çok 1000 hesap.
+    private async Task LoadLedgerAsync()
+    {
+        List<LedgerOption> options = [];
+        for (int pageNumber = 1; pageNumber <= 5; pageNumber++)
+        {
+            var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{AccountingAccess.LedgerAccountEntityKey}?postable=true&page={pageNumber}&pageSize=200");
+            if (result.Value is not { } page)
+            {
+                break;
+            }
+
+            options.AddRange(page.Items.Select(i => new LedgerOption(i.Id, WarehouseLabels.Text(i, "code"), WarehouseLabels.Text(i, "name"))));
+            if (options.Count >= page.TotalCount)
+            {
+                break;
+            }
+        }
+
+        ledgerOptions = options;
+    }
+
+    private void Fill()
+    {
+        form = entry is { } r
+            ? new JournalForm
+            {
+                EntryDate = DateOnly.TryParse(WarehouseLabels.Text(r, "entryDate"), out DateOnly date) ? date : null,
+                Description = WarehouseLabels.Text(r, "description"),
+                Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
+                Lines = r.Values["lines"] is JsonArray lines
+                    ? [.. lines.OfType<JsonObject>().Select(l => new JournalLineForm
+                    {
+                        LedgerAccountId = Guid.TryParse(l["ledgerAccountId"]?.GetValue<string>(), out Guid ledger) ? ledger : null,
+                        Code = l["ledgerCode"]?.GetValue<string>(),
+                        Name = l["ledgerName"]?.GetValue<string>(),
+                        Description = l["description"]?.GetValue<string>(),
+                        Debit = l["debit"]?.GetValue<decimal>() is > 0m and var debit ? debit : null,
+                        Credit = l["credit"]?.GetValue<decimal>() is > 0m and var credit ? credit : null,
+                        AccountId = l["accountId"]?.GetValue<string>(),
+                    })]
+                    : [],
+            }
+            : new JournalForm { EntryDate = DateOnly.FromDateTime(DateTime.Now), Lines = [new(), new()] };
+        dirty = false;
+        reversing = false;
+        errors = null;
+    }
+
+    private void AddLine()
+    {
+        form.Lines.Add(new JournalLineForm());
+        dirty = true;
+    }
+
+    private void RemoveLine(JournalLineForm line)
+    {
+        form.Lines.Remove(line);
+        dirty = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = saving = true;
+        var values = new JsonObject
+        {
+            ["entryDate"] = form.EntryDate?.ToString("yyyy-MM-dd"),
+            ["description"] = string.IsNullOrWhiteSpace(form.Description) ? null : form.Description.Trim(),
+            ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
+            ["lines"] = new JsonArray([.. form.Lines.Select(l => (JsonNode)new JsonObject
+            {
+                ["ledgerAccountId"] = l.LedgerAccountId?.ToString(),
+                ["debit"] = l.Debit ?? 0m,
+                ["credit"] = l.Credit ?? 0m,
+                ["description"] = string.IsNullOrWhiteSpace(l.Description) ? null : l.Description.Trim(),
+                ["accountId"] = l.AccountId,
+            })]),
+        };
+
+        var request = new RecordWriteRequest(values, entry?.Version);
+        var result = entry is { } current
+            ? await Api.PutAsync<RecordResponse>($"{Url}/{current.Id}", request)
+            : await Api.PostAsync<RecordResponse>(Url, request);
+        busy = saving = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.saved"));
+        message = null;
+        if (entry is null)
+        {
+            dirty = false;
+            Navigation.NavigateTo($"muhasebe/yevmiye/{result.Value!.Id}");
+            return;
+        }
+
+        entry = result.Value;
+        Fill();
+    }
+
+    private async Task PostAsync()
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"/api/accounting/journal-entries/{entry.Id}/post", new PostJournalRequest(entry.Version));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        entry = result.Value;
+        message = null;
+        Fill();
+        Toasts.Success(Texts.Get("accounting.journal.posted", AccountingLabels.JournalTitle(entry!)));
+    }
+
+    private async Task ReverseAsync()
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"/api/accounting/journal-entries/{entry.Id}/reverse", new ReverseJournalRequest(entry.Version, reverseReason));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        entry = result.Value;
+        message = null;
+        reverseReason = null;
+        Fill();
+        Toasts.Success(Texts.Get("accounting.journal.reversed"));
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.DeleteAsync($"{Url}/{entry.Id}?version={entry.Version}");
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        dirty = false;
+        Toasts.Success(Texts.Get("common.deleted"));
+        Navigation.NavigateTo("muhasebe/yevmiye");
+    }
+
+    private sealed record LedgerOption(Guid Id, string Code, string Name);
+
+    private sealed class JournalForm
+    {
+        public JsonObject Custom { get; set; } = [];
+
+        public DateOnly? EntryDate { get; set; }
+
+        public string? Description { get; set; }
+
+        public List<JournalLineForm> Lines { get; set; } = [];
+    }
+
+    private sealed class JournalLineForm
+    {
+        public Guid? LedgerAccountId { get; set; }
+
+        public string? Code { get; set; }
+
+        public string? Name { get; set; }
+
+        public string? Description { get; set; }
+
+        public decimal? Debit { get; set; }
+
+        public decimal? Credit { get; set; }
+
+        public string? AccountId { get; set; }
+    }
+}

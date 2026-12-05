@@ -179,6 +179,11 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
         {
             throw new RecordConflictException(AccountingMessages.Account.HasPaymentsNoDelete);
         }
+
+        if (await Context.Data.Set<JournalLine>().AsNoTracking().AnyAsync(l => l.AccountId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(AccountingMessages.Account.HasJournalNoDelete);
+        }
     }
 
     private sealed record BalanceRow(Guid AccountId, string Kind, decimal Total);

@@ -27,6 +27,9 @@ internal sealed class AccountingStoreContext(
     /// <summary>Cari bakiyesini görebilir mi (dört hareket türünün hepsi okunabilir ve kapsam "tümü")? Çağrı anında çözülür.</summary>
     public BalanceVisibility Balances => services.GetRequiredService<BalanceVisibility>();
 
+    /// <summary>Otomatik yevmiye fişi (dilim 3): ayar ve bölüm okuyucuları çağrı anında çözülür (aynı döngü).</summary>
+    public AutoJournal AutoJournal => services.GetRequiredService<AutoJournal>();
+
     /// <summary>Ortak belge numaralama (ADR-0049): satış faturası numarası kesimde ve kesim işlemi içinde alınır.</summary>
     public IDocumentNumbers Numbers => numbers;
 

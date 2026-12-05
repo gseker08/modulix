@@ -15,7 +15,8 @@ namespace Modulix.Modules.Accounting;
 
 /// <summary>
 /// Muhasebe (yol haritası M5, karar K4: önce ön muhasebe). Dilim 1: şirket bazlı cari hesap ve satış/alış faturası (taslak, kesildi, iptal;
-/// satışta boşluksuz numara). Dilim 2: tahsilat/ödeme, faturaya eşleme, cari bakiye ve ekstre. Hesap planı ve yevmiye dilim 3'tür; e-Fatura/e-Arşiv ayrı fazdır.
+/// satışta boşluksuz numara). Dilim 2: tahsilat/ödeme, faturaya eşleme, cari bakiye ve ekstre. Dilim 3: hesap planı (Tekdüzen şablonu), yevmiye
+/// fişi (kesinleştirme, ters kayıt), mizan ve faturadan/tahsilattan/ödemeden otomatik fiş. e-Fatura/e-Arşiv ayrı fazdır.
 /// Kesilen fatura ön muhasebe belgesidir, yasal e-belge yerine geçmez. Cari ve fatura şirket kapsamlıdır (ADR-0008).
 /// </summary>
 public sealed class AccountingModule : IModule, IModuleEndpoints
@@ -30,6 +31,9 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
 
     /// <summary>Ödeme numara serisi: şirket başına, yıllık, kayıtta verilir (ör. <c>OD-2026-00001</c>).</summary>
     public const string DisbursementNumberSeries = "accounting.disbursement";
+
+    /// <summary>Yevmiye fişi numara serisi: şirket başına, yıllık, kesinleştirmede verilir (ör. <c>YF-2026-00001</c>).</summary>
+    public const string JournalNumberSeries = "accounting.journal";
 
     public static class Permissions
     {
@@ -49,6 +53,12 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string DisbursementsRead = "accounting.disbursements.read";
         public const string DisbursementsWrite = "accounting.disbursements.write";
         public const string DisbursementsCancel = "accounting.disbursements.cancel";
+        public const string LedgerRead = "accounting.ledger.read";
+        public const string LedgerWrite = "accounting.ledger.write";
+        public const string JournalRead = "accounting.journal.read";
+        public const string JournalWrite = "accounting.journal.write";
+        public const string JournalPost = "accounting.journal.post";
+        public const string JournalReverse = "accounting.journal.reverse";
     }
 
     public static class Entities
@@ -58,6 +68,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string PurchaseInvoice = "accounting.purchase-invoice";
         public const string Receipt = "accounting.receipt";
         public const string Disbursement = "accounting.disbursement";
+        public const string LedgerAccount = "accounting.ledger-account";
+        public const string JournalEntry = "accounting.journal-entry";
     }
 
     /// <summary>Firma bazında kapatılabilen bölümler (ADR-0062); cari hesap çekirdektir, kapatılamaz.</summary>
@@ -65,6 +77,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
     {
         public const string SalesInvoices = "accounting.sales-invoices";
         public const string PurchaseInvoices = "accounting.purchase-invoices";
+        public const string GeneralLedger = "accounting.general-ledger";
     }
 
     public string Key => ModuleKey;
@@ -89,6 +102,12 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(Permissions.DisbursementsRead, "Ödemeleri görüntüler", "Ödemeler"),
         new(Permissions.DisbursementsWrite, "Ödeme kaydeder ve faturalara eşler", "Ödemeler"),
         new(Permissions.DisbursementsCancel, "Ödemeyi iptal eder", "Ödemeler"),
+        new(Permissions.LedgerRead, "Hesap planını görüntüler", "Hesap planı"),
+        new(Permissions.LedgerWrite, "Hesap planını düzenler ve Tekdüzen şablonunu yükler", "Hesap planı"),
+        new(Permissions.JournalRead, "Yevmiye fişlerini ve mizanı görüntüler", "Yevmiye"),
+        new(Permissions.JournalWrite, "Yevmiye fişi taslağı hazırlar, düzenler ve siler", "Yevmiye"),
+        new(Permissions.JournalPost, "Yevmiye fişini kesinleştirir (numara verir)", "Yevmiye"),
+        new(Permissions.JournalReverse, "Kesinleşmiş yevmiye fişinin ters kaydını alır", "Yevmiye"),
     ];
 
     IReadOnlyList<NumberSeriesDefinition> IModule.NumberSeries { get; } =
@@ -96,13 +115,40 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(SalesInvoiceNumberSeries, "Satış faturası", "SF", PerCompany: true),
         new(ReceiptNumberSeries, "Tahsilat makbuzu", "TH", PerCompany: true),
         new(DisbursementNumberSeries, "Ödeme", "OD", PerCompany: true),
+        new(JournalNumberSeries, "Yevmiye fişi", "YF", PerCompany: true),
     ];
 
     public static class SettingKeys
     {
         /// <summary>Kapalı bölüm anahtarları, virgülle (ADR-0062).</summary>
         public const string FeaturesDisabled = "accounting.features.disabled";
+
+        /// <summary>Otomatik yevmiye fişi (dilim 3): "true" ise fatura, tahsilat ve ödemeden fiş yazılır.</summary>
+        public const string AutoPost = "accounting.journal.auto-post";
+        public const string MapReceivable = "accounting.journal.map.receivable";
+        public const string MapSales = "accounting.journal.map.sales";
+        public const string MapSalesTax = "accounting.journal.map.sales-tax";
+        public const string MapPayable = "accounting.journal.map.payable";
+        public const string MapPurchase = "accounting.journal.map.purchase";
+        public const string MapPurchaseTax = "accounting.journal.map.purchase-tax";
+        public const string MapCash = "accounting.journal.map.cash";
+        public const string MapBank = "accounting.journal.map.bank";
+        public const string MapCard = "accounting.journal.map.card";
+        public const string MapCheckReceived = "accounting.journal.map.check-received";
+        public const string MapCheckGiven = "accounting.journal.map.check-given";
+        public const string MapOther = "accounting.journal.map.other";
     }
+
+    private const string JournalSettingsGroup = "Muhasebe Yevmiye";
+
+    private static SettingDefinition MapSetting(string key, string displayName, string defaultCode, string description) =>
+        new(key, displayName, JournalSettingsGroup, SettingType.Text, defaultCode)
+        {
+            Description = description,
+            MaxLength = Domain.LedgerAccount.CodeMaxLength,
+            Pattern = Domain.LedgerAccount.CodePattern,
+            PatternMessage = "Hesap kodu girin (ör. 120 ya da 120.01).",
+        };
 
     IReadOnlyList<SettingDefinition> IModule.Settings { get; } =
     [
@@ -113,6 +159,23 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             Description = "Firmada kullanılmayan muhasebe bölümleri (virgülle ayrılmış anahtarlar). Kapalı bölümün verisi silinmez, yalnızca gizlenir.",
             MaxLength = 200,
         },
+        new(SettingKeys.AutoPost, "Otomatik yevmiye fişi", JournalSettingsGroup, SettingType.Choice, "false")
+        {
+            Description = "Evet seçilirse fatura kesimi, tahsilat ve ödeme kaydı yevmiye fişini kendiliğinden yazar; iptalde fiş ters kayıtla sıfırlanır. Yalnızca hesap planı yüklenmiş şirkette çalışır.",
+            Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
+        },
+        MapSetting(SettingKeys.MapReceivable, "Hesap eşlemesi: alıcılar", "120", "Satış faturası ve tahsilatta müşteri cari hesabı."),
+        MapSetting(SettingKeys.MapSales, "Hesap eşlemesi: satışlar", "600", "Satış faturasının KDV hariç tutarı."),
+        MapSetting(SettingKeys.MapSalesTax, "Hesap eşlemesi: hesaplanan KDV", "391", "Satış faturasının KDV tutarı."),
+        MapSetting(SettingKeys.MapPayable, "Hesap eşlemesi: satıcılar", "320", "Alış faturası ve ödemede tedarikçi cari hesabı."),
+        MapSetting(SettingKeys.MapPurchase, "Hesap eşlemesi: alışlar", "153", "Alış faturasının KDV hariç tutarı."),
+        MapSetting(SettingKeys.MapPurchaseTax, "Hesap eşlemesi: indirilecek KDV", "191", "Alış faturasının KDV tutarı."),
+        MapSetting(SettingKeys.MapCash, "Hesap eşlemesi: kasa", "100", "Nakit tahsilat ve ödemeler."),
+        MapSetting(SettingKeys.MapBank, "Hesap eşlemesi: bankalar", "102", "Havale/EFT ile tahsilat ve ödemeler."),
+        MapSetting(SettingKeys.MapCard, "Hesap eşlemesi: kredi kartı", "108", "Kredi kartıyla tahsilat ve ödemeler."),
+        MapSetting(SettingKeys.MapCheckReceived, "Hesap eşlemesi: alınan çekler", "101", "Çekle yapılan tahsilatlar."),
+        MapSetting(SettingKeys.MapCheckGiven, "Hesap eşlemesi: verilen çekler", "103", "Çekle yapılan ödemeler."),
+        MapSetting(SettingKeys.MapOther, "Hesap eşlemesi: diğer ödeme yöntemleri", "102", "Diğer yöntemle yapılan tahsilat ve ödemeler."),
     ];
 
     IReadOnlyList<ModuleFeature> IModule.OptionalFeatures { get; } =
@@ -141,6 +204,18 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         {
             Description = "Tedarikçi faturalarının girişi, kesinleştirme ve iptal; tedarikçiye ödeme. Kapalıyken alış faturaları ve ödemeler gizlenir; kayıtlar silinmez.",
         },
+        new(
+            Features.GeneralLedger,
+            "Genel muhasebe",
+            [Entities.LedgerAccount, Entities.JournalEntry],
+            [
+                Permissions.LedgerRead, Permissions.LedgerWrite,
+                Permissions.JournalRead, Permissions.JournalWrite, Permissions.JournalPost, Permissions.JournalReverse,
+            ],
+            [])
+        {
+            Description = "Hesap planı, yevmiye fişleri, mizan ve otomatik fiş. Kapalıyken bunlar gizlenir ve otomatik fiş yazılmaz; kayıtlar silinmez.",
+        },
     ];
 
     IReadOnlyList<OwnedRecordType> IModule.OwnedRecords { get; } =
@@ -156,13 +231,15 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(
             "accounting.accountant",
             "Muhasebeci",
-            "Cari hesapları yönetir; satış ve alış faturalarını hazırlar, keser ve iptal eder; tahsilat ve ödemeleri kaydeder ve iptal eder.",
+            "Cari hesapları yönetir; satış ve alış faturalarını hazırlar, keser ve iptal eder; tahsilat ve ödemeleri kaydeder ve iptal eder; hesap planını ve yevmiye fişlerini yönetir.",
             [
                 Permissions.AccountsRead, Permissions.AccountsWrite,
                 Permissions.SalesInvoicesRead, Permissions.SalesInvoicesWrite, Permissions.SalesInvoicesIssue, Permissions.SalesInvoicesCancel,
                 Permissions.PurchaseInvoicesRead, Permissions.PurchaseInvoicesWrite, Permissions.PurchaseInvoicesIssue, Permissions.PurchaseInvoicesCancel,
                 Permissions.ReceiptsRead, Permissions.ReceiptsWrite, Permissions.ReceiptsCancel,
                 Permissions.DisbursementsRead, Permissions.DisbursementsWrite, Permissions.DisbursementsCancel,
+                Permissions.LedgerRead, Permissions.LedgerWrite,
+                Permissions.JournalRead, Permissions.JournalWrite, Permissions.JournalPost, Permissions.JournalReverse,
             ])
         {
             Scope = RecordScope.All,
@@ -170,10 +247,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(
             "accounting.clerk",
             "Ön muhasebe personeli",
-            "Cari hesapları yönetir; fatura taslaklarını hazırlar, tahsilat ve ödeme kaydeder. Fatura kesemez; fatura, tahsilat ve ödeme iptal edemez.",
+            "Cari hesapları yönetir; fatura taslaklarını ve yevmiye fişi taslaklarını hazırlar, tahsilat ve ödeme kaydeder. Fatura kesemez, fiş kesinleştiremez; fatura, tahsilat, ödeme ve fiş iptal edemez.",
             [
                 Permissions.AccountsRead, Permissions.AccountsWrite, Permissions.SalesInvoicesRead, Permissions.SalesInvoicesWrite, Permissions.PurchaseInvoicesRead,
                 Permissions.PurchaseInvoicesWrite, Permissions.ReceiptsRead, Permissions.ReceiptsWrite, Permissions.DisbursementsRead, Permissions.DisbursementsWrite,
+                Permissions.LedgerRead, Permissions.JournalRead, Permissions.JournalWrite,
             ])
         {
             Scope = RecordScope.All,
@@ -181,8 +259,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(
             "accounting.viewer",
             "Muhasebe izleyici",
-            "Cari hesapları, faturaları, tahsilat ve ödemeleri görüntüler.",
-            [Permissions.AccountsRead, Permissions.SalesInvoicesRead, Permissions.PurchaseInvoicesRead, Permissions.ReceiptsRead, Permissions.DisbursementsRead])
+            "Cari hesapları, faturaları, tahsilat ve ödemeleri, hesap planını, yevmiye fişlerini ve mizanı görüntüler.",
+            [
+                Permissions.AccountsRead, Permissions.SalesInvoicesRead, Permissions.PurchaseInvoicesRead, Permissions.ReceiptsRead, Permissions.DisbursementsRead,
+                Permissions.LedgerRead, Permissions.JournalRead,
+            ])
         {
             Scope = RecordScope.All,
         },
@@ -202,6 +283,25 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         InvoiceAudit(Entities.PurchaseInvoice, "Alış faturası", Permissions.PurchaseInvoicesRead),
         PaymentAudit(Entities.Receipt, "Tahsilat", Permissions.ReceiptsRead),
         PaymentAudit(Entities.Disbursement, "Ödeme", Permissions.DisbursementsRead),
+        new(Entities.LedgerAccount, "Hesap planı hesabı", Permissions.LedgerRead, new Dictionary<string, string>
+        {
+            ["companyId"] = "Şirket", ["code"] = "Hesap kodu", ["name"] = "Hesap adı", ["allowsPosting"] = "Hareket görür", ["status"] = "Durum",
+        }, "code"),
+        new(Entities.JournalEntry, "Yevmiye fişi", Permissions.JournalRead, new Dictionary<string, string>
+        {
+            ["companyId"] = "Şirket", ["number"] = "Fiş no", ["status"] = "Durum", ["source"] = "Kaynak", ["sourceId"] = "Kaynak belge",
+            ["sourceNumber"] = "Kaynak belge no", ["entryDate"] = "Fiş tarihi", ["description"] = "Açıklama", ["totalDebit"] = "Borç toplamı",
+            ["totalCredit"] = "Alacak toplamı", ["reversalOfId"] = "Ters kaydı alınan fiş", ["reversedById"] = "Ters kayıt fişi",
+            ["reverseReason"] = "Ters kayıt gerekçesi", ["postedAt"] = "Kesinleşme zamanı", ["postedBy"] = "Kesinleştiren", ["createdBy"] = "Oluşturan",
+            ["lines"] = "Satırlar",
+        }, "number")
+        {
+            UserFields = ["postedBy", "createdBy"],
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["status"] = new Dictionary<string, string> { ["draft"] = "Taslak", ["posted"] = "Kesinleşti", ["reversed"] = "Ters kaydı alındı" },
+            },
+        },
     ];
 
     private static AuditedEntity PaymentAudit(string entityKey, string displayName, string readPermission) =>
@@ -251,6 +351,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(Entities.PurchaseInvoice, "Alış faturası"),
         new(Entities.Receipt, "Tahsilat"),
         new(Entities.Disbursement, "Ödeme"),
+        new(Entities.LedgerAccount, "Hesap planı hesabı"),
+        new(Entities.JournalEntry, "Yevmiye fişi"),
     ];
 
     IReadOnlyList<LookupDefinition> IModule.Lookups => AccountingLookupDefinitions.All;
@@ -289,5 +391,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<IPaymentWorkflow, PaymentWorkflow>();
         services.AddScoped<IAccountStatement, AccountStatement>();
         services.AddScoped<BalanceVisibility>();
+        services.AddScoped<IRecordStore, LedgerAccountRecordStore>();
+        services.AddScoped<IRecordStore, JournalEntryRecordStore>();
+        services.AddScoped<IJournalWorkflow, JournalWorkflow>();
+        services.AddScoped<ITrialBalance, TrialBalance>();
+        services.AddScoped<ILedgerTemplateLoader, LedgerTemplateLoader>();
+        services.AddScoped<AutoJournal>();
     }
 }

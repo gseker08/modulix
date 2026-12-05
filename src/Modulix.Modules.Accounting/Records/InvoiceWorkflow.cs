@@ -82,26 +82,29 @@ internal sealed class InvoiceWorkflow(
         }
 
         string? text = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        Task CancelEffectAsync(AccountingStoreContext store, Invoice invoice, CancellationToken ct)
+        async Task CancelEffectAsync(AccountingStoreContext store, Invoice invoice, CancellationToken ct)
         {
             if (InvoiceRules.CanCancel(invoice.Status, text) is { } denied)
             {
-                return Task.FromException(denied.Field == "status"
+                throw denied.Field == "status"
                     ? new RecordConflictException(denied.Message)
-                    : new RecordValidationException([new RecordFieldError(denied.Field, denied.Message)]));
+                    : new RecordValidationException([new RecordFieldError(denied.Field, denied.Message)]);
             }
 
             // Tahsilatı/ödemesi eşlenmiş fatura iptal edilmez: önce eşlenen tahsilat ya da ödeme iptal edilir (bakiye tutarlı kalır).
             if (invoice.PaidAmount > 0m)
             {
-                return Task.FromException(new RecordConflictException(AccountingMessages.Invoice.HasPayments));
+                throw new RecordConflictException(AccountingMessages.Invoice.HasPayments);
             }
 
             invoice.Status = Invoice.Statuses.Cancelled;
             invoice.CancelledAt = DateTimeOffset.UtcNow;
             invoice.CancelledBy = store.CurrentUserId;
             invoice.CancelReason = text;
-            return Task.CompletedTask;
+
+            // Faturanın otomatik fişi varsa ters kayıtla sıfırlanır.
+            string source = invoice.Kind == Invoice.Kinds.Purchase ? JournalEntry.Sources.PurchaseInvoice : JournalEntry.Sources.SalesInvoice;
+            await store.AutoJournal.SourceCancelledAsync(store, source, invoice.Id, text!, ct);
         }
 
         using (gate.Open<Invoice>([permissions.Cancel], CancelEffectAsync))
@@ -184,6 +187,9 @@ internal sealed class InvoiceWorkflow(
         {
             invoice.Number = await store.Numbers.NextAsync(AccountingModule.SalesInvoiceNumberSeries, cancellationToken: cancellationToken, companyId: invoice.CompanyId);
         }
+
+        // Otomatik yevmiye fişi (ayar açıksa) faturanın numarasıyla aynı işlemde yazılır; eşlenen hesap yoksa kesim durur.
+        await store.AutoJournal.InvoiceIssuedAsync(store, invoice, cancellationToken);
     }
 
     /// <summary>Satış faturasında carinin kesilmiş açık faturaları risk limitini aşıyor mu? Yalnızca bilgi; kesimi engellemez.</summary>

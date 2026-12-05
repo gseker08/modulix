@@ -40,35 +40,35 @@ internal static class AccountingEndpoints
         // Cari ekstresi: cari okuma izniyle; cari kayıt boru hattından okunur (şirket ve kapsam orada denetlenir).
         routes.MapGet("/accounts/{id:guid}/statement", async (Guid id, string? from, string? to, IAccountStatement statement, CancellationToken ct) =>
         {
-            DateOnly? start = null;
-            DateOnly? end = null;
-            List<RecordFieldError> errors = [];
-            if (!string.IsNullOrEmpty(from))
+            if (ParsePeriod(from, to) is { } error)
             {
-                start = FilterValue.Day(from);
-                if (start is null)
-                {
-                    errors.Add(new RecordFieldError("from", ServerMessages.Validation.DateFormat));
-                }
+                return RecordProblems.ToProblem(error);
             }
 
-            if (!string.IsNullOrEmpty(to))
-            {
-                end = FilterValue.Day(to);
-                if (end is null)
-                {
-                    errors.Add(new RecordFieldError("to", ServerMessages.Validation.DateFormat));
-                }
-            }
-
-            if (errors.Count > 0)
-            {
-                return RecordProblems.ToProblem(new RecordError(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed, errors));
-            }
-
-            RecordResult<AccountStatementDto> result = await statement.GetAsync(id, start, end, ct);
+            RecordResult<AccountStatementDto> result = await statement.GetAsync(id, FilterValue.Day(from ?? string.Empty), FilterValue.Day(to ?? string.Empty), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.AccountsRead);
+
+        // Yevmiye (dilim 3): kesinleştirme ve ters kayıt izni serviste denetlenir; şablon yükleme hesap planı yazma, mizan fiş okuma izniyle.
+        routes.MapPost("/journal-entries/{id:guid}/post", async (Guid id, PostJournalRequest request, IJournalWorkflow service, CancellationToken ct) =>
+            ToResult(await service.PostAsync(id, request.Version, ct))).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapPost("/journal-entries/{id:guid}/reverse", async (Guid id, ReverseJournalRequest request, IJournalWorkflow service, CancellationToken ct) =>
+            ToResult(await service.ReverseAsync(id, request.Version, request.Reason, ct))).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapPost("/ledger-accounts/load-template", async (LoadLedgerTemplateRequest request, ILedgerTemplateLoader loader, CancellationToken ct) =>
+        {
+            RecordResult<LoadLedgerTemplateResponse> result = await loader.LoadAsync(request.CompanyId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.LedgerWrite);
+        routes.MapGet("/trial-balance", async (Guid? companyId, string? from, string? to, ITrialBalance trialBalance, CancellationToken ct) =>
+        {
+            if (ParsePeriod(from, to) is { } error)
+            {
+                return RecordProblems.ToProblem(error);
+            }
+
+            RecordResult<TrialBalanceDto> result = await trialBalance.GetAsync(companyId, FilterValue.Day(from ?? string.Empty), FilterValue.Day(to ?? string.Empty), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalRead);
 
         // Toplam önizlemesi: kalem tutarlarını sunucunun hesabıyla verir, hiçbir şey yazmaz (salt okunur lisansta da çalışır).
         routes.MapPost("/invoices/preview", (InvoicePreviewRequest request) =>
@@ -97,6 +97,26 @@ internal static class AccountingEndpoints
     {
         RecordResult<RecordData> result = await service.CancelAsync(entityKey, id, request.Version, request.Reason, ct);
         return result.IsSuccess ? Results.Ok(ToResponse(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+    }
+
+    private static IResult ToResult(RecordResult<RecordData> result) =>
+        result.IsSuccess ? Results.Ok(ToResponse(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+
+    /// <summary>Dönem süzgeci (yyyy-AA-gg, ikisi de isteğe bağlı); biçim hatası varsa doğrulama hatası.</summary>
+    private static RecordError? ParsePeriod(string? from, string? to)
+    {
+        List<RecordFieldError> errors = [];
+        if (!string.IsNullOrEmpty(from) && FilterValue.Day(from) is null)
+        {
+            errors.Add(new RecordFieldError("from", ServerMessages.Validation.DateFormat));
+        }
+
+        if (!string.IsNullOrEmpty(to) && FilterValue.Day(to) is null)
+        {
+            errors.Add(new RecordFieldError("to", ServerMessages.Validation.DateFormat));
+        }
+
+        return errors.Count > 0 ? new RecordError(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed, errors) : null;
     }
 
     private static RecordResponse ToResponse(RecordData data) => new(data.EntityKey, data.Id, data.Version, data.Values);

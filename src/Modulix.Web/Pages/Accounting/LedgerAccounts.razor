@@ -1,0 +1,207 @@
+@page "/muhasebe/hesap-plani"
+@* Hesap planı (dilim 3): şirketin hesapları koda göre sıralı. Boş planda Tekdüzen (TDHP) şablonu tek düğmeyle yüklenir; şablon yalnızca eksik
+   kodları ekler, tekrar yüklemek güvenlidir. Hesap ekleme ve düzenleme aynı ekranda açılan formla yapılır. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.accounting.ledger") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.LedgerRead">
+    <PageHeader Title="@Texts.Get("nav.app.accounting.ledger")" Icon="layers" Subtitle="@(page is null ? Texts.Get("accounting.ledger.intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (editing)
+    {
+        <LedgerAccountEditor Account="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("accounting.ledger.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("accounting.ledger.search-label")" placeholder="@Texts.Get("accounting.ledger.search-placeholder")" @bind="search" />
+        </form>
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(AccountingAccess.LedgerWrite) && !editing)
+        {
+            <button type="button" class="btn btn-tonal" disabled="@loadingTemplate" aria-busy="@(loadingTemplate ? "true" : "false")" @onclick="LoadTemplateAsync">
+                <AppIcon Name="clipboard-list" Size="16" /> @Texts.Get("accounting.ledger.load-template")
+            </button>
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.ledger.new")</button>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("accounting.ledger.empty")" Text="@(Session.Can(AccountingAccess.LedgerWrite) ? Texts.Get("accounting.ledger.empty-hint") : null)" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("accounting.ledger.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("nav.app.accounting.ledger")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var account in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, account)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "code"))">
+                                <a class="view-menu-item" role="menuitem" href="@($"muhasebe/yevmiye?hesap={account.Id}")"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("accounting.ledger.entries")</span></a>
+                                @if (Session.Can(AccountingAccess.LedgerWrite))
+                                {
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(account)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private static readonly string Url = "/api/records/" + AccountingAccess.LedgerAccountEntityKey;
+
+    private const string AllView = "all";
+    private const string ActiveView = "active";
+    private const string PassiveView = "passive";
+
+    // Sıralama anahtarları LedgerAccountRecordStore.SortKeys'tir.
+    private static GridColumnDef[] BaseColumns =>
+    [
+        new("code", Texts.Get("accounting.ledger.col.code"), "hash", "code", "-code", Locked: true),
+        new("name", Texts.Get("accounting.ledger.col.name"), "file-text", "name", "-name"),
+        new("allowsPosting", Texts.Get("accounting.ledger.col.posting"), "check-circle"),
+        new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+    ];
+
+    private readonly GridViewState grid = new("accounting.ledger", "code");
+    private RecordPageResponse? page;
+    private RecordResponse? selected;
+    private bool editing;
+    private bool loadingTemplate;
+    private string? message;
+    private string? search;
+    private string view = AllView;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(AccountingAccess.LedgerRead))
+        {
+            await Lookups.LoadAsync();
+            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(AccountingAccess.LedgerAccountEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            await LoadAsync(1);
+        }
+    }
+
+    private static IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("accounting.ledger.view.all"), Icon: "layers"),
+        new(ActiveView, Texts.Get("accounting.ledger.view.active"), Icon: "check-circle"),
+        new(PassiveView, Texts.Get("accounting.ledger.view.passive"), Icon: "clock"),
+    ];
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        string url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        if (view != AllView)
+        {
+            url += $"&status={view}";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private async Task LoadTemplateAsync()
+    {
+        loadingTemplate = true;
+        var result = await Api.PostAsync<LoadLedgerTemplateResponse>("/api/accounting/ledger-accounts/load-template", new LoadLedgerTemplateRequest(null));
+        loadingTemplate = false;
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        message = null;
+        Toasts.Success(Texts.Get("accounting.ledger.template-loaded", result.Value!.Added, result.Value.Skipped));
+        await LoadAsync(1);
+    }
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse account) =>
+        @<td data-label="@column.Label" class="@(column.Locked ? "primary" : null)">@CellContent(column.Key, account)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse account) => key switch
+    {
+        "code" => @<button type="button" class="btn btn-link" @onclick="() => Open(account)">@WarehouseLabels.Text(account, "code")</button>,
+        "name" => @<text>@WarehouseLabels.Text(account, "name")</text>,
+        "allowsPosting" => @<text>@(AccountingLabels.Flag(account, "allowsPosting") ? Texts.Get("common.yes") : Texts.Get("common.no"))</text>,
+        "status" => @<span class="badge @AccountingLabels.AccountBadge(WarehouseLabels.Text(account, "status"))">@AccountingLabels.AccountStatus(WarehouseLabels.Text(account, "status"))</span>,
+        _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(AccountingAccess.LedgerAccountEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
+            @<text>@CustomFieldText.Format(field, account.Values["custom"] as JsonObject)</text>,
+        _ => @<text></text>,
+    };
+
+    private void Open(RecordResponse? account)
+    {
+        selected = account;
+        editing = true;
+        message = null;
+    }
+
+    private void Close() => editing = false;
+
+    private async Task SavedAsync()
+    {
+        editing = false;
+        await LoadAsync(page?.Page ?? 1);
+    }
+}
