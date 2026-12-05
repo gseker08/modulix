@@ -32,6 +32,9 @@ public static class HrAccess
     public const string BlogRead = "hr.blog.read";
     public const string BlogManage = "hr.blog.manage";
     public const string BlogWrite = "hr.blog.write";
+    public const string PayrollRead = "hr.payroll.read";
+    public const string PayrollManage = "hr.payroll.manage";
+    public const string PayrollExport = "hr.payroll.export";
 
     /// <summary>Blog yazısının durum etiketi ve rozet sınıfı (sunucudaki <c>BlogPost.Statuses</c>; ADR-0042 bölüm 27).</summary>
     public static (string Label, string Badge) BlogStatus(string? status) => status switch

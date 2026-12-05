@@ -149,6 +149,7 @@ public static class AppCatalog
     public const string CrmAfterSalesGroup = "crm.aftersales";
     public const string CrmReportsGroup = "crm.reports";
     public const string CrmSettingsGroup = "crm.settings";
+    public const string HrPayrollGroup = "hr.payroll";
 
     /// <summary>Bir modülün ayar ekranı. Çekirdeğin ayarları burada değil, Yönetim'de "Kuruluş ayarları"ndadır.</summary>
     public static string ModuleSettingsRoute(string moduleKey) => $"modul-ayarlari/{moduleKey}";
@@ -169,6 +170,8 @@ public static class AppCatalog
         new(CrmAfterSalesGroup, "Satış Sonrası", 60, "repeat"),
         new(CrmReportsGroup, "Satış Raporları", 70, "dashboard"),
         new(CrmSettingsGroup, "CRM Ayarları", 100, "wrench", Footer: true),
+
+        new(HrPayrollGroup, "Bordro", 200, "coins"),
     ];
 
     /// <summary>
@@ -318,6 +321,11 @@ public static class AppCatalog
         new("hr.survey-admin", Hr, "Anket yönetimi", "clipboard-list", "ik/anket-yonetimi", 160, HrAccess.ModuleKey, HrAccess.SurveysManage),
         new("hr.announcement-admin", Hr, "Duyuru yönetimi", "bell", "ik/duyuru-yonetimi", 150, HrAccess.ModuleKey, HrAccess.AnnouncementsManage),
         new("hr.expense-claims", Hr, "Masraf beyanları", "coins", "ik/masraf-beyanlari", 90, HrAccess.ModuleKey, AnyPermission: [HrAccess.ExpensesApprove, HrAccess.ExpensesManage, HrAccess.ExpensesPay]),
+
+        // Bordro (ADR-0063): yalnız hr.payroll.read izinli kullanıcıya görünür; hiçbir varsayılan rol şablonunda (İK uzmanı dahil) bu izin yoktur.
+        new("hr.payroll-periods", Hr, "Bordro dönemleri", "coins", "ik/bordro/donemler", 200, HrAccess.ModuleKey, HrAccess.PayrollRead, Group: HrPayrollGroup),
+        new("hr.salary-cards", Hr, "Ücret kartları", "wallet", "ik/bordro/ucret-kartlari", 210, HrAccess.ModuleKey, HrAccess.PayrollRead, Tone: AppTone.Teal, Group: HrPayrollGroup),
+        new("hr.payroll-parameters", Hr, "Mevzuat tablosu", "landmark", "ik/bordro/mevzuat", 220, HrAccess.ModuleKey, HrAccess.PayrollRead, Group: HrPayrollGroup),
 
         new(Fleet, null, "Filo", "car-front", null, 45, ModuleKey: FleetAccess.ModuleKey, Group: OperationsGroup, Description: "Araçları, bakımları ve araç belgelerini izleyin."),
         new("fleet.vehicles", Fleet, "Araçlar", "truck", "filo/araclar", 10, FleetAccess.ModuleKey, FleetAccess.VehiclesRead),

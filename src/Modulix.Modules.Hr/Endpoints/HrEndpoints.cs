@@ -20,6 +20,9 @@ internal static class HrEndpoints
     /// <summary><paramref name="routes"/> host tarafından <c>/api/hr</c> grubu olarak, oturum ve modül kontrolüyle sarılmış gelir (ADR-0046).</summary>
     public static void MapEndpoints(IEndpointRouteBuilder routes)
     {
+        // Bordro komutları (ADR-0063): izinleri uç noktada denetlenir.
+        PayrollEndpoints.Map(routes);
+
         // İzin uç noktada değil serviste denetlenir: eylemin izni kayda ve duruma göre iş akışında belirlenir.
         var group = routes.MapGroup(string.Empty)
             .WithTags("İnsan Kaynakları")
