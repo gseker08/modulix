@@ -104,14 +104,14 @@
     private const string MineView = "mine";
 
     // Başlık tıklamasıyla sıralanan sütunlar sunucudaki sort anahtarlarıdır (CampaignRecordStore.SortKeys). Varsayılan sıra: en yeni önce.
-    private static GridColumnDef[] Columns =>
+    private GridColumnDef[] Columns =>
     [
         new("name", Texts.Get("marketing.campaigns.col.name"), "type", "name", "-name", Locked: true),
         new("target", Texts.Get("marketing.col.target"), "target", "target", "-target"),
         new("channel", Texts.Get("crm.contactPoint.channel"), "mail", "channel", "-channel"),
         new("period", Texts.Get("marketing.campaigns.col.period"), "calendar", "startsOn", "-startsOn"),
         new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
-        new("budget", Texts.Get("marketing.budget"), "coins", "budget", "-budget", DefaultVisible: false),
+        .. (Session.Can(MarketingAccess.FinancialsRead) ? new[] { new GridColumnDef("budget", Texts.Get("marketing.budget"), "coins", "budget", "-budget", DefaultVisible: false) } : []),
     ];
 
     private readonly GridViewState grid = new("marketing.campaigns", "-createdAt");

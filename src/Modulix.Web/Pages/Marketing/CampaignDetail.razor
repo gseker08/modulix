@@ -113,6 +113,8 @@
                             <FieldError Field="utmCampaign" Errors="generalErrors" />
                         </div>
                         <p class="span-12 small text-muted mb-0">@Texts.Get("marketing.campaignDetail.utmNote")</p>
+                        @if (Session.Can(MarketingAccess.FinancialsRead))
+                        {
                         <div class="span-4">
                             <label class="form-label" for="g-budget">@Texts.Get("marketing.budget")</label>
                             <input id="g-budget" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="budget" />
@@ -123,6 +125,7 @@
                             <input id="g-cost" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="actualCost" />
                             <FieldError Field="actualCost" Errors="generalErrors" />
                         </div>
+                        }
                         <div class="span-4">
                             <label class="form-label" for="g-currency">@Texts.Get("crm.sales.currency")</label>
                             <input id="g-currency" class="form-control" maxlength="3" @bind="costCurrency" />
@@ -503,7 +506,7 @@
             campaign!.Version, campaign.Code, name.Trim(), Blank(description), Blank(purpose), campaign.Target, campaign.Channel,
             campaign.Target == "Company" ? rule : campaign.RecipientRule, campaign.Target == "Company" && rule == "Role" ? Blank(role) : null,
             maxPerTarget, startsOn is { } s ? DateOnly.FromDateTime(s) : null, endsOn is { } e ? DateOnly.FromDateTime(e) : null, campaign.OwnerId,
-            Blank(utmSource), Blank(utmMedium), Blank(utmCampaign), budget, actualCost, Blank(costCurrency), Blank(topic)));
+            Blank(utmSource), Blank(utmMedium), Blank(utmCampaign), Session.Can(MarketingAccess.FinancialsRead) ? budget : null, Session.Can(MarketingAccess.FinancialsRead) ? actualCost : null, Blank(costCurrency), Blank(topic)));
         busy = false;
         if (result.IsSuccess) { Apply(result.Value!); preview = null; Report(Texts.Get("marketing.campaignDetail.saved"), false); }
         else { generalErrors = result.FieldErrors.Count == 0 ? null : result.FieldErrors; Report(result.Error, true); }

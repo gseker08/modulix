@@ -10,7 +10,7 @@ namespace Modulix.IntegrationTests;
 // ADR-0025 dilim 8: kampanya raporu (gönderim, yanıt, lead, ilk/son dokunuş, maliyet) ve müşteri kartı geçmişi. Dört test türü; CampaignRunTests'in dünya kurulumunu paylaşır.
 public partial class CampaignRunTests
 {
-    private static readonly string[] Reporter = [CampaignsRead, ResponsesRead, RecipientsRead, ReportsRead];
+    private static readonly string[] Reporter = [CampaignsRead, FinancialsRead, ResponsesRead, RecipientsRead, ReportsRead];
 
     private static async Task SetCostAsync(HttpClient client, CampaignDto campaign, decimal? budget, decimal? cost, string? currency = null)
     {

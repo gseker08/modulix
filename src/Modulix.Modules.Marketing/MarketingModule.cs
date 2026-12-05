@@ -47,6 +47,9 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         /// <summary>Kampanyaları ve hedef kitle girdilerini görüntürler; hedef kitle önizlemesinde sayı alır.</summary>
         public const string CampaignsRead = "marketing.campaigns.read";
 
+        /// <summary>Kampanya bütçesini ve gerçekleşen maliyeti görür (hassas alan; siparişteki finans izni gibi).</summary>
+        public const string FinancialsRead = "marketing.financials.read";
+
         /// <summary>Kampanya oluşturur, düzenler, hedef kitle girdisi (segment, hedef) ekler/çıkarır.</summary>
         public const string CampaignsWrite = "marketing.campaigns.write";
 
@@ -131,6 +134,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         new(Permissions.SegmentsPublish, "Segmenti yayımlar, yeniler, arşivler ve geri alır", "Segmentler"),
         new(Permissions.RecipientsRead, "Segment üyelerini (firma/kişi adlarını) görüntüler", "Alıcılar"),
         new(Permissions.CampaignsRead, "Kampanyaları ve hedef kitle girdilerini görüntüler; hedef kitle sayılarını alır", "Kampanyalar"),
+        new(Permissions.FinancialsRead, "Kampanya bütçesini ve gerçekleşen maliyeti görür", "Kampanya bütçesi"),
         new(Permissions.CampaignsWrite, "Kampanya oluşturur, düzenler; hedef kitle girdisi ekler ve çıkarır", "Kampanyalar"),
         new(Permissions.CampaignsAudience, "Hedef kitleyi dondurur; kampanyayı arşivler ve geri alır", "Kampanyalar"),
         new(Permissions.CampaignsApprove, "Çalıştırmayı onaylar ya da reddeder (hazırlayan kendi çalıştırmasını onaylayamaz)", "Kampanyalar"),
@@ -155,7 +159,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             "marketing.specialist",
             "Pazarlama uzmanı",
             "Segmentleri görüntüler, oluşturur ve düzenler; alıcıları görür. Yayımlayamaz. Kendi ve ekibinin segmentlerini görür.",
-            [Permissions.SegmentsRead, Permissions.SegmentsWrite, Permissions.RecipientsRead, Permissions.CampaignsRead, Permissions.CampaignsWrite, Permissions.CampaignsAudience, Permissions.ResponsesRead, Permissions.ResponsesWrite, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.JourneysWrite])
+            [Permissions.SegmentsRead, Permissions.SegmentsWrite, Permissions.RecipientsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.CampaignsWrite, Permissions.CampaignsAudience, Permissions.ResponsesRead, Permissions.ResponsesWrite, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.JourneysWrite])
         {
             Scope = RecordScope.Team,
         },
@@ -163,7 +167,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             "marketing.manager",
             "Pazarlama yöneticisi",
             "Bütün segmentleri yönetir, yayımlar ve arşivler.",
-            [Permissions.SegmentsRead, Permissions.SegmentsWrite, Permissions.SegmentsPublish, Permissions.RecipientsRead, Permissions.CampaignsRead, Permissions.CampaignsWrite, Permissions.CampaignsAudience, Permissions.CampaignsApprove, Permissions.CampaignsSend, Permissions.ResponsesRead, Permissions.ResponsesWrite, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.JourneysWrite, Permissions.JourneysPublish])
+            [Permissions.SegmentsRead, Permissions.SegmentsWrite, Permissions.SegmentsPublish, Permissions.RecipientsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.CampaignsWrite, Permissions.CampaignsAudience, Permissions.CampaignsApprove, Permissions.CampaignsSend, Permissions.ResponsesRead, Permissions.ResponsesWrite, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.JourneysWrite, Permissions.JourneysPublish])
         {
             Scope = RecordScope.All,
         },
@@ -171,10 +175,16 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             "marketing.viewer",
             "Pazarlama izleyici",
             "Segmentleri ve sayılarını görüntüler; alıcı listesini görmez.",
-            [Permissions.SegmentsRead, Permissions.CampaignsRead, Permissions.ResponsesRead, Permissions.ReportsRead, Permissions.JourneysRead])
+            [Permissions.SegmentsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.ResponsesRead, Permissions.ReportsRead, Permissions.JourneysRead])
         {
             Scope = RecordScope.All,
         },
+    ];
+
+    /// <summary>Hassas alanlar (Y8b): kampanya bütçesi ve gerçekleşen maliyeti izinsiz okuyana gönderilmez, yazılamaz, süzülemez ve sıralanamaz; para birimi hassas değildir.</summary>
+    IReadOnlyList<SensitiveFields> IModule.SensitiveFields { get; } =
+    [
+        new(Entities.Campaign, Permissions.FinancialsRead, ["budget", "actualCost"]),
     ];
 
     IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
