@@ -6,7 +6,7 @@ using Modulix.Shared.Accounting;
 namespace Modulix.Modules.Accounting.Tests;
 
 /// <summary>
-/// Muhasebe dilim 1 (veritabanı gerektirmez): fatura tutar hesabı (satır iskontosu, KDV hariç fiyat, satır düzeyinde yuvarlama), kesim ve
+/// Muhasebe dilim 1–2 (veritabanı gerektirmez): fatura tutar hesabı (satır iskontosu, KDV hariç fiyat, satır düzeyinde yuvarlama), kesim ve
 /// iptal kuralları, modül kaydı (izinler, rol şablonları, şirket başına seri, bölümler) ve arayüzün kullandığı anahtarların sunucuyla aynılığı.
 /// </summary>
 public class AccountingRulesTests
@@ -56,6 +56,33 @@ public class AccountingRulesTests
     }
 
     [Fact]
+    public void Payment_is_allocated_to_open_invoices_in_the_given_order_and_the_rest_stays_as_an_advance()
+    {
+        Guid first = Guid.NewGuid(), second = Guid.NewGuid(), third = Guid.NewGuid();
+        Dictionary<Guid, decimal> plan = PaymentRules.AutoAllocate(150m, [(first, 100m), (Guid.NewGuid(), 0m), (second, 80m), (third, 40m)]);
+        Assert.Equal([(first, 100m), (second, 50m)], plan.Select(p => (p.Key, p.Value)));
+
+        Dictionary<Guid, decimal> advance = PaymentRules.AutoAllocate(500m, [(first, 100m), (second, 80m)]);
+        Assert.Equal(180m, advance.Values.Sum());
+        Assert.Empty(PaymentRules.AutoAllocate(100m, []));
+    }
+
+    [Fact]
+    public void Only_a_recorded_payment_is_cancelled_with_a_reason_and_the_invoice_payment_status_follows_the_paid_amount()
+    {
+        Assert.Null(PaymentRules.CanCancel(Payment.Statuses.Recorded, "Mükerrer"));
+        Assert.Equal(AccountingMessages.Payment.AlreadyCancelled.Key, PaymentRules.CanCancel(Payment.Statuses.Cancelled, "Tekrar")?.Message.Key);
+        Assert.Equal("reason", PaymentRules.CanCancel(Payment.Statuses.Recorded, " ")?.Field);
+
+        Assert.Null(InvoiceRules.PaymentStatus(Invoice.Statuses.Draft, 120m, 0m));
+        Assert.Null(InvoiceRules.PaymentStatus(Invoice.Statuses.Cancelled, 120m, 0m));
+        Assert.Equal("unpaid", InvoiceRules.PaymentStatus(Invoice.Statuses.Issued, 120m, 0m));
+        Assert.Equal("partial", InvoiceRules.PaymentStatus(Invoice.Statuses.Issued, 120m, 20m));
+        Assert.Equal("paid", InvoiceRules.PaymentStatus(Invoice.Statuses.Issued, 120m, 120m));
+        Assert.Equal("paid", InvoiceRules.PaymentStatus(Invoice.Statuses.Issued, 0m, 0m));
+    }
+
+    [Fact]
     public void Tax_rates_are_the_turkish_vat_rates_and_the_ui_uses_the_same_list()
     {
         Assert.Equal([0m, 1m, 10m, 20m], InvoiceRules.TaxRates);
@@ -73,6 +100,10 @@ public class AccountingRulesTests
         Modulix.Core.Contracts.Numbering.NumberSeriesDefinition series = catalog.FindNumberSeries(AccountingModule.SalesInvoiceNumberSeries)!;
         Assert.True(series.PerCompany);
         Assert.Equal("SF-2026-00001", series.Format(1, 2026));
+        Assert.Equal("TH-2026-00001", catalog.FindNumberSeries(AccountingModule.ReceiptNumberSeries)!.Format(1, 2026));
+        Assert.Equal("OD-2026-00001", catalog.FindNumberSeries(AccountingModule.DisbursementNumberSeries)!.Format(1, 2026));
+        Assert.True(catalog.FindNumberSeries(AccountingModule.ReceiptNumberSeries)!.PerCompany);
+        Assert.True(catalog.FindNumberSeries(AccountingModule.DisbursementNumberSeries)!.PerCompany);
         Assert.Equal(
             [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices],
             Module.OptionalFeatures.Select(f => f.Key));
@@ -108,6 +139,8 @@ public class AccountingRulesTests
                 AccountingModule.Permissions.SalesInvoicesIssue, AccountingModule.Permissions.SalesInvoicesCancel,
                 AccountingModule.Permissions.PurchaseInvoicesRead, AccountingModule.Permissions.PurchaseInvoicesWrite,
                 AccountingModule.Permissions.PurchaseInvoicesIssue, AccountingModule.Permissions.PurchaseInvoicesCancel,
+                AccountingModule.Permissions.ReceiptsRead, AccountingModule.Permissions.ReceiptsWrite, AccountingModule.Permissions.ReceiptsCancel,
+                AccountingModule.Permissions.DisbursementsRead, AccountingModule.Permissions.DisbursementsWrite, AccountingModule.Permissions.DisbursementsCancel,
             ],
             [
                 AccountingAccess.AccountsRead, AccountingAccess.AccountsWrite,
@@ -115,18 +148,30 @@ public class AccountingRulesTests
                 AccountingAccess.SalesInvoicesIssue, AccountingAccess.SalesInvoicesCancel,
                 AccountingAccess.PurchaseInvoicesRead, AccountingAccess.PurchaseInvoicesWrite,
                 AccountingAccess.PurchaseInvoicesIssue, AccountingAccess.PurchaseInvoicesCancel,
+                AccountingAccess.ReceiptsRead, AccountingAccess.ReceiptsWrite, AccountingAccess.ReceiptsCancel,
+                AccountingAccess.DisbursementsRead, AccountingAccess.DisbursementsWrite, AccountingAccess.DisbursementsCancel,
             ]);
         Assert.Equal(
-            [AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice],
-            [AccountingAccess.AccountEntityKey, AccountingAccess.SalesInvoiceEntityKey, AccountingAccess.PurchaseInvoiceEntityKey]);
+            [
+                AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice,
+                AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
+            ],
+            [
+                AccountingAccess.AccountEntityKey, AccountingAccess.SalesInvoiceEntityKey, AccountingAccess.PurchaseInvoiceEntityKey,
+                AccountingAccess.ReceiptEntityKey, AccountingAccess.DisbursementEntityKey,
+            ]);
         Assert.Equal(
             [
                 AccountingLookupDefinitions.AccountParty, AccountingLookupDefinitions.SalesInvoiceAccount, AccountingLookupDefinitions.SalesInvoiceOwner,
                 AccountingLookupDefinitions.PurchaseInvoiceAccount, AccountingLookupDefinitions.PurchaseInvoiceOwner,
+                AccountingLookupDefinitions.ReceiptAccount, AccountingLookupDefinitions.ReceiptOwner,
+                AccountingLookupDefinitions.DisbursementAccount, AccountingLookupDefinitions.DisbursementOwner,
             ],
             [
                 AccountingAccess.AccountPartyLookup, AccountingAccess.SalesInvoiceAccountLookup, AccountingAccess.SalesInvoiceOwnerLookup,
                 AccountingAccess.PurchaseInvoiceAccountLookup, AccountingAccess.PurchaseInvoiceOwnerLookup,
+                AccountingAccess.ReceiptAccountLookup, AccountingAccess.ReceiptOwnerLookup,
+                AccountingAccess.DisbursementAccountLookup, AccountingAccess.DisbursementOwnerLookup,
             ]);
     }
 
@@ -134,7 +179,10 @@ public class AccountingRulesTests
     public void Default_forms_have_several_tabs_and_keep_identity_on_the_first_tab()
     {
         Assert.Equal(
-            [AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice],
+            [
+                AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice,
+                AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
+            ],
             AccountingForms.All.Select(f => f.EntityKey));
         foreach (FormDefinition form in AccountingForms.All)
         {

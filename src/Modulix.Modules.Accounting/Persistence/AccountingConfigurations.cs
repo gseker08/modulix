@@ -35,6 +35,7 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         AccountingTables.ConfigureCommon(builder, "Accounts");
         builder.Ignore(a => a.PartyName);
         builder.Ignore(a => a.PartyTaxNumber);
+        builder.Ignore(a => a.Balance);
         builder.Property(a => a.Code).HasMaxLength(Account.CodeMaxLength);
         builder.Property(a => a.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false).IsRequired();
         builder.Property(a => a.RiskLimit).HasPrecision(18, 2);
@@ -72,6 +73,8 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.Address).HasMaxLength(Party.AddressMaxLength);
         builder.Property(i => i.Notes).HasMaxLength(Invoice.NotesMaxLength);
         builder.Property(i => i.CancelReason).HasMaxLength(Invoice.ReasonMaxLength);
+        builder.Property(i => i.PaidAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+        builder.Ignore(i => i.OpenAmount);
 
         builder.HasOne<Account>().WithMany().HasForeignKey(i => new { i.TenantId, i.AccountId })
             .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -108,5 +111,55 @@ internal sealed class InvoiceLineConfiguration : IEntityTypeConfiguration<Invoic
         builder.Property(l => l.Tax).HasPrecision(18, 2);
         builder.Property(l => l.Gross).HasPrecision(18, 2);
         builder.HasIndex(l => new { l.TenantId, l.InvoiceId, l.Position }).HasDatabaseName("IX_InvoiceLines_Invoice");
+    }
+}
+
+internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
+{
+    public void Configure(EntityTypeBuilder<Payment> builder)
+    {
+        AccountingTables.ConfigureCommon(builder, "Payments");
+        builder.Property(p => p.Kind).HasMaxLength(20).IsUnicode(false).IsRequired();
+        builder.Property(p => p.Number).HasMaxLength(Payment.NumberMaxLength);
+        builder.Property(p => p.Amount).HasPrecision(18, 2);
+        builder.Property(p => p.AllocatedAmount).HasPrecision(18, 2);
+        builder.Property(p => p.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false).IsRequired();
+        builder.Property(p => p.Method).HasMaxLength(20).IsUnicode(false).IsRequired();
+        builder.Property(p => p.Reference).HasMaxLength(Payment.ReferenceMaxLength);
+        builder.Property(p => p.Notes).HasMaxLength(Payment.NotesMaxLength);
+        builder.Property(p => p.Status).HasMaxLength(20).IsUnicode(false).IsRequired();
+        builder.Property(p => p.AccountName).HasMaxLength(Party.NameMaxLength);
+        builder.Property(p => p.CancelReason).HasMaxLength(Payment.ReasonMaxLength);
+
+        builder.HasOne<Account>().WithMany().HasForeignKey(p => new { p.TenantId, p.AccountId })
+            .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(p => p.Allocations).WithOne().HasForeignKey(a => new { a.TenantId, a.PaymentId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Cascade);
+
+        // Makbuz numarası şirket ve tür içinde tektir (tahsilat ve ödeme ayrı seridir).
+        builder.HasIndex(p => new { p.TenantId, p.CompanyId, p.Kind, p.Number }).IsUnique().HasFilter("[Number] IS NOT NULL").HasDatabaseName("UX_Payments_Number");
+        builder.HasIndex(p => new { p.TenantId, p.CompanyId, p.Kind, p.Status, p.PaymentDate }).HasDatabaseName("IX_Payments_List");
+        builder.HasIndex(p => new { p.TenantId, p.AccountId }).HasDatabaseName("IX_Payments_Account");
+        builder.HasIndex(p => new { p.TenantId, p.OwnerId }).HasDatabaseName("IX_Payments_Owner");
+    }
+}
+
+internal sealed class PaymentAllocationConfiguration : IEntityTypeConfiguration<PaymentAllocation>
+{
+    public void Configure(EntityTypeBuilder<PaymentAllocation> builder)
+    {
+        builder.ToTable("PaymentAllocations", AccountingTables.Schema);
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).ValueGeneratedNever();
+        builder.Property(a => a.TenantId).IsRequired();
+        builder.Property(a => a.CompanyId).IsRequired();
+        builder.Property(a => a.Amount).HasPrecision(18, 2);
+        builder.Property(a => a.InvoiceNumber).HasMaxLength(Invoice.SupplierDocumentNoMaxLength);
+
+        // Eşlenen fatura silinemez (kesilmiş fatura zaten silinmez); başka tenant'ın faturasına bağlanamaz.
+        builder.HasOne<Invoice>().WithMany().HasForeignKey(a => new { a.TenantId, a.InvoiceId })
+            .HasPrincipalKey(i => new { i.TenantId, i.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(a => new { a.TenantId, a.PaymentId, a.InvoiceId }).IsUnique().HasDatabaseName("UX_PaymentAllocations_Invoice");
+        builder.HasIndex(a => new { a.TenantId, a.InvoiceId }).HasDatabaseName("IX_PaymentAllocations_Invoice");
     }
 }

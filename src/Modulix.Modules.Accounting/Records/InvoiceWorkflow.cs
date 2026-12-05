@@ -48,7 +48,7 @@ internal sealed class InvoiceWorkflow(
             }
 
             RecordResult<RecordData> updated;
-            using (gate.Open([permissions.Issue], IssueEffectAsync))
+            using (gate.Open<Invoice>([permissions.Issue], IssueEffectAsync))
             {
                 updated = await pipeline.UpdateAsync(
                     new RecordCommand(entityKey, id, new JsonObject { ["status"] = Invoice.Statuses.Issued }, version) { Reason = "accounting.invoice.issue" }, ct);
@@ -91,6 +91,12 @@ internal sealed class InvoiceWorkflow(
                     : new RecordValidationException([new RecordFieldError(denied.Field, denied.Message)]));
             }
 
+            // Tahsilatı/ödemesi eşlenmiş fatura iptal edilmez: önce eşlenen tahsilat ya da ödeme iptal edilir (bakiye tutarlı kalır).
+            if (invoice.PaidAmount > 0m)
+            {
+                return Task.FromException(new RecordConflictException(AccountingMessages.Invoice.HasPayments));
+            }
+
             invoice.Status = Invoice.Statuses.Cancelled;
             invoice.CancelledAt = DateTimeOffset.UtcNow;
             invoice.CancelledBy = store.CurrentUserId;
@@ -98,7 +104,7 @@ internal sealed class InvoiceWorkflow(
             return Task.CompletedTask;
         }
 
-        using (gate.Open([permissions.Cancel], CancelEffectAsync))
+        using (gate.Open<Invoice>([permissions.Cancel], CancelEffectAsync))
         {
             return await pipeline.UpdateAsync(
                 new RecordCommand(entityKey, id, new JsonObject { ["status"] = Invoice.Statuses.Cancelled, ["cancelReason"] = text }, version)
@@ -197,7 +203,7 @@ internal sealed class InvoiceWorkflow(
 
         decimal open = await context.Data.Set<Invoice>().AsNoTracking()
             .Where(i => i.AccountId == account.Id && i.Kind == Invoice.Kinds.Sales && i.Status == Invoice.Statuses.Issued)
-            .SumAsync(i => i.GrossTotal, cancellationToken);
+            .SumAsync(i => i.GrossTotal - i.PaidAmount, cancellationToken);
         return open > limit ? AccountingMessages.Invoice.RiskLimitExceeded.Text : null;
     }
 

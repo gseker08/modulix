@@ -35,7 +35,28 @@ public static class AccountingForms
 
         InvoiceForm(AccountingModule.Entities.SalesInvoice, "Satış faturası", purchase: false),
         InvoiceForm(AccountingModule.Entities.PurchaseInvoice, "Alış faturası", purchase: true),
+        PaymentForm(AccountingModule.Entities.Receipt, "Tahsilat"),
+        PaymentForm(AccountingModule.Entities.Disbursement, "Ödeme"),
     ];
+
+    // Tahsilat/ödeme: eşlenen faturalar formun altındaki eşleme tablosundadır (yalnızca kayıtta seçilir).
+    private static FormDefinition PaymentForm(string entityKey, string displayName) =>
+        new(entityKey, displayName,
+        [new(General, "Genel bilgiler"), new("notlar", "Notlar")],
+        [
+            new("belge", "Belge", "wallet"),
+            new("odeme", "Tutar ve yöntem", "coins"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "notlar"),
+        ],
+        [
+            new("accountId", "Cari hesap", "belge", 8, Required: true, Fixed: true),
+            new("paymentDate", "Tarih", "belge", 4, Required: true, Fixed: true),
+            new("amount", "Tutar", "odeme", 4, Required: true, Fixed: true),
+            new("method", "Ödeme yöntemi", "odeme", 4, Fixed: true),
+            new("reference", "Referans (dekont, çek no)", "odeme", 4),
+            new("ownerId", "Sorumlu", "odeme", 4),
+            new("notes", "Notlar", Extras, 12),
+        ]);
 
     private static FormDefinition InvoiceForm(string entityKey, string displayName, bool purchase) =>
         new(entityKey, displayName,

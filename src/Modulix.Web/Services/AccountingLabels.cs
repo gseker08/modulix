@@ -69,6 +69,48 @@ public static class AccountingLabels
             ? day.ToString(Regional.DatePattern, CultureInfo.InvariantCulture)
             : "—";
 
+    public const string Recorded = "recorded";
+
+    /// <summary>Tahsilat/ödeme durumları (dilim 2).</summary>
+    public static IReadOnlyList<(string Key, string Label)> PaymentStatuses =>
+    [
+        (Recorded, Texts.Get("accounting.payment.status.recorded")),
+        (Cancelled, Texts.Get("accounting.payment.status.cancelled")),
+    ];
+
+    /// <summary>Ödeme yöntemleri (sunucudaki <c>Payment.Methods</c> ile aynı anahtarlar).</summary>
+    public static IReadOnlyList<(string Key, string Label)> PaymentMethods =>
+    [
+        ("bank", Texts.Get("accounting.payment.method.bank")),
+        ("cash", Texts.Get("accounting.payment.method.cash")),
+        ("card", Texts.Get("accounting.payment.method.card")),
+        ("check", Texts.Get("accounting.payment.method.check")),
+        ("other", Texts.Get("accounting.payment.method.other")),
+    ];
+
+    public static string PaymentStatus(string? key) => PaymentStatuses.FirstOrDefault(s => s.Key == key).Label ?? key ?? string.Empty;
+
+    public static string PaymentMethod(string? key) => PaymentMethods.FirstOrDefault(s => s.Key == key).Label ?? key ?? string.Empty;
+
+    public static string PaymentBadge(string? key) => key == Cancelled ? "stage-lost" : "status-customer";
+
+    /// <summary>Kesilmiş faturanın ödeme durumu: ödenmedi, kısmi, ödendi.</summary>
+    public static string InvoicePaymentStatus(string? key) => key switch
+    {
+        "unpaid" => Texts.Get("accounting.invoice.payment.unpaid"),
+        "partial" => Texts.Get("accounting.invoice.payment.partial"),
+        "paid" => Texts.Get("accounting.invoice.payment.paid"),
+        _ => "—",
+    };
+
+    /// <summary>Ödendi başarı tonu, kısmi ikincil ton, ödenmedi uyarı tonu.</summary>
+    public static string InvoicePaymentBadge(string? key) => key switch
+    {
+        "paid" => "status-customer",
+        "partial" => "stage-proposal",
+        _ => "stage-lost",
+    };
+
     /// <summary>Satış ve alış faturasının adres ve anahtarları.</summary>
     public static InvoiceKind KindOf(bool purchase) => purchase ? InvoiceKind.Purchase : InvoiceKind.Sales;
 }
@@ -89,5 +131,24 @@ public sealed record InvoiceKind(
         AccountingAccess.PurchaseInvoiceAccountLookup, AccountingAccess.PurchaseInvoiceOwnerLookup, AccountingAccess.PurchaseInvoicesFeature, "accounting.purchase");
 
     /// <summary>Türün metni (ör. <c>accounting.sales.title</c>).</summary>
+    public string Text(string name, params object?[] args) => Texts.Get($"{TextPrefix}.{name}", args);
+}
+
+/// <summary>Tahsilat (müşteriden) ve ödemenin (tedarikçiye) arayüz bilgileri: kayıt türü, adres, izinler, eşlenen fatura türü ve metin anahtarları.</summary>
+public sealed record PaymentKind(
+    bool IsDisbursement, string EntityKey, string Route, string ActionSegment, string Read, string Write, string Cancel,
+    string AccountLookup, string OwnerLookup, string InvoiceEntityKey, string InvoiceRoute, string TextPrefix)
+{
+    public static PaymentKind Receipt { get; } = new(
+        false, AccountingAccess.ReceiptEntityKey, "muhasebe/tahsilatlar", "receipts", AccountingAccess.ReceiptsRead, AccountingAccess.ReceiptsWrite,
+        AccountingAccess.ReceiptsCancel, AccountingAccess.ReceiptAccountLookup, AccountingAccess.ReceiptOwnerLookup, AccountingAccess.SalesInvoiceEntityKey,
+        "muhasebe/satis-faturalari", "accounting.receipts");
+
+    public static PaymentKind Disbursement { get; } = new(
+        true, AccountingAccess.DisbursementEntityKey, "muhasebe/odemeler", "disbursements", AccountingAccess.DisbursementsRead,
+        AccountingAccess.DisbursementsWrite, AccountingAccess.DisbursementsCancel, AccountingAccess.DisbursementAccountLookup,
+        AccountingAccess.DisbursementOwnerLookup, AccountingAccess.PurchaseInvoiceEntityKey, "muhasebe/alis-faturalari", "accounting.disbursements");
+
+    /// <summary>Türün metni (ör. <c>accounting.receipts.title</c>).</summary>
     public string Text(string name, params object?[] args) => Texts.Get($"{TextPrefix}.{name}", args);
 }

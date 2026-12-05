@@ -43,6 +43,21 @@ public static class InvoiceRules
 
     public static bool IsValidTaxRate(decimal rate) => TaxRates.Contains(rate);
 
+    /// <summary>Kesilmiş faturanın ödeme durumu (dilim 2).</summary>
+    public static class PaymentStatuses
+    {
+        public const string Unpaid = "unpaid";
+        public const string Partial = "partial";
+        public const string Paid = "paid";
+    }
+
+    /// <summary>Ödeme durumu: yalnızca kesilmiş faturada vardır (taslak ve iptalde null).</summary>
+    public static string? PaymentStatus(string status, decimal grossTotal, decimal paidAmount) =>
+        status != Invoice.Statuses.Issued ? null
+        : paidAmount >= grossTotal ? PaymentStatuses.Paid
+        : paidAmount > 0m ? PaymentStatuses.Partial
+        : PaymentStatuses.Unpaid;
+
     /// <summary>Taslak dışındaki fatura düzenlenemez ve silinemez.</summary>
     public static bool IsEditable(string status) => status == Invoice.Statuses.Draft;
 
@@ -84,6 +99,52 @@ public static class InvoiceRules
         string text = reason?.Trim() ?? string.Empty;
         return text.Length is < Invoice.ReasonMinLength or > Invoice.ReasonMaxLength
             ? ("reason", AccountingMessages.Invoice.ReasonLength(Invoice.ReasonMinLength, Invoice.ReasonMaxLength))
+            : null;
+    }
+}
+
+/// <summary>Tahsilat ve ödeme kuralları (dilim 2): otomatik eşleme ve iptal denetimi.</summary>
+public static class PaymentRules
+{
+    /// <summary>
+    /// Tutarı verilen sırayla (çağıran vadesi en eski faturayı önce verir) faturaların açık tutarına dağıtır; açık tutarı sıfır olan atlanır,
+    /// tutar bitince durur. Kalan tutar eşlenmez (avans).
+    /// </summary>
+    public static Dictionary<Guid, decimal> AutoAllocate(decimal amount, IEnumerable<(Guid InvoiceId, decimal Open)> invoices)
+    {
+        Dictionary<Guid, decimal> plan = [];
+        decimal remaining = amount;
+        foreach ((Guid invoiceId, decimal open) in invoices)
+        {
+            if (remaining <= 0m)
+            {
+                break;
+            }
+
+            if (open <= 0m || plan.ContainsKey(invoiceId))
+            {
+                continue;
+            }
+
+            decimal part = Math.Min(open, remaining);
+            plan[invoiceId] = part;
+            remaining -= part;
+        }
+
+        return plan;
+    }
+
+    /// <summary>Yalnızca kayıtlı tahsilat/ödeme iptal edilir; gerekçe zorunludur. Uygunsa null; değilse alan ve ileti.</summary>
+    public static (string Field, ServerMessage Message)? CanCancel(string status, string? reason)
+    {
+        if (status != Payment.Statuses.Recorded)
+        {
+            return ("status", AccountingMessages.Payment.AlreadyCancelled);
+        }
+
+        string text = reason?.Trim() ?? string.Empty;
+        return text.Length is < Payment.ReasonMinLength or > Payment.ReasonMaxLength
+            ? ("reason", AccountingMessages.Payment.ReasonLength(Payment.ReasonMinLength, Payment.ReasonMaxLength))
             : null;
     }
 }

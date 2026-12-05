@@ -4,6 +4,7 @@ using Modulix.Core.Contracts.Numbering;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Modules.Accounting.Domain;
 
 namespace Modulix.Modules.Accounting.Records;
 
@@ -34,7 +35,7 @@ internal sealed class AccountingStoreContext(
 }
 
 /// <summary>
-/// Fatura iş akışı kapısı (istek ömürlü): durum ve kesim alanları genel kayıt uçlarından yazılamaz; yalnızca iş akışı servisi kapıyı açarak
+/// Muhasebe iş akışı kapısı (istek ömürlü; fatura ve tahsilat/ödeme): durum ve kesim alanları genel kayıt uçlarından yazılamaz; yalnızca iş akışı servisi kapıyı açarak
 /// boru hattı üzerinden yazar. Kapı açıkken güncelleme, eylemin izniyle yapılır (kesen kullanıcının fatura yazma izni olmak zorunda değildir).
 /// </summary>
 internal sealed class InvoiceWorkflowGate
@@ -43,13 +44,17 @@ internal sealed class InvoiceWorkflowGate
 
     public bool IsOpen => Permissions is not null;
 
-    /// <summary>Kapı açıkken depoda, alanlar yazıldıktan sonra çalışan iş akışı adımı (kesim ya da iptal). Faturanın sürüm denetimine bağlıdır.</summary>
-    public Func<AccountingStoreContext, Domain.Invoice, CancellationToken, Task>? Effect { get; private set; }
+    /// <summary>
+    /// Kapı açıkken depoda, alanlar yazıldıktan sonra çalışan iş akışı adımı (fatura kesim/iptal, tahsilat/ödeme iptali). Kaydın sürüm denetimine
+    /// bağlıdır.
+    /// </summary>
+    public Func<AccountingStoreContext, AccountingEntity, CancellationToken, Task>? Effect { get; private set; }
 
-    public IDisposable Open(IReadOnlyList<string> permissions, Func<AccountingStoreContext, Domain.Invoice, CancellationToken, Task> effect)
+    public IDisposable Open<TEntity>(IReadOnlyList<string> permissions, Func<AccountingStoreContext, TEntity, CancellationToken, Task> effect)
+        where TEntity : AccountingEntity
     {
         Permissions = permissions;
-        Effect = effect;
+        Effect = (store, entity, ct) => entity is TEntity typed ? effect(store, typed, ct) : throw new InvalidOperationException("İş akışı kapısı başka kayıt türü için açık.");
         return new Closer(this);
     }
 

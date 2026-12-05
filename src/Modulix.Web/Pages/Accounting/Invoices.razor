@@ -86,6 +86,7 @@
 
 @code {
     private const string AllView = "all";
+    private const string OpenView = "open";
 
     private InvoiceKind Kind = InvoiceKind.Sales;
     private GridViewState grid = new("accounting.sales-invoices", "-invoiceDate");
@@ -111,6 +112,8 @@
         new("grossTotal", Texts.Get("accounting.invoices.col.total"), "coins", "grossTotal", "-grossTotal"),
         new("grossTotalLocal", Texts.Get("accounting.invoices.col.total-local"), "coins", DefaultVisible: false),
         new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+        new("openAmount", Texts.Get("accounting.invoices.col.open"), "wallet", "openAmount", "-openAmount", DefaultVisible: false),
+        new("paymentStatus", Texts.Get("accounting.invoices.col.payment"), "check-circle"),
     ];
 
     protected override async Task OnParametersSetAsync()
@@ -140,6 +143,7 @@
         new(AllView, Texts.Get("accounting.invoices.view.all"), Icon: "file-text"),
         new(AccountingLabels.Draft, Texts.Get("accounting.invoices.view.draft"), Icon: "square-pen"),
         new(AccountingLabels.Issued, Kind.Text("view.issued"), Icon: "check-circle"),
+        new(OpenView, Texts.Get("accounting.invoices.view.open"), Icon: "wallet"),
         new(AccountingLabels.Cancelled, Texts.Get("accounting.invoices.view.cancelled"), Icon: "x"),
     ];
 
@@ -165,7 +169,11 @@
             url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
         }
 
-        if (view != AllView)
+        if (view == OpenView)
+        {
+            url += "&paymentStatus=open";
+        }
+        else if (view != AllView)
         {
             url += $"&status={view}";
         }
@@ -199,6 +207,10 @@
         "dueDate" => @<text>@AccountingLabels.Date(WarehouseLabels.Text(invoice, "dueDate"))</text>,
         "grossTotal" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(invoice, "grossTotal"), WarehouseLabels.Text(invoice, "currency"))</text>,
         "grossTotalLocal" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(invoice, "grossTotalLocal"), Regional.Currency)</text>,
+        "openAmount" => @<text>@(WarehouseLabels.Text(invoice, "status") == AccountingLabels.Issued ? AccountingLabels.Money(AccountingLabels.Amount(invoice, "openAmount"), WarehouseLabels.Text(invoice, "currency")) : "—")</text>,
+        "paymentStatus" => WarehouseLabels.Text(invoice, "paymentStatus") is { Length: > 0 } paid
+            ? @<span class="badge @AccountingLabels.InvoicePaymentBadge(paid)">@AccountingLabels.InvoicePaymentStatus(paid)</span>
+            : @<text>—</text>,
         "status" => @<span class="badge @AccountingLabels.InvoiceBadge(WarehouseLabels.Text(invoice, "status"))">@AccountingLabels.InvoiceStatus(WarehouseLabels.Text(invoice, "status"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(Kind.EntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, invoice.Values["custom"] as JsonObject)</text>,

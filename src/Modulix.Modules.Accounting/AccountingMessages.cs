@@ -38,6 +38,9 @@ internal static class AccountingMessages
 
         public static ServerMessage NoDelete =>
             ServerMessage.Of("accounting.server.account.no-delete", "Faturası olan cari hesap silinmez; kullanılmayan cariyi \"Pasif\" yapın.");
+
+        public static ServerMessage HasPaymentsNoDelete =>
+            ServerMessage.Of("accounting.server.account.has-payments-no-delete", "Tahsilatı ya da ödemesi olan cari hesap silinmez; kullanılmayan cariyi \"Pasif\" yapın.");
     }
 
     /// <summary>Faturalar.</summary>
@@ -97,6 +100,9 @@ internal static class AccountingMessages
         public static ServerMessage ReasonLength(int min, int max) =>
             ServerMessage.Of("accounting.server.invoice.reason-length", "İptal gerekçesi {0}–{1} karakter olmalı.", min, max);
 
+        public static ServerMessage HasPayments =>
+            ServerMessage.Of("accounting.server.invoice.has-payments", "Tahsilatı ya da ödemesi eşlenmiş fatura iptal edilemez; önce eşlenen tahsilatı/ödemeyi iptal edin.");
+
         public static ServerMessage RiskLimitExceeded =>
             ServerMessage.Of("accounting.server.invoice.risk-limit-exceeded", "Bu faturayla carinin açık satış faturaları risk limitini aşıyor.");
     }
@@ -121,5 +127,60 @@ internal static class AccountingMessages
 
         public static ServerMessage TaxRate =>
             ServerMessage.Of("accounting.server.line.tax-rate", "KDV oranı 0, 1, 10 ya da 20 olmalı.");
+    }
+
+    /// <summary>Tahsilat ve ödemeler.</summary>
+    public static class Payment
+    {
+        public static ServerMessage AccountPassive =>
+            ServerMessage.Of("accounting.server.payment.account-passive", "Pasif cari hesaba tahsilat ya da ödeme girilemez.");
+
+        public static ServerMessage AccountNotCustomer =>
+            ServerMessage.Of("accounting.server.payment.account-not-customer", "Tahsilat yalnızca müşteri olarak işaretli cariden alınır.");
+
+        public static ServerMessage AccountNotSupplier =>
+            ServerMessage.Of("accounting.server.payment.account-not-supplier", "Ödeme yalnızca tedarikçi olarak işaretli cariye yapılır.");
+
+        public static ServerMessage AccountOtherCompany =>
+            ServerMessage.Of("accounting.server.payment.account-other-company", "Cari hesap kaydın şirketine ait değil.");
+
+        public static ServerMessage DateInFuture =>
+            ServerMessage.Of("accounting.server.payment.date-in-future", "İleri tarihli tahsilat ya da ödeme girilemez.");
+
+        public static ServerMessage Locked =>
+            ServerMessage.Of("accounting.server.payment.locked", "Kaydedilmiş tahsilat/ödemenin yalnızca referansı, notu ve sorumlusu değişir; yanlış kaydı iptal edip yeniden girin.");
+
+        public static ServerMessage CancelledLocked =>
+            ServerMessage.Of("accounting.server.payment.cancelled-locked", "İptal edilmiş tahsilat ya da ödeme değiştirilemez.");
+
+        public static ServerMessage NoDelete =>
+            ServerMessage.Of("accounting.server.payment.no-delete", "Tahsilat ve ödeme silinmez; yanlış kaydı gerekçeyle iptal edin.");
+
+        public static ServerMessage AlreadyCancelled =>
+            ServerMessage.Of("accounting.server.payment.already-cancelled", "Kayıt zaten iptal edilmiş.");
+
+        public static ServerMessage ReasonLength(int min, int max) =>
+            ServerMessage.Of("accounting.server.payment.reason-length", "İptal gerekçesi {0}–{1} karakter olmalı.", min, max);
+
+        public static ServerMessage AllocationFormat =>
+            ServerMessage.Of("accounting.server.payment.allocation-format", "Eşlemeler bir liste olmalı; her eşleme fatura ve sıfırdan büyük tutar taşır (en çok 2 ondalık).");
+
+        public static ServerMessage TooManyAllocations(int max) =>
+            ServerMessage.Of("accounting.server.payment.too-many-allocations", "Bir kayıtta en fazla {0} fatura eşlenebilir.", max);
+
+        public static ServerMessage AllocationDuplicate =>
+            ServerMessage.Of("accounting.server.payment.allocation-duplicate", "Aynı fatura birden fazla kez eşlenemez.");
+
+        public static ServerMessage AllocationInvoiceInvalid =>
+            ServerMessage.Of("accounting.server.payment.allocation-invoice-invalid", "Eşlenen fatura bulunamadı ya da bu cariye ait kesilmiş, uygun türde bir fatura değil.");
+
+        public static ServerMessage AllocationCurrency =>
+            ServerMessage.Of("accounting.server.payment.allocation-currency", "Eşlenen faturanın para birimi tahsilat/ödemeninkiyle aynı olmalı.");
+
+        public static ServerMessage AllocationExceedsInvoice =>
+            ServerMessage.Of("accounting.server.payment.allocation-exceeds-invoice", "Eşlenen tutar faturanın açık tutarını aşıyor.");
+
+        public static ServerMessage AllocationExceedsAmount =>
+            ServerMessage.Of("accounting.server.payment.allocation-exceeds-amount", "Eşlenen tutarların toplamı kaydın tutarını aşıyor.");
     }
 }

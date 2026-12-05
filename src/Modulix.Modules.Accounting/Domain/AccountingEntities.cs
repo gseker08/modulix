@@ -91,6 +91,12 @@ public sealed class Account : AccountingEntity
 
     /// <summary>Firmanın vergi numarası (saklanmaz; okurken firma kartından doldurulur).</summary>
     public string? PartyTaxNumber { get; internal set; }
+
+    /// <summary>
+    /// Cari bakiye (saklanmaz; okurken hesaplanır, cari para biriminde): kesilmiş satış faturaları + ödemeler − tahsilatlar − kesinleşmiş alış
+    /// faturaları. Pozitif: cari bize borçlu; negatif: biz cariye borçluyuz.
+    /// </summary>
+    public decimal? Balance { get; internal set; }
 }
 
 /// <summary>
@@ -179,7 +185,16 @@ public sealed class Invoice : AccountingEntity
 
     public string? CancelReason { get; internal set; }
 
+    /// <summary>
+    /// Kesilmiş faturaya eşlenen tahsilat/ödeme toplamı (dilim 2). Yalnızca tahsilat/ödeme kaydı ve iptali yazar; her değişiklik faturanın
+    /// sürümünü artırır, böylece aynı faturaya eşzamanlı eşleme 409 ile durur ve fatura fazla ödenmiş görünmez.
+    /// </summary>
+    public decimal PaidAmount { get; internal set; }
+
     public List<InvoiceLine> Lines { get; } = [];
+
+    /// <summary>Açık (ödenmemiş) tutar; taslak ve iptalde sıfır.</summary>
+    public decimal OpenAmount => Status == Statuses.Issued ? Math.Max(0m, GrossTotal - PaidAmount) : 0m;
 }
 
 /// <summary>Fatura kalemi. Tutarlar sunucuda hesaplanır (<see cref="InvoiceCalculator"/>); istemciden gelen toplam kullanılmaz.</summary>
@@ -220,4 +235,102 @@ public sealed class InvoiceLine : ITenantEntity, ICompanyScoped
     public decimal Tax { get; internal set; }
 
     public decimal Gross { get; internal set; }
+}
+
+/// <summary>
+/// Tahsilat (müşteriden) ya da ödeme (tedarikçiye), dilim 2. Kaydedilince şirket başına seriden makbuz numarası alır ve tutarı açık faturalara
+/// eşlenir (verilmezse vadesi en eski faturadan başlayarak otomatik); eşlenmeyen kısım cari bakiyede avans olarak kalır. Kayıt değişmez
+/// (yalnızca not ve referans düzeltilir): yanlış kayıt gerekçeyle iptal edilir, iptal eşlemeleri geri alır ve numara korunur.
+/// </summary>
+public sealed class Payment : AccountingEntity
+{
+    public const int NumberMaxLength = 30;
+    public const int ReferenceMaxLength = 100;
+    public const int NotesMaxLength = 1000;
+    public const int ReasonMinLength = 3;
+    public const int ReasonMaxLength = 500;
+    public const int MaxAllocations = 200;
+    public const decimal MaxAmount = 1_000_000_000_000m;
+
+    public static class Kinds
+    {
+        public const string Receipt = "receipt";
+        public const string Disbursement = "disbursement";
+    }
+
+    public static class Statuses
+    {
+        public const string Recorded = "recorded";
+        public const string Cancelled = "cancelled";
+
+        public static IReadOnlyList<string> All { get; } = [Recorded, Cancelled];
+    }
+
+    public static class Methods
+    {
+        public const string Cash = "cash";
+        public const string Bank = "bank";
+        public const string Card = "card";
+        public const string Check = "check";
+        public const string Other = "other";
+
+        public static IReadOnlyList<string> All { get; } = [Cash, Bank, Card, Check, Other];
+    }
+
+    public string Kind { get; internal set; } = Kinds.Receipt;
+
+    public string? Number { get; internal set; }
+
+    public Guid AccountId { get; internal set; }
+
+    public DateOnly PaymentDate { get; internal set; }
+
+    /// <summary>Tutar carinin para birimindedir (dilim 2: dövizli tahsilatın kur farkı yoktur).</summary>
+    public decimal Amount { get; internal set; }
+
+    public string Currency { get; internal set; } = "TRY";
+
+    public string Method { get; internal set; } = Methods.Bank;
+
+    /// <summary>Dekont, çek ya da slip numarası gibi dış referans.</summary>
+    public string? Reference { get; internal set; }
+
+    public string? Notes { get; internal set; }
+
+    public string Status { get; internal set; } = Statuses.Recorded;
+
+    /// <summary>Faturalara eşlenen toplam; kalan avanstır.</summary>
+    public decimal AllocatedAmount { get; internal set; }
+
+    /// <summary>Kayıt anında carinin ünvanı (listede gösterim).</summary>
+    public string? AccountName { get; internal set; }
+
+    public Guid? OwnerId { get; internal set; }
+
+    public DateTimeOffset? CancelledAt { get; internal set; }
+
+    public Guid? CancelledBy { get; internal set; }
+
+    public string? CancelReason { get; internal set; }
+
+    public List<PaymentAllocation> Allocations { get; } = [];
+}
+
+/// <summary>Tahsilat/ödemenin bir faturaya eşlenen kısmı. Fatura aynı cariye ve uygun türe (tahsilatta satış, ödemede alış) aittir.</summary>
+public sealed class PaymentAllocation : ITenantEntity, ICompanyScoped
+{
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+    public Guid TenantId { get; private set; }
+
+    public Guid CompanyId { get; internal set; }
+
+    public Guid PaymentId { get; internal set; }
+
+    public Guid InvoiceId { get; internal set; }
+
+    /// <summary>Eşleme anında faturanın numarası (satışta seri numarası, alışta tedarikçi belge numarası); listede gösterim için.</summary>
+    public string? InvoiceNumber { get; internal set; }
+
+    public decimal Amount { get; internal set; }
 }

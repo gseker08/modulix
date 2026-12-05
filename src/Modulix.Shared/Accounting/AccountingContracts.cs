@@ -21,10 +21,18 @@ public static class AccountingAccess
     public const string PurchaseInvoicesWrite = "accounting.purchase-invoices.write";
     public const string PurchaseInvoicesIssue = "accounting.purchase-invoices.issue";
     public const string PurchaseInvoicesCancel = "accounting.purchase-invoices.cancel";
+    public const string ReceiptsRead = "accounting.receipts.read";
+    public const string ReceiptsWrite = "accounting.receipts.write";
+    public const string ReceiptsCancel = "accounting.receipts.cancel";
+    public const string DisbursementsRead = "accounting.disbursements.read";
+    public const string DisbursementsWrite = "accounting.disbursements.write";
+    public const string DisbursementsCancel = "accounting.disbursements.cancel";
 
     public const string AccountEntityKey = "accounting.account";
     public const string SalesInvoiceEntityKey = "accounting.sales-invoice";
     public const string PurchaseInvoiceEntityKey = "accounting.purchase-invoice";
+    public const string ReceiptEntityKey = "accounting.receipt";
+    public const string DisbursementEntityKey = "accounting.disbursement";
 
     /// <summary>Bölümler (ADR-0062): firma yöneticisi kapatabilir.</summary>
     public const string SalesInvoicesFeature = "accounting.sales-invoices";
@@ -35,6 +43,10 @@ public static class AccountingAccess
     public const string SalesInvoiceOwnerLookup = "accounting.sales-invoice.owner";
     public const string PurchaseInvoiceAccountLookup = "accounting.purchase-invoice.account";
     public const string PurchaseInvoiceOwnerLookup = "accounting.purchase-invoice.owner";
+    public const string ReceiptAccountLookup = "accounting.receipt.account";
+    public const string ReceiptOwnerLookup = "accounting.receipt.owner";
+    public const string DisbursementAccountLookup = "accounting.disbursement.account";
+    public const string DisbursementOwnerLookup = "accounting.disbursement.owner";
 
     /// <summary>KDV oranları (sunucudaki <c>InvoiceRules.TaxRates</c> ile aynı).</summary>
     public static IReadOnlyList<decimal> TaxRates { get; } = [0m, 1m, 10m, 20m];
@@ -61,3 +73,18 @@ public sealed record InvoicePreviewLineDto(decimal Net, decimal Tax, decimal Gro
 
 /// <summary>Önizleme sonucu: sunucunun hesapladığı kalem ve belge tutarları (kayıtta da aynı hesap kullanılır).</summary>
 public sealed record InvoicePreviewDto(IReadOnlyList<InvoicePreviewLineDto> Lines, decimal NetTotal, decimal TaxTotal, decimal GrossTotal);
+
+/// <summary>Tahsilat/ödeme iptali (dilim 2): gerekçe zorunlu; eşlenen faturaların ödenen tutarı geri alınır.</summary>
+public sealed record CancelPaymentRequest(long Version, string? Reason);
+
+/// <summary>
+/// Cari ekstresi satırı: belge türü (<c>sales-invoice</c>, <c>purchase-invoice</c>, <c>receipt</c>, <c>disbursement</c>), tarih, numara, borç
+/// (cari bize borçlanır: satış faturası, ödeme), alacak (tahsilat, alış faturası) ve yürüyen bakiye. Tutarlar carinin para birimindedir.
+/// </summary>
+public sealed record AccountStatementLineDto(
+    string DocumentType, Guid DocumentId, DateOnly Date, string? Number, DateOnly? DueDate, decimal Debit, decimal Credit, decimal Balance);
+
+/// <summary>Cari ekstresi: dönem başı devir, hareketler, dönem toplamları ve dönem sonu bakiye (pozitif: cari bize borçlu).</summary>
+public sealed record AccountStatementDto(
+    Guid AccountId, string? AccountName, string Currency, DateOnly? From, DateOnly? To, decimal OpeningBalance,
+    IReadOnlyList<AccountStatementLineDto> Lines, decimal TotalDebit, decimal TotalCredit, decimal ClosingBalance, bool Truncated);
