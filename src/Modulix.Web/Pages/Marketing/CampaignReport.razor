@@ -1,5 +1,6 @@
 @page "/pazarlama/rapor"
 @inject ApiClient Api
+@inject SessionState Session
 
 <PageTitle>@Texts.Get("nav.app.marketing.report") · Modulix</PageTitle>
 
@@ -36,7 +37,10 @@
                 <tr>
                     <th scope="col">@Texts.Get("marketing.campaigns.col.name")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.sent")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.failed")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.skipped")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.responses")</th>
                     <th scope="col">@Texts.Get("marketing.campaignReport.col.interest")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.optOut")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.leads")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.firstTouch")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.lastTouch")</th>
-                    <th scope="col">@Texts.Get("marketing.campaignReport.col.cost")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.perResponse")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.perLead")</th>
+                    @if (Session.Can(MarketingAccess.FinancialsRead))
+                    {
+                        <th scope="col">@Texts.Get("marketing.campaignReport.col.cost")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.perResponse")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.perLead")</th>
+                    }
                 </tr>
             </thead>
             <tbody>
@@ -53,9 +57,12 @@
                         <td data-label="@Texts.Get("marketing.campaignReport.col.leads")">@r.Leads.ToString("N0")</td>
                         <td data-label="@Texts.Get("marketing.campaignReport.col.firstTouch")">@r.FirstTouchLeads.ToString("N0")</td>
                         <td data-label="@Texts.Get("marketing.campaignReport.col.lastTouch")">@r.LastTouchLeads.ToString("N0")</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.cost")">@Money(r.ActualCost, r.Currency)</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.perResponse")">@Money(r.CostPerResponse, r.Currency)</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.perLead")">@Money(r.CostPerLead, r.Currency)</td>
+                        @if (Session.Can(MarketingAccess.FinancialsRead))
+                        {
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.cost")">@Money(r.ActualCost, r.Currency)</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.perResponse")">@Money(r.CostPerResponse, r.Currency)</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.perLead")">@Money(r.CostPerLead, r.Currency)</td>
+                        }
                     </tr>
                 }
             </tbody>

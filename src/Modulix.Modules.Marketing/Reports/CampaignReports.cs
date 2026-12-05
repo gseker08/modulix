@@ -94,6 +94,7 @@ internal sealed class CampaignReports(IRecordPipeline pipeline, MarketingStoreCo
             var leads = leadResponses.Count(l => l.CampaignId == c.Id);
             var first = leadResponses.Count(l => firstTouch.GetValueOrDefault(l.TargetId) == c.Id);
             var responses = r.Values.Sum();
+            // Hassas alan (marketing.financials.read) izinsizde kayıttan çıkarılır; indeksleyici eksik anahtarda null verir, birim maliyet de bilinmez olur.
             var cost = Money(c.Values["actualCost"]);
             rows.Add(new CampaignReportRow(
                 c.Id, c.Values["code"]!.GetValue<string>(), c.Values["name"]!.GetValue<string>(), c.Values["channel"]!.GetValue<string>(), c.Values["status"]!.GetValue<string>(),

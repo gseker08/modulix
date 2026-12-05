@@ -74,7 +74,7 @@ public partial class CampaignRunTests : IClassFixture<ModulixApiFactory>, IAsync
         [CoreModule.Permissions.ReadCommunication, CoreModule.Permissions.ManageCommunication, CoreModule.Permissions.SuppressCommunication];
 
     private static readonly string[] Preparer =
-        [SegmentsRead, SegmentsWrite, SegmentsPublish, RecipientsRead, CampaignsRead, CampaignsWrite, CampaignsAudience, CoreModule.Permissions.ManageSettings, .. CrmPermissions, .. Communication];
+        [SegmentsRead, SegmentsWrite, SegmentsPublish, RecipientsRead, CampaignsRead, FinancialsRead, CampaignsWrite, CampaignsAudience, CoreModule.Permissions.ManageSettings, .. CrmPermissions, .. Communication];
 
     private static readonly string[] Approver = [CampaignsRead, CampaignsApprove, CampaignsSend, RecipientsRead];
 

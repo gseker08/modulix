@@ -324,6 +324,7 @@ Bazı alanlar kaydı görebilen herkese açık değildir. Modül hassas alanlar�
 - Yazma: gizli alana değer vermek 403'tür; boş gönderilen gizli alan yok sayılır ve kayıttaki değer korunur (ekran onu boş gönderir). Gizli alana göre süzmek 422'dir.
 - Denetim kaydında ve kayıt geçmişinde alan satırı görünür ama değeri "Gizli" yazar (`AuditFieldChangeDto.Hidden`).
 - Ekranlar: izni olmayan için fırsat listesinde Tutar ve Olasılık sütunları, huni kartlarındaki tutar, toplamlar ve düzenleyicideki iki alan gösterilmez.
+- Pazarlama: kampanyanın **bütçesi** ve **gerçekleşen maliyeti** `marketing.financials.read` ("Kampanya bütçesi") ister; para birimi (`costCurrency`) hassas değildir. İzin Pazarlama uzmanı, yöneticisi ve izleyici şablonlarındadır; migration `MarketingFinancialsPermission` kampanyaları gören mevcut rollere izni ekler, kimse görünürlük kaybetmez (kısıtlama rol ekranından yapılır). İzni olmayan için kampanya raporunda bütçe, maliyet ve birim maliyet de gelmez, rapor merkezinde `budget`/`actualCost` sütunları ve "Departmana göre kampanya bütçesi" raporu kapalıdır; kampanya listesinde bütçe sütunu ve kampanya ekranında bütçe/maliyet girdileri gösterilmez, bütçeye göre sıralamak 422'dir.
 
 ### Özel alanlar (Y9a)
 
