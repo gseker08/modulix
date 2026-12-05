@@ -1,0 +1,207 @@
+@page "/muhasebe/satis-faturalari"
+@page "/muhasebe/alis-faturalari"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject NavigationManager Navigation
+
+<PageTitle>@Kind.Text("title") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@Kind.Read">
+    <PageHeader Title="@Kind.Text("title")" Icon="file-text" Subtitle="@(page is null ? Kind.Text("intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @* Görünümler sunucuda süzgeç olarak uygulanır (durum); sayfalama ve toplam doğru kalır. *@
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("accounting.invoices.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("accounting.invoices.search-label")" placeholder="@Texts.Get("accounting.invoices.search-placeholder")" @bind="search" />
+        </form>
+        <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(Kind.Write))
+        {
+            <a class="btn btn-primary" href="@($"{Kind.Route}/yeni")"><AppIcon Name="plus" Size="16" /> @Kind.Text("new")</a>
+        }
+    </div>
+
+    @if (filtersOpen || ActiveFilters > 0)
+    {
+        <div class="filters">
+            <label class="visually-hidden" for="invoice-from">@Texts.Get("accounting.invoices.date-from")</label>
+            <input id="invoice-from" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-from")" @bind="dateFrom" @bind:after="() => LoadAsync(1)" />
+            <label class="visually-hidden" for="invoice-to">@Texts.Get("accounting.invoices.date-to")</label>
+            <input id="invoice-to" class="form-control" type="date" title="@Texts.Get("accounting.invoices.date-to")" @bind="dateTo" @bind:after="() => LoadAsync(1)" />
+        </div>
+    }
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Kind.Text("empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("accounting.invoices.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Kind.Text("title")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var invoice in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, invoice)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", Title(invoice))">
+                                <a class="view-menu-item" role="menuitem" href="@($"{Kind.Route}/{invoice.Id}")"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string AllView = "all";
+
+    private InvoiceKind Kind = InvoiceKind.Sales;
+    private GridViewState grid = new("accounting.sales-invoices", "-invoiceDate");
+    private RecordPageResponse? page;
+    private bool filtersOpen;
+    private string? message;
+    private string? search;
+    private string view = AllView;
+    private DateOnly? dateFrom;
+    private DateOnly? dateTo;
+
+    private int ActiveFilters => (dateFrom is null ? 0 : 1) + (dateTo is null ? 0 : 1);
+
+    // Belge numarası satışta seri numarası, alışta tedarikçinin belge numarasıdır; sıralama anahtarları InvoiceRecordStore.SortKeys'tir.
+    private GridColumnDef[] BaseColumns =>
+    [
+        Kind.IsPurchase
+            ? new("supplierDocumentNo", Texts.Get("accounting.invoices.col.supplier-document"), "hash", Locked: true)
+            : new("number", Texts.Get("accounting.invoices.col.number"), "hash", "number", "-number", Locked: true),
+        new("accountName", Texts.Get("accounting.invoices.col.account"), "building"),
+        new("invoiceDate", Texts.Get("accounting.invoices.col.date"), "calendar", "invoiceDate", "-invoiceDate"),
+        new("dueDate", Texts.Get("accounting.invoices.col.due"), "clock", "dueDate", "-dueDate"),
+        new("grossTotal", Texts.Get("accounting.invoices.col.total"), "coins", "grossTotal", "-grossTotal"),
+        new("grossTotalLocal", Texts.Get("accounting.invoices.col.total-local"), "coins", DefaultVisible: false),
+        new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        InvoiceKind kind = Navigation.Uri.Contains("/alis-faturalari", StringComparison.Ordinal) ? InvoiceKind.Purchase : InvoiceKind.Sales;
+        if (page is not null && kind == Kind)
+        {
+            return;
+        }
+
+        // Aynı bileşen iki türü gösterir; tür değişince durum sıfırlanır.
+        Kind = kind;
+        grid = new GridViewState(kind.IsPurchase ? "accounting.purchase-invoices" : "accounting.sales-invoices", "-invoiceDate");
+        page = null;
+        view = AllView;
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(Kind.Read))
+        {
+            await Lookups.LoadAsync();
+            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(Kind.EntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            await LoadAsync(1);
+        }
+    }
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("accounting.invoices.view.all"), Icon: "file-text"),
+        new(AccountingLabels.Draft, Texts.Get("accounting.invoices.view.draft"), Icon: "square-pen"),
+        new(AccountingLabels.Issued, Kind.Text("view.issued"), Icon: "check-circle"),
+        new(AccountingLabels.Cancelled, Texts.Get("accounting.invoices.view.cancelled"), Icon: "x"),
+    ];
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        string url = $"/api/records/{Kind.EntityKey}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        if (view != AllView)
+        {
+            url += $"&status={view}";
+        }
+
+        if (dateFrom is { } from)
+        {
+            url += $"&dateFrom={from:yyyy-MM-dd}";
+        }
+
+        if (dateTo is { } to)
+        {
+            url += $"&dateTo={to:yyyy-MM-dd}";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private string Title(RecordResponse invoice) =>
+        WarehouseLabels.Text(invoice, Kind.IsPurchase ? "supplierDocumentNo" : "number") is { Length: > 0 } number ? number : Texts.Get("accounting.invoice.draft-title");
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse invoice) =>
+        @<td data-label="@column.Label" class="@(column.Locked ? "primary" : null)">@CellContent(column.Key, invoice)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse invoice) => key switch
+    {
+        "number" or "supplierDocumentNo" => @<a href="@($"{Kind.Route}/{invoice.Id}")">@Title(invoice)</a>,
+        "accountName" => @<text>@WarehouseLabels.Text(invoice, "accountName")</text>,
+        "invoiceDate" => @<text>@AccountingLabels.Date(WarehouseLabels.Text(invoice, "invoiceDate"))</text>,
+        "dueDate" => @<text>@AccountingLabels.Date(WarehouseLabels.Text(invoice, "dueDate"))</text>,
+        "grossTotal" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(invoice, "grossTotal"), WarehouseLabels.Text(invoice, "currency"))</text>,
+        "grossTotalLocal" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(invoice, "grossTotalLocal"), Regional.Currency)</text>,
+        "status" => @<span class="badge @AccountingLabels.InvoiceBadge(WarehouseLabels.Text(invoice, "status"))">@AccountingLabels.InvoiceStatus(WarehouseLabels.Text(invoice, "status"))</span>,
+        _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(Kind.EntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
+            @<text>@CustomFieldText.Format(field, invoice.Values["custom"] as JsonObject)</text>,
+        _ => @<text></text>,
+    };
+}

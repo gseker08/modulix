@@ -3,6 +3,7 @@ using Modulix.Core.Contracts.Modules;
 using Modulix.Modules.Contracts;
 using Modulix.Modules.Crm;
 using Modulix.Modules.Fleet;
+using Modulix.Modules.Accounting;
 using Modulix.Modules.Hr;
 using Modulix.Modules.Logistics;
 using Modulix.Modules.Marketing;
@@ -17,7 +18,7 @@ using Modulix.Modules.Warehouse;
 /// </summary>
 internal static class ModulixModules
 {
-    public static IModule[] Create() => [new CrmModule(), new LogisticsModule(), new ContractsModule(), new OrdersModule(), new SupportModule(), new MarketingModule(), new WarehouseModule(), new FleetModule(), new HrModule()];
+    public static IModule[] Create() => [new CrmModule(), new LogisticsModule(), new ContractsModule(), new OrdersModule(), new SupportModule(), new MarketingModule(), new WarehouseModule(), new FleetModule(), new HrModule(), new AccountingModule()];
 }
 
 /// <summary>

@@ -6,7 +6,7 @@ namespace Modulix.Core.Numbering;
 /// <summary>
 /// Bir belge serisinin tenant'taki sayacı (ADR-0049): seri ve dönem (yıl; sıfırlanmayan seride 0) başına tek satır, son verilen sıra numarasını tutar.
 /// Satırı yalnızca numaralama servisi yazar (tek SQL ifadesiyle, satır kilidi altında); uygulama kodu doğrudan değiştirmez. Tenant verisidir:
-/// Row-Level Security ile korunur, tenant dışa aktarımına ve silmesine girer. Seriler bugün şirketler arasında ortaktır (şirket başına seri sonraki dilim).
+/// Row-Level Security ile korunur, tenant dışa aktarımına ve silmesine girer. Ortak seride şirket alanı boştur (<see cref="Guid.Empty"/>); şirket başına seride (<c>PerCompany</c>) her şirketin ayrı satırı vardır.
 /// </summary>
 public sealed class NumberCounter : ITenantEntity, ICompanyShared
 {
@@ -23,6 +23,9 @@ public sealed class NumberCounter : ITenantEntity, ICompanyShared
 
     /// <summary>Modülün beyan ettiği seri anahtarı (ör. <c>logistics.trip</c>).</summary>
     public string SeriesKey { get; private set; } = string.Empty;
+
+    /// <summary>Şirket başına seride sayacın şirketi; ortak seride <see cref="Guid.Empty"/>.</summary>
+    public Guid CompanyId { get; private set; }
 
     /// <summary>Yıllık seride yıl, sıfırlanmayan seride 0.</summary>
     public int Period { get; private set; }

@@ -1,0 +1,197 @@
+@page "/muhasebe/cariler"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+
+<PageTitle>@Texts.Get("nav.app.accounting.accounts") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.AccountsRead">
+    <PageHeader Title="@Texts.Get("nav.app.accounting.accounts")" Icon="users" Subtitle="@(page is null ? Texts.Get("accounting.accounts.intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (editing)
+    {
+        <AccountEditor Account="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+    }
+
+    @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("accounting.accounts.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("accounting.accounts.search-label")" placeholder="@Texts.Get("accounting.accounts.search-placeholder")" @bind="search" />
+        </form>
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(AccountingAccess.AccountsWrite) && !editing)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("accounting.accounts.new")</button>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("accounting.accounts.empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("accounting.accounts.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("accounting.accounts.caption")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var account in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, account)
+                        }
+                        <td class="row-menu-cell">
+                            @if (Session.Can(AccountingAccess.AccountsWrite))
+                            {
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "name"))">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(account)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                </RowMenu>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private static readonly string Url = "/api/records/" + AccountingAccess.AccountEntityKey;
+
+    private const string AllView = "all";
+    private const string CustomersView = "customers";
+    private const string SuppliersView = "suppliers";
+    private const string PassiveView = "passive";
+
+    // Sıralama anahtarları kayıt deposunun beyanıdır (AccountRecordStore.SortKeys); ad sütunu firma kartından gelir, sıralanmaz.
+    private static GridColumnDef[] BaseColumns =>
+    [
+        new("name", Texts.Get("accounting.accounts.col.name"), "building", Locked: true),
+        new("code", Texts.Get("accounting.accounts.col.code"), "hash", "code", "-code"),
+        new("taxNumber", Texts.Get("accounting.accounts.col.tax-number"), "file-text", DefaultVisible: false),
+        new("roles", Texts.Get("accounting.accounts.col.roles"), "users"),
+        new("currency", Texts.Get("accounting.accounts.col.currency"), "coins", "currency", "-currency"),
+        new("paymentTermDays", Texts.Get("accounting.accounts.col.payment-term"), "calendar"),
+        new("riskLimit", Texts.Get("accounting.accounts.col.risk-limit"), "wallet", DefaultVisible: false),
+        new("status", Texts.Get("common.field.status"), "tag"),
+    ];
+
+    private readonly GridViewState grid = new("accounting.accounts", "");
+    private RecordPageResponse? page;
+    private RecordResponse? selected;
+    private bool editing;
+    private string? message;
+    private string? search;
+    private string view = AllView;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(AccountingAccess.AccountsRead))
+        {
+            await Lookups.LoadAsync();
+            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(AccountingAccess.AccountEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            await LoadAsync(1);
+        }
+    }
+
+    private static IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("accounting.accounts.view.all"), Icon: "users"),
+        new(CustomersView, Texts.Get("accounting.accounts.view.customers"), Icon: "users"),
+        new(SuppliersView, Texts.Get("accounting.accounts.view.suppliers"), Icon: "truck"),
+        new(PassiveView, Texts.Get("accounting.accounts.view.passive"), Icon: "clock"),
+    ];
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        string url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort.Length > 0)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        url += view switch
+        {
+            CustomersView => "&role=customer&status=active",
+            SuppliersView => "&role=supplier&status=active",
+            PassiveView => "&status=passive",
+            _ => string.Empty,
+        };
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse account) =>
+        @<td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, account)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse account) => key switch
+    {
+        "name" => @<button type="button" class="btn btn-link" @onclick="() => Open(account)">@WarehouseLabels.Text(account, "name")</button>,
+        "code" => @<text>@(WarehouseLabels.Text(account, "code") is { Length: > 0 } code ? code : "—")</text>,
+        "taxNumber" => @<text>@(WarehouseLabels.Text(account, "taxNumber") is { Length: > 0 } tax ? tax : "—")</text>,
+        "roles" => @<text>@AccountingLabels.Roles(account)</text>,
+        "currency" => @<text>@WarehouseLabels.Text(account, "currency")</text>,
+        "paymentTermDays" => @<text>@Texts.Get("accounting.accounts.days", account.Values["paymentTermDays"]?.GetValue<int>() ?? 0)</text>,
+        "riskLimit" => @<text>@AccountingLabels.Money(AccountingLabels.Amount(account, "riskLimit"), WarehouseLabels.Text(account, "currency"))</text>,
+        "status" => @<span class="badge @AccountingLabels.AccountBadge(WarehouseLabels.Text(account, "status"))">@AccountingLabels.AccountStatus(WarehouseLabels.Text(account, "status"))</span>,
+        _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(AccountingAccess.AccountEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
+            @<text>@CustomFieldText.Format(field, account.Values["custom"] as JsonObject)</text>,
+        _ => @<text></text>,
+    };
+
+    private void Open(RecordResponse? account)
+    {
+        selected = account;
+        editing = true;
+        message = null;
+    }
+
+    private void Close() => editing = false;
+
+    private async Task SavedAsync()
+    {
+        editing = false;
+        await LoadAsync(page?.Page ?? 1);
+    }
+}

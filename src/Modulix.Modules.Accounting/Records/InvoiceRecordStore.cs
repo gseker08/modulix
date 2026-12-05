@@ -1,0 +1,378 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.SharedRecords;
+using Modulix.Modules.Accounting.Domain;
+
+namespace Modulix.Modules.Accounting.Records;
+
+/// <summary>
+/// Faturaların ortak deposu (satış ve alış aynı tablodadır, türle ayrılır). Taslak serbestçe düzenlenir: kalemler <c>lines</c> dizisiyle bir
+/// bütün olarak yazılır, toplamlar her yazmada sunucuda yeniden hesaplanır, para birimi cariden gelir. Durum, numara, kur ve kesim bilgileri
+/// yalnızca iş akışı kapısı açıkken yazılır (<see cref="InvoiceWorkflow"/>). Taslak dışındaki fatura değiştirilemez ve silinemez.
+/// </summary>
+internal abstract class InvoiceRecordStore(AccountingStoreContext context) : AccountingRecordStore<Invoice>(context)
+{
+    protected abstract string Kind { get; }
+
+    protected override bool HasOwner => true;
+
+    protected virtual bool IsPurchase => false;
+
+    protected override IReadOnlyList<RecordField<Invoice>> Fields => fields ??= BuildFields();
+
+    private IReadOnlyList<RecordField<Invoice>>? fields;
+
+    private IReadOnlyList<RecordField<Invoice>> BuildFields()
+    {
+        List<RecordField<Invoice>> list =
+        [
+            Field.Company<Invoice>(CompanyField, i => i.CompanyId, (i, v) => i.CompanyId = v),
+            Field.Reference<Invoice, Account>("accountId", AccountingMessages.Account.NotFound, i => i.AccountId == Guid.Empty ? null : i.AccountId, (i, v) => i.AccountId = v ?? Guid.Empty, required: true),
+            Field.Computed<Invoice>("kind", i => i.Kind),
+            Field.Computed<Invoice>("number", i => i.Number),
+            Field.Computed<Invoice>("status", i => i.Status),
+            Field.Date<Invoice>("invoiceDate", i => i.InvoiceDate == default ? null : i.InvoiceDate, (i, v) => i.InvoiceDate = v ?? default, required: true),
+            Field.Date<Invoice>("dueDate", i => i.DueDate, (i, v) => i.DueDate = v),
+            Field.Computed<Invoice>("currency", i => i.Currency),
+            Field.Computed<Invoice>("exchangeRate", i => i.ExchangeRate is { } rate ? JsonValue.Create(rate) : null),
+            Field.Computed<Invoice>("exchangeRateDate", i => i.ExchangeRateDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            Field.Computed<Invoice>("netTotal", i => JsonValue.Create(i.NetTotal)),
+            Field.Computed<Invoice>("taxTotal", i => JsonValue.Create(i.TaxTotal)),
+            Field.Computed<Invoice>("grossTotal", i => JsonValue.Create(i.GrossTotal)),
+            Field.Computed<Invoice>("grossTotalLocal", i => i.GrossTotalLocal is { } local ? JsonValue.Create(local) : null),
+            Field.Computed<Invoice>("accountName", i => i.AccountName),
+            Field.Computed<Invoice>("taxNumber", i => i.TaxNumber),
+            Field.Computed<Invoice>("taxOffice", i => i.TaxOffice),
+            Field.Computed<Invoice>("address", i => i.Address),
+            Field.Owner<Invoice>(OwnerField, i => i.OwnerId, (i, v) => i.OwnerId = v),
+            Field.Text<Invoice>("notes", Invoice.NotesMaxLength, i => i.Notes, (i, v) => i.Notes = string.IsNullOrEmpty(v) ? null : v),
+            Field.Computed<Invoice>("issuedAt", i => i.IssuedAt is { } at ? JsonValue.Create(at) : null),
+            Field.Computed<Invoice>("issuedBy", i => i.IssuedBy?.ToString()),
+            Field.Computed<Invoice>("cancelledAt", i => i.CancelledAt is { } at ? JsonValue.Create(at) : null),
+            Field.Computed<Invoice>("cancelledBy", i => i.CancelledBy?.ToString()),
+            Field.Computed<Invoice>("cancelReason", i => i.CancelReason),
+            Field.Computed<Invoice>("createdBy", i => i.CreatedBy?.ToString()),
+            InvoiceLines.Field(),
+        ];
+
+        if (IsPurchase)
+        {
+            list.Insert(4, Field.Text<Invoice>("supplierDocumentNo", Invoice.SupplierDocumentNoMaxLength, i => i.SupplierDocumentNo,
+                (i, v) => i.SupplierDocumentNo = string.IsNullOrEmpty(v) ? null : v));
+        }
+
+        return list;
+    }
+
+    protected override IReadOnlyDictionary<string, RecordFilter<Invoice>> Filters { get; } = new Dictionary<string, RecordFilter<Invoice>>
+    {
+        ["status"] = (q, v) => Invoice.Statuses.All.Contains(v) ? q.Where(i => i.Status == v) : null,
+        ["accountId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(i => i.AccountId == id) : null,
+        ["ownerId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(i => i.OwnerId == id) : null,
+        ["currency"] = (q, v) => v.Length == 3 ? q.Where(i => i.Currency == v.ToUpperInvariant()) : null,
+        ["dateFrom"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(i => i.InvoiceDate >= day) : null,
+        ["dateTo"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(i => i.InvoiceDate <= day) : null,
+    };
+
+    protected override IQueryable<Invoice> Restrict(IQueryable<Invoice> source)
+    {
+        string kind = Kind;
+        return source.Where(i => i.Kind == kind);
+    }
+
+    protected override IQueryable<Invoice> Load(IQueryable<Invoice> source) => source.Include(i => i.Lines);
+
+    protected override IQueryable<Invoice> ScopeToOwners(IQueryable<Invoice> source, IReadOnlySet<Guid> owners)
+    {
+        List<Guid?> ids = [.. owners.Select(id => (Guid?)id)];
+        return source.Where(i => ids.Contains(i.OwnerId));
+    }
+
+    // Varsayılan: en yeni fatura üstte.
+    protected override IOrderedQueryable<Invoice> Order(IQueryable<Invoice> source) =>
+        source.OrderByDescending(i => i.InvoiceDate).ThenByDescending(i => i.CreatedAt);
+
+    protected override IReadOnlyCollection<string>? SortKeys { get; } = WithDescending("invoiceDate", "number", "dueDate", "grossTotal", "status", "createdAt");
+
+    protected override IOrderedQueryable<Invoice> Order(IQueryable<Invoice> source, string? sort)
+    {
+        bool desc = sort?.StartsWith('-') == true;
+        return sort?.TrimStart('-') switch
+        {
+            "invoiceDate" => By(source, i => i.InvoiceDate, desc).ThenByDescending(i => i.CreatedAt),
+            "number" => By(source, i => i.Number, desc),
+            "dueDate" => By(source, i => i.DueDate, desc),
+            "grossTotal" => By(source, i => i.GrossTotal, desc),
+            "status" => By(source, i => i.Status, desc),
+            "createdAt" => By(source, i => i.CreatedAt, desc),
+            _ => Order(source),
+        };
+    }
+
+    // Numara, tedarikçi belge numarası, kesimdeki ünvan ve carinin firma ünvanıyla aranır.
+    protected override IQueryable<Invoice> Search(IQueryable<Invoice> source, string term)
+    {
+        IQueryable<Guid> parties = Context.Data.Set<Core.Contracts.SharedRecords.Party>().AsNoTracking().Where(p => p.Name.Contains(term)).Select(p => p.Id);
+        IQueryable<Guid> accounts = Context.Data.Set<Account>().AsNoTracking().Where(a => parties.Contains(a.PartyId)).Select(a => a.Id);
+        return source.Where(i => (i.Number != null && i.Number.Contains(term))
+            || (i.SupplierDocumentNo != null && i.SupplierDocumentNo.Contains(term))
+            || (i.AccountName != null && i.AccountName.Contains(term))
+            || accounts.Contains(i.AccountId));
+    }
+
+    protected override void BeforeUpdate(Invoice entity, JsonObject values)
+    {
+        if (!Context.Gate.IsOpen && !InvoiceRules.IsEditable(entity.Status))
+        {
+            throw new RecordConflictException(AccountingMessages.Invoice.Locked);
+        }
+    }
+
+    protected override Task BeforeDeleteAsync(Invoice entity, CancellationToken cancellationToken) =>
+        InvoiceRules.IsEditable(entity.Status) ? Task.CompletedTask : throw new RecordConflictException(AccountingMessages.Invoice.Locked);
+
+    protected override async Task AppliedAsync(Invoice entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
+    {
+        if (Context.Gate.IsOpen && !isNew)
+        {
+            // İş akışı adımı (kesim/iptal) kendi kurallarını uygular; genel alan kuralları taslak içindir.
+            if (Context.Gate.Effect is { } effect)
+            {
+                await effect(Context, entity, cancellationToken);
+            }
+
+            return;
+        }
+
+        if (isNew)
+        {
+            entity.Kind = Kind;
+            entity.OwnerId ??= Context.CurrentUserId;
+        }
+
+        List<RecordFieldError> errors = [];
+        Account? account = await Context.Data.Set<Account>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == entity.AccountId, cancellationToken);
+        if (account is null || account.CompanyId != entity.CompanyId)
+        {
+            errors.Add(new RecordFieldError("accountId", account is null ? AccountingMessages.Account.NotFound : AccountingMessages.Invoice.AccountOtherCompany));
+        }
+        else
+        {
+            if (isNew || values.ContainsKey("accountId"))
+            {
+                if (account.Status != Account.Statuses.Active)
+                {
+                    errors.Add(new RecordFieldError("accountId", AccountingMessages.Invoice.AccountPassive));
+                }
+                else if (IsPurchase ? !account.IsSupplier : !account.IsCustomer)
+                {
+                    errors.Add(new RecordFieldError("accountId", IsPurchase ? AccountingMessages.Invoice.AccountNotSupplier : AccountingMessages.Invoice.AccountNotCustomer));
+                }
+            }
+
+            entity.Currency = account.Currency;
+
+            // Taslakta listede görünsün diye carinin güncel adı yazılır; kesimde tam snapshot (ad, vergi, adres) yeniden alınır.
+            if (isNew || values.ContainsKey("accountId"))
+            {
+                entity.AccountName = await Context.Data.Set<Party>().AsNoTracking()
+                    .Where(p => p.Id == account.PartyId).Select(p => p.Name).SingleOrDefaultAsync(cancellationToken);
+            }
+
+            if (isNew && entity.DueDate is null && !values.ContainsKey("dueDate") && account.PaymentTermDays > 0)
+            {
+                entity.DueDate = entity.InvoiceDate.AddDays(account.PaymentTermDays);
+            }
+        }
+
+        if (entity.DueDate is { } due && due < entity.InvoiceDate)
+        {
+            errors.Add(new RecordFieldError("dueDate", AccountingMessages.Invoice.DueBeforeInvoice));
+        }
+
+        if (IsPurchase && entity.SupplierDocumentNo is { } documentNo && await Context.Data.Set<Invoice>().AsNoTracking()
+                .AnyAsync(i => i.Id != entity.Id && i.AccountId == entity.AccountId && i.SupplierDocumentNo == documentNo, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("supplierDocumentNo", AccountingMessages.Invoice.SupplierDocumentTaken));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new RecordValidationException(errors);
+        }
+
+        Recalculate(entity);
+    }
+
+    /// <summary>Kalem tutarlarını ve belge toplamını yeniden hesaplar; kalemlerin şirketini faturanınkiyle eşler.</summary>
+    internal static void Recalculate(Invoice entity)
+    {
+        List<InvoiceLine> lines = [.. entity.Lines.OrderBy(l => l.Position)];
+        InvoiceTotals totals = InvoiceCalculator.Calculate(lines.Select(l => new InvoiceLineInput(l.Quantity, l.UnitPrice, l.DiscountPercent, l.TaxRatePercent)));
+        for (int index = 0; index < lines.Count; index++)
+        {
+            InvoiceLine line = lines[index];
+            line.CompanyId = entity.CompanyId;
+            (line.Net, line.Tax, line.Gross) = (totals.Lines[index].Net, totals.Lines[index].Tax, totals.Lines[index].Gross);
+        }
+
+        (entity.NetTotal, entity.TaxTotal, entity.GrossTotal) = (totals.Net, totals.Tax, totals.Gross);
+    }
+}
+
+/// <summary>Satış faturaları (<c>accounting.sales-invoice</c>): kesimde boşluksuz seriden numara alır.</summary>
+internal sealed class SalesInvoiceRecordStore(AccountingStoreContext context) : InvoiceRecordStore(context)
+{
+    public override string EntityKey => AccountingModule.Entities.SalesInvoice;
+
+    protected override string Kind => Invoice.Kinds.Sales;
+
+    protected override string ReadPermission => AccountingModule.Permissions.SalesInvoicesRead;
+
+    protected override string WritePermission => AccountingModule.Permissions.SalesInvoicesWrite;
+}
+
+/// <summary>Alış faturaları (<c>accounting.purchase-invoice</c>): tedarikçinin belge numarasını taşır, kendi seri numarası yoktur.</summary>
+internal sealed class PurchaseInvoiceRecordStore(AccountingStoreContext context) : InvoiceRecordStore(context)
+{
+    public override string EntityKey => AccountingModule.Entities.PurchaseInvoice;
+
+    protected override string Kind => Invoice.Kinds.Purchase;
+
+    protected override bool IsPurchase => true;
+
+    protected override string ReadPermission => AccountingModule.Permissions.PurchaseInvoicesRead;
+
+    protected override string WritePermission => AccountingModule.Permissions.PurchaseInvoicesWrite;
+}
+
+/// <summary>
+/// Faturanın <c>lines</c> alanı: kalemlerin tamamı tek dizi olarak okunur ve yazılır (taslakta dizi bütünüyle değişir). Her kalem
+/// <c>name</c>, <c>description</c>, <c>quantity</c>, <c>unitName</c>, <c>unitPrice</c>, <c>discountPercent</c>, <c>taxRatePercent</c> taşır;
+/// okumada <c>net</c>, <c>tax</c>, <c>gross</c> eklenir (istemcinin gönderdiği tutarlar yok sayılır).
+/// </summary>
+internal static class InvoiceLines
+{
+    internal sealed record Input(string Name, string? Description, decimal Quantity, string? UnitName, decimal UnitPrice, decimal DiscountPercent, decimal TaxRatePercent);
+
+    public static RecordField<Invoice> Field() =>
+        new("lines", required: false, nullable: true, Parse, Read, Write);
+
+    private static JsonNode Read(Invoice invoice) =>
+        new JsonArray([.. invoice.Lines.OrderBy(l => l.Position).Select(l => (JsonNode)new JsonObject
+        {
+            ["position"] = l.Position,
+            ["name"] = l.Name,
+            ["description"] = l.Description,
+            ["quantity"] = l.Quantity,
+            ["unitName"] = l.UnitName,
+            ["unitPrice"] = l.UnitPrice,
+            ["discountPercent"] = l.DiscountPercent,
+            ["taxRatePercent"] = l.TaxRatePercent,
+            ["net"] = l.Net,
+            ["tax"] = l.Tax,
+            ["gross"] = l.Gross,
+        })]);
+
+    private static void Write(Invoice invoice, object? value)
+    {
+        invoice.Lines.Clear();
+        int position = 1;
+        foreach (Input input in value as IReadOnlyList<Input> ?? [])
+        {
+            invoice.Lines.Add(new InvoiceLine
+            {
+                InvoiceId = invoice.Id,
+                CompanyId = invoice.CompanyId,
+                Position = position++,
+                Name = input.Name,
+                Description = input.Description,
+                Quantity = input.Quantity,
+                UnitName = input.UnitName,
+                UnitPrice = input.UnitPrice,
+                DiscountPercent = input.DiscountPercent,
+                TaxRatePercent = input.TaxRatePercent,
+            });
+        }
+    }
+
+    /// <summary>Kalem dizisini doğrular; ilk hatada durur (kalem sırası iletide değil, alan adında: <c>lines</c>).</summary>
+    internal static ParsedValue Parse(JsonNode node)
+    {
+        if (node is not JsonArray array)
+        {
+            return ParsedValue.Fail(AccountingMessages.Line.Format);
+        }
+
+        if (array.Count > Invoice.MaxLines)
+        {
+            return ParsedValue.Fail(AccountingMessages.Invoice.TooManyLines(Invoice.MaxLines));
+        }
+
+        List<Input> lines = [];
+        foreach (JsonNode? item in array)
+        {
+            if (item is not JsonObject line)
+            {
+                return ParsedValue.Fail(AccountingMessages.Line.Format);
+            }
+
+            string? name = Text(line, "name");
+            if (string.IsNullOrWhiteSpace(name) || name.Length > InvoiceLine.NameMaxLength)
+            {
+                return ParsedValue.Fail(AccountingMessages.Line.NameRequired);
+            }
+
+            string? description = Text(line, "description");
+            string? unit = Text(line, "unitName");
+            if (description is { Length: > InvoiceLine.DescriptionMaxLength } || unit is { Length: > InvoiceLine.UnitMaxLength })
+            {
+                return ParsedValue.Fail(AccountingMessages.Line.Format);
+            }
+
+            if (Number(line, "quantity") is not { } quantity || quantity <= 0 || quantity > InvoiceLine.MaxQuantity || decimal.Round(quantity, 4) != quantity)
+            {
+                return ParsedValue.Fail(AccountingMessages.Line.Quantity);
+            }
+
+            if (Number(line, "unitPrice") is not { } price || price < 0 || price > InvoiceLine.MaxUnitPrice || decimal.Round(price, 4) != price)
+            {
+                return ParsedValue.Fail(AccountingMessages.Line.UnitPrice);
+            }
+
+            decimal discount = Number(line, "discountPercent", 0m) ?? -1m;
+            if (discount is < 0 or > 100 || decimal.Round(discount, 2) != discount)
+            {
+                return ParsedValue.Fail(AccountingMessages.Line.Discount);
+            }
+
+            if (Number(line, "taxRatePercent") is not { } rate || !InvoiceRules.IsValidTaxRate(rate))
+            {
+                return ParsedValue.Fail(AccountingMessages.Line.TaxRate);
+            }
+
+            lines.Add(new Input(name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(), quantity,
+                string.IsNullOrWhiteSpace(unit) ? null : unit.Trim(), price, discount, rate));
+        }
+
+        return ParsedValue.Of(lines);
+    }
+
+    private static string? Text(JsonObject line, string name) =>
+        line[name] is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : null;
+
+    /// <summary>Sayı alanı; verilmemişse <paramref name="missing"/>, sayı değilse null.</summary>
+    private static decimal? Number(JsonObject line, string name, decimal? missing = null)
+    {
+        if (!line.TryGetPropertyValue(name, out JsonNode? node) || node is null)
+        {
+            return missing;
+        }
+
+        return node.GetValueKind() == JsonValueKind.Number && node.AsValue().TryGetValue(out decimal value) ? value : null;
+    }
+}

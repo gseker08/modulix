@@ -32,7 +32,7 @@ public static class DemoDataSeeder
     public static readonly IReadOnlyList<DemoTenant> Tenants =
     [
         new("Acme Lojistik", "acme",
-            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr"],
+            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"],
             [
                 new("ayse", "ayse@acme.demo", "Ayşe Yılmaz", "Genel Müdür"),
                 new("deniz", "deniz@ortak.demo", "Deniz Demir", "Mali İşler Müdürü"),

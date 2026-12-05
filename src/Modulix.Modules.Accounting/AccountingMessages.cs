@@ -1,0 +1,125 @@
+using Modulix.Core.Contracts.Localization;
+
+namespace Modulix.Modules.Accounting;
+
+/// <summary>
+/// Muhasebe modülünün sunucu iletileri (ADR-0034 §6). Anahtarlar <c>accounting.server.*</c>; Türkçe metin <c>tr.json</c>'daki kalıpla aynıdır
+/// (birim testle denetlenir) ve HTTP sınırında isteğin diline çevrilir. Ortak iletiler <see cref="ServerMessages"/>'tadır.
+/// </summary>
+internal static class AccountingMessages
+{
+    /// <summary>Kayıt alanı biçimi.</summary>
+    public static class Field
+    {
+        public static ServerMessage MaxDecimals(int scale) =>
+            ServerMessage.Of("accounting.server.field.max-decimals", "En fazla {0} ondalık basamak girilebilir.", scale);
+    }
+
+    /// <summary>Cari hesaplar.</summary>
+    public static class Account
+    {
+        public static ServerMessage NotFound =>
+            ServerMessage.Of("accounting.server.account.not-found", "Cari hesap bulunamadı.");
+
+        public static ServerMessage PartyNotFound =>
+            ServerMessage.Of("accounting.server.account.party-not-found", "Firma bulunamadı.");
+
+        public static ServerMessage PartyTaken =>
+            ServerMessage.Of("accounting.server.account.party-taken", "Bu firmanın bu şirkette zaten bir cari hesabı var.");
+
+        public static ServerMessage CodeTaken =>
+            ServerMessage.Of("accounting.server.account.code-taken", "Bu cari kodu başka bir cari hesapta kullanılıyor.");
+
+        public static ServerMessage RoleRequired =>
+            ServerMessage.Of("accounting.server.account.role-required", "Cari hesap müşteri, tedarikçi ya da ikisi birden olmalı.");
+
+        public static ServerMessage CurrencyLocked =>
+            ServerMessage.Of("accounting.server.account.currency-locked", "Faturası olan cari hesabın para birimi değiştirilemez.");
+
+        public static ServerMessage NoDelete =>
+            ServerMessage.Of("accounting.server.account.no-delete", "Faturası olan cari hesap silinmez; kullanılmayan cariyi \"Pasif\" yapın.");
+    }
+
+    /// <summary>Faturalar.</summary>
+    public static class Invoice
+    {
+        public static ServerMessage NotFound =>
+            ServerMessage.Of("accounting.server.invoice.not-found", "Fatura bulunamadı.");
+
+        public static ServerMessage AccountPassive =>
+            ServerMessage.Of("accounting.server.invoice.account-passive", "Pasif cari hesaba fatura kesilemez.");
+
+        public static ServerMessage AccountNotCustomer =>
+            ServerMessage.Of("accounting.server.invoice.account-not-customer", "Satış faturası yalnızca müşteri olarak işaretli cariye kesilir.");
+
+        public static ServerMessage AccountNotSupplier =>
+            ServerMessage.Of("accounting.server.invoice.account-not-supplier", "Alış faturası yalnızca tedarikçi olarak işaretli cariye girilir.");
+
+        public static ServerMessage AccountOtherCompany =>
+            ServerMessage.Of("accounting.server.invoice.account-other-company", "Cari hesap faturanın şirketine ait değil.");
+
+        public static ServerMessage Locked =>
+            ServerMessage.Of("accounting.server.invoice.locked", "Kesilmiş ya da iptal edilmiş fatura değiştirilemez ve silinemez; yanlış faturayı iptal edin.");
+
+        public static ServerMessage NotDraft =>
+            ServerMessage.Of("accounting.server.invoice.not-draft", "Yalnızca taslak fatura kesilebilir.");
+
+        public static ServerMessage NoLines =>
+            ServerMessage.Of("accounting.server.invoice.no-lines", "Kalemi olmayan fatura kesilemez.");
+
+        public static ServerMessage TooManyLines(int max) =>
+            ServerMessage.Of("accounting.server.invoice.too-many-lines", "Bir faturada en fazla {0} kalem olabilir.", max);
+
+        public static ServerMessage DateInFuture =>
+            ServerMessage.Of("accounting.server.invoice.date-in-future", "İleri tarihli fatura kesilemez.");
+
+        public static ServerMessage DateOtherYear =>
+            ServerMessage.Of("accounting.server.invoice.date-other-year", "Fatura tarihi bu yılın içinde olmalı; numara serisi yıllıktır.");
+
+        public static ServerMessage DueBeforeInvoice =>
+            ServerMessage.Of("accounting.server.invoice.due-before-invoice", "Vade tarihi fatura tarihinden önce olamaz.");
+
+        public static ServerMessage SupplierDocumentRequired =>
+            ServerMessage.Of("accounting.server.invoice.supplier-document-required", "Alış faturasında tedarikçinin belge numarası zorunludur.");
+
+        public static ServerMessage SupplierDocumentTaken =>
+            ServerMessage.Of("accounting.server.invoice.supplier-document-taken", "Bu tedarikçinin aynı numaralı faturası zaten kayıtlı.");
+
+        public static ServerMessage NoExchangeRate(string currency) =>
+            ServerMessage.Of("accounting.server.invoice.no-exchange-rate", "{0} için fatura tarihine uygun kur bulunamadı; önce kuru girin.", currency);
+
+        public static ServerMessage DraftNotCancellable =>
+            ServerMessage.Of("accounting.server.invoice.draft-not-cancellable", "Taslak fatura iptal edilmez; gerekmiyorsa silin.");
+
+        public static ServerMessage AlreadyCancelled =>
+            ServerMessage.Of("accounting.server.invoice.already-cancelled", "Fatura zaten iptal edilmiş.");
+
+        public static ServerMessage ReasonLength(int min, int max) =>
+            ServerMessage.Of("accounting.server.invoice.reason-length", "İptal gerekçesi {0}–{1} karakter olmalı.", min, max);
+
+        public static ServerMessage RiskLimitExceeded =>
+            ServerMessage.Of("accounting.server.invoice.risk-limit-exceeded", "Bu faturayla carinin açık satış faturaları risk limitini aşıyor.");
+    }
+
+    /// <summary>Fatura kalemleri.</summary>
+    public static class Line
+    {
+        public static ServerMessage Format =>
+            ServerMessage.Of("accounting.server.line.format", "Kalemler bir liste olmalı; her kalem ad, miktar ve birim fiyat taşır.");
+
+        public static ServerMessage NameRequired =>
+            ServerMessage.Of("accounting.server.line.name-required", "Kalem adı zorunludur.");
+
+        public static ServerMessage Quantity =>
+            ServerMessage.Of("accounting.server.line.quantity", "Miktar sıfırdan büyük olmalı (en çok 4 ondalık).");
+
+        public static ServerMessage UnitPrice =>
+            ServerMessage.Of("accounting.server.line.unit-price", "Birim fiyat sıfır ya da pozitif olmalı (en çok 4 ondalık).");
+
+        public static ServerMessage Discount =>
+            ServerMessage.Of("accounting.server.line.discount", "İskonto yüzdesi 0 ile 100 arasında olmalı (en çok 2 ondalık).");
+
+        public static ServerMessage TaxRate =>
+            ServerMessage.Of("accounting.server.line.tax-rate", "KDV oranı 0, 1, 10 ya da 20 olmalı.");
+    }
+}
