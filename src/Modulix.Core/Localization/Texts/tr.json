@@ -15594,5 +15594,16 @@
   "crm.timeline.source.shipments": "Sevkiyatlar",
   "crm.timeline.open.transportRequests": "Bekleyen taşıma talebi",
   "crm.timeline.open.shipments": "Açık sevkiyat",
-  "logistics.related.empty": "İlişkili sevkiyat yok."
+  "logistics.related.empty": "İlişkili sevkiyat yok.",
+  "crm.company.customs": "Gümrük beyannameleri",
+  "crm.company.lots": "Depodaki partiler",
+  "crm.company.vehicles": "Taşeron araçlar",
+  "warehouse.related.empty": "İlişkili beyanname yok.",
+  "warehouse.related.lots.empty": "Depoda bu firmaya ait parti yok.",
+  "crm.timeline.kind.customsDeclaration": "Gümrük beyannamesi",
+  "crm.timeline.kind.lot": "Parti",
+  "crm.timeline.kind.maintenance": "Bakım",
+  "crm.timeline.source.customsDeclarations": "Gümrük beyannameleri",
+  "crm.timeline.source.lots": "Partiler",
+  "crm.timeline.source.maintenance": "Bakım kayıtları"
 }
