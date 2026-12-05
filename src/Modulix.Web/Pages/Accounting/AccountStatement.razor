@@ -49,6 +49,11 @@
             </div>
         </div>
 
+        @if (statement.ExcludedTypes.Count > 0)
+        {
+            <div class="alert alert-warning" role="status">@Texts.Get("accounting.statement.partial", string.Join(", ", statement.ExcludedTypes.Select(t => Texts.Get($"accounting.statement.type.{t}"))))</div>
+        }
+
         @if (statement.Truncated)
         {
             <div class="alert alert-warning" role="status">@Texts.Get("accounting.statement.truncated")</div>

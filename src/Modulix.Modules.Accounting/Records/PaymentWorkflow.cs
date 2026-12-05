@@ -59,7 +59,13 @@ internal sealed class PaymentWorkflow(IRecordPipeline pipeline, ICurrentAccess a
             {
                 if (invoices.TryGetValue(allocation.InvoiceId, out Invoice? invoice))
                 {
-                    invoice.PaidAmount = Math.Max(0m, invoice.PaidAmount - allocation.Amount);
+                    // Ödenen tutar eşlemelerin toplamıdır; eşlemeden küçükse veri tutarsızdır, sessizce düzeltilmez.
+                    if (invoice.PaidAmount < allocation.Amount)
+                    {
+                        throw new RecordConflictException(ServerMessages.Record.Concurrency);
+                    }
+
+                    invoice.PaidAmount -= allocation.Amount;
                     invoice.UpdatedBy = store.CurrentUserId;
                     invoice.Touch();
                 }

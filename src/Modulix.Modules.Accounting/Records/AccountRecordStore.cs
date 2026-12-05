@@ -91,9 +91,18 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
         await DecorateBalancesAsync(entities, cancellationToken);
     }
 
-    /// <summary>Cari bakiyeleri (kesilmiş faturalar ve kayıtlı tahsilat/ödemeler; pozitif: cari bize borçlu) sayfadaki cariler için toplu hesaplanır.</summary>
+    /// <summary>
+    /// Cari bakiyeleri (kesilmiş faturalar ve kayıtlı tahsilat/ödemeler; pozitif: cari bize borçlu) sayfadaki cariler için toplu hesaplanır;
+    /// yalnızca bütün hareket türlerini okuyabilen ve kapsamı "tümü" olan kullanıcıya (<see cref="BalanceVisibility"/>).
+    /// </summary>
     private async Task DecorateBalancesAsync(IReadOnlyList<Account> entities, CancellationToken cancellationToken)
     {
+        // Bakiye bütün hareket türlerinden toplanır; türlerden birini göremeyen kullanıcıya gösterilmez (sızıntı ve yanıltıcı kısmi bakiye yok).
+        if (entities.Count == 0 || Context.CurrentUserId is null || !await Context.Balances.IsVisibleAsync(cancellationToken))
+        {
+            return;
+        }
+
         List<Guid> ids = [.. entities.Select(a => a.Id)];
         List<BalanceRow> invoices = await Context.Data.Set<Invoice>().AsNoTracking()
             .Where(i => ids.Contains(i.AccountId) && i.Status == Invoice.Statuses.Issued)

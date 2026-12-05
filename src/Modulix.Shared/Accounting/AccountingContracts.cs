@@ -84,7 +84,11 @@ public sealed record CancelPaymentRequest(long Version, string? Reason);
 public sealed record AccountStatementLineDto(
     string DocumentType, Guid DocumentId, DateOnly Date, string? Number, DateOnly? DueDate, decimal Debit, decimal Credit, decimal Balance);
 
-/// <summary>Cari ekstresi: dönem başı devir, hareketler, dönem toplamları ve dönem sonu bakiye (pozitif: cari bize borçlu).</summary>
+/// <summary>
+/// Cari ekstresi: dönem başı devir, hareketler, dönem toplamları ve dönem sonu bakiye (pozitif: cari bize borçlu). <see cref="ExcludedTypes"/>
+/// çağıranın okuyamadığı (izin, kapalı bölüm) belge türleridir; doluysa ekstre kısmidir.
+/// </summary>
 public sealed record AccountStatementDto(
     Guid AccountId, string? AccountName, string Currency, DateOnly? From, DateOnly? To, decimal OpeningBalance,
-    IReadOnlyList<AccountStatementLineDto> Lines, decimal TotalDebit, decimal TotalCredit, decimal ClosingBalance, bool Truncated);
+    IReadOnlyList<AccountStatementLineDto> Lines, decimal TotalDebit, decimal TotalCredit, decimal ClosingBalance, bool Truncated,
+    IReadOnlyList<string> ExcludedTypes);

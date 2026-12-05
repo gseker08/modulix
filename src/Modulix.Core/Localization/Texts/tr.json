@@ -15142,5 +15142,6 @@
   "accounting.statement.type.disbursement": "Ödeme",
   "nav.app.accounting.receipts": "Tahsilatlar",
   "nav.app.accounting.disbursements": "Ödemeler",
-  "accounting.payment.date": "Tarih"
+  "accounting.payment.date": "Tarih",
+  "accounting.statement.partial": "Ekstre kısmi: görme yetkiniz olmayan ya da kapalı olan belge türleri dahil değil ({0})."
 }

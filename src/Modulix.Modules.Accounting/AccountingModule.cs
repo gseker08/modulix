@@ -288,5 +288,6 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, DisbursementRecordStore>();
         services.AddScoped<IPaymentWorkflow, PaymentWorkflow>();
         services.AddScoped<IAccountStatement, AccountStatement>();
+        services.AddScoped<BalanceVisibility>();
     }
 }

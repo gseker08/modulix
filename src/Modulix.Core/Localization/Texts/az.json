@@ -15142,5 +15142,6 @@
   "accounting.statement.type.disbursement": "Ödəniş",
   "nav.app.accounting.receipts": "Mədaxillər",
   "nav.app.accounting.disbursements": "Ödənişlər",
-  "accounting.payment.date": "Tarix"
+  "accounting.payment.date": "Tarix",
+  "accounting.statement.partial": "Çıxarış qismidir: görmə icazəniz olmayan və ya bağlı olan sənəd növləri daxil deyil ({0})."
 }

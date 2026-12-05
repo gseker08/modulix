@@ -15142,5 +15142,6 @@
   "accounting.statement.type.disbursement": "Payment",
   "nav.app.accounting.receipts": "Receipts",
   "nav.app.accounting.disbursements": "Payments",
-  "accounting.payment.date": "Date"
+  "accounting.payment.date": "Date",
+  "accounting.statement.partial": "Partial statement: document types you cannot see or that are turned off are not included ({0})."
 }
