@@ -80,6 +80,13 @@ internal abstract class ReturnInvoiceRecordStore(AccountingStoreContext context)
                 .SingleOrDefaultAsync(i => i.Id == originalId && i.Kind == originalKind, cancellationToken)
             : null;
 
+        // Asıl fatura çağıranın okuma izni, bölümü ve kapsamıyla görülebilmeli (görmediği faturanın kalem ve fiyatlarını iadeye kopyalayamaz).
+        if (original is not null && (isNew || values.ContainsKey("originalInvoiceId"))
+            && !(await Context.Pipeline.GetAsync(new RecordRef(OriginalEntityKeyOf(Kind), original.Id), cancellationToken)).IsSuccess)
+        {
+            original = null;
+        }
+
         if (original is null)
         {
             errors.Add(new RecordFieldError("originalInvoiceId", AccountingMessages.Invoice.OriginalNotFound));
@@ -130,6 +137,14 @@ internal abstract class ReturnInvoiceRecordStore(AccountingStoreContext context)
             throw new RecordValidationException(errors);
         }
     }
+
+    /// <summary>İade türünün asıl fatura kayıt türü; bilinmeyen tür açık hatadır.</summary>
+    private static string OriginalEntityKeyOf(string kind) => kind switch
+    {
+        Invoice.Kinds.SalesReturn => AccountingModule.Entities.SalesInvoice,
+        Invoice.Kinds.PurchaseReturn => AccountingModule.Entities.PurchaseInvoice,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Bilinmeyen iade türü."),
+    };
 }
 
 /// <summary>Satıştan iadeler (<c>accounting.sales-return</c>): müşterinin belge numarasını taşır (kesimde zorunlu), kendi seri numarası yoktur.</summary>
@@ -404,7 +419,13 @@ internal static class ReturnWorkflow
             return;
         }
 
-        original.ReturnedAmount = Math.Max(0m, original.ReturnedAmount - invoice.GrossTotal);
+        // İade edilen tutar eksiye düşemez; düşecekse veri tutarsızdır, sessizce kırpılmaz (işlem geri alınır).
+        if (original.ReturnedAmount < invoice.GrossTotal)
+        {
+            throw new InvalidOperationException($"Asıl faturanın iade edilen tutarı iptal edilen iadeden küçük (fatura {original.Id}).");
+        }
+
+        original.ReturnedAmount -= invoice.GrossTotal;
         original.UpdatedBy = store.CurrentUserId;
         original.Touch();
     }
