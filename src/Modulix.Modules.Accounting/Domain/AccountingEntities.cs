@@ -334,6 +334,11 @@ public sealed class Payment : AccountingEntity
 
     public Guid? OwnerId { get; internal set; }
 
+    /// <summary>Dövizli kayıtta belge günü kuru (TRY karşılığı); otomatik fiş yazılmadıysa boş.</summary>
+    public decimal? ExchangeRate { get; internal set; }
+
+    public DateOnly? ExchangeRateDate { get; internal set; }
+
     public DateTimeOffset? CancelledAt { get; internal set; }
 
     public Guid? CancelledBy { get; internal set; }
@@ -360,4 +365,10 @@ public sealed class PaymentAllocation : ITenantEntity, ICompanyScoped
     public string? InvoiceNumber { get; internal set; }
 
     public decimal Amount { get; internal set; }
+
+    /// <summary>Eşleme anında faturanın kesim kuru (TRY faturada boş).</summary>
+    public decimal? InvoiceExchangeRate { get; internal set; }
+
+    /// <summary>Realize kur farkı (TRY; kâr +, zarar −); fiş yazılmadıysa boş.</summary>
+    public decimal? FxDifferenceLocal { get; internal set; }
 }

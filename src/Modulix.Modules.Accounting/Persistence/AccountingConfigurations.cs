@@ -131,6 +131,7 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.Number).HasMaxLength(Payment.NumberMaxLength);
         builder.Property(p => p.Amount).HasPrecision(18, 2);
         builder.Property(p => p.AllocatedAmount).HasPrecision(18, 2);
+        builder.Property(p => p.ExchangeRate).HasPrecision(18, 8);
         builder.Property(p => p.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false).IsRequired();
         builder.Property(p => p.Method).HasMaxLength(20).IsUnicode(false).IsRequired();
         builder.Property(p => p.Reference).HasMaxLength(Payment.ReferenceMaxLength);
@@ -163,6 +164,8 @@ internal sealed class PaymentAllocationConfiguration : IEntityTypeConfiguration<
         builder.Property(a => a.CompanyId).IsRequired();
         builder.Property(a => a.Amount).HasPrecision(18, 2);
         builder.Property(a => a.InvoiceNumber).HasMaxLength(Invoice.SupplierDocumentNoMaxLength);
+        builder.Property(a => a.InvoiceExchangeRate).HasPrecision(18, 8);
+        builder.Property(a => a.FxDifferenceLocal).HasPrecision(18, 2);
 
         // Eşlenen fatura silinemez (kesilmiş fatura zaten silinmez); başka tenant'ın faturasına bağlanamaz.
         builder.HasOne<Invoice>().WithMany().HasForeignKey(a => new { a.TenantId, a.InvoiceId })

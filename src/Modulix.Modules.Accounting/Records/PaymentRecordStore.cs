@@ -47,6 +47,9 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
         Field.Computed<Payment>("allocatedAmount", p => JsonValue.Create(p.AllocatedAmount)),
         Field.Computed<Payment>("unallocatedAmount", p => JsonValue.Create(p.Status == Payment.Statuses.Recorded ? p.Amount - p.AllocatedAmount : 0m)),
         Field.Computed<Payment>("accountName", p => p.AccountName),
+        Field.Computed<Payment>("exchangeRate", p => p.ExchangeRate is { } rate ? JsonValue.Create(rate) : null),
+        Field.Computed<Payment>("exchangeRateDate", p => p.ExchangeRateDate is { } date ? JsonValue.Create(date.ToString("yyyy-MM-dd")) : null),
+        Field.Computed<Payment>("fxDifferenceLocal", p => p.Allocations.Any(a => a.FxDifferenceLocal != null) ? JsonValue.Create(p.Allocations.Sum(a => a.FxDifferenceLocal ?? 0m)) : null),
         Field.Owner<Payment>(OwnerField, p => p.OwnerId, (p, v) => p.OwnerId = v),
         Field.Computed<Payment>("cancelledAt", p => p.CancelledAt is { } at ? JsonValue.Create(at) : null),
         Field.Computed<Payment>("cancelledBy", p => p.CancelledBy?.ToString()),
@@ -265,6 +268,7 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
             allocation.CompanyId = entity.CompanyId;
             allocation.PaymentId = entity.Id;
             allocation.InvoiceNumber = invoice.Number ?? invoice.SupplierDocumentNo;
+            allocation.InvoiceExchangeRate = invoice.ExchangeRate;
             invoice.PaidAmount += allocation.Amount;
             invoice.UpdatedBy = Context.CurrentUserId;
             invoice.Touch();
@@ -324,6 +328,8 @@ internal static class PaymentAllocations
             ["invoiceId"] = a.InvoiceId.ToString(),
             ["invoiceNumber"] = a.InvoiceNumber,
             ["amount"] = a.Amount,
+            ["invoiceExchangeRate"] = a.InvoiceExchangeRate,
+            ["fxDifferenceLocal"] = a.FxDifferenceLocal,
         })]);
 
     private static void Write(Payment payment, object? value)
