@@ -1,3 +1,5 @@
+@using Modulix.Shared.Accounting
+@using Modulix.Shared.Logistics
 @* Müşteri zaman çizelgesi (CRM eksik süreçler E9, dilim 1; kaynak süzgeci dilim 3): firmanın aktivite, fırsat ve teklifleri tek akışta, en yeniden eskiye. Satırlar sunucuda
    kullanıcının izni ve veri kapsamıyla süzülür; okunamayan kaynağın satırı gelmez. Sayfalama imleçlidir ("Daha eski kayıtları göster"). *@
 @inject ApiClient Api
@@ -87,6 +89,18 @@
                             {
                                 <span class="badge stage-@OrderLabels.StatusBadge(status)">@OrderLabels.Label(OrderLabels.Statuses, status)</span>
                             }
+                            else if (item.EntityKey is AccountingAccess.SalesInvoiceEntityKey or AccountingAccess.PurchaseInvoiceEntityKey)
+                            {
+                                <span class="badge @AccountingLabels.InvoiceBadge(status)">@AccountingLabels.InvoiceStatus(status)</span>
+                            }
+                            else if (item.EntityKey is AccountingAccess.ReceiptEntityKey or AccountingAccess.DisbursementEntityKey)
+                            {
+                                <span class="badge @AccountingLabels.PaymentBadge(status)">@AccountingLabels.PaymentStatus(status)</span>
+                            }
+                            else if (item.EntityKey is LogisticsAccess.TransportRequestEntityKey or LogisticsAccess.ShipmentEntityKey)
+                            {
+                                <span class="badge @LogisticsLabels.CargoStatusBadge(status)">@LogisticsLabels.CargoStatus(item.EntityKey == LogisticsAccess.ShipmentEntityKey ? LogisticsLabels.Shipments : LogisticsLabels.Requests, status)</span>
+                            }
                             else if (item.EntityKey == ContractsAccess.ContractEntityKey)
                             {
                                 <span class="badge stage-@ContractLabels.EffectiveBadge(status)">@ContractLabels.Label(ContractLabels.Effectives, status)</span>
@@ -175,6 +189,9 @@
         "crm.opportunities" => Texts.Get("crm.timeline.open.opportunities"),
         "support.tickets" => Texts.Get("crm.timeline.open.tickets"),
         "orders.orders" => Texts.Get("crm.timeline.open.orders"),
+        "accounting.sales-invoices" => Texts.Get("crm.timeline.open.salesInvoices"),
+        "logistics.transport-requests" => Texts.Get("crm.timeline.open.transportRequests"),
+        "logistics.shipments" => Texts.Get("crm.timeline.open.shipments"),
         _ => key,
     };
 
@@ -209,6 +226,12 @@
         "crm.quotes" => Texts.Get("crm.timeline.source.quotes"),
         "crm.leads" => Texts.Get("crm.timeline.source.leads"),
         "orders.orders" => Texts.Get("crm.timeline.source.orders"),
+        "accounting.sales-invoices" => Texts.Get("crm.timeline.source.salesInvoices"),
+        "accounting.purchase-invoices" => Texts.Get("crm.timeline.source.purchaseInvoices"),
+        "accounting.receipts" => Texts.Get("crm.timeline.source.receipts"),
+        "accounting.disbursements" => Texts.Get("crm.timeline.source.disbursements"),
+        "logistics.transport-requests" => Texts.Get("crm.timeline.source.transportRequests"),
+        "logistics.shipments" => Texts.Get("crm.timeline.source.shipments"),
         "contracts.contracts" => Texts.Get("crm.timeline.source.contracts"),
         "support.tickets" => Texts.Get("crm.timeline.source.tickets"),
         "marketing.touches" => Texts.Get("crm.timeline.source.marketing"),
@@ -261,6 +284,10 @@
         CrmTimelineKeys.QuoteOutcome => "file-text",
         CrmTimelineKeys.LeadConverted => "user-check",
         OrdersAccess.OrderEntityKey => "package",
+        AccountingAccess.SalesInvoiceEntityKey or AccountingAccess.PurchaseInvoiceEntityKey => "file-text",
+        AccountingAccess.ReceiptEntityKey or AccountingAccess.DisbursementEntityKey => "wallet",
+        LogisticsAccess.TransportRequestEntityKey => "inbox",
+        LogisticsAccess.ShipmentEntityKey => "truck",
         ContractsAccess.ContractEntityKey => "clipboard-list",
         SupportAccess.TicketEntityKey => "inbox",
         MarketingTimelineKeys.Delivery => "mail",
@@ -286,6 +313,12 @@
         }),
         CrmTimelineKeys.LeadConverted => Texts.Get("crm.timeline.kind.leadConverted"),
         OrdersAccess.OrderEntityKey => Texts.Get("crm.timeline.kind.order"),
+        AccountingAccess.SalesInvoiceEntityKey => Texts.Get("crm.timeline.kind.salesInvoice"),
+        AccountingAccess.PurchaseInvoiceEntityKey => Texts.Get("crm.timeline.kind.purchaseInvoice"),
+        AccountingAccess.ReceiptEntityKey => Texts.Get("crm.timeline.kind.receipt"),
+        AccountingAccess.DisbursementEntityKey => Texts.Get("crm.timeline.kind.disbursement"),
+        LogisticsAccess.TransportRequestEntityKey => Texts.Get("crm.timeline.kind.transportRequest"),
+        LogisticsAccess.ShipmentEntityKey => Texts.Get("crm.timeline.kind.shipment"),
         ContractsAccess.ContractEntityKey => Texts.Get("crm.timeline.kind.contract"),
         SupportAccess.TicketEntityKey => Texts.Get("crm.timeline.kind.ticket"),
         MarketingTimelineKeys.Delivery => Texts.Get("crm.timeline.kind.delivery"),
@@ -304,6 +337,13 @@
         CrmEntityKeys.Quote or CrmTimelineKeys.QuoteAccepted or CrmTimelineKeys.QuoteOutcome => $"crm/teklifler/{item.RecordId}",
         CrmTimelineKeys.LeadConverted => $"crm/leadler/{item.RecordId}",
         OrdersAccess.OrderEntityKey => $"siparisler/{item.RecordId}",
+        AccountingAccess.SalesInvoiceEntityKey => $"muhasebe/satis-faturalari/{item.RecordId}",
+        AccountingAccess.PurchaseInvoiceEntityKey => $"muhasebe/alis-faturalari/{item.RecordId}",
+        AccountingAccess.ReceiptEntityKey => $"muhasebe/tahsilatlar/{item.RecordId}",
+        AccountingAccess.DisbursementEntityKey => $"muhasebe/odemeler/{item.RecordId}",
+        // Lojistikte talep ve sevkiyatın detay sayfası yoktur; satır listeye bağlanır.
+        LogisticsAccess.TransportRequestEntityKey => "lojistik/talepler",
+        LogisticsAccess.ShipmentEntityKey => "lojistik/sevkiyatlar",
         ContractsAccess.ContractEntityKey => $"sozlesmeler/{item.RecordId}",
         SupportAccess.TicketEntityKey => $"destek/talepler/{item.RecordId}",
         // Pazarlama satırlarının kayıt kimliği kampanyadır.

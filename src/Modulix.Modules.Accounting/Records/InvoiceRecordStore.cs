@@ -71,8 +71,24 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
         return list;
     }
 
-    protected override IReadOnlyDictionary<string, RecordFilter<Invoice>> Filters { get; } = new Dictionary<string, RecordFilter<Invoice>>
+    protected override IReadOnlyDictionary<string, RecordFilter<Invoice>> Filters => filters ??= BuildFilters();
+
+    private IReadOnlyDictionary<string, RecordFilter<Invoice>>? filters;
+
+    private IReadOnlyDictionary<string, RecordFilter<Invoice>> BuildFilters() => new Dictionary<string, RecordFilter<Invoice>>
     {
+        // Müşteri zaman çizelgesi (ADR-0053): carisi bu ortak taraf kaydına bağlı olanlar ve sayfalama imleci (sınır hariç).
+        ["partyId"] = (q, v) =>
+        {
+            if (FilterValue.Id(v) is not { } id)
+            {
+                return null;
+            }
+
+            IQueryable<Guid> accounts = Context.Data.Set<Account>().AsNoTracking().Where(a => a.PartyId == id).Select(a => a.Id);
+            return q.Where(i => accounts.Contains(i.AccountId));
+        },
+        ["createdBefore"] = (q, v) => FilterValue.Time(v) is { } time ? q.Where(i => i.CreatedAt < time) : null,
         ["status"] = (q, v) => Invoice.Statuses.All.Contains(v) ? q.Where(i => i.Status == v) : null,
         ["accountId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(i => i.AccountId == id) : null,
         ["ownerId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(i => i.OwnerId == id) : null,

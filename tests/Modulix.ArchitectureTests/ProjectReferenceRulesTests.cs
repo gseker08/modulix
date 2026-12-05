@@ -31,7 +31,7 @@ public class ProjectReferenceRulesTests
         ["Modulix.Core"] = [CoreContracts],
         ["Modulix.Infrastructure"] = ["Modulix.Core", CoreContracts],
         ["Modulix.Modules.Crm"] = [CoreContracts, CoreHosting, Shared, CrmContracts, MarketingContracts],
-        ["Modulix.Modules.Logistics"] = [CoreContracts, CoreHosting, Shared, FleetContracts],
+        ["Modulix.Modules.Logistics"] = [CoreContracts, CoreHosting, Shared, FleetContracts, CrmContracts],
         ["Modulix.Modules.Contracts"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
         ["Modulix.Modules.Orders"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
         ["Modulix.Modules.Support"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
@@ -39,7 +39,7 @@ public class ProjectReferenceRulesTests
         ["Modulix.Modules.Warehouse"] = [CoreContracts, CoreHosting, Shared, WarehouseContracts],
         ["Modulix.Modules.Fleet"] = [CoreContracts, FleetContracts],
         ["Modulix.Modules.Hr"] = [CoreContracts, CoreHosting, Shared],
-        ["Modulix.Modules.Accounting"] = [CoreContracts, CoreHosting, Shared],
+        ["Modulix.Modules.Accounting"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
 
         // Modül sözleşme projeleri (ADR-0044): yalnızca arayüz ve veri tipleri; başka modüle ya da sözleşmeye bağlanmaz.
         [CrmContracts] = [CoreContracts],
