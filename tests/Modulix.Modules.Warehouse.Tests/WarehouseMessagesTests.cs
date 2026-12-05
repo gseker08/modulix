@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Modules.Warehouse;
+using Modulix.Modules.Warehouse.Contracts.Customs;
 
 
 namespace Modulix.Modules.Warehouse.Tests;
@@ -34,7 +35,7 @@ public partial class WarehouseMessagesTests
             checkedCount++;
         }
 
-        Assert.True(checkedCount >= 83);
+        Assert.True(checkedCount >= 88);
     }
 
     [Fact]
@@ -60,7 +61,8 @@ public partial class WarehouseMessagesTests
 
     private static IEnumerable<(string Name, ServerMessage Message)> AllMessages()
     {
-        foreach (var group in typeof(WarehouseMessages).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
+        // GTİP iletileri sözleşme projesindedir (istisnayı modül fırlatır, host çevirir); aynı anahtar önekiyle birlikte denetlenir.
+        foreach (var group in typeof(WarehouseMessages).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Append(typeof(GtipMessages)))
         {
             foreach (var property in group.GetProperties(BindingFlags.Public | BindingFlags.Static).Where(p => p.PropertyType == typeof(ServerMessage)))
             {

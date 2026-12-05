@@ -57,7 +57,7 @@ internal static class CommunicationPublicEndpoints
             var form = http.Request.HasFormContentType ? await http.Request.ReadFormAsync(ct) : null;
             if (form is null || !form.TryGetValue("List-Unsubscribe", out var value) || value != "One-Click")
             {
-                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Tek tıkla çıkış isteği geçersiz.");
+                return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.Communication.OneClickInvalid);
             }
 
             return await RunAsync(tenant, token, http, platform, scopes, (portal, t) => portal.UnsubscribeAsync(t, ct), ct, oneClick: true);
@@ -94,7 +94,7 @@ internal static class CommunicationPublicEndpoints
 
         if (result.Error == PortalError.Refused)
         {
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: result.Message ?? "İşlem yapılamadı.");
+            return LocalizedProblems.Problem(StatusCodes.Status409Conflict, result.Message is { } message ? message : HostMessages.Communication.ActionFailed);
         }
 
         var view = result.View!;
@@ -113,8 +113,8 @@ internal static class CommunicationPublicEndpoints
             sizeLimit.MaxRequestBodySize = BodyMaxBytes;
         }
 
-        return http.Request.ContentLength > BodyMaxBytes ? Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Gövde çok büyük.") : null;
+        return http.Request.ContentLength > BodyMaxBytes ? LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, HostMessages.Communication.BodyTooLarge) : null;
     }
 
-    private static IResult Unknown() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Bağlantı geçersiz.");
+    private static IResult Unknown() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Communication.LinkInvalid);
 }

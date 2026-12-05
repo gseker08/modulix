@@ -36,7 +36,7 @@ public static class SubProfileEndpoints
         {
             if (await service.CreateFromStarterAsync(key, ct) is not { } created)
             {
-                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Hazır alt profil bulunamadı.");
+                return LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Customization.SubProfileTemplateNotFound);
             }
 
             return Results.Created($"/api/customization/sub-profiles/{created.Id}", ToDto(created, modules));
@@ -168,5 +168,5 @@ public static class SubProfileEndpoints
     private static SubProfileRuleInput ToInput(SaveSubProfileRuleRequest request) =>
         new(request.Name ?? string.Empty, RuleEndpoints.ToRule(request.Rule ?? throw new ArgumentException("Kural gerekli.", "rule")));
 
-    private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Alt profil ya da seçenek bulunamadı.");
+    private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Customization.SubProfileNotFound);
 }

@@ -50,7 +50,7 @@ public static class CompanyEndpoints
     private static async Task<IResult> ListBranchesAsync(Guid companyId, IBranchAdministration branches, CancellationToken ct) =>
         await branches.ListAsync(companyId, ct) is { } list
             ? Results.Ok(list.Select(b => new BranchDto(b.Id, b.CompanyId, b.Name)).ToList())
-            : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Şirket bulunamadı.");
+            : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Organization.CompanyNotFound);
 
     private static async Task<IResult> CreateBranchAsync(
         Guid companyId, SaveBranchRequest request, IBranchAdministration branches, CancellationToken ct)
@@ -59,7 +59,7 @@ public static class CompanyEndpoints
         {
             var branch = await branches.CreateAsync(companyId, request.Name, ct);
             return branch is null
-                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Şirket bulunamadı.")
+                ? LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Organization.CompanyNotFound)
                 : Results.Created($"/api/companies/{companyId}/branches/{branch.Id}", new BranchDto(branch.Id, branch.CompanyId, branch.Name));
         }
         catch (Exception ex) when (UserEndpoints.ToProblem(ex) is { } problem)
@@ -75,7 +75,7 @@ public static class CompanyEndpoints
         {
             var branch = await branches.RenameAsync(companyId, branchId, request.Name, ct);
             return branch is null
-                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Şube bulunamadı.")
+                ? LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Organization.BranchNotFound)
                 : Results.Ok(new BranchDto(branch.Id, branch.CompanyId, branch.Name));
         }
         catch (Exception ex) when (UserEndpoints.ToProblem(ex) is { } problem)
@@ -106,7 +106,7 @@ public static class CompanyEndpoints
         {
             var company = await companies.RenameAsync(companyId, request.Name, ct);
             return company is null
-                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Şirket bulunamadı.")
+                ? LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Organization.CompanyNotFound)
                 : Results.Ok(new OperatingCompanyDto(company.Id, company.Name, company.IsDefault));
         }
         catch (Exception ex) when (UserEndpoints.ToProblem(ex) is { } problem)
@@ -120,7 +120,7 @@ public static class CompanyEndpoints
         Guid membershipId, ICompanyAdministration companies, IMembershipScope scope, CancellationToken ct) =>
         await scope.CanManageAsync(membershipId, ct) && await companies.GetMembershipCompaniesAsync(membershipId, ct) is { } assignments
             ? Results.Ok(assignments.Select(a => new CompanyAssignment(a.CompanyId, a.ValidFrom, a.ValidUntil, a.BranchId)).ToList())
-            : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Kullanıcı bulunamadı.");
+            : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.NotFound);
 
     private static async Task<IResult> SetMembershipCompaniesAsync(
         Guid membershipId, SetMembershipCompaniesRequest request, ICompanyAdministration companies, IMembershipScope scope, CancellationToken ct)
@@ -132,7 +132,7 @@ public static class CompanyEndpoints
                 .ToList();
             return await scope.CanManageAsync(membershipId, ct) && await companies.SetMembershipCompaniesAsync(membershipId, assignments, ct)
                 ? Results.NoContent()
-                : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Kullanıcı bulunamadı.");
+                : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.NotFound);
         }
         catch (Exception ex) when (UserEndpoints.ToProblem(ex) is { } problem)
         {

@@ -48,7 +48,7 @@
                 <select id="place-country" class="form-select" required aria-required="true" @bind="form.CountryCode">
                     @foreach (var country in CountryCatalog.All)
                     {
-                        <option value="@country.Code">@country.NameTr (@country.Code)</option>
+                        <option value="@country.Code">@country.Name(UiLanguage.Code) (@country.Code)</option>
                     }
                 </select>
                 <FieldError Field="countryCode" Errors="errors" />

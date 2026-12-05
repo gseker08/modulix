@@ -51,8 +51,7 @@ public static class UserEndpoints
         // Başlığa göre sıralama (ADR-0036): yalnızca bilinen anahtarlar kabul edilir.
         if (!string.IsNullOrEmpty(sort) && !UserSortKeys.All.Contains(sort))
         {
-            return Results.ValidationProblem(
-                new Dictionary<string, string[]> { ["sort"] = ["Geçersiz sıralama."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+            return LocalizedProblems.ValidationProblem("sort", ServerMessages.Validation.InvalidSort, StatusCodes.Status422UnprocessableEntity);
         }
 
         var result = await admin.ListAsync(
@@ -83,7 +82,7 @@ public static class UserEndpoints
             }
             catch (System.Text.Json.JsonException)
             {
-                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "İstek gövdesi okunamadı.");
+                return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.User.BodyUnreadable);
             }
         }
 
@@ -185,10 +184,10 @@ public static class UserEndpoints
         RoleConflictException ex => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.Message),
         CompanyConflictException ex => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.Message),
         BusinessUnitConflictException ex => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.Message),
-        ArgumentException ex => Results.ValidationProblem(
-            new Dictionary<string, string[]> { [ex.ParamName ?? string.Empty] = [FieldMessage(ex)] },
-            title: "Lütfen işaretli alanları düzeltin.",
-            statusCode: StatusCodes.Status400BadRequest),
+        ArgumentException ex => LocalizedProblems.ValidationProblem(
+            new Dictionary<string, ServerMessage[]> { [ex.ParamName ?? string.Empty] = [FieldMessage(ex)] },
+            StatusCodes.Status400BadRequest,
+            HostMessages.User.FixFields),
         _ => null,
     };
 
@@ -213,5 +212,5 @@ public static class UserEndpoints
 
     // Başka tenant'ın üyeliği de "bulunamadı" döner; varlığı belli edilmez.
     private static IResult NotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Kullanıcı bulunamadı.");
+        LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.NotFound);
 }

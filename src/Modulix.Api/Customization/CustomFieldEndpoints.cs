@@ -93,5 +93,5 @@ public static class CustomFieldEndpoints
         field.Options.Select(o => new CustomFieldOptionDto(o.Key, o.Label, o.Active)).ToList(),
         field.IsCommercial);
 
-    private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Alan bulunamadı.");
+    private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Customization.FieldNotFound);
 }

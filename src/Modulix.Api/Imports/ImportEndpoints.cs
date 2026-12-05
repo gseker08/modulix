@@ -131,7 +131,7 @@ public static class ImportEndpoints
         var name = Path.GetFileName(fileName ?? string.Empty);
         if (!ImportFiles.IsSupported(name))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Yalnızca .xlsx (Excel çalışma kitabı) ve .csv dosyası yüklenebilir; eski .xls dosyasını Excel'de .xlsx olarak kaydedin.");
+            return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.Imports.UnsupportedFile);
         }
 
         var (content, problem) = await LimitedBody.ReadAsync(http, ImportLimits.MaxFileBytes, ct);
@@ -143,7 +143,7 @@ public static class ImportEndpoints
         var runId = await context.Runner.StartAsync(found.Definition, mode, name, content, context.Tenant.Current!, context.Company.Current);
         if (runId is not { } id)
         {
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Bu firmada başka bir içe aktarma sürüyor; bitince yeniden deneyin.");
+            return LocalizedProblems.Problem(StatusCodes.Status409Conflict, HostMessages.Imports.AlreadyRunning);
         }
 
         var detail = await context.Log.GetAsync(id, new ImportIssueQuery(), context.Tenant.Current!.UserId, ct);
@@ -156,12 +156,12 @@ public static class ImportEndpoints
         var tenant = context.Tenant.Current!;
         if (await context.Log.GetAsync(runId, new ImportIssueQuery(PageSize: 1), tenant.UserId, ct) is null)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "İçe aktarma bulunamadı.");
+            return LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Imports.NotFound);
         }
 
         return await context.Reports.FindAsync(tenant.TenantId, runId, ct) is { } report
             ? Results.File(report.Content, "text/csv", report.FileName)
-            : Results.Problem(statusCode: StatusCodes.Status410Gone, title: "Hata raporunun süresi doldu; dosyayı yeniden yükleyerek yeni rapor alın.");
+            : LocalizedProblems.Problem(StatusCodes.Status410Gone, HostMessages.Imports.ReportExpired);
     }
 
     private static ImportDesignDto ToDto(ImportDesignInfo info) => new(
@@ -174,7 +174,7 @@ public static class ImportEndpoints
         info.AllOrNothing);
 
     private static IResult NotImportable() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Bu kayıt türü içe aktarılamıyor.");
+        LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Imports.EntityNotImportable);
 
     private static async Task<IResult> ListAsync(
         string? entityKey, string? status, string? mode, Guid? userId, DateOnly? from, DateOnly? to, string? sort, int? page, int? pageSize,
@@ -183,11 +183,10 @@ public static class ImportEndpoints
         // Başlığa göre sıralama (ADR-0036): yalnızca bilinen anahtarlar kabul edilir.
         if (!string.IsNullOrEmpty(sort) && !ImportRunQuery.SortKeys.Contains(sort))
         {
-            return Results.ValidationProblem(
-                new Dictionary<string, string[]> { ["sort"] = ["Geçersiz sıralama."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+            return LocalizedProblems.ValidationProblem("sort", ServerMessages.Validation.InvalidSort, StatusCodes.Status422UnprocessableEntity);
         }
 
-        var errors = new Dictionary<string, string[]>();
+        var errors = new Dictionary<string, ServerMessage[]>();
         ImportRunStatus? parsedStatus = null;
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -197,7 +196,7 @@ public static class ImportEndpoints
             }
             else
             {
-                errors["status"] = ["Durum geçersiz."];
+                errors["status"] = [HostMessages.Imports.StatusInvalid];
             }
         }
 
@@ -210,13 +209,13 @@ public static class ImportEndpoints
             }
             else
             {
-                errors["mode"] = ["Mod DryRun ya da Apply olmalı."];
+                errors["mode"] = [HostMessages.Imports.ModeInvalid];
             }
         }
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors, statusCode: StatusCodes.Status400BadRequest);
+            return LocalizedProblems.ValidationProblem(errors, StatusCodes.Status400BadRequest);
         }
 
         // Günler firmanın saat dilimindedir (Y6b), denetim kaydı ekranıyla aynı.
@@ -245,9 +244,7 @@ public static class ImportEndpoints
         {
             if (!Enum.TryParse<ImportIssueSeverity>(severity, ignoreCase: true, out var value) || !Enum.IsDefined(value))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["severity"] = ["Önem Error ya da Warning olmalı."] },
-                    statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("severity", HostMessages.Imports.SeverityInvalid, StatusCodes.Status400BadRequest);
             }
 
             parsed = value;
@@ -255,16 +252,14 @@ public static class ImportEndpoints
 
         if (!string.IsNullOrWhiteSpace(code) && !ImportIssueCodes.IsKnown(code))
         {
-            return Results.ValidationProblem(
-                new Dictionary<string, string[]> { ["code"] = ["Hata kodu geçersiz."] },
-                statusCode: StatusCodes.Status400BadRequest);
+            return LocalizedProblems.ValidationProblem("code", HostMessages.Imports.CodeInvalid, StatusCodes.Status400BadRequest);
         }
 
         var detail = await log.GetAsync(
             runId, new ImportIssueQuery(parsed, string.IsNullOrWhiteSpace(code) ? null : code, page ?? 1, pageSize ?? 50),
             await OnlyUserAsync(access, tenant, ct), ct);
         return detail is null
-            ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "İçe aktarma bulunamadı.")
+            ? LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Imports.NotFound)
             : Results.Ok(ToDto(detail, await ColumnLabelsAsync(context, detail.Run.EntityKey, ct)));
     }
 

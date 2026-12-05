@@ -101,7 +101,7 @@
                         <select id="cargo-from-country" class="form-select" @bind="form.PickupCountry">
                             @foreach (var country in CountryCatalog.All)
                             {
-                                <option value="@country.Code">@country.NameTr (@country.Code)</option>
+                                <option value="@country.Code">@country.Name(UiLanguage.Code) (@country.Code)</option>
                             }
                         </select>
                         <FieldError Field="pickupCountry" Errors="errors" />
@@ -111,7 +111,7 @@
                         <select id="cargo-to-country" class="form-select" @bind="form.DeliveryCountry">
                             @foreach (var country in CountryCatalog.All)
                             {
-                                <option value="@country.Code">@country.NameTr (@country.Code)</option>
+                                <option value="@country.Code">@country.Name(UiLanguage.Code) (@country.Code)</option>
                             }
                         </select>
                         <FieldError Field="deliveryCountry" Errors="errors" />

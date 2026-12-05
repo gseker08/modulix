@@ -91,8 +91,8 @@ public static class TeamEndpoints
         team.Description,
         team.Members.Select(m => new TeamMemberDto(m.MembershipId, m.UserId, m.DisplayName, m.Email)).ToList());
 
-    private static IResult TeamNotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Ekip bulunamadı.");
+    private static IResult TeamNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.TeamNotFound);
 
     // Başka tenant'ın üyeliği de "bulunamadı" döner; varlığı belli edilmez.
-    private static IResult UserNotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Kullanıcı bulunamadı.");
+    private static IResult UserNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.NotFound);
 }
