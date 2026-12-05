@@ -21,8 +21,10 @@ public enum DatasetColumnKind
     User = 9,
 
     /// <summary>
-    /// Kullanıcı sütunundan türetilen departman (ADR-0054 dilim 4b): <see cref="DatasetColumn.DerivedFrom"/> kullanıcı sütununun bugünkü departmanı.
-    /// Kayıtta saklanmaz; rapor çalışırken <see cref="Tenancy.IBusinessUnitDirectory"/> ile çözülür. Etiket departman yoludur.
+    /// Departman (ADR-0054 dilim 4b), iki biçimde: (a) <see cref="DatasetColumn.DerivedFrom"/> ile kullanıcı sütununun bugünkü departmanı;
+    /// kayıtta saklanmaz, rapor çalışırken <see cref="Tenancy.IBusinessUnitDirectory"/> ile çözülür. (b) DerivedFrom'suz: değer kayıtta zaten
+    /// departman kimliğidir (alan adı kayıt deposunun alanıdır; ör. İK'da çalışan kartındaki departman). Böyle bir sütunu DerivedFrom ile kaynak gösteren
+    /// departman sütunu aynı değeri, <see cref="DatasetColumn.RollUpToDepth"/> verilmişse üst departmanına yuvarlanmış olarak taşır. Etiket departman yoludur.
     /// </summary>
     BusinessUnit = 10,
 
@@ -61,6 +63,8 @@ public sealed record DatasetColumn(string Field, string Label, DatasetColumnKind
     /// <summary>
     /// <see cref="DatasetColumnKind.BusinessUnit"/> ve <see cref="DatasetColumnKind.Team"/> sütunlarının kaynağı: aynı veri kümesindeki
     /// <see cref="DatasetColumnKind.User"/> sütununun alanı. Kaynak sütun çağıranın izni olmadığı için görünmüyorsa türetilen de görünmez.
+    /// Departman sütununda boş bırakılabilir (değer kayıtta departman kimliğidir) ya da kayıttaki böyle bir departman sütununu gösterebilir
+    /// (aynı değer, <see cref="RollUpToDepth"/> ile yuvarlanmış); ekip her zaman kullanıcı kaynağı ister.
     /// </summary>
     public string? DerivedFrom { get; init; }
 

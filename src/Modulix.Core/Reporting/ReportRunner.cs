@@ -93,6 +93,13 @@ public sealed class ReportRunner(
             .ToList();
         foreach (var column in used)
         {
+            if (columns.Find(column.DerivedFrom!) is { Kind: DatasetColumnKind.BusinessUnit })
+            {
+                // Kaynağı kayıttaki departman sütunu olan departman (ör. İK'da ana departman): kaynak değer kopyalanır, gerekirse üst departmana yuvarlanır.
+                await CopyUnitAsync(column, rows, cancellationToken);
+                continue;
+            }
+
             var userIds = rows
                 .Select(r => Guid.TryParse(ReportAggregator.Text(ReportAggregator.Raw(r.Values, column.DerivedFrom!)), out var id) ? id : Guid.Empty)
                 .Where(id => id != Guid.Empty)
@@ -114,6 +121,23 @@ public sealed class ReportRunner(
                     row.Values[column.Field] = target.ToString();
                 }
             }
+        }
+    }
+
+    private async Task CopyUnitAsync(DatasetColumn column, List<RecordData> rows, CancellationToken cancellationToken)
+    {
+        var tree = column.RollUpToDepth is null ? null : (await units.ListAsync(cancellationToken)).ToDictionary(u => u.Id);
+        foreach (var row in rows)
+        {
+            if (!Guid.TryParse(ReportAggregator.Text(ReportAggregator.Raw(row.Values, column.DerivedFrom!)), out var unitId))
+            {
+                continue;
+            }
+
+            var target = tree is not null && column.RollUpToDepth is { } depth && tree.TryGetValue(unitId, out var unit) && unit.PathIds.Count > depth
+                ? unit.PathIds[depth]
+                : unitId;
+            row.Values[column.Field] = target.ToString();
         }
     }
 
