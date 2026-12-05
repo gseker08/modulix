@@ -288,7 +288,7 @@ public class AccountingPaymentTests(ModulixApiFactory factory) : IClassFixture<M
         AccountStatementDto partial = (await reader.GetFromJsonAsync<AccountStatementDto>($"/api/accounting/accounts/{account.Id}/statement"))!;
         Assert.All(partial.Lines, l => Assert.Equal("receipt", l.DocumentType));
         Assert.DoesNotContain(partial.Lines, l => l.DocumentId == invoice.Id);
-        Assert.Equal(["sales-invoice", "purchase-invoice", "disbursement"], partial.ExcludedTypes);
+        Assert.Equal(["sales-invoice", "purchase-invoice", "sales-return", "purchase-return", "disbursement"], partial.ExcludedTypes);
         Assert.Null((await GetAsync(reader, $"{Accounts}/{account.Id}")).Values["balance"]);
         AccountStatementDto full = (await admin.GetFromJsonAsync<AccountStatementDto>($"/api/accounting/accounts/{account.Id}/statement"))!;
         Assert.Empty(full.ExcludedTypes);
@@ -312,12 +312,12 @@ public class AccountingPaymentTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/accounting/accounts/{account.Id}/statement")).StatusCode);
 
         // Satış bölümü kapalı: tahsilatlar da kapanır; cari ve ekstre açık kalır ama kapalı bölümün belgeleri ekstrede ve bakiyede görünmez.
-        await CloseSectionAsync(admin, "accounting.sales-invoices");
+        await CloseSectionAsync(admin, "accounting.sales-invoices,accounting.sales-returns");
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(Receipts)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync($"/api/accounting/receipts/{receipt.Id}/cancel",
             new CancelPaymentRequest(receipt.Version, "Kapalı bölüm"))).StatusCode);
         AccountStatementDto closed = (await admin.GetFromJsonAsync<AccountStatementDto>($"/api/accounting/accounts/{account.Id}/statement"))!;
-        Assert.Equal(["sales-invoice", "receipt"], closed.ExcludedTypes);
+        Assert.Equal(["sales-invoice", "sales-return", "receipt"], closed.ExcludedTypes);
         Assert.Empty(closed.Lines);
         Assert.Null((await GetAsync(admin, $"{Accounts}/{account.Id}")).Values["balance"]);
     }

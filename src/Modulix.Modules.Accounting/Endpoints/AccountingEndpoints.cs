@@ -31,6 +31,22 @@ internal static class AccountingEndpoints
         routes.MapPost("/purchase-invoices/{id:guid}/cancel", (Guid id, CancelInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct) =>
             CancelAsync(AccountingModule.Entities.PurchaseInvoice, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
 
+        // İade (dilim 4): kesim ve iptal izni kayıt türüne göre serviste denetlenir (satış izni alıştan iadeye yetmez).
+        routes.MapPost("/sales-returns/{id:guid}/issue", (Guid id, IssueInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct) =>
+            IssueAsync(AccountingModule.Entities.SalesReturn, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapPost("/sales-returns/{id:guid}/cancel", (Guid id, CancelInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct) =>
+            CancelAsync(AccountingModule.Entities.SalesReturn, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapPost("/purchase-returns/{id:guid}/issue", (Guid id, IssueInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct) =>
+            IssueAsync(AccountingModule.Entities.PurchaseReturn, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapPost("/purchase-returns/{id:guid}/cancel", (Guid id, CancelInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct) =>
+            CancelAsync(AccountingModule.Entities.PurchaseReturn, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+
+        // İade edilebilir kalemler (yazmaz): asıl fatura boru hattıyla okunur, iade yazma izni serviste denetlenir.
+        routes.MapGet("/sales-invoices/{id:guid}/returnable-lines", (Guid id, IReturnableLines service, CancellationToken ct) =>
+            ReturnableAsync(AccountingModule.Entities.SalesInvoice, id, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapGet("/purchase-invoices/{id:guid}/returnable-lines", (Guid id, IReturnableLines service, CancellationToken ct) =>
+            ReturnableAsync(AccountingModule.Entities.PurchaseInvoice, id, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+
         // Tahsilat/ödeme iptali (dilim 2): izin kayıt türüne göre serviste denetlenir.
         routes.MapPost("/receipts/{id:guid}/cancel", (Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct) =>
             CancelPaymentAsync(AccountingModule.Entities.Receipt, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
@@ -91,6 +107,12 @@ internal static class AccountingEndpoints
     {
         RecordResult<RecordData> result = await service.CancelAsync(entityKey, id, request.Version, request.Reason, ct);
         return result.IsSuccess ? Results.Ok(ToResponse(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+    }
+
+    private static async Task<IResult> ReturnableAsync(string originalEntityKey, Guid id, IReturnableLines service, CancellationToken ct)
+    {
+        RecordResult<ReturnableLinesDto> result = await service.GetAsync(originalEntityKey, id, ct);
+        return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
     }
 
     private static async Task<IResult> CancelPaymentAsync(string entityKey, Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct)

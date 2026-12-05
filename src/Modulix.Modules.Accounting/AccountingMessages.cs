@@ -106,6 +106,42 @@ internal static class AccountingMessages
         public static ServerMessage HasPayments =>
             ServerMessage.Of("accounting.server.invoice.has-payments", "Tahsilatı ya da ödemesi eşlenmiş fatura iptal edilemez; önce eşlenen tahsilatı/ödemeyi iptal edin.");
 
+        public static ServerMessage HasReturns =>
+            ServerMessage.Of("accounting.server.invoice.has-returns", "Kesilmiş iadesi olan fatura iptal edilemez; önce iadeyi iptal edin.");
+
+        public static ServerMessage OriginalNotFound =>
+            ServerMessage.Of("accounting.server.invoice.original-not-found", "Asıl fatura bulunamadı.");
+
+        public static ServerMessage OriginalNotIssued =>
+            ServerMessage.Of("accounting.server.invoice.original-not-issued", "İade yalnızca kesilmiş (kesinleşmiş) faturadan açılır.");
+
+        public static ServerMessage ReturnOtherCompany =>
+            ServerMessage.Of("accounting.server.invoice.return-other-company", "İade, asıl faturanın şirketinde açılır.");
+
+        public static ServerMessage ReturnDateBeforeOriginal =>
+            ServerMessage.Of("accounting.server.invoice.return-date-before-original", "İade tarihi asıl fatura tarihinden önce olamaz.");
+
+        public static ServerMessage ReturnLineUnknown =>
+            ServerMessage.Of("accounting.server.invoice.return-line-unknown", "İade kalemi asıl faturanın bir kalemine bağlı olmalı.");
+
+        public static ServerMessage ReturnLineDuplicate =>
+            ServerMessage.Of("accounting.server.invoice.return-line-duplicate", "Asıl faturanın aynı kalemi iadede bir kez yer alabilir.");
+
+        public static ServerMessage ReturnQuantityExceeds(decimal remaining) =>
+            ServerMessage.Of("accounting.server.invoice.return-quantity-exceeds", "İade miktarı kalem için iade edilebilir kalan miktarı ({0}) aşıyor.", remaining);
+
+        public static ServerMessage ReturnExceedsOriginal =>
+            ServerMessage.Of("accounting.server.invoice.return-exceeds-original", "Kesilmiş iadelerin toplamı asıl faturanın genel toplamını aşıyor.");
+
+        public static ServerMessage CustomerDocumentRequired =>
+            ServerMessage.Of("accounting.server.invoice.customer-document-required", "Satıştan iadede müşterinin belge numarası zorunludur.");
+
+        public static ServerMessage CustomerDocumentTaken =>
+            ServerMessage.Of("accounting.server.invoice.customer-document-taken", "Bu müşterinin aynı numaralı iade belgesi zaten kayıtlı.");
+
+        public static ServerMessage ReturnLineFormat =>
+            ServerMessage.Of("accounting.server.invoice.return-line-format", "İade kalemleri bir liste olmalı; her kalem asıl kalem kimliği (originalLineId) ve miktar taşır.");
+
         public static ServerMessage RiskLimitExceeded =>
             ServerMessage.Of("accounting.server.invoice.risk-limit-exceeded", "Bu faturayla carinin açık satış faturaları risk limitini aşıyor.");
     }

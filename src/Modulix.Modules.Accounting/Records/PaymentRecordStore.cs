@@ -207,7 +207,7 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
 
         if (!explicitAllocations)
         {
-            List<Invoice> candidates = await open.Where(i => i.GrossTotal > i.PaidAmount && i.Currency == entity.Currency)
+            List<Invoice> candidates = await open.Where(i => i.GrossTotal > i.PaidAmount + i.ReturnedAmount && i.Currency == entity.Currency)
                 .OrderBy(i => i.DueDate ?? i.InvoiceDate).ThenBy(i => i.InvoiceDate).ThenBy(i => i.CreatedAt)
                 .Take(Payment.MaxAllocations)
                 .ToListAsync(cancellationToken);
