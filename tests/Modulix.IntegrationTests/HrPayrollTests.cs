@@ -282,6 +282,111 @@ public class HrPayrollTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
     }
 
     [Fact]
+    public async Task Suggested_leave_days_are_calendar_days_and_sum_to_the_employed_days()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var emp = await EmployeeAsync(admin, "Ece", "Takvim", null, null, null);
+
+        // Cuma-Pazartesi ücretsiz izin: hafta sonu dahil 4 takvim günü (iş günü olarak 2).
+        await ApproveLeaveAsync(admin, emp, "Unpaid", "2026-01-16", "2026-01-19");
+        var period = await PostAsync(admin, Periods, Period(s.CompanyId, 2026, 1));
+        await PostCommandAsync(admin, $"{Api}/periods/{period.Id}/fetch-employees");
+        var suggested = (await (await PostCommandAsync(admin, $"{Api}/periods/{period.Id}/suggest-leaves")).Content.ReadFromJsonAsync<JsonObject>())!["lines"]!.AsArray().Single()!;
+        Assert.Equal((0m, 4m, 27m), (suggested["paidLeaveDays"]!.GetValue<decimal>(), suggested["unpaidLeaveDays"]!.GetValue<decimal>(), suggested["workedDays"]!.GetValue<decimal>()));
+        Assert.Equal(31m, suggested["paidLeaveDays"]!.GetValue<decimal>() + suggested["unpaidLeaveDays"]!.GetValue<decimal>() + suggested["workedDays"]!.GetValue<decimal>());
+    }
+
+    [Fact]
+    public async Task Locked_period_cannot_be_cancelled_while_a_later_month_is_locked_and_keeps_frozen_results()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        await CreateParameterSetAsync(admin);
+        var bora = await EmployeeAsync(admin, "Bora", "Asgari", null, null, null);
+        await PostAsync(admin, Cards, Card(bora, "2026-01-01", "gross", 33030m));
+        var jan = await PostAsync(admin, Periods, Period(s.CompanyId, 2026, 1));
+        var feb = await PostAsync(admin, Periods, Period(s.CompanyId, 2026, 2));
+        foreach (var p in new[] { jan, feb })
+        {
+            await PostCommandAsync(admin, $"{Api}/periods/{p.Id}/fetch-employees");
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await PostCommandAsync(admin, $"{Api}/periods/{jan.Id}/lock", new { version = (await GetAsync(admin, $"{Periods}/{jan.Id}")).Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostCommandAsync(admin, $"{Api}/periods/{feb.Id}/lock", new { version = (await GetAsync(admin, $"{Periods}/{feb.Id}")).Version })).StatusCode);
+
+        // Şubat kilitliyken ocak iptal edilemez; önce şubat iptal edilir.
+        var blocked = await PostCommandAsync(admin, $"{Api}/periods/{jan.Id}/cancel", new { version = (await GetAsync(admin, $"{Periods}/{jan.Id}")).Version, reason = "Hatalı" });
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        Assert.Equal("locked", Text(await GetAsync(admin, $"{Periods}/{jan.Id}"), "status"));
+        var febCancel = await PostCommandAsync(admin, $"{Api}/periods/{feb.Id}/cancel", new { version = (await GetAsync(admin, $"{Periods}/{feb.Id}")).Version, reason = "Hatalı" });
+        Assert.Equal(HttpStatusCode.OK, febCancel.StatusCode);
+
+        // İptal edilmiş ama kilitlenmiş dönemde dondurulmuş sonuç gösterilir.
+        var febView = await CalculationAsync(admin, feb.Id);
+        Assert.True(febView["frozen"]!.GetValue<bool>());
+        Assert.NotNull(CalcLine(febView, bora)["result"]);
+
+        var janCancel = await PostCommandAsync(admin, $"{Api}/periods/{jan.Id}/cancel", new { version = (await GetAsync(admin, $"{Periods}/{jan.Id}")).Version, reason = "Hatalı" });
+        Assert.Equal(HttpStatusCode.OK, janCancel.StatusCode);
+        Assert.True((await CalculationAsync(admin, jan.Id))["frozen"]!.GetValue<bool>());
+
+        // Taslak dönemin iptali serbesttir ve canlı hesap kalır.
+        var mar = await PostAsync(admin, Periods, Period(s.CompanyId, 2026, 3));
+        Assert.Equal(HttpStatusCode.OK, (await PostCommandAsync(admin, $"{Api}/periods/{mar.Id}/cancel", new { version = mar.Version, reason = "Vazgeçildi" })).StatusCode);
+        Assert.False((await CalculationAsync(admin, mar.Id))["frozen"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Company_scoped_payroll_user_cannot_reach_another_companys_payroll_or_cumulative_base()
+    {
+        var s = await SetUpAsync();
+        var tenant = tenants[s.TenantId];
+        var companyB = await factory.CreateCompanyAsync(s.TenantId, "İkinci Şirket");
+        using var admin = await LoginAsync(s.Admin);
+        await CreateParameterSetAsync(admin);
+
+        var clerk = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollRead, PayrollManage, PayrollExport], Scope.All, clerk);
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(clerk.Id, s.TenantId), s.CompanyId);
+
+        var bora = await EmployeeAsync(admin, "Bora", "Asgari", null, null, null);
+        await PostAsync(admin, Cards, Card(bora, "2026-01-01", "gross", 33030m));
+
+        // B şirketi ocak dönemi kilitli; A şirketi şubat dönemi taslak.
+        var periodB = await PostAsync(admin, Periods, Period(companyB.Id, 2026, 1));
+        await PostCommandAsync(admin, $"{Api}/periods/{periodB.Id}/fetch-employees");
+        var lineB = (await ListAsync(admin, Lines, $"periodId={periodB.Id}")).Single();
+        Assert.Equal(HttpStatusCode.OK, (await PostCommandAsync(admin, $"{Api}/periods/{periodB.Id}/lock", new { version = periodB.Version })).StatusCode);
+        var periodA = await PostAsync(admin, Periods, Period(s.CompanyId, 2026, 2));
+        await PostCommandAsync(admin, $"{Api}/periods/{periodA.Id}/fetch-employees");
+
+        using var scoped = await LoginAsync(clerk);
+        Assert.DoesNotContain(await ListAsync(scoped, Periods, null), p => Text(p, "companyId") == companyB.Id.ToString());
+        Assert.DoesNotContain(await ListAsync(scoped, Lines, null), l => l.Id == lineB.Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await scoped.GetAsync($"{Periods}/{periodB.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await scoped.GetAsync($"{Lines}/{lineB.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await scoped.GetAsync($"{Api}/periods/{periodB.Id}/calculation")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await scoped.GetAsync($"{Api}/periods/{periodB.Id}/export.csv")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostCommandAsync(scoped, $"{Api}/periods/{periodB.Id}/fetch-employees")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostCommandAsync(scoped, $"{Api}/periods/{periodB.Id}/cancel", new { version = 1, reason = "x" })).StatusCode);
+        // Kapsam dışı şirketin taslak dönemindeki satıra kalem eklenemez (hiçbir şey yazılmaz).
+        var draftB = await PostAsync(admin, Periods, Period(companyB.Id, 2026, 3));
+        await PostCommandAsync(admin, $"{Api}/periods/{draftB.Id}/fetch-employees");
+        var draftLineB = (await ListAsync(admin, Lines, $"periodId={draftB.Id}")).Single();
+        var foreignItem = await scoped.PostAsJsonAsync(Items, new RecordWriteRequest(
+            new JsonObject { ["lineId"] = draftLineB.Id.ToString(), ["kind"] = "addition", ["description"] = "Prim", ["amount"] = 1m }));
+        Assert.NotEqual(HttpStatusCode.Created, foreignItem.StatusCode);
+        Assert.Empty(await ListAsync(admin, Items, $"lineId={draftLineB.Id}"));
+        Assert.Equal(HttpStatusCode.NotFound, (await scoped.PutAsJsonAsync($"{Lines}/{draftLineB.Id}",
+            new RecordWriteRequest(new JsonObject { ["workedDays"] = 1m }, draftLineB.Version))).StatusCode);
+
+        // Kümülatif matrah B şirketinin kilitli ocak satırını saymaz.
+        var febResult = CalcLine(await CalculationAsync(scoped, periodA.Id), bora)["result"]!;
+        Assert.Equal(febResult["gvBase"]!.GetValue<decimal>(), febResult["cumulativeGvBase"]!.GetValue<decimal>());
+    }
+
+    [Fact]
     public void Only_the_payroll_specialist_role_template_carries_payroll_permissions()
     {
         var templates = ((IModule)new HrModule()).RoleTemplates;

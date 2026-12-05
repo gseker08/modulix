@@ -34,15 +34,16 @@ ADR-0042 bordroyu kapsam dışı bırakmıştı (M4.6–M4.7, D4) ve ücret bilg
 
 Basitleştirmeler: ek ödemeler yalnız brüt, kesintiler netten; fazla mesai yalnız saat olarak tutulur (tutar ek ödeme kalemiyle girilir); engelli indirimi, teşvikler (indirim puanı dışında), kısmi süreli SGK gün kuralı, yemek/yol istisnası, BES, icra, kıdem/ihbar yoktur.
 
-**K8 — Dönem akışı:** taslak → kilitli → iptal. Taslakta hesap canlı gösterilir; önceki ay kilitli değilse uyarı verilir. Kilit önkoşulları: en az bir satır, her satırda dönemin son gününde geçerli ücret kartı (yoksa 409 ve eksik çalışan listesi), mevzuat kaydı, gün toplamı ayı aşmaz, aynı yıl ve şirkette sonraki ay kilitli değil (dönemler artan sırayla kilitlenir). Kilitte kart, aylık brüt ve bütün sonuçlar satıra kopyalanır; sonradan eklenen kart ya da mevzuat kaydı kilitli dönemi değiştirmez. Kilit açılmaz; düzeltme iptal (gerekçe zorunlu) ve yeni dönemle yapılır. Silme yoktur (ADR-0042 K9); yalnız taslak dönemin satırı ve kalemi silinir.
+**K8 — Dönem akışı:** taslak → kilitli → iptal. Taslakta hesap canlı gösterilir; önceki ay kilitli değilse uyarı verilir. Kilit önkoşulları: en az bir satır, her satırda dönemin son gününde geçerli ücret kartı (yoksa 409 ve eksik çalışan listesi), mevzuat kaydı, gün toplamı ayı aşmaz, aynı yıl ve şirkette sonraki ay kilitli değil (dönemler artan sırayla kilitlenir). Kilitte kart, aylık brüt ve bütün sonuçlar satıra kopyalanır; sonradan eklenen kart ya da mevzuat kaydı kilitli dönemi değiştirmez. Kilit açılmaz; düzeltme iptal (gerekçe zorunlu) ve yeni dönemle yapılır. Aynı yıl ve şirkette sonraki bir ay kilitliyken kilitli dönem iptal edilemez (409; önce sonraki aylar iptal edilir, kümülatif matrah zinciri bozulmasın); taslak dönem iptali serbesttir. Kilitlendikten sonra iptal edilen dönemde de dondurulmuş sonuç gösterilir. Kilit; satırları, kalemleri ve hesabı tek işlemde okur. Silme yoktur (ADR-0042 K9); yalnız taslak dönemin satırı ve kalemi silinir.
 
-**K9 — İzinden öneri:** onaylı izinler ay sınırına bölünür; `unpaid` ücretsiz, diğer kategoriler ücretli sayılır. Yalnız gün sayıları yazılır ve döner; bordro kullanıcısına `hr.leaves.*` gerekmez.
+**K9 — İzinden öneri:** onaylı izinler ay sınırına bölünür ve ayın **takvim günü** olarak sayılır (yarım gün izin 0,5; iş günü değil, çünkü çalışılan gün de takvim günüdür ve çalışılan + ücretli + ücretsiz = ayda çalışılan takvim günü tutar); `unpaid` ücretsiz, diğer kategoriler ücretli sayılır. Yalnız gün sayıları yazılır ve döner; bordro kullanıcısına `hr.leaves.*` gerekmez.
 
 **K10 — CSV:** `GET /api/hr/payroll/periods/{id}/export.csv` yalnız kilitli dönem; UTF-8 BOM, `;`, virgüllü ondalık, `CsvText.Escape`. T.C. kimlik no sütunu yalnız `hr.employees.personal` olan kullanıcıda doludur; IBAN yoktur. Her dışa aktarım `IRecordExportAudit` ile denetime yazılır (tutar içermez).
 
 ## Bilinen sınırlar
 
 - Kayıt olaylarının (outbox) alan farkı tutar alanlarını içerir; abonelere izin süzgeciyle gider. Olay yükünden alan çıkarma kancası Core'da yoktur.
+- Kalem yazımında satırın dönemi şirket kapsamı süzgeci olmadan bulunur: erişilemeyen şirketin kilitli dönemindeki satıra kalem denemesi 404 yerine 409 döner (kayıt yazılmaz; yalnız kimliğin varlığı anlaşılabilir). İK deposuna şirket erişim bilgisi verildiğinde kapanır.
 - CSV belleğe alınarak yazılır (akış değil); 2000+ çalışanlı dönemde gözden geçirilmeli.
 - Ay ortası zamda tek kart (dönem son günü) kullanılır, kıst hesap yoktur; satırda uyarı çıkar.
 

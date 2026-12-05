@@ -42,6 +42,8 @@ internal static class PayrollMessages
 
     public static ServerMessage PeriodDuplicate => "Bu şirket için bu yıl ve ayda iptal edilmemiş bir bordro dönemi zaten var.";
 
+    public static ServerMessage CancelLaterLocked => "Aynı yıl ve şirkette sonraki bir ay kilitli; önce sonraki ayların iptal edilmesi gerekir.";
+
     public static ServerMessage PeriodDraftOnly => "Yalnızca taslak bordro dönemi değiştirilebilir.";
 
     public static ServerMessage PeriodNotFound => "Bordro dönemi bulunamadı.";
@@ -721,7 +723,7 @@ internal sealed class PayrollPeriodRecordStore(HrStoreContext context, PayrollFr
     {
         if (!isNew && Context.Gate.IsOpen)
         {
-            ApplyDecision(entity);
+            await ApplyDecisionAsync(entity, cancellationToken);
             return;
         }
 
@@ -744,7 +746,7 @@ internal sealed class PayrollPeriodRecordStore(HrStoreContext context, PayrollFr
     }
 
     /// <summary>Komutla gelen durum değişikliği (kapı açık): kilit ya da iptal.</summary>
-    private void ApplyDecision(PayrollPeriod entity)
+    private async Task ApplyDecisionAsync(PayrollPeriod entity, CancellationToken cancellationToken)
     {
         if (Context.Gate.Status is not { } status)
         {
@@ -767,6 +769,14 @@ internal sealed class PayrollPeriodRecordStore(HrStoreContext context, PayrollFr
                 if (entity.Status == PayrollPeriod.Statuses.Cancelled)
                 {
                     throw new RecordConflictException(PayrollMessages.PeriodDraftOnly);
+                }
+
+                // Kümülatif matrah zinciri: kilitli bir dönem, sonraki bir ay hâlâ kilitliyken iptal edilemez. Taslak iptali serbesttir.
+                if (entity.Status == PayrollPeriod.Statuses.Locked && await Context.Data.Set<PayrollPeriod>().AsNoTracking().AnyAsync(
+                        p => p.CompanyId == entity.CompanyId && p.Year == entity.Year && p.Month > entity.Month && p.Status == PayrollPeriod.Statuses.Locked,
+                        cancellationToken))
+                {
+                    throw new RecordConflictException(PayrollMessages.CancelLaterLocked);
                 }
 
                 entity.CancelReason = Context.Gate.Reason;
@@ -1025,15 +1035,17 @@ internal sealed class PayrollLineItemRecordStore(HrStoreContext context) : Payro
     private async Task<PayrollLine> EnsureWritableAsync(Guid lineId, CancellationToken cancellationToken, string? field = null)
     {
         PayrollLine? line = await Context.Data.Set<PayrollLine>().AsNoTracking().SingleOrDefaultAsync(l => l.Id == lineId, cancellationToken);
-        if (line is null)
+        PayrollPeriod? period = line is null ? null : await PayrollGuard.FindPeriodAsync(Context, line.PeriodId, cancellationToken);
+
+        // Satır ya da dönemi göremeyen için satır yoktur (başka şirketin satırının varlığı sızmaz).
+        if (line is null || period is null)
         {
             throw field is null
                 ? new RecordConflictException(PayrollMessages.LineNotFound)
                 : new RecordValidationException([new RecordFieldError(field, PayrollMessages.LineNotFound)]);
         }
 
-        PayrollPeriod? period = await PayrollGuard.FindPeriodAsync(Context, line.PeriodId, cancellationToken);
-        if (period is null || period.Status != PayrollPeriod.Statuses.Draft)
+        if (period.Status != PayrollPeriod.Statuses.Draft)
         {
             throw new RecordConflictException(PayrollMessages.LinesDraftOnly);
         }

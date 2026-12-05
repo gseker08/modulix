@@ -184,13 +184,15 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
         List<LeaveRequest> leaves = await Set<LeaveRequest>().Where(r => r.Status == LeaveRequest.Statuses.Approved && r.StartDate <= end && r.EndDate >= start
             && Set<PayrollLine>().Any(l => l.PeriodId == periodId && l.EmployeeId == r.EmployeeId)).ToListAsync(cancellationToken);
 
-        // Onaylı izinler ay sınırına bölünür; ücretsiz izin ayrı, diğer bütün kategoriler ücretli sayılır.
+        // Onaylı izinler ay sınırına bölünür ve ayın TAKVİM günü olarak sayılır (çalışılan gün de takvim günüdür; iş günü sayılsaydı
+        // hafta sonu çalışılan günden düşülmezdi). Yarım gün izin 0,5; ücretsiz izin ayrı, diğer bütün kategoriler ücretli sayılır.
         Dictionary<Guid, (decimal Paid, decimal Unpaid)> days = [];
         foreach (LeaveRequest leave in leaves)
         {
-            DateOnly from = leave.StartDate < start ? start : leave.StartDate;
-            DateOnly to = leave.EndDate > end ? end : leave.EndDate;
-            decimal count = await LeaveCalendar.DaysAsync(context, from, to, leave.HalfDay && from == to, cancellationToken);
+            var window = employees[leave.EmployeeId];
+            DateOnly from = new[] { leave.StartDate, start, window.HireDate }.Max();
+            DateOnly to = new[] { leave.EndDate, end, window.TerminationDate ?? DateOnly.MaxValue }.Min();
+            decimal count = to < from ? 0m : leave.HalfDay && leave.StartDate == leave.EndDate ? 0.5m : to.DayNumber - from.DayNumber + 1;
             (decimal paid, decimal unpaid) = days.GetValueOrDefault(leave.EmployeeId);
             days[leave.EmployeeId] = leave.LeaveCategory == HrModule.LeaveCategories.Unpaid ? (paid, unpaid + count) : (paid + count, unpaid);
         }
@@ -244,8 +246,10 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
         string Name(Guid id) => names.GetValueOrDefault(id) ?? string.Empty;
         List<string> warnings = [];
 
-        // Kilitli dönem: dondurulmuş sonuçlar; mevzuat ve kartlar yeniden okunmaz.
-        if (period.Status == PayrollPeriod.Statuses.Locked)
+        // Kilitli dönem (ve kilitlendikten sonra iptal edilen dönem): dondurulmuş sonuçlar; mevzuat ve kartlar yeniden okunmaz.
+        // Satırında ücret kartı dolu olan iptal dönem önceden kilitlenmiştir; taslakken iptal edilenin hesabı canlı kalır.
+        if (period.Status == PayrollPeriod.Statuses.Locked
+            || (period.Status == PayrollPeriod.Statuses.Cancelled && lines.Any(l => l.SalaryCardId is not null)))
         {
             List<PayrollCalculationLine> frozen = [.. lines.Select(l => new PayrollCalculationLine(
                 l.Id, l.EmployeeId, Name(l.EmployeeId), false, l.SalaryCardId, null, l.MonthlyGross, FromLine(l), []))];
@@ -288,8 +292,7 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
             return new PayrollLockResult(RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, ServerMessages.Record.ConcurrencyVersion(version, period.Version)));
         }
 
-        List<PayrollLine> lines = await Set<PayrollLine>().Where(l => l.PeriodId == periodId).OrderBy(l => l.CreatedAt).ToListAsync(cancellationToken);
-        if (lines.Count == 0)
+        if (!await Set<PayrollLine>().AnyAsync(l => l.PeriodId == periodId, cancellationToken))
         {
             return new PayrollLockResult(RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollWorkflowMessages.NoLines));
         }
@@ -313,24 +316,32 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
             return new PayrollLockResult(RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollWorkflowMessages.NoParameters));
         }
 
-        List<Computed> computed = await ComputeAsync(period, lines, set, cancellationToken);
-        if (computed.Where(c => c.Card is null).ToList() is { Count: > 0 } withoutCard)
-        {
-            Dictionary<Guid, string> names = [];
-            await EmployeeNames.LoadAsync(context, withoutCard.Select(c => c.Line.EmployeeId), names, cancellationToken);
-            List<PayrollMissingCard> missing = [.. withoutCard.Select(c => new PayrollMissingCard(c.Line.EmployeeId, names.GetValueOrDefault(c.Line.EmployeeId) ?? string.Empty))
-                .OrderBy(m => m.EmployeeName, StringComparer.CurrentCulture)];
-            return new PayrollLockResult(RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollWorkflowMessages.MissingCards(missing)), missing);
-        }
-
-        foreach (Computed c in computed)
-        {
-            freeze.Lines[c.Line.Id] = new FrozenPayrollLine(c.Card!.Id, c.MonthlyGross, c.Result!);
-        }
-
-        freeze.ParameterSetId = set.Id;
+        // Satırlar, kalemler ve hesap kilitle aynı işlemde okunur: eşzamanlı kalem eklemesi dondurulan sonuçla uyuşmazlık yaratmaz.
+        List<PayrollMissingCard>? missing = null;
         RecordResult<RecordData> locked = await pipeline.RunAtomicAsync(async ct =>
         {
+            List<PayrollLine> lines = await Set<PayrollLine>().Where(l => l.PeriodId == periodId).OrderBy(l => l.CreatedAt).ToListAsync(ct);
+            if (lines.Count == 0)
+            {
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollWorkflowMessages.NoLines);
+            }
+
+            List<Computed> computed = await ComputeAsync(period, lines, set, ct);
+            if (computed.Where(c => c.Card is null).ToList() is { Count: > 0 } withoutCard)
+            {
+                Dictionary<Guid, string> names = [];
+                await EmployeeNames.LoadAsync(context, withoutCard.Select(c => c.Line.EmployeeId), names, ct);
+                missing = [.. withoutCard.Select(c => new PayrollMissingCard(c.Line.EmployeeId, names.GetValueOrDefault(c.Line.EmployeeId) ?? string.Empty))
+                    .OrderBy(m => m.EmployeeName, StringComparer.CurrentCulture)];
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollWorkflowMessages.MissingCards(missing));
+            }
+
+            foreach (Computed c in computed)
+            {
+                freeze.Lines[c.Line.Id] = new FrozenPayrollLine(c.Card!.Id, c.MonthlyGross, c.Result!);
+            }
+
+            freeze.ParameterSetId = set.Id;
             foreach (Computed c in computed)
             {
                 // Sonuç alanları hesaplayıcıdan depoya PayrollFreeze ile gider; değerler yalnızca kayıtlı satıra yazılır.
@@ -348,7 +359,7 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
                     HrModule.Entities.PayrollPeriod, periodId, new JsonObject { ["status"] = PayrollPeriod.Statuses.Locked }, version), ct);
             }
         }, cancellationToken);
-        return new PayrollLockResult(locked);
+        return missing is null ? new PayrollLockResult(locked) : new PayrollLockResult(locked, missing);
     }
 
     public Task<RecordResult<RecordData>> CancelPeriodAsync(Guid periodId, long version, string? reason, CancellationToken cancellationToken) =>
