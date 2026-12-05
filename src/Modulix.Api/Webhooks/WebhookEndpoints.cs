@@ -58,10 +58,15 @@ public static class WebhookEndpoints
         }
         catch (WebhookValidationException ex)
         {
-            // İstemci 422'de "message" alanını gösterir; "field" hatalı alanı işaretler.
+            // İstemci 422'de "message" alanını gösterir; "errors" iletiyi hatalı alanın altına koyar.
             return Results.Problem(
                 statusCode: StatusCodes.Status422UnprocessableEntity, title: ex.Message,
-                extensions: new Dictionary<string, object?> { ["message"] = ex.Message, ["field"] = ex.Field });
+                extensions: new Dictionary<string, object?>
+                {
+                    ["message"] = ex.Message,
+                    ["field"] = ex.Field,
+                    ["errors"] = ex.Field is null ? null : new Dictionary<string, string[]> { [ex.Field] = [ex.Message] },
+                });
         }
     }
 
