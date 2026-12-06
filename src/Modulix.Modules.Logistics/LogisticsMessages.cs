@@ -535,6 +535,12 @@ internal static class LogisticsMessages
         public static ServerMessage BodyTooLarge =>
             ServerMessage.Of("logistics.server.tracking.body-too-large", "İstek gövdesi çok büyük.");
 
+        public static ServerMessage NotifyEmailInvalid =>
+            ServerMessage.Of("logistics.server.tracking.notify-email-invalid", "Geçerli bir e-posta adresi girin (en çok 254 karakter).");
+
+        public static ServerMessage NoActiveLink =>
+            ServerMessage.Of("logistics.server.tracking.no-active-link", "Önce sevkiyat için bir takip bağlantısı üretin.");
+
         public static ServerMessage Conflict =>
             ServerMessage.Of("logistics.server.tracking.conflict", "Takip bağlantısı aynı anda başka bir işlemle değişti; tekrar deneyin.");
     }

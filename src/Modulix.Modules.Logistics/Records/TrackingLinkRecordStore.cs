@@ -17,12 +17,24 @@ internal sealed class TrackingLinkWriteSlot
 
     public bool Revoke { get; set; }
 
-    public bool IsOpen => TokenHash is not null || Revoke;
+    /// <summary>Ana bağlantı oluşturulurken kaydedilecek müşteri e-posta adresi (doğrulanmış; boşsa bildirim yok).</summary>
+    public string? NotifyEmail { get; set; }
+
+    /// <summary>Doluysa oluşturulan satır bu durum için e-posta bildirimi bağlantısıdır (sistem üretimi).</summary>
+    public string? NotifiedStatus { get; set; }
+
+    /// <summary>Ana bağlantıda adres güncelleme (değer <see cref="NotifyEmail"/>; boş = bildirimi kapat).</summary>
+    public bool SetNotify { get; set; }
+
+    public bool IsOpen => TokenHash is not null || Revoke || SetNotify;
 
     public void Clear()
     {
         TokenHash = null;
         Revoke = false;
+        NotifyEmail = null;
+        NotifiedStatus = null;
+        SetNotify = false;
     }
 }
 
@@ -65,6 +77,17 @@ internal sealed class TrackingLinkRecordStore(LogisticsStoreContext context, Tra
         if (isNew)
         {
             entity.TokenHash = slot.TokenHash ?? throw new RecordConflictException(LogisticsMessages.Tracking.ViaService);
+            entity.NotifiedStatus = slot.NotifiedStatus;
+            entity.NotifyEmail = slot.NotifiedStatus is null ? slot.NotifyEmail : null;
+        }
+        else if (slot.SetNotify)
+        {
+            if (!entity.IsMain || entity.IsRevoked)
+            {
+                throw new RecordConflictException(LogisticsMessages.Tracking.ViaService);
+            }
+
+            entity.SetNotifyEmail(slot.NotifyEmail);
         }
         else if (slot.Revoke)
         {
