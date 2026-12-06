@@ -61,6 +61,9 @@ public sealed class ModulixApiFactory : WebApplicationFactory<Program>
             // Olay işleyicisi de çalışmaz; olay testleri işleyiciyi kendisi çağırır (EventTests).
             .UseSetting("Events:WorkerEnabled", "false")
             .UseSetting("Jobs:WorkerEnabled", "false")
+
+            // e-belge işi "bulunamadı" yanıtında belgeyi beklemeden kuyruğa alır (bekleme süresi ayrıca sınanır).
+            .UseSetting("Jobs:accounting.e-documents:RequeueAfterSeconds", "0")
             .UseSetting("Automation:WorkerEnabled", "false")
             .UseSetting("Approvals:WorkerEnabled", "false")
             .UseSetting("ReportJobs:WorkerEnabled", "false")

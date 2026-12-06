@@ -62,6 +62,12 @@ public sealed class EDocumentProfile : AccountingEntity
     /// </summary>
     internal string TakeNumber(string kind, int year)
     {
+        // Sayaç geri alınmaz: önceki yılın numarası sayaçtan değil, o yılın verilmiş son numarasından bulunur (e-belge deposu).
+        if (year < (kind == EDocument.Kinds.EInvoice ? InvoiceCounterYear : ArchiveCounterYear))
+        {
+            throw new InvalidOperationException("e-belge sayacı önceki yıla geri alınamaz.");
+        }
+
         if (kind == EDocument.Kinds.EInvoice)
         {
             InvoiceLastSequence = InvoiceCounterYear == year ? InvoiceLastSequence + 1 : 1;

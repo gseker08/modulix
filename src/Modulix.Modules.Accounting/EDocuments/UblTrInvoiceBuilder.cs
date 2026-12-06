@@ -88,6 +88,12 @@ public static class UblTrInvoiceBuilder
                 Amount("PayableAmount", invoice.GrossTotal, currency)),
             invoice.Lines.OrderBy(l => l.Position).Select((l, index) => Line(l, index + 1, currency)));
 
+        // XML 1.0'da geçersiz karakterler (denetim karakterleri, eşsiz vekil çiftleri) kullanıcı metninden ayıklanır; yoksa yazıcı hata verir.
+        foreach (XText node in root.DescendantNodes().OfType<XText>())
+        {
+            node.Value = Clean(node.Value);
+        }
+
         StringBuilder text = new();
         using (XmlWriter writer = XmlWriter.Create(new Utf8StringWriter(text), new XmlWriterSettings { Indent = false, Encoding = new UTF8Encoding(false) }))
         {
@@ -95,6 +101,30 @@ public static class UblTrInvoiceBuilder
         }
 
         return text.ToString();
+    }
+
+    /// <summary>Metinden XML 1.0'da geçersiz karakterleri atar (sekme, satır başı ve satır sonu kalır).</summary>
+    public static string Clean(string value)
+    {
+        if (value.All(XmlConvert.IsXmlChar))
+        {
+            return value;
+        }
+
+        StringBuilder clean = new(value.Length);
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (XmlConvert.IsXmlChar(value[i]))
+            {
+                clean.Append(value[i]);
+            }
+            else if (i + 1 < value.Length && XmlConvert.IsXmlSurrogatePair(value[i + 1], value[i]))
+            {
+                clean.Append(value[i]).Append(value[++i]);
+            }
+        }
+
+        return clean.ToString();
     }
 
     /// <summary>İçeriğin (UTF-8) SHA-256 özeti, küçük harfli onaltılık.</summary>

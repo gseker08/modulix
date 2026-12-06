@@ -35,6 +35,10 @@ public class EDocumentRulesTests
         Assert.Equal("MAR2026000000001", profile.TakeNumber(EDocument.Kinds.EArchive, 2026));
         Assert.Equal("MFA2027000000001", profile.TakeNumber(EDocument.Kinds.EInvoice, 2027));
         Assert.Equal("MAR2026000000002", profile.TakeNumber(EDocument.Kinds.EArchive, 2026));
+
+        // Sayaç geri alınmaz: önceki yılın numarası sayaçtan verilmez (depo o yılın son numarasından bulur).
+        Assert.Throws<InvalidOperationException>(() => profile.TakeNumber(EDocument.Kinds.EInvoice, 2026));
+        Assert.Equal("MFA2027000000002", profile.TakeNumber(EDocument.Kinds.EInvoice, 2027));
     }
 
     [Theory]
@@ -143,6 +147,20 @@ public class EDocumentRulesTests
 
         Assert.Equal(64, UblTrInvoiceBuilder.Sha256(xml).Length);
         Assert.Equal(UblTrInvoiceBuilder.Sha256(xml), UblTrInvoiceBuilder.Sha256(UblTrInvoiceBuilder.Build(invoice)));
+    }
+
+    [Fact]
+    public void Ubl_drops_characters_that_are_invalid_in_xml()
+    {
+        Assert.Equal("Ürün adı\tdevam 😀", UblTrInvoiceBuilder.Clean("Ürün\u0000 adı\u0001\tdevam\uFFFF 😀\uD83D"));
+        UblInvoice invoice = new(
+            "EARSIVFATURA", "MAR2026000000001", Guid.NewGuid(), new DateOnly(2026, 12, 6), new TimeOnly(9, 0), "TRY", null, null,
+            new UblParty("Satıcı", "9876543210", null, "Adres", "İlçe", "İl"), new UblParty("Alıcı\u0002 A.Ş.", "12345678901", null, null, null, null),
+            [new UblLine(1, "Kalem\u000B", null, 1m, null, 10m, 0m, 20m, 10m, 2m, 12m)], 10m, 2m, 12m, []);
+        string xml = UblTrInvoiceBuilder.Build(invoice);
+        Assert.Contains("Alıcı A.Ş.", xml, StringComparison.Ordinal);
+        Assert.Contains(">Kalem<", xml, StringComparison.Ordinal);
+        XDocument.Parse(xml);
     }
 
     [Fact]

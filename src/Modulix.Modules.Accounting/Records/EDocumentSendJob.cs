@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Persistence;
@@ -18,7 +19,7 @@ public sealed record EDocumentSendRun(int Sent, int Advanced, int Failed, int Un
 /// körlemesine yinelenmez; sonraki turda sağlayıcıya ETTN ile sorulur ve yalnızca sağlayıcı belgeyi tanımıyorsa yeniden kuyruğa alınır. Belirsiz
 /// deneme sayısı <c>MaxAttempts</c>'e ulaşınca belge "hata" olur ve kullanıcının yeniden denemesini bekler.
 /// </para>
-/// Yapılandırma: <c>Jobs:accounting.e-documents:Enabled|IntervalSeconds|BusyIntervalSeconds|BatchSize|MaxAttempts</c>.
+/// Yapılandırma: <c>Jobs:accounting.e-documents:Enabled|IntervalSeconds|BusyIntervalSeconds|BatchSize|MaxAttempts|RequeueAfterSeconds</c>.
 /// </summary>
 internal sealed class EDocumentSendJob(
     IModuleData data, IRecordPipeline pipeline, InvoiceWorkflowGate gate, IEDocumentProviders providers, IFeatureAccess features) : IModuleJob
@@ -29,10 +30,11 @@ internal sealed class EDocumentSendJob(
 
     private const int DefaultBatchSize = 25;
     private const int DefaultMaxAttempts = 10;
+    private const int DefaultRequeueAfterSeconds = 120;
 
     private sealed record Item(
         Guid Id, long Version, Guid CompanyId, string Status, string Kind, string? Scenario, Guid Ettn, string Number, string Provider, int Attempts,
-        string? ReceiverTaxNumber, string? ReceiverAlias);
+        string? ReceiverTaxNumber, string? ReceiverAlias, DateTimeOffset UpdatedAt);
 
     public async Task<ModuleJobResult> RunAsync(ModuleJobContext context, CancellationToken cancellationToken)
     {
@@ -43,12 +45,17 @@ internal sealed class EDocumentSendJob(
 
         int batchSize = context.PositiveInt("BatchSize", DefaultBatchSize);
         int maxAttempts = context.PositiveInt("MaxAttempts", DefaultMaxAttempts);
-        List<Item> items = await data.Set<EDocument>().AsNoTracking()
-            .Where(d => d.Status == EDocument.Statuses.Queued || d.Status == EDocument.Statuses.Sending
-                || d.Status == EDocument.Statuses.Sent || d.Status == EDocument.Statuses.Delivered)
-            .OrderBy(d => d.UpdatedAt).ThenBy(d => d.Id).Take(batchSize)
-            .Select(d => new Item(d.Id, d.Version, d.CompanyId, d.Status, d.Kind, d.Scenario, d.Ettn, d.Number, d.Provider, d.Attempts, d.ReceiverTaxNumber, d.ReceiverAlias))
-            .ToListAsync(cancellationToken);
+        TimeSpan requeueAfter = TimeSpan.FromSeconds(NonNegativeInt(context, "RequeueAfterSeconds", DefaultRequeueAfterSeconds));
+
+        // Kuyruk önce ve sırayla gönderilir. Yoldaki belgeler (durumu değişmediği sürece kayıt yazılmaz, sıraları da değişmez) ayrı partide ve
+        // rastgele seçilir: sağlayıcıda bekleyen belgeler ne yeni gönderimleri ne de birbirlerini aç bırakır.
+        List<Item> items = await Project(data.Set<EDocument>().AsNoTracking()
+            .Where(d => d.Status == EDocument.Statuses.Queued)
+            .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Take(batchSize)).ToListAsync(cancellationToken);
+        bool queueFull = items.Count == batchSize;
+        items.AddRange(await Project(data.Set<EDocument>().AsNoTracking()
+            .Where(d => d.Status == EDocument.Statuses.Sending || d.Status == EDocument.Statuses.Sent || d.Status == EDocument.Statuses.Delivered)
+            .OrderBy(d => Guid.NewGuid()).Take(batchSize)).ToListAsync(cancellationToken));
         if (items.Count == 0)
         {
             return ModuleJobResult.Nothing;
@@ -58,10 +65,10 @@ internal sealed class EDocumentSendJob(
         int advanced = 0;
         int failed = 0;
         int unknown = 0;
-        bool moreWork = items.Count == batchSize;
+        bool moreWork = queueFull;
         foreach (Item item in items)
         {
-            string outcome = await ProcessAsync(item, maxAttempts, cancellationToken);
+            string outcome = await ProcessAsync(item, maxAttempts, requeueAfter, cancellationToken);
             switch (outcome)
             {
                 case EDocument.Statuses.Sent:
@@ -92,8 +99,22 @@ internal sealed class EDocumentSendJob(
         return new ModuleJobResult(summary, run) { IsWarning = failed > 0, HasMoreWork = moreWork };
     }
 
+    private static IQueryable<Item> Project(IQueryable<EDocument> source) => source.Select(d => new Item(
+        d.Id, d.Version, d.CompanyId, d.Status, d.Kind, d.Scenario, d.Ettn, d.Number, d.Provider, d.Attempts, d.ReceiverTaxNumber, d.ReceiverAlias, d.UpdatedAt));
+
+    /// <summary>Ayardaki sıfır ya da pozitif tam sayı (0 beklemeyi kapatır); yoksa ya da geçersizse <paramref name="fallback"/>.</summary>
+    private static int NonNegativeInt(ModuleJobContext context, string name, int fallback) =>
+        context.Settings.TryGetValue(name, out string? value) && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) && parsed >= 0
+            ? parsed
+            : fallback;
+
+    /// <summary>
+    /// Sağlayıcı hatasının ayrıntısı (adres, iç sunucu adı içerebilir) kayda ve arayüze yazılmaz; yalnızca genel ileti ve hata türü saklanır.
+    /// </summary>
+    private static string Describe(Exception exception) => $"{EDocumentMessages.ProviderUnavailable.Text} ({exception.GetType().Name})";
+
     /// <summary>Belgeyi bir adım ilerletir; dönen değer belgenin yeni durumudur (değişmediyse boş).</summary>
-    private async Task<string> ProcessAsync(Item item, int maxAttempts, CancellationToken cancellationToken)
+    private async Task<string> ProcessAsync(Item item, int maxAttempts, TimeSpan requeueAfter, CancellationToken cancellationToken)
     {
         if (providers.Find(item.Provider) is not { } provider)
         {
@@ -104,7 +125,7 @@ internal sealed class EDocumentSendJob(
 
         return item.Status == EDocument.Statuses.Queued
             ? await SendAsync(item, provider, maxAttempts, cancellationToken)
-            : await RefreshAsync(item, provider, maxAttempts, cancellationToken);
+            : await RefreshAsync(item, provider, maxAttempts, requeueAfter, cancellationToken);
     }
 
     private async Task<string> SendAsync(Item item, IEDocumentProvider provider, int maxAttempts, CancellationToken cancellationToken)
@@ -140,7 +161,7 @@ internal sealed class EDocumentSendJob(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return await UnknownAsync(item.Id, version, item.Attempts + 1, maxAttempts, exception.Message, cancellationToken);
+            return await UnknownAsync(item.Id, version, item.Attempts + 1, maxAttempts, Describe(exception), cancellationToken);
         }
 
         if (!result.Accepted)
@@ -151,7 +172,7 @@ internal sealed class EDocumentSendJob(
         return await MoveAsync(item.Id, version, EDocument.Statuses.Sent, null, result.ProviderReference, cancellationToken) ?? string.Empty;
     }
 
-    private async Task<string> RefreshAsync(Item item, IEDocumentProvider provider, int maxAttempts, CancellationToken cancellationToken)
+    private async Task<string> RefreshAsync(Item item, IEDocumentProvider provider, int maxAttempts, TimeSpan requeueAfter, CancellationToken cancellationToken)
     {
         bool sending = item.Status == EDocument.Statuses.Sending;
         EDocumentStatusResult status;
@@ -162,7 +183,14 @@ internal sealed class EDocumentSendJob(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // Yoldaki (gönderildi, GİB'e ulaştı) belgenin durumu öğrenilemediyse bir şey yazılmaz; sonraki tur yeniden sorar.
-            return sending ? await UnknownAsync(item.Id, item.Version, item.Attempts + 1, maxAttempts, exception.Message, cancellationToken) : string.Empty;
+            return sending ? await UnknownAsync(item.Id, item.Version, item.Attempts + 1, maxAttempts, Describe(exception), cancellationToken) : string.Empty;
+        }
+
+        // "Bulunamadı" yanıtı gönderimden hemen sonra yanıltıcı olabilir (sağlayıcının durum sorgusu gecikebilir): belge ancak bekleme süresi
+        // dolduktan sonra kuyruğa döner; o zamana kadar "gönderiliyor" kalır ve yeniden sorulur.
+        if (sending && status.State == EDocumentProviderState.NotFound && DateTimeOffset.UtcNow - item.UpdatedAt < requeueAfter)
+        {
+            return EDocument.Statuses.Sending;
         }
 
         string? target = status.State switch

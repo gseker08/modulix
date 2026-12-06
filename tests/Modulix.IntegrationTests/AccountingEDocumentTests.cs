@@ -5,7 +5,10 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Api.Jobs;
+using Microsoft.EntityFrameworkCore;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
+using Modulix.Modules.Accounting.Domain;
 using Modulix.Modules.Accounting.EDocuments;
 using Modulix.Shared.Accounting;
 using Modulix.Shared.Audit;
@@ -235,6 +238,35 @@ public class AccountingEDocumentTests(ModulixApiFactory factory) : IClassFixture
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
         List<string> numbers = [.. (await admin.GetFromJsonAsync<RecordPageResponse>($"{Documents}?pageSize=50"))!.Items.Select(d => Text(d, "number")!).Order()];
         Assert.Equal(Enumerable.Range(1, 8).Select(i => $"MAR{Year}{i:D9}"), numbers);
+    }
+
+    [Fact]
+    public async Task A_previous_year_invoice_gets_that_years_next_number_without_rewinding_the_counter()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        await CreateProfileAsync(admin);
+        string lastYear = (Today.Year - 1).ToString(CultureInfo.InvariantCulture);
+        DateOnly oldDay = new(Today.Year - 1, 12, 30);
+
+        // Fatura yalnızca içinde bulunulan yılın tarihiyle kesilebilir; geçen yıl kesilip bu yıl gönderilen fatura, tarihi geriye çekilerek kurulur.
+        async Task<string> SendDatedAsync(string customer, string taxNumber, DateOnly day)
+        {
+            RecordResponse invoice = await IssuedInvoiceAsync(admin, customer, taxNumber, Line("Ürün", 1m, 10m));
+            if (day != Today)
+            {
+                using IServiceScope scope = factory.OpenScope(s.TenantId);
+                await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Set<Invoice>().Where(i => i.Id == invoice.Id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(i => i.InvoiceDate, day));
+            }
+
+            return Text(await SendAsync(admin, invoice.Id), "number")!;
+        }
+
+        Assert.Equal($"MAR{Year}000000001", await SendDatedAsync("Bu Yıl 1", "12345670011", Today));
+        Assert.Equal($"MAR{lastYear}000000001", await SendDatedAsync("Geçen Yıl 1", "12345670021", oldDay));
+        Assert.Equal($"MAR{lastYear}000000002", await SendDatedAsync("Geçen Yıl 2", "12345670031", oldDay));
+        Assert.Equal($"MAR{Year}000000002", await SendDatedAsync("Bu Yıl 2", "12345670041", Today));
     }
 
     [Fact]

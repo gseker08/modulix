@@ -279,6 +279,24 @@ internal sealed class EDocumentRecordStore(AccountingStoreContext context) : Acc
             throw new RecordConflictException(EDocumentMessages.SequenceExhausted);
         }
 
+        // Numaranın yılı fatura tarihinin yılıdır. Sayaç ileri yıla geçtikten sonra önceki yıla ait bir fatura gönderilirse sayaç geri alınmaz:
+        // o yılın sıradaki numarası, şirket kilidi altında, o yılın verilmiş son numarasından bulunur.
+        string? pastYearNumber = null;
+        if (year < lastYear)
+        {
+            string head = (kind == EDocument.Kinds.EInvoice ? profile.InvoicePrefix : profile.ArchivePrefix) + year.ToString("D4", CultureInfo.InvariantCulture);
+            Guid numberCompanyId = invoice.CompanyId;
+            string? highest = await Context.Data.Set<EDocument>().AsNoTracking()
+                .Where(d => d.CompanyId == numberCompanyId && d.Number.StartsWith(head)).MaxAsync(d => (string?)d.Number, cancellationToken);
+            long next = highest is null ? 1 : long.Parse(highest.AsSpan(head.Length), NumberStyles.None, CultureInfo.InvariantCulture) + 1;
+            if (next > EDocumentRules.MaxSequence)
+            {
+                throw new RecordConflictException(EDocumentMessages.SequenceExhausted);
+            }
+
+            pastYearNumber = EDocumentRules.FormatNumber(head[..EDocumentRules.PrefixLength], year, next);
+        }
+
         // Alıcının ili fatura anlık görüntüsünde yoktur; firma kartından okunur (yoksa boş kalır).
         Guid accountId = invoice.AccountId;
         string? receiverCity = await (
@@ -292,7 +310,7 @@ internal sealed class EDocumentRecordStore(AccountingStoreContext context) : Acc
         entity.Kind = kind;
         entity.Scenario = scenario;
         entity.Ettn = Guid.NewGuid();
-        entity.Number = profile.TakeNumber(kind, year);
+        entity.Number = pastYearNumber ?? profile.TakeNumber(kind, year);
         entity.Provider = provider.Name;
         entity.IsSimulation = provider.IsSimulation;
         entity.IssueDate = invoice.InvoiceDate;

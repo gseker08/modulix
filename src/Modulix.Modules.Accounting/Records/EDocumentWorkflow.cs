@@ -74,7 +74,7 @@ internal sealed class EDocumentWorkflow(
         return await pipeline.RunAtomicAsync(async ct =>
         {
             // Şirketin belge numarası sayacı tek yazarla ilerler; kilit işlemle birlikte bırakılır.
-            await locks.AcquireAsync($"accounting.e-document:{tenant.Current?.TenantId:N}:{companyId:N}", ct);
+            await locks.AcquireAsync(EDocumentLocks.Company(tenant.Current?.TenantId, companyId), ct);
             using (creation.Open(new EDocumentDraft(plan.Lookup!, request.Scenario)))
             {
                 return await pipeline.CreateAsync(
@@ -169,7 +169,7 @@ internal sealed class EDocumentWorkflow(
                 EDocumentSendResult cancelled = await provider.CancelArchiveAsync(document.Ettn, text, cancellationToken);
                 if (!cancelled.Accepted)
                 {
-                    return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, EDocumentMessages.CancelRefused(cancelled.Error ?? string.Empty));
+                    return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, EDocumentMessages.CancelRefused(cancelled.Error is { Length: > 200 } detail ? detail[..200] : cancelled.Error ?? string.Empty));
                 }
             }
             else if ((await provider.GetStatusAsync(document.Ettn, document.Kind, cancellationToken)).State != EDocumentProviderState.NotFound)
@@ -182,7 +182,7 @@ internal sealed class EDocumentWorkflow(
             return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, EDocumentMessages.ProviderUnavailable);
         }
 
-        return await EDocumentTransitions.ApplyAsync(pipeline, gate, AccountingModule.Permissions.EDocumentsCancel, id, version, "accounting.e-document.cancel", (entity, store) =>
+        void Cancel(EDocument entity, AccountingStoreContext store)
         {
             if (!EDocumentRules.CanMove(entity.Status, EDocument.Statuses.Cancelled))
             {
@@ -195,7 +195,21 @@ internal sealed class EDocumentWorkflow(
             entity.CancelledBy = store.CurrentUserId;
             entity.CancelReason = text;
             entity.MoveTo(EDocument.Statuses.Cancelled, text, store.CurrentUserId);
-        }, cancellationToken);
+        }
+
+        RecordResult<RecordData> result = await EDocumentTransitions.ApplyAsync(
+            pipeline, gate, AccountingModule.Permissions.EDocumentsCancel, id, version, "accounting.e-document.cancel", Cancel, cancellationToken);
+        if (result.IsSuccess || !reached || result.Error?.Code != RecordErrorCode.Conflict)
+        {
+            return result;
+        }
+
+        // Sağlayıcı iptali kabul etti ama gönderim işi araya girip belgeyi ilerletti (sürüm değişti): iptal gerekçesi kaybolmasın diye
+        // güncel sürümle bir kez daha yazılır. Belge bu arada işin eliyle "iptal" olduysa kayıt olduğu gibi döner.
+        long current = await data.Set<EDocument>().AsNoTracking().Where(d => d.Id == id).Select(d => d.Version).SingleAsync(cancellationToken);
+        RecordResult<RecordData> retried = await EDocumentTransitions.ApplyAsync(
+            pipeline, gate, AccountingModule.Permissions.EDocumentsCancel, id, current, "accounting.e-document.cancel", Cancel, cancellationToken);
+        return retried.IsSuccess ? retried : await pipeline.GetAsync(new RecordRef(AccountingModule.Entities.EDocument, id), cancellationToken);
     }
 
     public async Task<RecordResult<EDocumentXml>> GetXmlAsync(Guid id, CancellationToken cancellationToken)

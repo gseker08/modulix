@@ -4,7 +4,9 @@ using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Currency;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.SharedRecords;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Accounting.Domain;
 
 namespace Modulix.Modules.Accounting.Records;
@@ -26,7 +28,8 @@ public interface IInvoiceWorkflow
 }
 
 internal sealed class InvoiceWorkflow(
-    IRecordPipeline pipeline, ICurrentAccess access, InvoiceWorkflowGate gate, AccountingStoreContext context) : IInvoiceWorkflow
+    IRecordPipeline pipeline, ICurrentAccess access, InvoiceWorkflowGate gate, AccountingStoreContext context, ITransactionLock locks,
+    ITenantContextAccessor tenant) : IInvoiceWorkflow
 {
     public async Task<RecordResult<InvoiceIssueResult>> IssueAsync(string entityKey, Guid id, long version, CancellationToken cancellationToken)
     {
@@ -140,15 +143,33 @@ internal sealed class InvoiceWorkflow(
             await store.AutoJournal.SourceCancelledAsync(store, JournalSourceOf(invoice.Kind), invoice.Id, text!, ct);
         }
 
-        using (gate.Open<Invoice>([permissions.Cancel], CancelEffectAsync))
+        async Task<RecordResult<RecordData>> CancelCoreAsync(CancellationToken ct)
         {
-            return await pipeline.UpdateAsync(
-                new RecordCommand(entityKey, id, new JsonObject { ["status"] = Invoice.Statuses.Cancelled, ["cancelReason"] = text }, version)
-                {
-                    Reason = "accounting.invoice.cancel",
-                },
-                cancellationToken);
+            using (gate.Open<Invoice>([permissions.Cancel], CancelEffectAsync))
+            {
+                return await pipeline.UpdateAsync(
+                    new RecordCommand(entityKey, id, new JsonObject { ["status"] = Invoice.Statuses.Cancelled, ["cancelReason"] = text }, version)
+                    {
+                        Reason = "accounting.invoice.cancel",
+                    },
+                    ct);
+            }
         }
+
+        // Satış faturasının iptali, şirketin e-belge gönderimiyle aynı kilidi alır (EDocumentWorkflow.SendAsync): iptal ile e-belge gönderimi
+        // aynı anda geçemez; kilidi sonra alan, ötekinin yazdığını (iptal edilmiş faturayı ya da yeni e-belgeyi) görür.
+        if (entityKey != AccountingModule.Entities.SalesInvoice || !Guid.TryParse(loaded.Value!.Values["companyId"]?.GetValue<string>(), out Guid companyId))
+        {
+            return await CancelCoreAsync(cancellationToken);
+        }
+
+        return await pipeline.RunAtomicAsync(
+            async ct =>
+            {
+                await locks.AcquireAsync(EDocuments.EDocumentLocks.Company(tenant.Current?.TenantId, companyId), ct);
+                return await CancelCoreAsync(ct);
+            },
+            cancellationToken);
     }
 
     /// <summary>
