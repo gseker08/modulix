@@ -1,4 +1,5 @@
 using Modulix.Api.Tenancy;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Hosting;
 using Modulix.Core.Modules;
 using Modulix.Core.Webhooks;
@@ -38,7 +39,7 @@ public static class WebhookEndpoints
         // Sürüm sorgu parametresidir; bağlama hatası izin denetiminden önce 400 vermesin diye boş olabilir ve kuralda reddedilir.
         group.MapDelete("/{id:guid}", (Guid id, long? version, IWebhookAdministration admin, CancellationToken ct) => RunAsync(async () =>
             version is null
-                ? throw new WebhookValidationException("Silmek için sürüm (version) gerekli.")
+                ? throw new WebhookValidationException(WebhookMessages.DeleteVersionRequired)
                 : await admin.DeleteAsync(id, version.Value, ct) ? Results.NoContent() : NotFound()));
 
         group.MapPost("/{id:guid}/test", async (Guid id, IWebhookAdministration admin, CancellationToken ct) =>
@@ -47,7 +48,7 @@ public static class WebhookEndpoints
         // Sürüm gövdede değil sorguda: silmeyle aynı kalıp. Yeni sır yalnızca bu yanıtta döner.
         group.MapPost("/{id:guid}/rotate-secret", (Guid id, long? version, IWebhookAdministration admin, CancellationToken ct) => RunAsync(async () =>
             version is null
-                ? throw new WebhookValidationException("Sırrı yenilemek için sürüm (version) gerekli.")
+                ? throw new WebhookValidationException(WebhookMessages.RotateVersionRequired)
                 : await admin.RotateSecretAsync(id, version.Value, ct) is { } rotated
                     ? Results.Ok(new WebhookEndpointCreatedDto(ToDto(rotated.Endpoint), rotated.Secret))
                     : NotFound()));
@@ -69,19 +70,32 @@ public static class WebhookEndpoints
         }
         catch (WebhookConflictException ex)
         {
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.Message);
+            return LocalizedProblems.Problem(StatusCodes.Status409Conflict, ex.Localized);
         }
         catch (WebhookValidationException ex)
         {
+            return new RuleProblem(ex.Localized, ex.Field);
+        }
+    }
+
+    /// <summary>422 yanıtı: başlık, <c>message</c> ve alan hatası isteğin dilinde aynı metindir; alan adı ve yanıt biçimi değişmez.</summary>
+    private sealed class RuleProblem(ServerMessage message, string? field) : IResult
+    {
+        public async Task ExecuteAsync(HttpContext httpContext)
+        {
+            ILocalizer localizer = httpContext.RequestServices.GetRequiredService<ILocalizer>();
+            string text = await localizer.TextAsync(message, httpContext.RequestAborted);
+
             // İstemci 422'de "message" alanını gösterir; "errors" iletiyi hatalı alanın altına koyar.
-            return Results.Problem(
-                statusCode: StatusCodes.Status422UnprocessableEntity, title: ex.Message,
-                extensions: new Dictionary<string, object?>
-                {
-                    ["message"] = ex.Message,
-                    ["field"] = ex.Field,
-                    ["errors"] = ex.Field is null ? null : new Dictionary<string, string[]> { [ex.Field] = [ex.Message] },
-                });
+            await Results.Problem(
+                    statusCode: StatusCodes.Status422UnprocessableEntity, title: text,
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["message"] = text,
+                        ["field"] = field,
+                        ["errors"] = field is null ? null : new Dictionary<string, string[]> { [field] = [text] },
+                    })
+                .ExecuteAsync(httpContext);
         }
     }
 

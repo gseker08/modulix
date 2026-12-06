@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Events;
+using Modulix.Core.Contracts.Localization;
 
 namespace Modulix.Core.Webhooks;
 
@@ -55,62 +56,62 @@ public static class WebhookRules
 
     /// <summary>
     /// Uç nokta adresini doğrular: mutlak <c>https</c> adresi, kullanıcı bilgisi yok, parça yok, ad yerel değil, IP yazılmışsa genel bir adres,
-    /// port 443 ya da 1024 ve üstü. Hata yoksa null, varsa kullanıcıya gösterilecek ileti.
+    /// port 443 ya da 1024 ve üstü. Hata yoksa null, varsa kullanıcıya gösterilecek (çevrilebilir) ileti.
     /// </summary>
-    public static string? ValidateUrl(string? url)
+    public static ServerMessage? ValidateUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url))
         {
-            return "Adres zorunludur.";
+            return WebhookMessages.UrlRequired;
         }
 
         url = url.Trim();
         if (url.Length > WebhookEndpoint.UrlMaxLength)
         {
-            return $"Adres en çok {WebhookEndpoint.UrlMaxLength} karakter olabilir.";
+            return WebhookMessages.UrlTooLong(WebhookEndpoint.UrlMaxLength);
         }
 
         if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
         {
-            return "Adres geçerli bir URL olmalı.";
+            return WebhookMessages.UrlInvalid;
         }
 
         if (uri.Scheme != Uri.UriSchemeHttps)
         {
-            return "Adres https:// ile başlamalı.";
+            return WebhookMessages.UrlNotHttps;
         }
 
         if (!string.IsNullOrEmpty(uri.UserInfo))
         {
-            return "Adreste kullanıcı adı ya da şifre olamaz.";
+            return WebhookMessages.UrlUserInfo;
         }
 
         if (!string.IsNullOrEmpty(uri.Fragment))
         {
-            return "Adreste # ile başlayan bölüm olamaz.";
+            return WebhookMessages.UrlFragment;
         }
 
         if (uri.Port != 443 && uri.Port < 1024)
         {
-            return "Port 443 ya da 1024 ve üstü olmalı.";
+            return WebhookMessages.UrlPort;
         }
 
         string host = uri.IdnHost.TrimEnd('.').ToLowerInvariant();
         if (host.Length == 0 || host == "localhost" || BlockedHostSuffixes.Any(s => host.EndsWith(s, StringComparison.Ordinal)))
         {
-            return "Yerel ağ adresine gönderim yapılamaz.";
+            return WebhookMessages.UrlLocalHost;
         }
 
         if (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6)
         {
             if (!IPAddress.TryParse(host.Trim('[', ']'), out IPAddress? address) || IsBlocked(address))
             {
-                return "Yerel ya da özel ağ adresine gönderim yapılamaz.";
+                return WebhookMessages.UrlPrivateAddress;
             }
         }
         else if (uri.HostNameType != UriHostNameType.Dns || !host.Contains('.', StringComparison.Ordinal))
         {
-            return "Adres tam bir alan adı içermeli.";
+            return WebhookMessages.UrlNotQualified;
         }
 
         return null;

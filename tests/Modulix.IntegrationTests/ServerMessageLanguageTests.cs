@@ -145,6 +145,41 @@ public class ServerMessageLanguageTests(ModulixApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task Webhook_rule_error_is_translated_in_the_message_and_under_the_same_field()
+    {
+        // Dilim 30: webhook kural iletisi başlıkta, "message" alanında ve alan hatasında aynı çevrilmiş metindir; alan adı değişmez.
+        var tenant = await CrmTenantAsync();
+        var english = await factory.CreateUserAsync(tenant);
+        var turkish = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [ManageWebhooks], english, turkish);
+        using var englishClient = await LoginAsync(english, "en");
+        using var turkishClient = await LoginAsync(turkish);
+        var request = new Modulix.Shared.Webhooks.SaveWebhookEndpointRequest("A", "http://a.example.com/h", ["x"], true);
+
+        var inEnglish = await englishClient.PostAsJsonAsync("/api/webhooks", request);
+        var inTurkish = await turkishClient.PostAsJsonAsync("/api/webhooks", request);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, inEnglish.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, inTurkish.StatusCode);
+        var englishBody = await ProblemAsync(inEnglish);
+        var turkishBody = await ProblemAsync(inTurkish);
+        Assert.Equal("The address must start with https://.", englishBody["message"]!.GetValue<string>());
+        Assert.Equal("The address must start with https://.", englishBody["title"]!.GetValue<string>());
+        Assert.Equal("The address must start with https://.", englishBody["errors"]!["url"]![0]!.GetValue<string>());
+        Assert.Equal("url", englishBody["field"]!.GetValue<string>());
+        Assert.Equal("Adres https:// ile başlamalı.", turkishBody["message"]!.GetValue<string>());
+        Assert.Equal("Adres https:// ile başlamalı.", turkishBody["errors"]!["url"]![0]!.GetValue<string>());
+
+        // Alanı olmayan kural (sürümsüz silme): ileti çevrilir, "field" ve "errors" boş kalır.
+        var withoutVersion = await englishClient.DeleteAsync($"/api/webhooks/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, withoutVersion.StatusCode);
+        var withoutVersionBody = await ProblemAsync(withoutVersion);
+        Assert.Equal("A version is required to delete.", withoutVersionBody["message"]!.GetValue<string>());
+        Assert.Null(withoutVersionBody["field"]);
+        Assert.Null(withoutVersionBody["errors"]);
+    }
+
+    [Fact]
     public async Task Accept_language_header_does_not_choose_the_language()
     {
         var tenant = await CrmTenantAsync();

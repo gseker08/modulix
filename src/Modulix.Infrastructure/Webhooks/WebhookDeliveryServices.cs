@@ -23,7 +23,7 @@ internal sealed class WebhookSender(IWebhookTransport transport, WebhookSecretPr
         // Kayıttan sonra kural değişmiş olabilir: adres her gönderimde yeniden doğrulanır.
         if (WebhookRules.ValidateUrl(endpoint.Url) is { } urlError)
         {
-            delivery.RecordAttempt(null, urlError, now, maxAttempts: 1);
+            delivery.RecordAttempt(null, urlError.Text, now, maxAttempts: 1);
             return;
         }
 
