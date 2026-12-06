@@ -49,10 +49,18 @@ else
             <ol class="activity-timeline mt-3" aria-label="@Texts.Get("logistics.tracking.steps")">
                 @foreach (TrackingStepDto step in view.Steps)
                 {
-                    <li class="timeline-item @(step.Done ? "done" : null)" aria-current="@(step.Current ? "step" : null)">
+                    <li class="timeline-item" aria-current="@(step.Current ? "step" : null)">
                         <span class="timeline-icon" aria-hidden="true"><AppIcon Name="@(step.Done ? "check-circle" : step.Current ? "truck" : "clock")" Size="16" /></span>
                         <div class="timeline-body">
-                            <strong>@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, Internal(step.Key))</strong>
+                            @* Geçilen aşama düz, şu anki kalın, henüz gelmeyen soluk yazılır. *@
+                            @if (step.Current)
+                            {
+                                <strong>@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, Internal(step.Key))</strong>
+                            }
+                            else
+                            {
+                                <span class="@(step.Done ? null : "text-muted")">@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, Internal(step.Key))</span>
+                            }
                         </div>
                     </li>
                 }
