@@ -217,7 +217,10 @@ public sealed class TransportRequest : CargoEntity
         public const string Manual = "manual";
         public const string Api = "api";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, Api];
+        /// <summary>Kabul edilmiş CRM teklifinden açılan talep; yalnızca köprü servisi yazar, <c>ExternalRef</c> = <c>{quoteId:N}/{istekAnahtarı}</c>.</summary>
+        public const string Quote = "quote";
+
+        public static IReadOnlyList<string> All { get; } = [Manual, Api, Quote];
     }
 
     public TransportRequest() => Status = Statuses.New;

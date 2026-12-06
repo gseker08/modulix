@@ -641,6 +641,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         services.AddScoped<Lifecycle.IShipmentDelivery, Lifecycle.ShipmentDelivery>();
         services.AddScoped<Lifecycle.ITripPlanner, Lifecycle.TripPlanner>();
         services.AddScoped<Lifecycle.ILogisticsWorkflow, Lifecycle.LogisticsWorkflow>();
+        services.AddScoped<Lifecycle.ITransportRequestFromQuote, Lifecycle.TransportRequestFromQuote>();
         services.AddScoped<Dashboard.ILogisticsDashboard, Dashboard.LogisticsDashboardService>();
         services.AddScoped<LogisticsAutomationRecordSource>();
     }
