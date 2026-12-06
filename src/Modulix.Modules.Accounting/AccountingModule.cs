@@ -182,6 +182,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string MapCheckReceived = "accounting.journal.map.check-received";
         public const string MapCheckGiven = "accounting.journal.map.check-given";
         public const string MapOther = "accounting.journal.map.other";
+        public const string MapPayrollExpense = "accounting.journal.map.payroll-expense";
+        public const string MapPayrollPayable = "accounting.journal.map.payroll-payable";
+        public const string MapPayrollTax = "accounting.journal.map.payroll-tax";
+        public const string MapPayrollSgk = "accounting.journal.map.payroll-sgk";
+        public const string MapPayrollDeduction = "accounting.journal.map.payroll-deduction";
     }
 
     private const string JournalSettingsGroup = "Muhasebe Yevmiye";
@@ -224,6 +229,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         MapSetting(SettingKeys.MapCheckReceived, "Hesap eşlemesi: alınan çekler", "101", "Çekle yapılan tahsilatlar."),
         MapSetting(SettingKeys.MapCheckGiven, "Hesap eşlemesi: verilen çekler", "103", "Çekle yapılan ödemeler."),
         MapSetting(SettingKeys.MapOther, "Hesap eşlemesi: diğer ödeme yöntemleri", "102", "Diğer yöntemle yapılan tahsilat ve ödemeler."),
+        MapSetting(SettingKeys.MapPayrollExpense, "Hesap eşlemesi: bordro gideri", "770", "Bordro tahakkuk fişinin borç tarafı: toplam brüt ücret ve işveren payları."),
+        MapSetting(SettingKeys.MapPayrollPayable, "Hesap eşlemesi: ödenecek ücretler", "335", "Bordro tahakkuk fişinde çalışanlara ödenecek net ücret."),
+        MapSetting(SettingKeys.MapPayrollTax, "Hesap eşlemesi: ödenecek vergiler", "360", "Bordro tahakkuk fişinde gelir vergisi ve damga vergisi."),
+        MapSetting(SettingKeys.MapPayrollSgk, "Hesap eşlemesi: ödenecek SGK primleri", "361", "Bordro tahakkuk fişinde işçi ve işveren SGK ile işsizlik primleri."),
+        MapSetting(SettingKeys.MapPayrollDeduction, "Hesap eşlemesi: bordro kesintileri (isteğe bağlı)", "", "Boşsa kesintiler ödenecek ücretler hesabına yazılır; doluysa (ör. 196) kesintiler bu hesaba alacak yazılır."),
     ];
 
     IReadOnlyList<ModuleFeature> IModule.OptionalFeatures { get; } =
@@ -565,6 +575,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<ITrialBalance, TrialBalance>();
         services.AddScoped<ILedgerTemplateLoader, LedgerTemplateLoader>();
         services.AddScoped<AutoJournal>();
+        services.AddScoped<Modulix.Modules.Accounting.Contracts.IPayrollJournalPoster, PayrollJournalPoster>();
         services.AddScoped<EDocumentGate>();
         services.AddScoped<IRecordStore, EDocumentRecordStore>();
         services.AddScoped<IRecordStore, EDocumentProfileRecordStore>();

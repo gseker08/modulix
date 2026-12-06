@@ -2,10 +2,12 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
+using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Hr.Domain;
 using Modulix.Modules.Hr.Payroll;
 
@@ -98,7 +100,7 @@ internal static class PayrollWorkflowMessages
     public static string CardMissing => "Geçerli ücret kartı yok.";
 }
 
-internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext context, PayrollFreeze freeze, IRecordExportAudit exportAudit) : IPayrollWorkflow
+internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext context, PayrollFreeze freeze, IRecordExportAudit exportAudit, IServiceProvider services) : IPayrollWorkflow
 {
     private static readonly NumberFormatInfo CsvNumbers = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = string.Empty };
 
@@ -318,6 +320,7 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
 
         // Satırlar, kalemler ve hesap kilitle aynı işlemde okunur: eşzamanlı kalem eklemesi dondurulan sonuçla uyuşmazlık yaratmaz.
         List<PayrollMissingCard>? missing = null;
+        PayrollJournalResult? journal = null;
         RecordResult<RecordData> locked = await pipeline.RunAtomicAsync(async ct =>
         {
             List<PayrollLine> lines = await Set<PayrollLine>().Where(l => l.PeriodId == periodId).OrderBy(l => l.CreatedAt).ToListAsync(ct);
@@ -353,17 +356,105 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
                 }
             }
 
+            // Muhasebe tahakkuk fişi (isteğe bağlı bağımlılık): aynı işlemde yazılır; Failed ise bütün kilit geri alınır (409).
+            if (services.GetService<IPayrollJournalPoster>() is { } poster)
+            {
+                journal = await poster.PostPayrollAsync(JournalRequest(period, computed.Select(c => c.Result!)), ct);
+                if (journal.Outcome == PayrollJournalOutcome.Failed)
+                {
+                    ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
+                    return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
+                }
+            }
+
             using (context.Gate.Open(HrModule.Permissions.PayrollManage, PayrollPeriod.Statuses.Locked, reason: null))
             {
                 return await pipeline.UpdateAsync(new RecordCommand(
                     HrModule.Entities.PayrollPeriod, periodId, new JsonObject { ["status"] = PayrollPeriod.Statuses.Locked }, version), ct);
             }
         }, cancellationToken);
+        if (locked.IsSuccess && journal is not null)
+        {
+            locked = RecordResult<RecordData>.Ok(WithJournal(locked.Value!, journal));
+        }
+
         return missing is null ? new PayrollLockResult(locked) : new PayrollLockResult(locked, missing);
     }
 
-    public Task<RecordResult<RecordData>> CancelPeriodAsync(Guid periodId, long version, string? reason, CancellationToken cancellationToken) =>
-        CancelAsync(HrModule.Entities.PayrollPeriod, periodId, version, reason, PayrollPeriod.CancelReasonMaxLength, PayrollPeriod.Statuses.Cancelled, cancellationToken);
+    public async Task<RecordResult<RecordData>> CancelPeriodAsync(Guid periodId, long version, string? reason, CancellationToken cancellationToken)
+    {
+        if (services.GetService<IPayrollJournalPoster>() is not { } poster || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > PayrollPeriod.CancelReasonMaxLength)
+        {
+            // Gerekçe geçersizse CancelAsync doğrulama hatasını verir; muhasebe bağımlılığı yoksa eski yol.
+            return await CancelAsync(HrModule.Entities.PayrollPeriod, periodId, version, reason, PayrollPeriod.CancelReasonMaxLength, PayrollPeriod.Statuses.Cancelled, cancellationToken);
+        }
+
+        // Kilitli dönemin tahakkuk fişi aynı işlemde ters kayıtla sıfırlanır; iptal başarısız olursa ters kayıt da geri alınır.
+        PayrollJournalResult? journal = null;
+        RecordResult<RecordData> cancelled = await pipeline.RunAtomicAsync(async ct =>
+        {
+            (PayrollPeriod? period, RecordError? error) = await LoadPeriodAsync(periodId, ct);
+            if (period is null)
+            {
+                return RecordResult<RecordData>.Fail(error!);
+            }
+
+            if (period.Status == PayrollPeriod.Statuses.Locked)
+            {
+                journal = await poster.ReversePayrollAsync(periodId, reason.Trim(), ct);
+                if (journal.Outcome == PayrollJournalOutcome.Failed)
+                {
+                    ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
+                    return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
+                }
+            }
+
+            return await CancelAsync(HrModule.Entities.PayrollPeriod, periodId, version, reason, PayrollPeriod.CancelReasonMaxLength, PayrollPeriod.Statuses.Cancelled, ct);
+        }, cancellationToken);
+        return cancelled.IsSuccess && journal is not null ? RecordResult<RecordData>.Ok(WithJournal(cancelled.Value!, journal)) : cancelled;
+    }
+
+    /// <summary>Dönem toplamları (dondurulan satır sonuçlarının toplamı) ve şirket; fiş tarihi ayın son günüdür.</summary>
+    private static PayrollJournalRequest JournalRequest(PayrollPeriod period, IEnumerable<PayrollResult> results)
+    {
+        List<PayrollResult> all = [.. results];
+        return new PayrollJournalRequest(
+            period.CompanyId,
+            period.Id,
+            string.Create(CultureInfo.InvariantCulture, $"{period.Year}/{period.Month:00}"),
+            Month(period).End,
+            all.Sum(r => r.TotalGross),
+            all.Sum(r => r.SgkEmployee),
+            all.Sum(r => r.UnemploymentEmployee),
+            all.Sum(r => r.IncomeTaxPayable),
+            all.Sum(r => r.StampTax),
+            all.Sum(r => r.DeductionsTotal),
+            all.Sum(r => r.NetPay),
+            all.Sum(r => r.SgkEmployer),
+            all.Sum(r => r.UnemploymentEmployer));
+    }
+
+    /// <summary>
+    /// Yanıta "journal" bilgisi eklenir (tablo alanı değildir; yalnızca bu yanıtta): status = posted/skipped, number (yazıldıysa), reason ve reasonKey
+    /// (atlandıysa). Arayüz bunu toast'ta gösterir. Tutar taşımaz.
+    /// </summary>
+    private static RecordData WithJournal(RecordData data, PayrollJournalResult journal)
+    {
+        JsonObject values = (JsonObject)data.Values.DeepClone();
+        JsonObject info = new() { ["status"] = journal.Outcome == PayrollJournalOutcome.Posted ? "posted" : "skipped" };
+        if (journal.Outcome == PayrollJournalOutcome.Posted)
+        {
+            info["number"] = journal.Number;
+        }
+        else
+        {
+            info["reason"] = journal.Message;
+            info["reasonKey"] = journal.MessageKey;
+        }
+
+        values["journal"] = info;
+        return data with { Values = values };
+    }
 
     public Task<RecordResult<RecordData>> CancelSalaryCardAsync(Guid cardId, long version, string? reason, CancellationToken cancellationToken) =>
         CancelAsync(HrModule.Entities.SalaryCard, cardId, version, reason, SalaryCard.CancelReasonMaxLength, SalaryCard.Statuses.Cancelled, cancellationToken);
