@@ -60,7 +60,7 @@ public partial class AccountingMessagesTests
 
     private static IEnumerable<(string Name, ServerMessage Message)> AllMessages()
     {
-        foreach (var group in typeof(AccountingMessages).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
+        foreach (var group in typeof(AccountingMessages).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Append(typeof(Modulix.Modules.Accounting.EDocuments.EDocumentMessages)))
         {
             foreach (var property in group.GetProperties(BindingFlags.Public | BindingFlags.Static).Where(p => p.PropertyType == typeof(ServerMessage)))
             {

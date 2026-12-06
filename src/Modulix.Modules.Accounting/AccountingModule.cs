@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Numbering;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
+using Modulix.Modules.Accounting.EDocuments;
 using Modulix.Modules.Accounting.Endpoints;
 using Modulix.Modules.Accounting.Records;
 using Modulix.Modules.Accounting.Reporting;
@@ -70,6 +72,10 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string JournalWrite = "accounting.journal.write";
         public const string JournalPost = "accounting.journal.post";
         public const string JournalReverse = "accounting.journal.reverse";
+        public const string EDocumentsRead = "accounting.edocuments.read";
+        public const string EDocumentsSend = "accounting.edocuments.send";
+        public const string EDocumentsCancel = "accounting.edocuments.cancel";
+        public const string EDocumentsSettings = "accounting.edocuments.settings";
     }
 
     public static class Entities
@@ -83,6 +89,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string Disbursement = "accounting.disbursement";
         public const string LedgerAccount = "accounting.ledger-account";
         public const string JournalEntry = "accounting.journal-entry";
+        public const string EDocument = "accounting.e-document";
+        public const string EDocumentProfile = "accounting.e-document-profile";
     }
 
     /// <summary>Firma bazında kapatılabilen bölümler (ADR-0062); cari hesap çekirdektir, kapatılamaz.</summary>
@@ -93,6 +101,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string SalesReturns = "accounting.sales-returns";
         public const string PurchaseReturns = "accounting.purchase-returns";
         public const string GeneralLedger = "accounting.general-ledger";
+        public const string EDocuments = "accounting.e-documents";
     }
 
     public string Key => ModuleKey;
@@ -131,6 +140,10 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(Permissions.JournalWrite, "Yevmiye fişi taslağı hazırlar, düzenler ve siler", "Yevmiye"),
         new(Permissions.JournalPost, "Yevmiye fişini kesinleştirir (numara verir)", "Yevmiye"),
         new(Permissions.JournalReverse, "Kesinleşmiş yevmiye fişinin ters kaydını alır", "Yevmiye"),
+        new(Permissions.EDocumentsRead, "e-Belgeleri (e-Fatura, e-Arşiv) ve e-belge ayarını görüntüler", "e-Belge"),
+        new(Permissions.EDocumentsSend, "Kesilmiş satış faturasını e-belge olarak gönderir ve hatalı gönderimi yeniden dener", "e-Belge"),
+        new(Permissions.EDocumentsCancel, "e-Arşiv belgesini iptal eder, gönderilmemiş e-belgeyi geri çeker", "e-Belge"),
+        new(Permissions.EDocumentsSettings, "Şirketin e-belge ayarını (satıcı bilgisi, seri ön ekleri, sağlayıcı) düzenler", "e-Belge"),
     ];
 
     IReadOnlyList<NumberSeriesDefinition> IModule.NumberSeries { get; } =
@@ -269,6 +282,15 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         {
             Description = "Hesap planı, yevmiye fişleri, mizan ve otomatik fiş. Kapalıyken bunlar gizlenir ve otomatik fiş yazılmaz; kayıtlar silinmez.",
         },
+        new(
+            Features.EDocuments,
+            "e-Belge (e-Fatura, e-Arşiv)",
+            [Entities.EDocument, Entities.EDocumentProfile],
+            [Permissions.EDocumentsRead, Permissions.EDocumentsSend, Permissions.EDocumentsCancel, Permissions.EDocumentsSettings],
+            [Features.SalesInvoices])
+        {
+            Description = "Kesilmiş satış faturasının e-Fatura ya da e-Arşiv olarak sağlayıcıya gönderimi ve durum takibi. Kapalıyken e-belgeler gizlenir ve gönderim yapılmaz; kayıtlar silinmez.",
+        },
     ];
 
     IReadOnlyList<OwnedRecordType> IModule.OwnedRecords { get; } =
@@ -297,6 +319,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
                 Permissions.DisbursementsRead, Permissions.DisbursementsWrite, Permissions.DisbursementsCancel,
                 Permissions.LedgerRead, Permissions.LedgerWrite,
                 Permissions.JournalRead, Permissions.JournalWrite, Permissions.JournalPost, Permissions.JournalReverse,
+                Permissions.EDocumentsRead, Permissions.EDocumentsSend, Permissions.EDocumentsCancel, Permissions.EDocumentsSettings,
             ])
         {
             Scope = RecordScope.All,
@@ -309,7 +332,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
                 Permissions.AccountsRead, Permissions.AccountsWrite, Permissions.SalesInvoicesRead, Permissions.SalesInvoicesWrite, Permissions.PurchaseInvoicesRead,
                 Permissions.PurchaseInvoicesWrite, Permissions.ReceiptsRead, Permissions.ReceiptsWrite, Permissions.DisbursementsRead, Permissions.DisbursementsWrite,
                 Permissions.SalesReturnsRead, Permissions.SalesReturnsWrite, Permissions.PurchaseReturnsRead, Permissions.PurchaseReturnsWrite,
-                Permissions.LedgerRead, Permissions.JournalRead, Permissions.JournalWrite,
+                Permissions.LedgerRead, Permissions.JournalRead, Permissions.JournalWrite, Permissions.EDocumentsRead,
             ])
         {
             Scope = RecordScope.All,
@@ -321,7 +344,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             [
                 Permissions.AccountsRead, Permissions.SalesInvoicesRead, Permissions.PurchaseInvoicesRead, Permissions.ReceiptsRead, Permissions.DisbursementsRead,
                 Permissions.SalesReturnsRead, Permissions.PurchaseReturnsRead,
-                Permissions.LedgerRead, Permissions.JournalRead,
+                Permissions.LedgerRead, Permissions.JournalRead, Permissions.EDocumentsRead,
             ])
         {
             Scope = RecordScope.All,
@@ -370,6 +393,65 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
                 ["status"] = new Dictionary<string, string> { ["draft"] = "Taslak", ["posted"] = "Kesinleşti", ["reversed"] = "Ters kaydı alındı" },
             },
         },
+        new(Entities.EDocument, "e-Belge", Permissions.EDocumentsRead, new Dictionary<string, string>
+        {
+            ["companyId"] = "Şirket", ["invoiceId"] = "Fatura", ["invoiceNumber"] = "Fatura no", ["kind"] = "Belge türü", ["scenario"] = "Senaryo",
+            ["ettn"] = "ETTN", ["number"] = "Belge no", ["status"] = "Durum", ["provider"] = "Sağlayıcı", ["isSimulation"] = "Simülasyon",
+            ["providerReference"] = "Sağlayıcı referansı", ["issueDate"] = "Belge tarihi", ["currency"] = "Para birimi", ["grossTotal"] = "Genel toplam",
+            ["receiverName"] = "Alıcı", ["receiverTaxNumber"] = "Alıcı vergi numarası", ["receiverAlias"] = "Alıcı etiketi", ["xmlSha256"] = "İçerik özeti (SHA-256)",
+            ["attempts"] = "Belirsiz deneme sayısı", ["lastError"] = "Son hata", ["sentAt"] = "Gönderim zamanı", ["completedAt"] = "Sonuç zamanı",
+            ["cancelledAt"] = "İptal zamanı", ["cancelledBy"] = "İptal eden", ["cancelReason"] = "İptal gerekçesi", ["createdAt"] = "Oluşturma zamanı",
+            ["createdBy"] = "Oluşturan", ["events"] = "Durum geçmişi",
+        }, "number")
+        {
+            References = new Dictionary<string, string> { ["invoiceId"] = Entities.SalesInvoice },
+            UserFields = ["cancelledBy", "createdBy"],
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["status"] = EDocumentStatusNames,
+                ["kind"] = new Dictionary<string, string> { ["e-invoice"] = "e-Fatura", ["e-archive"] = "e-Arşiv" },
+                ["scenario"] = new Dictionary<string, string> { ["basic"] = "Temel fatura", ["commercial"] = "Ticari fatura" },
+            },
+        },
+        new(Entities.EDocumentProfile, "e-Belge ayarı", Permissions.EDocumentsRead, new Dictionary<string, string>
+        {
+            ["companyId"] = "Şirket", ["sellerName"] = "Satıcı ünvanı", ["taxNumber"] = "Vergi numarası", ["taxOffice"] = "Vergi dairesi",
+            ["address"] = "Adres", ["district"] = "İlçe", ["city"] = "İl", ["eInvoiceEnabled"] = "e-Fatura mükellefi", ["senderAlias"] = "Gönderici etiketi",
+            ["invoicePrefix"] = "e-Fatura ön eki", ["archivePrefix"] = "e-Arşiv ön eki", ["defaultScenario"] = "Varsayılan senaryo", ["provider"] = "Sağlayıcı",
+        }, "sellerName")
+        {
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["defaultScenario"] = new Dictionary<string, string> { ["basic"] = "Temel fatura", ["commercial"] = "Ticari fatura" },
+            },
+        },
+    ];
+
+    private static readonly IReadOnlyDictionary<string, string> EDocumentStatusNames = new Dictionary<string, string>
+    {
+        ["queued"] = "Kuyrukta", ["sending"] = "Gönderiliyor", ["sent"] = "Gönderildi", ["delivered"] = "GİB'e ulaştı", ["accepted"] = "Kabul edildi",
+        ["rejected"] = "Reddedildi", ["failed"] = "Hata", ["cancelled"] = "İptal edildi",
+    };
+
+    /// <summary>
+    /// Gönderim işinin sistem kimliği (ADR-0046): iş oturumsuz çalışır ve yalnızca bu aboneliğin bildirdiği izinleri taşır. Olay işlemez.
+    /// </summary>
+    IReadOnlyList<EventSubscription> IModule.EventSubscriptions { get; } =
+    [
+        EventSubscription.For<EDocumentSenderAnchor>(
+            EDocumentSendJob.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.EDocument],
+            [Permissions.EDocumentsRead, Permissions.EDocumentsSend]),
+    ];
+
+    /// <summary>
+    /// e-belge gönderim işi (ADR-0046, ADR-0065): dakikada bir, kuyrukta iş varken 5 saniyede bir; muhasebe modülü yazılabilir olan her tenant için.
+    /// Yapılandırma <c>Jobs:accounting.e-documents</c>.
+    /// </summary>
+    IReadOnlyList<ModuleJobDefinition> IModule.Jobs { get; } =
+    [
+        ModuleJobDefinition.For<EDocumentSendJob>(EDocumentSendJob.JobKey, TimeSpan.FromSeconds(60), EDocumentSendJob.Identity) with { BusyInterval = TimeSpan.FromSeconds(5) },
     ];
 
     private static AuditedEntity PaymentAudit(string entityKey, string displayName, string readPermission) =>
@@ -454,7 +536,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
     ];
 
     /// <summary>Muhasebe uç noktaları (<c>/api/accounting</c>) modüldedir (ADR-0046); grup host tarafından açılır.</summary>
-    public void MapEndpoints(IEndpointRouteBuilder routes) => AccountingEndpoints.MapEndpoints(routes);
+    public void MapEndpoints(IEndpointRouteBuilder routes)
+    {
+        AccountingEndpoints.MapEndpoints(routes);
+        EDocumentEndpoints.MapEndpoints(routes);
+    }
 
     public void ConfigureServices(IServiceCollection services)
     {
@@ -479,6 +565,14 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<ITrialBalance, TrialBalance>();
         services.AddScoped<ILedgerTemplateLoader, LedgerTemplateLoader>();
         services.AddScoped<AutoJournal>();
+        services.AddScoped<EDocumentGate>();
+        services.AddScoped<IRecordStore, EDocumentRecordStore>();
+        services.AddScoped<IRecordStore, EDocumentProfileRecordStore>();
+        services.AddScoped<IEDocumentWorkflow, EDocumentWorkflow>();
+        services.AddScoped<EDocumentSendJob>();
+        services.AddScoped<EDocumentSenderAnchor>();
+        services.AddSingleton<IEDocumentProvider, SimulationEDocumentProvider>();
+        services.AddSingleton<IEDocumentProviders, EDocumentProviders>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, SalesInvoiceTimelineSource>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, PurchaseInvoiceTimelineSource>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, ReceiptTimelineSource>();
