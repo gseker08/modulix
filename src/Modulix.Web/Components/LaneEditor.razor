@@ -5,6 +5,7 @@
 @inject ApiClient Api
 @inject FormLayouts Layouts
 @inject ToastService Toasts
+@inject SessionState Session
 
 <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
     <div class="form-toolbar">
@@ -136,6 +137,10 @@
                     }
                     else
                     {
+                        @if (ShowMargin)
+                        {
+                            <p role="status">@(margin?.CustomerRate is { } sale ? Texts.Get("logistics.lane-rates.current", CrmLabels.Amount(sale.Amount, sale.Currency) + " / " + LaneRates.UnitText(sale.Unit).ToLowerInvariant()) : Texts.Get("logistics.lane-rates.current.none"))</p>
+                        }
                         <p role="status">@Texts.Get("logistics.lanes.matches.total", matches.TotalCount)</p>
                         <table class="table record-table">
                             <caption class="visually-hidden">@Texts.Get("logistics.lanes.matches.title")</caption>
@@ -145,6 +150,11 @@
                                     <th scope="col">@Texts.Get("logistics.lanes.col.mode")</th>
                                     <th scope="col">@Texts.Get("logistics.lanes.col.vehicle")</th>
                                     <th scope="col">@Texts.Get("logistics.lanes.col.frequency")</th>
+                                    @if (ShowMargin)
+                                    {
+                                        <th scope="col">@Texts.Get("logistics.lane-rates.col.cost")</th>
+                                        <th scope="col">@Texts.Get("logistics.lane-rates.col.margin")</th>
+                                    }
                                 </tr>
                             </thead>
                             <tbody>
@@ -155,12 +165,32 @@
                                         <td data-label="@Texts.Get("logistics.lanes.col.mode")">@(WarehouseLabels.Text(match, "transportModeKey") is { Length: > 0 } m ? Lookups.Label(LogisticsAccess.TransportModeList, m) : "—")</td>
                                         <td data-label="@Texts.Get("logistics.lanes.col.vehicle")">@(WarehouseLabels.Text(match, "vehicleType") is { Length: > 0 } v ? v : "—")</td>
                                         <td data-label="@Texts.Get("logistics.lanes.col.frequency")">@(WarehouseLabels.Text(match, "frequency") is { Length: > 0 } q ? q : "—")</td>
+                                        @if (ShowMargin)
+                                        {
+                                            LaneMarginRowDto? row = margin?.Rows.FirstOrDefault(r => r.CarrierLaneId == match.Id);
+                                            <td data-label="@Texts.Get("logistics.lane-rates.col.cost")">@(row?.CarrierRate is { } cost ? CrmLabels.Amount(cost.Amount, cost.Currency) + " / " + LaneRates.UnitText(cost.Unit).ToLowerInvariant() : "—")</td>
+                                            <td data-label="@Texts.Get("logistics.lane-rates.col.margin")">
+                                                @if (row?.Margin is { } m2 && row.CarrierRate is { } rowCost)
+                                                {
+                                                    <span class="@(m2 < 0 ? "text-danger" : null)">@CrmLabels.Amount(m2, rowCost.Currency)@(row.MarginPercent is { } pct ? $" ({pct.ToString("N2", Regional.Numbers)} %)" : null)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">@MarginReasonText(row?.Reason)</span>
+                                                }
+                                            </td>
+                                        }
                                     </tr>
                                 }
                             </tbody>
                         </table>
                     }
                 </section>
+            }
+
+            @if (form.Id is { } laneId)
+            {
+                <LaneRates LaneId="laneId" IsCustomerLane="@(form.Role == "customer")" Changed="RatesChangedAsync" />
             }
 
             <div class="form-actions">
@@ -192,6 +222,11 @@
     private string? matchesError;
     private bool matchesLoading;
     private readonly Dictionary<Guid, string> matchNames = [];
+    private LaneMarginDto? margin;
+
+    private bool CanMargin => Session.Can(LogisticsAccess.RatesRead) && Session.Can(LogisticsAccess.FreightRead) && Session.Can(LogisticsAccess.LanesRead);
+
+    private bool ShowMargin => CanMargin && form.Role == "customer";
 
     /// <summary>Düzenlenecek güzergâh; null ise yeni güzergâh.</summary>
     [Parameter] public RecordResponse? Lane { get; set; }
@@ -236,14 +271,53 @@
         message = null;
         matches = null;
         matchesError = null;
+        margin = null;
         if (form.Id is { } id && form.Role == "customer")
         {
             await LoadMatchesAsync(id);
         }
     }
 
+    /// <summary>Tarife değişince marjı yeniler; güzergâhın yalnız sürümünü tazeler (sunucu etkin tarifede sürümü artırır), forma yazılanlara dokunmaz.</summary>
+    private async Task RatesChangedAsync()
+    {
+        if (form.Id is not { } id)
+        {
+            return;
+        }
+
+        await LoadMarginAsync(id);
+        var result = await Api.GetAsync<RecordResponse>($"{Url}/{id}");
+        if (result.Value is { } fresh)
+        {
+            form.Version = fresh.Version;
+        }
+    }
+
+    private async Task LoadMarginAsync(Guid id)
+    {
+        margin = null;
+        if (!ShowMargin)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<LaneMarginDto>($"/api/logistics/lanes/{id}/margin");
+        margin = result.Value;
+    }
+
+    private static string MarginReasonText(string? reason) => reason switch
+    {
+        LaneMarginReasons.NoSale => Texts.Get("logistics.lane-rates.reason.no-sale"),
+        LaneMarginReasons.NoCost => Texts.Get("logistics.lane-rates.reason.no-cost"),
+        LaneMarginReasons.CurrencyMismatch => Texts.Get("logistics.lane-rates.reason.currency-mismatch"),
+        LaneMarginReasons.UnitMismatch => Texts.Get("logistics.lane-rates.reason.unit-mismatch"),
+        _ => "—",
+    };
+
     private async Task LoadMatchesAsync(Guid id)
     {
+        await LoadMarginAsync(id);
         matchesLoading = true;
         var result = await Api.GetAsync<RecordPageResponse>($"{Url}?matchLaneId={id}&pageSize=20");
         matchesLoading = false;
@@ -318,7 +392,7 @@
 
         public Guid? Id { get; init; }
 
-        public long? Version { get; init; }
+        public long? Version { get; set; }
 
         public Guid? PartyId { get; set; }
 
