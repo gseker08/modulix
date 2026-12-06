@@ -28,6 +28,7 @@ internal sealed class DeliveryProofRecordStore(LogisticsStoreContext context) : 
 
     protected override IReadOnlyList<RecordField<DeliveryProof>> Fields { get; } =
     [
+        Field.Company<DeliveryProof>(p => p.CompanyId, (p, v) => p.CompanyId = v),
         Field.Reference<DeliveryProof, Shipment>("shipmentId", LogisticsMessages.NotFound.Shipment, p => p.ShipmentId, (p, v) => p.ShipmentId = v!.Value, required: true, createOnly: true),
         Field.Choice<DeliveryProof>("outcome", DeliveryProof.Outcomes.All, p => p.Outcome, (p, v) => p.Outcome = v, createOnly: true),
         Field.Text<DeliveryProof>("receivedBy", DeliveryProof.ReceivedByMaxLength, p => p.ReceivedBy, (p, v) => p.ReceivedBy = v),
@@ -50,6 +51,16 @@ internal sealed class DeliveryProofRecordStore(LogisticsStoreContext context) : 
 
     protected override IQueryable<DeliveryProof> Search(IQueryable<DeliveryProof> source, string term) =>
         source.Where(p => (p.ReceivedBy != null && p.ReceivedBy.Contains(term)) || (p.Notes != null && p.Notes.Contains(term)));
+
+    /// <summary>Kanıt sevkiyatın şirketindedir (istemciden alınmaz).</summary>
+    protected override async Task InheritCompanyAsync(DeliveryProof entity, CancellationToken cancellationToken)
+    {
+        var company = await Context.Data.Set<Shipment>().AsNoTracking().Where(s => s.Id == entity.ShipmentId).Select(s => (Guid?)s.CompanyId).SingleOrDefaultAsync(cancellationToken);
+        if (company is { } id)
+        {
+            entity.CompanyId = id;
+        }
+    }
 
     protected override async Task AppliedAsync(DeliveryProof entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {

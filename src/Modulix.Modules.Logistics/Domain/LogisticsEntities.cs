@@ -4,16 +4,15 @@ namespace Modulix.Modules.Logistics.Domain;
 
 /// <summary>
 /// Lojistik tablolarının ortak tabanı. Tenant verisidir (<see cref="ITenantEntity"/>): sorgu filtresi ve Row-Level Security uygulanır.
-/// Sürücü ve taşıyıcı koşulu şirketler arasında ortaktır (<see cref="ICompanyShared"/>, ADR-0038 bölüm 3); talep, sevkiyat ve sefer
-/// şirket kapsamlı olarak sonraki dilimlerde gelir.
+/// Şirket sınıfı alt tabanlardadır: <see cref="LogisticsEntity"/> şirketler arasında ortak, <see cref="LogisticsCompanyEntity"/> şirket kapsamlı kayıttır.
 /// </summary>
-public abstract class LogisticsEntity : ITenantEntity, ICompanyShared
+public abstract class LogisticsEntityBase : ITenantEntity
 {
     /// <summary>Para birimi kodu uzunluğu (ISO 4217).</summary>
     public const int CurrencyLength = 3;
     public const decimal MaxAmount = 9_999_999_999_999_999.99m;
 
-    protected LogisticsEntity()
+    protected LogisticsEntityBase()
     {
         Id = Guid.CreateVersion7();
         CreatedAt = DateTimeOffset.UtcNow;
@@ -40,6 +39,23 @@ public abstract class LogisticsEntity : ITenantEntity, ICompanyShared
         UpdatedAt = DateTimeOffset.UtcNow;
         Version++;
     }
+}
+
+/// <summary>
+/// Şirketler arasında ortak lojistik kaydı (<see cref="ICompanyShared"/>, ADR-0038 bölüm 3): sürücü, güzergâh, güzergâh tarifesi ve taşıyıcı koşulu
+/// (ana veri ve ortak kaynak).
+/// </summary>
+public abstract class LogisticsEntity : LogisticsEntityBase, ICompanyShared;
+
+/// <summary>
+/// Bir işletici şirkete ait lojistik kaydı (<see cref="ICompanyScoped"/>, ADR-0008, ADR-0038 bölüm 3): talep, sevkiyat, sefer, durak, teslim kanıtı ve
+/// sefer masrafı. Yalnızca o şirkete erişimi olan kullanıcı görür ve yazar; şirket oluştururken belirlenir, sonra değişmez (boru hattı denetler).
+/// Durak, kanıt ve masraf şirketini bağlı olduğu seferden ya da sevkiyattan devralır (istemciden alınmaz).
+/// </summary>
+public abstract class LogisticsCompanyEntity : LogisticsEntityBase, ICompanyScoped
+{
+    /// <summary>Kaydın işletici şirketi; oluştururken belirlenir, sonra değişmez.</summary>
+    public Guid CompanyId { get; internal set; }
 }
 
 /// <summary>
@@ -215,7 +231,7 @@ public sealed class CarrierTerms : LogisticsEntity
 /// yük tanımı ve ölçüleri, taşıma türü (Y9b; kod yalnızca kategoriye bakar: komple / parsiyel). Adres bugün metindir; durak adresi lookup'ı (ADR-0016)
 /// sefer diliminde gelir.
 /// </summary>
-public abstract class CargoEntity : LogisticsEntity
+public abstract class CargoEntity : LogisticsCompanyEntity
 {
     public const int CityMaxLength = 100;
     public const int CountryLength = 2;
@@ -362,7 +378,7 @@ public sealed class Shipment : CargoEntity
 /// araç ve sürücü isteğe bağlıdır. Numara sunucuda verilir (SF-yıl-sıra; belge serisi Ç8.1 gelince ona taşınır). Durum yalnızca iş akışı
 /// komutuyla değişir: Planlanıyor → Hazır (uygunluk denetimi geçince) → Yolda → Tamamlandı; İptal yoldan önce ve gerekçeli. Silinmez (K12).
 /// </summary>
-public sealed class Trip : LogisticsEntity
+public sealed class Trip : LogisticsCompanyEntity
 {
     public const int NumberMaxLength = 30;
     public const int TextMaxLength = 2000;
@@ -427,7 +443,7 @@ public sealed class Trip : LogisticsEntity
 /// güzergâhından açılır ve sevkiyata bağlanır; bu duraklar sevkiyat çıkarılınca kalkar. Plan yalnızca sefer planlanırken değişir; varış saati
 /// sefer yoldayken girilir.
 /// </summary>
-public sealed class TripStop : LogisticsEntity
+public sealed class TripStop : LogisticsCompanyEntity
 {
     public const int MaxSequence = 9999;
     public const int SequenceStep = 10;
@@ -469,7 +485,7 @@ public sealed class TripStop : LogisticsEntity
 /// sunucu zamanı, hasar ve eksik işareti, başarısız teslimin nedeni ve notu taşır. Fotoğraf ve imza dosyaları kayda Core dosya deposuyla
 /// eklenir (<c>IFileStore</c>). Kayıt güncellenmez ve silinmez; düzeltme yeni kanıtla yapılır. Genel uçtan oluşturulamaz.
 /// </summary>
-public sealed class DeliveryProof : LogisticsEntity
+public sealed class DeliveryProof : LogisticsCompanyEntity
 {
     public const int ReceivedByMaxLength = 200;
     public const int TextMaxLength = 2000;
@@ -513,7 +529,7 @@ public sealed class DeliveryProof : LogisticsEntity
 /// Durum Beklemede → Onaylandı / Reddedildi; yalnızca beklemedeki masraf düzenlenir, onay ve ret iş akışı komutudur. Silinmez (K12): yanlış
 /// masraf reddedilir. Makbuz ve fiş kayda Core dosya deposuyla eklenir. Onaysız masraf kârlılığa girmez (dilim 9).
 /// </summary>
-public sealed class TripExpense : LogisticsEntity
+public sealed class TripExpense : LogisticsCompanyEntity
 {
     public const int DescriptionMaxLength = 200;
     public const int DocumentNoMaxLength = 50;

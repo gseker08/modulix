@@ -92,7 +92,7 @@ internal sealed class LogisticsDashboardService(
 
     private async Task<DashboardRequests> RequestsAsync(TenantDay day, CancellationToken cancellationToken)
     {
-        var waiting = context.Data.Set<TransportRequest>().AsNoTracking().Where(r => r.Status == TransportRequest.Statuses.New);
+        var waiting = context.ScopedSet<TransportRequest>().Where(r => r.Status == TransportRequest.Statuses.New);
         var count = await waiting.CountAsync(cancellationToken);
         var oldest = await waiting.MinAsync(r => (DateTimeOffset?)r.CreatedAt, cancellationToken);
         return new DashboardRequests(count, oldest is { } created ? Math.Max(0, (int)(day.UtcNow - created).TotalDays) : null);
@@ -100,7 +100,7 @@ internal sealed class LogisticsDashboardService(
 
     private async Task<DashboardShipments> ShipmentsAsync(DateOnly today, CancellationToken cancellationToken)
     {
-        var open = context.Data.Set<Shipment>().AsNoTracking().Where(s => OpenShipments.Contains(s.Status));
+        var open = context.ScopedSet<Shipment>().Where(s => OpenShipments.Contains(s.Status));
         var byStatus = await open.GroupBy(s => s.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         var soon = today.AddDays(1);
         var pickupSoon = await open.CountAsync(s => s.Status == Shipment.Statuses.Pending && s.PickupDate <= soon, cancellationToken);
@@ -129,7 +129,7 @@ internal sealed class LogisticsDashboardService(
 
     private async Task<DashboardTrips> TripsAsync(DateOnly today, CancellationToken cancellationToken)
     {
-        var trips = context.Data.Set<Trip>().AsNoTracking();
+        var trips = context.ScopedSet<Trip>();
         var counts = await trips.Where(t => t.Status == Trip.Statuses.Planning || t.Status == Trip.Statuses.Ready || t.Status == Trip.Statuses.InProgress)
             .GroupBy(t => t.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         var startingToday = await trips.CountAsync(
@@ -144,7 +144,7 @@ internal sealed class LogisticsDashboardService(
             .Select(t => new { t.Id, t.Number, t.Status, t.PlannedStart, t.VehicleId, t.TrailerId })
             .ToListAsync(cancellationToken);
         List<Guid> ids = [.. active.Select(t => t.Id)];
-        var stops = await context.Data.Set<TripStop>().AsNoTracking().Where(s => ids.Contains(s.TripId))
+        var stops = await context.ScopedSet<TripStop>().Where(s => ids.Contains(s.TripId))
             .Select(s => new { s.TripId, s.Sequence, s.City, s.ArrivedAt }).ToListAsync(cancellationToken);
 
         int Of(string status) => counts.FirstOrDefault(x => x.Status == status)?.Count ?? 0;
@@ -164,7 +164,7 @@ internal sealed class LogisticsDashboardService(
     private async Task<DashboardDeliveries> DeliveriesAsync(TenantDay day, CancellationToken cancellationToken)
     {
         var from = day.StartOfDay(day.Today.AddDays(-(DeliveryWindowDays - 1)));
-        var proofs = await context.Data.Set<DeliveryProof>().AsNoTracking().Where(p => p.ReceivedAt >= from)
+        var proofs = await context.ScopedSet<DeliveryProof>().Where(p => p.ReceivedAt >= from)
             .Select(p => new { p.Outcome, p.ReceivedAt, p.Damaged }).ToListAsync(cancellationToken);
         var delivered = proofs.Count(p => p.Outcome == DeliveryProof.Outcomes.Delivered);
         var partial = proofs.Count(p => p.Outcome == DeliveryProof.Outcomes.Partial);

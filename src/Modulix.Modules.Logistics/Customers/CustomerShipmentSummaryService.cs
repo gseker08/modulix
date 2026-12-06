@@ -22,7 +22,7 @@ internal sealed class CustomerShipmentSummaryService(LogisticsStoreContext conte
     {
         var day = await clock.GetAsync(cancellationToken);
         var today = day.Today;
-        var shipments = context.Data.Set<Shipment>().AsNoTracking().Where(s => s.CustomerPartyId == partyId);
+        var shipments = context.ScopedSet<Shipment>().Where(s => s.CustomerPartyId == partyId);
 
         var total = await shipments.CountAsync(cancellationToken);
         if (total == 0)
@@ -39,7 +39,7 @@ internal sealed class CustomerShipmentSummaryService(LogisticsStoreContext conte
             .Select(s => new { s.Id, s.PickupDate, s.Status }).FirstOrDefaultAsync(cancellationToken);
 
         var from = day.StartOfDay(today.AddDays(-(LogisticsDashboardService.DeliveryWindowDays - 1)));
-        var outcomes = await context.Data.Set<DeliveryProof>().AsNoTracking()
+        var outcomes = await context.ScopedSet<DeliveryProof>()
             .Where(p => p.ReceivedAt >= from)
             .Join(shipments, p => p.ShipmentId, s => s.Id, (p, s) => p.Outcome)
             .GroupBy(o => o).Select(g => new { Outcome = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);

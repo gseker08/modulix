@@ -13213,6 +13213,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("CompanyId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("[logistics].[fn_DefaultCompanyId]()");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -13262,6 +13267,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "CompanyId")
+                        .HasDatabaseName("IX_DeliveryProofs_Company");
 
                     b.HasIndex("TenantId", "ShipmentId", "ReceivedAt")
                         .HasDatabaseName("IX_DeliveryProofs_Shipment");
@@ -13514,6 +13522,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<Guid>("CompanyId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("[logistics].[fn_DefaultCompanyId]()");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -13636,6 +13649,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "CompanyId")
+                        .HasDatabaseName("IX_Shipments_Company");
+
                     b.HasIndex("TenantId", "CustomerPartyId")
                         .HasDatabaseName("IX_Shipments_Customer");
 
@@ -13661,6 +13677,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("CompanyId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("[logistics].[fn_DefaultCompanyId]()");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -13781,6 +13802,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "CompanyId")
+                        .HasDatabaseName("IX_TransportRequests_Company");
+
                     b.HasIndex("TenantId", "CustomerPartyId")
                         .HasDatabaseName("IX_TransportRequests_Customer");
 
@@ -13805,6 +13829,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("CoDriverId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("[logistics].[fn_DefaultCompanyId]()");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -13871,6 +13900,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "CoDriverId");
 
+                    b.HasIndex("TenantId", "CompanyId")
+                        .HasDatabaseName("IX_Trips_Company");
+
                     b.HasIndex("TenantId", "DriverId")
                         .HasDatabaseName("IX_Trips_Driver");
 
@@ -13898,6 +13930,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("ChargeToDriver")
                         .HasColumnType("bit");
+
+                    b.Property<Guid>("CompanyId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("[logistics].[fn_DefaultCompanyId]()");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -13970,6 +14007,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("TenantId", "Id");
 
+                    b.HasIndex("TenantId", "CompanyId")
+                        .HasDatabaseName("IX_TripExpenses_Company");
+
                     b.HasIndex("TenantId", "Status", "ExpenseDate")
                         .HasDatabaseName("IX_TripExpenses_Status");
 
@@ -13995,6 +14035,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("CompanyId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("[logistics].[fn_DefaultCompanyId]()");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -14037,6 +14082,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "CompanyId")
+                        .HasDatabaseName("IX_TripStops_Company");
 
                     b.HasIndex("TenantId", "ShipmentId")
                         .HasDatabaseName("IX_TripStops_Shipment");

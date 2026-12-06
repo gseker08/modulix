@@ -1,6 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Customization;
 using Modulix.Modules.Fleet.Contracts;
 using Modulix.Core.Contracts.Persistence;
+using Modulix.Core.Contracts.Tenancy;
+using Modulix.Modules.Logistics.Domain;
 
 namespace Modulix.Modules.Logistics.Records;
 
@@ -10,7 +13,7 @@ namespace Modulix.Modules.Logistics.Records;
 /// </summary>
 internal sealed class LogisticsStoreContext(
     IModuleData data, IChoiceLists choiceLists, IVehicleDirectory vehicles, LogisticsWorkflowGate gate,
-    Modulix.Core.Contracts.Numbering.IDocumentNumbers numbers, Lifecycle.ILogisticsPolicyProvider? policy = null)
+    Modulix.Core.Contracts.Numbering.IDocumentNumbers numbers, ICompanyContextAccessor companies, Lifecycle.ILogisticsPolicyProvider? policy = null)
 {
     /// <summary>Ortak belge numaralama (ADR-0049).</summary>
     public Modulix.Core.Contracts.Numbering.IDocumentNumbers Numbers => numbers;
@@ -25,6 +28,18 @@ internal sealed class LogisticsStoreContext(
     public LogisticsWorkflowGate Gate => gate;
 
     public IModuleData Data => data;
+
+    /// <summary>Aktif şirket bağlamı (ADR-0008); arka plan işinde ve oturumsuz yolda <c>null</c>.</summary>
+    public CompanyContext? Company => companies.Current;
+
+    /// <summary>
+    /// Boru hattını atlayan okumalar için şirket süzgeçli sorgu (ADR-0008): şirket kapsamlı türde yalnızca erişilebilir şirketlerin kayıtları gelir;
+    /// bağlam yoksa ya da kişi bütün şirketlere erişiyorsa süzgeç uygulanmaz. Şirket kapsamlı altı türün (<see cref="LogisticsCompanyEntity"/>)
+    /// kayıt deposu dışındaki her okuması buradan geçer; <c>LogisticsCompanyScopeRulesTests</c> denetler.
+    /// </summary>
+    public IQueryable<TEntity> ScopedSet<TEntity>()
+        where TEntity : LogisticsEntityBase =>
+        LogisticsCompanyScope.Restrict(data.Set<TEntity>().AsNoTracking(), LogisticsCompanyScope.Visible(companies.Current));
 
     public IChoiceLists ChoiceLists => choiceLists;
 

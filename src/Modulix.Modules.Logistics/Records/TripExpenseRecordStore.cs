@@ -32,6 +32,7 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
 
     protected override IReadOnlyList<RecordField<TripExpense>> Fields => fields ??=
     [
+        Field.Company<TripExpense>(e => e.CompanyId, (e, v) => e.CompanyId = v),
         Field.Reference<TripExpense, Trip>("tripId", LogisticsMessages.NotFound.Trip, e => e.TripId, (e, v) => e.TripId = v!.Value, required: true, createOnly: true),
         Field.ListChoice<TripExpense>("kindKey", LogisticsModule.Lists.ExpenseKind, e => e.KindKey, (e, v) => e.KindKey = v ?? string.Empty),
         Field.Text<TripExpense>("description", TripExpense.DescriptionMaxLength, e => e.Description, (e, v) => e.Description = v ?? string.Empty, required: true),
@@ -85,6 +86,16 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
 
     protected override IQueryable<TripExpense> Search(IQueryable<TripExpense> source, string term) =>
         source.Where(e => e.Description.Contains(term));
+
+    /// <summary>Masraf seferin şirketindedir (istemciden alınmaz); başka sefere aktarılırken şirket değişmez (<see cref="TransferAsync"/> aynı şirket ister).</summary>
+    protected override async Task InheritCompanyAsync(TripExpense entity, CancellationToken cancellationToken)
+    {
+        var company = await Context.Data.Set<Trip>().AsNoTracking().Where(t => t.Id == entity.TripId).Select(t => (Guid?)t.CompanyId).SingleOrDefaultAsync(cancellationToken);
+        if (company is { } id)
+        {
+            entity.CompanyId = id;
+        }
+    }
 
     protected override async Task AppliedAsync(TripExpense entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
@@ -202,9 +213,11 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
             throw new RecordConflictException(LogisticsMessages.Expense.TransferCancelledOnly);
         }
 
-        var targetStatus = await trips.Where(t => t.Id == targetTrip).Select(t => t.Status).SingleOrDefaultAsync(cancellationToken);
-        ServerMessage? error = targetStatus is null ? LogisticsMessages.NotFound.Trip
-            : targetStatus == Trip.Statuses.Cancelled ? LogisticsMessages.Expense.TransferTargetCancelled
+        // Hedef sefer erişilebilir şirketlerden olmalı (kapsam dışı sefer "bulunamadı" sayılır) ve masrafla aynı şirkette olmalıdır.
+        var target = await Context.ScopedSet<Trip>().Where(t => t.Id == targetTrip).Select(t => new { t.Status, t.CompanyId }).SingleOrDefaultAsync(cancellationToken);
+        ServerMessage? error = target is null ? LogisticsMessages.NotFound.Trip
+            : target.CompanyId != entity.CompanyId ? LogisticsMessages.Expense.TransferOtherCompany
+            : target.Status == Trip.Statuses.Cancelled ? LogisticsMessages.Expense.TransferTargetCancelled
             : null;
         if (error is not null)
         {
