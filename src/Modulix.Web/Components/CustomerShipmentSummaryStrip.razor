@@ -1,0 +1,75 @@
+@* Firma kartı sevkiyat özet şeridi (ADR-0053, dilim 4): açık, geciken, son sevkiyat, teslim başarısı ve en çok çalışılan güzergâh. Tutar yoktur.
+   Lojistik kapalıysa ya da okuma izni yoksa istek yapılmaz; hiç sevkiyat yoksa ve hata olursa şerit çizilmez. *@
+@using Modulix.Shared.Logistics
+@inject ApiClient Api
+@inject SessionState Session
+
+@if (summary is { Total: > 0 })
+{
+    <div class="summary" role="group" aria-label="@Texts.Get("logistics.summary.title")">
+        <div class="summary-item">
+            <span>@Texts.Get("logistics.summary.open")</span>
+            <strong>@summary.Open</strong>
+            <small>@string.Format(Texts.Get("logistics.summary.in-transit"), summary.InTransit)</small>
+        </div>
+        <div class="summary-item">
+            <span>@Texts.Get("logistics.summary.late")</span>
+            <strong>@if (summary.Late > 0) { <span class="badge stage-lost">@summary.Late</span> } else { @summary.Late }</strong>
+        </div>
+        @if (summary.Last is { } last)
+        {
+            <div class="summary-item">
+                <span>@Texts.Get("logistics.summary.last")</span>
+                <strong><a href="lojistik/sevkiyatlar?ac=@last.Id">@FleetLabels.Date(last.PickupDate)</a></strong>
+                <small><span class="badge @LogisticsLabels.CargoStatusBadge(last.Status)">@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, last.Status)</span></small>
+            </div>
+        }
+        @if (summary.Delivery is { } delivery)
+        {
+            <div class="summary-item">
+                <span>@Texts.Get("logistics.summary.success")</span>
+                <strong>%@delivery.Percent.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)</strong>
+                <small>@string.Format(Texts.Get("logistics.summary.success-detail"), delivery.Delivered, delivery.Partial, delivery.Failed)</small>
+            </div>
+        }
+        @if (summary.TopRoute is { } route)
+        {
+            <div class="summary-item">
+                <span>@Texts.Get("logistics.summary.route")</span>
+                <strong>@Place(route.From, route.FromCountry) → @Place(route.To, route.ToCountry)</strong>
+                <small>@string.Format(Texts.Get("logistics.summary.route-count"), route.Count)</small>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private CustomerShipmentSummaryDto? summary;
+    private string? loadedFor;
+
+    /// <summary>Ortak müşteri (taraf) kaydı; firma kartında firmanın <c>PartyId</c> değeri.</summary>
+    [Parameter] public Guid? PartyId { get; set; }
+
+    private bool Available => PartyId is not null && Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.ShipmentsRead);
+
+    /// <summary>Türkiye dışındaki uç ülke koduyla yazılır (güzergâh gösterimiyle aynı).</summary>
+    private static string Place(string city, string country) => country is { Length: > 0 } && country != "TR" ? $"{city} ({country})" : city;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PartyId is not { } party || !Available)
+        {
+            return;
+        }
+
+        string key = party.ToString();
+        if (loadedFor == key)
+        {
+            return;
+        }
+
+        loadedFor = key;
+        var result = await Api.GetAsync<CustomerShipmentSummaryDto>($"/api/logistics/customers/{party}/summary");
+        summary = result.IsSuccess ? result.Value : null; // hata durumunda şerit sessizce gizlenir
+    }
+}

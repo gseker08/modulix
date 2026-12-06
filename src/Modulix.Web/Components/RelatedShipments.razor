@@ -10,6 +10,7 @@
         <div class="section-header">
             <h2 id="related-shipments-title">@TitleText</h2>
         </div>
+        <CustomerShipmentSummaryStrip PartyId="PartyId" />
         @if (error is not null)
         {
             <p class="text-muted" role="status">@error</p>

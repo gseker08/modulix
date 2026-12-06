@@ -248,3 +248,20 @@ public sealed record DashboardDayDto(DateOnly Day, int Delivered, int Partial, i
 public sealed record DashboardCredentialsDto(int Expired, int ExpiringSoon, IReadOnlyList<DashboardCredentialDto> Items);
 
 public sealed record DashboardCredentialDto(Guid DriverId, string DriverName, string TypeLabel, DateOnly ValidTo);
+
+/// <summary>Firma kartındaki müşteri sevkiyat özeti (tutar yok). Bilinmeyen müşteride sayılar 0, diğer alanlar boştur.</summary>
+public sealed record CustomerShipmentSummaryDto(
+    DateOnly Today,
+    int Total,
+    int Open,
+    int InTransit,
+    int Late,
+    CustomerLastShipmentDto? Last,
+    CustomerDeliverySuccessDto? Delivery,
+    CustomerTopRouteDto? TopRoute);
+
+public sealed record CustomerLastShipmentDto(Guid Id, DateOnly PickupDate, string Status);
+
+public sealed record CustomerDeliverySuccessDto(int Delivered, int Partial, int Failed, decimal Percent);
+
+public sealed record CustomerTopRouteDto(string From, string FromCountry, string To, string ToCountry, int Count);
