@@ -17,10 +17,13 @@ public static class LogisticsAccess
     public const string CarriersWrite = "logistics.carriers.write";
     public const string LanesRead = "logistics.lanes.read";
     public const string LanesWrite = "logistics.lanes.write";
+    public const string RatesRead = "logistics.rates.read";
+    public const string RatesWrite = "logistics.rates.write";
 
     public const string DriverEntityKey = "logistics.driver";
     public const string CarrierTermsEntityKey = "logistics.carrier-terms";
     public const string LaneEntityKey = "logistics.lane";
+    public const string LaneRateEntityKey = "logistics.lane-rate";
 
     public const string DriverPersonLookup = "logistics.driver.person";
     public const string DriverCarrierLookup = "logistics.driver.carrier";

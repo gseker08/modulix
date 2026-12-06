@@ -91,6 +91,31 @@ internal sealed class LaneConfiguration : IEntityTypeConfiguration<Lane>
     }
 }
 
+internal sealed class LaneRateConfiguration : IEntityTypeConfiguration<LaneRate>
+{
+    public void Configure(EntityTypeBuilder<LaneRate> builder)
+    {
+        LogisticsTables.ConfigureCommon(builder, "LaneRates");
+        builder.Property(r => r.LaneId).IsRequired();
+        builder.Property(r => r.ValidFrom).HasColumnType("date").IsRequired();
+        builder.Property(r => r.ValidTo).HasColumnType("date");
+        builder.Property(r => r.Currency).HasMaxLength(LogisticsEntity.CurrencyLength).IsFixedLength().IsUnicode(false).IsRequired();
+        builder.Property(r => r.Amount).HasPrecision(18, 2).IsRequired();
+        builder.Property(r => r.Unit).HasMaxLength(LaneRate.UnitMaxLength).IsUnicode(false).IsRequired();
+        builder.Property(r => r.IsActive).HasDefaultValue(true);
+        builder.Property(r => r.Notes).HasMaxLength(LaneRate.NotesMaxLength);
+
+        // Tarifesi olan güzergâh silinemez (kayıt deposu 409 verir); yabancı anahtar silmeye karşı son emniyettir.
+        builder.HasOne<Lane>().WithMany().HasForeignKey(r => new { r.TenantId, r.LaneId })
+            .HasPrincipalKey(l => new { l.TenantId, l.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(r => new { r.TenantId, r.LaneId, r.IsActive, r.ValidFrom }).HasDatabaseName("IX_LaneRates_Lane");
+        // Aynı güzergâhta aynı başlangıçlı iki etkin tarife olamaz (yarış emniyeti; çakışma denetimi kayıt deposundadır).
+        builder.HasIndex(r => new { r.TenantId, r.LaneId, r.ValidFrom }).IsUnique()
+            .HasFilter("[IsActive] = 1").HasDatabaseName("UX_LaneRates_Start");
+    }
+}
+
 internal static class CargoTables
 {
     public static void Configure<TEntity>(EntityTypeBuilder<TEntity> builder, string table)
