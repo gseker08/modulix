@@ -66,7 +66,7 @@ internal static class PayrollEndpoints
             PayrollParameterTemplate? template = PayrollParameterTemplates.ForYear(request.Year);
             if (template is null)
             {
-                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Bu yıl için mevzuat şablonu yok.",
+                return LocalizedProblems.Problem(StatusCodes.Status404NotFound, PayrollMessages.TemplateNotFound,
                     extensions: new Dictionary<string, object?> { ["code"] = RecordErrorCode.NotFound.ToString() });
             }
 

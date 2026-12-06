@@ -34,13 +34,13 @@ internal static class PayslipMessages
     /// <summary>Tek PDF'e alınabilecek en çok pusula.</summary>
     public const int BulkLimit = 500;
 
-    public static ServerMessage LineNotFound => "Bordro satırı bulunamadı.";
+    public static ServerMessage LineNotFound => ServerMessage.Of("hr.server.payslip.line-not-found", "Bordro satırı bulunamadı.");
 
-    public static ServerMessage OnlyLocked => "Pusula yalnızca kilitlenmiş bordro döneminden alınır.";
+    public static ServerMessage OnlyLocked => ServerMessage.Of("hr.server.payslip.only-locked", "Pusula yalnızca kilitlenmiş bordro döneminden alınır.");
 
-    public static ServerMessage TooMany => $"Bir PDF'e en çok {BulkLimit} pusula alınabilir; bu dönemde daha fazla satır var, tek tek indirin.";
+    public static ServerMessage TooMany => ServerMessage.Of("hr.server.payslip.too-many", "Bir PDF'e en çok {0} pusula alınabilir; bu dönemde daha fazla satır var, tek tek indirin.", BulkLimit);
 
-    public static ServerMessage NoLines => "Dönemde pusula çıkarılacak satır yok.";
+    public static ServerMessage NoLines => ServerMessage.Of("hr.server.payslip.no-lines", "Dönemde pusula çıkarılacak satır yok.");
 }
 
 internal sealed class PayslipService(HrStoreContext context, Modulix.Core.Contracts.Records.IRecordPipeline pipeline, IRecordExportAudit exportAudit) : IPayslipService
@@ -79,7 +79,7 @@ internal sealed class PayslipService(HrStoreContext context, Modulix.Core.Contra
         // Uç nokta dışa aktarma iznini ister; ücret içerdiği için bordro okuma izni de gerekir.
         if (!await context.Access.HasPermissionAsync(HrModule.Permissions.PayrollView, cancellationToken))
         {
-            return RecordResult<PayslipFile>.Fail(RecordErrorCode.PermissionDenied, "Bu işlem için yetkiniz yok.");
+            return RecordResult<PayslipFile>.Fail(RecordErrorCode.PermissionDenied, ServerMessages.Record.PermissionDenied);
         }
 
         RecordResult<RecordData> record = await pipeline.GetAsync(new RecordRef(HrModule.Entities.PayrollPeriod, periodId), cancellationToken);
