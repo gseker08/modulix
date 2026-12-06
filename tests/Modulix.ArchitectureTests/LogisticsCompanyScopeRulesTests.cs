@@ -20,6 +20,7 @@ public class LogisticsCompanyScopeRulesTests
         ["Records/TripExpenseRecordStore.cs"] = "Masraf deposu: kimlikle bulunan seferin şirketi ve durumu (devralma, aktarım doğrulaması).",
         ["Records/TripRecordStores.cs"] = "Sefer ve durak depoları: kimlikle bulunan sefer, numara öneki ve durak kuralları; boru hattı kapsamı uygular.",
         ["Records/DeliveryProofRecordStore.cs"] = "Teslim kanıtı deposu: kimlikle bulunan sevkiyatın şirketi ve durumu (devralma).",
+        ["Lifecycle/TrackingPortal.cs"] = "Oturumsuz müşteri takibi: şirket bağlamı yoktur, tek yetki bağlantı belirtecidir; sevkiyat ve teslim kanıtı belirteçle bulunan bağlantının kimliğiyle okunur.",
         ["Lifecycle/TripPlanner.cs"] = "Planlayıcı: sevkiyat şirket denetimi ayrıca yapılır; durak sorguları kimlikle bağlanan kayıtlardır; sürücü ve araç çakışması bilerek tenant genelinde aranır (ortak kaynak), erişilemeyen şirketin sefer numarası iletiye yazılmaz.",
     };
 
