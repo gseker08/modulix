@@ -24,6 +24,31 @@ internal static class LogisticsEndpoints
             ? Results.Ok(new RecordResponse(result.Value!.EntityKey, result.Value.Id, result.Value.Version, result.Value.Values))
             : RecordProblems.ToProblem(result.Error!);
 
+    /// <summary>Kârlılık aralığını (yyyy-MM-dd, bitiş >= başlangıç, en çok 366 gün) ayrıştırır; hata varsa 400 yanıtı döner.</summary>
+    private static IResult? ParseProfitabilityRange(string? from, string? to, out DateOnly start, out DateOnly end)
+    {
+        start = default;
+        end = default;
+        bool ok = DateOnly.TryParseExact(from, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out start)
+            && DateOnly.TryParseExact(to, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out end)
+            && end >= start;
+        if (!ok)
+        {
+            return Results.ValidationProblem(
+                new Dictionary<string, string[]> { ["from"] = [LogisticsMessages.Profitability.RangeRequired.Text] },
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (!Modulix.Modules.Logistics.Profitability.ProfitabilityRange.IsValid(start, end))
+        {
+            return Results.ValidationProblem(
+                new Dictionary<string, string[]> { ["to"] = [LogisticsMessages.Profitability.RangeTooLong(Modulix.Modules.Logistics.Profitability.ProfitabilityRange.MaxDays.ToString(System.Globalization.CultureInfo.InvariantCulture)).Text] },
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        return null;
+    }
+
     private static readonly Dictionary<string, string> EntityOf = new(StringComparer.Ordinal)
     {
         ["requests"] = LogisticsModule.Entities.TransportRequest,
@@ -138,6 +163,50 @@ internal static class LogisticsEndpoints
 
             var result = await margin.GetAsync(id, day, ct);
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        });
+
+        // Sefer kârlılığı (dilim 9b ilk adım, ADR-0038 K11): yalnız tamamlanmış seferler, kur çevrimi yok. Üç izin (navlun, sefer, masraf okuma) serviste
+        // sorgudan önce denetlenir; from/to yyyy-MM-dd zorunlu, en çok 366 gün (aksi 400). Yazmaz; CSV denetim kaydı yazar.
+        group.MapGet("/profitability/trips", async (string? from, string? to, int? page, int? pageSize, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
+        {
+            if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
+            {
+                return problem;
+            }
+
+            if (page is < 1 || pageSize is < 1 or > 100)
+            {
+                return Results.ValidationProblem(
+                    new Dictionary<string, string[]> { [page is < 1 ? "page" : "pageSize"] = [LogisticsMessages.Profitability.RangeRequired.Text] },
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var result = await profitability.TripsAsync(start, end, page ?? 1, pageSize ?? 25, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        });
+
+        group.MapGet("/profitability/customers", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
+        {
+            if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
+            {
+                return problem;
+            }
+
+            var result = await profitability.CustomersAsync(start, end, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        });
+
+        group.MapGet("/profitability/trips/export", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
+        {
+            if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
+            {
+                return problem;
+            }
+
+            var result = await profitability.ExportAsync(start, end, ct);
+            return result.IsSuccess
+                ? Results.File(System.Text.Encoding.UTF8.GetBytes(result.Value!), "text/csv; charset=utf-8", $"lojistik-karlilik-{from}-{to}.csv")
+                : RecordProblems.ToProblem(result.Error!);
         });
 
         group.MapGet("/trips/{id:guid}/check", async (Guid id, ITripPlanner planner, CancellationToken ct) =>

@@ -418,6 +418,49 @@ public static class ServerMessages
 
         public static ServerMessage AlreadyAttached =>
             ServerMessage.Of("server.file.already-attached", "Bu dosya kayda zaten eklenmiş.");
+
+        public static ServerMessage NameRequired => ServerMessage.Of("server.file.name-required", "Dosya adı zorunludur.");
+
+        public static ServerMessage Empty => ServerMessage.Of("server.file.empty", "Dosya boş olamaz.");
+
+        public static ServerMessage TooLarge(string size) => ServerMessage.Of("server.file.too-large", "Dosya en fazla {0} olabilir.", size);
+
+        public static ServerMessage TypeNotAllowed(string allowed) =>
+            ServerMessage.Of("server.file.type-not-allowed", "Bu dosya türüne izin verilmez. İzinli türler: {0}.", allowed);
+
+        public static ServerMessage ExecutableName =>
+            ServerMessage.Of("server.file.executable-name", "Dosya adı çalıştırılabilir ya da betik uzantısı içeremez.");
+
+        public static ServerMessage ContentMismatch => ServerMessage.Of("server.file.content-mismatch", "Dosya içeriği uzantısıyla uyuşmuyor.");
+
+        public static ServerMessage BinaryInText => ServerMessage.Of("server.file.binary-in-text", "Metin dosyası ikili içerik barındıramaz.");
+
+        public static ServerMessage MaxPerRecord(int max) =>
+            ServerMessage.Of("server.file.max-per-record", "Bir kayda en fazla {0} dosya eklenebilir.", max);
+
+        public static ServerMessage EntityNotAttachable =>
+            ServerMessage.Of("server.file.entity-not-attachable", "Bu kayıt türüne dosya eklenemez.");
+
+        public static ServerMessage UpdateRequired =>
+            ServerMessage.Of("server.file.update-required", "Bu kayda dosya eklemek ya da silmek için güncelleme izni gerekir.");
+
+        public static ServerMessage LicenseReadOnly =>
+            ServerMessage.Of("server.file.license-read-only", "Modül lisansı salt okunur evrede; dosya eklenemez ya da silinemez.");
+    }
+
+    public static class Note
+    {
+        public static ServerMessage ParentNotAllowed =>
+            ServerMessage.Of("server.note.parent-not-allowed", "Bu kayıt türüne not eklenemez.");
+
+        public static ServerMessage AuthorOnly =>
+            ServerMessage.Of("server.note.author-only", "Notu yalnızca yazarı değiştirebilir ya da silebilir.");
+
+        public static ServerMessage UpdateRequired =>
+            ServerMessage.Of("server.note.update-required", "Bu kayda not eklemek ya da notu değiştirmek için kayıtta güncelleme izni gerekir.");
+
+        public static ServerMessage LicenseReadOnly =>
+            ServerMessage.Of("server.note.license-read-only", "Modül lisansı salt okunur evrede; not eklenemez, değiştirilemez ya da silinemez.");
     }
 
     public static class Setting

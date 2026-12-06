@@ -1,0 +1,254 @@
+using System.Globalization;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.SharedRecords;
+using Modulix.Core.Hosting;
+using Modulix.Modules.Logistics.Domain;
+using Modulix.Modules.Logistics.Records;
+using Modulix.Shared.Logistics;
+
+namespace Modulix.Modules.Logistics.Profitability;
+
+/// <summary>
+/// Sefer kârlılığı raporu (ADR-0038 K11, dilim 9b ilk adım). Yalnız tamamlanmış seferler; kur çevrimi yoktur; hiçbir yere yazmaz (CSV hariç denetim kaydı).
+/// Üç izin (navlun, sefer, masraf okuma) birlikte gerekir; biri eksikse hiçbir veri dönmez.
+/// </summary>
+public interface ITripProfitability
+{
+    /// <summary>Aralıktaki sefer satırları (sayfalı) ve para birimi başına toplamlar. Toplamlar sayfadan bağımsızdır.</summary>
+    Task<RecordResult<TripProfitabilityDto>> TripsAsync(DateOnly from, DateOnly to, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>Müşteri x para birimi kırılımı.</summary>
+    Task<RecordResult<CustomerProfitabilityDto>> CustomersAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>Sefer tablosunun CSV'si; denetim kaydı (süzgeç + satır sayısı, tutar yok) yazılır.</summary>
+    Task<RecordResult<string>> ExportAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+}
+
+/// <summary>Rapor aralığı kuralları (uç ve servis aynı sınırı kullanır).</summary>
+public static class ProfitabilityRange
+{
+    /// <summary>Aralıktaki en çok gün sayısı (iki uç dahil).</summary>
+    public const int MaxDays = 366;
+
+    public static bool IsValid(DateOnly from, DateOnly to) => to >= from && to.DayNumber - from.DayNumber + 1 <= MaxDays;
+}
+
+internal sealed class TripProfitabilityService(LogisticsStoreContext context, ICurrentAccess access, IRecordExportAudit exportAudit) : ITripProfitability
+{
+    /// <summary>Aralıkta işlenecek en çok tamamlanmış sefer; aşılırsa kısmi veri verilmez.</summary>
+    public const int TripLimit = 5000;
+
+    private sealed record TripHead(Guid Id, string Number, DateOnly PlannedStart, Guid? CarrierPartyId, decimal? SettlementAmount, string? SettlementCurrency);
+
+    private sealed record Report(
+        IReadOnlyList<TripHead> Heads, IReadOnlyList<TripFinancialInput> Inputs, IReadOnlyList<TripProfit> Profits);
+
+    public async Task<RecordResult<TripProfitabilityDto>> TripsAsync(DateOnly from, DateOnly to, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var loaded = await LoadAsync<TripProfitabilityDto>(from, to, cancellationToken);
+        if (loaded.Error is not null)
+        {
+            return RecordResult<TripProfitabilityDto>.Fail(loaded.Error);
+        }
+
+        Report report = loaded.Report!;
+        int safePage = Math.Max(page, 1);
+        int safeSize = Math.Clamp(pageSize, 1, 100);
+        var pageIndexes = Enumerable.Range(0, report.Heads.Count).Skip((safePage - 1) * safeSize).Take(safeSize).ToList();
+        var names = await NamesAsync(pageIndexes.Select(i => report.Heads[i].CarrierPartyId).OfType<Guid>(), cancellationToken);
+
+        List<TripProfitRowDto> items = [.. pageIndexes.Select(i => ToRow(report, i, names))];
+        List<ProfitTotalDto> totals = [.. TripProfitability.Totals(report.Profits)
+            .Select(t => new ProfitTotalDto(t.Currency, t.TripCount, t.Freight, t.Cost, t.Margin, t.MarginPercent))];
+
+        return RecordResult<TripProfitabilityDto>.Ok(new TripProfitabilityDto(
+            from, to, safePage, safeSize, report.Heads.Count, report.Profits.Count(p => p.IsMixed), report.Profits.Count(p => p.Currency is null && !p.IsMixed),
+            items, totals));
+    }
+
+    public async Task<RecordResult<CustomerProfitabilityDto>> CustomersAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var loaded = await LoadAsync<CustomerProfitabilityDto>(from, to, cancellationToken);
+        if (loaded.Error is not null)
+        {
+            return RecordResult<CustomerProfitabilityDto>.Fail(loaded.Error);
+        }
+
+        List<CustomerProfit> rows = TripProfitability.ByCustomer(loaded.Report!.Inputs, loaded.Report.Profits);
+        var names = await NamesAsync(rows.Select(r => r.CustomerPartyId), cancellationToken);
+        List<CustomerProfitRowDto> items = [.. rows
+            .Select(r => new CustomerProfitRowDto(
+                r.CustomerPartyId, names.GetValueOrDefault(r.CustomerPartyId), r.Currency, r.ShipmentCount, r.Freight, r.DirectTripCount,
+                r.DirectCost, r.DirectMargin, r.DirectMarginPercent, r.UnallocatedTripCount))
+            .OrderBy(r => r.Currency, StringComparer.Ordinal).ThenBy(r => r.Name ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.CustomerPartyId)];
+
+        return RecordResult<CustomerProfitabilityDto>.Ok(new CustomerProfitabilityDto(from, to, items));
+    }
+
+    public async Task<RecordResult<string>> ExportAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var loaded = await LoadAsync<string>(from, to, cancellationToken);
+        if (loaded.Error is not null)
+        {
+            return RecordResult<string>.Fail(loaded.Error);
+        }
+
+        Report report = loaded.Report!;
+        var names = await NamesAsync(report.Heads.Select(h => h.CarrierPartyId).OfType<Guid>(), cancellationToken);
+
+        string[] columns =
+        [
+            "number", "plannedStart", "carrier", "type", "shipmentCount", "unpricedShipmentCount", "pendingExpenseCount", "currency", "freight", "cost", "margin", "marginPercent",
+        ];
+        var csv = new StringBuilder();
+        csv.AppendLine(string.Join(',', columns));
+        for (int i = 0; i < report.Heads.Count; i++)
+        {
+            TripProfitRowDto row = ToRow(report, i, names);
+            string[] cells =
+            [
+                row.Number,
+                row.PlannedStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                row.CarrierName ?? string.Empty,
+                row.Subcontracted ? "subcontracted" : "own",
+                row.ShipmentCount.ToString(CultureInfo.InvariantCulture),
+                row.UnpricedShipmentCount.ToString(CultureInfo.InvariantCulture),
+                row.PendingExpenseCount.ToString(CultureInfo.InvariantCulture),
+                row.Currency ?? string.Empty,
+                row.IsMixed ? Join(row.FreightByCurrency) : Money(row.Freight),
+                row.IsMixed ? Join(row.CostByCurrency) : Money(row.Cost),
+                Money(row.Margin),
+                Money(row.MarginPercent),
+            ];
+            csv.AppendLine(string.Join(',', cells.Select(CsvText.Escape)));
+        }
+
+        // Denetim kaydı yalnız süzgeç ve satır sayısını taşır; tutar yazılmaz.
+        await exportAudit.RecordAsync(
+            "logistics.profitability",
+            report.Heads.Count,
+            new Dictionary<string, string>
+            {
+                ["from"] = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["to"] = to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            },
+            null,
+            cancellationToken);
+
+        return RecordResult<string>.Ok(csv.ToString());
+    }
+
+    private async Task<(Report? Report, RecordError? Error)> LoadAsync<T>(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        // İzin denetimi her şeyden önce: üçü birlikte gerekir, kısmi veri yok.
+        var granted = await access.GetPermissionsAsync(cancellationToken);
+        if (!granted.Contains(LogisticsModule.Permissions.FreightRead)
+            || !granted.Contains(LogisticsModule.Permissions.TripsRead)
+            || !granted.Contains(LogisticsModule.Permissions.ExpensesRead))
+        {
+            return (null, new RecordError(RecordErrorCode.PermissionDenied, LogisticsMessages.Profitability.Forbidden));
+        }
+
+        if (!ProfitabilityRange.IsValid(from, to))
+        {
+            return (null, new RecordError(
+                RecordErrorCode.ValidationFailed,
+                LogisticsMessages.Profitability.RangeTooLong(ProfitabilityRange.MaxDays.ToString(CultureInfo.InvariantCulture)),
+                [new RecordFieldError("to", LogisticsMessages.Profitability.RangeTooLong(ProfitabilityRange.MaxDays.ToString(CultureInfo.InvariantCulture)).Text)]));
+        }
+
+        IQueryable<Trip> trips = context.ScopedSet<Trip>()
+            .Where(t => t.Status == Trip.Statuses.Completed && t.PlannedStart >= from && t.PlannedStart <= to);
+
+        List<TripHead> heads = await trips
+            .OrderByDescending(t => t.PlannedStart).ThenBy(t => t.Number).ThenBy(t => t.Id)
+            .Select(t => new TripHead(t.Id, t.Number, t.PlannedStart, t.CarrierPartyId, t.SettlementAmount, t.SettlementCurrency))
+            .Take(TripLimit + 1)
+            .ToListAsync(cancellationToken);
+        if (heads.Count > TripLimit)
+        {
+            return (null, new RecordError(
+                RecordErrorCode.ValidationFailed,
+                LogisticsMessages.Profitability.TooManyTrips(TripLimit.ToString(CultureInfo.InvariantCulture)),
+                [new RecordFieldError("to", LogisticsMessages.Profitability.TooManyTrips(TripLimit.ToString(CultureInfo.InvariantCulture)).Text)]));
+        }
+
+        var shipments = context.ScopedSet<Shipment>().Where(s => s.Status != Shipment.Statuses.Cancelled);
+        var shipmentGroups = await (
+            from s in shipments.Where(s => s.FreightAmount != null)
+            join t in trips on s.TripId equals (Guid?)t.Id
+            group s by new { t.Id, s.CustomerPartyId, s.FreightCurrency } into g
+            select new { TripId = g.Key.Id, g.Key.CustomerPartyId, g.Key.FreightCurrency, Amount = g.Sum(x => x.FreightAmount ?? 0m), Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        var unpriced = await (
+            from s in shipments.Where(s => s.FreightAmount == null)
+            join t in trips on s.TripId equals (Guid?)t.Id
+            group s by t.Id into g
+            select new { TripId = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var expenses = context.ScopedSet<TripExpense>();
+        var approved = await (
+            from e in expenses.Where(e => e.Status == TripExpense.Statuses.Approved)
+            join t in trips on e.TripId equals t.Id
+            group e by new { t.Id, e.Currency } into g
+            select new { TripId = g.Key.Id, g.Key.Currency, Amount = g.Sum(x => x.Amount) })
+            .ToListAsync(cancellationToken);
+        var pending = await (
+            from e in expenses.Where(e => e.Status == TripExpense.Statuses.Pending)
+            join t in trips on e.TripId equals t.Id
+            group e by t.Id into g
+            select new { TripId = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var shipmentsByTrip = shipmentGroups.ToLookup(g => g.TripId);
+        var approvedByTrip = approved.ToLookup(g => g.TripId);
+        var unpricedByTrip = unpriced.ToDictionary(g => g.TripId, g => g.Count);
+        var pendingByTrip = pending.ToDictionary(g => g.TripId, g => g.Count);
+
+        List<TripFinancialInput> inputs = [.. heads.Select(h => new TripFinancialInput(
+            h.Id,
+            h.SettlementAmount,
+            h.SettlementCurrency,
+            [.. shipmentsByTrip[h.Id].Select(g => new ShipmentFreight(g.CustomerPartyId, g.Amount, g.FreightCurrency ?? string.Empty, g.Count))],
+            [.. approvedByTrip[h.Id].Select(g => new CurrencyAmount(g.Currency, g.Amount))],
+            pendingByTrip.GetValueOrDefault(h.Id),
+            unpricedByTrip.GetValueOrDefault(h.Id)))];
+        List<TripProfit> profits = [.. inputs.Select(TripProfitability.Compute)];
+
+        return (new Report(heads, inputs, profits), null);
+    }
+
+    private static TripProfitRowDto ToRow(Report report, int index, IReadOnlyDictionary<Guid, string> names)
+    {
+        TripHead head = report.Heads[index];
+        TripFinancialInput input = report.Inputs[index];
+        TripProfit profit = report.Profits[index];
+        return new TripProfitRowDto(
+            head.Id, head.Number, head.PlannedStart, head.CarrierPartyId, head.CarrierPartyId is Guid c ? names.GetValueOrDefault(c) : null,
+            head.CarrierPartyId is not null, input.Shipments.Sum(s => s.Count), input.UnpricedShipmentCount, input.PendingExpenseCount,
+            profit.Currency, profit.IsMixed, profit.Freight, profit.Cost, profit.Margin, profit.MarginPercent,
+            [.. profit.FreightByCurrency.Select(m => new MoneyDto(m.Currency, m.Amount))],
+            [.. profit.CostByCurrency.Select(m => new MoneyDto(m.Currency, m.Amount))]);
+    }
+
+    private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
+    {
+        List<Guid> distinct = [.. ids.Distinct()];
+        if (distinct.Count == 0)
+        {
+            return [];
+        }
+
+        return (await context.Data.Set<Party>().AsNoTracking().Where(p => distinct.Contains(p.Id)).Select(p => new { p.Id, p.Name }).ToListAsync(cancellationToken))
+            .ToDictionary(p => p.Id, p => p.Name);
+    }
+
+    private static string Money(decimal? value) => value is decimal v ? v.ToString("F2", CultureInfo.InvariantCulture) : string.Empty;
+
+    private static string Join(IReadOnlyList<MoneyDto> amounts) =>
+        string.Join("; ", amounts.Select(a => a.Amount.ToString("F2", CultureInfo.InvariantCulture) + " " + a.Currency));
+}

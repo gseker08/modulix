@@ -787,6 +787,15 @@ Karar: kabul edilmiş CRM teklifinden Lojistik'te "Yeni" durumunda taşıma tale
 - **Silme:** tarife düzeltme için silinebilir; tarifesi olan güzergâh silinemez (409, `BeforeDeleteAsync`).
 - **Kapsam dışı:** kur çevrimi (para birimi farkı yalnız neden olarak bildirilir), birim dönüşümü (ton/palet/sefer), sevkiyata otomatik fiyat atama, taşıyıcı seçimi önerisi, tarife içe aktarma, mevcut rollere izinlerin otomatik verilmesi ve arayüz ekranı.
 
+## Kârlılık görünümü (dilim 9b, ilk adım)
+
+K11 uyarınca kârlılık modül içi bir görünümdür: navlun operasyon değeridir, gelir ya da fatura değildir; ekranda "Navlun" denir. Birim tamamlanmış seferdir; marj = navlun - taşeron hakedişi - onaylı masraf, yüzde marj / navlun.
+
+- **Kur çevrimi yok:** sıfırdan farklı tutarların para birimi birden fazlaysa sefer "karışık" sayılır, marj verilmez, tutarlar para birimi başına listelenir; toplamlar yalnız tek para birimli seferlerden ve para birimi başınadır.
+- **Dağıtım yok:** çok müşterili seferin maliyeti müşterilere dağıtılmaz; müşteri satırı "dağıtılmayan sefer" sayısını ve yalnız tek müşterili seferlerden hesaplanan doğrudan marjı ayrı alan olarak taşır. Güzergâh kırılımı sonraki dilimdedir.
+- **Yetki:** yeni izin yoktur; uçlar ve CSV `logistics.freight.read`, `logistics.trips.read` ve `logistics.expenses.read` üçünü birlikte ister, biri eksikse 403 ve hiçbir veri dönmez. Hata iletisi ve CSV denetim kaydı tutar taşımaz.
+- **Sınırlar:** aralık en çok 366 gün, en çok 5.000 tamamlanmış sefer (aşılırsa kısmi veri yerine 422). Migration ve yeni tablo yoktur; rapor mevcut tablolardan salt okunur hesaplanır. Muhasebe kârı değildir; öz mal araç maliyeti dahil değildir, masraflar KDV dahildir.
+
 ## Şirket kapsamı (6 Aralık 2026, bölüm 16 sapmasının kapanışı)
 
 Talep, sevkiyat, sefer, durak, teslim kanıtı ve masraf `ICompanyScoped` oldu (`LogisticsCompanyEntity`); güzergâh, tarife, sürücü ve taşıyıcı anlaşması ortak kaldı.
