@@ -296,6 +296,7 @@ public static class AppCatalog
         new("logistics.expenses", Logistics, "Masraflar", "wallet", "lojistik/masraflar", 9, LogisticsAccess.ModuleKey, LogisticsAccess.ExpensesRead),
         new("logistics.drivers", Logistics, "Sürücüler", "user", "lojistik/suruculer", 10, LogisticsAccess.ModuleKey, LogisticsAccess.DriversRead),
         new("logistics.carrier-terms", Logistics, "Taşıyıcı anlaşmaları", "file-text", "lojistik/tasiyici-anlasmalari", 20, LogisticsAccess.ModuleKey, LogisticsAccess.CarriersRead, Tone: AppTone.Teal),
+        new("logistics.lanes", Logistics, "Güzergâhlar", "route", "lojistik/guzergahlar", 22, LogisticsAccess.ModuleKey, LogisticsAccess.LanesRead, Tone: AppTone.Teal),
         new("logistics.credentials", Logistics, "Sürücü belgeleri", "calendar", "lojistik/surucu-belgeleri", 30, LogisticsAccess.ModuleKey, LogisticsAccess.DriversRead, Tone: AppTone.Indigo),
         new(Hr, null, "İnsan Kaynakları", "id-card", null, 50, ModuleKey: HrAccess.ModuleKey, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Çalışan, izin ve masraf süreçlerini yönetin."),
         new("hr.employees", Hr, "Çalışanlar", "users", "ik/calisanlar", 10, HrAccess.ModuleKey, HrAccess.EmployeesRead),

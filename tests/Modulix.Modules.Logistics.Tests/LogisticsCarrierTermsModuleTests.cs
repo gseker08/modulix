@@ -41,5 +41,9 @@ public class LogisticsCarrierTermsModuleTests
         Assert.Equal(LogisticsModule.Permissions.CarriersWrite, LogisticsAccess.CarriersWrite);
         Assert.Equal(LogisticsModule.Entities.CarrierTerms, LogisticsAccess.CarrierTermsEntityKey);
         Assert.Equal(LogisticsLookupDefinitions.TermsCarrier, LogisticsAccess.TermsCarrierLookup);
+        Assert.Equal(LogisticsModule.Permissions.LanesRead, LogisticsAccess.LanesRead);
+        Assert.Equal(LogisticsModule.Permissions.LanesWrite, LogisticsAccess.LanesWrite);
+        Assert.Equal(LogisticsModule.Entities.Lane, LogisticsAccess.LaneEntityKey);
+        Assert.Equal(LogisticsLookupDefinitions.LaneParty, LogisticsAccess.LaneParty);
     }
 }

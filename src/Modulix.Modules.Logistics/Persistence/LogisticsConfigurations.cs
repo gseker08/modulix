@@ -60,6 +60,37 @@ internal sealed class CarrierTermsConfiguration : IEntityTypeConfiguration<Carri
     }
 }
 
+internal sealed class LaneConfiguration : IEntityTypeConfiguration<Lane>
+{
+    /// <summary>Anahtar sütunları ikili (büyük/küçük harfe duyarlı) sıralamadadır: eşitliği C# normalleştirmesi belirler, veritabanı kültürü değil.</summary>
+    public const string KeyCollation = "Latin1_General_100_BIN2";
+
+    public void Configure(EntityTypeBuilder<Lane> builder)
+    {
+        LogisticsTables.ConfigureCommon(builder, "Lanes");
+        builder.Property(l => l.Role).HasMaxLength(Lane.RoleMaxLength).IsUnicode(false).IsRequired();
+        builder.Property(l => l.OriginCity).HasMaxLength(Lane.CityMaxLength).IsRequired();
+        builder.Property(l => l.OriginCountry).HasMaxLength(Lane.CountryLength).IsFixedLength().IsUnicode(false).IsRequired();
+        builder.Property(l => l.OriginKey).HasMaxLength(Lane.CityMaxLength).UseCollation(KeyCollation).IsRequired();
+        builder.Property(l => l.DestinationCity).HasMaxLength(Lane.CityMaxLength).IsRequired();
+        builder.Property(l => l.DestinationCountry).HasMaxLength(Lane.CountryLength).IsFixedLength().IsUnicode(false).IsRequired();
+        builder.Property(l => l.DestinationKey).HasMaxLength(Lane.CityMaxLength).UseCollation(KeyCollation).IsRequired();
+        builder.Property(l => l.TransportModeKey).HasMaxLength(Lane.TransportModeMaxLength);
+        builder.Property(l => l.VehicleType).HasMaxLength(Lane.VehicleTypeMaxLength);
+        builder.Property(l => l.Frequency).HasMaxLength(Lane.FrequencyMaxLength);
+        builder.Property(l => l.Notes).HasMaxLength(Lane.NotesMaxLength);
+        builder.Property(l => l.IsActive).HasDefaultValue(true);
+
+        // Etkin kayıtlarda aynı firma + rol + rota + taşıma türü tek olur (boş taşıma türü ayrı bir değerdir).
+        builder.HasIndex(l => new { l.TenantId, l.PartyId, l.Role, l.OriginKey, l.OriginCountry, l.DestinationKey, l.DestinationCountry, l.TransportModeKey })
+            .IsUnique().HasFilter("[IsActive] = 1").HasDatabaseName("UX_Lanes_Route");
+        // Logistics projesinde SqlServer paketi yok: INCLUDE yerine PartyId ve TransportModeKey anahtarın sonundadır (kapsayıcı olarak aynı işi görür).
+        builder.HasIndex(l => new { l.TenantId, l.Role, l.IsActive, l.OriginKey, l.OriginCountry, l.DestinationKey, l.DestinationCountry, l.PartyId, l.TransportModeKey })
+            .HasDatabaseName("IX_Lanes_Match");
+        builder.HasIndex(l => new { l.TenantId, l.PartyId }).HasDatabaseName("IX_Lanes_Party");
+    }
+}
+
 internal static class CargoTables
 {
     public static void Configure<TEntity>(EntityTypeBuilder<TEntity> builder, string table)

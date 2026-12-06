@@ -27,6 +27,8 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         public const string ShipmentsWrite = "logistics.shipments.write";
         public const string CarriersRead = "logistics.carriers.read";
         public const string CarriersWrite = "logistics.carriers.write";
+        public const string LanesRead = "logistics.lanes.read";
+        public const string LanesWrite = "logistics.lanes.write";
         public const string CostsRead = "logistics.costs.read";
         public const string CostsWrite = "logistics.costs.write";
         public const string DriversRead = "logistics.drivers.read";
@@ -96,6 +98,8 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         new(Permissions.ShipmentsWrite, "Sevkiyat ekler ve düzenler", "Sevkiyatlar"),
         new(Permissions.CarriersRead, "Taşıyıcı anlaşmalarını görüntüler", "Taşıyıcılar"),
         new(Permissions.CarriersWrite, "Taşıyıcı anlaşması ekler, düzenler ve siler", "Taşıyıcılar"),
+        new(Permissions.LanesRead, "Güzergâhları görüntüler", "Güzergâhlar"),
+        new(Permissions.LanesWrite, "Güzergâh ekler, düzenler ve siler", "Güzergâhlar"),
         new(Permissions.CostsRead, "Maliyetleri görüntüler", "Maliyetler"),
         new(Permissions.CostsWrite, "Maliyet ekler ve düzenler", "Maliyetler"),
         new(Permissions.DriversRead, "Sürücü kartlarını görüntüler", "Sürücüler"),
@@ -327,6 +331,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
                 Permissions.ShipmentsRead, Permissions.ShipmentsWrite,
                 Permissions.TripsRead, Permissions.TripsWrite,
                 Permissions.CarriersRead, Permissions.CarriersWrite,
+                Permissions.LanesRead, Permissions.LanesWrite,
                 Permissions.CostsRead,
                 Permissions.ExpensesRead, Permissions.ExpensesWrite,
                 Permissions.DriversRead, Permissions.DriversWrite,
@@ -341,6 +346,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
                 Permissions.ShipmentsRead, Permissions.ShipmentsWrite,
                 Permissions.TripsRead, Permissions.TripsWrite,
                 Permissions.CarriersRead, Permissions.CarriersWrite,
+                Permissions.LanesRead, Permissions.LanesWrite,
                 Permissions.CostsRead, Permissions.CostsWrite,
                 Permissions.DriversRead, Permissions.DriversWrite,
                 Permissions.FreightRead,
@@ -353,6 +359,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
     {
         public const string Driver = "logistics.driver";
         public const string CarrierTerms = "logistics.carrier-terms";
+        public const string Lane = "logistics.lane";
         public const string TransportRequest = "logistics.transport-request";
         public const string Shipment = "logistics.shipment";
         public const string Trip = "logistics.trip";
@@ -469,6 +476,15 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         {
             References = new Dictionary<string, string> { ["carrierPartyId"] = SharedEntities.Party },
         },
+        new(Entities.Lane, "Güzergâh", Permissions.LanesRead, new Dictionary<string, string>
+        {
+            ["partyId"] = "Firma", ["role"] = "Rol", ["originCity"] = "Çıkış şehri", ["originCountry"] = "Çıkış ülkesi",
+            ["destinationCity"] = "Varış şehri", ["destinationCountry"] = "Varış ülkesi", ["transportModeKey"] = "Taşıma türü",
+            ["vehicleType"] = "Araç tipi", ["frequency"] = "Sıklık", ["notes"] = "Notlar", ["isActive"] = "Etkin",
+        }, "originCity")
+        {
+            References = new Dictionary<string, string> { ["partyId"] = SharedEntities.Party },
+        },
         CargoAudit(Entities.TransportRequest, "Taşıma talebi", Permissions.RequestsRead, RequestStatusLabels,
             new Dictionary<string, string> { ["source"] = "Kaynak", ["externalRef"] = "Dış referans", ["shipmentId"] = "Sevkiyat" }),
         CargoAudit(Entities.Shipment, "Sevkiyat", Permissions.ShipmentsRead, ShipmentStatusLabels,
@@ -552,6 +568,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
     [
         new(Entities.Driver, "Sürücü"),
         new(Entities.CarrierTerms, "Taşıyıcı anlaşması"),
+        new(Entities.Lane, "Güzergâh"),
         new(Entities.TransportRequest, "Taşıma talebi"),
         new(Entities.Shipment, "Sevkiyat"),
         new(Entities.Trip, "Sefer"),
@@ -571,6 +588,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         new(SharedEntities.Place, Permissions.ShipmentsRead, Permissions.PlacesWrite),
         new(SharedEntities.Party, Permissions.DriversRead),
         new(SharedEntities.Party, Permissions.CarriersRead),
+        new(SharedEntities.Party, Permissions.LanesRead),
         new(SharedEntities.Party, Permissions.RequestsRead),
         new(SharedEntities.Party, Permissions.ShipmentsRead),
         new(SharedEntities.Party, Permissions.TripsRead),
@@ -583,6 +601,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         new(SharedEntities.Person, Entities.Driver, "personId", "sürücü kartı"),
         new(SharedEntities.Party, Entities.Driver, "carrierPartyId", "sürücü (taşıyıcı)"),
         new(SharedEntities.Party, Entities.CarrierTerms, "carrierPartyId", "taşıyıcı anlaşması"),
+        new(SharedEntities.Party, Entities.Lane, "partyId", "güzergâh"),
         new(SharedEntities.Party, Entities.TransportRequest, "customerPartyId", "taşıma talebi (müşteri)"),
         new(SharedEntities.Party, Entities.TransportRequest, "senderPartyId", "taşıma talebi (gönderen)"),
         new(SharedEntities.Party, Entities.TransportRequest, "receiverPartyId", "taşıma talebi (alıcı)"),
@@ -632,6 +651,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, ShipmentTimelineSource>();
         services.AddScoped<IRecordStore, DriverRecordStore>();
         services.AddScoped<IRecordStore, CarrierTermsRecordStore>();
+        services.AddScoped<IRecordStore, LaneRecordStore>();
         services.AddScoped<IRecordStore, TransportRequestRecordStore>();
         services.AddScoped<IRecordStore, ShipmentRecordStore>();
         services.AddScoped<IRecordStore, TripRecordStore>();
