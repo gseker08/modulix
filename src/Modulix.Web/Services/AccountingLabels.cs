@@ -169,6 +169,37 @@ public static class AccountingLabels
 
     /// <summary>Satış ve alış faturasının adres ve anahtarları.</summary>
     public static InvoiceKind KindOf(bool purchase) => purchase ? InvoiceKind.Purchase : InvoiceKind.Sales;
+
+    /// <summary>e-belge durumları (sunucudaki <c>EDocument.Statuses</c> ile aynı anahtarlar).</summary>
+    public static string EDocumentStatus(string? key) => key is null ? string.Empty : Texts.GetOr("accounting.edoc.status." + key, key);
+
+    /// <summary>Kabul başarı, ret/hata/iptal kayıp, yoldaki belge ikincil ton.</summary>
+    public static string EDocumentBadge(string? key) => key switch
+    {
+        "accepted" => "status-customer",
+        "rejected" or "failed" => "stage-lost",
+        "cancelled" => "status-inactive",
+        _ => "stage-proposal",
+    };
+
+    public static IReadOnlyList<(string Key, string Label)> EDocumentScenarios =>
+    [
+        ("basic", Texts.Get("accounting.edoc.scenario.basic")),
+        ("commercial", Texts.Get("accounting.edoc.scenario.commercial")),
+    ];
+
+    /// <summary>"e-Fatura (Ticari)" ya da "e-Arşiv".</summary>
+    public static string EDocumentKind(string? kind, string? scenario)
+    {
+        string name = kind == "e-invoice" ? Texts.Get("accounting.edoc.kind.e-invoice") : Texts.Get("accounting.edoc.kind.e-archive");
+        return kind == "e-invoice" && EDocumentScenarios.FirstOrDefault(s => s.Key == scenario).Label is { Length: > 0 } label ? $"{name} ({label})" : name;
+    }
+
+    /// <summary>Zaman damgası firma saat diliminde ve bölge biçiminde.</summary>
+    public static string Moment(System.Text.Json.Nodes.JsonNode? value) =>
+        value is not null && DateTimeOffset.TryParse(value.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset at)
+            ? Regional.ToTenant(at).ToString($"{Regional.DatePattern} {Regional.TimePattern}", CultureInfo.InvariantCulture)
+            : "—";
 }
 
 /// <summary>Fatura türünün arayüz bilgileri: kayıt türü, adres, izinler ve metin anahtarları.</summary>

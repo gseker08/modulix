@@ -7,6 +7,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Accounting.Domain;
+using Modulix.Modules.Accounting.EDocuments;
 using Modulix.Modules.Orders.Contracts.Billing;
 
 namespace Modulix.Modules.Accounting.Records;
@@ -41,6 +42,11 @@ internal sealed class AccountingStoreContext(
 
     /// <summary>İş akışı kapısı: durum, numara, kur ve kesim bilgileri yalnızca kapı açıkken yazılır.</summary>
     public InvoiceWorkflowGate Gate => gate;
+
+    /// <summary>e-belge oluşturma kapısı ve kayıtlı sağlayıcılar (dilim 7); çağrı anında çözülür.</summary>
+    public EDocumentGate EDocumentDrafts => services.GetRequiredService<EDocumentGate>();
+
+    public IEDocumentProviders EDocumentProviders => services.GetRequiredService<IEDocumentProviders>();
 
     /// <summary>Sipariş kalemi faturalama defteri (dilim 5); çağıranın işleminde yazar.</summary>
     public OrderBillingLedger Billing => new(data);

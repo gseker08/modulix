@@ -1,0 +1,351 @@
+@* Satış faturasının e-Belge bölümü (muhasebe dilim 7, ADR-0065): kesilmiş faturanın e-Fatura/e-Arşiv belgeleri, durum geçmişi ve eylemleri.
+   Belge türünü (e-Fatura / e-Arşiv), numarayı ve UBL içeriğini sunucu belirler; bu bileşen yalnızca önizler, ister ve gösterir.
+   Sağlayıcı simülasyonsa belge GİB'e gitmez: bu, uyarıyla açıkça söylenir. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject IJSRuntime Js
+
+@if (Visible)
+{
+    <FormSection Title="@Texts.Get("accounting.edoc.title")" Icon="badge-check">
+        <Actions>
+            @if (documents is not null && preview is null && CanSend && !documents.Any(d => Active(WarehouseLabels.Text(d, "status"))))
+            {
+                <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="PreviewAsync"><AppIcon Name="arrow-right" Size="16" /> @Texts.Get("accounting.edoc.send")</button>
+            }
+            else if (documents is not null && documents.Any(d => InFlight(WarehouseLabels.Text(d, "status"))))
+            {
+                <button type="button" class="btn btn-ghost" disabled="@busy" @onclick="LoadAsync"><AppIcon Name="repeat" Size="16" /> @Texts.Get("accounting.edoc.refresh")</button>
+            }
+        </Actions>
+        <ChildContent>
+        @if (message is not null)
+        {
+            <div class="alert alert-danger" role="alert">@message</div>
+        }
+
+        @if (documents is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else
+        {
+            @if (documents.Any(d => Flag(d, "isSimulation")) || preview is { IsSimulation: true })
+            {
+                <div class="alert alert-warning" role="status">@Texts.Get("accounting.edoc.simulation-warning")</div>
+            }
+
+            @if (documents.Count == 0 && preview is null)
+            {
+                <EmptyState Compact="true" Title="@Texts.Get("accounting.edoc.empty")" Text="@(CanSend ? Texts.Get("accounting.edoc.empty-hint") : null)" Icon="badge-check" />
+            }
+
+            @if (documents.Count > 0)
+            {
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("accounting.edoc.title")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("accounting.edoc.col.number")</th>
+                            <th scope="col">@Texts.Get("accounting.edoc.col.kind")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
+                            <th scope="col">@Texts.Get("accounting.edoc.col.created")</th>
+                            <th scope="col" class="actions"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var document in documents)
+                        {
+                            var status = WarehouseLabels.Text(document, "status");
+                            var number = WarehouseLabels.Text(document, "number");
+                            <tr>
+                                <td data-label="@Texts.Get("accounting.edoc.col.number")" class="primary">
+                                    <button type="button" class="btn btn-link p-0" aria-expanded="@(expanded == document.Id ? "true" : "false")" @onclick="() => Toggle(document.Id)">@number</button>
+                                </td>
+                                <td data-label="@Texts.Get("accounting.edoc.col.kind")">@AccountingLabels.EDocumentKind(WarehouseLabels.Text(document, "kind"), WarehouseLabels.Text(document, "scenario"))</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @AccountingLabels.EDocumentBadge(status)">@AccountingLabels.EDocumentStatus(status)</span></td>
+                                <td data-label="@Texts.Get("accounting.edoc.col.created")">@AccountingLabels.Moment(document.Values["createdAt"])</td>
+                                <td class="actions">
+                                    <IconAction Icon="arrow-down" Label="@Texts.Get("accounting.edoc.download", number)" Disabled="busy" OnClick="() => DownloadAsync(document)" />
+                                    @if (status == "failed" && CanSend)
+                                    {
+                                        <IconAction Icon="repeat" Label="@Texts.Get("accounting.edoc.retry", number)" Disabled="busy" OnClick="() => RetryAsync(document)" />
+                                    }
+                                    @if (Cancellable(document) && cancelling != document.Id)
+                                    {
+                                        <IconAction Icon="x" Label="@Texts.Get("accounting.edoc.cancel", number)" Disabled="busy" OnClick="() => StartCancel(document.Id)" />
+                                    }
+                                </td>
+                            </tr>
+                            @if (cancelling == document.Id)
+                            {
+                                <tr>
+                                    <td colspan="5">
+                                        <label class="form-label required" for="edoc-cancel-reason">@Texts.Get("accounting.edoc.cancel-reason")</label>
+                                        <textarea id="edoc-cancel-reason" class="form-control" rows="2" maxlength="500" aria-required="true" @bind="cancelReason"></textarea>
+                                        <FieldError Field="reason" Errors="errors" />
+                                        <ConfirmBox Text="@Texts.Get(WarehouseLabels.Text(document, "kind") == "e-archive" && Reached(status) ? "accounting.edoc.cancel-question-archive" : "accounting.edoc.cancel-question", number)"
+                                                    ConfirmLabel="@Texts.Get("accounting.edoc.cancel-confirm")" Busy="busy" Confirm="() => CancelAsync(document)" Cancel="() => cancelling = null" />
+                                    </td>
+                                </tr>
+                            }
+                            @if (expanded == document.Id)
+                            {
+                                <tr>
+                                    <td colspan="5">
+                                        <dl class="summary-facts">
+                                            <div><dt>@Texts.Get("accounting.edoc.ettn")</dt><dd>@WarehouseLabels.Text(document, "ettn")</dd></div>
+                                            <div><dt>@Texts.Get("accounting.edoc.receiver")</dt><dd>@WarehouseLabels.Text(document, "receiverName") (@WarehouseLabels.Text(document, "receiverTaxNumber"))</dd></div>
+                                            @if (WarehouseLabels.Text(document, "receiverAlias") is { Length: > 0 } alias)
+                                            {
+                                                <div><dt>@Texts.Get("accounting.edoc.receiver-alias")</dt><dd>@alias</dd></div>
+                                            }
+                                            <div><dt>@Texts.Get("accounting.edoc.provider")</dt><dd>@ProviderName(WarehouseLabels.Text(document, "provider"))</dd></div>
+                                            @if (WarehouseLabels.Text(document, "lastError") is { Length: > 0 } lastError)
+                                            {
+                                                <div><dt>@Texts.Get("accounting.edoc.last-error")</dt><dd>@lastError</dd></div>
+                                            }
+                                            @if (WarehouseLabels.Text(document, "cancelReason") is { Length: > 0 } reason)
+                                            {
+                                                <div><dt>@Texts.Get("accounting.edoc.cancel-reason")</dt><dd>@reason</dd></div>
+                                            }
+                                        </dl>
+                                        <h4 class="summary-heading">@Texts.Get("accounting.edoc.history")</h4>
+                                        <ul class="list-unstyled mb-0">
+                                            @foreach (var item in (document.Values["events"] as JsonArray) ?? [])
+                                            {
+                                                <li>
+                                                    <span class="text-muted">@AccountingLabels.Moment(item!["occurredAt"])</span>
+                                                    <span class="badge @AccountingLabels.EDocumentBadge(item["toStatus"]?.GetValue<string>())">@AccountingLabels.EDocumentStatus(item["toStatus"]?.GetValue<string>())</span>
+                                                    @if (item["message"]?.GetValue<string>() is { Length: > 0 } note)
+                                                    {
+                                                        <span> @note</span>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            }
+
+            @if (preview is not null)
+            {
+                <div class="card">
+                    <div class="card-body">
+                        @if (preview.Problems.Count > 0)
+                        {
+                            <div class="alert alert-danger" role="alert">
+                                <strong>@Texts.Get("accounting.edoc.problems")</strong>
+                                <ul class="mb-0">
+                                    @foreach (var problem in preview.Problems)
+                                    {
+                                        <li>@problem</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                        else
+                        {
+                            <dl class="summary-facts">
+                                <div><dt>@Texts.Get("accounting.edoc.col.kind")</dt><dd>@AccountingLabels.EDocumentKind(preview.Kind, null)</dd></div>
+                                <div><dt>@Texts.Get("accounting.edoc.receiver")</dt><dd>@preview.ReceiverName (@preview.ReceiverTaxNumber)</dd></div>
+                                @if (preview.ReceiverAlias is { Length: > 0 } previewAlias)
+                                {
+                                    <div><dt>@Texts.Get("accounting.edoc.receiver-alias")</dt><dd>@previewAlias</dd></div>
+                                }
+                                <div><dt>@Texts.Get("accounting.edoc.provider")</dt><dd>@preview.ProviderDisplayName</dd></div>
+                            </dl>
+                            @if (preview.Kind == "e-invoice")
+                            {
+                                <label class="form-label" for="edoc-scenario">@Texts.Get("accounting.edoc.scenario")</label>
+                                <select id="edoc-scenario" class="form-select" @bind="scenario">
+                                    @foreach (var (key, label) in AccountingLabels.EDocumentScenarios)
+                                    {
+                                        <option value="@key">@label</option>
+                                    }
+                                </select>
+                                <FieldError Field="scenario" Errors="errors" />
+                                <small class="text-muted">@Texts.Get("accounting.edoc.scenario-hint")</small>
+                            }
+                            <p class="text-muted mt-3">@Texts.Get("accounting.edoc.send-hint")</p>
+                        }
+                        <div class="d-flex gap-2 mt-3">
+                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => preview = null">@Texts.Get("common.cancel")</button>
+                            @if (preview.Problems.Count == 0)
+                            {
+                                <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SendAsync"><AppIcon Name="arrow-right" Size="16" /> @Texts.Get("accounting.edoc.send-confirm")</button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+        </ChildContent>
+    </FormSection>
+}
+
+@code {
+    private static readonly string Url = "/api/records/" + AccountingAccess.EDocumentEntityKey;
+    private const string Actions = "/api/accounting/e-documents";
+
+    private IReadOnlyList<RecordResponse>? documents;
+    private IReadOnlyList<EDocumentProviderDto> providers = [];
+    private EDocumentPreviewDto? preview;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string scenario = "basic";
+    private string? message;
+    private string? cancelReason;
+    private Guid? expanded;
+    private Guid? cancelling;
+    private Guid loadedFor;
+    private bool busy;
+
+    /// <summary>Kesilmiş (ya da iptal edilmiş) satış faturasının kimliği.</summary>
+    [Parameter, EditorRequired] public Guid InvoiceId { get; set; }
+
+    /// <summary>Fatura kesilmiş durumdaysa yeni e-belge gönderilebilir; iptal edilmiş faturada yalnızca geçmiş görünür.</summary>
+    [Parameter] public bool InvoiceIssued { get; set; }
+
+    private bool Visible => Session.IsFeatureOpen(AccountingAccess.EDocumentsFeature) && Session.Can(AccountingAccess.EDocumentsRead);
+
+    private bool CanSend => InvoiceIssued && Session.Can(AccountingAccess.EDocumentsSend);
+
+    private static bool Active(string status) => status is not ("rejected" or "cancelled");
+
+    private static bool InFlight(string status) => status is "queued" or "sending" or "sent" or "delivered";
+
+    private static bool Reached(string status) => status is "sent" or "delivered" or "accepted";
+
+    private static bool Flag(RecordResponse record, string field) => record.Values[field]?.GetValue<bool>() == true;
+
+    // Sunucu kuralının aynası (yalnız düğmeyi göstermek için): ulaşmış e-Fatura iptal edilemez, gönderim sürerken iptal edilemez.
+    private bool Cancellable(RecordResponse document)
+    {
+        string status = WarehouseLabels.Text(document, "status");
+        return Session.Can(AccountingAccess.EDocumentsCancel) && status switch
+        {
+            "queued" or "failed" => true,
+            "sent" or "delivered" or "accepted" => WarehouseLabels.Text(document, "kind") == "e-archive",
+            _ => false,
+        };
+    }
+
+    private string ProviderName(string name) => providers.FirstOrDefault(p => p.Name == name)?.DisplayName ?? name;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Visible || loadedFor == InvoiceId)
+        {
+            return;
+        }
+
+        loadedFor = InvoiceId;
+        preview = null;
+        expanded = cancelling = null;
+        providers = (await Api.GetAsync<IReadOnlyList<EDocumentProviderDto>>($"{Actions}/providers")).Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetAsync<RecordPageResponse>($"{Url}?invoiceId={InvoiceId}&pageSize=50");
+        documents = result.Value?.Items ?? [];
+        message = result.Error;
+    }
+
+    private void Toggle(Guid id) => expanded = expanded == id ? null : id;
+
+    private void StartCancel(Guid id)
+    {
+        cancelling = id;
+        cancelReason = null;
+        errors = null;
+    }
+
+    private async Task PreviewAsync()
+    {
+        busy = true;
+        var result = await Api.PostAsync<EDocumentPreviewDto>($"{Actions}/send/preview", new SendEDocumentRequest(InvoiceId));
+        busy = false;
+        preview = result.Value;
+        message = result.Error;
+        errors = null;
+        if (preview?.Scenario is { Length: > 0 } suggested)
+        {
+            scenario = suggested;
+        }
+    }
+
+    private async Task SendAsync()
+    {
+        if (preview is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"{Actions}/send", new SendEDocumentRequest(InvoiceId, preview.Kind == "e-invoice" ? scenario : null));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        preview = null;
+        message = null;
+        Toasts.Success(Texts.Get("accounting.edoc.queued"));
+        await LoadAsync();
+    }
+
+    private async Task RetryAsync(RecordResponse document)
+    {
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"{Actions}/{document.Id}/retry", new EDocumentActionRequest(document.Version));
+        busy = false;
+        message = result.IsSuccess ? null : result.Error;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("accounting.edoc.retried"));
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task CancelAsync(RecordResponse document)
+    {
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"{Actions}/{document.Id}/cancel", new CancelEDocumentRequest(document.Version, cancelReason ?? string.Empty));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        cancelling = null;
+        message = null;
+        Toasts.Success(Texts.Get("accounting.edoc.cancelled"));
+        await LoadAsync();
+    }
+
+    private async Task DownloadAsync(RecordResponse document)
+    {
+        var file = await Api.GetAsync<byte[]>($"{Actions}/{document.Id}/xml");
+        if (file.Value is not { } content)
+        {
+            message = file.Error;
+            return;
+        }
+
+        await Js.InvokeVoidAsync("modulixDownload", WarehouseLabels.Text(document, "number") + ".xml", "application/xml", Convert.ToBase64String(content));
+    }
+}

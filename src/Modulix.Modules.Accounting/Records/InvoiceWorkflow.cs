@@ -108,6 +108,17 @@ internal sealed class InvoiceWorkflow(
                 }
             }
 
+            // Etkin e-belgesi (reddedilmemiş, iptal edilmemiş) olan satış faturası iptal edilmez: önce e-belge iptal edilir ya da geri çekilir (dilim 7).
+            if (invoice.Kind == Invoice.Kinds.Sales)
+            {
+                Guid invoiceId = invoice.Id;
+                if (await store.Data.Set<EDocument>().AsNoTracking().Where(d => d.InvoiceId == invoiceId)
+                        .AnyAsync(d => d.Status != EDocument.Statuses.Rejected && d.Status != EDocument.Statuses.Cancelled, ct))
+                {
+                    throw new RecordConflictException(EDocuments.EDocumentMessages.InvoiceHasEDocument);
+                }
+            }
+
             // Siparişten oluşan satış faturası iptal edilince faturalanan miktar siparişe geri verilir (dilim 5; iade defteri değiştirmez).
             if (invoice.Kind == Invoice.Kinds.Sales)
             {

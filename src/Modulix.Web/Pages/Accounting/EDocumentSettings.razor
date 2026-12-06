@@ -1,0 +1,308 @@
+@page "/muhasebe/e-belge-ayarlari"
+@* e-Belge ayarları (muhasebe dilim 7, ADR-0065): şirketin e-Fatura/e-Arşiv gönderim ayarı. Şirket başına tek kayıttır; satıcı bilgileri UBL
+   belgesine buradan yazılır, belge numarası ön ekleri ve sayaç şirkete aittir. Ayar ekranı olduğu için sekmeli kayıt formu değildir.
+   Sağlayıcı listesi sunucudan gelir; simülasyon sağlayıcısı belgeyi GİB'e göndermez ve bu ekranda açıkça söylenir. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.accounting.e-document-settings") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.EDocumentsRead">
+    <PageHeader Title="@Texts.Get("nav.app.accounting.e-document-settings")" Icon="badge-check" Subtitle="@Texts.Get("accounting.edoc.settings.intro")" />
+
+    @if (!Session.IsFeatureOpen(AccountingAccess.EDocumentsFeature))
+    {
+        <EmptyState Title="@Texts.Get("accounting.edoc.settings.closed")" Icon="badge-check" />
+    }
+    else if (loading)
+    {
+        <LoadingState />
+    }
+    else if (Session.Companies.Count == 0)
+    {
+        <EmptyState Title="@Texts.Get("accounting.edoc.settings.no-company")" Icon="building" />
+    }
+    else
+    {
+        <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <UnsavedChanges IsDirty="() => dirty" />
+            @if (message is not null)
+            {
+                <div class="alert alert-danger" role="alert">@message</div>
+            }
+            @if (SelectedProvider is { IsSimulation: true })
+            {
+                <div class="alert alert-warning" role="status">@Texts.Get("accounting.edoc.simulation-warning")</div>
+            }
+
+            <FormSection Title="@Texts.Get("accounting.edoc.settings.company-section")" Icon="building">
+                <div class="form-grid">
+                    <div class="span-6">
+                        <label class="form-label required" for="edoc-company">@Texts.Get("accounting.edoc.settings.company")</label>
+                        <select id="edoc-company" class="form-select" aria-required="true" disabled="@busy" value="@companyId" @onchange="OnCompanyChanged">
+                            @foreach (var company in Session.Companies)
+                            {
+                                <option value="@company.Id">@company.Name</option>
+                            }
+                        </select>
+                        <FieldError Field="companyId" Errors="errors" />
+                        <small class="text-muted">@Texts.Get(profile is null ? "accounting.edoc.settings.company-new" : "accounting.edoc.settings.company-hint")</small>
+                    </div>
+                    <div class="span-6">
+                        <label class="form-label required" for="edoc-provider">@Texts.Get("accounting.edoc.provider")</label>
+                        <select id="edoc-provider" class="form-select" aria-required="true" disabled="@ReadOnly" @bind="form.Provider">
+                            @foreach (var provider in providers)
+                            {
+                                <option value="@provider.Name">@provider.DisplayName</option>
+                            }
+                        </select>
+                        <FieldError Field="provider" Errors="errors" />
+                    </div>
+                </div>
+            </FormSection>
+
+            <FormSection Title="@Texts.Get("accounting.edoc.settings.seller-section")" Icon="id-card" Description="@Texts.Get("accounting.edoc.settings.seller-hint")">
+                <div class="form-grid">
+                    <div class="span-6">
+                        <label class="form-label required" for="edoc-seller">@Texts.Get("accounting.edoc.settings.seller-name")</label>
+                        <input id="edoc-seller" class="form-control" maxlength="200" aria-required="true" readonly="@ReadOnly" @bind="form.SellerName" />
+                        <FieldError Field="sellerName" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="edoc-tax-number">@Texts.Get("accounting.edoc.settings.tax-number")</label>
+                        <input id="edoc-tax-number" class="form-control" maxlength="11" inputmode="numeric" aria-required="true" readonly="@ReadOnly" @bind="form.TaxNumber" />
+                        <FieldError Field="taxNumber" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label" for="edoc-tax-office">@Texts.Get("accounting.edoc.settings.tax-office")</label>
+                        <input id="edoc-tax-office" class="form-control" maxlength="100" readonly="@ReadOnly" @bind="form.TaxOffice" />
+                        <FieldError Field="taxOffice" Errors="errors" />
+                    </div>
+                    <div class="span-6">
+                        <label class="form-label required" for="edoc-address">@Texts.Get("accounting.edoc.settings.address")</label>
+                        <input id="edoc-address" class="form-control" maxlength="300" aria-required="true" readonly="@ReadOnly" @bind="form.Address" />
+                        <FieldError Field="address" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="edoc-district">@Texts.Get("accounting.edoc.settings.district")</label>
+                        <input id="edoc-district" class="form-control" maxlength="100" aria-required="true" readonly="@ReadOnly" @bind="form.District" />
+                        <FieldError Field="district" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="edoc-city">@Texts.Get("accounting.edoc.settings.city")</label>
+                        <input id="edoc-city" class="form-control" maxlength="100" aria-required="true" readonly="@ReadOnly" @bind="form.City" />
+                        <FieldError Field="city" Errors="errors" />
+                    </div>
+                </div>
+            </FormSection>
+
+            <FormSection Title="@Texts.Get("accounting.edoc.settings.document-section")" Icon="hash" Description="@Texts.Get("accounting.edoc.settings.prefix-hint")">
+                <div class="form-grid">
+                    <div class="span-3">
+                        <label class="form-label required" for="edoc-archive-prefix">@Texts.Get("accounting.edoc.settings.archive-prefix")</label>
+                        <input id="edoc-archive-prefix" class="form-control" maxlength="3" aria-required="true" readonly="@ReadOnly" @bind="form.ArchivePrefix" />
+                        <FieldError Field="archivePrefix" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="edoc-invoice-prefix">@Texts.Get("accounting.edoc.settings.invoice-prefix")</label>
+                        <input id="edoc-invoice-prefix" class="form-control" maxlength="3" aria-required="true" readonly="@ReadOnly" @bind="form.InvoicePrefix" />
+                        <FieldError Field="invoicePrefix" Errors="errors" />
+                    </div>
+                    <div class="span-6">
+                        <div class="form-check">
+                            <input id="edoc-einvoice" class="form-check-input" type="checkbox" disabled="@ReadOnly" @bind="form.EInvoiceEnabled" />
+                            <label class="form-check-label" for="edoc-einvoice">@Texts.Get("accounting.edoc.settings.e-invoice-enabled")</label>
+                        </div>
+                        <small class="text-muted">@Texts.Get("accounting.edoc.settings.e-invoice-hint")</small>
+                    </div>
+                    @if (form.EInvoiceEnabled)
+                    {
+                        <div class="span-6">
+                            <label class="form-label required" for="edoc-alias">@Texts.Get("accounting.edoc.settings.sender-alias")</label>
+                            <input id="edoc-alias" class="form-control" maxlength="200" aria-required="true" readonly="@ReadOnly" placeholder="urn:mail:defaultgb@firma.com.tr" @bind="form.SenderAlias" />
+                            <FieldError Field="senderAlias" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="edoc-default-scenario">@Texts.Get("accounting.edoc.settings.default-scenario")</label>
+                            <select id="edoc-default-scenario" class="form-select" disabled="@ReadOnly" @bind="form.DefaultScenario">
+                                @foreach (var (key, label) in AccountingLabels.EDocumentScenarios)
+                                {
+                                    <option value="@key">@label</option>
+                                }
+                            </select>
+                            <FieldError Field="defaultScenario" Errors="errors" />
+                        </div>
+                    }
+                </div>
+            </FormSection>
+
+            @if (!ReadOnly)
+            {
+                <div class="form-actions">
+                    @if (profile is not null)
+                    {
+                        <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get("accounting.edoc.settings.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                    }
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(saving ? "true" : "false")">
+                        @if (saving)
+                        {
+                            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        }
+                        @Texts.Get("common.save")
+                    </button>
+                </div>
+            }
+        </form>
+    }
+</AuthGate>
+
+@code {
+    private static readonly string Url = "/api/records/" + AccountingAccess.EDocumentProfileEntityKey;
+
+    private IReadOnlyList<RecordResponse> profiles = [];
+    private IReadOnlyList<EDocumentProviderDto> providers = [];
+    private RecordResponse? profile;
+    private ProfileForm form = new();
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private Guid companyId;
+    private bool loading = true;
+    private bool busy;
+    private bool saving;
+    private bool dirty;
+
+    private bool ReadOnly => !Session.Can(AccountingAccess.EDocumentsSettings);
+
+    private EDocumentProviderDto? SelectedProvider => providers.FirstOrDefault(p => p.Name == form.Provider);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(AccountingAccess.EDocumentsRead) || !Session.IsFeatureOpen(AccountingAccess.EDocumentsFeature) || Session.Companies.Count == 0)
+        {
+            loading = false;
+            return;
+        }
+
+        companyId = Session.ActiveCompanyId is { } active && Session.Companies.Any(c => c.Id == active) ? active : Session.Companies[0].Id;
+        providers = (await Api.GetAsync<IReadOnlyList<EDocumentProviderDto>>("/api/accounting/e-documents/providers")).Value ?? [];
+        await LoadAsync();
+        loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetAsync<RecordPageResponse>($"{Url}?pageSize=100");
+        profiles = result.Value?.Items ?? [];
+        message = result.Error;
+        Fill();
+    }
+
+    private void OnCompanyChanged(ChangeEventArgs args)
+    {
+        if (Guid.TryParse(args.Value?.ToString(), out Guid id))
+        {
+            companyId = id;
+            Fill();
+        }
+    }
+
+    private void Fill()
+    {
+        profile = profiles.FirstOrDefault(p => WarehouseLabels.Id(p, "companyId") == companyId);
+        form = profile is { } r
+            ? new ProfileForm
+            {
+                SellerName = WarehouseLabels.Text(r, "sellerName"), TaxNumber = WarehouseLabels.Text(r, "taxNumber"), TaxOffice = WarehouseLabels.Text(r, "taxOffice"),
+                Address = WarehouseLabels.Text(r, "address"), District = WarehouseLabels.Text(r, "district"), City = WarehouseLabels.Text(r, "city"),
+                EInvoiceEnabled = r.Values["eInvoiceEnabled"]?.GetValue<bool>() == true, SenderAlias = WarehouseLabels.Text(r, "senderAlias"),
+                InvoicePrefix = WarehouseLabels.Text(r, "invoicePrefix"), ArchivePrefix = WarehouseLabels.Text(r, "archivePrefix"),
+                DefaultScenario = WarehouseLabels.Text(r, "defaultScenario") is { Length: > 0 } scenario ? scenario : "basic", Provider = WarehouseLabels.Text(r, "provider"),
+            }
+            : new ProfileForm { SellerName = Session.Companies.FirstOrDefault(c => c.Id == companyId)?.Name ?? string.Empty, Provider = providers.FirstOrDefault()?.Name ?? string.Empty };
+        errors = null;
+        dirty = false;
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private async Task SaveAsync()
+    {
+        busy = saving = true;
+        JsonObject values = new()
+        {
+            ["sellerName"] = Clean(form.SellerName), ["taxNumber"] = Clean(form.TaxNumber), ["taxOffice"] = Clean(form.TaxOffice),
+            ["address"] = Clean(form.Address), ["district"] = Clean(form.District), ["city"] = Clean(form.City),
+            ["eInvoiceEnabled"] = form.EInvoiceEnabled, ["senderAlias"] = form.EInvoiceEnabled ? Clean(form.SenderAlias) : null,
+            ["invoicePrefix"] = Clean(form.InvoicePrefix)?.ToUpperInvariant(), ["archivePrefix"] = Clean(form.ArchivePrefix)?.ToUpperInvariant(),
+            ["defaultScenario"] = form.DefaultScenario, ["provider"] = form.Provider,
+        };
+        if (profile is null)
+        {
+            values["companyId"] = companyId.ToString();
+        }
+
+        var result = profile is { } current
+            ? await Api.PutAsync<RecordResponse>($"{Url}/{current.Id}", new RecordWriteRequest(values, current.Version))
+            : await Api.PostAsync<RecordResponse>(Url, new RecordWriteRequest(values));
+        busy = saving = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.saved"));
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (profile is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.DeleteAsync($"{Url}/{profile.Id}?version={profile.Version}");
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.deleted"));
+        await LoadAsync();
+    }
+
+    private sealed class ProfileForm
+    {
+        public string SellerName { get; set; } = string.Empty;
+
+        public string TaxNumber { get; set; } = string.Empty;
+
+        public string? TaxOffice { get; set; }
+
+        public string Address { get; set; } = string.Empty;
+
+        public string District { get; set; } = string.Empty;
+
+        public string City { get; set; } = string.Empty;
+
+        public bool EInvoiceEnabled { get; set; }
+
+        public string? SenderAlias { get; set; }
+
+        public string InvoicePrefix { get; set; } = "MFA";
+
+        public string ArchivePrefix { get; set; } = "MAR";
+
+        public string DefaultScenario { get; set; } = "basic";
+
+        public string Provider { get; set; } = string.Empty;
+    }
+}

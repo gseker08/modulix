@@ -255,6 +255,11 @@
                         </FormSection>
                     }
 
+                    @if (Kind == InvoiceKind.Sales && invoice is not null && Status != AccountingLabels.Draft)
+                    {
+                        <EDocumentPanel InvoiceId="invoice.Id" InvoiceIssued="@(Status == AccountingLabels.Issued)" />
+                    }
+
                     @if (Editable)
                     {
                         <div class="form-actions">
