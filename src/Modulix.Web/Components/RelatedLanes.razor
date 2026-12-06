@@ -1,0 +1,83 @@
+@* İlişkili güzergâhlar (ADR-0053): firma kartında firmanın etkin güzergâhları (çıkış şehrine göre). Lojistik bu tenant için kapalıysa ya da kullanıcının güzergâh
+   okuma izni yoksa bileşen hiçbir şey çizmez ve istek yapmaz; liste sunucuda izin ve veri kapsamıyla süzülür. Güzergâhı olmayan firmada bölüm hiç çizilmez
+   (boş durum gösterilmez). Tutar gösterilmez. *@
+@using Modulix.Shared.Logistics
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+
+@if (Available && rows is not { Count: 0 })
+{
+    <section class="detail-section" aria-labelledby="related-lanes-title">
+        <div class="section-header">
+            <h2 id="related-lanes-title">@TitleText</h2>
+        </div>
+        @if (error is not null)
+        {
+            <p class="text-muted" role="status">@error</p>
+        }
+        else if (rows is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@TitleText</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@RouteHeader</th>
+                        <th scope="col">@Texts.Get("logistics.lanes.col.role")</th>
+                        <th scope="col">@Texts.Get("logistics.lanes.col.mode")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var lane in rows)
+                    {
+                        <tr>
+                            <td data-label="@RouteHeader" class="primary"><a href="lojistik/guzergahlar?ac=@lane.Id">@LogisticsLabels.LanePlace(lane, "originCity", "originCountry") → @LogisticsLabels.LanePlace(lane, "destinationCity", "destinationCountry")</a></td>
+                            <td data-label="@Texts.Get("logistics.lanes.col.role")"><span class="badge @(WarehouseLabels.Text(lane, "role") == "carrier" ? "stage-negotiation" : "status-customer")">@LogisticsLabels.LaneRole(lane)</span></td>
+                            <td data-label="@Texts.Get("logistics.lanes.col.mode")">@(WarehouseLabels.Text(lane, "transportModeKey") is { Length: > 0 } mode ? Lookups.Label(LogisticsAccess.TransportModeList, mode) : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<RecordResponse>? rows;
+    private string? error;
+    private string? loadedFor;
+
+    [Parameter] public string? Title { get; set; }
+
+    private string TitleText => Title ?? Texts.Get("crm.company.lanes");
+
+    private static string RouteHeader => $"{Texts.Get("logistics.lanes.col.origin")} → {Texts.Get("logistics.lanes.col.destination")}";
+
+    /// <summary>Ortak müşteri (taraf) kaydı; firma kartında firmanın <c>PartyId</c> değeri.</summary>
+    [Parameter] public Guid? PartyId { get; set; }
+
+    private bool Available => PartyId is not null && Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.LanesRead);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PartyId is not { } party || !Available)
+        {
+            return;
+        }
+
+        string key = party.ToString();
+        if (loadedFor == key)
+        {
+            return;
+        }
+
+        loadedFor = key;
+        var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{LogisticsAccess.LaneEntityKey}?partyId={party}&isActive=true&sort=origin&pageSize=20");
+        rows = result.Value?.Items;
+        error = result.IsSuccess ? null : result.Error;
+    }
+}
