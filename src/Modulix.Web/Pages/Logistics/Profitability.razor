@@ -1,0 +1,211 @@
+@page "/lojistik/karlilik"
+@using Modulix.Shared.Logistics
+@* Lojistik › Kârlılık: seferin navlun, maliyet ve marjı ile müşteri bazında özet. Marj = navlun − hakediş − onaylı masraf; muhasebe kârı değildir.
+   Ekran üç okuma iznini birlikte ister (iç içe AuthGate); sunucu da üçünü ayrıca denetler. Para birimleri kurla çevrilmez, birbirine karıştırılmaz. *@
+@inject ApiClient Api
+
+<PageTitle>@Texts.Get("logistics.profitability.title") · Modulix</PageTitle>
+
+<AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@LogisticsAccess.FreightRead">
+<AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@LogisticsAccess.TripsRead">
+<AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@LogisticsAccess.ExpensesRead">
+    <PageHeader Title="@Texts.Get("logistics.profitability.title")" Icon="trending-up" Subtitle="@(trips is null ? Texts.Get("logistics.profitability.subtitle") : Texts.Get("logistics.profitability.count", trips.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="status">@message</div>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseView" Label="@Texts.Get("logistics.profitability.views")" />
+
+    <div class="list-toolbar">
+        <input class="form-control" type="date" aria-label="@Texts.Get("logistics.profitability.from")" @bind="from" @bind:after="ReloadAsync" />
+        <input class="form-control" type="date" aria-label="@Texts.Get("logistics.profitability.to")" @bind="to" @bind:after="ReloadAsync" />
+        <a class="btn btn-ghost" href="@ExportUrl" download="kar-lilik.csv"><AppIcon Name="arrow-down" Size="16" /> @Texts.Get("logistics.profitability.csv")</a>
+    </div>
+
+    @if (loading)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (view == "trips" && trips is not null)
+    {
+        @if (trips.Totals.Count > 0)
+        {
+            <div class="summary" role="group" aria-label="@Texts.Get("logistics.profitability.totals")">
+                @foreach (ProfitTotalDto total in trips.Totals)
+                {
+                    <div class="summary-item">
+                        <span>@total.Currency · @Texts.Get("logistics.profitability.trip-count", total.TripCount)</span>
+                        <strong>@Texts.Get("logistics.profitability.freight"): @FleetLabels.Money(total.Freight, total.Currency)</strong>
+                        <small>@Texts.Get("logistics.profitability.cost"): @FleetLabels.Money(total.Cost, total.Currency)</small>
+                        <small class="@MarginClass(total.Margin)">@Texts.Get("logistics.profitability.margin"): @FleetLabels.Money(total.Margin, total.Currency)@Percent(total.MarginPercent)</small>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (trips.MixedCount > 0 || trips.NoAmountCount > 0)
+        {
+            <p class="text-muted">@Texts.Get("logistics.profitability.excluded", trips.MixedCount, trips.NoAmountCount)</p>
+        }
+
+        @if (trips.Items.Count == 0)
+        {
+            <EmptyState Title="@Texts.Get("logistics.profitability.empty")" Icon="trending-up" />
+        }
+        else
+        {
+            <table class="record-table">
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.trip")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.start")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.carrier")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.shipments")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.freight")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.cost")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.margin")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.percent")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.warnings")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (TripProfitRowDto row in trips.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("logistics.profitability.col.trip")"><strong>@row.Number</strong></td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.start")">@FleetLabels.Date(row.PlannedStart)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.carrier")">@(row.Subcontracted ? row.CarrierName : Texts.Get("logistics.profitability.own"))</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.shipments")">@row.ShipmentCount.ToString("N0", Regional.Numbers)</td>
+                            @if (row.IsMixed)
+                            {
+                                <td data-label="@Texts.Get("logistics.profitability.freight")">@MoneyList(row.FreightByCurrency)</td>
+                                <td data-label="@Texts.Get("logistics.profitability.cost")">@MoneyList(row.CostByCurrency)</td>
+                                <td data-label="@Texts.Get("logistics.profitability.margin")" colspan="2"><span class="text-muted">@Texts.Get("logistics.profitability.mixed")</span></td>
+                            }
+                            else
+                            {
+                                <td data-label="@Texts.Get("logistics.profitability.freight")">@FleetLabels.Money(row.Freight, row.Currency)</td>
+                                <td data-label="@Texts.Get("logistics.profitability.cost")">@FleetLabels.Money(row.Cost, row.Currency)</td>
+                                <td data-label="@Texts.Get("logistics.profitability.margin")" class="@MarginClass(row.Margin)">@FleetLabels.Money(row.Margin, row.Currency)</td>
+                                <td data-label="@Texts.Get("logistics.profitability.col.percent")" class="@MarginClass(row.Margin)">@PercentValue(row.MarginPercent)</td>
+                            }
+                            <td data-label="@Texts.Get("logistics.profitability.col.warnings")">
+                                @if (row.UnpricedShipmentCount > 0)
+                                {
+                                    <span class="badge stage-proposal">@Texts.Get("logistics.profitability.unpriced", row.UnpricedShipmentCount)</span>
+                                }
+                                @if (row.PendingExpenseCount > 0)
+                                {
+                                    <span class="badge stage-proposal">@Texts.Get("logistics.profitability.pending", row.PendingExpenseCount)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <Pager PageSizeChoice="true" Page="trips.Page" PageSize="trips.PageSize" TotalCount="trips.TotalCount" PageChanged="LoadTripsAsync" />
+        }
+
+        <p class="text-muted">@Texts.Get("logistics.profitability.note")</p>
+    }
+    else if (view == "customers" && customers is not null)
+    {
+        @if (customers.Items.Count == 0)
+        {
+            <EmptyState Title="@Texts.Get("logistics.profitability.empty")" Icon="trending-up" />
+        }
+        else
+        {
+            <table class="record-table">
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.customer")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.currency")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.shipments")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.freight")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.direct-trips")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.direct-cost")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.direct-margin")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.unallocated")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (CustomerProfitRowDto row in customers.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("logistics.profitability.col.customer")"><strong>@(row.Name ?? "—")</strong></td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.currency")">@row.Currency</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.shipments")">@row.ShipmentCount.ToString("N0", Regional.Numbers)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.freight")">@FleetLabels.Money(row.Freight, row.Currency)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.direct-trips")">@row.DirectTripCount.ToString("N0", Regional.Numbers)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.direct-cost")">@FleetLabels.Money(row.DirectCost, row.Currency)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.direct-margin")" class="@MarginClass(row.DirectMargin)">@FleetLabels.Money(row.DirectMargin, row.Currency)@Percent(row.DirectMarginPercent)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.unallocated")">@row.UnallocatedTripCount.ToString("N0", Regional.Numbers)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <p class="text-muted">@Texts.Get("logistics.profitability.note")</p>
+    }
+</AuthGate>
+</AuthGate>
+</AuthGate>
+
+@code {
+    private string view = "trips";
+    private DateOnly from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+    private TripProfitabilityDto? trips;
+    private CustomerProfitabilityDto? customers;
+    private string? message;
+    private bool loading = true;
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new ViewOption("trips", Texts.Get("logistics.profitability.view.trips"), Icon: "map-pin"),
+        new ViewOption("customers", Texts.Get("logistics.profitability.view.customers"), Icon: "users"),
+    ];
+
+    private string Range => $"from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
+
+    private string ExportUrl => $"api/logistics/profitability/trips/export?{Range}";
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private void ChooseView(string key) => view = key;
+
+    private async Task ReloadAsync()
+    {
+        loading = true;
+        message = null;
+        await LoadTripsAsync(1);
+        if (message is null)
+        {
+            var result = await Api.GetAsync<CustomerProfitabilityDto>($"/api/logistics/profitability/customers?{Range}");
+            customers = result.Value;
+            message = result.Error;
+        }
+
+        loading = false;
+    }
+
+    private async Task LoadTripsAsync(int pageNumber)
+    {
+        var result = await Api.GetAsync<TripProfitabilityDto>($"/api/logistics/profitability/trips?{Range}&page={pageNumber}&pageSize={ListPaging.Size}");
+        trips = result.Value;
+        message = result.Error;
+    }
+
+    private static string MarginClass(decimal? margin) => margin < 0 ? "text-danger" : string.Empty;
+
+    private static string Percent(decimal? percent) => percent is { } p ? $" (%{p.ToString("0.#", Regional.Numbers)})" : string.Empty;
+
+    private static string PercentValue(decimal? percent) => percent is { } p ? $"%{p.ToString("0.#", Regional.Numbers)}" : "—";
+
+    private static string MoneyList(IReadOnlyList<MoneyDto> amounts) =>
+        amounts.Count == 0 ? "—" : string.Join(" + ", amounts.Select(m => FleetLabels.Money(m.Amount, m.Currency)));
+}

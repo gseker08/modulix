@@ -352,6 +352,20 @@ public class AppNavigationTests
     }
 
     [Fact]
+    public void Logistics_profitability_screen_needs_freight_trips_and_expenses_read_together()
+    {
+        string[] all = [LogisticsAccess.FreightRead, LogisticsAccess.TripsRead, LogisticsAccess.ExpensesRead];
+        Assert.Contains("Kârlılık", Nav([LogisticsAccess.ModuleKey], all).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Equal("lojistik/karlilik", Nav([LogisticsAccess.ModuleKey], all).Find("logistics.profitability")!.Route);
+        foreach (string missing in all)
+        {
+            Assert.DoesNotContain("Kârlılık", Nav([LogisticsAccess.ModuleKey], [.. all.Where(p => p != missing)]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        }
+
+        Assert.DoesNotContain("Kârlılık", Nav([], all).Roots().Select(e => e.Name));
+    }
+
+    [Fact]
     public void Logistics_expenses_screen_needs_its_own_read_permission_and_the_module()
     {
         // Masraflar kendi okuma iznine bağlıdır: sefer ya da sürücü izni yetmez; modül kapalıysa hiç görünmez.
