@@ -221,15 +221,15 @@ internal sealed class CredentialRecordStore(
     }
 
     /// <summary>Belgeye dosya eklemek ve silmek (ADR-0040) belgeyi değiştirmekle aynı kuraldır: sahip kayıtta güncelleme izni ve yazılabilir lisans.</summary>
-    public async Task<string?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken)
     {
         try
         {
-            return await VisibleForWriteAsync(id, cancellationToken) is null ? "Kayıt bulunamadı." : null;
+            return await VisibleForWriteAsync(id, cancellationToken) is null ? ServerMessages.Record.NotFound : null;
         }
         catch (RecordAccessDeniedException denied)
         {
-            return denied.Message;
+            return denied.ServerMessage;
         }
     }
 

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Modules.Hr;
+using Modulix.Modules.Hr.Records;
 
 
 namespace Modulix.Modules.Hr.Tests;
@@ -34,7 +35,7 @@ public partial class HrMessagesTests
             checkedCount++;
         }
 
-        Assert.True(checkedCount >= 171);
+        Assert.True(checkedCount >= 210);
     }
 
     [Fact]
@@ -60,7 +61,10 @@ public partial class HrMessagesTests
 
     private static IEnumerable<(string Name, ServerMessage Message)> AllMessages()
     {
-        foreach (var group in typeof(HrMessages).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
+        // Bordro ileti sınıfları HrMessages dışındadır (dilim 31a); aynı kapıdan geçer.
+        var groups = typeof(HrMessages).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
+            .Concat([typeof(PayrollMessages), typeof(PayrollWorkflowMessages), typeof(PayslipMessages)]);
+        foreach (var group in groups)
         {
             foreach (var property in group.GetProperties(BindingFlags.Public | BindingFlags.Static).Where(p => p.PropertyType == typeof(ServerMessage)))
             {
@@ -78,6 +82,11 @@ public partial class HrMessagesTests
     private static object SampleArgument(ParameterInfo parameter)
     {
         var type = Nullable.GetUnderlyingType(parameter.ParameterType) ?? parameter.ParameterType;
+        if (type == typeof(IReadOnlyList<PayrollMissingCard>))
+        {
+            return new List<PayrollMissingCard>();
+        }
+
         return type == typeof(string) ? "x" + parameter.Position
             : type == typeof(Guid) ? Guid.Empty
             : Convert.ChangeType(7, type, CultureInfo.InvariantCulture);

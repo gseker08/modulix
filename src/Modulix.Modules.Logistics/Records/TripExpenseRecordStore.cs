@@ -246,14 +246,14 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
     /// (reddedilen masraf belgesi düzeltilip yeniden gönderilir); onaylanmış masrafın belgesi değişmez (onay belgeye de bağlıdır). İptal edilmiş
     /// seferin masrafına belge eklenmez ve silinmez (masrafın kendisi de düzenlenmez).
     /// </summary>
-    protected override async Task<string?> FileWriteDeniedAsync(TripExpense entity, CancellationToken cancellationToken)
+    protected override async Task<ServerMessage?> FileWriteDeniedAsync(TripExpense entity, CancellationToken cancellationToken)
     {
         if (entity.Status is not (TripExpense.Statuses.Pending or TripExpense.Statuses.Rejected))
         {
-            return "Onaylanmış masrafın makbuzu ve fişi değiştirilemez; hatalıysa yeni masraf girin.";
+            return LogisticsMessages.Expense.ApprovedFilesLocked;
         }
 
         var tripStatus = await Context.Data.Set<Trip>().AsNoTracking().Where(t => t.Id == entity.TripId).Select(t => t.Status).SingleOrDefaultAsync(cancellationToken);
-        return tripStatus == Trip.Statuses.Cancelled ? "İptal edilen seferin masrafına makbuz ya da fiş eklenmez, silinmez." : null;
+        return tripStatus == Trip.Statuses.Cancelled ? LogisticsMessages.Expense.CancelledTripFiles : null;
     }
 }

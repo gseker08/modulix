@@ -182,13 +182,13 @@ internal abstract class CargoRecordStore<TEntity>(LogisticsStoreContext context)
     /// Belgeler süreç kapanana kadar eklenir ve silinir (ADR-0038 bölüm 27); kayıt daha erken düzenlenemez hale gelse de belge (sipariş, irsaliye, CMR)
     /// süreç boyunca gelir. Kapanınca dosyalar donar.
     /// </summary>
-    protected override Task<string?> FileWriteDeniedAsync(TEntity entity, CancellationToken cancellationToken) =>
+    protected override Task<ServerMessage?> FileWriteDeniedAsync(TEntity entity, CancellationToken cancellationToken) =>
         Task.FromResult(IsClosed(entity) ? ClosedFilesMessage : null);
 
     /// <summary>Kayıt kapandı mı (talep: karar verildi ya da iptal; sevkiyat: teslim sonucu girildi ya da iptal).</summary>
     protected abstract bool IsClosed(TEntity entity);
 
-    protected abstract string ClosedFilesMessage { get; }
+    protected abstract ServerMessage ClosedFilesMessage { get; }
 }
 
 /// <summary>
@@ -211,7 +211,7 @@ internal sealed class TransportRequestRecordStore(LogisticsStoreContext context)
 
     protected override bool IsClosed(TransportRequest entity) => entity.Status != TransportRequest.Statuses.New;
 
-    protected override string ClosedFilesMessage => "Karara bağlanan ya da iptal edilen talebin belgeleri değiştirilemez; belgeyi sevkiyata ekleyin.";
+    protected override ServerMessage ClosedFilesMessage => LogisticsMessages.Cargo.RequestFilesClosed;
 
     protected override IReadOnlyList<RecordField<TransportRequest>> Fields { get; } =
     [
@@ -276,7 +276,7 @@ internal sealed class ShipmentRecordStore(LogisticsStoreContext context) : Cargo
     protected override bool IsClosed(Shipment entity) => entity.Status is Shipment.Statuses.Delivered or Shipment.Statuses.Partial
         or Shipment.Statuses.Failed or Shipment.Statuses.Cancelled;
 
-    protected override string ClosedFilesMessage => "Teslim sonucu girilen ya da iptal edilen sevkiyatın belgeleri değiştirilemez; teslim belgesini teslim kanıtına ekleyin.";
+    protected override ServerMessage ClosedFilesMessage => LogisticsMessages.Cargo.ShipmentFilesClosed;
 
     protected override ServerMessage? CreateBlockedMessage => Context.Gate.IsOpen ? null : LogisticsMessages.Cargo.ShipmentViaRequest;
 

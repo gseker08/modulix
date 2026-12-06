@@ -169,6 +169,14 @@ internal static class LogisticsMessages
     /// <summary>Taşıma talebi ve sevkiyat.</summary>
     public static class Cargo
     {
+        public static ServerMessage RequestFilesClosed =>
+            ServerMessage.Of("logistics.server.cargo.request-files-closed", "Karara bağlanan ya da iptal edilen talebin belgeleri değiştirilemez; belgeyi sevkiyata ekleyin.");
+
+        public static ServerMessage ShipmentFilesClosed =>
+            ServerMessage.Of(
+                "logistics.server.cargo.shipment-files-closed",
+                "Teslim sonucu girilen ya da iptal edilen sevkiyatın belgeleri değiştirilemez; teslim belgesini teslim kanıtına ekleyin.");
+
         public static ServerMessage DeliveryBeforePickup =>
             ServerMessage.Of("logistics.server.cargo.delivery-before-pickup", "Teslim günü yükleme gününden önce olamaz.");
 
@@ -203,6 +211,12 @@ internal static class LogisticsMessages
     /// <summary>Sefer masrafı.</summary>
     public static class Expense
     {
+        public static ServerMessage ApprovedFilesLocked =>
+            ServerMessage.Of("logistics.server.expense.approved-files-locked", "Onaylanmış masrafın makbuzu ve fişi değiştirilemez; hatalıysa yeni masraf girin.");
+
+        public static ServerMessage CancelledTripFiles =>
+            ServerMessage.Of("logistics.server.expense.cancelled-trip-files", "İptal edilen seferin masrafına makbuz ya da fiş eklenmez, silinmez.");
+
         public static ServerMessage ApprovedLocked =>
             ServerMessage.Of("logistics.server.expense.approved-locked", "Onaylanmış masraf değiştirilemez; hatalıysa yeni masraf girin.");
 
@@ -255,6 +269,9 @@ internal static class LogisticsMessages
     /// <summary>Sefer ve durakları.</summary>
     public static class Trip
     {
+        public static ServerMessage FilesFrozen =>
+            ServerMessage.Of("logistics.server.trip.files-frozen", "Sefer kapandığı için belgeleri donmuştur; dosya eklenemez ya da silinemez.");
+
         public static ServerMessage NotDeletable =>
             ServerMessage.Of("logistics.server.trip.not-deletable", "Sefer silinmez; gerekirse iptal edin.");
 
@@ -310,6 +327,9 @@ internal static class LogisticsMessages
     /// <summary>Teslim kanıtı.</summary>
     public static class Proof
     {
+        public static ServerMessage FilesFrozen =>
+            ServerMessage.Of("logistics.server.proof.files-frozen", "Sefer kapandığı için teslim kanıtı donmuştur; fotoğraf ve imza eklenemez ya da silinemez.");
+
         public static ServerMessage Immutable =>
             ServerMessage.Of("logistics.server.proof.immutable", "Teslim kanıtı değiştirilemez ve silinemez; düzeltme için yeni kanıt girin.");
 

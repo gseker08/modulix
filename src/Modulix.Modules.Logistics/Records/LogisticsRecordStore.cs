@@ -36,7 +36,7 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
     /// Kayıt düzeyinde yan yazma kuralı (ADR-0040 K2, ADR-0038 bölüm 24): kayda dosya eklemek ve silmek, tür izninden sonra kaydın kendi kuralına da
     /// uymalıdır. Kural <see cref="FileWriteDeniedAsync"/>'tedir; kayıt bulunamazsa karar okuma denetimine kalır.
     /// </summary>
-    public async Task<string?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken) =>
+    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken) =>
         await Data.Set<TEntity>().AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is { } entity
             ? await FileWriteDeniedAsync(entity, cancellationToken)
             : null;
@@ -216,7 +216,7 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
     /// Bu kayda dosya eklenemez/silinemezse nedeni (403). Varsayılan: kural yok (tür güncelleme izni yeter). Kaydı yalnızca belirli durumda
     /// değiştirilebilen ya da değişmeyen depolar (ör. onaylanmış masraf, teslim kanıtı) aynı kuralı burada da verir; yoksa dosya kaydın kuralını atlatır.
     /// </summary>
-    protected virtual Task<string?> FileWriteDeniedAsync(TEntity entity, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+    protected virtual Task<ServerMessage?> FileWriteDeniedAsync(TEntity entity, CancellationToken cancellationToken) => Task.FromResult<ServerMessage?>(null);
 
     /// <summary>
     /// Kayıtlar dışarı verilmeden önce, hesaplanan alanların ihtiyaç duyduğu bağlı veriyi toplu yükler (ör. masrafın seferi iptal edildi mi). Liste
