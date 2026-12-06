@@ -80,18 +80,19 @@ internal sealed record PayrollCsvFile(string FileName, byte[] Content);
 /// <summary>Bordro iş akışı sunucu iletileri (düz metin).</summary>
 internal static class PayrollWorkflowMessages
 {
-    public static ServerMessage NoLines => "Kilitlemek için dönemde en az bir bordro satırı olmalıdır.";
+    public static ServerMessage NoLines => ServerMessage.Of("hr.server.payroll.no-lines", "Kilitlemek için dönemde en az bir bordro satırı olmalıdır.");
 
-    public static ServerMessage NoParameters => "Bu dönem için geçerli bir mevzuat tablosu kaydı yok; önce mevzuat tablosunu açın.";
+    public static ServerMessage NoParameters => ServerMessage.Of("hr.server.payroll.no-parameters", "Bu dönem için geçerli bir mevzuat tablosu kaydı yok; önce mevzuat tablosunu açın.");
 
-    public static ServerMessage LaterLocked => "Aynı yıl ve şirkette sonraki bir ay zaten kilitli; bordro dönemleri artan ay sırasıyla kilitlenir.";
+    public static ServerMessage LaterLocked => ServerMessage.Of("hr.server.payroll.later-locked", "Aynı yıl ve şirkette sonraki bir ay zaten kilitli; bordro dönemleri artan ay sırasıyla kilitlenir.");
 
     public static ServerMessage MissingCards(IReadOnlyList<PayrollMissingCard> missing) =>
-        $"Geçerli ücret kartı olmayan çalışanlar var: {string.Join(", ", missing.Take(10).Select(m => m.EmployeeName))}{(missing.Count > 10 ? $" (+{missing.Count - 10})" : string.Empty)}";
+        ServerMessage.Of("hr.server.payroll.missing-cards", "Geçerli ücret kartı olmayan çalışanlar var: {0}",
+            $"{string.Join(", ", missing.Take(10).Select(m => m.EmployeeName))}{(missing.Count > 10 ? $" (+{missing.Count - 10})" : string.Empty)}");
 
-    public static ServerMessage ExportOnlyLocked => "Yalnızca kilitli bordro dönemi dışa aktarılır.";
+    public static ServerMessage ExportOnlyLocked => ServerMessage.Of("hr.server.payroll.export-only-locked", "Yalnızca kilitli bordro dönemi dışa aktarılır.");
 
-    public static ServerMessage ReasonTooLong(int max) => $"Gerekçe en çok {max} karakter olabilir.";
+    public static ServerMessage ReasonTooLong(int max) => ServerMessage.Of("hr.server.payroll.reason-too-long", "Gerekçe en çok {0} karakter olabilir.", max);
 
     public static string PreviousNotLocked => "Önceki ay bu şirket için kilitli değil; kümülatif gelir vergisi matrahı eksik olabilir.";
 

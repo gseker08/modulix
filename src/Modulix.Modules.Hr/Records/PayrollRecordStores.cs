@@ -15,56 +15,66 @@ namespace Modulix.Modules.Hr.Records;
 // (PayrollCompanyRecordStore). Hiçbir tür silinmez; yalnızca taslak dönemin satırı ve kalemi silinebilir. Özel alan, hassas alan ve otomasyon
 // yoktur; yazma izni hr.payroll.manage, okuma hr.payroll.view'dir. Kimse kendi ücret kartını, satırını ya da kalemini yazamaz (403).
 
-/// <summary>Bordro sunucu iletileri (düz metin; çeviri sözlüğe taşınınca anahtarlanır).</summary>
+/// <summary>Bordro sunucu iletileri (<c>hr.server.payroll.*</c>, ADR-0034 §6).</summary>
 internal static class PayrollMessages
 {
-    public static ServerMessage OwnRecord => "Kendi ücret kartınız ve bordro satırınız üzerinde işlem yapamazsınız.";
+    public static ServerMessage OwnRecord => ServerMessage.Of("hr.server.payroll.own-record", "Kendi ücret kartınız ve bordro satırınız üzerinde işlem yapamazsınız.");
 
-    public static ServerMessage CardNoDelete => "Ücret kartları silinmez; kartı iptal edin.";
+    public static ServerMessage CardNoDelete => ServerMessage.Of("hr.server.payroll.card-no-delete", "Ücret kartları silinmez; kartı iptal edin.");
 
-    public static ServerMessage CardCancelledLocked => "İptal edilmiş ücret kartı değiştirilemez.";
+    public static ServerMessage CardCancelledLocked => ServerMessage.Of("hr.server.payroll.card-cancelled-locked", "İptal edilmiş ücret kartı değiştirilemez.");
 
-    public static ServerMessage CardUsed => "Kilitli bordroda kullanılan ücret kartı değiştirilemez ve iptal edilemez.";
+    public static ServerMessage CardUsed => ServerMessage.Of("hr.server.payroll.card-used", "Kilitli bordroda kullanılan ücret kartı değiştirilemez ve iptal edilemez.");
 
-    public static ServerMessage CardDuplicate => "Bu çalışanın aynı geçerlilik başlangıcıyla etkin bir ücret kartı var.";
+    public static ServerMessage CardDuplicate => ServerMessage.Of("hr.server.payroll.card-duplicate", "Bu çalışanın aynı geçerlilik başlangıcıyla etkin bir ücret kartı var.");
 
-    public static ServerMessage SetNoDelete => "Mevzuat tablosu kayıtları silinmez.";
+    public static ServerMessage SetNoDelete => ServerMessage.Of("hr.server.payroll.set-no-delete", "Mevzuat tablosu kayıtları silinmez.");
 
-    public static ServerMessage SetUsed => "Kilitli bir bordro döneminde kullanılan mevzuat tablosu kaydı değiştirilemez; yeni geçerlilik tarihli kayıt açın.";
+    public static ServerMessage SetUsed => ServerMessage.Of("hr.server.payroll.set-used", "Kilitli bir bordro döneminde kullanılan mevzuat tablosu kaydı değiştirilemez; yeni geçerlilik tarihli kayıt açın.");
 
-    public static ServerMessage SetDuplicate => "Bu geçerlilik başlangıcıyla bir mevzuat tablosu kaydı zaten var.";
+    public static ServerMessage SetDuplicate => ServerMessage.Of("hr.server.payroll.set-duplicate", "Bu geçerlilik başlangıcıyla bir mevzuat tablosu kaydı zaten var.");
 
-    public static ServerMessage SetFirstOfMonth => "Geçerlilik başlangıcı ayın ilk günü olmalıdır.";
+    public static ServerMessage SetFirstOfMonth => ServerMessage.Of("hr.server.payroll.set-first-of-month", "Geçerlilik başlangıcı ayın ilk günü olmalıdır.");
 
-    public static ServerMessage SetDiscount => "İşveren indirimi işveren SGK oranından büyük olamaz.";
+    public static ServerMessage SetDiscount => ServerMessage.Of("hr.server.payroll.set-discount", "İşveren indirimi işveren SGK oranından büyük olamaz.");
 
-    public static ServerMessage PeriodNoDelete => "Bordro dönemleri silinmez; dönemi iptal edin.";
+    public static ServerMessage PeriodNoDelete => ServerMessage.Of("hr.server.payroll.period-no-delete", "Bordro dönemleri silinmez; dönemi iptal edin.");
 
-    public static ServerMessage PeriodDuplicate => "Bu şirket için bu yıl ve ayda iptal edilmemiş bir bordro dönemi zaten var.";
+    public static ServerMessage PeriodDuplicate => ServerMessage.Of("hr.server.payroll.period-duplicate", "Bu şirket için bu yıl ve ayda iptal edilmemiş bir bordro dönemi zaten var.");
 
-    public static ServerMessage CancelLaterLocked => "Aynı yıl ve şirkette sonraki bir ay kilitli; önce sonraki ayların iptal edilmesi gerekir.";
+    public static ServerMessage CancelLaterLocked => ServerMessage.Of("hr.server.payroll.cancel-later-locked", "Aynı yıl ve şirkette sonraki bir ay kilitli; önce sonraki ayların iptal edilmesi gerekir.");
 
-    public static ServerMessage PeriodDraftOnly => "Yalnızca taslak bordro dönemi değiştirilebilir.";
+    public static ServerMessage PeriodDraftOnly => ServerMessage.Of("hr.server.payroll.period-draft-only", "Yalnızca taslak bordro dönemi değiştirilebilir.");
 
-    public static ServerMessage PeriodNotFound => "Bordro dönemi bulunamadı.";
+    public static ServerMessage PeriodNotFound => ServerMessage.Of("hr.server.payroll.period-not-found", "Bordro dönemi bulunamadı.");
 
-    public static ServerMessage LineNotFound => "Bordro satırı bulunamadı.";
+    public static ServerMessage LineNotFound => ServerMessage.Of("hr.server.payroll.line-not-found", "Bordro satırı bulunamadı.");
 
-    public static ServerMessage LinesDraftOnly => "Bordro satırı ve kalemi yalnızca taslak dönemde eklenir, değiştirilir ve silinir.";
+    public static ServerMessage LinesDraftOnly => ServerMessage.Of("hr.server.payroll.lines-draft-only", "Bordro satırı ve kalemi yalnızca taslak dönemde eklenir, değiştirilir ve silinir.");
 
-    public static ServerMessage LineDuplicate => "Bu çalışanın bu dönemde zaten bir bordro satırı var.";
+    public static ServerMessage LineDuplicate => ServerMessage.Of("hr.server.payroll.line-duplicate", "Bu çalışanın bu dönemde zaten bir bordro satırı var.");
 
-    public static ServerMessage HalfStep => "Gün sayısı 0,5 adımlarla girilir.";
+    public static ServerMessage HalfStep => ServerMessage.Of("hr.server.payroll.half-step", "Gün sayısı 0,5 adımlarla girilir.");
 
-    public static ServerMessage DaysOverMonth(int days) => $"Çalışılan, ücretli ve ücretsiz izin günlerinin toplamı ayın gün sayısını ({days}) aşamaz.";
+    public static ServerMessage DaysOverMonth(int days) => ServerMessage.Of("hr.server.payroll.days-over-month", "Çalışılan, ücretli ve ücretsiz izin günlerinin toplamı ayın gün sayısını ({0}) aşamaz.", days);
 
-    public static ServerMessage ItemLimit => $"Bir bordro satırına en çok {PayrollLineItem.MaxPerLine} kalem eklenebilir.";
+    public static ServerMessage ItemLimit => ServerMessage.Of("hr.server.payroll.item-limit", "Bir bordro satırına en çok {0} kalem eklenebilir.", PayrollLineItem.MaxPerLine);
 
-    public static ServerMessage BracketsTooLong => "Gelir vergisi dilimleri çok uzun.";
+    public static ServerMessage BracketsTooLong => ServerMessage.Of("hr.server.payroll.brackets-too-long", "Gelir vergisi dilimleri çok uzun.");
 
-    public static ServerMessage BracketsFormat => "Gelir vergisi dilimleri [{\"upTo\": sayı, \"rate\": oran}, ...] biçiminde bir liste olmalıdır.";
+    public static ServerMessage BracketsFormat => ServerMessage.Of("hr.server.payroll.brackets-format", "Gelir vergisi dilimleri [{\"upTo\": sayı, \"rate\": oran}, ...] biçiminde bir liste olmalıdır.");
 
-    public static ServerMessage ReasonRequired => "Gerekçe zorunludur.";
+    public static ServerMessage BracketsEmpty => ServerMessage.Of("hr.server.payroll.brackets-empty", "En az bir gelir vergisi dilimi gerekir.");
+
+    public static ServerMessage BracketRate => ServerMessage.Of("hr.server.payroll.bracket-rate", "Dilim oranı 0 ile 1 arasında olmalıdır.");
+
+    public static ServerMessage BracketLastUnbounded => ServerMessage.Of("hr.server.payroll.bracket-last-unbounded", "Son dilim sınırsız olmalıdır.");
+
+    public static ServerMessage BracketAscending => ServerMessage.Of("hr.server.payroll.bracket-ascending", "Dilim üst sınırları artan sırada olmalıdır.");
+
+    public static ServerMessage TemplateNotFound => ServerMessage.Of("hr.server.payroll.template-not-found", "Bu yıl için mevzuat şablonu yok.");
+
+    public static ServerMessage ReasonRequired => ServerMessage.Of("hr.server.payroll.reason-required", "Gerekçe zorunludur.");
 }
 
 /// <summary>

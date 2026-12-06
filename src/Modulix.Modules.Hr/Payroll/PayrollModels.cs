@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Modulix.Core.Contracts.Localization;
+using Modulix.Modules.Hr.Records;
 using System.Text.Json.Serialization;
 
 namespace Modulix.Modules.Hr.Payroll;
@@ -88,13 +90,13 @@ public static class IncomeTaxBrackets
     }
 
     /// <summary>
-    /// Dilimler artan sınırlı olmalı, son dilim sınırsız olmalı, oranlar 0–1 arasında olmalı. Sorun yoksa null, varsa Türkçe ileti döner.
+    /// Dilimler artan sınırlı olmalı, son dilim sınırsız olmalı, oranlar 0–1 arasında olmalı. Sorun yoksa null, varsa anahtarlı ileti döner.
     /// </summary>
-    public static string? Validate(IReadOnlyList<IncomeTaxBracket>? brackets)
+    public static ServerMessage? Validate(IReadOnlyList<IncomeTaxBracket>? brackets)
     {
         if (brackets is null || brackets.Count == 0)
         {
-            return "En az bir gelir vergisi dilimi gerekir.";
+            return PayrollMessages.BracketsEmpty;
         }
 
         decimal previous = 0m;
@@ -103,7 +105,7 @@ public static class IncomeTaxBrackets
             IncomeTaxBracket bracket = brackets[i];
             if (bracket.Rate < 0m || bracket.Rate > 1m)
             {
-                return "Dilim oranı 0 ile 1 arasında olmalıdır.";
+                return PayrollMessages.BracketRate;
             }
 
             bool last = i == brackets.Count - 1;
@@ -111,14 +113,14 @@ public static class IncomeTaxBrackets
             {
                 if (bracket.UpTo is not null)
                 {
-                    return "Son dilim sınırsız olmalıdır.";
+                    return PayrollMessages.BracketLastUnbounded;
                 }
             }
             else
             {
                 if (bracket.UpTo is null || bracket.UpTo <= previous)
                 {
-                    return "Dilim üst sınırları artan sırada olmalıdır.";
+                    return PayrollMessages.BracketAscending;
                 }
 
                 previous = bracket.UpTo.Value;
