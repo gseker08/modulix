@@ -59,6 +59,8 @@
     {
         if (PartyId is not { } party || !Available)
         {
+            summary = null;
+            loadedFor = null;
             return;
         }
 

@@ -2,9 +2,11 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Logistics;
 using Modulix.Shared.Records;
@@ -50,6 +52,40 @@ public class CustomerShipmentSummaryTests(ModulixApiFactory factory) : IClassFix
         Assert.Equal(Iso(Today.AddDays(1)), Iso(summary.Last.PickupDate));
         Assert.Equal(new CustomerDeliverySuccessDto(1, 0, 1, 50.0m), summary.Delivery);
         Assert.Equal(new CustomerTopRouteDto("Ankara", "TR", "İzmir", "TR", 4), summary.TopRoute);
+    }
+
+    [Fact]
+    public async Task Late_counts_only_open_shipments_whose_delivery_by_has_passed()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+
+        var overdue = await ApprovedShipmentAsync(manager, s.CustomerId);
+        var upcoming = await ApprovedShipmentAsync(manager, s.CustomerId);
+        var undated = await ApprovedShipmentAsync(manager, s.CustomerId);
+        await SetDatesAsync(s.TenantId, overdue.Id, Today.AddDays(-10), Today.AddDays(-5));
+        await SetDatesAsync(s.TenantId, upcoming.Id, Today.AddDays(-1), Today.AddDays(5));
+        await SetDatesAsync(s.TenantId, undated.Id, Today.AddDays(-1), null);
+
+        var summary = await SummaryAsync(manager, s.CustomerId);
+        Assert.Equal(3, summary.Total);
+        Assert.Equal(3, summary.Open);
+        Assert.Equal(1, summary.Late);
+    }
+
+    [Fact]
+    public async Task Top_route_ignores_shipments_older_than_twelve_months_but_total_counts_them()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+
+        var old = await ApprovedShipmentAsync(manager, s.CustomerId);
+        await ApprovedShipmentAsync(manager, s.CustomerId);
+        await SetDatesAsync(s.TenantId, old.Id, Today.AddMonths(-13), null);
+
+        var summary = await SummaryAsync(manager, s.CustomerId);
+        Assert.Equal(2, summary.Total);
+        Assert.Equal(new CustomerTopRouteDto("Ankara", "TR", "İzmir", "TR", 1), summary.TopRoute);
     }
 
     [Fact]
@@ -99,6 +135,16 @@ public class CustomerShipmentSummaryTests(ModulixApiFactory factory) : IClassFix
     }
 
     // --- yardımcılar ---
+
+    // Geçmiş tarihli kayıt genel uçtan doğrulamaya takıldığı için tarihler doğrudan veritabanında ayarlanır.
+    private async Task SetDatesAsync(Guid tenantId, Guid shipmentId, DateOnly pickup, DateOnly? deliveryBy)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        int rows = await db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE [logistics].[Shipments] SET [PickupDate] = {pickup}, [DeliveryBy] = {deliveryBy} WHERE [Id] = {shipmentId} AND [TenantId] = {tenantId}");
+        Assert.Equal(1, rows);
+    }
 
     private sealed record Setup(Guid TenantId, Guid CustomerId, ModulixUser Manager, ModulixUser Outsider);
 
