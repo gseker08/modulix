@@ -76,6 +76,7 @@
         }
 
         loadedFor = key;
+        await Lookups.LoadAsync();
         var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{LogisticsAccess.LaneEntityKey}?partyId={party}&isActive=true&sort=origin&pageSize=20");
         rows = result.Value?.Items;
         error = result.IsSuccess ? null : result.Error;
