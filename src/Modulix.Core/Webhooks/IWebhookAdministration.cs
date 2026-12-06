@@ -1,13 +1,21 @@
+using Modulix.Core.Contracts.Localization;
+
 namespace Modulix.Core.Webhooks;
 
 /// <summary>İş kuralı ihlali (422); ileti kullanıcıya gösterilir.</summary>
-public sealed class WebhookValidationException(string message, string? field = null) : Exception(message)
+public sealed class WebhookValidationException(ServerMessage message, string? field = null) : Exception(message.Text)
 {
     public string? Field { get; } = field;
+
+    /// <summary>Çevrilebilir ileti; <see cref="Exception.Message"/> Türkçe kaynak metindir.</summary>
+    public ServerMessage Localized { get; } = message;
 }
 
 /// <summary>Eşzamanlı değişiklik (409).</summary>
-public sealed class WebhookConflictException(string message) : Exception(message);
+public sealed class WebhookConflictException(ServerMessage message) : Exception(message.Text)
+{
+    public ServerMessage Localized { get; } = message;
+}
 
 /// <summary>Uç noktaya seçilebilen iş olayı (firmada açık modülün beyanı).</summary>
 public sealed record WebhookEventOption(string EventType, string ModuleKey, string DisplayName, int SchemaVersion, IReadOnlyList<string> Fields);
