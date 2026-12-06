@@ -498,4 +498,20 @@ internal static class LogisticsMessages
         public static ServerMessage Forbidden =>
             ServerMessage.Of("logistics.server.dashboard.forbidden", "Panoyu görmek için talep, sevkiyat, sefer ya da sürücü okuma izni gerekir.");
     }
+
+    /// <summary>Sefer kârlılığı raporu (dilim 9b ilk adım).</summary>
+    public static class Profitability
+    {
+        public static ServerMessage Forbidden =>
+            ServerMessage.Of("logistics.server.profitability.forbidden", "Kârlılığı görmek için navlun, sefer ve masraf okuma izinleri gerekir.");
+
+        public static ServerMessage RangeRequired =>
+            ServerMessage.Of("logistics.server.profitability.range-required", "Başlangıç ve bitiş tarihi yyyy-AA-gg biçiminde verilmeli, bitiş başlangıçtan önce olmamalıdır.");
+
+        public static ServerMessage RangeTooLong(string maxDays) =>
+            ServerMessage.Of("logistics.server.profitability.range-too-long", "Tarih aralığı en çok {0} gün olabilir.", maxDays);
+
+        public static ServerMessage TooManyTrips(string limit) =>
+            ServerMessage.Of("logistics.server.profitability.too-many-trips", "Aralıkta {0} seferden fazla tamamlanmış sefer var; aralığı daraltın.", limit);
+    }
 }

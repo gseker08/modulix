@@ -80,6 +80,7 @@ public sealed record AppShortcut(
 /// <param name="Hosted">Alt uygulamada: ev sahibinin menüsündeki yeri; <c>null</c> ise ev sahibinin menüsünde görünmez.</param>
 /// <param name="Description">Ana uygulamada: paneldeki kartta adın altında görünen kısa açıklama (Türkçe kaynak metin; çevirisi <c>nav.app.{id}.desc</c>).</param>
 /// <param name="MenuParentId">Alt uygulamada: bu ekran menüde ayrı satır olmaz, belirtilen ekranın (aynı uygulamada) altında sayılır; route'u çalışmaya devam eder.</param>
+/// <param name="AllPermissions">Bunların hepsi gerekir (birden çok alanı birleştiren ekranlar).</param>
 public sealed record AppDefinition(
     string Id,
     string? ParentId,
@@ -97,7 +98,8 @@ public sealed record AppDefinition(
     string? HostId = null,
     HostPlacement? Hosted = null,
     string? MenuParentId = null,
-    string? Description = null);
+    string? Description = null,
+    IReadOnlyList<string>? AllPermissions = null);
 
 /// <summary>
 /// Panelde ana uygulamaları ya da sol menüde bir uygulamanın ekranlarını bir araya getiren başlık. Yalnızca görsel
@@ -294,6 +296,7 @@ public static class AppCatalog
         new("logistics.shipments", Logistics, "Sevkiyatlar", "truck", "lojistik/sevkiyatlar", 6, LogisticsAccess.ModuleKey, LogisticsAccess.ShipmentsRead),
         new("logistics.trips", Logistics, "Seferler", "map-pin", "lojistik/seferler", 8, LogisticsAccess.ModuleKey, LogisticsAccess.TripsRead, Tone: AppTone.Teal),
         new("logistics.expenses", Logistics, "Masraflar", "wallet", "lojistik/masraflar", 9, LogisticsAccess.ModuleKey, LogisticsAccess.ExpensesRead),
+        new("logistics.profitability", Logistics, "Kârlılık", "trending-up", "lojistik/karlilik", 10, LogisticsAccess.ModuleKey, AllPermissions: [LogisticsAccess.FreightRead, LogisticsAccess.TripsRead, LogisticsAccess.ExpensesRead]),
         new("logistics.drivers", Logistics, "Sürücüler", "user", "lojistik/suruculer", 10, LogisticsAccess.ModuleKey, LogisticsAccess.DriversRead),
         new("logistics.carrier-terms", Logistics, "Taşıyıcı anlaşmaları", "file-text", "lojistik/tasiyici-anlasmalari", 20, LogisticsAccess.ModuleKey, LogisticsAccess.CarriersRead, Tone: AppTone.Teal),
         new("logistics.lanes", Logistics, "Güzergâhlar", "route", "lojistik/guzergahlar", 22, LogisticsAccess.ModuleKey, LogisticsAccess.LanesRead, Tone: AppTone.Teal),

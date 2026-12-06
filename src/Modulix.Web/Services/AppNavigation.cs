@@ -43,6 +43,11 @@ public sealed class AppNavigation(SessionState session)
             return false;
         }
 
+        if (app.AllPermissions is not null && !app.AllPermissions.All(session.Can))
+        {
+            return false;
+        }
+
         return app.AnyPermission is null || session.CanAny(app.AnyPermission);
     }
 
