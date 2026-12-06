@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Localization;
 using System.Text;
 
 namespace Modulix.Core.Files;
@@ -67,46 +68,46 @@ public static class FileRules
     /// (en az <see cref="SignatureProbeBytes"/>, içerik daha kısaysa tamamı); <paramref name="length"/> tüm içeriğin uzunluğudur.
     /// Metin dosyalarında ikili bayt denetimi başlık üzerinde yapılır; tam içerik denetimi dilim 2'nin (tarama) işidir.
     /// </summary>
-    public static (string? FileName, string? ContentType, string? Error) Validate(string? fileName, ReadOnlySpan<byte> head, long length, long maxBytes)
+    public static (string? FileName, string? ContentType, ServerMessage? Error) Validate(string? fileName, ReadOnlySpan<byte> head, long length, long maxBytes)
     {
         var name = SafeName(fileName);
         if (name is null)
         {
-            return (null, null, "Dosya adı zorunludur.");
+            return (null, null, ServerMessages.File.NameRequired);
         }
 
         if (length == 0)
         {
-            return (null, null, "Dosya boş olamaz.");
+            return (null, null, ServerMessages.File.Empty);
         }
 
         if (length > maxBytes)
         {
-            return (null, null, $"Dosya en fazla {FormatSize(maxBytes)} olabilir.");
+            return (null, null, ServerMessages.File.TooLarge(FormatSize(maxBytes)));
         }
 
         var extension = Path.GetExtension(name);
         if (!Allowed.TryGetValue(extension, out var rule))
         {
-            return (null, null, $"Bu dosya türüne izin verilmez. İzinli türler: {string.Join(", ", Allowed.Keys.Order())}.");
+            return (null, null, ServerMessages.File.TypeNotAllowed(string.Join(", ", Allowed.Keys.Order())));
         }
 
         var stem = Path.GetFileNameWithoutExtension(name);
         if (Dangerous.Any(d => stem.Contains(d, StringComparison.OrdinalIgnoreCase)))
         {
-            return (null, null, "Dosya adı çalıştırılabilir ya da betik uzantısı içeremez.");
+            return (null, null, ServerMessages.File.ExecutableName);
         }
 
         if (rule.Signature is { } signature)
         {
             if (head.Length < signature.Length || !head[..signature.Length].SequenceEqual(signature))
             {
-                return (null, null, "Dosya içeriği uzantısıyla uyuşmuyor.");
+                return (null, null, ServerMessages.File.ContentMismatch);
             }
         }
         else if (head.Contains((byte)0))
         {
-            return (null, null, "Metin dosyası ikili içerik barındıramaz.");
+            return (null, null, ServerMessages.File.BinaryInText);
         }
 
         return (name, rule.ContentType, null);
