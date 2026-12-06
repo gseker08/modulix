@@ -252,6 +252,102 @@ public class ShipmentTrackingTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(2, statuses.Count(x => x == HttpStatusCode.TooManyRequests));
     }
 
+    [Fact]
+    public async Task Disabled_logistics_module_gives_the_same_404()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var anonymous = factory.CreateClient();
+        var shipment = await ApprovedShipmentAsync(admin, s.CustomerId);
+        var token = (await IssueAsync(admin, shipment.Id)).Token;
+        Assert.Equal(HttpStatusCode.OK, (await ViewAsync(anonymous, s.Tenant.Slug, token)).StatusCode);
+
+        var reference = await ViewAsync(anonymous, s.Tenant.Slug, RandomToken());
+        await factory.SetModuleAsync(s.Tenant.Id, "logistics", enabled: false);
+        var response = await ViewAsync(anonymous, s.Tenant.Slug, token);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(NormalizeBody(await reference.Content.ReadAsStringAsync()), NormalizeBody(await response.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task Cancelled_shipment_stays_visible_for_30_days_after_the_cancellation()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var anonymous = factory.CreateClient();
+        var shipment = await ApprovedShipmentAsync(admin, s.CustomerId);
+        var token = (await IssueAsync(admin, shipment.Id)).Token;
+
+        var cancel = await admin.PostAsJsonAsync($"/api/logistics/shipments/{shipment.Id}/actions",
+            new RunLogisticsActionRequest("cancel", shipment.Version, "Müşteri vazgeçti"));
+        Assert.True(cancel.IsSuccessStatusCode, await cancel.Content.ReadAsStringAsync());
+
+        var open = await ViewAsync(anonymous, s.Tenant.Slug, token);
+        Assert.Equal(HttpStatusCode.OK, open.StatusCode);
+        Assert.Equal("cancelled", JsonNode.Parse(await open.Content.ReadAsStringAsync())!["status"]!.GetValue<string>());
+
+        // Teslim kanıtı yok: kapanış anı sevkiyatın son güncellenme zamanıdır.
+        DateTimeOffset old = DateTimeOffset.UtcNow.AddDays(-31);
+        Guid tenantId = s.Tenant.Id;
+        using (var scope = factory.OpenScope(tenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            int rows = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE [logistics].[Shipments] SET [UpdatedAt] = {old} WHERE [Id] = {shipment.Id} AND [TenantId] = {tenantId}");
+            Assert.Equal(1, rows);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await ViewAsync(anonymous, s.Tenant.Slug, token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task User_of_another_company_cannot_manage_the_link()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, "logistics", enabled: true);
+        await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
+        var company = await factory.CreateCompanyAsync(tenant.Id, "Ana Şirket", isDefault: true);
+        var second = await factory.CreateCompanyAsync(tenant.Id, "İkinci Şirket");
+        var admin = await factory.CreateUserAsync(tenant);
+        var userA = await factory.CreateUserAsync(tenant);
+        var userB = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        await factory.AssignCompanyAsync(tenant.Id, await factory.GetMembershipIdAsync(userA.Id, tenant.Id), company.Id);
+        await factory.AssignCompanyAsync(tenant.Id, await factory.GetMembershipIdAsync(userB.Id, tenant.Id), second.Id);
+        string[] permissions = [RequestsRead, RequestsWrite, RequestsApprove, ShipmentsRead, ShipmentsWrite];
+        await factory.CreateRoleAsync(tenant.Id, permissions, Scope.All, userA, userB);
+
+        using var adminClient = await LoginAsync(admin);
+        var customer = await PostAsync(adminClient, Parties, new JsonObject { ["name"] = $"Müşteri {Guid.NewGuid():N}"[..20], ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] });
+        using var a = await LoginAsync(userA);
+        using var b = await LoginAsync(userB);
+        var shipment = await ApprovedShipmentAsync(a, customer.Id);
+        var token = (await IssueAsync(a, shipment.Id)).Token;
+        using var anonymous = factory.CreateClient();
+
+        string url = $"/api/logistics/shipments/{shipment.Id}/tracking-link";
+        Assert.Equal(HttpStatusCode.NotFound, (await b.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsync(url, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.DeleteAsync(url)).StatusCode);
+
+        // A'nın bağlantısı etkilenmedi.
+        Assert.True((await a.GetFromJsonAsync<TrackingLinkStatusDto>(url))!.Active);
+        Assert.Equal(HttpStatusCode.OK, (await ViewAsync(anonymous, tenant.Slug, token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Oversized_public_body_is_rejected_with_413()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, "logistics", enabled: true);
+        using var anonymous = factory.CreateClient();
+
+        var response = await ViewAsync(anonymous, tenant.Slug, new string('a', 5 * 1024));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
     // --- yardımcılar ---
 
     private sealed record Setup(Tenant Tenant, Guid CustomerId, ModulixUser Admin, ModulixUser Reader, ModulixUser Outsider)
