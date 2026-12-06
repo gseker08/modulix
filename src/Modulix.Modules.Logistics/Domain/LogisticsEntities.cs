@@ -138,6 +138,37 @@ public sealed class Lane : LogisticsEntity
 }
 
 /// <summary>
+/// Güzergâh tarifesi (ADR-0038, dilim 3): güzergâha bağlı tutar. Türü güzergâhın rolünden gelir (müşteri güzergâhı = satış, taşıyıcı güzergâhı =
+/// maliyet); ayrı tür alanı yoktur. Aynı güzergâhın etkin tarifelerinin geçerlilik aralıkları çakışamaz. Tutar hassas alandır (navlun izni).
+/// </summary>
+public sealed class LaneRate : LogisticsEntity
+{
+    public const int UnitMaxLength = 10;
+    public const int NotesMaxLength = 2000;
+
+    /// <summary>Tarifenin bağlı olduğu güzergâh; yalnız oluştururken seçilir.</summary>
+    public Guid LaneId { get; internal set; }
+
+    public DateOnly ValidFrom { get; internal set; }
+
+    /// <summary>Boşsa süresiz.</summary>
+    public DateOnly? ValidTo { get; internal set; }
+
+    /// <summary>ISO 4217 para birimi (büyük harf).</summary>
+    public string Currency { get; internal set; } = string.Empty;
+
+    public decimal Amount { get; internal set; }
+
+    /// <summary><see cref="Modulix.Shared.Logistics.LaneRateUnits"/> anahtarı (trip, ton, pallet).</summary>
+    public string Unit { get; internal set; } = string.Empty;
+
+    /// <summary>Pasif tarife çakışma denetimine ve marj hesabına girmez.</summary>
+    public bool IsActive { get; internal set; } = true;
+
+    public string? Notes { get; internal set; }
+}
+
+/// <summary>
 /// Taşıyıcı anlaşması (ADR-0038 K4, dilim 3b): taşeron taşıyıcıyla yapılan çalışma koşulu. Taşıyıcının kimliği <c>core.Party</c>'dir
 /// ("Taşıyıcı" ilişki rolü); bu kayıt yalnızca ilişkinin koşulunu (geçerlilik, para birimi, ödeme vadesi, ücret açıklaması, performans
 /// notu) tutar. Aynı taşıyıcının etkin anlaşmalarının geçerlilik aralıkları çakışamaz: bir günde tek geçerli anlaşma olur. Tarife ve

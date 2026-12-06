@@ -86,6 +86,15 @@ internal sealed class LaneRecordStore(LogisticsStoreContext context) : Logistics
         return source.Where(l => parties.Contains(l.PartyId) || l.OriginCity.Contains(term) || l.DestinationCity.Contains(term));
     }
 
+    // Tarifesi olan güzergâh silinemez (409); düzeltme için önce tarifeler silinir.
+    protected override async Task BeforeDeleteAsync(Lane entity, CancellationToken cancellationToken)
+    {
+        if (await Context.Data.Set<LaneRate>().AsNoTracking().AnyAsync(r => r.LaneId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(LogisticsMessages.Lane.HasRates);
+        }
+    }
+
     protected override async Task AppliedAsync(Lane entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
         var errors = new List<RecordFieldError>();

@@ -1,0 +1,306 @@
+@* Güzergâh tarifeleri (satış/maliyet): liste ve satır içi ekle/düzenle formu. Kayıtlar genel kayıt uçlarından
+   (/api/records/logistics.lane-rate) yapılır; tutar ve para birimi navlun iznine bağlıdır (izin yoksa sunucu göndermez). *@
+@using System.Text.Json.Nodes
+@using Modulix.Shared.Logistics
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+@if (LaneId != Guid.Empty && Session.Can(LogisticsAccess.RatesRead))
+{
+    <section class="detail-section" aria-labelledby="lane-rates-title">
+        <h3 id="lane-rates-title">@(IsCustomerLane ? Texts.Get("logistics.lane-rates.title.customer") : Texts.Get("logistics.lane-rates.title.carrier"))</h3>
+
+        @if (loading)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else if (items.Count == 0)
+        {
+            <EmptyState Compact="true" Title="@(loadError ?? Texts.Get("logistics.lane-rates.empty"))" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("logistics.lane-rates.title.customer")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("logistics.lane-rates.col.from")</th>
+                        <th scope="col">@Texts.Get("logistics.lane-rates.col.to")</th>
+                        @if (CanFreight)
+                        {
+                            <th scope="col">@Texts.Get("logistics.lane-rates.col.amount")</th>
+                        }
+                        <th scope="col">@Texts.Get("logistics.lane-rates.col.unit")</th>
+                        <th scope="col">@Texts.Get("logistics.lane-rates.col.status")</th>
+                        @if (CanWrite)
+                        {
+                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (RecordResponse rate in items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("logistics.lane-rates.col.from")" class="primary">@DateText(WarehouseLabels.Text(rate, "validFrom"))</td>
+                            <td data-label="@Texts.Get("logistics.lane-rates.col.to")">@(WarehouseLabels.Text(rate, "validTo") is { Length: > 0 } to ? DateText(to) : Texts.Get("logistics.lane-rates.indefinite"))</td>
+                            @if (CanFreight)
+                            {
+                                <td data-label="@Texts.Get("logistics.lane-rates.col.amount")">@(rate.Values["amount"] is not null ? CrmLabels.Amount(WarehouseLabels.Decimal(rate, "amount"), WarehouseLabels.Text(rate, "currency")) : "—")</td>
+                            }
+                            <td data-label="@Texts.Get("logistics.lane-rates.col.unit")">@UnitText(WarehouseLabels.Text(rate, "unit"))</td>
+                            <td data-label="@Texts.Get("logistics.lane-rates.col.status")"><span class="badge @(WarehouseLabels.Flag(rate, "isActive", true) ? "status-customer" : "status-inactive")">@WarehouseLabels.ActiveText(WarehouseLabels.Flag(rate, "isActive", true))</span></td>
+                            @if (CanWrite)
+                            {
+                                <td class="actions">
+                                    <IconAction Icon="square-pen" Label="@Texts.Get("logistics.lane-rates.edit")" Disabled="saving" OnClick="() => Edit(rate)" />
+                                    <ConfirmAction Icon="trash" Disabled="saving" Question="@Texts.Get("logistics.lane-rates.delete-question")" OnConfirm="() => DeleteAsync(rate)">@Texts.Get("common.delete")</ConfirmAction>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (!CanFreight)
+        {
+            <p class="text-muted">@Texts.Get("logistics.lane-rates.no-freight")</p>
+        }
+        else if (CanWrite)
+        {
+            if (form is null)
+            {
+                <button type="button" class="btn btn-tonal btn-sm" @onclick="Add">@Texts.Get("logistics.lane-rates.add")</button>
+            }
+            else
+            {
+                <div class="form-section" role="group" aria-label="@Texts.Get(form.Id is null ? "logistics.lane-rates.add" : "logistics.lane-rates.edit")">
+                    @if (message is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@message</div>
+                    }
+                    <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="rate-from">@Texts.Get("logistics.lane-rates.field.from")</label>
+                        <input id="rate-from" type="date" class="form-control" @bind="form.ValidFrom" aria-invalid="@(errors?.ContainsKey("validFrom") == true)" />
+                        <FieldError Field="validFrom" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rate-to">@Texts.Get("logistics.lane-rates.field.to")</label>
+                        <input id="rate-to" type="date" class="form-control" @bind="form.ValidTo" aria-invalid="@(errors?.ContainsKey("validTo") == true)" />
+                        <FieldError Field="validTo" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rate-amount">@Texts.Get("logistics.lane-rates.field.amount")</label>
+                        <input id="rate-amount" type="number" step="0.01" min="0" class="form-control" @bind="form.Amount" aria-invalid="@(errors?.ContainsKey("amount") == true)" />
+                        <FieldError Field="amount" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rate-currency">@Texts.Get("logistics.lane-rates.field.currency")</label>
+                        <input id="rate-currency" class="form-control" maxlength="3" @bind="form.Currency" aria-invalid="@(errors?.ContainsKey("currency") == true)" />
+                        <FieldError Field="currency" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rate-unit">@Texts.Get("logistics.lane-rates.field.unit")</label>
+                        <select id="rate-unit" class="form-select" @bind="form.Unit">
+                            @foreach (string unit in LaneRateUnits.All)
+                            {
+                                <option value="@unit">@UnitText(unit)</option>
+                            }
+                        </select>
+                        <FieldError Field="unit" Errors="errors" />
+                    </div>
+                    <div>
+                        <SegmentedChoice Id="rate-active" Label="@Texts.Get("logistics.lane-rates.field.active")" Options="SegmentOptions.Active" @bind-Value="form.IsActive" />
+                        <FieldError Field="isActive" Errors="errors" />
+                    </div>
+                    <div class="span-all">
+                        <label class="form-label" for="rate-notes">@Texts.Get("logistics.lane-rates.field.notes")</label>
+                        <input id="rate-notes" class="form-control" maxlength="500" @bind="form.Notes" />
+                        <FieldError Field="notes" Errors="errors" />
+                    </div>
+                    <div class="d-flex gap-2 justify-content-end span-all">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelForm">@Texts.Get("common.cancel")</button>
+                        <button type="button" class="btn btn-tonal btn-sm" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="SaveAsync">@Texts.Get("common.save")</button>
+                    </div>
+                    </div>
+                </div>
+            }
+        }
+    </section>
+}
+
+@code {
+    private static readonly string Url = "/api/records/" + LogisticsAccess.LaneRateEntityKey;
+
+    private readonly List<RecordResponse> items = [];
+    private bool loading;
+    private string? loadError;
+    private RateForm? form;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool saving;
+    private Guid loadedFor;
+
+    [Parameter] public Guid LaneId { get; set; }
+
+    [Parameter] public bool IsCustomerLane { get; set; }
+
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private bool CanFreight => Session.Can(LogisticsAccess.FreightRead);
+
+    private bool CanWrite => Session.Can(LogisticsAccess.RatesWrite) && CanFreight;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LaneId == Guid.Empty || loadedFor == LaneId || !Session.Can(LogisticsAccess.RatesRead))
+        {
+            return;
+        }
+
+        loadedFor = LaneId;
+        form = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        ApiResult<RecordPageResponse> result = await Api.GetAsync<RecordPageResponse>($"{Url}?laneId={LaneId}&sort=-validFrom&pageSize=50");
+        loading = false;
+        items.Clear();
+        loadError = result.IsSuccess ? null : result.Error ?? Texts.Get("logistics.lane-rates.load-failed");
+        if (result.Value is not null)
+        {
+            items.AddRange(result.Value.Items);
+        }
+    }
+
+    private void Add()
+    {
+        errors = null;
+        message = null;
+        form = new RateForm { ValidFrom = DateOnly.FromDateTime(DateTime.Today), Currency = "TRY", Unit = LaneRateUnits.Trip };
+    }
+
+    private void Edit(RecordResponse rate)
+    {
+        errors = null;
+        message = null;
+        form = new RateForm
+        {
+            Id = rate.Id,
+            Version = rate.Version,
+            ValidFrom = DateOnly.TryParse(WarehouseLabels.Text(rate, "validFrom"), out DateOnly from) ? from : null,
+            ValidTo = DateOnly.TryParse(WarehouseLabels.Text(rate, "validTo"), out DateOnly to) ? to : null,
+            Amount = rate.Values["amount"] is not null ? WarehouseLabels.Decimal(rate, "amount") : null,
+            Currency = WarehouseLabels.Text(rate, "currency"),
+            Unit = WarehouseLabels.Text(rate, "unit"),
+            IsActive = WarehouseLabels.Flag(rate, "isActive", true),
+            Notes = WarehouseLabels.Text(rate, "notes"),
+        };
+    }
+
+    private void CancelForm()
+    {
+        form = null;
+        errors = null;
+        message = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null)
+        {
+            return;
+        }
+
+        saving = true;
+        errors = null;
+        message = null;
+        var values = new JsonObject
+        {
+            ["validFrom"] = form.ValidFrom?.ToString("yyyy-MM-dd"),
+            ["validTo"] = form.ValidTo?.ToString("yyyy-MM-dd"),
+            ["amount"] = form.Amount,
+            ["currency"] = string.IsNullOrWhiteSpace(form.Currency) ? null : form.Currency.Trim().ToUpperInvariant(),
+            ["unit"] = form.Unit,
+            ["isActive"] = form.IsActive,
+            ["notes"] = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim(),
+        };
+        if (form.Id is null)
+        {
+            values["laneId"] = LaneId.ToString();
+        }
+
+        var request = new RecordWriteRequest(values, form.Version);
+        ApiResult<RecordResponse> result = form.Id is { } id
+            ? await Api.PutAsync<RecordResponse>($"{Url}/{id}", request)
+            : await Api.PostAsync<RecordResponse>(Url, request);
+        saving = false;
+
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.saved"));
+        form = null;
+        await LoadAsync();
+        await Changed.InvokeAsync();
+    }
+
+    private async Task DeleteAsync(RecordResponse rate)
+    {
+        saving = true;
+        ApiResult<bool> result = await Api.DeleteAsync($"{Url}/{rate.Id}?version={rate.Version}");
+        saving = false;
+        if (!result.IsSuccess)
+        {
+            // Silme bir alan doğrulaması değildir; form kapalıyken de görünsün diye işlem sonucu olarak bildirilir.
+            Toasts.Error(result.Error ?? string.Empty);
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.deleted"));
+        await LoadAsync();
+        await Changed.InvokeAsync();
+    }
+
+    private static string DateText(string iso) => DateOnly.TryParse(iso, out DateOnly day) ? CrmLabels.Date(day) : "—";
+
+    /// <summary>Tarife biriminin görünen adı.</summary>
+    internal static string UnitText(string unit) => unit switch
+    {
+        LaneRateUnits.Trip => Texts.Get("logistics.lane-rates.unit.trip"),
+        LaneRateUnits.Ton => Texts.Get("logistics.lane-rates.unit.ton"),
+        LaneRateUnits.Pallet => Texts.Get("logistics.lane-rates.unit.pallet"),
+        _ => unit,
+    };
+
+    private sealed class RateForm
+    {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public DateOnly? ValidFrom { get; set; }
+
+        public DateOnly? ValidTo { get; set; }
+
+        public decimal? Amount { get; set; }
+
+        public string? Currency { get; set; }
+
+        public string Unit { get; set; } = LaneRateUnits.Trip;
+
+        public bool IsActive { get; set; } = true;
+
+        public string? Notes { get; set; }
+    }
+}

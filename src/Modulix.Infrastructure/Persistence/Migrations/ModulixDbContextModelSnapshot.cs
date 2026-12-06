@@ -13419,8 +13419,6 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("TenantId", "Id");
-
                     b.HasIndex("TenantId", "PartyId")
                         .HasDatabaseName("IX_Lanes_Party");
 
@@ -13433,6 +13431,77 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_Lanes_Match");
 
                     b.ToTable("Lanes", "logistics");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Logistics.Domain.LaneRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<Guid>("LaneId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "LaneId", "ValidFrom")
+                        .IsUnique()
+                        .HasDatabaseName("UX_LaneRates_Start")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("TenantId", "LaneId", "IsActive", "ValidFrom")
+                        .HasDatabaseName("IX_LaneRates_Lane");
+
+                    b.ToTable("LaneRates", "logistics");
                 });
 
             modelBuilder.Entity("Modulix.Modules.Logistics.Domain.Shipment", b =>
@@ -20327,6 +20396,16 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasOne("Modulix.Modules.Logistics.Domain.Shipment", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "ShipmentId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Logistics.Domain.LaneRate", b =>
+                {
+                    b.HasOne("Modulix.Modules.Logistics.Domain.Lane", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "LaneId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

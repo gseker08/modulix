@@ -29,6 +29,8 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         public const string CarriersWrite = "logistics.carriers.write";
         public const string LanesRead = "logistics.lanes.read";
         public const string LanesWrite = "logistics.lanes.write";
+        public const string RatesRead = "logistics.rates.read";
+        public const string RatesWrite = "logistics.rates.write";
         public const string CostsRead = "logistics.costs.read";
         public const string CostsWrite = "logistics.costs.write";
         public const string DriversRead = "logistics.drivers.read";
@@ -100,6 +102,8 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         new(Permissions.CarriersWrite, "Taşıyıcı anlaşması ekler, düzenler ve siler", "Taşıyıcılar"),
         new(Permissions.LanesRead, "Güzergâhları görüntüler", "Güzergâhlar"),
         new(Permissions.LanesWrite, "Güzergâh ekler, düzenler ve siler", "Güzergâhlar"),
+        new(Permissions.RatesRead, "Güzergâh tarifelerini görüntüler (tutarlar için navlun izni de gerekir)", "Tarifeler"),
+        new(Permissions.RatesWrite, "Güzergâh tarifesi ekler, düzenler ve siler (tutar girmek için navlun iznini de ister)", "Tarifeler"),
         new(Permissions.CostsRead, "Maliyetleri görüntüler", "Maliyetler"),
         new(Permissions.CostsWrite, "Maliyet ekler ve düzenler", "Maliyetler"),
         new(Permissions.DriversRead, "Sürücü kartlarını görüntüler", "Sürücüler"),
@@ -139,6 +143,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
     [
         new(Entities.Shipment, Permissions.FreightRead, ["freightAmount", "freightCurrency"]),
         new(Entities.Trip, Permissions.FreightRead, ["settlementAmount", "settlementCurrency"]),
+        new(Entities.LaneRate, Permissions.FreightRead, ["amount", "currency"]),
     ];
 
     /// <summary>Kural altyapısında kullanılan kayıt türleri (ADR-0027).</summary>
@@ -332,6 +337,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
                 Permissions.TripsRead, Permissions.TripsWrite,
                 Permissions.CarriersRead, Permissions.CarriersWrite,
                 Permissions.LanesRead, Permissions.LanesWrite,
+                Permissions.RatesRead,
                 Permissions.CostsRead,
                 Permissions.ExpensesRead, Permissions.ExpensesWrite,
                 Permissions.DriversRead, Permissions.DriversWrite,
@@ -347,6 +353,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
                 Permissions.TripsRead, Permissions.TripsWrite,
                 Permissions.CarriersRead, Permissions.CarriersWrite,
                 Permissions.LanesRead, Permissions.LanesWrite,
+                Permissions.RatesRead, Permissions.RatesWrite,
                 Permissions.CostsRead, Permissions.CostsWrite,
                 Permissions.DriversRead, Permissions.DriversWrite,
                 Permissions.FreightRead,
@@ -360,6 +367,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         public const string Driver = "logistics.driver";
         public const string CarrierTerms = "logistics.carrier-terms";
         public const string Lane = "logistics.lane";
+        public const string LaneRate = "logistics.lane-rate";
         public const string TransportRequest = "logistics.transport-request";
         public const string Shipment = "logistics.shipment";
         public const string Trip = "logistics.trip";
@@ -485,6 +493,11 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         {
             References = new Dictionary<string, string> { ["partyId"] = SharedEntities.Party },
         },
+        new(Entities.LaneRate, "Güzergâh tarifesi", Permissions.RatesRead, new Dictionary<string, string>
+        {
+            ["laneId"] = "Güzergâh", ["validFrom"] = "Başlangıç", ["validTo"] = "Bitiş", ["currency"] = "Para birimi",
+            ["amount"] = "Tutar", ["unit"] = "Birim", ["isActive"] = "Etkin", ["notes"] = "Notlar",
+        }, "validFrom"),
         CargoAudit(Entities.TransportRequest, "Taşıma talebi", Permissions.RequestsRead, RequestStatusLabels,
             new Dictionary<string, string> { ["source"] = "Kaynak", ["externalRef"] = "Dış referans", ["shipmentId"] = "Sevkiyat" }),
         CargoAudit(Entities.Shipment, "Sevkiyat", Permissions.ShipmentsRead, ShipmentStatusLabels,
@@ -652,6 +665,8 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, DriverRecordStore>();
         services.AddScoped<IRecordStore, CarrierTermsRecordStore>();
         services.AddScoped<IRecordStore, LaneRecordStore>();
+        services.AddScoped<IRecordStore, LaneRateRecordStore>();
+        services.AddScoped<Lanes.ILaneMargin, Lanes.LaneMarginService>();
         services.AddScoped<IRecordStore, TransportRequestRecordStore>();
         services.AddScoped<IRecordStore, ShipmentRecordStore>();
         services.AddScoped<IRecordStore, TripRecordStore>();

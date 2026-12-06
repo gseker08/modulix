@@ -114,6 +114,27 @@ internal static class LogisticsEndpoints
                 : Results.Ok(result);
         });
 
+        // Güzergâh marj önizlemesi (dilim 3): müşteri güzergâhının satış tarifesi ve eşleşen taşıyıcı güzergâhlarının maliyet/marjı. Üç izin serviste
+        // denetlenir (tarife okuma, navlun, güzergâh okuma); yazmaz. onDate yyyy-MM-dd; geçersizse 400.
+        group.MapGet("/lanes/{id:guid}/margin", async (Guid id, string? onDate, Modulix.Modules.Logistics.Lanes.ILaneMargin margin, CancellationToken ct) =>
+        {
+            DateOnly? day = null;
+            if (!string.IsNullOrWhiteSpace(onDate))
+            {
+                if (!DateOnly.TryParseExact(onDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateOnly parsed))
+                {
+                    return Results.ValidationProblem(
+                        new Dictionary<string, string[]> { ["onDate"] = [ServerMessages.Validation.DateFormat.Text] },
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                day = parsed;
+            }
+
+            var result = await margin.GetAsync(id, day, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        });
+
         group.MapGet("/trips/{id:guid}/check", async (Guid id, ITripPlanner planner, CancellationToken ct) =>
         {
             var result = await planner.CheckAsync(id, ct);

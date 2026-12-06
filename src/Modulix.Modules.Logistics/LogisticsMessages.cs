@@ -99,8 +99,33 @@ internal static class LogisticsMessages
         public static ServerMessage Duplicate =>
             ServerMessage.Of("logistics.server.lane.duplicate", "Bu firmanın aynı rota ve taşıma türüyle etkin bir güzergâhı zaten var.");
 
+        public static ServerMessage HasRates =>
+            ServerMessage.Of("logistics.server.lane.has-rates", "Tarifesi olan güzergâh silinemez; önce tarifelerini silin ya da güzergâhı pasife alın.");
+
+        public static ServerMessage NotFound =>
+            ServerMessage.Of("logistics.server.lane.not-found", "Güzergâh bulunamadı.");
+
         public static ServerMessage MatchNotCustomerLane =>
             ServerMessage.Of("logistics.server.lane.match-not-customer-lane", "Eşleşme yalnızca müşteri güzergâhı için sorgulanabilir.");
+    }
+
+    /// <summary>Güzergâh tarifesi (dilim 3).</summary>
+    public static class LaneRate
+    {
+        public static ServerMessage LaneNotFound =>
+            ServerMessage.Of("logistics.server.lane-rate.lane-not-found", "Güzergâh bulunamadı.");
+
+        public static ServerMessage AmountInvalid =>
+            ServerMessage.Of("logistics.server.lane-rate.amount-invalid", "Tutar sıfırdan büyük olmalı ve en çok iki ondalık basamak içermelidir.");
+
+        public static ServerMessage Overlap(string from, string to) =>
+            ServerMessage.Of("logistics.server.lane-rate.overlap", "Bu güzergâhın {0} - {1} arasında geçerli etkin bir tarifesi var; tarihleri değiştirin ya da o tarifeyi pasife alın.", from, to);
+
+        public static ServerMessage OverlapOpen(string from) =>
+            ServerMessage.Of("logistics.server.lane-rate.overlap-open", "Bu güzergâhın {0} tarihinden itibaren süresiz geçerli etkin bir tarifesi var; tarihleri değiştirin ya da o tarifeyi pasife alın.", from);
+
+        public static ServerMessage Forbidden =>
+            ServerMessage.Of("logistics.server.lane-rate.forbidden", "Marjı görmek için tarife okuma, navlun ve güzergâh okuma izinleri gerekir.");
     }
 
     /// <summary>Araç seçimi (Filo modülü).</summary>
