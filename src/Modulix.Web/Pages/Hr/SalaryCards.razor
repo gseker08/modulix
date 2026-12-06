@@ -8,7 +8,7 @@
 
 @* Ücret kartları (ADR-0063): çalışan başına tarihli brüt ya da net aylık ücret. Silinmez; kilitli bordroda kullanılmamışsa iptal edilir.
    Kimse kendi ücret kartını yazamaz (sunucu 403 verir). Tutarlar yalnızca hr.payroll.* izinli kullanıcıya görünür. *@
-<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollRead">
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollView">
     <PageHeader Title="@Texts.Get("nav.app.hr.salary-cards")" Icon="wallet" Subtitle="@(page is null ? Texts.Get("hr.payroll.cards.intro") : Texts.Get("common.records", page.TotalCount))" />
 
     @if (message is not null)
@@ -179,7 +179,7 @@
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
-        if (Session.Can(HrAccess.PayrollRead))
+        if (Session.Can(HrAccess.PayrollView))
         {
             grid.Define(Columns);
             await LoadAsync(1);

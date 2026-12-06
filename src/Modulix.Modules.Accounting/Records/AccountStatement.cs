@@ -10,8 +10,8 @@ using Modulix.Shared.Accounting;
 namespace Modulix.Modules.Accounting.Records;
 
 /// <summary>
-/// Cari ekstresi (dilim 2). Hareketler: kesilmiş satış faturası ve ödeme borç, tahsilat ve kesinleşmiş alış faturası alacak yazar; taslak ve
-/// iptal edilmiş belgeler hareket değildir. Cari ve her hareket türü kayıt boru hattıyla okunur: çağıranın okuma izni, kapalı bölüm (ADR-0062),
+/// Cari ekstresi (dilim 2). Hareketler: kesilmiş satış faturası, alıştan iade ve ödeme borç; tahsilat, kesinleşmiş alış faturası ve satıştan iade
+/// alacak yazar (iade işareti <see cref="InvoiceRules.BalanceSign"/>); taslak ve iptal edilmiş belgeler hareket değildir. Cari ve her hareket türü kayıt boru hattıyla okunur: çağıranın okuma izni, kapalı bölüm (ADR-0062),
 /// şirket ve veri kapsamı (kendi/ekip/birim) her tür için ayrı uygulanır. Okunamayan tür ekstreye girmez ve <c>ExcludedTypes</c> ile bildirilir
 /// (ekstre o zaman kısmidir; uydurulmaz).
 /// </summary>
@@ -32,8 +32,10 @@ internal sealed class AccountStatement(IRecordPipeline pipeline, AccountingStore
     // Sıra aynı gündeki hareketlerin sırasıdır: önce faturalar, sonra tahsilat/ödeme.
     private static readonly MovementSource[] Sources =
     [
-        new("sales-invoice", AccountingModule.Entities.SalesInvoice, Invoice.Statuses.Issued, "invoiceDate", "number", "grossTotal", IsDebit: true),
-        new("purchase-invoice", AccountingModule.Entities.PurchaseInvoice, Invoice.Statuses.Issued, "invoiceDate", "supplierDocumentNo", "grossTotal", IsDebit: false),
+        new("sales-invoice", AccountingModule.Entities.SalesInvoice, Invoice.Statuses.Issued, "invoiceDate", "number", "grossTotal", IsDebit: InvoiceRules.BalanceSign(Invoice.Kinds.Sales) > 0),
+        new("purchase-invoice", AccountingModule.Entities.PurchaseInvoice, Invoice.Statuses.Issued, "invoiceDate", "supplierDocumentNo", "grossTotal", IsDebit: InvoiceRules.BalanceSign(Invoice.Kinds.Purchase) > 0),
+        new("sales-return", AccountingModule.Entities.SalesReturn, Invoice.Statuses.Issued, "invoiceDate", "supplierDocumentNo", "grossTotal", IsDebit: InvoiceRules.BalanceSign(Invoice.Kinds.SalesReturn) > 0),
+        new("purchase-return", AccountingModule.Entities.PurchaseReturn, Invoice.Statuses.Issued, "invoiceDate", "number", "grossTotal", IsDebit: InvoiceRules.BalanceSign(Invoice.Kinds.PurchaseReturn) > 0),
         new("receipt", AccountingModule.Entities.Receipt, Payment.Statuses.Recorded, "paymentDate", "number", "amount", IsDebit: false),
         new("disbursement", AccountingModule.Entities.Disbursement, Payment.Statuses.Recorded, "paymentDate", "number", "amount", IsDebit: true),
     ];
@@ -145,20 +147,40 @@ internal sealed class AccountStatement(IRecordPipeline pipeline, AccountingStore
 }
 
 /// <summary>
-/// Cari bakiyesinin görünürlüğü: bakiye bütün hareket türlerinden hesaplanır, bu yüzden yalnızca dört türün hepsini okuyabilen (izin, açık
-/// bölüm) ve kayıt kapsamı "tümü" olan kullanıcıya gösterilir; diğerlerine boş döner (kısmi bakiye yanıltıcı olur, gizli veri sızmaz).
+/// Cari bakiyesinin görünürlüğü: bakiye bütün hareket türlerinden hesaplanır, bu yüzden yalnızca dört türün hepsini ve bölümü açık olan iade
+/// türlerini okuyabilen (izin, açık bölüm) ve kayıt kapsamı "tümü" olan kullanıcıya gösterilir; diğerlerine boş döner (kısmi bakiye yanıltıcı
+/// olur, gizli veri sızmaz). Kapalı iade bölümünün verisi ekstreye ve bakiyeye girmez, o yüzden izni de aranmaz.
 /// </summary>
 internal sealed class BalanceVisibility(ICurrentAccess access, IFeatureAccess features)
 {
-    private static readonly (string Entity, string Permission)[] Types =
+    private static readonly (string Entity, string Permission, bool OptionalSection)[] Types =
     [
-        (AccountingModule.Entities.SalesInvoice, AccountingModule.Permissions.SalesInvoicesRead),
-        (AccountingModule.Entities.PurchaseInvoice, AccountingModule.Permissions.PurchaseInvoicesRead),
-        (AccountingModule.Entities.Receipt, AccountingModule.Permissions.ReceiptsRead),
-        (AccountingModule.Entities.Disbursement, AccountingModule.Permissions.DisbursementsRead),
+        (AccountingModule.Entities.SalesInvoice, AccountingModule.Permissions.SalesInvoicesRead, false),
+        (AccountingModule.Entities.PurchaseInvoice, AccountingModule.Permissions.PurchaseInvoicesRead, false),
+        (AccountingModule.Entities.Receipt, AccountingModule.Permissions.ReceiptsRead, false),
+        (AccountingModule.Entities.Disbursement, AccountingModule.Permissions.DisbursementsRead, false),
+        (AccountingModule.Entities.SalesReturn, AccountingModule.Permissions.SalesReturnsRead, true),
+        (AccountingModule.Entities.PurchaseReturn, AccountingModule.Permissions.PurchaseReturnsRead, true),
     ];
 
     private bool? visible;
+
+    /// <summary>Bölümü kapalı iade türleri (belgeleri ekstreye ve bakiyeye girmez).</summary>
+    public async Task<IReadOnlyList<string>> HiddenKindsAsync(CancellationToken cancellationToken)
+    {
+        List<string> hidden = [];
+        if (!await features.IsEntityOpenAsync(AccountingModule.Entities.SalesReturn, cancellationToken))
+        {
+            hidden.Add(Invoice.Kinds.SalesReturn);
+        }
+
+        if (!await features.IsEntityOpenAsync(AccountingModule.Entities.PurchaseReturn, cancellationToken))
+        {
+            hidden.Add(Invoice.Kinds.PurchaseReturn);
+        }
+
+        return hidden;
+    }
 
     public async Task<bool> IsVisibleAsync(CancellationToken cancellationToken)
     {
@@ -168,9 +190,18 @@ internal sealed class BalanceVisibility(ICurrentAccess access, IFeatureAccess fe
         }
 
         bool result = await access.GetScopeAsync(cancellationToken) == RecordScope.All;
-        foreach ((string entity, string permission) in Types)
+        foreach ((string entity, string permission, bool optionalSection) in Types)
         {
-            result = result && await access.HasPermissionAsync(permission, cancellationToken) && await features.IsEntityOpenAsync(entity, cancellationToken);
+            bool open = await features.IsEntityOpenAsync(entity, cancellationToken);
+            if (optionalSection && open)
+            {
+                // İade bölümü açıksa verisi bakiyeye girer: okuma izni de aranır.
+                result = result && await access.HasPermissionAsync(permission, cancellationToken);
+            }
+            else if (!optionalSection)
+            {
+                result = result && open && await access.HasPermissionAsync(permission, cancellationToken);
+            }
         }
 
         visible = result;

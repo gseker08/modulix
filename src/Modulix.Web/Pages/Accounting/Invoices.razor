@@ -1,5 +1,7 @@
 @page "/muhasebe/satis-faturalari"
 @page "/muhasebe/alis-faturalari"
+@page "/muhasebe/satis-iadeleri"
+@page "/muhasebe/alis-iadeleri"
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 @inject SessionState Session
@@ -25,7 +27,7 @@
         </form>
         <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
         <GridColumnPicker State="grid" Changed="ColumnsChanged" />
-        @if (Session.Can(Kind.Write))
+        @if (!Kind.IsReturn && Session.Can(Kind.Write))
         {
             <a class="btn btn-primary" href="@($"{Kind.Route}/yeni")"><AppIcon Name="plus" Size="16" /> @Kind.Text("new")</a>
         }
@@ -103,22 +105,32 @@
     // Belge numarası satışta seri numarası, alışta tedarikçinin belge numarasıdır; sıralama anahtarları InvoiceRecordStore.SortKeys'tir.
     private GridColumnDef[] BaseColumns =>
     [
-        Kind.IsPurchase
-            ? new("supplierDocumentNo", Texts.Get("accounting.invoices.col.supplier-document"), "hash", Locked: true)
+        Kind.HasDocumentNo
+            ? new("supplierDocumentNo", Kind.IsReturn ? Texts.Get("accounting.invoices.col.customer-document") : Texts.Get("accounting.invoices.col.supplier-document"), "hash", Locked: true)
             : new("number", Texts.Get("accounting.invoices.col.number"), "hash", "number", "-number", Locked: true),
+        .. (Kind.IsReturn ? ReturnColumns : []),
         new("accountName", Texts.Get("accounting.invoices.col.account"), "building"),
         new("invoiceDate", Texts.Get("accounting.invoices.col.date"), "calendar", "invoiceDate", "-invoiceDate"),
-        new("dueDate", Texts.Get("accounting.invoices.col.due"), "clock", "dueDate", "-dueDate"),
+        .. (Kind.IsReturn ? [] : new GridColumnDef[] { new("dueDate", Texts.Get("accounting.invoices.col.due"), "clock", "dueDate", "-dueDate") }),
         new("grossTotal", Texts.Get("accounting.invoices.col.total"), "coins", "grossTotal", "-grossTotal"),
         new("grossTotalLocal", Texts.Get("accounting.invoices.col.total-local"), "coins", DefaultVisible: false),
         new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
-        new("openAmount", Texts.Get("accounting.invoices.col.open"), "wallet", "openAmount", "-openAmount", DefaultVisible: false),
-        new("paymentStatus", Texts.Get("accounting.invoices.col.payment"), "check-circle"),
+        .. (Kind.IsReturn ? [] : new GridColumnDef[]
+        {
+            new("openAmount", Texts.Get("accounting.invoices.col.open"), "wallet", "openAmount", "-openAmount", DefaultVisible: false),
+            new("paymentStatus", Texts.Get("accounting.invoices.col.payment"), "check-circle"),
+        }),
+    ];
+
+    // İade: asıl fatura bağlantısı.
+    private GridColumnDef[] ReturnColumns =>
+    [
+        new("originalInvoiceNumber", Texts.Get("accounting.invoices.col.original"), "file-text"),
     ];
 
     protected override async Task OnParametersSetAsync()
     {
-        InvoiceKind kind = Navigation.Uri.Contains("/alis-faturalari", StringComparison.Ordinal) ? InvoiceKind.Purchase : InvoiceKind.Sales;
+        InvoiceKind kind = InvoiceKind.FromUri(Navigation.Uri);
         if (page is not null && kind == Kind)
         {
             return;
@@ -126,7 +138,7 @@
 
         // Aynı bileşen iki türü gösterir; tür değişince durum sıfırlanır.
         Kind = kind;
-        grid = new GridViewState(kind.IsPurchase ? "accounting.purchase-invoices" : "accounting.sales-invoices", "-invoiceDate");
+        grid = new GridViewState(kind.FeatureKey, "-invoiceDate");
         page = null;
         view = AllView;
         await Session.EnsureLoadedAsync();
@@ -143,7 +155,7 @@
         new(AllView, Texts.Get("accounting.invoices.view.all"), Icon: "file-text"),
         new(AccountingLabels.Draft, Texts.Get("accounting.invoices.view.draft"), Icon: "square-pen"),
         new(AccountingLabels.Issued, Kind.Text("view.issued"), Icon: "check-circle"),
-        new(OpenView, Texts.Get("accounting.invoices.view.open"), Icon: "wallet"),
+        .. (Kind.IsReturn ? [] : new ViewOption[] { new(OpenView, Texts.Get("accounting.invoices.view.open"), Icon: "wallet") }),
         new(AccountingLabels.Cancelled, Texts.Get("accounting.invoices.view.cancelled"), Icon: "x"),
     ];
 
@@ -194,7 +206,8 @@
     }
 
     private string Title(RecordResponse invoice) =>
-        WarehouseLabels.Text(invoice, Kind.IsPurchase ? "supplierDocumentNo" : "number") is { Length: > 0 } number ? number : Texts.Get("accounting.invoice.draft-title");
+        WarehouseLabels.Text(invoice, Kind.NumberField) is { Length: > 0 } number ? number
+        : Texts.Get("accounting.invoice.draft-title");
 
     private RenderFragment Cell(GridColumnDef column, RecordResponse invoice) =>
         @<td data-label="@column.Label" class="@(column.Locked ? "primary" : null)">@CellContent(column.Key, invoice)</td>;
@@ -202,6 +215,9 @@
     private RenderFragment CellContent(string key, RecordResponse invoice) => key switch
     {
         "number" or "supplierDocumentNo" => @<a href="@($"{Kind.Route}/{invoice.Id}")">@Title(invoice)</a>,
+        "originalInvoiceNumber" => WarehouseLabels.Text(invoice, "originalInvoiceId") is { Length: > 0 } originalId
+            ? @<a href="@($"{Kind.OriginalKind!.Route}/{originalId}")">@(WarehouseLabels.Text(invoice, "originalInvoiceNumber") is { Length: > 0 } originalNumber ? originalNumber : "—")</a>
+            : @<text>—</text>,
         "accountName" => @<text>@WarehouseLabels.Text(invoice, "accountName")</text>,
         "invoiceDate" => @<text>@AccountingLabels.Date(WarehouseLabels.Text(invoice, "invoiceDate"))</text>,
         "dueDate" => @<text>@AccountingLabels.Date(WarehouseLabels.Text(invoice, "dueDate"))</text>,

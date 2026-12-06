@@ -4842,10 +4842,19 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<Guid?>("OriginalInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("PaidAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("ReturnedAmount")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)")
@@ -4891,18 +4900,22 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "AccountId")
                         .HasDatabaseName("IX_Invoices_Account");
 
+                    b.HasIndex("TenantId", "OriginalInvoiceId")
+                        .HasDatabaseName("IX_Invoices_Original")
+                        .HasFilter("[OriginalInvoiceId] IS NOT NULL");
+
                     b.HasIndex("TenantId", "OwnerId")
                         .HasDatabaseName("IX_Invoices_Owner");
-
-                    b.HasIndex("TenantId", "AccountId", "SupplierDocumentNo")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Invoices_SupplierDocument")
-                        .HasFilter("[SupplierDocumentNo] IS NOT NULL");
 
                     b.HasIndex("TenantId", "CompanyId", "Number")
                         .IsUnique()
                         .HasDatabaseName("UX_Invoices_Number")
                         .HasFilter("[Number] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "AccountId", "Kind", "SupplierDocumentNo")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Invoices_SupplierDocument")
+                        .HasFilter("[SupplierDocumentNo] IS NOT NULL");
 
                     b.HasIndex("TenantId", "CompanyId", "Kind", "Status", "InvoiceDate")
                         .HasDatabaseName("IX_Invoices_List");
@@ -4941,6 +4954,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Net")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("OriginalLineId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Position")
                         .HasColumnType("int");
@@ -18785,6 +18801,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Modulix.Modules.Accounting.Domain.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OriginalInvoiceId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Modulix.Modules.Accounting.Domain.InvoiceLine", b =>

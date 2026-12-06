@@ -5,6 +5,7 @@
     <ProjectReference Include="..\Modulix.Core.Hosting\Modulix.Core.Hosting.csproj" />
     <ProjectReference Include="..\Modulix.Shared\Modulix.Shared.csproj" />
     <ProjectReference Include="..\Modulix.Modules.Warehouse.Contracts\Modulix.Modules.Warehouse.Contracts.csproj" />
+    <ProjectReference Include="..\Modulix.Modules.Crm.Contracts\Modulix.Modules.Crm.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

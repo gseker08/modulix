@@ -9,6 +9,7 @@ using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
 using Modulix.Modules.Hr;
+using Modulix.Shared.Audit;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Hr;
 using Modulix.Shared.Records;
@@ -211,9 +212,9 @@ public class HrPayrollTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         var noExport = await factory.CreateUserAsync(await TenantAsync(s));
         var noPayroll = await factory.CreateUserAsync(await TenantAsync(s));
         var specialist = await factory.CreateUserAsync(await TenantAsync(s));
-        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollRead, PayrollManage, PayrollExport], Scope.All, selfUser, specialist);
-        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollRead], Scope.All, reader);
-        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollRead, PayrollManage], Scope.All, noExport);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollView, PayrollManage, PayrollExport], Scope.All, selfUser, specialist);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollView], Scope.All, reader);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollView, PayrollManage], Scope.All, noExport);
         await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, EmployeesPersonal], Scope.All, noPayroll);
         foreach (var user in new[] { selfUser, reader, noExport, noPayroll, specialist })
         {
@@ -347,7 +348,7 @@ public class HrPayrollTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         await CreateParameterSetAsync(admin);
 
         var clerk = await factory.CreateUserAsync(tenant);
-        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollRead, PayrollManage, PayrollExport], Scope.All, clerk);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollView, PayrollManage, PayrollExport], Scope.All, clerk);
         await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(clerk.Id, s.TenantId), s.CompanyId);
 
         var bora = await EmployeeAsync(admin, "Bora", "Asgari", null, null, null);
@@ -390,9 +391,152 @@ public class HrPayrollTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
     public void Only_the_payroll_specialist_role_template_carries_payroll_permissions()
     {
         var templates = ((IModule)new HrModule()).RoleTemplates;
-        var payroll = new[] { PayrollRead, PayrollManage, PayrollExport };
+        var payroll = new[] { PayrollView, PayrollManage, PayrollExport };
         var holders = templates.Where(t => t.Permissions.Any(payroll.Contains)).Select(t => t.Key).ToList();
         Assert.Equal(["hr.payroll-specialist"], holders);
+    }
+
+    [Fact]
+    public async Task Employee_downloads_only_own_locked_payslip_and_payroll_officer_gets_payslips_with_audit()
+    {
+        var s = await SetUpAsync();
+        var tenant = tenants[s.TenantId];
+        using var admin = await LoginAsync(s.Admin);
+        await CreateParameterSetAsync(admin);
+
+        var bora = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollOwnPayslips], Scope.Own, bora);
+        var boraEmployee = await EmployeeAsync(admin, "Bora", "Asgari", bora.Id, "B-1", "10000000146");
+        var aliEmployee = await EmployeeAsync(admin, "Ali", "Net", null, "A-1", null);
+        await PostAsync(admin, Cards, Card(boraEmployee, "2026-01-01", "gross", 33030m));
+        await PostAsync(admin, Cards, Card(aliEmployee, "2026-01-01", "gross", 40000m));
+
+        var jan = await PostAsync(admin, Periods, Period(s.CompanyId, 2026, 1));
+        await PostCommandAsync(admin, $"{Api}/periods/{jan.Id}/fetch-employees");
+        var janLines = await ListAsync(admin, Lines, $"periodId={jan.Id}");
+        var boraJan = janLines.Single(l => Text(l, "employeeId") == boraEmployee.ToString());
+        var aliJan = janLines.Single(l => Text(l, "employeeId") == aliEmployee.ToString());
+
+        // Taslak dönemde: kendi listesi boş, pusula 404; yetkili için 409.
+        using var own = await LoginAsync(bora);
+        Assert.Empty((await own.GetFromJsonAsync<JsonArray>($"{Api}/my-payslips"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await own.GetAsync($"{Api}/my-payslips/{boraJan.Id}.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.GetAsync($"{Api}/lines/{boraJan.Id}/payslip.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.GetAsync($"{Api}/periods/{jan.Id}/payslips.pdf")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await PostCommandAsync(admin, $"{Api}/periods/{jan.Id}/lock", new { version = jan.Version })).StatusCode);
+
+        var mine = (await own.GetFromJsonAsync<JsonArray>($"{Api}/my-payslips"))!;
+        var row = Assert.Single(mine)!;
+        Assert.Equal((2026, 1, boraJan.Id.ToString()), (row["year"]!.GetValue<int>(), row["month"]!.GetValue<int>(), row["lineId"]!.GetValue<string>()));
+        var pdf = await own.GetAsync($"{Api}/my-payslips/{boraJan.Id}.pdf");
+        Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("%PDF", Encoding.ASCII.GetString((await pdf.Content.ReadAsByteArrayAsync())[..4]));
+
+        // Başkasının satırı ve olmayan satır aynı 404'tür; kendi pusulam yolu yetkili ucunu açmaz.
+        Assert.Equal(HttpStatusCode.NotFound, (await own.GetAsync($"{Api}/my-payslips/{aliJan.Id}.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await own.GetAsync($"{Api}/my-payslips/{Guid.NewGuid()}.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await own.GetAsync($"{Api}/lines/{boraJan.Id}/payslip.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await own.GetAsync($"{Api}/periods/{jan.Id}/payslips.pdf")).StatusCode);
+
+        // Şubat: kilitlenip iptal edilen dönem listede yok ve çalışan için 404; yetkili için pusula "İPTAL" başlığıyla gelir.
+        var feb = await PostAsync(admin, Periods, Period(s.CompanyId, 2026, 2));
+        await PostCommandAsync(admin, $"{Api}/periods/{feb.Id}/fetch-employees");
+        var boraFeb = (await ListAsync(admin, Lines, $"periodId={feb.Id}")).Single(l => Text(l, "employeeId") == boraEmployee.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await PostCommandAsync(admin, $"{Api}/periods/{feb.Id}/lock", new { version = feb.Version })).StatusCode);
+        Assert.Equal(2, (await own.GetFromJsonAsync<JsonArray>($"{Api}/my-payslips"))!.Count);
+        var febVersion = (await GetAsync(admin, $"{Periods}/{feb.Id}")).Version;
+        Assert.Equal(HttpStatusCode.OK, (await PostCommandAsync(admin, $"{Api}/periods/{feb.Id}/cancel", new { version = febVersion, reason = "Hatalı" })).StatusCode);
+        Assert.Single((await own.GetFromJsonAsync<JsonArray>($"{Api}/my-payslips"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await own.GetAsync($"{Api}/my-payslips/{boraFeb.Id}.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"{Api}/lines/{boraFeb.Id}/payslip.pdf")).StatusCode);
+
+        // Yetkili: satır ve toplu PDF.
+        var linePdf = await admin.GetAsync($"{Api}/lines/{boraJan.Id}/payslip.pdf");
+        Assert.Equal(HttpStatusCode.OK, linePdf.StatusCode);
+        Assert.Equal("%PDF", Encoding.ASCII.GetString((await linePdf.Content.ReadAsByteArrayAsync())[..4]));
+        var bulk = await admin.GetAsync($"{Api}/periods/{jan.Id}/payslips.pdf");
+        Assert.Equal(HttpStatusCode.OK, bulk.StatusCode);
+        Assert.Equal("application/pdf", bulk.Content.Headers.ContentType!.MediaType);
+
+        // Denetim: kendi indirme (1) + yetkili satır (2) + toplu (1) = en az 4 dışa aktarma kaydı; tutar yazılmaz.
+        var audit = (await admin.GetFromJsonAsync<AuditPageResponse>("/api/audit?entityKey=hr.payroll-line&pageSize=50"))!;
+        var exported = audit.Items.Where(i => i.Action == AuditOperation.Exported).ToList();
+        Assert.True(exported.Count >= 4, $"Dışa aktarma kaydı sayısı: {exported.Count}");
+        Assert.DoesNotContain(exported, e => e.Changes.Any(c => $"{c.Old}{c.New}".Contains("28075", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Payslip_endpoints_require_the_right_permissions_and_company_scope()
+    {
+        var s = await SetUpAsync();
+        var tenant = tenants[s.TenantId];
+        var companyB = await factory.CreateCompanyAsync(s.TenantId, "İkinci Şirket");
+        using var admin = await LoginAsync(s.Admin);
+        await CreateParameterSetAsync(admin);
+        var bora = await EmployeeAsync(admin, "Bora", "Asgari", null, null, null);
+        await PostAsync(admin, Cards, Card(bora, "2026-01-01", "gross", 33030m));
+
+        var periodA = await PostAsync(admin, Periods, Period(s.CompanyId, 2026, 1));
+        await PostCommandAsync(admin, $"{Api}/periods/{periodA.Id}/fetch-employees");
+        var lineA = (await ListAsync(admin, Lines, $"periodId={periodA.Id}")).Single();
+        await PostCommandAsync(admin, $"{Api}/periods/{periodA.Id}/lock", new { version = periodA.Version });
+        var periodB = await PostAsync(admin, Periods, Period(companyB.Id, 2026, 1));
+        await PostCommandAsync(admin, $"{Api}/periods/{periodB.Id}/fetch-employees");
+        var lineB = (await ListAsync(admin, Lines, $"periodId={periodB.Id}")).Single();
+        await PostCommandAsync(admin, $"{Api}/periods/{periodB.Id}/lock", new { version = periodB.Version });
+
+        // Yalnız görüntüleme: satır PDF'i 200, toplu PDF (dışa aktarma izni yok) 403; şirket kapsamı dışındaki satır 404.
+        var viewer = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollView], Scope.All, viewer);
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(viewer.Id, s.TenantId), s.CompanyId);
+        using var viewerClient = await LoginAsync(viewer);
+        Assert.Equal(HttpStatusCode.OK, (await viewerClient.GetAsync($"{Api}/lines/{lineA.Id}/payslip.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewerClient.GetAsync($"{Api}/periods/{periodA.Id}/payslips.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await viewerClient.GetAsync($"{Api}/lines/{lineB.Id}/payslip.pdf")).StatusCode);
+
+        // Dışa aktarma var, görüntüleme yok: ücret içerdiği için toplu PDF 403; satır PDF'i de 403.
+        var exporter = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead, PayrollExport], Scope.All, exporter);
+        using var exporterClient = await LoginAsync(exporter);
+        Assert.Equal(HttpStatusCode.Forbidden, (await exporterClient.GetAsync($"{Api}/periods/{periodA.Id}/payslips.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await exporterClient.GetAsync($"{Api}/lines/{lineA.Id}/payslip.pdf")).StatusCode);
+
+        // Hiçbir bordro izni olmayan (yalnız personel rolü gibi): kendi pusulam uçları da 403.
+        var nobody = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(s.TenantId, [EmployeesRead], Scope.Own, nobody);
+        using var nobodyClient = await LoginAsync(nobody);
+        Assert.Equal(HttpStatusCode.Forbidden, (await nobodyClient.GetAsync($"{Api}/my-payslips")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await nobodyClient.GetAsync($"{Api}/my-payslips/{lineA.Id}.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await nobodyClient.GetAsync($"{Api}/lines/{lineA.Id}/payslip.pdf")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_tenants_payslips_are_not_found()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var adminA = await LoginAsync(a.Admin);
+        await CreateParameterSetAsync(adminA);
+        var userA = await factory.CreateUserAsync(tenants[a.TenantId]);
+        await factory.CreateRoleAsync(a.TenantId, [EmployeesRead, PayrollOwnPayslips], Scope.Own, userA);
+        var employeeA = await EmployeeAsync(adminA, "Bora", "Asgari", userA.Id, null, null);
+        await PostAsync(adminA, Cards, Card(employeeA, "2026-01-01", "gross", 33030m));
+        var period = await PostAsync(adminA, Periods, Period(a.CompanyId, 2026, 1));
+        await PostCommandAsync(adminA, $"{Api}/periods/{period.Id}/fetch-employees");
+        var line = (await ListAsync(adminA, Lines, $"periodId={period.Id}")).Single();
+        await PostCommandAsync(adminA, $"{Api}/periods/{period.Id}/lock", new { version = period.Version });
+
+        using var adminB = await LoginAsync(b.Admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"{Api}/lines/{line.Id}/payslip.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"{Api}/periods/{period.Id}/payslips.pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"{Api}/my-payslips/{line.Id}.pdf")).StatusCode);
+        Assert.Empty((await adminB.GetFromJsonAsync<JsonArray>($"{Api}/my-payslips"))!);
+
+        // A tenant'ının çalışanı kendi pusulasını görür (karşı kontrol).
+        using var ownA = await LoginAsync(userA);
+        Assert.Equal(HttpStatusCode.OK, (await ownA.GetAsync($"{Api}/my-payslips/{line.Id}.pdf")).StatusCode);
     }
 
     // --- yardımcılar ---

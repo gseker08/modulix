@@ -9,7 +9,7 @@
 
 @* Bordro dönemleri (ADR-0063): taslak → kilitli → iptal. Liste yetkiye göre sunucuda süzülür; yeni dönem yalnızca bordro yönetimi izniyle açılır.
    Dönem şirketi oluşturulurken aktif şirketten gelir ve sonra değişmez. Kilit ve iptal dönem ekranındadır. *@
-<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollRead">
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollView">
     <PageHeader Title="@Texts.Get("nav.app.hr.payroll-periods")" Icon="coins" Subtitle="@(page is null ? Texts.Get("hr.payroll.periods.intro") : Texts.Get("common.records", page.TotalCount))" />
 
     <div class="alert alert-info" role="note">@Texts.Get("hr.payroll.disclaimer")</div>
@@ -145,7 +145,7 @@
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
-        if (Session.Can(HrAccess.PayrollRead))
+        if (Session.Can(HrAccess.PayrollView))
         {
             grid.Define(Columns);
             await LoadAsync(1);

@@ -41,6 +41,10 @@ internal static class FilterValue
 
     public static DateOnly? Day(string value) =>
         DateOnly.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) ? day : null;
+
+    /// <summary>ISO 8601 an; saat dilimi verilmemişse UTC sayılır.</summary>
+    public static DateTimeOffset? Time(string value) =>
+        DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time.ToUniversalTime() : null;
 }
 
 /// <summary>

@@ -68,6 +68,7 @@ internal abstract class CargoRecordStore<TEntity>(LogisticsStoreContext context)
         },
         ["pickupFrom"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(e => e.PickupDate >= day) : null,
         ["pickupTo"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(e => e.PickupDate <= day) : null,
+        ["createdBefore"] = (q, v) => FilterValue.Time(v) is { } time ? q.Where(e => e.CreatedAt < time) : null,
     };
 
     private IQueryable<Party> Parties => Context.Data.Set<Party>().AsNoTracking();

@@ -4,6 +4,7 @@ using Modulix.Core.Contracts.Numbering;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Accounting.Domain;
 
 namespace Modulix.Modules.Accounting.Records;
@@ -14,6 +15,9 @@ internal sealed class AccountingStoreContext(
     IDocumentNumbers numbers, InvoiceWorkflowGate gate)
 {
     public IModuleData Data => data;
+
+    /// <summary>Kayıt boru hattı (başka kaydı çağıranın izni, bölümü ve kapsamıyla okumak için); döngüsel bağımlılık olmasın diye istendiğinde çözülür.</summary>
+    public IRecordPipeline Pipeline => services.GetRequiredService<IRecordPipeline>();
 
     public IChoiceLists ChoiceLists => choiceLists;
 
@@ -84,4 +88,8 @@ internal static class FilterValue
 
     public static DateOnly? Day(string value) =>
         DateOnly.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateOnly day) ? day : null;
+
+    /// <summary>ISO 8601 an (müşteri zaman çizelgesi imleci); saat dilimi verilmemişse UTC sayılır.</summary>
+    public static DateTimeOffset? Time(string value) =>
+        DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset time) ? time.ToUniversalTime() : null;
 }

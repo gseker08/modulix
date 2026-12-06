@@ -1,0 +1,180 @@
+@* İlişkili faturalar (ADR-0053, dilim 2e): firma kartında müşterinin carisine kesilmiş satış faturaları; alış faturaları yalnızca okuma izni, açık bölüm ve
+   kayıt varsa ayrı bölümde gösterilir. Muhasebe bu tenant için kapalıysa, satış faturası bölümü kapalıysa ya da kullanıcının okuma izni yoksa bileşen hiçbir şey
+   çizmez ve istek yapmaz; liste sunucuda izin ve veri kapsamıyla süzülür. Her fatura kendi para biriminde yazılır (toplanmaz). *@
+@using Modulix.Shared.Accounting
+@inject ApiClient Api
+@inject SessionState Session
+
+@if (balances is { Count: > 0 })
+{
+    <section class="detail-section" aria-labelledby="related-balance-title">
+        <div class="section-header">
+            <h2 id="related-balance-title">@Texts.Get("accounting.related.balance-title")</h2>
+        </div>
+        <div class="summary" role="group" aria-label="@Texts.Get("accounting.related.balance-title")">
+            @foreach (var account in balances)
+            {
+                string currency = WarehouseLabels.Text(account, "currency");
+                <div class="summary-item">
+                    <span>@(WarehouseLabels.Text(account, "name") is { Length: > 0 } accountName ? accountName : Texts.Get("accounting.related.balance-title"))</span>
+                    <strong>@AccountingLabels.Money(Amount(account, "balance"), currency)</strong>
+                    <small><a href="muhasebe/cariler/@account.Id/ekstre">@Texts.Get("accounting.statement.open")</a></small>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@if (Available)
+{
+    <section class="detail-section" aria-labelledby="related-invoices-title">
+        <div class="section-header">
+            <h2 id="related-invoices-title">@TitleText</h2>
+        </div>
+        @if (error is not null)
+        {
+            <p class="text-muted" role="status">@error</p>
+        }
+        else if (sales is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else if (sales.Count == 0)
+        {
+            <EmptyState Title="@Texts.Get("accounting.related.empty")" />
+        }
+        else
+        {
+            @InvoiceTable(sales, false, TitleText)
+            <p class="small text-muted">@Texts.Get("accounting.related.note")</p>
+        }
+    </section>
+}
+
+@if (PurchaseAvailable && purchases is { Count: > 0 })
+{
+    <section class="detail-section" aria-labelledby="related-purchase-invoices-title">
+        <div class="section-header">
+            <h2 id="related-purchase-invoices-title">@Texts.Get("accounting.related.purchase-title")</h2>
+        </div>
+        @InvoiceTable(purchases, true, Texts.Get("accounting.related.purchase-title"))
+    </section>
+}
+
+@code {
+    private IReadOnlyList<RecordResponse>? sales;
+    private IReadOnlyList<RecordResponse>? purchases;
+    private IReadOnlyList<RecordResponse>? balances;
+    private string? error;
+    private string? loadedFor;
+
+    [Parameter] public string? Title { get; set; }
+
+    private string TitleText => Title ?? Texts.Get("accounting.related.title");
+
+    /// <summary>Ortak müşteri (taraf) kaydı; firma kartında firmanın <c>PartyId</c> değeri.</summary>
+    [Parameter] public Guid? PartyId { get; set; }
+
+    private bool Available => PartyId is not null && Session.IsModuleEnabled(AccountingAccess.ModuleKey)
+        && Session.IsFeatureOpen(AccountingAccess.SalesInvoicesFeature) && Session.Can(AccountingAccess.SalesInvoicesRead);
+
+    private bool PurchaseAvailable => PartyId is not null && Session.IsModuleEnabled(AccountingAccess.ModuleKey)
+        && Session.IsFeatureOpen(AccountingAccess.PurchaseInvoicesFeature) && Session.Can(AccountingAccess.PurchaseInvoicesRead);
+
+    private bool AccountsAvailable => PartyId is not null && Session.IsModuleEnabled(AccountingAccess.ModuleKey) && Session.Can(AccountingAccess.AccountsRead);
+
+    private RenderFragment InvoiceTable(IReadOnlyList<RecordResponse> rows, bool purchase, string caption) =>
+        @<table class="table record-table">
+            <caption class="visually-hidden">@caption</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@Texts.Get("accounting.invoices.col.number")</th>
+                    <th scope="col">@Texts.Get("accounting.invoices.col.date")</th>
+                    <th scope="col">@Texts.Get("accounting.invoices.col.due")</th>
+                    <th scope="col">@Texts.Get("common.field.status")</th>
+                    <th scope="col">@Texts.Get("accounting.invoices.col.payment")</th>
+                    <th scope="col" class="text-end">@Texts.Get("accounting.invoices.col.total")</th>
+                    <th scope="col" class="text-end">@Texts.Get("accounting.invoices.col.open")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var invoice in rows)
+                {
+                    string status = WarehouseLabels.Text(invoice, "status");
+                    string currency = WarehouseLabels.Text(invoice, "currency");
+                    <tr>
+                        <td data-label="@Texts.Get("accounting.invoices.col.number")" class="primary"><a href="muhasebe/@(purchase ? "alis-faturalari" : "satis-faturalari")/@invoice.Id">@InvoiceTitle(invoice, purchase)</a></td>
+                        <td data-label="@Texts.Get("accounting.invoices.col.date")">@AccountingLabels.Date(WarehouseLabels.Text(invoice, "invoiceDate"))</td>
+                        <td data-label="@Texts.Get("accounting.invoices.col.due")">@AccountingLabels.Date(WarehouseLabels.Text(invoice, "dueDate"))</td>
+                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @AccountingLabels.InvoiceBadge(status)">@AccountingLabels.InvoiceStatus(status)</span></td>
+                        <td data-label="@Texts.Get("accounting.invoices.col.payment")">
+                            @if (WarehouseLabels.Text(invoice, "paymentStatus") is { Length: > 0 } paid)
+                            {
+                                <span class="badge @AccountingLabels.InvoicePaymentBadge(paid)">@AccountingLabels.InvoicePaymentStatus(paid)</span>
+                            }
+                            else
+                            {
+                                <text>—</text>
+                            }
+                        </td>
+                        <td data-label="@Texts.Get("accounting.invoices.col.total")" class="text-end">@AccountingLabels.Money(Amount(invoice, "grossTotal"), currency)</td>
+                        <td data-label="@Texts.Get("accounting.invoices.col.open")" class="text-end">@(status == AccountingLabels.Issued ? AccountingLabels.Money(Amount(invoice, "openAmount"), currency) : "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>;
+
+    // Alanı yetkisizlik nedeniyle gizlenmiş (alan seviyesi yetki) tutar boş gelir ve "—" yazılır.
+    private static decimal? Amount(RecordResponse invoice, string field) =>
+        invoice.Values[field] is { } node ? node.GetValue<decimal>() : null;
+
+    private static string InvoiceTitle(RecordResponse invoice, bool purchase)
+    {
+        string number = WarehouseLabels.Text(invoice, purchase ? "supplierDocumentNo" : "number");
+        if (number.Length == 0)
+        {
+            number = WarehouseLabels.Text(invoice, "number");
+        }
+
+        return number.Length > 0 ? number : Texts.Get("accounting.invoice.draft-title");
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PartyId is not { } party || (!Available && !PurchaseAvailable && !AccountsAvailable))
+        {
+            // Önceki firmanın bakiyesi başka bir firmada kalmasın.
+            balances = null;
+            loadedFor = null;
+            return;
+        }
+
+        string key = party.ToString();
+        if (loadedFor == key)
+        {
+            return;
+        }
+
+        loadedFor = key;
+        if (AccountsAvailable)
+        {
+            // Bakiye sunucuda yalnız bakiye görünürlüğü koşulunu sağlayana dolu gelir; null bakiyeli cari şeritte yer almaz.
+            var accounts = await Api.GetAsync<RecordPageResponse>($"/api/records/{AccountingAccess.AccountEntityKey}?partyId={party}&pageSize=20");
+            balances = accounts.Value?.Items.Where(a => a.Values["balance"] is not null).ToList();
+        }
+
+        if (Available)
+        {
+            var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{AccountingAccess.SalesInvoiceEntityKey}?partyId={party}&pageSize=20");
+            sales = result.Value?.Items;
+            error = result.IsSuccess ? null : result.Error;
+        }
+
+        if (PurchaseAvailable)
+        {
+            var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{AccountingAccess.PurchaseInvoiceEntityKey}?partyId={party}&pageSize=20");
+            // Alış listesi ek bölümdür: okunamazsa (hata) bölüm hiç çizilmez; satış listesinin hatası yukarıda gösterilir.
+            purchases = result.Value?.Items;
+        }
+    }
+}

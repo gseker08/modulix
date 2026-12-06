@@ -55,8 +55,24 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
         PaymentAllocations.Field(),
     ];
 
-    protected override IReadOnlyDictionary<string, RecordFilter<Payment>> Filters { get; } = new Dictionary<string, RecordFilter<Payment>>
+    protected override IReadOnlyDictionary<string, RecordFilter<Payment>> Filters => filters ??= BuildFilters();
+
+    private IReadOnlyDictionary<string, RecordFilter<Payment>>? filters;
+
+    private IReadOnlyDictionary<string, RecordFilter<Payment>> BuildFilters() => new Dictionary<string, RecordFilter<Payment>>
     {
+        // Müşteri zaman çizelgesi (ADR-0053): carisi bu ortak taraf kaydına bağlı olanlar ve sayfalama imleci (sınır hariç).
+        ["partyId"] = (q, v) =>
+        {
+            if (FilterValue.Id(v) is not { } id)
+            {
+                return null;
+            }
+
+            IQueryable<Guid> accounts = Context.Data.Set<Account>().AsNoTracking().Where(a => a.PartyId == id).Select(a => a.Id);
+            return q.Where(p => accounts.Contains(p.AccountId));
+        },
+        ["createdBefore"] = (q, v) => FilterValue.Time(v) is { } time ? q.Where(p => p.CreatedAt < time) : null,
         ["status"] = (q, v) => Payment.Statuses.All.Contains(v) ? q.Where(p => p.Status == v) : null,
         ["accountId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(p => p.AccountId == id) : null,
         ["ownerId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(p => p.OwnerId == id) : null,
@@ -207,7 +223,7 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
 
         if (!explicitAllocations)
         {
-            List<Invoice> candidates = await open.Where(i => i.GrossTotal > i.PaidAmount && i.Currency == entity.Currency)
+            List<Invoice> candidates = await open.Where(i => i.GrossTotal > i.PaidAmount + i.ReturnedAmount && i.Currency == entity.Currency)
                 .OrderBy(i => i.DueDate ?? i.InvoiceDate).ThenBy(i => i.InvoiceDate).ThenBy(i => i.CreatedAt)
                 .Take(Payment.MaxAllocations)
                 .ToListAsync(cancellationToken);

@@ -8,7 +8,7 @@
 
 @* Mevzuat tablosu (ADR-0063): bordro hesabının kullandığı yıllık değerler (asgari ücret, SGK ve damga oranları, gelir vergisi dilimleri). Değerler koda yazılmaz;
    firma kendi kaydını tutar, yıl içi değişiklik yeni geçerlilik tarihli kayıtla yapılır. Oranlar ekranda yüzde olarak gösterilir ve girilir, sunucuya kesir gider. *@
-<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollRead">
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollView">
     <PageHeader Title="@Texts.Get("nav.app.hr.payroll-parameters")" Icon="landmark" Subtitle="@(page is null ? Texts.Get("hr.payroll.params.intro") : Texts.Get("common.records", page.TotalCount))" />
 
     <div class="alert alert-info" role="note">@Texts.Get("hr.payroll.disclaimer")</div>
@@ -219,7 +219,7 @@
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
-        if (Session.Can(HrAccess.PayrollRead))
+        if (Session.Can(HrAccess.PayrollView))
         {
             grid.Define(Columns);
             await LoadAsync(1);

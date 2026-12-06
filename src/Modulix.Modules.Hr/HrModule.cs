@@ -56,9 +56,15 @@ public sealed class HrModule : IModule, IModuleEndpoints
         public const string GalleryManage = "hr.gallery.manage";
 
         /// <summary>Bordro (ADR-0063): ücret, mevzuat tablosu, dönem ve hesap sonuçları; hiçbir varsayılan rol şablonunda yoktur ("Bordro uzmanı" hariç).</summary>
-        public const string PayrollRead = "hr.payroll.read";
+        public const string PayrollView = "hr.payroll.view";
         public const string PayrollManage = "hr.payroll.manage";
         public const string PayrollExport = "hr.payroll.export";
+
+        /// <summary>
+        /// Çalışanın kendi bordro pusulalarını görmesi ve indirmesi (ADR-0063 dilim 2). Adı ".read" ile BİTMEZ: ".read" ile biten izinler "Salt okur"
+        /// şablonuna ve destek rolüne otomatik girer. hr.staff ve hr.manager şablonlarındadır; başkasının pusulasını açmaz.
+        /// </summary>
+        public const string PayrollOwnPayslips = "hr.payroll.own-payslips";
     }
 
     public static class Entities
@@ -171,9 +177,10 @@ public sealed class HrModule : IModule, IModuleEndpoints
         new(Permissions.BlogManage, "Bütün blog yazılarını yazar, onaylar, geri çevirir, yayınlar, ek ekler ve kaldırır (yazma izniyle birlikte)", "Blog"),
         new(Permissions.GalleryRead, "Yayındaki fotoğraf albümlerini görür", "Galeri"),
         new(Permissions.GalleryManage, "Albüm açar, fotoğraf ekler ve kaldırır, albümü yayınlar", "Galeri"),
-        new(Permissions.PayrollRead, "Ücret kartlarını, mevzuat tablosunu, bordro dönemlerini ve hesap sonuçlarını görüntüler", "Bordro"),
+        new(Permissions.PayrollView, "Ücret kartlarını, mevzuat tablosunu, bordro dönemlerini ve hesap sonuçlarını görüntüler", "Bordro"),
         new(Permissions.PayrollManage, "Ücret kartı, mevzuat tablosu ve bordro dönemi yönetir; girdileri girer, hesaplar, kilitler ve iptal eder", "Bordro"),
         new(Permissions.PayrollExport, "Kilitli bordro dönemini CSV olarak dışa aktarır", "Bordro"),
+        new(Permissions.PayrollOwnPayslips, "Kendi bordro pusulalarını görür ve indirir", "Bordro"),
     ];
 
     /// <summary>Denetim kaydında görünen kayıt türleri (Y5); hassas alanların değeri denetim kaydında gizlenir.</summary>
@@ -351,8 +358,8 @@ public sealed class HrModule : IModule, IModuleEndpoints
             UserFields = ["authorUserId"],
         },
 
-        // Bordro (ADR-0063): ücret ve hesap sonuçları denetim kaydında yalnızca hr.payroll.read ile görünür.
-        new(Entities.SalaryCard, "Ücret kartı", Permissions.PayrollRead, new Dictionary<string, string>
+        // Bordro (ADR-0063): ücret ve hesap sonuçları denetim kaydında yalnızca hr.payroll.view ile görünür.
+        new(Entities.SalaryCard, "Ücret kartı", Permissions.PayrollView, new Dictionary<string, string>
         {
             ["employeeId"] = "Çalışan", ["effectiveFrom"] = "Geçerlilik başlangıcı", ["kind"] = "Tür", ["amount"] = "Tutar",
             ["currency"] = "Para birimi", ["frequency"] = "Sıklık", ["status"] = "Durum", ["cancelReason"] = "İptal gerekçesi",
@@ -365,14 +372,14 @@ public sealed class HrModule : IModule, IModuleEndpoints
                 ["status"] = new Dictionary<string, string> { [Domain.SalaryCard.Statuses.Active] = "Etkin", [Domain.SalaryCard.Statuses.Cancelled] = "İptal edildi" },
             },
         },
-        new(Entities.PayrollParameterSet, "Bordro mevzuat tablosu", Permissions.PayrollRead, new Dictionary<string, string>
+        new(Entities.PayrollParameterSet, "Bordro mevzuat tablosu", Permissions.PayrollView, new Dictionary<string, string>
         {
             ["effectiveFrom"] = "Geçerlilik başlangıcı", ["minWageGross"] = "Brüt asgari ücret", ["sgkEmployeeRate"] = "SGK işçi oranı",
             ["unemploymentEmployeeRate"] = "İşsizlik işçi oranı", ["sgkEmployerRate"] = "SGK işveren oranı", ["employerDiscountRate"] = "İşveren indirimi",
             ["unemploymentEmployerRate"] = "İşsizlik işveren oranı", ["sgkCeilingMultiplier"] = "SGK tavan katsayısı", ["stampTaxRate"] = "Damga vergisi oranı",
             ["incomeTaxBrackets"] = "Gelir vergisi dilimleri", ["notes"] = "Notlar",
         }, "effectiveFrom"),
-        new(Entities.PayrollPeriod, "Bordro dönemi", Permissions.PayrollRead, new Dictionary<string, string>
+        new(Entities.PayrollPeriod, "Bordro dönemi", Permissions.PayrollView, new Dictionary<string, string>
         {
             ["year"] = "Yıl", ["month"] = "Ay", ["status"] = "Durum", ["notes"] = "Notlar", ["lockedAt"] = "Kilit zamanı",
             ["parameterSetId"] = "Mevzuat tablosu", ["cancelReason"] = "İptal gerekçesi",
@@ -388,7 +395,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
                 },
             },
         },
-        new(Entities.PayrollLine, "Bordro satırı", Permissions.PayrollRead, new Dictionary<string, string>
+        new(Entities.PayrollLine, "Bordro satırı", Permissions.PayrollView, new Dictionary<string, string>
         {
             ["periodId"] = "Dönem", ["employeeId"] = "Çalışan", ["workedDays"] = "Çalışılan gün", ["paidLeaveDays"] = "Ücretli izin günü",
             ["unpaidLeaveDays"] = "Ücretsiz izin günü", ["overtimeHours"] = "Fazla mesai (saat)", ["note"] = "Not", ["monthlyGross"] = "Aylık brüt",
@@ -397,7 +404,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
         {
             References = new Dictionary<string, string> { ["periodId"] = Entities.PayrollPeriod, ["employeeId"] = Entities.Employee },
         },
-        new(Entities.PayrollLineItem, "Bordro kalemi", Permissions.PayrollRead, new Dictionary<string, string>
+        new(Entities.PayrollLineItem, "Bordro kalemi", Permissions.PayrollView, new Dictionary<string, string>
         {
             ["lineId"] = "Bordro satırı", ["kind"] = "Tür", ["description"] = "Açıklama", ["amount"] = "Tutar",
         }, "description")
@@ -605,13 +612,14 @@ public sealed class HrModule : IModule, IModuleEndpoints
             "hr.payroll-specialist",
             "Bordro uzmanı",
             "Ücret kartlarını, mevzuat tablosunu ve bordro dönemlerini yönetir, hesaplar, kilitler ve CSV olarak dışa aktarır; özlük ve izin verisine erişmez.",
-            [Permissions.EmployeesRead, Permissions.PayrollRead, Permissions.PayrollManage, Permissions.PayrollExport]),
+            [Permissions.EmployeesRead, Permissions.PayrollView, Permissions.PayrollManage, Permissions.PayrollExport]),
         new(
             "hr.staff",
             "Çalışan (rehber)",
             "Rehberi ve organizasyon şemasını görüntüler, kendi izin hakkını görür ve kendi adına izin talebi açar; özlük bilgilerini göremez.",
             [Permissions.EmployeesRead, Permissions.LeavesRead, Permissions.LeavesRequest, Permissions.ExpensesRead, Permissions.ExpensesRequest, Permissions.AssetsRead,
-                Permissions.ChecklistsRead, Permissions.AnnouncementsRead, Permissions.SurveysRespond, Permissions.BlogRead, Permissions.BlogWrite, Permissions.GalleryRead])
+                Permissions.ChecklistsRead, Permissions.AnnouncementsRead, Permissions.SurveysRespond, Permissions.BlogRead, Permissions.BlogWrite, Permissions.GalleryRead,
+                Permissions.PayrollOwnPayslips])
         {
             Scope = Core.Contracts.Authorization.RecordScope.Own,
         },
@@ -623,6 +631,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
                 Permissions.EmployeesRead, Permissions.LeavesRead, Permissions.LeavesRequest, Permissions.LeavesApprove,
                 Permissions.ExpensesRead, Permissions.ExpensesRequest, Permissions.ExpensesApprove, Permissions.AssetsRead,
                 Permissions.ChecklistsRead, Permissions.AnnouncementsRead, Permissions.SurveysRespond, Permissions.BlogRead, Permissions.BlogWrite, Permissions.GalleryRead,
+                Permissions.PayrollOwnPayslips,
             ])
         {
             Scope = Core.Contracts.Authorization.RecordScope.Own,
@@ -633,6 +642,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
     {
         services.AddScoped<HrStoreContext>();
         services.AddScoped<HrWorkflowGate>();
+        services.AddScoped<IPayslipService, PayslipService>();
         services.AddScoped<IRecordStore, EmployeeRecordStore>();
         services.AddScoped<IRecordStore, LeaveRequestRecordStore>();
         services.AddScoped<IRecordStore, LeaveBalanceRecordStore>();
