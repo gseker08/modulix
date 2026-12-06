@@ -78,6 +78,31 @@ internal static class LogisticsMessages
             ServerMessage.Of("logistics.server.carrier.overlap", "Bu taşıyıcının \"{0}\" anlaşması aynı tarihlerde geçerli; tarihleri değiştirin ya da diğer anlaşmayı pasife alın.", agreement);
     }
 
+    /// <summary>Güzergâh kaydı (dilim 2a).</summary>
+    public static class Lane
+    {
+        public static ServerMessage PartyNotFound =>
+            ServerMessage.Of("logistics.server.lane.party-not-found", "Firma bulunamadı.");
+
+        public static ServerMessage RoleRequired =>
+            ServerMessage.Of("logistics.server.lane.role-required", "Güzergâh rolü seçin (müşteri ya da taşıyıcı).");
+
+        public static ServerMessage CityRequired =>
+            ServerMessage.Of("logistics.server.lane.city-required", "Şehir girin.");
+
+        public static ServerMessage CountryInvalid =>
+            ServerMessage.Of("logistics.server.lane.country-invalid", "İki harfli geçerli bir ülke kodu girin (ör. TR).");
+
+        public static ServerMessage SamePlace =>
+            ServerMessage.Of("logistics.server.lane.same-place", "Çıkış ve varış aynı yer olamaz.");
+
+        public static ServerMessage Duplicate =>
+            ServerMessage.Of("logistics.server.lane.duplicate", "Bu firmanın aynı rota ve taşıma türüyle etkin bir güzergâhı zaten var.");
+
+        public static ServerMessage MatchNotCustomerLane =>
+            ServerMessage.Of("logistics.server.lane.match-not-customer-lane", "Eşleşme yalnızca müşteri güzergâhı için sorgulanabilir.");
+    }
+
     /// <summary>Araç seçimi (Filo modülü).</summary>
     public static class Vehicle
     {
