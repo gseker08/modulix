@@ -207,7 +207,7 @@
         {
             grid.Apply(saved);
             status = GridFilters.Parse(saved.Filters).GetValueOrDefault("status");
-            company = GridFilters.Parse(saved.Filters).GetValueOrDefault("companyId");
+            company = LogisticsCompanyColumn.FromView(Session.Companies, GridFilters.Parse(saved.Filters).GetValueOrDefault("companyId"));
         }
         else
         {
