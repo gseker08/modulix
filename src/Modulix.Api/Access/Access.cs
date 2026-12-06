@@ -346,9 +346,9 @@ public static class AccessEndpoints
         scope is { } value ? (Core.Contracts.Authorization.RecordScope)value : null;
 
     private static IResult RoleNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Rol bulunamadı.");
+        LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.RoleNotFound);
 
     // Başka tenant'ın üyeliği de "bulunamadı" döner; varlığı belli edilmez.
     private static IResult MembershipNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Üyelik bulunamadı.");
+        LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.User.MembershipNotFound);
 }

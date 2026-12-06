@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Localization;
 using Modulix.Api.Access;
 using Modulix.Core.Approvals;
 using Modulix.Core.Contracts.Authorization;
@@ -77,7 +78,7 @@ public static class ApprovalEndpoints
         {
             if (!Enum.TryParse(view ?? nameof(ApprovalRequestView.All), ignoreCase: true, out ApprovalRequestView parsedView))
             {
-                return Invalid("view", "Görünüm Waiting, Mine ya da All olmalı.");
+                return Invalid("view", HostMessages.Approvals.ViewInvalid);
             }
 
             ApprovalRequestStatus? parsedStatus = null;
@@ -85,7 +86,7 @@ public static class ApprovalEndpoints
             {
                 if (!Enum.TryParse(status, ignoreCase: true, out ApprovalRequestStatus value))
                 {
-                    return Invalid("status", "Durum Pending, Approved, Rejected ya da Withdrawn olmalı.");
+                    return Invalid("status", HostMessages.Approvals.StatusInvalid);
                 }
 
                 parsedStatus = value;
@@ -167,10 +168,10 @@ public static class ApprovalEndpoints
         }
     }
 
-    private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Kayıt bulunamadı.");
+    private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, ServerMessages.Record.NotFound);
 
-    private static IResult Invalid(string key, string message) =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { [key] = [message] }, statusCode: StatusCodes.Status400BadRequest);
+    private static IResult Invalid(string key, ServerMessage message) =>
+        LocalizedProblems.ValidationProblem(key, message, StatusCodes.Status400BadRequest);
 
     private static ApprovalDefinitionInput ToInput(SaveApprovalDefinitionRequest request) => new(
         request.Name, request.Description, request.Currency, TargetEntityKey: request.TargetEntityKey, GatedCommands: request.GatedCommands,

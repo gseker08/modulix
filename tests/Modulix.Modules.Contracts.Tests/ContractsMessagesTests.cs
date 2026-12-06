@@ -33,7 +33,7 @@ public partial class ContractsMessagesTests
             checkedCount++;
         }
 
-        Assert.True(checkedCount >= 60);
+        Assert.True(checkedCount >= 64);
     }
 
     [Fact]

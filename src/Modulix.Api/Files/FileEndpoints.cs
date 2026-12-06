@@ -36,16 +36,14 @@ public static class FileEndpoints
 
             if (!request.HasFormContentType)
             {
-                return Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType, title: "İstek multipart/form-data olmalıdır.");
+                return LocalizedProblems.Problem(StatusCodes.Status415UnsupportedMediaType, HostMessages.Files.MultipartRequired);
             }
 
             var form = await request.ReadFormAsync(ct);
             var file = form.Files.GetFile("file");
             if (!Guid.TryParse(form["recordId"], out var recordId) || string.IsNullOrWhiteSpace(form["entityKey"]) || file is null)
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["file"] = ["entityKey, recordId ve file alanları zorunludur."] },
-                    statusCode: StatusCodes.Status422UnprocessableEntity);
+                return LocalizedProblems.ValidationProblem("file", HostMessages.Files.FieldsRequired, StatusCodes.Status422UnprocessableEntity);
             }
 
             if (file.Length > limits.MaxFileBytes)
@@ -86,7 +84,7 @@ public static class FileEndpoints
     }
 
     private static IResult TooLarge(long max) =>
-        Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Dosya çok büyük.", detail: $"En fazla {max / (1024 * 1024)} MB.");
+        LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, HostMessages.Files.TooLarge, HostMessages.Files.MaxSize(max / (1024 * 1024)));
 
     private static StoredFileDto ToDto(StoredFileInfo f) =>
         new(f.Id, f.Version, f.EntityKey, f.RecordId, f.FileName, f.ContentType, f.SizeBytes, f.Sha256, f.ScanStatus, f.UploadedByUserId, f.CreatedAt);

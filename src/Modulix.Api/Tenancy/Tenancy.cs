@@ -184,7 +184,7 @@ public static class TenancySetup
                 var current = tenant.Current!;
                 var membership = await directory.FindActiveAsync(current.UserId, current.TenantId, ct);
                 return membership is null
-                    ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Aktif tenant yok.")
+                    ? LocalizedProblems.Problem(StatusCodes.Status403Forbidden, ServerMessages.Record.NoActiveTenant)
                     : Results.Ok(new CurrentTenantResponse(membership.TenantId, membership.TenantName, membership.TenantSlug));
             })
             .RequireAuthorization()
@@ -200,10 +200,7 @@ public static class TenancySetup
             {
                 if (assignable == true && string.IsNullOrWhiteSpace(entityKey))
                 {
-                    return Results.ValidationProblem(new Dictionary<string, string[]>
-                    {
-                        ["entityKey"] = ["Atanabilir üyeler için kayıt türü anahtarı gerekir."],
-                    });
+                    return LocalizedProblems.ValidationProblem("entityKey", HostMessages.Tenancy.EntityKeyRequired);
                 }
 
                 var owners = assignable == true ? await scope.GetOwnersAsync(tenant.Current!, entityKey!, ct) : null;

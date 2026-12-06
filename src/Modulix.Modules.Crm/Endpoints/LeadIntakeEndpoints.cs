@@ -135,8 +135,9 @@ internal static class LeadIntakeEndpoints
         return result.Outcome switch
         {
             LeadIntakeOutcome.Accepted => Results.Json(new PublicLeadFormResponse(true, null), statusCode: StatusCodes.Status202Accepted),
-            LeadIntakeOutcome.Invalid => Results.ValidationProblem(
-                result.Errors!.ToDictionary(e => e.Key, e => e.Value), title: "Form gönderilemedi.", statusCode: StatusCodes.Status400BadRequest),
+            LeadIntakeOutcome.Invalid => LocalizedProblems.ValidationProblem(
+                result.Errors!.ToDictionary(e => e.Key, e => e.Value.Select(m => (ServerMessage)m).ToArray()),
+                StatusCodes.Status400BadRequest, CrmMessages.Endpoint.FormNotSubmitted),
             LeadIntakeOutcome.NotFound => Problem(StatusCodes.Status404NotFound, CrmMessages.Endpoint.FormNotFound),
             _ => Problem(StatusCodes.Status403Forbidden, CrmMessages.Endpoint.SubmissionRejected),
         };

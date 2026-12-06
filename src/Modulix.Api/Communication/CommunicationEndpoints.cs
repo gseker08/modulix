@@ -2,6 +2,7 @@ using Modulix.Api.Access;
 using Modulix.Api.Users;
 using Modulix.Core.Communication;
 using Modulix.Core.Contracts.Communication;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Modules;
 using Modulix.Shared.Communication;
 
@@ -41,7 +42,7 @@ public static class CommunicationEndpoints
             await service.EventsAsync(id, ct) is { } events
                 ? Results.Ok(events.Select(e => new ConsentEventDto(
                     e.Id, e.FromStatus.ToString(), e.ToStatus.ToString(), e.Source, e.EvidenceRef, e.Reason, e.ChangedBy, e.ChangedAt)).ToList())
-                : NotFound("İletişim tercihi bulunamadı.")).RequirePermission(CoreModule.Permissions.ReadCommunication);
+                : NotFound(HostMessages.Communication.PreferenceNotFound)).RequirePermission(CoreModule.Permissions.ReadCommunication);
 
         group.MapPost("/check", (CheckCommunicationRequest request, ICommunicationPreferences preferences, CancellationToken ct) => RunAsync(async () =>
         {
@@ -99,7 +100,7 @@ public static class CommunicationEndpoints
         })).RequirePermission(CoreModule.Permissions.SuppressCommunication);
 
         group.MapPost("/suppressions/{id:guid}/lift", (Guid id, LiftSuppressionRequest request, ICommunicationAdministration service, CancellationToken ct) => RunAsync(async () =>
-            await service.LiftAsync(id, request.Reason, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound("Engel bulunamadı.")))
+            await service.LiftAsync(id, request.Reason, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound(HostMessages.Communication.BlockNotFound)))
             .RequirePermission(CoreModule.Permissions.SuppressCommunication);
 
         // Konular (ADR-0025, dilim 14): tanım ve konu tercihi okuma/yönetim izinleriyle aynı ayrımı izler (konu izin vermez, yalnızca daraltır).
@@ -167,7 +168,7 @@ public static class CommunicationEndpoints
             : throw new ArgumentException($"Geçersiz değer: '{value}'.", parameter);
     }
 
-    private static IResult NotFound(string title) => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
+    private static IResult NotFound(ServerMessage title) => LocalizedProblems.Problem(StatusCodes.Status404NotFound, title);
 
     private static PreferenceDto ToDto(PreferenceView p) => new(
         p.Id, p.Channel.ToString(), p.Address, p.Purpose.ToString(), p.Status.ToString(), p.Source, p.EvidenceRef, p.PartyId, p.PersonId, p.ChangedBy, p.ChangedAt);

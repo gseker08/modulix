@@ -59,7 +59,7 @@ public static class NumberingEndpoints
     private static IResult Invalid(string message) => Results.Problem(
         statusCode: StatusCodes.Status422UnprocessableEntity, title: message, extensions: new Dictionary<string, object?> { ["message"] = message });
 
-    private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Belge serisi bulunamadı.");
+    private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Numbering.SeriesNotFound);
 
     private static NumberSeriesDto ToDto(NumberSeriesView view) => new(
         view.Declared.Key, view.ModuleKey, view.Declared.DisplayName,

@@ -33,7 +33,7 @@ public partial class CrmMessagesTests
             checkedCount++;
         }
 
-        Assert.True(checkedCount >= 299);
+        Assert.True(checkedCount >= 305);
     }
 
     [Fact]

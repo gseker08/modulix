@@ -36,7 +36,7 @@ public static class ChoiceListEndpoints
                     .ToList();
                 return await service.SaveAsync(key, values, ct) is { } list
                     ? Results.Ok(ToDto(list))
-                    : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Liste bulunamadı.");
+                    : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Customization.ChoiceListNotFound);
             }
             catch (ArgumentException ex)
             {

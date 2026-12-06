@@ -234,7 +234,7 @@ internal static class QuoteSharingEndpoints
         var accept = string.Equals(request.Decision, "accept", StringComparison.OrdinalIgnoreCase);
         if (!accept && !string.Equals(request.Decision, "reject", StringComparison.OrdinalIgnoreCase))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["decision"] = ["Karar 'accept' ya da 'reject' olmalıdır."] }, statusCode: StatusCodes.Status400BadRequest);
+            return LocalizedProblems.ValidationProblem("decision", CrmMessages.Endpoint.DecisionInvalid);
         }
 
         if (await scopes.OpenAsync(tenant, CustomerIdentity, write: true, http.TraceIdentifier, ct) is not { } opened)
@@ -269,8 +269,9 @@ internal static class QuoteSharingEndpoints
 
     private static IResult Failure(QuotePortalError error, string? message, IReadOnlyDictionary<string, string>? fields) => error switch
     {
-        QuotePortalError.Invalid => Results.ValidationProblem(
-            (fields ?? new Dictionary<string, string>()).ToDictionary(f => f.Key, f => new[] { f.Value }), title: message, statusCode: StatusCodes.Status400BadRequest),
+        QuotePortalError.Invalid => LocalizedProblems.ValidationProblem(
+            (fields ?? new Dictionary<string, string>()).ToDictionary(f => f.Key, f => new ServerMessage[] { f.Value }),
+            StatusCodes.Status400BadRequest, message is null ? null : (ServerMessage)message),
         QuotePortalError.Conflict => LocalizedProblems.Problem(StatusCodes.Status409Conflict, message is { } conflict ? (ServerMessage)conflict : CrmMessages.Endpoint.QuoteStateChanged),
         _ => Unknown(),
     };

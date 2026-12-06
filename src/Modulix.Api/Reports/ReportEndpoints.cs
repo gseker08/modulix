@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Modulix.Api.Access;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Modules;
 using Modulix.Core.Reporting;
@@ -26,8 +27,7 @@ public static class ReportEndpoints
         {
             if (!TryScope(scope, out var parsed))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["scope"] = ["Kapsam all, mine, shared ya da favorites olmalı."] }, statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("scope", HostMessages.Reports.ScopeInvalid, StatusCodes.Status400BadRequest);
             }
 
             var result = await center.ListAsync(new ReportListQuery(parsed, search, page ?? 1, pageSize ?? 50), ct);
@@ -56,14 +56,12 @@ public static class ReportEndpoints
         {
             if (!Enum.TryParse<ReportVisibility>(request.Visibility, ignoreCase: true, out var visibility))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["visibility"] = ["Paylaşım private, users ya da tenant olmalı."] }, statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("visibility", HostMessages.Reports.VisibilityInvalid, StatusCodes.Status400BadRequest);
             }
 
             if (!ShareGroupMapping.TryRead(request.Groups, out var groups))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["groups"] = ["Paylaşım grubu rol, ekip ya da iş birimi olmalı."] }, statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("groups", HostMessages.Reports.GroupsInvalid, StatusCodes.Status400BadRequest);
             }
 
             return await center.ShareAsync(id, visibility, request.Users ?? [], groups, request.ExpectedVersion, ct) is { } detail ? Results.Ok(ToDto(detail)) : NotFound();
@@ -82,7 +80,7 @@ public static class ReportEndpoints
         {
             if (request.Spec is null)
             {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["spec"] = ["Rapor tanımı gerekli."] }, statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("spec", HostMessages.Reports.SpecRequired, StatusCodes.Status400BadRequest);
             }
 
             var result = await runner.RunAsync(new ReportRunRequest(ToSpec(request.Spec), ToDrill(request.Drill), request.Page, request.PageSize), ct);
@@ -113,12 +111,12 @@ public static class ReportEndpoints
         {
             if (request.Spec is null)
             {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["spec"] = ["Rapor tanımı gerekli."] }, statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("spec", HostMessages.Reports.SpecRequired, StatusCodes.Status400BadRequest);
             }
 
             if (!TryFormat(format, out var fileFormat))
             {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["format"] = ["Biçim csv ya da xlsx olmalıdır."] }, statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("format", HostMessages.Reports.FormatInvalid, StatusCodes.Status400BadRequest);
             }
 
             var export = await exports.CreateAsync(ToSpec(request.Spec), request.Name, ct, fileFormat);
@@ -126,7 +124,7 @@ public static class ReportEndpoints
         })).RequirePermission(CoreModule.Permissions.ExportReports);
 
         group.MapPost("/{id:guid}/exports", (Guid id, string? format, IReportExports exports, CancellationToken ct) => RunAsync(async () =>
-            !TryFormat(format, out var fileFormat) ? Results.ValidationProblem(new Dictionary<string, string[]> { ["format"] = ["Biçim csv ya da xlsx olmalıdır."] }, statusCode: StatusCodes.Status400BadRequest)
+            !TryFormat(format, out var fileFormat) ? LocalizedProblems.ValidationProblem("format", HostMessages.Reports.FormatInvalid, StatusCodes.Status400BadRequest)
             : await exports.CreateAsync(id, ct, fileFormat) is { } export ? Results.Created($"/api/reports/exports/{export.Id}", ToDto(export)) : NotFound()))
             .RequirePermission(CoreModule.Permissions.ExportReports);
 
@@ -152,7 +150,7 @@ public static class ReportEndpoints
         }).RequirePermission(CoreModule.Permissions.ExportReports);
 
         group.MapDelete("/exports/{id:guid}", async (Guid id, IReportExports exports, CancellationToken ct) =>
-            await exports.DeleteAsync(id, ct) ? Results.NoContent() : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Dosya bulunamadı."))
+            await exports.DeleteAsync(id, ct) ? Results.NoContent() : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Reports.FileNotFound))
             .RequirePermission(CoreModule.Permissions.ExportReports);
     }
 
@@ -183,7 +181,7 @@ public static class ReportEndpoints
             .RequirePermission(CoreModule.Permissions.ScheduleReports);
     }
 
-    private static IResult ScheduleNotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Zamanlama bulunamadı.");
+    private static IResult ScheduleNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Reports.ScheduleNotFound);
 
     private static ReportScheduleInput ToInput(SaveReportScheduleRequest request)
     {
@@ -257,14 +255,14 @@ public static class ReportEndpoints
         }
         catch (Exception ex) when (ex is JsonException or FormatException)
         {
-            return Results.ValidationProblem(
-                new Dictionary<string, string[]> { ["spec"] = ["Rapor tanımı okunamadı: bilinmeyen işleç, toplama ya da değer."] },
-                title: "Lütfen rapor tanımını düzeltin.",
-                statusCode: StatusCodes.Status400BadRequest);
+            return LocalizedProblems.ValidationProblem(
+                new Dictionary<string, ServerMessage[]> { ["spec"] = [HostMessages.Reports.SpecUnreadable] },
+                StatusCodes.Status400BadRequest,
+                HostMessages.Reports.FixSpec);
         }
     }
 
-    private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Rapor bulunamadı.");
+    private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Reports.ReportNotFound);
 
     private static bool TryScope(string? scope, out ReportListScope parsed)
     {

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Modulix.Core.Hosting;
 using Modulix.Modules.Crm.Contracts.Timeline;
 using Modulix.Shared.Crm;
 
@@ -17,15 +18,12 @@ internal static class TimelineComposer
     {
         if (take is < 1 or > CustomerTimelineDto.MaxTake)
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["take"] = [$"Satır sayısı 1 ile {CustomerTimelineDto.MaxTake} arasında olmalıdır."],
-            });
+            return LocalizedProblems.ValidationProblem("take", CrmMessages.Endpoint.TimelineTake(CustomerTimelineDto.MaxTake));
         }
 
         var known = Eligible(registered, personScope).Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
         return ParseSources(sources).FirstOrDefault(key => !known.Contains(key)) is { } unknown
-            ? Results.ValidationProblem(new Dictionary<string, string[]> { ["sources"] = [$"Tanınmayan kaynak: {unknown}."] })
+            ? LocalizedProblems.ValidationProblem("sources", CrmMessages.Endpoint.UnknownSource(unknown))
             : null;
     }
 

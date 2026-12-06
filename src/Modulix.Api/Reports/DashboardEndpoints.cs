@@ -44,14 +44,12 @@ public static class DashboardEndpoints
         {
             if (!Enum.TryParse<ReportVisibility>(request.Visibility, ignoreCase: true, out var visibility) || !Enum.IsDefined(visibility))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["visibility"] = ["Paylaşım private, users ya da tenant olmalı."] }, statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("visibility", HostMessages.Reports.VisibilityInvalid, StatusCodes.Status400BadRequest);
             }
 
             if (!ShareGroupMapping.TryRead(request.Groups, out var groups))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["groups"] = ["Paylaşım grubu rol, ekip ya da iş birimi olmalı."] }, statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem("groups", HostMessages.Reports.GroupsInvalid, StatusCodes.Status400BadRequest);
             }
 
             return await dashboards.ShareAsync(id, visibility, request.Users ?? [], groups, request.ExpectedVersion, ct) is { } detail ? Results.Ok(ToDto(detail)) : NotFound();
@@ -78,7 +76,7 @@ public static class DashboardEndpoints
         }
         catch (DashboardException ex)
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { [ex.Field] = [ex.Message] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+            return LocalizedProblems.ValidationProblem(ex.Field, ex.Message, StatusCodes.Status422UnprocessableEntity);
         }
         catch (DashboardConflictException ex)
         {
@@ -90,7 +88,7 @@ public static class DashboardEndpoints
         }
     }
 
-    private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Pano bulunamadı.");
+    private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Reports.DashboardNotFound);
 
     private static DashboardInput ToInput(SaveDashboardRequest request) =>
         new(request.Name, [.. (request.Widgets ?? []).Select(w => new DashboardWidgetInput(

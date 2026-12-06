@@ -36,4 +36,33 @@ public class LogisticsRouteLabelTests
         Assert.False(CountryCatalog.IsValid("us"));
         Assert.Equal(CountryCatalog.All.Count, CountryCatalog.All.Select(c => c.Code).Distinct().Count());
     }
+
+    [Theory]
+    [InlineData("TR", "tr", "Türkiye")]
+    [InlineData("TR", "en", "Türkiye")]
+    [InlineData("TR", "az", "Türkiyə")]
+    [InlineData("DE", "tr", "Almanya")]
+    [InlineData("DE", "en", "Germany")]
+    [InlineData("DE", "az", "Almaniya")]
+    [InlineData("US", "tr", "Amerika Birleşik Devletleri")]
+    [InlineData("US", "en", "United States")]
+    [InlineData("US", "az", "Amerika Birləşmiş Ştatları")]
+    [InlineData("DE", "fr", "Almanya")]
+    [InlineData("DE", null, "Almanya")]
+    public void Country_names_follow_the_ui_language_and_fall_back_to_turkish(string code, string? language, string expected)
+    {
+        Assert.Equal(expected, CountryCatalog.NameOf(code, language));
+        Assert.Equal(code, CountryCatalog.Find(code)!.Code);
+    }
+
+    [Fact]
+    public void Every_country_has_all_three_names()
+    {
+        Assert.All(CountryCatalog.All, c =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(c.NameTr), c.Code);
+            Assert.False(string.IsNullOrWhiteSpace(c.NameEn), c.Code);
+            Assert.False(string.IsNullOrWhiteSpace(c.NameAz), c.Code);
+        });
+    }
 }

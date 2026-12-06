@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Persistence;
@@ -89,7 +90,7 @@ internal sealed class GtipCatalogService(IModuleReferenceData reads, IPlatformRe
         if (await reads.Query<GtipCatalogVersion>().AnyAsync(v => v.EffectiveFrom == input.EffectiveFrom, cancellationToken))
         {
             throw new GtipCatalogConflictException(
-                $"{input.EffectiveFrom:dd.MM.yyyy} yürürlük tarihli bir sürüm zaten var; yanlışsa önce o sürümü silin.");
+                GtipMessages.VersionExists(input.EffectiveFrom.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)));
         }
 
         await using var transaction = await store.BeginTransactionAsync(cancellationToken);
@@ -115,7 +116,7 @@ internal sealed class GtipCatalogService(IModuleReferenceData reads, IPlatformRe
     public async Task DeleteVersionAsync(Guid actingUserId, Guid versionId, CancellationToken cancellationToken)
     {
         var version = await reads.Query<GtipCatalogVersion>().SingleOrDefaultAsync(v => v.Id == versionId, cancellationToken)
-            ?? throw new GtipCatalogNotFoundException("Katalog sürümü bulunamadı.");
+            ?? throw new GtipCatalogNotFoundException(GtipMessages.VersionNotFound);
 
         await using var transaction = await store.BeginTransactionAsync(cancellationToken);
         await store.Set<GtipCatalogEntry>().Where(e => e.VersionId == versionId).ExecuteDeleteAsync(cancellationToken);
@@ -135,7 +136,7 @@ internal sealed class GtipCatalogService(IModuleReferenceData reads, IPlatformRe
     {
         if (!await reads.Query<GtipCatalogVersion>().AnyAsync(v => v.Id == versionId, cancellationToken))
         {
-            throw new GtipCatalogNotFoundException("Katalog sürümü bulunamadı.");
+            throw new GtipCatalogNotFoundException(GtipMessages.VersionNotFound);
         }
 
         var size = Math.Clamp(pageSize, 1, MaxPageSize);
