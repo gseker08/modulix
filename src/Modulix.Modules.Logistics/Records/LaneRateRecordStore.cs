@@ -91,6 +91,14 @@ internal sealed partial class LaneRateRecordStore(LogisticsStoreContext context)
             errors.Add(new RecordFieldError("validTo", LogisticsMessages.Carrier.ValidToBeforeFrom));
         }
 
+        // Yarış koruması: üst güzergâh çakışma sorgusundan ÖNCE okunur ve kayıt sonunda sürümü artırılır. Sıra önemlidir:
+        // güzergâh sorgudan sonra okunursa, arada tamamlanan eşzamanlı yazımın hem tarifesi görülmez hem de yeni sürümü okunur
+        // ve iki çakışan tarife birlikte kaydedilir. Önce okununca ya öteki yazımın tarifesi sorguda görülür (422) ya da
+        // güzergâhın sürümü kayıt anında değişmiş olur (DbUpdateConcurrencyException, 409).
+        Lane? lane = entity.IsActive
+            ? await Context.Data.Set<Lane>().SingleOrDefaultAsync(l => l.Id == entity.LaneId, cancellationToken)
+            : null;
+
         // Etkin tarifelerin aralıkları aynı güzergâhta kesişemez (boş bitiş = süresiz; para birimi ve birim farkı çakışmayı kaldırmaz).
         if (entity.IsActive && errors.Count == 0)
         {
@@ -116,13 +124,8 @@ internal sealed partial class LaneRateRecordStore(LogisticsStoreContext context)
             throw new RecordValidationException(errors);
         }
 
-        // Yarış koruması: üst güzergâh izlenir ve sürümü artırılır; eşzamanlı ikinci etkin yazım DbUpdateConcurrencyException (409) alır.
         // Touch yalnız güzergâhın UpdatedAt/Version'ını değiştirir; denetim ve olay kaydını boru hattı kayıt verisinden yazar, güzergâha olay yazılmaz.
-        if (entity.IsActive)
-        {
-            Lane? lane = await Context.Data.Set<Lane>().SingleOrDefaultAsync(l => l.Id == entity.LaneId, cancellationToken);
-            lane?.Touch();
-        }
+        lane?.Touch();
     }
 
     [GeneratedRegex("^[A-Z]{3}$")]
