@@ -40,7 +40,7 @@ internal sealed class TrackingLinks(
         }
 
         var active = await context.Data.Set<ShipmentTrackingLink>().AsNoTracking()
-            .Where(l => l.ShipmentId == shipmentId && l.RevokedAt == null)
+            .Where(l => l.ShipmentId == shipmentId && l.RevokedAt == null && l.NotifiedStatus == null)
             .Select(l => (DateTimeOffset?)l.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         return RecordResult<TrackingLinkStatusDto>.Ok(new TrackingLinkStatusDto(await TrackingSetting.IsEnabledAsync(settings, cancellationToken), active is not null, active));
     }
@@ -113,21 +113,29 @@ internal sealed class TrackingLinks(
         }
     }
 
-    /// <summary>Etkin bağlantıyı (varsa) boru hattıyla iptal eder.</summary>
+    /// <summary>Sevkiyatın bütün etkin bağlantılarını (ana ve e-posta bildirimi) boru hattıyla iptal eder.</summary>
     private async Task<RecordResult<bool>> RevokeCoreAsync(Guid shipmentId, CancellationToken cancellationToken)
     {
-        var activeId = await context.Data.Set<ShipmentTrackingLink>().AsNoTracking()
-            .Where(l => l.ShipmentId == shipmentId && l.RevokedAt == null).Select(l => (Guid?)l.Id).FirstOrDefaultAsync(cancellationToken);
-        if (activeId is not { } id)
+        List<Guid> activeIds = await context.Data.Set<ShipmentTrackingLink>().AsNoTracking()
+            .Where(l => l.ShipmentId == shipmentId && l.RevokedAt == null).Select(l => l.Id).ToListAsync(cancellationToken);
+        if (activeIds.Count == 0)
         {
             return RecordResult<bool>.Ok(false);
         }
 
-        slot.Revoke = true;
-        var updated = await pipeline.UpdateAsync(
-            new RecordCommand(LogisticsModule.Entities.TrackingLink, id, new JsonObject(), null) { Reason = RevokedReason }, cancellationToken);
-        slot.Clear();
-        return updated.IsSuccess ? RecordResult<bool>.Ok(true) : RecordResult<bool>.Fail(updated.Error!);
+        foreach (Guid id in activeIds)
+        {
+            slot.Revoke = true;
+            var updated = await pipeline.UpdateAsync(
+                new RecordCommand(LogisticsModule.Entities.TrackingLink, id, new JsonObject(), null) { Reason = RevokedReason }, cancellationToken);
+            slot.Clear();
+            if (!updated.IsSuccess)
+            {
+                return RecordResult<bool>.Fail(updated.Error!);
+            }
+        }
+
+        return RecordResult<bool>.Ok(true);
     }
 }
 

@@ -261,9 +261,14 @@ internal sealed class ShipmentTrackingLinkConfiguration : IEntityTypeConfigurati
         builder.Property(l => l.TokenHash).HasMaxLength(ShipmentTrackingLink.TokenHashLength).IsFixedLength().IsUnicode(false).IsRequired();
 
         builder.HasIndex(l => new { l.TenantId, l.TokenHash }).IsUnique().HasDatabaseName("UX_ShipmentTrackingLinks_Token");
-        // Bir sevkiyatın aynı anda tek etkin (iptal edilmemiş) bağlantısı olur.
+        builder.Property(l => l.NotifyEmail).HasMaxLength(ShipmentTrackingLink.NotifyEmailMaxLength);
+        builder.Property(l => l.NotifiedStatus).HasMaxLength(ShipmentTrackingLink.NotifiedStatusMaxLength);
+        // Bir sevkiyatın aynı anda tek etkin (iptal edilmemiş) ana bağlantısı olur.
         builder.HasIndex(l => new { l.TenantId, l.ShipmentId }).IsUnique()
-            .HasFilter("[RevokedAt] IS NULL").HasDatabaseName("UX_ShipmentTrackingLinks_Active");
+            .HasFilter("[RevokedAt] IS NULL AND [NotifiedStatus] IS NULL").HasDatabaseName("UX_ShipmentTrackingLinks_ActiveMain");
+        // Bir sevkiyatın her durum için tek bildirim bağlantısı olur.
+        builder.HasIndex(l => new { l.TenantId, l.ShipmentId, l.NotifiedStatus }).IsUnique()
+            .HasFilter("[NotifiedStatus] IS NOT NULL").HasDatabaseName("UX_ShipmentTrackingLinks_Notified");
         builder.HasOne<Shipment>().WithMany().HasForeignKey(l => new { l.TenantId, l.ShipmentId })
             .HasPrincipalKey(s => new { s.TenantId, s.Id }).OnDelete(DeleteBehavior.Restrict);
     }
