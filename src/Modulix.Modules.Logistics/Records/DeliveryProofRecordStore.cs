@@ -56,10 +56,9 @@ internal sealed class DeliveryProofRecordStore(LogisticsStoreContext context) : 
     protected override async Task InheritCompanyAsync(DeliveryProof entity, CancellationToken cancellationToken)
     {
         var company = await Context.Data.Set<Shipment>().AsNoTracking().Where(s => s.Id == entity.ShipmentId).Select(s => (Guid?)s.CompanyId).SingleOrDefaultAsync(cancellationToken);
-        if (company is { } id)
-        {
-            entity.CompanyId = id;
-        }
+
+        // Üst kayıt bulunamazsa istemcinin gönderdiği değer kalmaz; boş şirket oluşturmayı durdurur (CompanyRequired).
+        entity.CompanyId = company ?? Guid.Empty;
     }
 
     protected override async Task AppliedAsync(DeliveryProof entity, JsonObject values, bool isNew, CancellationToken cancellationToken)

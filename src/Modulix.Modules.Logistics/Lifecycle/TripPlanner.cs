@@ -405,7 +405,9 @@ internal sealed class TripPlanner(
                 .. vehicles.Where(v => v.Id == other.VehicleId || v.Id == other.TrailerId).Select(v => v.Plate),
                 .. drivers.Where(d => d.Id == other.DriverId || d.Id == other.CoDriverId).Select(d => d.Name),
             ];
-            issues.Add(new TripCheckIssue("overlap", $"{string.Join(", ", names)} aynı tarihlerde {other.Number} seferinde.", false));
+            // Sürücü ve araç şirketler arasında ortaktır: çakışma tenant genelinde aranır, ama erişilemeyen şirketin sefer numarası verilmez.
+            string where = context.CanSeeCompany(other.CompanyId) ? $"{other.Number} seferinde" : "başka bir şirketin seferinde";
+            issues.Add(new TripCheckIssue("overlap", $"{string.Join(", ", names)} aynı tarihlerde {where}.", false));
         }
     }
 

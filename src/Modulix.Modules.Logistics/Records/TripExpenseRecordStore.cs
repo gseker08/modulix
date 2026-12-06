@@ -91,10 +91,9 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
     protected override async Task InheritCompanyAsync(TripExpense entity, CancellationToken cancellationToken)
     {
         var company = await Context.Data.Set<Trip>().AsNoTracking().Where(t => t.Id == entity.TripId).Select(t => (Guid?)t.CompanyId).SingleOrDefaultAsync(cancellationToken);
-        if (company is { } id)
-        {
-            entity.CompanyId = id;
-        }
+
+        // Üst kayıt bulunamazsa istemcinin gönderdiği değer kalmaz; boş şirket oluşturmayı durdurur (CompanyRequired).
+        entity.CompanyId = company ?? Guid.Empty;
     }
 
     protected override async Task AppliedAsync(TripExpense entity, JsonObject values, bool isNew, CancellationToken cancellationToken)

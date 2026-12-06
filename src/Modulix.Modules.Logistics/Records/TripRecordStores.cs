@@ -234,10 +234,9 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
     protected override async Task InheritCompanyAsync(TripStop entity, CancellationToken cancellationToken)
     {
         var company = await Context.Data.Set<Trip>().AsNoTracking().Where(t => t.Id == entity.TripId).Select(t => (Guid?)t.CompanyId).SingleOrDefaultAsync(cancellationToken);
-        if (company is { } id)
-        {
-            entity.CompanyId = id;
-        }
+
+        // Üst kayıt bulunamazsa istemcinin gönderdiği değer kalmaz; boş şirket oluşturmayı durdurur (CompanyRequired).
+        entity.CompanyId = company ?? Guid.Empty;
     }
 
     protected override async Task AppliedAsync(TripStop entity, JsonObject values, bool isNew, CancellationToken cancellationToken)

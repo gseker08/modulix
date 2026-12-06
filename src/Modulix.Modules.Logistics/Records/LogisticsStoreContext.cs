@@ -32,6 +32,9 @@ internal sealed class LogisticsStoreContext(
     /// <summary>Aktif şirket bağlamı (ADR-0008); arka plan işinde ve oturumsuz yolda <c>null</c>.</summary>
     public CompanyContext? Company => companies.Current;
 
+    /// <summary>Verilen şirketin kaydı bu oturumda okunabilir mi (yönetici ve şirket bağlamı olmayan arka plan için her zaman).</summary>
+    public bool CanSeeCompany(Guid companyId) => LogisticsCompanyScope.Visible(companies.Current) is not { } visible || visible.Contains(companyId);
+
     /// <summary>
     /// Boru hattını atlayan okumalar için şirket süzgeçli sorgu (ADR-0008): şirket kapsamlı türde yalnızca erişilebilir şirketlerin kayıtları gelir;
     /// bağlam yoksa ya da kişi bütün şirketlere erişiyorsa süzgeç uygulanmaz. Şirket kapsamlı altı türün (<see cref="LogisticsCompanyEntity"/>)

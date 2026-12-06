@@ -13,6 +13,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
         {
             // Sıra (ADR-0038 bölüm 16): boş sütun, tenant başına geri doldurma (varsayılan şirket), zorunlu + DEFAULT, indeks. DEFAULT yalnızca
             // sütunu bilmeyen eski sürüm kod içindir (tek veritabanı, kesintisiz geçiş); sonraki sürümün migration'ında kaldırılır.
+            // Migration tek transaction'da çalışır: sütun eklenirken alınan şema kilidi commit'e kadar tutulur, arada eski kod satır ekleyemez.
+            // Fonksiyonu uygulama rolü şema düzeyindeki EXECUTE yetkisiyle çağırır (docker/sqlserver/init.sql).
             migrationBuilder.Sql(LogisticsCompanyBackfillSql.CreateDefaultCompanyFunction);
 
             foreach (string table in LogisticsCompanyBackfillSql.Tables)

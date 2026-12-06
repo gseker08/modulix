@@ -15,12 +15,12 @@ public class LogisticsCompanyScopeRulesTests
     /// <summary>İzin verilen dosyalar (proje köküne göre) ve gerekçe.</summary>
     private static readonly IReadOnlyDictionary<string, string> Allowed = new Dictionary<string, string>
     {
-        ["Records/CargoRecordStores.cs"] = "Depo içi aramalar: talep referansı tekilliği, devralınan şirket ve sevkiyat varlığı; yazılan kaydın üst kaydına bakar.",
+        ["Records/CargoRecordStores.cs"] = "Depo içi aramalar: talep dış referansı tekilliği bilerek tenant genelidir (aynı dış kayıt iki şirkette açılmaz; yalnızca \"zaten var\" döner), devralınan şirket ve sevkiyat varlığı yazılan kaydın üst kaydına bakar.",
         ["Records/LogisticsTimelineSources.cs"] = "Zaman çizelgesi kaynakları: kimliği verilmiş kayıtların görünen adı; kayıt boru hattında zaten kapsamdan geçmiştir.",
         ["Records/TripExpenseRecordStore.cs"] = "Masraf deposu: kimlikle bulunan seferin şirketi ve durumu (devralma, aktarım doğrulaması).",
         ["Records/TripRecordStores.cs"] = "Sefer ve durak depoları: kimlikle bulunan sefer, numara öneki ve durak kuralları; boru hattı kapsamı uygular.",
         ["Records/DeliveryProofRecordStore.cs"] = "Teslim kanıtı deposu: kimlikle bulunan sevkiyatın şirketi ve durumu (devralma).",
-        ["Lifecycle/TripPlanner.cs"] = "Planlayıcı: sevkiyat şirket denetimi ayrıca yapılır; durak ve diğer sefer sorguları kimlikle bağlanan kayıtlardır.",
+        ["Lifecycle/TripPlanner.cs"] = "Planlayıcı: sevkiyat şirket denetimi ayrıca yapılır; durak sorguları kimlikle bağlanan kayıtlardır; sürücü ve araç çakışması bilerek tenant genelinde aranır (ortak kaynak), erişilemeyen şirketin sefer numarası iletiye yazılmaz.",
     };
 
     private static readonly Regex RawSet = new(@"(?<![A-Za-z0-9_])Set<(TransportRequest|Shipment|Trip|TripStop|DeliveryProof|TripExpense)>", RegexOptions.Compiled);
