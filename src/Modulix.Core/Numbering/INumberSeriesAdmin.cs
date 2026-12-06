@@ -2,8 +2,22 @@ using Modulix.Core.Contracts.Numbering;
 
 namespace Modulix.Core.Numbering;
 
-/// <summary>İş kuralı ihlali (422).</summary>
-public sealed class NumberSeriesException(string message) : Exception(message);
+/// <summary>Seri kuralı ihlalinin türü: uç nokta iletiyi bu koda göre isteğin diline çevirir (ADR-0034 dilim 29).</summary>
+public enum NumberSeriesError
+{
+    InvalidConfiguration,
+    PerCompanyAdvance,
+    NoNumberYet,
+    OnlyForward,
+}
+
+/// <summary>İş kuralı ihlali (422). <see cref="Exception.Message"/> Türkçe kaynak metindir; <see cref="Args"/> iletinin yer tutucu değerleridir.</summary>
+public sealed class NumberSeriesException(NumberSeriesError error, string message, params object?[] args) : Exception(message)
+{
+    public NumberSeriesError Error { get; } = error;
+
+    public IReadOnlyList<object?> Args { get; } = args;
+}
 
 /// <summary>Eşzamanlı değişiklik (409).</summary>
 public sealed class NumberSeriesConflictException(string message) : Exception(message);

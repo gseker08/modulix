@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Tenancy;
@@ -384,7 +385,7 @@ public static class AuthEndpoints
         {
             return result.InvalidLink
                 ? InvalidLink(HostMessages.Auth.InvitationInvalid)
-                : WeakPassword(result);
+                : WeakPassword(result, http);
         }
 
         var user = result.User!;
@@ -408,7 +409,7 @@ public static class AuthEndpoints
         {
             return result.InvalidLink
                 ? InvalidLink(HostMessages.Auth.ResetLinkInvalid)
-                : WeakPassword(result);
+                : WeakPassword(result, http);
         }
 
         await audit.RecordAsync(result.User!, AuditAction.PasswordReset, null, Client(http), ct);
@@ -477,11 +478,32 @@ public static class AuthEndpoints
     private static IResult InvalidLink(ServerMessage message) =>
         LocalizedProblems.Problem(StatusCodes.Status400BadRequest, message);
 
-    private static IResult WeakPassword(AccountLinkResult result) =>
-        LocalizedProblems.ValidationProblem(
-            new Dictionary<string, ServerMessage[]> { ["password"] = [.. result.PasswordErrors.Select(error => new ServerMessage(error))] },
+    private static IResult WeakPassword(AccountLinkResult result, HttpContext http)
+    {
+        PasswordOptions options = http.RequestServices.GetRequiredService<IOptions<IdentityOptions>>().Value.Password;
+        ServerMessage[] messages =
+        [
+            .. result.PasswordErrors.Select((error, index) =>
+                PasswordMessage(index < result.PasswordErrorCodes.Count ? result.PasswordErrorCodes[index] : null, options) ?? new ServerMessage(error)),
+        ];
+        return LocalizedProblems.ValidationProblem(
+            new Dictionary<string, ServerMessage[]> { ["password"] = messages },
             StatusCodes.Status422UnprocessableEntity,
             HostMessages.Auth.WeakPassword);
+    }
+
+    /// <summary>Kimlik hata kodunun çevrilebilir iletisi; tanınmayan kodda <c>null</c> (Türkçe açıklama olduğu gibi döner).</summary>
+    private static ServerMessage? PasswordMessage(string? code, PasswordOptions options) => code switch
+    {
+        nameof(IdentityErrorDescriber.PasswordTooShort) => HostMessages.Auth.PasswordTooShort(options.RequiredLength),
+        nameof(IdentityErrorDescriber.PasswordRequiresNonAlphanumeric) => HostMessages.Auth.PasswordRequiresNonAlphanumeric,
+        nameof(IdentityErrorDescriber.PasswordRequiresDigit) => HostMessages.Auth.PasswordRequiresDigit,
+        nameof(IdentityErrorDescriber.PasswordRequiresLower) => HostMessages.Auth.PasswordRequiresLower,
+        nameof(IdentityErrorDescriber.PasswordRequiresUpper) => HostMessages.Auth.PasswordRequiresUpper,
+        nameof(IdentityErrorDescriber.PasswordRequiresUniqueChars) => HostMessages.Auth.PasswordRequiresUniqueChars(options.RequiredUniqueChars),
+        nameof(IdentityErrorDescriber.UserAlreadyHasPassword) => HostMessages.Auth.UserAlreadyHasPassword,
+        _ => null,
+    };
 
     private static IResult Locked() =>
         LocalizedProblems.Problem(StatusCodes.Status423Locked, HostMessages.Auth.LockedTitle, HostMessages.Auth.LockedDetail);

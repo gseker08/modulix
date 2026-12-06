@@ -1,4 +1,6 @@
 using Modulix.Api.Tenancy;
+using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Hosting;
 using Modulix.Core.Contracts.Numbering;
 using Modulix.Core.Modules;
 using Modulix.Core.Numbering;
@@ -27,7 +29,7 @@ public static class NumberingEndpoints
         {
             if (!Enum.TryParse(request.Reset, ignoreCase: false, out NumberSeriesReset reset) || !Enum.IsDefined(reset))
             {
-                return Invalid("Sıfırlama \"Never\" ya da \"Yearly\" olmalı.");
+                return Invalid(HostMessages.Numbering.ResetInvalid);
             }
 
             return await admin.ConfigureAsync(key, request.Prefix, request.Digits, reset, request.Version, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound();
@@ -45,19 +47,41 @@ public static class NumberingEndpoints
         {
             return await action();
         }
-        catch (NumberSeriesConflictException ex)
+        catch (NumberSeriesConflictException)
         {
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.Message);
+            return LocalizedProblems.Problem(StatusCodes.Status409Conflict, HostMessages.Numbering.Conflict);
         }
         catch (NumberSeriesException ex)
         {
-            return Invalid(ex.Message);
+            return Invalid(RuleMessage(ex));
         }
     }
 
+    /// <summary>Seri kuralı ihlalinin çevrilebilir iletisi; yer tutucu değerleri istisnadan gelir, eksikse Türkçe kaynak metin döner.</summary>
+    private static ServerMessage RuleMessage(NumberSeriesException ex) => ex.Error switch
+    {
+        NumberSeriesError.InvalidConfiguration when ex.Args is [int prefix, int min, int max] => HostMessages.Numbering.InvalidConfiguration(prefix, min, max),
+        NumberSeriesError.PerCompanyAdvance => HostMessages.Numbering.PerCompanyAdvance,
+        NumberSeriesError.NoNumberYet => HostMessages.Numbering.NoNumberYet,
+        NumberSeriesError.OnlyForward when ex.Args is [long next] => HostMessages.Numbering.OnlyForward(next),
+        _ => new ServerMessage(ex.Message),
+    };
+
     // İstemci 422'de başlığı değil "message" alanını gösterir (ApiClient); kural iletisi ekrana bu alanla ulaşır.
-    private static IResult Invalid(string message) => Results.Problem(
-        statusCode: StatusCodes.Status422UnprocessableEntity, title: message, extensions: new Dictionary<string, object?> { ["message"] = message });
+    private static IResult Invalid(ServerMessage message) => new RuleProblem(message);
+
+    /// <summary>422 yanıtı: başlık ve <c>message</c> alanı isteğin dilinde aynı metindir.</summary>
+    private sealed class RuleProblem(ServerMessage message) : IResult
+    {
+        public async Task ExecuteAsync(HttpContext httpContext)
+        {
+            ILocalizer localizer = httpContext.RequestServices.GetRequiredService<ILocalizer>();
+            string text = await localizer.TextAsync(message, httpContext.RequestAborted);
+            await Results.Problem(
+                    statusCode: StatusCodes.Status422UnprocessableEntity, title: text, extensions: new Dictionary<string, object?> { ["message"] = text })
+                .ExecuteAsync(httpContext);
+        }
+    }
 
     private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Numbering.SeriesNotFound);
 
