@@ -236,6 +236,23 @@ internal sealed class DeliveryProofConfiguration : IEntityTypeConfiguration<Deli
     }
 }
 
+internal sealed class ShipmentTrackingLinkConfiguration : IEntityTypeConfiguration<ShipmentTrackingLink>
+{
+    public void Configure(EntityTypeBuilder<ShipmentTrackingLink> builder)
+    {
+        LogisticsTables.ConfigureCommon(builder, "ShipmentTrackingLinks");
+        builder.Property(l => l.ShipmentId).IsRequired();
+        builder.Property(l => l.TokenHash).HasMaxLength(ShipmentTrackingLink.TokenHashLength).IsFixedLength().IsUnicode(false).IsRequired();
+
+        builder.HasIndex(l => new { l.TenantId, l.TokenHash }).IsUnique().HasDatabaseName("UX_ShipmentTrackingLinks_Token");
+        // Bir sevkiyatın aynı anda tek etkin (iptal edilmemiş) bağlantısı olur.
+        builder.HasIndex(l => new { l.TenantId, l.ShipmentId }).IsUnique()
+            .HasFilter("[RevokedAt] IS NULL").HasDatabaseName("UX_ShipmentTrackingLinks_Active");
+        builder.HasOne<Shipment>().WithMany().HasForeignKey(l => new { l.TenantId, l.ShipmentId })
+            .HasPrincipalKey(s => new { s.TenantId, s.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class TripExpenseConfiguration : IEntityTypeConfiguration<TripExpense>
 {
     public void Configure(EntityTypeBuilder<TripExpense> builder)
