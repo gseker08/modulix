@@ -11884,6 +11884,8 @@
   "logistics.trips.col.vehicle": "Nəqliyyat vasitəsi",
   "logistics.trips.col.driver": "Sürücü",
   "logistics.trips.col.carrier": "Daşıyıcı",
+  "logistics.list.company": "Şirkət",
+  "logistics.list.all-companies": "Bütün şirkətlər",
   "logistics.trips.view.open": "Açıq reyslər",
   "logistics.trips.view.planning": "Planlaşdırılan",
   "logistics.trips.view.ready": "Hazır",

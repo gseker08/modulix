@@ -27,12 +27,30 @@
         <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
             <input class="form-control" type="search" aria-label="@Texts.Get("logistics.trips.search-label")" placeholder="@Texts.Get("logistics.trips.search-placeholder")" @bind="search" />
         </form>
+        @if (Session.HasMultipleCompanies)
+        {
+            <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
+        }
         <GridColumnPicker State="grid" Changed="ColumnsChanged" />
         @if (Session.Can(LogisticsAccess.TripsWrite) && !editing)
         {
             <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("logistics.trips.new")</button>
         }
     </div>
+
+    @if (Session.HasMultipleCompanies && (filtersOpen || ActiveFilters > 0))
+    {
+        <div class="filters">
+            <label class="visually-hidden" for="company-filter">@Texts.Get("logistics.list.company")</label>
+            <select id="company-filter" class="form-select form-select-sm filter-select" @bind="company" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("logistics.list.all-companies")</option>
+                @foreach (OperatingCompanyDto item in Session.Companies)
+                {
+                    <option value="@item.Id">@item.Name</option>
+                }
+            </select>
+        </div>
+    }
 
     <PersonalViewBar Active="Active" Dirty="grid.Differs(Active)" Naming="views.Naming" NamingChanged="views.StartNaming" Error="@views.Error"
                      SaveAs="SaveAsAsync" UpdateView="UpdateViewAsync" DiscardChanges="DiscardAsync" DeleteView="DeleteViewAsync" />
@@ -106,6 +124,10 @@
     private string? search;
     private string view = Views[0].Key;
     private string? status;
+    private string? company;
+    private bool filtersOpen;
+
+    private int ActiveFilters => Guid.TryParse(company, out Guid _) ? 1 : 0;
 
     private GridViewDto? Active => views.Find(view);
 
@@ -129,6 +151,7 @@
             new("driver", Texts.Get("logistics.trips.col.driver"), "user"),
             new("carrier", Texts.Get("logistics.trips.col.carrier"), "building", DefaultVisible: false),
             new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+            .. (Session.HasMultipleCompanies ? new GridColumnDef[] { new(LogisticsCompanyColumn.Key, Texts.Get("logistics.list.company"), "building") } : []),
             .. Lookups.FieldsOf(LogisticsAccess.TripEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList)),
         ]);
         drivers = Session.Can(LogisticsAccess.DriversRead) ? await LogisticsDrivers.LoadAsync(Api) : [];
@@ -144,11 +167,13 @@
         {
             grid.Apply(saved);
             status = GridFilters.Parse(saved.Filters).GetValueOrDefault("status");
+            company = GridFilters.Parse(saved.Filters).GetValueOrDefault("companyId");
         }
         else
         {
             grid.Reset();
             status = Views.FirstOrDefault(v => v.Key == key).Status;
+            company = null;
         }
 
         await LoadAsync(1);
@@ -162,7 +187,7 @@
 
     private Task ColumnsChanged() => Task.CompletedTask;
 
-    private string? CurrentFilters => GridFilters.Build(status is { } s ? ("status", s) : null);
+    private string? CurrentFilters => GridFilters.Build(status is { } s ? ("status", s) : null, company is { Length: > 0 } c ? ("companyId", c) : null);
 
     private void StartNaming() => views.StartNaming(true);
 
@@ -205,6 +230,8 @@
             url += $"&status={Uri.EscapeDataString(status)}";
         }
 
+        url += LogisticsCompanyColumn.Query(company);
+
         var result = await Api.GetAsync<RecordPageResponse>(url);
         page = result.Value;
         message = result.Error;
@@ -227,6 +254,7 @@
         "vehicle" => @<text>@Vehicle(record)</text>,
         "driver" => @<text>@Driver(record)</text>,
         "carrier" => @<text>@WarehouseLabels.NameOf(carriers, WarehouseLabels.Id(record, "carrierPartyId"))</text>,
+        "company" => @<text>@LogisticsCompanyColumn.NameOf(Session, record)</text>,
         "status" => @<span class="badge @LogisticsLabels.TripStatusBadge(WarehouseLabels.Text(record, "status"))">@LogisticsLabels.TripStatus(WarehouseLabels.Text(record, "status"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(LogisticsAccess.TripEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, record.Values["custom"] as JsonObject)</text>,

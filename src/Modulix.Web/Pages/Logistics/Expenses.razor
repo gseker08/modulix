@@ -77,8 +77,26 @@
         <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
             <input class="form-control" type="search" aria-label="@Texts.Get("logistics.expenses.search.label")" placeholder="@Texts.Get("logistics.expenses.search.placeholder")" @bind="search" />
         </form>
+        @if (Session.HasMultipleCompanies)
+        {
+            <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
+        }
         <GridColumnPicker State="grid" Changed="ColumnsChanged" />
     </div>
+
+    @if (Session.HasMultipleCompanies && (filtersOpen || ActiveFilters > 0))
+    {
+        <div class="filters">
+            <label class="visually-hidden" for="company-filter">@Texts.Get("logistics.list.company")</label>
+            <select id="company-filter" class="form-select form-select-sm filter-select" @bind="company" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("logistics.list.all-companies")</option>
+                @foreach (OperatingCompanyDto item in Session.Companies)
+                {
+                    <option value="@item.Id">@item.Name</option>
+                }
+            </select>
+        </div>
+    }
 
     <PersonalViewBar Active="Active" Dirty="grid.Differs(Active)" Naming="views.Naming" NamingChanged="views.StartNaming" Error="@views.Error"
                      SaveAs="SaveAsAsync" UpdateView="UpdateViewAsync" DiscardChanges="DiscardAsync" DeleteView="DeleteViewAsync" />
@@ -148,6 +166,10 @@
     private string? search;
     private string view = Views[0].Key;
     private string? status;
+    private string? company;
+    private bool filtersOpen;
+
+    private int ActiveFilters => Guid.TryParse(company, out Guid _) ? 1 : 0;
 
     private GridViewDto? Active => views.Find(view);
 
@@ -171,6 +193,7 @@
             new("description", Texts.Get("common.field.description"), "type"),
             new("amount", Texts.Get("logistics.expenses.f.amount"), "hash", "amount", "-amount"),
             new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+            .. (Session.HasMultipleCompanies ? new GridColumnDef[] { new(LogisticsCompanyColumn.Key, Texts.Get("logistics.list.company"), "building") } : []),
         ]);
         await views.LoadAsync();
         await ChooseViewAsync(Views[0].Key);
@@ -184,11 +207,13 @@
         {
             grid.Apply(saved);
             status = GridFilters.Parse(saved.Filters).GetValueOrDefault("status");
+            company = GridFilters.Parse(saved.Filters).GetValueOrDefault("companyId");
         }
         else
         {
             grid.Reset();
             status = Views.FirstOrDefault(v => v.Key == key).Status;
+            company = null;
         }
 
         await LoadAsync(1);
@@ -202,7 +227,7 @@
 
     private Task ColumnsChanged() => Task.CompletedTask;
 
-    private string? CurrentFilters => GridFilters.Build(status is { } s ? ("status", s) : null);
+    private string? CurrentFilters => GridFilters.Build(status is { } s ? ("status", s) : null, company is { Length: > 0 } c ? ("companyId", c) : null);
 
     private void StartNaming() => views.StartNaming(true);
 
@@ -244,6 +269,8 @@
         {
             url += $"&status={Uri.EscapeDataString(status)}";
         }
+
+        url += LogisticsCompanyColumn.Query(company);
 
         var result = await Api.GetAsync<RecordPageResponse>(url);
         page = result.Value;
@@ -308,6 +335,7 @@
         "kind" => @<text>@Lookups.Label(LogisticsAccess.ExpenseKindList, WarehouseLabels.Text(record, "kindKey"))</text>,
         "description" => @<text>@WarehouseLabels.Text(record, "description")</text>,
         "amount" => @<text>@FleetLabels.Money(Amount(record), WarehouseLabels.Text(record, "currency"))</text>,
+        "company" => @<text>@LogisticsCompanyColumn.NameOf(Session, record)</text>,
         "status" => @<text><span class="badge @StatusBadge(WarehouseLabels.Text(record, "status"))">@StatusLabel(WarehouseLabels.Text(record, "status"))</span>@if (WarehouseLabels.Flag(record, "tripCancelled"))
             {
                 <text> </text><span class="badge @LogisticsLabels.TripStatusBadge("cancelled")">@Texts.Get("logistics.expenses.trip-cancelled")</span>
