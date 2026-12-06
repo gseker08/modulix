@@ -225,13 +225,24 @@ internal sealed class TransportRequestRecordStore(LogisticsStoreContext context)
     {
         ["source"] = (q, v) => TransportRequest.Sources.All.Contains(v) ? q.Where(r => r.Source == v) : null,
         ["externalRef"] = (q, v) => q.Where(r => r.ExternalRef == v),
+        // Tekliften açılan talepler (köprü ön eki: "{quoteId:N}/"); yalnızca geçerli Guid süzgeç olur.
+        ["quoteId"] = (q, v) => FilterValue.Id(v) is { } id ? FromQuote(q, id.ToString("N") + "/") : null,
     };
+
+    private static IQueryable<TransportRequest> FromQuote(IQueryable<TransportRequest> query, string prefix) =>
+        query.Where(r => r.Source == TransportRequest.Sources.Quote && r.ExternalRef != null && r.ExternalRef.StartsWith(prefix));
 
     protected override async Task CargoAppliedAsync(TransportRequest entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
         if (Context.Gate.IsOpen && Context.Gate.LinkedId is { } shipment)
         {
             entity.ShipmentId = shipment;
+        }
+
+        // Kaynağı teklif olan talep yalnızca köprü servisiyle (kapı açıkken) açılır; genel uçtan yazılamaz.
+        if (isNew && entity.Source == TransportRequest.Sources.Quote && !Context.Gate.IsOpen)
+        {
+            throw new RecordValidationException([new RecordFieldError("source", LogisticsMessages.Cargo.SourceQuoteViaBridge)]);
         }
 
         if (entity.ExternalRef is { } reference && await Context.Data.Set<TransportRequest>().AsNoTracking()

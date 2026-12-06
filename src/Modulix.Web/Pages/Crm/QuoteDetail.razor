@@ -539,6 +539,15 @@
                 </section>
             }
 
+            @if (quote.Status == "Accepted" && Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.RequestsWrite))
+            {
+                <section aria-labelledby="quote-transport-title">
+                    <h2 id="quote-transport-title">@Texts.Get("crm.quoteDetail.transport.title")</h2>
+                    <p class="text-muted">@Texts.Get("crm.quoteDetail.transport.note")</p>
+                    <a class="btn btn-primary" href="lojistik/talepler/tekliften/@quote.Id">@Texts.Get("crm.quoteDetail.transport.create")</a>
+                </section>
+            }
+
             @if (family.Count > 1)
             {
                 <section aria-labelledby="rev-title">
