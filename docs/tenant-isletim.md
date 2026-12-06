@@ -181,6 +181,10 @@ onların bağlamını kurup (oturum değeri → RLS) olayları işler; sağlık 
 tek sorguyla okur. Teklif süre dolumu işleyicisi CRM modülü açık tenant'larda tenant bağlamıyla döner (teklif tabloları
 RLS altındadır, çapraz tenant okunamaz). Teklif süre dolumu kilidi tenant başınadır (`sp_getapplock`, kaynak adı tenant kimliğini içerir). Sözleşme zamanlanmış işleri (`ContractJobsWorker`; yenileme/fesih/yürürlük geçişi, hatırlatma ve eskalasyon, imza süre dolumu, taahhüt değerlendirmesi) sözleşme modülü açık her tenant'ı ayrı tenant bağlamı ve `contracts.scheduler` sistem kimliğiyle, tenant başına `sp_getapplock` kilidiyle çalıştırır; birden çok örnek aynı tenant'ı aynı anda işlemez. `ContractJobs:WorkerEnabled` (varsayılan `true`) ve `ContractJobs:PollIntervalSeconds` (varsayılan 900) ile yapılandırılır; testler işçiyi kapatır. Otomatik uzatma tenant ayarıyla açılana kadar (`contracts.renewal.allow-auto`) hiçbir sözleşme kendiliğinden uzatılmaz. Outbox ve teslim tabloları RLS dışıdır; `ModulixDbContext` bu iki tabloya aktif tenant sorgu filtresi uygular, ham SQL de `TenantId` ile süzer.
 
+## Giden webhook çıkış vekili (ADR-0064)
+
+Webhook istekleri varsayılan olarak doğrudan çıkar ve hedef adres bağlantı anında denetlenir (yerel/özel ağ engelli). Çıkışın sabit bir IP'den ya da kurumsal vekilden yapılması gerekiyorsa `Webhooks:ProxyUrl` (ör. `http://egress-proxy:3128`) ayarlanır. Bu durumda uygulama hedef adı yalnızca gönderimden önce denetler; vekil iç ağa (özel aralıklar, bulut metadata adresi) çıkışı kendi kuralıyla engellemelidir.
+
 ## Yedekleme, dışa aktarma ve silme
 
 **Yedek:** tek veritabanı (`Modulix`) bütün tenant'ları içerir; SQL Server tam + log yedeği yeterlidir. Tenant başına yedek yoktur;

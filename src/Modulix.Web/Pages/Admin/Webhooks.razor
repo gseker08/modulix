@@ -137,9 +137,24 @@
                                     <input id="@id" class="form-check-input" type="checkbox" checked="@selected.Contains(option.EventType)" @onchange="e => Toggle(option.EventType, e.Value is true)" />
                                     <label class="form-check-label" for="@id">@option.DisplayName <code>@option.EventType</code></label>
                                 </div>
+                                @if (selected.Contains(option.EventType) && option.Fields is { Count: > 0 } optionFields)
+                                {
+                                    <fieldset class="ms-4 mb-2">
+                                        <legend class="form-text">@Texts.Get("admin.webhooks.fields")</legend>
+                                        @foreach (var field in optionFields)
+                                        {
+                                            var fieldId = id + "-" + field;
+                                            <div class="form-check form-check-inline">
+                                                <input id="@fieldId" class="form-check-input" type="checkbox" checked="@FieldOn(option, field)" @onchange="e => ToggleField(option, field, e.Value is true)" />
+                                                <label class="form-check-label" for="@fieldId"><code>@field</code></label>
+                                            </div>
+                                        }
+                                    </fieldset>
+                                }
                             }
                         </fieldset>
                         <FieldError Field="eventTypes" Errors="errors" />
+                        <FieldError Field="fieldSelection" Errors="errors" />
                     }
                 </FormSection>
             </FormTabs>
@@ -216,6 +231,9 @@
     private string url = string.Empty;
     private bool enabled = true;
     private HashSet<string> selected = [];
+
+    // Olay başına seçilen alanlar; olay burada yoksa bütün alanları gider.
+    private Dictionary<string, HashSet<string>> fieldChoice = [];
     private string? createdSecret;
     private string? message;
     private string? formError;
@@ -256,6 +274,7 @@
         url = string.Empty;
         enabled = true;
         selected = [];
+        fieldChoice = [];
         ClearErrors();
         editing = true;
     }
@@ -267,8 +286,30 @@
         url = item.Url;
         enabled = item.IsEnabled;
         selected = [.. item.EventTypes];
+        fieldChoice = (item.FieldSelection ?? new Dictionary<string, IReadOnlyList<string>>()).ToDictionary(p => p.Key, p => p.Value.ToHashSet());
         ClearErrors();
         editing = true;
+    }
+
+    private bool FieldOn(WebhookEventOptionDto option, string field) =>
+        !fieldChoice.TryGetValue(option.EventType, out HashSet<string>? chosen) || chosen.Contains(field);
+
+    private void ToggleField(WebhookEventOptionDto option, string field, bool on)
+    {
+        if (!fieldChoice.TryGetValue(option.EventType, out HashSet<string>? chosen))
+        {
+            chosen = [.. option.Fields ?? []];
+            fieldChoice[option.EventType] = chosen;
+        }
+
+        if (on)
+        {
+            chosen.Add(field);
+        }
+        else
+        {
+            chosen.Remove(field);
+        }
     }
 
     private void Toggle(string eventType, bool on)
@@ -302,7 +343,10 @@
     {
         busy = true;
         ClearErrors();
-        var request = new SaveWebhookEndpointRequest(name.Trim(), url.Trim(), [.. selected], enabled, current?.Version ?? 0);
+        Dictionary<string, IReadOnlyList<string>> fieldSelection = fieldChoice
+            .Where(p => selected.Contains(p.Key))
+            .ToDictionary(p => p.Key, p => (IReadOnlyList<string>)[.. p.Value]);
+        var request = new SaveWebhookEndpointRequest(name.Trim(), url.Trim(), [.. selected], enabled, current?.Version ?? 0, fieldSelection);
         if (current is null)
         {
             var result = await Api.PostAsync<WebhookEndpointCreatedDto>(Url, request);

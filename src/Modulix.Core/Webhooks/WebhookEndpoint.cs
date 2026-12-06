@@ -12,6 +12,7 @@ public sealed class WebhookEndpoint : ITenantEntity, ICompanyShared
     public const int NameMaxLength = 100;
     public const int UrlMaxLength = 500;
     public const int EventTypesMaxLength = 2000;
+    public const int FieldSelectionMaxLength = 4000;
 
     private WebhookEndpoint()
     {
@@ -28,6 +29,12 @@ public sealed class WebhookEndpoint : ITenantEntity, ICompanyShared
 
     /// <summary>Seçilen olay türleri, virgülle ayrılmış ve sıralı (ör. <c>crm.lead.converted,crm.opportunity.won</c>).</summary>
     public string EventTypes { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Olay başına gönderilecek alanlar (JSON: <c>{ "olay türü": ["alan", ...] }</c>, <see cref="WebhookRules.SerializeFieldSelection"/>).
+    /// Boşsa ya da olay listede yoksa olayın bütün alanları gider.
+    /// </summary>
+    public string? FieldSelection { get; private set; }
 
     public bool IsEnabled { get; private set; }
 
@@ -59,8 +66,10 @@ public sealed class WebhookEndpoint : ITenantEntity, ICompanyShared
     public IReadOnlyList<string> EventTypeList => SplitEventTypes(EventTypes);
 
     public static WebhookEndpoint Create(
-        string name, string url, IEnumerable<string> eventTypes, bool isEnabled, string protectedSecret, Guid userId, DateTimeOffset now) => new()
+        string name, string url, IEnumerable<string> eventTypes, bool isEnabled, string protectedSecret, Guid userId, DateTimeOffset now,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? fieldSelection = null) => new()
     {
+        FieldSelection = WebhookRules.SerializeFieldSelection(fieldSelection),
         Id = Guid.CreateVersion7(),
         Name = name.Trim(),
         Url = url.Trim(),
@@ -74,8 +83,11 @@ public sealed class WebhookEndpoint : ITenantEntity, ICompanyShared
         Version = 1,
     };
 
-    public void Update(string name, string url, IEnumerable<string> eventTypes, bool isEnabled, Guid userId, DateTimeOffset now)
+    public void Update(
+        string name, string url, IEnumerable<string> eventTypes, bool isEnabled, Guid userId, DateTimeOffset now,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? fieldSelection = null)
     {
+        FieldSelection = WebhookRules.SerializeFieldSelection(fieldSelection);
         Name = name.Trim();
         Url = url.Trim();
         EventTypes = JoinEventTypes(eventTypes);
@@ -130,6 +142,10 @@ public sealed class WebhookEndpoint : ITenantEntity, ICompanyShared
         Version++;
         return true;
     }
+
+    /// <summary>Olay için seçilmiş alanlar; seçim yoksa null (bütün alanlar).</summary>
+    public IReadOnlyList<string>? SelectedFields(string eventType) =>
+        WebhookRules.ParseFieldSelection(FieldSelection).TryGetValue(eventType, out IReadOnlyList<string>? fields) ? fields : null;
 
     public bool Subscribes(string eventType) => EventTypeList.Contains(eventType, StringComparer.Ordinal);
 

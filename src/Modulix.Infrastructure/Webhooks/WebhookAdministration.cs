@@ -28,7 +28,7 @@ internal sealed class WebhookAdministration(
         {
             if (await access.IsModuleEnabledAsync(moduleKey, cancellationToken))
             {
-                options.Add(new WebhookEventOption(definition.EventType, moduleKey, definition.DisplayName, definition.SchemaVersion));
+                options.Add(new WebhookEventOption(definition.EventType, moduleKey, definition.DisplayName, definition.SchemaVersion, definition.Fields));
             }
         }
 
@@ -44,14 +44,14 @@ internal sealed class WebhookAdministration(
     public async Task<(WebhookEndpointView Endpoint, string Secret)> CreateAsync(WebhookEndpointInput input, CancellationToken cancellationToken)
     {
         TenantContext tenant = RequireTenant();
-        (string name, string url, IReadOnlyList<string> eventTypes) = await ValidateAsync(input, cancellationToken);
+        (string name, string url, IReadOnlyList<string> eventTypes, var fieldSelection) = await ValidateAsync(input, cancellationToken);
         if (await db.WebhookEndpoints.CountAsync(cancellationToken) >= WebhookRules.MaxEndpointsPerTenant)
         {
             throw new WebhookValidationException($"Firma başına en çok {WebhookRules.MaxEndpointsPerTenant} webhook tanımlanabilir.");
         }
 
         string secret = WebhookRules.NewSecret();
-        WebhookEndpoint endpoint = WebhookEndpoint.Create(name, url, eventTypes, input.IsEnabled, secrets.Protect(secret), tenant.UserId, time.GetUtcNow());
+        WebhookEndpoint endpoint = WebhookEndpoint.Create(name, url, eventTypes, input.IsEnabled, secrets.Protect(secret), tenant.UserId, time.GetUtcNow(), fieldSelection);
         db.WebhookEndpoints.Add(endpoint);
         AddAudit(tenant, endpoint.Id, AuditAction.Created, null, Snapshot(endpoint));
         await db.SaveChangesAsync(cancellationToken);
@@ -67,9 +67,9 @@ internal sealed class WebhookAdministration(
         }
 
         EnsureVersion(endpoint, expectedVersion);
-        (string name, string url, IReadOnlyList<string> eventTypes) = await ValidateAsync(input, cancellationToken);
+        (string name, string url, IReadOnlyList<string> eventTypes, var fieldSelection) = await ValidateAsync(input, cancellationToken);
         JsonObject before = Snapshot(endpoint);
-        endpoint.Update(name, url, eventTypes, input.IsEnabled, tenant.UserId, time.GetUtcNow());
+        endpoint.Update(name, url, eventTypes, input.IsEnabled, tenant.UserId, time.GetUtcNow(), fieldSelection);
         AddAudit(tenant, endpoint.Id, AuditAction.Updated, before, Snapshot(endpoint));
         await SaveAsync(cancellationToken);
         return ToView(endpoint);
@@ -179,9 +179,10 @@ internal sealed class WebhookAdministration(
         {
             AutoDisabledAt = e.AutoDisabledAt,
             PreviousSecretExpiresAt = e.PreviousProtectedSecret is null ? null : e.PreviousSecretExpiresAt,
+            FieldSelection = WebhookRules.ParseFieldSelection(e.FieldSelection),
         };
 
-    private async Task<(string Name, string Url, IReadOnlyList<string> EventTypes)> ValidateAsync(WebhookEndpointInput input, CancellationToken cancellationToken)
+    private async Task<(string Name, string Url, IReadOnlyList<string> EventTypes, IReadOnlyDictionary<string, IReadOnlyList<string>>? FieldSelection)> ValidateAsync(WebhookEndpointInput input, CancellationToken cancellationToken)
     {
         string name = input.Name?.Trim() ?? string.Empty;
         if (name.Length == 0 || name.Length > WebhookEndpoint.NameMaxLength)
@@ -200,8 +201,8 @@ internal sealed class WebhookAdministration(
             throw new WebhookValidationException("En az bir olay seçilmeli.", "eventTypes");
         }
 
-        HashSet<string> allowed = [.. (await EventOptionsAsync(cancellationToken)).Select(o => o.EventType)];
-        if (eventTypes.FirstOrDefault(t => !allowed.Contains(t)) is { } unknown)
+        Dictionary<string, WebhookEventOption> allowed = (await EventOptionsAsync(cancellationToken)).ToDictionary(o => o.EventType, StringComparer.Ordinal);
+        if (eventTypes.FirstOrDefault(t => !allowed.ContainsKey(t)) is { } unknown)
         {
             throw new WebhookValidationException($"Bilinmeyen ya da firmada açık olmayan olay: {unknown}.", "eventTypes");
         }
@@ -211,7 +212,39 @@ internal sealed class WebhookAdministration(
             throw new WebhookValidationException("Çok fazla olay seçildi.", "eventTypes");
         }
 
-        return (name, input.Url!.Trim(), eventTypes);
+        // Alan seçimi: yalnızca seçili olaylar için, olayın beyan ettiği alanlardan. Bütün alanları seçmek "seçim yok" demektir.
+        Dictionary<string, IReadOnlyList<string>> fieldSelection = new(StringComparer.Ordinal);
+        foreach ((string eventType, IReadOnlyList<string> requested) in input.FieldSelection ?? new Dictionary<string, IReadOnlyList<string>>())
+        {
+            if (!eventTypes.Contains(eventType, StringComparer.Ordinal) || requested is null)
+            {
+                continue;
+            }
+
+            List<string> fields = [.. requested.Select(f => f?.Trim() ?? string.Empty).Where(f => f.Length > 0).Distinct(StringComparer.Ordinal)];
+            IReadOnlyList<string> declared = allowed[eventType].Fields;
+            if (fields.FirstOrDefault(f => !declared.Contains(f, StringComparer.Ordinal)) is { } unknownField)
+            {
+                throw new WebhookValidationException($"{eventType} olayında böyle bir alan yok: {unknownField}.", "fieldSelection");
+            }
+
+            if (fields.Count == 0)
+            {
+                throw new WebhookValidationException($"{eventType} olayı için en az bir alan seçilmeli.", "fieldSelection");
+            }
+
+            if (fields.Count < declared.Count)
+            {
+                fieldSelection[eventType] = fields;
+            }
+        }
+
+        if ((WebhookRules.SerializeFieldSelection(fieldSelection)?.Length ?? 0) > WebhookEndpoint.FieldSelectionMaxLength)
+        {
+            throw new WebhookValidationException("Alan seçimi çok uzun.", "fieldSelection");
+        }
+
+        return (name, input.Url!.Trim(), eventTypes, fieldSelection);
     }
 
     private static void EnsureVersion(WebhookEndpoint endpoint, long expectedVersion)
@@ -230,6 +263,7 @@ internal sealed class WebhookAdministration(
         ["name"] = endpoint.Name,
         ["url"] = endpoint.Url,
         ["eventTypes"] = endpoint.EventTypes,
+        ["fieldSelection"] = endpoint.FieldSelection,
         ["isEnabled"] = endpoint.IsEnabled,
     };
 
