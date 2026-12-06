@@ -214,6 +214,12 @@ public sealed class Invoice : AccountingEntity
     /// <summary>Asıl faturanın numarası (saklanmaz; iade okunurken doldurulur).</summary>
     public string? OriginalInvoiceNumber { get; internal set; }
 
+    /// <summary>Faturanın oluşturulduğu sipariş (dilim 5); siparişten oluşmadıysa boştur. Kimlik anlık referanstır, siparişe bağ yoktur (ADR-0044).</summary>
+    public Guid? SourceOrderId { get; internal set; }
+
+    /// <summary>Kaynak siparişin numarası (oluşturma anındaki anlık görüntü).</summary>
+    public string? SourceOrderNumber { get; internal set; }
+
     public List<InvoiceLine> Lines { get; } = [];
 
     /// <summary>Açık (ödenmemiş) tutar: genel toplam − eşlenen tahsilat/ödeme − iade; taslak, iptal ve iade belgelerinde sıfır.</summary>
@@ -262,6 +268,9 @@ public sealed class InvoiceLine : ITenantEntity, ICompanyScoped
 
     /// <summary>İade kaleminde asıl faturanın kalemi; iade dışında boştur.</summary>
     public Guid? OriginalLineId { get; internal set; }
+
+    /// <summary>Siparişten oluşan faturada kaynak sipariş kalemi (dilim 5); faturalama defteri bu kalem üzerinden tutulur.</summary>
+    public Guid? SourceOrderLineId { get; internal set; }
 }
 
 /// <summary>
@@ -334,6 +343,11 @@ public sealed class Payment : AccountingEntity
 
     public Guid? OwnerId { get; internal set; }
 
+    /// <summary>Dövizli kayıtta belge günü kuru (TRY karşılığı); otomatik fiş yazılmadıysa boş.</summary>
+    public decimal? ExchangeRate { get; internal set; }
+
+    public DateOnly? ExchangeRateDate { get; internal set; }
+
     public DateTimeOffset? CancelledAt { get; internal set; }
 
     public Guid? CancelledBy { get; internal set; }
@@ -360,4 +374,10 @@ public sealed class PaymentAllocation : ITenantEntity, ICompanyScoped
     public string? InvoiceNumber { get; internal set; }
 
     public decimal Amount { get; internal set; }
+
+    /// <summary>Eşleme anında faturanın kesim kuru (TRY faturada boş).</summary>
+    public decimal? InvoiceExchangeRate { get; internal set; }
+
+    /// <summary>Realize kur farkı (TRY; kâr +, zarar −); fiş yazılmadıysa boş.</summary>
+    public decimal? FxDifferenceLocal { get; internal set; }
 }

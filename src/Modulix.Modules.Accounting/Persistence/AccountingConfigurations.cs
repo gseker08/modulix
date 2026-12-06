@@ -72,6 +72,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.TaxOffice).HasMaxLength(Party.TaxOfficeMaxLength);
         builder.Property(i => i.Address).HasMaxLength(Party.AddressMaxLength);
         builder.Property(i => i.Notes).HasMaxLength(Invoice.NotesMaxLength);
+        builder.Property(i => i.SourceOrderNumber).HasMaxLength(Invoice.NumberMaxLength);
         builder.Property(i => i.CancelReason).HasMaxLength(Invoice.ReasonMaxLength);
         builder.Property(i => i.PaidAmount).HasPrecision(18, 2).HasDefaultValue(0m);
         builder.Property(i => i.ReturnedAmount).HasPrecision(18, 2).HasDefaultValue(0m);
@@ -93,6 +94,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.HasIndex(i => new { i.TenantId, i.AccountId, i.Kind, i.SupplierDocumentNo }).IsUnique()
             .HasFilter("[SupplierDocumentNo] IS NOT NULL").HasDatabaseName("UX_Invoices_SupplierDocument");
         builder.HasIndex(i => new { i.TenantId, i.OriginalInvoiceId }).HasFilter("[OriginalInvoiceId] IS NOT NULL").HasDatabaseName("IX_Invoices_Original");
+        builder.HasIndex(i => new { i.TenantId, i.SourceOrderId }).HasFilter("[SourceOrderId] IS NOT NULL").HasDatabaseName("IX_Invoices_SourceOrder");
         builder.HasIndex(i => new { i.TenantId, i.CompanyId, i.Kind, i.Status, i.InvoiceDate }).HasDatabaseName("IX_Invoices_List");
         builder.HasIndex(i => new { i.TenantId, i.AccountId }).HasDatabaseName("IX_Invoices_Account");
         builder.HasIndex(i => new { i.TenantId, i.OwnerId }).HasDatabaseName("IX_Invoices_Owner");
@@ -122,6 +124,25 @@ internal sealed class InvoiceLineConfiguration : IEntityTypeConfiguration<Invoic
     }
 }
 
+internal sealed class OrderLineBillingConfiguration : IEntityTypeConfiguration<OrderLineBilling>
+{
+    public void Configure(EntityTypeBuilder<OrderLineBilling> builder)
+    {
+        builder.ToTable("OrderLineBillings", AccountingTables.Schema);
+        builder.HasKey(b => b.Id);
+        builder.Property(b => b.Id).ValueGeneratedNever();
+        builder.Property(b => b.TenantId).IsRequired();
+        builder.Property(b => b.CompanyId).IsRequired();
+        builder.Property(b => b.BilledQuantity).HasPrecision(18, 4);
+        builder.Property(b => b.Version).IsConcurrencyToken();
+
+        // Sipariş kalemi başına tek defter satırı: eşzamanlı ilk faturalamada ikincisi benzersiz anahtara çarpar.
+        builder.HasIndex(b => new { b.TenantId, b.OrderLineId }).IsUnique().HasDatabaseName("UX_OrderLineBillings_Line");
+        builder.HasIndex(b => new { b.TenantId, b.OrderId }).HasDatabaseName("IX_OrderLineBillings_Order");
+        builder.ToTable(t => t.HasCheckConstraint("CK_OrderLineBillings_Quantity", "[BilledQuantity] >= 0"));
+    }
+}
+
 internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 {
     public void Configure(EntityTypeBuilder<Payment> builder)
@@ -131,6 +152,7 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.Number).HasMaxLength(Payment.NumberMaxLength);
         builder.Property(p => p.Amount).HasPrecision(18, 2);
         builder.Property(p => p.AllocatedAmount).HasPrecision(18, 2);
+        builder.Property(p => p.ExchangeRate).HasPrecision(18, 8);
         builder.Property(p => p.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false).IsRequired();
         builder.Property(p => p.Method).HasMaxLength(20).IsUnicode(false).IsRequired();
         builder.Property(p => p.Reference).HasMaxLength(Payment.ReferenceMaxLength);
@@ -163,6 +185,8 @@ internal sealed class PaymentAllocationConfiguration : IEntityTypeConfiguration<
         builder.Property(a => a.CompanyId).IsRequired();
         builder.Property(a => a.Amount).HasPrecision(18, 2);
         builder.Property(a => a.InvoiceNumber).HasMaxLength(Invoice.SupplierDocumentNoMaxLength);
+        builder.Property(a => a.InvoiceExchangeRate).HasPrecision(18, 8);
+        builder.Property(a => a.FxDifferenceLocal).HasPrecision(18, 2);
 
         // Eşlenen fatura silinemez (kesilmiş fatura zaten silinmez); başka tenant'ın faturasına bağlanamaz.
         builder.HasOne<Invoice>().WithMany().HasForeignKey(a => new { a.TenantId, a.InvoiceId })

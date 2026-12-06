@@ -110,11 +110,14 @@ public class AccountingRulesTests
         Assert.True(catalog.FindNumberSeries(AccountingModule.JournalNumberSeries)!.PerCompany);
         Assert.Equal(
             [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices,
-                AccountingModule.Features.SalesReturns, AccountingModule.Features.PurchaseReturns, AccountingModule.Features.GeneralLedger],
+                AccountingModule.Features.SalesReturns, AccountingModule.Features.PurchaseReturns, AccountingModule.Features.GeneralLedger,
+                AccountingModule.Features.EDocuments],
             Module.OptionalFeatures.Select(f => f.Key));
         Assert.Equal(
-            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices, AccountingModule.Features.SalesReturns, AccountingModule.Features.PurchaseReturns, AccountingModule.Features.GeneralLedger],
-            [AccountingAccess.SalesInvoicesFeature, AccountingAccess.PurchaseInvoicesFeature, AccountingAccess.SalesReturnsFeature, AccountingAccess.PurchaseReturnsFeature, AccountingAccess.GeneralLedgerFeature]);
+            [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices, AccountingModule.Features.SalesReturns, AccountingModule.Features.PurchaseReturns, AccountingModule.Features.GeneralLedger,
+                AccountingModule.Features.EDocuments],
+            [AccountingAccess.SalesInvoicesFeature, AccountingAccess.PurchaseInvoicesFeature, AccountingAccess.SalesReturnsFeature, AccountingAccess.PurchaseReturnsFeature, AccountingAccess.GeneralLedgerFeature,
+                AccountingAccess.EDocumentsFeature]);
     }
 
     [Fact]

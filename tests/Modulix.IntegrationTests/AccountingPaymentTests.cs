@@ -312,7 +312,7 @@ public class AccountingPaymentTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/accounting/accounts/{account.Id}/statement")).StatusCode);
 
         // Satış bölümü kapalı: tahsilatlar da kapanır; cari ve ekstre açık kalır ama kapalı bölümün belgeleri ekstrede ve bakiyede görünmez.
-        await CloseSectionAsync(admin, "accounting.sales-invoices,accounting.sales-returns");
+        await CloseSectionAsync(admin, "accounting.e-documents,accounting.sales-invoices,accounting.sales-returns");
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(Receipts)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync($"/api/accounting/receipts/{receipt.Id}/cancel",
             new CancelPaymentRequest(receipt.Version, "Kapalı bölüm"))).StatusCode);

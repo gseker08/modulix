@@ -1,0 +1,250 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
+using Modulix.Core.Contracts.Pricing;
+using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.SharedRecords;
+using Modulix.Modules.Accounting.Domain;
+using Modulix.Modules.Orders.Contracts.Billing;
+using Modulix.Shared.Accounting;
+
+namespace Modulix.Modules.Accounting.Records;
+
+/// <summary>
+/// Siparişten satış faturası (dilim 5). Sipariş <see cref="IBillableOrderSource"/> ile okunur (görünürlük, veri kapsamı ve tutar görme izni sipariş
+/// tarafında denetlenir); fatura taslağı kayıt boru hattından geçer ve faturalanan miktar aynı işlemde deftere rezerve edilir. Önizleme yazmaz.
+/// Birim fiyat = vergisiz tutar / etkin miktar (4 ondalık), iskonto 0; kalem listesi verilmezse kalan bütün faturalanabilir kalemler alınır.
+/// </summary>
+public interface IOrderInvoicing
+{
+    Task<RecordResult<FromOrderPreviewDto>> PreviewAsync(FromOrderRequest request, CancellationToken cancellationToken);
+
+    Task<RecordResult<RecordData>> CreateAsync(FromOrderRequest request, CancellationToken cancellationToken);
+}
+
+internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess features, InvoiceWorkflowGate gate, AccountingStoreContext context) : IOrderInvoicing
+{
+    private sealed record PlannedLine(BillableOrderLine Source, decimal Billed, decimal Remaining, decimal Quantity, decimal UnitPrice);
+
+    private sealed record Plan(BillableOrder Order, Account Account, string? AccountName, IReadOnlyList<PlannedLine> Lines, InvoiceTotals Totals, IReadOnlyList<string> Warnings);
+
+    public async Task<RecordResult<FromOrderPreviewDto>> PreviewAsync(FromOrderRequest request, CancellationToken cancellationToken)
+    {
+        RecordResult<Plan> planned = await PlanAsync(request, cancellationToken);
+        if (!planned.IsSuccess)
+        {
+            return RecordResult<FromOrderPreviewDto>.Fail(planned.Error!);
+        }
+
+        Plan plan = planned.Value!;
+        List<FromOrderPreviewLineDto> lines = [];
+        for (int index = 0; index < plan.Lines.Count; index++)
+        {
+            PlannedLine line = plan.Lines[index];
+            LineAmounts amounts = plan.Totals.Lines[index];
+            lines.Add(new FromOrderPreviewLineDto(
+                line.Source.Id, line.Source.Position, line.Source.Name, line.Source.UnitName, line.Source.Quantity, line.Billed, line.Remaining,
+                line.Quantity, line.UnitPrice, line.Source.TaxRatePercent, amounts.Net, amounts.Tax, amounts.Gross));
+        }
+
+        return RecordResult<FromOrderPreviewDto>.Ok(new FromOrderPreviewDto(
+            plan.Order.Id, plan.Order.Number, plan.Account.Id, plan.AccountName, plan.Order.Currency, lines,
+            plan.Totals.Net, plan.Totals.Tax, plan.Totals.Gross, plan.Warnings));
+    }
+
+    public async Task<RecordResult<RecordData>> CreateAsync(FromOrderRequest request, CancellationToken cancellationToken) =>
+        await pipeline.RunAtomicAsync(async ct =>
+        {
+            RecordResult<Plan> planned = await PlanAsync(request, ct);
+            if (!planned.IsSuccess)
+            {
+                return RecordResult<RecordData>.Fail(planned.Error!);
+            }
+
+            Plan plan = planned.Value!;
+
+            // Önce defter (kalan aşımı ve başka şirket denetimi, eşzamanlı rezervde sürüm belirteci); sonra fatura taslağı. Biri başarısızsa işlem geri alınır.
+            Dictionary<Guid, decimal> quantities = plan.Lines.ToDictionary(l => l.Source.Id, l => l.Quantity);
+            Dictionary<Guid, decimal> effective = plan.Order.Lines.ToDictionary(l => l.Id, l => l.Quantity);
+            List<RecordFieldError> errors = await context.Billing.ReserveAsync(request.CompanyId, plan.Order.Id, quantities, effective, ct);
+            if (errors.Count > 0)
+            {
+                return RecordResult<RecordData>.Fail(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed, errors);
+            }
+
+            JsonObject values = new()
+            {
+                ["companyId"] = request.CompanyId.ToString(),
+                ["accountId"] = plan.Account.Id.ToString(),
+                ["invoiceDate"] = (request.InvoiceDate ?? (await context.Clock.GetAsync(ct)).Today).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                ["lines"] = new JsonArray([.. plan.Lines.Select(ToJson)]),
+            };
+            if (request.DueDate is { } due)
+            {
+                values["dueDate"] = due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.Notes))
+            {
+                values["notes"] = request.Notes.Trim();
+            }
+
+            using (gate.OpenCreation(plan.Order.Id, plan.Order.Number))
+            {
+                return await pipeline.CreateAsync(new RecordCommand(AccountingModule.Entities.SalesInvoice, null, values) { Reason = "accounting.invoice.from-order" }, ct);
+            }
+        }, cancellationToken);
+
+    private static JsonNode ToJson(PlannedLine line) => new JsonObject
+    {
+        ["name"] = Truncate(line.Source.Name, InvoiceLine.NameMaxLength),
+        ["description"] = line.Source.ProductCode is { Length: > 0 } code ? Truncate(code, InvoiceLine.DescriptionMaxLength) : null,
+        ["quantity"] = line.Quantity,
+        ["unitName"] = line.Source.UnitName is { Length: > 0 } unit ? Truncate(unit, InvoiceLine.UnitMaxLength) : null,
+        ["unitPrice"] = line.UnitPrice,
+        ["discountPercent"] = 0m,
+        ["taxRatePercent"] = line.Source.TaxRatePercent,
+        ["sourceOrderLineId"] = line.Source.Id.ToString(),
+    };
+
+    private static string Truncate(string text, int max) => text.Length <= max ? text : text[..max];
+
+    /// <summary>Doğrulamalar ve kalem planı (önizleme ve oluşturma ortak). Yazmaz.</summary>
+    private async Task<RecordResult<Plan>> PlanAsync(FromOrderRequest request, CancellationToken cancellationToken)
+    {
+        if (!await features.IsEntityOpenAsync(AccountingModule.Entities.SalesInvoice, cancellationToken))
+        {
+            return RecordResult<Plan>.Fail(RecordErrorCode.FeatureNotLicensed, ServerMessages.Record.FeatureNotLicensed);
+        }
+
+        RecordResult<BillableOrder> loaded = await context.LoadBillableOrderAsync(request.OrderId, cancellationToken);
+        if (!loaded.IsSuccess)
+        {
+            return RecordResult<Plan>.Fail(loaded.Error!);
+        }
+
+        BillableOrder order = loaded.Value!;
+        List<RecordFieldError> errors = [];
+
+        // Cari: siparişin firması ve seçilen şirket (şirket süzgeci erişilemeyen şirketin carisini göstermez).
+        Account? account = await context.Data.Set<Account>().AsNoTracking()
+            .Where(a => a.CompanyId == request.CompanyId && a.PartyId == order.PartyId).SingleOrDefaultAsync(cancellationToken);
+        if (account is null)
+        {
+            return RecordResult<Plan>.Fail(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed,
+                [new RecordFieldError("companyId", AccountingMessages.OrderBilling.AccountNotFound)]);
+        }
+
+        if (account.Status != Account.Statuses.Active)
+        {
+            errors.Add(new RecordFieldError("companyId", AccountingMessages.Invoice.AccountPassive));
+        }
+        else if (!account.IsCustomer)
+        {
+            errors.Add(new RecordFieldError("companyId", AccountingMessages.Invoice.AccountNotCustomer));
+        }
+
+        if (!string.Equals(account.Currency, order.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add(new RecordFieldError("companyId", AccountingMessages.OrderBilling.CurrencyMismatch(order.Currency, account.Currency)));
+        }
+
+        if (await context.Billing.BilledInOtherCompanyAsync(order.Id, request.CompanyId, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("companyId", AccountingMessages.OrderBilling.OtherCompany));
+        }
+
+        Dictionary<Guid, decimal> billed = await context.Billing.BilledAsync(order.Id, cancellationToken);
+        Dictionary<Guid, BillableOrderLine> byId = order.Lines.ToDictionary(l => l.Id);
+        List<(BillableOrderLine Line, decimal? Quantity)> chosen = [];
+        if (request.Lines is { Count: > 0 } requested)
+        {
+            HashSet<Guid> seen = [];
+            foreach (FromOrderLineRequest item in requested)
+            {
+                if (!byId.TryGetValue(item.OrderLineId, out BillableOrderLine? line) || !line.IsBillable)
+                {
+                    errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.LineUnknown));
+                }
+                else if (!seen.Add(line.Id))
+                {
+                    errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.LineDuplicate));
+                }
+                else
+                {
+                    chosen.Add((line, item.Quantity));
+                }
+            }
+        }
+        else
+        {
+            chosen.AddRange(order.Lines.Where(l => l.IsBillable && BillingMath.Remaining(l.Quantity, billed.GetValueOrDefault(l.Id)) > 0m)
+                .OrderBy(l => l.Position).Select(l => (l, (decimal?)null)));
+        }
+
+        if (errors.Count == 0 && chosen.Count == 0)
+        {
+            errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.NoBillableLines));
+        }
+
+        if (chosen.Count > Invoice.MaxLines)
+        {
+            errors.Add(new RecordFieldError("lines", AccountingMessages.Invoice.TooManyLines(Invoice.MaxLines)));
+        }
+
+        List<PlannedLine> planned = [];
+        foreach ((BillableOrderLine line, decimal? requestedQuantity) in chosen)
+        {
+            decimal alreadyBilled = billed.GetValueOrDefault(line.Id);
+            decimal remaining = BillingMath.Remaining(line.Quantity, alreadyBilled);
+            decimal quantity = requestedQuantity ?? remaining;
+            if (quantity <= 0m || quantity > InvoiceLine.MaxQuantity || decimal.Round(quantity, 4) != quantity)
+            {
+                errors.Add(new RecordFieldError("lines", requestedQuantity is null ? AccountingMessages.OrderBilling.NoBillableLines : AccountingMessages.Line.Quantity));
+                continue;
+            }
+
+            if (quantity > remaining)
+            {
+                errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.QuantityExceeds(remaining)));
+                continue;
+            }
+
+            if (!InvoiceRules.IsValidTaxRate(line.TaxRatePercent))
+            {
+                errors.Add(new RecordFieldError("lines", AccountingMessages.Line.TaxRate));
+                continue;
+            }
+
+            decimal unitPrice = BillingMath.UnitPrice(line.Net, line.Quantity);
+            if (unitPrice > InvoiceLine.MaxUnitPrice)
+            {
+                errors.Add(new RecordFieldError("lines", AccountingMessages.Line.UnitPrice));
+                continue;
+            }
+
+            planned.Add(new PlannedLine(line, alreadyBilled, remaining, quantity, unitPrice));
+        }
+
+        if (errors.Count > 0)
+        {
+            return RecordResult<Plan>.Fail(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed, errors);
+        }
+
+        InvoiceTotals totals = InvoiceCalculator.Calculate(planned.Select(l => new InvoiceLineInput(l.Quantity, l.UnitPrice, 0m, l.Source.TaxRatePercent)));
+        List<string> warnings = [];
+        for (int index = 0; index < planned.Count; index++)
+        {
+            PlannedLine line = planned[index];
+            if (totals.Lines[index].Net != decimal.Round(line.Source.Net * line.Quantity / line.Source.Quantity, 2, MidpointRounding.AwayFromZero))
+            {
+                warnings.Add(AccountingMessages.OrderBilling.PriceRounded.Text);
+                break;
+            }
+        }
+
+        string? name = await context.Data.Set<Party>().AsNoTracking().Where(p => p.Id == account.PartyId).Select(p => p.Name).SingleOrDefaultAsync(cancellationToken);
+        return RecordResult<Plan>.Ok(new Plan(order, account, name, planned, totals, warnings));
+    }
+}

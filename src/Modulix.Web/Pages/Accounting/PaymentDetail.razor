@@ -91,6 +91,14 @@
                             <div><dt>@Texts.Get("accounting.payments.col.amount")</dt><dd><strong>@AccountingLabels.Money(payment is null ? form.Amount : Amount("amount"), Currency)</strong></dd></div>
                             <div><dt>@Texts.Get("accounting.payment.allocated")</dt><dd>@AccountingLabels.Money(payment is null ? PlannedAllocation : Amount("allocatedAmount"), Currency)</dd></div>
                             <div><dt>@Texts.Get("accounting.payment.unallocated")</dt><dd>@AccountingLabels.Money(payment is null ? PlannedAdvance : Amount("unallocatedAmount"), Currency)</dd></div>
+                            @if (Amount("exchangeRate") is { } settlementRate)
+                            {
+                                <div><dt>@Texts.Get("accounting.payment.rate")</dt><dd>@settlementRate.ToString("N4", Regional.Numbers) (@AccountingLabels.Date(Value("exchangeRateDate")))</dd></div>
+                                @if (Amount("fxDifferenceLocal") is { } fxTotal)
+                                {
+                                    <div><dt>@Texts.Get("accounting.payment.fx-difference")</dt><dd><span class="badge @FxBadge(fxTotal)">@AccountingLabels.Money(fxTotal, AccountingLabels.LocalCurrency)</span></dd></div>
+                                }
+                            }
                             @if (Status == AccountingLabels.Cancelled)
                             {
                                 <div><dt>@Texts.Get("accounting.invoice.cancel-reason")</dt><dd>@Value("cancelReason")</dd></div>
@@ -262,14 +270,29 @@
                                         <tr>
                                             <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.invoices.col.number")</th>
                                             <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.payment.allocated")</th>
+                                            @if (HasFx)
+                                            {
+                                                <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.payment.invoice-rate")</th>
+                                                <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.payment.fx-difference")</th>
+                                            }
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach (var (invoiceId, number, amount) in Allocations)
+                                        @foreach (var (invoiceId, number, amount, invoiceRate, fxDifference) in Allocations)
                                         {
                                             <tr>
                                                 <td data-label="@Texts.Get("accounting.invoices.col.number")" class="primary"><a href="@($"{Kind.InvoiceRoute}/{invoiceId}")">@number</a></td>
                                                 <td data-label="@Texts.Get("accounting.payment.allocated")">@AccountingLabels.Money(amount, Currency)</td>
+                                                @if (HasFx)
+                                                {
+                                                    <td data-label="@Texts.Get("accounting.payment.invoice-rate")">@(invoiceRate?.ToString("N4", Regional.Numbers) ?? "—")</td>
+                                                    <td data-label="@Texts.Get("accounting.payment.fx-difference")">
+                                                        @if (fxDifference is { } difference)
+                                                        {
+                                                            <span class="badge @FxBadge(difference)">@AccountingLabels.Money(difference, AccountingLabels.LocalCurrency)</span>
+                                                        }
+                                                    </td>
+                                                }
                                             </tr>
                                         }
                                     </tbody>
@@ -361,12 +384,20 @@
 
     private decimal PlannedAdvance => Math.Max(0m, (form.Amount ?? 0m) - PlannedAllocation);
 
-    private IReadOnlyList<(Guid InvoiceId, string Number, decimal Amount)> Allocations =>
+    // Kur farkı yalnızca dövizli kayıtta (kayıtta kur doluysa) gösterilir.
+    private bool HasFx => Amount("exchangeRate") is not null;
+
+    // Kâr başarı tonu, zarar kayıp tonu, fark yoksa ikincil ton.
+    private static string FxBadge(decimal difference) => difference > 0m ? "status-customer" : difference < 0m ? "stage-lost" : "stage-proposal";
+
+    private IReadOnlyList<(Guid InvoiceId, string Number, decimal Amount, decimal? InvoiceRate, decimal? FxDifference)> Allocations =>
         payment?.Values["allocations"] is JsonArray items
             ? [.. items.OfType<JsonObject>().Select(a => (
                 Guid.TryParse(a["invoiceId"]?.GetValue<string>(), out Guid id) ? id : Guid.Empty,
                 a["invoiceNumber"]?.GetValue<string>() ?? "—",
-                a["amount"]?.GetValue<decimal>() ?? 0m))]
+                a["amount"]?.GetValue<decimal>() ?? 0m,
+                a["invoiceExchangeRate"]?.GetValue<decimal>(),
+                a["fxDifferenceLocal"]?.GetValue<decimal>()))]
             : [];
 
     protected override async Task OnParametersSetAsync()

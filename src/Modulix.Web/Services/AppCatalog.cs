@@ -343,6 +343,7 @@ public static class AppCatalog
         new("accounting.disbursements", Accounting, "Ödemeler", "coins", "muhasebe/odemeler", 50, AccountingAccess.ModuleKey, AccountingAccess.DisbursementsRead, Tone: AppTone.Indigo),
         new("accounting.ledger", Accounting, "Hesap planı", "layers", "muhasebe/hesap-plani", 60, AccountingAccess.ModuleKey, AccountingAccess.LedgerRead),
         new("accounting.journal", Accounting, "Yevmiye fişleri", "clipboard-list", "muhasebe/yevmiye", 70, AccountingAccess.ModuleKey, AccountingAccess.JournalRead, Tone: AppTone.Indigo),
+        new("accounting.e-document-settings", Accounting, "e-Belge ayarları", "badge-check", "muhasebe/e-belge-ayarlari", 90, AccountingAccess.ModuleKey, AccountingAccess.EDocumentsRead, Tone: AppTone.Indigo),
         new("accounting.trial-balance", Accounting, "Mizan", "chart-column", "muhasebe/mizan", 80, AccountingAccess.ModuleKey, AccountingAccess.JournalRead, Tone: AppTone.Teal),
 
         // Rapor merkezi çekirdeğe aittir (modül anahtarı yok; yönetim girdileri gibi yalnızca izne bağlıdır). Tek ekranlı olduğu için alt uygulaması yoktur,
@@ -363,6 +364,7 @@ public static class AppCatalog
         new("admin.holidays", Admin, "Resmî tatiller", "sun", "yonetim/resmi-tatiller", 62, Permission: CoreAccess.ManageHolidays),
         new("admin.exchange-rates", Admin, "Döviz kurları", "landmark", "yonetim/doviz-kurlari", 62, Permission: CoreAccess.ManageExchangeRates), // ADR-0049 dilim 5a; CRM'den taşındı
         new("admin.numbering", Admin, "Belge numaraları", "hash", "yonetim/belge-numaralari", 63, Permission: CoreAccess.ManageNumbering), // ADR-0049 dilim 2b
+        new("admin.webhooks", Admin, "Webhook'lar", "globe", "yonetim/webhooklar", 64, Permission: CoreAccess.ManageWebhooks), // ADR-0064 dilim 1b
         new("admin.ai-access", Admin, "Yapay zekâ erişimi", "zap", "yonetim/yapay-zeka", 65, Permission: CoreAccess.ManageSettings),
         new("admin.audit", Admin, "Denetim kaydı", "history", "yonetim/denetim", 70, Permission: CoreAccess.ReadAudit),
         new("admin.import-log", Admin, "İşlem günlüğü", "history", "yonetim/gunluk", 72, AnyPermission: [CoreAccess.ReadImports, CoreAccess.RunImports]),

@@ -177,6 +177,11 @@ internal sealed class AutoJournal(IServiceProvider services)
     /// <summary>Satıştan iade hesabı eşlemesi boşsa kullanılan Tekdüzen varsayılanı.</summary>
     public const string DefaultSalesReturnAccount = "610";
 
+    /// <summary>Kur farkı kârı/zararı eşlemesi boşsa kullanılan Tekdüzen varsayılanları.</summary>
+    public const string DefaultFxGainAccount = "646";
+
+    public const string DefaultFxLossAccount = "656";
+
     public async Task PaymentRecordedAsync(AccountingStoreContext store, Payment payment, CancellationToken cancellationToken)
     {
         if (await MappingAsync(store, payment.CompanyId, cancellationToken) is not { } map)
@@ -184,19 +189,40 @@ internal sealed class AutoJournal(IServiceProvider services)
             return;
         }
 
+        bool disbursement = payment.Kind == Payment.Kinds.Disbursement;
         decimal amount = payment.Amount;
+        decimal counterpart = amount;
+        decimal fxNet = 0m;
         if (payment.Currency != InvoiceRules.LocalCurrency)
         {
             ExchangeRateQuote? quote = await store.Rates.FindForInvoiceAsync(payment.Currency, InvoiceRules.LocalCurrency, payment.PaymentDate, cancellationToken)
                 ?? throw new RecordValidationException([new RecordFieldError(ErrorField, AccountingMessages.Journal.AutoNoExchangeRate(payment.Currency))]);
-            amount = InvoiceCalculator.ToLocal(amount, quote.Rate);
+            List<PaymentAllocation> allocations = [.. payment.Allocations];
+            RealizedFxResult fx = RealizedFxCalculator.Calculate(
+                payment.Amount, quote.Rate, [.. allocations.Select(a => new FxAllocationInput(a.Amount, a.InvoiceExchangeRate))], disbursement);
+            amount = fx.Bank;
+            counterpart = fx.Counterpart;
+            fxNet = fx.Net;
+            payment.ExchangeRate = quote.Rate;
+            payment.ExchangeRateDate = payment.PaymentDate;
+            for (int i = 0; i < allocations.Count; i++)
+            {
+                allocations[i].FxDifferenceLocal = fx.AllocationDifferences[i];
+            }
         }
 
-        bool disbursement = payment.Kind == Payment.Kinds.Disbursement;
         string cash = map.CashAccountFor(payment.Method, disbursement);
         List<AutoLine> lines = disbursement
-            ? [new(map.Payable, amount, 0m, payment.AccountId), new(cash, 0m, amount)]
-            : [new(cash, amount, 0m), new(map.Receivable, 0m, amount, payment.AccountId)];
+            ? [new(map.Payable, counterpart, 0m, payment.AccountId), new(cash, 0m, amount)]
+            : [new(cash, amount, 0m), new(map.Receivable, 0m, counterpart, payment.AccountId)];
+        if (fxNet != 0m)
+        {
+            ITenantSettingReader settings = services.GetRequiredService<ITenantSettingReader>();
+            string gainCode = (await settings.GetValueAsync(AccountingModule.SettingKeys.MapFxGain, cancellationToken)).Trim() is { Length: > 0 } g ? g : DefaultFxGainAccount;
+            string lossCode = (await settings.GetValueAsync(AccountingModule.SettingKeys.MapFxLoss, cancellationToken)).Trim() is { Length: > 0 } l ? l : DefaultFxLossAccount;
+            lines.Add(fxNet > 0m ? new AutoLine(gainCode, 0m, fxNet) : new AutoLine(lossCode, -fxNet, 0m));
+        }
+
         await WriteAsync(store, payment.CompanyId, payment.PaymentDate, disbursement ? JournalEntry.Sources.Disbursement : JournalEntry.Sources.Receipt,
             payment.Id, payment.Number, payment.AccountName, lines, cancellationToken);
     }

@@ -407,6 +407,7 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
         services.AddScoped<IOrderChangeRequests, OrderChangeRequests>();
         services.AddScoped<IOrderFromQuote, OrderFromQuote>();
         services.AddScoped<IOrderQueries, OrderQueries>();
+        services.AddScoped<Modulix.Modules.Orders.Contracts.Billing.IBillableOrderSource, BillableOrderSource>();
         services.AddScoped<IOrderSummary, OrderSummary>();
         services.AddScoped<IActivityLinkTarget, OrderLinkTarget>();
         // Müşteri zaman çizelgesinin sipariş kaynağı (ADR-0053); CRM kayıtlı kaynakları birleştirir.
