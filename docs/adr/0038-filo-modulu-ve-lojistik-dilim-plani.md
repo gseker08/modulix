@@ -766,3 +766,13 @@ Karar: kabul edilmiş CRM teklifinden Lojistik'te "Yeni" durumunda taşıma tale
 - **Arayüz:** teklif detayında "Taşıma talebi aç" (CRM + Lojistik açık, teklif kabul edilmiş, yazma izni), `/lojistik/talepler/tekliften/{teklifId}` aktarım sayfası (müşteri salt okunur), talep formunda "Tekliften" etiketi (teklif no ve bağlantı yalnızca CRM açık ve teklif okuma izni varsa).
 
 **Kapsam dışı (bilerek):** güzergâh/tarife önerisi, teklif kalemlerinden palet/ağırlık çıkarımı, mevcut talebi tekliften güncelleme.
+
+## Güzergâh kaydı (dilim 2a)
+
+`logistics.lane` firma başına müşteri ya da taşıyıcı güzergâhını tutar (izinler `logistics.lanes.read|write`, lookup `logistics.lane.party`, arayüz `/lojistik/guzergahlar`).
+
+- **Anahtar normalleştirme:** çıkış ve varış şehri `LaneNormalizer` ile görüntü değeri olarak kırpılıp tek boşluğa indirilir; ayrıca harf ve diakritik farkından bağımsız bir anahtar (`OriginKey`, `DestinationKey`) saklanır. "istanbul " ile "İstanbul" aynı anahtardır; şehir süzgeci ve eşleşme bu anahtarla çalışır.
+- **Mükerrer indeks:** aynı tenant, firma, rol, çıkış/varış anahtarı ve ülkesi ile taşıma türü için yalnızca bir etkin güzergâh olabilir (`UX_Lanes_Route`, `IsActive = 1` filtreli benzersiz indeks, `TenantId` ile birlikte); pasif kayıtlar çakışmaz. İhlal alan hatası olarak (`originCity`) döner.
+- **Joker eşleşme:** müşteri güzergâhı için eşleşen taşıyıcılar; çıkış ve varış anahtarı eşit, taşıma türü ikisinde de doluysa eşit, herhangi birinde boşsa joker sayılır. Yalnız etkin taşıyıcı güzergâhları döner.
+- **Eşleşme bir süzgeçtir:** ayrı uç yok; `matchLaneId` genel kayıt listesinin süzgecidir, böylece izin, kapsam, sayfalama ve sıralama kayıt boru hattından gelir. Kaynak müşteri güzergâhı değilse ya da görünmüyorsa (başka tenant, kapsam dışı) süzgeç geçersizdir ve 422 döner.
+- **INCLUDE yerine anahtar sütunu:** eşleşme indeksinde `PartyId` ve `TransportModeKey` kapsayan (INCLUDE) sütun değil, anahtarın sonundaki anahtar sütunlarıdır (`TenantId, Role, IsActive, çıkış, varış, PartyId, TransportModeKey`); sorgu bu sütunları süzgeç ve sıralamada da kullanır, böylece indeks taramadan sonra tabloya dönmez.

@@ -1,0 +1,345 @@
+@* Güzergâh ekleme/düzenleme formu; Güzergâhlar ekranı kullanır. Düzen firmanın form düzenine (ADR-0021) göre çizilir. Kayıt genel
+   kayıt uçlarından (/api/records/logistics.lane) yapılır. Firma ve rol yalnızca oluştururken verilir; mükerrer güzergâh, çıkış=varış
+   ve taşıyıcı rolü sunucuda denetlenir. Kayıtlı müşteri güzergâhında eşleşen taşıyıcılar salt okunur panelde gösterilir. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject FormLayouts Layouts
+@inject ToastService Toasts
+
+<form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+    <div class="form-toolbar">
+        <div>
+            <h2>@(Lane is null ? Texts.Get("logistics.lane-form.new") : Texts.Get("logistics.lane-form.record"))</h2>
+            @if (Lane is not null)
+            {
+                <p>@form.Origin → @form.Destination</p>
+            }
+        </div>
+        <div class="form-toolbar-actions">
+            <UnsavedChanges IsDirty="() => dirty" />
+            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
+            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">
+                @if (busy)
+                {
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                }
+                @Texts.Get("common.save")
+            </button>
+        </div>
+    </div>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+    @if (layoutError is not null)
+    {
+        <div class="alert alert-danger" role="alert">@layoutError</div>
+    }
+
+    <div class="record-layout">
+        <aside class="record-summary" aria-label="@Texts.Get("logistics.lane-form.summary")">
+            <div class="summary-card">
+                <div class="summary-identity">
+                    <span class="summary-avatar" aria-hidden="true"><AppIcon Name="route" Size="24" /></span>
+                    <strong class="summary-name">@(string.IsNullOrWhiteSpace(form.Origin) && string.IsNullOrWhiteSpace(form.Destination) ? Texts.Get("logistics.lane-form.title-placeholder") : $"{form.Origin} → {form.Destination}")</strong>
+                    <span class="summary-sub">@RoleText</span>
+                </div>
+            </div>
+        </aside>
+
+        <div class="record-main">
+            <LayoutForm Layout="layout" CustomFields="[]" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("logistics.lane-form.tabs")">
+                <Field Context="f">
+                    @switch (f.Key)
+                    {
+                        case "partyId":
+                            <label class="@f.LabelClass()" for="lane-party">@f.Label</label>
+                            <LookupPicker Id="lane-party" LookupKey="@LogisticsAccess.LaneParty" @bind-Value="form.PartyId" Required="f.Required" Disabled="@(form.Id is not null)" Placeholder="@Texts.Get("logistics.lane-form.party-placeholder")" Invalid="@(errors?.ContainsKey("partyId") == true)" />
+                            <FieldError Field="partyId" Errors="errors" />
+                            <small class="text-muted">@(form.Id is null ? Texts.Get("logistics.lane-form.party-hint") : Texts.Get("logistics.lane-form.party-locked"))</small>
+                            break;
+                        case "role":
+                            <label class="@f.LabelClass()" for="lane-role">@f.Label</label>
+                            <select id="lane-role" class="form-select" disabled="@(form.Id is not null)" aria-required="@f.AriaRequired()" @bind="form.Role">
+                                <option value="customer">@Texts.Get("logistics.lanes.role.customer")</option>
+                                <option value="carrier">@Texts.Get("logistics.lanes.role.carrier")</option>
+                            </select>
+                            <FieldError Field="role" Errors="errors" />
+                            break;
+                        case "isActive":
+                            <SegmentedChoice Id="lane-active" Label="@f.Label" LabelClass="@f.LabelClass()" Options="SegmentOptions.Active" @bind-Value="form.IsActive" />
+                            <FieldError Field="isActive" Errors="errors" />
+                            break;
+                        case "originCity":
+                            <label class="@f.LabelClass()" for="lane-origin">@f.Label</label>
+                            <input id="lane-origin" class="form-control" maxlength="100" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Origin" />
+                            <FieldError Field="originCity" Errors="errors" />
+                            break;
+                        case "originCountry":
+                            <label class="@f.LabelClass()" for="lane-origin-country">@f.Label</label>
+                            <input id="lane-origin-country" class="form-control" maxlength="2" placeholder="TR" @bind="form.OriginCountry" />
+                            <FieldError Field="originCountry" Errors="errors" />
+                            break;
+                        case "destinationCity":
+                            <label class="@f.LabelClass()" for="lane-destination">@f.Label</label>
+                            <input id="lane-destination" class="form-control" maxlength="100" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Destination" />
+                            <FieldError Field="destinationCity" Errors="errors" />
+                            break;
+                        case "destinationCountry":
+                            <label class="@f.LabelClass()" for="lane-destination-country">@f.Label</label>
+                            <input id="lane-destination-country" class="form-control" maxlength="2" placeholder="TR" @bind="form.DestinationCountry" />
+                            <FieldError Field="destinationCountry" Errors="errors" />
+                            break;
+                        case "transportModeKey":
+                            <label class="@f.LabelClass()" for="lane-mode">@f.Label</label>
+                            <select id="lane-mode" class="form-select" @bind="form.TransportModeKey">
+                                <option value="">@Texts.Get("logistics.lane-form.mode-none")</option>
+                                @foreach (var mode in Lookups.Choices(LogisticsAccess.TransportModeList, form.TransportModeKey))
+                                {
+                                    <option value="@mode.Key">@mode.Label</option>
+                                }
+                            </select>
+                            <FieldError Field="transportModeKey" Errors="errors" />
+                            break;
+                        case "vehicleType":
+                            <label class="@f.LabelClass()" for="lane-vehicle">@f.Label</label>
+                            <input id="lane-vehicle" class="form-control" maxlength="100" @bind="form.VehicleType" />
+                            <FieldError Field="vehicleType" Errors="errors" />
+                            break;
+                        case "frequency":
+                            <label class="@f.LabelClass()" for="lane-frequency">@f.Label</label>
+                            <input id="lane-frequency" class="form-control" maxlength="100" @bind="form.Frequency" />
+                            <FieldError Field="frequency" Errors="errors" />
+                            break;
+                        case "notes":
+                            <label class="@f.LabelClass()" for="lane-notes">@f.Label</label>
+                            <textarea id="lane-notes" class="form-control" rows="4" maxlength="2000" @bind="form.Notes"></textarea>
+                            <FieldError Field="notes" Errors="errors" />
+                            break;
+                    }
+                </Field>
+            </LayoutForm>
+
+            @if (form.Id is not null && form.Role == "customer")
+            {
+                <section class="form-section" aria-labelledby="lane-matches-title">
+                    <h3 id="lane-matches-title">@Texts.Get("logistics.lanes.matches.title")</h3>
+                    <small class="text-muted">@Texts.Get("logistics.lanes.matches.hint")</small>
+                    @if (matchesLoading)
+                    {
+                        <LoadingState />
+                    }
+                    else if (matches is null || matches.Items.Count == 0)
+                    {
+                        <EmptyState Compact="true" Title="@(matchesError ?? Texts.Get("logistics.lanes.matches.empty"))" />
+                    }
+                    else
+                    {
+                        <p role="status">@Texts.Get("logistics.lanes.matches.total", matches.TotalCount)</p>
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("logistics.lanes.matches.title")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("logistics.lanes.col.party")</th>
+                                    <th scope="col">@Texts.Get("logistics.lanes.col.mode")</th>
+                                    <th scope="col">@Texts.Get("logistics.lanes.col.vehicle")</th>
+                                    <th scope="col">@Texts.Get("logistics.lanes.col.frequency")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var match in matches.Items)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("logistics.lanes.col.party")" class="primary">@WarehouseLabels.NameOf(matchNames, WarehouseLabels.Id(match, "partyId"))</td>
+                                        <td data-label="@Texts.Get("logistics.lanes.col.mode")">@(WarehouseLabels.Text(match, "transportModeKey") is { Length: > 0 } m ? Lookups.Label(LogisticsAccess.TransportModeList, m) : "—")</td>
+                                        <td data-label="@Texts.Get("logistics.lanes.col.vehicle")">@(WarehouseLabels.Text(match, "vehicleType") is { Length: > 0 } v ? v : "—")</td>
+                                        <td data-label="@Texts.Get("logistics.lanes.col.frequency")">@(WarehouseLabels.Text(match, "frequency") is { Length: > 0 } q ? q : "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </section>
+            }
+
+            <div class="form-actions">
+                @if (form.Id is not null)
+                {
+                    <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get("logistics.lane-form.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                }
+                <button type="button" class="btn btn-outline-secondary ms-auto" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
+                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+@code {
+    private bool dirty;
+    private const string EntityKey = LogisticsAccess.LaneEntityKey;
+    private static readonly string Url = "/api/records/" + EntityKey;
+
+    private FormLayoutDto? layout;
+    private string? layoutError;
+    private LaneForm form = new();
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool busy;
+    private RecordResponse? source;
+    private bool initialized;
+    private RecordPageResponse? matches;
+    private string? matchesError;
+    private bool matchesLoading;
+    private readonly Dictionary<Guid, string> matchNames = [];
+
+    /// <summary>Düzenlenecek güzergâh; null ise yeni güzergâh.</summary>
+    [Parameter] public RecordResponse? Lane { get; set; }
+
+    [Parameter, EditorRequired] public CrmLookups Lookups { get; set; } = default!;
+
+    [Parameter] public EventCallback<RecordResponse> Saved { get; set; }
+
+    [Parameter] public EventCallback Deleted { get; set; }
+
+    [Parameter] public EventCallback Cancelled { get; set; }
+
+    private string RoleText => form.Role == "carrier" ? Texts.Get("logistics.lanes.role.carrier") : Texts.Get("logistics.lanes.role.customer");
+
+    protected override async Task OnInitializedAsync()
+    {
+        layout = await Layouts.ForAsync(EntityKey);
+        layoutError = layout is null ? Texts.Get("common.form.loadFailed") : null;
+    }
+
+    /// <summary>Form yalnızca başka bir güzergâh verildiğinde yeniden doldurulur; yazılanlar kaybolmaz.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized && ReferenceEquals(source, Lane))
+        {
+            return;
+        }
+
+        initialized = true;
+        source = Lane;
+        form = Lane is { } r
+            ? new LaneForm
+            {
+                Id = r.Id, Version = r.Version, PartyId = WarehouseLabels.Id(r, "partyId"), Role = WarehouseLabels.Text(r, "role"),
+                Origin = WarehouseLabels.Text(r, "originCity"), OriginCountry = WarehouseLabels.Text(r, "originCountry"),
+                Destination = WarehouseLabels.Text(r, "destinationCity"), DestinationCountry = WarehouseLabels.Text(r, "destinationCountry"),
+                TransportModeKey = WarehouseLabels.Text(r, "transportModeKey"), VehicleType = WarehouseLabels.Text(r, "vehicleType"),
+                Frequency = WarehouseLabels.Text(r, "frequency"), Notes = WarehouseLabels.Text(r, "notes"), IsActive = WarehouseLabels.Flag(r, "isActive", true),
+            }
+            : new LaneForm { Role = "customer", OriginCountry = "TR", DestinationCountry = "TR" };
+        errors = null;
+        message = null;
+        matches = null;
+        matchesError = null;
+        if (form.Id is { } id && form.Role == "customer")
+        {
+            await LoadMatchesAsync(id);
+        }
+    }
+
+    private async Task LoadMatchesAsync(Guid id)
+    {
+        matchesLoading = true;
+        var result = await Api.GetAsync<RecordPageResponse>($"{Url}?matchLaneId={id}&pageSize=20");
+        matchesLoading = false;
+        matches = result.Value;
+        matchesError = result.Error;
+        if (matches is not null)
+        {
+            await WarehouseLabels.ResolveNamesAsync(Api, LogisticsAccess.LaneParty, matches.Items.Select(l => WarehouseLabels.Id(l, "partyId")).OfType<Guid>(), matchNames);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        var values = new JsonObject
+        {
+            ["originCity"] = form.Origin?.Trim(),
+            ["originCountry"] = string.IsNullOrWhiteSpace(form.OriginCountry) ? null : form.OriginCountry.Trim().ToUpperInvariant(),
+            ["destinationCity"] = form.Destination?.Trim(),
+            ["destinationCountry"] = string.IsNullOrWhiteSpace(form.DestinationCountry) ? null : form.DestinationCountry.Trim().ToUpperInvariant(),
+            ["transportModeKey"] = string.IsNullOrWhiteSpace(form.TransportModeKey) ? null : form.TransportModeKey,
+            ["vehicleType"] = string.IsNullOrWhiteSpace(form.VehicleType) ? null : form.VehicleType.Trim(),
+            ["frequency"] = string.IsNullOrWhiteSpace(form.Frequency) ? null : form.Frequency.Trim(),
+            ["notes"] = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim(),
+            ["isActive"] = form.IsActive,
+        };
+        if (form.Id is null)
+        {
+            // Firma ve rol yalnızca oluştururken verilir; sonra değiştirilemez.
+            values["partyId"] = form.PartyId?.ToString();
+            values["role"] = form.Role;
+        }
+
+        var request = new RecordWriteRequest(values, form.Version);
+        var result = form.Id is { } id
+            ? await Api.PutAsync<RecordResponse>($"{Url}/{id}", request)
+            : await Api.PostAsync<RecordResponse>(Url, request);
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            Toasts.Success(Texts.Get("common.saved"));
+            await Saved.InvokeAsync(result.Value!);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private async Task DeleteAsync()
+    {
+        busy = true;
+        var result = await Api.DeleteAsync($"{Url}/{form.Id}?version={form.Version}");
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            Toasts.Success(Texts.Get("common.deleted"));
+            await Deleted.InvokeAsync();
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private sealed class LaneForm
+    {
+        public JsonObject Custom { get; set; } = [];
+
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public Guid? PartyId { get; set; }
+
+        public string Role { get; set; } = "customer";
+
+        public string? Origin { get; set; }
+
+        public string? OriginCountry { get; set; }
+
+        public string? Destination { get; set; }
+
+        public string? DestinationCountry { get; set; }
+
+        public string? TransportModeKey { get; set; }
+
+        public string? VehicleType { get; set; }
+
+        public string? Frequency { get; set; }
+
+        public string? Notes { get; set; }
+
+        public bool IsActive { get; set; } = true;
+    }
+}

@@ -1,0 +1,290 @@
+@page "/lojistik/guzergahlar"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+
+<PageTitle>@Texts.Get("nav.app.logistics.lanes") · Modulix</PageTitle>
+
+<AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@LogisticsAccess.LanesRead">
+    <PageHeader Title="@Texts.Get("nav.app.logistics.lanes")" Icon="route" Subtitle="@(page is null ? Texts.Get("logistics.lanes.intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (editing)
+    {
+        <LaneEditor Lane="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="SavedAsync" Cancelled="Close" />
+    }
+
+    @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("logistics.lanes.views")" NewView="StartNaming" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("logistics.lanes.search-label")" placeholder="@Texts.Get("logistics.lanes.search-placeholder")" @bind="search" />
+        </form>
+        <FilterToggle @bind-Open="filtersOpen" Count="FilterCount" />
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(LogisticsAccess.LanesWrite) && !editing)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("logistics.lanes.new")</button>
+        }
+    </div>
+
+    @if (filtersOpen || FilterCount > 0)
+    {
+        <div class="filters">
+            <input class="form-control" type="search" aria-label="@Texts.Get("logistics.lanes.filter.origin")" placeholder="@Texts.Get("logistics.lanes.filter.origin")" @bind="originCity" @bind:after="() => LoadAsync(1)" />
+            <input class="form-control" type="search" aria-label="@Texts.Get("logistics.lanes.filter.destination")" placeholder="@Texts.Get("logistics.lanes.filter.destination")" @bind="destinationCity" @bind:after="() => LoadAsync(1)" />
+        </div>
+    }
+
+    <PersonalViewBar Active="Active" Dirty="grid.Differs(Active)" Naming="views.Naming" NamingChanged="views.StartNaming" Error="@views.Error"
+                     SaveAs="SaveAsAsync" UpdateView="UpdateViewAsync" DiscardChanges="DiscardAsync" DeleteView="DeleteViewAsync" />
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("logistics.lanes.empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("logistics.lanes.listed", page.TotalCount)</p>
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("nav.app.logistics.lanes")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var lane in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, lane)
+                        }
+                        <td class="row-menu-cell">
+                            @if (Session.Can(LogisticsAccess.LanesWrite))
+                            {
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", PartyName(lane))">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(lane)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                </RowMenu>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private static readonly string Url = "/api/records/" + LogisticsAccess.LaneEntityKey;
+
+    private const string AllViews = "all";
+    private const string CustomerView = "customer";
+    private const string CarrierView = "carrier";
+    private const string PassiveView = "passive";
+
+    // Sütunların sırası varsayılan sıradır; sıralama anahtarları kayıt deposunun beyanıdır (LaneRecordStore).
+    private static GridColumnDef[] BaseColumns =>
+    [
+        new("party", Texts.Get("logistics.lanes.col.party"), "building", "party", "-party", Locked: true),
+        new("role", Texts.Get("logistics.lanes.col.role"), "tag", "role", "-role"),
+        new("origin", Texts.Get("logistics.lanes.col.origin"), "map-pin", "origin", "-origin"),
+        new("destination", Texts.Get("logistics.lanes.col.destination"), "map-pin", "destination", "-destination"),
+        new("transportMode", Texts.Get("logistics.lanes.col.mode"), "truck", "transportMode", "-transportMode"),
+        new("vehicleType", Texts.Get("logistics.lanes.col.vehicle"), "truck", DefaultVisible: false),
+        new("frequency", Texts.Get("logistics.lanes.col.frequency"), "clock", DefaultVisible: false),
+        new("state", Texts.Get("common.field.status"), "tag", "isActive", "-isActive"),
+    ];
+
+    private readonly GridViewState grid = new("logistics.lanes", "party");
+    private readonly Dictionary<Guid, string> partyNames = [];
+    private PersonalGridViews views = default!;
+    private RecordPageResponse? page;
+    private RecordResponse? selected;
+    private bool editing;
+    private bool filtersOpen;
+    private string? message;
+    private string? search;
+    private string view = AllViews;
+    private string? role;
+    private string? isActive;
+    private string? originCity;
+    private string? destinationCity;
+
+    private int FilterCount => (string.IsNullOrWhiteSpace(originCity) ? 0 : 1) + (string.IsNullOrWhiteSpace(destinationCity) ? 0 : 1);
+
+    protected override async Task OnInitializedAsync()
+    {
+        views = new PersonalGridViews(Api, "logistics.lanes");
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(LogisticsAccess.LanesRead))
+        {
+            await Lookups.LoadAsync();
+            grid.Define(BaseColumns);
+            await views.LoadAsync();
+            await LoadAsync(1);
+        }
+    }
+
+    private GridViewDto? Active => views.Find(view);
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllViews, Texts.Get("logistics.lanes.view.all"), Icon: "route"),
+        new(CustomerView, Texts.Get("logistics.lanes.view.customer"), Icon: "building"),
+        new(CarrierView, Texts.Get("logistics.lanes.view.carrier"), Icon: "truck"),
+        new(PassiveView, Texts.Get("logistics.lanes.view.passive"), Icon: "clock"),
+        .. views.Options,
+    ];
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        views.StartNaming(false);
+        if (Active is { } saved)
+        {
+            grid.Apply(saved);
+            var filters = GridFilters.Parse(saved.Filters);
+            role = filters.GetValueOrDefault("role");
+            isActive = filters.GetValueOrDefault("isActive");
+            originCity = filters.GetValueOrDefault("originCity");
+            destinationCity = filters.GetValueOrDefault("destinationCity");
+        }
+        else
+        {
+            grid.Reset();
+            role = key == CustomerView ? "customer" : key == CarrierView ? "carrier" : null;
+            isActive = key == PassiveView ? "false" : null;
+            originCity = null;
+            destinationCity = null;
+        }
+
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private string? CurrentFilters => GridFilters.Build(
+        role is { } r ? ("role", r) : null, isActive is { } a ? ("isActive", a) : null,
+        string.IsNullOrWhiteSpace(originCity) ? null : ("originCity", originCity.Trim()),
+        string.IsNullOrWhiteSpace(destinationCity) ? null : ("destinationCity", destinationCity.Trim()));
+
+    private void StartNaming() => views.StartNaming(true);
+
+    private async Task SaveAsAsync(string name)
+    {
+        if (await views.SaveAsAsync(grid.ToRequest(name, CurrentFilters)) is { } key)
+        {
+            view = key;
+        }
+    }
+
+    private async Task UpdateViewAsync()
+    {
+        if (Active is { } current)
+        {
+            await views.UpdateAsync(current, grid.ToRequest(current.Name, CurrentFilters));
+        }
+    }
+
+    private async Task DiscardAsync() => await ChooseViewAsync(view);
+
+    private async Task DeleteViewAsync()
+    {
+        if (Active is { } current && await views.DeleteAsync(current))
+        {
+            await ChooseViewAsync(AllViews);
+        }
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        foreach (var (name, value) in new[] { ("role", role), ("isActive", isActive), ("originCity", originCity?.Trim()), ("destinationCity", destinationCity?.Trim()) })
+        {
+            if (!string.IsNullOrEmpty(value))
+            {
+                url += $"&{name}={Uri.EscapeDataString(value)}";
+            }
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+        if (page is not null)
+        {
+            await WarehouseLabels.ResolveNamesAsync(Api, LogisticsAccess.LaneParty, page.Items.Select(l => WarehouseLabels.Id(l, "partyId")).OfType<Guid>(), partyNames);
+        }
+    }
+
+    private string PartyName(RecordResponse lane) => WarehouseLabels.NameOf(partyNames, WarehouseLabels.Id(lane, "partyId"));
+
+    private static string RoleText(RecordResponse lane) =>
+        WarehouseLabels.Text(lane, "role") == "carrier" ? Texts.Get("logistics.lanes.role.carrier") : Texts.Get("logistics.lanes.role.customer");
+
+    private static string Place(RecordResponse lane, string cityField, string countryField) =>
+        $"{WarehouseLabels.Text(lane, cityField)} ({WarehouseLabels.Text(lane, countryField)})";
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse lane) => @<td data-label="@column.Label" class="@(column.Key == "party" ? "primary" : null)">@CellContent(column.Key, lane)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse lane) => key switch
+    {
+        "party" => @<text>@PartyName(lane)</text>,
+        "role" => @<text>@RoleText(lane)</text>,
+        "origin" => @<text>@Place(lane, "originCity", "originCountry")</text>,
+        "destination" => @<text>@Place(lane, "destinationCity", "destinationCountry")</text>,
+        "transportMode" => @<text>@(WarehouseLabels.Text(lane, "transportModeKey") is { Length: > 0 } mode ? Lookups.Label(LogisticsAccess.TransportModeList, mode) : "—")</text>,
+        "vehicleType" => @<text>@(WarehouseLabels.Text(lane, "vehicleType") is { Length: > 0 } vehicle ? vehicle : "—")</text>,
+        "frequency" => @<text>@(WarehouseLabels.Text(lane, "frequency") is { Length: > 0 } frequency ? frequency : "—")</text>,
+        "state" => State(lane),
+        _ => @<text></text>,
+    };
+
+    private static RenderFragment State(RecordResponse lane)
+    {
+        bool active = WarehouseLabels.Flag(lane, "isActive", true);
+        return @<span class="badge @(active ? "status-customer" : "status-inactive")">@WarehouseLabels.ActiveText(active)</span>;
+    }
+
+    private void Open(RecordResponse? lane)
+    {
+        selected = lane;
+        editing = true;
+        message = null;
+    }
+
+    private void Close() => editing = false;
+
+    private async Task SavedAsync()
+    {
+        editing = false;
+        await LoadAsync(page?.Page ?? 1);
+    }
+}

@@ -15,14 +15,18 @@ public static class LogisticsAccess
     public const string DriversWrite = "logistics.drivers.write";
     public const string CarriersRead = "logistics.carriers.read";
     public const string CarriersWrite = "logistics.carriers.write";
+    public const string LanesRead = "logistics.lanes.read";
+    public const string LanesWrite = "logistics.lanes.write";
 
     public const string DriverEntityKey = "logistics.driver";
     public const string CarrierTermsEntityKey = "logistics.carrier-terms";
+    public const string LaneEntityKey = "logistics.lane";
 
     public const string DriverPersonLookup = "logistics.driver.person";
     public const string DriverCarrierLookup = "logistics.driver.carrier";
     public const string DriverVehicleLookup = "logistics.driver.vehicle";
     public const string TermsCarrierLookup = "logistics.carrier-terms.carrier";
+    public const string LaneParty = "logistics.lane.party";
 
     public const string RequestsRead = "logistics.requests.read";
     public const string RequestsWrite = "logistics.requests.write";
