@@ -112,6 +112,50 @@ internal sealed class WebhookAdministration(
         return ToView(delivery);
     }
 
+    public async Task<(WebhookEndpointView Endpoint, string Secret)?> RotateSecretAsync(Guid id, long expectedVersion, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        if (await db.WebhookEndpoints.SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is not { } endpoint)
+        {
+            return null;
+        }
+
+        EnsureVersion(endpoint, expectedVersion);
+        string secret = WebhookRules.NewSecret();
+        endpoint.RotateSecret(secrets.Protect(secret), tenant.UserId, time.GetUtcNow());
+
+        // Sırrın kendisi yazılmaz; yalnızca yenilendiği.
+        AddAudit(tenant, endpoint.Id, AuditAction.Updated,
+            new JsonObject { ["name"] = endpoint.Name }, new JsonObject { ["name"] = endpoint.Name, ["secret"] = "Yenilendi" });
+        await SaveAsync(cancellationToken);
+        return (ToView(endpoint), secret);
+    }
+
+    public async Task<WebhookDeliveryView?> ResendAsync(Guid id, Guid deliveryId, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        if (await db.WebhookEndpoints.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is not { } endpoint
+            || await db.WebhookDeliveries.SingleOrDefaultAsync(d => d.Id == deliveryId && d.EndpointId == id, cancellationToken) is not { } delivery)
+        {
+            return null;
+        }
+
+        if (!endpoint.IsEnabled)
+        {
+            throw new WebhookValidationException("Webhook kapalı; yeniden göndermek için önce etkinleştirin.");
+        }
+
+        if (delivery.IsTest || !delivery.Requeue(time.GetUtcNow()))
+        {
+            throw new WebhookValidationException("Yalnızca başarısız ya da iptal edilmiş teslim yeniden gönderilebilir.");
+        }
+
+        AddAudit(tenant, endpoint.Id, AuditAction.Updated,
+            new JsonObject { ["name"] = endpoint.Name }, new JsonObject { ["name"] = endpoint.Name, ["resend"] = $"{delivery.EventType} ({delivery.EventId})" });
+        await SaveAsync(cancellationToken);
+        return ToView(delivery);
+    }
+
     public async Task<IReadOnlyList<WebhookDeliveryView>?> DeliveriesAsync(Guid id, CancellationToken cancellationToken)
     {
         if (!await db.WebhookEndpoints.AnyAsync(e => e.Id == id, cancellationToken))
@@ -131,7 +175,11 @@ internal sealed class WebhookAdministration(
         d.Id, d.EventId, d.EventType, d.Status, d.Attempts, d.CreatedAt, d.LastAttemptAt, d.NextAttemptAt, d.LastStatusCode, d.LastError, d.IsTest);
 
     private static WebhookEndpointView ToView(WebhookEndpoint e) =>
-        new(e.Id, e.Name, e.Url, e.EventTypeList, e.IsEnabled, e.CreatedAt, e.UpdatedAt, e.Version);
+        new(e.Id, e.Name, e.Url, e.EventTypeList, e.IsEnabled, e.CreatedAt, e.UpdatedAt, e.Version)
+        {
+            AutoDisabledAt = e.AutoDisabledAt,
+            PreviousSecretExpiresAt = e.PreviousProtectedSecret is null ? null : e.PreviousSecretExpiresAt,
+        };
 
     private async Task<(string Name, string Url, IReadOnlyList<string> EventTypes)> ValidateAsync(WebhookEndpointInput input, CancellationToken cancellationToken)
     {

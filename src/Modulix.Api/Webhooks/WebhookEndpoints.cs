@@ -43,6 +43,17 @@ public static class WebhookEndpoints
         group.MapPost("/{id:guid}/test", async (Guid id, IWebhookAdministration admin, CancellationToken ct) =>
             await admin.SendTestAsync(id, ct) is { } delivery ? Results.Ok(ToDto(delivery)) : NotFound());
 
+        // Sürüm gövdede değil sorguda: silmeyle aynı kalıp. Yeni sır yalnızca bu yanıtta döner.
+        group.MapPost("/{id:guid}/rotate-secret", (Guid id, long? version, IWebhookAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            version is null
+                ? throw new WebhookValidationException("Sırrı yenilemek için sürüm (version) gerekli.")
+                : await admin.RotateSecretAsync(id, version.Value, ct) is { } rotated
+                    ? Results.Ok(new WebhookEndpointCreatedDto(ToDto(rotated.Endpoint), rotated.Secret))
+                    : NotFound()));
+
+        group.MapPost("/{id:guid}/deliveries/{deliveryId:guid}/resend", (Guid id, Guid deliveryId, IWebhookAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.ResendAsync(id, deliveryId, ct) is { } delivery ? Results.Ok(ToDto(delivery)) : NotFound()));
+
         group.MapGet("/{id:guid}/deliveries", async (Guid id, IWebhookAdministration admin, CancellationToken ct) =>
             await admin.DeliveriesAsync(id, ct) is { } rows ? Results.Ok(rows.Select(ToDto).ToList()) : NotFound());
 
@@ -77,7 +88,7 @@ public static class WebhookEndpoints
 
     private static WebhookEndpointInput ToInput(SaveWebhookEndpointRequest request) => new(request.Name, request.Url, request.EventTypes, request.IsEnabled);
 
-    private static WebhookEndpointDto ToDto(WebhookEndpointView v) => new(v.Id, v.Name, v.Url, v.EventTypes, v.IsEnabled, v.CreatedAt, v.UpdatedAt, v.Version);
+    private static WebhookEndpointDto ToDto(WebhookEndpointView v) => new(v.Id, v.Name, v.Url, v.EventTypes, v.IsEnabled, v.CreatedAt, v.UpdatedAt, v.Version, v.AutoDisabledAt, v.PreviousSecretExpiresAt);
 
     private static WebhookDeliveryDto ToDto(WebhookDeliveryView d) => new(
         d.Id, d.EventId, d.EventType, d.Status.ToString(), d.Attempts, d.CreatedAt, d.LastAttemptAt, d.NextAttemptAt, d.LastStatusCode, d.LastError, d.IsTest);

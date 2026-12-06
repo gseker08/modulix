@@ -34,6 +34,17 @@ public sealed class WebhookEndpoint : ITenantEntity, ICompanyShared
     /// <summary>Data Protection ile şifrelenmiş imza sırrı.</summary>
     public string ProtectedSecret { get; private set; } = string.Empty;
 
+    /// <summary>Sır yenilendikten sonra geçiş süresince geçerli kalan eski sır (şifreli); süre dolunca imzaya eklenmez.</summary>
+    public string? PreviousProtectedSecret { get; private set; }
+
+    public DateTimeOffset? PreviousSecretExpiresAt { get; private set; }
+
+    /// <summary>Art arda başarısız gönderim denemesi (test hariç); başarılı gönderim sıfırlar.</summary>
+    public int ConsecutiveFailures { get; private set; }
+
+    /// <summary>Art arda hata sınırı aşıldığı için sistemin kapattığı an; uç nokta yeniden etkinleştirilince boşalır.</summary>
+    public DateTimeOffset? AutoDisabledAt { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid CreatedBy { get; private set; }
@@ -68,10 +79,56 @@ public sealed class WebhookEndpoint : ITenantEntity, ICompanyShared
         Name = name.Trim();
         Url = url.Trim();
         EventTypes = JoinEventTypes(eventTypes);
+        if (isEnabled && !IsEnabled)
+        {
+            // Yeniden etkinleştirme sayacı ve otomatik kapanma işaretini temizler.
+            ConsecutiveFailures = 0;
+            AutoDisabledAt = null;
+        }
+
         IsEnabled = isEnabled;
         UpdatedAt = now;
         UpdatedBy = userId;
         Version++;
+    }
+
+    /// <summary>Sırrı yeniler: eski sır <see cref="WebhookRules.SecretOverlap"/> süresince imzaya eklenmeye devam eder.</summary>
+    public void RotateSecret(string protectedSecret, Guid userId, DateTimeOffset now)
+    {
+        PreviousProtectedSecret = ProtectedSecret;
+        PreviousSecretExpiresAt = now + WebhookRules.SecretOverlap;
+        ProtectedSecret = protectedSecret;
+        UpdatedAt = now;
+        UpdatedBy = userId;
+        Version++;
+    }
+
+    /// <summary>Geçiş süresi içindeyse eski sır (şifreli), değilse null.</summary>
+    public string? ActivePreviousSecret(DateTimeOffset now) =>
+        PreviousProtectedSecret is not null && PreviousSecretExpiresAt > now ? PreviousProtectedSecret : null;
+
+    /// <summary>
+    /// Gönderim denemesinin sonucunu sayar. Art arda <see cref="WebhookRules.AutoDisableAfterFailures"/> başarısız denemede uç nokta kapatılır.
+    /// </summary>
+    /// <returns>Bu çağrı uç noktayı kapattıysa true.</returns>
+    public bool RecordResult(bool succeeded, DateTimeOffset now)
+    {
+        if (succeeded)
+        {
+            ConsecutiveFailures = 0;
+            return false;
+        }
+
+        ConsecutiveFailures++;
+        if (!IsEnabled || ConsecutiveFailures < WebhookRules.AutoDisableAfterFailures)
+        {
+            return false;
+        }
+
+        IsEnabled = false;
+        AutoDisabledAt = now;
+        Version++;
+        return true;
     }
 
     public bool Subscribes(string eventType) => EventTypeList.Contains(eventType, StringComparer.Ordinal);

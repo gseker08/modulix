@@ -712,7 +712,7 @@ public sealed class CoreModule : IModule
         }, "name"),
         new(AuditedEntityKeys.Webhook, "Webhook", null, new Dictionary<string, string>
         {
-            ["name"] = "Ad", ["url"] = "Adres", ["eventTypes"] = "Olaylar", ["isEnabled"] = "Etkin",
+            ["name"] = "Ad", ["url"] = "Adres", ["eventTypes"] = "Olaylar", ["isEnabled"] = "Etkin", ["secret"] = "İmza sırrı", ["reason"] = "Neden", ["resend"] = "Yeniden gönderilen teslim",
         }, "name"),
         new(AuditedEntityKeys.NumberSeries, "Belge serisi", null, new Dictionary<string, string>
         {

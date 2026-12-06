@@ -28,6 +28,12 @@
         </div>
     }
 
+    @if (rotating is { } target)
+    {
+        <ConfirmBox Text="@Texts.Get("admin.webhooks.rotateQuestion", target.Name)" ConfirmLabel="@Texts.Get("admin.webhooks.rotate")"
+                    Confirm="() => RotateAsync(target)" Cancel="() => rotating = null" />
+    }
+
     <div class="list-toolbar">
         <span class="text-muted me-auto">@Texts.Get("admin.webhooks.kvkk")</span>
         <button type="button" class="btn btn-primary" disabled="@(endpoints is null || endpoints.Count >= MaxEndpoints)" @onclick="New">
@@ -66,13 +72,21 @@
                         <td data-label="@Texts.Get("admin.webhooks.url")"><code>@item.Url</code></td>
                         <td data-label="@Texts.Get("admin.webhooks.events")">@string.Join(", ", item.EventTypes.Select(EventName))</td>
                         <td data-label="@Texts.Get("common.field.status")">
-                            <span class="badge @(item.IsEnabled ? "stage-won" : "tag")">@(item.IsEnabled ? Texts.Get("admin.webhooks.enabled") : Texts.Get("admin.webhooks.disabled"))</span>
+                            @if (item.AutoDisabledAt is not null && !item.IsEnabled)
+                            {
+                                <span class="badge stage-lost" title="@Texts.Get("admin.webhooks.autoDisabledHelp")">@Texts.Get("admin.webhooks.autoDisabled")</span>
+                            }
+                            else
+                            {
+                                <span class="badge @(item.IsEnabled ? "stage-won" : "tag")">@(item.IsEnabled ? Texts.Get("admin.webhooks.enabled") : Texts.Get("admin.webhooks.disabled"))</span>
+                            }
                         </td>
                         <td class="row-menu-cell">
                             <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Name)">
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(item)">@Texts.Get("common.edit")</button>
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => TestAsync(item)">@Texts.Get("admin.webhooks.test")</button>
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => ShowDeliveriesAsync(item)">@Texts.Get("admin.webhooks.deliveries")</button>
+                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => rotating = item">@Texts.Get("admin.webhooks.rotate")</button>
                                 <RowMenuDelete OnConfirm="() => DeleteAsync(item)" />
                             </RowMenu>
                         </td>
@@ -159,6 +173,7 @@
                             <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("common.field.status")</th>
                             <th scope="col"><AppIcon Name="repeat" Size="14" /> @Texts.Get("admin.webhooks.attempts")</th>
                             <th scope="col"><AppIcon Name="info" Size="14" /> @Texts.Get("admin.webhooks.result")</th>
+                            <th scope="col" class="actions"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -173,6 +188,12 @@
                                     @(d.LastStatusCode is { } code ? $"HTTP {code}" : "")
                                     @if (d.LastError is not null && d.Status != "Succeeded") { <span class="text-muted"> @d.LastError</span> }
                                     @if (d.NextAttemptAt is { } next && d.Status == "Pending") { <span class="text-muted"> · @Texts.Get("admin.webhooks.nextAttempt", next.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))</span> }
+                                </td>
+                                <td class="actions">
+                                    @if (!d.IsTest && (d.Status == "Failed" || d.Status == "Cancelled") && historyOf.IsEnabled)
+                                    {
+                                        <IconAction Icon="repeat" Label="@Texts.Get("admin.webhooks.resend")" OnClick="() => ResendAsync(d)" />
+                                    }
                                 </td>
                             </tr>
                         }
@@ -202,6 +223,7 @@
     private bool busy;
     private List<WebhookDeliveryDto>? history;
     private WebhookEndpointDto? historyOf;
+    private WebhookEndpointDto? rotating;
 
     protected override async Task OnInitializedAsync()
     {
@@ -354,6 +376,51 @@
         {
             historyOf = item;
             history = rows;
+        }
+    }
+
+    private async Task RotateAsync(WebhookEndpointDto item)
+    {
+        rotating = null;
+        var result = await Api.PostAsync<WebhookEndpointCreatedDto>($"{Url}/{item.Id}/rotate-secret?version={item.Version}", new { });
+        message = result.Error;
+        if (result.Value is { } rotated)
+        {
+            createdSecret = rotated.Secret;
+            Toasts.Success(Texts.Get("admin.webhooks.rotated"));
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task ResendAsync(WebhookDeliveryDto delivery)
+    {
+        if (historyOf is not { } item)
+        {
+            return;
+        }
+
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Api.PostAsync<WebhookDeliveryDto>($"{Url}/{item.Id}/deliveries/{delivery.Id}/resend", new { });
+            if (result.Value is not null)
+            {
+                Toasts.Success(Texts.Get("admin.webhooks.resent"));
+                await ShowDeliveriesAsync(item);
+                return;
+            }
+
+            message = result.Error;
+        }
+        finally
+        {
+            busy = false;
         }
     }
 

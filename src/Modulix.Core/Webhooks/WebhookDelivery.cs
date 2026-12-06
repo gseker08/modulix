@@ -105,6 +105,20 @@ public sealed class WebhookDelivery : ITenantEntity, ICompanyShared
         }
     }
 
+    /// <summary>Elle yeniden gönderme: başarısız ya da iptal edilmiş teslim baştan sıraya girer (aynı gövde, aynı <c>webhook-id</c>).</summary>
+    public bool Requeue(DateTimeOffset now)
+    {
+        if (Status is not (WebhookDeliveryStatus.Failed or WebhookDeliveryStatus.Cancelled))
+        {
+            return false;
+        }
+
+        Status = WebhookDeliveryStatus.Pending;
+        Attempts = 0;
+        NextAttemptAt = now;
+        return true;
+    }
+
     /// <summary>Gönderilmeden kapatır (uç nokta kapalı, modül kapalı).</summary>
     public void Cancel(string reason)
     {
