@@ -16156,6 +16156,7 @@
   "hr.payroll.action.payslips": "Payslips (PDF)",
   "hr.payroll.calc.payslip": "Payslip (PDF)",
   "crm.company.shipments": "Shipments",
+  "crm.company.lanes": "Lanes",
   "crm.timeline.kind.transportRequest": "Transport request",
   "crm.timeline.kind.shipment": "Shipment",
   "crm.timeline.source.transportRequests": "Transport requests",

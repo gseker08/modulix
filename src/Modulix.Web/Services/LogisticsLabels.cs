@@ -75,6 +75,18 @@ public static class LogisticsLabels
         return country.Length == 0 || country == CountryCatalog.DefaultCode ? city : $"{city} ({country})";
     }
 
+    /// <summary>Güzergâh ucu: Türkiye dışındaki uç ülke koduyla ("Bakü (AZ)"), Türkiye içindeki yalnız şehirle yazılır; Güzergâhlar listesi ve firma kartı ortak kullanır.</summary>
+    public static string LanePlace(RecordResponse lane, string cityField, string countryField)
+    {
+        string city = WarehouseLabels.Text(lane, cityField) ?? string.Empty;
+        string country = WarehouseLabels.Text(lane, countryField) ?? string.Empty;
+        return country.Length == 0 || country == CountryCatalog.DefaultCode ? city : $"{city} ({country})";
+    }
+
+    /// <summary>Güzergâh rolü etiketi: taşıyıcı ya da müşteri.</summary>
+    public static string LaneRole(RecordResponse lane) =>
+        WarehouseLabels.Text(lane, "role") == "carrier" ? Texts.Get("logistics.lanes.role.carrier") : Texts.Get("logistics.lanes.role.customer");
+
     public static string DriverType(string? key) => DriverTypes.FirstOrDefault(t => t.Key == key).Label ?? key ?? string.Empty;
 
     public static string DeliveryOutcome(string? key) => DeliveryOutcomes.FirstOrDefault(o => o.Key == key).Label ?? key ?? string.Empty;

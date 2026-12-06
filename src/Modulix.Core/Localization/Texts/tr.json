@@ -16156,6 +16156,7 @@
   "hr.payroll.action.payslips": "Pusulalar (PDF)",
   "hr.payroll.calc.payslip": "Pusula (PDF)",
   "crm.company.shipments": "Sevkiyatlar",
+  "crm.company.lanes": "Güzergâhlar",
   "crm.timeline.kind.transportRequest": "Taşıma talebi",
   "crm.timeline.kind.shipment": "Sevkiyat",
   "crm.timeline.source.transportRequests": "Taşıma talepleri",

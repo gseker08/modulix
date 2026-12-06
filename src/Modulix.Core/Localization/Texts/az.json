@@ -16156,6 +16156,7 @@
   "hr.payroll.action.payslips": "Vərəqələr (PDF)",
   "hr.payroll.calc.payslip": "Vərəqə (PDF)",
   "crm.company.shipments": "Göndərişlər",
+  "crm.company.lanes": "Marşrutlar",
   "crm.timeline.kind.transportRequest": "Daşıma sorğusu",
   "crm.timeline.kind.shipment": "Göndəriş",
   "crm.timeline.source.transportRequests": "Daşıma sorğuları",

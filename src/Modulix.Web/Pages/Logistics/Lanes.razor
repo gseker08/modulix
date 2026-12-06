@@ -139,6 +139,18 @@
             grid.Define(BaseColumns);
             await views.LoadAsync();
             await LoadAsync(1);
+            await OpenLinkedAsync();
+        }
+    }
+
+    /// <summary>Doğrudan bağlantı (<c>?ac={id}</c>): kaydı getirip düzenleme panelini açar; bulunamaz ya da okunamazsa liste olduğu gibi kalır.</summary>
+    [SupplyParameterFromQuery(Name = "ac")] public Guid? OpenId { get; set; }
+
+    private async Task OpenLinkedAsync()
+    {
+        if (OpenId is { } id && (await Api.GetAsync<RecordResponse>($"{Url}/{id}")).Value is { } record)
+        {
+            Open(record);
         }
     }
 
@@ -246,20 +258,14 @@
 
     private string PartyName(RecordResponse lane) => WarehouseLabels.NameOf(partyNames, WarehouseLabels.Id(lane, "partyId"));
 
-    private static string RoleText(RecordResponse lane) =>
-        WarehouseLabels.Text(lane, "role") == "carrier" ? Texts.Get("logistics.lanes.role.carrier") : Texts.Get("logistics.lanes.role.customer");
-
-    private static string Place(RecordResponse lane, string cityField, string countryField) =>
-        $"{WarehouseLabels.Text(lane, cityField)} ({WarehouseLabels.Text(lane, countryField)})";
-
     private RenderFragment Cell(GridColumnDef column, RecordResponse lane) => @<td data-label="@column.Label" class="@(column.Key == "party" ? "primary" : null)">@CellContent(column.Key, lane)</td>;
 
     private RenderFragment CellContent(string key, RecordResponse lane) => key switch
     {
         "party" => @<text>@PartyName(lane)</text>,
-        "role" => @<text>@RoleText(lane)</text>,
-        "origin" => @<text>@Place(lane, "originCity", "originCountry")</text>,
-        "destination" => @<text>@Place(lane, "destinationCity", "destinationCountry")</text>,
+        "role" => @<text>@LogisticsLabels.LaneRole(lane)</text>,
+        "origin" => @<text>@LogisticsLabels.LanePlace(lane, "originCity", "originCountry")</text>,
+        "destination" => @<text>@LogisticsLabels.LanePlace(lane, "destinationCity", "destinationCountry")</text>,
         "transportMode" => @<text>@(WarehouseLabels.Text(lane, "transportModeKey") is { Length: > 0 } mode ? Lookups.Label(LogisticsAccess.TransportModeList, mode) : "—")</text>,
         "vehicleType" => @<text>@(WarehouseLabels.Text(lane, "vehicleType") is { Length: > 0 } vehicle ? vehicle : "—")</text>,
         "frequency" => @<text>@(WarehouseLabels.Text(lane, "frequency") is { Length: > 0 } frequency ? frequency : "—")</text>,
