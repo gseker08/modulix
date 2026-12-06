@@ -75,9 +75,13 @@ public static class LogisticsLabels
         return country.Length == 0 || country == CountryCatalog.DefaultCode ? city : $"{city} ({country})";
     }
 
-    /// <summary>Güzergâh ucu: "İstanbul (TR)"; Güzergâhlar listesi ve firma kartı ortak kullanır.</summary>
-    public static string LanePlace(RecordResponse lane, string cityField, string countryField) =>
-        $"{WarehouseLabels.Text(lane, cityField)} ({WarehouseLabels.Text(lane, countryField)})";
+    /// <summary>Güzergâh ucu: Türkiye dışındaki uç ülke koduyla ("Bakü (AZ)"), Türkiye içindeki yalnız şehirle yazılır; Güzergâhlar listesi ve firma kartı ortak kullanır.</summary>
+    public static string LanePlace(RecordResponse lane, string cityField, string countryField)
+    {
+        string city = WarehouseLabels.Text(lane, cityField) ?? string.Empty;
+        string country = WarehouseLabels.Text(lane, countryField) ?? string.Empty;
+        return country.Length == 0 || country == CountryCatalog.DefaultCode ? city : $"{city} ({country})";
+    }
 
     /// <summary>Güzergâh rolü etiketi: taşıyıcı ya da müşteri.</summary>
     public static string LaneRole(RecordResponse lane) =>
