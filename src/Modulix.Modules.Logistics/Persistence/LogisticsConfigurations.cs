@@ -13,7 +13,7 @@ internal static class LogisticsTables
     public const string Schema = LogisticsModule.ModuleKey;
 
     public static void ConfigureCommon<TEntity>(EntityTypeBuilder<TEntity> builder, string table)
-        where TEntity : LogisticsEntity
+        where TEntity : LogisticsEntityBase
     {
         builder.ToTable(table, Schema);
         builder.HasKey(e => e.Id);
@@ -25,6 +25,22 @@ internal static class LogisticsTables
         builder.Property(e => e.CustomFields);
         builder.HasAlternateKey(e => new { e.TenantId, e.Id });
     }
+
+    /// <summary>
+    /// Şirket kapsamlı tablo (ADR-0008, ADR-0038 bölüm 3): <c>CompanyId</c> zorunludur ve bir <c>DEFAULT</c> taşır; eski sürüm kod sütunu yazmadan satır
+    /// ekleyebilir, varsayılan şirket yazılır (geriye uyumlu geçiş; DEFAULT sonraki sürümün "contract" migration'ında kalkar). Şirkete bağ yabancı anahtar
+    /// değil, tenant içi şirket kimliğidir (Muhasebe kalıbı); erişim denetimi kayıt boru hattındadır.
+    /// </summary>
+    public static void ConfigureCompany<TEntity>(EntityTypeBuilder<TEntity> builder, string table)
+        where TEntity : LogisticsCompanyEntity
+    {
+        ConfigureCommon(builder, table);
+        builder.Property(e => e.CompanyId).IsRequired().HasDefaultValueSql(DefaultCompanySql);
+        builder.HasIndex(e => new { e.TenantId, e.CompanyId }).HasDatabaseName($"IX_{table}_Company");
+    }
+
+    /// <summary>Şirketi yazılmayan satırın şirketi: oturumdaki tenant'ın varsayılan şirketi (<c>core.Companies.IsDefault</c>).</summary>
+    public const string DefaultCompanySql = "[logistics].[fn_DefaultCompanyId]()";
 }
 
 internal sealed class DriverConfiguration : IEntityTypeConfiguration<Driver>
@@ -121,7 +137,7 @@ internal static class CargoTables
     public static void Configure<TEntity>(EntityTypeBuilder<TEntity> builder, string table)
         where TEntity : CargoEntity
     {
-        LogisticsTables.ConfigureCommon(builder, table);
+        LogisticsTables.ConfigureCompany(builder, table);
         builder.Property(e => e.TransportModeKey).HasMaxLength(50).IsRequired();
         builder.Property(e => e.PickupCity).HasMaxLength(CargoEntity.CityMaxLength).IsRequired();
         builder.Property(e => e.PickupCountry).HasMaxLength(CargoEntity.CountryLength).IsUnicode(false).IsFixedLength().IsRequired().HasDefaultValue(CargoEntity.DefaultCountry);
@@ -180,7 +196,7 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
 {
     public void Configure(EntityTypeBuilder<Trip> builder)
     {
-        LogisticsTables.ConfigureCommon(builder, "Trips");
+        LogisticsTables.ConfigureCompany(builder, "Trips");
         builder.Property(t => t.Number).HasMaxLength(Trip.NumberMaxLength).IsUnicode(false).IsRequired();
         builder.Property(t => t.Notes).HasMaxLength(Trip.TextMaxLength);
         builder.Property(t => t.Status).HasMaxLength(20).IsUnicode(false).IsRequired();
@@ -203,7 +219,7 @@ internal sealed class TripStopConfiguration : IEntityTypeConfiguration<TripStop>
 {
     public void Configure(EntityTypeBuilder<TripStop> builder)
     {
-        LogisticsTables.ConfigureCommon(builder, "TripStops");
+        LogisticsTables.ConfigureCompany(builder, "TripStops");
         builder.Property(s => s.StopType).HasMaxLength(20).IsUnicode(false).IsRequired();
         builder.Property(s => s.City).HasMaxLength(CargoEntity.CityMaxLength).IsRequired();
         builder.Property(s => s.Address).HasMaxLength(CargoEntity.AddressMaxLength);
@@ -223,7 +239,7 @@ internal sealed class DeliveryProofConfiguration : IEntityTypeConfiguration<Deli
 {
     public void Configure(EntityTypeBuilder<DeliveryProof> builder)
     {
-        LogisticsTables.ConfigureCommon(builder, "DeliveryProofs");
+        LogisticsTables.ConfigureCompany(builder, "DeliveryProofs");
         builder.Property(p => p.Outcome).HasMaxLength(20).IsUnicode(false).IsRequired();
         builder.Property(p => p.ReceivedBy).HasMaxLength(DeliveryProof.ReceivedByMaxLength);
         builder.Property(p => p.FailureReason).HasMaxLength(DeliveryProof.TextMaxLength);
@@ -257,7 +273,7 @@ internal sealed class TripExpenseConfiguration : IEntityTypeConfiguration<TripEx
 {
     public void Configure(EntityTypeBuilder<TripExpense> builder)
     {
-        LogisticsTables.ConfigureCommon(builder, "TripExpenses");
+        LogisticsTables.ConfigureCompany(builder, "TripExpenses");
         builder.Property(e => e.KindKey).HasMaxLength(50).IsRequired();
         builder.Property(e => e.Description).HasMaxLength(TripExpense.DescriptionMaxLength).IsRequired();
         builder.Property(e => e.Amount).HasPrecision(18, 2);

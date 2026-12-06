@@ -259,6 +259,9 @@ internal static class LogisticsMessages
         public static ServerMessage TransferTargetCancelled =>
             ServerMessage.Of("logistics.server.expense.transfer-target-cancelled", "İptal edilen sefere masraf aktarılmaz.");
 
+        public static ServerMessage TransferOtherCompany =>
+            ServerMessage.Of("logistics.server.expense.transfer-other-company", "Masraf yalnızca aynı şirketin seferine aktarılır.");
+
         public static ServerMessage NoDelete =>
             ServerMessage.Of("logistics.server.expense.no-delete", "Masraf silinmez; hatalı masrafı reddedin.");
     }
@@ -449,6 +452,9 @@ internal static class LogisticsMessages
 
         public static ServerMessage ShipmentLoadedNoRemove =>
             ServerMessage.Of("logistics.server.planner.shipment-loaded-no-remove", "Yüklemesi başlamış ya da kapanmış sevkiyat seferden çıkarılamaz.");
+
+        public static ServerMessage ShipmentOtherCompany =>
+            ServerMessage.Of("logistics.server.planner.shipment-other-company", "Sevkiyat seferden farklı bir şirkete ait; yalnızca aynı şirketin sevkiyatı sefere eklenir.");
 
         public static ServerMessage TripPlannedOnly =>
             ServerMessage.Of("logistics.server.planner.trip-planned-only", "Sevkiyat yalnızca planlanan seferde eklenir ya da çıkarılır; hazır seferi önce planlamaya geri alın.");

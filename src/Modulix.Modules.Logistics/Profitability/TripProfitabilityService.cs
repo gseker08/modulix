@@ -160,7 +160,7 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
                 [new RecordFieldError("to", LogisticsMessages.Profitability.RangeTooLong(ProfitabilityRange.MaxDays.ToString(CultureInfo.InvariantCulture)).Text)]));
         }
 
-        IQueryable<Trip> trips = context.Data.Set<Trip>().AsNoTracking()
+        IQueryable<Trip> trips = context.ScopedSet<Trip>()
             .Where(t => t.Status == Trip.Statuses.Completed && t.PlannedStart >= from && t.PlannedStart <= to);
 
         List<TripHead> heads = await trips
@@ -176,7 +176,7 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
                 [new RecordFieldError("to", LogisticsMessages.Profitability.TooManyTrips(TripLimit.ToString(CultureInfo.InvariantCulture)).Text)]));
         }
 
-        var shipments = context.Data.Set<Shipment>().AsNoTracking().Where(s => s.Status != Shipment.Statuses.Cancelled);
+        var shipments = context.ScopedSet<Shipment>().Where(s => s.Status != Shipment.Statuses.Cancelled);
         var shipmentGroups = await (
             from s in shipments.Where(s => s.FreightAmount != null)
             join t in trips on s.TripId equals (Guid?)t.Id
@@ -190,7 +190,7 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             select new { TripId = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
 
-        var expenses = context.Data.Set<TripExpense>().AsNoTracking();
+        var expenses = context.ScopedSet<TripExpense>();
         var approved = await (
             from e in expenses.Where(e => e.Status == TripExpense.Statuses.Approved)
             join t in trips on e.TripId equals t.Id

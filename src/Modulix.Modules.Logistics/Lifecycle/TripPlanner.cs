@@ -80,6 +80,15 @@ internal sealed class TripPlanner(
                 return shipment;
             }
 
+            // Sefer ve sevkiyat aynı şirkete aittir (ADR-0038 bölüm 3): farklı şirketin sevkiyatı sefere eklenmez.
+            var tripCompany = await context.ScopedSet<Trip>().Where(t => t.Id == tripId).Select(t => (Guid?)t.CompanyId).SingleOrDefaultAsync(ct);
+            var shipmentCompany = Text(shipment.Value!, LogisticsCompanyScope.CompanyField);
+            if (tripCompany is { } owner && shipmentCompany != owner.ToString())
+            {
+                return RecordResult<RecordData>.Fail(
+                    RecordErrorCode.ValidationFailed, LogisticsMessages.Planner.ShipmentOtherCompany, [new RecordFieldError("shipmentId", LogisticsMessages.Planner.ShipmentOtherCompany)]);
+            }
+
             if (Text(shipment.Value!, "status") != Shipment.Statuses.Pending)
             {
                 return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, LogisticsMessages.Planner.OnlyPendingShipment);
@@ -175,9 +184,9 @@ internal sealed class TripPlanner(
         }
 
         var data = context.Data;
-        var trip = await data.Set<Trip>().AsNoTracking().SingleAsync(t => t.Id == tripId, cancellationToken);
-        var stops = await data.Set<TripStop>().AsNoTracking().Where(s => s.TripId == tripId).OrderBy(s => s.Sequence).ToListAsync(cancellationToken);
-        var shipments = await data.Set<Shipment>().AsNoTracking()
+        var trip = await context.ScopedSet<Trip>().SingleAsync(t => t.Id == tripId, cancellationToken);
+        var stops = await context.ScopedSet<TripStop>().Where(s => s.TripId == tripId).OrderBy(s => s.Sequence).ToListAsync(cancellationToken);
+        var shipments = await context.ScopedSet<Shipment>()
             .Where(s => s.TripId == tripId && s.Status != Shipment.Statuses.Cancelled).ToListAsync(cancellationToken);
 
         var issues = new List<TripCheckIssue>();
@@ -396,7 +405,9 @@ internal sealed class TripPlanner(
                 .. vehicles.Where(v => v.Id == other.VehicleId || v.Id == other.TrailerId).Select(v => v.Plate),
                 .. drivers.Where(d => d.Id == other.DriverId || d.Id == other.CoDriverId).Select(d => d.Name),
             ];
-            issues.Add(new TripCheckIssue("overlap", $"{string.Join(", ", names)} aynı tarihlerde {other.Number} seferinde.", false));
+            // Sürücü ve araç şirketler arasında ortaktır: çakışma tenant genelinde aranır, ama erişilemeyen şirketin sefer numarası verilmez.
+            string where = context.CanSeeCompany(other.CompanyId) ? $"{other.Number} seferinde" : "başka bir şirketin seferinde";
+            issues.Add(new TripCheckIssue("overlap", $"{string.Join(", ", names)} aynı tarihlerde {where}.", false));
         }
     }
 

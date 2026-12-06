@@ -25,6 +25,7 @@ internal abstract class CargoRecordStore<TEntity>(LogisticsStoreContext context)
 
     protected static IEnumerable<RecordField<TEntity>> CargoFields() =>
     [
+        Field.Company<TEntity>(e => e.CompanyId, (e, v) => e.CompanyId = v),
         Field.PartyRef<TEntity>("customerPartyId", LogisticsMessages.NotFound.Customer, e => e.CustomerPartyId, (e, v) => e.CustomerPartyId = v!.Value, required: true),
         Field.PartyRef<TEntity>("senderPartyId", LogisticsMessages.NotFound.Sender, e => e.SenderPartyId, (e, v) => e.SenderPartyId = v),
         Field.PartyRef<TEntity>("receiverPartyId", LogisticsMessages.NotFound.Receiver, e => e.ReceiverPartyId, (e, v) => e.ReceiverPartyId = v),
@@ -294,6 +295,17 @@ internal sealed class ShipmentRecordStore(LogisticsStoreContext context) : Cargo
         ["requestId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(s => s.RequestId == id) : null,
         ["tripId"] = (q, v) => v == "none" ? q.Where(s => s.TripId == null) : FilterValue.Id(v) is { } id ? q.Where(s => s.TripId == id) : null,
     };
+
+    /// <summary>Sevkiyat onaylanan talebin şirketinde doğar (onaylayanın aktif şirketinde değil); talep, onaylayanın erişimiyle okunmuştur.</summary>
+    protected override async Task InheritCompanyAsync(Shipment entity, CancellationToken cancellationToken)
+    {
+        var company = await Context.Data.Set<TransportRequest>().AsNoTracking().Where(r => r.Id == entity.RequestId)
+            .Select(r => (Guid?)r.CompanyId).SingleOrDefaultAsync(cancellationToken);
+        if (company is { } id)
+        {
+            entity.CompanyId = id;
+        }
+    }
 
     protected override async Task CargoAppliedAsync(Shipment entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
