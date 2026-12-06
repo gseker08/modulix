@@ -1,0 +1,139 @@
+@* Sevkiyatın müşteri takip bağlantısı (ADR-0038, Ç19.8 dilim 1): durum sorgulanır, bağlantı üretilir, yenilenir ya da iptal edilir.
+   Ham belirteç yalnız üretildiği yanıtta görünür; sonra gösterilemez. Kurallar sunucudadır (/api/logistics/shipments/{id}/tracking-link). *@
+@using Modulix.Shared.Logistics
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+@inject ToastService Toasts
+@inject IJSRuntime Js
+
+@if (Session.Can(LogisticsAccess.ShipmentsRead))
+{
+    <section class="settings-group" aria-label="@Texts.Get("logistics.tracking-link.title")">
+        <h2>@Texts.Get("logistics.tracking-link.title")</h2>
+
+        @if (loading)
+        {
+            <LoadingState />
+        }
+        else if (status is null)
+        {
+            <div class="alert alert-danger" role="alert">@loadError</div>
+        }
+        else if (!status.Enabled)
+        {
+            <p class="text-muted">@Texts.Get("logistics.tracking-link.disabled")</p>
+        }
+        else
+        {
+            @if (issuedAddress is not null)
+            {
+                <label class="form-label" for="tracking-link-address">@Texts.Get("logistics.tracking-link.address")</label>
+                <div class="d-flex gap-2 align-items-center">
+                    <input id="tracking-link-address" class="form-control" readonly value="@issuedAddress" />
+                    <IconAction Icon="clipboard-list" Label="@Texts.Get("logistics.tracking-link.copy")" OnClick="CopyAsync" />
+                </div>
+                <p class="small text-muted mt-2">@Texts.Get("logistics.tracking-link.once")</p>
+            }
+
+            @if (status.Active)
+            {
+                <p>@Texts.Get("logistics.tracking-link.active", status.CreatedAt is { } createdAt ? CrmLabels.Time(createdAt) : string.Empty)</p>
+                @if (Session.Can(LogisticsAccess.ShipmentsWrite))
+                {
+                    <div class="d-flex gap-2 flex-wrap">
+                        <ConfirmAction Class="btn btn-tonal" Question="@Texts.Get("logistics.tracking-link.renew-warning")" Disabled="saving" OnConfirm="IssueAsync">@Texts.Get("logistics.tracking-link.renew")</ConfirmAction>
+                        <ConfirmAction Class="btn btn-outline-danger" Question="@Texts.Get("logistics.tracking-link.revoke-warning")" Disabled="saving" OnConfirm="RevokeAsync">@Texts.Get("logistics.tracking-link.revoke")</ConfirmAction>
+                    </div>
+                }
+            }
+            else if (Session.Can(LogisticsAccess.ShipmentsWrite))
+            {
+                <button type="button" class="btn btn-tonal" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="IssueAsync">@Texts.Get("logistics.tracking-link.issue")</button>
+            }
+            else
+            {
+                <p class="text-muted">@Texts.Get("logistics.tracking-link.none")</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    private TrackingLinkStatusDto? status;
+    private string? loadError;
+    private string? issuedAddress;
+    private bool loading = true;
+    private bool saving;
+    private Guid loadedFor;
+
+    [Parameter, EditorRequired] public Guid ShipmentId { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == ShipmentId)
+        {
+            return;
+        }
+
+        loadedFor = ShipmentId;
+        issuedAddress = null;
+        if (!Session.Can(LogisticsAccess.ShipmentsRead))
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        ApiResult<TrackingLinkStatusDto> result = await Api.GetAsync<TrackingLinkStatusDto>($"/api/logistics/shipments/{ShipmentId}/tracking-link");
+        status = result.Value;
+        loadError = result.Error;
+        loading = false;
+    }
+
+    private async Task IssueAsync()
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<TrackingLinkIssuedDto> result = await Api.PostAsync<TrackingLinkIssuedDto>($"/api/logistics/shipments/{ShipmentId}/tracking-link", new { });
+        saving = false;
+        if (result.Value is { } issued)
+        {
+            issuedAddress = Navigation.BaseUri.TrimEnd('/') + issued.Path;
+            Toasts.Success(Texts.Get("logistics.tracking-link.issued"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    private async Task RevokeAsync()
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<bool> result = await Api.DeleteAsync($"/api/logistics/shipments/{ShipmentId}/tracking-link");
+        saving = false;
+        if (result.IsSuccess)
+        {
+            issuedAddress = null;
+            Toasts.Success(Texts.Get("logistics.tracking-link.revoked"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    private async Task CopyAsync()
+    {
+        if (issuedAddress is null) { return; }
+        await Js.InvokeVoidAsync("navigator.clipboard.writeText", issuedAddress);
+        Toasts.Success(Texts.Get("logistics.tracking-link.copied"));
+    }
+}

@@ -81,7 +81,9 @@ Her dilim dört testle teslim edilir (mutlu yol, doğrulama, tenant izolasyonu, 
 | 10 | Belgeler: taşıma irsaliyesi çıktısı (Ç8.2), e-İrsaliye adaptörü (Ç11b.3), U-ETDS bildirimi | Ç8, Ç11, bölüm 8 doğrulaması |
 | 11 | Sipariş → talep ve sefer → depo kabul köprüleri | 4, ADR-0023, ADR-0032 dilim 5 |
 
-Sonraya bırakılanlar (ayrı epic): sürücü saha ekranı ve çevrimdışı (Ç16), müşteri portalı/takip (Ç19.8), tarife altyapısı (Ç18a.2), araç takip/telematik (Ç11b.1), sürücü çalışma süreleri, sürücü hesabı/avans/harcırah (M4), ödeme ve kasa (M5).
+Müşteri takip (Ç19.8) dilim 1 yapıldı: oturumsuz takip sayfası (`/takip/{firma}`); e-posta, teslim kanıtı ve harita sonraki dilimdir.
+
+Sonraya bırakılanlar (ayrı epic): sürücü saha ekranı ve çevrimdışı (Ç16), müşteri portalı (Ç19.8), tarife altyapısı (Ç18a.2), araç takip/telematik (Ç11b.1), sürücü çalışma süreleri, sürücü hesabı/avans/harcırah (M4), ödeme ve kasa (M5).
 
 ## 5. Platform kurallarına uyum
 
