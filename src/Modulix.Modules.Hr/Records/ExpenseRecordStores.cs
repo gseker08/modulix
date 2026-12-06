@@ -114,7 +114,7 @@ internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : 
         await EmployeeUnits.LoadAsync(Context, entities.Select(c => c.EmployeeId), units, cancellationToken);
     }
 
-    protected override Task<string?> FileWriteDeniedAsync(ExpenseClaim entity, CancellationToken cancellationToken) =>
+    protected override Task<ServerMessage?> FileWriteDeniedAsync(ExpenseClaim entity, CancellationToken cancellationToken) =>
         ExpenseAccess.CannotChangeFilesAsync(Context, entity.Id, cancellationToken);
 
     protected override Task BeforeDeleteAsync(ExpenseClaim entity, CancellationToken cancellationToken) =>
@@ -221,13 +221,13 @@ internal static class ExpenseAccess
     /// Fiş ve fatura (dosya) kuralı satırın kuralıyla aynıdır (ADR-0042 bölüm 25): yalnızca taslak beyanda ve beyanın sahibi ya da İK. Gönderilmiş,
     /// onaylanmış ya da ödenmiş beyanın belgesi kimse tarafından eklenemez ya da silinemez (onaylanan belge değişmez).
     /// </summary>
-    public static async Task<string?> CannotChangeFilesAsync(HrStoreContext context, Guid claimId, CancellationToken cancellationToken)
+    public static async Task<ServerMessage?> CannotChangeFilesAsync(HrStoreContext context, Guid claimId, CancellationToken cancellationToken)
     {
         var claim = await context.Data.Set<ExpenseClaim>().AsNoTracking().Where(c => c.Id == claimId)
             .Select(c => new { c.Status, c.OwnerId }).SingleOrDefaultAsync(cancellationToken);
         return claim is null ? null
-            : claim.Status != ExpenseClaim.Statuses.Draft ? HrMessages.Expense.FilesDraftOnly.Text
-            : (await CannotEditAsync(context, claim.OwnerId, cancellationToken))?.Text;
+            : claim.Status != ExpenseClaim.Statuses.Draft ? HrMessages.Expense.FilesDraftOnly
+            : await CannotEditAsync(context, claim.OwnerId, cancellationToken);
     }
 }
 
@@ -346,7 +346,7 @@ internal sealed class ExpenseLineRecordStore(HrStoreContext context) : HrRecordS
         await RecalculateAsync(claim, entity.Id, amount: null, cancellationToken);
     }
 
-    protected override Task<string?> FileWriteDeniedAsync(ExpenseLine entity, CancellationToken cancellationToken) =>
+    protected override Task<ServerMessage?> FileWriteDeniedAsync(ExpenseLine entity, CancellationToken cancellationToken) =>
         ExpenseAccess.CannotChangeFilesAsync(Context, entity.ClaimId, cancellationToken);
 
     /// <summary>Beyan (izlenen) taslak olmalı ve kullanıcı beyanın sahibi ya da İK olmalı; değilse 409.</summary>

@@ -34,7 +34,7 @@ public partial class LogisticsMessagesTests
             checkedCount++;
         }
 
-        Assert.True(checkedCount >= 112);
+        Assert.True(checkedCount >= 118);
     }
 
     [Fact]

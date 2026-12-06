@@ -155,7 +155,7 @@ internal sealed class TripRecordStore(LogisticsStoreContext context) : Logistics
     /// Seferin belgeleri (CMR, irsaliye, yol belgeleri) sefer kapanana kadar eklenir ve silinir; kayıt yalnızca planlanırken düzenlense de belge yolda da
     /// eklenir. Sefer tamamlanınca ya da iptal edilince dosyalar donar (ADR-0038 bölüm 27).
     /// </summary>
-    protected override Task<string?> FileWriteDeniedAsync(Trip entity, CancellationToken cancellationToken) =>
+    protected override Task<ServerMessage?> FileWriteDeniedAsync(Trip entity, CancellationToken cancellationToken) =>
         Task.FromResult(TripFiles.Denied(entity.Status));
 
     private async Task CheckVehicleAsync(string field, Guid vehicleId, bool towed, List<RecordFieldError> errors, CancellationToken cancellationToken)
@@ -312,7 +312,7 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
     }
 
     /// <summary>Durağın belgeleri seferin kuralına uyar: sefer kapanınca donar (ADR-0038 bölüm 27).</summary>
-    protected override async Task<string?> FileWriteDeniedAsync(TripStop entity, CancellationToken cancellationToken)
+    protected override async Task<ServerMessage?> FileWriteDeniedAsync(TripStop entity, CancellationToken cancellationToken)
     {
         var status = await Context.Data.Set<Trip>().AsNoTracking().Where(t => t.Id == entity.TripId).Select(t => t.Status).SingleOrDefaultAsync(cancellationToken);
         return TripFiles.Denied(status);
@@ -322,8 +322,8 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
 /// <summary>Sefer ve durak dosyalarının ortak kuralı (ADR-0038 bölüm 27).</summary>
 internal static class TripFiles
 {
-    public static string? Denied(string? tripStatus) => tripStatus is null or Trip.Statuses.Completed or Trip.Statuses.Cancelled
-        ? "Sefer kapandığı için belgeleri donmuştur; dosya eklenemez ya da silinemez."
+    public static ServerMessage? Denied(string? tripStatus) => tripStatus is null or Trip.Statuses.Completed or Trip.Statuses.Cancelled
+        ? LogisticsMessages.Trip.FilesFrozen
         : null;
 }
 

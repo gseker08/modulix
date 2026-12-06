@@ -99,7 +99,7 @@ internal sealed class BlogPostRecordStore(HrStoreContext context) : HrRecordStor
     }
 
     /// <summary>Ek yalnızca yazıyı değiştirebilen tarafından eklenir ve silinir (ADR-0040 K2): yöneten her zaman, yazar taslakta ve geri çevrilmişte.</summary>
-    protected override async Task<string?> FileWriteDeniedAsync(BlogPost entity, CancellationToken cancellationToken)
+    protected override async Task<ServerMessage?> FileWriteDeniedAsync(BlogPost entity, CancellationToken cancellationToken)
     {
         if (await ManagesAsync(cancellationToken))
         {
@@ -108,10 +108,10 @@ internal sealed class BlogPostRecordStore(HrStoreContext context) : HrRecordStor
 
         if (entity.AuthorUserId != Context.CurrentUserId)
         {
-            return HrMessages.Blog.OwnFilesOnly.Text;
+            return HrMessages.Blog.OwnFilesOnly;
         }
 
-        return entity.IsPublished || entity.ReviewStatus == BlogPost.Statuses.Submitted ? HrMessages.Blog.Locked.Text : null;
+        return entity.IsPublished || entity.ReviewStatus == BlogPost.Statuses.Submitted ? HrMessages.Blog.Locked : null;
     }
 
     protected override async Task AppliedAsync(BlogPost entity, JsonObject values, bool isNew, CancellationToken cancellationToken)

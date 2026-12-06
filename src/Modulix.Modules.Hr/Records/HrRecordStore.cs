@@ -29,7 +29,7 @@ internal abstract class HrRecordStore<TEntity>(HrStoreContext context) : IRecord
     /// Kayıt düzeyinde yan yazma kuralı (ADR-0040 K2, ADR-0042 bölüm 25): kayda dosya eklemek ve silmek, tür izninden sonra kaydın kendi kuralına da
     /// uymalıdır. Kural <see cref="FileWriteDeniedAsync"/>'tedir; kayıt bulunamazsa karar okuma denetimine kalır.
     /// </summary>
-    public async Task<string?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken) =>
+    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken) =>
         await Data.Set<TEntity>().AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is { } entity
             ? await FileWriteDeniedAsync(entity, cancellationToken)
             : null;
@@ -38,7 +38,7 @@ internal abstract class HrRecordStore<TEntity>(HrStoreContext context) : IRecord
     /// Bu kayda dosya eklenemez/silinemezse nedeni. Varsayılan: kural yok (tür güncelleme izni yeter). Kaydı yalnızca belirli durumda ya da belirli
     /// kişi değiştirebiliyorsa (ör. masraf satırı: taslak beyan, sahibi ya da İK) aynı kural burada da verilir; yoksa dosya kaydın kuralını atlatır.
     /// </summary>
-    protected virtual Task<string?> FileWriteDeniedAsync(TEntity entity, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+    protected virtual Task<ServerMessage?> FileWriteDeniedAsync(TEntity entity, CancellationToken cancellationToken) => Task.FromResult<ServerMessage?>(null);
 
     /// <summary>Lisans kontrolü modül düzeyindedir: modül tenant için açıksa tüm kayıtları kullanılabilir.</summary>
     public string FeatureKey => EntityKey;
