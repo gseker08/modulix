@@ -51,7 +51,7 @@
 | --- | --- |
 | 1b | Yönetim ekranı (Yönetim → Webhook'lar): liste, form, sırrı bir kez gösterme, test, teslim geçmişi; üç dilde metinler |
 | 2 | **Yapıldı** (aşağıda "Dilim 2"). Kalan: ölçümler |
-| 3 | Yönetici onayıyla hassas alan açma, uç nokta başına alan seçimi, olay sürümü seçimi, çıkış vekili yapılandırması (bağlantı denetimi vekilde), sabit çıkış IP belgesi |
+| 3 | Alan seçimi ve çıkış vekili **yapıldı** (aşağıda "Dilim 3"). Kalan: yönetici onayıyla hassas alan açma (çekirdek olay dağıtıcısının yetki süzgecine dokunur; ayrı karar), olay sürümü seçimi (olayların bugün tek sürümü var), sabit çıkış IP belgesi, ölçümler |
 
 ## Dilim 2: sır yenileme, yeniden gönderme, otomatik kapatma, saklama
 
@@ -61,6 +61,13 @@
 - **Saklama:** gönderim işi her turda süresi dolan satırları siler: başarılı ve iptal edilen teslim `SucceededRetention` (7 gün), başarısız teslim `FailedRetention` (30 gün) sonra. Süre son denemeden (yoksa açılıştan) sayılır; bekleyen satır silinmez.
 - Yeniden gönderme de `core.webhook` denetim kaydına yazılır (olay türü ve kimliği). Otomatik kapatma e-postası yalnızca uç noktayı son değiştiren kullanıcıya gider; o kişi artık etkin üye değilse yalnızca denetim kaydı kalır. Sayaç iş turunda sürüm artırmadan yazılır: aynı anda yönetici uç noktayı değiştirirse tur eşzamanlılık hatasıyla geri alınır ve teslimler sonraki turda yeniden denenir (en az bir kez).
 - Migration geriye uyumludur: `core.WebhookEndpoints`'e dört sütun (üçü boş bırakılabilir, sayaç varsayılanı 0).
+
+## Dilim 3: alan seçimi ve çıkış vekili
+
+- **Uç nokta başına alan seçimi:** `SaveWebhookEndpointRequest.FieldSelection` (`{ "olay türü": ["alan", ...] }`) uç noktanın o olayda alacağı alanları daraltır; `core.WebhookEndpoints.FieldSelection` sütununda sıralı JSON olarak saklanır. Seçim yalnızca seçili olaylar için ve olayın beyan ettiği alanlardan yapılır (bilinmeyen alan ya da boş liste 422, `fieldSelection`); bütün alanları seçmek "seçim yok" demektir ve saklanmaz. Seçimi olmayan olayın bütün alanları gider (önceki davranış). `GET /api/webhooks/events` her olayın alan listesini (`fields`) döner.
+- Gövde teslim satırı açılırken uç noktanın seçimiyle kurulur ve sabitlenir; seçim sonradan değişirse bekleyen ve yeniden gönderilen teslimler eski gövdeyle gider. Seçilmeyen alan `fields`'ta da `hiddenFields`'ta da yer almaz. Seçim hassas alanı **açmaz**: yalnızca daraltır. Değişiklik denetim kaydına "Gönderilen alanlar" olarak yazılır.
+- **Çıkış vekili:** `Webhooks:ProxyUrl` ayarlıysa istekler bu HTTP vekili üzerinden gider (on-prem ve sabit çıkış IP'si için). Bağlantı vekile kurulduğundan hedef adres bağlantı anında denetlenemez: gönderimden önce ad çözülüp engelli aralık denetlenir (ön denetim), DNS yeniden bağlamaya karşı asıl sınır vekilin kendi çıkış kuralıdır; vekil iç ağa çıkışı engelleyecek biçimde kurulmalıdır. Ayar boşken davranış değişmez (bağlantı anı denetimi).
+- Migration geriye uyumludur: tek boş bırakılabilir sütun.
 
 ## Sonuçlar
 

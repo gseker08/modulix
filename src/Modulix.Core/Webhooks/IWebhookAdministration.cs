@@ -10,7 +10,7 @@ public sealed class WebhookValidationException(string message, string? field = n
 public sealed class WebhookConflictException(string message) : Exception(message);
 
 /// <summary>Uç noktaya seçilebilen iş olayı (firmada açık modülün beyanı).</summary>
-public sealed record WebhookEventOption(string EventType, string ModuleKey, string DisplayName, int SchemaVersion);
+public sealed record WebhookEventOption(string EventType, string ModuleKey, string DisplayName, int SchemaVersion, IReadOnlyList<string> Fields);
 
 public sealed record WebhookEndpointView(
     Guid Id, string Name, string Url, IReadOnlyList<string> EventTypes, bool IsEnabled, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version)
@@ -20,6 +20,9 @@ public sealed record WebhookEndpointView(
 
     /// <summary>Eski sırrın da geçerli olduğu sürenin sonu (sır yenileme geçişi); geçiş yoksa boş.</summary>
     public DateTimeOffset? PreviousSecretExpiresAt { get; init; }
+
+    /// <summary>Olay başına seçilen alanlar; listede olmayan olayın bütün alanları gider.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> FieldSelection { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
 }
 
 public sealed record WebhookDeliveryView(
@@ -27,7 +30,11 @@ public sealed record WebhookDeliveryView(
     DateTimeOffset? LastAttemptAt, DateTimeOffset? NextAttemptAt, int? LastStatusCode, string? LastError, bool IsTest);
 
 /// <summary>Uç nokta yazılırken verilen değerler.</summary>
-public sealed record WebhookEndpointInput(string? Name, string? Url, IReadOnlyList<string>? EventTypes, bool IsEnabled);
+public sealed record WebhookEndpointInput(string? Name, string? Url, IReadOnlyList<string>? EventTypes, bool IsEnabled)
+{
+    /// <summary>Olay başına gönderilecek alanlar; verilmeyen olayın bütün alanları gider.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? FieldSelection { get; init; }
+}
 
 /// <summary>
 /// Firmanın giden webhook uç noktalarının yönetimi (ADR-0064). Yetki uç noktadadır (<c>core.webhooks.manage</c>); tenant oturumdan gelir.

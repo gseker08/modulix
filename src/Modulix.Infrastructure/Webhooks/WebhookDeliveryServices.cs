@@ -71,24 +71,26 @@ internal sealed class WebhookOutbox(ModulixDbContext db, ModuleCatalog modules, 
         }
 
         List<WebhookEndpoint> endpoints = await db.WebhookEndpoints.AsNoTracking().Where(e => e.IsEnabled).ToListAsync(cancellationToken);
-        List<Guid> targets = [.. endpoints.Where(e => e.Subscribes(envelope.EventType)).Select(e => e.Id)];
+        List<WebhookEndpoint> targets = [.. endpoints.Where(e => e.Subscribes(envelope.EventType))];
         if (targets.Count == 0)
         {
             return;
         }
 
+        List<Guid> targetIds = [.. targets.Select(e => e.Id)];
         List<Guid> existing = await db.WebhookDeliveries.AsNoTracking()
-            .Where(d => d.EventId == envelope.Id && targets.Contains(d.EndpointId)).Select(d => d.EndpointId).ToListAsync(cancellationToken);
-        string body = WebhookRules.BuildBody(envelope);
-        if (System.Text.Encoding.UTF8.GetByteCount(body) > WebhookRules.MaxBodyBytes)
-        {
-            body = WebhookRules.BuildBody(envelope with { Payload = new System.Text.Json.Nodes.JsonObject() }); // Sınırı aşan alanlar gönderilmez; alıcı kaydı API'den okur.
-        }
-
+            .Where(d => d.EventId == envelope.Id && targetIds.Contains(d.EndpointId)).Select(d => d.EndpointId).ToListAsync(cancellationToken);
         DateTimeOffset now = time.GetUtcNow();
-        foreach (Guid endpointId in targets.Except(existing))
+        foreach (WebhookEndpoint endpoint in targets.Where(e => !existing.Contains(e.Id)))
         {
-            db.WebhookDeliveries.Add(WebhookDelivery.Create(endpointId, envelope.Id, envelope.EventType, envelope.SchemaVersion, body, isTest: false, now));
+            // Gövde uç noktanın alan seçimiyle kurulur ve açılışta sabitlenir.
+            string body = WebhookRules.BuildBody(envelope, endpoint.SelectedFields(envelope.EventType));
+            if (System.Text.Encoding.UTF8.GetByteCount(body) > WebhookRules.MaxBodyBytes)
+            {
+                body = WebhookRules.BuildBody(envelope with { Payload = new System.Text.Json.Nodes.JsonObject() }); // Sınırı aşan alanlar gönderilmez; alıcı kaydı API'den okur.
+            }
+
+            db.WebhookDeliveries.Add(WebhookDelivery.Create(endpoint.Id, envelope.Id, envelope.EventType, envelope.SchemaVersion, body, isTest: false, now));
         }
     }
 }

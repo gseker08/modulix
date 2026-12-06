@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
 using Modulix.Core.Webhooks;
 
 namespace Modulix.Infrastructure.Webhooks;
@@ -9,23 +10,39 @@ namespace Modulix.Infrastructure.Webhooks;
 /// <summary>
 /// Giden webhook HTTP taşıyıcısı (ADR-0064). İç ağ engeli bağlantı anında uygulanır: ad her bağlantıda yeniden çözülür, adreslerden biri bile
 /// engelli aralıktaysa (<see cref="WebhookRules.IsBlocked"/>) bağlantı kurulmaz; bağlantı denetlenen adrese yapılır (DNS yeniden bağlama
-/// saldırısına karşı). Yönlendirme izlenmez (3xx başarısızdır), vekil sunucu kullanılmaz, yanıt gövdesi okunmaz.
+/// saldırısına karşı). Yönlendirme izlenmez (3xx başarısızdır), yanıt gövdesi okunmaz.
+/// <para>
+/// Çıkış vekili (<c>Webhooks:ProxyUrl</c>, dilim 3): ayarlıysa istekler vekil üzerinden gider. Bağlantı vekile kurulduğu için hedef adres bağlantı
+/// anında denetlenemez; gönderimden önce ad çözülüp engelli aralık denetlenir (ön denetim), asıl ağ sınırı vekilin kendi kuralıdır.
+/// </para>
 /// </summary>
 internal sealed class HttpWebhookTransport : IWebhookTransport, IDisposable
 {
     private readonly HttpClient client;
 
-    public HttpWebhookTransport()
+    private readonly bool viaProxy;
+
+    public HttpWebhookTransport(IConfiguration configuration)
     {
+        string? proxyUrl = configuration["Webhooks:ProxyUrl"];
+        viaProxy = !string.IsNullOrWhiteSpace(proxyUrl);
         SocketsHttpHandler handler = new()
         {
             AllowAutoRedirect = false,
-            UseProxy = false,
+            UseProxy = viaProxy,
             UseCookies = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(2),
             ConnectTimeout = TimeSpan.FromSeconds(5),
-            ConnectCallback = ConnectAsync,
         };
+        if (viaProxy)
+        {
+            handler.Proxy = new WebProxy(new Uri(proxyUrl!, UriKind.Absolute));
+        }
+        else
+        {
+            handler.ConnectCallback = ConnectAsync;
+        }
+
         client = new HttpClient(handler) { Timeout = WebhookRules.Timeout };
     }
 
@@ -40,9 +57,18 @@ internal sealed class HttpWebhookTransport : IWebhookTransport, IDisposable
 
         try
         {
+            if (viaProxy)
+            {
+                await ResolveAllowedAsync(url.Host, cancellationToken);
+            }
+
             using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             int code = (int)response.StatusCode;
             return (code, code is >= 300 and < 400 ? $"HTTP {code} (yönlendirme izlenmez)" : null);
+        }
+        catch (SocketException)
+        {
+            return (null, "Ad çözülemedi.");
         }
         catch (BlockedAddressException)
         {
@@ -72,14 +98,7 @@ internal sealed class HttpWebhookTransport : IWebhookTransport, IDisposable
 
     private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
-        string host = context.DnsEndPoint.Host;
-        IPAddress[] addresses = IPAddress.TryParse(host.Trim('[', ']'), out IPAddress? literal)
-            ? [literal]
-            : await Dns.GetHostAddressesAsync(host, cancellationToken);
-        if (addresses.Length == 0 || addresses.Any(WebhookRules.IsBlocked))
-        {
-            throw new BlockedAddressException();
-        }
+        IPAddress[] addresses = await ResolveAllowedAsync(context.DnsEndPoint.Host, cancellationToken);
 
         Socket socket = new(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
@@ -92,6 +111,19 @@ internal sealed class HttpWebhookTransport : IWebhookTransport, IDisposable
             socket.Dispose();
             throw;
         }
+    }
+
+    private static async Task<IPAddress[]> ResolveAllowedAsync(string host, CancellationToken cancellationToken)
+    {
+        IPAddress[] addresses = IPAddress.TryParse(host.Trim('[', ']'), out IPAddress? literal)
+            ? [literal]
+            : await Dns.GetHostAddressesAsync(host, cancellationToken);
+        if (addresses.Length == 0 || addresses.Any(WebhookRules.IsBlocked))
+        {
+            throw new BlockedAddressException();
+        }
+
+        return addresses;
     }
 
     private sealed class BlockedAddressException() : IOException("Engelli hedef adresi.");

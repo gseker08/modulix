@@ -19,6 +19,7 @@ internal sealed class WebhookEndpointConfiguration : IEntityTypeConfiguration<We
         builder.Property(e => e.ProtectedSecret).HasMaxLength(1000).IsRequired();
         builder.Property(e => e.PreviousProtectedSecret).HasMaxLength(1000);
         builder.Property(e => e.Version).IsConcurrencyToken();
+        builder.Property(e => e.FieldSelection).HasMaxLength(WebhookEndpoint.FieldSelectionMaxLength);
         builder.Ignore(e => e.EventTypeList);
         builder.HasIndex(e => new { e.TenantId, e.CreatedAt });
     }

@@ -216,4 +216,39 @@ public sealed class WebhookRulesTests
         Assert.True(failed.Requeue(now.AddHours(1)));
         Assert.Equal((WebhookDeliveryStatus.Pending, 0, now.AddHours(1)), (failed.Status, failed.Attempts, failed.NextAttemptAt));
     }
+
+    [Fact]
+    public void Field_selection_limits_the_body_and_does_not_name_unselected_hidden_fields()
+    {
+        EventEnvelope envelope = new(
+            Guid.NewGuid(), Guid.NewGuid(), "crm.opportunity.won", 1, "crm.opportunity", Guid.NewGuid(), 4, Guid.NewGuid(), ExecutionSource.Api, null, null, 0,
+            new JsonObject { ["stage"] = "Won", ["ownerId"] = "u1", ["companyId"] = "c1" }, new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero))
+        {
+            HiddenFields = ["wonAmount", "wonCurrency"],
+        };
+
+        JsonObject data = JsonNode.Parse(WebhookRules.BuildBody(envelope, ["stage", "wonAmount"]))!["data"]!.AsObject();
+        Assert.Equal(["stage"], data["fields"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["wonAmount"], data["hiddenFields"]!.AsArray().Select(n => (string?)n));
+
+        // Seçim yoksa bütün alanlar gider.
+        JsonObject all = JsonNode.Parse(WebhookRules.BuildBody(envelope, null))!["data"]!.AsObject();
+        Assert.Equal(3, all["fields"]!.AsObject().Count);
+    }
+
+    [Fact]
+    public void Field_selection_is_stored_sorted_and_read_back_per_event()
+    {
+        DateTimeOffset now = new(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
+        Dictionary<string, IReadOnlyList<string>> selection = new() { ["b.c.d"] = ["z", "a", "a"], ["a.b.c"] = ["k"] };
+        WebhookEndpoint endpoint = WebhookEndpoint.Create("ERP", "https://erp.example.com/h", ["a.b.c", "b.c.d", "c.d.e"], true, "s", Guid.NewGuid(), now, selection);
+
+        Assert.Equal("{\"a.b.c\":[\"k\"],\"b.c.d\":[\"a\",\"z\"]}", endpoint.FieldSelection);
+        Assert.Equal(["a", "z"], endpoint.SelectedFields("b.c.d"));
+        Assert.Null(endpoint.SelectedFields("c.d.e"));
+
+        endpoint.Update("ERP", endpoint.Url, endpoint.EventTypeList, true, Guid.NewGuid(), now);
+        Assert.Null(endpoint.FieldSelection);
+        Assert.Null(WebhookRules.SerializeFieldSelection(new Dictionary<string, IReadOnlyList<string>>()));
+    }
 }

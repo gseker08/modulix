@@ -20,7 +20,7 @@ public static class WebhookEndpoints
             .WithTags("Webhooks");
 
         group.MapGet("/events", async (IWebhookAdministration admin, CancellationToken ct) =>
-            Results.Ok((await admin.EventOptionsAsync(ct)).Select(o => new WebhookEventOptionDto(o.EventType, o.ModuleKey, o.DisplayName, o.SchemaVersion)).ToList()));
+            Results.Ok((await admin.EventOptionsAsync(ct)).Select(o => new WebhookEventOptionDto(o.EventType, o.ModuleKey, o.DisplayName, o.SchemaVersion, o.Fields)).ToList()));
 
         group.MapGet("/", async (IWebhookAdministration admin, CancellationToken ct) =>
             Results.Ok((await admin.ListAsync(ct)).Select(ToDto).ToList()));
@@ -86,9 +86,10 @@ public static class WebhookEndpoints
 
     private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Webhook bulunamadı.");
 
-    private static WebhookEndpointInput ToInput(SaveWebhookEndpointRequest request) => new(request.Name, request.Url, request.EventTypes, request.IsEnabled);
+    private static WebhookEndpointInput ToInput(SaveWebhookEndpointRequest request) =>
+        new(request.Name, request.Url, request.EventTypes, request.IsEnabled) { FieldSelection = request.FieldSelection };
 
-    private static WebhookEndpointDto ToDto(WebhookEndpointView v) => new(v.Id, v.Name, v.Url, v.EventTypes, v.IsEnabled, v.CreatedAt, v.UpdatedAt, v.Version, v.AutoDisabledAt, v.PreviousSecretExpiresAt);
+    private static WebhookEndpointDto ToDto(WebhookEndpointView v) => new(v.Id, v.Name, v.Url, v.EventTypes, v.IsEnabled, v.CreatedAt, v.UpdatedAt, v.Version, v.AutoDisabledAt, v.PreviousSecretExpiresAt, v.FieldSelection);
 
     private static WebhookDeliveryDto ToDto(WebhookDeliveryView d) => new(
         d.Id, d.EventId, d.EventType, d.Status.ToString(), d.Attempts, d.CreatedAt, d.LastAttemptAt, d.NextAttemptAt, d.LastStatusCode, d.LastError, d.IsTest);

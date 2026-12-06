@@ -188,6 +188,62 @@ public static class WebhookRules
     /// Olayın alıcıya gidecek gövdesi: <c>{ type, version, id, timestamp, data: { entityKey, recordId, recordVersion, companyId, fields, hiddenFields } }</c>.
     /// <c>fields</c> iş olayının düz payload'ıdır (beyan edilmiş alanlar); aboneliğin izniyle görülemeyen hassas alanlar zaten çıkarılmıştır.
     /// </summary>
+    /// <summary>Alan seçimini saklanacak biçime çevirir: olaylar ve alanlar sıralı; seçim yoksa null.</summary>
+    public static string? SerializeFieldSelection(IReadOnlyDictionary<string, IReadOnlyList<string>>? selection)
+    {
+        if (selection is null || selection.Count == 0)
+        {
+            return null;
+        }
+
+        JsonObject json = [];
+        foreach ((string eventType, IReadOnlyList<string> fields) in selection.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            json[eventType] = new JsonArray([.. fields.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(f => (JsonNode)JsonValue.Create(f)!)]);
+        }
+
+        return json.ToJsonString();
+    }
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFieldSelection(string? stored)
+    {
+        Dictionary<string, IReadOnlyList<string>> result = new(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(stored) || JsonNode.Parse(stored) is not JsonObject json)
+        {
+            return result;
+        }
+
+        foreach ((string eventType, JsonNode? fields) in json)
+        {
+            if (fields is JsonArray array)
+            {
+                result[eventType] = [.. array.Select(f => f?.GetValue<string>()).OfType<string>()];
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Uç noktanın alan seçimiyle gövde: yalnızca seçilen alanlar gider; seçilmeyen gizli alanın adı da bildirilmez.</summary>
+    public static string BuildBody(EventEnvelope envelope, IReadOnlyCollection<string>? onlyFields)
+    {
+        if (onlyFields is null)
+        {
+            return BuildBody(envelope);
+        }
+
+        JsonObject payload = [];
+        foreach ((string field, JsonNode? value) in envelope.Payload)
+        {
+            if (onlyFields.Contains(field, StringComparer.Ordinal))
+            {
+                payload[field] = value?.DeepClone();
+            }
+        }
+
+        return BuildBody(envelope with { Payload = payload, HiddenFields = [.. envelope.HiddenFields.Where(f => onlyFields.Contains(f, StringComparer.Ordinal))] });
+    }
+
     public static string BuildBody(EventEnvelope envelope) => new JsonObject
     {
         ["type"] = envelope.EventType,

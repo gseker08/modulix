@@ -378,6 +378,43 @@ public sealed class WebhookTests : IClassFixture<ModulixApiFactory>, IAsyncLifet
         }
     }
 
+    [Fact]
+    public async Task An_endpoint_receives_only_its_selected_fields_and_invalid_selections_are_rejected()
+    {
+        var setup = await SetUpAsync();
+        Dictionary<string, IReadOnlyList<string>> Fields(params string[] fields) => new() { [Won] = fields };
+
+        await Expect422Async(setup.Client, new SaveWebhookEndpointRequest("ERP", "https://fields.example.com/h", [Won], true, 0, Fields("stage", "yok")), "fieldSelection");
+        await Expect422Async(setup.Client, new SaveWebhookEndpointRequest("ERP", "https://fields.example.com/h", [Won], true, 0, Fields()), "fieldSelection");
+
+        var options = await ReadAsync<List<WebhookEventOptionDto>>(await setup.Client.GetAsync($"{Api}/events"), HttpStatusCode.OK);
+        Assert.Contains("stage", options.Single(o => o.EventType == Won).Fields!);
+
+        var narrow = (await ReadAsync<WebhookEndpointCreatedDto>(await setup.Client.PostAsJsonAsync(Api,
+            new SaveWebhookEndpointRequest("Dar", "https://fields.example.com/dar", [Won], true, 0, Fields("stage", "ownerId"))), HttpStatusCode.Created)).Endpoint;
+        Assert.Equal(["ownerId", "stage"], narrow.FieldSelection![Won]);
+        // Seçilmeyen olayın seçimi saklanmaz; bütün alanları seçmek seçim yok demektir.
+        var wide = (await ReadAsync<WebhookEndpointCreatedDto>(await setup.Client.PostAsJsonAsync(Api,
+            new SaveWebhookEndpointRequest("Geniş", "https://fields.example.com/genis", [Won], true, 0,
+                new Dictionary<string, IReadOnlyList<string>> { [Won] = [.. options.Single(o => o.EventType == Won).Fields!], ["crm.lead.converted"] = ["ownerId"] })), HttpStatusCode.Created)).Endpoint;
+        Assert.Empty(wide.FieldSelection!);
+
+        await WinOpportunityAsync(setup.Client);
+        await DrainAsync();
+        Assert.Equal(2, await DispatchAsync(setup.TenantId));
+        JsonObject Data(string path) => JsonNode.Parse(transport.Requests.Single(r => r.Url.ToString() == "https://fields.example.com/" + path).Body)!["data"]!.AsObject();
+        Assert.All(Data("dar")["fields"]!.AsObject().Select(p => p.Key), f => Assert.Contains(f, new[] { "stage", "ownerId" }));
+        Assert.NotNull(Data("dar")["fields"]!["stage"]);
+        Assert.Empty(Data("dar")["hiddenFields"]!.AsArray());
+        Assert.NotNull(Data("genis")["fields"]!["companyId"]);
+        Assert.Contains("wonAmount", Data("genis")["hiddenFields"]!.AsArray().Select(n => (string?)n));
+
+        using var scope = TenantScope(setup.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        Assert.Contains(await db.AuditLog.Where(a => a.EntityKey == CoreModule.AuditedEntityKeys.Webhook && a.RecordId == narrow.Id).ToListAsync(),
+            a => a.Changes.Contains("fieldSelection"));
+    }
+
     private async Task<Setup> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();
