@@ -130,6 +130,53 @@ internal sealed class AutoJournal(IServiceProvider services)
             invoice.Id, purchase ? invoice.SupplierDocumentNo : invoice.Number, invoice.AccountName, lines, cancellationToken);
     }
 
+    /// <summary>
+    /// İade faturasından fiş (dilim 4). Satıştan iade: Borç satıştan iadeler (610, net) + Borç hesaplanan KDV / Alacak alıcılar (brüt, cari bağlı).
+    /// Alıştan iade: Borç satıcılar (brüt, cari bağlı) / Alacak alışlar (net) + Alacak indirilecek KDV. Net ve KDV yuvarlaması fatura kesimiyle aynıdır
+    /// (TRY karşılığı; net karşılığı genel toplamı aşamaz). Bilinmeyen tür açık hatadır.
+    /// </summary>
+    public async Task ReturnIssuedAsync(AccountingStoreContext store, Invoice invoice, CancellationToken cancellationToken)
+    {
+        bool salesReturn = invoice.Kind switch
+        {
+            Invoice.Kinds.SalesReturn => true,
+            Invoice.Kinds.PurchaseReturn => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(invoice), invoice.Kind, "İade fişi yalnızca iade türleri içindir."),
+        };
+        if (await MappingAsync(store, invoice.CompanyId, cancellationToken) is not { } map)
+        {
+            return;
+        }
+
+        decimal gross = invoice.GrossTotalLocal ?? invoice.GrossTotal;
+        decimal net = invoice.ExchangeRate is { } rate ? InvoiceCalculator.ToLocal(invoice.NetTotal, rate) : invoice.NetTotal;
+        decimal tax = gross - net;
+        if (tax < 0m)
+        {
+            (net, tax) = (gross, 0m);
+        }
+
+        List<AutoLine> lines;
+        if (salesReturn)
+        {
+            ITenantSettingReader settings = services.GetRequiredService<ITenantSettingReader>();
+            string salesReturnCode = (await settings.GetValueAsync(AccountingModule.SettingKeys.MapSalesReturn, cancellationToken)).Trim() is { Length: > 0 } code
+                ? code
+                : DefaultSalesReturnAccount;
+            lines = [new(salesReturnCode, net, 0m), new(map.SalesTax, tax, 0m), new(map.Receivable, 0m, gross, invoice.AccountId)];
+        }
+        else
+        {
+            lines = [new(map.Payable, gross, 0m, invoice.AccountId), new(map.Purchase, 0m, net), new(map.PurchaseTax, 0m, tax)];
+        }
+
+        await WriteAsync(store, invoice.CompanyId, invoice.InvoiceDate, salesReturn ? JournalEntry.Sources.SalesReturn : JournalEntry.Sources.PurchaseReturn,
+            invoice.Id, salesReturn ? invoice.SupplierDocumentNo : invoice.Number, invoice.AccountName, lines, cancellationToken);
+    }
+
+    /// <summary>Satıştan iade hesabı eşlemesi boşsa kullanılan Tekdüzen varsayılanı.</summary>
+    public const string DefaultSalesReturnAccount = "610";
+
     public async Task PaymentRecordedAsync(AccountingStoreContext store, Payment payment, CancellationToken cancellationToken)
     {
         if (await MappingAsync(store, payment.CompanyId, cancellationToken) is not { } map)

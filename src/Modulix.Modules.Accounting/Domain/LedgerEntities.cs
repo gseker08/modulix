@@ -63,6 +63,8 @@ public sealed class JournalEntry : AccountingEntity
         public const string Manual = "manual";
         public const string SalesInvoice = "sales-invoice";
         public const string PurchaseInvoice = "purchase-invoice";
+        public const string SalesReturn = "sales-return";
+        public const string PurchaseReturn = "purchase-return";
         public const string Receipt = "receipt";
         public const string Disbursement = "disbursement";
 
@@ -70,7 +72,7 @@ public sealed class JournalEntry : AccountingEntity
         public const string Payroll = "payroll";
         public const string Reversal = "reversal";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, Receipt, Disbursement, Payroll, Reversal];
+        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, Payroll, Reversal];
     }
 
     /// <summary>Kesinleştirmede verilir; taslakta boştur.</summary>

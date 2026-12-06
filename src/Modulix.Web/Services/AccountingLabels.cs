@@ -174,7 +174,7 @@ public static class AccountingLabels
 /// <summary>Fatura türünün arayüz bilgileri: kayıt türü, adres, izinler ve metin anahtarları.</summary>
 public sealed record InvoiceKind(
     bool IsPurchase, string EntityKey, string Route, string ActionSegment, string Read, string Write, string Issue, string Cancel,
-    string AccountLookup, string OwnerLookup, string FeatureKey, string TextPrefix)
+    string AccountLookup, string OwnerLookup, string FeatureKey, string TextPrefix, bool IsReturn = false)
 {
     public static InvoiceKind Sales { get; } = new(
         false, AccountingAccess.SalesInvoiceEntityKey, "muhasebe/satis-faturalari", "sales-invoices", AccountingAccess.SalesInvoicesRead,
@@ -185,6 +185,35 @@ public sealed record InvoiceKind(
         true, AccountingAccess.PurchaseInvoiceEntityKey, "muhasebe/alis-faturalari", "purchase-invoices", AccountingAccess.PurchaseInvoicesRead,
         AccountingAccess.PurchaseInvoicesWrite, AccountingAccess.PurchaseInvoicesIssue, AccountingAccess.PurchaseInvoicesCancel,
         AccountingAccess.PurchaseInvoiceAccountLookup, AccountingAccess.PurchaseInvoiceOwnerLookup, AccountingAccess.PurchaseInvoicesFeature, "accounting.purchase");
+
+    public static InvoiceKind SalesReturn { get; } = new(
+        false, AccountingAccess.SalesReturnEntityKey, "muhasebe/satis-iadeleri", "sales-returns", AccountingAccess.SalesReturnsRead,
+        AccountingAccess.SalesReturnsWrite, AccountingAccess.SalesReturnsIssue, AccountingAccess.SalesReturnsCancel,
+        AccountingAccess.SalesReturnAccountLookup, AccountingAccess.SalesReturnOwnerLookup, AccountingAccess.SalesReturnsFeature, "accounting.sales-return", true);
+
+    public static InvoiceKind PurchaseReturn { get; } = new(
+        true, AccountingAccess.PurchaseReturnEntityKey, "muhasebe/alis-iadeleri", "purchase-returns", AccountingAccess.PurchaseReturnsRead,
+        AccountingAccess.PurchaseReturnsWrite, AccountingAccess.PurchaseReturnsIssue, AccountingAccess.PurchaseReturnsCancel,
+        AccountingAccess.PurchaseReturnAccountLookup, AccountingAccess.PurchaseReturnOwnerLookup, AccountingAccess.PurchaseReturnsFeature, "accounting.purchase-return", true);
+
+    /// <summary>Adresten türü bulur (satış, alış, satıştan iade, alıştan iade).</summary>
+    public static InvoiceKind FromUri(string uri) =>
+        uri.Contains("/satis-iadeleri", StringComparison.Ordinal) ? SalesReturn
+        : uri.Contains("/alis-iadeleri", StringComparison.Ordinal) ? PurchaseReturn
+        : uri.Contains("/alis-faturalari", StringComparison.Ordinal) ? Purchase
+        : Sales;
+
+    /// <summary>Asıl faturanın iade türü (iade türlerinde ve diğerlerinde null).</summary>
+    public InvoiceKind? ReturnKind => IsReturn ? null : IsPurchase ? PurchaseReturn : SalesReturn;
+
+    /// <summary>İadenin asıl fatura türü (asıl faturalarda null).</summary>
+    public InvoiceKind? OriginalKind => !IsReturn ? null : IsPurchase ? Purchase : Sales;
+
+    /// <summary>Karşı tarafın belge numarası alanı (<c>supplierDocumentNo</c>) var mı: alış faturasında tedarikçinin, satıştan iadede müşterinin belgesi.</summary>
+    public bool HasDocumentNo => IsReturn ? !IsPurchase : IsPurchase;
+
+    /// <summary>Başlıkta ve bağlantıda kullanılan numara alanı: karşı tarafın belge no (alış faturası, satıştan iade) ya da bizim seri numaramız (satış faturası, alıştan iade).</summary>
+    public string NumberField => HasDocumentNo ? "supplierDocumentNo" : "number";
 
     /// <summary>Türün metni (ör. <c>accounting.sales.title</c>).</summary>
     public string Text(string name, params object?[] args) => Texts.Get($"{TextPrefix}.{name}", args);

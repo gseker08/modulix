@@ -26,6 +26,9 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
     /// <summary>Satış faturası numara serisi (ADR-0049): yıllık, kesimde verilir (ör. <c>SF-2026-00001</c>).</summary>
     public const string SalesInvoiceNumberSeries = "accounting.sales-invoice";
 
+    /// <summary>Alıştan iade numara serisi: şirket başına, yıllık, kesimde verilir (ör. <c>IF-2026-00001</c>); satıştan iadede numara müşterinin belge numarasıdır.</summary>
+    public const string PurchaseReturnNumberSeries = "accounting.purchase-return";
+
     /// <summary>Tahsilat makbuzu numara serisi: şirket başına, yıllık, kayıtta verilir (ör. <c>TH-2026-00001</c>).</summary>
     public const string ReceiptNumberSeries = "accounting.receipt";
 
@@ -47,6 +50,14 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string PurchaseInvoicesWrite = "accounting.purchase-invoices.write";
         public const string PurchaseInvoicesIssue = "accounting.purchase-invoices.issue";
         public const string PurchaseInvoicesCancel = "accounting.purchase-invoices.cancel";
+        public const string SalesReturnsRead = "accounting.sales-returns.read";
+        public const string SalesReturnsWrite = "accounting.sales-returns.write";
+        public const string SalesReturnsIssue = "accounting.sales-returns.issue";
+        public const string SalesReturnsCancel = "accounting.sales-returns.cancel";
+        public const string PurchaseReturnsRead = "accounting.purchase-returns.read";
+        public const string PurchaseReturnsWrite = "accounting.purchase-returns.write";
+        public const string PurchaseReturnsIssue = "accounting.purchase-returns.issue";
+        public const string PurchaseReturnsCancel = "accounting.purchase-returns.cancel";
         public const string ReceiptsRead = "accounting.receipts.read";
         public const string ReceiptsWrite = "accounting.receipts.write";
         public const string ReceiptsCancel = "accounting.receipts.cancel";
@@ -66,6 +77,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string Account = "accounting.account";
         public const string SalesInvoice = "accounting.sales-invoice";
         public const string PurchaseInvoice = "accounting.purchase-invoice";
+        public const string SalesReturn = "accounting.sales-return";
+        public const string PurchaseReturn = "accounting.purchase-return";
         public const string Receipt = "accounting.receipt";
         public const string Disbursement = "accounting.disbursement";
         public const string LedgerAccount = "accounting.ledger-account";
@@ -77,6 +90,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
     {
         public const string SalesInvoices = "accounting.sales-invoices";
         public const string PurchaseInvoices = "accounting.purchase-invoices";
+        public const string SalesReturns = "accounting.sales-returns";
+        public const string PurchaseReturns = "accounting.purchase-returns";
         public const string GeneralLedger = "accounting.general-ledger";
     }
 
@@ -96,6 +111,14 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(Permissions.PurchaseInvoicesWrite, "Alış faturası taslağı girer, düzenler ve siler", "Alış faturaları"),
         new(Permissions.PurchaseInvoicesIssue, "Alış faturasını kaydeder (kesinleştirir)", "Alış faturaları"),
         new(Permissions.PurchaseInvoicesCancel, "Kesinleşmiş alış faturasını iptal eder", "Alış faturaları"),
+        new(Permissions.SalesReturnsRead, "Satıştan iade faturalarını görüntüler", "Satıştan iadeler"),
+        new(Permissions.SalesReturnsWrite, "Satıştan iade taslağı hazırlar, düzenler ve siler", "Satıştan iadeler"),
+        new(Permissions.SalesReturnsIssue, "Satıştan iadeyi keser (asıl faturadan düşer)", "Satıştan iadeler"),
+        new(Permissions.SalesReturnsCancel, "Kesilmiş satıştan iadeyi iptal eder", "Satıştan iadeler"),
+        new(Permissions.PurchaseReturnsRead, "Alıştan iade faturalarını görüntüler", "Alıştan iadeler"),
+        new(Permissions.PurchaseReturnsWrite, "Alıştan iade taslağı hazırlar, düzenler ve siler", "Alıştan iadeler"),
+        new(Permissions.PurchaseReturnsIssue, "Alıştan iadeyi keser (numara verir, asıl faturadan düşer)", "Alıştan iadeler"),
+        new(Permissions.PurchaseReturnsCancel, "Kesilmiş alıştan iadeyi iptal eder", "Alıştan iadeler"),
         new(Permissions.ReceiptsRead, "Tahsilatları görüntüler", "Tahsilatlar"),
         new(Permissions.ReceiptsWrite, "Tahsilat kaydeder ve faturalara eşler", "Tahsilatlar"),
         new(Permissions.ReceiptsCancel, "Tahsilatı iptal eder", "Tahsilatlar"),
@@ -113,6 +136,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
     IReadOnlyList<NumberSeriesDefinition> IModule.NumberSeries { get; } =
     [
         new(SalesInvoiceNumberSeries, "Satış faturası", "SF", PerCompany: true),
+        new(PurchaseReturnNumberSeries, "Alıştan iade", "IF", PerCompany: true),
         new(ReceiptNumberSeries, "Tahsilat makbuzu", "TH", PerCompany: true),
         new(DisbursementNumberSeries, "Ödeme", "OD", PerCompany: true),
         new(JournalNumberSeries, "Yevmiye fişi", "YF", PerCompany: true),
@@ -131,6 +155,9 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string MapPayable = "accounting.journal.map.payable";
         public const string MapPurchase = "accounting.journal.map.purchase";
         public const string MapPurchaseTax = "accounting.journal.map.purchase-tax";
+
+        /// <summary>Satıştan iade hesabı (610); satıştan iadenin KDV hariç tutarı bu hesaba borç yazılır.</summary>
+        public const string MapSalesReturn = "accounting.journal.map.sales-return";
         public const string MapCash = "accounting.journal.map.cash";
         public const string MapBank = "accounting.journal.map.bank";
         public const string MapCard = "accounting.journal.map.card";
@@ -172,6 +199,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         MapSetting(SettingKeys.MapReceivable, "Hesap eşlemesi: alıcılar", "120", "Satış faturası ve tahsilatta müşteri cari hesabı."),
         MapSetting(SettingKeys.MapSales, "Hesap eşlemesi: satışlar", "600", "Satış faturasının KDV hariç tutarı."),
         MapSetting(SettingKeys.MapSalesTax, "Hesap eşlemesi: hesaplanan KDV", "391", "Satış faturasının KDV tutarı."),
+        MapSetting(SettingKeys.MapSalesReturn, "Hesap eşlemesi: satıştan iadeler", "610", "Satıştan iade faturasının KDV hariç tutarı (alıştan iade 153 ve 191 eşlemelerini kullanır)."),
         MapSetting(SettingKeys.MapPayable, "Hesap eşlemesi: satıcılar", "320", "Alış faturası ve ödemede tedarikçi cari hesabı."),
         MapSetting(SettingKeys.MapPurchase, "Hesap eşlemesi: alışlar", "153", "Alış faturasının KDV hariç tutarı."),
         MapSetting(SettingKeys.MapPurchaseTax, "Hesap eşlemesi: indirilecek KDV", "191", "Alış faturasının KDV tutarı."),
@@ -215,6 +243,24 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             Description = "Tedarikçi faturalarının girişi, kesinleştirme ve iptal; tedarikçiye ödeme. Kapalıyken alış faturaları ve ödemeler gizlenir; kayıtlar silinmez.",
         },
         new(
+            Features.SalesReturns,
+            "Satıştan iadeler",
+            [Entities.SalesReturn],
+            [Permissions.SalesReturnsRead, Permissions.SalesReturnsWrite, Permissions.SalesReturnsIssue, Permissions.SalesReturnsCancel],
+            [Features.SalesInvoices])
+        {
+            Description = "Kesilmiş satış faturasından kalem bazında iade; asıl faturanın açık tutarını ve müşteri bakiyesini düşürür. Kapalıyken satıştan iadeler gizlenir; kayıtlar silinmez.",
+        },
+        new(
+            Features.PurchaseReturns,
+            "Alıştan iadeler",
+            [Entities.PurchaseReturn],
+            [Permissions.PurchaseReturnsRead, Permissions.PurchaseReturnsWrite, Permissions.PurchaseReturnsIssue, Permissions.PurchaseReturnsCancel],
+            [Features.PurchaseInvoices])
+        {
+            Description = "Kesinleşmiş alış faturasından kalem bazında iade; tedarikçi bakiyesini düşürür. Kapalıyken alıştan iadeler gizlenir; kayıtlar silinmez.",
+        },
+        new(
             Features.GeneralLedger,
             "Genel muhasebe",
             [Entities.LedgerAccount, Entities.JournalEntry],
@@ -232,6 +278,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
     [
         new(Entities.SalesInvoice, "satış faturası") { Path = "muhasebe/satis-faturalari/{id}" },
         new(Entities.PurchaseInvoice, "alış faturası") { Path = "muhasebe/alis-faturalari/{id}" },
+        new(Entities.SalesReturn, "satıştan iade") { Path = "muhasebe/satis-iadeleri/{id}" },
+        new(Entities.PurchaseReturn, "alıştan iade") { Path = "muhasebe/alis-iadeleri/{id}" },
         new(Entities.Receipt, "tahsilat") { Path = "muhasebe/tahsilatlar/{id}" },
         new(Entities.Disbursement, "ödeme") { Path = "muhasebe/odemeler/{id}" },
     ];
@@ -241,11 +289,13 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(
             "accounting.accountant",
             "Muhasebeci",
-            "Cari hesapları yönetir; satış ve alış faturalarını hazırlar, keser ve iptal eder; tahsilat ve ödemeleri kaydeder ve iptal eder; hesap planını ve yevmiye fişlerini yönetir.",
+            "Cari hesapları yönetir; satış ve alış faturalarını ve iadelerini hazırlar, keser ve iptal eder; tahsilat ve ödemeleri kaydeder ve iptal eder; hesap planını ve yevmiye fişlerini yönetir.",
             [
                 Permissions.AccountsRead, Permissions.AccountsWrite,
                 Permissions.SalesInvoicesRead, Permissions.SalesInvoicesWrite, Permissions.SalesInvoicesIssue, Permissions.SalesInvoicesCancel,
                 Permissions.PurchaseInvoicesRead, Permissions.PurchaseInvoicesWrite, Permissions.PurchaseInvoicesIssue, Permissions.PurchaseInvoicesCancel,
+                Permissions.SalesReturnsRead, Permissions.SalesReturnsWrite, Permissions.SalesReturnsIssue, Permissions.SalesReturnsCancel,
+                Permissions.PurchaseReturnsRead, Permissions.PurchaseReturnsWrite, Permissions.PurchaseReturnsIssue, Permissions.PurchaseReturnsCancel,
                 Permissions.ReceiptsRead, Permissions.ReceiptsWrite, Permissions.ReceiptsCancel,
                 Permissions.DisbursementsRead, Permissions.DisbursementsWrite, Permissions.DisbursementsCancel,
                 Permissions.LedgerRead, Permissions.LedgerWrite,
@@ -257,10 +307,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(
             "accounting.clerk",
             "Ön muhasebe personeli",
-            "Cari hesapları yönetir; fatura taslaklarını ve yevmiye fişi taslaklarını hazırlar, tahsilat ve ödeme kaydeder. Fatura kesemez, fiş kesinleştiremez; fatura, tahsilat, ödeme ve fiş iptal edemez.",
+            "Cari hesapları yönetir; fatura ve iade taslaklarını ve yevmiye fişi taslaklarını hazırlar, tahsilat ve ödeme kaydeder. Fatura ve iade kesemez, fiş kesinleştiremez; fatura, iade, tahsilat, ödeme ve fiş iptal edemez.",
             [
                 Permissions.AccountsRead, Permissions.AccountsWrite, Permissions.SalesInvoicesRead, Permissions.SalesInvoicesWrite, Permissions.PurchaseInvoicesRead,
                 Permissions.PurchaseInvoicesWrite, Permissions.ReceiptsRead, Permissions.ReceiptsWrite, Permissions.DisbursementsRead, Permissions.DisbursementsWrite,
+                Permissions.SalesReturnsRead, Permissions.SalesReturnsWrite, Permissions.PurchaseReturnsRead, Permissions.PurchaseReturnsWrite,
                 Permissions.LedgerRead, Permissions.JournalRead, Permissions.JournalWrite,
             ])
         {
@@ -269,9 +320,10 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(
             "accounting.viewer",
             "Muhasebe izleyici",
-            "Cari hesapları, faturaları, tahsilat ve ödemeleri, hesap planını, yevmiye fişlerini ve mizanı görüntüler.",
+            "Cari hesapları, faturaları, iadeleri, tahsilat ve ödemeleri, hesap planını, yevmiye fişlerini ve mizanı görüntüler.",
             [
                 Permissions.AccountsRead, Permissions.SalesInvoicesRead, Permissions.PurchaseInvoicesRead, Permissions.ReceiptsRead, Permissions.DisbursementsRead,
+                Permissions.SalesReturnsRead, Permissions.PurchaseReturnsRead,
                 Permissions.LedgerRead, Permissions.JournalRead,
             ])
         {
@@ -297,6 +349,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         },
         InvoiceAudit(Entities.SalesInvoice, "Satış faturası", Permissions.SalesInvoicesRead),
         InvoiceAudit(Entities.PurchaseInvoice, "Alış faturası", Permissions.PurchaseInvoicesRead),
+        InvoiceAudit(Entities.SalesReturn, "Satıştan iade", Permissions.SalesReturnsRead, "Müşteri belge no", Entities.SalesInvoice),
+        InvoiceAudit(Entities.PurchaseReturn, "Alıştan iade", Permissions.PurchaseReturnsRead, originalEntity: Entities.PurchaseInvoice),
         PaymentAudit(Entities.Receipt, "Tahsilat", Permissions.ReceiptsRead),
         PaymentAudit(Entities.Disbursement, "Ödeme", Permissions.DisbursementsRead),
         new(Entities.LedgerAccount, "Hesap planı hesabı", Permissions.LedgerRead, new Dictionary<string, string>
@@ -339,20 +393,24 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             },
         };
 
-    private static AuditedEntity InvoiceAudit(string entityKey, string displayName, string readPermission) =>
+    private static AuditedEntity InvoiceAudit(
+        string entityKey, string displayName, string readPermission, string supplierDocumentLabel = "Tedarikçi belge no", string? originalEntity = null) =>
         new(entityKey, displayName, readPermission, new Dictionary<string, string>
         {
             ["companyId"] = "Şirket", ["accountId"] = "Cari hesap", ["kind"] = "Tür", ["number"] = "Fatura no",
-            ["supplierDocumentNo"] = "Tedarikçi belge no", ["status"] = "Durum", ["invoiceDate"] = "Fatura tarihi", ["dueDate"] = "Vade tarihi",
+            ["supplierDocumentNo"] = supplierDocumentLabel, ["status"] = "Durum", ["invoiceDate"] = "Fatura tarihi", ["dueDate"] = "Vade tarihi",
             ["currency"] = "Para birimi", ["exchangeRate"] = "Kur", ["exchangeRateDate"] = "Kur tarihi", ["netTotal"] = "Ara toplam",
             ["taxTotal"] = "KDV", ["grossTotal"] = "Genel toplam", ["grossTotalLocal"] = "Genel toplam (TRY)", ["accountName"] = "Ünvan",
             ["taxNumber"] = "Vergi numarası", ["taxOffice"] = "Vergi dairesi", ["address"] = "Adres", ["ownerId"] = "Sorumlu", ["notes"] = "Notlar",
             ["issuedAt"] = "Kesim zamanı", ["issuedBy"] = "Kesen", ["cancelledAt"] = "İptal zamanı", ["cancelledBy"] = "İptal eden",
             ["cancelReason"] = "İptal gerekçesi", ["createdBy"] = "Oluşturan", ["lines"] = "Kalemler", ["paidAmount"] = "Ödenen tutar",
-            ["openAmount"] = "Açık tutar", ["paymentStatus"] = "Ödeme durumu",
+            ["openAmount"] = "Açık tutar", ["paymentStatus"] = "Ödeme durumu", ["returnedAmount"] = "İade edilen tutar",
+            ["originalInvoiceId"] = "Asıl fatura", ["originalInvoiceNumber"] = "Asıl fatura no",
         }, "number")
         {
-            References = new Dictionary<string, string> { ["accountId"] = Entities.Account },
+            References = originalEntity is null
+                ? new Dictionary<string, string> { ["accountId"] = Entities.Account }
+                : new Dictionary<string, string> { ["accountId"] = Entities.Account, ["originalInvoiceId"] = originalEntity },
             UserFields = ["ownerId", "issuedBy", "cancelledBy", "createdBy"],
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
             {
@@ -365,6 +423,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(Entities.Account, "Cari hesap"),
         new(Entities.SalesInvoice, "Satış faturası"),
         new(Entities.PurchaseInvoice, "Alış faturası"),
+        new(Entities.SalesReturn, "Satıştan iade"),
+        new(Entities.PurchaseReturn, "Alıştan iade"),
         new(Entities.Receipt, "Tahsilat"),
         new(Entities.Disbursement, "Ödeme"),
         new(Entities.LedgerAccount, "Hesap planı hesabı"),
@@ -383,6 +443,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(SharedEntities.Party, Permissions.AccountsRead, Permissions.AccountsWrite),
         new(SharedEntities.Party, Permissions.SalesInvoicesRead),
         new(SharedEntities.Party, Permissions.PurchaseInvoicesRead),
+        new(SharedEntities.Party, Permissions.SalesReturnsRead),
+        new(SharedEntities.Party, Permissions.PurchaseReturnsRead),
     ];
 
     /// <summary>Firmanın nerede kullanıldığı (silme ve birleştirme koruması).</summary>
@@ -401,6 +463,9 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, AccountRecordStore>();
         services.AddScoped<IRecordStore, SalesInvoiceRecordStore>();
         services.AddScoped<IRecordStore, PurchaseInvoiceRecordStore>();
+        services.AddScoped<IRecordStore, SalesReturnRecordStore>();
+        services.AddScoped<IRecordStore, PurchaseReturnRecordStore>();
+        services.AddScoped<IReturnableLines, ReturnableLines>();
         services.AddScoped<IInvoiceWorkflow, InvoiceWorkflow>();
         services.AddScoped<IRecordStore, ReceiptRecordStore>();
         services.AddScoped<IRecordStore, DisbursementRecordStore>();

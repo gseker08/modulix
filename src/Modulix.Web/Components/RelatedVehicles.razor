@@ -35,7 +35,7 @@
                     @foreach (var vehicle in rows)
                     {
                         <tr>
-                            <td data-label="@Texts.Get("fleet.vehicles.col.plate")" class="primary"><a href="filo/araclar">@WarehouseLabels.Text(vehicle, "plate")</a></td>
+                            <td data-label="@Texts.Get("fleet.vehicles.col.plate")" class="primary"><a href="filo/araclar?ac=@vehicle.Id">@WarehouseLabels.Text(vehicle, "plate")</a></td>
                             <td data-label="@Texts.Get("common.field.kind")"><span class="badge @FleetLabels.KindBadge(Lookups.CategoryOf(FleetAccess.VehicleKindList, WarehouseLabels.Text(vehicle, "kindKey")))">@Lookups.Label(FleetAccess.VehicleKindList, WarehouseLabels.Text(vehicle, "kindKey"))</span></td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @FleetLabels.StatusBadge(WarehouseLabels.Text(vehicle, "status"))">@FleetLabels.Status(WarehouseLabels.Text(vehicle, "status"))</span></td>
                         </tr>

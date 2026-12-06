@@ -146,6 +146,18 @@
             grid.Define([.. BaseColumns, .. Lookups.FieldsOf(WarehouseAccess.LotEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
             await views.LoadAsync();
             await LoadAsync(1);
+            await OpenLinkedAsync();
+        }
+    }
+
+    /// <summary>Doğrudan bağlantı (<c>?ac={id}</c>): kaydı getirip düzenleme panelini açar; bulunamaz ya da okunamazsa liste olduğu gibi kalır.</summary>
+    [SupplyParameterFromQuery(Name = "ac")] public Guid? OpenId { get; set; }
+
+    private async Task OpenLinkedAsync()
+    {
+        if (OpenId is { } id && (await Api.GetAsync<RecordResponse>($"{Url}/{id}")).Value is { } record)
+        {
+            Open(record);
         }
     }
 

@@ -21,6 +21,14 @@ public static class AccountingAccess
     public const string PurchaseInvoicesWrite = "accounting.purchase-invoices.write";
     public const string PurchaseInvoicesIssue = "accounting.purchase-invoices.issue";
     public const string PurchaseInvoicesCancel = "accounting.purchase-invoices.cancel";
+    public const string SalesReturnsRead = "accounting.sales-returns.read";
+    public const string SalesReturnsWrite = "accounting.sales-returns.write";
+    public const string SalesReturnsIssue = "accounting.sales-returns.issue";
+    public const string SalesReturnsCancel = "accounting.sales-returns.cancel";
+    public const string PurchaseReturnsRead = "accounting.purchase-returns.read";
+    public const string PurchaseReturnsWrite = "accounting.purchase-returns.write";
+    public const string PurchaseReturnsIssue = "accounting.purchase-returns.issue";
+    public const string PurchaseReturnsCancel = "accounting.purchase-returns.cancel";
     public const string ReceiptsRead = "accounting.receipts.read";
     public const string ReceiptsWrite = "accounting.receipts.write";
     public const string ReceiptsCancel = "accounting.receipts.cancel";
@@ -37,6 +45,8 @@ public static class AccountingAccess
     public const string AccountEntityKey = "accounting.account";
     public const string SalesInvoiceEntityKey = "accounting.sales-invoice";
     public const string PurchaseInvoiceEntityKey = "accounting.purchase-invoice";
+    public const string SalesReturnEntityKey = "accounting.sales-return";
+    public const string PurchaseReturnEntityKey = "accounting.purchase-return";
     public const string ReceiptEntityKey = "accounting.receipt";
     public const string DisbursementEntityKey = "accounting.disbursement";
     public const string LedgerAccountEntityKey = "accounting.ledger-account";
@@ -45,6 +55,8 @@ public static class AccountingAccess
     /// <summary>Bölümler (ADR-0062): firma yöneticisi kapatabilir.</summary>
     public const string SalesInvoicesFeature = "accounting.sales-invoices";
     public const string PurchaseInvoicesFeature = "accounting.purchase-invoices";
+    public const string SalesReturnsFeature = "accounting.sales-returns";
+    public const string PurchaseReturnsFeature = "accounting.purchase-returns";
     public const string GeneralLedgerFeature = "accounting.general-ledger";
 
     public const string AccountPartyLookup = "accounting.account.party";
@@ -52,6 +64,10 @@ public static class AccountingAccess
     public const string SalesInvoiceOwnerLookup = "accounting.sales-invoice.owner";
     public const string PurchaseInvoiceAccountLookup = "accounting.purchase-invoice.account";
     public const string PurchaseInvoiceOwnerLookup = "accounting.purchase-invoice.owner";
+    public const string SalesReturnAccountLookup = "accounting.sales-return.account";
+    public const string SalesReturnOwnerLookup = "accounting.sales-return.owner";
+    public const string PurchaseReturnAccountLookup = "accounting.purchase-return.account";
+    public const string PurchaseReturnOwnerLookup = "accounting.purchase-return.owner";
     public const string ReceiptAccountLookup = "accounting.receipt.account";
     public const string ReceiptOwnerLookup = "accounting.receipt.owner";
     public const string DisbursementAccountLookup = "accounting.disbursement.account";
@@ -86,11 +102,22 @@ public sealed record InvoicePreviewLineDto(decimal Net, decimal Tax, decimal Gro
 /// <summary>Önizleme sonucu: sunucunun hesapladığı kalem ve belge tutarları (kayıtta da aynı hesap kullanılır).</summary>
 public sealed record InvoicePreviewDto(IReadOnlyList<InvoicePreviewLineDto> Lines, decimal NetTotal, decimal TaxTotal, decimal GrossTotal);
 
+/// <summary>
+/// İade edilebilir kalem (dilim 4): asıl faturanın bir kalemi, bu kaleme karşı kesilmiş iadelerin toplam miktarı ve kalan miktar. Fiyat, iskonto ve
+/// KDV asıl kalemdendir; iade yalnızca miktarı seçer.
+/// </summary>
+public sealed record ReturnableLineDto(
+    Guid LineId, int Position, string Name, string? UnitName, decimal Quantity, decimal ReturnedQuantity, decimal RemainingQuantity,
+    decimal UnitPrice, decimal DiscountPercent, decimal TaxRatePercent);
+
+/// <summary>Asıl faturanın iade edilebilir kalemleri (yazmaz): fatura kesilmiş değilse ya da iade edilecek bir şey kalmadıysa <c>CanReturn</c> false.</summary>
+public sealed record ReturnableLinesDto(Guid InvoiceId, string Currency, bool CanReturn, IReadOnlyList<ReturnableLineDto> Lines);
+
 /// <summary>Tahsilat/ödeme iptali (dilim 2): gerekçe zorunlu; eşlenen faturaların ödenen tutarı geri alınır.</summary>
 public sealed record CancelPaymentRequest(long Version, string? Reason);
 
 /// <summary>
-/// Cari ekstresi satırı: belge türü (<c>sales-invoice</c>, <c>purchase-invoice</c>, <c>receipt</c>, <c>disbursement</c>), tarih, numara, borç
+/// Cari ekstresi satırı: belge türü (<c>sales-invoice</c>, <c>purchase-invoice</c>, <c>sales-return</c>, <c>purchase-return</c>, <c>receipt</c>, <c>disbursement</c>), tarih, numara, borç
 /// (cari bize borçlanır: satış faturası, ödeme), alacak (tahsilat, alış faturası) ve yürüyen bakiye. Tutarlar carinin para birimindedir.
 /// </summary>
 public sealed record AccountStatementLineDto(
