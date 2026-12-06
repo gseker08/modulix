@@ -2,10 +2,12 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Api.Jobs;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Accounting.Domain;
@@ -343,7 +345,49 @@ public class AccountingEDocumentTests(ModulixApiFactory factory) : IClassFixture
         Assert.Equal("queued", Text(await GetAsync(admin, $"{Documents}/{document.Id}"), "status"));
     }
 
-    private sealed record Setup(Guid TenantId, ModulixUser Admin, ModulixUser Reader, ModulixUser Sender, ModulixUser Outsider);
+    [Fact]
+    public async Task A_user_of_another_company_in_the_same_tenant_cannot_see_download_or_retry_the_e_document()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        await CreateProfileAsync(admin);
+        RecordResponse document = await SendAsync(admin, (await IssuedInvoiceAsync(admin, "A Şirketi Müşterisi", ArchivePerson, Line("Ürün", 1m, 10m))).Id);
+
+        // Yalnızca ikinci şirkete atanmış kullanıcı (fatura okuma + e-belge okuma + gönderme izinli) birinci şirketin belgesine erişemez.
+        var companyB = await factory.CreateCompanyAsync(s.TenantId, "B Şirketi");
+        var userB = await factory.CreateUserAsync(s.Tenant);
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(userB.Id, s.TenantId), companyB.Id);
+        await factory.CreateRoleAsync(s.TenantId, [SalesInvoicesRead, EDocumentsRead, EDocumentsSend], userB);
+        using HttpClient other = await LoginAsync(userB);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Documents}/{document.Id}")).StatusCode);
+        Assert.Empty((await other.GetFromJsonAsync<RecordPageResponse>(Documents))!.Items);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Api}/{document.Id}/xml")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"{Api}/{document.Id}/retry", new EDocumentActionRequest(document.Version))).StatusCode);
+        Assert.Equal("queued", Text(await GetAsync(admin, $"{Documents}/{document.Id}"), "status"));
+    }
+
+    [Fact]
+    public async Task The_job_keeps_a_sending_document_the_provider_does_not_know_until_the_requeue_wait_has_passed()
+    {
+        // Fabrika bekleme süresini 0'a çeker; burada varsayılan (120 sn) geri gelir.
+        await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("Jobs:accounting.e-documents:RequeueAfterSeconds", "120"));
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        await CreateProfileAsync(admin);
+        RecordResponse document = await SendAsync(admin, (await IssuedInvoiceAsync(admin, "Ulaşmayan Ltd.", "12345678997", Line("Ürün", 1m, 10m))).Id);
+        ModuleJobRunner runner = host.Services.GetRequiredService<ModuleJobRunner>();
+
+        // 97: yanıt yok ve belge alınmadı. İlk tur gönderir; sonraki turda sağlayıcı "bulunamadı" der ama bekleme dolmadığı için kuyruğa alınmaz.
+        await runner.RunTenantAsync(JobKey, s.TenantId, CancellationToken.None);
+        Assert.Equal("sending", Text(await GetAsync(admin, $"{Documents}/{document.Id}"), "status"));
+        await runner.RunTenantAsync(JobKey, s.TenantId, CancellationToken.None);
+        RecordResponse waiting = await GetAsync(admin, $"{Documents}/{document.Id}");
+        Assert.Equal("sending", Text(waiting, "status"));
+        Assert.Equal(1, waiting.Values["attempts"]!.GetValue<int>());
+    }
+
+    private sealed record Setup(Guid TenantId, ModulixUser Admin, ModulixUser Reader, ModulixUser Sender, ModulixUser Outsider, Tenant Tenant);
 
     private async Task<Setup> SetUpAsync()
     {
@@ -363,7 +407,7 @@ public class AccountingEDocumentTests(ModulixApiFactory factory) : IClassFixture
         await factory.CreateRoleAsync(tenant.Id, [SalesInvoicesRead, EDocumentsRead], reader);
         await factory.CreateRoleAsync(tenant.Id, [SalesInvoicesRead, EDocumentsRead, EDocumentsSend], sender);
         await factory.CreateRoleAsync(tenant.Id, [SalesInvoicesRead], outsider);
-        return new Setup(tenant.Id, admin, reader, sender, outsider);
+        return new Setup(tenant.Id, admin, reader, sender, outsider, tenant);
     }
 
     private async Task<HttpClient> LoginAsync(ModulixUser user)
