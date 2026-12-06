@@ -169,14 +169,14 @@ public static class WebhookRules
     /// <summary>Yeni imza sırrı: <c>whsec_</c> + 32 rastgele baytın base64'ü (Standard Webhooks biçimi).</summary>
     public static string NewSecret() => "whsec_" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
-    /// <summary>
-    /// Standard Webhooks imzası: <c>v1,</c> + base64(HMAC-SHA256(sır, "{id}.{zaman}.{gövde}")). Sırrın anahtarı <c>whsec_</c> önekinden sonraki
-    /// base64 baytlarıdır.
-    /// </summary>
     /// <summary>Birden çok sırla imza (sır yenileme geçişi): imzalar boşlukla ayrılır; alıcı herhangi biri uyuşursa kabul eder.</summary>
     public static string Sign(IEnumerable<string> secrets, string messageId, long timestamp, string body) =>
         string.Join(' ', secrets.Select(s => Sign(s, messageId, timestamp, body)));
 
+    /// <summary>
+    /// Standard Webhooks imzası: <c>v1,</c> + base64(HMAC-SHA256(sır, "{id}.{zaman}.{gövde}")). Sırrın anahtarı <c>whsec_</c> önekinden sonraki
+    /// base64 baytlarıdır.
+    /// </summary>
     public static string Sign(string secret, string messageId, long timestamp, string body)
     {
         byte[] key = Convert.FromBase64String(secret.StartsWith("whsec_", StringComparison.Ordinal) ? secret["whsec_".Length..] : secret);

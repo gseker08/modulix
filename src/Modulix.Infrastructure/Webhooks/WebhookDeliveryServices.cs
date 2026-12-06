@@ -2,12 +2,12 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
-using Modulix.Core.Records;
-using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
+using Modulix.Core.Records;
 using Modulix.Core.Webhooks;
 using Modulix.Infrastructure.Persistence;
 
@@ -109,8 +109,8 @@ internal sealed class WebhookDispatcher(
         DateTimeOffset doneBefore = now - WebhookRules.SucceededRetention;
         DateTimeOffset failedBefore = now - WebhookRules.FailedRetention;
         return await db.WebhookDeliveries
-            .Where(d => ((d.Status == WebhookDeliveryStatus.Succeeded || d.Status == WebhookDeliveryStatus.Cancelled) && d.CreatedAt < doneBefore)
-                || (d.Status == WebhookDeliveryStatus.Failed && d.CreatedAt < failedBefore))
+            .Where(d => ((d.Status == WebhookDeliveryStatus.Succeeded || d.Status == WebhookDeliveryStatus.Cancelled) && (d.LastAttemptAt ?? d.CreatedAt) < doneBefore)
+                || (d.Status == WebhookDeliveryStatus.Failed && (d.LastAttemptAt ?? d.CreatedAt) < failedBefore))
             .ExecuteDeleteAsync(cancellationToken);
     }
 

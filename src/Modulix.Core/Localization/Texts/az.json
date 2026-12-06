@@ -8246,6 +8246,7 @@
   "meta.field.core.webhook.eventTypes": "Hadisələr",
   "meta.field.core.webhook.isEnabled": "Aktiv",
   "meta.field.core.webhook.secret": "İmza sirri",
+  "meta.field.core.webhook.resend": "Yenidən göndərilən çatdırılma",
   "meta.field.core.webhook.reason": "Səbəb",
   "meta.entity.core.approval-request": "Təsdiq sorğusu",
   "meta.field.core.approval-request.title": "Başlıq",

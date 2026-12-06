@@ -133,6 +133,7 @@ internal sealed class WebhookAdministration(
 
     public async Task<WebhookDeliveryView?> ResendAsync(Guid id, Guid deliveryId, CancellationToken cancellationToken)
     {
+        TenantContext tenant = RequireTenant();
         if (await db.WebhookEndpoints.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is not { } endpoint
             || await db.WebhookDeliveries.SingleOrDefaultAsync(d => d.Id == deliveryId && d.EndpointId == id, cancellationToken) is not { } delivery)
         {
@@ -149,7 +150,9 @@ internal sealed class WebhookAdministration(
             throw new WebhookValidationException("Yalnızca başarısız ya da iptal edilmiş teslim yeniden gönderilebilir.");
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        AddAudit(tenant, endpoint.Id, AuditAction.Updated,
+            new JsonObject { ["name"] = endpoint.Name }, new JsonObject { ["name"] = endpoint.Name, ["resend"] = $"{delivery.EventType} ({delivery.EventId})" });
+        await SaveAsync(cancellationToken);
         return ToView(delivery);
     }
 

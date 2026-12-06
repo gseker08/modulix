@@ -400,15 +400,28 @@
             return;
         }
 
-        var result = await Api.PostAsync<WebhookDeliveryDto>($"{Url}/{item.Id}/deliveries/{delivery.Id}/resend", new { });
-        if (result.Value is not null)
+        if (busy)
         {
-            Toasts.Success(Texts.Get("admin.webhooks.resent"));
-            await ShowDeliveriesAsync(item);
             return;
         }
 
-        message = result.Error;
+        busy = true;
+        try
+        {
+            var result = await Api.PostAsync<WebhookDeliveryDto>($"{Url}/{item.Id}/deliveries/{delivery.Id}/resend", new { });
+            if (result.Value is not null)
+            {
+                Toasts.Success(Texts.Get("admin.webhooks.resent"));
+                await ShowDeliveriesAsync(item);
+                return;
+            }
+
+            message = result.Error;
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 
     private async Task DeleteAsync(WebhookEndpointDto item)

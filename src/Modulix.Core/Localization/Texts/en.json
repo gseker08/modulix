@@ -8246,6 +8246,7 @@
   "meta.field.core.webhook.eventTypes": "Events",
   "meta.field.core.webhook.isEnabled": "Enabled",
   "meta.field.core.webhook.secret": "Signing secret",
+  "meta.field.core.webhook.resend": "Resent delivery",
   "meta.field.core.webhook.reason": "Reason",
   "meta.entity.core.approval-request": "Approval request",
   "meta.field.core.approval-request.title": "Title",

@@ -8246,6 +8246,7 @@
   "meta.field.core.webhook.eventTypes": "Olaylar",
   "meta.field.core.webhook.isEnabled": "Etkin",
   "meta.field.core.webhook.secret": "İmza sırrı",
+  "meta.field.core.webhook.resend": "Yeniden gönderilen teslim",
   "meta.field.core.webhook.reason": "Neden",
   "meta.entity.core.approval-request": "Onay talebi",
   "meta.field.core.approval-request.title": "Başlık",
