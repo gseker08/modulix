@@ -127,15 +127,27 @@ internal static class Field
             ChoiceListKey = listKey,
         };
 
-    /// <summary>Aynı tenant'taki başka bir lojistik kaydına bağ. Kayıt yoksa (veya başka tenant'ınsa) doğrulama hatası; varlığı belli edilmez.</summary>
+    /// <summary>
+    /// Aynı tenant'taki başka bir lojistik kaydına bağ. Kayıt yoksa (veya başka tenant'ınsa ya da erişilemeyen şirketinse) doğrulama hatası; varlığı belli edilmez.
+    /// </summary>
     public static RecordField<T> Reference<T, TTarget>(
         string name, ServerMessage notFoundMessage, Func<T, Guid?> get, Action<T, Guid?> set, bool required = false, bool createOnly = false)
-        where TTarget : LogisticsEntity =>
+        where TTarget : LogisticsEntityBase =>
         new(name, required, nullable: !required, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v))
         {
-            Exists = (context, id, ct) => context.Data.Set<TTarget>().AnyAsync(t => t.Id == id, ct),
+            Exists = (context, id, ct) => context.ScopedSet<TTarget>().AnyAsync(t => t.Id == id, ct),
             NotFoundMessage = notFoundMessage,
             CreateOnly = createOnly,
+        };
+
+    /// <summary>
+    /// Kaydın işletici şirketi (ADR-0008): boru hattı verilmeyen değeri aktif şirkete düşürür ve erişimi denetler; oluşturulduktan sonra değişmez.
+    /// </summary>
+    public static RecordField<T> Company<T>(Func<T, Guid> get, Action<T, Guid> set) =>
+        new(LogisticsCompanyScope.CompanyField, required: false, nullable: true, ParseId, e => get(e) is var value && value != Guid.Empty ? value.ToString() : null,
+            (e, v) => set(e, v is Guid id ? id : Guid.Empty))
+        {
+            CreateOnly = true,
         };
 
     /// <summary>Başka modülün kaydına kimlikle bağ (ör. Filo aracı): yalnızca biçim denetlenir; varlığı ve uygunluğu kayıt deposu modülün okuma sözleşmesiyle denetler.</summary>

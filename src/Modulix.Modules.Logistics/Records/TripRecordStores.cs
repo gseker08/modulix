@@ -26,6 +26,7 @@ internal sealed class TripRecordStore(LogisticsStoreContext context) : Logistics
 
     protected override IReadOnlyList<RecordField<Trip>> Fields { get; } =
     [
+        Field.Company<Trip>(t => t.CompanyId, (t, v) => t.CompanyId = v),
         Field.Computed<Trip>("number", t => t.Number),
         Field.Date<Trip>("plannedStart", t => t.PlannedStart, (t, v) => t.PlannedStart = v!.Value, required: true),
         Field.Date<Trip>("plannedEnd", t => t.PlannedEnd, (t, v) => t.PlannedEnd = v),
@@ -206,6 +207,7 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
 
     protected override IReadOnlyList<RecordField<TripStop>> Fields { get; } =
     [
+        Field.Company<TripStop>(s => s.CompanyId, (s, v) => s.CompanyId = v),
         Field.Reference<TripStop, Trip>("tripId", LogisticsMessages.NotFound.Trip, s => s.TripId, (s, v) => s.TripId = v!.Value, required: true, createOnly: true),
         Field.Integer<TripStop>("sequence", s => s.Sequence == 0 ? null : s.Sequence, (s, v) => s.Sequence = v ?? 0, 1, TripStop.MaxSequence),
         Field.Choice<TripStop>("stopType", TripStop.Types.All, s => s.StopType, (s, v) => s.StopType = v),
@@ -227,6 +229,15 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
 
     protected override IQueryable<TripStop> Search(IQueryable<TripStop> source, string term) =>
         source.Where(s => s.City.Contains(term) || (s.Address != null && s.Address.Contains(term)));
+
+    /// <summary>Durak seferin şirketindedir (istemciden alınmaz).</summary>
+    protected override async Task InheritCompanyAsync(TripStop entity, CancellationToken cancellationToken)
+    {
+        var company = await Context.Data.Set<Trip>().AsNoTracking().Where(t => t.Id == entity.TripId).Select(t => (Guid?)t.CompanyId).SingleOrDefaultAsync(cancellationToken);
+
+        // Üst kayıt bulunamazsa istemcinin gönderdiği değer kalmaz; boş şirket oluşturmayı durdurur (CompanyRequired).
+        entity.CompanyId = company ?? Guid.Empty;
+    }
 
     protected override async Task AppliedAsync(TripStop entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {

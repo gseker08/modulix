@@ -262,7 +262,7 @@ internal sealed class LogisticsWorkflow(
     {
         if (entityKey == LogisticsModule.Entities.Trip && action == LogisticsActions.Cancel && granted.Contains(LogisticsModule.Permissions.ExpensesRead))
         {
-            var pending = await context.Data.Set<TripExpense>().CountAsync(e => e.TripId == id && e.Status == TripExpense.Statuses.Pending, cancellationToken);
+            var pending = await context.ScopedSet<TripExpense>().CountAsync(e => e.TripId == id && e.Status == TripExpense.Statuses.Pending, cancellationToken);
             return pending == 0 ? null
                 : await RejectsPendingExpensesAsync(cancellationToken)
                     ? $"Bu seferin {pending} bekleyen masrafı var. Firma ayarı gereği sefer iptal edilince masraflar \"Sefer iptal edildi\" gerekçesiyle reddedilir."
@@ -275,8 +275,8 @@ internal sealed class LogisticsWorkflow(
     }
 
     private Task<bool> ExpenseTripCancelledAsync(Guid expenseId, CancellationToken cancellationToken) =>
-        context.Data.Set<TripExpense>().Where(e => e.Id == expenseId)
-            .Join(context.Data.Set<Trip>(), e => e.TripId, t => t.Id, (e, t) => t.Status)
+        context.ScopedSet<TripExpense>().Where(e => e.Id == expenseId)
+            .Join(context.ScopedSet<Trip>(), e => e.TripId, t => t.Id, (e, t) => t.Status)
             .AnyAsync(status => status == Trip.Statuses.Cancelled, cancellationToken);
 
     /// <summary>
@@ -300,9 +300,9 @@ internal sealed class LogisticsWorkflow(
 
         return action switch
         {
-            LogisticsActions.Complete when await context.Data.Set<TripStop>().AnyAsync(s => s.TripId == id && s.ArrivedAt == null, cancellationToken) =>
+            LogisticsActions.Complete when await context.ScopedSet<TripStop>().AnyAsync(s => s.TripId == id && s.ArrivedAt == null, cancellationToken) =>
                 LogisticsMessages.Workflow.StopsNotArrived,
-            LogisticsActions.Cancel when await context.Data.Set<Shipment>().AnyAsync(
+            LogisticsActions.Cancel when await context.ScopedSet<Shipment>().AnyAsync(
                     s => s.TripId == id && (s.Status == Shipment.Statuses.Loading || s.Status == Shipment.Statuses.InTransit), cancellationToken) =>
                 LogisticsMessages.Workflow.LoadedShipments,
             _ => null,
@@ -345,7 +345,7 @@ internal sealed class LogisticsWorkflow(
 
         return await pipeline.RunAtomicAsync(async ct =>
         {
-            var planned = await context.Data.Set<Shipment>().AsNoTracking()
+            var planned = await context.ScopedSet<Shipment>()
                 .Where(s => s.TripId == id && s.Status == Shipment.Statuses.Planned).Select(s => s.Id).ToListAsync(ct);
             foreach (var shipmentId in planned)
             {
@@ -393,7 +393,7 @@ internal sealed class LogisticsWorkflow(
             expenseReason = expenseReason[..(TripExpense.ReasonMaxLength - 1)] + "…";
         }
 
-        var pending = await context.Data.Set<TripExpense>().AsNoTracking()
+        var pending = await context.ScopedSet<TripExpense>()
             .Where(e => e.TripId == tripId && e.Status == TripExpense.Statuses.Pending).Select(e => new { e.Id, e.Version }).ToListAsync(cancellationToken);
         foreach (var expense in pending)
         {

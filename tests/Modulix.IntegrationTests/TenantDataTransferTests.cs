@@ -26,7 +26,7 @@ public class TenantDataTransferTests(ModulixApiFactory factory) : IClassFixture<
             var result = await scope.ServiceProvider.GetRequiredService<ITenantDataTransfer>().ExportAsync(a.Id, directory, CancellationToken.None);
 
             Assert.Equal(a.Slug, result.Slug);
-            Assert.Contains(result.Tables, t => t is { Schema: "core", Table: "Companies", Rows: 1 });
+            Assert.Contains(result.Tables, t => t is { Schema: "core", Table: "Companies", Rows: 2 });
             Assert.Contains(result.Tables, t => t is { Schema: "platform", Table: "Memberships", Rows: 1 });
             Assert.Contains(result.Tables, t => t.Schema == "crm"); // modül tabloları kataloğdan bulunur
 

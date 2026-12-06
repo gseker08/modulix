@@ -170,6 +170,37 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
     }
 
     [Fact]
+    public async Task Another_company_of_the_same_tenant_cannot_see_the_trip()
+    {
+        // Şirket kapsamı (ADR-0008, ADR-0038): sefer, sevkiyat ve masraf şirkete aittir; başka şirketin okuyucusu raporda görmez.
+        var s = await SetUpAsync();
+        var first = await factory.CreateCompanyAsync(s.TenantId, "Ana Şirket", isDefault: true);
+        var second = await factory.CreateCompanyAsync(s.TenantId, "İkinci Şirket");
+        ModulixUser otherReader;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var tenant = await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Tenants.SingleAsync(t => t.Id == s.TenantId);
+            otherReader = await factory.CreateUserAsync(tenant);
+        }
+
+        await factory.CreateRoleAsync(s.TenantId, [FreightRead, TripsRead, ExpensesRead], Scope.All, otherReader);
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(s.Manager.Id, s.TenantId), first.Id);
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(s.Reader.Id, s.TenantId), first.Id);
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(otherReader.Id, s.TenantId), second.Id);
+        using var manager = await LoginAsync(s.Manager);
+        using var reader = await LoginAsync(s.Reader);
+        using var other = await LoginAsync(otherReader);
+        await CompletedTripAsync(s, manager, [10_000m], 4_000m, [(1_000m, "TRY", "approved")]);
+
+        Assert.Equal(1, (await TripsAsync(reader, Range)).TotalCount);
+
+        var foreign = await TripsAsync(other, Range);
+        Assert.Equal(0, foreign.TotalCount);
+        Assert.Empty(foreign.Items);
+        Assert.Empty((await GetOkAsync<CustomerProfitabilityDto>(other, $"/api/logistics/profitability/customers?{Range}")).Items);
+    }
+
+    [Fact]
     public async Task Each_of_the_three_permissions_is_required_and_no_amount_leaks()
     {
         var s = await SetUpAsync();

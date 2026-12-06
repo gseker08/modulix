@@ -11,11 +11,15 @@ namespace Modulix.Modules.Logistics.Records;
 /// <summary>
 /// Lojistik kayıt depolarının ortak kalıbı (diğer modüllerdeki kayıt deposu ile aynı sözleşme). Alt sınıf yalnızca anahtarı, izinleri,
 /// alan listesini, filtreleri, sıralamayı ve aramayı verir. Kaydetmez: boru hattı kaydı, audit'i ve olayı tek seferde yazar.
-/// Tenant filtresi ve RLS <see cref="IModuleData"/> üzerinden uygulanır.
+/// Tenant filtresi ve RLS <see cref="IModuleData"/> üzerinden uygulanır. Şirket kapsamlı kayıtlar (<see cref="LogisticsCompanyEntity"/>) ayrıca şirket
+/// kapsamındadır (<see cref="IRecordStore.CompanyField"/>, ADR-0008): liste erişilebilir şirketlerle süzülür, şirket oluştururken belirlenir (durak,
+/// kanıt ve masraf bağlı olduğu seferden ya da sevkiyattan devralır, <see cref="InheritCompanyAsync"/>) ve sonra değişmez (boru hattı denetler).
 /// </summary>
 internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext context) : IRecordStore, IRecordWriteGuard
-    where TEntity : LogisticsEntity, new()
+    where TEntity : LogisticsEntityBase, new()
 {
+    protected const string CompanyField = LogisticsCompanyScope.CompanyField;
+
     private static readonly IReadOnlyDictionary<string, RecordFilter<TEntity>> NoFilters = new Dictionary<string, RecordFilter<TEntity>>();
 
     private Dictionary<string, RecordField<TEntity>>? fieldsByName;
@@ -24,6 +28,9 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
 
     /// <summary>Lisans kontrolü modül düzeyindedir: modül tenant için açıksa tüm kayıtları kullanılabilir.</summary>
     public string FeatureKey => EntityKey;
+
+    /// <summary>Şirket kapsamlı türde şirket alanının adı; şirketler arasında ortak türde (sürücü, güzergâh) yok.</summary>
+    string? IRecordStore.CompanyField => LogisticsCompanyScope.IsScoped<TEntity>() ? CompanyField : null;
 
     /// <summary>
     /// Kayıt düzeyinde yan yazma kuralı (ADR-0040 K2, ADR-0038 bölüm 24): kayda dosya eklemek ve silmek, tür izninden sonra kaydın kendi kuralına da
@@ -108,6 +115,9 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
     {
         var (queryFilters, sort) = SplitSort(query.Filters);
         var source = ApplyFilters(Data.Set<TEntity>().AsNoTracking(), queryFilters);
+
+        // Şirket kapsamı (ADR-0008): yalnızca erişilebilir şirketlerin kayıtları; null = süzgeç yok (bütün şirketler ya da arka plan).
+        source = LogisticsCompanyScope.Restrict(source, query.Companies);
         if (query.Search is { } term)
         {
             source = Search(source, term);
@@ -142,6 +152,17 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
         }
 
         await ApplyAsync(entity, values, isNew: true, cancellationToken);
+
+        // Şirketsiz kayıt olmaz: boru hattı şirket bağlamı yoksa (arka plan) değeri doldurmaz; bağlı kayıttan devralınan şirket değeri üstten ezer.
+        if (entity is LogisticsCompanyEntity scoped)
+        {
+            await InheritCompanyAsync(entity, cancellationToken);
+            if (scoped.CompanyId == Guid.Empty)
+            {
+                throw new RecordValidationException([new RecordFieldError(CompanyField, ServerMessages.Record.CompanyRequired)]);
+            }
+        }
+
         Data.Set<TEntity>().Add(entity);
         await PrepareAsync([entity], cancellationToken);
         return ToData(entity);
@@ -203,6 +224,12 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
     /// </summary>
     protected virtual Task PrepareAsync(IReadOnlyCollection<TEntity> entities, CancellationToken cancellationToken) => Task.CompletedTask;
 
+    /// <summary>
+    /// Şirketi bağlı olduğu kayıttan devralan türler (durak ve masraf seferden, kanıt sevkiyattan, sevkiyat talepten) şirketi burada yazar; istemcinin
+    /// gönderdiği değer ezilir. Varsayılan bir şey yapmaz (talep ve sefer: boru hattının verdiği aktif şirket ya da istemcinin erişilebilir seçimi).
+    /// </summary>
+    protected virtual Task InheritCompanyAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>Kayıt silinmeden önce (bağlı kayıtları denetlemek ya da kaldırmak için).</summary>
     protected virtual Task BeforeDeleteAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -260,6 +287,21 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
         var errors = new List<RecordFieldError>();
         foreach (var (name, value) in filters)
         {
+            // Şirket süzgeci her şirket kapsamlı türde vardır (ör. sefere eklenebilecek sevkiyat adayları seferin şirketiyle listelenir).
+            if (name == CompanyField && LogisticsCompanyScope.IsScoped<TEntity>())
+            {
+                if (FilterValue.Id(value) is { } company)
+                {
+                    source = LogisticsCompanyScope.InCompany(source, company);
+                }
+                else
+                {
+                    errors.Add(new RecordFieldError(name, ServerMessages.Validation.InvalidFilterValue));
+                }
+
+                continue;
+            }
+
             if (!Filters.TryGetValue(name, out var filter))
             {
                 errors.Add(new RecordFieldError(name, ServerMessages.Validation.UnknownFilter));

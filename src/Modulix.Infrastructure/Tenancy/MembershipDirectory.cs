@@ -79,8 +79,12 @@ internal sealed class MembershipDirectory(ModulixDbContext db, TimeProvider time
         // Şirketler RLS altındadır: sorgu yalnızca aktif tenant'ın şirketlerini döndürür. Yönetici hepsini; diğerleri yalnızca
         // görevlendirildikleri şirketleri görür. Geçici vekâlet (ADR-0008, adım 5): yalnızca o an geçerli görevler sayılır,
         // böylece süresi dolan ya da henüz başlamamış vekâlet erişilebilir şirketlerden kendiliğinden düşer.
+        // Tek şirketli tenant'ta şirket görevi aranmaz (ADR-0008, 6 Aralık 2026 eki): yeni üyeye şirket kendiliğinden atanmadığı için
+        // görevi olmayan üye o tek şirkete erişir; yoksa şirket kapsamlı kayıtları (muhasebe, bordro, lojistik) hiç göremezdi. İkinci
+        // şirket açılınca bu kural kendiliğinden düşer ve erişim yalnızca verilen görevlerden gelir.
         var now = time.GetUtcNow();
-        IQueryable<Company> companies = isAdministrator || isSupport
+        var singleCompany = !isAdministrator && !isSupport && await db.Companies.AsNoTracking().CountAsync(cancellationToken) == 1;
+        IQueryable<Company> companies = isAdministrator || isSupport || singleCompany
             ? db.Companies.AsNoTracking()
             : from company in db.Companies.AsNoTracking()
               join membershipCompany in db.MembershipCompanies.AsNoTracking() on company.Id equals membershipCompany.CompanyId

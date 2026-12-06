@@ -17,9 +17,9 @@ internal sealed class LogisticsAutomationRecordSource(LogisticsStoreContext cont
     public Task<AutomationScanPage> ScanAsync(AutomationScanQuery query, CancellationToken cancellationToken) => query.EntityKey switch
     {
         LogisticsModule.Entities.TransportRequest =>
-            ScanAsync(context.Data.Set<TransportRequest>().AsNoTracking().Where(r => r.Status == TransportRequest.Statuses.New), query, cancellationToken),
+            ScanAsync(context.ScopedSet<TransportRequest>().Where(r => r.Status == TransportRequest.Statuses.New), query, cancellationToken),
         LogisticsModule.Entities.Shipment =>
-            ScanAsync(context.Data.Set<Shipment>().AsNoTracking().Where(s => OpenShipments.Contains(s.Status)), query, cancellationToken),
+            ScanAsync(context.ScopedSet<Shipment>().Where(s => OpenShipments.Contains(s.Status)), query, cancellationToken),
         LogisticsModule.Entities.Trip => ScanTripsAsync(query, cancellationToken),
         LogisticsModule.Entities.TripExpense => ScanExpensesAsync(query, cancellationToken),
         _ => throw new InvalidOperationException("Bilinmeyen kayıt türü."),
@@ -28,7 +28,7 @@ internal sealed class LogisticsAutomationRecordSource(LogisticsStoreContext cont
     /// <summary>Karar bekleyen masraflar ("3 gündür onay bekleyen masraf" hatırlatması); tarih alanı masraf tarihidir.</summary>
     private async Task<AutomationScanPage> ScanExpensesAsync(AutomationScanQuery query, CancellationToken cancellationToken)
     {
-        var expenses = context.Data.Set<TripExpense>().AsNoTracking().Where(e => e.Status == TripExpense.Statuses.Pending);
+        var expenses = context.ScopedSet<TripExpense>().Where(e => e.Status == TripExpense.Statuses.Pending);
         if (query.AfterRecordId is { } cursor)
         {
             expenses = expenses.Where(e => e.Id.CompareTo(cursor) > 0);
@@ -50,7 +50,7 @@ internal sealed class LogisticsAutomationRecordSource(LogisticsStoreContext cont
     /// <summary>Açık seferler (planlanan, hazır, yolda); tarih alanları planlanan başlangıç ve bitiş.</summary>
     private async Task<AutomationScanPage> ScanTripsAsync(AutomationScanQuery query, CancellationToken cancellationToken)
     {
-        var trips = context.Data.Set<Trip>().AsNoTracking().Where(t => OpenTrips.Contains(t.Status));
+        var trips = context.ScopedSet<Trip>().Where(t => OpenTrips.Contains(t.Status));
         if (query.AfterRecordId is { } cursor)
         {
             trips = trips.Where(t => t.Id.CompareTo(cursor) > 0);
