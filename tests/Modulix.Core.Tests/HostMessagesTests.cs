@@ -33,7 +33,7 @@ public partial class HostMessagesTests
             checkedCount++;
         }
 
-        Assert.True(checkedCount >= 82);
+        Assert.True(checkedCount >= 96);
     }
 
     [Fact]

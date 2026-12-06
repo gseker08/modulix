@@ -157,6 +157,27 @@ public static class HostMessages
 
         public static ServerMessage WeakPassword => ServerMessage.Of("host.server.auth.weak-password", "Şifre kurallara uymuyor.");
 
+        public static ServerMessage PasswordTooShort(int length) =>
+            ServerMessage.Of("host.server.auth.password.too-short", "Şifre en az {0} karakter olmalı.", length);
+
+        public static ServerMessage PasswordRequiresNonAlphanumeric =>
+            ServerMessage.Of("host.server.auth.password.requires-symbol", "Şifrede en az bir sembol (ör. . ! @) olmalı.");
+
+        public static ServerMessage PasswordRequiresDigit =>
+            ServerMessage.Of("host.server.auth.password.requires-digit", "Şifrede en az bir rakam olmalı.");
+
+        public static ServerMessage PasswordRequiresLower =>
+            ServerMessage.Of("host.server.auth.password.requires-lower", "Şifrede en az bir küçük harf olmalı.");
+
+        public static ServerMessage PasswordRequiresUpper =>
+            ServerMessage.Of("host.server.auth.password.requires-upper", "Şifrede en az bir büyük harf olmalı.");
+
+        public static ServerMessage PasswordRequiresUniqueChars(int uniqueChars) =>
+            ServerMessage.Of("host.server.auth.password.requires-unique-chars", "Şifrede en az {0} farklı karakter olmalı.", uniqueChars);
+
+        public static ServerMessage UserAlreadyHasPassword =>
+            ServerMessage.Of("host.server.auth.password.already-set", "Bu hesabın şifresi zaten belirlenmiş.");
+
         public static ServerMessage LockedTitle => ServerMessage.Of("host.server.auth.locked.title", "Hesap geçici olarak kilitlendi.");
 
         public static ServerMessage LockedDetail =>
@@ -259,6 +280,33 @@ public static class HostMessages
     public static class Numbering
     {
         public static ServerMessage SeriesNotFound => ServerMessage.Of("host.server.numbering.series-not-found", "Belge serisi bulunamadı.");
+
+        public static ServerMessage ResetInvalid =>
+            ServerMessage.Of("host.server.numbering.reset-invalid", "Sıfırlama \"Never\" ya da \"Yearly\" olmalı.");
+
+        public static ServerMessage Conflict =>
+            ServerMessage.Of("host.server.numbering.conflict", "Seri başkası tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.");
+
+        public static ServerMessage InvalidConfiguration(int prefixMaxLength, int minDigits, int maxDigits) =>
+            ServerMessage.Of(
+                "host.server.numbering.invalid-configuration", "Önek 1-{0} büyük harf ya da rakam, basamak sayısı {1}-{2} olmalı.",
+                prefixMaxLength, minDigits, maxDigits);
+
+        public static ServerMessage PerCompanyAdvance =>
+            ServerMessage.Of("host.server.numbering.per-company-advance", "Şirket başına seride sayaç bu ekrandan ileri alınamaz.");
+
+        public static ServerMessage NoNumberYet =>
+            ServerMessage.Of(
+                "host.server.numbering.no-number-yet", "Bu dönemde henüz numara verilmedi; ilk belge açıldıktan sonra sayaç ileri alınabilir.");
+
+        public static ServerMessage OnlyForward(long next) =>
+            ServerMessage.Of("host.server.numbering.only-forward", "Sıradaki numara yalnızca ileri alınabilir; şu anki sıradaki sıra {0}.", next);
+    }
+
+    /// <summary>Giden webhook uçları.</summary>
+    public static class Webhooks
+    {
+        public static ServerMessage NotFound => ServerMessage.Of("host.server.webhooks.not-found", "Webhook bulunamadı.");
     }
 
     /// <summary>Denetim kaydı uçları.</summary>

@@ -1,4 +1,5 @@
 using Modulix.Api.Tenancy;
+using Modulix.Core.Hosting;
 using Modulix.Core.Modules;
 using Modulix.Core.Webhooks;
 using Modulix.Shared.Webhooks;
@@ -84,7 +85,7 @@ public static class WebhookEndpoints
         }
     }
 
-    private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Webhook bulunamadı.");
+    private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Webhooks.NotFound);
 
     private static WebhookEndpointInput ToInput(SaveWebhookEndpointRequest request) =>
         new(request.Name, request.Url, request.EventTypes, request.IsEnabled) { FieldSelection = request.FieldSelection };
