@@ -19,8 +19,9 @@
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseView" Label="@Texts.Get("logistics.profitability.views")" />
 
     <div class="list-toolbar">
-        <input class="form-control" type="date" aria-label="@Texts.Get("logistics.profitability.from")" @bind="from" @bind:after="ReloadAsync" />
-        <input class="form-control" type="date" aria-label="@Texts.Get("logistics.profitability.to")" @bind="to" @bind:after="ReloadAsync" />
+        <input class="form-control w-auto" type="date" aria-label="@Texts.Get("logistics.profitability.from")" @bind="from" @bind:after="ReloadAsync" />
+        <input class="form-control w-auto" type="date" aria-label="@Texts.Get("logistics.profitability.to")" @bind="to" @bind:after="ReloadAsync" />
+        <span class="list-toolbar-spacer"></span>
         <a class="btn btn-ghost" href="@ExportUrl" download="kar-lilik.csv"><AppIcon Name="arrow-down" Size="16" /> @Texts.Get("logistics.profitability.csv")</a>
     </div>
 
@@ -37,9 +38,9 @@
                 {
                     <div class="summary-item">
                         <span>@total.Currency · @Texts.Get("logistics.profitability.trip-count", total.TripCount)</span>
-                        <strong>@Texts.Get("logistics.profitability.freight"): @FleetLabels.Money(total.Freight, total.Currency)</strong>
-                        <small>@Texts.Get("logistics.profitability.cost"): @FleetLabels.Money(total.Cost, total.Currency)</small>
-                        <small class="@MarginClass(total.Margin)">@Texts.Get("logistics.profitability.margin"): @FleetLabels.Money(total.Margin, total.Currency)@Percent(total.MarginPercent)</small>
+                        <strong>@Texts.Get("logistics.profitability.freight"): @Money(total.Freight, total.Currency)</strong>
+                        <small>@Texts.Get("logistics.profitability.cost"): @Money(total.Cost, total.Currency)</small>
+                        <small class="@MarginClass(total.Margin)">@Texts.Get("logistics.profitability.margin"): @Money(total.Margin, total.Currency)@Percent(total.MarginPercent)</small>
                     </div>
                 }
             </div>
@@ -86,9 +87,9 @@
                             }
                             else
                             {
-                                <td data-label="@Texts.Get("logistics.profitability.freight")">@FleetLabels.Money(row.Freight, row.Currency)</td>
-                                <td data-label="@Texts.Get("logistics.profitability.cost")">@FleetLabels.Money(row.Cost, row.Currency)</td>
-                                <td data-label="@Texts.Get("logistics.profitability.margin")" class="@MarginClass(row.Margin)">@FleetLabels.Money(row.Margin, row.Currency)</td>
+                                <td data-label="@Texts.Get("logistics.profitability.freight")">@Money(row.Freight, row.Currency)</td>
+                                <td data-label="@Texts.Get("logistics.profitability.cost")">@Money(row.Cost, row.Currency)</td>
+                                <td data-label="@Texts.Get("logistics.profitability.margin")" class="@MarginClass(row.Margin)">@Money(row.Margin, row.Currency)</td>
                                 <td data-label="@Texts.Get("logistics.profitability.col.percent")" class="@MarginClass(row.Margin)">@PercentValue(row.MarginPercent)</td>
                             }
                             <td data-label="@Texts.Get("logistics.profitability.col.warnings")">
@@ -138,10 +139,10 @@
                             <td data-label="@Texts.Get("logistics.profitability.col.customer")"><strong>@(row.Name ?? "—")</strong></td>
                             <td data-label="@Texts.Get("logistics.profitability.col.currency")">@row.Currency</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.shipments")">@row.ShipmentCount.ToString("N0", Regional.Numbers)</td>
-                            <td data-label="@Texts.Get("logistics.profitability.freight")">@FleetLabels.Money(row.Freight, row.Currency)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.freight")">@Money(row.Freight, row.Currency)</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.direct-trips")">@row.DirectTripCount.ToString("N0", Regional.Numbers)</td>
-                            <td data-label="@Texts.Get("logistics.profitability.col.direct-cost")">@FleetLabels.Money(row.DirectCost, row.Currency)</td>
-                            <td data-label="@Texts.Get("logistics.profitability.col.direct-margin")" class="@MarginClass(row.DirectMargin)">@FleetLabels.Money(row.DirectMargin, row.Currency)@Percent(row.DirectMarginPercent)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.direct-cost")">@Money(row.DirectCost, row.Currency)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.direct-margin")" class="@MarginClass(row.DirectMargin)">@Money(row.DirectMargin, row.Currency)@Percent(row.DirectMarginPercent)</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.unallocated")">@row.UnallocatedTripCount.ToString("N0", Regional.Numbers)</td>
                         </tr>
                     }
@@ -156,6 +157,9 @@
 </AuthGate>
 
 @code {
+    // Tutar bütün ekranlarla aynı yardımcıyla yazılır (binlik ve ondalık ayırıcı tarayıcı kültürüne bağlı kalmaz).
+    private static string Money(decimal? amount, string? currency) => amount is { } value ? CrmLabels.Amount(value, currency ?? string.Empty) : "—";
+
     private string view = "trips";
     private DateOnly from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
@@ -207,5 +211,5 @@
     private static string PercentValue(decimal? percent) => percent is { } p ? $"%{p.ToString("0.#", Regional.Numbers)}" : "—";
 
     private static string MoneyList(IReadOnlyList<MoneyDto> amounts) =>
-        amounts.Count == 0 ? "—" : string.Join(" + ", amounts.Select(m => FleetLabels.Money(m.Amount, m.Currency)));
+        amounts.Count == 0 ? "—" : string.Join(" + ", amounts.Select(m => Money(m.Amount, m.Currency)));
 }
