@@ -125,6 +125,10 @@
                             {
                                 <div><dt>@Texts.Get("accounting.invoice.original")</dt><dd><a href="@($"{Kind.OriginalKind!.Route}/{originalId}")">@(Value("originalInvoiceNumber") is { Length: > 0 } originalNumber ? originalNumber : "—")</a></dd></div>
                             }
+                            @if (invoice is not null && Value("sourceOrderNumber") is { Length: > 0 } sourceOrderNumber && Value("sourceOrderId") is { Length: > 0 } sourceOrderId && Session.Can(OrdersAccess.OrdersRead))
+                            {
+                                <div><dt>@Texts.Get("accounting.invoice.source-order")</dt><dd><a href="siparisler/@sourceOrderId">@sourceOrderNumber</a></dd></div>
+                            }
                             @if (!Kind.IsReturn && Status == AccountingLabels.Issued && Amount("returnedAmount") is > 0m)
                             {
                                 <div><dt>@Texts.Get("accounting.invoice.returned")</dt><dd>@AccountingLabels.Money(Amount("returnedAmount"), Currency)</dd></div>

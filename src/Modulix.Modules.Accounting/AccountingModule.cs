@@ -158,6 +158,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
 
         /// <summary>Satıştan iade hesabı (610); satıştan iadenin KDV hariç tutarı bu hesaba borç yazılır.</summary>
         public const string MapSalesReturn = "accounting.journal.map.sales-return";
+
+        /// <summary>Kur farkı kârı (646) ve zararı (656); dövizli tahsilat/ödemede realize kur farkı bu hesaplara yazılır.</summary>
+        public const string MapFxGain = "accounting.journal.map.fx-gain";
+        public const string MapFxLoss = "accounting.journal.map.fx-loss";
+
         public const string MapCash = "accounting.journal.map.cash";
         public const string MapBank = "accounting.journal.map.bank";
         public const string MapCard = "accounting.journal.map.card";
@@ -195,6 +200,8 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         MapSetting(SettingKeys.MapSales, "Hesap eşlemesi: satışlar", "600", "Satış faturasının KDV hariç tutarı."),
         MapSetting(SettingKeys.MapSalesTax, "Hesap eşlemesi: hesaplanan KDV", "391", "Satış faturasının KDV tutarı."),
         MapSetting(SettingKeys.MapSalesReturn, "Hesap eşlemesi: satıştan iadeler", "610", "Satıştan iade faturasının KDV hariç tutarı (alıştan iade 153 ve 191 eşlemelerini kullanır)."),
+        MapSetting(SettingKeys.MapFxGain, "Hesap eşlemesi: kur farkı kârları", "646", "Dövizli tahsilat/ödemede oluşan kur farkı kârı."),
+        MapSetting(SettingKeys.MapFxLoss, "Hesap eşlemesi: kur farkı zararları", "656", "Dövizli tahsilat/ödemede oluşan kur farkı zararı."),
         MapSetting(SettingKeys.MapPayable, "Hesap eşlemesi: satıcılar", "320", "Alış faturası ve ödemede tedarikçi cari hesabı."),
         MapSetting(SettingKeys.MapPurchase, "Hesap eşlemesi: alışlar", "153", "Alış faturasının KDV hariç tutarı."),
         MapSetting(SettingKeys.MapPurchaseTax, "Hesap eşlemesi: indirilecek KDV", "191", "Alış faturasının KDV tutarı."),
@@ -325,6 +332,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde fatura, tahsilat ve ödemeler"),
+        new ModuleDependency("orders", ModuleDependencyKind.Optional, "Onaylı siparişten taslak satış faturası oluşturma"),
     ];
 
     IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
@@ -372,6 +380,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             ["notes"] = "Notlar", ["allocatedAmount"] = "Eşlenen tutar", ["unallocatedAmount"] = "Eşlenmeyen tutar (avans)", ["accountName"] = "Ünvan",
             ["ownerId"] = "Sorumlu", ["cancelledAt"] = "İptal zamanı", ["cancelledBy"] = "İptal eden", ["cancelReason"] = "İptal gerekçesi",
             ["createdBy"] = "Oluşturan", ["allocations"] = "Eşlenen faturalar",
+            ["exchangeRate"] = "Kur", ["exchangeRateDate"] = "Kur tarihi", ["fxDifferenceLocal"] = "Kur farkı (TRY)",
         }, "number")
         {
             References = new Dictionary<string, string> { ["accountId"] = Entities.Account },
@@ -396,6 +405,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             ["cancelReason"] = "İptal gerekçesi", ["createdBy"] = "Oluşturan", ["lines"] = "Kalemler", ["paidAmount"] = "Ödenen tutar",
             ["openAmount"] = "Açık tutar", ["paymentStatus"] = "Ödeme durumu", ["returnedAmount"] = "İade edilen tutar",
             ["originalInvoiceId"] = "Asıl fatura", ["originalInvoiceNumber"] = "Asıl fatura no",
+            ["sourceOrderNumber"] = "Kaynak sipariş",
         }, "number")
         {
             References = originalEntity is null
@@ -457,6 +467,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, PurchaseReturnRecordStore>();
         services.AddScoped<IReturnableLines, ReturnableLines>();
         services.AddScoped<IInvoiceWorkflow, InvoiceWorkflow>();
+        services.AddScoped<IOrderInvoicing, OrderInvoicing>();
         services.AddScoped<IRecordStore, ReceiptRecordStore>();
         services.AddScoped<IRecordStore, DisbursementRecordStore>();
         services.AddScoped<IPaymentWorkflow, PaymentWorkflow>();

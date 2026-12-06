@@ -1,0 +1,208 @@
+@* Siparişten satış faturası (muhasebe dilim 5): şirket seçilir, sunucu önizlemesi (kalan miktarlar, uyarılar) görülür, miktarlar düzenlenir ve taslak fatura açılır.
+   Tutarları ve kalan miktarı sunucu hesaplar; bu bileşen yalnızca ister ve gösterir. *@
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+@if (Visible)
+{
+    <section aria-labelledby="order-invoice-title">
+        <h2 id="order-invoice-title">@Texts.Get("orders.invoice.title")</h2>
+        @if (!open)
+        {
+            <button type="button" class="btn btn-tonal" @onclick="OpenAsync"><AppIcon Name="file-text" Size="16" /> @Texts.Get("orders.invoice.open")</button>
+        }
+        else
+        {
+            <div class="card">
+                <div class="card-body">
+                    <div class="form-grid">
+                        <div class="span-6">
+                            <label class="form-label required" for="oi-company">@Texts.Get("orders.invoice.company")</label>
+                            <select id="oi-company" class="form-select" aria-required="true" disabled="@(loading || saving)" value="@companyId" @onchange="OnCompanyChangedAsync">
+                                @foreach (var company in Session.Companies)
+                                {
+                                    <option value="@company.Id">@company.Name</option>
+                                }
+                            </select>
+                            <FieldError Field="companyId" Errors="errors" />
+                        </div>
+                    </div>
+
+                    @if (message is not null)
+                    {
+                        <div class="alert alert-danger mt-3" role="alert">@message</div>
+                    }
+
+                    @if (loading)
+                    {
+                        <LoadingState Kind="LoadingKind.Table" />
+                    }
+                    else if (preview is not null)
+                    {
+                        @foreach (var warning in preview.Warnings)
+                        {
+                            <div class="alert alert-warning mt-3" role="status">@warning</div>
+                        }
+                        @if (preview.Lines.Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("orders.invoice.empty")" />
+                        }
+                        else
+                        {
+                            <p class="text-muted mt-3">@Texts.Get("orders.invoice.account", preview.AccountName ?? "—", preview.Currency)</p>
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("orders.invoice.caption")</caption>
+                                <thead><tr>
+                                    <th scope="col">@Texts.Get("orders.change.col.line")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.ordered")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.billed")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.remaining")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.quantity")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.detail.col.total")</th>
+                                </tr></thead>
+                                <tbody>
+                                    @foreach (var line in preview.Lines)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("orders.change.col.line")" class="primary">@line.Name</td>
+                                            <td data-label="@Texts.Get("orders.invoice.col.ordered")" class="text-end">@OrderLabels.Quantity(line.OrderedQuantity, line.UnitName)</td>
+                                            <td data-label="@Texts.Get("orders.invoice.col.billed")" class="text-end">@OrderLabels.Quantity(line.BilledQuantity, line.UnitName)</td>
+                                            <td data-label="@Texts.Get("orders.invoice.col.remaining")" class="text-end">@OrderLabels.Quantity(line.RemainingQuantity, line.UnitName)</td>
+                                            <td data-label="@Texts.Get("orders.invoice.col.quantity")" class="text-end">
+                                                <input class="form-control text-end" inputmode="decimal" aria-label="@Texts.Get("orders.invoice.col.quantity") – @line.Name"
+                                                       disabled="@(saving || line.RemainingQuantity <= 0m)" value="@QuantityText(line)" @onchange="e => OnQuantityChangedAsync(line, e.Value?.ToString())" />
+                                            </td>
+                                            <td data-label="@Texts.Get("orders.detail.col.total")" class="text-end">@OrderLabels.Money(line.Gross, preview.Currency)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot><tr>
+                                    <th scope="row" colspan="5" class="text-end">@Texts.Get("orders.detail.col.total")</th>
+                                    <td class="text-end"><strong>@OrderLabels.Money(preview.GrossTotal, preview.Currency)</strong></td>
+                                </tr></tfoot>
+                            </table>
+                        }
+                    }
+
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" disabled="@saving" @onclick="Close">@Texts.Get("common.cancel")</button>
+                        <button type="button" class="btn btn-primary" aria-busy="@(saving ? "true" : "false")" disabled="@(saving || loading || preview is null || preview.Lines.Count == 0 || preview.GrossTotal <= 0m)" @onclick="CreateAsync">
+                            @if (saving)
+                            {
+                                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                            }
+                            @Texts.Get("orders.invoice.create")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public OrderDto Order { get; set; } = default!;
+
+    private bool open;
+    private bool loading;
+    private bool saving;
+    private Guid companyId;
+    private string? message;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private FromOrderPreviewDto? preview;
+    // Kullanıcının girdiği miktarlar; yoksa sunucunun önerdiği (kalan) miktar kullanılır.
+    private readonly Dictionary<Guid, decimal> chosen = [];
+
+    private bool Visible => Order.Status is "Approved" or "Closed"
+        && Session.IsModuleEnabled(AccountingAccess.ModuleKey)
+        && Session.Can(AccountingAccess.SalesInvoicesWrite)
+        && Session.Can(OrdersAccess.FinancialsRead);
+
+    private string QuantityText(FromOrderPreviewLineDto line) => line.Quantity.ToString("G29", Regional.Numbers);
+
+    private async Task OpenAsync()
+    {
+        open = true;
+        companyId = Session.ActiveCompanyId ?? Session.Companies.FirstOrDefault(c => c.IsDefault)?.Id ?? Session.Companies.FirstOrDefault()?.Id ?? Guid.Empty;
+        chosen.Clear();
+        await LoadPreviewAsync();
+    }
+
+    private void Close()
+    {
+        open = false;
+        preview = null;
+        message = null;
+        errors = null;
+    }
+
+    private async Task OnCompanyChangedAsync(ChangeEventArgs e)
+    {
+        companyId = Guid.TryParse(e.Value?.ToString(), out Guid parsed) ? parsed : Guid.Empty;
+        await LoadPreviewAsync();
+    }
+
+    private async Task OnQuantityChangedAsync(FromOrderPreviewLineDto line, string? text)
+    {
+        if (decimal.TryParse(text, System.Globalization.NumberStyles.Number, Regional.Numbers, out decimal quantity) && quantity >= 0m)
+        {
+            // Liste verilince yalnız listedeki kalemler alınır: önizlemedeki diğer kalemlerin miktarı da korunur.
+            foreach (FromOrderPreviewLineDto other in preview?.Lines ?? [])
+            {
+                chosen.TryAdd(other.OrderLineId, other.Quantity);
+            }
+
+            chosen[line.OrderLineId] = quantity;
+        }
+        else
+        {
+            message = Texts.Get("orders.invoice.quantity-invalid");
+            return;
+        }
+
+        await LoadPreviewAsync();
+    }
+
+    private FromOrderRequest BuildRequest() => new(Order.Id, companyId, null, null, null,
+        chosen.Count == 0 ? null : [.. chosen.Where(c => c.Value > 0m).Select(c => new FromOrderLineRequest(c.Key, c.Value))]);
+
+    private async Task LoadPreviewAsync()
+    {
+        loading = true;
+        message = null;
+        errors = null;
+        var result = await Api.PostAsync<FromOrderPreviewDto>("/api/accounting/sales-invoices/from-order/preview", BuildRequest());
+        loading = false;
+        if (!result.IsSuccess)
+        {
+            preview = null;
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        preview = result.Value;
+    }
+
+    private async Task CreateAsync()
+    {
+        saving = true;
+        message = null;
+        errors = null;
+        // Önizlemedeki miktarlar açıkça gönderilir; böylece ekranda görülen ile oluşan fatura aynıdır.
+        var lines = preview!.Lines.Where(l => l.Quantity > 0m).Select(l => new FromOrderLineRequest(l.OrderLineId, l.Quantity)).ToList();
+        var result = await Api.PostAsync<RecordResponse>("/api/accounting/sales-invoices/from-order", new FromOrderRequest(Order.Id, companyId, null, null, null, lines));
+        saving = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("orders.invoice.created"));
+        Navigation.NavigateTo($"muhasebe/satis-faturalari/{result.Value!.Id}");
+    }
+}

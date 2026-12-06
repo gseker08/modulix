@@ -596,6 +596,12 @@ internal static class OrdersMessages
             ServerMessage.Of("orders.server.upload.too-large-detail", "En fazla {0} MB.", megabytes);
     }
 
+    public static class BillingSource
+    {
+        public static ServerMessage StatusNotBillable(string status) =>
+            ServerMessage.Of("orders.server.billing-source.status-not-billable", "Yalnızca onaylı ya da kapalı sipariş faturalanabilir (durum: {0}).", status);
+    }
+
     /// <summary>Miktar iletisi bağımsız değişkeni: en çok dört ondalık, kültürden bağımsız.</summary>
     public static string Q(decimal value) => value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
 }

@@ -31,6 +31,18 @@ internal static class AccountingEndpoints
         routes.MapPost("/purchase-invoices/{id:guid}/cancel", (Guid id, CancelInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct) =>
             CancelAsync(AccountingModule.Entities.PurchaseInvoice, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
 
+        // Siparişten satış faturası (dilim 5): taslak oluşturur; önizleme yazmaz (yolu /preview ile biter). Sipariş görünürlüğü ve tutar izni serviste denetlenir.
+        routes.MapPost("/sales-invoices/from-order", async (FromOrderRequest request, IOrderInvoicing service, CancellationToken ct) =>
+        {
+            RecordResult<RecordData> result = await service.CreateAsync(request, ct);
+            return result.IsSuccess ? Results.Created($"/api/records/{AccountingModule.Entities.SalesInvoice}/{result.Value!.Id}", ToResponse(result.Value)) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.SalesInvoicesWrite);
+        routes.MapPost("/sales-invoices/from-order/preview", async (FromOrderRequest request, IOrderInvoicing service, CancellationToken ct) =>
+        {
+            RecordResult<FromOrderPreviewDto> result = await service.PreviewAsync(request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.SalesInvoicesWrite);
+
         // İade (dilim 4): kesim ve iptal izni kayıt türüne göre serviste denetlenir (satış izni alıştan iadeye yetmez).
         routes.MapPost("/sales-returns/{id:guid}/issue", (Guid id, IssueInvoiceRequest request, IInvoiceWorkflow service, CancellationToken ct) =>
             IssueAsync(AccountingModule.Entities.SalesReturn, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();

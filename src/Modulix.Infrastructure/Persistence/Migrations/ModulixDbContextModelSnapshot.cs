@@ -4743,6 +4743,13 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<Guid?>("SourceOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceOrderNumber")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -4789,6 +4796,10 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "OwnerId")
                         .HasDatabaseName("IX_Invoices_Owner");
+
+                    b.HasIndex("TenantId", "SourceOrderId")
+                        .HasDatabaseName("IX_Invoices_SourceOrder")
+                        .HasFilter("[SourceOrderId] IS NOT NULL");
 
                     b.HasIndex("TenantId", "CompanyId", "Number")
                         .IsUnique()
@@ -4847,6 +4858,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
+
+                    b.Property<Guid?>("SourceOrderLineId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Tax")
                         .HasPrecision(18, 2)
@@ -5083,6 +5097,49 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("LedgerAccounts", "accounting");
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Accounting.Domain.OrderLineBilling", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("BilledQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "OrderId")
+                        .HasDatabaseName("IX_OrderLineBillings_Order");
+
+                    b.HasIndex("TenantId", "OrderLineId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OrderLineBillings_Line");
+
+                    b.ToTable("OrderLineBillings", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderLineBillings_Quantity", "[BilledQuantity] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Modulix.Modules.Accounting.Domain.Payment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5131,6 +5188,13 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal?>("ExchangeRate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
+
+                    b.Property<DateOnly?>("ExchangeRateDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -5211,6 +5275,14 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("FxDifferenceLocal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("InvoiceExchangeRate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uniqueidentifier");

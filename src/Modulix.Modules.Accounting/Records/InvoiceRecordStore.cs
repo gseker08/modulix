@@ -179,8 +179,19 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
         }
     }
 
-    protected override Task BeforeDeleteAsync(Invoice entity, CancellationToken cancellationToken) =>
-        InvoiceRules.IsEditable(entity.Status) ? Task.CompletedTask : throw new RecordConflictException(AccountingMessages.Invoice.Locked);
+    protected override async Task BeforeDeleteAsync(Invoice entity, CancellationToken cancellationToken)
+    {
+        if (!InvoiceRules.IsEditable(entity.Status))
+        {
+            throw new RecordConflictException(AccountingMessages.Invoice.Locked);
+        }
+
+        // Siparişten oluşan taslak silinince rezerve edilen miktar serbest kalır (dilim 5; yalnız satış faturası defter tutar).
+        if (entity.Kind == Invoice.Kinds.Sales)
+        {
+            await Context.Billing.ReleaseAsync(BillingMath.SumBySource(entity.Lines), cancellationToken);
+        }
+    }
 
     protected override async Task AppliedAsync(Invoice entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
@@ -248,12 +259,111 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             errors.Add(new RecordFieldError("supplierDocumentNo", AccountingMessages.Invoice.SupplierDocumentTaken));
         }
 
+        if (entity.Kind == Invoice.Kinds.Sales || values.ContainsKey("lines"))
+        {
+            errors.AddRange(await BindSourceOrderAsync(entity, values, isNew, cancellationToken));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
         }
 
         Recalculate(entity);
+    }
+
+    /// <summary>
+    /// Kaynak sipariş bağı (dilim 5, yalnız satış faturası): yeni faturada bağ yalnız siparişten oluşturma kapsamında yazılır (defteri çağıran rezerve
+    /// etmiştir). Taslak kalem değişiminde istemci yeni <c>sourceOrderLineId</c> uyduramaz: yalnız faturanın mevcut kaynak kalemleri korunur; miktar
+    /// farkı deftere yansır (artış kalanı aşamaz).
+    /// </summary>
+    private async Task<List<RecordFieldError>> BindSourceOrderAsync(Invoice entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
+    {
+        List<RecordFieldError> errors = [];
+        bool hasSource = entity.Lines.Any(l => l.SourceOrderLineId is not null);
+        if (entity.Kind != Invoice.Kinds.Sales)
+        {
+            if (hasSource)
+            {
+                errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.SourceLineForged));
+            }
+
+            return errors;
+        }
+
+        if (isNew)
+        {
+            if (Context.Gate.CreationSource is { } source)
+            {
+                entity.SourceOrderId = source.OrderId;
+                entity.SourceOrderNumber = source.Number;
+            }
+            else if (hasSource)
+            {
+                errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.SourceLineForged));
+            }
+
+            return errors;
+        }
+
+        // Siparişten oluşan taslakta cari ve şirket değişmez: sipariş bağı ve defter kaydı ilk cari/şirkete göre tutulur.
+        if (entity.SourceOrderId is not null && (values.ContainsKey("accountId") || values.ContainsKey("companyId")))
+        {
+            Guid invoiceId = entity.Id;
+            var stored = await Context.Data.Set<Invoice>().AsNoTracking().Where(i => i.Id == invoiceId)
+                .Select(i => new { i.AccountId, i.CompanyId }).SingleOrDefaultAsync(cancellationToken);
+            if (stored is not null)
+            {
+                if (stored.AccountId != entity.AccountId)
+                {
+                    errors.Add(new RecordFieldError("accountId", AccountingMessages.OrderBilling.AccountLocked));
+                }
+
+                if (stored.CompanyId != entity.CompanyId)
+                {
+                    errors.Add(new RecordFieldError("companyId", AccountingMessages.OrderBilling.CompanyLocked));
+                }
+
+                if (errors.Count > 0)
+                {
+                    return errors;
+                }
+            }
+        }
+
+        if (!values.ContainsKey("lines"))
+        {
+            return errors;
+        }
+
+        Guid entityId = entity.Id;
+        Dictionary<Guid, decimal> before = (await Context.Data.Set<InvoiceLine>().AsNoTracking()
+                .Where(l => l.InvoiceId == entityId && l.SourceOrderLineId != null).ToListAsync(cancellationToken))
+            .GroupBy(l => l.SourceOrderLineId!.Value).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+        Dictionary<Guid, decimal> after = BillingMath.SumBySource(entity.Lines);
+        if (entity.SourceOrderId is not { } orderId)
+        {
+            if (after.Count > 0)
+            {
+                errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.SourceLineForged));
+            }
+
+            return errors;
+        }
+
+        if (after.Keys.Any(k => !before.ContainsKey(k)))
+        {
+            errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.SourceLineForged));
+            return errors;
+        }
+
+        return await Context.Billing.AdjustAsync(entity.CompanyId, orderId, before, after, async ct =>
+        {
+            RecordResult<Modulix.Modules.Orders.Contracts.Billing.BillableOrder> order = await Context.LoadBillableOrderAsync(orderId, ct);
+            return order.IsSuccess
+                ? (order.Value!.Lines.ToDictionary(l => l.Id, l => l.Quantity), null)
+                : (null, order.Error);
+        }, cancellationToken);
     }
 
     /// <summary>Kalem tutarlarını ve belge toplamını yeniden hesaplar; kalemlerin şirketini faturanınkiyle eşler.</summary>
@@ -278,6 +388,12 @@ internal sealed class SalesInvoiceRecordStore(AccountingStoreContext context) : 
     public override string EntityKey => AccountingModule.Entities.SalesInvoice;
 
     protected override string Kind => Invoice.Kinds.Sales;
+
+    protected override IEnumerable<RecordField<Invoice>> ExtraFields() =>
+    [
+        Field.Computed<Invoice>("sourceOrderId", i => i.SourceOrderId?.ToString()),
+        Field.Computed<Invoice>("sourceOrderNumber", i => i.SourceOrderNumber),
+    ];
 
     protected override string ReadPermission => AccountingModule.Permissions.SalesInvoicesRead;
 
@@ -305,7 +421,9 @@ internal sealed class PurchaseInvoiceRecordStore(AccountingStoreContext context)
 /// </summary>
 internal static class InvoiceLines
 {
-    internal sealed record Input(string Name, string? Description, decimal Quantity, string? UnitName, decimal UnitPrice, decimal DiscountPercent, decimal TaxRatePercent);
+    internal sealed record Input(
+        string Name, string? Description, decimal Quantity, string? UnitName, decimal UnitPrice, decimal DiscountPercent, decimal TaxRatePercent,
+        Guid? SourceOrderLineId = null);
 
     public static RecordField<Invoice> Field() =>
         new("lines", required: false, nullable: true, Parse, Read, Write);
@@ -324,6 +442,7 @@ internal static class InvoiceLines
             ["net"] = l.Net,
             ["tax"] = l.Tax,
             ["gross"] = l.Gross,
+            ["sourceOrderLineId"] = l.SourceOrderLineId?.ToString(),
         })]);
 
     private static void Write(Invoice invoice, object? value)
@@ -337,6 +456,7 @@ internal static class InvoiceLines
                 InvoiceId = invoice.Id,
                 CompanyId = invoice.CompanyId,
                 Position = position++,
+                SourceOrderLineId = input.SourceOrderLineId,
                 Name = input.Name,
                 Description = input.Description,
                 Quantity = input.Quantity,
@@ -403,8 +523,19 @@ internal static class InvoiceLines
                 return ParsedValue.Fail(AccountingMessages.Line.TaxRate);
             }
 
+            Guid? sourceLine = null;
+            if (line.TryGetPropertyValue("sourceOrderLineId", out JsonNode? sourceNode) && sourceNode is not null)
+            {
+                if (sourceNode.GetValueKind() != JsonValueKind.String || !Guid.TryParse(sourceNode.GetValue<string>(), out Guid parsed) || parsed == Guid.Empty)
+                {
+                    return ParsedValue.Fail(AccountingMessages.OrderBilling.SourceLineForged);
+                }
+
+                sourceLine = parsed;
+            }
+
             lines.Add(new Input(name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(), quantity,
-                string.IsNullOrWhiteSpace(unit) ? null : unit.Trim(), price, discount, rate));
+                string.IsNullOrWhiteSpace(unit) ? null : unit.Trim(), price, discount, rate, sourceLine));
         }
 
         return ParsedValue.Of(lines);

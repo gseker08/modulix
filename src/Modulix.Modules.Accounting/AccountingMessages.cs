@@ -15,6 +15,46 @@ internal static class AccountingMessages
             ServerMessage.Of("accounting.server.field.max-decimals", "En fazla {0} ondalık basamak girilebilir.", scale);
     }
 
+    /// <summary>Siparişten fatura (dilim 5).</summary>
+    public static class OrderBilling
+    {
+        public static ServerMessage OrdersUnavailable =>
+            ServerMessage.Of("accounting.server.order-billing.orders-unavailable", "Siparişler modülü kapalı ya da kullanılamıyor; siparişten fatura oluşturulamaz.");
+
+        public static ServerMessage AccountNotFound =>
+            ServerMessage.Of("accounting.server.order-billing.account-not-found", "Siparişin firması için bu şirkette cari hesap yok; önce cari hesap açın.");
+
+        public static ServerMessage CurrencyMismatch(string orderCurrency, string accountCurrency) =>
+            ServerMessage.Of("accounting.server.order-billing.currency-mismatch", "Siparişin para birimi ({0}) carinin para biriminden ({1}) farklı.", orderCurrency, accountCurrency);
+
+        public static ServerMessage NoBillableLines =>
+            ServerMessage.Of("accounting.server.order-billing.no-billable-lines", "Faturalanacak kalan sipariş kalemi yok.");
+
+        public static ServerMessage LineUnknown =>
+            ServerMessage.Of("accounting.server.order-billing.line-unknown", "Sipariş kalemi bulunamadı ya da faturalanamaz.");
+
+        public static ServerMessage LineDuplicate =>
+            ServerMessage.Of("accounting.server.order-billing.line-duplicate", "Aynı sipariş kalemi bir kez yer alabilir.");
+
+        public static ServerMessage QuantityExceeds(decimal remaining) =>
+            ServerMessage.Of("accounting.server.order-billing.quantity-exceeds", "Miktar kalemin kalan faturalanabilir miktarını ({0}) aşıyor.", remaining);
+
+        public static ServerMessage OtherCompany =>
+            ServerMessage.Of("accounting.server.order-billing.other-company", "Bu sipariş başka bir şirkette faturalanmış; kalanı da aynı şirkette faturalayın.");
+
+        public static ServerMessage SourceLineForged =>
+            ServerMessage.Of("accounting.server.order-billing.source-line-forged", "Kalemin kaynak sipariş kalemi sonradan eklenemez ya da değiştirilemez.");
+
+        public static ServerMessage AccountLocked =>
+            ServerMessage.Of("accounting.server.order-billing.account-locked", "Siparişten oluşan taslakta cari hesap değiştirilemez.");
+
+        public static ServerMessage CompanyLocked =>
+            ServerMessage.Of("accounting.server.order-billing.company-locked", "Siparişten oluşan taslakta şirket değiştirilemez.");
+
+        public static ServerMessage PriceRounded =>
+            ServerMessage.Of("accounting.server.order-billing.price-rounded", "Birim fiyat 4 ondalığa yuvarlandı; fatura tutarı sipariş tutarından kuruş farkla ayrılabilir.");
+    }
+
     /// <summary>Cari hesaplar.</summary>
     public static class Account
     {
