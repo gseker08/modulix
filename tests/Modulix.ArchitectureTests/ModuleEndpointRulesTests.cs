@@ -20,6 +20,8 @@ public partial class ModuleEndpointRulesTests
     /// </summary>
     private static readonly Dictionary<string, string> WithoutPermission = new()
     {
+        ["Modulix.Modules.Logistics/Endpoints/LogisticsTrackingEndpoints.cs: /view"] =
+            "Oturumsuz müşteri takibi: bağlantı belirteci özetiyle doğrulanır, hız ve gövde sınırı, tek tip 404; sistem kimliği logistics.tracking yalnızca sevkiyat okuma iznine sahiptir.",
         ["Modulix.Modules.Support/Endpoints/SupportChannelEndpoints.cs: /view"] =
             "Herkese açık memnuniyet anketi: bağlantı belirteciyle, hız sınırı ve gövde sınırıyla; sistem kimliği support.survey yalnızca talebi okur.",
         ["Modulix.Modules.Support/Endpoints/SupportChannelEndpoints.cs: /answer"] =

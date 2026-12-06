@@ -17,7 +17,7 @@ namespace Modulix.Modules.Logistics;
 /// Lojistik (ADR-0038): sürücü kartı (dilim 3), sonra taşıma talebi, sevkiyat, sefer, teslim ve masraf. Araç kimliği Filo modülündedir
 /// (<c>IVehicleDirectory</c>); sürücü <c>core.Person</c> kaydının uzantısıdır.
 /// </summary>
-public sealed class LogisticsModule : IModule, IModuleEndpoints
+public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEndpoints
 {
     public const string ModuleKey = "logistics";
 
@@ -83,7 +83,26 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
     public string Key => ModuleKey;
 
     /// <summary>Modüle özel uç noktalar (ADR-0046); genel kayıt uçları host'ta <c>OwnedRecords</c>'tan üretilir.</summary>
-    public void MapEndpoints(IEndpointRouteBuilder routes) => LogisticsEndpoints.MapEndpoints(routes);
+    public void MapEndpoints(IEndpointRouteBuilder routes)
+    {
+        LogisticsEndpoints.MapEndpoints(routes);
+        LogisticsTrackingEndpoints.MapInternal(routes);
+    }
+
+    /// <summary>Herkese açık müşteri takip sayfası (<c>/api/public/logistics-tracking/{tenant}/view</c>): bağlantı belirteci, hız sınırı ve gövde sınırıyla korunur.</summary>
+    public void MapPublicEndpoints(IEndpointRouteBuilder routes) => LogisticsTrackingEndpoints.MapPublic(routes);
+
+    /// <summary>
+    /// Sistem kimliği (oturumsuz çağıran): herkese açık takip sayfası bu kimlikle, kendi tenant kapsamında ve yalnızca sevkiyat okuma izniyle çalışır.
+    /// </summary>
+    IReadOnlyList<EventSubscription> IModule.EventSubscriptions { get; } =
+    [
+        EventSubscription.For<LogisticsTrackingAnchor>(
+            LogisticsTrackingEndpoints.TrackingIdentity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.Shipment],
+            [Permissions.ShipmentsRead]),
+    ];
 
     public string DisplayName => "Lojistik";
 
@@ -253,6 +272,9 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
 
         /// <summary>Sefer iptal edilince bekleyen masraflar ne olur (ADR-0038 bölüm 30): beklemede kalır (varsayılan) ya da reddedilir.</summary>
         public const string CancelPendingExpenses = "logistics.trips.cancel-pending-expenses";
+
+        /// <summary>Müşteri takip bağlantısı açık mı (varsayılan evet); kapalıyken üretme 409, herkese açık sayfa 404 döner.</summary>
+        public const string TrackingEnabled = "logistics.tracking.enabled";
     }
 
     /// <summary>Sefer iptalinde bekleyen masraflar: beklemede kalır, onaylayan karar verir (varsayılan) ya da iptalle aynı işlemde reddedilir.</summary>
@@ -285,6 +307,11 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         {
             Description = "Sefer iptal edilince onay bekleyen masraflar ne olsun? Beklemede kalsın: masraf onaylayana kalır; onaylayan gerekçeyle onaylar, reddeder ya da başka sefere aktarır (sefer başlamadan yapılmış gerçek harcama kaybolmaz). Reddedilsin: iptalle aynı işlemde \"Sefer iptal edildi\" gerekçesiyle reddedilir; gerçek bir harcamaysa masraf yeniden onaya gönderilir. Reddedilmiş ve onaylanmış masraflar değişmez.",
             Options = [new SettingOption(CancelPendingExpenseModes.Keep, "Beklemede kalsın"), new SettingOption(CancelPendingExpenseModes.Reject, "Reddedilsin")],
+        },
+        new(SettingKeys.TrackingEnabled, "Müşteri takip bağlantısı", "Lojistik", SettingType.Choice, "true")
+        {
+            Description = "Evet seçilirse sevkiyat için müşteriye verilebilecek takip bağlantısı üretilebilir ve herkese açık takip sayfası çalışır. Hayır seçilirse yeni bağlantı üretilemez ve mevcut bağlantılar açılmaz (bağlantılar silinmez, ayar açılınca yeniden çalışır).",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
     ];
 
@@ -373,6 +400,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         public const string Trip = "logistics.trip";
         public const string TripStop = "logistics.trip-stop";
         public const string DeliveryProof = "logistics.delivery-proof";
+        public const string TrackingLink = "logistics.tracking-link";
         public const string TripExpense = "logistics.trip-expense";
     }
 
@@ -524,6 +552,10 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         {
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["stopType"] = StopTypeLabels },
         },
+        new(Entities.TrackingLink, "Müşteri takip bağlantısı", Permissions.ShipmentsRead, new Dictionary<string, string>
+        {
+            ["shipmentId"] = "Sevkiyat", ["revokedAt"] = "İptal zamanı",
+        }, "shipmentId"),
         new(Entities.DeliveryProof, "Teslim kanıtı", Permissions.ShipmentsRead, new Dictionary<string, string>
         {
             ["shipmentId"] = "Sevkiyat", ["outcome"] = "Sonuç", ["receivedBy"] = "Teslim alan", ["receivedAt"] = "Teslim zamanı",
@@ -674,6 +706,12 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, TripRecordStore>();
         services.AddScoped<IRecordStore, TripStopRecordStore>();
         services.AddScoped<IRecordStore, DeliveryProofRecordStore>();
+        services.AddLogisticsTrackingRateLimit();
+        services.AddScoped<TrackingLinkWriteSlot>();
+        services.AddScoped<IRecordStore, TrackingLinkRecordStore>();
+        services.AddScoped<Lifecycle.ITrackingLinks, Lifecycle.TrackingLinks>();
+        services.AddScoped<Lifecycle.ITrackingPortal, Lifecycle.TrackingPortal>();
+        services.AddScoped<LogisticsTrackingAnchor>();
         services.AddScoped<IRecordStore, TripExpenseRecordStore>();
         services.AddScoped<Lifecycle.IShipmentDelivery, Lifecycle.ShipmentDelivery>();
         services.AddScoped<Lifecycle.ITripPlanner, Lifecycle.TripPlanner>();

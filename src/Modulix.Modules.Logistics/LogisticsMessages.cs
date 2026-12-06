@@ -514,4 +514,22 @@ internal static class LogisticsMessages
         public static ServerMessage TooManyTrips(string limit) =>
             ServerMessage.Of("logistics.server.profitability.too-many-trips", "Aralıkta {0} seferden fazla tamamlanmış sefer var; aralığı daraltın.", limit);
     }
+    /// <summary>Müşteri takip bağlantısı.</summary>
+    public static class Tracking
+    {
+        public static ServerMessage ViaService =>
+            ServerMessage.Of("logistics.server.tracking.via-service", "Takip bağlantısı yalnızca sevkiyatın takip bağlantısı eylemleriyle üretilir ya da iptal edilir.");
+
+        public static ServerMessage Disabled =>
+            ServerMessage.Of("logistics.server.tracking.disabled", "Müşteri takip bağlantısı firma ayarlarından kapatılmış.");
+
+        public static ServerMessage LinkInvalid =>
+            ServerMessage.Of("logistics.server.tracking.link-invalid", "Bu takip bağlantısı geçersiz ya da süresi dolmuş.");
+
+        public static ServerMessage BodyTooLarge =>
+            ServerMessage.Of("logistics.server.tracking.body-too-large", "İstek gövdesi çok büyük.");
+
+        public static ServerMessage Conflict =>
+            ServerMessage.Of("logistics.server.tracking.conflict", "Takip bağlantısı aynı anda başka bir işlemle değişti; tekrar deneyin.");
+    }
 }
