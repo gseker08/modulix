@@ -169,6 +169,14 @@ public class ServerMessageLanguageTests(ModulixApiFactory factory) : IClassFixtu
         Assert.Equal("url", englishBody["field"]!.GetValue<string>());
         Assert.Equal("Adres https:// ile başlamalı.", turkishBody["message"]!.GetValue<string>());
         Assert.Equal("Adres https:// ile başlamalı.", turkishBody["errors"]!["url"]![0]!.GetValue<string>());
+
+        // Alanı olmayan kural (sürümsüz silme): ileti çevrilir, "field" ve "errors" boş kalır.
+        var withoutVersion = await englishClient.DeleteAsync($"/api/webhooks/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, withoutVersion.StatusCode);
+        var withoutVersionBody = await ProblemAsync(withoutVersion);
+        Assert.Equal("A version is required to delete.", withoutVersionBody["message"]!.GetValue<string>());
+        Assert.Null(withoutVersionBody["field"]);
+        Assert.Null(withoutVersionBody["errors"]);
     }
 
     [Fact]
