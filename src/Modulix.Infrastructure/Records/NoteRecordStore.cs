@@ -46,7 +46,7 @@ internal sealed class NoteRecordStore(
         {
             if (!Writable.Contains(name, StringComparer.Ordinal))
             {
-                errors.Add(new RecordFieldError(name, "Bilinmeyen alan."));
+                errors.Add(new RecordFieldError(name, ServerMessages.Validation.UnknownField));
             }
             else if (Parse(name, node).Error is { } error)
             {
@@ -90,10 +90,10 @@ internal sealed class NoteRecordStore(
                     descending = value.StartsWith('-');
                     break;
                 case "parentId" or "sort":
-                    errors.Add(new RecordFieldError(name, name == "sort" ? "Geçersiz sıralama." : "Geçersiz filtre değeri."));
+                    errors.Add(new RecordFieldError(name, name == "sort" ? ServerMessages.Validation.InvalidSort : ServerMessages.Validation.InvalidFilterValue));
                     break;
                 default:
-                    errors.Add(new RecordFieldError(name, "Bilinmeyen filtre."));
+                    errors.Add(new RecordFieldError(name, ServerMessages.Validation.UnknownFilter));
                     break;
             }
         }
@@ -133,13 +133,13 @@ internal sealed class NoteRecordStore(
         var parentId = (Guid)Parse("parentId", values["parentId"]).Value!;
         if (parentKey == EntityKey || Registry.Find(parentKey) is null)
         {
-            throw Invalid("parentEntityKey", "Bu kayıt türüne not eklenemez.");
+            throw Invalid("parentEntityKey", ServerMessages.Note.ParentNotAllowed);
         }
 
         if (!await ParentReadableAsync(parentKey, parentId, cancellationToken))
         {
             // Başka tenant'ın ya da kapsam dışı kaydı da "bulunamadı" sayılır; varlığı belli edilmez.
-            throw Invalid("parentId", "Kayıt bulunamadı.");
+            throw Invalid("parentId", ServerMessages.Record.NotFound);
         }
 
         await EnsureParentWritableAsync(parentKey, parentId, cancellationToken);
@@ -172,7 +172,7 @@ internal sealed class NoteRecordStore(
                     var current = name == "parentId" ? note.ParentId.ToString() : note.ParentEntityKey;
                     if (value is not null && !string.Equals(value.ToString(), current, StringComparison.OrdinalIgnoreCase))
                     {
-                        errors.Add(new RecordFieldError(name, "Oluşturulduktan sonra değiştirilemez."));
+                        errors.Add(new RecordFieldError(name, ServerMessages.Validation.CreateOnly));
                     }
 
                     break;
@@ -232,7 +232,7 @@ internal sealed class NoteRecordStore(
 
         if (note.CreatedByUserId is null || note.CreatedByUserId != tenantAccessor.Current?.UserId)
         {
-            throw new RecordAccessDeniedException("Notu yalnızca yazarı değiştirebilir ya da silebilir.");
+            throw new RecordAccessDeniedException(ServerMessages.Note.AuthorOnly);
         }
 
         await EnsureParentWritableAsync(note.ParentEntityKey, note.ParentId, cancellationToken);
@@ -249,7 +249,7 @@ internal sealed class NoteRecordStore(
     {
         if (!await access.CanAsync(parentKey, RecordOperation.Update, cancellationToken))
         {
-            throw new RecordAccessDeniedException("Bu kayda not eklemek ya da notu değiştirmek için kayıtta güncelleme izni gerekir.");
+            throw new RecordAccessDeniedException(ServerMessages.Note.UpdateRequired);
         }
 
         if (Registry.Find(parentKey) is IRecordWriteGuard guard && await guard.WriteDeniedAsync(parentId, cancellationToken) is { } denied)
@@ -260,36 +260,36 @@ internal sealed class NoteRecordStore(
         var moduleKey = parentKey[..parentKey.IndexOf('.', StringComparison.Ordinal)];
         if (tenantAccessor.Current is not { } tenant || !await license.IsWritableAsync(tenant.TenantId, moduleKey, cancellationToken))
         {
-            throw new RecordAccessDeniedException("Modül lisansı salt okunur evrede; not eklenemez, değiştirilemez ya da silinemez.");
+            throw new RecordAccessDeniedException(ServerMessages.Note.LicenseReadOnly);
         }
     }
 
-    private static (object? Value, string? Error) Parse(string name, JsonNode? node)
+    private static (object? Value, ServerMessage? Error) Parse(string name, JsonNode? node)
     {
         if (IsEmpty(node))
         {
-            return (null, name is "parentEntityKey" or "parentId" or "body" ? "Bu alan zorunludur." : null);
+            return (null, name is "parentEntityKey" or "parentId" or "body" ? ServerMessages.Validation.Required : null);
         }
 
         if (node!.GetValueKind() != JsonValueKind.String)
         {
-            return (null, "Metin bekleniyor.");
+            return (null, ServerMessages.Validation.Text);
         }
 
         var text = node.GetValue<string>().Trim();
         return name switch
         {
-            "parentEntityKey" => text.Length <= RecordNote.ParentEntityKeyMaxLength && text.Contains('.') ? (text, null) : (null, "Geçersiz kayıt türü."),
-            "parentId" => Guid.TryParse(text, out var id) && id != Guid.Empty ? (id, null) : (null, "Geçersiz kimlik."),
-            "body" => text.Length <= RecordNote.BodyMaxLength ? (text, null) : (null, $"En fazla {RecordNote.BodyMaxLength} karakter olabilir."),
-            _ => (null, "Bilinmeyen alan."),
+            "parentEntityKey" => text.Length <= RecordNote.ParentEntityKeyMaxLength && text.Contains('.') ? (text, null) : (null, ServerMessages.Note.ParentNotAllowed),
+            "parentId" => Guid.TryParse(text, out var id) && id != Guid.Empty ? (id, null) : (null, ServerMessages.Validation.RecordId),
+            "body" => text.Length <= RecordNote.BodyMaxLength ? (text, null) : (null, ServerMessages.Validation.MaxLength(RecordNote.BodyMaxLength)),
+            _ => (null, ServerMessages.Validation.UnknownField),
         };
     }
 
     private static bool IsEmpty(JsonNode? node) =>
         node is null || (node.GetValueKind() == JsonValueKind.String && string.IsNullOrWhiteSpace(node.GetValue<string>()));
 
-    private static RecordValidationException Invalid(string field, string message) => new([new RecordFieldError(field, message)]);
+    private static RecordValidationException Invalid(string field, ServerMessage message) => new([new RecordFieldError(field, message)]);
 
     private RecordData ToData(RecordNote n) => new(EntityKey, n.Id, n.Version, new JsonObject
     {
@@ -304,8 +304,7 @@ internal sealed class NoteRecordStore(
     {
         if (expectedVersion is { } expected && expected != entity.Version)
         {
-            throw new RecordConflictException(
-                $"Kayıt siz düzenlerken değişti (beklenen sürüm {expected}, güncel sürüm {entity.Version}). Güncel halini alıp tekrar deneyin.");
+            throw new RecordConflictException(ServerMessages.Record.ConcurrencyVersion(expected, entity.Version));
         }
     }
 }

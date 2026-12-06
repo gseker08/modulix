@@ -118,7 +118,7 @@ internal sealed class CredentialRecordStore(
             }
             else
             {
-                errors.Add(new RecordFieldError(name, IsFilter(name) ? "Geçersiz filtre değeri." : "Bilinmeyen filtre."));
+                errors.Add(new RecordFieldError(name, IsFilter(name) ? ServerMessages.Validation.InvalidFilterValue : ServerMessages.Validation.UnknownFilter));
             }
         }
 
@@ -318,7 +318,7 @@ internal sealed class CredentialRecordStore(
                     var unchanged = !isNew && choice is not null && entity.TypeKey == choice.Key;
                     if (choice is null || (!choice.Active && !unchanged))
                     {
-                        errors.Add(new RecordFieldError(name, choice is null ? "Listede olmayan değer." : "Bu değer artık kullanılmıyor."));
+                        errors.Add(new RecordFieldError(name, choice is null ? ServerMessages.Validation.NotInList : ServerMessages.Validation.Retired));
                     }
                     else if (choice.Category != owner.Category)
                     {
@@ -420,35 +420,35 @@ internal sealed class CredentialRecordStore(
         };
     }
 
-    private static (object? Value, string? Error) Parse(string name, JsonNode? node)
+    private static (object? Value, ServerMessage? Error) Parse(string name, JsonNode? node)
     {
         if (IsEmpty(node))
         {
-            return name is "ownerEntityKey" or "ownerId" or "typeKey" or "status" ? (null, "Bu alan zorunludur.") : (null, null);
+            return name is "ownerEntityKey" or "ownerId" or "typeKey" or "status" ? (null, ServerMessages.Validation.Required) : (null, null);
         }
 
         if (node!.GetValueKind() != JsonValueKind.String)
         {
-            return (null, "Metin bekleniyor.");
+            return (null, ServerMessages.Validation.Text);
         }
 
         var text = node.GetValue<string>().Trim();
         return name switch
         {
             "ownerEntityKey" => Text(text, Credential.OwnerEntityKeyMaxLength),
-            "ownerId" => Guid.TryParse(text, out var id) && id != Guid.Empty ? (id, null) : (null, "Geçersiz kimlik."),
+            "ownerId" => Guid.TryParse(text, out var id) && id != Guid.Empty ? (id, null) : (null, ServerMessages.Validation.RecordId),
             "typeKey" => Text(text, Credential.TypeKeyMaxLength),
             "documentNo" => Text(text, Credential.DocumentNoMaxLength),
             "issuedBy" => Text(text, Credential.IssuedByMaxLength),
             "notes" => Text(text, Credential.NotesMaxLength),
-            "validFrom" or "validTo" => Day(text) is { } day ? (day, null) : (null, "Tarih yyyy-AA-gg biçiminde olmalıdır."),
-            "status" => CredentialStatuses.All.Contains(text) ? (text, null) : (null, "Geçersiz durum."),
-            _ => (null, "Bilinmeyen alan."),
+            "validFrom" or "validTo" => Day(text) is { } day ? (day, null) : (null, ServerMessages.Validation.DateFormat),
+            "status" => CredentialStatuses.All.Contains(text) ? (text, null) : (null, ServerMessages.Validation.InvalidChoice),
+            _ => (null, ServerMessages.Validation.UnknownField),
         };
     }
 
-    private static (object? Value, string? Error) Text(string text, int maxLength) =>
-        text.Length > maxLength ? (null, $"En fazla {maxLength} karakter olabilir.") : (text, null);
+    private static (object? Value, ServerMessage? Error) Text(string text, int maxLength) =>
+        text.Length > maxLength ? (null, ServerMessages.Validation.MaxLength(maxLength)) : (text, null);
 
     private static bool IsEmpty(JsonNode? node) =>
         node is null || (node.GetValueKind() == JsonValueKind.String && string.IsNullOrWhiteSpace(node.GetValue<string>()));
@@ -475,8 +475,7 @@ internal sealed class CredentialRecordStore(
     {
         if (expectedVersion is { } expected && expected != entity.Version)
         {
-            throw new RecordConflictException(
-                $"Kayıt siz düzenlerken değişti (beklenen sürüm {expected}, güncel sürüm {entity.Version}). Güncel halini alıp tekrar deneyin.");
+            throw new RecordConflictException(ServerMessages.Record.ConcurrencyVersion(expected, entity.Version));
         }
     }
 }

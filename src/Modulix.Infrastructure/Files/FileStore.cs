@@ -86,7 +86,7 @@ internal sealed class FileStore(
         var perRecord = db.StoredFiles.Where(f => f.EntityKey == record.EntityKey && f.RecordId == record.Id && f.Classification != FileClassification.ModuleOwned);
         if (await perRecord.CountAsync(cancellationToken) >= FileRules.MaxPerRecord)
         {
-            return Invalid($"Bir kayda en fazla {FileRules.MaxPerRecord} dosya eklenebilir.");
+            return Invalid(ServerMessages.File.MaxPerRecord(FileRules.MaxPerRecord));
         }
 
         var hash = Convert.ToHexString(SHA256.HashData(data.AsSpan(0, (int)buffer.Length)));
@@ -257,7 +257,7 @@ internal sealed class FileStore(
     {
         if (stores.Find(record.EntityKey) is null)
         {
-            return new RecordError(RecordErrorCode.UnknownEntity, "Bu kayıt türüne dosya eklenemez.");
+            return new RecordError(RecordErrorCode.UnknownEntity, ServerMessages.File.EntityNotAttachable);
         }
 
         var read = await pipeline.GetAsync(record, cancellationToken);
@@ -267,7 +267,7 @@ internal sealed class FileStore(
         }
 
         return read.Error!.Code is RecordErrorCode.PermissionDenied or RecordErrorCode.NotFound
-            ? new RecordError(RecordErrorCode.NotFound, "Kayıt bulunamadı.")
+            ? new RecordError(RecordErrorCode.NotFound, ServerMessages.Record.NotFound)
             : read.Error;
     }
 
@@ -280,7 +280,7 @@ internal sealed class FileStore(
 
         if (!await access.CanAsync(record.EntityKey, RecordOperation.Update, cancellationToken))
         {
-            return new RecordError(RecordErrorCode.PermissionDenied, "Bu kayda dosya eklemek ya da silmek için güncelleme izni gerekir.");
+            return new RecordError(RecordErrorCode.PermissionDenied, ServerMessages.File.UpdateRequired);
         }
 
         // Kayıt düzeyinde yazma kuralı olan türler (ör. süreli belge: sahip kaydın güncelleme izni) ayrıca sorulur.
@@ -292,7 +292,7 @@ internal sealed class FileStore(
         var moduleKey = record.EntityKey[..record.EntityKey.IndexOf('.', StringComparison.Ordinal)];
         if (!await license.IsWritableAsync(tenant.TenantId, moduleKey, cancellationToken))
         {
-            return new RecordError(RecordErrorCode.PermissionDenied, "Modül lisansı salt okunur evrede; dosya eklenemez ya da silinemez.");
+            return new RecordError(RecordErrorCode.PermissionDenied, ServerMessages.File.LicenseReadOnly);
         }
 
         return null;
@@ -314,6 +314,6 @@ internal sealed class FileStore(
     private static StoredFileInfo ToInfo(StoredFile f) =>
         new(f.Id, f.Version, f.EntityKey, f.RecordId, f.FileName, f.ContentType, f.SizeBytes, f.Sha256, f.Classification, f.ScanStatus, f.UploadedByUserId, f.CreatedAt);
 
-    private static RecordResult<StoredFileInfo> Invalid(string message) =>
+    private static RecordResult<StoredFileInfo> Invalid(ServerMessage message) =>
         RecordResult<StoredFileInfo>.Fail(RecordErrorCode.ValidationFailed, message, [new RecordFieldError("file", message)]);
 }
