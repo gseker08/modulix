@@ -209,6 +209,11 @@
     <DeliveryProofPanel Shipment="Record" CanWrite="@Session.Can(LogisticsAccess.ShipmentsWrite)" Changed="ActionDoneAsync" />
 }
 
+@if (!IsRequest && Record is not null)
+{
+    <ShipmentTrackingLink ShipmentId="Record.Id" />
+}
+
 @code {
     private static IReadOnlyList<SegmentOption<bool>> HazardousOptions => [new(false, Texts.Get("common.no")), new(true, Texts.Get("common.yes"))];
 

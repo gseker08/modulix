@@ -1,0 +1,108 @@
+@page "/takip/{Tenant}"
+@layout PublicLayout
+@using Modulix.Shared.Logistics
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>@Texts.Get("logistics.tracking.title") · Modulix</PageTitle>
+
+@* Oturumsuz müşteri sevkiyat takibi (ADR-0038, Ç19.8 dilim 1). Belirteç adresin # parçasındadır: sunucuya, günlüklere ve Referer başlığına gitmez;
+   API çağrısında gövdede taşınır. Yalnız beyaz listedeki alanlar gelir (durum, şehir/ülke, planlanan ve gerçekleşen tarihler, aşama çizelgesi). *@
+
+@if (loading)
+{
+    <LoadingState />
+}
+else if (view is null)
+{
+    <EmptyState Icon="truck" Title="@(tooMany ? Texts.Get("logistics.tracking.too-many") : Texts.Get("logistics.tracking.invalid"))" />
+}
+else
+{
+    <article class="public-quote" aria-labelledby="tracking-heading">
+        <h1 id="tracking-heading" class="h4">@Texts.Get("logistics.tracking.heading")</h1>
+        <p>
+            <span class="badge @LogisticsLabels.CargoStatusBadge(Internal(view.Status))">@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, Internal(view.Status))</span>
+        </p>
+        <p><strong>@Place(view.Origin) <AppIcon Name="arrow-right" Size="16" /> @Place(view.Destination)</strong></p>
+
+        <div class="summary" role="group" aria-label="@Texts.Get("logistics.tracking.dates")">
+            <div class="summary-item">
+                <span>@Texts.Get("logistics.tracking.planned-pickup")</span>
+                <strong>@Day(view.PlannedPickup)</strong>
+            </div>
+            <div class="summary-item">
+                <span>@Texts.Get("logistics.tracking.planned-delivery")</span>
+                <strong>@Day(view.PlannedDelivery)</strong>
+            </div>
+            @if (view.DeliveredAt is { } deliveredAt)
+            {
+                <div class="summary-item">
+                    <span>@Texts.Get("logistics.tracking.delivered-at")</span>
+                    <strong>@CrmLabels.Time(deliveredAt)</strong>
+                </div>
+            }
+        </div>
+
+        @if (view.Steps.Any(step => step.Done || step.Current))
+        {
+            <ol class="activity-timeline mt-3" aria-label="@Texts.Get("logistics.tracking.steps")">
+                @foreach (TrackingStepDto step in view.Steps)
+                {
+                    <li class="timeline-item" aria-current="@(step.Current ? "step" : null)">
+                        <span class="timeline-icon" aria-hidden="true"><AppIcon Name="@(step.Done ? "check-circle" : step.Current ? "truck" : "clock")" Size="16" /></span>
+                        <div class="timeline-body">
+                            @* Geçilen aşama düz, şu anki kalın, henüz gelmeyen soluk yazılır. *@
+                            @if (step.Current)
+                            {
+                                <strong>@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, Internal(step.Key))</strong>
+                            }
+                            else
+                            {
+                                <span class="@(step.Done ? null : "text-muted")">@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, Internal(step.Key))</span>
+                            }
+                        </div>
+                    </li>
+                }
+            </ol>
+        }
+    </article>
+}
+
+@code {
+    [Parameter] public string Tenant { get; set; } = string.Empty;
+
+    private ShipmentTrackingViewDto? view;
+    private bool loading = true;
+    private bool tooMany;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Sayfa tarayıcının diliyle açılır; sözlük oturumsuz yüklenir (ADR-0034 §6).
+        await PublicTexts.ApplyAsync(Api, null);
+        string token = new Uri(Navigation.Uri).Fragment.TrimStart('#');
+        if (token.Length == 0)
+        {
+            loading = false;
+            return;
+        }
+
+        ApiResult<ShipmentTrackingViewDto> result = await Api.PostAsync<ShipmentTrackingViewDto>(
+            $"/api/public/logistics-tracking/{Uri.EscapeDataString(Tenant)}/view", new TrackingViewRequest(token));
+        view = result.Value;
+        tooMany = result.Status == System.Net.HttpStatusCode.TooManyRequests;
+        loading = false;
+    }
+
+    /// <summary>Kamu durum anahtarı ("in-transit") → iç etiket anahtarı ("inTransit").</summary>
+    private static string Internal(string key) => key == "in-transit" ? "inTransit" : key;
+
+    private static string Place(TrackingPlaceDto place)
+    {
+        string city = place.City ?? string.Empty;
+        string country = place.Country ?? string.Empty;
+        return country.Length == 0 || country == CountryCatalog.DefaultCode ? city : $"{city}, {country}";
+    }
+
+    private static string Day(DateOnly? day) => day?.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "—";
+}

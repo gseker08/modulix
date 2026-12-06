@@ -24,7 +24,7 @@ public abstract class LogisticsEntityBase : ITenantEntity
 
     public Guid TenantId { get; private set; }
 
-    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset CreatedAt { get; internal set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
