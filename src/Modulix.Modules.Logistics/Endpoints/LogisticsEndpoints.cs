@@ -87,6 +87,23 @@ internal static class LogisticsEndpoints
                 new RecordResponse(proof.EntityKey, proof.Id, proof.Version, proof.Values)));
         });
 
+        // Tekliften taşıma talebi (köprü): kabul edilmiş CRM teklifinden "Yeni" talep açar. İzin (logistics.requests.write), teklif bölümü ve teklif
+        // görünürlüğü serviste denetlenir; önizleme yanıtında fiyat yoktur. Yazan POST salt okunur lisans evresinde 403'tür.
+        group.MapGet("/requests/from-quote/{quoteId:guid}/preview", async (Guid quoteId, ITransportRequestFromQuote bridge, CancellationToken ct) =>
+        {
+            var result = await bridge.PreviewAsync(quoteId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        });
+
+        group.MapPost("/requests/from-quote/{quoteId:guid}", async (Guid quoteId, CreateTransportRequestFromQuoteRequest request, ITransportRequestFromQuote bridge, CancellationToken ct) =>
+        {
+            var result = await bridge.CreateAsync(quoteId, request, ct);
+            return result.IsSuccess
+                ? Results.Created($"/api/records/{LogisticsModule.Entities.TransportRequest}/{result.Value!.Id}",
+                    new RecordResponse(result.Value.EntityKey, result.Value.Id, result.Value.Version, result.Value.Values))
+                : RecordProblems.ToProblem(result.Error!);
+        });
+
         // Sefer planlama (dilim 5): uygunluk denetimi, sevkiyat ekleme ve çıkarma. Yazma izni ve sefer durumu serviste denetlenir.
         // Operasyon panosu (dilim 9a): bölümler okuma iznine göre gelir; hiçbir bölümü okuyamayan için 403.
         group.MapGet("/dashboard", async (Modulix.Modules.Logistics.Dashboard.ILogisticsDashboard dashboard, CancellationToken ct) =>

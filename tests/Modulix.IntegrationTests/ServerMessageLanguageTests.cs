@@ -120,6 +120,31 @@ public class ServerMessageLanguageTests(ModulixApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task Number_series_rule_error_is_translated_in_the_title_and_the_message_field()
+    {
+        // Dilim 29: 422 yanıtında istemcinin gösterdiği "message" alanı ve başlık aynı çevrilmiş metindir; durum kodu değişmez.
+        var tenant = await CrmTenantAsync();
+        var english = await factory.CreateUserAsync(tenant);
+        var turkish = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [ManageNumbering], english, turkish);
+        using var englishClient = await LoginAsync(english, "en");
+        using var turkishClient = await LoginAsync(turkish);
+        var request = new Modulix.Shared.Numbering.ConfigureNumberSeriesRequest("SF", 5, "Daily", 0);
+
+        var inEnglish = await englishClient.PutAsJsonAsync("/api/numbering/series/yok", request);
+        var inTurkish = await turkishClient.PutAsJsonAsync("/api/numbering/series/yok", request);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, inEnglish.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, inTurkish.StatusCode);
+        var englishBody = await ProblemAsync(inEnglish);
+        var turkishBody = await ProblemAsync(inTurkish);
+        Assert.Equal("Reset must be \"Never\" or \"Yearly\".", englishBody["title"]!.GetValue<string>());
+        Assert.Equal(englishBody["title"]!.GetValue<string>(), englishBody["message"]!.GetValue<string>());
+        Assert.Equal("Sıfırlama \"Never\" ya da \"Yearly\" olmalı.", turkishBody["title"]!.GetValue<string>());
+        Assert.Equal(turkishBody["title"]!.GetValue<string>(), turkishBody["message"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Accept_language_header_does_not_choose_the_language()
     {
         var tenant = await CrmTenantAsync();

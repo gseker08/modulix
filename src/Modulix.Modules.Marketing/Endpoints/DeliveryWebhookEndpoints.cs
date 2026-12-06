@@ -55,7 +55,7 @@ internal static class DeliveryWebhookEndpoints
 
         if (http.Request.ContentLength > MaxWebhookBytes)
         {
-            return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Gövde çok büyük.");
+            return LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, MarketingMessages.Endpoint.BodyTooLarge);
         }
 
         // Yalnızca gizli anahtarı yapılandırılmış sağlayıcı için açıktır; bilinmeyen ve yapılandırılmamış sağlayıcı aynı yanıtı alır.
@@ -71,14 +71,14 @@ internal static class DeliveryWebhookEndpoints
         var body = buffer.ToArray();
         if (body.Length > MaxWebhookBytes)
         {
-            return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Gövde çok büyük.");
+            return LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, MarketingMessages.Endpoint.BodyTooLarge);
         }
 
         var (valid, failure) = WebhookSignature.Verify(secret, http.Request.Headers["X-Modulix-Timestamp"].ToString(), http.Request.Headers["X-Modulix-Signature"].ToString(), body, time.GetUtcNow());
         if (!valid)
         {
             log.LogWarning("Teslim olayı webhook'u reddedildi ({Provider}): {Reason}", name, failure);
-            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "İmza geçersiz.");
+            return LocalizedProblems.Problem(StatusCodes.Status401Unauthorized, MarketingMessages.Endpoint.SignatureInvalid);
         }
 
         WebhookBody? payload;
@@ -93,7 +93,7 @@ internal static class DeliveryWebhookEndpoints
 
         if (payload is null || string.IsNullOrWhiteSpace(payload.Reference) || !TryTenantOf(payload.Reference, out var tenantId))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Olay geçersiz.");
+            return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, MarketingMessages.Endpoint.EventInvalid);
         }
 
         // Erişime açık olmayan firma ve yazılabilir olmayan modül aynı yanıtı alır.
@@ -105,7 +105,7 @@ internal static class DeliveryWebhookEndpoints
         await using var scope = opened;
         var applied = await scope.ServiceProvider.GetRequiredService<IDeliveryEvents>().ApplyAsync(
             new DeliveryEventInput(payload.Type ?? string.Empty, payload.Channel ?? string.Empty, payload.Address ?? string.Empty, payload.Note), ct);
-        return applied ? Results.Ok(new DeliveryWebhookResult(true)) : Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Olay geçersiz.");
+        return applied ? Results.Ok(new DeliveryWebhookResult(true)) : LocalizedProblems.Problem(StatusCodes.Status400BadRequest, MarketingMessages.Endpoint.EventInvalid);
     }
 
     /// <summary>Referans <c>{tenant:N}.{rastgele}</c> biçimindedir: ilk parça tenant kimliğidir (gizli değil; kimlik doğrulama imzadadır).</summary>

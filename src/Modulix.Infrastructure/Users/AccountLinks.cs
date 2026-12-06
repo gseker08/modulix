@@ -19,10 +19,13 @@ public sealed record AccountLinkResult(ModulixUser? User, Guid? TenantId, bool I
     /// <summary>Davet kabulünde etkinleşen üyeliklerin firmaları (kişinin bekleyen tüm davetleri).</summary>
     public IReadOnlyList<Guid> AcceptedTenantIds { get; init; } = [];
 
+    /// <summary><see cref="PasswordErrors"/> ile aynı sırada kimlik hata kodları (<c>IdentityError.Code</c>); uç nokta iletiyi bu koda göre çevirir.</summary>
+    public IReadOnlyList<string> PasswordErrorCodes { get; init; } = [];
+
     public static AccountLinkResult Invalid { get; } = new(null, null, true, []);
 
     public static AccountLinkResult WeakPassword(IdentityResult result) =>
-        new(null, null, false, result.Errors.Select(e => e.Description).ToList());
+        new(null, null, false, result.Errors.Select(e => e.Description).ToList()) { PasswordErrorCodes = [.. result.Errors.Select(e => e.Code)] };
 }
 
 /// <summary>

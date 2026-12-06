@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
@@ -154,7 +156,7 @@ public static class AuthEndpoints
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "E-posta ve şifre zorunludur.");
+            return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.Auth.CredentialsRequired);
         }
 
         var client = Client(http);
@@ -211,7 +213,7 @@ public static class AuthEndpoints
         var user = await signIn.GetTwoFactorAuthenticationUserAsync();
         if (user is null || !user.TwoFactorEnabled)
         {
-            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Girişin süresi doldu. E-posta ve şifrenizle yeniden giriş yapın.");
+            return LocalizedProblems.Problem(StatusCodes.Status401Unauthorized, HostMessages.Auth.SessionExpired);
         }
 
         var client = Client(http);
@@ -232,7 +234,7 @@ public static class AuthEndpoints
             }
 
             await audit.RecordAsync(user, AuditAction.SignInFailed, null, client, ct, AccountAuditReasons.WrongTwoFactorCode);
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Kod doğru değil. Uygulamadaki güncel kodu veya bir kurtarma kodunu girin.");
+            return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.Auth.CodeInvalid);
         }
 
         await users.ResetAccessFailedCountAsync(user);
@@ -318,7 +320,7 @@ public static class AuthEndpoints
         var membership = await directory.FindActiveAsync(user.Id, request.TenantId, ct);
         if (membership is null)
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Bu tenant'a erişiminiz yok.");
+            return LocalizedProblems.Problem(StatusCodes.Status403Forbidden, HostMessages.Auth.TenantDenied);
         }
 
         // Firma seçmek o firmaya giriştir; denetim kaydına yalnızca seçilen firmada yazılır.
@@ -354,7 +356,7 @@ public static class AuthEndpoints
         {
             // Yetkisiz şirket seçimi güvenlik denetiminde görünür; erişim yine reddedilir.
             await audit.RecordAsync(user, AuditAction.CompanySelectionDenied, [tenant.Current!.TenantId], Client(http), ct);
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Bu şirkete erişiminiz yok.");
+            return LocalizedProblems.Problem(StatusCodes.Status403Forbidden, ServerMessages.Record.CompanyDenied);
         }
 
         await IssueSessionAsync(http, signIn, user, tenant.Current!.TenantId, SessionId(principal)!.Value, request.CompanyId);
@@ -364,7 +366,7 @@ public static class AuthEndpoints
     private static async Task<IResult> GetInvitationAsync(Guid uyelik, string? token, AccountLinks links, CancellationToken ct) =>
         await links.FindInvitationAsync(uyelik, token, ct) is { } invitation
             ? Results.Ok(new InvitationInfoResponse(invitation.TenantName, invitation.Email, invitation.DisplayName))
-            : InvalidLink("Davet bağlantısı geçersiz veya süresi dolmuş. Kuruluşunuzun yöneticisinden yeni davet isteyin.");
+            : InvalidLink(HostMessages.Auth.InvitationInvalid);
 
     /// <summary>Şifreyi belirler, daveti kabul eder ve davet eden tenant'ta oturum açar.</summary>
     private static async Task<IResult> AcceptInvitationAsync(
@@ -382,8 +384,8 @@ public static class AuthEndpoints
         if (!result.Succeeded)
         {
             return result.InvalidLink
-                ? InvalidLink("Davet bağlantısı geçersiz veya süresi dolmuş. Kuruluşunuzun yöneticisinden yeni davet isteyin.")
-                : WeakPassword(result);
+                ? InvalidLink(HostMessages.Auth.InvitationInvalid)
+                : WeakPassword(result, http);
         }
 
         var user = result.User!;
@@ -406,8 +408,8 @@ public static class AuthEndpoints
         if (!result.Succeeded)
         {
             return result.InvalidLink
-                ? InvalidLink("Şifre sıfırlama bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Giriş sayfasındaki \"Şifremi unuttum\" ile yeni bağlantı isteyin.")
-                : WeakPassword(result);
+                ? InvalidLink(HostMessages.Auth.ResetLinkInvalid)
+                : WeakPassword(result, http);
         }
 
         await audit.RecordAsync(result.User!, AuditAction.PasswordReset, null, Client(http), ct);
@@ -418,7 +420,7 @@ public static class AuthEndpoints
     private static async Task<IResult> ForgotPasswordAsync(
         ForgotPasswordRequest request, HttpContext http, AccountSecurity account, CancellationToken ct) =>
         await account.RequestPasswordResetAsync(request.Email, PublicUrl.Resolve(http), Client(http), ct) == ForgotPasswordResult.TooManyRequests
-            ? Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Çok sayıda istek yapıldı. Bir süre sonra tekrar deneyin.")
+            ? LocalizedProblems.Problem(StatusCodes.Status429TooManyRequests, HostMessages.Auth.TooManyRequests)
             : Results.Accepted();
 
     private static async Task<IResult> ConfirmEmailChangeAsync(
@@ -426,8 +428,8 @@ public static class AuthEndpoints
         await account.ConfirmEmailChangeAsync(request.UserId, request.Email, request.Token, PublicUrl.Resolve(http), Client(http), ct) switch
         {
             EmailChangeResult.Changed => Results.NoContent(),
-            EmailChangeResult.AddressUnavailable => InvalidLink("Bu e-posta adresi kullanılamıyor. Hesabınızın e-postası değişmedi."),
-            _ => InvalidLink("Onay bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Hesabım sayfasından yeniden isteyin."),
+            EmailChangeResult.AddressUnavailable => InvalidLink(HostMessages.Auth.EmailUnavailable),
+            _ => InvalidLink(HostMessages.Auth.ConfirmLinkInvalid),
         };
 
     internal static Guid? SessionId(ClaimsPrincipal principal) =>
@@ -473,20 +475,38 @@ public static class AuthEndpoints
             PreferredLanguage: LanguageOptions.Normalize(user.PreferredLanguage));
     }
 
-    private static IResult InvalidLink(string message) =>
-        Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: message);
+    private static IResult InvalidLink(ServerMessage message) =>
+        LocalizedProblems.Problem(StatusCodes.Status400BadRequest, message);
 
-    private static IResult WeakPassword(AccountLinkResult result) =>
-        Results.ValidationProblem(
-            new Dictionary<string, string[]> { ["password"] = [.. result.PasswordErrors] },
-            title: "Şifre kurallara uymuyor.",
-            statusCode: StatusCodes.Status422UnprocessableEntity);
+    private static IResult WeakPassword(AccountLinkResult result, HttpContext http)
+    {
+        PasswordOptions options = http.RequestServices.GetRequiredService<IOptions<IdentityOptions>>().Value.Password;
+        ServerMessage[] messages =
+        [
+            .. result.PasswordErrors.Select((error, index) =>
+                PasswordMessage(index < result.PasswordErrorCodes.Count ? result.PasswordErrorCodes[index] : null, options) ?? new ServerMessage(error)),
+        ];
+        return LocalizedProblems.ValidationProblem(
+            new Dictionary<string, ServerMessage[]> { ["password"] = messages },
+            StatusCodes.Status422UnprocessableEntity,
+            HostMessages.Auth.WeakPassword);
+    }
+
+    /// <summary>Kimlik hata kodunun çevrilebilir iletisi; tanınmayan kodda <c>null</c> (Türkçe açıklama olduğu gibi döner).</summary>
+    private static ServerMessage? PasswordMessage(string? code, PasswordOptions options) => code switch
+    {
+        nameof(IdentityErrorDescriber.PasswordTooShort) => HostMessages.Auth.PasswordTooShort(options.RequiredLength),
+        nameof(IdentityErrorDescriber.PasswordRequiresNonAlphanumeric) => HostMessages.Auth.PasswordRequiresNonAlphanumeric,
+        nameof(IdentityErrorDescriber.PasswordRequiresDigit) => HostMessages.Auth.PasswordRequiresDigit,
+        nameof(IdentityErrorDescriber.PasswordRequiresLower) => HostMessages.Auth.PasswordRequiresLower,
+        nameof(IdentityErrorDescriber.PasswordRequiresUpper) => HostMessages.Auth.PasswordRequiresUpper,
+        nameof(IdentityErrorDescriber.PasswordRequiresUniqueChars) => HostMessages.Auth.PasswordRequiresUniqueChars(options.RequiredUniqueChars),
+        nameof(IdentityErrorDescriber.UserAlreadyHasPassword) => HostMessages.Auth.UserAlreadyHasPassword,
+        _ => null,
+    };
 
     private static IResult Locked() =>
-        Results.Problem(
-            statusCode: StatusCodes.Status423Locked,
-            title: "Hesap geçici olarak kilitlendi.",
-            detail: "Çok sayıda hatalı deneme yapıldı. 15 dakika sonra tekrar deneyin.");
+        LocalizedProblems.Problem(StatusCodes.Status423Locked, HostMessages.Auth.LockedTitle, HostMessages.Auth.LockedDetail);
 
     /// <summary>Var olmayan hesap için yapılan sahte şifre doğrulamasının karması (zamanlama eşitleme).</summary>
     private static readonly Lazy<string> DummyPasswordHash = new(() =>
@@ -494,5 +514,5 @@ public static class AuthEndpoints
 
     // Kullanıcının var olup olmadığı belli edilmez.
     private static IResult InvalidCredentials() =>
-        Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "E-posta veya şifre hatalı.");
+        LocalizedProblems.Problem(StatusCodes.Status401Unauthorized, HostMessages.Auth.InvalidCredentials);
 }

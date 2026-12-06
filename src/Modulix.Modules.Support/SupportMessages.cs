@@ -9,6 +9,19 @@ namespace Modulix.Modules.Support;
 /// </summary>
 internal static class SupportMessages
 {
+    /// <summary>Uç nokta (ek dosya ve anket portalı) iletileri.</summary>
+    public static class Endpoint
+    {
+        public static ServerMessage FileTooLarge(long megabytes) =>
+            ServerMessage.Of("support.server.endpoint.file-too-large", "Dosya en fazla {0} MB olabilir.", megabytes);
+
+        public static ServerMessage BodyTooLarge => ServerMessage.Of("support.server.endpoint.body-too-large", "Gövde çok büyük.");
+
+        public static ServerMessage LinkInvalid => ServerMessage.Of("support.server.endpoint.link-invalid", "Bağlantı geçersiz.");
+
+        public static ServerMessage SurveyStateChanged => ServerMessage.Of("support.server.endpoint.survey-state-changed", "Anket durumu değişti.");
+    }
+
     /// <summary>Kayıt alanı biçimi.</summary>
     public static class Field
     {

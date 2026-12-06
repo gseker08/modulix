@@ -113,7 +113,7 @@ public static class ResourceEndpoints
         }
 
         private static IResult InvalidBody() =>
-            Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Geçersiz istek.", detail: "Gövde JSON olmalıdır.");
+            LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.Resource.InvalidRequest, HostMessages.Resource.BodyMustBeJson);
     }
 
     /// <summary>İstek gövdesi → kayıt alanları. Tipli istek her alanı gönderir: PUT kaydın tamamını yazar.</summary>

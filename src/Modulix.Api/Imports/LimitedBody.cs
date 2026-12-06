@@ -7,7 +7,7 @@ public static class LimitedBody
 {
     public static async Task<(byte[]? Content, IResult? Problem)> ReadAsync(HttpRequest http, int limit, CancellationToken ct)
     {
-        var tooLarge = Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: $"Dosya en fazla {limit / (1024 * 1024)} MB olabilir.");
+        var tooLarge = LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, HostMessages.Imports.FileTooLarge(limit / (1024 * 1024)));
         if (http.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } sizeLimit)
         {
             sizeLimit.MaxRequestBodySize = limit + 1024;

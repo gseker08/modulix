@@ -78,6 +78,31 @@ internal static class LogisticsMessages
             ServerMessage.Of("logistics.server.carrier.overlap", "Bu taşıyıcının \"{0}\" anlaşması aynı tarihlerde geçerli; tarihleri değiştirin ya da diğer anlaşmayı pasife alın.", agreement);
     }
 
+    /// <summary>Güzergâh kaydı (dilim 2a).</summary>
+    public static class Lane
+    {
+        public static ServerMessage PartyNotFound =>
+            ServerMessage.Of("logistics.server.lane.party-not-found", "Firma bulunamadı.");
+
+        public static ServerMessage RoleRequired =>
+            ServerMessage.Of("logistics.server.lane.role-required", "Güzergâh rolü seçin (müşteri ya da taşıyıcı).");
+
+        public static ServerMessage CityRequired =>
+            ServerMessage.Of("logistics.server.lane.city-required", "Şehir girin.");
+
+        public static ServerMessage CountryInvalid =>
+            ServerMessage.Of("logistics.server.lane.country-invalid", "İki harfli geçerli bir ülke kodu girin (ör. TR).");
+
+        public static ServerMessage SamePlace =>
+            ServerMessage.Of("logistics.server.lane.same-place", "Çıkış ve varış aynı yer olamaz.");
+
+        public static ServerMessage Duplicate =>
+            ServerMessage.Of("logistics.server.lane.duplicate", "Bu firmanın aynı rota ve taşıma türüyle etkin bir güzergâhı zaten var.");
+
+        public static ServerMessage MatchNotCustomerLane =>
+            ServerMessage.Of("logistics.server.lane.match-not-customer-lane", "Eşleşme yalnızca müşteri güzergâhı için sorgulanabilir.");
+    }
+
     /// <summary>Araç seçimi (Filo modülü).</summary>
     public static class Vehicle
     {
@@ -133,6 +158,9 @@ internal static class LogisticsMessages
 
         public static ServerMessage ExternalRefExists =>
             ServerMessage.Of("logistics.server.cargo.external-ref-exists", "Bu referansla açılmış bir talep zaten var.");
+
+        public static ServerMessage SourceQuoteViaBridge =>
+            ServerMessage.Of("logistics.server.cargo.source-quote-via-bridge", "Kaynağı teklif olan talep yalnızca kabul edilmiş tekliften açılır.");
 
         public static ServerMessage ShipmentLocked =>
             ServerMessage.Of("logistics.server.cargo.shipment-locked", "Yüklemesi başlamış, teslim edilmiş ya da iptal edilmiş sevkiyatın yük bilgisi değiştirilemez.");
@@ -392,6 +420,31 @@ internal static class LogisticsMessages
 
         public static ServerMessage OnlyInTransit =>
             ServerMessage.Of("logistics.server.delivery.only-in-transit", "Yalnızca yoldaki sevkiyat için teslim kaydedilir.");
+    }
+
+    /// <summary>Kabul edilmiş tekliften taşıma talebi.</summary>
+    public static class FromQuote
+    {
+        public static ServerMessage PermissionNeeded(string permission) =>
+            ServerMessage.Of("logistics.server.from-quote.permission-needed", "Tekliften taşıma talebi açmak için '{0}' izni gerekir.", permission);
+
+        public static ServerMessage SourceUnavailable =>
+            ServerMessage.Of("logistics.server.from-quote.source-unavailable", "Teklif kaynağı kullanılamıyor; kabul edilmiş teklif bulunamadı.");
+
+        public static ServerMessage SectionClosed =>
+            ServerMessage.Of("logistics.server.from-quote.section-closed", "Teklifler bölümü firmanızda kapalı.");
+
+        public static ServerMessage QuoteNotFound =>
+            ServerMessage.Of("logistics.server.from-quote.quote-not-found", "Kabul edilmiş teklif bulunamadı.");
+
+        public static ServerMessage PartyMissing =>
+            ServerMessage.Of("logistics.server.from-quote.party-missing", "Teklifin müşterisi ortak müşteri kaydıyla eşleşmedi; taşıma talebi açılamaz.");
+
+        public static ServerMessage RequestKeyFormat =>
+            ServerMessage.Of("logistics.server.from-quote.request-key-format", "İstek anahtarı 8-32 harf ya da rakamdan oluşmalıdır.");
+
+        public static ServerMessage AlreadyCreated =>
+            ServerMessage.Of("logistics.server.from-quote.already-created", "Bu istekle tekliften zaten bir taşıma talebi açıldı.");
     }
 
     /// <summary>Operasyon panosu.</summary>

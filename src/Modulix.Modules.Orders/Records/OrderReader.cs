@@ -21,6 +21,14 @@ internal sealed class OrderReader(IModuleData data)
     public async Task<List<SalesOrderLine>> LinesAsync(Guid orderId, CancellationToken cancellationToken) =>
         await data.Set<SalesOrderLine>().Where(l => l.OrderId == orderId).OrderBy(l => l.Position).ToListAsync(cancellationToken);
 
+    /// <summary>Faturalama sözleşmesi için sipariş (izlenmez).</summary>
+    public Task<SalesOrder?> OrderForBillingAsync(Guid orderId, CancellationToken cancellationToken) =>
+        data.Set<SalesOrder>().AsNoTracking().SingleOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+    /// <summary>Faturalama sözleşmesi için siparişin kalemleri (izlenmez).</summary>
+    public async Task<List<SalesOrderLine>> LinesForBillingAsync(Guid orderId, CancellationToken cancellationToken) =>
+        await data.Set<SalesOrderLine>().AsNoTracking().Where(l => l.OrderId == orderId).OrderBy(l => l.Position).ToListAsync(cancellationToken);
+
     public Task<int> ActiveLineCountAsync(Guid orderId, CancellationToken cancellationToken) =>
         data.Set<SalesOrderLine>().AsNoTracking().CountAsync(l => l.OrderId == orderId && !l.IsCancelled, cancellationToken);
 

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Support.Lifecycle;
@@ -91,7 +92,7 @@ internal static class SupportChannelEndpoints
 
             if (http.ContentLength > limit)
             {
-                return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: $"Dosya en fazla {limit / (1024 * 1024)} MB olabilir.");
+                return LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, SupportMessages.Endpoint.FileTooLarge(limit / (1024 * 1024)));
             }
 
             using var buffer = new MemoryStream();
@@ -101,7 +102,7 @@ internal static class SupportChannelEndpoints
             {
                 if (buffer.Length + read > limit)
                 {
-                    return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: $"Dosya en fazla {limit / (1024 * 1024)} MB olabilir.");
+                    return LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, SupportMessages.Endpoint.FileTooLarge(limit / (1024 * 1024)));
                 }
 
                 buffer.Write(chunk, 0, read);
@@ -288,16 +289,17 @@ internal static class SupportChannelEndpoints
             sizeLimit.MaxRequestBodySize = SurveyBodyMaxBytes;
         }
 
-        return http.Request.ContentLength > SurveyBodyMaxBytes ? Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Gövde çok büyük.") : null;
+        return http.Request.ContentLength > SurveyBodyMaxBytes ? LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, SupportMessages.Endpoint.BodyTooLarge) : null;
     }
 
-    private static IResult Unknown() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Bağlantı geçersiz.");
+    private static IResult Unknown() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, SupportMessages.Endpoint.LinkInvalid);
 
     private static IResult Failure<T>(SurveyPortalResult<T> result) => result.Error switch
     {
-        SurveyPortalError.Invalid => Results.ValidationProblem(
-            (result.Fields ?? new Dictionary<string, string>()).ToDictionary(f => f.Key, f => new[] { f.Value }), title: result.Message, statusCode: StatusCodes.Status400BadRequest),
-        SurveyPortalError.Conflict => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: result.Message ?? "Anket durumu değişti."),
+        SurveyPortalError.Invalid => LocalizedProblems.ValidationProblem(
+            (result.Fields ?? new Dictionary<string, string>()).ToDictionary(f => f.Key, f => new ServerMessage[] { f.Value }),
+            StatusCodes.Status400BadRequest, result.Message is null ? null : (ServerMessage)result.Message),
+        SurveyPortalError.Conflict => LocalizedProblems.Problem(StatusCodes.Status409Conflict, result.Message is { } conflict ? (ServerMessage)conflict : SupportMessages.Endpoint.SurveyStateChanged),
         _ => Unknown(),
     };
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Api.Access;
 using Modulix.Core.Automation;
 using Modulix.Core.Contracts.Automation;
@@ -34,7 +35,7 @@ public static class AutomationEndpoints
         group.MapPost("/templates/{templateKey}/use", (string templateKey, IAutomationTemplates templates, CancellationToken ct) => RunAsync(async () =>
             await templates.UseAsync(templateKey, ct) is { } detail
                 ? Results.Created($"/api/automation/rules/{detail.Rule.Id}", ToDto(detail))
-                : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Şablon bulunamadı.")))
+                : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Automation.TemplateNotFound)))
             .RequirePermission(CoreModule.Permissions.ManageAutomation);
 
         group.MapGet("/rules", async (
@@ -42,9 +43,8 @@ public static class AutomationEndpoints
         {
             if (!AutomationRuleQuery.IsValidSort(sort))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["sort"] = [$"Sıralama anahtarı şunlardan biri olmalı: {string.Join(", ", AutomationRuleQuery.SortKeys)} (başına - azalan)."] },
-                    statusCode: StatusCodes.Status400BadRequest);
+                return LocalizedProblems.ValidationProblem(
+                    "sort", HostMessages.Automation.SortKeys(string.Join(", ", AutomationRuleQuery.SortKeys)), StatusCodes.Status400BadRequest);
             }
 
             AutomationRuleStatus? parsed = null;
@@ -52,9 +52,7 @@ public static class AutomationEndpoints
             {
                 if (!Enum.TryParse<AutomationRuleStatus>(status, ignoreCase: true, out var value))
                 {
-                    return Results.ValidationProblem(
-                        new Dictionary<string, string[]> { ["status"] = ["Durum Draft, Active ya da Inactive olmalı."] },
-                        statusCode: StatusCodes.Status400BadRequest);
+                    return LocalizedProblems.ValidationProblem("status", HostMessages.Automation.RuleStatus, StatusCodes.Status400BadRequest);
                 }
 
                 parsed = value;
@@ -115,8 +113,7 @@ public static class AutomationEndpoints
             // Başlığa göre sıralama (ADR-0036): yalnızca bilinen anahtarlar kabul edilir.
             if (!string.IsNullOrEmpty(sort) && !AutomationRunQuery.SortKeys.Contains(sort))
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]> { ["sort"] = ["Geçersiz sıralama."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                return LocalizedProblems.ValidationProblem("sort", ServerMessages.Validation.InvalidSort, StatusCodes.Status422UnprocessableEntity);
             }
 
             AutomationRunStatus? parsed = null;
@@ -124,9 +121,7 @@ public static class AutomationEndpoints
             {
                 if (!Enum.TryParse<AutomationRunStatus>(status, ignoreCase: true, out var value))
                 {
-                    return Results.ValidationProblem(
-                        new Dictionary<string, string[]> { ["status"] = ["Durum Pending, Running, Succeeded, Failed, Cancelled ya da NotMatched olmalı."] },
-                        statusCode: StatusCodes.Status400BadRequest);
+                    return LocalizedProblems.ValidationProblem("status", HostMessages.Automation.RunStatus, StatusCodes.Status400BadRequest);
                 }
 
                 parsed = value;
@@ -185,16 +180,16 @@ public static class AutomationEndpoints
         }
         catch (Exception ex) when (ex is AutomationRuleException or FormatException)
         {
-            return Results.ValidationProblem(
-                new Dictionary<string, string[]> { ["definition"] = [ex.Message] },
-                title: "Lütfen kural bilgilerini düzeltin.",
-                statusCode: StatusCodes.Status400BadRequest);
+            return LocalizedProblems.ValidationProblem(
+                new Dictionary<string, ServerMessage[]> { ["definition"] = [ex.Message] },
+                StatusCodes.Status400BadRequest,
+                HostMessages.Automation.FixRule);
         }
     }
 
-    private static IResult RuleNotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Kural bulunamadı.");
+    private static IResult RuleNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Automation.RuleNotFound);
 
-    private static IResult RunNotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Çalışma bulunamadı.");
+    private static IResult RunNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Automation.RunNotFound);
 
     private static IResult ToProblem(RecordError error) => error.Code switch
     {

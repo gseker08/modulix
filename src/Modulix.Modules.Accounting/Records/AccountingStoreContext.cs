@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Currency;
 using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Numbering;
@@ -6,6 +7,8 @@ using Modulix.Core.Contracts.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Accounting.Domain;
+using Modulix.Modules.Accounting.EDocuments;
+using Modulix.Modules.Orders.Contracts.Billing;
 
 namespace Modulix.Modules.Accounting.Records;
 
@@ -40,6 +43,37 @@ internal sealed class AccountingStoreContext(
     /// <summary>İş akışı kapısı: durum, numara, kur ve kesim bilgileri yalnızca kapı açıkken yazılır.</summary>
     public InvoiceWorkflowGate Gate => gate;
 
+    /// <summary>e-belge oluşturma kapısı ve kayıtlı sağlayıcılar (dilim 7); çağrı anında çözülür.</summary>
+    public EDocumentGate EDocumentDrafts => services.GetRequiredService<EDocumentGate>();
+
+    public IEDocumentProviders EDocumentProviders => services.GetRequiredService<IEDocumentProviders>();
+
+    /// <summary>Sipariş kalemi faturalama defteri (dilim 5); çağıranın işleminde yazar.</summary>
+    public OrderBillingLedger Billing => new(data);
+
+    /// <summary>Siparişler modülünün anahtarı (isteğe bağlı bağımlılık, ADR-0051).</summary>
+    public const string OrdersModuleKey = "orders";
+
+    /// <summary>
+    /// Faturalanabilir siparişi okur (dilim 5). Siparişler modülü kapalıysa ya da sözleşme çözülemezse anlamlı hata; görünürlük ve tutar görme
+    /// izni sipariş tarafında boru hattıyla denetlenir.
+    /// </summary>
+    public async Task<RecordResult<BillableOrder>> LoadBillableOrderAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        IBillableOrderSource? source = services.GetService<IBillableOrderSource>();
+        if (source is null || !await services.GetRequiredService<ICurrentAccess>().IsModuleEnabledAsync(OrdersModuleKey, cancellationToken))
+        {
+            return RecordResult<BillableOrder>.Fail(RecordErrorCode.FeatureNotLicensed, AccountingMessages.OrderBilling.OrdersUnavailable);
+        }
+
+        // Faturalanamayan durum (taslak, iptal) sipariş tarafında çakışma sayılır; fatura isteğinde doğrulama hatasıdır.
+        RecordResult<BillableOrder> order = await source.GetAsync(orderId, cancellationToken);
+        return !order.IsSuccess && order.Error!.Code == RecordErrorCode.Conflict
+            ? RecordResult<BillableOrder>.Fail(RecordErrorCode.ValidationFailed, order.Error.Message,
+                [new RecordFieldError("orderId", order.Error.Message) { MessageKey = order.Error.MessageKey, MessageArgs = order.Error.MessageArgs }])
+            : order;
+    }
+
     /// <summary>İsteği yapan kullanıcı; aktif tenant yoksa null.</summary>
     public Guid? CurrentUserId => tenant.Current?.UserId;
 }
@@ -60,6 +94,18 @@ internal sealed class InvoiceWorkflowGate
     /// </summary>
     public Func<AccountingStoreContext, AccountingEntity, CancellationToken, Task>? Effect { get; private set; }
 
+    /// <summary>
+    /// Siparişten fatura oluşturma kapsamı (dilim 5): yalnız bu kapsam açıkken yeni satış faturasına kaynak sipariş ve kalem bağı yazılır; genel
+    /// kayıt uçlarından gelen <c>sourceOrderLineId</c> reddedilir.
+    /// </summary>
+    public SourceOrderInfo? CreationSource { get; private set; }
+
+    public IDisposable OpenCreation(Guid orderId, string orderNumber)
+    {
+        CreationSource = new SourceOrderInfo(orderId, orderNumber);
+        return new Closer(this);
+    }
+
     public IDisposable Open<TEntity>(IReadOnlyList<string> permissions, Func<AccountingStoreContext, TEntity, CancellationToken, Task> effect)
         where TEntity : AccountingEntity
     {
@@ -74,9 +120,13 @@ internal sealed class InvoiceWorkflowGate
         {
             gate.Permissions = null;
             gate.Effect = null;
+            gate.CreationSource = null;
         }
     }
 }
+
+/// <summary>Faturanın kaynak siparişi (dilim 5).</summary>
+internal sealed record SourceOrderInfo(Guid OrderId, string Number);
 
 /// <summary>Liste filtresi: değeri okuyup sorguya uygular. Değer geçersizse null döner (doğrulama hatası olur).</summary>
 internal delegate IQueryable<TEntity>? RecordFilter<TEntity>(IQueryable<TEntity> source, string value);

@@ -13,6 +13,7 @@ public static class LogisticsLookupDefinitions
     public const string DriverCarrier = "logistics.driver.carrier";
     public const string DriverVehicle = "logistics.driver.vehicle";
     public const string TermsCarrier = "logistics.carrier-terms.carrier";
+    public const string LaneParty = "logistics.lane.party";
     public const string TripVehicle = "logistics.trip.vehicle";
     public const string TripTrailer = "logistics.trip.trailer";
     public const string TripCarrier = "logistics.trip.carrier";
@@ -77,6 +78,12 @@ public static class LogisticsLookupDefinitions
             SearchDescription = "Ünvan, vergi numarası, e-posta, telefon ve şehir (yalnızca \"Taşıyıcı\" rolündeki firmalar)",
             FixedFilterName = "relationshipRole",
             FixedFilterValue = LogisticsModule.RelationshipRoles.Carrier,
+        },
+        new(LaneParty, LogisticsModule.Entities.Lane, "partyId", "Firma", LookupTargetKind.Record, SharedEntities.Party)
+        {
+            LabelFields = PartyLabel,
+            SecondaryFields = PartySecondary,
+            SearchDescription = "Ünvan, vergi numarası, e-posta, telefon ve şehir",
         },
         new(TripVehicle, LogisticsModule.Entities.Trip, "vehicleId", "Araç", LookupTargetKind.Record, VehicleEntityKey)
         {

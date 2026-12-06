@@ -289,7 +289,7 @@ public class AccountingInvoiceTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync(Accounts)).StatusCode);
 
         // Bölüm kapalı: satış faturaları 403, cari (çekirdek) açık kalır.
-        await CloseSectionAsync(admin, "accounting.sales-invoices,accounting.sales-returns");
+        await CloseSectionAsync(admin, "accounting.e-documents,accounting.sales-invoices,accounting.sales-returns");
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(Sales)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync($"/api/accounting/sales-invoices/{draft.Id}/cancel",
             new CancelInvoiceRequest(issued.Invoice.Version, "Kapalı bölüm"))).StatusCode);

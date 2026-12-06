@@ -39,6 +39,17 @@
         <div class="alert alert-danger" role="alert">@layoutError</div>
     }
 
+    @if (FromQuoteId is { } fromQuote)
+    {
+        <p class="text-muted" role="status">
+            <span class="badge">@Texts.Get("logistics.cargo-editor.from-quote")</span>
+            @if (CanOpenQuote)
+            {
+                <a href="crm/teklifler/@fromQuote">@(quoteNumber ?? Texts.Get("logistics.cargo-editor.from-quote-open"))</a>
+            }
+        </p>
+    }
+
     @if (Record is not null)
     {
         <LogisticsActionsBar Kind="@Kind" Record="Record" Changed="ActionDoneAsync" />
@@ -101,7 +112,7 @@
                         <select id="cargo-from-country" class="form-select" @bind="form.PickupCountry">
                             @foreach (var country in CountryCatalog.All)
                             {
-                                <option value="@country.Code">@country.NameTr (@country.Code)</option>
+                                <option value="@country.Code">@country.Name(UiLanguage.Code) (@country.Code)</option>
                             }
                         </select>
                         <FieldError Field="pickupCountry" Errors="errors" />
@@ -111,7 +122,7 @@
                         <select id="cargo-to-country" class="form-select" @bind="form.DeliveryCountry">
                             @foreach (var country in CountryCatalog.All)
                             {
-                                <option value="@country.Code">@country.NameTr (@country.Code)</option>
+                                <option value="@country.Code">@country.Name(UiLanguage.Code) (@country.Code)</option>
                             }
                         </select>
                         <FieldError Field="deliveryCountry" Errors="errors" />
@@ -210,6 +221,8 @@
     private bool busy;
     private RecordResponse? source;
     private bool initialized;
+    private string? quoteNumber;
+    private Guid? loadedQuoteId;
 
     /// <summary><c>requests</c> (taşıma talebi) ya da <c>shipments</c> (sevkiyat).</summary>
     [Parameter, EditorRequired] public string Kind { get; set; } = LogisticsLabels.Requests;
@@ -293,6 +306,35 @@
             };
         errors = null;
         message = null;
+    }
+
+    /// <summary>Kaynağı teklif olan talepte teklifin kimliği (dış referansın ön eki: <c>{quoteId:N}/{anahtar}</c>); yoksa null.</summary>
+    private Guid? FromQuoteId =>
+        IsRequest && Record is { } r && WarehouseLabels.Text(r, "source") == "quote"
+        && WarehouseLabels.Text(r, "externalRef") is { } reference && reference.Split('/')[0] is { } head && Guid.TryParseExact(head, "N", out var id)
+            ? id
+            : null;
+
+    /// <summary>Teklif no ve bağlantı yalnızca kaynak okunabiliyorsa (CRM açık ve teklif okuma izni) gösterilir; yoksa yalnızca etiket.</summary>
+    private bool CanOpenQuote => Session.IsModuleEnabled(CrmAccess.ModuleKey) && Session.Can(CrmAccess.QuotesRead);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (FromQuoteId is not { } id)
+        {
+            quoteNumber = null;
+            loadedQuoteId = null;
+            return;
+        }
+
+        if (loadedQuoteId == id || !CanOpenQuote)
+        {
+            return;
+        }
+
+        loadedQuoteId = id;
+        var result = await Api.GetAsync<QuoteDto>($"/api/crm/quotes/{id}");
+        quoteNumber = result.IsSuccess ? result.Value!.QuoteNumber : null;
     }
 
     /// <summary>Kayıttaki ülke kodu; boş ya da kayıtta hiç yoksa varsayılan (eski kayıtlar TR'dir).</summary>

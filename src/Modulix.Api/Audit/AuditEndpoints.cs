@@ -44,8 +44,7 @@ public static class AuditEndpoints
         // Başlığa göre sıralama (ADR-0036): yalnızca bilinen anahtarlar kabul edilir.
         if (!string.IsNullOrEmpty(sort) && !AuditQuery.SortKeys.Contains(sort))
         {
-            return Results.ValidationProblem(
-                new Dictionary<string, string[]> { ["sort"] = ["Geçersiz sıralama."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+            return LocalizedProblems.ValidationProblem("sort", ServerMessages.Validation.InvalidSort, StatusCodes.Status422UnprocessableEntity);
         }
 
         var zone = await ZoneAsync(settings, ct);
@@ -161,7 +160,7 @@ public static class AuditEndpoints
     {
         if (await archives.OpenAsync(id, ct) is not { } download)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Arşiv dosyası bulunamadı.");
+            return LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Audit.ArchiveNotFound);
         }
 
         var archive = download.Archive;

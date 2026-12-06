@@ -127,7 +127,7 @@ internal static class ContractSignatureEndpoints
 
         if (http.Request.ContentLength > MaxWebhookBytes)
         {
-            return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Gövde çok büyük.");
+            return LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, ContractsMessages.Endpoint.BodyTooLarge);
         }
 
         // Yalnızca yapılandırması (gizli anahtarı) olan sağlayıcı için açıktır; bilinmeyen sağlayıcı ile yapılandırılmamış sağlayıcı aynı yanıtı alır.
@@ -143,14 +143,14 @@ internal static class ContractSignatureEndpoints
         var body = buffer.ToArray();
         if (body.Length > MaxWebhookBytes)
         {
-            return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Gövde çok büyük.");
+            return LocalizedProblems.Problem(StatusCodes.Status413PayloadTooLarge, ContractsMessages.Endpoint.BodyTooLarge);
         }
 
         var (valid, failure) = SignatureWebhook.Verify(secret, http.Request.Headers["X-Modulix-Timestamp"].ToString(), http.Request.Headers["X-Modulix-Signature"].ToString(), body, time.GetUtcNow());
         if (!valid)
         {
             log.LogWarning("Sözleşme imza webhook'u reddedildi ({Provider}): {Reason}", name, failure);
-            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "İmza geçersiz.");
+            return LocalizedProblems.Problem(StatusCodes.Status401Unauthorized, ContractsMessages.Endpoint.SignatureInvalid);
         }
 
         WebhookBody? payload;
@@ -165,7 +165,7 @@ internal static class ContractSignatureEndpoints
 
         if (payload is null || string.IsNullOrWhiteSpace(payload.Reference) || !TryTenantOf(payload.Reference, out var tenantId))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Olay geçersiz.");
+            return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, ContractsMessages.Endpoint.EventInvalid);
         }
 
         // Erişime açık olmayan firma ve yazılabilir olmayan (kapalı ya da salt okunur) modül aynı yanıtı alır; istek "contracts.signature-webhook" kimliğiyle çalışır.
@@ -183,9 +183,9 @@ internal static class ContractSignatureEndpoints
             return result.Error!.Code switch
             {
                 RecordErrorCode.NotFound => Results.NotFound(),
-                RecordErrorCode.ValidationFailed => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Olay geçersiz."),
+                RecordErrorCode.ValidationFailed => LocalizedProblems.Problem(StatusCodes.Status400BadRequest, ContractsMessages.Endpoint.EventInvalid),
                 // Sürüm çakışması ve geçici hatalar: sağlayıcı yeniden dener (olay idempotenttir).
-                _ => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Olay şu an uygulanamadı; yeniden deneyin."),
+                _ => LocalizedProblems.Problem(StatusCodes.Status409Conflict, ContractsMessages.Endpoint.EventNotApplied),
             };
         }
 

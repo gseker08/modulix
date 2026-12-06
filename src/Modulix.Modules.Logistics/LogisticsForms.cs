@@ -51,6 +51,29 @@ public static class LogisticsForms
             new("performanceNote", "Performans notu", "performans", 12),
         ]),
 
+        new(LogisticsModule.Entities.Lane, "Güzergâh",
+        [new(General, "Genel bilgiler"), new("guzergah", "Güzergâh"), new("tasima", "Taşıma"), new("notlar", "Notlar")],
+        [
+            new("taraf", "Firma ve rol", "building"),
+            new("cikis", "Çıkış", "map-pin", Tab: "guzergah"),
+            new("varis", "Varış", "map-pin", Tab: "guzergah"),
+            new("tur", "Taşıma türü ve araç", "truck", Tab: "tasima"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "notlar"),
+        ],
+        [
+            new("partyId", "Firma", "taraf", 6, Required: true, Fixed: true),
+            new("role", "Rol", "taraf", 3, Required: true, Fixed: true),
+            new("isActive", "Etkin", "taraf", 3, Fixed: true),
+            new("originCity", "Çıkış şehri", "cikis", 8, Required: true, Fixed: true),
+            new("originCountry", "Çıkış ülkesi", "cikis", 4, Fixed: true),
+            new("destinationCity", "Varış şehri", "varis", 8, Required: true, Fixed: true),
+            new("destinationCountry", "Varış ülkesi", "varis", 4, Fixed: true),
+            new("transportModeKey", "Taşıma türü", "tur", 6),
+            new("vehicleType", "Araç tipi", "tur", 6),
+            new("frequency", "Sıklık", "tur", 6),
+            new("notes", "Notlar", "tur", 12),
+        ]),
+
         Cargo(LogisticsModule.Entities.TransportRequest, "Taşıma talebi", [new("externalRef", "Dış referans", "taraflar", 6)]),
         Cargo(LogisticsModule.Entities.Shipment, "Sevkiyat", [], freight: true),
 

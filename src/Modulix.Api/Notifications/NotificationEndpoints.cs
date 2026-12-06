@@ -22,7 +22,7 @@ public static class NotificationEndpoints
             Results.Ok(new UnreadNotificationCountDto(await center.UnreadCountAsync(ct))));
 
         group.MapPost("/{id:guid}/read", async (Guid id, INotificationCenter center, CancellationToken ct) =>
-            await center.MarkReadAsync(id, ct) ? Results.NoContent() : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Bildirim bulunamadı."));
+            await center.MarkReadAsync(id, ct) ? Results.NoContent() : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Notifications.NotFound));
 
         group.MapPost("/read-all", async (INotificationCenter center, CancellationToken ct) =>
         {

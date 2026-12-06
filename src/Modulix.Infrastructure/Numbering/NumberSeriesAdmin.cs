@@ -55,7 +55,9 @@ internal sealed class NumberSeriesAdmin(
         }
         catch (ArgumentException ex)
         {
-            throw new NumberSeriesException(ex.Message);
+            throw new NumberSeriesException(
+                NumberSeriesError.InvalidConfiguration, ex.Message,
+                NumberSeriesDefinition.PrefixMaxLength, NumberSeriesDefinition.MinDigits, NumberSeriesDefinition.MaxDigits);
         }
 
         AddAudit(tenant, setting, before, Snapshot(found.Series, setting));
@@ -76,7 +78,7 @@ internal sealed class NumberSeriesAdmin(
         if (series.PerCompany)
         {
             // Şirket başına seride sayaç şirket başınadır; tenant geneli ekrandan hangi şirketin ileri alınacağı seçilemez (sonraki dilim).
-            throw new NumberSeriesException("Şirket başına seride sayaç bu ekrandan ileri alınamaz.");
+            throw new NumberSeriesException(NumberSeriesError.PerCompanyAdvance, "Şirket başına seride sayaç bu ekrandan ileri alınamaz.");
         }
 
         int year = (await clock.GetAsync(cancellationToken)).Today.Year;
@@ -87,7 +89,7 @@ internal sealed class NumberSeriesAdmin(
             .SingleOrDefaultAsync(c => c.SeriesKey == seriesKey && c.CompanyId == Guid.Empty && c.Period == period, cancellationToken);
         if (counter is null)
         {
-            throw new NumberSeriesException("Bu dönemde henüz numara verilmedi; ilk belge açıldıktan sonra sayaç ileri alınabilir.");
+            throw new NumberSeriesException(NumberSeriesError.NoNumberYet, "Bu dönemde henüz numara verilmedi; ilk belge açıldıktan sonra sayaç ileri alınabilir.");
         }
 
         // Yalnızca ileri: koşul ifadenin içinde, aynı anda verilen numara değeri geçmişse güncelleme olmaz.
@@ -96,7 +98,8 @@ internal sealed class NumberSeriesAdmin(
             .ExecuteUpdateAsync(u => u.SetProperty(c => c.LastValue, nextValue - 1).SetProperty(c => c.UpdatedAt, time.GetUtcNow()), cancellationToken);
         if (updated == 0)
         {
-            throw new NumberSeriesException($"Sıradaki numara yalnızca ileri alınabilir; şu anki sıradaki sıra {counter.LastValue + 1}.");
+            throw new NumberSeriesException(
+                NumberSeriesError.OnlyForward, $"Sıradaki numara yalnızca ileri alınabilir; şu anki sıradaki sıra {counter.LastValue + 1}.", counter.LastValue + 1);
         }
 
         JsonObject before = new() { ["series"] = found.Series.DisplayName, ["nextNumber"] = series.Format(counter.LastValue + 1, year) };

@@ -212,6 +212,11 @@ public class ModulixDbContext(
 
     public DbSet<Modulix.Core.Numbering.NumberSeriesSetting> NumberSeriesSettings => Set<Modulix.Core.Numbering.NumberSeriesSetting>();
 
+    /// <summary>Giden webhook uç noktaları ve teslimleri (ADR-0064).</summary>
+    public DbSet<Modulix.Core.Webhooks.WebhookEndpoint> WebhookEndpoints => Set<Modulix.Core.Webhooks.WebhookEndpoint>();
+
+    public DbSet<Modulix.Core.Webhooks.WebhookDelivery> WebhookDeliveries => Set<Modulix.Core.Webhooks.WebhookDelivery>();
+
     /// <summary>Kayıtlara bağlı dosyaların üst verisi (ADR-0040); içerik depolama adaptöründedir.</summary>
     public DbSet<Modulix.Core.Files.StoredFile> StoredFiles => Set<Modulix.Core.Files.StoredFile>();
 

@@ -30,7 +30,7 @@
             <option value="">@Texts.Get("logistics.places.all-countries")</option>
             @foreach (var c in CountryCatalog.All)
             {
-                <option value="@c.Code">@c.NameTr (@c.Code)</option>
+                <option value="@c.Code">@c.Name(UiLanguage.Code) (@c.Code)</option>
             }
         </select>
         <GridColumnPicker State="grid" Changed="ColumnsChanged" />
@@ -175,7 +175,7 @@
     {
         "name" => @<text>@WarehouseLabels.Text(place, "name")</text>,
         "kind" => @<text>@Lookups.Label(LogisticsAccess.PlaceKindList, WarehouseLabels.Text(place, "kindKey"))</text>,
-        "country" => @<text>@CountryCatalog.NameOf(WarehouseLabels.Text(place, "countryCode"))</text>,
+        "country" => @<text>@CountryCatalog.NameOf(WarehouseLabels.Text(place, "countryCode"), UiLanguage.Code)</text>,
         "city" => @<text>@(WarehouseLabels.Text(place, "city") is { Length: > 0 } city ? city : "—")</text>,
         "address" => @<text>@(WarehouseLabels.Text(place, "addressLine") is { Length: > 0 } line ? line : "—")</text>,
         "location" => @<text>@Coordinates(place)</text>,

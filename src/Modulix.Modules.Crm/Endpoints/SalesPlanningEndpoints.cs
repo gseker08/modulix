@@ -91,7 +91,7 @@ internal static class SalesPlanningEndpoints
     {
         if (!Enum.TryParse<SalesCard>(card, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed) || char.IsDigit(card[0]))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["card"] = [$"Şunlardan biri olmalıdır: {string.Join(", ", Enum.GetNames<SalesCard>())}."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+            return LocalizedProblems.ValidationProblem("card", CrmMessages.Endpoint.OneOf(string.Join(", ", Enum.GetNames<SalesCard>())), StatusCodes.Status422UnprocessableEntity);
         }
 
         if (!TryKind(kind, out var periodKind))
@@ -109,7 +109,7 @@ internal static class SalesPlanningEndpoints
     {
         if (!Enum.TryParse<SalesCard>(card, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed) || char.IsDigit(card[0]))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["card"] = [$"Şunlardan biri olmalıdır: {string.Join(", ", Enum.GetNames<SalesCard>())}."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+            return LocalizedProblems.ValidationProblem("card", CrmMessages.Endpoint.OneOf(string.Join(", ", Enum.GetNames<SalesCard>())), StatusCodes.Status422UnprocessableEntity);
         }
 
         if (!TryKind(kind, out var periodKind))
@@ -119,7 +119,7 @@ internal static class SalesPlanningEndpoints
 
         if (!TryFormat(format, out var fileFormat))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["format"] = ["Biçim csv ya da xlsx olmalıdır."] }, statusCode: StatusCodes.Status400BadRequest);
+            return LocalizedProblems.ValidationProblem("format", CrmMessages.Endpoint.ExportFormat);
         }
 
         // Ayrıntı, ekrandaki kartla aynı hesaptan ve çağıranın yetkisiyle gelir (izin, veri kapsamı, tutar izni).
@@ -244,7 +244,7 @@ internal static class SalesPlanningEndpoints
     }
 
     private static IResult InvalidKind() =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = [$"Şunlardan biri olmalıdır: {string.Join(", ", SalesPeriodKinds.All)}."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+        LocalizedProblems.ValidationProblem("kind", CrmMessages.Endpoint.OneOf(string.Join(", ", SalesPeriodKinds.All)), StatusCodes.Status422UnprocessableEntity);
 
     private static T Map<T>(object value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, Json), Json)!;
 }

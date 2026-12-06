@@ -86,6 +86,58 @@ public sealed class Driver : LogisticsEntity
 }
 
 /// <summary>
+/// Güzergâh (ADR-0038, dilim 2a): bir firmanın (müşteri ya da taşıyıcı) çıkış-varış şehir çifti. Müşteri güzergâhı "bu müşteri buradan
+/// buraya yük gönderir", taşıyıcı güzergâhı "bu taşıyıcı buradan buraya taşır" demektir; eşleşme kuralı <see cref="LaneMatch"/>'tedir.
+/// Şehir serbest metindir; karşılaştırma anahtarı (<see cref="OriginKey"/>, <see cref="DestinationKey"/>) <see cref="LaneNormalizer"/> ile
+/// kayıt sırasında yazılır. Tutar alanı yoktur (tarife sonraki dilimdedir). Mükerrer kontrolü yalnız etkin kayıtlar arasındadır.
+/// </summary>
+public sealed class Lane : LogisticsEntity
+{
+    public const string CustomerRole = "customer";
+    public const string CarrierRole = "carrier";
+    public static readonly IReadOnlyList<string> Roles = [CustomerRole, CarrierRole];
+
+    public const int CityMaxLength = 100;
+    public const int CountryLength = 2;
+    public const int VehicleTypeMaxLength = 100;
+    public const int FrequencyMaxLength = 100;
+    public const int NotesMaxLength = 2000;
+    public const int RoleMaxLength = 20;
+    public const int TransportModeMaxLength = 50;
+
+    /// <summary>Güzergâhın sahibi firma (<c>core.Party</c>); yalnız oluştururken seçilir.</summary>
+    public Guid PartyId { get; internal set; }
+
+    /// <summary><see cref="CustomerRole"/> ya da <see cref="CarrierRole"/>; oluşturulduktan sonra değişmez.</summary>
+    public string Role { get; internal set; } = string.Empty;
+
+    public string OriginCity { get; internal set; } = string.Empty;
+
+    public string OriginCountry { get; internal set; } = string.Empty;
+
+    /// <summary>Çıkış şehrinin karşılaştırma anahtarı (kalıcı; <see cref="LaneNormalizer.Key"/>).</summary>
+    public string OriginKey { get; internal set; } = string.Empty;
+
+    public string DestinationCity { get; internal set; } = string.Empty;
+
+    public string DestinationCountry { get; internal set; } = string.Empty;
+
+    public string DestinationKey { get; internal set; } = string.Empty;
+
+    /// <summary>Taşıma türü (<c>logistics.transport-mode</c> listesi); boşsa "herhangi".</summary>
+    public string? TransportModeKey { get; internal set; }
+
+    public string? VehicleType { get; internal set; }
+
+    public string? Frequency { get; internal set; }
+
+    public string? Notes { get; internal set; }
+
+    /// <summary>Pasif güzergâh mükerrer denetimine ve eşleşmeye girmez.</summary>
+    public bool IsActive { get; internal set; } = true;
+}
+
+/// <summary>
 /// Taşıyıcı anlaşması (ADR-0038 K4, dilim 3b): taşeron taşıyıcıyla yapılan çalışma koşulu. Taşıyıcının kimliği <c>core.Party</c>'dir
 /// ("Taşıyıcı" ilişki rolü); bu kayıt yalnızca ilişkinin koşulunu (geçerlilik, para birimi, ödeme vadesi, ücret açıklaması, performans
 /// notu) tutar. Aynı taşıyıcının etkin anlaşmalarının geçerlilik aralıkları çakışamaz: bir günde tek geçerli anlaşma olur. Tarife ve
@@ -217,7 +269,10 @@ public sealed class TransportRequest : CargoEntity
         public const string Manual = "manual";
         public const string Api = "api";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, Api];
+        /// <summary>Kabul edilmiş CRM teklifinden açılan talep; yalnızca köprü servisi yazar, <c>ExternalRef</c> = <c>{quoteId:N}/{istekAnahtarı}</c>.</summary>
+        public const string Quote = "quote";
+
+        public static IReadOnlyList<string> All { get; } = [Manual, Api, Quote];
     }
 
     public TransportRequest() => Status = Statuses.New;

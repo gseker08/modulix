@@ -18,6 +18,7 @@ public class ProjectReferenceRulesTests
     private const string MarketingContracts = "Modulix.Modules.Marketing.Contracts";
     private const string WarehouseContracts = "Modulix.Modules.Warehouse.Contracts";
     private const string AccountingContracts = "Modulix.Modules.Accounting.Contracts";
+    private const string OrdersContracts = "Modulix.Modules.Orders.Contracts";
 
     /// <summary>Her src projesinin referans verebileceği projeler.</summary>
     private static readonly Dictionary<string, string[]> AllowedReferences = new()
@@ -34,13 +35,13 @@ public class ProjectReferenceRulesTests
         ["Modulix.Modules.Crm"] = [CoreContracts, CoreHosting, Shared, CrmContracts, MarketingContracts],
         ["Modulix.Modules.Logistics"] = [CoreContracts, CoreHosting, Shared, FleetContracts, CrmContracts],
         ["Modulix.Modules.Contracts"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
-        ["Modulix.Modules.Orders"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
+        ["Modulix.Modules.Orders"] = [CoreContracts, CoreHosting, Shared, CrmContracts, OrdersContracts],
         ["Modulix.Modules.Support"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
         ["Modulix.Modules.Marketing"] = [CoreContracts, CoreHosting, Shared, CrmContracts, MarketingContracts],
         ["Modulix.Modules.Warehouse"] = [CoreContracts, CoreHosting, Shared, WarehouseContracts, CrmContracts],
         ["Modulix.Modules.Fleet"] = [CoreContracts, FleetContracts, CrmContracts],
         ["Modulix.Modules.Hr"] = [CoreContracts, CoreHosting, Shared, AccountingContracts],
-        ["Modulix.Modules.Accounting"] = [CoreContracts, CoreHosting, Shared, CrmContracts, AccountingContracts],
+        ["Modulix.Modules.Accounting"] = [CoreContracts, CoreHosting, Shared, CrmContracts, OrdersContracts, AccountingContracts],
 
         // Modül sözleşme projeleri (ADR-0044): yalnızca arayüz ve veri tipleri; başka modüle ya da sözleşmeye bağlanmaz.
         [CrmContracts] = [CoreContracts],
@@ -48,6 +49,7 @@ public class ProjectReferenceRulesTests
         [MarketingContracts] = [CoreContracts],
         [WarehouseContracts] = [CoreContracts],
         [AccountingContracts] = [CoreContracts],
+        [OrdersContracts] = [CoreContracts],
 
         ["Modulix.AI"] = [CoreContracts],
         ["Modulix.Web"] = ["Modulix.Shared"],

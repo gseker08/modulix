@@ -1,10 +1,15 @@
 namespace Modulix.Shared.Logistics;
 
-/// <summary>Ülke kataloğu satırı: ISO 3166-1 alfa-2 kodu ile Türkçe ve İngilizce ad.</summary>
-public sealed record CountryInfo(string Code, string NameTr, string NameEn)
+/// <summary>Ülke kataloğu satırı: ISO 3166-1 alfa-2 kodu ile Türkçe, İngilizce ve Azerbaycan Türkçesi ad.</summary>
+public sealed record CountryInfo(string Code, string NameTr, string NameEn, string NameAz)
 {
-    /// <summary>Arayüz diline göre ad ("en" ise İngilizce, diğerlerinde Türkçe).</summary>
-    public string Name(string? language) => string.Equals(language, "en", StringComparison.OrdinalIgnoreCase) ? NameEn : NameTr;
+    /// <summary>Arayüz diline göre ad ("en" İngilizce, "az" Azerbaycan Türkçesi; bilinmeyen dilde Türkçe).</summary>
+    public string Name(string? language) => language?.ToLowerInvariant() switch
+    {
+        "en" => NameEn,
+        "az" => NameAz,
+        _ => NameTr,
+    };
 }
 
 /// <summary>
@@ -20,255 +25,255 @@ public static class CountryCatalog
     public const string DefaultCode = "TR";
 
     private const string Data = """
-        AD|Andorra|Andorra
-        AE|Birleşik Arap Emirlikleri|United Arab Emirates
-        AF|Afganistan|Afghanistan
-        AG|Antigua ve Barbuda|Antigua and Barbuda
-        AI|Anguilla|Anguilla
-        AL|Arnavutluk|Albania
-        AM|Ermenistan|Armenia
-        AO|Angola|Angola
-        AQ|Antarktika|Antarctica
-        AR|Arjantin|Argentina
-        AS|Amerikan Samoası|American Samoa
-        AT|Avusturya|Austria
-        AU|Avustralya|Australia
-        AW|Aruba|Aruba
-        AX|Åland Adaları|Åland Islands
-        AZ|Azerbaycan|Azerbaijan
-        BA|Bosna-Hersek|Bosnia and Herzegovina
-        BB|Barbados|Barbados
-        BD|Bangladeş|Bangladesh
-        BE|Belçika|Belgium
-        BF|Burkina Faso|Burkina Faso
-        BG|Bulgaristan|Bulgaria
-        BH|Bahreyn|Bahrain
-        BI|Burundi|Burundi
-        BJ|Benin|Benin
-        BL|Saint Barthélemy|Saint Barthélemy
-        BM|Bermuda|Bermuda
-        BN|Brunei|Brunei
-        BO|Bolivya|Bolivia
-        BQ|Karayip Hollandası|Caribbean Netherlands
-        BR|Brezilya|Brazil
-        BS|Bahamalar|Bahamas
-        BT|Bhutan|Bhutan
-        BV|Bouvet Adası|Bouvet Island
-        BW|Botsvana|Botswana
-        BY|Belarus|Belarus
-        BZ|Belize|Belize
-        CA|Kanada|Canada
-        CC|Cocos (Keeling) Adaları|Cocos (Keeling) Islands
-        CD|Kongo Demokratik Cumhuriyeti|Democratic Republic of the Congo
-        CF|Orta Afrika Cumhuriyeti|Central African Republic
-        CG|Kongo Cumhuriyeti|Republic of the Congo
-        CH|İsviçre|Switzerland
-        CI|Fildişi Sahili|Côte d'Ivoire
-        CK|Cook Adaları|Cook Islands
-        CL|Şili|Chile
-        CM|Kamerun|Cameroon
-        CN|Çin|China
-        CO|Kolombiya|Colombia
-        CR|Kosta Rika|Costa Rica
-        CU|Küba|Cuba
-        CV|Yeşil Burun|Cabo Verde
-        CW|Curaçao|Curaçao
-        CX|Christmas Adası|Christmas Island
-        CY|Kıbrıs|Cyprus
-        CZ|Çekya|Czechia
-        DE|Almanya|Germany
-        DJ|Cibuti|Djibouti
-        DK|Danimarka|Denmark
-        DM|Dominika|Dominica
-        DO|Dominik Cumhuriyeti|Dominican Republic
-        DZ|Cezayir|Algeria
-        EC|Ekvador|Ecuador
-        EE|Estonya|Estonia
-        EG|Mısır|Egypt
-        EH|Batı Sahra|Western Sahara
-        ER|Eritre|Eritrea
-        ES|İspanya|Spain
-        ET|Etiyopya|Ethiopia
-        FI|Finlandiya|Finland
-        FJ|Fiji|Fiji
-        FK|Falkland Adaları|Falkland Islands
-        FM|Mikronezya|Micronesia
-        FO|Faroe Adaları|Faroe Islands
-        FR|Fransa|France
-        GA|Gabon|Gabon
-        GB|Birleşik Krallık|United Kingdom
-        GD|Grenada|Grenada
-        GE|Gürcistan|Georgia
-        GF|Fransız Guyanası|French Guiana
-        GG|Guernsey|Guernsey
-        GH|Gana|Ghana
-        GI|Cebelitarık|Gibraltar
-        GL|Grönland|Greenland
-        GM|Gambiya|Gambia
-        GN|Gine|Guinea
-        GP|Guadeloupe|Guadeloupe
-        GQ|Ekvator Ginesi|Equatorial Guinea
-        GR|Yunanistan|Greece
-        GS|Güney Georgia ve Güney Sandwich Adaları|South Georgia and the South Sandwich Islands
-        GT|Guatemala|Guatemala
-        GU|Guam|Guam
-        GW|Gine-Bissau|Guinea-Bissau
-        GY|Guyana|Guyana
-        HK|Hong Kong|Hong Kong
-        HM|Heard Adası ve McDonald Adaları|Heard Island and McDonald Islands
-        HN|Honduras|Honduras
-        HR|Hırvatistan|Croatia
-        HT|Haiti|Haiti
-        HU|Macaristan|Hungary
-        ID|Endonezya|Indonesia
-        IE|İrlanda|Ireland
-        IL|İsrail|Israel
-        IM|Man Adası|Isle of Man
-        IN|Hindistan|India
-        IO|Britanya Hint Okyanusu Toprakları|British Indian Ocean Territory
-        IQ|Irak|Iraq
-        IR|İran|Iran
-        IS|İzlanda|Iceland
-        IT|İtalya|Italy
-        JE|Jersey|Jersey
-        JM|Jamaika|Jamaica
-        JO|Ürdün|Jordan
-        JP|Japonya|Japan
-        KE|Kenya|Kenya
-        KG|Kırgızistan|Kyrgyzstan
-        KH|Kamboçya|Cambodia
-        KI|Kiribati|Kiribati
-        KM|Komorlar|Comoros
-        KN|Saint Kitts ve Nevis|Saint Kitts and Nevis
-        KP|Kuzey Kore|North Korea
-        KR|Güney Kore|South Korea
-        KW|Kuveyt|Kuwait
-        KY|Cayman Adaları|Cayman Islands
-        KZ|Kazakistan|Kazakhstan
-        LA|Laos|Laos
-        LB|Lübnan|Lebanon
-        LC|Saint Lucia|Saint Lucia
-        LI|Liechtenstein|Liechtenstein
-        LK|Sri Lanka|Sri Lanka
-        LR|Liberya|Liberia
-        LS|Lesotho|Lesotho
-        LT|Litvanya|Lithuania
-        LU|Lüksemburg|Luxembourg
-        LV|Letonya|Latvia
-        LY|Libya|Libya
-        MA|Fas|Morocco
-        MC|Monako|Monaco
-        MD|Moldova|Moldova
-        ME|Karadağ|Montenegro
-        MF|Saint Martin|Saint Martin
-        MG|Madagaskar|Madagascar
-        MH|Marshall Adaları|Marshall Islands
-        MK|Kuzey Makedonya|North Macedonia
-        ML|Mali|Mali
-        MM|Myanmar|Myanmar
-        MN|Moğolistan|Mongolia
-        MO|Makao|Macao
-        MP|Kuzey Mariana Adaları|Northern Mariana Islands
-        MQ|Martinik|Martinique
-        MR|Moritanya|Mauritania
-        MS|Montserrat|Montserrat
-        MT|Malta|Malta
-        MU|Mauritius|Mauritius
-        MV|Maldivler|Maldives
-        MW|Malavi|Malawi
-        MX|Meksika|Mexico
-        MY|Malezya|Malaysia
-        MZ|Mozambik|Mozambique
-        NA|Namibya|Namibia
-        NC|Yeni Kaledonya|New Caledonia
-        NE|Nijer|Niger
-        NF|Norfolk Adası|Norfolk Island
-        NG|Nijerya|Nigeria
-        NI|Nikaragua|Nicaragua
-        NL|Hollanda|Netherlands
-        NO|Norveç|Norway
-        NP|Nepal|Nepal
-        NR|Nauru|Nauru
-        NU|Niue|Niue
-        NZ|Yeni Zelanda|New Zealand
-        OM|Umman|Oman
-        PA|Panama|Panama
-        PE|Peru|Peru
-        PF|Fransız Polinezyası|French Polynesia
-        PG|Papua Yeni Gine|Papua New Guinea
-        PH|Filipinler|Philippines
-        PK|Pakistan|Pakistan
-        PL|Polonya|Poland
-        PM|Saint Pierre ve Miquelon|Saint Pierre and Miquelon
-        PN|Pitcairn Adaları|Pitcairn Islands
-        PR|Porto Riko|Puerto Rico
-        PS|Filistin|Palestine
-        PT|Portekiz|Portugal
-        PW|Palau|Palau
-        PY|Paraguay|Paraguay
-        QA|Katar|Qatar
-        RE|Réunion|Réunion
-        RO|Romanya|Romania
-        RS|Sırbistan|Serbia
-        RU|Rusya|Russia
-        RW|Ruanda|Rwanda
-        SA|Suudi Arabistan|Saudi Arabia
-        SB|Solomon Adaları|Solomon Islands
-        SC|Seyşeller|Seychelles
-        SD|Sudan|Sudan
-        SE|İsveç|Sweden
-        SG|Singapur|Singapore
-        SH|Saint Helena|Saint Helena
-        SI|Slovenya|Slovenia
-        SJ|Svalbard ve Jan Mayen|Svalbard and Jan Mayen
-        SK|Slovakya|Slovakia
-        SL|Sierra Leone|Sierra Leone
-        SM|San Marino|San Marino
-        SN|Senegal|Senegal
-        SO|Somali|Somalia
-        SR|Surinam|Suriname
-        SS|Güney Sudan|South Sudan
-        ST|São Tomé ve Príncipe|São Tomé and Príncipe
-        SV|El Salvador|El Salvador
-        SX|Sint Maarten|Sint Maarten
-        SY|Suriye|Syria
-        SZ|Esvatini|Eswatini
-        TC|Turks ve Caicos Adaları|Turks and Caicos Islands
-        TD|Çad|Chad
-        TF|Fransız Güney Toprakları|French Southern Territories
-        TG|Togo|Togo
-        TH|Tayland|Thailand
-        TJ|Tacikistan|Tajikistan
-        TK|Tokelau|Tokelau
-        TL|Doğu Timor|Timor-Leste
-        TM|Türkmenistan|Turkmenistan
-        TN|Tunus|Tunisia
-        TO|Tonga|Tonga
-        TR|Türkiye|Türkiye
-        TT|Trinidad ve Tobago|Trinidad and Tobago
-        TV|Tuvalu|Tuvalu
-        TW|Tayvan|Taiwan
-        TZ|Tanzanya|Tanzania
-        UA|Ukrayna|Ukraine
-        UG|Uganda|Uganda
-        UM|ABD Küçük Dış Adaları|U.S. Minor Outlying Islands
-        US|Amerika Birleşik Devletleri|United States
-        UY|Uruguay|Uruguay
-        UZ|Özbekistan|Uzbekistan
-        VA|Vatikan|Vatican City
-        VC|Saint Vincent ve Grenadinler|Saint Vincent and the Grenadines
-        VE|Venezuela|Venezuela
-        VG|Britanya Virjin Adaları|British Virgin Islands
-        VI|ABD Virjin Adaları|U.S. Virgin Islands
-        VN|Vietnam|Vietnam
-        VU|Vanuatu|Vanuatu
-        WF|Wallis ve Futuna|Wallis and Futuna
-        WS|Samoa|Samoa
-        YE|Yemen|Yemen
-        YT|Mayotte|Mayotte
-        ZA|Güney Afrika|South Africa
-        ZM|Zambiya|Zambia
-        ZW|Zimbabve|Zimbabwe
+        AD|Andorra|Andorra|Andorra
+        AE|Birleşik Arap Emirlikleri|United Arab Emirates|Birləşmiş Ərəb Əmirlikləri
+        AF|Afganistan|Afghanistan|Əfqanıstan
+        AG|Antigua ve Barbuda|Antigua and Barbuda|Antiqua və Barbuda
+        AI|Anguilla|Anguilla|Anqilya
+        AL|Arnavutluk|Albania|Albaniya
+        AM|Ermenistan|Armenia|Ermənistan
+        AO|Angola|Angola|Anqola
+        AQ|Antarktika|Antarctica|Antarktida
+        AR|Arjantin|Argentina|Argentina
+        AS|Amerikan Samoası|American Samoa|Amerika Samoası
+        AT|Avusturya|Austria|Avstriya
+        AU|Avustralya|Australia|Avstraliya
+        AW|Aruba|Aruba|Aruba
+        AX|Åland Adaları|Åland Islands|Aland adaları
+        AZ|Azerbaycan|Azerbaijan|Azərbaycan
+        BA|Bosna-Hersek|Bosnia and Herzegovina|Bosniya və Herseqovina
+        BB|Barbados|Barbados|Barbados
+        BD|Bangladeş|Bangladesh|Banqladeş
+        BE|Belçika|Belgium|Belçika
+        BF|Burkina Faso|Burkina Faso|Burkina-Faso
+        BG|Bulgaristan|Bulgaria|Bolqarıstan
+        BH|Bahreyn|Bahrain|Bəhreyn
+        BI|Burundi|Burundi|Burundi
+        BJ|Benin|Benin|Benin
+        BL|Saint Barthélemy|Saint Barthélemy|Sen-Bartelemi
+        BM|Bermuda|Bermuda|Bermud adaları
+        BN|Brunei|Brunei|Bruney
+        BO|Bolivya|Bolivia|Boliviya
+        BQ|Karayip Hollandası|Caribbean Netherlands|Karib Niderlandı
+        BR|Brezilya|Brazil|Braziliya
+        BS|Bahamalar|Bahamas|Baham adaları
+        BT|Bhutan|Bhutan|Butan
+        BV|Bouvet Adası|Bouvet Island|Buve adası
+        BW|Botsvana|Botswana|Botsvana
+        BY|Belarus|Belarus|Belarus
+        BZ|Belize|Belize|Beliz
+        CA|Kanada|Canada|Kanada
+        CC|Cocos (Keeling) Adaları|Cocos (Keeling) Islands|Kokos (Kilinq) adaları
+        CD|Kongo Demokratik Cumhuriyeti|Democratic Republic of the Congo|Kongo Demokratik Respublikası
+        CF|Orta Afrika Cumhuriyeti|Central African Republic|Mərkəzi Afrika Respublikası
+        CG|Kongo Cumhuriyeti|Republic of the Congo|Kongo Respublikası
+        CH|İsviçre|Switzerland|İsveçrə
+        CI|Fildişi Sahili|Côte d'Ivoire|Kot-d'İvuar
+        CK|Cook Adaları|Cook Islands|Kuk adaları
+        CL|Şili|Chile|Çili
+        CM|Kamerun|Cameroon|Kamerun
+        CN|Çin|China|Çin
+        CO|Kolombiya|Colombia|Kolumbiya
+        CR|Kosta Rika|Costa Rica|Kosta-Rika
+        CU|Küba|Cuba|Kuba
+        CV|Yeşil Burun|Cabo Verde|Kabo-Verde
+        CW|Curaçao|Curaçao|Kürasao
+        CX|Christmas Adası|Christmas Island|Milad adası
+        CY|Kıbrıs|Cyprus|Kipr
+        CZ|Çekya|Czechia|Çexiya
+        DE|Almanya|Germany|Almaniya
+        DJ|Cibuti|Djibouti|Cibuti
+        DK|Danimarka|Denmark|Danimarka
+        DM|Dominika|Dominica|Dominika
+        DO|Dominik Cumhuriyeti|Dominican Republic|Dominikan Respublikası
+        DZ|Cezayir|Algeria|Əlcəzair
+        EC|Ekvador|Ecuador|Ekvador
+        EE|Estonya|Estonia|Estoniya
+        EG|Mısır|Egypt|Misir
+        EH|Batı Sahra|Western Sahara|Qərbi Sahara
+        ER|Eritre|Eritrea|Eritreya
+        ES|İspanya|Spain|İspaniya
+        ET|Etiyopya|Ethiopia|Efiopiya
+        FI|Finlandiya|Finland|Finlandiya
+        FJ|Fiji|Fiji|Fici
+        FK|Falkland Adaları|Falkland Islands|Folklend adaları
+        FM|Mikronezya|Micronesia|Mikroneziya
+        FO|Faroe Adaları|Faroe Islands|Farer adaları
+        FR|Fransa|France|Fransa
+        GA|Gabon|Gabon|Qabon
+        GB|Birleşik Krallık|United Kingdom|Birləşmiş Krallıq
+        GD|Grenada|Grenada|Qrenada
+        GE|Gürcistan|Georgia|Gürcüstan
+        GF|Fransız Guyanası|French Guiana|Fransa Qvianası
+        GG|Guernsey|Guernsey|Gernsi
+        GH|Gana|Ghana|Qana
+        GI|Cebelitarık|Gibraltar|Cəbəllütariq
+        GL|Grönland|Greenland|Qrenlandiya
+        GM|Gambiya|Gambia|Qambiya
+        GN|Gine|Guinea|Qvineya
+        GP|Guadeloupe|Guadeloupe|Qvadelupa
+        GQ|Ekvator Ginesi|Equatorial Guinea|Ekvatorial Qvineya
+        GR|Yunanistan|Greece|Yunanıstan
+        GS|Güney Georgia ve Güney Sandwich Adaları|South Georgia and the South Sandwich Islands|Cənubi Corciya və Cənubi Sendviç adaları
+        GT|Guatemala|Guatemala|Qvatemala
+        GU|Guam|Guam|Quam
+        GW|Gine-Bissau|Guinea-Bissau|Qvineya-Bisau
+        GY|Guyana|Guyana|Qayana
+        HK|Hong Kong|Hong Kong|Honkonq
+        HM|Heard Adası ve McDonald Adaları|Heard Island and McDonald Islands|Hörd və Makdonald adaları
+        HN|Honduras|Honduras|Honduras
+        HR|Hırvatistan|Croatia|Xorvatiya
+        HT|Haiti|Haiti|Haiti
+        HU|Macaristan|Hungary|Macarıstan
+        ID|Endonezya|Indonesia|İndoneziya
+        IE|İrlanda|Ireland|İrlandiya
+        IL|İsrail|Israel|İsrail
+        IM|Man Adası|Isle of Man|Men adası
+        IN|Hindistan|India|Hindistan
+        IO|Britanya Hint Okyanusu Toprakları|British Indian Ocean Territory|Britaniyanın Hind Okeanı Ərazisi
+        IQ|Irak|Iraq|İraq
+        IR|İran|Iran|İran
+        IS|İzlanda|Iceland|İslandiya
+        IT|İtalya|Italy|İtaliya
+        JE|Jersey|Jersey|Cersi
+        JM|Jamaika|Jamaica|Yamayka
+        JO|Ürdün|Jordan|İordaniya
+        JP|Japonya|Japan|Yaponiya
+        KE|Kenya|Kenya|Keniya
+        KG|Kırgızistan|Kyrgyzstan|Qırğızıstan
+        KH|Kamboçya|Cambodia|Kamboca
+        KI|Kiribati|Kiribati|Kiribati
+        KM|Komorlar|Comoros|Komor adaları
+        KN|Saint Kitts ve Nevis|Saint Kitts and Nevis|Sent-Kits və Nevis
+        KP|Kuzey Kore|North Korea|Şimali Koreya
+        KR|Güney Kore|South Korea|Cənubi Koreya
+        KW|Kuveyt|Kuwait|Küveyt
+        KY|Cayman Adaları|Cayman Islands|Kayman adaları
+        KZ|Kazakistan|Kazakhstan|Qazaxıstan
+        LA|Laos|Laos|Laos
+        LB|Lübnan|Lebanon|Livan
+        LC|Saint Lucia|Saint Lucia|Sent-Lusiya
+        LI|Liechtenstein|Liechtenstein|Lixtenşteyn
+        LK|Sri Lanka|Sri Lanka|Şri-Lanka
+        LR|Liberya|Liberia|Liberiya
+        LS|Lesotho|Lesotho|Lesoto
+        LT|Litvanya|Lithuania|Litva
+        LU|Lüksemburg|Luxembourg|Lüksemburq
+        LV|Letonya|Latvia|Latviya
+        LY|Libya|Libya|Liviya
+        MA|Fas|Morocco|Mərakeş
+        MC|Monako|Monaco|Monako
+        MD|Moldova|Moldova|Moldova
+        ME|Karadağ|Montenegro|Monteneqro
+        MF|Saint Martin|Saint Martin|Sent-Martin
+        MG|Madagaskar|Madagascar|Madaqaskar
+        MH|Marshall Adaları|Marshall Islands|Marşal adaları
+        MK|Kuzey Makedonya|North Macedonia|Şimali Makedoniya
+        ML|Mali|Mali|Mali
+        MM|Myanmar|Myanmar|Myanma
+        MN|Moğolistan|Mongolia|Monqolustan
+        MO|Makao|Macao|Makao
+        MP|Kuzey Mariana Adaları|Northern Mariana Islands|Şimali Mariana adaları
+        MQ|Martinik|Martinique|Martinika
+        MR|Moritanya|Mauritania|Mavritaniya
+        MS|Montserrat|Montserrat|Montserrat
+        MT|Malta|Malta|Malta
+        MU|Mauritius|Mauritius|Mavriki
+        MV|Maldivler|Maldives|Maldiv adaları
+        MW|Malavi|Malawi|Malavi
+        MX|Meksika|Mexico|Meksika
+        MY|Malezya|Malaysia|Malayziya
+        MZ|Mozambik|Mozambique|Mozambik
+        NA|Namibya|Namibia|Namibiya
+        NC|Yeni Kaledonya|New Caledonia|Yeni Kaledoniya
+        NE|Nijer|Niger|Niger
+        NF|Norfolk Adası|Norfolk Island|Norfolk adası
+        NG|Nijerya|Nigeria|Nigeriya
+        NI|Nikaragua|Nicaragua|Nikaraqua
+        NL|Hollanda|Netherlands|Niderland
+        NO|Norveç|Norway|Norveç
+        NP|Nepal|Nepal|Nepal
+        NR|Nauru|Nauru|Nauru
+        NU|Niue|Niue|Niue
+        NZ|Yeni Zelanda|New Zealand|Yeni Zelandiya
+        OM|Umman|Oman|Oman
+        PA|Panama|Panama|Panama
+        PE|Peru|Peru|Peru
+        PF|Fransız Polinezyası|French Polynesia|Fransa Polineziyası
+        PG|Papua Yeni Gine|Papua New Guinea|Papua-Yeni Qvineya
+        PH|Filipinler|Philippines|Filippin
+        PK|Pakistan|Pakistan|Pakistan
+        PL|Polonya|Poland|Polşa
+        PM|Saint Pierre ve Miquelon|Saint Pierre and Miquelon|Sen-Pyer və Mikelon
+        PN|Pitcairn Adaları|Pitcairn Islands|Pitkern adaları
+        PR|Porto Riko|Puerto Rico|Puerto-Riko
+        PS|Filistin|Palestine|Fələstin
+        PT|Portekiz|Portugal|Portuqaliya
+        PW|Palau|Palau|Palau
+        PY|Paraguay|Paraguay|Paraqvay
+        QA|Katar|Qatar|Qətər
+        RE|Réunion|Réunion|Reyunyon
+        RO|Romanya|Romania|Rumıniya
+        RS|Sırbistan|Serbia|Serbiya
+        RU|Rusya|Russia|Rusiya
+        RW|Ruanda|Rwanda|Ruanda
+        SA|Suudi Arabistan|Saudi Arabia|Səudiyyə Ərəbistanı
+        SB|Solomon Adaları|Solomon Islands|Solomon adaları
+        SC|Seyşeller|Seychelles|Seyşel adaları
+        SD|Sudan|Sudan|Sudan
+        SE|İsveç|Sweden|İsveç
+        SG|Singapur|Singapore|Sinqapur
+        SH|Saint Helena|Saint Helena|Müqəddəs Yelena
+        SI|Slovenya|Slovenia|Sloveniya
+        SJ|Svalbard ve Jan Mayen|Svalbard and Jan Mayen|Svalbard və Yan-Mayen
+        SK|Slovakya|Slovakia|Slovakiya
+        SL|Sierra Leone|Sierra Leone|Sierra-Leone
+        SM|San Marino|San Marino|San-Marino
+        SN|Senegal|Senegal|Seneqal
+        SO|Somali|Somalia|Somali
+        SR|Surinam|Suriname|Surinam
+        SS|Güney Sudan|South Sudan|Cənubi Sudan
+        ST|São Tomé ve Príncipe|São Tomé and Príncipe|San-Tome və Prinsipi
+        SV|El Salvador|El Salvador|Salvador
+        SX|Sint Maarten|Sint Maarten|Sint-Marten
+        SY|Suriye|Syria|Suriya
+        SZ|Esvatini|Eswatini|Esvatini
+        TC|Turks ve Caicos Adaları|Turks and Caicos Islands|Törks və Kaykos adaları
+        TD|Çad|Chad|Çad
+        TF|Fransız Güney Toprakları|French Southern Territories|Fransanın Cənub Əraziləri
+        TG|Togo|Togo|Toqo
+        TH|Tayland|Thailand|Tailand
+        TJ|Tacikistan|Tajikistan|Tacikistan
+        TK|Tokelau|Tokelau|Tokelau
+        TL|Doğu Timor|Timor-Leste|Şərqi Timor
+        TM|Türkmenistan|Turkmenistan|Türkmənistan
+        TN|Tunus|Tunisia|Tunis
+        TO|Tonga|Tonga|Tonqa
+        TR|Türkiye|Türkiye|Türkiyə
+        TT|Trinidad ve Tobago|Trinidad and Tobago|Trinidad və Tobaqo
+        TV|Tuvalu|Tuvalu|Tuvalu
+        TW|Tayvan|Taiwan|Tayvan
+        TZ|Tanzanya|Tanzania|Tanzaniya
+        UA|Ukrayna|Ukraine|Ukrayna
+        UG|Uganda|Uganda|Uqanda
+        UM|ABD Küçük Dış Adaları|U.S. Minor Outlying Islands|ABŞ-ın Kiçik Xarici Adaları
+        US|Amerika Birleşik Devletleri|United States|Amerika Birləşmiş Ştatları
+        UY|Uruguay|Uruguay|Uruqvay
+        UZ|Özbekistan|Uzbekistan|Özbəkistan
+        VA|Vatikan|Vatican City|Vatikan
+        VC|Saint Vincent ve Grenadinler|Saint Vincent and the Grenadines|Sent-Vinsent və Qrenadin
+        VE|Venezuela|Venezuela|Venesuela
+        VG|Britanya Virjin Adaları|British Virgin Islands|Britaniya Virgin adaları
+        VI|ABD Virjin Adaları|U.S. Virgin Islands|ABŞ Virgin adaları
+        VN|Vietnam|Vietnam|Vyetnam
+        VU|Vanuatu|Vanuatu|Vanuatu
+        WF|Wallis ve Futuna|Wallis and Futuna|Uollis və Futuna
+        WS|Samoa|Samoa|Samoa
+        YE|Yemen|Yemen|Yəmən
+        YT|Mayotte|Mayotte|Mayotta
+        ZA|Güney Afrika|South Africa|Cənubi Afrika
+        ZM|Zambiya|Zambia|Zambiya
+        ZW|Zimbabve|Zimbabwe|Zimbabve
         """;
 
     /// <summary>Bütün ülkeler, koda göre sıralı.</summary>
@@ -289,6 +294,6 @@ public static class CountryCatalog
     [
         .. Data.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(line => line.Split('|'))
-            .Select(f => new CountryInfo(f[0], f[1], f[2])),
+            .Select(f => new CountryInfo(f[0], f[1], f[2], f[3])),
     ];
 }

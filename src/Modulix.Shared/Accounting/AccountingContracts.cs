@@ -41,6 +41,10 @@ public static class AccountingAccess
     public const string JournalWrite = "accounting.journal.write";
     public const string JournalPost = "accounting.journal.post";
     public const string JournalReverse = "accounting.journal.reverse";
+    public const string EDocumentsRead = "accounting.edocuments.read";
+    public const string EDocumentsSend = "accounting.edocuments.send";
+    public const string EDocumentsCancel = "accounting.edocuments.cancel";
+    public const string EDocumentsSettings = "accounting.edocuments.settings";
 
     public const string AccountEntityKey = "accounting.account";
     public const string SalesInvoiceEntityKey = "accounting.sales-invoice";
@@ -51,6 +55,8 @@ public static class AccountingAccess
     public const string DisbursementEntityKey = "accounting.disbursement";
     public const string LedgerAccountEntityKey = "accounting.ledger-account";
     public const string JournalEntryEntityKey = "accounting.journal-entry";
+    public const string EDocumentEntityKey = "accounting.e-document";
+    public const string EDocumentProfileEntityKey = "accounting.e-document-profile";
 
     /// <summary>Bölümler (ADR-0062): firma yöneticisi kapatabilir.</summary>
     public const string SalesInvoicesFeature = "accounting.sales-invoices";
@@ -58,6 +64,7 @@ public static class AccountingAccess
     public const string SalesReturnsFeature = "accounting.sales-returns";
     public const string PurchaseReturnsFeature = "accounting.purchase-returns";
     public const string GeneralLedgerFeature = "accounting.general-ledger";
+    public const string EDocumentsFeature = "accounting.e-documents";
 
     public const string AccountPartyLookup = "accounting.account.party";
     public const string SalesInvoiceAccountLookup = "accounting.sales-invoice.account";

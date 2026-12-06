@@ -148,7 +148,7 @@ public static class PlatformEndpoints
             {
                 return await twoFactor.ResetAsync(request.Email, UserId(user), Auth.AuthEndpoints.Client(http), ct)
                     ? Results.NoContent()
-                    : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Bu e-postayla kayıtlı hesap yok.");
+                    : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Platform.AccountNotFound);
             }
             catch (Exception ex) when (ToProblem(ex) is { } problem)
             {
@@ -239,8 +239,7 @@ public static class PlatformEndpoints
         // Başlığa göre sıralama (ADR-0036): yalnızca bilinen anahtarlar kabul edilir.
         if (!string.IsNullOrEmpty(sort) && !PlatformTenantQuery.SortKeys.Contains(sort))
         {
-            return Results.ValidationProblem(
-                new Dictionary<string, string[]> { ["sort"] = ["Geçersiz sıralama."] }, statusCode: StatusCodes.Status422UnprocessableEntity);
+            return LocalizedProblems.ValidationProblem("sort", ServerMessages.Validation.InvalidSort, StatusCodes.Status422UnprocessableEntity);
         }
 
         var result = await admin.ListTenantsAsync(new PlatformTenantQuery(search, (TenantStatus?)status, page ?? 1, pageSize ?? 25, string.IsNullOrEmpty(sort) ? null : sort), ct);
@@ -305,7 +304,7 @@ public static class PlatformEndpoints
             }
             catch (System.Text.Json.JsonException)
             {
-                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "İstek gövdesi geçersiz.");
+                return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.Platform.BodyInvalid);
             }
         }
 
@@ -357,7 +356,7 @@ public static class PlatformEndpoints
         [.. (detail.Entitlements ?? []).Select(e => new TenantEntitlementDto(e.ModuleKey, e.IsEnabled, (LicenseSource)e.Source, e.ValidUntil, e.Note))]);
 
     private static IResult TenantNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Firma bulunamadı.");
+        LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Organization.TenantCompanyNotFound);
 
     internal static Guid UserId(ClaimsPrincipal user) =>
         Guid.Parse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? throw new InvalidOperationException("Oturumda kullanıcı yok."));

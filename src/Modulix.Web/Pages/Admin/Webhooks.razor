@@ -1,0 +1,481 @@
+@page "/yonetim/webhooklar"
+@using System.Globalization
+@using Modulix.Shared.Webhooks
+@inject ApiClient Api
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.admin.webhooks") · Modulix</PageTitle>
+
+@* Giden webhook (ADR-0064 dilim 1b): firma seçtiği iş olaylarını kendi HTTPS adresine gönderir. Kurallar sunucudadır (/api/webhooks,
+   core.webhooks.manage): adres doğrulaması ve iç ağ engeli, imza, yeniden deneme. İmza sırrı yalnızca oluşturmadan hemen sonra bir kez gösterilir.
+   Ayar ekranıdır; uç nokta sayısı küçüktür (en çok 10), sayfalama ve görünüm yoktur. *@
+<AuthGate Permission="@CoreAccess.ManageWebhooks">
+    <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
+
+    <PageHeader Title="@Texts.Get("nav.app.admin.webhooks")" Icon="globe" Subtitle="@Texts.Get("admin.webhooks.subtitle")" />
+
+    <Notice Text="@message" Failed="true" />
+
+    @if (createdSecret is not null)
+    {
+        <div class="alert alert-warning" role="status">
+            <p class="mb-2"><strong>@Texts.Get("admin.webhooks.secretTitle")</strong> @Texts.Get("admin.webhooks.secretHelp")</p>
+            <label class="visually-hidden" for="webhook-secret">@Texts.Get("admin.webhooks.secret")</label>
+            <input id="webhook-secret" class="form-control" readonly value="@createdSecret" onclick="this.select()" />
+            <div class="form-actions">
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => createdSecret = null">@Texts.Get("admin.webhooks.secretSaved")</button>
+            </div>
+        </div>
+    }
+
+    @if (rotating is { } target)
+    {
+        <ConfirmBox Text="@Texts.Get("admin.webhooks.rotateQuestion", target.Name)" ConfirmLabel="@Texts.Get("admin.webhooks.rotate")"
+                    Confirm="() => RotateAsync(target)" Cancel="() => rotating = null" />
+    }
+
+    <div class="list-toolbar">
+        <span class="text-muted me-auto">@Texts.Get("admin.webhooks.kvkk")</span>
+        <button type="button" class="btn btn-primary" disabled="@(endpoints is null || endpoints.Count >= MaxEndpoints)" @onclick="New">
+            <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.webhooks.new")
+        </button>
+    </div>
+
+    @if (endpoints is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (endpoints.Count == 0)
+    {
+        <EmptyState Icon="globe" Title="@Texts.Get("admin.webhooks.empty")" Text="@Texts.Get("admin.webhooks.emptyHelp")" />
+    }
+    else
+    {
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("nav.app.admin.webhooks")</caption>
+            <thead>
+                <tr>
+                    <th scope="col"><AppIcon Name="type" Size="14" /> @Texts.Get("common.field.name")</th>
+                    <th scope="col"><AppIcon Name="globe" Size="14" /> @Texts.Get("admin.webhooks.url")</th>
+                    <th scope="col"><AppIcon Name="zap" Size="14" /> @Texts.Get("admin.webhooks.events")</th>
+                    <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("common.field.status")</th>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in endpoints)
+                {
+                    <tr>
+                        <td data-label="@Texts.Get("common.field.name")" class="primary">
+                            <button type="button" class="btn btn-link" @onclick="() => Edit(item)">@item.Name</button>
+                        </td>
+                        <td data-label="@Texts.Get("admin.webhooks.url")"><code>@item.Url</code></td>
+                        <td data-label="@Texts.Get("admin.webhooks.events")">@string.Join(", ", item.EventTypes.Select(EventName))</td>
+                        <td data-label="@Texts.Get("common.field.status")">
+                            @if (item.AutoDisabledAt is not null && !item.IsEnabled)
+                            {
+                                <span class="badge stage-lost" title="@Texts.Get("admin.webhooks.autoDisabledHelp")">@Texts.Get("admin.webhooks.autoDisabled")</span>
+                            }
+                            else
+                            {
+                                <span class="badge @(item.IsEnabled ? "stage-won" : "tag")">@(item.IsEnabled ? Texts.Get("admin.webhooks.enabled") : Texts.Get("admin.webhooks.disabled"))</span>
+                            }
+                        </td>
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Name)">
+                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(item)">@Texts.Get("common.edit")</button>
+                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => TestAsync(item)">@Texts.Get("admin.webhooks.test")</button>
+                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => ShowDeliveriesAsync(item)">@Texts.Get("admin.webhooks.deliveries")</button>
+                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => rotating = item">@Texts.Get("admin.webhooks.rotate")</button>
+                                <RowMenuDelete OnConfirm="() => DeleteAsync(item)" />
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <Drawer Open="editing" Label="@Texts.Get("nav.app.admin.webhooks")" OnClose="Close">
+        @if (editing)
+        {
+            <div class="section-header">
+                <h2>@(current is null ? Texts.Get("admin.webhooks.new") : current.Name)</h2>
+                <button type="button" class="btn btn-icon btn-ghost" aria-label="@Texts.Get("common.close")" @onclick="Close"><AppIcon Name="x" Size="18" /></button>
+            </div>
+            <FormTabs Title="@Texts.Get("nav.app.admin.webhooks")">
+                <FormSection Title="@Texts.Get("admin.webhooks.target")" Icon="globe">
+                    <div class="mb-3">
+                        <label class="form-label" for="webhook-name">@Texts.Get("common.field.name")</label>
+                        <input id="webhook-name" class="form-control" maxlength="100" autocomplete="off" @bind="name" @bind:event="oninput" aria-invalid="@(HasError("name") ? "true" : null)" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="webhook-url">@Texts.Get("admin.webhooks.url")</label>
+                        <input id="webhook-url" class="form-control" type="url" maxlength="500" placeholder="https://" autocomplete="off" @bind="url" @bind:event="oninput" aria-invalid="@(HasError("url") ? "true" : null)" />
+                        <small class="text-muted">@Texts.Get("admin.webhooks.urlHelp")</small>
+                        <FieldError Field="url" Errors="errors" />
+                    </div>
+                    <div class="form-check mb-3">
+                        <input id="webhook-enabled" class="form-check-input" type="checkbox" @bind="enabled" />
+                        <label class="form-check-label" for="webhook-enabled">@Texts.Get("admin.webhooks.enabled")</label>
+                    </div>
+                </FormSection>
+                <FormSection Title="@Texts.Get("admin.webhooks.events")" Icon="zap">
+                    @if (options is null || options.Count == 0)
+                    {
+                        <p class="text-muted">@Texts.Get("admin.webhooks.noEvents")</p>
+                    }
+                    else
+                    {
+                        <fieldset aria-invalid="@(HasError("eventTypes") ? "true" : null)">
+                            <legend class="visually-hidden">@Texts.Get("admin.webhooks.events")</legend>
+                            @foreach (var option in options)
+                            {
+                                var id = "webhook-event-" + option.EventType.Replace('.', '-');
+                                <div class="form-check">
+                                    <input id="@id" class="form-check-input" type="checkbox" checked="@selected.Contains(option.EventType)" @onchange="e => Toggle(option.EventType, e.Value is true)" />
+                                    <label class="form-check-label" for="@id">@option.DisplayName <code>@option.EventType</code></label>
+                                </div>
+                                @if (selected.Contains(option.EventType) && option.Fields is { Count: > 0 } optionFields)
+                                {
+                                    <fieldset class="ms-4 mb-2">
+                                        <legend class="form-text">@Texts.Get("admin.webhooks.fields")</legend>
+                                        @foreach (var field in optionFields)
+                                        {
+                                            var fieldId = id + "-" + field;
+                                            <div class="form-check form-check-inline">
+                                                <input id="@fieldId" class="form-check-input" type="checkbox" checked="@FieldOn(option, field)" @onchange="e => ToggleField(option, field, e.Value is true)" />
+                                                <label class="form-check-label" for="@fieldId"><code>@field</code></label>
+                                            </div>
+                                        }
+                                    </fieldset>
+                                }
+                            }
+                        </fieldset>
+                        <FieldError Field="eventTypes" Errors="errors" />
+                        <FieldError Field="fieldSelection" Errors="errors" />
+                    }
+                </FormSection>
+            </FormTabs>
+            <Notice Text="@formError" Failed="true" />
+            <div class="form-actions">
+                <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.cancel")</button>
+                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveAsync">@Texts.Get("common.save")</button>
+            </div>
+        }
+    </Drawer>
+
+    <Drawer Open="history is not null" Label="@Texts.Get("admin.webhooks.deliveries")" OnClose="() => { history = null; historyOf = null; }">
+        @if (history is not null && historyOf is not null)
+        {
+            <div class="section-header">
+                <h2>@Texts.Get("admin.webhooks.deliveriesOf", historyOf.Name)</h2>
+                <button type="button" class="btn btn-icon btn-ghost" aria-label="@Texts.Get("common.close")" @onclick="() => { history = null; historyOf = null; }"><AppIcon Name="x" Size="18" /></button>
+            </div>
+            @if (history.Count == 0)
+            {
+                <EmptyState Icon="history" Title="@Texts.Get("admin.webhooks.noDeliveries")" Text="@Texts.Get("admin.webhooks.noDeliveriesHelp")" />
+            }
+            else
+            {
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("admin.webhooks.deliveries")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("admin.webhooks.time")</th>
+                            <th scope="col"><AppIcon Name="zap" Size="14" /> @Texts.Get("admin.webhooks.event")</th>
+                            <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("common.field.status")</th>
+                            <th scope="col"><AppIcon Name="repeat" Size="14" /> @Texts.Get("admin.webhooks.attempts")</th>
+                            <th scope="col"><AppIcon Name="info" Size="14" /> @Texts.Get("admin.webhooks.result")</th>
+                            <th scope="col" class="actions"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in history)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("admin.webhooks.time")">@d.CreatedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</td>
+                                <td data-label="@Texts.Get("admin.webhooks.event")">@(d.IsTest ? Texts.Get("admin.webhooks.testEvent") : EventName(d.EventType))</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @StatusTone(d.Status)">@Texts.GetOr("admin.webhooks.status." + d.Status, d.Status)</span></td>
+                                <td data-label="@Texts.Get("admin.webhooks.attempts")">@d.Attempts</td>
+                                <td data-label="@Texts.Get("admin.webhooks.result")">
+                                    @(d.LastStatusCode is { } code ? $"HTTP {code}" : "")
+                                    @if (d.LastError is not null && d.Status != "Succeeded") { <span class="text-muted"> @d.LastError</span> }
+                                    @if (d.NextAttemptAt is { } next && d.Status == "Pending") { <span class="text-muted"> · @Texts.Get("admin.webhooks.nextAttempt", next.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))</span> }
+                                </td>
+                                <td class="actions">
+                                    @if (!d.IsTest && (d.Status == "Failed" || d.Status == "Cancelled") && historyOf.IsEnabled)
+                                    {
+                                        <IconAction Icon="repeat" Label="@Texts.Get("admin.webhooks.resend")" OnClick="() => ResendAsync(d)" />
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
+    </Drawer>
+</AuthGate>
+
+@code {
+    private const string Url = "/api/webhooks";
+    private const int MaxEndpoints = 10;
+
+    private List<WebhookEndpointDto>? endpoints;
+    private List<WebhookEventOptionDto>? options;
+    private WebhookEndpointDto? current;
+    private bool editing;
+    private string name = string.Empty;
+    private string url = string.Empty;
+    private bool enabled = true;
+    private HashSet<string> selected = [];
+
+    // Olay başına seçilen alanlar; olay burada yoksa bütün alanları gider.
+    private Dictionary<string, HashSet<string>> fieldChoice = [];
+    private string? createdSecret;
+    private string? message;
+    private string? formError;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private bool busy;
+    private List<WebhookDeliveryDto>? history;
+    private WebhookEndpointDto? historyOf;
+    private WebhookEndpointDto? rotating;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var events = await Api.GetAsync<List<WebhookEventOptionDto>>($"{Url}/events");
+        options = events.Value ?? [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetAsync<List<WebhookEndpointDto>>(Url);
+        endpoints = result.Value ?? [];
+        message = result.Error;
+    }
+
+    private string EventName(string eventType) => options?.FirstOrDefault(o => o.EventType == eventType)?.DisplayName ?? eventType;
+
+    private static string StatusTone(string status) => status switch
+    {
+        "Succeeded" => "stage-won",
+        "Failed" => "stage-lost",
+        "Pending" => "stage-open",
+        _ => "tag",
+    };
+
+    private void New()
+    {
+        current = null;
+        name = string.Empty;
+        url = string.Empty;
+        enabled = true;
+        selected = [];
+        fieldChoice = [];
+        ClearErrors();
+        editing = true;
+    }
+
+    private void Edit(WebhookEndpointDto item)
+    {
+        current = item;
+        name = item.Name;
+        url = item.Url;
+        enabled = item.IsEnabled;
+        selected = [.. item.EventTypes];
+        fieldChoice = (item.FieldSelection ?? new Dictionary<string, IReadOnlyList<string>>()).ToDictionary(p => p.Key, p => p.Value.ToHashSet());
+        ClearErrors();
+        editing = true;
+    }
+
+    private bool FieldOn(WebhookEventOptionDto option, string field) =>
+        !fieldChoice.TryGetValue(option.EventType, out HashSet<string>? chosen) || chosen.Contains(field);
+
+    private void ToggleField(WebhookEventOptionDto option, string field, bool on)
+    {
+        if (!fieldChoice.TryGetValue(option.EventType, out HashSet<string>? chosen))
+        {
+            chosen = [.. option.Fields ?? []];
+            fieldChoice[option.EventType] = chosen;
+        }
+
+        if (on)
+        {
+            chosen.Add(field);
+        }
+        else
+        {
+            chosen.Remove(field);
+        }
+    }
+
+    private void Toggle(string eventType, bool on)
+    {
+        if (on)
+        {
+            selected.Add(eventType);
+        }
+        else
+        {
+            selected.Remove(eventType);
+        }
+    }
+
+    private void Close()
+    {
+        editing = false;
+        current = null;
+        ClearErrors();
+    }
+
+    private void ClearErrors()
+    {
+        formError = null;
+        errors = null;
+    }
+
+    private bool HasError(string field) => errors?.ContainsKey(field) == true;
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        ClearErrors();
+        Dictionary<string, IReadOnlyList<string>> fieldSelection = fieldChoice
+            .Where(p => selected.Contains(p.Key))
+            .ToDictionary(p => p.Key, p => (IReadOnlyList<string>)[.. p.Value]);
+        var request = new SaveWebhookEndpointRequest(name.Trim(), url.Trim(), [.. selected], enabled, current?.Version ?? 0, fieldSelection);
+        if (current is null)
+        {
+            var result = await Api.PostAsync<WebhookEndpointCreatedDto>(Url, request);
+            busy = false;
+            if (result.Value is { } created)
+            {
+                createdSecret = created.Secret;
+                Close();
+                await LoadAsync();
+                Toasts.Success(Texts.Get("admin.webhooks.created"));
+                return;
+            }
+
+            Fail(result.Error, result.FieldErrors);
+        }
+        else
+        {
+            var result = await Api.PutAsync<WebhookEndpointDto>($"{Url}/{current.Id}", request);
+            busy = false;
+            if (result.Value is not null)
+            {
+                Close();
+                await LoadAsync();
+                Toasts.Success(Texts.Get("admin.webhooks.saved"));
+                return;
+            }
+
+            if (result.Status == System.Net.HttpStatusCode.Conflict)
+            {
+                await LoadAsync();
+                current = endpoints?.FirstOrDefault(e => e.Id == current.Id);
+            }
+
+            Fail(result.Status == System.Net.HttpStatusCode.Conflict ? Texts.Get("admin.webhooks.conflict") : result.Error, result.FieldErrors);
+        }
+    }
+
+    // Doğrulama hatası alanın yanında kalır (sunucunun "errors" sözlüğü); alana bağlı olmayan ret formun altında gösterilir.
+    private void Fail(string? error, IReadOnlyDictionary<string, string[]> fieldErrors)
+    {
+        errors = fieldErrors.Count > 0 ? fieldErrors : null;
+        formError = errors is null ? error : null;
+    }
+
+    private async Task TestAsync(WebhookEndpointDto item)
+    {
+        message = null;
+        var result = await Api.PostAsync<WebhookDeliveryDto>($"{Url}/{item.Id}/test", new { });
+        if (result.Value is { } delivery)
+        {
+            if (delivery.Status == "Succeeded")
+            {
+                Toasts.Success(Texts.Get("admin.webhooks.testOk", delivery.LastStatusCode ?? 200));
+            }
+            else
+            {
+                message = Texts.Get("admin.webhooks.testFailed", delivery.LastError ?? "");
+            }
+
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private async Task ShowDeliveriesAsync(WebhookEndpointDto item)
+    {
+        var result = await Api.GetAsync<List<WebhookDeliveryDto>>($"{Url}/{item.Id}/deliveries");
+        message = result.Error;
+        if (result.Value is { } rows)
+        {
+            historyOf = item;
+            history = rows;
+        }
+    }
+
+    private async Task RotateAsync(WebhookEndpointDto item)
+    {
+        rotating = null;
+        var result = await Api.PostAsync<WebhookEndpointCreatedDto>($"{Url}/{item.Id}/rotate-secret?version={item.Version}", new { });
+        message = result.Error;
+        if (result.Value is { } rotated)
+        {
+            createdSecret = rotated.Secret;
+            Toasts.Success(Texts.Get("admin.webhooks.rotated"));
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task ResendAsync(WebhookDeliveryDto delivery)
+    {
+        if (historyOf is not { } item)
+        {
+            return;
+        }
+
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Api.PostAsync<WebhookDeliveryDto>($"{Url}/{item.Id}/deliveries/{delivery.Id}/resend", new { });
+            if (result.Value is not null)
+            {
+                Toasts.Success(Texts.Get("admin.webhooks.resent"));
+                await ShowDeliveriesAsync(item);
+                return;
+            }
+
+            message = result.Error;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(WebhookEndpointDto item)
+    {
+        var result = await Api.DeleteAsync($"{Url}/{item.Id}?version={item.Version}");
+        message = result.IsSuccess ? null : result.Error;
+        await LoadAsync();
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("admin.webhooks.deleted"));
+        }
+    }
+}
