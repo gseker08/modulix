@@ -250,5 +250,10 @@ public sealed class WebhookRulesTests
         endpoint.Update("ERP", endpoint.Url, endpoint.EventTypeList, true, Guid.NewGuid(), now);
         Assert.Null(endpoint.FieldSelection);
         Assert.Null(WebhookRules.SerializeFieldSelection(new Dictionary<string, IReadOnlyList<string>>()));
+
+        // Okunamayan değer seçim yok sayılır, hata fırlatmaz.
+        Assert.Empty(WebhookRules.ParseFieldSelection("{bozuk"));
+        Assert.Empty(WebhookRules.ParseFieldSelection("[1]"));
+        Assert.Equal(["a"], WebhookRules.ParseFieldSelection("{\"x.y.z\":[\"a\",1,null]}")["x.y.z"]);
     }
 }

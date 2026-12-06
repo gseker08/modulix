@@ -36,7 +36,12 @@ internal sealed class HttpWebhookTransport : IWebhookTransport, IDisposable
         };
         if (viaProxy)
         {
-            handler.Proxy = new WebProxy(new Uri(proxyUrl!, UriKind.Absolute));
+            if (!Uri.TryCreate(proxyUrl, UriKind.Absolute, out Uri? proxy) || (proxy.Scheme != Uri.UriSchemeHttp && proxy.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new InvalidOperationException("Webhooks:ProxyUrl geçerli bir http/https adresi olmalı.");
+            }
+
+            handler.Proxy = new WebProxy(proxy);
         }
         else
         {

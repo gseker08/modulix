@@ -184,10 +184,6 @@ public static class WebhookRules
         return "v1," + Convert.ToBase64String(HMACSHA256.HashData(key, data));
     }
 
-    /// <summary>
-    /// Olayın alıcıya gidecek gövdesi: <c>{ type, version, id, timestamp, data: { entityKey, recordId, recordVersion, companyId, fields, hiddenFields } }</c>.
-    /// <c>fields</c> iş olayının düz payload'ıdır (beyan edilmiş alanlar); aboneliğin izniyle görülemeyen hassas alanlar zaten çıkarılmıştır.
-    /// </summary>
     /// <summary>Alan seçimini saklanacak biçime çevirir: olaylar ve alanlar sıralı; seçim yoksa null.</summary>
     public static string? SerializeFieldSelection(IReadOnlyDictionary<string, IReadOnlyList<string>>? selection)
     {
@@ -205,10 +201,26 @@ public static class WebhookRules
         return json.ToJsonString();
     }
 
+    /// <summary>Saklanan alan seçimini okur. Okunamayan değer "seçim yok" sayılır (olayın izinle süzülmüş bütün alanları gider); olay yazımını düşürmez.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFieldSelection(string? stored)
     {
         Dictionary<string, IReadOnlyList<string>> result = new(StringComparer.Ordinal);
-        if (string.IsNullOrWhiteSpace(stored) || JsonNode.Parse(stored) is not JsonObject json)
+        if (string.IsNullOrWhiteSpace(stored))
+        {
+            return result;
+        }
+
+        JsonObject? json;
+        try
+        {
+            json = JsonNode.Parse(stored) as JsonObject;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return result;
+        }
+
+        if (json is null)
         {
             return result;
         }
@@ -217,7 +229,7 @@ public static class WebhookRules
         {
             if (fields is JsonArray array)
             {
-                result[eventType] = [.. array.Select(f => f?.GetValue<string>()).OfType<string>()];
+                result[eventType] = [.. array.Select(f => f is JsonValue value && value.TryGetValue(out string? name) ? name : null).OfType<string>()];
             }
         }
 
@@ -244,6 +256,10 @@ public static class WebhookRules
         return BuildBody(envelope with { Payload = payload, HiddenFields = [.. envelope.HiddenFields.Where(f => onlyFields.Contains(f, StringComparer.Ordinal))] });
     }
 
+    /// <summary>
+    /// Olayın alıcıya gidecek gövdesi: <c>{ type, version, id, timestamp, data: { entityKey, recordId, recordVersion, companyId, fields, hiddenFields } }</c>.
+    /// <c>fields</c> iş olayının düz payload'ıdır (beyan edilmiş alanlar); aboneliğin izniyle görülemeyen hassas alanlar zaten çıkarılmıştır.
+    /// </summary>
     public static string BuildBody(EventEnvelope envelope) => new JsonObject
     {
         ["type"] = envelope.EventType,
