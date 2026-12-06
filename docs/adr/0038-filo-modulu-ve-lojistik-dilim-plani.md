@@ -776,3 +776,13 @@ Karar: kabul edilmiş CRM teklifinden Lojistik'te "Yeni" durumunda taşıma tale
 - **Joker eşleşme:** müşteri güzergâhı için eşleşen taşıyıcılar; çıkış ve varış anahtarı eşit, taşıma türü ikisinde de doluysa eşit, herhangi birinde boşsa joker sayılır. Yalnız etkin taşıyıcı güzergâhları döner.
 - **Eşleşme bir süzgeçtir:** ayrı uç yok; `matchLaneId` genel kayıt listesinin süzgecidir, böylece izin, kapsam, sayfalama ve sıralama kayıt boru hattından gelir. Kaynak müşteri güzergâhı değilse ya da görünmüyorsa (başka tenant, kapsam dışı) süzgeç geçersizdir ve 422 döner.
 - **INCLUDE yerine anahtar sütunu:** eşleşme indeksinde `PartyId` ve `TransportModeKey` kapsayan (INCLUDE) sütun değil, anahtarın sonundaki anahtar sütunlarıdır (`TenantId, Role, IsActive, çıkış, varış, PartyId, TransportModeKey`); sorgu bu sütunları süzgeç ve sıralamada da kullanır, böylece indeks taramadan sonra tabloya dönmez.
+
+## Güzergâh tarifesi ve marj (dilim 3)
+
+- **Tür rolden:** tarife ayrı "satış/maliyet" alanı taşımaz; müşteri güzergâhının tarifesi satış, taşıyıcı güzergâhınki maliyettir. `laneId` yalnız oluştururken verilir.
+- **Çakışma yasağı, öncelik yok:** aynı güzergâhın etkin tarifelerinin kapalı aralıkları kesişemez (oluşturma, güncelleme, pasiften etkine alma). Öncelik/üstün gelme alanı eklenmedi: belirli günde en çok bir etkin tarife vardır, çözümleme belirsizlik içermez. Hata iletisi çakışan aralığın tarihini verir, tutarı vermez (tutar hassas alandır).
+- **Yarış koruması:** etkin yazımda üst `Lane` izlenir ve sürümü artırılır (`Touch`); eşzamanlı ikinci yazıcı eşzamanlılık hatası (409) alır. Filtreli benzersiz dizin yalnız aynı başlangıcı yakalayan ikinci savunmadır; aralık kesişmesini SQL ile ifade etmek mümkün değildir.
+- **Hassas alan çifti:** `amount` ve `currency` birlikte `logistics.freight.read` ister; tutara göre sıralama ve tutarda arama yoktur (sızıntı). Denetim geçmişi aynı alan gizlemesini uygular. `rates.write` tek başına tarife açamaz ama süre/not günceller.
+- **Üç izinli önizleme:** `GET /api/logistics/lanes/{id}/margin` salt okunurdur ve `rates.read`, `freight.read`, `lanes.read` üçünü de ister; eksikse 403. Yalnız müşteri güzergâhı için çalışır (422), geçersiz `onDate` 400. Satır nedenleri: `no-sale`, `no-cost`, `currency-mismatch`, `unit-mismatch`; en çok 20 satır, hesaplanamayanlar sonda.
+- **Silme:** tarife düzeltme için silinebilir; tarifesi olan güzergâh silinemez (409, `BeforeDeleteAsync`).
+- **Kapsam dışı:** kur çevrimi (para birimi farkı yalnız neden olarak bildirilir), birim dönüşümü (ton/palet/sefer), sevkiyata otomatik fiyat atama, taşıyıcı seçimi önerisi, tarife içe aktarma, mevcut rollere izinlerin otomatik verilmesi ve arayüz ekranı.
