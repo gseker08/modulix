@@ -50,16 +50,24 @@
 | Dilim | İçerik |
 | --- | --- |
 | 1b | Yönetim ekranı (Yönetim → Webhook'lar): liste, form, sırrı bir kez gösterme, test, teslim geçmişi; üç dilde metinler |
-| 2 | Sır rotasyonu (geçiş süresince eski ve yeni sırla çift imza), elle yeniden gönderme, art arda hata sonrası otomatik kapatma + yöneticiye e-posta, teslim geçmişi saklama/temizlik işi, ölçümler |
+| 2 | **Yapıldı** (aşağıda "Dilim 2"). Kalan: ölçümler |
 | 3 | Yönetici onayıyla hassas alan açma, uç nokta başına alan seçimi, olay sürümü seçimi, çıkış vekili yapılandırması (bağlantı denetimi vekilde), sabit çıkış IP belgesi |
+
+## Dilim 2: sır yenileme, yeniden gönderme, otomatik kapatma, saklama
+
+- **Sır yenileme:** `POST /api/webhooks/{id}/rotate-secret?version=` yeni sırrı üretir ve **bir kez** döner. Eski sır `WebhookRules.SecretOverlap` (24 saat) boyunca saklanır (`PreviousProtectedSecret`, `PreviousSecretExpiresAt`) ve bu sürede her teslim iki imza taşır: `webhook-signature: v1,<yeni> v1,<eski>` (Standard Webhooks; alıcı herhangi biri tutarsa kabul eder). Süre dolunca eski sır imzaya girmez. Geçiş sürerken ikinci yenileme bir önceki sırrı düşürür (en çok iki sır). Denetim kaydına yalnızca "Yenilendi" yazılır, sır yazılmaz.
+- **Elle yeniden gönderme:** `POST /api/webhooks/{id}/deliveries/{deliveryId}/resend` yalnızca `Failed` ya da `Cancelled` teslimi sıraya geri alır (deneme sayısı sıfırlanır, gövde ve `webhook-id` aynı kalır; alıcı aynı kimlikle tekilleştirir). Bekleyen, başarılı ya da test teslimi ve kapalı uç nokta 422 döner.
+- **Otomatik kapatma:** uç nokta art arda başarısız denemeleri sayar (`ConsecutiveFailures`; başarılı deneme sıfırlar). `WebhookRules.AutoDisableAfterFailures` (30) denemede uç nokta kapatılır (`AutoDisabledAt`), bekleyen teslimleri bir sonraki turda iptal olur, `core.webhook` denetim kaydına arka plan kaynağıyla yazılır ve uç noktayı son değiştiren kullanıcıya e-posta kuyruğa girer. Yönetici uç noktayı yeniden etkinleştirince sayaç ve işaret temizlenir. Test teslimleri sayaca girmez.
+- **Saklama:** gönderim işi her turda süresi dolan satırları siler: başarılı ve iptal edilen teslim `SucceededRetention` (7 gün), başarısız teslim `FailedRetention` (30 gün) sonra. Bekleyen satır silinmez.
+- Migration geriye uyumludur: `core.WebhookEndpoints`'e dört sütun (üçü boş bırakılabilir, sayaç varsayılanı 0).
 
 ## Sonuçlar
 
 - Yeni modül iş olayı beyan edince olay kendiliğinden webhook'a seçilebilir; modül kodu değişmez.
 - Alıcıya giden veri kullanıcı yetkisinden bağımsızdır (sistem kimliği); bu yüzden hassas alanlar varsayılan kapalıdır ve yönetim izni ayrıcalıklıdır. KVKK açısından firmanın kendi sistemine aktarımı firmanın sorumluluğundadır; ekran metni bunu belirtir (dilim 1b).
-- Teslim satırları şimdilik silinmez (gövde dahil); saklama ve temizlik işi dilim 2'dedir. Aynı olayın iki düğümde aynı anda işlenmesi tekil dizinde kayıt hatası verir; olay dağıtıcısı teslimi yeniden dener ve ikinci denemede satır zaten vardır (en az bir kez korunur).
+- Teslim satırları saklama süresi dolunca silinir (dilim 2). Aynı olayın iki düğümde aynı anda işlenmesi tekil dizinde kayıt hatası verir; olay dağıtıcısı teslimi yeniden dener ve ikinci denemede satır zaten vardır (en az bir kez korunur).
 - Adresin sorgu dizesindeki belirteç (ör. Slack tarzı adres) yönetim izni olan herkese ve denetim kaydında görünür; gizli belirteç için adres yerine imza sırrı kullanılmalıdır.
-- Data Protection anahtarı kaybolursa sır çözülemez: teslim "İmza sırrı çözülemedi" hatasıyla düşer, uç nokta yeniden oluşturulur (dilim 2'deki rotasyon bunu kolaylaştırır).
+- Data Protection anahtarı kaybolursa sır çözülemez: teslim "İmza sırrı çözülemedi" hatasıyla düşer, sır yenilenince (dilim 2) yeni teslimler yeniden imzalanır; çözülemeyen eski sır imzaya katılmaz.
 
 ## Testler
 

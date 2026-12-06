@@ -13,7 +13,14 @@ public sealed class WebhookConflictException(string message) : Exception(message
 public sealed record WebhookEventOption(string EventType, string ModuleKey, string DisplayName, int SchemaVersion);
 
 public sealed record WebhookEndpointView(
-    Guid Id, string Name, string Url, IReadOnlyList<string> EventTypes, bool IsEnabled, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version);
+    Guid Id, string Name, string Url, IReadOnlyList<string> EventTypes, bool IsEnabled, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version)
+{
+    /// <summary>Art arda hata nedeniyle sistemin kapattığı an; elle kapatılmış ya da açık uç noktada boş.</summary>
+    public DateTimeOffset? AutoDisabledAt { get; init; }
+
+    /// <summary>Eski sırrın da geçerli olduğu sürenin sonu (sır yenileme geçişi); geçiş yoksa boş.</summary>
+    public DateTimeOffset? PreviousSecretExpiresAt { get; init; }
+}
 
 public sealed record WebhookDeliveryView(
     Guid Id, Guid EventId, string EventType, WebhookDeliveryStatus Status, int Attempts, DateTimeOffset CreatedAt,
@@ -45,6 +52,14 @@ public interface IWebhookAdministration
     /// <summary>Örnek olayı hemen bir kez gönderir (yeniden denemesiz) ve sonucu teslim geçmişine yazar.</summary>
     /// <returns>Uç nokta yoksa null.</returns>
     Task<WebhookDeliveryView?> SendTestAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>İmza sırrını yeniler; yeni sır yalnızca burada bir kez döner, eskisi 24 saat daha imzaya eklenir.</summary>
+    /// <returns>Uç nokta yoksa null.</returns>
+    Task<(WebhookEndpointView Endpoint, string Secret)?> RotateSecretAsync(Guid id, long expectedVersion, CancellationToken cancellationToken);
+
+    /// <summary>Başarısız ya da iptal edilmiş teslimi yeniden sıraya alır (uç nokta etkin olmalı).</summary>
+    /// <returns>Uç nokta ya da teslim yoksa null.</returns>
+    Task<WebhookDeliveryView?> ResendAsync(Guid id, Guid deliveryId, CancellationToken cancellationToken);
 
     /// <summary>Uç noktanın en yeni teslimleri (en çok 100).</summary>
     /// <returns>Uç nokta yoksa null.</returns>

@@ -152,4 +152,68 @@ public sealed class WebhookRulesTests
         Assert.Equal(WebhookDeliveryStatus.Pending, redirect.Status);
         Assert.Equal(1, redirect.Attempts);
     }
+
+    [Fact]
+    public void A_rotated_secret_signs_with_both_secrets_until_the_overlap_ends()
+    {
+        DateTimeOffset now = new(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
+        WebhookEndpoint endpoint = WebhookEndpoint.Create("ERP", "https://erp.example.com/h", ["crm.opportunity.won"], true, "eski", Guid.NewGuid(), now);
+
+        Assert.Null(endpoint.ActivePreviousSecret(now));
+        endpoint.RotateSecret("yeni", Guid.NewGuid(), now);
+
+        Assert.Equal(("yeni", 2L), (endpoint.ProtectedSecret, endpoint.Version));
+        Assert.Equal("eski", endpoint.ActivePreviousSecret(now + WebhookRules.SecretOverlap - TimeSpan.FromSeconds(1)));
+        Assert.Null(endpoint.ActivePreviousSecret(now + WebhookRules.SecretOverlap));
+
+        string a = WebhookRules.NewSecret();
+        string b = WebhookRules.NewSecret();
+        Assert.Equal($"{WebhookRules.Sign(a, "id", 5, "{}")} {WebhookRules.Sign(b, "id", 5, "{}")}", WebhookRules.Sign([a, b], "id", 5, "{}"));
+    }
+
+    [Fact]
+    public void Repeated_failures_disable_the_endpoint_and_enabling_it_again_clears_the_counter()
+    {
+        DateTimeOffset now = new(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
+        Guid user = Guid.NewGuid();
+        WebhookEndpoint endpoint = WebhookEndpoint.Create("ERP", "https://erp.example.com/h", ["crm.opportunity.won"], true, "s", user, now);
+
+        for (int i = 1; i < WebhookRules.AutoDisableAfterFailures; i++)
+        {
+            Assert.False(endpoint.RecordResult(false, now));
+        }
+
+        // Başarı sayacı sıfırlar: sınır yeniden baştan sayılır.
+        Assert.False(endpoint.RecordResult(true, now));
+        Assert.Equal(0, endpoint.ConsecutiveFailures);
+        for (int i = 1; i < WebhookRules.AutoDisableAfterFailures; i++)
+        {
+            Assert.False(endpoint.RecordResult(false, now));
+        }
+
+        Assert.True(endpoint.RecordResult(false, now));
+        Assert.False(endpoint.IsEnabled);
+        Assert.Equal(now, endpoint.AutoDisabledAt);
+        Assert.False(endpoint.RecordResult(false, now)); // zaten kapalı: ikinci kez bildirilmez
+
+        endpoint.Update("ERP", endpoint.Url, endpoint.EventTypeList, true, user, now);
+        Assert.True(endpoint.IsEnabled);
+        Assert.Equal((0, null), (endpoint.ConsecutiveFailures, endpoint.AutoDisabledAt));
+    }
+
+    [Fact]
+    public void Only_failed_or_cancelled_deliveries_can_be_requeued()
+    {
+        DateTimeOffset now = new(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
+        WebhookDelivery pending = WebhookDelivery.Create(Guid.NewGuid(), Guid.NewGuid(), "x.y.z", 1, "{}", isTest: false, now);
+        WebhookDelivery failed = WebhookDelivery.Create(Guid.NewGuid(), Guid.NewGuid(), "x.y.z", 1, "{}", isTest: false, now);
+        WebhookDelivery done = WebhookDelivery.Create(Guid.NewGuid(), Guid.NewGuid(), "x.y.z", 1, "{}", isTest: false, now);
+        failed.RecordAttempt(500, null, now, maxAttempts: 1);
+        done.RecordAttempt(200, null, now, maxAttempts: 1);
+
+        Assert.False(pending.Requeue(now));
+        Assert.False(done.Requeue(now));
+        Assert.True(failed.Requeue(now.AddHours(1)));
+        Assert.Equal((WebhookDeliveryStatus.Pending, 0, now.AddHours(1)), (failed.Status, failed.Attempts, failed.NextAttemptAt));
+    }
 }

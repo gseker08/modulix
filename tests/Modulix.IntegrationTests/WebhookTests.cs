@@ -246,6 +246,138 @@ public sealed class WebhookTests : IClassFixture<ModulixApiFactory>, IAsyncLifet
         Assert.Equal(before, transport.Requests.Count);
     }
 
+    [Fact]
+    public async Task A_rotated_secret_is_shown_once_and_deliveries_carry_both_signatures_during_the_overlap()
+    {
+        var setup = await SetUpAsync();
+        var created = await ReadAsync<WebhookEndpointCreatedDto>(
+            await setup.Client.PostAsJsonAsync(Api, new SaveWebhookEndpointRequest("ERP", "https://rotate.example.com/h", [Won], true)), HttpStatusCode.Created);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await setup.Client.PostAsync($"{Api}/{created.Endpoint.Id}/rotate-secret", null)).StatusCode);
+        var rotated = await ReadAsync<WebhookEndpointCreatedDto>(
+            await setup.Client.PostAsync($"{Api}/{created.Endpoint.Id}/rotate-secret?version={created.Endpoint.Version}", null), HttpStatusCode.OK);
+        Assert.StartsWith("whsec_", rotated.Secret);
+        Assert.NotEqual(created.Secret, rotated.Secret);
+        Assert.NotNull(rotated.Endpoint.PreviousSecretExpiresAt);
+        Assert.Equal(HttpStatusCode.Conflict, (await setup.Client.PostAsync($"{Api}/{created.Endpoint.Id}/rotate-secret?version={created.Endpoint.Version}", null)).StatusCode);
+        Assert.DoesNotContain("whsec_", await setup.Client.GetStringAsync(Api));
+
+        await WinOpportunityAsync(setup.Client);
+        await DrainAsync();
+        Assert.Equal(1, await DispatchAsync(setup.TenantId));
+        var sent = Assert.Single(transport.Requests, r => r.Url.Host == "rotate.example.com");
+        long timestamp = long.Parse(sent.Headers["webhook-timestamp"], System.Globalization.CultureInfo.InvariantCulture);
+        string[] signatures = sent.Headers["webhook-signature"].Split(' ');
+        Assert.Equal(
+            [WebhookRules.Sign(rotated.Secret, sent.Headers["webhook-id"], timestamp, sent.Body), WebhookRules.Sign(created.Secret, sent.Headers["webhook-id"], timestamp, sent.Body)],
+            signatures);
+
+        using var scope = TenantScope(setup.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        var audits = await db.AuditLog.Where(a => a.EntityKey == CoreModule.AuditedEntityKeys.Webhook).ToListAsync();
+        Assert.Equal(2, audits.Count);
+        Assert.All(audits, a => Assert.DoesNotContain("whsec_", a.Changes));
+    }
+
+    [Fact]
+    public async Task A_failed_delivery_can_be_resent_but_not_by_another_tenant_or_without_permission()
+    {
+        var setup = await SetUpAsync();
+        var other = await SetUpAsync();
+        var endpoint = await CreateAsync(setup.Client, "https://resend.example.com/h", [Won]);
+        await WinOpportunityAsync(setup.Client);
+        await DrainAsync();
+        var delivery = Assert.Single(await DeliveriesAsync(setup.TenantId));
+        string resend = $"{Api}/{endpoint.Id}/deliveries/{delivery.Id}/resend";
+
+        // Bekleyen teslim yeniden gönderilemez; başarısız olan gönderilir.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await setup.Client.PostAsync(resend, null)).StatusCode);
+        using (var scope = TenantScope(setup.TenantId))
+        {
+            await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().WebhookDeliveries
+                .ExecuteUpdateAsync(u => u.SetProperty(d => d.Status, WebhookDeliveryStatus.Failed).SetProperty(d => d.NextAttemptAt, (DateTimeOffset?)null));
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Client.PostAsync(resend, null)).StatusCode);
+        var reader = await factory.CreateUserAsync(await TenantAsync(setup.TenantId));
+        await factory.CreateRoleAsync(setup.TenantId, [CoreModule.Permissions.ManageSettings], reader);
+        using (var readerClient = await LoginAsync(reader))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsync(resend, null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsync($"{Api}/{endpoint.Id}/rotate-secret?version={endpoint.Version}", null)).StatusCode);
+        }
+
+        var queued = await ReadAsync<WebhookDeliveryDto>(await setup.Client.PostAsync(resend, null), HttpStatusCode.OK);
+        Assert.Equal(("Pending", 0), (queued.Status, queued.Attempts));
+        Assert.Equal(1, await DispatchAsync(setup.TenantId));
+        var sent = Assert.Single(transport.Requests, r => r.Url.Host == "resend.example.com");
+        Assert.Equal(delivery.EventId.ToString(), sent.Headers["webhook-id"]);
+        Assert.Equal(WebhookDeliveryStatus.Succeeded, Assert.Single(await DeliveriesAsync(setup.TenantId)).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await setup.Client.PostAsync(resend, null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Repeated_failures_disable_the_endpoint_with_an_audit_entry_and_old_deliveries_are_purged()
+    {
+        var setup = await SetUpAsync();
+        var endpoint = await CreateAsync(setup.Client, "https://broken.example.com/h", [Won]);
+        await WinOpportunityAsync(setup.Client);
+        await DrainAsync();
+        using (var scope = TenantScope(setup.TenantId))
+        {
+            await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().WebhookEndpoints
+                .ExecuteUpdateAsync(u => u.SetProperty(e => e.ConsecutiveFailures, WebhookRules.AutoDisableAfterFailures - 1));
+        }
+
+        transport.StatusCode = 500;
+        try
+        {
+            Assert.Equal(1, await DispatchAsync(setup.TenantId));
+        }
+        finally
+        {
+            transport.StatusCode = 200;
+        }
+
+        var listed = Assert.Single(await ReadAsync<List<WebhookEndpointDto>>(await setup.Client.GetAsync(Api), HttpStatusCode.OK));
+        Assert.False(listed.IsEnabled);
+        Assert.NotNull(listed.AutoDisabledAt);
+        using (var scope = TenantScope(setup.TenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            Assert.Contains(await db.AuditLog.Where(a => a.EntityKey == CoreModule.AuditedEntityKeys.Webhook && a.RecordId == endpoint.Id).ToListAsync(),
+                a => a.Changes.Contains("reason"));
+        }
+
+        // Kapalı uç noktaya yeni olay satır açmaz; yeniden etkinleştirince işaret kalkar.
+        await WinOpportunityAsync(setup.Client);
+        await DrainAsync();
+        Assert.Single(await DeliveriesAsync(setup.TenantId));
+        var enabled = await ReadAsync<WebhookEndpointDto>(await setup.Client.PutAsJsonAsync($"{Api}/{endpoint.Id}",
+            new SaveWebhookEndpointRequest(listed.Name, listed.Url, [Won], true, listed.Version)), HttpStatusCode.OK);
+        Assert.Null(enabled.AutoDisabledAt);
+
+        // Saklama: 8 günlük başarılı ve 31 günlük başarısız teslim silinir, 8 günlük başarısız kalır.
+        using (var scope = TenantScope(setup.TenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var oldDone = WebhookDelivery.Create(endpoint.Id, Guid.NewGuid(), Won, 1, "{}", false, now.AddDays(-8));
+            oldDone.RecordAttempt(200, null, now.AddDays(-8), 1);
+            var oldFailed = WebhookDelivery.Create(endpoint.Id, Guid.NewGuid(), Won, 1, "{}", false, now.AddDays(-31));
+            oldFailed.RecordAttempt(500, null, now.AddDays(-31), 1);
+            var recentFailed = WebhookDelivery.Create(endpoint.Id, Guid.NewGuid(), Won, 1, "{}", false, now.AddDays(-8));
+            recentFailed.RecordAttempt(500, null, now.AddDays(-8), 1);
+            db.WebhookDeliveries.AddRange(oldDone, oldFailed, recentFailed);
+            await db.SaveChangesAsync();
+            await DispatchAsync(setup.TenantId);
+            var left = await db.WebhookDeliveries.AsNoTracking().Select(d => d.Id).ToListAsync();
+            Assert.DoesNotContain(oldDone.Id, left);
+            Assert.DoesNotContain(oldFailed.Id, left);
+            Assert.Contains(recentFailed.Id, left);
+        }
+    }
+
     private async Task<Setup> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();

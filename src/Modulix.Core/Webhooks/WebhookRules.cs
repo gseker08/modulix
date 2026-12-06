@@ -19,6 +19,18 @@ public static class WebhookRules
     /// <summary>Bir teslimin en çok deneme sayısı (ilk gönderim dahil).</summary>
     public const int MaxAttempts = 8;
 
+    /// <summary>Sır yenilendikten sonra eski sırrın da imzaya eklendiği süre.</summary>
+    public static readonly TimeSpan SecretOverlap = TimeSpan.FromHours(24);
+
+    /// <summary>Art arda bu kadar başarısız denemeden sonra uç nokta kendiliğinden kapatılır.</summary>
+    public const int AutoDisableAfterFailures = 30;
+
+    /// <summary>Başarılı ve iptal edilmiş teslimlerin saklama süresi.</summary>
+    public static readonly TimeSpan SucceededRetention = TimeSpan.FromDays(7);
+
+    /// <summary>Başarısız teslimlerin saklama süresi (elle yeniden gönderilebilsin diye daha uzun).</summary>
+    public static readonly TimeSpan FailedRetention = TimeSpan.FromDays(30);
+
     /// <summary>Gövdenin en büyük boyutu (UTF-8 bayt).</summary>
     public const int MaxBodyBytes = 64 * 1024;
 
@@ -161,6 +173,10 @@ public static class WebhookRules
     /// Standard Webhooks imzası: <c>v1,</c> + base64(HMAC-SHA256(sır, "{id}.{zaman}.{gövde}")). Sırrın anahtarı <c>whsec_</c> önekinden sonraki
     /// base64 baytlarıdır.
     /// </summary>
+    /// <summary>Birden çok sırla imza (sır yenileme geçişi): imzalar boşlukla ayrılır; alıcı herhangi biri uyuşursa kabul eder.</summary>
+    public static string Sign(IEnumerable<string> secrets, string messageId, long timestamp, string body) =>
+        string.Join(' ', secrets.Select(s => Sign(s, messageId, timestamp, body)));
+
     public static string Sign(string secret, string messageId, long timestamp, string body)
     {
         byte[] key = Convert.FromBase64String(secret.StartsWith("whsec_", StringComparison.Ordinal) ? secret["whsec_".Length..] : secret);

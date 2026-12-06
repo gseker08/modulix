@@ -4,9 +4,10 @@ namespace Modulix.Shared.Webhooks;
 public sealed record WebhookEventOptionDto(string EventType, string ModuleKey, string DisplayName, int SchemaVersion);
 
 public sealed record WebhookEndpointDto(
-    Guid Id, string Name, string Url, IReadOnlyList<string> EventTypes, bool IsEnabled, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version);
+    Guid Id, string Name, string Url, IReadOnlyList<string> EventTypes, bool IsEnabled, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version,
+    DateTimeOffset? AutoDisabledAt = null, DateTimeOffset? PreviousSecretExpiresAt = null);
 
-/// <summary>Oluşturma yanıtı: imza sırrı yalnızca burada bir kez döner.</summary>
+/// <summary>Oluşturma ve sır yenileme yanıtı: imza sırrı yalnızca burada bir kez döner.</summary>
 public sealed record WebhookEndpointCreatedDto(WebhookEndpointDto Endpoint, string Secret);
 
 public sealed record SaveWebhookEndpointRequest(string? Name, string? Url, IReadOnlyList<string>? EventTypes, bool IsEnabled, long Version = 0);

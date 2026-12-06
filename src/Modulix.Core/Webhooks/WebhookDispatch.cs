@@ -14,6 +14,10 @@ public interface IWebhookDispatcher
 {
     /// <returns>Gönderilen teslim sayısı ve sırada iş kalıp kalmadığı.</returns>
     Task<(int Sent, bool HasMore)> DispatchDueAsync(int batchSize, CancellationToken cancellationToken);
+
+    /// <summary>Saklama süresi dolmuş teslimleri siler (başarılı ve iptal 7 gün, başarısız 30 gün).</summary>
+    /// <returns>Silinen satır sayısı.</returns>
+    Task<int> PurgeExpiredAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Tek HTTP POST'u. Varsayılan uygulama iç ağ engelini bağlantı anında uygular; testler yerine sahte taşıyıcı koyar.</summary>
@@ -46,7 +50,10 @@ public sealed class WebhookDispatchJob(IWebhookDispatcher dispatcher) : IModuleJ
     public async Task<ModuleJobResult> RunAsync(ModuleJobContext context, CancellationToken cancellationToken)
     {
         (int sent, bool hasMore) = await dispatcher.DispatchDueAsync(context.PositiveInt("BatchSize", 20), cancellationToken);
-        return sent == 0 ? ModuleJobResult.Nothing : new ModuleJobResult($"{sent} webhook teslimi denendi.", sent) { HasMoreWork = hasMore };
+        int purged = await dispatcher.PurgeExpiredAsync(cancellationToken);
+        return sent == 0 && purged == 0
+            ? ModuleJobResult.Nothing
+            : new ModuleJobResult($"{sent} webhook teslimi denendi, {purged} eski teslim silindi.", sent) { HasMoreWork = hasMore };
     }
 }
 
