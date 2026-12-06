@@ -38,7 +38,7 @@ internal sealed class FileStore(
     {
         if (await CheckReadAsync(record, cancellationToken) is { } error)
         {
-            return RecordResult<IReadOnlyList<StoredFileInfo>>.Fail(error.Code, error.Message, error.FieldErrors);
+            return RecordResult<IReadOnlyList<StoredFileInfo>>.Fail(error);
         }
 
         var rows = await db.StoredFiles.AsNoTracking()
@@ -58,7 +58,7 @@ internal sealed class FileStore(
 
         if (await CheckWriteAsync(tenant, record, cancellationToken) is { } error)
         {
-            return RecordResult<StoredFileInfo>.Fail(error.Code, error.Message, error.FieldErrors);
+            return RecordResult<StoredFileInfo>.Fail(error);
         }
 
         // Sınır + 1 bayt okunur: fazlası gövdenin tamamı okunmadan reddedilir.
@@ -166,7 +166,7 @@ internal sealed class FileStore(
 
         if (await CheckWriteAsync(tenant, record!, cancellationToken) is { } error)
         {
-            return RecordResult<bool>.Fail(error.Code, error.Message, error.FieldErrors);
+            return RecordResult<bool>.Fail(error);
         }
 
         if (file.Version != version)

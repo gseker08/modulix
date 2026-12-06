@@ -279,7 +279,7 @@ internal sealed class NoteRecordStore(
         var text = node.GetValue<string>().Trim();
         return name switch
         {
-            "parentEntityKey" => text.Length <= RecordNote.ParentEntityKeyMaxLength && text.Contains('.') ? (text, null) : (null, ServerMessages.Note.ParentNotAllowed),
+            "parentEntityKey" => text.Length <= RecordNote.ParentEntityKeyMaxLength && text.Contains('.') ? (text, null) : (null, ServerMessages.Validation.InvalidValue(text)),
             "parentId" => Guid.TryParse(text, out var id) && id != Guid.Empty ? (id, null) : (null, ServerMessages.Validation.RecordId),
             "body" => text.Length <= RecordNote.BodyMaxLength ? (text, null) : (null, ServerMessages.Validation.MaxLength(RecordNote.BodyMaxLength)),
             _ => (null, ServerMessages.Validation.UnknownField),
