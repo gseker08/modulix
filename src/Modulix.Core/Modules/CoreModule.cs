@@ -34,6 +34,9 @@ public sealed class CoreModule : IModule
         /// <summary>Belge serilerini yapılandırır ve sayacı ileri alır (ADR-0049 dilim 2a).</summary>
         public const string ManageNumbering = "core.numbering.manage";
 
+        /// <summary>Giden webhook uç noktalarını yönetir, test gönderir ve teslim geçmişini görür (ADR-0064). Seçilen olaylar firmadan dışarı gider.</summary>
+        public const string ManageWebhooks = "core.webhooks.manage";
+
         public const string ReadAudit = "core.audit.read";
 
         /// <summary>Özelleştirme (Y9): özel alanlar, listeler ve sektör profili.</summary>
@@ -121,6 +124,7 @@ public sealed class CoreModule : IModule
         new(Permissions.ManageHolidays, "Firmanın resmî tatil listesini düzenler", "Resmî tatiller"),
         new(Permissions.ManageExchangeRates, "Firmanın döviz kurlarını düzenler", "Döviz kurları"),
         new(Permissions.ManageNumbering, "Belge numarası serilerini yapılandırır ve sayacı ileri alır", "Belge numaraları"),
+        new(Permissions.ManageWebhooks, "Webhook uç noktalarını yönetir; seçilen olaylar dış sisteme gönderilir", "Webhook'lar"),
         new(Permissions.ReadAudit, "Denetim kaydını görüntüler", "Denetim kaydı"),
         new(Permissions.ManageCustomization, "Özel alanları ve listeleri düzenler", "Özelleştirme"),
         new(Permissions.ManageCompanies, "İşletici şirketleri ve kullanıcıların şirket görevlerini yönetir", "Şirketler"),
@@ -195,6 +199,12 @@ public sealed class CoreModule : IModule
 
         /// <summary>Silinen kaydın dosyaları (ADR-0040 dilim 3): bütün kayıt türlerinin silinme olayında kaydın dosyaları silinir.</summary>
         public const string FileCleanup = "core.file-cleanup";
+
+        /// <summary>
+        /// Giden webhook (ADR-0064): iş olaylarını abone uç noktaların teslim satırlarına çevirir; teslim işinin sistem kimliği de budur. Olay türleri
+        /// modüllerin beyan ettiği bütün iş olaylarıdır (katalog doldurur); hiçbiri yoksa abonelik yoktur. İzin bildirmez: hassas alan dışarı gitmez.
+        /// </summary>
+        public const string Webhooks = "core.webhooks";
     }
 
     /// <summary>Denetim kayıt türleri (Y5). Yönetim kayıtlarının değerleri her denetim okuruna açıktır.</summary>
@@ -242,6 +252,9 @@ public sealed class CoreModule : IModule
 
         /// <summary>Belge serisi yapılandırması (ADR-0049 dilim 2a); kaydın kimliği firmanın seri ayarı satırıdır. Sayacı ileri alma da yazılır.</summary>
         public const string NumberSeries = "core.number-series";
+
+        /// <summary>Giden webhook uç noktası (ADR-0064); kaydın kimliği uç noktanın kimliğidir. Sır yazılmaz.</summary>
+        public const string Webhook = "core.webhook";
 
         /// <summary>Onay talebi (ADR-0027 Dilim 4a); kaydın kimliği talebin kimliğidir. Karar, not ve atama değişikliği yazılır.</summary>
         public const string ApprovalRequest = "core.approval-request";
@@ -697,6 +710,10 @@ public sealed class CoreModule : IModule
             ["name"] = "Ad", ["description"] = "Açıklama", ["currency"] = "Para birimi", ["isActive"] = "Açık", ["revision"] = "Sürüm", ["steps"] = "Adımlar",
             ["target"] = "Kayıt türü", ["gatedCommands"] = "Onaysız yapılamaz", ["dueInWorkingHours"] = "Süre iş saatiyle",
         }, "name"),
+        new(AuditedEntityKeys.Webhook, "Webhook", null, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["url"] = "Adres", ["eventTypes"] = "Olaylar", ["isEnabled"] = "Etkin",
+        }, "name"),
         new(AuditedEntityKeys.NumberSeries, "Belge serisi", null, new Dictionary<string, string>
         {
             ["series"] = "Seri", ["prefix"] = "Önek", ["digits"] = "Basamak", ["reset"] = "Sıfırlama", ["nextNumber"] = "Sıradaki numara",
@@ -904,6 +921,12 @@ public sealed class CoreModule : IModule
             Subscriptions.Automation, [DomainEventTypes.RecordCreated, DomainEventTypes.RecordUpdated], [], []) with { Ordered = false },
         EventSubscription.For<Files.FileCleanupSubscriber>(
             Subscriptions.FileCleanup, [DomainEventTypes.RecordDeleted], [], []) with { Ordered = false },
+        // Olay türleri katalogda iş olaylarıyla doldurulur; burada yer tutucu olarak kayıt silme verilir (katalog değiştirir).
+        EventSubscription.For<Webhooks.WebhookSubscriber>(
+            Subscriptions.Webhooks, [DomainEventTypes.RecordDeleted], [], []) with { Ordered = false },
+        // Webhook teslim işinin kimliği (oturumsuz): izin taşımaz, olay işlemez (uç nokta kaydı olay üretmez).
+        EventSubscription.For<Webhooks.WebhookDispatchAnchor>(
+            Webhooks.WebhookDispatchJob.Identity, [DomainEventTypes.RecordDeleted], [AuditedEntityKeys.Webhook], []),
         // Zamanlanmış kur işinin kimliği (oturumsuz): yalnızca kur yazma iznini taşır, olay işlemez.
         EventSubscription.For<Currency.ExchangeRateJobAnchor>(
             Currency.ExchangeRateJob.Identity, [DomainEventTypes.RecordDeleted], [Modulix.Core.Contracts.Currency.CurrencyEntities.ExchangeRate], [Permissions.ManageExchangeRates]),
@@ -916,6 +939,9 @@ public sealed class CoreModule : IModule
     IReadOnlyList<ModuleJobDefinition> IModule.Jobs { get; } =
     [
         ModuleJobDefinition.For<Currency.ExchangeRateJob>(Currency.ExchangeRateJob.JobKey, TimeSpan.FromHours(6), Currency.ExchangeRateJob.Identity),
+        // Giden webhook teslimi (ADR-0064): kuyruk işi, dakikada bir; sırada iş kalırsa 5 saniye sonra.
+        ModuleJobDefinition.For<Webhooks.WebhookDispatchJob>(Webhooks.WebhookDispatchJob.JobKey, TimeSpan.FromMinutes(1), Webhooks.WebhookDispatchJob.Identity)
+            with { BusyInterval = TimeSpan.FromSeconds(5) },
     ];
 
     /// <summary>
@@ -939,6 +965,9 @@ public sealed class CoreModule : IModule
         services.AddScoped<Currency.ExchangeRateJobAnchor>();
         services.AddScoped<Currency.CentralBankRateSync>();
         services.AddScoped<Currency.ExchangeRateJob>();
+        services.AddScoped<Webhooks.WebhookSubscriber>();
+        services.AddScoped<Webhooks.WebhookDispatchJob>();
+        services.AddScoped<Webhooks.WebhookDispatchAnchor>();
 
         // "Onaya gönder" aksiyonu ve yayındaki süreç adı denetimi (Dilim 4c-2).
         services.AddScoped<Modulix.Core.Approvals.RequestApprovalAction>();

@@ -248,6 +248,25 @@ public sealed partial class ModuleCatalog
             }
         }
 
+        // Giden webhook (ADR-0064) bütün beyan edilmiş iş olaylarını alır; iş olayı yoksa abonelik de yoktur. Webhook olayı olduğu gibi taşıdığından
+        // en yeni sürümleri okuyabilir.
+        if (subscriptions.TryGetValue(CoreModule.Subscriptions.Webhooks, out var webhooks))
+        {
+            if (businessEvents.Count == 0)
+            {
+                subscriptions.Remove(webhooks.Subscription.Key);
+            }
+            else
+            {
+                subscriptions[webhooks.Subscription.Key] = (webhooks.ModuleKey, webhooks.Subscription with
+                {
+                    EventTypes = [.. businessEvents.Keys.Order(StringComparer.Ordinal)],
+                    EntityKeys = [],
+                    MaxSchemaVersion = businessEvents.Values.Max(e => e.Definition.SchemaVersion),
+                });
+            }
+        }
+
         // Abonelikler başka modüllerin kayıt türlerine ve iş olaylarına bağlanabilir (ADR-0039); türler bütün modüller okunduktan
         // sonra denetlenir.
         foreach (var (moduleKey, subscription) in subscriptions.Values)
