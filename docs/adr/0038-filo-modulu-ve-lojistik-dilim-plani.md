@@ -400,7 +400,7 @@ K5 ve K7'nin ikinci yarısı uygulandı. Sevkiyatın "Planlandı" durumu artık 
 - Durak adresi lookup'ı.
 - Araç takvimi ve kapasite planlama panosu.
 - Sürücü seçiminde arama (büyük filolar).
-- İşletici şirket alanı (bölüm 16'daki sapma sürüyor).
+- İşletici şirket alanı (bölüm 16'daki sapma 6 Aralık 2026'da kapandı; aşağıdaki "Şirket kapsamı" ekine bakın).
 
 ### Test sonuçları (Dilim 5)
 
@@ -786,3 +786,13 @@ Karar: kabul edilmiş CRM teklifinden Lojistik'te "Yeni" durumunda taşıma tale
 - **Üç izinli önizleme:** `GET /api/logistics/lanes/{id}/margin` salt okunurdur ve `rates.read`, `freight.read`, `lanes.read` üçünü de ister; eksikse 403. Yalnız müşteri güzergâhı için çalışır (422), geçersiz `onDate` 400. Satır nedenleri: `no-sale`, `no-cost`, `currency-mismatch`, `unit-mismatch`; en çok 20 satır, hesaplanamayanlar sonda.
 - **Silme:** tarife düzeltme için silinebilir; tarifesi olan güzergâh silinemez (409, `BeforeDeleteAsync`).
 - **Kapsam dışı:** kur çevrimi (para birimi farkı yalnız neden olarak bildirilir), birim dönüşümü (ton/palet/sefer), sevkiyata otomatik fiyat atama, taşıyıcı seçimi önerisi, tarife içe aktarma, mevcut rollere izinlerin otomatik verilmesi ve arayüz ekranı.
+
+## Şirket kapsamı (6 Aralık 2026, bölüm 16 sapmasının kapanışı)
+
+Talep, sevkiyat, sefer, durak, teslim kanıtı ve masraf `ICompanyScoped` oldu (`LogisticsCompanyEntity`); güzergâh, tarife, sürücü ve taşıyıcı anlaşması ortak kaldı.
+
+- **Kurallar:** yeni kayıt aktif şirkete yazılır, şirket sonradan değişmez. Sevkiyat talebin, durak ve masraf seferin, teslim kanıtı sevkiyatın şirketini devralır (istemcinin gönderdiği değer ezilir). Başka şirketin sevkiyatı sefere atanamaz, masraf başka şirketin seferine aktarılamaz (422). Sürücü ve araç çakışma denetimi ile numara serileri tenant geneli kalır.
+- **Boru hattı dışı okumalar** `LogisticsStoreContext.ScopedSet<T>()` ile süzülür (pano, firma özeti, otomasyon kaynağı, iş akışı, sefer planlama). Bu altı türde ham `Set<T>` yalnızca `LogisticsCompanyScopeRulesTests` listesindeki dosyalarda kalır.
+- **Migration `LogisticsCompanyScope`:** boş sütun, tenant başına geri doldurma (varsayılan şirket), `NOT NULL` + `DEFAULT [logistics].[fn_DefaultCompanyId]()`, `(TenantId, CompanyId)` indeksi. DEFAULT yalnızca sütunu bilmeyen önceki sürüm kod içindir (tek veritabanı, kesintisiz geçiş): eski kodun eklediği satır varsayılan şirkete düşer. Varsayılan şirketi olmayan tenant (yalnızca şirketsiz kurulan test tenant'ı) `Guid.Empty` alır; bu satırı yalnızca yönetici ve bağlamsız arka plan işi görür.
+- **Sonraki sürüm (contract adımı):** DEFAULT kısıtı ve fonksiyon kaldırılır; aynı migration'da alt kayıt şirketi üst kaydınkiyle uzlaştırılır (eski kodun geçiş penceresinde eklediği satırlar için).
+- **Bilerek yapılmadı:** kaydı şirketler arasında taşıma; arayüzde şirket alanı ve sütunu (sonraki dilim).

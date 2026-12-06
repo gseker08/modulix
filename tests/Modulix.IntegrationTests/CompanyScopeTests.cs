@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using Modulix.Shared.Access;
 using Modulix.Shared.Auth;
@@ -50,8 +50,10 @@ public class CompanyScopeTests(ModulixApiFactory factory) : IClassFixture<Moduli
     [Fact]
     public async Task User_without_company_assignment_has_no_active_company()
     {
+        // Çok şirketli tenant: erişim yalnızca verilen görevlerden gelir.
         var tenant = await factory.CreateTenantAsync();
         await factory.CreateCompanyAsync(tenant.Id, "Ana Şirket", isDefault: true);
+        await factory.CreateCompanyAsync(tenant.Id, "İkinci Şirket");
         var user = await factory.CreateUserAsync(tenant);
         using var client = factory.CreateBrowserClient();
         await LoginAsync(client, user.Email!);
@@ -60,6 +62,29 @@ public class CompanyScopeTests(ModulixApiFactory factory) : IClassFixture<Moduli
 
         Assert.Empty(access.Companies);
         Assert.Null(access.ActiveCompanyId);
+    }
+
+    [Fact]
+    public async Task User_without_company_assignment_reaches_the_only_company_of_a_single_company_tenant()
+    {
+        // ADR-0008, 6 Aralık 2026 eki: tek şirketli tenant'ta şirket görevi aranmaz; ikinci şirket açılınca kural düşer.
+        var tenant = await factory.CreateTenantAsync();
+        var only = await factory.CreateCompanyAsync(tenant.Id, "Ana Şirket", isDefault: true);
+        var user = await factory.CreateUserAsync(tenant);
+        var late = await factory.CreateUserAsync(tenant);
+        using var client = factory.CreateBrowserClient();
+        await LoginAsync(client, user.Email!);
+
+        var access = await GetAccessAsync(client);
+
+        Assert.Equal(only.Id, Assert.Single(access.Companies).Id);
+        Assert.Equal(only.Id, access.ActiveCompanyId);
+
+        // İkinci şirket açılınca görevsiz üye hiçbir şirkete erişmez (erişim önbelleği üyelik başınadır; henüz oturum açmamış üyeyle denenir).
+        await factory.CreateCompanyAsync(tenant.Id, "İkinci Şirket");
+        using var lateClient = factory.CreateBrowserClient();
+        await LoginAsync(lateClient, late.Email!);
+        Assert.Empty((await GetAccessAsync(lateClient)).Companies);
     }
 
     [Fact]

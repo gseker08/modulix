@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -130,6 +130,13 @@ public sealed class ModulixApiFactory : WebApplicationFactory<Program>
 
         cleanupOptions ??= Services.GetRequiredService<ModulixDatabaseOptions>();
         createdTenants.Add(tenant.Id);
+
+        // Gerçek akıştaki gibi (platform yönetimi, ADR-0008) tenant varsayılan şirketiyle açılır: şirket kapsamlı kayıtlar
+        // (muhasebe, bordro, lojistik) şirketsiz tenant'ta açılamaz.
+        using var tenantScope = OpenScope(tenant.Id);
+        var tenantDb = tenantScope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        await DefaultCompany.EnsureAsync(tenantDb, tenant.Name, CancellationToken.None);
+        await tenantDb.SaveChangesAsync();
         return tenant;
     }
 
@@ -364,14 +371,24 @@ public sealed class ModulixApiFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
-    /// Tenant'a işletici şirket ekler (ADR-0008). Fabrikanın <see cref="CreateTenantAsync"/>'i varsayılan şirket oluşturmaz
-    /// (gerçek akış platform yönetimindedir); şirket testleri ihtiyaçlarını bu yardımcıyla kurar.
+    /// Tenant'a işletici şirket ekler (ADR-0008). <see cref="CreateTenantAsync"/> tenant'ı varsayılan şirketiyle açar; şirket testleri
+    /// ek şirketlerini bu yardımcıyla kurar, <paramref name="isDefault"/> verilirse mevcut varsayılan şirket yeniden adlandırılır.
     /// </summary>
     public async Task<Company> CreateCompanyAsync(Guid tenantId, string? name = null, bool isDefault = false)
     {
         using var scope = OpenScope(tenantId);
         var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
-        var company = new Company(name ?? $"Şirket {Guid.NewGuid():N}"[..24], isDefault);
+        name ??= $"Şirket {Guid.NewGuid():N}"[..24];
+
+        // Tenant varsayılan şirketiyle açılır (CreateTenantAsync); test "varsayılan şirket" isterse yenisi eklenmez, o şirket adlandırılır.
+        if (isDefault && await db.Companies.SingleOrDefaultAsync(c => c.IsDefault) is { } existing)
+        {
+            existing.Rename(name);
+            await db.SaveChangesAsync();
+            return existing;
+        }
+
+        var company = new Company(name, isDefault);
         db.Companies.Add(company);
         await db.SaveChangesAsync();
         return company;
