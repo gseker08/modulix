@@ -89,7 +89,24 @@ public class LogisticsLaneTests(ModulixApiFactory factory) : IClassFixture<Modul
         })));
         Assert.True(duplicate.Errors.ContainsKey("originCity"));
 
-        var carrierLane = (await ListAsync(admin, "role=carrier")).Single();
+        // Mükerrer denetimi güncellemede de çalışır: başka güzergâhı aynı çifte çekmek ve pasif kopyayı yeniden etkinleştirmek reddedilir.
+        var other = await PostAsync(admin, new JsonObject
+        {
+            ["partyId"] = carrier.ToString(), ["role"] = "carrier", ["originCity"] = "Bursa", ["destinationCity"] = "İzmir",
+        });
+        var moved = await ValidationProblemAsync(await admin.PutAsJsonAsync($"{Lanes}/{other.Id}",
+            new RecordWriteRequest(new JsonObject { ["destinationCity"] = "ANKARA" }, other.Version)));
+        Assert.True(moved.Errors.ContainsKey("originCity"));
+
+        var passiveCopy = await PostAsync(admin, new JsonObject
+        {
+            ["partyId"] = carrier.ToString(), ["role"] = "carrier", ["originCity"] = "Bursa", ["destinationCity"] = "Ankara", ["isActive"] = false,
+        });
+        var reactivated = await ValidationProblemAsync(await admin.PutAsJsonAsync($"{Lanes}/{passiveCopy.Id}",
+            new RecordWriteRequest(new JsonObject { ["isActive"] = true }, passiveCopy.Version)));
+        Assert.True(reactivated.Errors.ContainsKey("originCity"));
+
+        var carrierLane = (await ListAsync(admin, "role=carrier&destinationCity=ankara&isActive=true")).Single();
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.GetAsync($"{Lanes}?matchLaneId={carrierLane.Id}")).StatusCode);
     }
 
