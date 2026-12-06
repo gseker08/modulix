@@ -28,4 +28,8 @@ internal static class FilterValue
     public static bool? Bool(string value) => bool.TryParse(value, out var flag) ? flag : null;
 
     public static Guid? Id(string value) => Guid.TryParse(value, out var id) && id != Guid.Empty ? id : null;
+
+    /// <summary>ISO 8601 an; saat dilimi verilmemişse UTC sayılır.</summary>
+    public static DateTimeOffset? Time(string value) =>
+        DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time.ToUniversalTime() : null;
 }

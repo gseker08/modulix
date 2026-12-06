@@ -51,12 +51,47 @@ public static class InvoiceRules
         public const string Paid = "paid";
     }
 
-    /// <summary>Ödeme durumu: yalnızca kesilmiş faturada vardır (taslak ve iptalde null).</summary>
-    public static string? PaymentStatus(string status, decimal grossTotal, decimal paidAmount) =>
-        status != Invoice.Statuses.Issued ? null
-        : paidAmount >= grossTotal ? PaymentStatuses.Paid
-        : paidAmount > 0m ? PaymentStatuses.Partial
-        : PaymentStatuses.Unpaid;
+    /// <summary>
+    /// Ödeme durumu: yalnızca kesilmiş faturada vardır (taslak ve iptalde null). İade edilen tutar ödenmiş gibi kapanış sayılır
+    /// (kalan açık tutar = genel toplam − ödenen − iade).
+    /// </summary>
+    public static string? PaymentStatus(string status, decimal grossTotal, decimal paidAmount, decimal returnedAmount = 0m)
+    {
+        decimal settled = paidAmount + returnedAmount;
+        return status != Invoice.Statuses.Issued ? null
+            : settled >= grossTotal ? PaymentStatuses.Paid
+            : settled > 0m ? PaymentStatuses.Partial
+            : PaymentStatuses.Unpaid;
+    }
+
+    /// <summary>İade türü mü (satıştan iade, alıştan iade)? Bilinmeyen tür açık hatadır.</summary>
+    public static bool IsReturnKind(string kind) => kind switch
+    {
+        Invoice.Kinds.Sales or Invoice.Kinds.Purchase => false,
+        Invoice.Kinds.SalesReturn or Invoice.Kinds.PurchaseReturn => true,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Bilinmeyen fatura türü."),
+    };
+
+    /// <summary>
+    /// Belgenin cari bakiyeye etkisinin işareti (pozitif: cari bize borçlu): satış +, alış −, satıştan iade − (müşteri alacağı düşer), alıştan iade +
+    /// (tedarikçi borcu düşer). Ekstre ve cari bakiye aynı yardımcıyı kullanır; bakiye ekstre toplamına eşit kalır.
+    /// </summary>
+    public static int BalanceSign(string kind) => kind switch
+    {
+        Invoice.Kinds.Sales => 1,
+        Invoice.Kinds.Purchase => -1,
+        Invoice.Kinds.SalesReturn => -1,
+        Invoice.Kinds.PurchaseReturn => 1,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Bilinmeyen fatura türü."),
+    };
+
+    /// <summary>İadenin bağlanacağı asıl faturanın türü.</summary>
+    public static string OriginalKindOf(string returnKind) => returnKind switch
+    {
+        Invoice.Kinds.SalesReturn => Invoice.Kinds.Sales,
+        Invoice.Kinds.PurchaseReturn => Invoice.Kinds.Purchase,
+        _ => throw new ArgumentOutOfRangeException(nameof(returnKind), returnKind, "Bilinmeyen iade türü."),
+    };
 
     /// <summary>Taslak dışındaki fatura düzenlenemez ve silinemez.</summary>
     public static bool IsEditable(string status) => status == Invoice.Statuses.Draft;
@@ -101,6 +136,46 @@ public static class InvoiceRules
             ? ("reason", AccountingMessages.Invoice.ReasonLength(Invoice.ReasonMinLength, Invoice.ReasonMaxLength))
             : null;
     }
+}
+
+/// <summary>Asıl faturanın bir kaleminin iade hesabı girdisi.</summary>
+public sealed record ReturnOriginalLine(decimal Quantity, decimal UnitPrice, decimal DiscountPercent, decimal TaxRatePercent, decimal Net, decimal Tax, decimal Gross);
+
+/// <summary>Bir asıl kaleme karşı kesilmiş (iptal edilmemiş) iadelerin toplamı.</summary>
+public sealed record ReturnedSoFar(decimal Quantity, decimal Net, decimal Tax, decimal Gross)
+{
+    public static ReturnedSoFar None { get; } = new(0m, 0m, 0m, 0m);
+}
+
+/// <summary>
+/// İade kalemi hesabı (dilim 4). Fiyat, iskonto ve KDV asıl kalemden gelir; yalnızca miktar değişir. Kalanın (asıl miktar − önceki iadeler)
+/// tamamı iade ediliyorsa tutar asıl tutardan önceki iadelerin düşülmesiyle bulunur: kuruş yuvarlama farkı kalmaz ve tam iade asıl toplamlara
+/// birebir eşit olur.
+/// </summary>
+public static class ReturnRules
+{
+    /// <summary>Kalem için iade edilebilecek kalan miktar.</summary>
+    public static decimal Remaining(ReturnOriginalLine original, ReturnedSoFar previous) => Math.Max(0m, original.Quantity - previous.Quantity);
+
+    /// <summary>Kalan miktarı aşan iade mi?</summary>
+    public static bool ExceedsRemaining(ReturnOriginalLine original, ReturnedSoFar previous, decimal quantity) =>
+        quantity > Remaining(original, previous);
+
+    public static LineAmounts Amounts(ReturnOriginalLine original, ReturnedSoFar previous, decimal quantity)
+    {
+        if (quantity == Remaining(original, previous))
+        {
+            return new LineAmounts(
+                Math.Max(0m, original.Net - previous.Net), Math.Max(0m, original.Tax - previous.Tax), Math.Max(0m, original.Gross - previous.Gross));
+        }
+
+        InvoiceTotals one = InvoiceCalculator.Calculate([new InvoiceLineInput(quantity, original.UnitPrice, original.DiscountPercent, original.TaxRatePercent)]);
+        return one.Lines[0];
+    }
+
+    /// <summary>Kesilmiş iadelerin genel toplamı asıl faturanın genel toplamını aşamaz.</summary>
+    public static bool ExceedsOriginalTotal(decimal originalGross, decimal alreadyReturned, decimal thisReturn) =>
+        alreadyReturned + thisReturn > originalGross;
 }
 
 /// <summary>Tahsilat ve ödeme kuralları (dilim 2): otomatik eşleme ve iptal denetimi.</summary>

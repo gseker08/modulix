@@ -10,7 +10,7 @@
 @* Bordro dönemi (ADR-0063): Genel (özet ve eylemler), Çalışanlar (satır girdileri, ek ödeme ve kesinti kalemleri), Hesap (brütten nete önizleme).
    Yalnızca taslak dönem düzenlenir; kilitte ücret ve hesap sonuçları satıra donar. Kilit geri alınmaz, düzeltme iptal + yeni dönemledir.
    Hesap mevzuat tablosundaki değerlerle yapılır ve resmi bordro yerine geçmez. *@
-<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollRead">
+<AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollView">
     @if (loading)
     {
         <LoadingState />
@@ -41,6 +41,10 @@
             @if (Status == "locked" && Session.Can(HrAccess.PayrollExport))
             {
                 <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="DownloadAsync"><AppIcon Name="download" Size="16" /> @Texts.Get("hr.payroll.action.csv")</button>
+            }
+            @if (Status == "locked" && Session.Can(HrAccess.PayrollExport))
+            {
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="DownloadPayslipsAsync"><AppIcon Name="download" Size="16" /> @Texts.Get("hr.payroll.action.payslips")</button>
             }
             @if (Status != "cancelled" && CanManage && !cancelling)
             {
@@ -325,6 +329,10 @@
                                 <th scope="col">@Texts.Get("hr.payroll.calc.deductions")</th>
                                 <th scope="col">@Texts.Get("hr.payroll.calc.net")</th>
                                 <th scope="col">@Texts.Get("hr.payroll.calc.employer-cost")</th>
+                                @if (calc.Frozen)
+                                {
+                                    <th scope="col"><span class="visually-hidden">@Texts.Get("hr.payroll.calc.payslip")</span></th>
+                                }
                             </tr>
                         </thead>
                         <tbody>
@@ -357,6 +365,15 @@
                                     else
                                     {
                                         <td colspan="9" data-label="@Texts.Get("hr.payroll.calc.net")">—</td>
+                                    }
+                                    @if (calc.Frozen)
+                                    {
+                                        <td class="actions">
+                                            @if (row.Result is not null)
+                                            {
+                                                <IconAction Icon="download" Label="@Texts.Get("hr.payroll.calc.payslip")" Disabled="busy" OnClick="() => DownloadPayslipAsync(row)" />
+                                            }
+                                        </td>
                                     }
                                 </tr>
                             }
@@ -428,7 +445,7 @@
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
-        if (!Session.Can(HrAccess.PayrollRead))
+        if (!Session.Can(HrAccess.PayrollView))
         {
             loading = false;
             return;
@@ -595,6 +612,34 @@
         }
 
         await Js.InvokeVoidAsync("modulixDownload", $"bordro-{Heading.Replace(" / ", "-")}.csv", "text/csv", Convert.ToBase64String(content));
+    }
+
+    private async Task DownloadPayslipsAsync()
+    {
+        busy = true;
+        var file = await Api.GetAsync<byte[]>($"/api/hr/payroll/periods/{Id}/payslips.pdf");
+        busy = false;
+        if (file.Value is not { } content)
+        {
+            message = file.Error;
+            return;
+        }
+
+        await Js.InvokeVoidAsync("modulixDownload", $"pusulalar-{Heading.Replace(" / ", "-")}.pdf", "application/pdf", Convert.ToBase64String(content));
+    }
+
+    private async Task DownloadPayslipAsync(PayrollCalcLineDto row)
+    {
+        busy = true;
+        var file = await Api.GetAsync<byte[]>($"/api/hr/payroll/lines/{row.LineId}/payslip.pdf");
+        busy = false;
+        if (file.Value is not { } content)
+        {
+            message = file.Error;
+            return;
+        }
+
+        await Js.InvokeVoidAsync("modulixDownload", $"pusula-{Heading.Replace(" / ", "-")}.pdf", "application/pdf", Convert.ToBase64String(content));
     }
 
     private async Task OpenLineAsync(RecordResponse? line)

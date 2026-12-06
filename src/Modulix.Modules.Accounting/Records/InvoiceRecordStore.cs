@@ -26,12 +26,25 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
 
     private IReadOnlyList<RecordField<Invoice>>? fields;
 
+    /// <summary>Cari alanı: faturada seçilir; iadede asıl faturadan gelir (yalnızca okunur).</summary>
+    protected virtual RecordField<Invoice> AccountField() =>
+        Field.Reference<Invoice, Account>("accountId", AccountingMessages.Account.NotFound, i => i.AccountId == Guid.Empty ? null : i.AccountId, (i, v) => i.AccountId = v ?? Guid.Empty, required: true);
+
+    /// <summary>Kalem alanı: faturada kalemin tamamı yazılır; iadede asıl kalem kimliği ve miktar.</summary>
+    protected virtual RecordField<Invoice> LinesField() => InvoiceLines.Field();
+
+    /// <summary>Türe özgü alanlar (belge numarası, asıl fatura); durum alanından sonra eklenir.</summary>
+    protected virtual IEnumerable<RecordField<Invoice>> ExtraFields() => IsPurchase
+        ? [Field.Text<Invoice>("supplierDocumentNo", Invoice.SupplierDocumentNoMaxLength, i => i.SupplierDocumentNo,
+            (i, v) => i.SupplierDocumentNo = string.IsNullOrEmpty(v) ? null : v)]
+        : [];
+
     private IReadOnlyList<RecordField<Invoice>> BuildFields()
     {
         List<RecordField<Invoice>> list =
         [
             Field.Company<Invoice>(CompanyField, i => i.CompanyId, (i, v) => i.CompanyId = v),
-            Field.Reference<Invoice, Account>("accountId", AccountingMessages.Account.NotFound, i => i.AccountId == Guid.Empty ? null : i.AccountId, (i, v) => i.AccountId = v ?? Guid.Empty, required: true),
+            AccountField(),
             Field.Computed<Invoice>("kind", i => i.Kind),
             Field.Computed<Invoice>("number", i => i.Number),
             Field.Computed<Invoice>("status", i => i.Status),
@@ -46,7 +59,8 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             Field.Computed<Invoice>("grossTotalLocal", i => i.GrossTotalLocal is { } local ? JsonValue.Create(local) : null),
             Field.Computed<Invoice>("paidAmount", i => JsonValue.Create(i.PaidAmount)),
             Field.Computed<Invoice>("openAmount", i => JsonValue.Create(i.OpenAmount)),
-            Field.Computed<Invoice>("paymentStatus", i => InvoiceRules.PaymentStatus(i.Status, i.GrossTotal, i.PaidAmount)),
+            Field.Computed<Invoice>("returnedAmount", i => JsonValue.Create(i.ReturnedAmount)),
+            Field.Computed<Invoice>("paymentStatus", i => InvoiceRules.IsReturnKind(i.Kind) ? null : InvoiceRules.PaymentStatus(i.Status, i.GrossTotal, i.PaidAmount, i.ReturnedAmount)),
             Field.Computed<Invoice>("accountName", i => i.AccountName),
             Field.Computed<Invoice>("taxNumber", i => i.TaxNumber),
             Field.Computed<Invoice>("taxOffice", i => i.TaxOffice),
@@ -59,17 +73,15 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             Field.Computed<Invoice>("cancelledBy", i => i.CancelledBy?.ToString()),
             Field.Computed<Invoice>("cancelReason", i => i.CancelReason),
             Field.Computed<Invoice>("createdBy", i => i.CreatedBy?.ToString()),
-            InvoiceLines.Field(),
+            LinesField(),
         ];
 
-        if (IsPurchase)
-        {
-            list.Insert(4, Field.Text<Invoice>("supplierDocumentNo", Invoice.SupplierDocumentNoMaxLength, i => i.SupplierDocumentNo,
-                (i, v) => i.SupplierDocumentNo = string.IsNullOrEmpty(v) ? null : v));
-        }
-
+        list.InsertRange(4, ExtraFields());
         return list;
     }
+
+    // İade türleri ödeme durumu taşımaz; ödeme durumu süzgeçleri yalnızca satış ve alış faturalarına uygulanır.
+    private static readonly string[] ReturnKinds = [Invoice.Kinds.SalesReturn, Invoice.Kinds.PurchaseReturn];
 
     protected override IReadOnlyDictionary<string, RecordFilter<Invoice>> Filters => filters ??= BuildFilters();
 
@@ -89,6 +101,7 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             return q.Where(i => accounts.Contains(i.AccountId));
         },
         ["createdBefore"] = (q, v) => FilterValue.Time(v) is { } time ? q.Where(i => i.CreatedAt < time) : null,
+        ["originalInvoiceId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(i => i.OriginalInvoiceId == id) : null,
         ["status"] = (q, v) => Invoice.Statuses.All.Contains(v) ? q.Where(i => i.Status == v) : null,
         ["accountId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(i => i.AccountId == id) : null,
         ["ownerId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(i => i.OwnerId == id) : null,
@@ -99,10 +112,13 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
         // Ödeme durumu (dilim 2): yalnızca kesilmiş faturalar; "open" ödenmemiş ya da kısmi ödenmiş (açık tutarı olan) faturalardır.
         ["paymentStatus"] = (q, v) => v switch
         {
-            InvoiceRules.PaymentStatuses.Unpaid => q.Where(i => i.Status == Invoice.Statuses.Issued && i.PaidAmount == 0m && i.GrossTotal > 0m),
-            InvoiceRules.PaymentStatuses.Partial => q.Where(i => i.Status == Invoice.Statuses.Issued && i.PaidAmount > 0m && i.PaidAmount < i.GrossTotal),
-            InvoiceRules.PaymentStatuses.Paid => q.Where(i => i.Status == Invoice.Statuses.Issued && i.PaidAmount >= i.GrossTotal),
-            "open" => q.Where(i => i.Status == Invoice.Statuses.Issued && i.PaidAmount < i.GrossTotal),
+            InvoiceRules.PaymentStatuses.Unpaid => q.Where(i => i.Status == Invoice.Statuses.Issued && !ReturnKinds.Contains(i.Kind)
+                && i.PaidAmount == 0m && i.ReturnedAmount == 0m && i.GrossTotal > 0m),
+            InvoiceRules.PaymentStatuses.Partial => q.Where(i => i.Status == Invoice.Statuses.Issued && !ReturnKinds.Contains(i.Kind)
+                && i.PaidAmount + i.ReturnedAmount > 0m && i.PaidAmount + i.ReturnedAmount < i.GrossTotal),
+            InvoiceRules.PaymentStatuses.Paid => q.Where(i => i.Status == Invoice.Statuses.Issued && !ReturnKinds.Contains(i.Kind)
+                && i.PaidAmount + i.ReturnedAmount >= i.GrossTotal),
+            "open" => q.Where(i => i.Status == Invoice.Statuses.Issued && !ReturnKinds.Contains(i.Kind) && i.PaidAmount + i.ReturnedAmount < i.GrossTotal),
             _ => null,
         },
         ["dueTo"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(i => i.DueDate != null && i.DueDate <= day) : null,
@@ -139,7 +155,7 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             "grossTotal" => By(source, i => i.GrossTotal, desc),
             "status" => By(source, i => i.Status, desc),
             "createdAt" => By(source, i => i.CreatedAt, desc),
-            "openAmount" => By(source, i => i.GrossTotal - i.PaidAmount, desc),
+            "openAmount" => By(source, i => i.GrossTotal - i.PaidAmount - i.ReturnedAmount, desc),
             _ => Order(source),
         };
     }
@@ -225,8 +241,9 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             errors.Add(new RecordFieldError("dueDate", AccountingMessages.Invoice.DueBeforeInvoice));
         }
 
+        string kind = entity.Kind;
         if (IsPurchase && entity.SupplierDocumentNo is { } documentNo && await Context.Data.Set<Invoice>().AsNoTracking()
-                .AnyAsync(i => i.Id != entity.Id && i.AccountId == entity.AccountId && i.SupplierDocumentNo == documentNo, cancellationToken))
+                .AnyAsync(i => i.Id != entity.Id && i.AccountId == entity.AccountId && i.Kind == kind && i.SupplierDocumentNo == documentNo, cancellationToken))
         {
             errors.Add(new RecordFieldError("supplierDocumentNo", AccountingMessages.Invoice.SupplierDocumentTaken));
         }

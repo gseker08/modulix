@@ -37,6 +37,8 @@ internal sealed partial class LotRecordStore(WarehouseStoreContext context) : Wa
         ["ownerPartyId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(l => l.OwnerPartyId == id) : null,
         ["billToPartyId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(l => l.BillToPartyId == id) : null,
         ["declarationLineId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(l => l.DeclarationLineId == id) : null,
+        // Müşteri zaman çizelgesi sayfalaması (ADR-0053): bu andan önce oluşturulanlar.
+        ["createdBefore"] = (q, v) => FilterValue.Time(v) is { } time ? q.Where(l => l.CreatedAt < time) : null,
         ["isActive"] = (q, v) => FilterValue.Bool(v) is { } flag ? q.Where(l => l.IsActive == flag) : null,
     };
 

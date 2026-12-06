@@ -60,6 +60,8 @@ internal sealed partial class CustomsDeclarationRecordStore(WarehouseStoreContex
         ["regimeKey"] = (q, v) => ChoiceValueKeys.IsValid(v) ? q.Where(d => d.RegimeKey == v) : null,
         // Tescil tarihi aralığı (yyyy-AA-gg, uçlar dahil).
         ["registeredFrom"] = (q, v) => ParseDay(v) is { } day ? q.Where(d => d.RegistrationDate >= day) : null,
+        // Müşteri zaman çizelgesi sayfalaması (ADR-0053): bu andan önce oluşturulanlar.
+        ["createdBefore"] = (q, v) => FilterValue.Time(v) is { } time ? q.Where(d => d.CreatedAt < time) : null,
         ["registeredTo"] = (q, v) => ParseDay(v) is { } day ? q.Where(d => d.RegistrationDate <= day) : null,
     };
 
