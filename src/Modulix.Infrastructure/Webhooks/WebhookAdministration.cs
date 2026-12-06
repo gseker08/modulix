@@ -47,7 +47,7 @@ internal sealed class WebhookAdministration(
         (string name, string url, IReadOnlyList<string> eventTypes, var fieldSelection) = await ValidateAsync(input, cancellationToken);
         if (await db.WebhookEndpoints.CountAsync(cancellationToken) >= WebhookRules.MaxEndpointsPerTenant)
         {
-            throw new WebhookValidationException($"Firma başına en çok {WebhookRules.MaxEndpointsPerTenant} webhook tanımlanabilir.");
+            throw new WebhookValidationException(WebhookMessages.TooManyEndpoints(WebhookRules.MaxEndpointsPerTenant));
         }
 
         string secret = WebhookRules.NewSecret();
@@ -142,12 +142,12 @@ internal sealed class WebhookAdministration(
 
         if (!endpoint.IsEnabled)
         {
-            throw new WebhookValidationException("Webhook kapalı; yeniden göndermek için önce etkinleştirin.");
+            throw new WebhookValidationException(WebhookMessages.Disabled);
         }
 
         if (delivery.IsTest || !delivery.Requeue(time.GetUtcNow()))
         {
-            throw new WebhookValidationException("Yalnızca başarısız ya da iptal edilmiş teslim yeniden gönderilebilir.");
+            throw new WebhookValidationException(WebhookMessages.NotRetryable);
         }
 
         AddAudit(tenant, endpoint.Id, AuditAction.Updated,
@@ -187,7 +187,7 @@ internal sealed class WebhookAdministration(
         string name = input.Name?.Trim() ?? string.Empty;
         if (name.Length == 0 || name.Length > WebhookEndpoint.NameMaxLength)
         {
-            throw new WebhookValidationException($"Ad zorunludur ve en çok {WebhookEndpoint.NameMaxLength} karakter olabilir.", "name");
+            throw new WebhookValidationException(WebhookMessages.NameInvalid(WebhookEndpoint.NameMaxLength), "name");
         }
 
         if (WebhookRules.ValidateUrl(input.Url) is { } urlError)
@@ -198,18 +198,18 @@ internal sealed class WebhookAdministration(
         List<string> eventTypes = [.. (input.EventTypes ?? []).Select(t => t?.Trim() ?? string.Empty).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal)];
         if (eventTypes.Count == 0)
         {
-            throw new WebhookValidationException("En az bir olay seçilmeli.", "eventTypes");
+            throw new WebhookValidationException(WebhookMessages.EventRequired, "eventTypes");
         }
 
         Dictionary<string, WebhookEventOption> allowed = (await EventOptionsAsync(cancellationToken)).ToDictionary(o => o.EventType, StringComparer.Ordinal);
         if (eventTypes.FirstOrDefault(t => !allowed.ContainsKey(t)) is { } unknown)
         {
-            throw new WebhookValidationException($"Bilinmeyen ya da firmada açık olmayan olay: {unknown}.", "eventTypes");
+            throw new WebhookValidationException(WebhookMessages.EventUnknown(unknown), "eventTypes");
         }
 
         if (WebhookEndpoint.JoinEventTypes(eventTypes).Length > WebhookEndpoint.EventTypesMaxLength)
         {
-            throw new WebhookValidationException("Çok fazla olay seçildi.", "eventTypes");
+            throw new WebhookValidationException(WebhookMessages.TooManyEvents, "eventTypes");
         }
 
         // Alan seçimi: yalnızca seçili olaylar için, olayın beyan ettiği alanlardan. Bütün alanları seçmek "seçim yok" demektir.
@@ -225,12 +225,12 @@ internal sealed class WebhookAdministration(
             IReadOnlyList<string> declared = allowed[eventType].Fields;
             if (fields.FirstOrDefault(f => !declared.Contains(f, StringComparer.Ordinal)) is { } unknownField)
             {
-                throw new WebhookValidationException($"{eventType} olayında böyle bir alan yok: {unknownField}.", "fieldSelection");
+                throw new WebhookValidationException(WebhookMessages.FieldUnknown(eventType, unknownField), "fieldSelection");
             }
 
             if (fields.Count == 0)
             {
-                throw new WebhookValidationException($"{eventType} olayı için en az bir alan seçilmeli.", "fieldSelection");
+                throw new WebhookValidationException(WebhookMessages.FieldRequired(eventType), "fieldSelection");
             }
 
             if (fields.Count < declared.Count)
@@ -241,7 +241,7 @@ internal sealed class WebhookAdministration(
 
         if ((WebhookRules.SerializeFieldSelection(fieldSelection)?.Length ?? 0) > WebhookEndpoint.FieldSelectionMaxLength)
         {
-            throw new WebhookValidationException("Alan seçimi çok uzun.", "fieldSelection");
+            throw new WebhookValidationException(WebhookMessages.FieldSelectionTooLong, "fieldSelection");
         }
 
         return (name, input.Url!.Trim(), eventTypes, fieldSelection);
@@ -251,7 +251,7 @@ internal sealed class WebhookAdministration(
     {
         if (endpoint.Version != expectedVersion)
         {
-            throw new WebhookConflictException("Webhook başkası tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.");
+            throw new WebhookConflictException(WebhookMessages.Conflict);
         }
     }
 
@@ -287,7 +287,7 @@ internal sealed class WebhookAdministration(
         }
         catch (DbUpdateConcurrencyException)
         {
-            throw new WebhookConflictException("Webhook başkası tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.");
+            throw new WebhookConflictException(WebhookMessages.Conflict);
         }
     }
 }
