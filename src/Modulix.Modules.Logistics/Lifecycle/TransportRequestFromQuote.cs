@@ -129,9 +129,11 @@ internal sealed class TransportRequestFromQuote(
         using var _ = gate.Open(LogisticsModule.Permissions.RequestsWrite, status: null, reason: null);
         var created = await pipeline.CreateAsync(
             new RecordCommand(LogisticsModule.Entities.TransportRequest, null, values) { Reason = "transportRequest.CreatedFromQuote" }, cancellationToken);
-        if (!created.IsSuccess && created.Error!.FieldErrors?.Any(f => f.Field == "externalRef") == true)
+        if (!created.IsSuccess
+            && (created.Error!.Code == RecordErrorCode.Conflict || created.Error.FieldErrors?.Any(f => f.Field == "externalRef") == true))
         {
-            // Aynı istek anahtarı daha önce kullanılmış: çift tıklama ve yeniden deneme tek kayıt üretir.
+            // Aynı istek anahtarı daha önce kullanılmış: çift tıklama ve yeniden deneme tek kayıt üretir. Eşzamanlı iki istekte ön denetimi
+            // ikisi de geçer; ikincisini benzersiz indeks durdurur ve boru hattı bunu çakışma olarak bildirir (yeni kayıtta başka çakışma olmaz).
             return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, LogisticsMessages.FromQuote.AlreadyCreated,
                 [new RecordFieldError("requestKey", LogisticsMessages.FromQuote.AlreadyCreated)]);
         }

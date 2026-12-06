@@ -30,7 +30,7 @@ public class TransportRequestFromQuoteTests(ModulixApiFactory factory) : IClassF
     {
         Setup s = await SetUpAsync();
         using HttpClient manager = await LoginAsync(s.Manager);
-        QuoteDto quote = await AcceptedQuoteAsync(s.Admin, s.CompanyId, ("Tuz paleti", 3m, 1234.56m), ("Depolama", 1m, 777.77m));
+        QuoteDto quote = await AcceptedQuoteAsync(s.Admin, s.CompanyId, ("Tuz paleti", 3m, 7431.29m), ("Depolama", 1m, 5827.61m));
 
         HttpResponseMessage previewResponse = await manager.GetAsync($"/api/logistics/requests/from-quote/{quote.Id}/preview");
         string previewJson = await previewResponse.Content.ReadAsStringAsync();
@@ -104,7 +104,7 @@ public class TransportRequestFromQuoteTests(ModulixApiFactory factory) : IClassF
         Setup b = await SetUpAsync();
         using HttpClient managerA = await LoginAsync(a.Manager);
         using HttpClient managerB = await LoginAsync(b.Manager);
-        QuoteDto quoteA = await AcceptedQuoteAsync(a.Admin, a.CompanyId, ("Gizli kalem", 1m, 900m));
+        QuoteDto quoteA = await AcceptedQuoteAsync(a.Admin, a.CompanyId, ("Gizli kalem", 1m, 6194.37m));
         Assert.Equal(HttpStatusCode.Created, (await managerA.PostAsJsonAsync($"/api/logistics/requests/from-quote/{quoteA.Id}", FullRequest(NewKey()))).StatusCode);
 
         Assert.Equal(HttpStatusCode.NotFound, (await managerB.GetAsync($"/api/logistics/requests/from-quote/{quoteA.Id}/preview")).StatusCode);
@@ -147,7 +147,7 @@ public class TransportRequestFromQuoteTests(ModulixApiFactory factory) : IClassF
 
     private static void AssertNoPrice(string json)
     {
-        foreach (string word in new[] { "price", "total", "gross", "net\"", "discount", "1234", "777.77", "900", "tax" })
+        foreach (string word in new[] { "price", "total", "gross", "net\"", "discount", "7431.29", "5827.61", "22293.87", "tax" })
         {
             Assert.DoesNotContain(word, json, StringComparison.OrdinalIgnoreCase);
         }
