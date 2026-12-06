@@ -11884,6 +11884,8 @@
   "logistics.trips.col.vehicle": "Vehicle",
   "logistics.trips.col.driver": "Driver",
   "logistics.trips.col.carrier": "Carrier",
+  "logistics.list.company": "Company",
+  "logistics.list.all-companies": "All companies",
   "logistics.trips.view.open": "Open trips",
   "logistics.trips.view.planning": "Planning",
   "logistics.trips.view.ready": "Ready",
