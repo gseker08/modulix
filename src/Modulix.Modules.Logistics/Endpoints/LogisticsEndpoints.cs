@@ -114,6 +114,11 @@ internal static class LogisticsEndpoints
                 : Results.Ok(result);
         });
 
+        // Firma kartı müşteri sevkiyat özeti (dilim 4): yalnız aggregate, tutar yok; bilinmeyen müşteri için 200 ve boş özet. Lojistik kayıtları şirketler arasında ortaktır (ICompanyShared), sahip/takım kapsamı yoktur; görünürlük sevkiyat listesiyle aynıdır (tenant + logistics.shipments.read).
+        group.MapGet("/customers/{partyId:guid}/summary", async (Guid partyId, Modulix.Modules.Logistics.Customers.ICustomerShipmentSummary summary, CancellationToken ct) =>
+            Results.Ok(await summary.GetAsync(partyId, ct)))
+            .RequirePermission(LogisticsModule.Permissions.ShipmentsRead);
+
         // Güzergâh marj önizlemesi (dilim 3): müşteri güzergâhının satış tarifesi ve eşleşen taşıyıcı güzergâhlarının maliyet/marjı. Üç izin serviste
         // denetlenir (tarife okuma, navlun, güzergâh okuma); yazmaz. onDate yyyy-MM-dd; geçersizse 400.
         group.MapGet("/lanes/{id:guid}/margin", async (Guid id, string? onDate, Modulix.Modules.Logistics.Lanes.ILaneMargin margin, CancellationToken ct) =>

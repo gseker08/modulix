@@ -667,6 +667,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, LaneRecordStore>();
         services.AddScoped<IRecordStore, LaneRateRecordStore>();
         services.AddScoped<Lanes.ILaneMargin, Lanes.LaneMarginService>();
+        services.AddScoped<Customers.ICustomerShipmentSummary, Customers.CustomerShipmentSummaryService>();
         services.AddScoped<IRecordStore, TransportRequestRecordStore>();
         services.AddScoped<IRecordStore, ShipmentRecordStore>();
         services.AddScoped<IRecordStore, TripRecordStore>();

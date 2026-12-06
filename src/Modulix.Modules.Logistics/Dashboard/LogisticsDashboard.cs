@@ -72,7 +72,7 @@ internal sealed class LogisticsDashboardService(
     public const int ChartDays = 14;
     public const int CredentialWindowDays = 30;
 
-    private static readonly string[] OpenShipments = [Shipment.Statuses.Pending, Shipment.Statuses.Planned, Shipment.Statuses.Loading, Shipment.Statuses.InTransit];
+    internal static readonly string[] OpenShipments = [Shipment.Statuses.Pending, Shipment.Statuses.Planned, Shipment.Statuses.Loading, Shipment.Statuses.InTransit];
 
     public async Task<LogisticsDashboard> GetAsync(CancellationToken cancellationToken)
     {
