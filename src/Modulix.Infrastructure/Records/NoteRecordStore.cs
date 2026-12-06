@@ -209,15 +209,15 @@ internal sealed class NoteRecordStore(
     }
 
     /// <summary>Nota dosya eklemek ve silmek (ADR-0040) notu değiştirmekle aynı kuraldır: yazarı olmak, bağlı kayıtta güncelleme izni ve yazılabilir lisans.</summary>
-    public async Task<string?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken)
     {
         try
         {
-            return await AuthoredAsync(id, cancellationToken) is null ? "Not bulunamadı." : null;
+            return await AuthoredAsync(id, cancellationToken) is null ? ServerMessages.Record.NotFound : null;
         }
         catch (RecordAccessDeniedException denied)
         {
-            return denied.Message;
+            return denied.ServerMessage;
         }
     }
 

@@ -104,14 +104,14 @@ internal sealed class DeliveryProofRecordStore(LogisticsStoreContext context) : 
     /// geniştir (ADR-0038 bölüm 24): sevkiyatın seferi açıkken (tamamlanmamış, iptal edilmemiş) dosya eklenir ve silinir; sefer kapanınca kanıt dosyalarıyla
     /// birlikte donar. Seferi olmayan sevkiyatın kanıtı da donmuş sayılır (yoldaki sevkiyat seferden ayrılamaz; bu durum beklenmez).
     /// </summary>
-    protected override async Task<string?> FileWriteDeniedAsync(DeliveryProof entity, CancellationToken cancellationToken)
+    protected override async Task<ServerMessage?> FileWriteDeniedAsync(DeliveryProof entity, CancellationToken cancellationToken)
     {
         var tripId = await Context.Data.Set<Shipment>().AsNoTracking().Where(s => s.Id == entity.ShipmentId).Select(s => s.TripId).SingleOrDefaultAsync(cancellationToken);
         var tripStatus = tripId is { } id
             ? await Context.Data.Set<Trip>().AsNoTracking().Where(t => t.Id == id).Select(t => t.Status).SingleOrDefaultAsync(cancellationToken)
             : null;
         return tripStatus is null or Trip.Statuses.Completed or Trip.Statuses.Cancelled
-            ? "Sefer kapandığı için teslim kanıtı donmuştur; fotoğraf ve imza eklenemez ya da silinemez."
+            ? LogisticsMessages.Proof.FilesFrozen
             : null;
     }
 

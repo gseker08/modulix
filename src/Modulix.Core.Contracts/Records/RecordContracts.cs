@@ -385,7 +385,7 @@ public interface IRecordLabelProvider
 /// </summary>
 public interface IRecordWriteGuard
 {
-    Task<string?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken);
+    Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken);
 }
 
 /// <summary>Yalnızca veriye bakarak anlaşılabilen doğrulama hatası (ör. seçilen firma bu tenant'ta yok).</summary>
