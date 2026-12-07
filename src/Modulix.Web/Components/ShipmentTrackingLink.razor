@@ -41,14 +41,33 @@
                 <p>@Texts.Get("logistics.tracking-link.active", status.CreatedAt is { } createdAt ? CrmLabels.Time(createdAt) : string.Empty)</p>
                 @if (Session.Can(LogisticsAccess.ShipmentsWrite))
                 {
+                    <div class="mb-3">
+                        <label class="form-label" for="tracking-link-email">@Texts.Get("logistics.tracking-link.email")</label>
+                        <input id="tracking-link-email" type="email" class="form-control@(notifyErrors.ContainsKey("email") || notifyErrors.ContainsKey("notifyEmail") ? " is-invalid" : string.Empty)" @bind="email" />
+                        <FieldError Field="email" Errors="notifyErrors" />
+                        <FieldError Field="notifyEmail" Errors="notifyErrors" />
+                        <div class="form-text">@Texts.Get("logistics.tracking-link.email-help")</div>
+                    </div>
                     <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-tonal" disabled="@(saving || savingNotify)" aria-busy="@(savingNotify ? "true" : "false")" @onclick="SaveNotifyAsync">@Texts.Get("logistics.tracking-link.email-save")</button>
                         <ConfirmAction Class="btn btn-tonal" Question="@Texts.Get("logistics.tracking-link.renew-warning")" Disabled="saving" OnConfirm="IssueAsync">@Texts.Get("logistics.tracking-link.renew")</ConfirmAction>
                         <ConfirmAction Class="btn btn-outline-danger" Question="@Texts.Get("logistics.tracking-link.revoke-warning")" Disabled="saving" OnConfirm="RevokeAsync">@Texts.Get("logistics.tracking-link.revoke")</ConfirmAction>
                     </div>
                 }
+                else if (status.NotifyEnabled)
+                {
+                    <p class="small text-muted">@Texts.Get("logistics.tracking-link.notify-on")</p>
+                }
             }
             else if (Session.Can(LogisticsAccess.ShipmentsWrite))
             {
+                    <div class="mb-3">
+                        <label class="form-label" for="tracking-link-email">@Texts.Get("logistics.tracking-link.email")</label>
+                        <input id="tracking-link-email" type="email" class="form-control@(notifyErrors.ContainsKey("email") || notifyErrors.ContainsKey("notifyEmail") ? " is-invalid" : string.Empty)" @bind="email" />
+                        <FieldError Field="email" Errors="notifyErrors" />
+                        <FieldError Field="notifyEmail" Errors="notifyErrors" />
+                        <div class="form-text">@Texts.Get("logistics.tracking-link.email-help")</div>
+                    </div>
                 <button type="button" class="btn btn-tonal" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="IssueAsync">@Texts.Get("logistics.tracking-link.issue")</button>
             }
             else
@@ -65,9 +84,15 @@
     private string? issuedAddress;
     private bool loading = true;
     private bool saving;
+    private bool savingNotify;
+    private string? email;
+    private IReadOnlyDictionary<string, string[]> notifyErrors = new Dictionary<string, string[]>();
     private Guid loadedFor;
 
     [Parameter, EditorRequired] public Guid ShipmentId { get; set; }
+
+    /// <summary>Müşteri firması: e-postası, yazma izni varsa takip e-postası için öneri olur.</summary>
+    [Parameter] public Guid? CustomerPartyId { get; set; }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -85,6 +110,15 @@
         }
 
         await LoadAsync();
+        if (status?.Active != true && Session.Can(LogisticsAccess.ShipmentsWrite) && CustomerPartyId is { } partyId)
+        {
+            // Öneri okunamazsa (izin, kapsam, hata) sessizce boş kalır.
+            ApiResult<RecordResponse> party = await Api.GetAsync<RecordResponse>($"/api/records/core.party/{partyId}");
+            if (string.IsNullOrWhiteSpace(email) && party.Value?.Values["email"]?.GetValue<string>() is { Length: > 0 } suggested)
+            {
+                email = suggested;
+            }
+        }
     }
 
     private async Task LoadAsync()
@@ -92,6 +126,10 @@
         loading = true;
         ApiResult<TrackingLinkStatusDto> result = await Api.GetAsync<TrackingLinkStatusDto>($"/api/logistics/shipments/{ShipmentId}/tracking-link");
         status = result.Value;
+        if (status?.Active == true)
+        {
+            email = status.NotifyEmail;
+        }
         loadError = result.Error;
         loading = false;
     }
@@ -100,13 +138,43 @@
     {
         if (saving) { return; }
         saving = true;
-        ApiResult<TrackingLinkIssuedDto> result = await Api.PostAsync<TrackingLinkIssuedDto>($"/api/logistics/shipments/{ShipmentId}/tracking-link", new { });
+        notifyErrors = new Dictionary<string, string[]>();
+        ApiResult<TrackingLinkIssuedDto> result = await Api.PostAsync<TrackingLinkIssuedDto>($"/api/logistics/shipments/{ShipmentId}/tracking-link", new TrackingLinkIssueRequest(string.IsNullOrWhiteSpace(email) ? null : email.Trim()));
         saving = false;
         if (result.Value is { } issued)
         {
             issuedAddress = Navigation.BaseUri.TrimEnd('/') + issued.Path;
             Toasts.Success(Texts.Get("logistics.tracking-link.issued"));
             await LoadAsync();
+            return;
+        }
+
+        if (result.FieldErrors.Count > 0)
+        {
+            notifyErrors = result.FieldErrors;
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    private async Task SaveNotifyAsync()
+    {
+        if (saving || savingNotify) { return; }
+        savingNotify = true;
+        notifyErrors = new Dictionary<string, string[]>();
+        ApiResult<bool> result = await Api.PutAsync<bool>($"/api/logistics/shipments/{ShipmentId}/tracking-link/notify", new TrackingNotifyRequest(string.IsNullOrWhiteSpace(email) ? null : email.Trim()));
+        savingNotify = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("logistics.tracking-link.email-saved"));
+            await LoadAsync();
+            return;
+        }
+
+        if (result.FieldErrors.Count > 0)
+        {
+            notifyErrors = result.FieldErrors;
             return;
         }
 
