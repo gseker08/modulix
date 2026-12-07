@@ -285,6 +285,9 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
 
         /// <summary>Müşteri takip bağlantısı açık mı (varsayılan evet); kapalıyken üretme 409, herkese açık sayfa 404 döner.</summary>
         public const string TrackingEnabled = "logistics.tracking.enabled";
+
+        /// <summary>Talep yanıtı hedef süresi (saat, 1..720); boşsa hedef yoktur.</summary>
+        public const string RequestResponseTargetHours = "logistics.request-response-target-hours";
     }
 
     /// <summary>Sefer iptalinde bekleyen masraflar: beklemede kalır, onaylayan karar verir (varsayılan) ya da iptalle aynı işlemde reddedilir.</summary>
@@ -322,6 +325,13 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         {
             Description = "Evet seçilirse sevkiyat için müşteriye verilebilecek takip bağlantısı üretilebilir ve herkese açık takip sayfası çalışır. Hayır seçilirse yeni bağlantı üretilemez ve mevcut bağlantılar açılmaz (bağlantılar silinmez, ayar açılınca yeniden çalışır).",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
+        new(SettingKeys.RequestResponseTargetHours, "Talep yanıtı: hedef süre (saat)", "Lojistik", SettingType.Text)
+        {
+            Description = "Yeni bir taşıma talebine kaç saat içinde yanıt (onay, ret ya da iptal) verilmesi hedeflenir? 1 ile 720 arası tam sayı yazın. Boş bırakılırsa hedef yoktur.",
+            MaxLength = 3,
+            Pattern = @"^([1-9]\d?|[1-6]\d\d|7[01]\d|720)$",
+            PatternMessage = "1 ile 720 arasında bir tam sayı yazın.",
         },
     ];
 

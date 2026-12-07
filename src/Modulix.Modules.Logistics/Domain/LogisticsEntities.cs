@@ -331,6 +331,9 @@ public sealed class TransportRequest : CargoEntity
 
     /// <summary>Onaylanınca açılan sevkiyat.</summary>
     public Guid? ShipmentId { get; internal set; }
+
+    /// <summary>Talebin Yeni durumundan çıktığı ilk geçişin anı (onay, ret ya da iptal); istemci yazamaz.</summary>
+    public DateTimeOffset? RespondedAt { get; internal set; }
 }
 
 /// <summary>

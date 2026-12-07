@@ -223,7 +223,7 @@ public sealed record LogisticsDashboardDto(
     DashboardDeliveriesDto? Deliveries,
     DashboardCredentialsDto? Credentials);
 
-public sealed record DashboardRequestsDto(int Awaiting, int? OldestWaitingDays);
+public sealed record DashboardRequestsDto(int Awaiting, int? OldestWaitingDays, int? AvgResponseMinutes = null, int? TargetHours = null, int OverdueAwaiting = 0);
 
 public sealed record DashboardShipmentsDto(
     int Pending, int PickupSoonUnplanned, int Late, int InTransit, IReadOnlyList<DashboardStatusCountDto> ByStatus, IReadOnlyList<DashboardLateShipmentDto> LateItems,

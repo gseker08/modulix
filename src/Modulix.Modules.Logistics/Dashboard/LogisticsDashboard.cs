@@ -24,7 +24,7 @@ public sealed record LogisticsDashboard(
 }
 
 /// <summary>Onay bekleyen talepler ve en eskisinin bekleme süresi (gün).</summary>
-public sealed record DashboardRequests(int Awaiting, int? OldestWaitingDays);
+public sealed record DashboardRequests(int Awaiting, int? OldestWaitingDays, int? AvgResponseMinutes = null, int? TargetHours = null, int OverdueAwaiting = 0);
 
 /// <summary>
 /// Açık sevkiyatlar: planlama bekleyen, yüklemesi yarına kadar olup hâlâ planlanmamış, en geç teslim günü geçmiş (geciken), yolda;
@@ -63,7 +63,8 @@ public interface ILogisticsDashboard
 }
 
 internal sealed class LogisticsDashboardService(
-    LogisticsStoreContext context, ICurrentAccess access, ITenantClock clock, ICredentialDirectory? credentials = null) : ILogisticsDashboard
+    LogisticsStoreContext context, ICurrentAccess access, ITenantClock clock, ICredentialDirectory? credentials = null,
+    Modulix.Core.Contracts.Settings.ITenantSettingReader? settings = null) : ILogisticsDashboard
 {
     public const int ListLimit = 6;
     public const int TripLimit = 8;
@@ -95,7 +96,36 @@ internal sealed class LogisticsDashboardService(
         var waiting = context.ScopedSet<TransportRequest>().Where(r => r.Status == TransportRequest.Statuses.New);
         var count = await waiting.CountAsync(cancellationToken);
         var oldest = await waiting.MinAsync(r => (DateTimeOffset?)r.CreatedAt, cancellationToken);
-        return new DashboardRequests(count, oldest is { } created ? Math.Max(0, (int)(day.UtcNow - created).TotalDays) : null);
+
+        // Yanıt süresi: son 30 günde yanıtlanan talepler (en yeni 5000), ortalama dakika.
+        DateTimeOffset since = day.UtcNow.AddDays(-30);
+        var answered = await context.ScopedSet<TransportRequest>()
+            .Where(r => r.RespondedAt != null && r.RespondedAt >= since)
+            .OrderByDescending(r => r.RespondedAt)
+            .Take(5000)
+            .Select(r => new { r.CreatedAt, r.RespondedAt })
+            .ToListAsync(cancellationToken);
+        int? average = answered.Count == 0
+            ? null
+            : (int)Math.Round(answered.Average(r => Math.Max(0, (r.RespondedAt!.Value - r.CreatedAt).TotalMinutes)));
+
+        // Hedef süre (saat): boş, sayı değil ya da 1..720 dışı ise hedef yoktur.
+        int? target = null;
+        if (settings is not null
+            && int.TryParse(await settings.GetValueAsync(LogisticsModule.SettingKeys.RequestResponseTargetHours, cancellationToken), out int hours)
+            && hours is >= 1 and <= 720)
+        {
+            target = hours;
+        }
+
+        int overdue = 0;
+        if (target is { } limitHours)
+        {
+            DateTimeOffset limit = day.UtcNow.AddHours(-limitHours);
+            overdue = await waiting.CountAsync(r => r.CreatedAt < limit, cancellationToken);
+        }
+
+        return new DashboardRequests(count, oldest is { } created ? Math.Max(0, (int)(day.UtcNow - created).TotalDays) : null, average, target, overdue);
     }
 
     private async Task<DashboardShipments> ShipmentsAsync(DateOnly today, CancellationToken cancellationToken)
