@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Modulix.Api.Tenancy;
 using Modulix.Infrastructure.Identity;
@@ -21,6 +22,12 @@ public static class AccessKeyAuthentication
 
     /// <summary>Anahtarın tek kapsamı: yalnızca okuma.</summary>
     public const string ReadScope = "mcp.read";
+
+    /// <summary>Başarısız anahtar aramasının (özet) ve IP başına başarısız deneme sayacının bellekte tutulduğu süre.</summary>
+    public static readonly TimeSpan FailureWindow = TimeSpan.FromSeconds(60);
+
+    /// <summary>Aynı IP'den <see cref="FailureWindow"/> içinde izin verilen başarısız anahtar denemesi; aşılırsa veritabanına gidilmez.</summary>
+    public const int MaxFailuresPerIp = 20;
 }
 
 /// <summary>
@@ -32,7 +39,8 @@ public sealed class AccessKeyAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory loggerFactory,
     UrlEncoder encoder,
-    PersonalAccessKeys keys)
+    PersonalAccessKeys keys,
+    IMemoryCache cache)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
 {
     private const string BearerPrefix = "Bearer ";
@@ -51,20 +59,30 @@ public sealed class AccessKeyAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
 
-        ActiveAccessKey? key = await keys.FindActiveAsync(rawKey, Context.RequestAborted);
-        if (key is null)
+        // Kaba kuvvet: aynı IP'den çok sayıda başarısız deneme varsa ve bu özet yakın zamanda başarısız olduysa veritabanına gidilmez.
+        // Önbelleğe ham anahtar değil yalnızca SHA-256 özeti konur.
+        string hash = PersonalAccessKeys.Hash(rawKey);
+        string failureKey = "mcp-key-miss|" + hash;
+        string ipKey = "mcp-ip-miss|" + Context.Connection.RemoteIpAddress;
+        FailureCounter? counter = cache.Get<FailureCounter>(ipKey);
+        if (cache.TryGetValue(failureKey, out _) || (counter is not null && counter.Count > AccessKeyAuthentication.MaxFailuresPerIp))
         {
             return AuthenticateResult.Fail("Erişim anahtarı geçersiz.");
         }
 
-        // Son kullanım yazımı isteği durdurmaz; hata yalnızca uyarı olarak günlüğe düşer (anahtar değeri yazılmaz).
-        try
+        // Kullanıcı var ve kilitli değilse anahtar etkindir (çerez yolundaki kilit ölçütü; sorgu içinde çözülür).
+        ActiveAccessKey? key = await keys.FindActiveAsync(rawKey, Context.RequestAborted);
+        if (key is null)
         {
-            await keys.TouchAsync(key.Id, Context.RequestAborted);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Logger.LogWarning(ex, "Erişim anahtarının son kullanım zamanı yazılamadı ({AccessKeyId}).", key.Id);
+            cache.Set(failureKey, true, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = AccessKeyAuthentication.FailureWindow });
+            if (counter is null)
+            {
+                counter = new FailureCounter();
+                cache.Set(ipKey, counter, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = AccessKeyAuthentication.FailureWindow });
+            }
+
+            Interlocked.Increment(ref counter.Count);
+            return AuthenticateResult.Fail("Erişim anahtarı geçersiz.");
         }
 
         var identity = new ClaimsIdentity(
@@ -75,6 +93,11 @@ public sealed class AccessKeyAuthenticationHandler(
             new Claim(ModulixClaimTypes.AccessKeyScope, key.Scope),
         ], AccessKeyAuthentication.Scheme);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), AccessKeyAuthentication.Scheme));
+    }
+
+    private sealed class FailureCounter
+    {
+        public int Count;
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)

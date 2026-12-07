@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using Modulix.Api.Auth;
 using Modulix.Api.Tenancy;
@@ -126,6 +127,20 @@ public sealed class McpAccessHandler : AuthorizationHandler<McpAccessRequirement
             return;
         }
 
+        // Son kullanım yazımı isteği durdurmaz; hata yutulur (anahtar değeri yazılmaz).
+        if (Guid.TryParse(http.User.FindFirstValue(ModulixClaimTypes.AccessKeyId), out Guid keyId))
+        {
+            try
+            {
+                await http.RequestServices.GetRequiredService<PersonalAccessKeys>().TouchAsync(keyId, http.RequestAborted);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger<McpAccessHandler>()
+                    .LogWarning(ex, "Erişim anahtarının son kullanım zamanı yazılamadı ({AccessKeyId}).", keyId);
+            }
+        }
+
         context.Succeed(requirement);
     }
 
@@ -164,10 +179,12 @@ public sealed class ModulixMcpTools
             ?? throw new InvalidOperationException("Tenant bağlamı yok.");
 
         var users = services.GetRequiredService<UserManager<ModulixUser>>();
-        ModulixUser user = await users.FindByIdAsync(tenant.UserId.ToString()) ?? throw new InvalidOperationException("Kullanıcı bulunamadı.");
-        MembershipSummary membership = await services.GetRequiredService<IMembershipDirectory>()
-                .FindActiveAsync(tenant.UserId, tenant.TenantId, cancellationToken)
-            ?? throw new InvalidOperationException("Üyelik bulunamadı.");
+        // Kimlik doğrulama kullanıcıyı denetler; yine de bulunamazsa 500 yerine araç hatası (isError) döner.
+        if (await users.FindByIdAsync(tenant.UserId.ToString()) is not { } user
+            || await services.GetRequiredService<IMembershipDirectory>().FindActiveAsync(tenant.UserId, tenant.TenantId, cancellationToken) is not { } membership)
+        {
+            throw new McpException("Kullanıcı ya da üyelik bulunamadı.");
+        }
 
         var catalog = services.GetRequiredService<ModuleCatalog>();
         var access = services.GetRequiredService<ICurrentAccess>();

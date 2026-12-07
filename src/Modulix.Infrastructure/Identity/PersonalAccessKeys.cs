@@ -125,9 +125,14 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
 
         string hash = Hash(rawKey!);
         DateTimeOffset now = time.GetUtcNow();
-        return await db.AccessKeys.AsNoTracking()
-            .Where(k => k.TokenHash == hash && k.RevokedAt == null && k.ExpiresAt > now)
-            .Select(k => new ActiveAccessKey(k.Id, k.UserId, k.TenantId, k.Scope))
+
+        // Sahibi olmayan ya da kilitli kullanıcının anahtarı etkin sayılmaz (çerez yoluyla aynı kilit ölçütü).
+        return await (
+                from k in db.AccessKeys.AsNoTracking()
+                join u in db.Users.AsNoTracking() on k.UserId equals u.Id
+                where k.TokenHash == hash && k.RevokedAt == null && k.ExpiresAt > now
+                    && (u.LockoutEnd == null || u.LockoutEnd <= now)
+                select new ActiveAccessKey(k.Id, k.UserId, k.TenantId, k.Scope))
             .SingleOrDefaultAsync(cancellationToken);
     }
 

@@ -337,6 +337,74 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>, IAsync
         }
     }
 
+    // ---- 12. Kullanıcı kilidi, askıdaki firma, iki adımlı doğrulama, Origin: null ----
+
+    [Fact]
+    public async Task Locked_user_key_is_unauthorized()
+    {
+        var (tenant, user, client) = await StartAsync();
+        var created = await CreateKeyAsync(client, "Kilit", 30);
+        using var keyClient = NewKeyClient();
+        Assert.Equal(HttpStatusCode.OK, (await McpCallAsync(keyClient, created.Key, "tools/list", new JsonObject())).Status);
+
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            DateTimeOffset until = DateTimeOffset.UtcNow.AddHours(1);
+            Guid id = user.Id;
+            Assert.Equal(1, await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE [platform].[Users] SET [LockoutEnd] = {until} WHERE [Id] = {id}"));
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await McpCallAsync(keyClient, created.Key, "tools/list", new JsonObject())).Status);
+    }
+
+    [Fact]
+    public async Task Suspended_tenant_key_is_forbidden()
+    {
+        var (tenant, _, client) = await StartAsync();
+        var created = await CreateKeyAsync(client, "Askı", 30);
+        using var keyClient = NewKeyClient();
+        Assert.Equal(HttpStatusCode.OK, (await McpCallAsync(keyClient, created.Key, "tools/list", new JsonObject())).Status);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            (await db.Tenants.SingleAsync(t => t.Id == tenant.Id)).Suspend();
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await McpCallAsync(keyClient, created.Key, "tools/list", new JsonObject())).Status);
+    }
+
+    [Fact]
+    public async Task Key_of_member_without_two_factor_is_forbidden_when_tenant_requires_it()
+    {
+        var (tenant, _, client) = await StartAsync();
+        var created = await CreateKeyAsync(client, "2FA", 30);
+        using var keyClient = NewKeyClient();
+        Assert.Equal(HttpStatusCode.OK, (await McpCallAsync(keyClient, created.Key, "tools/list", new JsonObject())).Status);
+
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            db.TenantSettings.Add(new Modulix.Core.Settings.TenantSetting(SettingKeys.RequireTwoFactor, "true"));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await McpCallAsync(keyClient, created.Key, "tools/list", new JsonObject())).Status);
+    }
+
+    [Fact]
+    public async Task Null_origin_is_forbidden()
+    {
+        var (_, _, client) = await StartAsync();
+        var created = await CreateKeyAsync(client, "Null", 30);
+        using var keyClient = NewKeyClient();
+        using var request = McpRequest(created.Key, "tools/list", new JsonObject());
+        request.Headers.Add("Origin", "null");
+        Assert.Equal(HttpStatusCode.Forbidden, (await keyClient.SendAsync(request)).StatusCode);
+    }
+
     // ---- yardımcılar ----
 
     private async Task<(Tenant Tenant, ModulixUser User, HttpClient Client)> StartAsync(bool connectorEnabled = true)
