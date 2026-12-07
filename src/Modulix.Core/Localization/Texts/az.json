@@ -6842,6 +6842,7 @@
   "admin.audit-action.twofactorreset": "İki addımlı doğrulaması sıfırlandı",
   "admin.audit-action.accesskeycreated": "Giriş açarı yaratdı",
   "admin.audit-action.accesskeyrevoked": "Giriş açarını ləğv etdi",
+  "admin.audit-action.aitoolcalled": "Süni intellekt alətini çağırdı",
   "admin.audit-source.api": "İnterfeys",
   "admin.audit-source.backgroundjob": "Arxa plan işi",
   "admin.audit-source.import": "İdxal",

@@ -6842,6 +6842,7 @@
   "admin.audit-action.twofactorreset": "Two-step verification was reset",
   "admin.audit-action.accesskeycreated": "Created an access key",
   "admin.audit-action.accesskeyrevoked": "Revoked an access key",
+  "admin.audit-action.aitoolcalled": "Called an AI tool",
   "admin.audit-source.api": "Interface",
   "admin.audit-source.backgroundjob": "Background job",
   "admin.audit-source.import": "Import",

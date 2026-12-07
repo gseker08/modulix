@@ -6842,6 +6842,7 @@
   "admin.audit-action.twofactorreset": "İki adımlı doğrulaması sıfırlandı",
   "admin.audit-action.accesskeycreated": "Erişim anahtarı oluşturdu",
   "admin.audit-action.accesskeyrevoked": "Erişim anahtarını iptal etti",
+  "admin.audit-action.aitoolcalled": "Yapay zekâ aracı çağırdı",
   "admin.audit-source.api": "Arayüz",
   "admin.audit-source.backgroundjob": "Arka plan işi",
   "admin.audit-source.import": "İçe aktarma",
