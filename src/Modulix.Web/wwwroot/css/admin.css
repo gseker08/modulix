@@ -510,3 +510,74 @@
     .profile-plan li {
         margin-bottom: 0.25rem;
     }
+
+/* Kullanıcı erişimi: modül kartları ve salt okunur izin penceresi (UserAccessPanel). */
+.access-modules {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: var(--mx-space-2);
+}
+
+.pick-item.access-module {
+    flex-wrap: nowrap;
+    width: 100%;
+    color: var(--mx-text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+    .access-module .app-icon:first-child {
+        flex: none;
+        color: var(--mx-brand-teal-dark);
+    }
+
+    .access-module .app-icon:last-child {
+        flex: none;
+        color: var(--mx-text-secondary);
+    }
+
+.access-module-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.pick-item.access-row {
+    flex-wrap: nowrap;
+}
+
+    .access-row .app-icon {
+        flex: none;
+        color: var(--mx-brand-teal-dark);
+    }
+
+    .access-row.off .app-icon,
+    .access-row.off .access-row-name {
+        color: var(--mx-text-secondary);
+    }
+
+.access-row-name {
+    flex: 1 1 14rem;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.access-row-roles {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--mx-space-1);
+}
+
+@media (max-width: 640.98px) {
+    .access-modules {
+        grid-template-columns: 1fr;
+    }
+
+    .pick-item.access-row {
+        flex-wrap: wrap;
+    }
+}
