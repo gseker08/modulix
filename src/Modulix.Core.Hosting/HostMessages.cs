@@ -274,6 +274,24 @@ public static class HostMessages
     {
         public static ServerMessage SessionNotFound =>
             ServerMessage.Of("host.server.account.session-not-found", "Oturum bulunamadı veya zaten kapalı.");
+
+        public static ServerMessage AccessKeyNotFound =>
+            ServerMessage.Of("host.server.account.access-key-not-found", "Erişim anahtarı bulunamadı.");
+
+        public static ServerMessage AccessKeyConnectorDisabled =>
+            ServerMessage.Of("host.server.account.access-key-connector-disabled", "Yapay zekâ asistan bağlantısı bu firmada kapalı.");
+
+        public static ServerMessage AccessKeySupport =>
+            ServerMessage.Of("host.server.account.access-key-support", "Destek erişimiyle erişim anahtarı üretilemez.");
+
+        public static ServerMessage AccessKeyInvalidName =>
+            ServerMessage.Of("host.server.account.access-key-invalid-name", "Anahtar adı 1-100 karakter olmalı.");
+
+        public static ServerMessage AccessKeyInvalidDays =>
+            ServerMessage.Of("host.server.account.access-key-invalid-days", "Geçerlilik süresi 30, 90 ya da 365 gün olmalı.");
+
+        public static ServerMessage AccessKeyLimit =>
+            ServerMessage.Of("host.server.account.access-key-limit", "En fazla 5 etkin erişim anahtarı olabilir; önce birini iptal edin.");
     }
 
     /// <summary>Belge numaralandırma uçları.</summary>

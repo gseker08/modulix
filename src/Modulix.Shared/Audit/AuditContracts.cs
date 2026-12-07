@@ -21,6 +21,9 @@ public enum AuditOperation
     RecoveryCodesRegenerated = 15,
     SignedInWithRecoveryCode = 16,
     TwoFactorReset = 17,
+    AccessKeyCreated = 20,
+    AccessKeyRevoked = 21,
+    AiToolCalled = 22,
 }
 
 public enum AuditSource
@@ -90,6 +93,9 @@ public static class AuditText
         AuditOperation.RecoveryCodesRegenerated => "Kurtarma kodlarını yeniledi",
         AuditOperation.SignedInWithRecoveryCode => "Kurtarma koduyla giriş yaptı",
         AuditOperation.TwoFactorReset => "İki adımlı doğrulaması sıfırlandı",
+        AuditOperation.AccessKeyCreated => "Erişim anahtarı oluşturdu",
+        AuditOperation.AccessKeyRevoked => "Erişim anahtarını iptal etti",
+        AuditOperation.AiToolCalled => "Yapay zekâ aracı çağırdı",
         _ => action.ToString(),
     };
 

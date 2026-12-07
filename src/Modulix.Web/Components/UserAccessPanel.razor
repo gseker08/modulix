@@ -1,9 +1,18 @@
-@* "Bu kullanıcı neye erişebilir": kişinin geçerli izinleri, rol formundaki matrisle ve salt okunur. Kutunun ipucu izni
-   veren rolleri gösterir. Sunucu aynı hesabı her istekte uygular. *@
+@* "Bu kullanıcı neye erişebilir": özet, roller, kayıt kapsamı ve modül kartları (verilen / toplam izin). İzinlerin tamamı
+   salt okunur pencerede (Modal, atama penceresi düzeni) modüle göre gruplu listelenir; satırda izni veren roller durur.
+   Sunucu aynı hesabı her istekte uygular. *@
 @inject ApiClient Api
 
 <section class="detail-section">
-    <div class="section-header"><h2>@Texts.Get("admin.access.title")</h2></div>
+    <div class="section-header">
+        <h2>@Texts.Get("admin.access.title")</h2>
+        @if (access is not null)
+        {
+            <button type="button" class="btn btn-tonal" @onclick="() => OpenDialog(null)">
+                <AppIcon Name="eye" Size="16" /> @Texts.Get("admin.access.viewAll")
+            </button>
+        }
+    </div>
     @if (message is not null)
     {
         <div class="alert alert-danger" role="alert">@message</div>
@@ -53,9 +62,88 @@
                 @(access.Teams is { Count: > 0 } teams ? $" ({string.Join(", ", teams)})" : " " + Texts.Get("admin.access.noTeam"))
             }
         </p>
-        <PermissionMatrix Permissions="access.Assignable" Selected="granted" ReadOnly="true" Describe="Describe" />
+        <div class="access-modules">
+            @foreach (AccessModule module in modules)
+            {
+                <button type="button" class="pick-item access-module @(module.GrantedCount > 0 ? "selected" : null)" @onclick="() => OpenDialog(module.Key)">
+                    <AppIcon Name="shield" Size="18" />
+                    <span class="access-module-name">@module.Name</span>
+                    <span class="badge tag">@module.GrantedCount / @module.Total</span>
+                    <AppIcon Name="chevron-right" Size="16" />
+                </button>
+            }
+        </div>
     }
 </section>
+
+<Modal Open="dialogOpen" Title="@Texts.Get("admin.access.title")" Subtitle="@UserName" Class="pick-dialog wide" OnClose="CloseDialog">
+    <ChildContent>
+        @if (access is not null)
+        {
+            var visible = AccessOverview.Filter(modules, search, moduleKey, onlyGranted);
+            <div class="pick-summary">
+                <strong>@Texts.Get("admin.access.grantedCount", modules.Sum(m => m.GrantedCount))</strong>
+                <button type="button" class="chip @(onlyGranted ? "active" : null)" aria-pressed="@(onlyGranted ? "true" : "false")"
+                        @onclick="() => onlyGranted = !onlyGranted">@Texts.Get("admin.access.onlyGranted")</button>
+            </div>
+            <div class="pick-filters">
+                <input class="form-control" type="search" aria-label="@Texts.Get("admin.access.search")" placeholder="@Texts.Get("admin.access.search")"
+                       @bind="search" @bind:event="oninput" />
+                <select class="form-select" aria-label="@Texts.Get("admin.access.moduleLabel")" @bind="moduleKey">
+                    <option value="">@Texts.Get("admin.access.moduleLabel"): @Texts.Get("support.all")</option>
+                    @foreach (AccessModule module in modules)
+                    {
+                        <option value="@module.Key">@module.Name</option>
+                    }
+                </select>
+            </div>
+            @if (visible.Count == 0)
+            {
+                <EmptyState Compact="true" Title="@Texts.Get("pick.noMatch")" />
+            }
+            else
+            {
+                @foreach (AccessModule module in visible)
+                {
+                    <section class="pick-group" aria-label="@module.Name">
+                        <header>
+                            <h3>@module.Name <span class="badge tag">@modules.First(m => m.Key == module.Key).GrantedCount / @modules.First(m => m.Key == module.Key).Total</span></h3>
+                        </header>
+                        <div class="pick-list">
+                            @foreach (AccessRow row in module.Rows)
+                            {
+                                <div class="pick-item access-row @(row.Granted ? "selected" : "off")">
+                                    <AppIcon Name="@(row.Granted ? "check" : "minus")" Size="16" />
+                                    <span class="access-row-name">@row.Name</span>
+                                    <span class="access-row-roles">
+                                        @if (!row.Granted)
+                                        {
+                                            <span class="text-muted">@Texts.Get("admin.access.notGrantedShort")</span>
+                                        }
+                                        else if (access.IsAdministrator && row.Roles.Count == 0)
+                                        {
+                                            <span class="badge tag">@Texts.Get("admin.userDetail.administrator")</span>
+                                        }
+                                        else
+                                        {
+                                            @foreach (string role in row.Roles)
+                                            {
+                                                <span class="badge tag">@role</span>
+                                            }
+                                        }
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    </section>
+                }
+            }
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="CloseDialog">@Texts.Get("common.close")</button>
+    </Footer>
+</Modal>
 
 @code {
     [Parameter, EditorRequired] public Guid MembershipId { get; set; }
@@ -66,17 +154,41 @@
     /// <summary>Roller değişince artırılır; erişim yeniden okunur.</summary>
     [Parameter] public int Version { get; set; }
 
+    /// <summary>Pencerenin başlığındaki kullanıcı adı.</summary>
+    [Parameter] public string? UserName { get; set; }
+
     private UserAccessDto? access;
-    private HashSet<string> granted = [];
+    private IReadOnlyList<AccessModule> modules = [];
     private string? message;
+    private bool dialogOpen;
+    private string? search;
+    private string moduleKey = string.Empty;
+    private bool onlyGranted;
 
     protected override async Task OnParametersSetAsync()
     {
         var result = await Api.GetAsync<UserAccessDto>($"/api/users/{MembershipId}/access");
         access = result.Value;
         message = result.Error;
-        granted = access?.Permissions.Select(p => p.Key).ToHashSet() ?? [];
+        modules = access is null
+            ? []
+            : AccessOverview.Build(
+                access.Assignable,
+                access.Permissions.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.GrantedBy.Select(RoleLabel).ToList()),
+                access.IsAdministrator,
+                Texts.Get("nav.app.admin"));
     }
+
+    // Kart ya da "Tüm izinleri görüntüle" ile açılır; süzgeçler her açılışta sıfırlanır.
+    private void OpenDialog(string? module)
+    {
+        (search, moduleKey, onlyGranted, dialogOpen) = (null, module ?? string.Empty, false, true);
+    }
+
+    private void CloseDialog() => dialogOpen = false;
+
+    private static string RoleLabel(UserRoleDto role) =>
+        role.ViaBusinessUnit is { } via ? Texts.Get("admin.access.grantedByUnit", role.Name, via) : role.Name;
 
     /// <summary>Kapsamların listesi (en geniş önce); eski yanıtta yoksa tek kapsam.</summary>
     private IReadOnlyList<RecordScope> Scopes =>
@@ -89,11 +201,6 @@
             : AdminLabels.Scope(access!.Scope);
 
     private string DepartmentText() => " · " + Texts.Get("admin.access.viaUnit", access!.BusinessUnit ?? Texts.Get("common.noneLower"));
-
-    private string? Describe(string key) =>
-        access?.Permissions.FirstOrDefault(p => p.Key == key) is { } grant
-            ? Texts.Get("admin.access.grantedBy", string.Join(", ", grant.GrantedBy.Select(r => r.ViaBusinessUnit is { } via ? Texts.Get("admin.access.grantedByUnit", r.Name, via) : r.Name)))
-            : Texts.Get("admin.access.notGranted");
 
     // "Satış temsilcisi: 8 izin" gibi; kişi birden fazla rolden aynı izni alabilir.
     private IEnumerable<string> RoleSummaries() =>

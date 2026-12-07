@@ -302,7 +302,7 @@
         </TabPanel>
         }
         <TabPanel State="tabs" Key="erisim">
-        <UserAccessPanel MembershipId="MembershipId" Disabled="user.Status == UserStatus.Disabled" Version="accessVersion" />
+        <UserAccessPanel MembershipId="MembershipId" UserName="@user.DisplayName" Disabled="user.Status == UserStatus.Disabled" Version="accessVersion" />
         </TabPanel>
             </div>
         </div>

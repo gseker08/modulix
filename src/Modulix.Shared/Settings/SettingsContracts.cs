@@ -83,4 +83,7 @@ public static class SettingKeys
 
     /// <summary>Yapay zekâ erişimi: "Hayır" ise firmada yapay zekâ özellikleri kapalıdır (varsayılan kapalı; açık rıza).</summary>
     public const string AiEnabled = "core.ai.enabled";
+
+    /// <summary>Dış yapay zekâ asistanı bağlayıcısı (ADR-0047 Ek A): "true" ise üyeler kişisel erişim anahtarı üretebilir (varsayılan kapalı).</summary>
+    public const string AiConnectorEnabled = "core.ai-connector.enabled";
 }

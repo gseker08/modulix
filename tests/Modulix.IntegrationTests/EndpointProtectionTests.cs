@@ -76,6 +76,12 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
     private const string OwnAccountPrefix = "/api/account";
 
     /// <summary>
+    /// MCP bağlayıcısı (ADR-0047 Ek A): yalnızca kişisel erişim anahtarıyla (Bearer) doğrulanır; çerez bu yolda geçmez, bu yüzden oturumlu
+    /// çağrı da 401 almalıdır (izin denetimi anahtarın kapsamı, firma ayarı ve üyelik koşullarıyla yetkilendirme aşamasındadır).
+    /// </summary>
+    private const string KeyAuthenticatedPrefix = "/api/mcp";
+
+    /// <summary>
     /// Firmanın her etkin üyesine izin gerekmeden açık okumalar: ekran kendini bunlarla kurar. Firma kaydı içermezler.
     /// </summary>
     private static readonly HashSet<string> AnyMember =
@@ -156,7 +162,8 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
         using var client = await LoginAsync(user.Email!);
 
         var allowed = new List<string>();
-        foreach (var endpoint in Endpoints().Where(e => !Anonymous.Contains(e.Name) && !SignedIn.Contains(e.Name) && !e.Route.StartsWith(OwnAccountPrefix, StringComparison.Ordinal)))
+        foreach (var endpoint in Endpoints().Where(e => !Anonymous.Contains(e.Name) && !SignedIn.Contains(e.Name) && !e.Route.StartsWith(OwnAccountPrefix, StringComparison.Ordinal)
+            && !e.Route.StartsWith(KeyAuthenticatedPrefix, StringComparison.Ordinal)))
         {
             // Yetki denetimi doğrulamadan ve kayıt aramadan önce yapılmalıdır: rolsüz üye 403 almalıdır. 404/400/422 dönen bir uç
             // izin denetimini unutmuş olabilir (örnek kimlik ve boş gövde yalnızca o yüzden başarısız olur); bu yüzden 403 dışındaki
@@ -168,6 +175,16 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
             if (unprotected && !AnyMember.Contains(endpoint.Name))
             {
                 allowed.Add($"{endpoint.Name} → {(int)status}");
+            }
+        }
+
+        // Anahtar uçları: çerezli oturum bu yolda geçmez (401).
+        foreach (var endpoint in Endpoints().Where(e => e.Route.StartsWith(KeyAuthenticatedPrefix, StringComparison.Ordinal)))
+        {
+            var status = await CallAsync(client, endpoint);
+            if (status != HttpStatusCode.Unauthorized)
+            {
+                allowed.Add($"{endpoint.Name} → {(int)status} (çerez anahtar ucunda geçmemeli)");
             }
         }
 

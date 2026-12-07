@@ -29,6 +29,12 @@ public static class ModulixClaimTypes
     /// hesaplanır. Yalnızca sunucu yazar (şifreli oturum çerezinde) ve her istekte erişilebilir şirketlere karşı doğrulanır.
     /// </summary>
     public const string CompanyId = "modulix:company_id";
+
+    /// <summary>Kişisel erişim anahtarının kimliği (yalnızca <c>/api/mcp</c> anahtar şemasında; ADR-0047 Ek A).</summary>
+    public const string AccessKeyId = "modulix:access_key_id";
+
+    /// <summary>Kişisel erişim anahtarının kapsamı (ör. <c>mcp.read</c>).</summary>
+    public const string AccessKeyScope = "modulix:access_key_scope";
 }
 
 /// <summary>İstek başına aktif tenant bağlamı; <see cref="TenantContextMiddleware"/> doldurur.</summary>
