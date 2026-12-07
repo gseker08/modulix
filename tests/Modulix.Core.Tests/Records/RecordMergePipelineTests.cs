@@ -59,6 +59,32 @@ public class RecordMergePipelineTests
     }
 
     [Fact]
+    public async Task Merge_with_a_read_only_tenant_context_is_denied_and_changes_nothing()
+    {
+        TenantContext readOnly = _tenant with { ReadOnly = true };
+        RecordPipeline pipeline = new(
+            new Tenant(readOnly),
+            new Company(),
+            new RecordStoreRegistry([_store]),
+            new Gate(() => true, () => true, () => true),
+            new Gate(() => true, () => true, () => true),
+            new Gate(() => true, () => true, () => true),
+            new NoHidden(),
+            new NoCustom(),
+            _audit,
+            _outbox,
+            _unit,
+            new EventHandlingScope(),
+            _references);
+
+        RecordResult<MergeResult> result = await pipeline.MergeAsync(Entity, Request(), default);
+
+        Assert.Equal(RecordErrorCode.PermissionDenied, result.Error!.Code);
+        Assert.Equal(0, _store.Merges);
+        AssertNothingWritten();
+    }
+
+    [Fact]
     public async Task Merge_without_its_permission_changes_nothing()
     {
         _permitted = false;

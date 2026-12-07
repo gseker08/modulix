@@ -43,6 +43,64 @@ public partial class ModuleRegistrationTests
             $"{projectName}: {module} Modulix.Api/ModulixModules.cs listesinde kaydedilmemiş.");
     }
 
+    // Dış yapay zekâya okunabilir kayıt türleri (ADR-0047 Ek A): anahtar modül önekli ve tekil, açıklama dolu olmalı.
+    [Theory]
+    [MemberData(nameof(ModuleProjectNames))]
+    public void Ai_readable_records_use_module_prefix_unique_keys_and_have_descriptions(string projectName)
+    {
+        DirectoryInfo projectDirectory = RepositoryLayout.SourceProject(projectName).Directory!;
+        string moduleKey = projectName[ModulePrefix.Length..].ToLowerInvariant();
+        List<string> sources = projectDirectory
+            .EnumerateFiles("*.cs", SearchOption.AllDirectories)
+            .Where(f => !IsBuildOutput(f))
+            .Select(f => File.ReadAllText(f.FullName))
+            .ToList();
+
+        List<string> keys = [];
+        foreach (string source in sources)
+        {
+            Match block = AiReadableBlockPattern().Match(source);
+            if (!block.Success)
+            {
+                continue;
+            }
+
+            foreach (Match entry in AiReadableEntryPattern().Matches(block.Groups["body"].Value))
+            {
+                string description = entry.Groups["desc"].Value;
+                Assert.False(string.IsNullOrWhiteSpace(description), $"{projectName}: boş açıklama.");
+
+                string key = entry.Groups["literal"].Success ? entry.Groups["literal"].Value : ResolveConstant(sources, entry.Groups["const"].Value);
+                Assert.True(key.StartsWith(moduleKey + ".", StringComparison.Ordinal), $"{projectName}: '{key}' modül önekiyle başlamıyor.");
+                keys.Add(key);
+            }
+        }
+
+        Assert.Equal(keys.Count, keys.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    private static string ResolveConstant(List<string> sources, string name)
+    {
+        Regex pattern = new($"const\\s+string\\s+{Regex.Escape(name)}\\s*=\\s*\"(?<value>[^\"]+)\"");
+        foreach (string source in sources)
+        {
+            Match match = pattern.Match(source);
+            if (match.Success)
+            {
+                return match.Groups["value"].Value;
+            }
+        }
+
+        Assert.Fail($"'{name}' sabiti çözülemedi.");
+        return string.Empty;
+    }
+
+    [GeneratedRegex(@"IModule\.AiReadableRecords\s*\{\s*get;\s*\}\s*=\s*\[(?<body>.*?)\];", RegexOptions.Singleline)]
+    private static partial Regex AiReadableBlockPattern();
+
+    [GeneratedRegex(@"new\(\s*(?:""(?<literal>[^""]+)""|(?:\w+\.)*(?<const>\w+))\s*,\s*""(?<desc>[^""]*)""", RegexOptions.None)]
+    private static partial Regex AiReadableEntryPattern();
+
     private static bool IsBuildOutput(FileInfo file) =>
         file.FullName.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj");
 
