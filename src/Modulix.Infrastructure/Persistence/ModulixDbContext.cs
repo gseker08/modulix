@@ -79,6 +79,8 @@ public class ModulixDbContext(
 
     public DbSet<UserSession> UserSessions => Set<UserSession>();
 
+    public DbSet<AccessKey> AccessKeys => Set<AccessKey>();
+
     /// <summary>Data Protection anahtarları (platform geneli); uygulama örnekleri aynı anahtar halkasını kullanır.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 

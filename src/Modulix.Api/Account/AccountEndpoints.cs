@@ -33,6 +33,9 @@ public static class AccountEndpoints
         account.MapDelete("/sessions/{sessionId:guid}", CloseSessionAsync);
         account.MapPost("/sessions/close-others", CloseOtherSessionsAsync);
 
+        // Kişisel erişim anahtarı (ADR-0047 Ek A).
+        account.MapAccessKeyEndpoints();
+
         // İki adımlı doğrulama (Y7b).
         account.MapGet("/two-factor", GetTwoFactorAsync);
         account.MapPost("/two-factor/setup", StartTwoFactorAsync);

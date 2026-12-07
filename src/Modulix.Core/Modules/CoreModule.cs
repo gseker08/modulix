@@ -324,6 +324,9 @@ public sealed class CoreModule : IModule
         public const string Language = "core.regional.language";
         public const string RequireTwoFactor = "core.security.require-two-factor";
 
+        /// <summary>Dış yapay zekâ asistanı bağlayıcısı (ADR-0047 Ek A); kapalıysa kişisel erişim anahtarı üretilemez ve mevcut anahtarlar çalışmaz.</summary>
+        public const string AiConnectorEnabled = "core.ai-connector.enabled";
+
         /// <summary>Firmanın vurgu rengi, açık ve koyu tema (E8); kurallar <see cref="Settings.AccentColor"/>'tadır. Boşsa varsayılan marka rengi.</summary>
         public const string AccentLight = "core.appearance.accent-light";
 
@@ -437,6 +440,14 @@ public sealed class CoreModule : IModule
         {
             Description = "Açıksa iki adımlı doğrulaması kapalı kullanıcılar firmaya girmeden önce doğrulama uygulamasını kurar. "
                 + "Açabilmek için sizin iki adımlı doğrulamanız açık olmalı.",
+            Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
+        },
+
+        // ADR-0047 Ek A: dış yapay zekâ asistanı bağlayıcısı; varsayılan kapalı.
+        new(SettingKeys.AiConnectorEnabled, "Yapay zekâ asistan bağlantısı", SecurityGroup, SettingType.Choice, SettingValues.No)
+        {
+            Description = "Açılırsa üyeler kişisel erişim anahtarı üretip kendi yetkileriyle kayıtları okuyan bir dış yapay zekâ asistanı bağlayabilir. "
+                + "Okunan veri kullanıcının seçtiği asistan sağlayıcısına gider. Kapatılınca bütün anahtarlar çalışmaz.",
             Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
         },
 
