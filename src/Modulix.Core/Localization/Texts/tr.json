@@ -14602,6 +14602,7 @@
   "crm.server.calendar-feed.via-service": "Takvim aboneliği yalnızca takvim aboneliği eylemleriyle üretilir ya da iptal edilir.",
   "crm.server.calendar-feed.disabled": "Takvim aboneliği firma ayarlarından kapatılmış.",
   "crm.server.calendar-feed.conflict": "Takvim aboneliği aynı anda başka bir istekle değiştirildi; yeniden deneyin.",
+  "crm.calendar-feed.busy": "Meşgul",
   "logistics.server.tracking.disabled": "Müşteri takip bağlantısı firma ayarlarından kapatılmış.",
   "logistics.server.tracking.link-invalid": "Bu takip bağlantısı geçersiz ya da süresi dolmuş.",
   "logistics.server.tracking.body-too-large": "İstek gövdesi çok büyük.",

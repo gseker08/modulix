@@ -14602,6 +14602,7 @@
   "crm.server.calendar-feed.via-service": "Təqvim abunəliyi yalnız təqvim abunəliyi əməliyyatları ilə yaradılır və ya ləğv edilir.",
   "crm.server.calendar-feed.disabled": "Təqvim abunəliyi firma ayarlarından söndürülüb.",
   "crm.server.calendar-feed.conflict": "Təqvim abunəliyi eyni anda başqa sorğu ilə dəyişdirildi; yenidən cəhd edin.",
+  "crm.calendar-feed.busy": "Məşğul",
   "logistics.server.tracking.disabled": "Müştəri izləmə bağlantısı şirkət ayarlarında söndürülüb.",
   "logistics.server.tracking.link-invalid": "Bu izləmə bağlantısı etibarsızdır və ya müddəti bitib.",
   "logistics.server.tracking.body-too-large": "Sorğunun gövdəsi çox böyükdür.",

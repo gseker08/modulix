@@ -1188,6 +1188,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.Quote],
             [Permissions.QuotesRead, Permissions.QuotesRecordDecision]),
+        // Herkese açık takvim aboneliği (ICS) sistem kimliği: yalnızca aktivite okur.
+        EventSubscription.For<CalendarFeedAnchor>(
+            "crm.calendar-feed",
+            [DomainEventTypes.RecordDeleted],
+            [Entities.CalendarFeed],
+            [Permissions.ActivitiesRead]),
         // Teklif yaşam döngüsü yan etkileri (ADR-0019 dilim 7): kabulde fırsat kazanma, sunumda takip aktivitesi (ikisi de ayarlı).
         EventSubscription.For<QuoteLifecycleSubscriber>(
             "crm.quote-lifecycle",
@@ -1285,6 +1291,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     {
         LeadIntakeEndpoints.MapPublic(routes);
         QuoteSharingEndpoints.MapPublic(routes);
+        CalendarFeedPublicEndpoints.MapPublic(routes);
     }
 
     public void ConfigureServices(IServiceCollection services)
@@ -1292,6 +1299,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<Modulix.Modules.Crm.Opportunities.IOpportunityPolicyProvider, OpportunityPolicyProvider>();
         services.AddLeadIntakeRateLimit();
         services.AddQuotePublicRateLimit();
+        services.AddCalendarFeedRateLimit();
+        services.AddScoped<Activities.ICalendarFeedReader, Activities.CalendarFeedReader>();
+        services.AddScoped<CalendarFeedAnchor>();
         services.AddScoped<Modulix.Modules.Crm.Quotes.IQuotePolicyProvider, QuotePolicyProvider>();
         services.AddScoped<QuoteDocumentService>();
         services.AddScoped<QuoteDelivery>();

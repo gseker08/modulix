@@ -14602,6 +14602,7 @@
   "crm.server.calendar-feed.via-service": "A calendar subscription is only generated or revoked through the calendar subscription actions.",
   "crm.server.calendar-feed.disabled": "The calendar subscription has been turned off in company settings.",
   "crm.server.calendar-feed.conflict": "The calendar subscription was changed by another request at the same time; try again.",
+  "crm.calendar-feed.busy": "Busy",
   "logistics.server.tracking.disabled": "The customer tracking link is turned off in the company settings.",
   "logistics.server.tracking.link-invalid": "This tracking link is invalid or has expired.",
   "logistics.server.tracking.body-too-large": "The request body is too large.",
