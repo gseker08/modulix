@@ -146,6 +146,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     public static class Entities
     {
         public const string Company = "crm.company";
+        public const string CalendarFeed = "crm.calendar-feed";
         public const string Contact = "crm.contact";
         public const string CompanyContact = "crm.company-contact";
         public const string Location = "crm.location";
@@ -690,6 +691,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Description = "Firmada kullanılmayan CRM bölümleri (virgülle ayrılmış anahtarlar). Kapalı bölümün verisi silinmez, yalnızca gizlenir.",
             MaxLength = 200,
         },
+        new(SettingKeys.CalendarFeedEnabled, "Takvim aboneliği", "CRM Aktivite", SettingType.Choice, "true")
+        {
+            Description = "Evet seçilirse kullanıcılar aktivitelerini harici takvim uygulamalarına abone olarak ekleyebilir. Hayır seçilirse yeni bağlantı üretilemez ve mevcut bağlantılar çalışmaz (bağlantılar silinmez, ayar açılınca yeniden çalışır).",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
         new(SettingKeys.LeadFirstContactTargetHours, "İlk temas hedefi (takvim saati)", "CRM Müşteri adayı", SettingType.Text, "24")
         {
             Description = "Müşteri adayının ilk temasının hedeflenen en uzun süresi, takvim saati olarak (iş saati değildir). Boş bırakılırsa hedef uygulanmaz.",
@@ -1053,6 +1059,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["name"] = "Ad", ["description"] = "Açıklama", ["priority"] = "Öncelik", ["isActive"] = "Etkin", ["currency"] = "Para birimi",
             ["minDiscountPercent"] = "İndirim eşiği %", ["minGrossTotal"] = "Genel toplam eşiği", ["approverId"] = "Onaylayan", ["step"] = "Onay adımı",
         }, "name"),
+        new(Entities.CalendarFeed, "Takvim aboneliği (CRM)", Permissions.ActivitiesRead, new Dictionary<string, string>
+        {
+            ["userId"] = "Kullanıcı", ["expiresAt"] = "Geçerlilik sonu", ["revokedAt"] = "İptal zamanı",
+        }, "userId")
+        {
+            UserFields = ["userId"],
+        },
         new(Entities.QuoteApprovalDelegation, "Teklif onay vekâleti (CRM)", Permissions.QuoteRulesManage, new Dictionary<string, string>
         {
             ["fromUserId"] = "Vekâlet veren", ["toUserId"] = "Vekil", ["startsAt"] = "Başlangıç", ["endsAt"] = "Bitiş", ["isActive"] = "Etkin", ["note"] = "Not",
@@ -1237,6 +1250,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     {
         /// <summary>Kapalı bölüm anahtarları, virgülle (ADR-0062).</summary>
         public const string FeaturesDisabled = "crm.features.disabled";
+
+        /// <summary>Takvim aboneliği (ICS) açık mı (varsayılan evet); kapalıyken üretme 409, herkese açık uç 404 döner.</summary>
+        public const string CalendarFeedEnabled = "crm.calendar-feed.enabled";
         public const string LeadFirstContactTargetHours = "crm.lead.first-contact-target-hours";
         public const string OpportunityStageRequirements = "crm.opportunity.stage-requirements";
         public const string OpportunityStageProbabilities = "crm.opportunity.stage-probabilities";
@@ -1308,6 +1324,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, QuoteLineRecordStore>();
         services.AddScoped<IRecordStore, QuoteApprovalRuleRecordStore>();
         services.AddScoped<IRecordStore, QuoteApprovalDelegationRecordStore>();
+        services.AddScoped<CalendarFeedWriteSlot>();
+        services.AddScoped<IRecordStore, CalendarFeedRecordStore>();
+        services.AddScoped<Activities.ICalendarFeeds, Activities.CalendarFeeds>();
         services.AddScoped<QuoteWorkflowGate>();
         services.AddScoped<QuoteReader>();
         services.AddScoped<IQuoteWorkflow, QuoteWorkflow>();
