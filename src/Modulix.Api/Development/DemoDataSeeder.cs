@@ -102,16 +102,17 @@ public static class DemoDataSeeder
     public static async Task SeedContentAsync(
         IServiceProvider services, Func<string, Guid, bool, Task<DemoApi>> login, Action<string> log, CancellationToken cancellationToken = default)
     {
-        IDemoSeedPart[] parts =
-        [
-            .. typeof(DemoDataSeeder).Assembly.GetTypes()
-                .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IDemoSeedPart).IsAssignableFrom(t))
-                .Select(t => (IDemoSeedPart)Activator.CreateInstance(t)!)
-                .OrderBy(p => p.Order).ThenBy(p => p.Name, StringComparer.Ordinal),
-        ];
-
         foreach (DemoTenant demo in Tenants)
         {
+            // Bölümler firma başına yeniden oluşturulur: bazıları çalışırken kayıt kimliklerini kendi alanlarında tutar.
+            IDemoSeedPart[] parts =
+            [
+                .. typeof(DemoDataSeeder).Assembly.GetTypes()
+                    .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IDemoSeedPart).IsAssignableFrom(t))
+                    .Select(t => (IDemoSeedPart)Activator.CreateInstance(t)!)
+                    .OrderBy(p => p.Order).ThenBy(p => p.Name, StringComparer.Ordinal),
+            ];
+
             await using DemoSeedContext context = await OpenContextAsync(services, demo, login, cancellationToken);
             foreach (IDemoSeedPart part in parts)
             {

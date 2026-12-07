@@ -97,14 +97,19 @@ public sealed class LimitedRolesDemoPart : IDemoSeedPart
         // Depo görevlisi: depo okuma/yazma, CRM'de yalnızca okuma.
         Guid warehouse = await EnsureRoleAsync(context, WarehouseRole,
             [.. keys.Where(k => k.StartsWith("warehouse.", StringComparison.Ordinal) || (k.StartsWith("crm.", StringComparison.Ordinal) && k.EndsWith(".read", StringComparison.Ordinal)))],
-            scope: 1, ct);
+            scope: 1, ct, ownScopeFor: "crm.");
 
         await AssignAsync(context, "murat", driver, ct);
         await AssignAsync(context, "esra", accounting, ct);
         await AssignAsync(context, "okan", warehouse, ct);
     }
 
-    private static async Task<Guid> EnsureRoleAsync(DemoSeedContext context, string name, string[] permissions, int scope, CancellationToken ct)
+    /// <summary>
+    /// Rol yoksa oluşturur. <paramref name="ownScopeFor"/> verilirse o önekle başlayan ilk iki kayıt türünde kapsam "kendi kayıtları"na
+    /// daraltılır (kayıt türü bazında kapsam örneği).
+    /// </summary>
+    private static async Task<Guid> EnsureRoleAsync(
+        DemoSeedContext context, string name, string[] permissions, int scope, CancellationToken ct, string? ownScopeFor = null)
     {
         JsonArray roles = (await context.Api.GetAsync("/api/roles", ct))!.AsArray();
         if (roles.FirstOrDefault(r => r!["name"]!.GetValue<string>() == name) is { } existing)
@@ -112,11 +117,22 @@ public sealed class LimitedRolesDemoPart : IDemoSeedPart
             return existing["id"]!.GetValue<Guid>();
         }
 
+        JsonObject overrides = [];
+        if (ownScopeFor is not null)
+        {
+            JsonArray scopeTypes = (await context.Api.GetAsync("/api/roles/scope-types", ct))!.AsArray();
+            foreach (string entityKey in scopeTypes.Select(t => t!["entityKey"]!.GetValue<string>()).Where(k => k.StartsWith(ownScopeFor, StringComparison.Ordinal)).Take(2))
+            {
+                overrides[entityKey] = 3; // RecordScope.Own
+            }
+        }
+
         return await context.Api.CreateAsync("/api/roles", new JsonObject
         {
             ["name"] = name,
             ["permissions"] = new JsonArray([.. permissions.Select(p => (JsonNode?)JsonValue.Create(p))]),
             ["scope"] = scope,
+            ["scopeOverrides"] = overrides,
         }, ct);
     }
 

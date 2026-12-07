@@ -18,14 +18,18 @@ public sealed partial class WorkspaceDemoPart : IDemoSeedPart
 
     public int Order => 90;
 
-    public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken)
-    {
-        JsonNode? definitions = await context.Api.GetAsync("/api/approvals/definitions", cancellationToken);
-        return definitions!.AsArray().Any(d => d!["name"]!.GetValue<string>() == ExpenseApproval);
-    }
+    public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
+        await HasApprovalsAsync(context, cancellationToken) && !await LacksReportsAsync(context, cancellationToken);
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
+        if (await HasApprovalsAsync(context, cancellationToken))
+        {
+            // Bölüm daha önce yazılmış ama o sırada raporlanabilir modül açık değilmiş; yalnızca raporlar, zamanlamalar ve panolar eklenir.
+            await SeedReportsAsync(context, cancellationToken);
+            return;
+        }
+
         await SeedNotesAsync(context, cancellationToken);
         await SeedGridViewsAsync(context, cancellationToken);
         await SeedReportsAsync(context, cancellationToken);
@@ -37,6 +41,17 @@ public sealed partial class WorkspaceDemoPart : IDemoSeedPart
         // En sonda: bölümün "dolu" işareti onay sürecidir; yarıda kesilen çalıştırma yeniden denenebilsin.
         await SeedApprovalsAsync(context, cancellationToken);
         await MarkSomeNotificationsReadAsync(context, cancellationToken);
+    }
+
+    private static async Task<bool> HasApprovalsAsync(DemoSeedContext context, CancellationToken ct) =>
+        (await context.Api.GetAsync("/api/approvals/definitions", ct))!.AsArray().Any(d => d!["name"]!.GetValue<string>() == ExpenseApproval);
+
+    /// <summary>Kayıtlı rapor yok ama artık hazır raporu olan bir veri kümesi kullanılabilir mi?</summary>
+    private static async Task<bool> LacksReportsAsync(DemoSeedContext context, CancellationToken ct)
+    {
+        JsonNode catalog = (await context.Api.GetAsync("/api/reports/catalog", ct))!;
+        bool available = catalog["datasets"]!.AsArray().Any(d => d!["available"]!.GetValue<bool>() && d["readyReports"]!.AsArray().Count > 0);
+        return available && (await context.Api.GetAsync("/api/reports?pageSize=1", ct))!["totalCount"]!.GetValue<int>() == 0;
     }
 
     // ---- Ortak yardımcılar
