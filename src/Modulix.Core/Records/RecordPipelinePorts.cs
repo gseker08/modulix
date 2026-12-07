@@ -136,6 +136,9 @@ public enum AuditAction
     AccessKeyCreated = 20,
 
     AccessKeyRevoked = 21,
+
+    /// <summary>Dış yapay zekâ asistanı bir MCP aracı çağırdı (ADR-0047 Ek A); araç adı ve anahtar kimliği yazılır, girdi ve yanıt metni yazılmaz.</summary>
+    AiToolCalled = 22,
 }
 
 /// <summary>

@@ -23,6 +23,7 @@ public enum AuditOperation
     TwoFactorReset = 17,
     AccessKeyCreated = 20,
     AccessKeyRevoked = 21,
+    AiToolCalled = 22,
 }
 
 public enum AuditSource
@@ -94,6 +95,7 @@ public static class AuditText
         AuditOperation.TwoFactorReset => "İki adımlı doğrulaması sıfırlandı",
         AuditOperation.AccessKeyCreated => "Erişim anahtarı oluşturdu",
         AuditOperation.AccessKeyRevoked => "Erişim anahtarını iptal etti",
+        AuditOperation.AiToolCalled => "Yapay zekâ aracı çağırdı",
         _ => action.ToString(),
     };
 

@@ -27,7 +27,24 @@ public static class AuthSetup
 
     public static IServiceCollection AddModulixAuth(this IServiceCollection services)
     {
-        services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        // Yol /api/mcp ise kişisel erişim anahtarı, değilse çerez doğrular (ADR-0047 Ek A). Yalnızca doğrulama, meydan okuma ve yasaklama
+        // yönlendirme şemasına gider; oturum açma/kapama ve Identity'nin iki adımlı/harici şemaları çerezde kalır.
+        services.AddAuthentication(options =>
+            {
+                options.DefaultScheme = AccessKeyAuthentication.Selector;
+                options.DefaultAuthenticateScheme = AccessKeyAuthentication.Selector;
+                options.DefaultChallengeScheme = AccessKeyAuthentication.Selector;
+                options.DefaultForbidScheme = AccessKeyAuthentication.Selector;
+                options.DefaultSignInScheme = IdentityConstants.ApplicationScheme;
+                options.DefaultSignOutScheme = IdentityConstants.ApplicationScheme;
+            })
+            .AddPolicyScheme(AccessKeyAuthentication.Selector, null, options =>
+                options.ForwardDefaultSelector = context =>
+                    context.Request.Path.StartsWithSegments(AccessKeyAuthentication.PathPrefix)
+                        ? AccessKeyAuthentication.Scheme
+                        : IdentityConstants.ApplicationScheme)
+            .AddScheme<AuthenticationSchemeOptions, AccessKeyAuthenticationHandler>(AccessKeyAuthentication.Scheme, null)
+            .AddIdentityCookies();
 
         services.ConfigureApplicationCookie(options =>
         {

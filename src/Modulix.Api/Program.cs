@@ -17,6 +17,7 @@ using Modulix.Api.Development;
 using Modulix.Api.Email;
 using Modulix.Api.Events;
 using Modulix.Api.Lookups;
+using Modulix.Api.Mcp;
 using Modulix.Api.Localization;
 using Modulix.Api.Organization;
 using Modulix.Api.Platform;
@@ -64,6 +65,7 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("Customization:Li
     ?? new Modulix.Core.Customization.CustomizationLimits());
 builder.Services.AddModulixDataProtection(builder.Configuration);
 builder.Services.AddModulixAuth();
+builder.Services.AddModulixMcp(builder.Configuration);
 builder.Services.AddModulixTenancy();
 builder.Services.AddModulixServerLocalization();
 
@@ -227,6 +229,7 @@ app.MapHealthChecks("/health");
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains(ReadyTag) });
 app.MapAuthEndpoints();
+app.MapModulixMcp();
 app.MapAccountEndpoints();
 app.MapTenantEndpoints();
 app.MapAccessEndpoints();
