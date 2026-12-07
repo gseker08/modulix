@@ -219,6 +219,8 @@ internal sealed class TransportRequestRecordStore(LogisticsStoreContext context)
         Field.Choice<TransportRequest>("source", TransportRequest.Sources.All, r => r.Source, (r, v) => r.Source = v, createOnly: true),
         Field.Text<TransportRequest>("externalRef", TransportRequest.ExternalRefMaxLength, r => r.ExternalRef, (r, v) => r.ExternalRef = v, createOnly: true),
         Field.Computed<TransportRequest>("shipmentId", r => r.ShipmentId?.ToString()),
+        // Yanıt süresi sütunu için: açılış ve yanıt anı; ikisini de sunucu yazar.
+        Field.Computed<TransportRequest>("createdAt", r => r.CreatedAt.ToString("o")),
         Field.Computed<TransportRequest>("respondedAt", r => r.RespondedAt?.ToString("o")),
     ];
 

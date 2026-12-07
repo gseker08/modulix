@@ -103,6 +103,16 @@
                 <DashKpi Label="@Texts.Get("logistics.dashboard.stat.awaiting")" Icon="inbox" Tone="@(req.Awaiting > 0 ? "warning" : "brand")" Value="@Count(req.Awaiting)"
                          Detail="@(req.OldestWaitingDays is { } days ? (days == 0 ? Texts.Get("logistics.dashboard.kpi.oldest-today") : Texts.Get("logistics.dashboard.kpi.oldest-days", days)) : Texts.Get("logistics.dashboard.kpi.no-waiting"))" />
             }
+            @if (d.Requests is { } resp)
+            {
+                <DashKpi Label="@Texts.Get("logistics.dashboard.kpi.avg-response")" Icon="clock" Tone="brand"
+                         Value="@(resp.AvgResponseMinutes is { } avg ? LogisticsLabels.ResponseDuration(TimeSpan.FromMinutes(avg)) : "—")"
+                         Detail="@(resp.TargetHours is { } goal ? Texts.Get("logistics.dashboard.kpi.response-target", goal) : null)" />
+                @if (resp.TargetHours is not null)
+                {
+                    <DashKpi Label="@Texts.Get("logistics.dashboard.kpi.overdue-requests")" Icon="alert-circle" Tone="@(resp.OverdueAwaiting > 0 ? "warning" : "brand")" Value="@Count(resp.OverdueAwaiting)" />
+                }
+            }
             @if (d.Shipments is { } ship)
             {
                 <DashKpi Label="@Texts.Get("logistics.dashboard.stat.pending")" Icon="hourglass" Tone="@(ship.PickupSoonUnplanned > 0 ? "warning" : "brand")" Value="@Count(ship.Pending)"
