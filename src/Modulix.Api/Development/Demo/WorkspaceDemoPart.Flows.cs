@@ -255,7 +255,7 @@ public sealed partial class WorkspaceDemoPart
             steps = new[] { Step("Mali İşler onayı", 1, finance.UserId, null, 24), Step("Genel Müdür onayı", 2, admin.UserId, directorLimit, 48) },
         }, ct);
 
-        foreach (DemoApproval approval in Approvals.Where(a => context.Users.Any(u => u.Key == a.RequesterKey)))
+        foreach (DemoApproval approval in Approvals.Where(a => context.FindUser(a.RequesterKey) is not null))
         {
             DemoApi requester = await context.AsAsync(approval.RequesterKey);
             JsonNode request = (await requester.PostAsync("/api/approvals/requests", new

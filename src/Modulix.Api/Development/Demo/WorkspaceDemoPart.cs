@@ -174,7 +174,7 @@ public sealed partial class WorkspaceDemoPart : IDemoSeedPart
         foreach (DemoGridView view in GridViews)
         {
             // Görünüm kişiseldir: yalnızca bu firmanın üyesi olan kişi için ve ekranın modülü açıksa oluşturulur.
-            if ((view.Module is not null && !context.HasModule(view.Module)) || context.Users.All(u => u.Key != view.UserKey))
+            if ((view.Module is not null && !context.HasModule(view.Module)) || context.FindUser(view.UserKey) is null)
             {
                 continue;
             }

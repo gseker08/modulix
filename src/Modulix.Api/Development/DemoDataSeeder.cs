@@ -19,7 +19,7 @@ namespace Modulix.Api.Development;
 /// İki adımda çalışır: önce temel (2 tenant, demo kullanıcıları, platform yöneticisi, modül hakları; her tenant'ta tüm
 /// izinleri olan "Yönetici" rolü bütün demo üyelerine atanır), sonra içerik: her tenant için açık modüllerin
 /// <see cref="IDemoSeedPart"/> bölümleri gerçek API uçlarından demo kullanıcılarının oturumuyla yazar
-/// (<see cref="DemoSeedHost"/>). Acme'de bütün modüller, Beta'da yalnızca Lojistik açıktır.
+/// (<see cref="DemoSeedHost"/>). Her iki firmada da bütün modüller açıktır; Beta üyeleri Acme üyelerinin yerine geçer (<see cref="DemoMember.ActsAs"/>), sınırlı rolli üç Beta üyesi yönetici değildir.
 /// </summary>
 public static class DemoDataSeeder
 {
@@ -42,11 +42,19 @@ public static class DemoDataSeeder
                 new("zeynep", "zeynep@acme.demo", "Zeynep Arslan", "İnsan Kaynakları Uzmanı"),
             ]),
         new("Beta Taşımacılık", "beta",
-            ["logistics"],
+            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"],
             [
-                new("mehmet", "mehmet@beta.demo", "Mehmet Kaya", "Firma Sahibi"),
-                new("deniz", "deniz@ortak.demo", "Deniz Demir", "Mali İşler Danışmanı"),
-                new("hakan", "hakan@beta.demo", "Hakan Aksoy", "Sevkiyat Planlama Sorumlusu"),
+                new("mehmet", "mehmet@beta.demo", "Mehmet Kaya", "Firma Sahibi", "ayse"),
+                new("deniz", "deniz@ortak.demo", "Deniz Demir", "Mali İşler Danışmanı", "deniz"),
+                new("hakan", "hakan@beta.demo", "Hakan Aksoy", "Sevkiyat Planlama Sorumlusu", "burak"),
+                new("selinb", "selin@beta.demo", "Selin Aydın", "Satış ve Müşteri İlişkileri Sorumlusu", "can"),
+                new("gizemk", "gizem@beta.demo", "Gizem Koç", "Müşteri Hizmetleri Uzmanı", "elif"),
+                new("tugba", "tugba@beta.demo", "Tuğba Erdem", "İK ve Bordro Uzmanı", "zeynep"),
+
+                // Sınırlı rolli üyeler (Yönetici rolü verilmez; rolleri LimitedRolesDemoPart kurar). İçerik bölümlerinde yer almazlar.
+                new("murat", "murat@beta.demo", "Murat Yıldız", "Sürücü", null, Limited: true),
+                new("esra", "esra@beta.demo", "Esra Polat", "Muhasebe Uzmanı", null, Limited: true),
+                new("okan", "okan@beta.demo", "Okan Güneş", "Depo Görevlisi", null, Limited: true),
             ]),
     ];
 
@@ -83,7 +91,7 @@ public static class DemoDataSeeder
                 await entitlements.SetEnabledAsync(tenant.Id, moduleKey, enabled: true, cancellationToken);
             }
 
-            await EnsureAdministratorsAsync(services, tenant, cancellationToken);
+            await EnsureAdministratorsAsync(services, tenant, demo.Members.Where(m => m.Limited).Select(m => m.Email).ToHashSet(), cancellationToken);
         }
     }
 
@@ -140,7 +148,7 @@ public static class DemoDataSeeder
                 join u in db.Users on m.UserId equals u.Id
                 where m.TenantId == tenant.Id && u.Email == member.Email
                 select new { m.UserId, MembershipId = m.Id }).SingleAsync(ct);
-            members.Add(new DemoUser(member.Key, member.Email, member.DisplayName, member.JobTitle, ids.UserId, ids.MembershipId));
+            members.Add(new DemoUser(member.Key, member.Email, member.DisplayName, member.JobTitle, ids.UserId, ids.MembershipId, member.ActsAs, member.Limited));
         }
 
         DemoSeedContext context = new(tenant, modules, members, services, (email, selectTenant) => login(email, tenant.Id, selectTenant));
@@ -149,7 +157,7 @@ public static class DemoDataSeeder
     }
 
     /// <summary>Tenant'ın sistem rolünü ("Yönetici": tüm izinler) oluşturur ve tenant'ın tüm üyelerine atar.</summary>
-    private static async Task EnsureAdministratorsAsync(IServiceProvider services, Tenant tenant, CancellationToken ct)
+    private static async Task EnsureAdministratorsAsync(IServiceProvider services, Tenant tenant, IReadOnlySet<string> limitedEmails, CancellationToken ct)
     {
         using var scope = services.CreateScope();
 
@@ -166,10 +174,20 @@ public static class DemoDataSeeder
         var root = await DefaultBusinessUnit.EnsureRootAsync(tenantDb, tenant.Name, ct);
         await tenantDb.SaveChangesAsync(ct);
 
-        var membershipIds = await platform.Memberships.Where(m => m.TenantId == tenant.Id).Select(m => m.Id).ToListAsync(ct);
-        foreach (var membershipId in membershipIds)
+        var members = await (
+            from m in platform.Memberships
+            join u in platform.Users on m.UserId equals u.Id
+            where m.TenantId == tenant.Id
+            select new { m.Id, u.Email }).ToListAsync(ct);
+        foreach (var member in members)
         {
+            Guid membershipId = member.Id;
             await DefaultBusinessUnit.EnsureMemberAsync(tenantDb, membershipId, root, ct);
+            if (member.Email is not null && limitedEmails.Contains(member.Email))
+            {
+                continue;
+            }
+
             var assigned = await roles.GetMembershipRolesAsync(membershipId, ct) ?? [];
             if (assigned.All(r => r.Id != admin.Id))
             {
@@ -232,5 +250,9 @@ public static class DemoDataSeeder
 /// <summary>Demo firması: açık modüller (bağımlılık sırasıyla) ve üyeler.</summary>
 public sealed record DemoTenant(string Name, string Slug, IReadOnlyList<string> Modules, IReadOnlyList<DemoMember> Members);
 
-/// <summary>Demo üyesi: <see cref="Key"/> bölümlerin kullandığı kısa ad; <see cref="JobTitle"/> örnek veride unvan olarak kullanılır.</summary>
-public sealed record DemoMember(string Key, string Email, string DisplayName, string JobTitle);
+/// <summary>
+/// Demo üyesi: <see cref="Key"/> bölümlerin kullandığı kısa ad; <see cref="JobTitle"/> örnek veride unvan olarak kullanılır.
+/// <see cref="ActsAs"/> bölümlerin Acme üyesi anahtarıyla yazdığı yerde bu üyenin kullanılmasını sağlar (ör. Beta'da "selin" → "can").
+/// <see cref="Limited"/> üye yönetici değildir ve içerik bölümlerinde kullanılmaz.
+/// </summary>
+public sealed record DemoMember(string Key, string Email, string DisplayName, string JobTitle, string? ActsAs = null, bool Limited = false);

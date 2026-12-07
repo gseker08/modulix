@@ -30,14 +30,30 @@ public sealed class MasterDataDemoPart : IDemoSeedPart
 
     public int Order => 10;
 
-    public Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
-        context.Api.AnyRecordAsync(PartyKey, cancellationToken);
+    /// <summary>Firmaların hepsi varsa dolu sayılır; eksik firma varsa bölüm çalışır ve yalnızca eksikleri ekler.</summary>
+    public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken)
+    {
+        foreach (DemoCompany company in DemoMasterData.For(context.Tenant.Slug))
+        {
+            if (!await ExistsAsync(context, company, cancellationToken))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
         bool crm = context.HasModule("crm");
         foreach (DemoCompany company in DemoMasterData.For(context.Tenant.Slug))
         {
+            if (await ExistsAsync(context, company, cancellationToken))
+            {
+                continue;
+            }
+
             if (crm)
             {
                 await CreateCrmAsync(context, company, cancellationToken);
@@ -47,6 +63,12 @@ public sealed class MasterDataDemoPart : IDemoSeedPart
                 await CreateSharedAsync(context, company, cancellationToken);
             }
         }
+    }
+
+    private static async Task<bool> ExistsAsync(DemoSeedContext context, DemoCompany company, CancellationToken ct)
+    {
+        JsonNode? page = await context.Api.GetAsync($"/api/records/{PartyKey}?pageSize=20&search={Uri.EscapeDataString(company.Name)}", ct);
+        return page?["items"]?.AsArray().Any(item => item?["values"]?["name"]?.GetValue<string>() == company.Name) == true;
     }
 
     private static async Task CreateCrmAsync(DemoSeedContext context, DemoCompany company, CancellationToken ct)
@@ -180,7 +202,9 @@ public static class DemoMasterData
     public const string AkdenizNarenciye = "Akdeniz Narenciye Paketleme Ltd. Şti.";
     public const string DoguNakliyat = "Doğu Nakliyat ve Lojistik Ltd. Şti.";
 
-    public static IReadOnlyList<DemoCompany> For(string tenantSlug) => tenantSlug == "acme" ? Acme : Beta;
+    /// <summary>Beta kendi müşterilerine ek olarak Acme listesindeki firmaları da alır (ada göre tekil), böylece bütün bölümler çalışır.</summary>
+    public static IReadOnlyList<DemoCompany> For(string tenantSlug) => tenantSlug == "acme" ? Acme : BetaAll;
+
 
     /// <summary>Firmanın ilişki rolü kodları (platformun ilişki rolü kataloğundan).</summary>
     public static string[] RolesOf(DemoCompany company) => company.Name switch
@@ -306,4 +330,6 @@ public static class DemoMasterData
                 new("Sinan", "Aras", "Operasyon Sorumlusu", "sinan.aras@dogunakliyat.demo", "0551 555 25 11"),
             ]),
     ];
+
+    private static readonly IReadOnlyList<DemoCompany> BetaAll = [.. Beta.Concat(Acme.Where(a => Beta.All(b => b.Name != a.Name)))];
 }

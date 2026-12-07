@@ -75,7 +75,7 @@ internal static class DemoAcceptedQuotes
             await TransitionAsync(api, quoteId, "submit-for-approval", null, ct);
         }
 
-        foreach (DemoUser approver in context.Users.Where(u => u.Key != ownerKey))
+        foreach (DemoUser approver in context.Users.Where(u => !u.Is(ownerKey)))
         {
             JsonNode quote = (await api.GetAsync($"/api/crm/quotes/{quoteId}", ct))!;
             if (quote["approvalStatus"]!.GetValue<string>() != "Pending")

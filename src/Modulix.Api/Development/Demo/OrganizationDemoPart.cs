@@ -176,7 +176,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         Guid adminRoleId = existing.First(r => r!["isSystem"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
         foreach ((string userKey, string[] hints) in wanted)
         {
-            DemoUser? user = context.Users.FirstOrDefault(u => u.Key == userKey);
+            DemoUser? user = context.FindUser(userKey);
             JsonNode? match = templates.FirstOrDefault(t => hints.Any(h =>
                 t!["key"]!.GetValue<string>().Contains(h, StringComparison.OrdinalIgnoreCase)
                 || t["name"]!.GetValue<string>().Contains(h, StringComparison.OrdinalIgnoreCase)));

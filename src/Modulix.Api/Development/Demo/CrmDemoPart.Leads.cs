@@ -249,7 +249,7 @@ internal sealed partial class CrmDemoRun
             {
                 Content = JsonContent.Create(fields),
             };
-            request.Headers.Add("Origin", LeadFormOrigin);
+            request.Headers.Add("Origin", context.Localize(LeadFormOrigin));
             using HttpResponseMessage response = await admin.Http.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
