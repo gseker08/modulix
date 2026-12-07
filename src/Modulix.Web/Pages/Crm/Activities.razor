@@ -8,6 +8,7 @@
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.ActivitiesRead">
     <PageHeader Title="@Texts.Get("crm.activities.title")" Icon="activity" Subtitle="@Texts.Get("crm.act.subtitle")">
+        <button type="button" class="btn btn-ghost" @onclick="() => feedOpen = true"><AppIcon Name="calendar" Size="16" /> @Texts.Get("crm.calendar-feed.subscribe")</button>
         @if (Session.Can(CrmAccess.ActivitiesWrite) && !editing)
         {
             <button type="button" class="btn btn-primary" @onclick="() => Open(null, null)"><span aria-hidden="true">+</span> @Texts.Get("crm.activities.new")</button>
@@ -184,9 +185,17 @@
     <Drawer Open="editing" Label="@Texts.Get(editTarget is null ? "crm.activities.new" : "crm.activities.edit")" OnClose="() => editing = false">
         <ActivityEditor Activity="editTarget" InitialDay="initialDay" Lookups="Lookups" Saved="SavedAsync" Deleted="SavedAsync" Cancelled="() => editing = false" />
     </Drawer>
+
+    <Drawer Open="feedOpen" Label="@Texts.Get("crm.calendar-feed.title")" OnClose="() => feedOpen = false">
+        @if (feedOpen)
+        {
+            <CalendarFeedPanel />
+        }
+    </Drawer>
 </AuthGate>
 
 @code {
+    private bool feedOpen;
     private const string Url = "/api/crm/activities";
     private const string ScreenKey = "crm.activities";
     private const int PageSize = 50;

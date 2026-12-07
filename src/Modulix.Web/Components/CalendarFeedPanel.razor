@@ -1,0 +1,127 @@
+@* Aktivite takvimi aboneliği (.ics): durum sorgulanır, adres üretilir, yenilenir ya da iptal edilir.
+   Adres yalnız üretildiği yanıtta görünür; sonra gösterilemez. Kurallar sunucudadır (/api/crm/calendar-feed). *@
+@using Modulix.Shared.Crm
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject IJSRuntime Js
+
+@if (Session.Can(CrmAccess.ActivitiesRead))
+{
+    <section class="settings-group" aria-label="@Texts.Get("crm.calendar-feed.title")">
+        <h2>@Texts.Get("crm.calendar-feed.title")</h2>
+
+        @if (loading)
+        {
+            <LoadingState />
+        }
+        else if (status is null)
+        {
+            <div class="alert alert-danger" role="alert">@loadError</div>
+        }
+        else if (!status.Enabled)
+        {
+            <p class="text-muted">@Texts.Get("crm.calendar-feed.disabled")</p>
+        }
+        else
+        {
+            @if (issuedAddress is not null)
+            {
+                <label class="form-label" for="calendar-feed-address">@Texts.Get("crm.calendar-feed.address")</label>
+                <div class="d-flex gap-2 align-items-center">
+                    <input id="calendar-feed-address" class="form-control" readonly value="@issuedAddress" />
+                    <IconAction Icon="clipboard-list" Label="@Texts.Get("crm.calendar-feed.copy")" OnClick="CopyAsync" />
+                </div>
+                <p class="small text-muted mt-2">@Texts.Get("crm.calendar-feed.once")</p>
+            }
+
+            @if (status.Active)
+            {
+                <p>@Texts.Get("crm.calendar-feed.active", status.CreatedAt is { } createdAt ? CrmLabels.Time(createdAt) : "—", status.ExpiresAt is { } expiresAt ? CrmLabels.Time(expiresAt) : "—")</p>
+                <div class="d-flex gap-2 flex-wrap">
+                    <ConfirmAction Class="btn btn-tonal" Question="@Texts.Get("crm.calendar-feed.renew-warning")" Disabled="saving" OnConfirm="IssueAsync">@Texts.Get("crm.calendar-feed.renew")</ConfirmAction>
+                    <ConfirmAction Class="btn btn-outline-danger" Question="@Texts.Get("crm.calendar-feed.revoke-warning")" Disabled="saving" OnConfirm="RevokeAsync">@Texts.Get("crm.calendar-feed.revoke")</ConfirmAction>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted">@Texts.Get("crm.calendar-feed.none")</p>
+                <button type="button" class="btn btn-tonal" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="IssueAsync">@Texts.Get("crm.calendar-feed.issue")</button>
+            }
+
+            <div class="form-text mt-3">@Texts.Get("crm.calendar-feed.howto")</div>
+            <div class="form-text">@Texts.Get("crm.calendar-feed.content")</div>
+        }
+    </section>
+}
+
+@code {
+    private const string Url = "/api/crm/calendar-feed";
+
+    private CalendarFeedStatusDto? status;
+    private string? loadError;
+    private string? issuedAddress;
+    private bool loading = true;
+    private bool saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.Can(CrmAccess.ActivitiesRead))
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        ApiResult<CalendarFeedStatusDto> result = await Api.GetAsync<CalendarFeedStatusDto>(Url);
+        status = result.Value;
+        loadError = result.Error;
+        loading = false;
+    }
+
+    private async Task IssueAsync()
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<CalendarFeedIssuedDto> result = await Api.PostAsync<CalendarFeedIssuedDto>(Url, new { });
+        saving = false;
+        if (result.Value is { } issued)
+        {
+            issuedAddress = issued.Url;
+            Toasts.Success(Texts.Get("crm.calendar-feed.issued"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    private async Task RevokeAsync()
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<bool> result = await Api.DeleteAsync(Url);
+        saving = false;
+        if (result.IsSuccess)
+        {
+            issuedAddress = null;
+            Toasts.Success(Texts.Get("crm.calendar-feed.revoked"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    private async Task CopyAsync()
+    {
+        if (issuedAddress is null) { return; }
+        await Js.InvokeVoidAsync("navigator.clipboard.writeText", issuedAddress);
+        Toasts.Success(Texts.Get("crm.calendar-feed.copied"));
+    }
+}
