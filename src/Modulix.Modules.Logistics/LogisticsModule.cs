@@ -102,7 +102,17 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
             [DomainEventTypes.RecordDeleted],
             [Entities.Shipment],
             [Permissions.ShipmentsRead]),
+
+        // Durum değişince müşteriye takip e-postası: sevkiyatı okur, takip bağlantısı satırını boru hattından yazar (portal kimliği salt okunur kalır).
+        EventSubscription.For<LogisticsTrackingNotifier>(
+            TrackingNotifyIdentity,
+            [DomainEventTypes.RecordUpdated],
+            [Entities.Shipment],
+            [Permissions.ShipmentsRead, Permissions.ShipmentsWrite]),
     ];
+
+    /// <summary>Müşteri durum e-postasının sistem kimliği.</summary>
+    public const string TrackingNotifyIdentity = "logistics.tracking-notify";
 
     public string DisplayName => "Lojistik";
 
@@ -712,6 +722,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<Lifecycle.ITrackingLinks, Lifecycle.TrackingLinks>();
         services.AddScoped<Lifecycle.ITrackingPortal, Lifecycle.TrackingPortal>();
         services.AddScoped<LogisticsTrackingAnchor>();
+        services.AddScoped<LogisticsTrackingNotifier>();
         services.AddScoped<IRecordStore, TripExpenseRecordStore>();
         services.AddScoped<Lifecycle.IShipmentDelivery, Lifecycle.ShipmentDelivery>();
         services.AddScoped<Lifecycle.ITripPlanner, Lifecycle.TripPlanner>();

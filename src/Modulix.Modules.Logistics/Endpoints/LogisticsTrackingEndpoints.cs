@@ -56,10 +56,31 @@ internal static class LogisticsTrackingEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         }).WithTags("Lojistik").RequirePermission(LogisticsModule.Permissions.ShipmentsRead);
 
-        routes.MapPost("/shipments/{id:guid}/tracking-link", async (Guid id, ITrackingLinks links, CancellationToken ct) =>
+        routes.MapPost("/shipments/{id:guid}/tracking-link", async (Guid id, HttpRequest http, ITrackingLinks links, CancellationToken ct) =>
         {
-            var result = await links.IssueAsync(id, ct);
+            // Gövde isteğe bağlıdır: gövdesiz çağrı bildirimsiz bağlantı üretir. Gövde parametresi olarak bağlanınca boş gövdeli istek uca ulaşmıyor,
+            // bu yüzden JSON gövde varsa elle okunur.
+            TrackingLinkIssueRequest? request = null;
+            if (http.HasJsonContentType() && http.ContentLength is not 0)
+            {
+                try
+                {
+                    request = await http.ReadFromJsonAsync<TrackingLinkIssueRequest>(ct);
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+            }
+
+            var result = await links.IssueAsync(id, request?.NotifyEmail, ct);
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Lojistik").RequirePermission(LogisticsModule.Permissions.ShipmentsWrite);
+
+        routes.MapPut("/shipments/{id:guid}/tracking-link/notify", async (Guid id, TrackingNotifyRequest request, ITrackingLinks links, CancellationToken ct) =>
+        {
+            var result = await links.SetNotifyAsync(id, request.Email, ct);
+            return result.IsSuccess ? Results.NoContent() : RecordProblems.ToProblem(result.Error!);
         }).WithTags("Lojistik").RequirePermission(LogisticsModule.Permissions.ShipmentsWrite);
 
         routes.MapDelete("/shipments/{id:guid}/tracking-link", async (Guid id, ITrackingLinks links, CancellationToken ct) =>

@@ -13682,6 +13682,14 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("NotifiedStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("NotifyEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -13714,12 +13722,17 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "ShipmentId")
                         .IsUnique()
-                        .HasDatabaseName("UX_ShipmentTrackingLinks_Active")
-                        .HasFilter("[RevokedAt] IS NULL");
+                        .HasDatabaseName("UX_ShipmentTrackingLinks_ActiveMain")
+                        .HasFilter("[RevokedAt] IS NULL AND [NotifiedStatus] IS NULL");
 
                     b.HasIndex("TenantId", "TokenHash")
                         .IsUnique()
                         .HasDatabaseName("UX_ShipmentTrackingLinks_Token");
+
+                    b.HasIndex("TenantId", "ShipmentId", "NotifiedStatus")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ShipmentTrackingLinks_Notified")
+                        .HasFilter("[NotifiedStatus] IS NOT NULL");
 
                     b.ToTable("ShipmentTrackingLinks", "logistics");
                 });

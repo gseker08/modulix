@@ -1,7 +1,14 @@
 namespace Modulix.Shared.Logistics;
 
-/// <summary>Sevkiyatın müşteri takip bağlantısı durumu (oturumlu ekran): özellik açık mı, etkin bağlantı var mı. Belirteç ya da özet dönmez.</summary>
-public sealed record TrackingLinkStatusDto(bool Enabled, bool Active, DateTimeOffset? CreatedAt);
+/// <summary>Sevkiyatın müşteri takip bağlantısı durumu (oturumlu ekran): özellik açık mı, etkin bağlantı var mı. Belirteç ya da özet dönmez.
+/// <paramref name="NotifyEnabled"/>: müşteriye durum e-postası açık mı; <paramref name="NotifyEmail"/> yalnız sevkiyat yazma iznine sahip olana döner.</summary>
+public sealed record TrackingLinkStatusDto(bool Enabled, bool Active, DateTimeOffset? CreatedAt, bool NotifyEnabled = false, string? NotifyEmail = null);
+
+/// <summary>Bağlantı üretme isteği (gövde isteğe bağlı): <paramref name="NotifyEmail"/> doluysa durum değişince müşteriye e-posta gider.</summary>
+public sealed record TrackingLinkIssueRequest(string? NotifyEmail);
+
+/// <summary>Takip e-postası adresi değiştirme isteği; <paramref name="Email"/> boşsa bildirim kapanır.</summary>
+public sealed record TrackingNotifyRequest(string? Email);
 
 /// <summary>Yeni üretilen bağlantı: ham belirteç yalnız bu yanıtta bir kez görünür. <paramref name="Path"/> = <c>/takip/{firma}#{belirteç}</c>.</summary>
 public sealed record TrackingLinkIssuedDto(string Token, string Path);
