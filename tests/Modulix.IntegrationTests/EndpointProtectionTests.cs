@@ -43,6 +43,9 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
         // Müşteri sevkiyat takibi (ADR-0038 Ç19.8 dilim 1): oturumsuzdur; kimlik doğrulama rastgele bağlantı belirtecine sahip olmaktır (gövdede, yalnız özeti saklanır),
         // tenant URL'den çözülür, yalnız beyaz listedeki alanlar döner, hız ve boyut sınırı ile tek tip 404 uygulanır.
         "POST /api/public/logistics-tracking/{tenant}/view",
+        // Takvim aboneliği (ICS): oturumsuzdur; kimlik doğrulama rastgele bağlantı belirtecine sahip olmaktır (yoldadır, yalnız özeti saklanır), tenant URL'den çözülür,
+        // yalnız bağlantı sahibinin aktiviteleri döner (not ve katılımcı yok), hız sınırı ve tek tip gövdesiz 404 uygulanır.
+        "GET /api/public/crm-calendar/{tenant}/{file}",
         // Abonelikten çıkma ve tercih merkezi (ADR-0025 dilim 6): oturumsuzdur; kimlik doğrulama kişiye özel, rastgele bağlantı belirtecine sahip olmaktır (yalnızca karması saklanır)
         // ve belirteç yalnızca o adresin pazarlama tercihini değiştirir. Tenant URL'den çözülür, hız ve boyut sınırı ile tek tip 404 uygulanır; uçlar yalnızca POST (tek tıkla çıkış: RFC 8058).
         "POST /api/public/communication/{tenant}/view",

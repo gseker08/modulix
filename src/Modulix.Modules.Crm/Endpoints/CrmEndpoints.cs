@@ -61,6 +61,7 @@ internal static class CrmEndpoints
         ResourceEndpoints.MapResource<ActivityDto, SaveActivityRequest>(crm, "/api/crm", "activities", CrmModule.Entities.Activity,
             CrmModule.Permissions.ActivitiesRead, CrmModule.Permissions.ActivitiesWrite);
         ActivityEndpoints.Map(crm);
+        CalendarFeedEndpoints.Map(crm);
         LeadEndpoints.Map(crm);
         LeadIntakeEndpoints.MapAdmin(crm);
         SalesPlanningEndpoints.Map(crm);

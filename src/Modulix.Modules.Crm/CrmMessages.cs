@@ -930,4 +930,17 @@ internal static class CrmMessages
         public static ServerMessage FormNotSubmitted =>
             ServerMessage.Of("crm.server.endpoint.form-not-submitted", "Form gönderilemedi.");
     }
+
+    /// <summary>Takvim aboneliği (ICS).</summary>
+    public static class CalendarFeed
+    {
+        public static ServerMessage ViaService =>
+            ServerMessage.Of("crm.server.calendar-feed.via-service", "Takvim aboneliği yalnızca takvim aboneliği eylemleriyle üretilir ya da iptal edilir.");
+
+        public static ServerMessage Disabled =>
+            ServerMessage.Of("crm.server.calendar-feed.disabled", "Takvim aboneliği firma ayarlarından kapatılmış.");
+
+        public static ServerMessage Conflict =>
+            ServerMessage.Of("crm.server.calendar-feed.conflict", "Takvim aboneliği aynı anda başka bir istekle değiştirildi; yeniden deneyin.");
+    }
 }
