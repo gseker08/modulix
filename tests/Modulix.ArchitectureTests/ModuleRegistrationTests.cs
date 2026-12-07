@@ -77,6 +77,12 @@ public partial class ModuleRegistrationTests
         }
 
         Assert.Equal(keys.Count, keys.Distinct(StringComparer.Ordinal).Count());
+
+        // Desen hiçbir şey bulamazsa test boşuna yeşil kalmasın: beyanı bilinen modüllerde en az bir tür bulunmalı.
+        if (projectName is "Modulix.Modules.Crm" or "Modulix.Modules.Logistics")
+        {
+            Assert.NotEmpty(keys);
+        }
     }
 
     private static string ResolveConstant(List<string> sources, string name)

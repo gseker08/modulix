@@ -21,6 +21,9 @@ public sealed class McpRecordTools
 {
     private const int MaxToolPageSize = 50;
 
+    /// <summary>En büyük sayfa numarası; daha ilerisi geçersiz parametredir.</summary>
+    private const int MaxToolPage = 10_000;
+
     private const string UnknownTypeMessage = "Bilinmeyen kayıt türü.";
 
     [McpServerTool(Name = "list_record_types", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
@@ -82,7 +85,7 @@ public sealed class McpRecordTools
         HttpContext http = Current(accessor);
         AiReadableRecord declared = await ResolveAsync(http, "search_records", type, cancellationToken);
 
-        if (page < 1
+        if (page < 1 || page > MaxToolPage
             || (search is not null && search.Length > RecordQuery.MaxSearchLength)
             || (filters is not null && filters.Count > RecordQuery.MaxFilters))
         {
@@ -93,7 +96,7 @@ public sealed class McpRecordTools
         var pipeline = http.RequestServices.GetRequiredService<IRecordPipeline>();
         RecordResult<RecordPage> result = await pipeline.QueryAsync(
             new RecordQuery(declared.EntityKey, page, size, search, filters), cancellationToken);
-        if (result.Error is { } error || result.Value is null)
+        if (result.Error is not null || result.Value is null)
         {
             await FailAsync(http, "search_records", declared.EntityKey, McpAudit.ResultOf(result.Error!), result.Error!.Message, cancellationToken);
         }
