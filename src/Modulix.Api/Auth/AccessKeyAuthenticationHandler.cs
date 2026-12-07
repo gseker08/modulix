@@ -23,10 +23,10 @@ public static class AccessKeyAuthentication
     /// <summary>Anahtarın tek kapsamı: yalnızca okuma.</summary>
     public const string ReadScope = "mcp.read";
 
-    /// <summary>Başarısız anahtar aramasının (özet) ve IP başına başarısız deneme sayacının bellekte tutulduğu süre.</summary>
+    /// <summary>Başarısız anahtar aramasının (özet) ve IP başına sayacın bellekte tutulduğu süre.</summary>
     public static readonly TimeSpan FailureWindow = TimeSpan.FromSeconds(60);
 
-    /// <summary>Aynı IP'den <see cref="FailureWindow"/> içinde izin verilen başarısız anahtar denemesi; aşılırsa veritabanına gidilmez.</summary>
+    /// <summary>Aynı IP'nin <see cref="FailureWindow"/> içinde başarısız özet önbelleğine ekleyebileceği giriş sayısı (bellek sınırı; kimseyi kilitlemez).</summary>
     public const int MaxFailuresPerIp = 20;
 }
 
@@ -59,13 +59,12 @@ public sealed class AccessKeyAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
 
-        // Kaba kuvvet: aynı IP'den çok sayıda başarısız deneme varsa ve bu özet yakın zamanda başarısız olduysa veritabanına gidilmez.
-        // Önbelleğe ham anahtar değil yalnızca SHA-256 özeti konur.
+        // Yakın zamanda başarısız olmuş özet için veritabanına yeniden gidilmez (ör. iptal edilmiş anahtarla yoklayan istemci).
+        // Önbelleğe ham anahtar değil yalnızca SHA-256 özeti konur. IP sayacı kimseyi kilitlemez (vekil arkasında bütün istemciler
+        // tek IP görünebilir); yalnızca aynı IP'nin önbelleğe ekleyebileceği giriş sayısını sınırlar ki bellek büyümesin.
         string hash = PersonalAccessKeys.Hash(rawKey);
         string failureKey = "mcp-key-miss|" + hash;
-        string ipKey = "mcp-ip-miss|" + Context.Connection.RemoteIpAddress;
-        FailureCounter? counter = cache.Get<FailureCounter>(ipKey);
-        if (cache.TryGetValue(failureKey, out _) || (counter is not null && counter.Count > AccessKeyAuthentication.MaxFailuresPerIp))
+        if (cache.TryGetValue(failureKey, out _))
         {
             return AuthenticateResult.Fail("Erişim anahtarı geçersiz.");
         }
@@ -74,14 +73,18 @@ public sealed class AccessKeyAuthenticationHandler(
         ActiveAccessKey? key = await keys.FindActiveAsync(rawKey, Context.RequestAborted);
         if (key is null)
         {
-            cache.Set(failureKey, true, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = AccessKeyAuthentication.FailureWindow });
-            if (counter is null)
+            string ipKey = "mcp-ip-miss|" + Context.Connection.RemoteIpAddress;
+            FailureCounter counter = cache.GetOrCreate(ipKey, entry =>
             {
-                counter = new FailureCounter();
-                cache.Set(ipKey, counter, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = AccessKeyAuthentication.FailureWindow });
+                entry.Size = 1;
+                entry.AbsoluteExpirationRelativeToNow = AccessKeyAuthentication.FailureWindow;
+                return new FailureCounter();
+            })!;
+            if (Interlocked.Increment(ref counter.Count) <= AccessKeyAuthentication.MaxFailuresPerIp)
+            {
+                cache.Set(failureKey, true, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = AccessKeyAuthentication.FailureWindow });
             }
 
-            Interlocked.Increment(ref counter.Count);
             return AuthenticateResult.Fail("Erişim anahtarı geçersiz.");
         }
 
