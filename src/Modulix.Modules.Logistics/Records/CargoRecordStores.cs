@@ -219,6 +219,9 @@ internal sealed class TransportRequestRecordStore(LogisticsStoreContext context)
         Field.Choice<TransportRequest>("source", TransportRequest.Sources.All, r => r.Source, (r, v) => r.Source = v, createOnly: true),
         Field.Text<TransportRequest>("externalRef", TransportRequest.ExternalRefMaxLength, r => r.ExternalRef, (r, v) => r.ExternalRef = v, createOnly: true),
         Field.Computed<TransportRequest>("shipmentId", r => r.ShipmentId?.ToString()),
+        // Yanıt süresi sütunu için: açılış ve yanıt anı; ikisini de sunucu yazar.
+        Field.Computed<TransportRequest>("createdAt", r => r.CreatedAt.ToString("o")),
+        Field.Computed<TransportRequest>("respondedAt", r => r.RespondedAt?.ToString("o")),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<TransportRequest>> Filters { get; } = new Dictionary<string, RecordFilter<TransportRequest>>(
@@ -238,6 +241,12 @@ internal sealed class TransportRequestRecordStore(LogisticsStoreContext context)
         if (Context.Gate.IsOpen && Context.Gate.LinkedId is { } shipment)
         {
             entity.ShipmentId = shipment;
+        }
+
+        // Yanıt anı: Yeni durumundan ilk çıkış (onay, ret, iptal); yeni kayıt damga almaz.
+        if (!isNew && Context.Gate.IsOpen && Context.Gate.Status is { } gateStatus && gateStatus != TransportRequest.Statuses.New && entity.RespondedAt is null)
+        {
+            entity.RespondedAt = DateTimeOffset.UtcNow;
         }
 
         // Kaynağı teklif olan talep yalnızca köprü servisiyle (kapı açıkken) açılır; genel uçtan yazılamaz.

@@ -27,6 +27,46 @@ public static class LogisticsLabels
 
     public static IReadOnlyList<(string Key, string Label)> Statuses => WarehouseLabels.Translate("logistics.driver-status", LogisticsAccess.Statuses);
 
+    /// <summary>Süreyi (gün, saat, dakika) parçalarına ayırır: 60 dk altı yalnızca dakika, 24 saat altı saat + dakika, üstü gün + saat. Negatif süre 0 dk olur.</summary>
+    public static (int Days, int Hours, int Minutes) DurationParts(TimeSpan span)
+    {
+        int total = span < TimeSpan.Zero ? 0 : (int)Math.Min(span.TotalMinutes, int.MaxValue);
+        if (total < 60)
+        {
+            return (0, 0, total);
+        }
+
+        if (total < 24 * 60)
+        {
+            return (0, total / 60, total % 60);
+        }
+
+        return (total / (24 * 60), total / 60 % 24, 0);
+    }
+
+    /// <summary>Yanıt süresi kısa metni: "45 dk", "3 sa 20 dk", "2 gün 4 sa" (sıfır parça yazılmaz; 0 dk "0 dk").</summary>
+    public static string ResponseDuration(TimeSpan span)
+    {
+        (int days, int hours, int minutes) = DurationParts(span);
+        List<string> parts = [];
+        if (days > 0)
+        {
+            parts.Add(Texts.Get("logistics.duration.days", days));
+        }
+
+        if (hours > 0)
+        {
+            parts.Add(Texts.Get("logistics.duration.hours", hours));
+        }
+
+        if (minutes > 0 || parts.Count == 0)
+        {
+            parts.Add(Texts.Get("logistics.duration.minutes", minutes));
+        }
+
+        return string.Join(' ', parts);
+    }
+
     public static string TripStatus(string? key) => TripStatuses.FirstOrDefault(s => s.Key == key).Label ?? key ?? string.Empty;
 
     /// <summary>Planlanan marka tonu, hazır bilgi tonu, yolda dikkat tonu, tamamlanan başarı tonu, iptal nötr ton.</summary>

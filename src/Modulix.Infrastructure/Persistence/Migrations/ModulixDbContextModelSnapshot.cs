@@ -13824,6 +13824,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ReceiverPartyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("RespondedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<Guid?>("SenderPartyId")
                         .HasColumnType("uniqueidentifier");
 

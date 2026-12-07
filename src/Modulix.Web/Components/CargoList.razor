@@ -113,6 +113,7 @@
     private string? status;
     private string? company;
     private bool filtersOpen;
+    private int? targetHours;
 
     private int ActiveFilters => Guid.TryParse(company, out Guid _) ? 1 : 0;
     private string? loadedFor;
@@ -185,9 +186,15 @@
                 new("cargo", Texts.Get("logistics.cargo-list.col.cargo"), "package"),
                 new("weight", Texts.Get("logistics.cargo-list.col.weight"), "hash", DefaultVisible: false),
                 new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+                .. (IsRequest ? new GridColumnDef[] { new("responseTime", Texts.Get("logistics.list.response-time"), "clock") } : []),
                 .. (Session.HasMultipleCompanies ? new GridColumnDef[] { new(LogisticsCompanyColumn.Key, Texts.Get("logistics.list.company"), "building") } : []),
             .. Lookups.FieldsOf(EntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList)),
             ]);
+            if (IsRequest)
+            {
+                _ = LoadTargetAsync();
+            }
+
             await views.LoadAsync();
             await ChooseViewAsync(Views[0].Key);
             await OpenLinkedAsync();
@@ -298,12 +305,55 @@
         "deliveryBy" => @<text>@(FleetLabels.Day(WarehouseLabels.Text(record, "deliveryBy")) is { } day ? FleetLabels.Date(day) : "—")</text>,
         "cargo" => @<text>@WarehouseLabels.Text(record, "cargoDescription")@(WarehouseLabels.Flag(record, "hazardous") ? " · ADR" : "")</text>,
         "weight" => @<text>@FleetLabels.Capacity(record.Values["weightKg"]?.GetValue<decimal>(), "kg")</text>,
+        "responseTime" => ResponseCell(record),
         "company" => @<text>@LogisticsCompanyColumn.NameOf(Session, record)</text>,
         "status" => @<span class="badge @LogisticsLabels.CargoStatusBadge(WarehouseLabels.Text(record, "status"))">@LogisticsLabels.CargoStatus(Kind, WarehouseLabels.Text(record, "status"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(EntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, record.Values["custom"] as JsonObject)</text>,
         _ => @<text></text>,
     };
+
+    // Hedef saat panodan gelir; liste beklemez, hata ve yetkisizlikte hedef yok sayılır.
+    private async Task LoadTargetAsync()
+    {
+        try
+        {
+            var result = await Api.GetAsync<LogisticsDashboardDto>("/api/logistics/dashboard");
+            targetHours = result.Value?.Requests?.TargetHours;
+            StateHasChanged();
+        }
+        catch (Exception)
+        {
+            targetHours = null;
+        }
+    }
+
+    private static DateTimeOffset? Moment(RecordResponse record, string field) =>
+        DateTimeOffset.TryParse(WarehouseLabels.Text(record, field), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset value) ? value : null;
+
+    private RenderFragment ResponseCell(RecordResponse record)
+    {
+        DateTimeOffset? created = Moment(record, "createdAt");
+        DateTimeOffset? responded = Moment(record, "respondedAt");
+        if (responded is not null && created is not null)
+        {
+            return @<text>@LogisticsLabels.ResponseDuration(responded.Value - created.Value)</text>;
+        }
+
+        if (created is null || WarehouseLabels.Text(record, "status") != "new")
+        {
+            return @<text>—</text>;
+        }
+
+        TimeSpan waiting = DateTimeOffset.UtcNow - created.Value;
+        string text = Texts.Get("logistics.list.response-waiting", LogisticsLabels.ResponseDuration(waiting));
+        if (targetHours is { } hours && waiting > TimeSpan.FromHours(hours))
+        {
+            return @<span class="badge stage-lost">@text</span>;
+        }
+
+        return @<text>@text</text>;
+    }
 
     private void Open(RecordResponse? record)
     {

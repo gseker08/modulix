@@ -66,3 +66,19 @@ public class LogisticsRouteLabelTests
         });
     }
 }
+
+/// <summary>Yanıt süresi parçalama kuralı (saf kısım; metinler sözlükten gelir).</summary>
+public class LogisticsDurationPartsTests
+{
+    [Theory]
+    [InlineData(-5, 0, 0, 0)]
+    [InlineData(45, 0, 0, 45)]
+    [InlineData(200, 0, 3, 20)]
+    [InlineData(180, 0, 3, 0)]
+    [InlineData(2 * 1440 + 4 * 60 + 30, 2, 4, 0)]
+    [InlineData(2 * 1440, 2, 0, 0)]
+    public void Splits_minutes_into_short_parts(int minutes, int days, int hours, int rest)
+    {
+        Assert.Equal((days, hours, rest), LogisticsLabels.DurationParts(TimeSpan.FromMinutes(minutes)));
+    }
+}
