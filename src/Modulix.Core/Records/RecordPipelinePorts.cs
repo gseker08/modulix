@@ -131,6 +131,11 @@ public enum AuditAction
 
     /// <summary>Kayıt başka bir kayda birleştirilip kaldırıldı (ADR-0013); hedef kayıtta ise birleşen kaydın değişiklikleri Updated gibi yazılır.</summary>
     Merged = 19,
+
+    /// <summary>Kişisel erişim anahtarı üretildi (ADR-0047 Ek A); kayıt kişinin hesabıdır, anahtar değeri yazılmaz.</summary>
+    AccessKeyCreated = 20,
+
+    AccessKeyRevoked = 21,
 }
 
 /// <summary>

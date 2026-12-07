@@ -1,6 +1,6 @@
 # ADR-0047: Yapay zekâ ajanı ve AI otomasyonu kuralları
 
-- **Durum:** Öneri, 14 Kasım 2026. Kod yazılmadı; bu belge yapay zekâ ile ilgili ilk kod dilimi başlamadan önce onaylanmalıdır.
+- **Durum:** Kabul, 7 Aralık 2026 (kullanıcı onayı; ilk dilim dış asistan bağlayıcısı)
 - **Karar (öneri):** Yapay zekâ Modulix'te ayrı bir yetkili kimlik değil, **çağıran kullanıcının vekilidir**. Yalnızca modüllerin beyan ettiği araçları, kayıt boru hattı ve otomasyon aksiyon sözleşmesi (ADR-0027) üzerinden kullanır. Her aracın etkisi `AutomationSideEffect` ile sınıflanır ve etkiye göre bir onay merdiveninden geçer. Okuma serbesttir, taslak etiketlenir, yazma önce planlanıp kullanıcıya onaylatılır. Geri alınamaz ya da dışarıya etki eden işlemleri yapay zekâ yapmaz, yalnızca önerir. Her çağrı denetim kaydına ve kullanım defterine yazılır; tenant verisi tenant dışına, yetkisiz alan modele çıkmaz.
 
 > Numara notu: 0046 açık bir PR'da ("modül dikey dilimleri") kullanılıyor. Bu taslak 0047 aldı; birleştirmeden önce numara yeniden kontrol edilmeli.
@@ -123,3 +123,16 @@ Her dilim kendi PR'ında, dört + beşinci testle teslim edilir.
 - **Olumlu:** Yetki, tenant izolasyonu ve denetim mevcut altyapıdan gelir; yapay zekâ için ikinci bir güvenlik modeli yazılmaz. Kural motoru ve ajan aynı aksiyonları paylaşır.
 - **Olumsuz:** Ajan yalnızca beyan edilmiş araçlarla çalışır; "her soruyu yanıtlayan" serbest bir asistan bu modelle yapılamaz. Onay adımı kullanıcıya bir tıklama ekler. Bu iki kısıtlama bilerek seçilmiştir.
 - **Geri dönüş:** Yapay zekâ tenant başına ve platform genelinde kapatılabilir; kapalıyken ürün değişmeden çalışır.
+
+## Ek A: Dış asistan bağlayıcısı (MCP) ve kişisel erişim anahtarı
+
+- **Model nerede çalışır:** Model müşterinin kendi asistanında (MCP istemcisi) çalışır; Modulix model çağırmaz, sağlayıcı seçmez, token ya da maliyet tutmaz. Bu yüzden Açık soru 1-2 bu dilimi bağlamaz.
+- **Anahtar = kullanıcının vekili (K1):** Kişisel erişim anahtarı kullanıcının, bir firmada asistanına verdiği vekil kimliktir; yetkisi o kullanıcının üyeliğinden, rollerinden ve kayıt kapsamından her istekte yeniden çözülür. Anahtar yeni yetki vermez.
+- **Yalnız `/api/mcp`:** Anahtar yalnızca `/api/mcp` yolunda geçer (`Authorization: Bearer mxk_...`); öbür uçlarda ve çerezli oturumda geçmez, çerez de `/api/mcp`'de geçmez (CSRF yüzeyi yok).
+- **Yalnız okuma (K3):** Kapsam `mcp.read`; araçlar yalnızca okur. Yazan araç bu dilimin dışındadır ve ayrı karar ister.
+- **Firma ayarı:** `core.ai-connector.enabled` varsayılan kapalıdır. Ayar kapanınca bütün anahtarlar bir sonraki istekte reddedilir. Destek üyeliği anahtar üretemez ve kullanamaz.
+- **Saklama ve ömür:** Anahtar `mxk_` + 32 bayt rastgele (base64url); yalnızca SHA-256 özeti ve son 4 karakter saklanır (`platform.AccessKeys`, RLS dışı platform tablosu). Ham anahtar üretim yanıtında bir kez görünür. Süre 30, 90 ya da 365 gün; kullanıcı ve firma başına en çok 5 etkin anahtar; iptal anında geçerlidir.
+- **Denetim (K6):** Üretme ve iptal denetim kaydına yazılır (ham anahtar ve özet yazılmaz); her araç çağrısı `AuditSource.AiTool` ile denetime yazılır (PR 2).
+- **Hız sınırı (K8):** Geçerli anahtar başına dakikada `Mcp:RateLimitPerMinute` (60); geçersiz anahtar denemeleri IP başına sınırlanır. `Mcp:Enabled` platform anahtarıdır.
+- **Dilimler:** PR 1 altyapı (tablo, servis, hesap uçları, kimlik doğrulama şeması, `/api/mcp` iskeleti, `whoami`); PR 2 CRM ve Lojistik okuma araçları; PR 3 profil ekranında anahtar yönetimi, firma ayarında KVKK bilgilendirmesi ve bağlantı kılavuzu.
+- **Bilinen riskler:** (1) Anahtar sızarsa sahibinin okuma yetkisi sızar: kısa ömür, sınır, iptal, son kullanım görünürlüğü ve denetim bunu hafifletir. (2) Okunan veri müşterinin seçtiği asistan sağlayıcısına çıkar; firma ayarı açılırken KVKK bilgilendirmesi gerekir (PR 3), sorumluluk firmadadır. (3) Kayıt içeriği (ör. not metni) asistana prompt enjeksiyonu taşıyabilir; bu yüzden araçlar yalnızca okur ve yazma onay merdivenine (K3) bağlıdır.

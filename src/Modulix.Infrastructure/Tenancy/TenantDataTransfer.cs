@@ -272,6 +272,11 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
             writer.WriteStartObject();
             for (var i = 0; i < reader.FieldCount; i++)
             {
+                if (IsOmittedColumn(schema, table, reader.GetName(i)))
+                {
+                    continue;
+                }
+
                 writer.WritePropertyName(reader.GetName(i));
                 WriteValue(writer, await reader.IsDBNullAsync(i, cancellationToken) ? null : reader.GetValue(i));
             }
@@ -284,6 +289,10 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
         await writer.FlushAsync(cancellationToken);
         return rows;
     }
+
+    /// <summary>Dışa aktarılmayan sütunlar: kimlik doğrulayan gizli değerin özeti (kişisel erişim anahtarı, ADR-0047 Ek A).</summary>
+    private static bool IsOmittedColumn(string schema, string table, string column) =>
+        schema == DatabaseSchemas.Platform && table == "AccessKeys" && column == "TokenHash";
 
     private static void WriteValue(Utf8JsonWriter writer, object? value)
     {

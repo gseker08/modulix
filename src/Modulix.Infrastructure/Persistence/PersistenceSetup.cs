@@ -239,6 +239,7 @@ public static class PersistenceSetup
         services.AddScoped<AccountLinks>();
         services.AddScoped<AccountAudit>();
         services.AddScoped<UserSessions>();
+        services.AddScoped<PersonalAccessKeys>();
         services.AddScoped<AccountSecurity>();
         services.AddScoped<TwoFactorAccounts>();
         services.AddScoped<RecordHandover>();

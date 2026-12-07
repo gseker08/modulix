@@ -44,3 +44,14 @@ public sealed record RegenerateRecoveryCodesRequest(string CurrentPassword);
 
 /// <summary>Kurtarma kodları yalnızca bir kez gösterilir.</summary>
 public sealed record RecoveryCodesResponse(IReadOnlyList<string> Codes);
+
+// Kişisel erişim anahtarı (ADR-0047 Ek A): dış yapay zekâ asistanı bağlayıcısı için /api/account/access-keys.
+
+/// <summary>Listedeki anahtar. Ham anahtar ve özeti hiçbir zaman dönmez; <see cref="Hint"/> son 4 karakterdir.</summary>
+public sealed record AccessKeyDto(Guid Id, string Name, string Hint, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked);
+
+/// <summary><see cref="Days"/>: 30, 90 ya da 365.</summary>
+public sealed record CreateAccessKeyRequest(string Name, int Days);
+
+/// <summary><see cref="Key"/> ham anahtardır; yalnızca bu yanıtta görünür.</summary>
+public sealed record CreateAccessKeyResponse(Guid Id, string Key, DateTimeOffset ExpiresAt);
