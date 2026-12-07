@@ -1028,14 +1028,14 @@ Bu kurallar `tests/Modulix.ArchitectureTests` ile her test çalışmasında dene
 - **Port 14333 dolu**: `.env` içindeki `MSSQL_PORT` değerini değiştirip `scripts\db-up.ps1` çalıştırın.
 - **"Solution zaten var"**: Betik yalnızca boş repoda çalışır. Yeniden denemek için oluşan `src`, `tests`, `Modulix.sln*`, `.gitignore`, `.editorconfig` dosyalarını silin.
 
-## MCP bağlayıcısı ([ADR-0047](docs/adr/0047-yapay-zeka-ajan-kurallari.md) Ek A) — dilim 1: kimlik doğrulama ve `whoami`
+## MCP bağlayıcısı ([ADR-0047](docs/adr/0047-yapay-zeka-ajan-kurallari.md) Ek A): kimlik doğrulama ve okuma araçları
 
 Dış yapay zekâ asistanları `POST /api/mcp` (durumsuz Streamable HTTP, MCP SDK 2.4.1) ile bağlanır. Kimlik doğrulama yalnızca kişisel erişim anahtarıdır: `Authorization: Bearer mxk_…`. Bu yolda çerez geçmez; anahtar da `/api/mcp` dışında geçmez.
 
 - Her istekte: anahtar geçerli ve iptal edilmemiş olmalı; kapsam `mcp.read`; üyelik etkin ve destek olmayan (`Support` anahtar kullanamaz); firma açık ve iki adımlı doğrulama koşulu sağlanmış; firma ayarı `core.ai-connector.enabled` Evet. Aksi 403 (anahtar yok/geçersiz 401, `WWW-Authenticate: Bearer`).
 - `Origin` başlığı varsa isteğin kendi adresiyle ya da `App:PublicUrl` köküyle eşleşmeli, yoksa 403. CORS açılmaz.
 - Ayarlar: `Mcp:Enabled` (varsayılan `true`; `false` ise uç eşlenmez, 404), `Mcp:RateLimitPerMinute` (varsayılan 60; geçerli anahtar başına; anonim ve geçersiz anahtarlı istekler IP başına ayrı sayılır).
-- Araçlar (hepsi salt okunur): `whoami` (kullanıcı adı, firma adı, açık modül anahtarları). Her araç çağrısı denetim kaydına (`core.account`, "Yapay zekâ aracı çağırdı", kaynak AI) araç adı ve anahtar kimliğiyle yazılır; girdi ve yanıt metni yazılmaz.
+- Araçlar (hepsi salt okunur): `whoami` (kullanıcı adı, firma adı, açık modül anahtarları). `list_record_types` (asistanın okuyabileceği kayıt türleri: modüllerin `IModule.AiReadableRecords` ile beyan ettiği, modülü açık ve kullanıcının okuma izni olan türler; ilk sürümde CRM firma, kişi, müşteri adayı, fırsat, aktivite ve Lojistik taşıma talebi, sevkiyat), `search_records` (`type`, `search`, `page`, `pageSize` en çok 50, türe özel `filters`) ve `get_record` (`type`, `id`). Kayıt araçları yalnızca beyan edilen türlerde ve kayıt boru hattı üzerinden çalışır: izin, veri kapsamı, şirket kapsamı ve hassas alan kuralları anahtar sahibinin yetkisiyle aynen uygulanır; beyan dışı tür "Bilinmeyen kayıt türü." hatasıdır. Anahtarla gelen istekte tenant bağlamı salt okunurdur (`TenantContext.ReadOnly`): kayıt boru hattı her yazma işlemini reddeder. Her araç çağrısı denetim kaydına (`core.account`, "Yapay zekâ aracı çağırdı", kaynak AI) araç adı, kayıt türü, sonuç kodu, kayıt sayısı ve anahtar kimliğiyle yazılır (hatalı çağrı dahil); arama metni, süzgeç ve yanıt yazılmaz.
 - Sınırlar: kayıt okuma araçları sonraki dilimdedir; anahtar yönetimi `/api/account/access-keys`.
 
 ## Onay merkezi (Ç6a, [ADR-0027](docs/adr/0027-kural-ve-is-akisi-altyapisi.md) Dilim 4a)
