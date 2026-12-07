@@ -354,7 +354,7 @@ public sealed partial class ContractsDemoPart : IDemoSeedPart
         HashSet<Guid> approved = [.. step?["approvedBy"]!.AsArray().Select(a => a!.GetValue<Guid>()) ?? []];
         foreach (Guid userId in step?["approvers"]!.AsArray().Select(a => a!.GetValue<Guid>()) ?? [])
         {
-            if (!approved.Contains(userId) && context.Users.FirstOrDefault(u => u.UserId == userId) is { } user && user.Key != spec.OwnerKey)
+            if (!approved.Contains(userId) && context.Users.FirstOrDefault(u => u.UserId == userId) is { } user && !user.Is(spec.OwnerKey))
             {
                 return user.Key;
             }

@@ -57,7 +57,7 @@ public sealed partial class HrDemoPart : IDemoSeedPart
 
         public HashSet<(string Employee, int Year)> Balances { get; } = [];
 
-        public bool IsUser(string key) => context.Users.Any(u => u.Key == key);
+        public bool IsUser(string key) => context.FindUser(key) is not null;
 
         public Task<DemoApi> AsAsync(string userKey) => context.AsAsync(userKey);
 
@@ -193,7 +193,7 @@ public sealed partial class HrDemoPart : IDemoSeedPart
         for (int i = 0; i < rows.Length; i++)
         {
             DemoEmployee row = rows[i];
-            DemoUser? user = run.Context.Users.FirstOrDefault(u => u.Key == row.Key);
+            DemoUser? user = run.Context.FindUser(row.Key);
             Guid personId = await hr.CreateRecordAsync("core.person", new JsonObject
             {
                 ["firstName"] = row.FirstName,

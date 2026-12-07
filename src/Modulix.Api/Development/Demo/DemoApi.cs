@@ -18,7 +18,19 @@ public sealed class DemoSeedException(string message) : Exception(message);
 /// </summary>
 public sealed class DemoApi(HttpClient http, string userEmail) : IDisposable
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        // Metin değişimi (Text) Türkçe karakterli düz metin üzerinde çalışsın diye \uXXXX kaçışı yapılmaz.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>
+    /// İstek gövdesindeki ve form alanlarındaki metne uygulanan tenant'a özel değişim (ör. Beta'da "Acme Lojistik" yerine firma adı,
+    /// Acme kullanıcı adı ve e-postaları yerine yerine geçen üyeninkiler). Bölümlerin Acme metinlerini kopyalamadan Beta'da da yazılmasını sağlar.
+    /// </summary>
+    public Func<string, string>? Text { get; set; }
+
+    private string Localize(string value) => Text is null ? value : Text(value);
 
     /// <summary>Özel durumlar (ör. çok parçalı yükleme) için ham istemci; çerezler ve taban adres hazırdır.</summary>
     public HttpClient Http => http;
@@ -99,7 +111,7 @@ public sealed class DemoApi(HttpClient http, string userEmail) : IDisposable
         form.Add(file, fileField, fileName);
         foreach ((string name, string value) in fields ?? new Dictionary<string, string>())
         {
-            form.Add(new StringContent(value), name);
+            form.Add(new StringContent(Localize(value)), name);
         }
 
         using HttpResponseMessage response = await http.PostAsync(url, form, ct);
@@ -113,7 +125,7 @@ public sealed class DemoApi(HttpClient http, string userEmail) : IDisposable
         using HttpRequestMessage request = new(method, url);
         if (body is not null)
         {
-            request.Content = JsonContent.Create(body, body.GetType(), options: Json);
+            request.Content = new StringContent(Localize(JsonSerializer.Serialize(body, body.GetType(), Json)), System.Text.Encoding.UTF8, "application/json");
         }
 
         using HttpResponseMessage response = await http.SendAsync(request, ct);

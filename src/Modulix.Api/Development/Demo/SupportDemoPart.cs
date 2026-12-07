@@ -336,7 +336,7 @@ public sealed partial class SupportDemoPart : IDemoSeedPart
     private static async Task AttachAsync(DemoApi api, Guid ticketId, Guid messageId, string fileName, CancellationToken ct)
     {
         bool isPdf = fileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
-        byte[] content = isPdf ? DemoFiles.Pdf($"Acme Lojistik - {Path.GetFileNameWithoutExtension(fileName)}") : DemoFiles.Png(320, 200, 196, 148, 96);
+        byte[] content = isPdf ? DemoFiles.Pdf($"{api.Text?.Invoke("Acme Lojistik") ?? "Acme Lojistik"} - {Path.GetFileNameWithoutExtension(fileName)}") : DemoFiles.Png(320, 200, 196, 148, 96);
         using ByteArrayContent body = new(content);
         body.Headers.ContentType = new MediaTypeHeaderValue(isPdf ? "application/pdf" : "image/png");
         string url = $"{Api}/tickets/{ticketId}/messages/{messageId}/attachments?fileName={Uri.EscapeDataString(fileName)}";

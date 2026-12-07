@@ -16,15 +16,19 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
 
     public int Order => 12;
 
-    public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken)
-    {
-        JsonNode? teams = await context.Api.GetAsync("/api/teams", cancellationToken);
-        return teams!.AsArray().Count > 0;
-    }
+    public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
+        await HasTeamsAsync(context, cancellationToken) && !await HasPendingStartersAsync(context, cancellationToken);
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
         bool acme = context.Tenant.Slug == "acme";
+        if (await HasTeamsAsync(context, cancellationToken))
+        {
+            // Kurulum daha önce yazılmış; yalnızca sonradan açılan modüllerle kullanılabilir hale gelen sektör alt profilleri eklenir.
+            await SeedSectorAsync(context, acme, cancellationToken);
+            return;
+        }
+
         await SeedProfileAsync(context, acme, cancellationToken);
         await SeedBranchesAsync(context, acme, cancellationToken);
         await SeedRolesAsync(context, acme, cancellationToken);
@@ -176,7 +180,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         Guid adminRoleId = existing.First(r => r!["isSystem"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
         foreach ((string userKey, string[] hints) in wanted)
         {
-            DemoUser? user = context.Users.FirstOrDefault(u => u.Key == userKey);
+            DemoUser? user = context.FindUser(userKey);
             JsonNode? match = templates.FirstOrDefault(t => hints.Any(h =>
                 t!["key"]!.GetValue<string>().Contains(h, StringComparison.OrdinalIgnoreCase)
                 || t["name"]!.GetValue<string>().Contains(h, StringComparison.OrdinalIgnoreCase)));
@@ -307,6 +311,20 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         }
     }
 
+    private static async Task<bool> HasTeamsAsync(DemoSeedContext context, CancellationToken ct) =>
+        (await context.Api.GetAsync("/api/teams", ct))!.AsArray().Count > 0;
+
+    private static string[] WantedStarters(bool acme) => acme ? ["kara-tasimaciligi", "gumruklu-antrepo"] : ["kara-tasimaciligi"];
+
+    /// <summary>İstenen alt profil başlangıcı artık eklenebilir (modülleri açık) ama henüz eklenmemiş mi?</summary>
+    private static async Task<bool> HasPendingStartersAsync(DemoSeedContext context, CancellationToken ct)
+    {
+        string[] wanted = WantedStarters(context.Tenant.Slug == "acme");
+        JsonArray starters = (await context.Api.GetAsync("/api/customization/sub-profiles/starters", ct))!.AsArray();
+        return starters.Any(s => wanted.Contains(s!["key"]!.GetValue<string>())
+            && s["missingModules"]!.AsArray().Count == 0 && !s["added"]!.GetValue<bool>());
+    }
+
     /// <summary>Faaliyet seçimi (lojistik kataloğundan) ve hazır alt profiller; alt profili etkinleştirmek özel alanlarını kurar.</summary>
     private static async Task SeedSectorAsync(DemoSeedContext context, bool acme, CancellationToken ct)
     {
@@ -323,7 +341,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         }
 
         JsonArray starters = (await context.Api.GetAsync("/api/customization/sub-profiles/starters", ct))!.AsArray();
-        string[] wanted = acme ? ["kara-tasimaciligi", "gumruklu-antrepo"] : ["kara-tasimaciligi"];
+        string[] wanted = WantedStarters(acme);
         foreach (JsonNode? starter in starters)
         {
             string key = starter!["key"]!.GetValue<string>();

@@ -1,0 +1,296 @@
+using System.Text.Json.Nodes;
+using Modulix.Shared.Records;
+using static Modulix.Api.Development.Demo.OperationsDemoHelper;
+
+namespace Modulix.Api.Development.Demo;
+
+/// <summary>
+/// Muhasebe örnek verisi: tekdüzen hesap planı, ana verideki müşteri ve tedarikçilerin cari hesapları, satış ve alış faturaları
+/// (taslak, kesilmiş, iptal), satıştan iade, tahsilat ve ödemeler (faturaya eşlenmiş, kısmi ve avans), elle yevmiye fişleri
+/// (kesinleşmiş, ters kayıtlı, taslak), siparişten fatura ve e-belge gönderimi (simülasyon sağlayıcısı). Otomatik fiş açık olduğundan
+/// kesilen her belge yevmiyeye de düşer. Veri tabloları <c>AccountingDemoPart.Data.cs</c> dosyasındadır.
+/// </summary>
+public sealed partial class AccountingDemoPart : IDemoSeedPart
+{
+    private const string AccountKey = "accounting.account";
+    private const string SalesKey = "accounting.sales-invoice";
+    private const string PurchaseKey = "accounting.purchase-invoice";
+    private const string SalesReturnKey = "accounting.sales-return";
+    private const string ReceiptKey = "accounting.receipt";
+    private const string DisbursementKey = "accounting.disbursement";
+    private const string LedgerKey = "accounting.ledger-account";
+    private const string JournalKey = "accounting.journal-entry";
+    private const string ProfileKey = "accounting.e-document-profile";
+    private const string Api = "/api/accounting";
+
+    public string Name => "Muhasebe (hesap planı, cariler, faturalar, tahsilat/ödeme, yevmiye, e-belge)";
+
+    public string? ModuleKey => "accounting";
+
+    public int Order => 70;
+
+    public Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
+        context.Api.AnyRecordAsync(AccountKey, cancellationToken);
+
+    public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
+    {
+        // Muhasebe kayıtlarını mali işler sorumlusu girer.
+        DemoApi finance = await context.AsAsync(context.UserOrAdmin("deniz").Key);
+        CancellationToken ct = cancellationToken;
+
+        await finance.PostAsync($"{Api}/ledger-accounts/load-template", new { companyId = (Guid?)null }, ct);
+        await SupportMarketingDemoTools.SetSettingAsync(context.Api, "accounting.journal.auto-post", "true", ct);
+
+        (Dictionary<string, Guid> accounts, Guid companyId) = await CreateAccountsAsync(context, finance, ct);
+        Dictionary<string, JsonNode> sales = await CreateInvoicesAsync(context, finance, SalesKey, "sales-invoices", SalesInvoices, accounts, ct);
+        Dictionary<string, JsonNode> purchases = await CreateInvoicesAsync(context, finance, PurchaseKey, "purchase-invoices", PurchaseInvoices, accounts, ct);
+
+        await CreateReturnAsync(context, finance, sales, ct);
+        await CreatePaymentsAsync(context, finance, ReceiptKey, "receipts", Receipts, accounts, sales, ct);
+        await CreatePaymentsAsync(context, finance, DisbursementKey, "disbursements", Disbursements, accounts, purchases, ct);
+        await CreateJournalAsync(context, finance, ct);
+
+        if (context.HasModule("orders"))
+        {
+            await InvoiceOrdersAsync(context, finance, companyId, ct);
+        }
+
+        await SendEDocumentsAsync(context, finance, sales, ct);
+    }
+
+    /// <summary>Ana verideki etkin firmalara cari açar: müşteri rolündekiler alıcı, tedarikçi/taşıyıcı/müşavir rolündekiler satıcı.</summary>
+    private static async Task<(Dictionary<string, Guid> Accounts, Guid CompanyId)> CreateAccountsAsync(DemoSeedContext context, DemoApi api, CancellationToken ct)
+    {
+        Dictionary<string, Guid> accounts = new(StringComparer.Ordinal);
+        Guid companyId = Guid.Empty;
+        foreach (DemoCompany company in DemoMasterData.For(context.Tenant.Slug).Where(c => c.Status != "Prospect"))
+        {
+            Guid? partyId = await api.FindRecordAsync(PartyKey, company.Name, ct);
+            if (partyId is null)
+            {
+                continue;
+            }
+
+            string[] roles = DemoMasterData.RolesOf(company);
+            bool customer = roles.Any(r => r is "musteri" or "ithalatci-malik");
+            JsonNode created = await WriteAsync(api, AccountKey, new JsonObject
+            {
+                ["partyId"] = partyId.Value.ToString(),
+                ["isCustomer"] = customer,
+                ["isSupplier"] = roles.Any(r => r is not ("musteri" or "ithalatci-malik")),
+                ["paymentTermDays"] = customer ? 30 : 45,
+            }, ct);
+            accounts[company.Name] = created["id"]!.GetValue<Guid>();
+            companyId = Guid.Parse(created["values"]!["companyId"]!.GetValue<string>());
+        }
+
+        return (accounts, companyId);
+    }
+
+    private static async Task<Dictionary<string, JsonNode>> CreateInvoicesAsync(
+        DemoSeedContext context, DemoApi api, string entityKey, string route, DemoInvoice[] rows, Dictionary<string, Guid> accounts, CancellationToken ct)
+    {
+        Dictionary<string, JsonNode> created = new(StringComparer.Ordinal);
+        foreach (DemoInvoice row in rows.OrderByDescending(r => r.DaysAgo))
+        {
+            if (!accounts.TryGetValue(row.Party, out Guid accountId))
+            {
+                continue;
+            }
+
+            JsonNode invoice = await WriteAsync(api, entityKey, WithoutNulls(new JsonObject
+            {
+                ["accountId"] = accountId.ToString(),
+                ["invoiceDate"] = Iso(context.Today.AddDays(-row.DaysAgo)),
+                ["supplierDocumentNo"] = row.DocumentNo,
+                ["notes"] = row.Notes,
+                ["lines"] = new JsonArray([.. row.Lines.Select(l => (JsonNode)new JsonObject
+                {
+                    ["name"] = l.Name, ["quantity"] = l.Quantity, ["unitPrice"] = l.UnitPrice, ["taxRatePercent"] = l.TaxRate, ["discountPercent"] = l.Discount,
+                })]),
+            }), ct);
+
+            if (row.State != DemoInvoiceState.Draft)
+            {
+                JsonNode issued = (await api.PostAsync($"{Api}/{route}/{Id(invoice)}/issue", new { version = Version(invoice) }, ct))!["invoice"]!;
+                invoice = issued;
+                if (row.State == DemoInvoiceState.Cancelled)
+                {
+                    invoice = (await api.PostAsync($"{Api}/{route}/{Id(invoice)}/cancel", new { version = Version(invoice), reason = row.CancelReason }, ct))!;
+                }
+            }
+
+            created[row.Key] = invoice;
+        }
+
+        return created;
+    }
+
+    /// <summary>Kesilmiş bir satış faturasının ilk kaleminden kısmi iade: hasarlı teslim edilen paletler.</summary>
+    private static async Task CreateReturnAsync(DemoSeedContext context, DemoApi api, Dictionary<string, JsonNode> sales, CancellationToken ct)
+    {
+        if (!sales.TryGetValue(ReturnedInvoiceKey, out JsonNode? original))
+        {
+            return;
+        }
+
+        JsonNode returnable = (await api.GetAsync($"{Api}/sales-invoices/{Id(original)}/returnable-lines", ct))!;
+        JsonNode line = returnable["lines"]!.AsArray()[0]!;
+        JsonNode draft = await WriteAsync(api, SalesReturnKey, new JsonObject
+        {
+            ["originalInvoiceId"] = Id(original).ToString(),
+            ["invoiceDate"] = Iso(context.Today.AddDays(-6)),
+            ["supplierDocumentNo"] = "ANK2026000000318",
+            ["notes"] = "Teslimatta hasar tespit edilen 2 palet için iade.",
+            ["lines"] = new JsonArray(new JsonObject { ["originalLineId"] = line["lineId"]!.GetValue<Guid>().ToString(), ["quantity"] = 2m }),
+        }, ct);
+        await api.PostAsync($"{Api}/sales-returns/{Id(draft)}/issue", new { version = Version(draft) }, ct);
+    }
+
+    private static async Task CreatePaymentsAsync(
+        DemoSeedContext context, DemoApi api, string entityKey, string route, DemoPayment[] rows, Dictionary<string, Guid> accounts,
+        Dictionary<string, JsonNode> invoices, CancellationToken ct)
+    {
+        foreach (DemoPayment row in rows.OrderByDescending(r => r.DaysAgo))
+        {
+            if (!accounts.TryGetValue(row.Party, out Guid accountId))
+            {
+                continue;
+            }
+
+            JsonObject values = new()
+            {
+                ["accountId"] = accountId.ToString(),
+                ["paymentDate"] = Iso(context.Today.AddDays(-row.DaysAgo)),
+                ["method"] = row.Method,
+                ["reference"] = row.Reference,
+                ["notes"] = row.Notes,
+            };
+
+            // Tutar verilmemişse eşlenen faturanın tamamı (ya da oranı) ödenir; fatura verilmemişse en eski vadeden otomatik eşlenir.
+            decimal amount = row.Amount ?? 0m;
+            if (row.InvoiceKey is not null && invoices.TryGetValue(row.InvoiceKey, out JsonNode? invoice))
+            {
+                decimal gross = invoice["values"]!["grossTotal"]!.GetValue<decimal>();
+                decimal allocated = row.Amount ?? Math.Round(gross * row.Share, 2);
+                amount = allocated;
+                values["allocations"] = new JsonArray(new JsonObject { ["invoiceId"] = Id(invoice).ToString(), ["amount"] = allocated });
+            }
+            else if (row.InvoiceKey is not null)
+            {
+                continue;
+            }
+
+            values["amount"] = amount;
+            JsonNode payment = await WriteAsync(api, entityKey, WithoutNulls(values), ct);
+            if (row.CancelReason is not null)
+            {
+                await api.PostAsync($"{Api}/{route}/{Id(payment)}/cancel", new { version = Version(payment), reason = row.CancelReason }, ct);
+            }
+        }
+    }
+
+    private static async Task CreateJournalAsync(DemoSeedContext context, DemoApi api, CancellationToken ct)
+    {
+        Dictionary<string, Guid> ledger = new(StringComparer.Ordinal);
+        foreach (string code in JournalEntries.SelectMany(e => e.Lines).Select(l => l.Code).Distinct())
+        {
+            JsonNode page = (await api.GetAsync($"/api/records/{LedgerKey}?pageSize=50&search={code}", ct))!;
+            JsonNode? match = page["items"]!.AsArray().FirstOrDefault(i => i!["values"]!["code"]!.GetValue<string>() == code);
+            if (match is not null)
+            {
+                ledger[code] = match["id"]!.GetValue<Guid>();
+            }
+        }
+
+        foreach (DemoJournal row in JournalEntries.Where(e => e.Lines.All(l => ledger.ContainsKey(l.Code))))
+        {
+            JsonNode entry = await WriteAsync(api, JournalKey, new JsonObject
+            {
+                ["entryDate"] = Iso(context.Today.AddDays(-row.DaysAgo)),
+                ["description"] = row.Description,
+                ["lines"] = new JsonArray([.. row.Lines.Select(l => (JsonNode)new JsonObject
+                {
+                    ["ledgerAccountId"] = ledger[l.Code].ToString(), ["debit"] = l.Debit, ["credit"] = l.Credit,
+                })]),
+            }, ct);
+            if (row.State == DemoJournalState.Draft)
+            {
+                continue;
+            }
+
+            JsonNode posted = (await api.PostAsync($"{Api}/journal-entries/{Id(entry)}/post", new { version = Version(entry) }, ct))!;
+            if (row.State == DemoJournalState.Reversed)
+            {
+                await api.PostAsync($"{Api}/journal-entries/{Id(posted)}/reverse", new { version = Version(posted), reason = row.ReverseReason }, ct);
+            }
+        }
+    }
+
+    /// <summary>Onaylı ya da kapanmış ilk iki siparişten fatura taslağı açar, ilkini keser. Carisi olmayan ya da kalemi kalmamış sipariş atlanır.</summary>
+    private static async Task InvoiceOrdersAsync(DemoSeedContext context, DemoApi api, Guid companyId, CancellationToken ct)
+    {
+        JsonNode page = (await context.Api.GetAsync("/api/records/orders.order?pageSize=100", ct))!;
+        int created = 0;
+        foreach (JsonNode? order in page["items"]!.AsArray())
+        {
+            string status = order!["values"]?["status"]?.GetValue<string>() ?? string.Empty;
+            if (created == 2 || !(status.Contains("approv", StringComparison.OrdinalIgnoreCase) || status.Contains("clos", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            try
+            {
+                JsonNode draft = (await api.PostAsync($"{Api}/sales-invoices/from-order", new
+                {
+                    orderId = order["id"]!.GetValue<Guid>(), companyId, invoiceDate = context.Today.AddDays(-2 - created), notes = "Siparişten oluşturuldu.",
+                }, ct))!;
+                if (created == 0)
+                {
+                    await api.PostAsync($"{Api}/sales-invoices/{Id(draft)}/issue", new { version = Version(draft) }, ct);
+                }
+
+                created++;
+            }
+            catch (DemoSeedException)
+            {
+                // Siparişin firması bu şirkette cari değil ya da faturalanacak kalem kalmamış: sıradaki sipariş denenir.
+            }
+        }
+    }
+
+    /// <summary>e-Belge profili (simülasyon sağlayıcısı) ve kesilmiş iki satış faturasının gönderimi.</summary>
+    private static async Task SendEDocumentsAsync(DemoSeedContext context, DemoApi api, Dictionary<string, JsonNode> sales, CancellationToken ct)
+    {
+        bool acme = context.Tenant.Slug == "acme";
+        await WriteAsync(context.Api, ProfileKey, new JsonObject
+        {
+            ["sellerName"] = acme ? "Acme Lojistik ve Antrepo Hizmetleri A.Ş." : $"{context.Tenant.Name} A.Ş.",
+            ["taxNumber"] = "9876543210",
+            ["taxOffice"] = acme ? "Çayırova" : "Tuzla",
+            ["address"] = acme ? "Şekerpınar Mah. Lojistik Cad. No: 12" : "Aydınlı Mah. Nakliyeciler Sitesi B Blok No: 7",
+            ["district"] = acme ? "Çayırova" : "Tuzla",
+            ["city"] = acme ? "Kocaeli" : "İstanbul",
+            ["eInvoiceEnabled"] = true,
+            ["senderAlias"] = "urn:mail:defaultgb@ornek.com.tr",
+            ["invoicePrefix"] = acme ? "ACM" : "BTA",
+            ["archivePrefix"] = acme ? "ACA" : "BTR",
+            ["defaultScenario"] = "basic",
+            ["provider"] = "simulation",
+        }, ct);
+
+        foreach (string key in EDocumentInvoiceKeys.Where(sales.ContainsKey))
+        {
+            await api.PostAsync($"{Api}/e-documents/send", new { invoiceId = Id(sales[key]) }, ct);
+        }
+    }
+
+    private static async Task<JsonNode> WriteAsync(DemoApi api, string entityKey, JsonObject values, CancellationToken ct) =>
+        await api.PostAsync($"/api/records/{entityKey}", new RecordWriteRequest(values), ct)
+        ?? throw new DemoSeedException($"Örnek veri: {entityKey} yanıtı boş.");
+
+    private static Guid Id(JsonNode record) => record["id"]!.GetValue<Guid>();
+
+    private static long Version(JsonNode record) => record["version"]!.GetValue<long>();
+}
