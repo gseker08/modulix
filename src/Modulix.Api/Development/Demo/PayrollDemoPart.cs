@@ -66,7 +66,8 @@ public sealed class PayrollDemoPart : IDemoSeedPart
             }
         }
 
-        Guid companyId = (await context.Api.GetAsync("/api/companies", ct))!.AsArray()[0]!["id"]!.GetValue<Guid>();
+        Guid companyId = (await context.Api.GetAsync("/api/companies", ct))!.AsArray()
+            .First(c => c!["isDefault"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
         for (int i = 0; i < months.Length; i++)
         {
             JsonNode period = (await hr.PostAsync($"/api/records/{PeriodKey}", new RecordWriteRequest(new JsonObject

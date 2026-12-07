@@ -311,7 +311,6 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         }
     }
 
-    /// <summary>Faaliyet seçimi (lojistik kataloğundan) ve hazır alt profiller; alt profili etkinleştirmek özel alanlarını kurar.</summary>
     private static async Task<bool> HasTeamsAsync(DemoSeedContext context, CancellationToken ct) =>
         (await context.Api.GetAsync("/api/teams", ct))!.AsArray().Count > 0;
 
@@ -326,6 +325,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
             && s["missingModules"]!.AsArray().Count == 0 && !s["added"]!.GetValue<bool>());
     }
 
+    /// <summary>Faaliyet seçimi (lojistik kataloğundan) ve hazır alt profiller; alt profili etkinleştirmek özel alanlarını kurar.</summary>
     private static async Task SeedSectorAsync(DemoSeedContext context, bool acme, CancellationToken ct)
     {
         JsonNode catalog = (await context.Api.GetAsync("/api/sectors/catalog", ct))!;

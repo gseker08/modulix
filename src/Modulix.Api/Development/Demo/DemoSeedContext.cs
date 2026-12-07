@@ -65,9 +65,6 @@ public sealed class DemoSeedContext(
     /// <summary>Verilen demo üyesinin oturumuyla istemci (kayıt sahibi, onaylayan, talep açan farklı kişiler olsun diye).</summary>
     public Task<DemoApi> AsAsync(string userKey) => ClientAsync(User(userKey).Email, selectTenant: true);
 
-    /// <summary>Sınırlı rolli üyenin (ör. "murat") oturumuyla istemci.</summary>
-    public Task<DemoApi> AsLimitedAsync(string userKey) => ClientAsync(allUsers.First(u => u.Key == userKey).Email, selectTenant: true);
-
     public async Task OpenAsync() => Api = await AsAsync(users[0].Key);
 
     public ValueTask DisposeAsync()
@@ -92,7 +89,7 @@ public sealed class DemoSeedContext(
             return value;
         }
 
-        foreach (DemoMember acme in DemoDataSeeder.Tenants[0].Members)
+        foreach (DemoMember acme in DemoDataSeeder.Tenants.First(t => t.Slug == "acme").Members)
         {
             if (users.FirstOrDefault(u => u.ActsAs == acme.Key) is { } actor && actor.Email != acme.Email)
             {
