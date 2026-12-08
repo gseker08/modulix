@@ -5,6 +5,7 @@ using Modulix.Api.Auth;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Contracts.Tenancy;
+using Modulix.Core.Hosting;
 using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
@@ -25,6 +26,7 @@ public static class AccessKeyEndpoints
     {
         RouteGroupBuilder keys = account.MapGroup("/access-keys").AddEndpointFilter<RequireTenantFilter>();
         keys.MapGet("/", ListAsync);
+        keys.MapGet("/status", StatusAsync);
         keys.MapPost("/", CreateAsync);
         keys.MapDelete("/{id:guid}", RevokeAsync);
         return account;
@@ -40,6 +42,31 @@ public static class AccessKeyEndpoints
 
         IReadOnlyList<AccessKeyInfo> list = await keys.ListAsync(userId, current.TenantId, ct);
         return Results.Ok(list.Select(k => new AccessKeyDto(k.Id, k.Name, k.Hint, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.Revoked)).ToList());
+    }
+
+    // Salt okunur durum: destek üyeliği de okuyabilir. Firma yalnızca oturumdaki tenant bağlamından gelir.
+    private static async Task<IResult> StatusAsync(HttpContext http, ITenantContextAccessor tenant, ITenantSettingReader settings, CancellationToken ct)
+    {
+        if (tenant.Current is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        bool enabled = await settings.GetValueAsync(CoreModule.SettingKeys.AiConnectorEnabled, ct) == CoreModule.SettingValues.Yes;
+
+        string mcpUrl;
+        try
+        {
+            mcpUrl = PublicUrl.Resolve(http) + AccessKeyAuthentication.PathPrefix;
+        }
+        catch (InvalidOperationException)
+        {
+            // Genel adres yapılandırılmamış: 500 yerine boş adres döner, arayüz uyarı gösterir.
+            mcpUrl = string.Empty;
+        }
+
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new AccessKeyStatusDto(enabled, mcpUrl, PersonalAccessKeys.MaxActivePerUser));
     }
 
     private static async Task<IResult> CreateAsync(

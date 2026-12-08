@@ -50,6 +50,9 @@ public sealed record RecoveryCodesResponse(IReadOnlyList<string> Codes);
 /// <summary>Listedeki anahtar. Ham anahtar ve özeti hiçbir zaman dönmez; <see cref="Hint"/> son 4 karakterdir.</summary>
 public sealed record AccessKeyDto(Guid Id, string Name, string Hint, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked);
 
+/// <summary>Bağlayıcı durumu: firma ayarı açık mı, MCP adresi, kişi başına etkin anahtar sınırı. <see cref="McpUrl"/> boşsa adres yapılandırılmamıştır.</summary>
+public sealed record AccessKeyStatusDto(bool Enabled, string McpUrl, int MaxActive);
+
 /// <summary><see cref="Days"/>: 30, 90 ya da 365.</summary>
 public sealed record CreateAccessKeyRequest(string Name, int Days);
 
