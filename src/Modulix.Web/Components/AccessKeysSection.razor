@@ -98,7 +98,7 @@
             <div class="mt-3">
                 <h3>@Texts.Get("account.accessKeys.guide.title")</h3>
                 <p>
-                    @Texts.Get("account.accessKeys.guide.address")
+                    @Texts.Get("account.accessKeys.guide.address")@(" ")
                     @if (string.IsNullOrWhiteSpace(status.McpUrl))
                     {
                         <span class="text-muted">@Texts.Get("account.accessKeys.guide.noAddress")</span>

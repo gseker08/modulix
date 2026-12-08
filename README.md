@@ -1030,6 +1030,8 @@ Bu kurallar `tests/Modulix.ArchitectureTests` ile her test çalışmasında dene
 
 ## MCP bağlayıcısı ([ADR-0047](docs/adr/0047-yapay-zeka-ajan-kurallari.md) Ek A): kimlik doğrulama ve okuma araçları
 
+Arayüz: Hesabım sayfasındaki "Yapay zekâ asistanı erişim anahtarları" bölümünde üye kendi anahtarlarını üretir (ham anahtar yalnızca üretildiği an gösterilir), listeler ve iptal eder; bölüm MCP adresini ve bağlantı rehberini de gösterir. Firma ayarı kapalıysa üretim yapılmaz ve bölüm bunu söyler. Ayar, Yönetim > Yapay zekâ erişimi sayfasından açılır; açarken KVKK bilgilendirmesi gösterilir (okunan veri asistan sağlayıcısına aktarılır, aydınlatma metni ve işleme envanteri firmaca güncellenmelidir).
+
 Dış yapay zekâ asistanları `POST /api/mcp` (durumsuz Streamable HTTP, MCP SDK 2.4.1) ile bağlanır. Kimlik doğrulama yalnızca kişisel erişim anahtarıdır: `Authorization: Bearer mxk_…`. Bu yolda çerez geçmez; anahtar da `/api/mcp` dışında geçmez.
 
 - Her istekte: anahtar geçerli ve iptal edilmemiş olmalı; kapsam `mcp.read`; üyelik etkin ve destek olmayan (`Support` anahtar kullanamaz); firma açık ve iki adımlı doğrulama koşulu sağlanmış; firma ayarı `core.ai-connector.enabled` Evet. Aksi 403 (anahtar yok/geçersiz 401, `WWW-Authenticate: Bearer`).
