@@ -73,7 +73,11 @@ public sealed class TenantContextMiddleware(RequestDelegate next)
             var membership = await directory.FindActiveAsync(userId, tenantId, context.RequestAborted);
             if (membership is not null)
             {
-                accessor.Current = new TenantContext(membership.TenantId, userId, membership.MembershipId);
+                accessor.Current = new TenantContext(membership.TenantId, userId, membership.MembershipId)
+                {
+                    // Kişisel erişim anahtarı yalnızca okur (ADR-0047 Ek A).
+                    ReadOnly = principal.HasClaim(c => c.Type == ModulixClaimTypes.AccessKeyId),
+                };
 
                 // Tenant artık bu istek boyunca değişmez: bağlantı bir kez açılır ve istek sonuna kadar açık kalır. Açılışta interceptor
                 // tenant'ı oturuma salt okunur yazar; sonraki sorgular aynı bağlantıyı kullanır, her sorguda ayrı bir

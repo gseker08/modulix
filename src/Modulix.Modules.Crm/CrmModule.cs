@@ -320,6 +320,16 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.ForecastsReopen, "Kilitli tahmini gerekçeyle yeniden açar (yeni sürüm üretir)", "Satış tahmini"),
     ];
 
+    /// <summary>Dış yapay zekâ asistanına okunabilir CRM kayıt türleri (ADR-0047 Ek A).</summary>
+    IReadOnlyList<AiReadableRecord> IModule.AiReadableRecords { get; } =
+    [
+        new(Entities.Company, "Firma: müşteri, tedarikçi ya da iş ortağı kuruluş"),
+        new(Entities.Contact, "Kişi: firmalarla ilişkili irtibat kişisi"),
+        new(Entities.Lead, "Müşteri adayı: henüz fırsata dönüşmemiş potansiyel müşteri"),
+        new(Entities.Opportunity, "Fırsat: aşaması ve tutarı olan satış fırsatı"),
+        new(Entities.Activity, "Aktivite: görev, görüşme, toplantı gibi yapılacak ya da yapılmış iş"),
+    ];
+
     /// <summary>Devre dışı bırakılan kişinin firmaları, açık fırsatları ve açık aktiviteleri devredilir.</summary>
     IReadOnlyList<OwnedRecordType> IModule.OwnedRecords { get; } =
     [

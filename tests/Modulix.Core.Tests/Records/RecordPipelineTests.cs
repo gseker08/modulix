@@ -135,6 +135,31 @@ public class RecordPipelineTests
         Assert.Equal(calls, _fieldRules.Calls.Count);
     }
 
+    // Kişisel erişim anahtarı (ADR-0047 Ek A): bağlam salt okunurdur; yazma depoya ve denetime ulaşmadan reddedilir, okuma çalışır.
+    [Fact]
+    public async Task Read_only_tenant_context_refuses_writes_but_allows_reads()
+    {
+        Guid id = (await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "a" }), default)).Value!.Id;
+        int saves = _unitOfWork.Saves;
+        int audits = _audit.Entries.Count;
+        _tenant.Current = _tenant.Current! with { ReadOnly = true };
+
+        RecordResult<RecordData> created = await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "b" }), default);
+        RecordResult<RecordData> updated = await Pipeline().UpdateAsync(new RecordCommand(Entity, id, new JsonObject { ["text"] = "c" }), default);
+        RecordResult<bool> deleted = await Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default);
+
+        Assert.Equal(RecordErrorCode.PermissionDenied, created.Error!.Code);
+        Assert.Equal(RecordErrorCode.PermissionDenied, updated.Error!.Code);
+        Assert.Equal(RecordErrorCode.PermissionDenied, deleted.Error!.Code);
+        Assert.Equal(saves, _unitOfWork.Saves);
+        Assert.Equal(audits, _audit.Entries.Count);
+        Assert.Single(_store.Records);
+        Assert.Equal("a", _store.Records[id].Values["text"]!.GetValue<string>());
+
+        Assert.True((await Pipeline().GetAsync(new RecordRef(Entity, id), default)).IsSuccess);
+        Assert.True((await Pipeline().QueryAsync(new RecordQuery(Entity), default)).IsSuccess);
+    }
+
     [Fact]
     public async Task Without_active_tenant_nothing_happens()
     {

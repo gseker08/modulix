@@ -622,6 +622,12 @@ public sealed class RecordPipeline(
             return (RecordResult<T>.Fail(RecordErrorCode.NoActiveTenant, ServerMessages.Record.NoActiveTenant), null, null);
         }
 
+        // Kişisel erişim anahtarı yalnızca okur: yazma işlemi depoya bakmadan reddedilir.
+        if (tenant.ReadOnly && operation != RecordOperation.Read)
+        {
+            return (RecordResult<T>.Fail(RecordErrorCode.PermissionDenied, ServerMessages.Record.PermissionDenied), null, null);
+        }
+
         if (stores.Find(entityKey) is not { } store)
         {
             return (RecordResult<T>.Fail(RecordErrorCode.UnknownEntity, ServerMessages.Record.UnknownEntity(entityKey)), null, null);

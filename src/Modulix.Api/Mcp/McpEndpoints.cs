@@ -36,7 +36,8 @@ public static class McpEndpoints
         services.AddHttpContextAccessor();
         services.AddMcpServer()
             .WithHttpTransport(options => options.Stateless = true)
-            .WithTools<ModulixMcpTools>();
+            .WithTools<ModulixMcpTools>()
+            .WithTools<McpRecordTools>();
 
         services.AddSingleton<IAuthorizationHandler, McpAccessHandler>();
         services.AddAuthorizationBuilder().AddPolicy(AuthorizationPolicy, policy => policy
@@ -198,22 +199,7 @@ public sealed class ModulixMcpTools
         }
 
         // Denetim: kim, hangi firma, hangi araç, hangi anahtar, sonuç. Parametre ve yanıt metni yazılmaz. Yazılamazsa çağrı başarısız olur.
-        var details = new JsonObject
-        {
-            ["tool"] = "whoami",
-            ["accessKeyId"] = http.User.FindFirstValue(ModulixClaimTypes.AccessKeyId),
-            ["result"] = "ok",
-        };
-        services.GetRequiredService<IAuditWriter>().Add(new AuditEntry(
-            tenant.TenantId,
-            tenant.UserId,
-            CoreModule.AuditedEntityKeys.Account,
-            tenant.UserId,
-            AuditAction.AiToolCalled,
-            RecordDiff.Compute(null, details),
-            ExecutionSource.AiTool,
-            System.Diagnostics.Activity.Current?.TraceId.ToString()));
-        await services.GetRequiredService<IUnitOfWork>().SaveChangesAsync(cancellationToken);
+        await McpAudit.WriteAsync(http, "whoami", null, McpAudit.Ok, null, cancellationToken);
 
         return new WhoAmIResult(user.DisplayName, membership.TenantName, [.. modules.Order(StringComparer.Ordinal)]);
     }

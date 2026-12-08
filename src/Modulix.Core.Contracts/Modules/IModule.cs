@@ -164,11 +164,23 @@ public interface IModule
     /// </summary>
     IReadOnlyList<ModuleFeature> OptionalFeatures => [];
 
+    /// <summary>
+    /// Dış yapay zekâ asistanına okunabilir kayıt türleri (ADR-0047 Ek A). Yalnızca burada beyan edilen tür asistana açılır; okuma yine
+    /// kayıt boru hattından (izin, kapsam, hassas alan) geçer. Anahtar modül anahtarıyla başlar ve modülde tekildir.
+    /// </summary>
+    IReadOnlyList<AiReadableRecord> AiReadableRecords => [];
+
     /// <summary>Modülün kendi servislerini kaydeder. Modül başka modülün servisine erişmez.</summary>
     void ConfigureServices(IServiceCollection services)
     {
     }
 }
+
+/// <summary>
+/// Dış yapay zekâ asistanına okunabilir kayıt türü (<see cref="IModule.AiReadableRecords"/>). <see cref="EntityKey"/> modül
+/// anahtarıyla başlar; <see cref="Description"/> asistana türün ne olduğunu anlatan kısa açıklamadır.
+/// </summary>
+public sealed record AiReadableRecord(string EntityKey, string Description);
 
 /// <summary>
 /// Bir izin. <see cref="Key"/> biçimi: "modül.kaynak.işlem" (ör. "crm.companies.read").

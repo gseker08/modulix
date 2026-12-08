@@ -123,6 +123,13 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde taşıma talepleri ve sevkiyatlar"),
     ];
 
+    /// <summary>Dış yapay zekâ asistanına okunabilir Lojistik kayıt türleri (ADR-0047 Ek A).</summary>
+    IReadOnlyList<AiReadableRecord> IModule.AiReadableRecords { get; } =
+    [
+        new(Entities.TransportRequest, "Taşıma talebi: müşterinin istediği taşıma işi"),
+        new(Entities.Shipment, "Sevkiyat: taşıma talebinden oluşan, takip edilen yük"),
+    ];
+
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.ShipmentsRead, "Sevkiyatları görüntüler", "Sevkiyatlar"),
