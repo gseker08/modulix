@@ -50,6 +50,49 @@
                 <button type="submit" class="btn btn-primary" disabled="@(busy || value == setting.Value)" aria-busy="@(busy ? "true" : null)">@Texts.Get("common.save")</button>
             </div>
         </form>
+
+        @* Dış asistan bağlayıcısı (core.ai-connector.enabled): kendi seçici ve kayıt düğmesi vardır. *@
+        @if (connector is not null)
+        {
+            <form class="record-form settings-group" novalidate @onsubmit="SaveConnectorAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("admin.aiAccess.connector.title")</h2>
+                @if (connectorNotice is not null)
+                {
+                    <div class="alert alert-success" role="status">@connectorNotice</div>
+                }
+                @if (connectorMessage is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@connectorMessage</div>
+                }
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="ai-connector-enabled">@connector.Label</label>
+                        <select id="ai-connector-enabled" class="form-select" value="@connectorValue" @onchange="e => connectorValue = e.Value as string ?? connector.Value">
+                            @foreach (var option in connector.Options)
+                            {
+                                <option value="@option.Value">@option.Label</option>
+                            }
+                        </select>
+                        @if (connector.Description is { } connectorDescription)
+                        {
+                            <div class="form-text">@connectorDescription</div>
+                        }
+                        <FieldError Field="@connector.Key" Errors="connectorErrors" />
+                    </div>
+                </div>
+                @if (connectorValue == "true")
+                {
+                    <div class="alert alert-warning" role="note">
+                        <p>@Texts.Get("admin.aiAccess.connector.kvkk1")</p>
+                        <p>@Texts.Get("admin.aiAccess.connector.kvkk2")</p>
+                        <p class="mb-0">@Texts.Get("admin.aiAccess.connector.kvkk3")</p>
+                    </div>
+                }
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@(connectorBusy || connectorValue == connector.Value)" aria-busy="@(connectorBusy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            </form>
+        }
     }
 </AuthGate>
 
@@ -62,6 +105,13 @@
     private string? message;
     private IReadOnlyDictionary<string, string[]>? errors;
     private bool busy;
+
+    private SettingDto? connector;
+    private string connectorValue = string.Empty;
+    private string? connectorNotice;
+    private string? connectorMessage;
+    private IReadOnlyDictionary<string, string[]>? connectorErrors;
+    private bool connectorBusy;
 
     protected override async Task OnInitializedAsync()
     {
@@ -78,6 +128,8 @@
     {
         setting = response.Settings.FirstOrDefault(s => s.Key == Key);
         value = setting?.Value ?? string.Empty;
+        connector = response.Settings.FirstOrDefault(s => s.Key == SettingKeys.AiConnectorEnabled);
+        connectorValue = connector?.Value ?? string.Empty;
         message ??= setting is null ? Texts.Get("admin.aiAccess.notFound") : null;
     }
 
@@ -104,6 +156,32 @@
         else
         {
             message = result.Error;
+        }
+    }
+
+    private async Task SaveConnectorAsync()
+    {
+        if (connector is null || connectorValue == connector.Value)
+        {
+            return;
+        }
+
+        connectorBusy = true;
+        connectorNotice = null;
+        connectorMessage = null;
+        var result = await Api.PutAsync<SettingsResponse>("/api/settings",
+            new SaveSettingsRequest(new Dictionary<string, SettingWriteDto> { [SettingKeys.AiConnectorEnabled] = new(connectorValue, connector.Version) }));
+        connectorBusy = false;
+        connectorErrors = result.FieldErrors;
+
+        if (result.Value is { } saved)
+        {
+            Load(saved);
+            connectorNotice = Texts.Get("common.saved");
+        }
+        else
+        {
+            connectorMessage = result.Error;
         }
     }
 }
