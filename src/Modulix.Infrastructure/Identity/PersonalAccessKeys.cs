@@ -81,6 +81,16 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
         }
 
         DateTimeOffset now = time.GetUtcNow();
+
+        // Sınır kontrolü ile ekleme arasında eşzamanlı istek yarışmasın: kişi + firma başına işlem kapsamlı kilit alınır
+        // (sp_getapplock); kilidi bekleyen istek öncekinin yazdığını görerek sayar. Zaten açık bir işlem varsa ona katılır.
+        bool ownsTransaction = db.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        string resource = $"mxk:{userId:N}:{tenantId:N}";
+        await db.Database.ExecuteSqlRawAsync(
+            "DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource = {0}, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 15000; IF @r < 0 THROW 51000, 'Kaynak kilidi alinamadi.', 1;",
+            [resource], cancellationToken);
+
         int active = await db.AccessKeys.CountAsync(
             k => k.UserId == userId && k.TenantId == tenantId && k.RevokedAt == null && k.ExpiresAt > now, cancellationToken);
         if (active >= MaxActivePerUser)
@@ -92,6 +102,11 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
         var key = new AccessKey(userId, tenantId, trimmed, Hash(raw), raw[^AccessKey.HintLength..], AccessKeyScopes.McpRead, now, now.AddDays(days));
         db.AccessKeys.Add(key);
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return new IssuedAccessKey(raw, ToInfo(key));
     }
 
