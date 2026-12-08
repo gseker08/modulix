@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Identity;
@@ -85,7 +86,7 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
         // Sınır kontrolü ile ekleme arasında eşzamanlı istek yarışmasın: kişi + firma başına işlem kapsamlı kilit alınır
         // (sp_getapplock); kilidi bekleyen istek öncekinin yazdığını görerek sayar. Zaten açık bir işlem varsa ona katılır.
         bool ownsTransaction = db.Database.CurrentTransaction is null;
-        await using var transaction = ownsTransaction ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await using IDbContextTransaction? transaction = ownsTransaction ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         string resource = $"mxk:{userId:N}:{tenantId:N}";
         await db.Database.ExecuteSqlRawAsync(
             "DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource = {0}, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 15000; IF @r < 0 THROW 51000, 'Kaynak kilidi alinamadi.', 1;",
