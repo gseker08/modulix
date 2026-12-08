@@ -10,7 +10,10 @@
 
     @if (status is null)
     {
-        <LoadingState />
+        @if (!failed)
+        {
+            <LoadingState />
+        }
     }
     else
     {
@@ -62,7 +65,10 @@
 
         @if (keys is null)
         {
-            <LoadingState />
+            @if (!failed)
+            {
+                <LoadingState />
+            }
         }
         else if (keys.Count == 0)
         {
@@ -147,7 +153,7 @@
     private async Task LoadKeysAsync()
     {
         ApiResult<List<AccessKeyDto>> result = await Api.GetAsync<List<AccessKeyDto>>("/api/account/access-keys");
-        keys = result.Value ?? [];
+        keys = result.Value;
         if (!result.IsSuccess)
         {
             (notice, failed) = (result.Error, true);

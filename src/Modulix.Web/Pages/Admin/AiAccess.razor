@@ -124,13 +124,26 @@
         }
     }
 
-    private void Load(SettingsResponse response)
+    /// <summary>Yalnızca kaydedilen bölümün seçimini sunucudan yeniler; öbür bölümün kaydedilmemiş seçimi korunur.</summary>
+    private void Load(SettingsResponse response, bool main = true, bool connectorBlock = true)
     {
-        setting = response.Settings.FirstOrDefault(s => s.Key == Key);
-        value = setting?.Value ?? string.Empty;
-        connector = response.Settings.FirstOrDefault(s => s.Key == SettingKeys.AiConnectorEnabled);
-        connectorValue = connector?.Value ?? string.Empty;
-        message ??= setting is null ? Texts.Get("admin.aiAccess.notFound") : null;
+        if (main)
+        {
+            setting = response.Settings.FirstOrDefault(s => s.Key == Key);
+            value = setting?.Value ?? string.Empty;
+            message ??= setting is null ? Texts.Get("admin.aiAccess.notFound") : null;
+        }
+
+        if (connectorBlock)
+        {
+            connector = response.Settings.FirstOrDefault(s => s.Key == SettingKeys.AiConnectorEnabled);
+            connectorValue = connector?.Value ?? string.Empty;
+        }
+        else if (response.Settings.FirstOrDefault(s => s.Key == SettingKeys.AiConnectorEnabled) is { } latest && connector is not null)
+        {
+            // Sürüm yenilenir ki sonraki kayıt eski sürümle çakışmasın; seçim (connectorValue) olduğu gibi kalır.
+            connector = latest;
+        }
     }
 
     private async Task SaveAsync()
@@ -143,6 +156,8 @@
         busy = true;
         notice = null;
         message = null;
+        connectorNotice = null;
+        connectorMessage = null;
         var result = await Api.PutAsync<SettingsResponse>("/api/settings",
             new SaveSettingsRequest(new Dictionary<string, SettingWriteDto> { [Key] = new(value, setting.Version) }));
         busy = false;
@@ -150,7 +165,7 @@
 
         if (result.Value is { } saved)
         {
-            Load(saved);
+            Load(saved, main: true, connectorBlock: false);
             notice = Texts.Get("common.saved");
         }
         else
@@ -167,6 +182,8 @@
         }
 
         connectorBusy = true;
+        notice = null;
+        message = null;
         connectorNotice = null;
         connectorMessage = null;
         var result = await Api.PutAsync<SettingsResponse>("/api/settings",
@@ -176,7 +193,7 @@
 
         if (result.Value is { } saved)
         {
-            Load(saved);
+            Load(saved, main: false, connectorBlock: true);
             connectorNotice = Texts.Get("common.saved");
         }
         else
