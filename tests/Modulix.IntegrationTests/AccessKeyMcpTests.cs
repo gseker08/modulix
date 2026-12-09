@@ -405,6 +405,24 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>, IAsync
         Assert.Equal(HttpStatusCode.Forbidden, (await keyClient.SendAsync(request)).StatusCode);
     }
 
+    [Fact]
+    public async Task Concurrent_creation_never_leaves_more_than_five_active_keys()
+    {
+        var (_, _, client) = await StartAsync();
+        using var c = client;
+
+        // Aynı kullanıcı aynı anda on anahtar ister: sınır yarışta aşılmamalı, en çok beş anahtar kalmalı.
+        HttpResponseMessage[] responses = await Task.WhenAll(Enumerable.Range(0, 10)
+            .Select(i => c.PostAsJsonAsync(Keys, new CreateAccessKeyRequest($"yarış {i}", 30))));
+
+        int created = responses.Count(r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Equal(5, created);
+        Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.OK), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+
+        var listed = (await c.GetFromJsonAsync<List<AccessKeyDto>>(Keys))!;
+        Assert.Equal(5, listed.Count(k => !k.Revoked));
+    }
+
     // ---- yardımcılar ----
 
     private async Task<(Tenant Tenant, ModulixUser User, HttpClient Client)> StartAsync(bool connectorEnabled = true)
