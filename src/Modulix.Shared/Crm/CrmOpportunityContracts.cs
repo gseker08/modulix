@@ -72,13 +72,21 @@ public sealed record OpportunityContactDto(
 public sealed record SaveOpportunityContactRequest(
     Guid OpportunityId, Guid ContactId, IReadOnlyList<string>? Roles = null, bool IsPrimary = false, string? Note = null, long? Version = null);
 
+/// <summary>
+/// Fırsattaki rakip satırı. <paramref name="CompetitorId"/> rakip ana kaydına bağdır (boş olabilir: eski satırlar ve yalnız adla eklenenler);
+/// güçlü/zayıf yön fırsata özgüdür.
+/// </summary>
 public sealed record OpportunityCompetitorDto(
     Guid Id, long Version, Guid OpportunityId, string Name, string? Strengths, string? Weaknesses, decimal? AlternativeAmount,
-    string? AlternativeCurrency, string? Notes);
+    string? AlternativeCurrency, string? Notes, Guid? CompetitorId = null);
 
+/// <summary>
+/// Rakip satırı kaydı. <paramref name="CompetitorId"/> verilirse rakip etkin olmalı ve <paramref name="Name"/> ana kayıttan kopyalanır (boş bırakılabilir);
+/// verilmezse <paramref name="Name"/> zorunludur ve ad etkin bir rakiple eşleşirse sunucu bağlar.
+/// </summary>
 public sealed record SaveOpportunityCompetitorRequest(
-    Guid OpportunityId, string Name, string? Strengths = null, string? Weaknesses = null, decimal? AlternativeAmount = null,
-    string? AlternativeCurrency = null, string? Notes = null, long? Version = null);
+    Guid OpportunityId, string? Name = null, string? Strengths = null, string? Weaknesses = null, decimal? AlternativeAmount = null,
+    string? AlternativeCurrency = null, string? Notes = null, long? Version = null, Guid? CompetitorId = null);
 
 // ---- Eylemler
 

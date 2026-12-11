@@ -658,7 +658,8 @@ Fırsat; numara (`OP-20261029-AB12CD`, tenant içinde benzersiz), durum (`Open`,
 | Uç nokta | Açıklama | İzin |
 |---|---|---|
 | `GET /api/crm/opportunities/{id}/history` | Aşama/durum/kapanış tarihi tarihçesi (kapanış tutarları tutar izni ister) | `read` |
-| `/api/crm/opportunity-contacts`, `/api/crm/opportunity-competitors` | Fırsat kişileri (rol ilişkide) ve rakipleri; `opportunityId` süzgeci | `read` / `write` |
+| `/api/crm/opportunity-contacts`, `/api/crm/opportunity-competitors` | Fırsat kişileri (rol ilişkide) ve rakipleri; `opportunityId` süzgeci. Rakip satırı `competitorId` ile rakip ana kaydına bağlanır (pasif rakip yeni fırsata eklenemez, aynı fırsata aynı rakip iki kez eklenemez); yalnız `name` gönderen eski istemcide ad etkin bir rakiple eşleşirse sunucu bağlar, eşleşmezse bağsız kalır | `read` / `write` |
+| `/api/crm/competitors` (+ `GET /{id}/summary`) | Rakipler (Dynamics "Competitor"): ad (tenant içinde benzersiz; harf ve boşluk farkı sayılmaz), web sitesi, şehir/ülke, açıklama, güçlü/zayıf yön, fırsat/tehdit, not, etkin/pasif (`isActive`); `active`, `view=active\|inactive\|all`, arama ve sıralama. Fırsata bağlı rakip silinemez (409), pasifleştirilir. Özet: fırsatlarda karşılaşılan, kazanılan, bu rakibe kaybedilen ve açık sayıları ile fırsat listesi (en çok 50); sayılar çağıranın fırsat izni ve kapsamıyla sınırlıdır, fırsat izni yoksa `null`, tutar izni yoksa tutar/para birimi dönmez | `crm.competitors.read` / `write` / `delete` |
 | `GET /api/crm/opportunities/report?from=&to=&ownerId=` | Rapor; tanımları yanıttaki `definitions` | `read` (tutar izni yoksa tutarlar null) |
 | `GET /api/crm/opportunities/export` | CSV, denetim kaydına yazılır | `crm.opportunities.export` |
 

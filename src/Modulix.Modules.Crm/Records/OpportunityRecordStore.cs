@@ -99,6 +99,14 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
         ["companyId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(o => o.CompanyId == id) : null,
         ["contactId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(o => o.ContactId == id) : null,
         ["sourceLeadId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(o => o.SourceLeadId == id) : null,
+        // Rakip kartı özeti: fırsata bu rakip eklenmiş (competitorId) ya da fırsat bu rakibe kaybedilmiş (lostToCompetitorId; kazanan rakip satırı bu rakibe bağlı).
+        ["competitorId"] = (q, v, ctx) => FilterValue.Id(v) is { } id
+            ? q.Where(o => ctx.Data.Set<OpportunityCompetitor>().Any(c => c.OpportunityId == o.Id && c.CompetitorId == id))
+            : null,
+        ["lostToCompetitorId"] = (q, v, ctx) => FilterValue.Id(v) is { } id
+            ? q.Where(o => o.Status == OpportunityStatus.Lost && o.WinningCompetitorId != null
+                && ctx.Data.Set<OpportunityCompetitor>().Any(c => c.Id == o.WinningCompetitorId && c.OpportunityId == o.Id && c.CompetitorId == id))
+            : null,
         ["campaignId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(o => o.CampaignId == id) : null,
         [OwnerField] = (q, v, ctx) => FilterValue.User(v, ctx) is { } owner ? q.Where(o => o.OwnerId == owner) : null,
         ["number"] = (q, v, _) => v.Trim() is { Length: > 0 } number ? q.Where(o => o.OpportunityNumber == number) : null,

@@ -318,10 +318,15 @@ public sealed class OpportunityContact : CrmEntity
     public Contact Contact { get; internal set; } = null!;
 }
 
-/// <summary>Fırsattaki rakip: güçlü/zayıf yönler ve biliniyorsa alternatif teklif. Rakip firma kaydı olmak zorunda değildir.</summary>
+/// <summary>
+/// Fırsattaki rakip: güçlü/zayıf yönler ve biliniyorsa alternatif teklif. Rakip ana kaydına (<see cref="CompetitorId"/>) bağlanması
+/// isteğe bağlıdır; eski satırlar ve yalnız adla eklenenler bağsız kalabilir. Güçlü/zayıf yön fırsata özgüdür, ana kayıttan kopyalanmaz.
+/// </summary>
 public sealed class OpportunityCompetitor : CrmEntity
 {
     public Guid OpportunityId { get; internal set; }
+
+    public Guid? CompetitorId { get; internal set; }
 
     public string Name { get; internal set; } = string.Empty;
 

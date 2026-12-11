@@ -56,6 +56,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string OpportunitiesRead = "crm.opportunities.read";
         public const string OpportunitiesWrite = "crm.opportunities.write";
 
+        // Rakipler (Dynamics "Competitor"): rakip ana kaydı. Dışa aktarma yoktur; silme ayrı izindir (bağlı rakip yine silinemez).
+        public const string CompetitorsRead = "crm.competitors.read";
+        public const string CompetitorsWrite = "crm.competitors.write";
+        public const string CompetitorsDelete = "crm.competitors.delete";
+
         // Fırsat yaşam döngüsü (ADR-0017). Aşama değiştirme/bekletme ve kapatma (kazan/kaybet/iptal), mevcut rollerin davranışı
         // bozulmasın diye yazma izniyle de yapılabilir; yeniden açma ve dışa aktarma kesinlikle ayrı izindir ve hiçbir hazır rolde yoktur.
         public const string OpportunitiesChangeStage = "crm.opportunities.change-stage";
@@ -157,6 +162,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string Opportunity = "crm.opportunity";
         public const string OpportunityContact = "crm.opportunity-contact";
         public const string OpportunityCompetitor = "crm.opportunity-competitor";
+        public const string Competitor = "crm.competitor";
         public const string Activity = "crm.activity";
         public const string ActivityLink = "crm.activity-link";
         public const string ActivityParticipant = "crm.activity-participant";
@@ -277,6 +283,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.OpportunitiesReopen, "Kapanmış fırsatı gerekçeyle yeniden açar", "Fırsatlar"),
         new(Permissions.OpportunitiesExport, "Fırsat listesini dışa aktarır", "Fırsatlar"),
         new(Permissions.OpportunityAmountsRead, "Fırsat tutarını ve olasılığını görür", "Fırsat tutarları"),
+        new(Permissions.CompetitorsRead, "Rakipleri görüntüler", "Rakipler"),
+        new(Permissions.CompetitorsWrite, "Rakip ekler ve düzenler, pasifleştirir", "Rakipler"),
+        new(Permissions.CompetitorsDelete, "Fırsata bağlı olmayan rakibi siler", "Rakipler"),
         new(Permissions.ActivitiesRead, "Aktiviteleri görüntüler", "Aktiviteler"),
         new(Permissions.ActivitiesWrite, "Aktivite ekler, düzenler, tamamlar, iptal eder ve siler", "Aktiviteler"),
         new(Permissions.ActivitiesAssign, "Aktiviteyi başka kullanıcıya atar", "Aktiviteler"),
@@ -351,6 +360,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.CompaniesRead, Permissions.CompaniesWrite,
                 Permissions.ContactsRead, Permissions.ContactsWrite,
                 Permissions.OpportunitiesRead, Permissions.OpportunitiesWrite, Permissions.OpportunityAmountsRead,
+                Permissions.CompetitorsRead, Permissions.CompetitorsWrite,
                 Permissions.ProductsRead, Permissions.PricesRead, Permissions.QuotesRead, Permissions.QuotesWrite,
                 Permissions.OpportunitiesChangeStage, Permissions.OpportunitiesClose,
                 Permissions.ActivitiesRead, Permissions.ActivitiesWrite, Permissions.ActivitiesReopen,
@@ -369,6 +379,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [
                 Permissions.CompaniesRead, Permissions.ContactsRead,
                 Permissions.OpportunitiesRead, Permissions.OpportunityAmountsRead, Permissions.QuotesRead,
+                Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
                 Permissions.ActivitiesRead, Permissions.ActivitiesManageCalendar,
                 Permissions.SalesReportsRead, Permissions.SalesTargetsRead, Permissions.SalesTargetsManage,
                 Permissions.ForecastsRead, Permissions.ForecastsWrite, Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
@@ -664,18 +675,19 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Features.Opportunities,
             "Fırsatlar",
             [
-                Entities.Opportunity, Entities.OpportunityContact, Entities.OpportunityCompetitor, Entities.SalesTarget, Entities.SalesTargetRevision,
+                Entities.Opportunity, Entities.OpportunityContact, Entities.OpportunityCompetitor, Entities.Competitor, Entities.SalesTarget, Entities.SalesTargetRevision,
                 Entities.ForecastSubmission, Entities.ForecastItem, Entities.ForecastAdjustment,
             ],
             [
                 Permissions.OpportunitiesRead, Permissions.OpportunitiesWrite, Permissions.OpportunitiesChangeStage, Permissions.OpportunitiesClose,
+                Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
                 Permissions.OpportunitiesReopen, Permissions.OpportunitiesExport, Permissions.OpportunityAmountsRead, Permissions.SalesReportsRead,
                 Permissions.SalesTargetsRead, Permissions.SalesTargetsManage, Permissions.ForecastsRead, Permissions.ForecastsWrite,
                 Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
             ],
             [])
         {
-            Description = "Fırsat, fırsat kişisi ve rakibi, satış hedefi ve tahmin. Kapalıyken müşteri adayı dönüşümü fırsat oluşturmaz.",
+            Description = "Fırsat, fırsat kişisi ve rakibi, rakip kaydı, satış hedefi ve tahmin. Kapalıyken müşteri adayı dönüşümü fırsat oluşturmaz.",
         },
         new(
             Features.Quotes,
@@ -948,12 +960,18 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(Entities.OpportunityCompetitor, "Fırsat rakibi (CRM)", Permissions.OpportunitiesRead, new Dictionary<string, string>
         {
-            ["opportunityId"] = "Fırsat", ["name"] = "Ad", ["strengths"] = "Güçlü yönler", ["weaknesses"] = "Zayıf yönler",
+            ["opportunityId"] = "Fırsat", ["competitorId"] = "Rakip (kayıt)", ["name"] = "Ad", ["strengths"] = "Güçlü yönler", ["weaknesses"] = "Zayıf yönler",
             ["alternativeAmount"] = "Alternatif teklif tutarı", ["alternativeCurrency"] = "Alternatif teklif para birimi", ["notes"] = "Notlar",
         }, "name")
         {
-            References = new Dictionary<string, string> { ["opportunityId"] = Entities.Opportunity },
+            References = new Dictionary<string, string> { ["opportunityId"] = Entities.Opportunity, ["competitorId"] = Entities.Competitor },
         },
+        new(Entities.Competitor, "Rakip (CRM)", Permissions.CompetitorsRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["website"] = "Web sitesi", ["city"] = "Şehir", ["country"] = "Ülke", ["description"] = "Faaliyet notu",
+            ["strengths"] = "Güçlü yönler", ["weaknesses"] = "Zayıf yönler", ["opportunities"] = "Fırsatlar", ["threats"] = "Tehditler",
+            ["notes"] = "Notlar", ["isActive"] = "Aktif",
+        }, "name"),
         new(Entities.Activity, "Aktivite (CRM)", Permissions.ActivitiesRead, new Dictionary<string, string>
         {
             ["type"] = "Tür", ["subject"] = "Konu", ["dueAt"] = "Son tarih", ["completedAt"] = "Tamamlanma", ["companyId"] = "Firma",
@@ -1389,6 +1407,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IForecastWorkflow, ForecastWorkflow>();
         services.AddScoped<IRecordStore, OpportunityContactRecordStore>();
         services.AddScoped<IRecordStore, OpportunityCompetitorRecordStore>();
+        services.AddScoped<IRecordStore, CompetitorRecordStore>();
         services.AddScoped<OpportunityWorkflowGate>();
         services.AddScoped<OpportunityHistoryReader>();
         services.AddScoped<IOpportunityWorkflow, OpportunityWorkflow>();
