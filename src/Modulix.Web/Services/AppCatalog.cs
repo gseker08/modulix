@@ -136,6 +136,7 @@ public static class AppCatalog
     public const string Reports = "reports";
     public const string Approvals = "approvals";
     public const string Templates = "templates";
+    public const string Email = "email";
     public const string Admin = "admin";
     public const string Platform = "platform";
 
@@ -360,6 +361,9 @@ public static class AppCatalog
 
         // E-posta şablonları ve imzaları çekirdeğe aittir (ADR-0066): tek kök öge; salt okuma izni olan Yönetim bölümünü görmeden bu ögeyi görür.
         new(Templates, null, "Şablonlar", "mail", "yonetim/sablonlar", 83, AnyPermission: [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures], Tone: AppTone.Teal, Group: ManagementGroup, Description: "E-posta şablonlarını ve imzalarını yönetin."),
+
+        // E-posta gönderim ayarları ve kayıtları çekirdeğe aittir (ADR-0067): tek kök öge, yalnız izne bağlıdır.
+        new(Email, null, "E-posta", "arrow-left-right", "yonetim/eposta", 82, AnyPermission: [CoreAccess.ReadEmail, CoreAccess.ManageEmail], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Gönderen kimliğini ve e-posta gönderim kayıtlarını yönetin."),
 
         new(Admin, null, "Yönetim", "settings", null, 90, AnyPermission: CoreAccess.AdministrationPermissions, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Sistem, kullanıcı ve genel yönetim ayarlarını belirleyin."),
         new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true),

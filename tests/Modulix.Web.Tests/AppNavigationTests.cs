@@ -68,6 +68,21 @@ public class AppNavigationTests
     }
 
     [Fact]
+    public void Eposta_SaltOkumaIzniYonetimBolumuAcmadanGorunur()
+    {
+        // E-posta yönetimi (ADR-0067): okuma izni "E-posta"yı açar, ama Yönetim bölümünü açmaz.
+        var readOnly = Nav([], [CoreAccess.ReadEmail]);
+        Assert.Equal([AppCatalog.Email], readOnly.Roots().Select(r => r.Id));
+        Assert.Equal("E-posta", readOnly.Find(AppCatalog.Email)!.Name);
+        Assert.DoesNotContain(readOnly.Roots(), r => r.Id == AppCatalog.Admin);
+
+        Assert.Empty(Nav([], []).Roots());
+        Assert.Contains(Nav([], [CoreAccess.ManageEmail]).Roots(), r => r.Id == AppCatalog.Email);
+        Assert.Equal(AppCatalog.Email, AppNavigation.Resolve("yonetim/eposta")!.Id);
+        Assert.Single(AppCatalog.All, a => a.Route == "yonetim/eposta");
+    }
+
+    [Fact]
     public void Roots_list_only_enabled_apps_the_user_can_reach()
     {
         var nav = Nav([CrmAccess.ModuleKey], [CrmAccess.CompaniesRead]);
