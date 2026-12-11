@@ -16,6 +16,20 @@ internal sealed class ProductCategoryConfiguration : IEntityTypeConfiguration<Pr
     }
 }
 
+internal sealed class UnitGroupConfiguration : IEntityTypeConfiguration<UnitGroup>
+{
+    public void Configure(EntityTypeBuilder<UnitGroup> builder)
+    {
+        CrmTables.ConfigureCommon(builder, "UnitGroups");
+        builder.Property(g => g.Key).HasMaxLength(UnitGroup.KeyMaxLength).IsRequired();
+        builder.Property(g => g.Name).HasMaxLength(UnitGroup.NameMaxLength).IsRequired();
+        builder.HasIndex(g => new { g.TenantId, g.Key }).IsUnique().HasDatabaseName("UX_UnitGroups_Key");
+        builder.HasIndex(g => new { g.TenantId, g.Name }).IsUnique().HasDatabaseName("UX_UnitGroups_Name");
+        builder.HasMany(g => g.Units).WithOne().HasForeignKey(u => new { u.TenantId, u.UnitGroupId })
+            .HasPrincipalKey(g => new { g.TenantId, g.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class MeasureUnitConfiguration : IEntityTypeConfiguration<MeasureUnit>
 {
     public void Configure(EntityTypeBuilder<MeasureUnit> builder)
@@ -26,7 +40,18 @@ internal sealed class MeasureUnitConfiguration : IEntityTypeConfiguration<Measur
         builder.Property(u => u.GroupKey).HasMaxLength(20).IsRequired();
         builder.Property(u => u.FactorToBase).HasPrecision(28, 10);
         builder.HasIndex(u => new { u.TenantId, u.Code }).IsUnique().HasDatabaseName("UX_MeasureUnits_Code");
-        builder.ToTable(t => t.HasCheckConstraint("CK_MeasureUnits_Factor", "[FactorToBase] > 0"));
+        builder.Property(u => u.Quantity).HasPrecision(28, 10).HasDefaultValue(1m);
+        builder.Property(u => u.IsBase).HasDefaultValue(false);
+        builder.HasIndex(u => new { u.TenantId, u.UnitGroupId }).IsUnique().HasFilter("[IsBase] = 1").HasDatabaseName("UX_MeasureUnits_OneBase");
+        builder.HasIndex(u => new { u.TenantId, u.ParentUnitId });
+        builder.HasOne<MeasureUnit>().WithMany().HasForeignKey(u => new { u.TenantId, u.ParentUnitId })
+            .HasPrincipalKey(u => new { u.TenantId, u.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_MeasureUnits_Factor", "[FactorToBase] > 0");
+            t.HasCheckConstraint("CK_MeasureUnits_Quantity", "[Quantity] > 0");
+            t.HasCheckConstraint("CK_MeasureUnits_Base", "[IsBase] = 0 OR ([ParentUnitId] IS NULL AND [FactorToBase] = 1)");
+        });
     }
 }
 

@@ -1,169 +1,410 @@
 @page "/crm/birimler"
 @inject ApiClient Api
 @inject SessionState Session
+@inject ToastService Toasts
 
 <PageTitle>@Texts.Get("crm.measureUnits.title") · Modulix</PageTitle>
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.ProductsRead">
     <div class="page-header">
         <h1>@Texts.Get("crm.measureUnits.title")</h1>
-        @if (Session.Can(CrmAccess.ProductsWrite) && form is null)
-        {
-            <button type="button" class="btn btn-primary" @onclick="() => form = new()">@Texts.Get("crm.measureUnits.new")</button>
-        }
     </div>
 
-    <p class="text-muted">@Texts.Get("crm.measureUnits.intro")</p>
+    <p class="text-muted">@Texts.Get("crm.unitGroups.intro")</p>
 
     @if (message is not null)
     {
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (form is not null)
-    {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? Texts.Get("crm.measureUnits.new") : Texts.Get("crm.measureUnits.edit"))</h2>
-            <FormTabs Title="@Texts.Get("crm.measureUnits.info")" Label="@Texts.Get("crm.measureUnits.formSections")">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="code">@Texts.Get("crm.products.field.code")</label>
-                    <input id="code" class="form-control" maxlength="20" @bind="form.Code" />
-                    <FieldError Field="code" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="name">@Texts.Get("common.field.nameRequired")</label>
-                    <input id="name" class="form-control" maxlength="100" @bind="form.Name" />
-                    <FieldError Field="name" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="group">@Texts.Get("crm.measureUnits.field.group")</label>
-                    <select id="group" class="form-select" @bind="form.GroupKey">
-                        @foreach (var group in CatalogLabels.UnitGroups)
-                        {
-                            <option value="@group.Key">@group.Label</option>
-                        }
-                    </select>
-                    <FieldError Field="groupKey" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="factor">@Texts.Get("crm.measureUnits.field.factor")</label>
-                    <input id="factor" class="form-control" type="number" step="any" min="0" @bind="form.Factor" />
-                    <FieldError Field="factorToBase" Errors="errors" />
-                </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
-                @if (form.Id is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
-    }
-
-    @if (page is null)
+    @if (!loaded)
     {
         <LoadingState Kind="LoadingKind.Table" />
     }
-    else if (page.Items.Count == 0)
-    {
-        <EmptyState Title="@Texts.Get("crm.measureUnits.none")" />
-    }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.products.col.code")" ColumnIcon="hash" Asc="code" Desc="-code" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="type" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.measureUnits.col.group")" ColumnIcon="tag" Asc="groupKey" Desc="-groupKey" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.measureUnits.col.factor")" ColumnIcon="percent" Asc="factorToBase" Desc="-factorToBase" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var unit in page.Items)
-                {
-                    <tr>
-                        <td data-label="@Texts.Get("crm.products.col.code")" class="primary">@unit.Code</td>
-                        <td data-label="@Texts.Get("common.field.name")">@unit.Name</td>
-                        <td data-label="@Texts.Get("crm.measureUnits.col.group")">@CatalogLabels.Label(CatalogLabels.UnitGroups, unit.GroupKey)</td>
-                        <td data-label="@Texts.Get("crm.measureUnits.col.factor")">@unit.FactorToBase.ToString("0.######")</td>
-                        <td class="row-menu-cell">
-                            @if (Session.Can(CrmAccess.ProductsWrite))
+        <div class="side-layout">
+            <div class="section-card">
+                <div class="section-card-body">
+                    <input class="form-control" type="search" aria-label="@Texts.Get("crm.unitGroups.search")" placeholder="@Texts.Get("crm.unitGroups.search")" @bind="search" @bind:event="oninput" />
+                    @if (canWrite && groupForm is null && unitForm is null)
+                    {
+                        <div class="mt-2 mb-2">
+                            <button type="button" class="btn btn-tonal" @onclick="NewGroup">@Texts.Get("crm.unitGroups.newGroup")</button>
+                        </div>
+                    }
+                    @if (groups.Count == 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.unitGroups.noGroups")" />
+                    }
+                    else
+                    {
+                        <div class="side-tabs">
+                            @foreach (var item in VisibleGroups())
                             {
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", unit.Name)">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(unit)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                </RowMenu>
+                                <button type="button" class="side-tab @(selected?.Id == item.Id ? "active" : null)" @onclick="() => SelectAsync(item)">
+                                    <span>@item.Name</span>
+                                    @if (!item.IsActive)
+                                    {
+                                        <span class="badge status-muted ms-auto">@Texts.Get("common.inactive")</span>
+                                    }
+                                </button>
                             }
-                        </td>
-                    </tr>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="side-content">
+                @if (groupForm is not null)
+                {
+                    <form class="record-form" novalidate @onsubmit="SaveGroupAsync" @onsubmit:preventDefault>
+                        <h2>@(groupForm.Id is null ? Texts.Get("crm.unitGroups.groupNew") : Texts.Get("crm.unitGroups.groupRename"))</h2>
+                        <div class="form-grid">
+                            <div>
+                                <label class="form-label" for="groupName">@Texts.Get("crm.unitGroups.field.groupName")</label>
+                                <input id="groupName" class="form-control" maxlength="100" @bind="groupForm.Name" />
+                                <FieldError Field="name" Errors="errors" />
+                            </div>
+                            @if (groupForm.Id is null)
+                            {
+                                <div>
+                                    <label class="form-label" for="baseName">@Texts.Get("crm.unitGroups.field.baseName")</label>
+                                    <input id="baseName" class="form-control" maxlength="100" @bind="groupForm.BaseName" />
+                                    <FieldError Field="baseUnitName" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="baseCode">@Texts.Get("crm.unitGroups.field.baseCode")</label>
+                                    <input id="baseCode" class="form-control" maxlength="20" @bind="groupForm.BaseCode" />
+                                    <FieldError Field="baseUnitCode" Errors="errors" />
+                                </div>
+                            }
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CancelForms">@Texts.Get("common.dismiss")</button>
+                        </div>
+                    </form>
                 }
-            </tbody>
-        </table>
-        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+
+                @if (selected is null)
+                {
+                    @if (groups.Count > 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.unitGroups.noSelection")" />
+                    }
+                }
+                else
+                {
+                    <div class="identity-card">
+                        <div class="identity-main">
+                            <h2 class="mb-0">@selected.Name</h2>
+                            <span class="identity-sub">@(BaseUnit is { } baseUnit ? Texts.Get("crm.unitGroups.groupMeta", baseUnit.Name, units.Count) : Texts.Get("crm.unitGroups.groupMetaNoBase", units.Count))</span>
+                        </div>
+                        <span class="badge status-@(selected.IsActive ? "success" : "muted")">@(selected.IsActive ? Texts.Get("common.active") : Texts.Get("common.inactive"))</span>
+                        @if (canWrite && groupForm is null && unitForm is null)
+                        {
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", selected.Name)">
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="RenameGroup"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("crm.unitGroups.groupRename")</span></button>
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="ToggleActiveAsync"><AppIcon Name="power" Size="16" /> <span>@(selected.IsActive ? Texts.Get("crm.unitGroups.deactivate") : Texts.Get("crm.unitGroups.activate"))</span></button>
+                                <RowMenuDelete Question="@Texts.Get("crm.unitGroups.deleteGroupQuestion")" OnConfirm="DeleteGroupAsync" />
+                            </RowMenu>
+                        }
+                    </div>
+
+                    @if (!selected.HasBase)
+                    {
+                        <div class="alert alert-warning" role="alert">@Texts.Get("crm.unitGroups.legacyWarning")</div>
+                    }
+
+                    @if (unitForm is not null)
+                    {
+                        <form class="record-form" novalidate @onsubmit="SaveUnitAsync" @onsubmit:preventDefault>
+                            <h2>@(unitForm.Id is null ? Texts.Get("crm.unitGroups.unitNew") : Texts.Get("crm.measureUnits.edit"))</h2>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="unitName">@Texts.Get("common.field.nameRequired")</label>
+                                    <input id="unitName" class="form-control" maxlength="100" @bind="unitForm.Name" />
+                                    <FieldError Field="name" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="unitCode">@Texts.Get("crm.products.field.code")</label>
+                                    <input id="unitCode" class="form-control" maxlength="20" @bind="unitForm.Code" />
+                                    <FieldError Field="code" Errors="errors" />
+                                </div>
+                                @if (!selected.HasBase)
+                                {
+                                    <div>
+                                        <label class="form-label" for="unitFactor">@Texts.Get("crm.measureUnits.field.factor")</label>
+                                        <input id="unitFactor" class="form-control" type="number" step="any" min="0" @bind="unitForm.Factor" />
+                                        <FieldError Field="factorToBase" Errors="errors" />
+                                    </div>
+                                }
+                                else if (!unitForm.IsBase)
+                                {
+                                    <div>
+                                        <label class="form-label" for="unitParent">@Texts.Get("crm.unitGroups.field.parent")</label>
+                                        <select id="unitParent" class="form-select" @bind="unitForm.ParentUnitId">
+                                            <option value="">—</option>
+                                            @foreach (var option in units.Where(u => u.Id != unitForm.Id))
+                                            {
+                                                <option value="@option.Id">@option.Name</option>
+                                            }
+                                        </select>
+                                        <FieldError Field="parentUnitId" Errors="errors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="unitQuantity">@Texts.Get("crm.unitGroups.field.quantity")</label>
+                                        <input id="unitQuantity" class="form-control" type="number" step="any" min="0" @bind="unitForm.Quantity" />
+                                        <FieldError Field="quantity" Errors="errors" />
+                                    </div>
+                                }
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                <button type="button" class="btn btn-outline-secondary" @onclick="CancelForms">@Texts.Get("common.dismiss")</button>
+                            </div>
+                        </form>
+                    }
+
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h2 class="mb-0 me-auto">@Texts.Get("crm.unitGroups.unitsTitle")</h2>
+                            @if (canWrite && groupForm is null && unitForm is null)
+                            {
+                                <button type="button" class="btn btn-primary" @onclick="NewUnit">@Texts.Get("crm.unitGroups.newUnit")</button>
+                            }
+                        </div>
+                        <div class="section-card-body">
+                            @if (unitsLoading)
+                            {
+                                <LoadingState Kind="LoadingKind.Table" />
+                            }
+                            else if (units.Count == 0)
+                            {
+                                <EmptyState Title="@Texts.Get("crm.unitGroups.noUnits")" />
+                            }
+                            else
+                            {
+                                <table class="table record-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">@Texts.Get("crm.unitGroups.col.unit")</th>
+                                            <th scope="col">@Texts.Get("crm.products.col.code")</th>
+                                            @if (selected.HasBase)
+                                            {
+                                                <th scope="col">@Texts.Get("crm.unitGroups.col.quantity")</th>
+                                                <th scope="col">@Texts.Get("crm.unitGroups.col.parent")</th>
+                                            }
+                                            <th scope="col">@Texts.Get("crm.unitGroups.col.toBase")</th>
+                                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var unit in units)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("crm.unitGroups.col.unit")" class="primary">@unit.Name</td>
+                                                <td data-label="@Texts.Get("crm.products.col.code")">@unit.Code</td>
+                                                @if (selected.HasBase)
+                                                {
+                                                    <td data-label="@Texts.Get("crm.unitGroups.col.quantity")">@unit.Quantity.ToString("0.######")</td>
+                                                    <td data-label="@Texts.Get("crm.unitGroups.col.parent")">@(ParentName(unit))</td>
+                                                }
+                                                <td data-label="@Texts.Get("crm.unitGroups.col.toBase")">
+                                                    @if (unit.IsBase)
+                                                    {
+                                                        <span class="badge status-success">@Texts.Get("crm.unitGroups.baseBadge")</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        @($"{unit.FactorToBase:0.######} {BaseUnit?.Name}".TrimEnd())
+                                                    }
+                                                </td>
+                                                <td class="row-menu-cell">
+                                                    @if (canWrite && groupForm is null && unitForm is null)
+                                                    {
+                                                        <RowMenu Label="@Texts.Get("common.rowActionsOf", unit.Name)">
+                                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => EditUnit(unit)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                                            <RowMenuDelete Question="@Texts.Get("crm.unitGroups.deleteUnitQuestion")" OnConfirm="() => DeleteUnitAsync(unit)" />
+                                                        </RowMenu>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
     }
 </AuthGate>
 
 @code {
-    private const string Url = "/api/crm/units";
+    private const string GroupsUrl = "/api/crm/unit-groups";
+    private const string UnitsUrl = "/api/crm/units";
 
-    private CrmPage<MeasureUnitDto>? page;
-    private UnitForm? form;
+    private List<UnitGroupDto> groups = [];
+    private List<MeasureUnitDto> units = [];
+    private UnitGroupDto? selected;
+    private GroupForm? groupForm;
+    private UnitFormModel? unitForm;
     private IReadOnlyDictionary<string, string[]>? errors;
     private string? message;
+    private string search = "";
+    private bool loaded;
+    private bool unitsLoading;
     private bool busy;
+
+    private bool canWrite => Session.Can(CrmAccess.ProductsWrite);
+
+    private MeasureUnitDto? BaseUnit => units.FirstOrDefault(u => u.IsBase);
 
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
         if (Session.Can(CrmAccess.ProductsRead))
         {
-            await LoadAsync(1);
+            await LoadGroupsAsync(null);
         }
     }
 
-    private async Task LoadAsync(int pageNumber)
+    private IEnumerable<UnitGroupDto> VisibleGroups()
     {
-        var result = await Api.GetAsync<CrmPage<MeasureUnitDto>>($"{Url}?page={pageNumber}&pageSize={ListPaging.Size}{(sort.Length == 0 ? "" : "&sort=" + Uri.EscapeDataString(sort))}");
-        page = result.Value;
-        message = result.Error;
+        return groups.Where(g => search.Length == 0 || g.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase));
     }
 
-    // Sıralama sunucudadır (MeasureUnitRecordStore.SortKeys); boş değer varsayılan sıradır (grup, kod).
-    private string sort = "";
-
-    private async Task SortAsync(string value)
+    private string ParentName(MeasureUnitDto unit)
     {
-        sort = value;
-        await LoadAsync(1);
+        return units.FirstOrDefault(u => u.Id == unit.ParentUnitId)?.Name ?? "—";
     }
 
-    private void Edit(MeasureUnitDto unit)
+    // Grup sayısı azdır; hepsi sayfa sayfa okunur. selectId verilirse o grup, yoksa mevcut seçim (ya da ilk grup) seçilir.
+    private async Task LoadGroupsAsync(Guid? selectId)
     {
-        form = new UnitForm { Id = unit.Id, Version = unit.Version, Code = unit.Code, Name = unit.Name, GroupKey = unit.GroupKey, Factor = unit.FactorToBase };
+        var items = new List<UnitGroupDto>();
+        for (var pageNumber = 1; ; pageNumber++)
+        {
+            var result = await Api.GetAsync<CrmPage<UnitGroupDto>>($"{GroupsUrl}?page={pageNumber}&pageSize=100&sort=name");
+            if (result.Value is not { } chunk)
+            {
+                message = result.Error;
+                break;
+            }
+
+            items.AddRange(chunk.Items);
+            if (items.Count >= chunk.TotalCount || chunk.Items.Count == 0)
+            {
+                break;
+            }
+        }
+
+        groups = items;
+        loaded = true;
+        var wanted = selectId ?? selected?.Id;
+        selected = groups.FirstOrDefault(g => g.Id == wanted) ?? groups.FirstOrDefault();
+        await LoadUnitsAsync();
+    }
+
+    private async Task LoadUnitsAsync()
+    {
+        units = [];
+        if (selected is null)
+        {
+            return;
+        }
+
+        unitsLoading = true;
+        var all = new List<MeasureUnitDto>();
+        for (var pageNumber = 1; ; pageNumber++)
+        {
+            var result = await Api.GetAsync<CrmPage<MeasureUnitDto>>($"{UnitsUrl}?unitGroupId={selected.Id}&page={pageNumber}&pageSize=100");
+            if (result.Value is not { } chunk)
+            {
+                message = result.Error;
+                break;
+            }
+
+            all.AddRange(chunk.Items);
+            if (all.Count >= chunk.TotalCount || chunk.Items.Count == 0)
+            {
+                break;
+            }
+        }
+
+        units = all.OrderByDescending(u => u.IsBase).ThenBy(u => u.FactorToBase).ThenBy(u => u.Name, StringComparer.CurrentCulture).ToList();
+        unitsLoading = false;
+    }
+
+    private async Task SelectAsync(UnitGroupDto group)
+    {
+        CancelForms();
+        selected = group;
+        await LoadUnitsAsync();
+    }
+
+    private void CancelForms()
+    {
+        groupForm = null;
+        unitForm = null;
         errors = null;
         message = null;
     }
 
-    private async Task SaveAsync()
+    private void NewGroup()
+    {
+        CancelForms();
+        groupForm = new GroupForm();
+    }
+
+    private void RenameGroup()
+    {
+        CancelForms();
+        groupForm = new GroupForm { Id = selected!.Id, Name = selected.Name };
+    }
+
+    private void NewUnit()
+    {
+        CancelForms();
+        unitForm = new UnitFormModel { Quantity = 1m, Factor = 1m };
+    }
+
+    private void EditUnit(MeasureUnitDto unit)
+    {
+        CancelForms();
+        unitForm = new UnitFormModel
+        {
+            Id = unit.Id, Version = unit.Version, Code = unit.Code, Name = unit.Name, IsBase = unit.IsBase,
+            ParentUnitId = unit.ParentUnitId, Quantity = unit.Quantity, Factor = unit.FactorToBase,
+        };
+    }
+
+    private async Task SaveGroupAsync()
     {
         busy = true;
-        var request = new SaveMeasureUnitRequest(form!.Code, form.Name, form.GroupKey, form.Factor, form.Version);
-        var result = form.Id is { } id
-            ? await Api.PutAsync<MeasureUnitDto>($"{Url}/{id}", request)
-            : await Api.PostAsync<MeasureUnitDto>(Url, request);
-        busy = false;
+        ApiResult<UnitGroupDto> result;
+        if (groupForm!.Id is { } id)
+        {
+            var request = new SaveUnitGroupRequest(groupForm.Name, selected!.IsActive, Version: selected.Version);
+            result = await Api.PutAsync<UnitGroupDto>($"{GroupsUrl}/{id}", request);
+        }
+        else
+        {
+            var request = new SaveUnitGroupRequest(groupForm.Name, true, groupForm.BaseCode, groupForm.BaseName);
+            result = await Api.PostAsync<UnitGroupDto>(GroupsUrl, request);
+        }
 
+        busy = false;
         if (result.IsSuccess)
         {
-            form = null;
+            groupForm = null;
             errors = null;
             message = null;
-            await LoadAsync(page?.Page ?? 1);
+            Toasts.Success(Texts.Get("crm.unitGroups.groupSaved"));
+            await LoadGroupsAsync(result.Value?.Id ?? selected?.Id);
             return;
         }
 
@@ -171,23 +412,87 @@
         message = result.Error;
     }
 
-    private async Task DeleteAsync()
+    private async Task ToggleActiveAsync()
     {
-        busy = true;
-        var result = await Api.DeleteAsync($"{Url}/{form!.Id}?version={form.Version}");
-        busy = false;
-
+        var request = new SaveUnitGroupRequest(selected!.Name, !selected.IsActive, Version: selected.Version);
+        var result = await Api.PutAsync<UnitGroupDto>($"{GroupsUrl}/{selected.Id}", request);
         if (result.IsSuccess)
         {
-            form = null;
-            await LoadAsync(page?.Page ?? 1);
+            Toasts.Success(Texts.Get("crm.unitGroups.groupSaved"));
+            await LoadGroupsAsync(selected.Id);
             return;
         }
 
         message = result.Error;
     }
 
-    private sealed class UnitForm
+    private async Task DeleteGroupAsync()
+    {
+        var result = await Api.DeleteAsync($"{GroupsUrl}/{selected!.Id}?version={selected.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.unitGroups.deleted"));
+            selected = null;
+            await LoadGroupsAsync(null);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private async Task SaveUnitAsync()
+    {
+        busy = true;
+        // Temel birimli grup yeni biçimle (üst birim + miktar), eski grup eski biçimle (grup anahtarı + katsayı) kaydedilir.
+        var request = selected!.HasBase
+            ? new SaveMeasureUnitRequest(
+                unitForm!.Code, unitForm.Name, Version: unitForm.Version, UnitGroupId: selected.Id,
+                ParentUnitId: unitForm.IsBase ? null : unitForm.ParentUnitId, Quantity: unitForm.IsBase ? 1m : unitForm.Quantity, IsBase: unitForm.IsBase)
+            : new SaveMeasureUnitRequest(unitForm!.Code, unitForm.Name, selected.Key, unitForm.Factor, unitForm.Version);
+        var result = unitForm.Id is { } id
+            ? await Api.PutAsync<MeasureUnitDto>($"{UnitsUrl}/{id}", request)
+            : await Api.PostAsync<MeasureUnitDto>(UnitsUrl, request);
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            unitForm = null;
+            errors = null;
+            message = null;
+            Toasts.Success(Texts.Get("crm.unitGroups.unitSaved"));
+            await LoadGroupsAsync(selected.Id);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private async Task DeleteUnitAsync(MeasureUnitDto unit)
+    {
+        var result = await Api.DeleteAsync($"{UnitsUrl}/{unit.Id}?version={unit.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.unitGroups.deleted"));
+            await LoadGroupsAsync(selected!.Id);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private sealed class GroupForm
+    {
+        public Guid? Id { get; init; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public string BaseName { get; set; } = string.Empty;
+
+        public string BaseCode { get; set; } = string.Empty;
+    }
+
+    private sealed class UnitFormModel
     {
         public Guid? Id { get; init; }
 
@@ -197,7 +502,11 @@
 
         public string Name { get; set; } = string.Empty;
 
-        public string GroupKey { get; set; } = "count";
+        public bool IsBase { get; init; }
+
+        public Guid? ParentUnitId { get; set; }
+
+        public decimal Quantity { get; set; } = 1m;
 
         public decimal Factor { get; set; } = 1m;
     }

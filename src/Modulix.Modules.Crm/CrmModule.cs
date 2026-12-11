@@ -165,6 +165,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string LeadScoreRule = "crm.lead-score-rule";
         public const string ProductCategory = "crm.product-category";
         public const string MeasureUnit = "crm.measure-unit";
+        public const string UnitGroup = "crm.unit-group";
         public const string Product = "crm.product";
         public const string TaxRate = "crm.tax-rate";
         public const string PriceList = "crm.price-list";
@@ -998,6 +999,14 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.MeasureUnit, "Ölçü birimi (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
             ["code"] = "Kod", ["name"] = "Ad", ["groupKey"] = "Birim grubu", ["factorToBase"] = "Temel birime katsayı",
+            ["unitGroupId"] = "Birim grubu (kayıt)", ["parentUnitId"] = "Şu birimin katı", ["quantity"] = "Miktar", ["isBase"] = "Temel birim",
+        }, "name")
+        {
+            References = new Dictionary<string, string> { ["unitGroupId"] = Entities.UnitGroup, ["parentUnitId"] = Entities.MeasureUnit },
+        },
+        new(Entities.UnitGroup, "Birim grubu (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["key"] = "Anahtar", ["isActive"] = "Aktif", ["baseUnitCode"] = "Temel birim kodu", ["baseUnitName"] = "Temel birim adı",
         }, "name"),
         new(Entities.Product, "Ürün / hizmet (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
@@ -1333,6 +1342,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, OpportunityRecordStore>();
         services.AddScoped<IRecordStore, ProductCategoryRecordStore>();
         services.AddScoped<IRecordStore, MeasureUnitRecordStore>();
+        services.AddScoped<IRecordStore, UnitGroupRecordStore>();
         services.AddScoped<IRecordStore, ProductRecordStore>();
         services.AddScoped<IRecordStore, TaxRateRecordStore>();
         services.AddScoped<IRecordStore, PriceListRecordStore>();

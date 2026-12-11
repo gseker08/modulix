@@ -9317,12 +9317,29 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<bool>("IsBase")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<Guid?>("ParentUnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(28, 10)
+                        .HasColumnType("decimal(28,10)")
+                        .HasDefaultValue(1m);
+
                     b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("UnitGroupId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -9338,9 +9355,20 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_MeasureUnits_Code");
 
+                    b.HasIndex("TenantId", "ParentUnitId");
+
+                    b.HasIndex("TenantId", "UnitGroupId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MeasureUnits_OneBase")
+                        .HasFilter("[IsBase] = 1");
+
                     b.ToTable("MeasureUnits", "crm", t =>
                         {
+                            t.HasCheckConstraint("CK_MeasureUnits_Base", "[IsBase] = 0 OR ([ParentUnitId] IS NULL AND [FactorToBase] = 1)");
+
                             t.HasCheckConstraint("CK_MeasureUnits_Factor", "[FactorToBase] > 0");
+
+                            t.HasCheckConstraint("CK_MeasureUnits_Quantity", "[Quantity] > 0");
                         });
                 });
 
@@ -11277,6 +11305,53 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_TaxRates_Rate", "[RatePercent] >= 0 AND [RatePercent] <= 100");
                         });
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.UnitGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UnitGroups_Key");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UnitGroups_Name");
+
+                    b.ToTable("UnitGroups", "crm");
                 });
 
             modelBuilder.Entity("Modulix.Modules.Fleet.Domain.MaintenanceRecord", b =>
@@ -20366,6 +20441,21 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Navigation("Company");
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.MeasureUnit", b =>
+                {
+                    b.HasOne("Modulix.Modules.Crm.Domain.MeasureUnit", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ParentUnitId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Modulix.Modules.Crm.Domain.UnitGroup", null)
+                        .WithMany("Units")
+                        .HasForeignKey("TenantId", "UnitGroupId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.Opportunity", b =>
                 {
                     b.HasOne("Modulix.Modules.Crm.Domain.Company", null)
@@ -21668,6 +21758,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Modulix.Modules.Accounting.Domain.Payment", b =>
                 {
                     b.Navigation("Allocations");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.UnitGroup", b =>
+                {
+                    b.Navigation("Units");
                 });
 #pragma warning restore 612, 618
         }

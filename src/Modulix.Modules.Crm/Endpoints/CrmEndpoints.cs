@@ -51,6 +51,8 @@ internal static class CrmEndpoints
             CrmModule.Permissions.CompaniesRead, CrmModule.Permissions.CompaniesWrite);
         ResourceEndpoints.MapResource<ProductCategoryDto, SaveProductCategoryRequest>(crm, "/api/crm", "product-categories", CrmModule.Entities.ProductCategory,
             CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
+        ResourceEndpoints.MapResource<UnitGroupDto, SaveUnitGroupRequest>(crm, "/api/crm", "unit-groups", CrmModule.Entities.UnitGroup,
+            CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
         ResourceEndpoints.MapResource<MeasureUnitDto, SaveMeasureUnitRequest>(crm, "/api/crm", "units", CrmModule.Entities.MeasureUnit,
             CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
         ResourceEndpoints.MapResource<ProductDto, SaveProductRequest>(crm, "/api/crm", "products", CrmModule.Entities.Product,
