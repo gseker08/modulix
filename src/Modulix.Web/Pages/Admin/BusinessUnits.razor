@@ -622,6 +622,8 @@
         moveError = null;
         if (!Guid.TryParse(newParent, out var parentId))
         {
+            // Boş seçime dönülünce bekleyen önizleme yanıtı yok sayılır; yükleme göstergesi takılı kalmasın.
+            previewLoading = false;
             return;
         }
 
