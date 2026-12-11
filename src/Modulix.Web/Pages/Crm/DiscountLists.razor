@@ -116,7 +116,7 @@
                                                         @if (canWrite)
                                                         {
                                                             <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => EditRange(range)" />
-                                                            <ConfirmAction Icon="trash-2" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteRangeAsync(range)">@Texts.Get("common.delete")</ConfirmAction>
+                                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteRangeAsync(range)">@Texts.Get("common.delete")</ConfirmAction>
                                                         }
                                                     </td>
                                                 </tr>
@@ -286,7 +286,7 @@
 
     private async Task LoadListsAsync(Guid? selectId)
     {
-        var (items, error) = await Api.GetAllAsync<DiscountListDto>($"{ListsUrl}?sort=name");
+        var (items, error) = await Api.GetAllAsync<DiscountListDto>(ListsUrl);
         message = error;
         lists = items;
         loaded = true;
