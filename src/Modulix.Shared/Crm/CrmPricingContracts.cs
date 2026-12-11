@@ -151,7 +151,12 @@ public sealed record PriceCalculationDto(
     IReadOnlyList<PricedComponentDto> Components,
     DisplayAmountsDto? Display,
     DateTimeOffset CalculatedAt,
-    IReadOnlyList<string> Explanation);
+    IReadOnlyList<string> Explanation,
+    Guid? VolumeDiscountListId = null,
+    string? VolumeDiscountListName = null,
+    decimal VolumeDiscountPercent = 0,
+    decimal VolumeDiscountAmount = 0,
+    decimal VolumeDiscountTotal = 0);
 
 /// <summary>Fiyat hesabı hatası: <c>code</c> kararlı bir anahtardır (price-not-found, price-conflict, tax-rate-not-found, …).</summary>
 public sealed record PriceCalculationErrorDto(string Code, string Message);
