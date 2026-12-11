@@ -480,6 +480,36 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("RoleMenuItems", "core");
                 });
 
+            modelBuilder.Entity("Modulix.Core.Authorization.RoleScopeOperationOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EntityKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Operation")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Scope")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "RoleId", "EntityKey", "Operation")
+                        .IsUnique();
+
+                    b.ToTable("RoleScopeOperationOverrides", "core");
+                });
+
             modelBuilder.Entity("Modulix.Core.Authorization.RoleScopeOverride", b =>
                 {
                     b.Property<Guid>("Id")
@@ -19375,6 +19405,16 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Modulix.Core.Authorization.RoleMenuItem", b =>
+                {
+                    b.HasOne("Modulix.Core.Authorization.Role", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RoleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Modulix.Core.Authorization.RoleScopeOperationOverride", b =>
                 {
                     b.HasOne("Modulix.Core.Authorization.Role", null)
                         .WithMany()

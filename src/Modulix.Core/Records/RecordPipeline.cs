@@ -229,11 +229,13 @@ public sealed class RecordPipeline(
             return gate;
         }
 
-        var before = await store!.FindAsync(id, cancellationToken);
-        if (before is null || !await InScopeAsync(tenant!, store, before, RecordScopeOperation.Update, cancellationToken))
+        var found = await store!.FindAsync(id, cancellationToken);
+        if (await WriteScopeGateAsync<RecordData>(tenant!, store, found, RecordScopeOperation.Update, cancellationToken) is { } scopeGate)
         {
-            return NotFound<RecordData>();
+            return scopeGate;
         }
+
+        RecordData before = found!;
 
         // Gizli alan güncellemeye girmez: kayıttaki değeri korunur (ekran onu boş göndermiş olabilir).
         var hidden = await fieldAccess.GetHiddenFieldsAsync(tenant!, store.EntityKey, cancellationToken);
@@ -324,11 +326,13 @@ public sealed class RecordPipeline(
             return gate;
         }
 
-        var before = await store!.FindAsync(record.Id, cancellationToken);
-        if (before is null || !await InScopeAsync(tenant!, store, before, RecordScopeOperation.Delete, cancellationToken))
+        var found = await store!.FindAsync(record.Id, cancellationToken);
+        if (await WriteScopeGateAsync<bool>(tenant!, store, found, RecordScopeOperation.Delete, cancellationToken) is { } scopeGate)
         {
-            return NotFound<bool>();
+            return scopeGate;
         }
+
+        RecordData before = found!;
 
         try
         {
@@ -495,7 +499,7 @@ public sealed class RecordPipeline(
 
         var target = await store.FindAsync(request.TargetId, cancellationToken);
         var source = await store.FindAsync(request.SourceId, cancellationToken);
-        var targetVisible = target is not null && await InScopeAsync(tenant!, store, target, RecordScopeOperation.Update, cancellationToken);
+        var targetVisible = target is not null && await InScopeAsync(tenant!, store, target, RecordScopeOperation.Read, cancellationToken);
         if (source is null && targetVisible && await mergeable.FindMergeLinkAsync(request.SourceId, cancellationToken) is { } link)
         {
             // Tekrarlanan istek: kaynak zaten kaldırıldı. Sessizce başarı dönmeyiz; hedefin güncel sürümüyle yeniden denenmeli.
@@ -503,9 +507,16 @@ public sealed class RecordPipeline(
                 $"Bu kayıt zaten birleştirilmiş (hedef: {link.TargetId}, {link.MergedAt:O})."), null, null, null);
         }
 
-        if (source is null || !targetVisible || !await InScopeAsync(tenant!, store, source, RecordScopeOperation.Delete, cancellationToken))
+        if (source is null || !targetVisible || !await InScopeAsync(tenant!, store, source, RecordScopeOperation.Read, cancellationToken))
         {
             return new(NotFound<T>(), null, null, null);
+        }
+
+        // Okunabilir ama işlem kapsamı dışında: hedef güncellenir (Update), kaynak kaldırılır (Delete); aksi halde 403.
+        if (!await InScopeAsync(tenant!, store, target!, RecordScopeOperation.Update, cancellationToken)
+            || !await InScopeAsync(tenant!, store, source, RecordScopeOperation.Delete, cancellationToken))
+        {
+            return new(RecordResult<T>.Fail(RecordErrorCode.PermissionDenied, ServerMessages.Record.PermissionDenied), null, null, null);
         }
 
         if ((await fieldAccess.GetHiddenFieldsAsync(tenant!, store.EntityKey, cancellationToken)).Count > 0)
@@ -551,12 +562,35 @@ public sealed class RecordPipeline(
             return false;
         }
 
+        // Kapsamı üst kayıttan türeyen alt kayıt: ekleme, silme ve atama ana kaydın güncellemesidir (ana kaydın Update düzeyi).
+        if (store.ScopeEntityKey != store.EntityKey && operation is (RecordScopeOperation.Delete or RecordScopeOperation.Assign))
+        {
+            operation = RecordScopeOperation.Update;
+        }
+
         if (!store.UsesOwnerScope || await dataScope.GetOwnersAsync(tenant, store.ScopeEntityKey, operation, cancellationToken) is not { } owners)
         {
             return true;
         }
 
         return await store.IsInOwnerScopeAsync(record, owners, cancellationToken);
+    }
+
+    /// <summary>
+    /// Güncelleme/silme için iki aşamalı kapsam kapısı: önce okuma kapsamı (kayıt yok ya da okunamıyorsa 404, varlığı sızmaz),
+    /// sonra işlem kapsamı (okunabilir ama işlem kapsamı dışındaysa 403). Geçerse <c>null</c>.
+    /// </summary>
+    private async Task<RecordResult<T>?> WriteScopeGateAsync<T>(
+        TenantContext tenant, IRecordStore store, RecordData? record, RecordScopeOperation operation, CancellationToken cancellationToken)
+    {
+        if (record is null || !await InScopeAsync(tenant, store, record, RecordScopeOperation.Read, cancellationToken))
+        {
+            return NotFound<T>();
+        }
+
+        return await InScopeAsync(tenant, store, record, operation, cancellationToken)
+            ? null
+            : RecordResult<T>.Fail(RecordErrorCode.PermissionDenied, ServerMessages.Record.PermissionDenied);
     }
 
     // Özel alanı olan türde etkin alan tanımları; diğerlerinde boş (veritabanına gidilmez).

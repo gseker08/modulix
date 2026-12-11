@@ -178,6 +178,8 @@ public class ModulixDbContext(
 
     public DbSet<RoleScopeOverride> RoleScopeOverrides => Set<RoleScopeOverride>();
 
+    public DbSet<RoleScopeOperationOverride> RoleScopeOperationOverrides => Set<RoleScopeOperationOverride>();
+
     public DbSet<TenantScopeLimit> TenantScopeLimits => Set<TenantScopeLimit>();
 
     public DbSet<MembershipCompany> MembershipCompanies => Set<MembershipCompany>();
