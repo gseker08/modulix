@@ -258,6 +258,12 @@ public static class CoreAccess
     /// <summary>Giden webhook uç noktaları (ADR-0064).</summary>
     public const string ManageWebhooks = "core.webhooks.manage";
 
+    /// <summary>E-posta şablonlarını görme, önizleme ve kişisel şablon (ADR-0066). Yönetim izni değildir: "Yönetim" bölümünü açmaz.</summary>
+    public const string ReadTemplates = "core.templates.read";
+
+    /// <summary>Kuruluş ve ekip e-posta şablonlarını yönetme (ADR-0066).</summary>
+    public const string ManageTemplates = "core.templates.manage";
+
     public const string ReadAudit = "core.audit.read";
 
     /// <summary>Özelleştirme (Y9): özel alanlar, listeler ve sektör profili.</summary>
@@ -307,7 +313,7 @@ public static class CoreAccess
     public static IReadOnlyList<string> AdministrationPermissions { get; } =
         [ManageUsers, ManageRoles, ManageSettings, ReadAudit, ManageCustomization, ManageCompanies, ReadCommunication, ManageCommunication, SuppressCommunication,
          ReadAutomation, ManageAutomation, PublishAutomation, RunAutomation, ReadAutomationLogs, ApproveAutomation, ManageApprovals,
-         RunImports, ReadImports, RollbackImports, ImportPeople, ManageHolidays, ManageExchangeRates, ManageNumbering, ManageWebhooks];
+         RunImports, ReadImports, RollbackImports, ImportPeople, ManageHolidays, ManageExchangeRates, ManageNumbering, ManageWebhooks, ManageTemplates];
 }
 
 /// <summary>Bir rolün menü düzeninde bir satır (E8): öğe anahtarı (arayüz katalog kimliği), sıra (boşsa katalog sırası) ve gizli olup olmadığı.</summary>
