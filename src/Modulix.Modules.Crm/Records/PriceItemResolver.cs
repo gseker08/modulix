@@ -75,9 +75,9 @@ internal sealed class PriceItemResolver(IModuleData data) : IPriceItemResolver
     private static string Describe(PriceItemRequest request) => request.Method switch
     {
         PricingRules.PricingPercentOfList => $"Liste fiyatının %{request.Percent:0.####}'i",
-        PricingRules.PricingMarkupCurrentCost => $"Güncel maliyet + %{request.Percent:0.####} markup",
-        PricingRules.PricingMarginCurrentCost => $"Güncel maliyet, %{request.Percent:0.####} marj",
-        PricingRules.PricingMarkupStandardCost => $"Standart maliyet + %{request.Percent:0.####} markup",
-        _ => $"Standart maliyet, %{request.Percent:0.####} marj",
+        PricingRules.PricingMarkupCurrentCost => $"Güncel maliyet üstü kâr %{request.Percent:0.####}",
+        PricingRules.PricingMarginCurrentCost => $"Güncel maliyete göre marj %{request.Percent:0.####}",
+        PricingRules.PricingMarkupStandardCost => $"Standart maliyet üstü kâr %{request.Percent:0.####}",
+        _ => $"Standart maliyete göre marj %{request.Percent:0.####}",
     };
 }
