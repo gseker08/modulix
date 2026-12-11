@@ -42,14 +42,11 @@ internal static class CompanyScope
     public static Guid? IdOf(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var id) ? id : null;
 
-    /// <summary>Firmayı görüp görmediği denetlenir ve ortak kaydıyla yüklenir; erişilemeyen firma "bulunamadı" sayılır.</summary>
+    /// <summary>Ana firma denetlenir (görülemiyorsa "bulunamadı", güncelleme kapsamı dışındaysa 403) ve ortak kaydıyla yüklenir.</summary>
     public static async Task<Company> RequireCompanyAsync(CrmStoreContext context, string field, JsonObject values, CancellationToken cancellationToken)
     {
         var companyId = IdOf(values[field]) ?? throw Invalid(field, ServerMessages.Validation.Required);
-        if (!await CompanyLinks.CanSeeCompanyAsync(context, companyId, cancellationToken))
-        {
-            throw Invalid(field, CrmMessages.Lookup.CompanyNotFound);
-        }
+        await CompanyLinks.RequireEditableCompanyAsync(context, companyId, field, cancellationToken);
 
         return await context.Data.Set<Company>().Include(c => c.Party).SingleAsync(c => c.Id == companyId, cancellationToken);
     }

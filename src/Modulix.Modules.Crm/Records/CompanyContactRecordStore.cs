@@ -48,6 +48,46 @@ internal static class CompanyLinks
         return scope is null || (owner.OwnerId is { } ownerId && scope.Contains(ownerId));
     }
 
+    /// <summary>
+    /// Alt kayıt yazımı için ana firma denetimi: firma görülemiyorsa bugünkü "bulunamadı" alan hatası; görülüyor ama güncelleme
+    /// kapsamı dışındaysa yetkisiz (403). Bağ hedefleri (<see cref="CanSeeCompanyAsync"/>) okuma düzeyinde kalır.
+    /// </summary>
+    public static async Task RequireEditableCompanyAsync(
+        CrmStoreContext context, Guid companyId, string field, CancellationToken cancellationToken)
+    {
+        if (!await CanSeeCompanyAsync(context, companyId, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError(field, CrmMessages.Lookup.CompanyNotFound)]);
+        }
+
+        if (await context.Access.GetOwnersAsync(CrmModule.Entities.Company, RecordScopeOperation.Update, cancellationToken) is { } scope)
+        {
+            var owner = await context.Data.Set<Company>().AsNoTracking()
+                .Where(c => c.Id == companyId).Select(c => c.OwnerId).SingleOrDefaultAsync(cancellationToken);
+            if (owner is not { } ownerId || !scope.Contains(ownerId))
+            {
+                throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+            }
+        }
+    }
+
+    /// <summary>Alt kayıt yazımı için ana kişi denetimi (<see cref="RequireEditableCompanyAsync"/> ile aynı kural).</summary>
+    public static async Task RequireEditableContactAsync(
+        CrmStoreContext context, Guid contactId, string field, CancellationToken cancellationToken)
+    {
+        if (!await CanSeeContactAsync(context, contactId, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError(field, CrmMessages.Lookup.ContactNotFound)]);
+        }
+
+        if (await context.Access.GetOwnersAsync(CrmModule.Entities.Contact, RecordScopeOperation.Update, cancellationToken) is { } scope
+            && !await context.Data.Set<Contact>().AsNoTracking().Where(c => c.Id == contactId)
+                .Where(ContactRecordStore.VisibleTo(context.Data, scope)).AnyAsync(cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+    }
+
     /// <summary>Kişiyi çağıran görebilir mi (kişi okuma izni ve ADR-0010 görünürlüğü)?</summary>
     public static async Task<bool> CanSeeContactAsync(CrmStoreContext context, Guid contactId, CancellationToken cancellationToken)
     {
@@ -150,6 +190,11 @@ internal sealed class CompanyContactRecordStore(CrmStoreContext context) : CrmRe
         else if (!await CompanyLinks.CanSeeCompanyAsync(Context, companyId.Value, cancellationToken))
         {
             errors.Add(new RecordFieldError("companyId", CrmMessages.Lookup.CompanyNotFound));
+        }
+        else
+        {
+            // Görülüyor ama güncelleme kapsamı dışındaysa yetkisiz (403).
+            await CompanyLinks.RequireEditableCompanyAsync(Context, companyId.Value, "companyId", cancellationToken);
         }
 
         if (contactId is null)

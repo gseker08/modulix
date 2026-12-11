@@ -166,6 +166,31 @@ internal sealed class RoleScopeOverrideConfiguration : IEntityTypeConfiguration<
     }
 }
 
+internal sealed class RoleScopeOperationOverrideConfiguration : IEntityTypeConfiguration<RoleScopeOperationOverride>
+{
+    public void Configure(EntityTypeBuilder<RoleScopeOperationOverride> builder)
+    {
+        // Tenant verisi: işlem başına (güncelleme/silme/atama) kapsam hücresi; Row-Level Security ile korunur (migration: TenantIsolationSql).
+        builder.ToTable("RoleScopeOperationOverrides", DatabaseSchemas.Core);
+        builder.HasKey(o => o.Id);
+        builder.Property(o => o.Id).ValueGeneratedNever();
+        builder.Property(o => o.TenantId).IsRequired();
+        builder.Property(o => o.EntityKey).HasMaxLength(AccessKeys.EntityKeyMaxLength).IsRequired();
+        builder.Property(o => o.Operation).IsRequired();
+        builder.Property(o => o.Scope).IsRequired();
+
+        // Bir rolün bir türde bir işlem için tek hücresi olur.
+        builder.HasIndex(o => new { o.TenantId, o.RoleId, o.EntityKey, o.Operation }).IsUnique();
+
+        // Rol yabancı anahtarı tenant içindedir; rol silinince hücreleri de silinir.
+        builder.HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(o => new { o.TenantId, o.RoleId })
+            .HasPrincipalKey(r => new { r.TenantId, r.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class TenantScopeLimitConfiguration : IEntityTypeConfiguration<TenantScopeLimit>
 {
     public void Configure(EntityTypeBuilder<TenantScopeLimit> builder)
