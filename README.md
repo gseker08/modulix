@@ -981,7 +981,16 @@ Firma, giden e-postalarda görünen adı ve yanıt adresini (Reply-To) belirler;
 - **İzinler:** `core.email.read` (ayar, liste, özet), `core.email.manage` (ayar yazma, yeniden deneme).
 - **Kurallar:** gönderen (From) adresi platformundur; firma yalnız görünen ad (en çok 200 karakter, satır sonu yok) ve Reply-To (geçerli adres, en çok 320) tanımlar; ayar gönderim anında uygulanır. `TenantId`'siz platform e-postasına (parola sıfırlama vb.) firma ayarı asla uygulanmaz. Gönderim kayıtları gövdesizdir (alıcı, konu, durum, deneme sayısı, kısaltılmış hata). Yeniden deneme yalnızca `Failed` satırda, satır başına en çok 3 kez, koşullu güncellemeyle yapılır (aksi 409); denetim kaydı aynı transaction'dadır. Ayar tablosu (`platform.TenantEmailSettings`) tenant-export ve tenant-delete kapsamındadır.
 - **Ekran** (`/yonetim/eposta`, `Pages/Admin/Email.razor`): "Gönderim ayarları" sekmesinde gönderen kimliği formu (409'da girilenler korunur, "Güncel hâli yükle") ve son 24 saat/bekleyen/başarısız özeti; "Gönderim kayıtları" sekmesinde Tümü/Bekleyen/Başarısız görünümü, alıcı-konu araması, sunucu sıralaması ve sayfalaması, başarısız kayıtta yeniden deneme. Okuma `core.email.read`, yazma ve yeniden deneme `core.email.manage`.
-- **Kalan:** firma SMTP'si (dilim 2) ve posta kutuları (dilim 3).
+- **Kalan:** posta kutuları (dilim 3).
+
+### Firmaya özel SMTP — dilim 2
+
+Firma iletilerini kendi SMTP sunucusundan gönderebilir; varsayılan Modülix sunucusudur.
+
+- **Uçlar** (`/api/email/smtp`): `GET` (kayıtlı ayar; parola yanıtta yoktur, yalnızca `hasPassword`), `PUT` (kaydet; `version`, boş `password` kayıtlıyı korur, `clearPassword` siler), `POST /test` (gövdedeki bilgilerle deneme iletisi), `POST /enable`, `POST /disable` (gövde `version`). İzinler `core.email.read` / `core.email.manage`.
+- **Kurallar:** parola şifreli saklanır, hiçbir yanıtta ve `tenant-export`'ta yer almaz. Sunucu adresi SSRF denetiminden geçer (özel/yerel ağ adresleri reddedilir; yalnız `Email:TenantSmtp:AllowPrivateNetworks=true` ile açılır) ve yalnız 25, 465, 587, 2525 portları kabul edilir. Sınama hız sınırlıdır (3/dk, 20/saat; aşımda 429). Sınanmadan etkinleştirme 409 döner; sunucu, port, şifreleme, gönderen adresi, kullanıcı adı ya da parola değişince ayar otomatik devre dışı kalır ve yeniden sınanmalıdır.
+- **Arıza:** platform sunucusuna geri düşme yoktur. 3 ardışık gönderim hatasında ya da kimlik doğrulama hatasında durum `Hata` olur, yöneticilere bir kez bildirim ve e-posta gider; iletiler kuyrukta bekler, ayar düzeltilip yeniden sınanınca gönderilir. Platform e-postaları (parola sıfırlama vb.) her zaman platform sunucusundan gider.
+- **Ekran:** `/yonetim/eposta` → "Gönderim ayarları" → "Gönderim sunucusu" kartı (`Components/EmailSmtpPanel.razor`): sunucu seçimi, bağlantı alanları, durum rozeti, "Bağlantıyı sına", Kaydet, Etkinleştir, onaylı Devre dışı bırak.
 
 ## Loglar ve izleme (gözlemlenebilirlik, A2)
 

@@ -1,0 +1,335 @@
+@using System.Net
+@using Modulix.Shared.Email
+@inject ApiClient Api
+@inject ToastService Toasts
+
+@* Firmaya özel SMTP (ADR-0067 dilim 2): sunucu seçimi, bağlantı bilgileri, sınama, etkinleştirme. Parola yanıtta hiç gelmez (yalnız HasPassword).
+   Yetki sunucuda denetlenir; ManageEmail yoksa alanlar kapalı, düğmeler gizlidir. *@
+<section class="section-card" aria-labelledby="email-smtp-title">
+    <div class="section-card-head">
+        <div class="section-card-heading">
+            <h2 id="email-smtp-title" class="section-card-title">@Texts.Get("emailadmin.smtp.title")</h2>
+            <p class="section-card-description">@Texts.Get("emailadmin.smtp.help")</p>
+        </div>
+    </div>
+    <div class="section-card-body">
+        @if (loading)
+        {
+            <LoadingState />
+        }
+        else
+        {
+            <Notice Text="@message" Failed="true" />
+            @if (conflict)
+            {
+                <div class="form-actions">
+                    <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="LoadAsync">@Texts.Get("emailadmin.conflict.reload")</button>
+                </div>
+            }
+
+            <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <ErrorSummary Errors="@errors" />
+                <fieldset class="mb-3" disabled="@(!CanManage)">
+                    <legend class="form-label">@Texts.Get("emailadmin.smtp.choice")</legend>
+                    <div class="form-check">
+                        <input id="smtp-mode-platform" class="form-check-input" type="radio" name="smtp-mode" checked="@(!useOwn)" @onchange="() => ChooseOwn(false)" aria-describedby="smtp-mode-platform-help" />
+                        <label class="form-check-label" for="smtp-mode-platform">@Texts.Get("emailadmin.smtp.mode.platform")</label>
+                        <small id="smtp-mode-platform-help" class="text-muted d-block">@Texts.Get("emailadmin.smtp.mode.platform.help")</small>
+                    </div>
+                    <div class="form-check">
+                        <input id="smtp-mode-own" class="form-check-input" type="radio" name="smtp-mode" checked="@useOwn" @onchange="() => ChooseOwn(true)" aria-describedby="smtp-mode-own-help" />
+                        <label class="form-check-label" for="smtp-mode-own">@Texts.Get("emailadmin.smtp.mode.own")</label>
+                        <small id="smtp-mode-own-help" class="text-muted d-block">@Texts.Get("emailadmin.smtp.mode.own.help")</small>
+                    </div>
+                </fieldset>
+
+                @if (useOwn)
+                {
+                    <div class="form-grid">
+                        <div class="span-8">
+                            <label class="form-label" for="smtp-host">@Texts.Get("emailadmin.smtp.host")</label>
+                            <input id="smtp-host" class="form-control" maxlength="255" autocomplete="off" disabled="@(!CanManage)" @bind="host" />
+                            <FieldError Field="host" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="smtp-port">@Texts.Get("emailadmin.smtp.port")</label>
+                            <input id="smtp-port" class="form-control" type="number" min="1" max="65535" disabled="@(!CanManage)" @bind="port" />
+                            <FieldError Field="port" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="smtp-security">@Texts.Get("emailadmin.smtp.security")</label>
+                            <select id="smtp-security" class="form-select" disabled="@(!CanManage)" @bind="security">
+                                <option value="StartTls">@Texts.Get("emailadmin.smtp.security.starttls")</option>
+                                <option value="Ssl">@Texts.Get("emailadmin.smtp.security.ssl")</option>
+                            </select>
+                            <FieldError Field="security" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="smtp-from">@Texts.Get("emailadmin.smtp.fromAddress")</label>
+                            <input id="smtp-from" class="form-control" type="email" maxlength="320" disabled="@(!CanManage)" @bind="fromAddress" />
+                            <FieldError Field="fromAddress" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="smtp-user">@Texts.Get("emailadmin.smtp.userName")</label>
+                            <input id="smtp-user" class="form-control" maxlength="256" autocomplete="off" disabled="@(!CanManage)" @bind="userName" />
+                            <FieldError Field="userName" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="smtp-password">@Texts.Get("emailadmin.smtp.password")</label>
+                            <input id="smtp-password" class="form-control" type="password" maxlength="512" autocomplete="new-password" aria-describedby="smtp-password-help"
+                                   placeholder="@(HasSavedPassword ? Texts.Get("emailadmin.smtp.password.saved") : null)" disabled="@(!CanManage)" @bind="password" />
+                            <small id="smtp-password-help" class="text-muted">@Texts.Get("emailadmin.smtp.password.help")</small>
+                            <FieldError Field="password" Errors="errors" />
+                            @if (HasSavedPassword)
+                            {
+                                <div class="form-check mt-2">
+                                    <input id="smtp-clear-password" class="form-check-input" type="checkbox" disabled="@(!CanManage)" @bind="clearPassword" />
+                                    <label class="form-check-label" for="smtp-clear-password">@Texts.Get("emailadmin.smtp.password.clear")</label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    @if (EmailAdminText.UsesOwnServer(saved))
+                    {
+                        <p class="mt-3 mb-0" role="status">
+                            <span class="badge @EmailAdminText.SmtpStatusBadge(saved)">@EmailAdminText.SmtpStatusLabel(saved)</span>
+                            @if (EmailAdminText.SmtpStatusKey(saved) == "error")
+                            {
+                                <span class="ms-2">@Texts.Get("emailadmin.smtp.error.text")</span>
+                            }
+                            @if (saved!.TestedAt is { } testedAt)
+                            {
+                                <small class="text-muted d-block">@Texts.Get("emailadmin.smtp.tested", CrmLabels.Time(testedAt), Texts.Get(saved.TestOk ? "emailadmin.smtp.tested.ok" : "emailadmin.smtp.tested.failed"))</small>
+                            }
+                        </p>
+                    }
+
+                    @if (testResult is not null)
+                    {
+                        <div class="mt-3" role="status">
+                            @if (testResult.Ok)
+                            {
+                                <span class="badge stage-won">@Texts.Get("emailadmin.smtp.test.ok")</span>
+                                <span class="ms-2">@Texts.Get("emailadmin.smtp.test.sent", testResult.SentTo ?? "")</span>
+                            }
+                            else
+                            {
+                                <span class="badge stage-lost">@Texts.Get("emailadmin.smtp.test.failed")</span>
+                                <span class="ms-2">@testResult.Error</span>
+                            }
+                            @if (!testResult.SavedMatches)
+                            {
+                                <small class="text-muted d-block">@Texts.Get("emailadmin.smtp.test.notSaved")</small>
+                            }
+                        </div>
+                    }
+                }
+
+                @if (CanManage)
+                {
+                    <div class="form-actions">
+                        @if (!useOwn && EmailAdminText.CanDisable(saved))
+                        {
+                            <ConfirmAction Class="btn btn-outline-danger" Disabled="@busy" Question="@Texts.Get("emailadmin.smtp.disable.question")" OnConfirm="DisableAsync">@Texts.Get("emailadmin.smtp.disable")</ConfirmAction>
+                        }
+                        @if (useOwn)
+                        {
+                            @if (EmailAdminText.CanDisable(saved))
+                            {
+                                <ConfirmAction Class="btn btn-outline-danger" Disabled="@busy" Question="@Texts.Get("emailadmin.smtp.disable.question")" OnConfirm="DisableAsync">@Texts.Get("emailadmin.smtp.disable")</ConfirmAction>
+                            }
+                            @if (EmailAdminText.CanEnable(saved))
+                            {
+                                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="EnableAsync">@Texts.Get("emailadmin.smtp.enable")</button>
+                            }
+                            <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(testing ? "true" : "false")" @onclick="TestAsync">@Texts.Get("emailadmin.smtp.test")</button>
+                            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(saving ? "true" : "false")">@Texts.Get("common.save")</button>
+                        }
+                    </div>
+                }
+            </form>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>Yazma izni (<c>core.email.manage</c>); yoksa alanlar kapalı, düğmeler gizli. Sunucu da denetler.</summary>
+    [Parameter] public bool CanManage { get; set; }
+
+    private SmtpSettingsDto? saved;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private SmtpTestResultDto? testResult;
+    private string host = "";
+    private int? port = 587;
+    private string security = "StartTls";
+    private string fromAddress = "";
+    private string userName = "";
+    private string password = "";
+    private bool clearPassword;
+    private bool useOwn;
+    private string? message;
+    private bool loading = true;
+    private bool busy;
+    private bool saving;
+    private bool testing;
+    private bool conflict;
+
+    private bool HasSavedPassword => saved is { HasPassword: true };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private void ChooseOwn(bool own)
+    {
+        useOwn = own;
+        message = null;
+        errors = null;
+    }
+
+    // Çakışmada kullanıcı bilerek güncel hâli ister: girilenler silinir.
+    private async Task LoadAsync()
+    {
+        busy = true;
+        conflict = false;
+        message = null;
+        errors = null;
+        testResult = null;
+        var result = await Api.GetAsync<SmtpSettingsDto>("/api/email/smtp");
+        Apply(result.Value);
+        message = result.Error;
+        loading = false;
+        busy = false;
+    }
+
+    private void Apply(SmtpSettingsDto? dto)
+    {
+        if (dto is null)
+        {
+            return;
+        }
+
+        saved = dto;
+        host = dto.Host ?? "";
+        port = dto.Port ?? 587;
+        security = string.IsNullOrWhiteSpace(dto.Security) ? "StartTls" : dto.Security;
+        fromAddress = dto.FromAddress ?? "";
+        userName = dto.UserName ?? "";
+        password = "";
+        clearPassword = false;
+        useOwn = EmailAdminText.UsesOwnServer(dto);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!useOwn)
+        {
+            return;
+        }
+
+        busy = true;
+        saving = true;
+        message = null;
+        conflict = false;
+        errors = null;
+        var request = new SaveSmtpRequest(
+            EmailAdminText.NullIfBlank(host), port, security, EmailAdminText.NullIfBlank(fromAddress), EmailAdminText.NullIfBlank(userName),
+            EmailAdminText.NullIfBlank(password), clearPassword, saved?.Version ?? 0);
+        var result = await Api.PutAsync<SmtpSettingsDto>("/api/email/smtp", request);
+        if (result.IsSuccess && result.Value is { } dto)
+        {
+            Apply(dto);
+            testResult = null;
+            Toasts.Success(Texts.Get("emailadmin.smtp.saved"));
+        }
+        else if (result.Status == HttpStatusCode.Conflict)
+        {
+            // Girilenler korunur.
+            conflict = true;
+            message = Texts.Get("emailadmin.conflict");
+        }
+        else
+        {
+            message = result.FieldErrors.Count == 0 ? result.Error : null;
+            errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+        }
+
+        saving = false;
+        busy = false;
+    }
+
+    private async Task TestAsync()
+    {
+        busy = true;
+        testing = true;
+        message = null;
+        errors = null;
+        testResult = null;
+        var request = new TestSmtpRequest(
+            EmailAdminText.NullIfBlank(host), port, security, EmailAdminText.NullIfBlank(fromAddress), EmailAdminText.NullIfBlank(userName),
+            EmailAdminText.NullIfBlank(password), clearPassword);
+        var result = await Api.PostAsync<SmtpTestResultDto>("/api/email/smtp/test", request);
+        if (result.IsSuccess && result.Value is { } dto)
+        {
+            testResult = dto;
+            if (dto.SavedMatches)
+            {
+                // Sınama sonucu kayda işlendi: durum satırı için güncel kaydı al (girilenler korunur).
+                var refreshed = await Api.GetAsync<SmtpSettingsDto>("/api/email/smtp");
+                if (refreshed.Value is { } current)
+                {
+                    saved = current;
+                }
+            }
+        }
+        else if (result.FieldErrors.Count > 0)
+        {
+            errors = result.FieldErrors;
+        }
+        else
+        {
+            // 429 (hız sınırı) dahil sunucu metni gösterilir.
+            message = result.Error;
+        }
+
+        testing = false;
+        busy = false;
+    }
+
+    private async Task EnableAsync()
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<SmtpSettingsDto>("/api/email/smtp/enable", new VersionRequest(saved?.Version ?? 0));
+        if (result.IsSuccess && result.Value is { } dto)
+        {
+            Apply(dto);
+            Toasts.Success(Texts.Get("emailadmin.smtp.enabled"));
+        }
+        else
+        {
+            // 409: önce sınanmalı ya da sürüm eski; sunucu metni gösterilir.
+            message = result.Error;
+        }
+
+        busy = false;
+    }
+
+    private async Task DisableAsync()
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<SmtpSettingsDto>("/api/email/smtp/disable", new VersionRequest(saved?.Version ?? 0));
+        if (result.IsSuccess && result.Value is { } dto)
+        {
+            Apply(dto);
+            useOwn = false;
+            Toasts.Success(Texts.Get("emailadmin.smtp.disabled"));
+        }
+        else
+        {
+            message = result.Error;
+        }
+
+        busy = false;
+    }
+}
