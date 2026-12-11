@@ -88,6 +88,9 @@ public class ModulixDbContext(
 
     public DbSet<TenantEmailSettings> TenantEmailSettings => Set<TenantEmailSettings>();
 
+    /// <summary>Firmanın gelen posta kutuları (IMAP); tenant tablosu, RLS'li.</summary>
+    public DbSet<InboundMailbox> InboundMailboxes => Set<InboundMailbox>();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<EventDelivery> EventDeliveries => Set<EventDelivery>();
