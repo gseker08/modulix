@@ -695,6 +695,48 @@ internal static class CrmMessages
 
         public static ServerMessage UnitInUse => ServerMessage.Of("crm.server.pricing.unit-in-use", "Ürünlerde kullanılan birim silinemez.");
 
+        public static ServerMessage UnitGroupNotFound =>
+            ServerMessage.Of("crm.server.pricing.unit-group-not-found", "Birim grubu bulunamadı.");
+
+        public static ServerMessage UnitGroupInactive =>
+            ServerMessage.Of("crm.server.pricing.unit-group-inactive", "Pasif gruba birim eklenemez; önce grubu etkinleştirin.");
+
+        public static ServerMessage UnitGroupLocked =>
+            ServerMessage.Of("crm.server.pricing.unit-group-locked", "Birim başka bir gruba taşınamaz.");
+
+        public static ServerMessage UnitParentRequired =>
+            ServerMessage.Of("crm.server.pricing.unit-parent-required", "Temel olmayan birim için \"şu birimin katı\" seçilmelidir.");
+
+        public static ServerMessage UnitParentOtherGroup =>
+            ServerMessage.Of("crm.server.pricing.unit-parent-other-group", "Üst birim aynı gruptan olmalıdır.");
+
+        public static ServerMessage UnitParentCycle =>
+            ServerMessage.Of("crm.server.pricing.unit-parent-cycle", "Birim kendisinin ya da altındaki bir birimin katı olamaz.");
+
+        public static ServerMessage UnitChainTooDeep =>
+            ServerMessage.Of("crm.server.pricing.unit-chain-too-deep", "Birim zinciri en fazla 8 düzey olabilir.");
+
+        public static ServerMessage UnitFactorRange =>
+            ServerMessage.Of("crm.server.pricing.unit-factor-range", "Temel birime göre hesaplanan katsayı geçersiz: sıfırdan büyük, en çok 10 ondalıklı ve 1 trilyonu aşmayan bir değer olmalıdır.");
+
+        public static ServerMessage UnitBaseFixed =>
+            ServerMessage.Of("crm.server.pricing.unit-base-fixed", "Temel birimin miktarı 1'dir; üst birimi ve katsayısı değiştirilemez.");
+
+        public static ServerMessage UnitBaseDelete =>
+            ServerMessage.Of("crm.server.pricing.unit-base-delete", "Grubun temel birimi silinemez.");
+
+        public static ServerMessage UnitHasChildren =>
+            ServerMessage.Of("crm.server.pricing.unit-has-children", "Başka birimlerin katı olarak kullanılan birim silinemez.");
+
+        public static ServerMessage UnitGroupNameTaken =>
+            ServerMessage.Of("crm.server.pricing.unit-group-name-taken", "Bu grup adı zaten kullanılıyor.");
+
+        public static ServerMessage UnitGroupHasUnits =>
+            ServerMessage.Of("crm.server.pricing.unit-group-has-units", "Birimleri olan grup silinemez; pasifleştirin.");
+
+        public static ServerMessage UnitGroupInUse =>
+            ServerMessage.Of("crm.server.pricing.unit-group-in-use", "Ürünlerde kullanılan birimi olan grup silinemez; pasifleştirin.");
+
         public static ServerMessage SaleEndBeforeStart => ServerMessage.Of("crm.server.pricing.sale-end-before-start", "Satış bitişi başlangıçtan önce olamaz.");
 
         public static ServerMessage QuantityPrecision =>
