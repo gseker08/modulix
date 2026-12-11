@@ -123,11 +123,18 @@ public class BusinessUnitTests(ModulixApiFactory factory) : IClassFixture<Moduli
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/business-units/{sibling.Unit.Id}",
             new UpdateBusinessUnitRequest("Karadeniz Bayi", null, BusinessUnitKindLabels.Dealer))).StatusCode);
 
-        // Ağaç en fazla dört seviyedir (kök dahil): 0 → 1 → 2 → 3, dördüncü alt seviye reddedilir.
+        // Ağaç en fazla sekiz seviyedir (kök dahil): 0 → 7, sekizinci alt seviye (derinlik 8) reddedilir.
         var level2 = await CreateUnitAsync(client, dealer.Unit.Id, "İl", null, BusinessUnitKindLabels.Other);
         var level3 = await CreateUnitAsync(client, level2.Unit.Id, "İlçe", null, BusinessUnitKindLabels.Other);
         Assert.Equal(3, level3.Unit.Depth);
-        Assert.Equal(HttpStatusCode.Conflict, (await Create(client, level3.Unit.Id, "Mahalle", BusinessUnitKindLabels.Other)).StatusCode);
+        var chain = sibling.Unit;
+        for (var depth = 2; depth <= BusinessUnit.MaxDepth; depth++)
+        {
+            chain = (await CreateUnitAsync(client, chain.Id, $"Seviye {depth}", null, BusinessUnitKindLabels.Other)).Unit;
+        }
+
+        Assert.Equal(BusinessUnit.MaxDepth, chain.Depth);
+        Assert.Equal(HttpStatusCode.Conflict, (await Create(client, chain.Id, "Mahalle", BusinessUnitKindLabels.Other)).StatusCode);
 
         // Kök kapatılamaz; kullanıcısı ya da etkin alt departmanı olan departman kapatılamaz.
         Assert.Equal(HttpStatusCode.Conflict, (await SetActive(client, root.Id, false)).StatusCode);

@@ -29,7 +29,14 @@ public sealed record BusinessUnitDto(
     int Depth,
     bool IsActive,
     int MemberCount,
-    string PathNames);
+    string PathNames,
+    string? Division = null,
+    string? Phone = null,
+    string? Email = null,
+    string? Website = null,
+    string? Address = null,
+    Guid? ManagerMembershipId = null,
+    string? ManagerName = null);
 
 public sealed record BusinessUnitMemberDto(Guid MembershipId, Guid UserId, string DisplayName, string Email);
 
@@ -37,7 +44,45 @@ public sealed record BusinessUnitDetailDto(BusinessUnitDto Unit, IReadOnlyList<B
 
 public sealed record CreateBusinessUnitRequest(Guid ParentId, string Name, string? Code, string Kind);
 
-public sealed record UpdateBusinessUnitRequest(string Name, string? Code, string Kind);
+/// <summary>
+/// İletişim alanları ve yönetici yalnızca <see cref="ProfileIncluded"/> açıksa ya da alanlardan biri doluysa uygulanır; böylece bu
+/// alanları tanımayan eski istemcinin isteği onları silmez. Alanları temizlemek için <see cref="ProfileIncluded"/> açık gönderilir.
+/// </summary>
+public sealed record UpdateBusinessUnitRequest(
+    string Name,
+    string? Code,
+    string Kind,
+    string? Division = null,
+    string? Phone = null,
+    string? Email = null,
+    string? Website = null,
+    string? Address = null,
+    Guid? ManagerMembershipId = null,
+    bool ProfileIncluded = false)
+{
+    /// <summary>İstek iletişim alanlarını ve yöneticiyi taşıyor mu (eski istemci taşımaz).</summary>
+    public bool CarriesProfile =>
+        ProfileIncluded || Division is not null || Phone is not null || Email is not null || Website is not null
+        || Address is not null || ManagerMembershipId is not null;
+}
+
+/// <summary>Üst departmanı değiştirir (<c>PUT /api/business-units/{id}/parent</c>); gerekçe zorunludur.</summary>
+public sealed record ChangeBusinessUnitParentRequest(Guid NewParentId, string? Reason);
+
+/// <summary>Üst departman değişikliğinin etkisi; hiçbir şeyi değiştirmeyen önizleme (<c>GET .../parent-change-preview</c>).</summary>
+public sealed record BusinessUnitParentChangePreviewDto(
+    Guid BusinessUnitId,
+    string Name,
+    Guid? CurrentParentId,
+    string CurrentPath,
+    Guid NewParentId,
+    string NewPath,
+    bool IsChange,
+    int MovedUnitCount,
+    int AffectedUserCount,
+    IReadOnlyList<string> GainedRoles,
+    IReadOnlyList<string> LostRoles,
+    IReadOnlyList<string> Warnings);
 
 public sealed record SetBusinessUnitActiveRequest(bool IsActive);
 

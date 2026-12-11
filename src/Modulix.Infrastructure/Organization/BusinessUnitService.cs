@@ -6,6 +6,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Infrastructure.Authorization;
 using Modulix.Core.Modules;
 using Modulix.Core.Organization;
+using Modulix.Core.Platform;
 using Modulix.Core.Records;
 using Modulix.Infrastructure.Persistence;
 
@@ -19,6 +20,7 @@ internal sealed class BusinessUnitService(
     ModulixDbContext db, ITenantContextAccessor tenantAccessor, MembershipPermissions permissions, IAuditWriter audit) : IBusinessUnitService
 {
     private const string PathSeparator = " › ";
+    private const int ReasonMaxLength = 500;
 
     /// <summary>
     /// Yönetici olmayan işlemi yapan yalnızca kendi kapsamındaki departmanları görür ve yönetir (ADR-0026): başka bayilerin
@@ -33,11 +35,12 @@ internal sealed class BusinessUnitService(
         var units = await db.BusinessUnits.AsNoTracking().ToListAsync(cancellationToken);
         var counts = await MemberCountsAsync(cancellationToken);
         var names = units.ToDictionary(u => u.Id, u => u.Name);
+        var managers = await ManagerNamesAsync(units, cancellationToken);
         return units
             .Where(u => visible is null || visible.Contains(u.Id))
             .OrderBy(u => u.Depth)
             .ThenBy(u => u.Name, StringComparer.CurrentCulture)
-            .Select(u => ToSummary(u, names, counts))
+            .Select(u => ToSummary(u, names, counts, managers))
             .ToList();
     }
 
@@ -78,7 +81,7 @@ internal sealed class BusinessUnitService(
     }
 
     public async Task<BusinessUnitDetail?> UpdateAsync(
-        Guid businessUnitId, string name, string? code, string kind, CancellationToken cancellationToken)
+        Guid businessUnitId, string name, string? code, string kind, CancellationToken cancellationToken, BusinessUnitContact? contact = null)
     {
         var tenant = RequireTenant();
         var unit = await db.BusinessUnits.SingleOrDefaultAsync(u => u.Id == businessUnitId, cancellationToken);
@@ -92,6 +95,21 @@ internal sealed class BusinessUnitService(
         unit.Rename(name);
         unit.SetCode(code);
         unit.SetKind(kind);
+        if (contact is not null)
+        {
+            unit.SetContact(contact.Division, contact.Phone, contact.Email, contact.Website, contact.Address);
+            if (contact.ManagerMembershipId != unit.ManagerMembershipId)
+            {
+                // Yönetici değişmediyse yeniden doğrulanmaz: sonradan devre dışı kalan yönetici alanda kalır.
+                if (contact.ManagerMembershipId is { } managerId)
+                {
+                    await EnsureManagerAsync(tenant, managerId, cancellationToken);
+                }
+
+                unit.SetManager(contact.ManagerMembershipId);
+            }
+        }
+
         await EnsureUniqueNameAsync(unit.ParentId, unit.Name, unit.Id, cancellationToken);
         var after = Snapshot(unit, parentName);
         if (!JsonNode.DeepEquals(before, after))
@@ -101,6 +119,222 @@ internal sealed class BusinessUnitService(
 
         await db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(unit, cancellationToken);
+    }
+
+    public async Task<BusinessUnitParentChangePreview?> PreviewParentChangeAsync(
+        Guid businessUnitId, Guid newParentId, CancellationToken cancellationToken)
+    {
+        RequireTenant();
+        var units = await db.BusinessUnits.AsNoTracking().ToListAsync(cancellationToken);
+        if (await PlanMoveAsync(units, businessUnitId, newParentId, cancellationToken) is not { } plan)
+        {
+            return null;
+        }
+
+        var names = units.ToDictionary(u => u.Id, u => u.Name);
+        var currentPath = PathNames(plan.Unit, names);
+        var newPath = $"{PathNames(plan.Target, names)}{PathSeparator}{plan.Unit.Name}";
+        if (!plan.IsChange)
+        {
+            return new BusinessUnitParentChangePreview(
+                plan.Unit.Id, plan.Unit.Name, plan.Unit.ParentId, currentPath, plan.Target.Id, currentPath,
+                IsChange: false, MovedUnitCount: 0, AffectedUserCount: 0, [], [], []);
+        }
+
+        var subtreeIds = plan.Subtree.Select(u => u.Id).ToList();
+        var affectedUsers = await db.BusinessUnitMembers.AsNoTracking()
+            .Where(m => subtreeIds.Contains(m.BusinessUnitId))
+            .Select(m => m.MembershipId)
+            .Distinct()
+            .CountAsync(cancellationToken);
+
+        // Devralınan roller: üst zincirdeki "alt departmanlara da uygula" rolleri; taşınan departmanın kendi rolleri değişmez.
+        var oldRoles = await InheritedRolesAsync(PathIds(plan.Unit.Path).Where(id => id != plan.Unit.Id).ToList(), cancellationToken);
+        var newRoles = await InheritedRolesAsync(PathIds(plan.Target.Path), cancellationToken);
+        var gained = newRoles.Where(r => !oldRoles.ContainsKey(r.Key)).Select(r => r.Value).OrderBy(n => n, StringComparer.CurrentCulture).ToList();
+        var lost = oldRoles.Where(r => !newRoles.ContainsKey(r.Key)).Select(r => r.Value).OrderBy(n => n, StringComparer.CurrentCulture).ToList();
+
+        var warnings = new List<string>();
+        if (affectedUsers > 0)
+        {
+            warnings.Add($"{affectedUsers} kullanıcının \"departman ve altı\" kapsamındaki kayıt görünürlüğü yeni konuma göre değişir.");
+        }
+
+        if (affectedUsers > 0 && lost.Count > 0)
+        {
+            warnings.Add("Üst departmandan devralınan bazı roller bu kullanıcılar için kalkar.");
+        }
+
+        if (affectedUsers > 0 && gained.Count > 0)
+        {
+            warnings.Add("Yeni üst departmandan devralınan roller bu kullanıcılara eklenir.");
+        }
+
+        return new BusinessUnitParentChangePreview(
+            plan.Unit.Id, plan.Unit.Name, plan.Unit.ParentId, currentPath, plan.Target.Id, newPath,
+            IsChange: true, plan.Subtree.Count, affectedUsers, gained, lost, warnings);
+    }
+
+    public async Task<BusinessUnitDetail?> ChangeParentAsync(
+        Guid businessUnitId, Guid newParentId, string? reason, CancellationToken cancellationToken)
+    {
+        var tenant = RequireTenant();
+        var units = await db.BusinessUnits.ToListAsync(cancellationToken);
+        var visible = await VisibleAsync(cancellationToken);
+        if (!IsMoveVisible(units, businessUnitId, newParentId, visible))
+        {
+            return null;
+        }
+
+        var trimmedReason = reason?.Trim();
+        if (string.IsNullOrEmpty(trimmedReason))
+        {
+            throw new ArgumentException("Üst departmanı değiştirmek için gerekçe yazın.", "reason");
+        }
+
+        if (trimmedReason.Length > ReasonMaxLength)
+        {
+            throw new ArgumentException($"Gerekçe en fazla {ReasonMaxLength} karakter olabilir.", "reason");
+        }
+
+        var plan = (await PlanMoveAsync(units, businessUnitId, newParentId, cancellationToken))!;
+        if (!plan.IsChange)
+        {
+            return await DetailAsync(plan.Unit, cancellationToken);
+        }
+
+        var names = units.ToDictionary(u => u.Id, u => u.Name);
+        var oldParentName = plan.Unit.ParentId is { } oldParentId ? names.GetValueOrDefault(oldParentId) : null;
+        var before = new JsonObject { ["parent"] = oldParentName, ["path"] = PathNames(plan.Unit, names) };
+
+        var oldPrefix = plan.Unit.Path;
+        var oldDepth = plan.Unit.Depth;
+        try
+        {
+            plan.Unit.MoveTo(plan.Target, plan.Height);
+        }
+        catch (ArgumentException ex) when (ex.ParamName == "newParent")
+        {
+            throw new BusinessUnitConflictException(ex.Message.Replace($" (Parameter '{ex.ParamName}')", string.Empty));
+        }
+
+        var depthDelta = plan.Unit.Depth - oldDepth;
+        foreach (BusinessUnit descendant in plan.Subtree.Where(u => u.Id != plan.Unit.Id))
+        {
+            descendant.Rebase(oldPrefix, plan.Unit.Path, depthDelta);
+        }
+
+        // Yol ve gerekçe yalnızca sonraki hâlde yazılır; değişiklik farkında görünürler (SetMembershipBusinessUnit örüntüsü).
+        var after = new JsonObject
+        {
+            ["parent"] = plan.Target.Name,
+            ["path"] = PathNames(plan.Unit, names),
+            ["parentChangeReason"] = trimmedReason,
+            ["movedUnitCount"] = plan.Subtree.Count,
+        };
+        Audit(tenant, plan.Unit.Id, AuditAction.Updated, before, after);
+
+        // Taşınan departman ve altındaki bütün departmanlar tek kaydetmede güncellenir (yetki önbelleği bu kayıttan geçersiz olur).
+        await db.SaveChangesAsync(cancellationToken);
+        return await DetailAsync(plan.Unit, cancellationToken);
+    }
+
+    /// <summary>İşlemcinin kapsamı: kaynak ve hedef departman görünür olmalı; yoksa ya da görünmüyorsa "bulunamadı".</summary>
+    private static bool IsMoveVisible(IReadOnlyList<BusinessUnit> units, Guid unitId, Guid targetId, IReadOnlySet<Guid>? visible) =>
+        units.Any(u => u.Id == unitId)
+        && units.Any(u => u.Id == targetId)
+        && (visible is null || (visible.Contains(unitId) && visible.Contains(targetId)));
+
+    /// <summary>
+    /// Taşıma kurallarını sırayla uygular (ihlalde <see cref="BusinessUnitConflictException"/>) ve etkilenen düğümleri döner.
+    /// Kapsam dışı ya da bulunamayan departman için null. Hedef mevcut üst departmansa <c>IsChange</c> false'tur.
+    /// </summary>
+    private async Task<MovePlan?> PlanMoveAsync(
+        IReadOnlyList<BusinessUnit> units, Guid unitId, Guid targetId, CancellationToken cancellationToken)
+    {
+        var visible = await VisibleAsync(cancellationToken);
+        if (!IsMoveVisible(units, unitId, targetId, visible))
+        {
+            return null;
+        }
+
+        var unit = units.Single(u => u.Id == unitId);
+        var target = units.Single(u => u.Id == targetId);
+        if (unit.IsRoot)
+        {
+            throw new BusinessUnitConflictException("Kök departman taşınamaz.");
+        }
+
+        if (target.Id == unit.Id || target.Path.StartsWith(unit.Path, StringComparison.Ordinal))
+        {
+            throw new BusinessUnitConflictException("Departman kendisinin ya da alt departmanının altına taşınamaz.");
+        }
+
+        if (!target.IsActive)
+        {
+            throw new BusinessUnitConflictException("Kapalı bir departmanın altına departman taşınamaz.");
+        }
+
+        var subtree = units.Where(u => u.Path.StartsWith(unit.Path, StringComparison.Ordinal)).ToList();
+        if (target.Id == unit.ParentId)
+        {
+            return new MovePlan(unit, target, subtree, 0, IsChange: false);
+        }
+
+        var height = subtree.Max(u => u.Depth) - unit.Depth;
+        if (target.Depth + 1 + height > BusinessUnit.MaxDepth)
+        {
+            throw new BusinessUnitConflictException($"Departman ağacı en fazla {BusinessUnit.MaxDepth + 1} seviye olabilir.");
+        }
+
+        await EnsureUniqueNameAsync(target.Id, unit.Name, unit.Id, cancellationToken);
+        return new MovePlan(unit, target, subtree, height, IsChange: true);
+    }
+
+    private sealed record MovePlan(BusinessUnit Unit, BusinessUnit Target, List<BusinessUnit> Subtree, int Height, bool IsChange);
+
+    private static List<Guid> PathIds(string path) =>
+        path.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(segment => Guid.TryParseExact(segment, "N", out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .ToList();
+
+    /// <summary>Verilen departmanlardan alt departmanlara aktarılan (sistem dışı) roller: rol kimliği → ad.</summary>
+    private async Task<Dictionary<Guid, string>> InheritedRolesAsync(List<Guid> unitIds, CancellationToken cancellationToken) =>
+        await (
+            from assignment in db.BusinessUnitRoles.AsNoTracking()
+            join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+            where assignment.InheritToChildren && unitIds.Contains(assignment.BusinessUnitId) && !role.IsSystem
+            select new { role.Id, role.Name })
+            .Distinct()
+            .ToDictionaryAsync(r => r.Id, r => r.Name, cancellationToken);
+
+    // Yönetici aynı tenant'ın etkin üyeliği olmalı; destek erişimi, devre dışı ve davet bekleyen üyelik yönetici olamaz.
+    // Üyelikler platform tablosundadır (RLS dışı); TenantId bu yüzden açıkça denetlenir.
+    private async Task EnsureManagerAsync(TenantContext tenant, Guid membershipId, CancellationToken cancellationToken)
+    {
+        if (!await db.Memberships.AnyAsync(
+                m => m.Id == membershipId && m.TenantId == tenant.TenantId && m.Status == MembershipStatus.Active, cancellationToken))
+        {
+            throw new ArgumentException("Yönetici bu firmanın etkin bir kullanıcısı olmalıdır.", "managerMembershipId");
+        }
+    }
+
+    private async Task<Dictionary<Guid, string>> ManagerNamesAsync(IEnumerable<BusinessUnit> units, CancellationToken cancellationToken)
+    {
+        var tenant = RequireTenant();
+        var ids = units.Where(u => u.ManagerMembershipId is not null).Select(u => u.ManagerMembershipId!.Value).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await (
+            from membership in db.Memberships.AsNoTracking()
+            join user in db.Users.AsNoTracking() on membership.UserId equals user.Id
+            where ids.Contains(membership.Id) && membership.TenantId == tenant.TenantId
+            select new { membership.Id, user.DisplayName })
+            .ToDictionaryAsync(r => r.Id, r => r.DisplayName, cancellationToken);
     }
 
     public async Task<BusinessUnitDetail?> SetActiveAsync(Guid businessUnitId, bool isActive, CancellationToken cancellationToken)
@@ -187,7 +421,8 @@ internal sealed class BusinessUnitService(
     {
         var units = await db.BusinessUnits.AsNoTracking().ToListAsync(cancellationToken);
         var names = units.ToDictionary(u => u.Id, u => u.Name);
-        return units.Where(u => u.Id == businessUnitId).Select(u => ToSummary(u, names, new Dictionary<Guid, int>())).SingleOrDefault();
+        var managers = await ManagerNamesAsync(units.Where(u => u.Id == businessUnitId), cancellationToken);
+        return units.Where(u => u.Id == businessUnitId).Select(u => ToSummary(u, names, new Dictionary<Guid, int>(), managers)).SingleOrDefault();
     }
 
     public async Task<bool> SetMembershipBusinessUnitAsync(
@@ -260,7 +495,8 @@ internal sealed class BusinessUnitService(
             orderby user.DisplayName
             select new BusinessUnitMemberSummary(membership.Id, user.Id, user.DisplayName, user.Email!))
             .ToListAsync(cancellationToken);
-        return new BusinessUnitDetail(ToSummary(unit, names, counts), members);
+        var managers = await ManagerNamesAsync([unit], cancellationToken);
+        return new BusinessUnitDetail(ToSummary(unit, names, counts, managers), members);
     }
 
     private async Task<Dictionary<Guid, int>> MemberCountsAsync(CancellationToken cancellationToken) =>
@@ -286,8 +522,13 @@ internal sealed class BusinessUnitService(
     private async Task<bool> MembershipExistsAsync(TenantContext tenant, Guid membershipId, CancellationToken cancellationToken) =>
         await db.Memberships.AnyAsync(m => m.Id == membershipId && m.TenantId == tenant.TenantId, cancellationToken);
 
-    private static BusinessUnitSummary ToSummary(BusinessUnit unit, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, int> counts) =>
-        new(unit.Id, unit.ParentId, unit.Name, unit.Code, unit.Kind, unit.Depth, unit.IsActive, counts.GetValueOrDefault(unit.Id), PathNames(unit, names));
+    private static BusinessUnitSummary ToSummary(
+        BusinessUnit unit, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, int> counts, IReadOnlyDictionary<Guid, string> managers) =>
+        new(
+            unit.Id, unit.ParentId, unit.Name, unit.Code, unit.Kind, unit.Depth, unit.IsActive, counts.GetValueOrDefault(unit.Id), PathNames(unit, names),
+            new BusinessUnitProfile(
+                unit.Division, unit.Phone, unit.Email, unit.Website, unit.Address, unit.ManagerMembershipId,
+                unit.ManagerMembershipId is { } managerId ? managers.GetValueOrDefault(managerId) : null));
 
     /// <summary>Kimlik yolundaki her kimliğin adı: "Merkez › Marmara Bayi".</summary>
     private static string PathNames(BusinessUnit unit, IReadOnlyDictionary<Guid, string> names) =>
@@ -317,5 +558,11 @@ internal sealed class BusinessUnitService(
         ["kind"] = unit.Kind,
         ["parent"] = parentName,
         ["isActive"] = unit.IsActive,
+        ["division"] = unit.Division,
+        ["phone"] = unit.Phone,
+        ["email"] = unit.Email,
+        ["website"] = unit.Website,
+        ["address"] = unit.Address,
+        ["managerMembershipId"] = unit.ManagerMembershipId?.ToString(),
     };
 }

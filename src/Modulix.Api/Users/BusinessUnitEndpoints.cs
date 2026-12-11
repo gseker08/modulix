@@ -29,9 +29,23 @@ public static class BusinessUnitEndpoints
                 ? Results.Created($"/api/business-units/{unit.Unit.Id}", ToDto(unit))
                 : UnitNotFound()));
         units.MapPut("/{businessUnitId:guid}", (Guid businessUnitId, UpdateBusinessUnitRequest request, IBusinessUnitService service, CancellationToken ct) => RunAsync(async () =>
-            await service.UpdateAsync(businessUnitId, request.Name, request.Code, request.Kind, ct) is { } unit ? Results.Ok(ToDto(unit)) : UnitNotFound()));
+            await service.UpdateAsync(
+                businessUnitId,
+                request.Name,
+                request.Code,
+                request.Kind,
+                ct,
+                request.CarriesProfile
+                    ? new BusinessUnitContact(request.Division, request.Phone, request.Email, request.Website, request.Address, request.ManagerMembershipId)
+                    : null) is { } unit ? Results.Ok(ToDto(unit)) : UnitNotFound()));
         units.MapPut("/{businessUnitId:guid}/active", (Guid businessUnitId, SetBusinessUnitActiveRequest request, IBusinessUnitService service, CancellationToken ct) => RunAsync(async () =>
             await service.SetActiveAsync(businessUnitId, request.IsActive, ct) is { } unit ? Results.Ok(ToDto(unit)) : UnitNotFound()));
+
+        // Üst departmanı değiştirme (ağaçta taşıma): önizleme yazmaz; taşıma gerekçe ister ve denetim kaydı bırakır.
+        units.MapGet("/{businessUnitId:guid}/parent-change-preview", (Guid businessUnitId, Guid newParentId, IBusinessUnitService service, CancellationToken ct) => RunAsync(async () =>
+            await service.PreviewParentChangeAsync(businessUnitId, newParentId, ct) is { } preview ? Results.Ok(ToDto(preview)) : UnitNotFound()));
+        units.MapPut("/{businessUnitId:guid}/parent", (Guid businessUnitId, ChangeBusinessUnitParentRequest request, IBusinessUnitService service, CancellationToken ct) => RunAsync(async () =>
+            await service.ChangeParentAsync(businessUnitId, request.NewParentId, request.Reason, ct) is { } unit ? Results.Ok(ToDto(unit)) : UnitNotFound()));
 
         // Departmana atanmış roller (ADR-0026 K6): departmandaki her kullanıcı rolün izinlerini ve kapsamını alır.
         units.MapGet("/{businessUnitId:guid}/roles", async (Guid businessUnitId, IRoleService roles, CancellationToken ct) =>
@@ -83,7 +97,13 @@ public static class BusinessUnitEndpoints
     }
 
     private static BusinessUnitDto ToDto(BusinessUnitSummary unit) => new(
-        unit.Id, unit.ParentId, unit.Name, unit.Code, unit.Kind, unit.Depth, unit.IsActive, unit.MemberCount, unit.PathNames);
+        unit.Id, unit.ParentId, unit.Name, unit.Code, unit.Kind, unit.Depth, unit.IsActive, unit.MemberCount, unit.PathNames,
+        unit.Profile?.Division, unit.Profile?.Phone, unit.Profile?.Email, unit.Profile?.Website, unit.Profile?.Address,
+        unit.Profile?.ManagerMembershipId, unit.Profile?.ManagerName);
+
+    private static BusinessUnitParentChangePreviewDto ToDto(BusinessUnitParentChangePreview p) => new(
+        p.BusinessUnitId, p.Name, p.CurrentParentId, p.CurrentPath, p.NewParentId, p.NewPath, p.IsChange,
+        p.MovedUnitCount, p.AffectedUserCount, p.GainedRoles, p.LostRoles, p.Warnings);
 
     private static BusinessUnitDetailDto ToDto(BusinessUnitDetail detail) => new(
         ToDto(detail.Unit),
