@@ -225,6 +225,7 @@ public static class PersistenceSetup
         services.AddScoped<Modulix.Core.Webhooks.IWebhookAdministration, Modulix.Infrastructure.Webhooks.WebhookAdministration>();
         services.AddScoped<Modulix.Core.Webhooks.IWebhookOutbox, Modulix.Infrastructure.Webhooks.WebhookOutbox>();
         services.AddScoped<Modulix.Core.Webhooks.IWebhookDispatcher, Modulix.Infrastructure.Webhooks.WebhookDispatcher>();
+        services.AddScoped<Modulix.Core.Templates.ITemplateAdministration, Modulix.Infrastructure.Templates.TemplateAdministration>();
 
         // Dosya yaşam döngüsü temizliği (ADR-0040 dilim 3): silinen kaydın dosyaları ve yetim içerik.
         services.AddScoped<Modulix.Infrastructure.Files.FileCleanup>();

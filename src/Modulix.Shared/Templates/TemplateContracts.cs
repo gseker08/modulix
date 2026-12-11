@@ -1,0 +1,26 @@
+namespace Modulix.Shared.Templates;
+
+/// <summary>Şablonun bir dildeki konusu ve gövdesi (gövde temizlenmiş HTML). Dil: tr, en, az.</summary>
+public sealed record TemplateTextDto(string Language, string Subject, string BodyHtml);
+
+/// <summary>E-posta şablonu (ADR-0066). Kapsam: Organization, Team, Personal; durum: Draft, Active.</summary>
+public sealed record TemplateDto(
+    Guid Id, string Name, string? EntityKey, string? UsageLabel, string Scope, Guid? TeamId, Guid OwnerUserId, string Status,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version, IReadOnlyList<TemplateTextDto> Texts);
+
+/// <summary>Oluşturma ve güncelleme isteği; güncellemede <see cref="Version"/> okunan sürümdür.</summary>
+public sealed record SaveTemplateRequest(
+    string? Name, string? EntityKey, string? UsageLabel, string? Scope, Guid? TeamId, string? Status, IReadOnlyList<TemplateTextDto>? Texts, long Version = 0);
+
+/// <summary>Önizleme ve deneme e-postası isteği: dil (boşsa firma varsayılanı) ve alanları dolduracak kayıt.</summary>
+public sealed record FillTemplateRequest(string? Language = null, Guid? RecordId = null);
+
+/// <summary>Doldurulmuş e-posta: konu düz metin, gövde temizlenmiş HTML.</summary>
+public sealed record FilledTemplateDto(string Language, string Subject, string BodyHtml);
+
+public sealed record TemplateFieldDto(string Name, string Label, string Type);
+
+public sealed record TemplateEntityDto(string EntityKey, string DisplayName, string ModuleKey, IReadOnlyList<TemplateFieldDto> Fields);
+
+/// <summary>Alan kataloğu: kullanıcının görebildiği kayıt türleri ve alanları; gönderen alanları her şablonda vardır.</summary>
+public sealed record TemplateCatalogDto(IReadOnlyList<TemplateEntityDto> Entities, IReadOnlyList<string> SenderFields);

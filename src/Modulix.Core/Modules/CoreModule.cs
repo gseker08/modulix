@@ -37,6 +37,12 @@ public sealed class CoreModule : IModule
         /// <summary>Giden webhook uç noktalarını yönetir, test gönderir ve teslim geçmişini görür (ADR-0064). Seçilen olaylar firmadan dışarı gider.</summary>
         public const string ManageWebhooks = "core.webhooks.manage";
 
+        /// <summary>E-posta şablonlarını görür, önizler, deneme e-postası gönderir ve kendi kişisel şablonlarını yönetir (ADR-0066).</summary>
+        public const string ReadTemplates = "core.templates.read";
+
+        /// <summary>Kuruluş ve ekip e-posta şablonlarını oluşturur, değiştirir ve siler (ADR-0066).</summary>
+        public const string ManageTemplates = "core.templates.manage";
+
         public const string ReadAudit = "core.audit.read";
 
         /// <summary>Özelleştirme (Y9): özel alanlar, listeler ve sektör profili.</summary>
@@ -125,6 +131,8 @@ public sealed class CoreModule : IModule
         new(Permissions.ManageExchangeRates, "Firmanın döviz kurlarını düzenler", "Döviz kurları"),
         new(Permissions.ManageNumbering, "Belge numarası serilerini yapılandırır ve sayacı ileri alır", "Belge numaraları"),
         new(Permissions.ManageWebhooks, "Webhook uç noktalarını yönetir; seçilen olaylar dış sisteme gönderilir", "Webhook'lar"),
+        new(Permissions.ReadTemplates, "E-posta şablonlarını görür, önizler ve kendi kişisel şablonlarını yönetir", "E-posta şablonları"),
+        new(Permissions.ManageTemplates, "Kuruluş ve ekip e-posta şablonlarını oluşturur, değiştirir ve siler", "E-posta şablonları"),
         new(Permissions.ReadAudit, "Denetim kaydını görüntüler", "Denetim kaydı"),
         new(Permissions.ManageCustomization, "Özel alanları ve listeleri düzenler", "Özelleştirme"),
         new(Permissions.ManageCompanies, "İşletici şirketleri ve kullanıcıların şirket görevlerini yönetir", "Şirketler"),
@@ -255,6 +263,9 @@ public sealed class CoreModule : IModule
 
         /// <summary>Giden webhook uç noktası (ADR-0064); kaydın kimliği uç noktanın kimliğidir. Sır yazılmaz.</summary>
         public const string Webhook = "core.webhook";
+
+        /// <summary>E-posta şablonu (ADR-0066); kaydın kimliği şablonun kimliğidir. Gövde içeriği yazılmaz, yalnızca değiştiği (özet) yazılır.</summary>
+        public const string EmailTemplate = "core.email-template";
 
         /// <summary>Onay talebi (ADR-0027 Dilim 4a); kaydın kimliği talebin kimliğidir. Karar, not ve atama değişikliği yazılır.</summary>
         public const string ApprovalRequest = "core.approval-request";
@@ -725,6 +736,18 @@ public sealed class CoreModule : IModule
         {
             ["name"] = "Ad", ["url"] = "Adres", ["eventTypes"] = "Olaylar", ["fieldSelection"] = "Gönderilen alanlar", ["isEnabled"] = "Etkin", ["secret"] = "İmza sırrı", ["reason"] = "Neden", ["resend"] = "Yeniden gönderilen teslim",
         }, "name"),
+        new(AuditedEntityKeys.EmailTemplate, "E-posta şablonu", null, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["entityKey"] = "Kayıt türü", ["usageLabel"] = "Kullanım etiketi", ["scope"] = "Kapsam", ["teamId"] = "Ekip",
+            ["status"] = "Durum", ["languages"] = "Diller", ["content"] = "İçerik (özet)",
+        }, "name")
+        {
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["scope"] = new Dictionary<string, string> { ["Organization"] = "Kuruluş", ["Team"] = "Ekip", ["Personal"] = "Yalnızca ben" },
+                ["status"] = new Dictionary<string, string> { ["Draft"] = "Taslak", ["Active"] = "Etkin" },
+            },
+        },
         new(AuditedEntityKeys.NumberSeries, "Belge serisi", null, new Dictionary<string, string>
         {
             ["series"] = "Seri", ["prefix"] = "Önek", ["digits"] = "Basamak", ["reset"] = "Sıfırlama", ["nextNumber"] = "Sıradaki numara",
@@ -979,6 +1002,7 @@ public sealed class CoreModule : IModule
         services.AddScoped<Webhooks.WebhookSubscriber>();
         services.AddScoped<Webhooks.WebhookDispatchJob>();
         services.AddScoped<Webhooks.WebhookDispatchAnchor>();
+        services.AddScoped<Templates.TemplateFiller>();
 
         // "Onaya gönder" aksiyonu ve yayındaki süreç adı denetimi (Dilim 4c-2).
         services.AddScoped<Modulix.Core.Approvals.RequestApprovalAction>();

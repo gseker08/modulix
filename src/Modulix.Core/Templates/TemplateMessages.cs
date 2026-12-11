@@ -1,0 +1,76 @@
+using Modulix.Core.Contracts.Localization;
+
+namespace Modulix.Core.Templates;
+
+/// <summary>
+/// E-posta şablonu kural iletileri (ADR-0034 §6, ADR-0066). Anahtarlar <c>templates.server.*</c>; Türkçe metin <c>tr.json</c>'daki kalıpla aynıdır
+/// (birim testle denetlenir) ve HTTP sınırında isteğin diline çevrilir.
+/// </summary>
+public static class TemplateMessages
+{
+    public static ServerMessage NotFound => ServerMessage.Of("templates.server.not-found", "Şablon bulunamadı.");
+
+    public static ServerMessage RecordNotFound => ServerMessage.Of("templates.server.record-not-found", "Kayıt bulunamadı.");
+
+    public static ServerMessage NameInvalid(int maxLength) =>
+        ServerMessage.Of("templates.server.name-invalid", "Şablon adı zorunludur ve en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage NameDuplicate =>
+        ServerMessage.Of("templates.server.name-duplicate", "Bu kapsamda aynı adlı bir şablon zaten var.");
+
+    public static ServerMessage UsageLabelTooLong(int maxLength) =>
+        ServerMessage.Of("templates.server.usage-label-too-long", "Kullanım etiketi en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage EntityUnknown(string entityKey) =>
+        ServerMessage.Of("templates.server.entity-unknown", "Bilinmeyen ya da erişemediğiniz kayıt türü: {0}.", entityKey);
+
+    public static ServerMessage ScopeInvalid => ServerMessage.Of("templates.server.scope-invalid", "Geçersiz kapsam.");
+
+    public static ServerMessage StatusInvalid => ServerMessage.Of("templates.server.status-invalid", "Geçersiz durum.");
+
+    public static ServerMessage TeamRequired => ServerMessage.Of("templates.server.team-required", "Ekip kapsamı için bir ekip seçilmeli.");
+
+    public static ServerMessage TeamUnknown => ServerMessage.Of("templates.server.team-unknown", "Ekip bulunamadı.");
+
+    public static ServerMessage TextsRequired =>
+        ServerMessage.Of("templates.server.texts-required", "En az bir dilde konu ve gövde girilmeli.");
+
+    public static ServerMessage LanguageInvalid(string language) =>
+        ServerMessage.Of("templates.server.language-invalid", "Desteklenmeyen dil: {0}.", language);
+
+    public static ServerMessage LanguageDuplicate(string language) =>
+        ServerMessage.Of("templates.server.language-duplicate", "{0} dili birden fazla kez verilmiş.", language);
+
+    public static ServerMessage SubjectInvalid(string language, int maxLength) =>
+        ServerMessage.Of("templates.server.subject-invalid", "{0} dilinde konu zorunludur ve en çok {1} karakter olabilir.", language, maxLength);
+
+    public static ServerMessage BodyInvalid(string language, int maxLength) =>
+        ServerMessage.Of("templates.server.body-invalid", "{0} dilinde gövde zorunludur ve en çok {1} karakter olabilir.", language, maxLength);
+
+    public static ServerMessage FieldUnknown(string placeholder) =>
+        ServerMessage.Of("templates.server.field-unknown", "Şablonda bilinmeyen alan var: {0}.", placeholder);
+
+    public static ServerMessage NotActive =>
+        ServerMessage.Of("templates.server.not-active", "Yalnızca etkin şablon doldurulabilir ve gönderilebilir.");
+
+    public static ServerMessage Conflict =>
+        ServerMessage.Of("templates.server.conflict", "Şablon başkası tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.");
+
+    public static ServerMessage DeleteVersionRequired =>
+        ServerMessage.Of("templates.server.delete-version-required", "Silmek için sürüm (version) gerekli.");
+
+    public static ServerMessage TooManyTemplates(int max) =>
+        ServerMessage.Of("templates.server.too-many-templates", "Firma başına en çok {0} şablon tanımlanabilir.", max);
+
+    public static ServerMessage ManageRequired =>
+        ServerMessage.Of("templates.server.manage-required", "Kuruluş ve ekip şablonlarını yönetmek için şablon yönetim izni gerekir.");
+
+    public static ServerMessage ActiveMemberRequired =>
+        ServerMessage.Of("templates.server.active-member-required", "Bu işlem için etkin üyelik ve yazma erişimi gerekir.");
+
+    public static ServerMessage TestRateLimited(int perHour) =>
+        ServerMessage.Of("templates.server.test-rate-limited", "Deneme e-postası saatte en çok {0} kez gönderilebilir.", perHour);
+
+    public static ServerMessage TestNoAddress =>
+        ServerMessage.Of("templates.server.test-no-address", "Hesabınızda e-posta adresi yok; deneme e-postası gönderilemez.");
+}

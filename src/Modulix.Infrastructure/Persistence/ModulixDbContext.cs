@@ -219,6 +219,11 @@ public class ModulixDbContext(
 
     public DbSet<Modulix.Core.Webhooks.WebhookDelivery> WebhookDeliveries => Set<Modulix.Core.Webhooks.WebhookDelivery>();
 
+    /// <summary>E-posta şablonları ve dil metinleri (ADR-0066).</summary>
+    public DbSet<Modulix.Core.Templates.EmailTemplate> EmailTemplates => Set<Modulix.Core.Templates.EmailTemplate>();
+
+    public DbSet<Modulix.Core.Templates.EmailTemplateText> EmailTemplateTexts => Set<Modulix.Core.Templates.EmailTemplateText>();
+
     /// <summary>Kayıtlara bağlı dosyaların üst verisi (ADR-0040); içerik depolama adaptöründedir.</summary>
     public DbSet<Modulix.Core.Files.StoredFile> StoredFiles => Set<Modulix.Core.Files.StoredFile>();
 
