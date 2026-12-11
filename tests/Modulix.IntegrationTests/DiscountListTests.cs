@@ -122,6 +122,10 @@ public class DiscountListTests(ModulixApiFactory factory) : IClassFixture<Moduli
         Assert.Equal([linked.Id], byList!.Items.Select(i => i.Id));
         Assert.Equal(0, (await client.GetFromJsonAsync<CrmPage<PriceListItemDto>>($"{Items}?discountListId={percent.Id}"))!.TotalCount);
 
+        // Kaleme bağlı listenin (aralığı olmasa da) para birimi değişmez: bağlı kalemle uyuşmazlık oluşmasın.
+        await AssertStatusAsync(client.PutAsJsonAsync($"{Lists}/{tryAmount.Id}",
+            new SaveDiscountListRequest(tryAmount.Name, "Amount", "USD", true) with { Version = tryAmount.Version }), HttpStatusCode.UnprocessableEntity);
+
         // Kaleme bağlı liste silinemez (409), bağ kalkınca silinir.
         await AssertStatusAsync(client.DeleteAsync($"{Lists}/{tryAmount.Id}?version={tryAmount.Version}"), HttpStatusCode.Conflict);
         var freed = await client.PutAsJsonAsync($"{Items}/{linked.Id}",

@@ -764,7 +764,8 @@ internal sealed class DiscountListRecordStore(CrmStoreContext context) : CrmReco
         var stored = await Context.Data.Set<DiscountList>().AsNoTracking().Where(d => d.Id == entity.Id)
             .Select(d => new { d.Kind, d.Currency }).SingleOrDefaultAsync(cancellationToken);
         if (stored is not null && (stored.Kind != entity.Kind || stored.Currency != entity.Currency)
-            && await Context.Data.Set<DiscountListRange>().AnyAsync(r => r.DiscountListId == entity.Id, cancellationToken))
+            && (await Context.Data.Set<DiscountListRange>().AnyAsync(r => r.DiscountListId == entity.Id, cancellationToken)
+                || await Context.Data.Set<PriceListItem>().AnyAsync(i => i.DiscountListId == entity.Id, cancellationToken)))
         {
             errors.Add(new RecordFieldError("kind", CrmMessages.Pricing.DiscountListLocked));
         }

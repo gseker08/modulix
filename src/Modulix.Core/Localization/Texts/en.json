@@ -13739,7 +13739,7 @@
   "crm.server.pricing.discount-list-inactive": "An inactive discount list cannot be linked to a price item.",
   "crm.server.pricing.discount-list-currency": "The currency of an amount discount list must match the price list currency.",
   "crm.server.pricing.discount-list-in-use": "A discount list linked to price items cannot be deleted; deactivate it instead.",
-  "crm.server.pricing.discount-list-locked": "The type and currency of a discount list with ranges cannot be changed.",
+  "crm.server.pricing.discount-list-locked": "The type and currency of a discount list that has ranges or is attached to a price list item cannot be changed.",
   "crm.server.pricing.sale-end-before-start": "The sale end cannot be before the start.",
   "crm.server.pricing.quantity-precision": "The quantity precision must be between 0 and 4.",
   "crm.server.pricing.recurring-period-required": "Select a period for a recurring charge.",

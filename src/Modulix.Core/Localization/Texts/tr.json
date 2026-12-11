@@ -13739,7 +13739,7 @@
   "crm.server.pricing.discount-list-inactive": "Pasif indirim listesi fiyat kalemine bağlanamaz.",
   "crm.server.pricing.discount-list-currency": "Tutar türündeki indirim listesinin para birimi fiyat listesininkiyle aynı olmalıdır.",
   "crm.server.pricing.discount-list-in-use": "Fiyat kalemlerine bağlı indirim listesi silinemez; pasifleştirin.",
-  "crm.server.pricing.discount-list-locked": "Aralığı olan indirim listesinin türü ve para birimi değiştirilemez.",
+  "crm.server.pricing.discount-list-locked": "Aralığı olan ya da fiyat kalemine bağlı indirim listesinin türü ve para birimi değiştirilemez.",
   "crm.server.pricing.sale-end-before-start": "Satış bitişi başlangıçtan önce olamaz.",
   "crm.server.pricing.quantity-precision": "Miktar hassasiyeti 0 ile 4 arasında olmalıdır.",
   "crm.server.pricing.recurring-period-required": "Dönemsel ücret için dönem seçin.",

@@ -13739,7 +13739,7 @@
   "crm.server.pricing.discount-list-inactive": "Passiv endirim siyahısı qiymət bəndinə bağlana bilməz.",
   "crm.server.pricing.discount-list-currency": "Məbləğ növlü endirim siyahısının valyutası qiymət siyahısının valyutası ilə eyni olmalıdır.",
   "crm.server.pricing.discount-list-in-use": "Qiymət bəndlərinə bağlı endirim siyahısı silinə bilməz; passiv edin.",
-  "crm.server.pricing.discount-list-locked": "Aralığı olan endirim siyahısının növü və valyutası dəyişdirilə bilməz.",
+  "crm.server.pricing.discount-list-locked": "Aralığı olan və ya qiymət sətrinə bağlı endirim siyahısının növü və valyutası dəyişdirilə bilməz.",
   "crm.server.pricing.sale-end-before-start": "Satış bitişi başlanğıcdan əvvəl ola bilməz.",
   "crm.server.pricing.quantity-precision": "Miqdar dəqiqliyi 0 ilə 4 arasında olmalıdır.",
   "crm.server.pricing.recurring-period-required": "Dövri haqq üçün dövr seçin.",

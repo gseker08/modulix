@@ -784,7 +784,7 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.pricing.discount-list-in-use", "Fiyat kalemlerine bağlı indirim listesi silinemez; pasifleştirin.");
 
         public static ServerMessage DiscountListLocked =>
-            ServerMessage.Of("crm.server.pricing.discount-list-locked", "Aralığı olan indirim listesinin türü ve para birimi değiştirilemez.");
+            ServerMessage.Of("crm.server.pricing.discount-list-locked", "Aralığı olan ya da fiyat kalemine bağlı indirim listesinin türü ve para birimi değiştirilemez.");
 
         public static ServerMessage SaleEndBeforeStart => ServerMessage.Of("crm.server.pricing.sale-end-before-start", "Satış bitişi başlangıçtan önce olamaz.");
 
