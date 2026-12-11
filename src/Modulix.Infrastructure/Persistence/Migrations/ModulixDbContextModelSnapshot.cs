@@ -17,7 +17,7 @@ namespace Modulix.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -2612,6 +2612,10 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("Code")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -2622,6 +2626,14 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<int>("Depth")
                         .HasColumnType("int");
 
+                    b.Property<string>("Division")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -2629,6 +2641,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("ManagerMembershipId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -2643,8 +2658,16 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
 
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Website")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.HasKey("Id");
 
@@ -2652,6 +2675,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_BusinessUnits_TenantId_Root")
                         .HasFilter("[ParentId] IS NULL");
+
+                    b.HasIndex("TenantId", "ManagerMembershipId");
 
                     b.HasIndex("TenantId", "Path");
 
@@ -19287,6 +19312,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Modulix.Core.Organization.BusinessUnit", b =>
                 {
+                    b.HasOne("Modulix.Core.Platform.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ManagerMembershipId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Modulix.Core.Organization.BusinessUnit", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "ParentId")

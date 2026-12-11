@@ -117,6 +117,7 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
         ["DELETE /api/customization/form-layouts/{entityKey}"] = "version parametresi zorunlu; form tasarımı yönetimi izni",
         ["GET /api/marketing/segment-fields"] = "target parametresi zorunlu; pazarlama izni",
         ["GET /api/users/{membershipId:guid}/business-unit/change-preview"] = "businessUnitId parametresi zorunlu; kullanıcı yönetimi izni",
+        ["GET /api/business-units/{businessUnitId:guid}/parent-change-preview"] = "newParentId parametresi zorunlu; kullanıcı yönetimi izni",
 
         // İzin hedef kaydın türünden gelir (genel uçlar): önce hedef çözülür, sonra o türün izni denetlenir.
         ["GET /api/files/"] = "entityKey ve recordId zorunlu; hedef kaydın okuma izni",

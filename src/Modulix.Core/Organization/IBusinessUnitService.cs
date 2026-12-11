@@ -1,5 +1,13 @@
 namespace Modulix.Core.Organization;
 
+/// <summary>Departmanın iletişim alanları ve yöneticisi. <see cref="ManagerName"/> yöneticinin görünen adıdır.</summary>
+public sealed record BusinessUnitProfile(
+    string? Division, string? Phone, string? Email, string? Website, string? Address, Guid? ManagerMembershipId, string? ManagerName);
+
+/// <summary>Güncelleme isteğindeki iletişim alanları ve yönetici (boş değer alanı temizler).</summary>
+public sealed record BusinessUnitContact(
+    string? Division, string? Phone, string? Email, string? Website, string? Address, Guid? ManagerMembershipId);
+
 /// <summary>
 /// Departman listesi satırı. <see cref="PathNames"/> kökten kendine adlardır (ör. "Merkez › Marmara Bayi").
 /// </summary>
@@ -12,7 +20,27 @@ public sealed record BusinessUnitSummary(
     int Depth,
     bool IsActive,
     int MemberCount,
-    string PathNames);
+    string PathNames,
+    BusinessUnitProfile? Profile = null);
+
+/// <summary>
+/// Üst departman değişikliğinin etkisi; hiçbir şeyi değiştirmeyen önizleme. <see cref="MovedUnitCount"/> taşınan departman ile
+/// altındaki departmanların toplamıdır; <see cref="AffectedUserCount"/> bu departmanlardaki kullanıcılardır (devre dışılar dahil).
+/// <see cref="GainedRoles"/>/<see cref="LostRoles"/> üst zincirden "alt departmanlara da uygula" ile devralınan rollerin farkıdır.
+/// </summary>
+public sealed record BusinessUnitParentChangePreview(
+    Guid BusinessUnitId,
+    string Name,
+    Guid? CurrentParentId,
+    string CurrentPath,
+    Guid NewParentId,
+    string NewPath,
+    bool IsChange,
+    int MovedUnitCount,
+    int AffectedUserCount,
+    IReadOnlyList<string> GainedRoles,
+    IReadOnlyList<string> LostRoles,
+    IReadOnlyList<string> Warnings);
 
 /// <summary>Departmanın bir üyesi (üyelik kimliğiyle).</summary>
 public sealed record BusinessUnitMemberSummary(Guid MembershipId, Guid UserId, string DisplayName, string Email);
@@ -34,7 +62,7 @@ public sealed class BusinessUnitConflictException(string message) : Exception(me
 /// <see cref="BusinessUnitConflictException"/>. Değişiklikler <c>core.businessunit</c> (departman) ve <c>core.membership</c>
 /// (kullanıcının departmanı) kaydı olarak denetim kaydına yazılır.
 ///
-/// Kurallar: tenant'ın tek kök departmanı vardır ve kapatılamaz; üst departman etkin olmalıdır; ağaç en fazla dört seviyedir;
+/// Kurallar: tenant'ın tek kök departmanı vardır ve kapatılamaz; üst departman etkin olmalıdır; ağaç en fazla sekiz seviyedir (kök dahil, derinlik 0..7);
 /// aynı üst departmanda aynı ad kullanılamaz; üyesi veya etkin alt departmanı olan departman kapatılamaz; kapalı departmana
 /// kullanıcı atanamaz. Departman silinmez.
 /// </summary>
@@ -49,8 +77,27 @@ public interface IBusinessUnitService
     /// <summary>Üst departman bu tenant'ta yoksa null.</summary>
     Task<BusinessUnitDetail?> CreateAsync(Guid parentId, string name, string? code, string kind, CancellationToken cancellationToken);
 
-    /// <summary>Ad, kod ve tür değişir; ağaçtaki yeri değişmez. Departman yoksa null.</summary>
-    Task<BusinessUnitDetail?> UpdateAsync(Guid businessUnitId, string name, string? code, string kind, CancellationToken cancellationToken);
+    /// <summary>
+    /// Ad, kod, tür, iletişim alanları ve yönetici değişir; ağaçtaki yeri değişmez (bkz. <see cref="ChangeParentAsync"/>).
+    /// <paramref name="contact"/> null ise iletişim alanlarına ve yöneticiye dokunulmaz. Yönetici aynı tenant'ın etkin üyeliği
+    /// olmalıdır (destek erişimi değil). Departman yoksa null.
+    /// </summary>
+    Task<BusinessUnitDetail?> UpdateAsync(
+        Guid businessUnitId, string name, string? code, string kind, CancellationToken cancellationToken, BusinessUnitContact? contact = null);
+
+    /// <summary>
+    /// Üst departman değişikliğinin önizlemesi; yazmaz ve denetim kaydı bırakmaz. Aynı ağaç kurallarını uygular (ihlalde
+    /// <see cref="BusinessUnitConflictException"/>). Departman ya da hedef bu tenant'ta yoksa ya da işlemcinin kapsamı dışındaysa null.
+    /// </summary>
+    Task<BusinessUnitParentChangePreview?> PreviewParentChangeAsync(Guid businessUnitId, Guid newParentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Departmanı (alt ağacıyla) başka bir üst departmanın altına taşır. Gerekçe zorunludur (<see cref="ArgumentException"/>,
+    /// ParamName "reason"); kök, kendi/torun altı, kapalı hedef, derinlik sınırı ve aynı ad <see cref="BusinessUnitConflictException"/>
+    /// verir. Hedef mevcut üst departmansa hiçbir şey yazılmaz. Taşıma ayrı bir denetim kaydı (gerekçe, önceki/sonraki üst, yol,
+    /// taşınan sayısı) bırakır. Departman ya da hedef yoksa ya da kapsam dışıysa null.
+    /// </summary>
+    Task<BusinessUnitDetail?> ChangeParentAsync(Guid businessUnitId, Guid newParentId, string? reason, CancellationToken cancellationToken);
 
     /// <summary>Departmanı kapatır ya da yeniden açar. Departman yoksa null.</summary>
     Task<BusinessUnitDetail?> SetActiveAsync(Guid businessUnitId, bool isActive, CancellationToken cancellationToken);
