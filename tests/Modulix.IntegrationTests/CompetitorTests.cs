@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Settings;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -213,6 +214,51 @@ public class CompetitorTests(ModulixApiFactory factory) : IClassFixture<ModulixA
         Assert.Null(item.Currency);
         var visible = (await adminClient.GetFromJsonAsync<CompetitorSummaryDto>($"{Competitors}/{competitor.Id}/summary"))!;
         Assert.Equal(777m, Assert.Single(visible.Opportunities!).Amount);
+    }
+
+    [Fact]
+    public async Task Summary_counts_only_the_opportunities_inside_the_users_own_scope()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var adminClient = await LoginAsync(admin);
+        var competitor = await PostAsync<CompetitorDto>(adminClient, Competitors, new SaveCompetitorRequest("Kapsam Rakibi"));
+        var adminOpp = await OpportunityAsync(adminClient, (await CompanyAsync(adminClient)).Id, "Yöneticinin", 100m);
+        await PostAsync<OpportunityCompetitorDto>(adminClient, Rows, new SaveOpportunityCompetitorRequest(adminOpp.Id, CompetitorId: competitor.Id));
+
+        var rep = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, SalesPermissions, Scope.Own, rep);
+        using var repClient = await LoginAsync(rep);
+        var repOpp = await OpportunityAsync(repClient, (await CompanyAsync(repClient)).Id, "Temsilcinin", 50m);
+        await PostAsync<OpportunityCompetitorDto>(repClient, Rows, new SaveOpportunityCompetitorRequest(repOpp.Id, CompetitorId: competitor.Id));
+
+        var own = (await repClient.GetFromJsonAsync<CompetitorSummaryDto>($"{Competitors}/{competitor.Id}/summary"))!;
+        Assert.Equal(1, own.Encountered);
+        Assert.Equal(repOpp.Id, Assert.Single(own.Opportunities!).Id);
+
+        var all = (await adminClient.GetFromJsonAsync<CompetitorSummaryDto>($"{Competitors}/{competitor.Id}/summary"))!;
+        Assert.Equal(2, all.Encountered);
+    }
+
+    [Fact]
+    public async Task Competitor_endpoints_return_403_when_the_opportunities_feature_is_closed()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        var manager = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [.. SalesPermissions, "core.settings.manage"], Scope.All, manager);
+        using var client = await LoginAsync(manager);
+        var competitor = await PostAsync<CompetitorDto>(client, Competitors, new SaveCompetitorRequest("Bölüm Rakibi"));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(Competitors)).StatusCode);
+
+        const string key = "crm.features.disabled";
+        var settings = (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(s => s.Key == key);
+        var save = await client.PutAsJsonAsync("/api/settings", new SaveSettingsRequest(
+            new Dictionary<string, SettingWriteDto> { [key] = new("crm.opportunities", settings.Version) }));
+        Assert.True(save.IsSuccessStatusCode, await save.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Competitors)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"{Competitors}/{competitor.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"{Competitors}/{competitor.Id}/summary")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Competitors, new SaveCompetitorRequest("Kapalıyken"))).StatusCode);
     }
 
     private static async Task ActionAsync(HttpClient client, OpportunityDto opp, string action, object body)
