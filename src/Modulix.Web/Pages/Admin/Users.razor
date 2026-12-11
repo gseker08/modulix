@@ -1,6 +1,7 @@
 @page "/yonetim/kullanicilar"
 @inject ApiClient Api
 @inject SessionState Session
+@inject ToastService Toasts
 
 <PageTitle>@Texts.Get("nav.app.admin.users") · Modulix</PageTitle>
 
@@ -28,13 +29,34 @@
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("admin.users.views")" NewView="StartNaming" />
 
-    <div class="list-toolbar">
-        <GridColumnPicker State="grid" Changed="@(() => Task.CompletedTask)" />
-        @if (!inviting)
+    @if (selected.Count > 0)
+    {
+        @* Toplu komut çubuğu: seçim varken araç çubuğunun yerine geçer. Komutlar mevcut tekil uçlara sırayla çağrı yapar (en çok BulkLimit kullanıcı). *@
+        <div class="list-toolbar" role="toolbar" aria-label="@Texts.Get("admin.users.bulk.bar")">
+            <strong>@Texts.Get("admin.users.bulk.selected", selected.Count)</strong>
+            <IconAction Icon="x" Label="@Texts.Get("admin.users.bulk.clear")" Disabled="bulkBusy" OnClick="ClearSelection" />
+            <button type="button" class="btn btn-tonal" disabled="@BulkDisabled" @onclick="OpenRolesAsync"><AppIcon Name="shield" Size="16" /> @Texts.Get("admin.users.bulk.roles")</button>
+            <button type="button" class="btn btn-tonal" disabled="@BulkDisabled" @onclick="OpenUnitDialog"><AppIcon Name="building" Size="16" /> @Texts.Get("admin.users.bulk.unit")</button>
+            <button type="button" class="btn btn-tonal" disabled="@BulkDisabled" aria-busy="@(bulkBusy ? "true" : "false")" @onclick="EnableSelectedAsync"><AppIcon Name="check" Size="16" /> @Texts.Get("admin.users.bulk.enable")</button>
+            <span class="list-toolbar-spacer"></span>
+            <ConfirmAction Disabled="BulkDisabled" Question="@Texts.Get("admin.users.bulk.disableQuestion", selected.Count)" OnConfirm="DisableSelectedAsync">@Texts.Get("admin.users.bulk.disable")</ConfirmAction>
+        </div>
+        @if (selected.Count > BulkLimit)
         {
-            <button type="button" class="btn btn-primary" @onclick="() => inviting = true"><AppIcon Name="plus" Size="16" /> @Texts.Get("admin.users.invite")</button>
+            <div class="alert alert-warning" role="status">@Texts.Get("admin.users.bulk.limit", BulkLimit)</div>
         }
-    </div>
+    }
+    else
+    {
+        <div class="list-toolbar">
+            <GridColumnPicker State="grid" Changed="@(() => Task.CompletedTask)" />
+            <a class="btn btn-ghost" href="@ExportUrl" download><AppIcon Name="download" Size="16" /> @Texts.Get("admin.users.export")</a>
+            @if (!inviting)
+            {
+                <button type="button" class="btn btn-primary" @onclick="() => inviting = true"><AppIcon Name="plus" Size="16" /> @Texts.Get("admin.users.invite")</button>
+            }
+        </div>
+    }
 
     <form class="search has-select" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
         <input class="form-control" type="search" aria-label="@Texts.Get("admin.users.search")" placeholder="@Texts.Get("admin.users.searchPlaceholder")" @bind="search" />
@@ -78,6 +100,10 @@
         <table class="table record-table">
             <thead>
                 <tr>
+                    <th scope="col" class="row-menu-cell">
+                        <input class="form-check-input" type="checkbox" aria-label="@Texts.Get("admin.users.bulk.selectAll")"
+                               checked="@AllSelected" disabled="@bulkBusy" @onchange="e => SelectAll(e.Value is true)" />
+                    </th>
                     @foreach (var column in grid.VisibleColumns)
                     {
                         <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
@@ -89,6 +115,10 @@
                 @foreach (var user in page.Items)
                 {
                     <tr>
+                        <td class="row-menu-cell">
+                            <input class="form-check-input" type="checkbox" aria-label="@Texts.Get("admin.users.bulk.selectRow", user.DisplayName)"
+                                   checked="@selected.Contains(user.MembershipId)" disabled="@bulkBusy" @onchange="e => Select(user, e.Value is true)" />
+                        </td>
                         @foreach (var column in grid.VisibleColumns)
                         {
                             @Cell(column, user)
@@ -96,6 +126,10 @@
                         <td class="row-menu-cell">
                             <RowMenu Label="@Texts.Get("common.rowActionsOf", user.DisplayName)">
                                 <a class="view-menu-item" role="menuitem" href="yonetim/kullanicilar/@user.MembershipId"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                @if (CanMakeAdministrator(user))
+                                {
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => adminTarget = user"><AppIcon Name="shield" Size="16" /> <span>@Texts.Get("admin.users.makeAdmin")</span></button>
+                                }
                             </RowMenu>
                         </td>
                     </tr>
@@ -104,6 +138,42 @@
         </table>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
+
+    <MakeAdministratorDialog Open="adminTarget is not null" User="adminTarget" OnClose="() => adminTarget = null" Done="AdministratorMadeAsync" />
+
+    <PickDialog TKey="Guid" Open="rolesOpen" Title="@Texts.Get("admin.users.bulk.roles")" Subtitle="@Texts.Get("admin.users.bulk.selected", selected.Count)"
+                SearchPlaceholder="@Texts.Get("admin.users.bulk.rolesSearch")" Items="RoleItems" Selected="commonRoles" SaveLabel="@Texts.Get("admin.users.bulk.apply")"
+                Busy="bulkBusy" Error="@dialogError" OnSave="ApplyRolesAsync" OnClose="CloseDialogs" />
+
+    <Modal Open="unitOpen" Title="@Texts.Get("admin.users.bulk.unit")" Subtitle="@Texts.Get("admin.users.bulk.selected", selected.Count)" OnClose="CloseDialogs">
+        <ChildContent>
+            @if (dialogError is not null)
+            {
+                <div class="alert alert-danger" role="alert">@dialogError</div>
+            }
+            <p class="text-muted">@Texts.Get("admin.users.bulk.unitHint")</p>
+            <div class="mb-3">
+                <label class="form-label" for="bulk-unit">@Texts.Get("admin.unit")</label>
+                <select id="bulk-unit" class="form-select" @bind="bulkUnitId">
+                    <option value="">—</option>
+                    @foreach (var unit in units.Where(u => u.IsActive))
+                    {
+                        <option value="@unit.Id">@unit.PathNames</option>
+                    }
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="bulk-unit-reason">@Texts.Get("admin.users.bulk.unitReason")</label>
+                <textarea id="bulk-unit-reason" class="form-control" rows="2" maxlength="500" @bind="bulkUnitReason"></textarea>
+            </div>
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" disabled="@bulkBusy" @onclick="CloseDialogs">@Texts.Get("common.cancel")</button>
+            <button type="button" class="btn btn-primary" disabled="@(bulkBusy || bulkUnitId is null)" aria-busy="@(bulkBusy ? "true" : "false")" @onclick="ApplyUnitAsync">
+                <AppIcon Name="check" Size="16" /> @Texts.Get("admin.users.bulk.apply")
+            </button>
+        </Footer>
+    </Modal>
 </AuthGate>
 
 @code {
@@ -137,6 +207,18 @@
     private string? message;
     private string? notice;
     private string view = AllViews;
+
+    // Toplu komutlar (yalnızca geçerli sayfadaki seçim); yeni sunucu ucu yoktur, tekil uçlara sırayla çağrı yapılır.
+    private const int BulkLimit = 50;
+    private readonly HashSet<Guid> selected = [];
+    private bool bulkBusy;
+    private bool rolesOpen;
+    private bool unitOpen;
+    private string? dialogError;
+    private Guid? bulkUnitId;
+    private string bulkUnitReason = string.Empty;
+    private IReadOnlyList<Guid> commonRoles = [];
+    private UserDto? adminTarget;
 
     protected override async Task OnInitializedAsync()
     {
@@ -236,37 +318,215 @@
         }
     }
 
-    private async Task LoadAsync(int pageNumber)
+    // Liste ve dışa aktarma aynı süzgeç ve sıralamayı kullanır (sayfalama dışa aktarmada yoktur).
+    private string FilterQuery()
     {
-        var url = $"/api/users?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        var query = $"search={Uri.EscapeDataString(search ?? string.Empty)}";
         if (grid.Sort != grid.DefaultSort)
         {
-            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+            query += $"&sort={Uri.EscapeDataString(grid.Sort)}";
         }
 
         if (status is { } s)
         {
-            url += $"&status={s}";
+            query += $"&status={s}";
         }
 
         if (roleId is { } r)
         {
-            url += $"&roleId={r}";
+            query += $"&roleId={r}";
         }
 
         if (businessUnitId is { } u)
         {
-            url += $"&businessUnitId={u}";
+            query += $"&businessUnitId={u}";
         }
 
         if (twoFactor is { } t)
         {
-            url += $"&twoFactor={(t ? "true" : "false")}";
+            query += $"&twoFactor={(t ? "true" : "false")}";
         }
 
-        var result = await Api.GetAsync<UserPageResponse>(url);
+        return query;
+    }
+
+    private string ExportUrl => $"api/users/export?{FilterQuery()}";
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        selected.Clear();
+        var result = await Api.GetAsync<UserPageResponse>($"/api/users?page={pageNumber}&pageSize={ListPaging.Size}&{FilterQuery()}");
         page = result.Value;
         message = result.Error;
+    }
+
+    private bool AllSelected => page is { Items.Count: > 0 } && page.Items.All(u => selected.Contains(u.MembershipId));
+
+    private bool BulkDisabled => bulkBusy || selected.Count > BulkLimit;
+
+    private IEnumerable<UserDto> SelectedUsers => page?.Items.Where(u => selected.Contains(u.MembershipId)) ?? [];
+
+    private void Select(UserDto user, bool on)
+    {
+        if (on)
+        {
+            selected.Add(user.MembershipId);
+        }
+        else
+        {
+            selected.Remove(user.MembershipId);
+        }
+    }
+
+    private void SelectAll(bool on)
+    {
+        selected.Clear();
+        if (on && page is not null)
+        {
+            selected.UnionWith(page.Items.Select(u => u.MembershipId));
+        }
+    }
+
+    private void ClearSelection() => selected.Clear();
+
+    private void CloseDialogs()
+    {
+        if (!bulkBusy)
+        {
+            (rolesOpen, unitOpen, dialogError) = (false, false, null);
+        }
+    }
+
+    /// <summary>Her seçili kullanıcı için eylem sırayla çalışır; null dönen başarılıdır, metin dönen atlanır (neden = sunucu iletisi).</summary>
+    private async Task RunBulkAsync(Func<UserDto, Task<string?>> action)
+    {
+        bulkBusy = true;
+        int done = 0;
+        int skipped = 0;
+        string? firstReason = null;
+        foreach (UserDto user in SelectedUsers.ToList())
+        {
+            string? reason = await action(user);
+            if (reason is null)
+            {
+                done++;
+            }
+            else
+            {
+                skipped++;
+                firstReason ??= $"{user.DisplayName}: {reason}";
+            }
+        }
+
+        bulkBusy = false;
+        (rolesOpen, unitOpen, dialogError) = (false, false, null);
+        string summary = firstReason is null
+            ? Texts.Get("admin.users.bulk.summary", done, skipped)
+            : Texts.Get("admin.users.bulk.summaryReason", done, skipped, firstReason);
+        if (skipped == 0)
+        {
+            Toasts.Success(summary);
+        }
+        else if (done > 0)
+        {
+            Toasts.Info(summary);
+        }
+        else
+        {
+            Toasts.Error(summary);
+        }
+
+        await Session.RefreshAsync();
+        await LoadAsync(page?.Page ?? 1);
+    }
+
+    private static string? Failure(ApiResult<bool> result) =>
+        result.IsSuccess ? null : (result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error);
+
+    private Task EnableSelectedAsync() =>
+        RunBulkAsync(async user => Failure(await Api.PostAsync<bool>($"/api/users/{user.MembershipId}/enable", new { })));
+
+    private Task DisableSelectedAsync() =>
+        RunBulkAsync(async user => Failure(await Api.PostAsync<bool>($"/api/users/{user.MembershipId}/disable", new DisableUserRequest(null))));
+
+    // Rolleri yönet: pencere, seçilenlerin ortak rollerini işaretli açar; işaretlenen yeni roller eklenir, işareti kalkan ortak roller çıkarılır.
+    // Sistem Yönetici rolü toplu yoldan verilmez ve alınmaz: "Yönetici yap" komutu uyarı, gerekçe ve denetim kaydıyla yapar.
+    private IReadOnlyList<PickItem<Guid>> RoleItems =>
+        roles.Select(r => new PickItem<Guid>(r.Id, r.Name, r.IsSystem ? Texts.Get("admin.users.bulk.systemRoleLocked") : null, Locked: r.IsSystem)).ToList();
+
+    private async Task<List<Guid>?> DirectRolesAsync(Guid membershipId) =>
+        (await Api.GetAsync<List<RoleDto>>($"/api/memberships/{membershipId}/roles")).Value?.Select(r => r.Id).ToList();
+
+    private async Task OpenRolesAsync()
+    {
+        bulkBusy = true;
+        dialogError = null;
+        HashSet<Guid>? common = null;
+        foreach (UserDto user in SelectedUsers.ToList())
+        {
+            List<Guid>? current = await DirectRolesAsync(user.MembershipId);
+            if (current is null)
+            {
+                continue;
+            }
+
+            if (common is null)
+            {
+                common = [.. current];
+            }
+            else
+            {
+                common.IntersectWith(current);
+            }
+        }
+
+        bulkBusy = false;
+        commonRoles = [.. common ?? []];
+        rolesOpen = true;
+    }
+
+    private async Task ApplyRolesAsync(IReadOnlyList<Guid> chosen)
+    {
+        HashSet<Guid> keep = [.. chosen];
+        HashSet<Guid> removed = [.. commonRoles.Where(r => !keep.Contains(r))];
+        await RunBulkAsync(async user =>
+        {
+            List<Guid>? current = await DirectRolesAsync(user.MembershipId);
+            if (current is null)
+            {
+                return Texts.GetOr("api.error.not-found", "Kayıt bulunamadı.");
+            }
+
+            List<Guid> target = [.. current.Where(r => !removed.Contains(r)).Union(chosen)];
+            if (target.Count == current.Count && !target.Except(current).Any())
+            {
+                return null;
+            }
+
+            return Failure(await Api.PutAsync<bool>($"/api/memberships/{user.MembershipId}/roles", new SetMembershipRolesRequest(target)));
+        });
+    }
+
+    private void OpenUnitDialog()
+    {
+        (bulkUnitId, bulkUnitReason, dialogError) = (null, string.Empty, null);
+        unitOpen = true;
+    }
+
+    private Task ApplyUnitAsync() =>
+        RunBulkAsync(async user => Failure(await Api.PutAsync<bool>(
+            $"/api/users/{user.MembershipId}/business-unit",
+            new SetMembershipBusinessUnitRequest(bulkUnitId!.Value, string.IsNullOrWhiteSpace(bulkUnitReason) ? null : bulkUnitReason.Trim()))));
+
+    // Yönetici yap yalnız yönetici çağırana gösterilir; etkin ve henüz yönetici olmayan kullanıcı için.
+    private bool CanMakeAdministrator(UserDto user) => Session.IsAdministrator && user.Status == UserStatus.Active && !user.IsAdministrator;
+
+    private async Task AdministratorMadeAsync(bool changed)
+    {
+        string name = adminTarget?.DisplayName ?? string.Empty;
+        adminTarget = null;
+        Toasts.Success(Texts.Get(changed ? "admin.users.makeAdmin.done" : "admin.users.makeAdmin.already", name));
+        await LoadAsync(page?.Page ?? 1);
     }
 
     private async Task InvitedAsync(InviteUserResponse response)

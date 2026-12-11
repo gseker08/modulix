@@ -92,9 +92,7 @@ public static class UserEndpoints
             }, AdminCsv.RowLimit, ct);
         if (result.TotalCount > AdminCsv.RowLimit)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: $"Dışa aktarma en çok {AdminCsv.RowLimit} kayıt içerebilir; süzgeci daraltın.");
+            return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.User.ExportLimit(AdminCsv.RowLimit));
         }
 
         TimeZoneInfo zone = RegionalTime.Find(await settings.GetValueAsync(CoreModule.SettingKeys.TimeZone, ct));

@@ -1,0 +1,77 @@
+@* "Yönetici yap" onay penceresi (kullanıcı listesi satır menüsü ve kullanıcı kartı ortak kullanır): uyarı, şimdiki roller ve isteğe bağlı
+   gerekçe (≤500). Onayda POST /api/users/{membershipId}/make-administrator çağrılır; sonuç Done ile sayfaya bildirilir.
+   Sunucu çağıran yönetici değilse 403 döner; ileti pencerede gösterilir. *@
+@inject ApiClient Api
+
+<Modal Open="Open" Title="@Texts.Get("admin.users.makeAdmin.title", User?.DisplayName)" OnClose="CloseAsync">
+    <ChildContent>
+        @if (error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@error</div>
+        }
+        <div class="alert alert-warning" role="note">@Texts.Get("admin.users.makeAdmin.warning")</div>
+        @if (User is { Roles.Count: > 0 })
+        {
+            <p>@Texts.Get("admin.users.makeAdmin.currentRoles", string.Join(", ", User.Roles.Select(r => r.Name)))</p>
+        }
+        <div class="mb-3">
+            <label class="form-label" for="make-admin-reason">@Texts.Get("admin.users.makeAdmin.reason")</label>
+            <textarea id="make-admin-reason" class="form-control" rows="3" maxlength="500" @bind="reason" @bind:event="oninput"></textarea>
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseAsync">@Texts.Get("common.cancel")</button>
+        <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="ConfirmAsync">
+            <AppIcon Name="shield" Size="16" /> @Texts.Get("admin.users.makeAdmin")
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    private string reason = string.Empty;
+    private string? error;
+    private bool busy;
+    private bool wasOpen;
+
+    [Parameter] public bool Open { get; set; }
+
+    [Parameter] public UserDto? User { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>İşlem tamamlandı; true ise rol gerçekten eklendi, false ise kullanıcı zaten yöneticiydi.</summary>
+    [Parameter] public EventCallback<bool> Done { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !wasOpen)
+        {
+            (reason, error) = (string.Empty, null);
+        }
+
+        wasOpen = Open;
+    }
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private async Task ConfirmAsync()
+    {
+        if (User is null)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        var body = new MakeAdministratorRequest(string.IsNullOrWhiteSpace(reason) ? null : reason.Trim());
+        var result = await Api.PostAsync<MakeAdministratorResponse>($"/api/users/{User.MembershipId}/make-administrator", body);
+        busy = false;
+        if (result.Value is not { } response)
+        {
+            error = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+            return;
+        }
+
+        await Done.InvokeAsync(response.Changed);
+    }
+}
