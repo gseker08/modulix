@@ -16857,6 +16857,10 @@
   "meta.field.core.email-template.testEmail": "Sınaq e-poçtu",
   "meta.permission.core.signatures.manage": "Təşkilat e-poçt imzasını yazır və istifadəçilərin öz imzasını təyin etməsi ayarını idarə edir",
   "meta.permission.core.signatures.manage.resource": "E-poçt şablonları",
+  "meta.permission.core.email.read": "Firmanın e-poçt çatdırılma vəziyyətinə və göndərmə qeydlərinə baxır",
+  "meta.permission.core.email.read.resource": "E-poçt",
+  "meta.permission.core.email.manage": "Firmanın e-poçt göndərən adını və cavab ünvanını idarə edir, uğursuz e-poçtu yenidən göndərir",
+  "meta.permission.core.email.manage.resource": "E-poçt",
   "meta.option.core.tenant-setting.key.core.signatures.user-enabled": "İstifadəçilər öz imzasını təyin edə bilsin",
   "meta.setting.core.signatures.user-enabled": "İstifadəçilər öz imzasını təyin edə bilsin",
   "meta.setting.core.signatures.user-enabled.group": "E-poçt imzaları",
@@ -16911,5 +16915,14 @@
   "templates.sig.saved": "İmza yadda saxlanıldı.",
   "templates.sig.deleted": "İmza silindi.",
   "templates.sig.defaultSet": "Varsayılan imza dəyişdi.",
-  "templates.sig.conflict": "İmza başqası tərəfindən dəyişdirildi. Daxil etdikləriniz saxlanıldı; cari variantı yükləyə bilərsiniz (daxil etdikləriniz silinir)."
+  "templates.sig.conflict": "İmza başqası tərəfindən dəyişdirildi. Daxil etdikləriniz saxlanıldı; cari variantı yükləyə bilərsiniz (daxil etdikləriniz silinir).",
+  "email.server.not-found": "E-poçt tapılmadı.",
+  "email.server.from-name-invalid": "Göndərən adı ən çox {0} simvol ola bilər və sətir sonu ya da idarəetmə simvolu ehtiva edə bilməz.",
+  "email.server.reply-to-invalid": "Cavab ünvanı tək etibarlı e-poçt ünvanı olmalıdır (ən çox {0} simvol; ad və ya ikinci ünvan ola bilməz).",
+  "email.server.conflict": "E-poçt ayarları başqası tərəfindən dəyişdirilib; səhifəni yeniləyib yenidən cəhd edin.",
+  "email.server.retry-not-failed": "Yalnız göndərilməsi uğursuz olan e-poçt yenidən göndərilə bilər.",
+  "email.server.retry-limit": "Bu e-poçt üçün əl ilə yenidən göndərmə hüququ dolub (ən çox {0}).",
+  "email.server.active-member-required": "Dəstək girişi və ya yalnız oxunan sessiya ilə e-poçt ayarı dəyişdirilə və e-poçt yenidən göndərilə bilməz.",
+  "email.server.error.rejected": "Alıcı serveri mesajı rədd etdi",
+  "email.server.error.temporary": "Müvəqqəti göndərmə xətası; serverə çatmaq mümkün olmadı və ya cavab alınmadı"
 }

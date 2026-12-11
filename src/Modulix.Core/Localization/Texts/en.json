@@ -16857,6 +16857,10 @@
   "meta.field.core.email-template.testEmail": "Test email",
   "meta.permission.core.signatures.manage": "Writes the organization email signature and manages the setting that lets users define their own signature",
   "meta.permission.core.signatures.manage.resource": "Email templates",
+  "meta.permission.core.email.read": "Views the organization's email delivery status and send records",
+  "meta.permission.core.email.read.resource": "Email",
+  "meta.permission.core.email.manage": "Manages the organization's email sender name and reply address and resends failed emails",
+  "meta.permission.core.email.manage.resource": "Email",
   "meta.option.core.tenant-setting.key.core.signatures.user-enabled": "Users can define their own signature",
   "meta.setting.core.signatures.user-enabled": "Users can define their own signature",
   "meta.setting.core.signatures.user-enabled.group": "Email signatures",
@@ -16911,5 +16915,14 @@
   "templates.sig.saved": "Signature saved.",
   "templates.sig.deleted": "Signature deleted.",
   "templates.sig.defaultSet": "Default signature changed.",
-  "templates.sig.conflict": "The signature was changed by someone else. Your input was kept; you can load the current version (your input will be discarded)."
+  "templates.sig.conflict": "The signature was changed by someone else. Your input was kept; you can load the current version (your input will be discarded).",
+  "email.server.not-found": "Email not found.",
+  "email.server.from-name-invalid": "The sender name can be at most {0} characters and cannot contain line breaks or control characters.",
+  "email.server.reply-to-invalid": "The reply-to address must be a single valid email address (at most {0} characters; no display name or second address).",
+  "email.server.conflict": "The email settings were changed by someone else; refresh the page and try again.",
+  "email.server.retry-not-failed": "Only an email whose delivery failed can be resent.",
+  "email.server.retry-limit": "The manual resend limit for this email has been reached (at most {0}).",
+  "email.server.active-member-required": "Email settings cannot be changed and emails cannot be resent with support access or a read-only session.",
+  "email.server.error.rejected": "The recipient server rejected the message",
+  "email.server.error.temporary": "Temporary delivery error; the server could not be reached or did not respond"
 }
