@@ -50,8 +50,37 @@ public static class EmailAdminEndpoints
                 : LocalizedProblems.Problem(StatusCodes.Status404NotFound, EmailAdminMessages.NotFound)))
             .RequirePermission(CoreModule.Permissions.ManageEmail);
 
+        group.MapGet("/smtp", async (ITenantEmailAdministration admin, CancellationToken ct) =>
+            Results.Ok(ToDto(await admin.GetSmtpAsync(ct))))
+            .RequirePermission(CoreModule.Permissions.ReadEmail);
+
+        group.MapPut("/smtp", (SaveSmtpRequest request, ITenantEmailAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            Results.Ok(ToDto(await admin.SaveSmtpAsync(
+                new SmtpSettingsInput(request.Host, request.Port, request.Security, request.FromAddress, request.UserName, request.Password, request.ClearPassword),
+                request.Version, ct)))))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
+        group.MapPost("/smtp/test", (TestSmtpRequest request, ITenantEmailAdministration admin, CancellationToken ct) => RunAsync(async () =>
+        {
+            SmtpTestResult result = await admin.TestSmtpAsync(
+                new SmtpSettingsInput(request.Host, request.Port, request.Security, request.FromAddress, request.UserName, request.Password, request.ClearPassword), ct);
+            return Results.Ok(new SmtpTestResultDto(result.Ok, result.SentTo, result.Error, result.SavedMatches));
+        }))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
+        group.MapPost("/smtp/enable", (VersionRequest request, ITenantEmailAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            Results.Ok(ToDto(await admin.EnableSmtpAsync(request.Version, ct)))))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
+        group.MapPost("/smtp/disable", (VersionRequest request, ITenantEmailAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            Results.Ok(ToDto(await admin.DisableSmtpAsync(request.Version, ct)))))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
         return app;
     }
+
+    private static SmtpSettingsDto ToDto(SmtpSettingsView v) => new(
+        v.Host, v.Port, v.Security, v.FromAddress, v.UserName, v.HasPassword, v.Enabled, v.State, v.TestedAt, v.TestOk, v.NeedsTest, v.ConsecutiveFailures, v.Version);
 
     private static EmailSettingsDto ToDto(EmailSettingsView v) => new(v.FromName, v.ReplyTo, v.Version, v.UpdatedAt);
 
@@ -67,6 +96,10 @@ public static class EmailAdminEndpoints
         catch (EmailAdminConflictException ex)
         {
             return LocalizedProblems.Problem(StatusCodes.Status409Conflict, ex.Localized);
+        }
+        catch (EmailRateLimitException ex)
+        {
+            return LocalizedProblems.Problem(StatusCodes.Status429TooManyRequests, ex.Localized);
         }
         catch (EmailAdminForbiddenException ex)
         {

@@ -19,6 +19,7 @@ using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 namespace Modulix.IntegrationTests;
 
 /// <summary>ADR-0019 dilim 5: müşteri bağlantı e-postası, kuyruk tabanlı gönderim durumu ve dürüst durum adlandırması.</summary>
+[Collection("EmailDispatch")]
 public class QuoteDeliveryTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
     private static readonly string[] RepPermissions = [QuotesRead, QuotesWrite, CompaniesRead];

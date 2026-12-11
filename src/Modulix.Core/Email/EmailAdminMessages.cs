@@ -30,4 +30,61 @@ public static class EmailAdminMessages
 
     public static ServerMessage ErrorTemporary =>
         ServerMessage.Of("email.server.error.temporary", "Geçici gönderim hatası; sunucuya ulaşılamadı ya da yanıt alınamadı");
+
+    public static ServerMessage SmtpHostInvalid =>
+        ServerMessage.Of("email.server.smtp.host-invalid", "Sunucu adı geçerli ve tam nitelikli bir alan adı ya da genel bir IP adresi olmalıdır (şema, yol, boşluk, yerel ad ve özel ağ adresi kabul edilmez).");
+
+    public static ServerMessage SmtpPortInvalid(string ports) =>
+        ServerMessage.Of("email.server.smtp.port-invalid", "Bağlantı noktası {0} değerlerinden biri olmalıdır.", ports);
+
+    public static ServerMessage SmtpSecurityInvalid =>
+        ServerMessage.Of("email.server.smtp.security-invalid", "Bağlantı güvenliği STARTTLS ya da SSL olmalıdır.");
+
+    public static ServerMessage SmtpFromInvalid(int maxLength) =>
+        ServerMessage.Of("email.server.smtp.from-invalid", "Gönderen adresi tek bir geçerli e-posta adresi olmalıdır (en çok {0} karakter; ad ya da ikinci adres içeremez).", maxLength);
+
+    public static ServerMessage SmtpFromPlatformDomain =>
+        ServerMessage.Of("email.server.smtp.from-platform-domain", "Gönderen adresi platformun kendi alan adını kullanamaz; kendi alan adınızdan bir adres girin.");
+
+    public static ServerMessage SmtpUserNameInvalid(int maxLength) =>
+        ServerMessage.Of("email.server.smtp.username-invalid", "Kullanıcı adı en çok {0} karakter olabilir ve kontrol karakteri içeremez.", maxLength);
+
+    public static ServerMessage SmtpPasswordInvalid(int maxLength) =>
+        ServerMessage.Of("email.server.smtp.password-invalid", "Parola en çok {0} karakter olabilir ve kontrol karakteri içeremez.", maxLength);
+
+    public static ServerMessage SmtpTestRequired =>
+        ServerMessage.Of("email.server.smtp.test-required", "Kayıtlı bilgilerle başarılı bir sınama yapılmadan kendi sunucunuz etkinleştirilemez; önce kaydedin ve sınayın.");
+
+    public static ServerMessage SmtpTestNoAddress =>
+        ServerMessage.Of("email.server.smtp.test-no-address", "Sınama e-postası hesabınızın adresine gönderilir; hesabınızda e-posta adresi yok.");
+
+    public static ServerMessage SmtpTestRateLimited(int perMinute, int perHour) =>
+        ServerMessage.Of("email.server.smtp.test-rate-limited", "Çok fazla sınama yapıldı (dakikada en çok {0}, saatte en çok {1}); biraz bekleyip tekrar deneyin.", perMinute, perHour);
+
+    public static ServerMessage SmtpTestErrorResolve =>
+        ServerMessage.Of("email.server.smtp.test-error.resolve", "Sunucu adı çözülemedi; adı kontrol edin.");
+
+    public static ServerMessage SmtpTestErrorConnect =>
+        ServerMessage.Of("email.server.smtp.test-error.connect", "Sunucuya bağlanılamadı ya da sunucu zamanında yanıt vermedi; sunucu adını ve bağlantı noktasını kontrol edin.");
+
+    public static ServerMessage SmtpTestErrorTls =>
+        ServerMessage.Of("email.server.smtp.test-error.tls", "Güvenli bağlantı kurulamadı; şifreleme türünü ve sunucunun sertifikasını kontrol edin.");
+
+    public static ServerMessage SmtpTestErrorAuthentication =>
+        ServerMessage.Of("email.server.smtp.test-error.authentication", "Sunucu kullanıcı adını ya da parolayı kabul etmedi.");
+
+    public static ServerMessage SmtpTestErrorRejected =>
+        ServerMessage.Of("email.server.smtp.test-error.rejected", "Sunucu iletiyi ya da gönderen adresini reddetti.");
+
+    public static ServerMessage SmtpTestErrorOther =>
+        ServerMessage.Of("email.server.smtp.test-error.other", "Sunucuyla iletişim sırasında beklenmeyen bir hata oluştu.");
+
+    public static ServerMessage SmtpNotConfigured =>
+        ServerMessage.Of("email.server.smtp.not-configured", "Önce sunucu bilgilerini kaydedin.");
+
+    public static ServerMessage SmtpTestSubject =>
+        ServerMessage.Of("email.server.smtp.test-subject", "Modulix e-posta sunucusu sınaması");
+
+    public static ServerMessage SmtpTestBody =>
+        ServerMessage.Of("email.server.smtp.test-body", "Bu ileti, firmanızın kendi e-posta sunucusu ayarlarını sınamak için gönderildi. Bu iletiyi aldıysanız bağlantı çalışıyor.");
 }

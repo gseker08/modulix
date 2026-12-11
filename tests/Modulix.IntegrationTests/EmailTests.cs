@@ -17,6 +17,7 @@ namespace Modulix.IntegrationTests;
 /// E-posta kuyruğu ve işleyicisi. Testler aynı sınıfta, sırayla çalışır: işleyici veritabanındaki tüm bekleyen
 /// e-postaları alır; paralel çalışan iki e-posta testi birbirinin e-postasını gönderebilirdi.
 /// </summary>
+[Collection("EmailDispatch")]
 public class EmailTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
     private const int MaxAttempts = 5;

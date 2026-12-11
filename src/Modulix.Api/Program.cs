@@ -24,7 +24,6 @@ using Modulix.Api.Platform;
 using Modulix.Api.Records;
 using Modulix.Api.Settings;
 using Modulix.Api.Numbering;
-using Modulix.Api.Email;
 using Modulix.Api.Templates;
 using Modulix.Api.Webhooks;
 using Modulix.Api.Sectors;

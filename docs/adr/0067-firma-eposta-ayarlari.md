@@ -19,3 +19,12 @@
 - Firma yalnız ad ve Reply-To değiştirebildiği için sahte gönderen (spoofing) yüzeyi açılmaz; kendi alan adıyla gönderim dilim 2'ye kalır.
 - Yeniden deneme sınırı kötü adreslere sonsuz döngüyü önler; sınır dolunca satır Failed kalır (409).
 - Migration yalnızca yeni tablo ekler; geriye uyumludur, geri dönüş önceki sürüme dönmektir.
+
+## Ek: firmaya özel SMTP (dilim 2)
+
+- Firma kendi SMTP sunucusunu tanımlayabilir (`/api/email/smtp`). Parola şifreli saklanır; yanıtlarda ve tenant-export'ta yoktur.
+- Sunucu adresi SSRF denetiminden geçer; özel/yerel ağ adresleri `Email:TenantSmtp:AllowPrivateNetworks` ile açılmadıkça reddedilir. İzinli portlar 25, 465, 587, 2525.
+- Sınama hız sınırlıdır (3/dk, 20/saat). Sınanmadan etkinleştirme 409 döner; bilgi değişince ayar otomatik devre dışı kalır.
+- Arıza durumunda platforma geri düşme yoktur: 3 ardışık hata ya da kimlik hatasında durum `Hata` olur, yöneticilere bir kez bildirim ve e-posta gider, iletiler kuyrukta bekler.
+- Bu durumda From adresi firmanın kendi adresidir. Neden: sunucu yalnız kendi alan adı adına gönderime izin verir (SPF/DKIM/DMARC); platform adresiyle gönderilen ileti reddedilir ya da sahte gönderen sayılır. Bu, ADR'nin ilk dilimindeki "From platformundur" kuralının yalnız firma SMTP'si etkinken değişen hâlidir.
+- Platform e-postaları (parola sıfırlama, davet vb.) her zaman platform sunucusundan gider; firma SMTP'si yalnız firmaya ait iletilerde kullanılır.

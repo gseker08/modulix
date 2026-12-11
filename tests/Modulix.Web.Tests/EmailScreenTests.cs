@@ -1,3 +1,4 @@
+using Modulix.Shared.Email;
 using Modulix.Web.Services;
 
 namespace Modulix.Web.Tests;
@@ -51,4 +52,42 @@ public class EmailScreenTests
         Assert.Null(EmailAdminText.NullIfBlank("  "));
         Assert.Equal("a", EmailAdminText.NullIfBlank(" a "));
     }
+
+    private static SmtpSettingsDto Smtp(string? host = "smtp.firma.com", bool enabled = false, string state = "None", bool needsTest = false) =>
+        new(host, 587, "StartTls", "info@firma.com", "kullanici", true, enabled, state, null, false, needsTest, 0, 1);
+
+    [Fact]
+    public void UsesOwnServer_YalnizSunucuAdiVarken()
+    {
+        Assert.True(EmailAdminText.UsesOwnServer(Smtp()));
+        Assert.False(EmailAdminText.UsesOwnServer(Smtp(host: null)));
+        Assert.False(EmailAdminText.UsesOwnServer(Smtp(host: " ")));
+        Assert.False(EmailAdminText.UsesOwnServer(null));
+    }
+
+    [Fact]
+    public void CanEnable_KayitVarEtkinDegilVeSinamaGuncelken()
+    {
+        Assert.True(EmailAdminText.CanEnable(Smtp()));
+        Assert.False(EmailAdminText.CanEnable(Smtp(enabled: true)));
+        Assert.False(EmailAdminText.CanEnable(Smtp(needsTest: true)));
+        Assert.False(EmailAdminText.CanEnable(Smtp(host: null)));
+        Assert.False(EmailAdminText.CanEnable(null));
+    }
+
+    [Theory]
+    [InlineData(true, "Ok", false, "ok", "stage-won")]
+    [InlineData(true, "Error", false, "error", "stage-lost")]
+    [InlineData(false, "Error", false, "error", "stage-lost")]
+    [InlineData(false, "None", true, "needstest", "stage-open")]
+    [InlineData(false, "Ok", false, "disabled", "stage-open")]
+    public void SmtpStatus_DurumuAnahtaraVeTonaCevirir(bool enabled, string state, bool needsTest, string key, string badge)
+    {
+        SmtpSettingsDto dto = Smtp(enabled: enabled, state: state, needsTest: needsTest);
+        Assert.Equal(key, EmailAdminText.SmtpStatusKey(dto));
+        Assert.Equal(badge, EmailAdminText.SmtpStatusBadge(dto));
+    }
+
+    [Fact]
+    public void SmtpStatusKey_KayitYoksaNone() => Assert.Equal("none", EmailAdminText.SmtpStatusKey(null));
 }

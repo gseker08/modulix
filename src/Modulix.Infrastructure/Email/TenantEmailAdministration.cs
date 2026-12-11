@@ -3,7 +3,10 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Email;
@@ -20,8 +23,14 @@ namespace Modulix.Infrastructure.Email;
 /// hiçbir koşulda dönmez. Gövde alanları hiçbir sorguda okunmaz.
 /// </summary>
 internal sealed class TenantEmailAdministration(
-    ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit, TimeProvider time, ILocalizer localizer) : ITenantEmailAdministration
+    ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit, TimeProvider time, ILocalizer localizer,
+    INotificationRecipients recipients, SmtpPasswordProtector passwordProtector, ITenantSmtpSender smtpSender, IOptions<EmailOptions> emailOptions,
+    ILogger<TenantEmailAdministration> logger) : ITenantEmailAdministration
 {
+    // Firma SMTP denetim anahtarları: ayar değişiklikleri ve (hız sınırı için sayılan) sınama olayları. Parola değeri hiçbirinde yoktur.
+    private const string SmtpAuditKey = "core.email-smtp";
+    private const string SmtpTestAuditKey = "core.email-smtp-test";
+
     public async Task<EmailSettingsView> GetSettingsAsync(CancellationToken cancellationToken)
     {
         TenantContext tenant = RequireTenant();
@@ -268,4 +277,339 @@ internal sealed class TenantEmailAdministration(
 
     private TenantContext RequireTenant() =>
         tenantAccessor.Current ?? throw new InvalidOperationException("E-posta yönetimi tenant bağlamı olmadan yapılamaz.");
+
+    // ---------- firmaya özel SMTP ----------
+
+    public async Task<SmtpSettingsView> GetSmtpAsync(CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        TenantEmailSettings? row = await db.TenantEmailSettings.AsNoTracking().SingleOrDefaultAsync(s => s.TenantId == tenant.TenantId, cancellationToken);
+        return ToSmtpView(row);
+    }
+
+    public async Task<SmtpSettingsView> SaveSmtpAsync(SmtpSettingsInput input, long expectedVersion, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        await EnsureActiveMemberAsync(tenant, cancellationToken);
+        ValidatedSmtp valid = ValidateSmtp(input);
+
+        TenantEmailSettings? row = await db.TenantEmailSettings.SingleOrDefaultAsync(s => s.TenantId == tenant.TenantId, cancellationToken);
+        if (VersionOf(row) != expectedVersion)
+        {
+            throw new EmailAdminConflictException(EmailAdminMessages.Conflict);
+        }
+
+        AuditAction action;
+        if (row is null)
+        {
+            row = new TenantEmailSettings { TenantId = tenant.TenantId };
+            db.TenantEmailSettings.Add(row);
+            action = AuditAction.Created;
+        }
+        else
+        {
+            action = AuditAction.Updated;
+        }
+
+        string oldFingerprint = SmtpFingerprintOf(row);
+        string? currentPassword = row.SmtpPasswordProtected is null ? null : passwordProtector.TryUnprotect(row.SmtpPasswordProtected);
+        bool hadPassword = row.SmtpPasswordProtected is not null;
+        bool passwordChanged = false;
+        string? newProtected = row.SmtpPasswordProtected;
+        if (!string.IsNullOrEmpty(input.Password))
+        {
+            passwordChanged = input.Password != currentPassword;
+            if (passwordChanged)
+            {
+                newProtected = passwordProtector.Protect(input.Password);
+            }
+        }
+        else if (input.ClearPassword && hadPassword)
+        {
+            passwordChanged = true;
+            newProtected = null;
+        }
+
+        JsonObject before = SmtpSnapshot(row, passwordChanged: false);
+        row.SmtpHost = valid.Host;
+        row.SmtpPort = valid.Port;
+        row.SmtpSecurity = valid.Security;
+        row.SmtpFromAddress = valid.FromAddress;
+        row.SmtpUserName = valid.UserName;
+        if (passwordChanged)
+        {
+            row.SmtpPasswordProtected = newProtected;
+        }
+
+        if (passwordChanged || SmtpFingerprintOf(row) != oldFingerprint)
+        {
+            row.SmtpEnabled = false;
+            row.SmtpTestOk = false;
+            row.SmtpState = TenantSmtpState.None;
+            row.SmtpConsecutiveFailures = 0;
+        }
+
+        row.UpdatedAt = time.GetUtcNow();
+        row.UpdatedByMembershipId = tenant.MembershipId;
+        AddSmtpAudit(tenant, action, before, SmtpSnapshot(row, passwordChanged));
+        await SaveSmtpChangesAsync(action == AuditAction.Created, cancellationToken);
+        return ToSmtpView(row);
+    }
+
+    public async Task<SmtpTestResult> TestSmtpAsync(SmtpSettingsInput input, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        await EnsureActiveMemberAsync(tenant, cancellationToken);
+        ValidatedSmtp valid = ValidateSmtp(input);
+
+        // Alıcı her zaman çağıranın kendi hesap adresidir; istekten adres alınmaz.
+        NotificationRecipient self = await recipients.FindAsync(tenant.UserId, cancellationToken)
+            ?? throw new EmailAdminForbiddenException(EmailAdminMessages.ActiveMemberRequired);
+        if (string.IsNullOrWhiteSpace(self.Email))
+        {
+            throw new EmailAdminValidationException(EmailAdminMessages.SmtpTestNoAddress);
+        }
+
+        TenantEmailSettings? saved = await db.TenantEmailSettings.AsNoTracking().SingleOrDefaultAsync(s => s.TenantId == tenant.TenantId, cancellationToken);
+        string? savedPassword = saved?.SmtpPasswordProtected is null ? null : passwordProtector.TryUnprotect(saved.SmtpPasswordProtected);
+        string? password = !string.IsNullOrEmpty(input.Password) ? input.Password : input.ClearPassword ? null : savedPassword;
+
+        // Hız sınırı bellek içi değildir: bu firmanın denetim kaydındaki sınama olayları sayılır; satır ağ çağrısından ÖNCE yazılır.
+        // Eşzamanlı istekler sınırı birkaç sınama aşabilir (kabul edilen sınırlama: alıcı her zaman kendi adresidir).
+        DateTimeOffset now = time.GetUtcNow();
+        Guid tenantId = tenant.TenantId;
+        int lastMinute = await db.AuditLog.AsNoTracking().CountAsync(
+            a => a.TenantId == tenantId && a.EntityKey == SmtpTestAuditKey && a.OccurredAt > now.AddMinutes(-1), cancellationToken);
+        int lastHour = await db.AuditLog.AsNoTracking().CountAsync(
+            a => a.TenantId == tenantId && a.EntityKey == SmtpTestAuditKey && a.OccurredAt > now.AddHours(-1), cancellationToken);
+        if (lastMinute >= TenantSmtpRules.TestPerMinute || lastHour >= TenantSmtpRules.TestPerHour)
+        {
+            throw new EmailRateLimitException(EmailAdminMessages.SmtpTestRateLimited(TenantSmtpRules.TestPerMinute, TenantSmtpRules.TestPerHour));
+        }
+
+        audit.Add(new AuditEntry(
+            tenant.TenantId, tenant.UserId, SmtpTestAuditKey, tenant.TenantId, AuditAction.Updated,
+            RecordDiff.Compute(new JsonObject(), new JsonObject { ["test"] = $"{valid.Host}:{valid.Port}, {now:u}" }),
+            ExecutionSource.Api, Activity.Current?.TraceId.ToString()));
+        await db.SaveChangesAsync(cancellationToken);
+
+        bool ok;
+        string? error = null;
+        try
+        {
+            TenantSmtpConnection connection = new(valid.Host, valid.Port, valid.Security, valid.FromAddress, valid.UserName, password);
+            OutgoingEmail mail = new(
+                Guid.NewGuid(), self.Email, self.DisplayName, await localizer.TextAsync(EmailAdminMessages.SmtpTestSubject, cancellationToken),
+                $"<p>{System.Net.WebUtility.HtmlEncode(await localizer.TextAsync(EmailAdminMessages.SmtpTestBody, cancellationToken))}</p>",
+                await localizer.TextAsync(EmailAdminMessages.SmtpTestBody, cancellationToken), AutoGenerated: true);
+            await smtpSender.SendAsync(mail, connection, cancellationToken);
+            ok = true;
+        }
+        catch (Exception exception) when (exception is TenantSmtpFailureException or PermanentEmailFailureException)
+        {
+            // Firmaya yalnız sınıflandırılmış ileti (ve varsa SMTP kodu) döner; ham ileti ağ ayrıntısı taşıyabildiği için yalnız günlüğe yazılır.
+            ok = false;
+            (ServerMessage text, int? code) = exception is TenantSmtpFailureException failure
+                ? (failure.Kind switch
+                {
+                    TenantSmtpFailureKind.Resolve => EmailAdminMessages.SmtpTestErrorResolve,
+                    TenantSmtpFailureKind.Connect => EmailAdminMessages.SmtpTestErrorConnect,
+                    TenantSmtpFailureKind.Tls => EmailAdminMessages.SmtpTestErrorTls,
+                    TenantSmtpFailureKind.Authentication => EmailAdminMessages.SmtpTestErrorAuthentication,
+                    TenantSmtpFailureKind.Rejected => EmailAdminMessages.SmtpTestErrorRejected,
+                    _ => EmailAdminMessages.SmtpTestErrorOther,
+                }, failure.StatusCode)
+                : (EmailAdminMessages.SmtpTestErrorRejected, (int?)null);
+            error = await localizer.TextAsync(text, cancellationToken) + (code is { } smtpCode ? $" ({smtpCode})" : string.Empty);
+            logger.LogWarning(exception, "Firma SMTP sınaması başarısız ({Host}:{Port}).", valid.Host, valid.Port);
+        }
+
+        // Sonuç yalnızca kayıtlı bilgilerle birebir aynı bilgiler sınandıysa (parola dahil) satıra yazılır.
+        string fingerprint = TenantSmtpRules.Fingerprint(valid.Host, valid.Port, valid.Security.ToString(), valid.FromAddress, valid.UserName);
+        bool matches = saved is not null && SmtpFingerprintOf(saved) == fingerprint && password == savedPassword;
+        if (matches)
+        {
+            try
+            {
+                await db.TenantEmailSettings.Where(s => s.TenantId == tenantId).ExecuteUpdateAsync(
+                    set => set
+                        .SetProperty(s => s.SmtpTestedAt, now)
+                        .SetProperty(s => s.SmtpTestedFingerprint, fingerprint)
+                        .SetProperty(s => s.SmtpTestOk, ok),
+                    cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                matches = false;
+            }
+        }
+
+        return new SmtpTestResult(ok, ok ? self.Email : null, error, matches);
+    }
+
+    public async Task<SmtpSettingsView> EnableSmtpAsync(long expectedVersion, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        await EnsureActiveMemberAsync(tenant, cancellationToken);
+        TenantEmailSettings row = await db.TenantEmailSettings.SingleOrDefaultAsync(s => s.TenantId == tenant.TenantId, cancellationToken)
+            ?? throw new EmailAdminConflictException(EmailAdminMessages.SmtpNotConfigured);
+        if (VersionOf(row) != expectedVersion)
+        {
+            throw new EmailAdminConflictException(EmailAdminMessages.Conflict);
+        }
+
+        if (row.SmtpHost is null || !row.SmtpTestOk || row.SmtpTestedFingerprint != SmtpFingerprintOf(row))
+        {
+            throw new EmailAdminConflictException(EmailAdminMessages.SmtpTestRequired);
+        }
+
+        JsonObject before = SmtpSnapshot(row, passwordChanged: false);
+        row.SmtpEnabled = true;
+        row.SmtpState = TenantSmtpState.Ok;
+        row.SmtpConsecutiveFailures = 0;
+        row.SmtpAlertedAt = null;
+        row.UpdatedAt = time.GetUtcNow();
+        row.UpdatedByMembershipId = tenant.MembershipId;
+        AddSmtpAudit(tenant, AuditAction.Updated, before, SmtpSnapshot(row, passwordChanged: false));
+        await SaveSmtpChangesAsync(created: false, cancellationToken);
+        return ToSmtpView(row);
+    }
+
+    public async Task<SmtpSettingsView> DisableSmtpAsync(long expectedVersion, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        await EnsureActiveMemberAsync(tenant, cancellationToken);
+        TenantEmailSettings row = await db.TenantEmailSettings.SingleOrDefaultAsync(s => s.TenantId == tenant.TenantId, cancellationToken)
+            ?? throw new EmailAdminConflictException(EmailAdminMessages.SmtpNotConfigured);
+        if (VersionOf(row) != expectedVersion)
+        {
+            throw new EmailAdminConflictException(EmailAdminMessages.Conflict);
+        }
+
+        JsonObject before = SmtpSnapshot(row, passwordChanged: false);
+        row.SmtpEnabled = false;
+        row.SmtpState = TenantSmtpState.None;
+        row.SmtpConsecutiveFailures = 0;
+        row.UpdatedAt = time.GetUtcNow();
+        row.UpdatedByMembershipId = tenant.MembershipId;
+        AddSmtpAudit(tenant, AuditAction.Updated, before, SmtpSnapshot(row, passwordChanged: false));
+        await SaveSmtpChangesAsync(created: false, cancellationToken);
+        return ToSmtpView(row);
+    }
+
+    private sealed record ValidatedSmtp(string Host, int Port, TenantSmtpSecurity Security, string FromAddress, string? UserName);
+
+    private ValidatedSmtp ValidateSmtp(SmtpSettingsInput input)
+    {
+        EmailOptions options = emailOptions.Value;
+        string host = input.Host?.Trim() ?? string.Empty;
+        if (TenantSmtpRules.ValidateHost(host, options.TenantSmtp.AllowPrivateNetworks) is { } hostError)
+        {
+            throw new EmailAdminValidationException(hostError, "host");
+        }
+
+        if (TenantSmtpRules.ValidatePort(input.Port) is { } portError)
+        {
+            throw new EmailAdminValidationException(portError, "port");
+        }
+
+        TenantSmtpSecurity security;
+        string? securityText = input.Security?.Trim();
+        if (string.Equals(securityText, "StartTls", StringComparison.OrdinalIgnoreCase))
+        {
+            security = TenantSmtpSecurity.StartTls;
+        }
+        else if (string.Equals(securityText, "Ssl", StringComparison.OrdinalIgnoreCase))
+        {
+            security = TenantSmtpSecurity.Ssl;
+        }
+        else
+        {
+            throw new EmailAdminValidationException(EmailAdminMessages.SmtpSecurityInvalid, "security");
+        }
+
+        if (TenantSmtpRules.ValidateFromAddress(input.FromAddress, options.FromAddress) is { } fromError)
+        {
+            throw new EmailAdminValidationException(fromError, "fromAddress");
+        }
+
+        string? userName = string.IsNullOrWhiteSpace(input.UserName) ? null : input.UserName.Trim();
+        if (TenantSmtpRules.ValidateUserName(userName) is { } userError)
+        {
+            throw new EmailAdminValidationException(userError, "userName");
+        }
+
+        if (TenantSmtpRules.ValidatePassword(input.Password) is { } passwordError)
+        {
+            throw new EmailAdminValidationException(passwordError, "password");
+        }
+
+        return new ValidatedSmtp(host, input.Port!.Value, security, input.FromAddress!.Trim(), userName);
+    }
+
+    private static string SmtpFingerprintOf(TenantEmailSettings row) =>
+        TenantSmtpRules.Fingerprint(row.SmtpHost, row.SmtpPort, row.SmtpSecurity?.ToString(), row.SmtpFromAddress, row.SmtpUserName);
+
+    private static SmtpSettingsView ToSmtpView(TenantEmailSettings? row)
+    {
+        if (row is null)
+        {
+            return new SmtpSettingsView(null, null, null, null, null, false, false, nameof(TenantSmtpState.None), null, false, false, 0, 0);
+        }
+
+        bool configured = row.SmtpHost is not null;
+        bool needsTest = configured && (!row.SmtpTestOk || row.SmtpTestedFingerprint != SmtpFingerprintOf(row));
+        return new SmtpSettingsView(
+            row.SmtpHost, row.SmtpPort, row.SmtpSecurity?.ToString(), row.SmtpFromAddress, row.SmtpUserName, row.SmtpPasswordProtected is not null,
+            row.SmtpEnabled, row.SmtpState.ToString(), row.SmtpTestedAt, row.SmtpTestOk, needsTest, row.SmtpConsecutiveFailures, VersionOf(row));
+    }
+
+    // Denetim görüntüsü: alan değerleri ve parolanın varlığı/değiştiği; parola değeri (şifreli hali dahil) asla yazılmaz.
+    private static JsonObject SmtpSnapshot(TenantEmailSettings row, bool passwordChanged)
+    {
+        JsonObject snapshot = new()
+        {
+            ["smtpHost"] = row.SmtpHost,
+            ["smtpPort"] = row.SmtpPort,
+            ["smtpSecurity"] = row.SmtpSecurity?.ToString(),
+            ["smtpFromAddress"] = row.SmtpFromAddress,
+            ["smtpUserName"] = row.SmtpUserName,
+            ["smtpHasPassword"] = row.SmtpPasswordProtected is not null,
+            ["smtpEnabled"] = row.SmtpEnabled,
+            ["smtpState"] = row.SmtpState.ToString(),
+        };
+        if (passwordChanged)
+        {
+            snapshot["smtpPasswordChanged"] = true;
+        }
+
+        return snapshot;
+    }
+
+    private void AddSmtpAudit(TenantContext tenant, AuditAction action, JsonObject before, JsonObject after)
+    {
+        JsonObject changes = RecordDiff.Compute(before, after);
+        if (changes.Count == 0)
+        {
+            return;
+        }
+
+        audit.Add(new AuditEntry(tenant.TenantId, tenant.UserId, SmtpAuditKey, tenant.TenantId, action, changes, ExecutionSource.Api, Activity.Current?.TraceId.ToString()));
+    }
+
+    private async Task SaveSmtpChangesAsync(bool created, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new EmailAdminConflictException(EmailAdminMessages.Conflict);
+        }
+        catch (DbUpdateException) when (created)
+        {
+            throw new EmailAdminConflictException(EmailAdminMessages.Conflict);
+        }
+    }
 }

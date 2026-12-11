@@ -22,6 +22,7 @@ namespace Modulix.IntegrationTests;
 /// ADR-0067 dilim d1a: firma e-posta yönetimi (/api/email). Ayar, liste, özet, yeniden deneme, doğrulama, tenant izolasyonu
 /// (kuyruk ve ayar tabloları RLS dışıdır), yetki ve gövdenin hiçbir yanıtta olmaması. Mailpit gerekmez.
 /// </summary>
+[Collection("EmailDispatch")]
 public sealed class EmailAdminTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
     private const string Api = "/api/email";
@@ -242,6 +243,8 @@ public sealed class EmailAdminTests(ModulixApiFactory factory) : IClassFixture<M
             string json = await File.ReadAllTextAsync(Path.Combine(directory, "platform.TenantEmailSettings.json"));
             Assert.Contains("Acme Ltd.", json);
             Assert.DoesNotContain("Diger Ltd.", json);
+            Assert.DoesNotContain("SmtpPasswordProtected", json);
+            Assert.Contains("SmtpHost", json);
 
             await transfer.DeleteAsync(s.TenantId, CancellationToken.None);
             using IServiceScope check = factory.Services.CreateScope();

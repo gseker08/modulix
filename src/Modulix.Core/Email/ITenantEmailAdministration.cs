@@ -23,6 +23,12 @@ public sealed class EmailAdminForbiddenException(ServerMessage message) : Except
     public ServerMessage Localized { get; } = message;
 }
 
+/// <summary>Sınama hız sınırı aşıldı (429).</summary>
+public sealed class EmailRateLimitException(ServerMessage message) : Exception(message.Text)
+{
+    public ServerMessage Localized { get; } = message;
+}
+
 public static class EmailAdminRules
 {
     /// <summary>Bir e-posta için elle yeniden gönderme sınırı.</summary>
@@ -64,6 +70,20 @@ public sealed record EmailPublicError(ServerMessage Message, string? Code);
 /// <summary>Firmanın giden e-posta kimliği. <see cref="Version"/> ayar hiç yazılmadıysa 0'dır.</summary>
 public sealed record EmailSettingsView(string? FromName, string? ReplyTo, long Version, DateTimeOffset? UpdatedAt);
 
+/// <summary>
+/// Firma SMTP ayarı görünümü. Parola hiçbir görünümde yoktur (yalnızca <see cref="HasPassword"/>). <see cref="State"/>: None, Ok ya da Error.
+/// <see cref="NeedsTest"/>: kayıtlı bilgilerin parmak izi sınananla uyuşmuyor ya da son sınama başarısız. <see cref="Version"/> ayar hiç yazılmadıysa 0'dır.
+/// </summary>
+public sealed record SmtpSettingsView(
+    string? Host, int? Port, string? Security, string? FromAddress, string? UserName, bool HasPassword, bool Enabled, string State,
+    DateTimeOffset? TestedAt, bool TestOk, bool NeedsTest, int ConsecutiveFailures, long Version);
+
+/// <summary>Kaydetme ve sınama girdisi. Parola boşsa mevcut korunur; <see cref="ClearPassword"/> parolayı siler.</summary>
+public sealed record SmtpSettingsInput(string? Host, int? Port, string? Security, string? FromAddress, string? UserName, string? Password, bool ClearPassword);
+
+/// <summary>Sınama sonucu. <see cref="SavedMatches"/>: gövdedeki bilgiler kayıtlıyla aynıysa sonuç kayda işlenmiştir (etkinleştirme için gerekli).</summary>
+public sealed record SmtpTestResult(bool Ok, string? SentTo, string? Error, bool SavedMatches);
+
 /// <summary>Gönderim kaydı; gövde (HTML/metin) bilerek yoktur. <see cref="Status"/>: Pending, Sent ya da Failed.</summary>
 public sealed record EmailMessageView(
     Guid Id, string ToAddress, string? ToName, string Subject, string Status, int AttemptCount, int ManualRetryCount, string? LastError,
@@ -92,4 +112,17 @@ public interface ITenantEmailAdministration
 
     /// <returns>E-posta bu firmada yoksa null.</returns>
     Task<EmailMessageView?> RetryAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<SmtpSettingsView> GetSmtpAsync(CancellationToken cancellationToken);
+
+    /// <summary>Kendi sunucu bilgilerini kaydeder; etkin durumu değiştirmez, ancak bilgi ya da parola değişirse etkinliği kapatır ve sınamayı sıfırlar.</summary>
+    Task<SmtpSettingsView> SaveSmtpAsync(SmtpSettingsInput input, long expectedVersion, CancellationToken cancellationToken);
+
+    /// <summary>Kaydetmeden sınar; sınama e-postası yalnızca çağıranın hesap adresine gider. Hız sınırı aşılırsa <see cref="EmailRateLimitException"/>.</summary>
+    Task<SmtpTestResult> TestSmtpAsync(SmtpSettingsInput input, CancellationToken cancellationToken);
+
+    /// <summary>Kayıtlı bilgiler başarıyla sınanmadıysa <see cref="EmailAdminConflictException"/>.</summary>
+    Task<SmtpSettingsView> EnableSmtpAsync(long expectedVersion, CancellationToken cancellationToken);
+
+    Task<SmtpSettingsView> DisableSmtpAsync(long expectedVersion, CancellationToken cancellationToken);
 }

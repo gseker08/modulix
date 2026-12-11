@@ -1,3 +1,5 @@
+using Modulix.Shared.Email;
+
 namespace Modulix.Web.Services;
 
 /// <summary>E-posta yönetim ekranının (ADR-0067) etiketleri ve saf yardımcıları: gönderim durumu, görünüm anahtarları, yeniden deneme görünürlüğü.</summary>
@@ -43,4 +45,52 @@ public static class EmailAdminText
 
     /// <summary>Boş ad/adres alanı sunucuya null gider (ayar temizlenir).</summary>
     public static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    public const string SmtpStateOk = "Ok";
+    public const string SmtpStateError = "Error";
+
+    /// <summary>Kayıtlı ayarda sunucu adı varsa firma kendi sunucusunu kullanıyor sayılır (seçenek "kendi" olarak açılır).</summary>
+    public static bool UsesOwnServer(SmtpSettingsDto? dto) => dto is not null && !string.IsNullOrWhiteSpace(dto.Host);
+
+    /// <summary>Etkinleştir yalnız kayıt varken, etkin değilken ve sınama güncelken açıktır (sunucu da 409 verir).</summary>
+    public static bool CanEnable(SmtpSettingsDto? dto) => UsesOwnServer(dto) && !dto!.Enabled && !dto.NeedsTest;
+
+    /// <summary>Etkinse ya da kayıt varsa devre dışı bırakılabilir durum: yalnız etkin ayar.</summary>
+    public static bool CanDisable(SmtpSettingsDto? dto) => dto is { Enabled: true };
+
+    /// <summary>Durum anahtarı: ok, error, needstest, disabled, none.</summary>
+    public static string SmtpStatusKey(SmtpSettingsDto? dto)
+    {
+        if (!UsesOwnServer(dto))
+        {
+            return "none";
+        }
+
+        if (dto!.State == SmtpStateError)
+        {
+            return "error";
+        }
+
+        if (dto.Enabled && dto.State == SmtpStateOk)
+        {
+            return "ok";
+        }
+
+        if (dto.NeedsTest)
+        {
+            return "needstest";
+        }
+
+        return dto.Enabled ? "ok" : "disabled";
+    }
+
+    public static string SmtpStatusLabel(SmtpSettingsDto? dto) => Texts.GetOr("emailadmin.smtp.status." + SmtpStatusKey(dto), SmtpStatusKey(dto));
+
+    /// <summary>Durum rozetinin tonu: çalışıyor başarı, hata tehlike, diğeri nötr.</summary>
+    public static string SmtpStatusBadge(SmtpSettingsDto? dto) => SmtpStatusKey(dto) switch
+    {
+        "ok" => "stage-won",
+        "error" => "stage-lost",
+        _ => "stage-open",
+    };
 }
