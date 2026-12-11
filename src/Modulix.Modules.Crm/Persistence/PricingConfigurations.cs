@@ -60,10 +60,43 @@ internal sealed class PriceListItemConfiguration : IEntityTypeConfiguration<Pric
             .HasPrincipalKey(u => new { u.TenantId, u.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.ToTable(t => t.HasCheckConstraint("CK_PriceListItems_Tier",
             "[MinQuantity] >= 0 AND ([MaxQuantity] IS NULL OR [MaxQuantity] > [MinQuantity]) AND [UnitPrice] >= 0 AND ([IsFree] = 0 OR [UnitPrice] = 0)"));
+        builder.HasIndex(i => new { i.TenantId, i.DiscountListId });
+        builder.HasOne(i => i.DiscountList).WithMany().HasForeignKey(i => new { i.TenantId, i.DiscountListId })
+            .HasPrincipalKey(l => new { l.TenantId, l.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(i => i.PriceList).WithMany().HasForeignKey(i => new { i.TenantId, i.PriceListId })
             .HasPrincipalKey(l => new { l.TenantId, l.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(i => i.Product).WithMany().HasForeignKey(i => new { i.TenantId, i.ProductId })
             .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class DiscountListConfiguration : IEntityTypeConfiguration<DiscountList>
+{
+    public void Configure(EntityTypeBuilder<DiscountList> builder)
+    {
+        CrmTables.ConfigureCommon(builder, "DiscountLists");
+        builder.Property(l => l.Name).HasMaxLength(DiscountList.NameMaxLength).IsRequired();
+        builder.Property(l => l.Kind).HasMaxLength(10).IsRequired();
+        builder.Property(l => l.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false);
+        builder.HasIndex(l => new { l.TenantId, l.Name }).IsUnique().HasDatabaseName("UX_DiscountLists_Name");
+        builder.ToTable(t => t.HasCheckConstraint("CK_DiscountLists_Kind",
+            "([Kind] = 'Percent' AND [Currency] IS NULL) OR ([Kind] = 'Amount' AND [Currency] IS NOT NULL)"));
+        builder.HasMany(l => l.Ranges).WithOne().HasForeignKey(r => new { r.TenantId, r.DiscountListId })
+            .HasPrincipalKey(l => new { l.TenantId, l.Id }).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class DiscountListRangeConfiguration : IEntityTypeConfiguration<DiscountListRange>
+{
+    public void Configure(EntityTypeBuilder<DiscountListRange> builder)
+    {
+        CrmTables.ConfigureCommon(builder, "DiscountListRanges");
+        builder.Property(r => r.BeginQuantity).HasPrecision(18, 4);
+        builder.Property(r => r.EndQuantity).HasPrecision(18, 4);
+        builder.Property(r => r.Value).HasPrecision(18, 4);
+        builder.HasIndex(r => new { r.TenantId, r.DiscountListId, r.BeginQuantity }).IsUnique().HasDatabaseName("UX_DiscountListRanges_Begin");
+        builder.ToTable(t => t.HasCheckConstraint("CK_DiscountListRanges_Range",
+            "[BeginQuantity] > 0 AND ([EndQuantity] IS NULL OR [EndQuantity] >= [BeginQuantity]) AND [Value] > 0"));
     }
 }
 

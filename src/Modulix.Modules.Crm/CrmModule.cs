@@ -173,6 +173,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string SurchargeRule = "crm.surcharge-rule";
         public const string ProductComponent = "crm.product-component";
         public const string DiscountPolicy = "crm.discount-policy";
+        public const string DiscountList = "crm.discount-list";
+        public const string DiscountListRange = "crm.discount-list-range";
         public const string Quote = "crm.quote";
         public const string QuoteLine = "crm.quote-line";
         public const string QuoteApprovalRule = "crm.quote-approval-rule";
@@ -1046,9 +1048,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["priceListId"] = "Fiyat listesi", ["productId"] = "Ürün", ["minQuantity"] = "Alt miktar", ["maxQuantity"] = "Üst miktar", ["unitPrice"] = "Birim fiyat", ["isFree"] = "Ücretsiz",
             ["unitId"] = "Birim", ["pricingMethod"] = "Fiyat yöntemi", ["percent"] = "Yüzde", ["costPercent"] = "Maliyet yüzdesi", ["roundingPolicy"] = "Yuvarlama",
             ["roundingOption"] = "Yuvarlama biçimi", ["roundingAmount"] = "Yuvarlama tutarı", ["quantitySelling"] = "Satılabilir miktar",
+            ["discountListId"] = "İndirim listesi",
         }, "productId")
         {
-            References = new Dictionary<string, string> { ["priceListId"] = Entities.PriceList, ["productId"] = Entities.Product, ["unitId"] = Entities.MeasureUnit },
+            References = new Dictionary<string, string>
+            {
+                ["priceListId"] = Entities.PriceList, ["productId"] = Entities.Product, ["unitId"] = Entities.MeasureUnit, ["discountListId"] = Entities.DiscountList,
+            },
         },
         new(Entities.ProductComponent, "Paket bileşeni (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
@@ -1062,6 +1068,17 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["name"] = "Ad", ["percent"] = "Yüzde", ["amount"] = "Tutar", ["currency"] = "Para birimi", ["priority"] = "Öncelik", ["stackable"] = "Birleşebilir",
             ["maxTotalPercent"] = "Azami toplam %", ["approvalAbovePercent"] = "Onay eşiği %", ["validFrom"] = "Geçerlilik başı", ["validTo"] = "Geçerlilik sonu", ["isActive"] = "Aktif",
         }, "name"),
+        new(Entities.DiscountList, "İndirim listesi (CRM)", Permissions.PricesRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["kind"] = "Tür", ["currency"] = "Para birimi", ["isActive"] = "Aktif", ["rangeCount"] = "Aralık sayısı",
+        }, "name"),
+        new(Entities.DiscountListRange, "İndirim aralığı (CRM)", Permissions.PricesRead, new Dictionary<string, string>
+        {
+            ["discountListId"] = "İndirim listesi", ["beginQuantity"] = "Başlangıç miktarı", ["endQuantity"] = "Bitiş miktarı", ["value"] = "İndirim",
+        }, "beginQuantity")
+        {
+            References = new Dictionary<string, string> { ["discountListId"] = Entities.DiscountList },
+        },
         new(Entities.Quote, "Teklif (CRM)", Permissions.QuotesRead, new Dictionary<string, string>
         {
             ["quoteNumber"] = "Teklif no", ["revisionNo"] = "Revizyon", ["title"] = "Başlık", ["description"] = "Açıklama", ["companyId"] = "Firma",
@@ -1355,6 +1372,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SurchargeRuleRecordStore>();
         services.AddScoped<IRecordStore, ProductComponentRecordStore>();
         services.AddScoped<IRecordStore, DiscountPolicyRecordStore>();
+        services.AddScoped<IRecordStore, DiscountListRecordStore>();
+        services.AddScoped<IRecordStore, DiscountListRangeRecordStore>();
         services.AddScoped<IRecordStore, QuoteRecordStore>();
         services.AddScoped<IRecordStore, QuoteLineRecordStore>();
         services.AddScoped<IRecordStore, QuoteApprovalRuleRecordStore>();

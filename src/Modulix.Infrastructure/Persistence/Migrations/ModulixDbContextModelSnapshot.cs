@@ -8587,6 +8587,108 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.DiscountList", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DiscountLists_Name");
+
+                    b.ToTable("DiscountLists", "crm", t =>
+                        {
+                            t.HasCheckConstraint("CK_DiscountLists_Kind", "([Kind] = 'Percent' AND [Currency] IS NULL) OR ([Kind] = 'Amount' AND [Currency] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.DiscountListRange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("BeginQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("DiscountListId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("EndQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "DiscountListId", "BeginQuantity")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DiscountListRanges_Begin");
+
+                    b.ToTable("DiscountListRanges", "crm", t =>
+                        {
+                            t.HasCheckConstraint("CK_DiscountListRanges_Range", "[BeginQuantity] > 0 AND ([EndQuantity] IS NULL OR [EndQuantity] >= [BeginQuantity]) AND [Value] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.DiscountPolicy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10051,6 +10153,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("DiscountListId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsFree")
                         .HasColumnType("bit");
 
@@ -10121,6 +10226,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "DiscountListId");
 
                     b.HasIndex("TenantId", "ProductId");
 
@@ -20552,6 +20659,16 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.DiscountListRange", b =>
+                {
+                    b.HasOne("Modulix.Modules.Crm.Domain.DiscountList", null)
+                        .WithMany("Ranges")
+                        .HasForeignKey("TenantId", "DiscountListId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.ForecastAdjustment", b =>
                 {
                     b.HasOne("Modulix.Modules.Crm.Domain.ForecastSubmission", null)
@@ -20718,6 +20835,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.PriceListItem", b =>
                 {
+                    b.HasOne("Modulix.Modules.Crm.Domain.DiscountList", "DiscountList")
+                        .WithMany()
+                        .HasForeignKey("TenantId", "DiscountListId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Modulix.Modules.Crm.Domain.PriceList", "PriceList")
                         .WithMany()
                         .HasForeignKey("TenantId", "PriceListId")
@@ -20737,6 +20860,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId", "UnitId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("DiscountList");
 
                     b.Navigation("PriceList");
 
@@ -21956,6 +22081,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Modulix.Modules.Accounting.Domain.Payment", b =>
                 {
                     b.Navigation("Allocations");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.DiscountList", b =>
+                {
+                    b.Navigation("Ranges");
                 });
 
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.UnitGroup", b =>

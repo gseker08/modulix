@@ -100,7 +100,10 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
         }
 
         var cap = policies.Where(p => p.MaxTotalPercent is not null).Select(p => p.MaxTotalPercent).Min();
-        var discount = DiscountEngine.Apply(selection.Total, rules, cap);
+
+        // Hacim indirimi (indirim listesi): politikalardan önce, seçilen kademenin kalemindeki listeyle uygulanır.
+        var volume = await ApplyVolumeDiscountAsync(sourceItem, selection.IsFree, selection.Total, baseQuantity, scale, log, cancellationToken);
+        var discount = DiscountEngine.Apply(volume.Total, rules, cap);
         log.AddRange(discount.Explanation);
 
         var thresholds = policies.Where(p => p.ApprovalAbovePercent is not null).Select(p => p.ApprovalAbovePercent!.Value).ToList();
@@ -126,7 +129,48 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
             product.Id, product.Code, product.Name, request.Quantity, saleUnitId, baseQuantity, currency, chosen.Id, chosen.Version, chosen.Name,
             MoneyRounding.Round(selection.Total), selection.IsFree, discount.Final, discount.EffectivePercent, discount.CapApplied, approval,
             taxRate, product.PriceIncludesTax, amounts.Net, amounts.Tax, amounts.Gross, [.. policies.Select(p => p.Id)], components, display,
-            at, log), null, null);
+            at, log, volume.ListId, volume.ListName, volume.Percent, volume.Amount, volume.Total == selection.Total ? 0m : MoneyRounding.Round(volume.Total)), null, null);
+    }
+
+    private sealed record VolumeResult(Guid? ListId, string? ListName, decimal Percent, decimal Amount, decimal Total);
+
+    private async Task<VolumeResult> ApplyVolumeDiscountAsync(
+        PriceListItem? sourceItem, bool isFree, decimal total, decimal baseQuantity, Func<Guid?, decimal> scale, List<string> log, CancellationToken cancellationToken)
+    {
+        var none = new VolumeResult(null, null, 0m, 0m, total);
+        if (sourceItem?.DiscountListId is not { } listId)
+        {
+            return none;
+        }
+
+        var list = await data.Set<DiscountList>().AsNoTracking().SingleOrDefaultAsync(d => d.Id == listId, cancellationToken);
+        if (list is null || !list.IsActive)
+        {
+            log.Add("Bağlı indirim listesi pasif ya da yok; hacim indirimi uygulanmadı.");
+            return none;
+        }
+
+        if (isFree)
+        {
+            log.Add($"Bedelsiz kademe; '{list.Name}' hacim indirimi uygulanmadı.");
+            return none;
+        }
+
+        var ranges = await data.Set<DiscountListRange>().AsNoTracking().Where(r => r.DiscountListId == listId).ToListAsync(cancellationToken);
+        var itemQuantity = Math.Round(baseQuantity / scale(sourceItem.UnitId), 8);
+        var picked = VolumeDiscount.Pick([.. ranges.Select(r => new VolumeDiscountRange(r.BeginQuantity, r.EndQuantity, r.Value))], itemQuantity);
+        if (picked is null)
+        {
+            log.Add($"Miktar {itemQuantity}, '{list.Name}' listesinde hiçbir aralığa düşmedi; hacim indirimi yok.");
+            return none;
+        }
+
+        var discounted = VolumeDiscount.Apply(list.Kind, picked.Value, total, itemQuantity);
+        var isPercent = list.Kind == PricingRules.DiscountKindPercent;
+        log.Add(isPercent
+            ? $"Hacim indirimi '{list.Name}': %{picked.Value} (miktar {itemQuantity}); {MoneyRounding.Round(total)} → {discounted}."
+            : $"Hacim indirimi '{list.Name}': birim başına {picked.Value} {list.Currency} (miktar {itemQuantity}); {MoneyRounding.Round(total)} → {discounted}.");
+        return new VolumeResult(list.Id, list.Name, isPercent ? picked.Value : 0m, isPercent ? 0m : picked.Value, discounted);
     }
 
     private async Task<List<DiscountPolicy>> LoadPoliciesAsync(IReadOnlyList<Guid>? ids, string currency, DateOnly day, CancellationToken cancellationToken)
