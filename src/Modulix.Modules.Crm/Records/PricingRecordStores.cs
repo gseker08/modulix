@@ -315,6 +315,7 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
         Field.OptionalChoice<PriceListItem>("roundingOption", PricingRules.RoundingOptions, i => i.RoundingOption, (i, v) => i.RoundingOption = v),
         Field.Money<PriceListItem>("roundingAmount", i => i.RoundingAmount, (i, v) => i.RoundingAmount = v),
         Field.Choice<PriceListItem>("quantitySelling", PricingRules.QuantitySellingOptions, i => i.QuantitySelling, (i, v) => i.QuantitySelling = v),
+        Field.Reference<PriceListItem, DiscountList>("discountListId", CrmMessages.Pricing.DiscountListNotFound, i => i.DiscountListId, (i, v) => i.DiscountListId = v),
     ];
 
     // Yöntem yüzdesi: 0 ile 99999,9999 arası, en çok 4 ondalık (liste yüzdesi 100'ü aşabilir; aralık yöntemine göre AppliedAsync'te denetlenir).
@@ -338,6 +339,7 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
         {
             ["priceListId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(i => i.PriceListId == id) : null,
             ["productId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(i => i.ProductId == id) : null,
+            ["discountListId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(i => i.DiscountListId == id) : null,
         };
 
     protected override IQueryable<PriceListItem> Load(IQueryable<PriceListItem> source) => source.Include(i => i.Product).Include(i => i.Unit);
@@ -412,6 +414,31 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
                 || (unit.UnitGroupId, unit.UnitGroupId is null ? unit.GroupKey : null) != (baseUnit.UnitGroupId, baseUnit.UnitGroupId is null ? baseUnit.GroupKey : null))
             {
                 errors.Add(new RecordFieldError("unitId", CrmMessages.Pricing.ItemUnitGroup));
+            }
+        }
+
+        // İndirim listesi: yeni ya da değişen bağda liste etkin olmalı; Amount türü fiyat listesiyle aynı para biriminde olmalı.
+        if (entity.DiscountListId is { } discountListId)
+        {
+            Guid? storedDiscountList = await Context.Data.Set<PriceListItem>().AsNoTracking().Where(i => i.Id == entity.Id)
+                .Select(i => i.DiscountListId).SingleOrDefaultAsync(cancellationToken);
+            var discount = await Context.Data.Set<DiscountList>().AsNoTracking().Where(d => d.Id == discountListId)
+                .Select(d => new { d.IsActive, d.Kind, d.Currency }).SingleOrDefaultAsync(cancellationToken);
+            if (discount is null)
+            {
+                errors.Add(new RecordFieldError("discountListId", CrmMessages.Pricing.DiscountListNotFound));
+            }
+            else
+            {
+                if (storedDiscountList != discountListId && !discount.IsActive)
+                {
+                    errors.Add(new RecordFieldError("discountListId", CrmMessages.Pricing.DiscountListInactive));
+                }
+
+                if (discount.Kind == PricingRules.DiscountKindAmount && !string.Equals(discount.Currency, list.Currency, StringComparison.OrdinalIgnoreCase))
+                {
+                    errors.Add(new RecordFieldError("discountListId", CrmMessages.Pricing.DiscountListCurrency));
+                }
             }
         }
 
@@ -674,5 +701,146 @@ internal sealed class DiscountPolicyRecordStore(CrmStoreContext context) : CrmRe
         }
 
         return errors.Count > 0 ? Task.FromException(new RecordValidationException(errors)) : Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// İndirim listesi (hacim indirimi): ad tenant'ta benzersiz; tür Percent ya da Amount (Amount'ta para birimi zorunlu, Percent'te boş).
+/// Aralığı olan listenin türü ve para birimi değişmez; fiyat kalemine bağlı liste silinemez; silinen listenin aralıkları da gider.
+/// </summary>
+internal sealed class DiscountListRecordStore(CrmStoreContext context) : CrmRecordStore<DiscountList>(context)
+{
+    public override string EntityKey => CrmModule.Entities.DiscountList;
+
+    protected override string ReadPermission => CrmModule.Permissions.PricesRead;
+
+    protected override string WritePermission => CrmModule.Permissions.PricesWrite;
+
+    protected override bool DefaultsOwnerToCurrentUser => false;
+
+    protected override IReadOnlyList<RecordField<DiscountList>> Fields { get; } =
+    [
+        Field.Text<DiscountList>("name", DiscountList.NameMaxLength, d => d.Name, (d, v) => d.Name = v!, required: true),
+        Field.Choice<DiscountList>("kind", PricingRules.DiscountKinds, d => d.Kind, (d, v) => d.Kind = v),
+        Field.OptionalCurrency<DiscountList>("currency", d => d.Currency, (d, v) => d.Currency = v),
+        Field.Flag<DiscountList>("isActive", d => d.IsActive, (d, v) => d.IsActive = v),
+        CatalogFields.ReadOnlyCount<DiscountList>("rangeCount", d => d.Ranges.Count),
+    ];
+
+    protected override IReadOnlyDictionary<string, RecordFilter<DiscountList>> Filters { get; } =
+        new Dictionary<string, RecordFilter<DiscountList>>
+        {
+            ["active"] = (q, v, _) => FilterValue.Bool(v) is { } active ? q.Where(d => d.IsActive == active) : null,
+            ["kind"] = (q, v, _) => PricingRules.DiscountKinds.Contains(v) ? q.Where(d => d.Kind == v) : null,
+        };
+
+    protected override IQueryable<DiscountList> Load(IQueryable<DiscountList> source) => source.Include(d => d.Ranges);
+
+    protected override IOrderedQueryable<DiscountList> Order(IQueryable<DiscountList> source) => source.OrderBy(d => d.Name);
+
+    protected override IQueryable<DiscountList> Search(IQueryable<DiscountList> source, string term) => source.Where(d => d.Name.Contains(term));
+
+    protected override async Task AppliedAsync(DiscountList entity, JsonObject values, CancellationToken cancellationToken)
+    {
+        var errors = new List<RecordFieldError>();
+        entity.Name = entity.Name.Trim();
+        if (await Context.Data.Set<DiscountList>().AnyAsync(d => d.Id != entity.Id && d.Name == entity.Name, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("name", CrmMessages.Pricing.DiscountListNameTaken));
+        }
+
+        if (entity.Kind == PricingRules.DiscountKindAmount)
+        {
+            if (string.IsNullOrEmpty(entity.Currency))
+            {
+                errors.Add(new RecordFieldError("currency", CrmMessages.Pricing.AmountCurrency));
+            }
+        }
+        else
+        {
+            entity.Currency = null;
+        }
+
+        var stored = await Context.Data.Set<DiscountList>().AsNoTracking().Where(d => d.Id == entity.Id)
+            .Select(d => new { d.Kind, d.Currency }).SingleOrDefaultAsync(cancellationToken);
+        if (stored is not null && (stored.Kind != entity.Kind || stored.Currency != entity.Currency)
+            && await Context.Data.Set<DiscountListRange>().AnyAsync(r => r.DiscountListId == entity.Id, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("kind", CrmMessages.Pricing.DiscountListLocked));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new RecordValidationException(errors);
+        }
+    }
+
+    protected override async Task BeforeDeleteAsync(DiscountList entity, CancellationToken cancellationToken)
+    {
+        if (await Context.Data.Set<PriceListItem>().AnyAsync(i => i.DiscountListId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.Pricing.DiscountListInUse);
+        }
+    }
+}
+
+/// <summary>İndirim aralığı: listenin diğer aralıklarıyla birlikte <see cref="VolumeRangeRules.Validate"/> ile denetlenir (örtüşme, uçlar, değer sınırı).</summary>
+internal sealed class DiscountListRangeRecordStore(CrmStoreContext context) : CrmRecordStore<DiscountListRange>(context)
+{
+    public override string EntityKey => CrmModule.Entities.DiscountListRange;
+
+    protected override string ReadPermission => CrmModule.Permissions.PricesRead;
+
+    protected override string WritePermission => CrmModule.Permissions.PricesWrite;
+
+    protected override bool DefaultsOwnerToCurrentUser => false;
+
+    protected override IReadOnlyList<RecordField<DiscountListRange>> Fields { get; } =
+    [
+        Field.Reference<DiscountListRange, DiscountList>("discountListId", CrmMessages.Pricing.DiscountListNotFound,
+            r => r.DiscountListId == Guid.Empty ? null : r.DiscountListId, (r, v) => r.DiscountListId = v ?? Guid.Empty, required: true),
+        Field.Decimal<DiscountListRange>("beginQuantity", r => r.BeginQuantity, (r, v) => r.BeginQuantity = v ?? 0m),
+        Field.Decimal<DiscountListRange>("endQuantity", r => r.EndQuantity, (r, v) => r.EndQuantity = v),
+        Field.Decimal<DiscountListRange>("value", r => r.Value, (r, v) => r.Value = v ?? 0m),
+    ];
+
+    protected override IReadOnlyDictionary<string, RecordFilter<DiscountListRange>> Filters { get; } =
+        new Dictionary<string, RecordFilter<DiscountListRange>>
+        {
+            ["discountListId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(r => r.DiscountListId == id) : null,
+        };
+
+    protected override IOrderedQueryable<DiscountListRange> Order(IQueryable<DiscountListRange> source) =>
+        source.OrderBy(r => r.DiscountListId).ThenBy(r => r.BeginQuantity);
+
+    // Aralıkta aranacak metin alanı yok; arama yalnızca listeyi süzgeçsiz bırakır.
+    protected override IQueryable<DiscountListRange> Search(IQueryable<DiscountListRange> source, string term) => source;
+
+    protected override async Task AppliedAsync(DiscountListRange entity, JsonObject values, CancellationToken cancellationToken)
+    {
+        string? kind = await Context.Data.Set<DiscountList>().AsNoTracking().Where(d => d.Id == entity.DiscountListId)
+            .Select(d => d.Kind).SingleOrDefaultAsync(cancellationToken);
+        if (kind is null)
+        {
+            throw new RecordValidationException([new RecordFieldError("discountListId", CrmMessages.Pricing.DiscountListNotFound)]);
+        }
+
+        var siblings = await Context.Data.Set<DiscountListRange>().AsNoTracking()
+            .Where(r => r.DiscountListId == entity.DiscountListId && r.Id != entity.Id)
+            .Select(r => new VolumeDiscountRange(r.BeginQuantity, r.EndQuantity, r.Value)).ToListAsync(cancellationToken);
+        try
+        {
+            VolumeRangeRules.Validate(kind, [.. siblings, new VolumeDiscountRange(entity.BeginQuantity, entity.EndQuantity, entity.Value)]);
+        }
+        catch (PricingException ex)
+        {
+            string field = ex.Code switch
+            {
+                PricingErrors.InvalidRate => "value",
+                PricingErrors.TierOverlap => "beginQuantity",
+                _ => entity.EndQuantity is { } end && end < entity.BeginQuantity ? "endQuantity" : "beginQuantity",
+            };
+            throw new RecordValidationException([new RecordFieldError(field, ex.Message)]);
+        }
     }
 }

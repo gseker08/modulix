@@ -54,12 +54,25 @@ public sealed record PriceListItemDto(
     string RoundingPolicy = "None",
     string? RoundingOption = null,
     decimal? RoundingAmount = null,
-    string QuantitySelling = "NoControl");
+    string QuantitySelling = "NoControl",
+    Guid? DiscountListId = null);
 
 public sealed record SavePriceListItemRequest(
     Guid PriceListId, Guid ProductId, decimal MinQuantity, decimal UnitPrice, decimal? MaxQuantity = null, bool IsFree = false, long? Version = null,
     Guid? UnitId = null, string PricingMethod = "Amount", decimal? Percent = null, decimal? CostPercent = null,
-    string RoundingPolicy = "None", string? RoundingOption = null, decimal? RoundingAmount = null, string QuantitySelling = "NoControl");
+    string RoundingPolicy = "None", string? RoundingOption = null, decimal? RoundingAmount = null, string QuantitySelling = "NoControl",
+    Guid? DiscountListId = null);
+
+public sealed record DiscountListDto(
+    Guid Id, long Version, string Name, string Kind, string? Currency, bool IsActive, int RangeCount);
+
+public sealed record SaveDiscountListRequest(string Name, string Kind = "Percent", string? Currency = null, bool IsActive = true, long? Version = null);
+
+public sealed record DiscountListRangeDto(
+    Guid Id, long Version, Guid DiscountListId, decimal BeginQuantity, decimal? EndQuantity, decimal Value);
+
+public sealed record SaveDiscountListRangeRequest(
+    Guid DiscountListId, decimal BeginQuantity, decimal Value, decimal? EndQuantity = null, long? Version = null);
 
 public sealed record ProductComponentDto(Guid Id, long Version, Guid PackageId, Guid ComponentId, string? ComponentCode, string? ComponentName, decimal Quantity);
 

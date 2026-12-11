@@ -768,6 +768,24 @@ internal static class CrmMessages
         public static ServerMessage UnitGroupInUse =>
             ServerMessage.Of("crm.server.pricing.unit-group-in-use", "Ürünlerde kullanılan birimi olan grup silinemez; pasifleştirin.");
 
+        public static ServerMessage DiscountListNameTaken =>
+            ServerMessage.Of("crm.server.pricing.discount-list-name-taken", "Bu indirim listesi adı zaten kullanılıyor.");
+
+        public static ServerMessage DiscountListNotFound =>
+            ServerMessage.Of("crm.server.pricing.discount-list-not-found", "İndirim listesi bulunamadı.");
+
+        public static ServerMessage DiscountListInactive =>
+            ServerMessage.Of("crm.server.pricing.discount-list-inactive", "Pasif indirim listesi fiyat kalemine bağlanamaz.");
+
+        public static ServerMessage DiscountListCurrency =>
+            ServerMessage.Of("crm.server.pricing.discount-list-currency", "Tutar türündeki indirim listesinin para birimi fiyat listesininkiyle aynı olmalıdır.");
+
+        public static ServerMessage DiscountListInUse =>
+            ServerMessage.Of("crm.server.pricing.discount-list-in-use", "Fiyat kalemlerine bağlı indirim listesi silinemez; pasifleştirin.");
+
+        public static ServerMessage DiscountListLocked =>
+            ServerMessage.Of("crm.server.pricing.discount-list-locked", "Aralığı olan indirim listesinin türü ve para birimi değiştirilemez.");
+
         public static ServerMessage SaleEndBeforeStart => ServerMessage.Of("crm.server.pricing.sale-end-before-start", "Satış bitişi başlangıçtan önce olamaz.");
 
         public static ServerMessage QuantityPrecision =>
