@@ -35,6 +35,10 @@ public class CatalogPricingLabelsTests
         (PricingLabels.TierMethodGroup, PricingLabels.TierMethods),
         (PricingLabels.ListStatusGroup, PricingLabels.ListStatuses),
         (PricingLabels.ErrorHintGroup, PricingLabels.ErrorHints),
+        (PricingLabels.MethodGroup, PricingLabels.Methods),
+        (PricingLabels.RoundingPolicyGroup, PricingLabels.RoundingPolicies),
+        (PricingLabels.RoundingOptionGroup, PricingLabels.RoundingOptions),
+        (PricingLabels.QuantitySellingGroup, PricingLabels.QuantitySellings),
     ];
 
     private static string KeyOf(string group, string key) => $"{group}.{key.ToLowerInvariant()}";

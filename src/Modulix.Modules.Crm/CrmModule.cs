@@ -483,7 +483,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.ForecastItem, Permissions.OpportunityAmountsRead, ["sourceAmount", "probability", "rateUsed", "baseAmount", "adjustmentAmount", "probabilityOverride"]),
         // Düzeltme geçmişindeki eski/yeni değer tutar, olasılık ya da kategori olabilir; tutar izni olmayan hiçbirini görmez.
         new(Entities.ForecastAdjustment, Permissions.OpportunityAmountsRead, ["fromValue", "toValue"]),
-        new(Entities.Product, Permissions.ProductCostsRead, ["cost", "costCurrency"]),
+        new(Entities.Product, Permissions.ProductCostsRead, ["cost", "costCurrency", "standardCost"]),
+        // Maliyet tabanlı fiyat yüzdesi maliyetten türetilir; maliyet izni olmayan görmez (yöntem adı görünür).
+        new(Entities.PriceListItem, Permissions.ProductCostsRead, ["costPercent"]),
         new(Entities.QuoteLine, Permissions.QuoteCostsRead, ["unitCost"]),
     ];
 
@@ -1015,6 +1017,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["tags"] = "Etiketler", ["saleStart"] = "Satış başlangıcı", ["saleEnd"] = "Satış bitişi", ["taxCategory"] = "Vergi kategorisi",
             ["priceIncludesTax"] = "Fiyat vergi dahil", ["quantityPrecision"] = "Miktar hassasiyeti", ["cost"] = "Maliyet", ["costCurrency"] = "Maliyet para birimi",
             ["serviceDurationMinutes"] = "Hizmet süresi (dk)", ["deliveryMode"] = "Teslim şekli", ["chargeType"] = "Ücretlendirme", ["recurringPeriod"] = "Dönem",
+            ["listPrice"] = "Liste fiyatı", ["listPriceCurrency"] = "Liste fiyatı para birimi", ["standardCost"] = "Standart maliyet",
         }, "name")
         {
             References = new Dictionary<string, string> { ["categoryId"] = Entities.ProductCategory, ["baseUnitId"] = Entities.MeasureUnit },
@@ -1041,9 +1044,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.PriceListItem, "Fiyat listesi satırı (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
             ["priceListId"] = "Fiyat listesi", ["productId"] = "Ürün", ["minQuantity"] = "Alt miktar", ["maxQuantity"] = "Üst miktar", ["unitPrice"] = "Birim fiyat", ["isFree"] = "Ücretsiz",
+            ["unitId"] = "Birim", ["pricingMethod"] = "Fiyat yöntemi", ["percent"] = "Yüzde", ["costPercent"] = "Maliyet yüzdesi", ["roundingPolicy"] = "Yuvarlama",
+            ["roundingOption"] = "Yuvarlama biçimi", ["roundingAmount"] = "Yuvarlama tutarı", ["quantitySelling"] = "Satılabilir miktar",
         }, "productId")
         {
-            References = new Dictionary<string, string> { ["priceListId"] = Entities.PriceList, ["productId"] = Entities.Product },
+            References = new Dictionary<string, string> { ["priceListId"] = Entities.PriceList, ["productId"] = Entities.Product, ["unitId"] = Entities.MeasureUnit },
         },
         new(Entities.ProductComponent, "Paket bileşeni (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
@@ -1375,6 +1380,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IQuoteCustomerPortal, QuoteCustomerPortal>();
         services.AddScoped<QuoteCustomerAnchor>();
         services.AddScoped<IPriceCalculator, PriceCalculator>();
+        services.AddScoped<IPriceItemResolver, PriceItemResolver>();
         services.AddScoped<IRecordStore, SalesTargetRecordStore>();
         services.AddScoped<IRecordStore, ForecastSubmissionRecordStore>();
         services.AddScoped<IRecordStore, ForecastItemRecordStore>();

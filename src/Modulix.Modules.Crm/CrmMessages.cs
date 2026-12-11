@@ -695,6 +695,37 @@ internal static class CrmMessages
 
         public static ServerMessage UnitInUse => ServerMessage.Of("crm.server.pricing.unit-in-use", "Ürünlerde kullanılan birim silinemez.");
 
+        public static ServerMessage UnitInPriceItem =>
+            ServerMessage.Of("crm.server.pricing.unit-in-price-item", "Fiyat listesi kaleminde kullanılan birim silinemez.");
+
+        public static ServerMessage ListPriceCurrencyRequired =>
+            ServerMessage.Of("crm.server.pricing.list-price-currency-required", "Liste fiyatı için para birimi zorunludur.");
+
+        public static ServerMessage ProductUnitGroupLocked =>
+            ServerMessage.Of("crm.server.pricing.product-unit-group-locked",
+                "Fiyat listesi kaleminde birimi kullanılan ürünün temel birimi başka bir birim grubuna taşınamaz.");
+
+        public static ServerMessage ItemUnitGroup =>
+            ServerMessage.Of("crm.server.pricing.item-unit-group", "Kalem birimi ürünün temel birimiyle aynı birim grubunda olmalıdır.");
+
+        public static ServerMessage ItemFreeAmountOnly =>
+            ServerMessage.Of("crm.server.pricing.item-free-amount-only", "Ücretsiz satır yalnızca Tutar yönteminde olabilir.");
+
+        public static ServerMessage ItemFlatAmountOnly =>
+            ServerMessage.Of("crm.server.pricing.item-flat-amount-only", "Sabit (Flat) kademeli listede yalnızca Tutar yöntemi kullanılabilir.");
+
+        public static ServerMessage ItemCostPermission =>
+            ServerMessage.Of("crm.server.pricing.item-cost-permission", "Maliyet tabanlı fiyat yöntemi için maliyet görme izni gerekir.");
+
+        public static ServerMessage ItemPercentRequired =>
+            ServerMessage.Of("crm.server.pricing.item-percent-required", "Bu yöntem için yüzde zorunludur.");
+
+        public static ServerMessage ItemQuantitySellingInvalid =>
+            ServerMessage.Of("crm.server.pricing.item-quantity-selling-invalid", "Satılabilir miktar seçeneği geçersiz.");
+
+        public static ServerMessage PublishItemFailed(string productCode, string reason) =>
+            ServerMessage.Of("crm.server.pricing.publish-item-failed", "Yayımlanamadı: '{0}' ürününün fiyat hesabı başarısız. {1}", productCode, reason);
+
         public static ServerMessage UnitGroupNotFound =>
             ServerMessage.Of("crm.server.pricing.unit-group-not-found", "Birim grubu bulunamadı.");
 

@@ -133,8 +133,23 @@
                             <input id="saleEnd" class="form-control" type="date" @bind="form.SaleEnd" />
                             <FieldError Field="saleEnd" Errors="errors" />
                         </div>
+                        <div>
+                            <label class="form-label" for="listPrice">@Texts.Get("crm.products.field.listPrice")</label>
+                            <input id="listPrice" class="form-control" type="number" step="any" min="0" @bind="form.ListPrice" />
+                            <FieldError Field="listPrice" Errors="errors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="listPriceCurrency">@Texts.Get("crm.products.field.listPriceCurrency")</label>
+                            <input id="listPriceCurrency" class="form-control" maxlength="3" @bind="form.ListPriceCurrency" />
+                            <FieldError Field="listPriceCurrency" Errors="errors" />
+                        </div>
                         @if (Session.Can(CrmAccess.ProductCostsRead))
                         {
+                            <div>
+                                <label class="form-label" for="standardCost">@Texts.Get("crm.products.field.standardCost")</label>
+                                <input id="standardCost" class="form-control" type="number" step="any" min="0" @bind="form.StandardCost" />
+                                <FieldError Field="standardCost" Errors="errors" />
+                            </div>
                             <div>
                                 <label class="form-label" for="cost">@Texts.Get("crm.products.field.cost")</label>
                                 <input id="cost" class="form-control" type="number" step="any" min="0" @bind="form.Cost" />
@@ -418,7 +433,7 @@
             List<TabItem> items =
             [
                 new("form-genel", Texts.Get("crm.products.tab.general"), Errors: ErrorCount("code", "name", "kind", "status", "categoryId", "baseUnitId", "quantityPrecision")),
-                new("form-fiyat", Texts.Get("crm.products.tab.pricing"), Errors: ErrorCount("taxCategory", "chargeType", "recurringPeriod", "saleStart", "saleEnd", "cost", "costCurrency")),
+                new("form-fiyat", Texts.Get("crm.products.tab.pricing"), Errors: ErrorCount("taxCategory", "chargeType", "recurringPeriod", "saleStart", "saleEnd", "cost", "costCurrency", "listPrice", "listPriceCurrency", "standardCost")),
                 new("form-detay", Texts.Get("crm.products.tab.details"), Errors: ErrorCount("serviceDurationMinutes", "deliveryMode", "barcode", "externalCode", "brand", "model", "tags", "description")),
             ];
             if (form?.Id is not null)
@@ -696,6 +711,7 @@
             TaxCategory = p.TaxCategory, PriceIncludesTax = p.PriceIncludesTax, QuantityPrecision = p.QuantityPrecision, Cost = p.Cost,
             CostCurrency = p.CostCurrency ?? "TRY", ServiceDurationMinutes = p.ServiceDurationMinutes, DeliveryMode = p.DeliveryMode,
             ChargeType = p.ChargeType, RecurringPeriod = p.RecurringPeriod,
+            ListPrice = p.ListPrice, ListPriceCurrency = p.ListPriceCurrency ?? "TRY", StandardCost = p.StandardCost,
         };
         tabs.Select("form-genel");
         errors = null;
@@ -782,7 +798,8 @@
             f.SaleStart is { } start ? DateOnly.FromDateTime(start) : null, f.SaleEnd is { } end ? DateOnly.FromDateTime(end) : null,
             Blank(f.TaxCategory), f.PriceIncludesTax, f.QuantityPrecision, f.Cost, string.IsNullOrWhiteSpace(f.CostCurrency) ? "TRY" : f.CostCurrency,
             f.Kind == "Service" ? f.ServiceDurationMinutes : null, f.Kind == "Service" ? Blank(f.DeliveryMode) : null,
-            f.ChargeType, f.ChargeType == "Recurring" ? Blank(f.RecurringPeriod) : null, f.Version);
+            f.ChargeType, f.ChargeType == "Recurring" ? Blank(f.RecurringPeriod) : null, f.Version,
+            f.ListPrice, string.IsNullOrWhiteSpace(f.ListPriceCurrency) ? null : f.ListPriceCurrency, f.StandardCost);
         var result = f.Id is { } id
             ? await Api.PutAsync<ProductDto>($"{Url}/{id}", request)
             : await Api.PostAsync<ProductDto>(Url, request);
@@ -868,6 +885,12 @@
         public int QuantityPrecision { get; set; }
 
         public decimal? Cost { get; set; }
+
+        public decimal? ListPrice { get; set; }
+
+        public string ListPriceCurrency { get; set; } = "TRY";
+
+        public decimal? StandardCost { get; set; }
 
         public string CostCurrency { get; set; } = "TRY";
 
