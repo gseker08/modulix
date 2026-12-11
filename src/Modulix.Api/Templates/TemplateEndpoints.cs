@@ -29,6 +29,8 @@ public static class TemplateEndpoints
             Results.Ok(ToDto(await admin.CatalogAsync(ct))))
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
+        MapSignatures(group);
+
         group.MapGet("/{id:guid}", async (Guid id, ITemplateAdministration admin, CancellationToken ct) =>
             await admin.GetAsync(id, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound())
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
@@ -67,6 +69,58 @@ public static class TemplateEndpoints
 
         return app;
     }
+
+    /// <summary>
+    /// İmzalar (ADR-0066 d1b): /api/templates/signatures. Kuruluş imzasını okumak <c>core.templates.read</c>, yazmak <c>core.signatures.manage</c> ister.
+    /// Kendi imzalarım (/signatures/mine) izin değil oturum, etkin üyelik ve firma ayarı ister (serviste denetlenir); başkasının imzası 404 verir.
+    /// </summary>
+    private static void MapSignatures(RouteGroupBuilder group)
+    {
+        group.MapGet("/signatures/organization", async (ISignatureAdministration admin, CancellationToken ct) =>
+            await admin.GetOrganizationAsync(ct) is { } view ? Results.Ok(ToDto(view)) : SignatureNotFound())
+            .RequirePermission(CoreModule.Permissions.ReadTemplates);
+
+        group.MapPut("/signatures/organization", (SaveSignatureRequest request, ISignatureAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            Results.Ok(ToDto(await admin.SaveOrganizationAsync(new SignatureInput(request.Name, request.BodyHtml), request.Version, ct)))))
+            .RequirePermission(CoreModule.Permissions.ManageSignatures);
+
+        group.MapDelete("/signatures/organization", (long? version, ISignatureAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            version is null
+                ? throw new TemplateValidationException(SignatureMessages.DeleteVersionRequired)
+                : await admin.DeleteOrganizationAsync(version.Value, ct) ? Results.NoContent() : SignatureNotFound()))
+            .RequirePermission(CoreModule.Permissions.ManageSignatures);
+
+        group.MapGet("/signatures/mine", async (ISignatureAdministration admin, CancellationToken ct) =>
+            Results.Ok((await admin.ListMineAsync(ct)).Select(ToDto).ToList()))
+            .PermissionCheckedInService();
+
+        group.MapPost("/signatures/mine", (SaveSignatureRequest request, ISignatureAdministration admin, CancellationToken ct) => RunAsync(async () =>
+        {
+            SignatureView view = await admin.CreateMineAsync(new SignatureInput(request.Name, request.BodyHtml, request.IsDefault), ct);
+            return Results.Created($"/api/templates/signatures/mine/{view.Id}", ToDto(view));
+        }))
+            .PermissionCheckedInService();
+
+        group.MapPut("/signatures/mine/{id:guid}", (Guid id, SaveSignatureRequest request, ISignatureAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.UpdateMineAsync(id, new SignatureInput(request.Name, request.BodyHtml, request.IsDefault), request.Version, ct) is { } view
+                ? Results.Ok(ToDto(view)) : SignatureNotFound()))
+            .PermissionCheckedInService();
+
+        group.MapDelete("/signatures/mine/{id:guid}", (Guid id, long? version, ISignatureAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            version is null
+                ? throw new TemplateValidationException(SignatureMessages.DeleteVersionRequired)
+                : await admin.DeleteMineAsync(id, version.Value, ct) ? Results.NoContent() : SignatureNotFound()))
+            .PermissionCheckedInService();
+
+        group.MapPut("/signatures/mine/{id:guid}/default", (Guid id, ISignatureAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.SetDefaultAsync(id, ct) is { } view ? Results.Ok(ToDto(view)) : SignatureNotFound()))
+            .PermissionCheckedInService();
+    }
+
+    private static IResult SignatureNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, SignatureMessages.NotFound);
+
+    private static SignatureDto ToDto(SignatureView v) =>
+        new(v.Id, v.Kind.ToString(), v.OwnerUserId, v.Name, v.BodyHtml, v.IsDefault, v.CreatedAt, v.UpdatedAt, v.Version);
 
     private static async Task<IResult> RunAsync(Func<Task<IResult>> action)
     {

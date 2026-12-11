@@ -264,6 +264,9 @@ public static class CoreAccess
     /// <summary>Kuruluş ve ekip e-posta şablonlarını yönetme (ADR-0066).</summary>
     public const string ManageTemplates = "core.templates.manage";
 
+    /// <summary>Kuruluş e-posta imzası ve kullanıcı imzası ayarı (ADR-0066 d1b).</summary>
+    public const string ManageSignatures = "core.signatures.manage";
+
     public const string ReadAudit = "core.audit.read";
 
     /// <summary>Özelleştirme (Y9): özel alanlar, listeler ve sektör profili.</summary>
@@ -313,7 +316,7 @@ public static class CoreAccess
     public static IReadOnlyList<string> AdministrationPermissions { get; } =
         [ManageUsers, ManageRoles, ManageSettings, ReadAudit, ManageCustomization, ManageCompanies, ReadCommunication, ManageCommunication, SuppressCommunication,
          ReadAutomation, ManageAutomation, PublishAutomation, RunAutomation, ReadAutomationLogs, ApproveAutomation, ManageApprovals,
-         RunImports, ReadImports, RollbackImports, ImportPeople, ManageHolidays, ManageExchangeRates, ManageNumbering, ManageWebhooks, ManageTemplates];
+         RunImports, ReadImports, RollbackImports, ImportPeople, ManageHolidays, ManageExchangeRates, ManageNumbering, ManageWebhooks, ManageTemplates, ManageSignatures];
 }
 
 /// <summary>Bir rolün menü düzeninde bir satır (E8): öğe anahtarı (arayüz katalog kimliği), sıra (boşsa katalog sırası) ve gizli olup olmadığı.</summary>

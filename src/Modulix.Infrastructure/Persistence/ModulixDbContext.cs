@@ -224,6 +224,9 @@ public class ModulixDbContext(
 
     public DbSet<Modulix.Core.Templates.EmailTemplateText> EmailTemplateTexts => Set<Modulix.Core.Templates.EmailTemplateText>();
 
+    /// <summary>E-posta imzaları: kuruluş imzası ve kullanıcı imzaları (ADR-0066 d1b).</summary>
+    public DbSet<Modulix.Core.Templates.EmailSignature> EmailSignatures => Set<Modulix.Core.Templates.EmailSignature>();
+
     /// <summary>Kayıtlara bağlı dosyaların üst verisi (ADR-0040); içerik depolama adaptöründedir.</summary>
     public DbSet<Modulix.Core.Files.StoredFile> StoredFiles => Set<Modulix.Core.Files.StoredFile>();
 

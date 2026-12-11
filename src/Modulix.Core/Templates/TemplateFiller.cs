@@ -89,6 +89,6 @@ public sealed partial class TemplateFiller(ITemplateSignatureProvider? signature
 
     private static string OneLine(string value) => LineBreaks().Replace(value, " ");
 
-    [GeneratedRegex(@"[\r\n  ]+")]
+    [GeneratedRegex(@"[\p{Cc}\p{Zl}\p{Zp}]+")]
     private static partial Regex LineBreaks();
 }

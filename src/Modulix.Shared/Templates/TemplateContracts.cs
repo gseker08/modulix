@@ -24,3 +24,10 @@ public sealed record TemplateEntityDto(string EntityKey, string DisplayName, str
 
 /// <summary>Alan kataloğu: kullanıcının görebildiği kayıt türleri ve alanları; gönderen alanları her şablonda vardır.</summary>
 public sealed record TemplateCatalogDto(IReadOnlyList<TemplateEntityDto> Entities, IReadOnlyList<string> SenderFields);
+
+/// <summary>E-posta imzası (ADR-0066 d1b). Tür: Organization (kuruluş, tek), User (kullanıcı); gövde temizlenmiş HTML.</summary>
+public sealed record SignatureDto(
+    Guid Id, string Kind, Guid? OwnerUserId, string Name, string BodyHtml, bool IsDefault, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version);
+
+/// <summary>İmza yazma isteği: kuruluş imzasında ad boş olabilir; <see cref="Version"/> güncellemede okunan sürümdür (kuruluş imzası yoksa yok sayılır).</summary>
+public sealed record SaveSignatureRequest(string? Name, string? BodyHtml, bool IsDefault = false, long Version = 0);

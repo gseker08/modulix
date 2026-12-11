@@ -101,14 +101,6 @@ public sealed class EmailTemplate : ITenantEntity, ICompanyShared
         Version++;
     }
 
-    /// <summary>Metin satırı eklenip silindiğinde sürümü ve zamanı yenilemek için.</summary>
-    public void Touch(Guid userId, DateTimeOffset now)
-    {
-        UpdatedAt = now;
-        UpdatedBy = userId;
-        Version++;
-    }
-
     private void Apply(
         string name, string? entityKey, string? usageLabel, TemplateScope scope, Guid? teamId, TemplateStatus status, Guid userId, DateTimeOffset now)
     {

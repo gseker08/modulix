@@ -4070,6 +4070,67 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("TeamMembers", "core");
                 });
 
+            modelBuilder.Entity("Modulix.Core.Templates.EmailSignature", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BodyHtml")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_EmailSignatures_Organization")
+                        .HasFilter("[Kind] = 1");
+
+                    b.HasIndex("TenantId", "OwnerUserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_EmailSignatures_UserDefault")
+                        .HasFilter("[Kind] = 2 AND [IsDefault] = 1");
+
+                    b.HasIndex("TenantId", "OwnerUserId", "Kind")
+                        .HasDatabaseName("IX_EmailSignatures_Owner");
+
+                    b.ToTable("EmailSignatures", "core");
+                });
+
             modelBuilder.Entity("Modulix.Core.Templates.EmailTemplate", b =>
                 {
                     b.Property<Guid>("Id")

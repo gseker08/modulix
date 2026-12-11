@@ -959,7 +959,15 @@ Firma, kayıt alanlarıyla doldurulan çok dilli (tr, en, az) e-posta şablonlar
 - **Alanlar:** `{{alan.<ad>}}` kayıt alanı (kayıt türünün alan kataloğundan; bilinmeyen alan 400), `{{gonderen.ad}}`, `{{gonderen.eposta}}`, `{{gonderen.imza}}`. Boş ya da bulunamayan değer boş metindir; gövdede değerler HTML kodlanır, konuda düz metindir (satır sonu atılır). Kaydı çağıranın okuma izni ve alan görünürlüğü altında okunur; göremediği kayıt 404 verir.
 - **Dil seçimi:** istenen dil (dolu ise), firma varsayılan dili, `tr`, ilk dolu dil.
 - **Güvenlik:** gövde kaydedilirken ve doldurulduktan sonra kendi HTML temizleyicimizden geçer (betik, olay öznitelikleri, `javascript:`/`data:` adresleri, `style`, `iframe`, yorumlar atılır). Yazan uçlar `core.email-template` denetim kaydına yazılır; gövde ve konu kayda girmez.
-- **Kalan:** arayüz ve gönderen imzası dilim d1b.
+- **Kalan:** arayüz (Blazor ekranları) ve gönderim akışlarına bağlama.
+
+### E-posta imzaları — dilim d1b (sunucu)
+
+- **İmza türleri:** firmada tek **kuruluş imzası** ve kullanıcı başına çok (en çok 10) **kullanıcı imzası**; kullanıcının biri varsayılandır (ilk imza kendiliğinden varsayılan olur). Gövde HTML'i yazarken temizlenir; imzada yalnızca `{{gonderen.ad}}` ve `{{gonderen.eposta}}` kullanılabilir (başka alan 400).
+- **Uçlar** (`/api/templates/signatures`): `GET|PUT|DELETE /organization` (okuma `core.templates.read`, yazma `core.signatures.manage`; `PUT` yoksa oluşturur, varsa gövdede `version` ister, `DELETE ?version=`); kendi imzalarım `GET|POST /mine`, `PUT|DELETE /mine/{id}`, `PUT /mine/{id}/default` (izin değil oturum, etkin üyelik ve ayar; başkasının imzası 404, eski sürüm ve eşzamanlı varsayılan çakışması 409). Yeni varsayılan aynı işlemde eskisini kaldırır.
+- **Ayar:** "Kullanıcılar kendi imzasını tanımlayabilsin" (`core.signatures.user-enabled`, varsayılan Evet). Hayır iken kullanıcı imzası yazılamaz (403) ve e-postalara eklenmez; kayıtlar silinmez, ayar açılınca geçerli olur.
+- **Kullanım:** doldurma sırasında kullanıcının varsayılan imzası (ayar açıksa), yoksa kuruluş imzası eklenir; `{{gonderen.imza}}` varsa orada, yoksa gövdenin sonunda. İmzadaki gönderen alanları kodlanarak doldurulur.
+- **Denetim:** yazmalar `core.email-signature` kaydına (gövde içeriği olmadan); deneme e-postası gönderimi de şablonun denetim kaydına yazılır.
 
 ## Loglar ve izleme (gözlemlenebilirlik, A2)
 
