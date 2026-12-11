@@ -543,7 +543,9 @@ public sealed class EmailDispatcher(
         catch (TenantSmtpFailureException exception) when (smtp is not null)
         {
             // Firmanın sunucusu/kimlik bilgisi sorunu e-postanın suçu değildir: deneme sayılmaz, e-posta kısa süre sonra yeniden denenir.
-            email.Defer($"{exception.GetType().Name}: {exception.Message}", time.GetUtcNow() + TenantSmtpBackoff);
+            // LastError başka ekranlara (ör. teklif gönderimi) ham dönebildiği için yalnız hata sınıfı yazılır; ham ileti günlüktedir.
+            string code = exception.StatusCode is { } status ? $" ({status})" : string.Empty;
+            email.Defer($"Firma SMTP sunucusu hatası: {exception.Kind}{code}", time.GetUtcNow() + TenantSmtpBackoff);
             logger.LogWarning(exception, "E-posta {EmailId} firma SMTP sunucusuyla gönderilemedi (kimlik hatası: {Authentication}).", email.Id, exception.Authentication);
             await db.SaveChangesAsync(CancellationToken.None);
             await RegisterTenantFailureAsync(identity!.TenantId, exception.Authentication, cancellationToken);
