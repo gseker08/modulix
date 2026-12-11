@@ -86,6 +86,8 @@ public class ModulixDbContext(
 
     public DbSet<QueuedEmail> EmailMessages => Set<QueuedEmail>();
 
+    public DbSet<TenantEmailSettings> TenantEmailSettings => Set<TenantEmailSettings>();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<EventDelivery> EventDeliveries => Set<EventDelivery>();

@@ -972,6 +972,17 @@ Firma, kayıt alanlarıyla doldurulan çok dilli (tr, en, az) e-posta şablonlar
 - **Kullanım:** doldurma sırasında kullanıcının varsayılan imzası (ayar açıksa), yoksa kuruluş imzası eklenir; `{{gonderen.imza}}` varsa orada, yoksa gövdenin sonunda. İmzadaki gönderen alanları kodlanarak doldurulur.
 - **Denetim:** yazmalar `core.email-signature` kaydına (gövde içeriği olmadan); deneme e-postası gönderimi de şablonun denetim kaydına yazılır.
 
+
+## Firma e-posta ayarları ve gönderim kayıtları ([ADR-0067](docs/adr/0067-firma-eposta-ayarlari.md)) — dilim d1a-3
+
+Firma, giden e-postalarda görünen adı ve yanıt adresini (Reply-To) belirler; kendi gönderim kayıtlarını görür ve başarısız olanı yeniden dener.
+
+- **Uçlar** (`/api/email`, tenant oturumdan): `GET|PUT /settings` (gövdede `fromName`, `replyTo`, `version`; eski sürüm 409; boş değer ayarı temizler), `GET /messages` (arama, durum süzgeci, sıralama, sayfalama), `GET /summary` (duruma göre sayılar), `POST /messages/{id}/retry`.
+- **İzinler:** `core.email.read` (ayar, liste, özet), `core.email.manage` (ayar yazma, yeniden deneme).
+- **Kurallar:** gönderen (From) adresi platformundur; firma yalnız görünen ad (en çok 200 karakter, satır sonu yok) ve Reply-To (geçerli adres, en çok 320) tanımlar; ayar gönderim anında uygulanır. `TenantId`'siz platform e-postasına (parola sıfırlama vb.) firma ayarı asla uygulanmaz. Gönderim kayıtları gövdesizdir (alıcı, konu, durum, deneme sayısı, kısaltılmış hata). Yeniden deneme yalnızca `Failed` satırda, satır başına en çok 3 kez, koşullu güncellemeyle yapılır (aksi 409); denetim kaydı aynı transaction'dadır. Ayar tablosu (`platform.TenantEmailSettings`) tenant-export ve tenant-delete kapsamındadır.
+- **Ekran** (`/yonetim/eposta`, `Pages/Admin/Email.razor`): "Gönderim ayarları" sekmesinde gönderen kimliği formu (409'da girilenler korunur, "Güncel hâli yükle") ve son 24 saat/bekleyen/başarısız özeti; "Gönderim kayıtları" sekmesinde Tümü/Bekleyen/Başarısız görünümü, alıcı-konu araması, sunucu sıralaması ve sayfalaması, başarısız kayıtta yeniden deneme. Okuma `core.email.read`, yazma ve yeniden deneme `core.email.manage`.
+- **Kalan:** firma SMTP'si (dilim 2) ve posta kutuları (dilim 3).
+
 ## Loglar ve izleme (gözlemlenebilirlik, A2)
 
 - **Log biçimi:** konsol logu varsayılan olarak JSON'dur (`Logging:Console:FormatterName=json`, UTC zaman damgası, kapsamlar dahil); geliştirmede tek satırlık düz metindir (`appsettings.Development.json`). Biçim yapılandırmayla değişir, kod değişmez.
