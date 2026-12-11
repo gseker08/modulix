@@ -52,7 +52,12 @@ internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmai
     internal static MimeMessage BuildMessage(OutgoingEmail email, EmailOptions settings)
     {
         var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(settings.FromName, settings.FromAddress!));
+        message.From.Add(new MailboxAddress(email.FromName ?? settings.FromName, settings.FromAddress!));
+        if (!string.IsNullOrWhiteSpace(email.ReplyTo) && MailboxAddress.TryParse(email.ReplyTo, out MailboxAddress? replyTo))
+        {
+            message.ReplyTo.Add(replyTo);
+        }
+
         message.To.Add(new MailboxAddress(email.ToName ?? string.Empty, email.ToAddress));
         message.Subject = email.Subject;
 

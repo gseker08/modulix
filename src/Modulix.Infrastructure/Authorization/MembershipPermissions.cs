@@ -110,8 +110,18 @@ internal sealed class MembershipPermissions
     /// <see cref="GetScopesForAsync"/>'in çok türlü hâli: roller ve istisnalar bir kez okunur, her tür için aynı kural uygulanır.
     /// Platform tavanı önizlemesi gibi bir üyeliğin birçok türdeki kapsamını isteyenler tür başına sorguyu tekrarlamaz.
     /// </summary>
+    public Task<(bool IsAdministrator, IReadOnlyDictionary<string, IReadOnlyList<RecordScope>> ScopesByType)> GetScopesForTypesAsync(
+        Guid membershipId, IReadOnlyCollection<string> entityKeys, CancellationToken cancellationToken) =>
+        GetScopesForTypesAsync(membershipId, entityKeys, RecordScopeOperation.Read, cancellationToken);
+
+    /// <summary>
+    /// İşlem başına etkin düzey (yalnızca bu yöntem hücreleri okur). Okuma: bugünkü hesap (tür istisnası, yoksa rol kapsamı).
+    /// Güncelleme/silme/atama: her etkin rol için (rol, tür, işlem) hücresi; yoksa (atamada) güncelleme hücresi; o da yoksa rolün
+    /// okuma düzeyi. Roller arası birleşimi çağıran yapar. Okumayla kesişim burada değil <see cref="MembershipDataScope"/>'ta uygulanır.
+    /// Yönetici ve rolü olmayan üyelik için hücre yoktur (sabit kapsam).
+    /// </summary>
     public async Task<(bool IsAdministrator, IReadOnlyDictionary<string, IReadOnlyList<RecordScope>> ScopesByType)> GetScopesForTypesAsync(
-        Guid membershipId, IReadOnlyCollection<string> entityKeys, CancellationToken cancellationToken)
+        Guid membershipId, IReadOnlyCollection<string> entityKeys, RecordScopeOperation operation, CancellationToken cancellationToken)
     {
         var roles = await LoadRolesAsync(membershipId, cancellationToken);
         var effective = roles.Where(r => !r.IsSystem || r.ViaBusinessUnit is null).ToList();
@@ -134,9 +144,38 @@ internal sealed class MembershipPermissions
                 .Select(o => new { o.RoleId, o.EntityKey, o.Scope })
                 .ToListAsync(cancellationToken))
             .ToDictionary(o => (o.RoleId, o.EntityKey), o => o.Scope));
+
+        IReadOnlyDictionary<(Guid RoleId, string EntityKey, RecordScopeOperation Operation), RecordScope> cells =
+            new Dictionary<(Guid, string, RecordScopeOperation), RecordScope>();
+        if (operation != RecordScopeOperation.Read)
+        {
+            cells = await CachedAsync<IReadOnlyDictionary<(Guid RoleId, string EntityKey, RecordScopeOperation Operation), RecordScope>>("scope-operation-overrides", Guid.Empty, async () =>
+                (await db.RoleScopeOperationOverrides.AsNoTracking()
+                    .Select(o => new { o.RoleId, o.EntityKey, o.Operation, o.Scope })
+                    .ToListAsync(cancellationToken))
+                .ToDictionary(o => (o.RoleId, o.EntityKey, o.Operation), o => o.Scope));
+        }
+
         foreach (var key in entityKeys)
         {
-            byType[key] = ScopesOf(false, effective.Select(r => byRoleAndType.TryGetValue((r.Id, key), out var scope) ? scope : r.Scope));
+            byType[key] = ScopesOf(false, effective.Select(r =>
+            {
+                if (operation != RecordScopeOperation.Read)
+                {
+                    if (cells.TryGetValue((r.Id, key, operation), out var cell))
+                    {
+                        return cell;
+                    }
+
+                    // Atama tanımsızsa güncelleme düzeyine düşer.
+                    if (operation == RecordScopeOperation.Assign && cells.TryGetValue((r.Id, key, RecordScopeOperation.Update), out var update))
+                    {
+                        return update;
+                    }
+                }
+
+                return byRoleAndType.TryGetValue((r.Id, key), out var scope) ? scope : r.Scope;
+            }));
         }
 
         return (false, byType);

@@ -31,6 +31,7 @@ internal sealed class AccessCacheInvalidator(AccessCache cache) : ISaveChangesIn
         typeof(Role),
         typeof(MembershipRole),
         typeof(RoleScopeOverride),
+        typeof(RoleScopeOperationOverride),
         typeof(Company),
         typeof(MembershipCompany),
         typeof(BusinessUnit),

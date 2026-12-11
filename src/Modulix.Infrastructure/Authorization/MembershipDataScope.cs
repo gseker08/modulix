@@ -36,7 +36,13 @@ internal sealed class MembershipDataScope(
             return hit;
         }
 
-        var owners = await OwnersAsync(tenant, entityKey, cancellationToken);
+        var owners = await OwnersAsync(tenant, entityKey, operation, cancellationToken);
+        if (operation != RecordScopeOperation.Read)
+        {
+            // Yazma, silme ve atama okumayı aşamaz: sahip kümesi okuma kümesiyle kesilir (null = tenant geneli, kesişimde etkisiz).
+            owners = Intersect(await GetOwnersAsync(tenant, entityKey, RecordScopeOperation.Read, cancellationToken), owners);
+        }
+
         cached[(tenant.MembershipId, entityKey, operation)] = owners;
         return owners;
     }
@@ -50,9 +56,10 @@ internal sealed class MembershipDataScope(
     /// birleşimidir (ADR-0026 K5). Herhangi biri "tümü" ise süzgeç yoktur (<c>null</c>). Her kapsam kişinin kendi kayıtlarını
     /// kapsar. "Departman ve altı" kök departmanda tüm firmadır ve "tümü"ne indirgenir (sahipsiz kayıtlar dahil).
     /// </summary>
-    private async Task<IReadOnlySet<Guid>?> OwnersAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken)
+    private async Task<IReadOnlySet<Guid>?> OwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken)
     {
-        var (isAdministrator, scopes) = await permissions.GetScopesForAsync(tenant.MembershipId, entityKey, cancellationToken);
+        var (isAdministrator, byType) = await permissions.GetScopesForTypesAsync(tenant.MembershipId, [entityKey], operation, cancellationToken);
+        var scopes = byType[entityKey];
 
         // Platform tavanı (ADR-0030 K5/2, K6): tavan olan türde kapsam tavana indirilir; yönetici yalnızca tavan onu da bağlıyorsa.
         if ((await limits.GetAsync(tenant.TenantId, cancellationToken)).TryGetValue(entityKey, out var limit)
@@ -93,6 +100,22 @@ internal sealed class MembershipDataScope(
         }
 
         return owners;
+    }
+
+    /// <summary>İki sahip kümesinin kesişimi; <c>null</c> tenant geneli demektir (diğer küme olduğu gibi kalır).</summary>
+    private static IReadOnlySet<Guid>? Intersect(IReadOnlySet<Guid>? read, IReadOnlySet<Guid>? operation)
+    {
+        if (read is null)
+        {
+            return operation;
+        }
+
+        if (operation is null)
+        {
+            return read;
+        }
+
+        return operation.Where(read.Contains).ToHashSet();
     }
 
     /// <summary>

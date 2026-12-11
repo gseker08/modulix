@@ -1,0 +1,345 @@
+@page "/yonetim/eposta"
+@using System.Net
+@using Modulix.Shared.Email
+@using Modulix.Shared.Records
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("emailadmin.title") · Modulix</PageTitle>
+
+@* Firma e-posta yönetimi (ADR-0067 d1): gönderen kimliği, gönderim özeti ve gönderim kayıtları. Okuma core.email.read, yazma core.email.manage
+   ister (sunucuda denetlenir; düğmeleri gizlemek yetki değildir). Kayıt listesi sunucu tarafında aranır, sıralanır ve sayfalanır; e-posta gövdesi hiçbir yerde yoktur. *@
+<AuthGate AnyPermission="@AllowedPermissions">
+    <PageHeader Title="@Texts.Get("emailadmin.title")" Icon="arrow-left-right" Subtitle="@Texts.Get("emailadmin.subtitle")" />
+
+    <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTabAsync" Label="@Texts.Get("emailadmin.views")" />
+
+    @if (tab == settingsTab)
+    {
+        <Notice Text="@message" Failed="true" />
+        @if (conflict)
+        {
+            <div class="form-actions">
+                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="ReloadSettingsAsync">@Texts.Get("emailadmin.conflict.reload")</button>
+            </div>
+        }
+
+        @if (settingsLoading)
+        {
+            <LoadingState />
+        }
+        else
+        {
+            <div class="template-signature-layout">
+                <section class="section-card" aria-labelledby="email-sender-title">
+                    <div class="section-card-head">
+                        <div class="section-card-heading">
+                            <h2 id="email-sender-title" class="section-card-title">@Texts.Get("emailadmin.sender.title")</h2>
+                            <p class="section-card-description">@Texts.Get("emailadmin.sender.help")</p>
+                        </div>
+                    </div>
+                    <div class="section-card-body">
+                        <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                            <ErrorSummary Errors="@errors" />
+                            <div class="form-grid">
+                                <div class="span-12">
+                                    <label class="form-label" for="email-from-name">@Texts.Get("emailadmin.fromName")</label>
+                                    <input id="email-from-name" class="form-control" maxlength="200" aria-describedby="email-from-name-help" disabled="@(!CanManage)" @bind="fromName" />
+                                    <small id="email-from-name-help" class="text-muted">@Texts.Get("emailadmin.fromName.help")</small>
+                                    <FieldError Field="fromName" Errors="errors" />
+                                </div>
+                                <div class="span-12">
+                                    <label class="form-label" for="email-reply-to">@Texts.Get("emailadmin.replyTo")</label>
+                                    <input id="email-reply-to" class="form-control" type="email" maxlength="320" aria-describedby="email-reply-to-help" disabled="@(!CanManage)" @bind="replyTo" />
+                                    <small id="email-reply-to-help" class="text-muted">@Texts.Get("emailadmin.replyTo.help")</small>
+                                    <FieldError Field="replyTo" Errors="errors" />
+                                </div>
+                            </div>
+                            @if (CanManage)
+                            {
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                </div>
+                            }
+                        </form>
+                        <p class="text-muted mt-3">@Texts.Get("emailadmin.sender.note")</p>
+                    </div>
+                </section>
+
+                <section class="section-card" aria-labelledby="email-status-title">
+                    <div class="section-card-head">
+                        <div class="section-card-heading">
+                            <h2 id="email-status-title" class="section-card-title">@Texts.Get("emailadmin.status.title")</h2>
+                        </div>
+                    </div>
+                    <div class="section-card-body">
+                        @if (summary is null)
+                        {
+                            <LoadingState />
+                        }
+                        else
+                        {
+                            <dl class="mb-0">
+                                <dt>@Texts.Get("emailadmin.summary.sent")</dt>
+                                <dd>@summary.SentLast24Hours</dd>
+                                <dt>@Texts.Get("emailadmin.summary.pending")</dt>
+                                <dd>@summary.Pending</dd>
+                                <dt>@Texts.Get("emailadmin.summary.failed")</dt>
+                                <dd>@summary.Failed</dd>
+                            </dl>
+                            @if (EmailAdminText.ShowFailedLink(summary.Failed))
+                            {
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-tonal" @onclick="ShowFailedAsync">@Texts.Get("emailadmin.summary.showFailed")</button>
+                                </div>
+                            }
+                        }
+                    </div>
+                </section>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="list-toolbar">
+            <ViewSelector Label="@Texts.Get("emailadmin.view.label")" Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" />
+            <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+                <input class="form-control" type="search" aria-label="@Texts.Get("emailadmin.search.aria")" placeholder="@Texts.Get("emailadmin.search.placeholder")" maxlength="200" @bind="search" @bind:event="oninput" @bind:after="() => LoadAsync(1)" />
+            </form>
+        </div>
+
+        <Notice Text="@message" Failed="true" />
+
+        @if (messages is null)
+        {
+            @if (message is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+        }
+        else if (messages.Items.Count == 0)
+        {
+            <EmptyState Icon="mail" Title="@Texts.Get("emailadmin.empty.title")" Text="@Texts.Get("emailadmin.empty.text")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("emailadmin.tab.messages")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("emailadmin.col.recipient")</th>
+                        <th scope="col">@Texts.Get("emailadmin.col.subject")</th>
+                        <th scope="col">@Texts.Get("emailadmin.col.source")</th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="status" Desc="-status" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("emailadmin.col.attempts")" ColumnIcon="hash" Asc="attempts" Desc="-attempts" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("emailadmin.col.time")" ColumnIcon="calendar" Asc="created" Desc="-created" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in messages.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("emailadmin.col.recipient")" class="primary">
+                                <strong>@EmailAdminText.RecipientName(item.ToName, item.ToAddress)</strong>
+                                @if (!string.IsNullOrWhiteSpace(item.ToName))
+                                {
+                                    <small class="text-muted d-block">@item.ToAddress</small>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("emailadmin.col.subject")">
+                                @item.Subject
+                                @if (item.Status == EmailAdminText.Failed && !string.IsNullOrWhiteSpace(item.LastError))
+                                {
+                                    <small class="text-muted d-block">@item.LastError</small>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("emailadmin.col.source")">@EmailAdminText.SourceLabel(item.Reference)</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @EmailAdminText.StatusBadge(item.Status)">@EmailAdminText.StatusLabel(item.Status)</span></td>
+                            <td data-label="@Texts.Get("emailadmin.col.attempts")">@item.AttemptCount</td>
+                            <td class="text-nowrap" data-label="@Texts.Get("emailadmin.col.time")">@CrmLabels.Time(item.CreatedAt)</td>
+                            <td class="actions">
+                                @if (EmailAdminText.ShowRetry(item.CanRetry, CanManage))
+                                {
+                                    <IconAction Icon="repeat" Label="@Texts.Get("emailadmin.retry", item.Subject)" Disabled="@busy" OnClick="() => RetryAsync(item)" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <Pager PageSizeChoice="true" Page="messages.Page" PageSize="messages.PageSize" TotalCount="messages.TotalCount" PageChanged="LoadAsync" />
+        }
+        <p class="text-muted">@Texts.Get("emailadmin.note")</p>
+    }
+</AuthGate>
+
+@code {
+    private const string settingsTab = "settings";
+    private const string messagesTab = "messages";
+    private const string DefaultSort = "-created";
+
+    // Ekranın her bölümü okuma ister (sunucuda GET uçları core.email.read); yönetme izni tek başına ekranı açmaz.
+    private static readonly IReadOnlyList<string> AllowedPermissions = [CoreAccess.ReadEmail];
+
+    private static IReadOnlyList<ViewOption> Tabs =>
+    [
+        new(settingsTab, Texts.Get("emailadmin.tab.settings"), Icon: "settings"),
+        new(messagesTab, Texts.Get("emailadmin.tab.messages"), Icon: "mail"),
+    ];
+
+    private static IReadOnlyList<ViewOption> ViewOptions => [.. EmailAdminText.Views.Select(v => new ViewOption(v, EmailAdminText.ViewLabel(v)))];
+
+    private string tab = settingsTab;
+    private string view = EmailAdminText.ViewAll;
+    private string search = "";
+    private string sort = DefaultSort;
+    private PagedResult<EmailMessageDto>? messages;
+    private EmailSummaryDto? summary;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string fromName = "";
+    private string replyTo = "";
+    private long version;
+    private string? message;
+    private bool settingsLoading = true;
+    private bool busy;
+    private bool conflict;
+
+    private bool CanManage => Session.Can(CoreAccess.ManageEmail);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CoreAccess.ReadEmail))
+        {
+            await ReloadSettingsAsync();
+        }
+        else
+        {
+            settingsLoading = false;
+        }
+    }
+
+    private async Task SelectTabAsync(string key)
+    {
+        tab = key;
+        message = null;
+        if (key == messagesTab && messages is null)
+        {
+            await LoadAsync(1);
+        }
+    }
+
+    // Çakışmada kullanıcı bilerek güncel hâli ister: girilenler silinir.
+    private async Task ReloadSettingsAsync()
+    {
+        busy = true;
+        conflict = false;
+        message = null;
+        errors = null;
+        var settingsTask = Api.GetAsync<EmailSettingsDto>("/api/email/settings");
+        var summaryTask = Api.GetAsync<EmailSummaryDto>("/api/email/summary");
+        await Task.WhenAll(settingsTask, summaryTask);
+        var settings = await settingsTask;
+        if (settings.Value is { } dto)
+        {
+            fromName = dto.FromName ?? "";
+            replyTo = dto.ReplyTo ?? "";
+            version = dto.Version;
+        }
+
+        message = settings.Error;
+        summary = (await summaryTask).Value;
+        settingsLoading = false;
+        busy = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        message = null;
+        conflict = false;
+        errors = null;
+        var request = new SaveEmailSettingsRequest(EmailAdminText.NullIfBlank(fromName), EmailAdminText.NullIfBlank(replyTo), version);
+        var result = await Api.PutAsync<EmailSettingsDto>("/api/email/settings", request);
+        if (result.IsSuccess && result.Value is { } dto)
+        {
+            fromName = dto.FromName ?? "";
+            replyTo = dto.ReplyTo ?? "";
+            version = dto.Version;
+            Toasts.Success(Texts.Get("emailadmin.saved"));
+        }
+        else if (result.Status == HttpStatusCode.Conflict)
+        {
+            // Girilenler korunur.
+            conflict = true;
+            message = Texts.Get("emailadmin.conflict");
+        }
+        else
+        {
+            message = result.FieldErrors.Count == 0 ? result.Error : null;
+            errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+        }
+
+        busy = false;
+    }
+
+    private Task ShowFailedAsync()
+    {
+        view = EmailAdminText.ViewFailed;
+        search = "";
+        tab = messagesTab;
+        return LoadAsync(1);
+    }
+
+    private Task ChooseViewAsync(string key)
+    {
+        view = EmailAdminText.NormalizeView(key);
+        return LoadAsync(1);
+    }
+
+    private Task SortAsync(string value)
+    {
+        sort = value;
+        return LoadAsync(1);
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        string url = $"/api/email/messages?view={view}&search={Uri.EscapeDataString(search.Trim())}&sort={Uri.EscapeDataString(sort)}&page={pageNumber}&pageSize={ListPaging.Size}";
+        int request = ++loadRequest;
+        var result = await Api.GetAsync<PagedResult<EmailMessageDto>>(url);
+        if (request != loadRequest)
+        {
+            // Arama her tuşta sorgular: geç gelen eski yanıt yeni sonucu ezmesin.
+            return;
+        }
+
+        messages = result.Value;
+        message = result.Error;
+    }
+
+    private int loadRequest;
+
+    private async Task RetryAsync(EmailMessageDto item)
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<EmailMessageDto>($"/api/email/messages/{item.Id}/retry", new { });
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("emailadmin.retried"));
+        }
+        else
+        {
+            // 404/409: ileti yok ya da artık denenemez; sunucu metni gösterilir.
+            message = result.Error;
+        }
+
+        string? retryError = message;
+        await LoadAsync(messages?.Page ?? 1);
+        message ??= retryError;
+        busy = false;
+    }
+}

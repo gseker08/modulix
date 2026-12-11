@@ -229,10 +229,7 @@ internal sealed class PersonContactPointRecordStore(CrmStoreContext context) : C
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(ContactPoint entity, JsonObject values, CancellationToken cancellationToken)
     {
         var contactId = CompanyScope.IdOf(values["contactId"]) ?? throw CompanyScope.Invalid("contactId", ServerMessages.Validation.Required);
-        if (!await CompanyLinks.CanSeeContactAsync(Context, contactId, cancellationToken))
-        {
-            throw CompanyScope.Invalid("contactId", CrmMessages.Lookup.ContactNotFound);
-        }
+        await CompanyLinks.RequireEditableContactAsync(Context, contactId, "contactId", cancellationToken);
 
         if (CompanyScope.IdOf(values["companyContactId"]) is { } linkId)
         {

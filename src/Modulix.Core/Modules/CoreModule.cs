@@ -46,6 +46,12 @@ public sealed class CoreModule : IModule
         /// <summary>Kuruluş e-posta imzasını yazar ve kullanıcıların kendi imzasını tanımlama ayarını yönetir (ADR-0066 d1b).</summary>
         public const string ManageSignatures = "core.signatures.manage";
 
+        /// <summary>Firmanın e-posta teslim durumunu ve gönderim kayıtlarını görür (ADR-0067 d1).</summary>
+        public const string ReadEmail = "core.email.read";
+
+        /// <summary>Firmanın e-posta gönderen adını ve yanıt adresini yönetir, başarısız e-postayı yeniden gönderir (ADR-0067 d1).</summary>
+        public const string ManageEmail = "core.email.manage";
+
         public const string ReadAudit = "core.audit.read";
 
         /// <summary>Özelleştirme (Y9): özel alanlar, listeler ve sektör profili.</summary>
@@ -137,6 +143,8 @@ public sealed class CoreModule : IModule
         new(Permissions.ReadTemplates, "E-posta şablonlarını görür, önizler ve kendi kişisel şablonlarını yönetir", "E-posta şablonları"),
         new(Permissions.ManageTemplates, "Kuruluş ve ekip e-posta şablonlarını oluşturur, değiştirir ve siler", "E-posta şablonları"),
         new(Permissions.ManageSignatures, "Kuruluş e-posta imzasını yazar ve kullanıcıların kendi imzasını tanımlama ayarını yönetir", "E-posta şablonları"),
+        new(Permissions.ReadEmail, "Firmanın e-posta teslim durumunu ve gönderim kayıtlarını görür", "E-posta"),
+        new(Permissions.ManageEmail, "Firmanın e-posta gönderen adını ve yanıt adresini yönetir, başarısız e-postayı yeniden gönderir", "E-posta"),
         new(Permissions.ReadAudit, "Denetim kaydını görüntüler", "Denetim kaydı"),
         new(Permissions.ManageCustomization, "Özel alanları ve listeleri düzenler", "Özelleştirme"),
         new(Permissions.ManageCompanies, "İşletici şirketleri ve kullanıcıların şirket görevlerini yönetir", "Şirketler"),
@@ -271,6 +279,12 @@ public sealed class CoreModule : IModule
         /// <summary>E-posta şablonu (ADR-0066); kaydın kimliği şablonun kimliğidir. Gövde içeriği yazılmaz, yalnızca değiştiği (özet) yazılır.</summary>
         public const string EmailTemplate = "core.email-template";
         public const string EmailSignature = "core.email-signature";
+
+        /// <summary>Firmanın gönderen adı ve yanıt adresi (ADR-0067 d1); kaydın kimliği tenant kimliğidir.</summary>
+        public const string EmailSettings = "core.email-settings";
+
+        /// <summary>Elle yeniden gönderilen e-posta (ADR-0067 d1); kaydın kimliği e-postanın kimliğidir. Gövde yazılmaz.</summary>
+        public const string EmailMessage = "core.email-message";
 
         /// <summary>Onay talebi (ADR-0027 Dilim 4a); kaydın kimliği talebin kimliğidir. Karar, not ve atama değişikliği yazılır.</summary>
         public const string ApprovalRequest = "core.approval-request";

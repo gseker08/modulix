@@ -24,6 +24,28 @@ internal static class OpportunityLinks
         return scope is null || (owner.OwnerId is { } ownerId && scope.Contains(ownerId));
     }
 
+    /// <summary>
+    /// Alt kayıt yazımı için ana fırsat denetimi: görülemiyorsa "bulunamadı" alan hatası; görülüyor ama güncelleme kapsamı
+    /// dışındaysa yetkisiz (403).
+    /// </summary>
+    public static async Task RequireEditableAsync(CrmStoreContext context, Guid opportunityId, CancellationToken cancellationToken)
+    {
+        if (!await CanSeeAsync(context, opportunityId, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError("opportunityId", CrmMessages.Opportunity.NotFound)]);
+        }
+
+        if (await context.Access.GetOwnersAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Update, cancellationToken) is { } scope)
+        {
+            var owner = await context.Data.Set<Opportunity>().AsNoTracking()
+                .Where(o => o.Id == opportunityId).Select(o => o.OwnerId).SingleOrDefaultAsync(cancellationToken);
+            if (owner is not { } ownerId || !scope.Contains(ownerId))
+            {
+                throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+            }
+        }
+    }
+
     public static async Task<bool> InScopeAsync(CrmStoreContext context, RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken)
     {
         if (record.Values["opportunityId"]?.GetValue<string>() is not { } text || !Guid.TryParse(text, out var opportunityId))
@@ -102,6 +124,11 @@ internal sealed class OpportunityContactRecordStore(CrmStoreContext context) : C
         else if (!await OpportunityLinks.CanSeeAsync(Context, opportunityId.Value, cancellationToken))
         {
             errors.Add(new RecordFieldError("opportunityId", CrmMessages.Opportunity.NotFound));
+        }
+        else
+        {
+            // Görülüyor ama güncelleme kapsamı dışındaysa yetkisiz (403).
+            await OpportunityLinks.RequireEditableAsync(Context, opportunityId.Value, cancellationToken);
         }
 
         if (contactId is null)
@@ -203,10 +230,7 @@ internal sealed class OpportunityCompetitorRecordStore(CrmStoreContext context) 
             throw new RecordValidationException([new RecordFieldError("opportunityId", ServerMessages.Validation.Required)]);
         }
 
-        if (!await OpportunityLinks.CanSeeAsync(Context, opportunityId.Value, cancellationToken))
-        {
-            throw new RecordValidationException([new RecordFieldError("opportunityId", CrmMessages.Opportunity.NotFound)]);
-        }
+        await OpportunityLinks.RequireEditableAsync(Context, opportunityId.Value, cancellationToken);
 
         entity.OpportunityId = opportunityId.Value;
         return (values, false);

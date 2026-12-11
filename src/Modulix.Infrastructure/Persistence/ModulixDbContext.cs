@@ -86,6 +86,8 @@ public class ModulixDbContext(
 
     public DbSet<QueuedEmail> EmailMessages => Set<QueuedEmail>();
 
+    public DbSet<TenantEmailSettings> TenantEmailSettings => Set<TenantEmailSettings>();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<EventDelivery> EventDeliveries => Set<EventDelivery>();
@@ -177,6 +179,8 @@ public class ModulixDbContext(
     public DbSet<BusinessUnitRole> BusinessUnitRoles => Set<BusinessUnitRole>();
 
     public DbSet<RoleScopeOverride> RoleScopeOverrides => Set<RoleScopeOverride>();
+
+    public DbSet<RoleScopeOperationOverride> RoleScopeOperationOverrides => Set<RoleScopeOperationOverride>();
 
     public DbSet<TenantScopeLimit> TenantScopeLimits => Set<TenantScopeLimit>();
 
