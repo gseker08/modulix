@@ -184,6 +184,21 @@ public class RoleOperationScopeTests(ModulixApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.Forbidden, (await PutCellsAsync(managerClient, wide, [])).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PutCellsAsync(managerClient, wide, [Cell("update", SharedScope.Own)])).StatusCode);
         Assert.Single((await setup.AdminClient.GetFromJsonAsync<List<RoleDto>>("/api/roles"))!.Single(r => r.Id == wide.Id).OperationScopes!);
+
+        // Dar hücreyi silmek güncelleme düzeyini okuma düzeyine (Tümü) genişletir: kapsamı "kendi" olan rol yöneticisi yapamaz.
+        var narrow = await CreateRoleAsync(setup.AdminClient, SharedScope.All, [Cell("update", SharedScope.Own)]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PutCellsAsync(managerClient, narrow, [])).StatusCode);
+        Assert.Single((await setup.AdminClient.GetFromJsonAsync<List<RoleDto>>("/api/roles"))!.Single(r => r.Id == narrow.Id).OperationScopes!);
+        // Yönetici kaldırabilir.
+        Assert.Equal(HttpStatusCode.OK, (await PutCellsAsync(setup.AdminClient, narrow, [])).StatusCode);
+
+        // Aynı kural tür istisnasında: dar istisnayı silmek türü rolün genel kapsamına (Tümü) döndürür.
+        var created = await setup.AdminClient.PostAsJsonAsync("/api/roles", new SaveRoleRequest(
+            $"Rol {Guid.NewGuid():N}"[..20], Access, SharedScope.All, null, null, new Dictionary<string, SharedScope> { [Company] = SharedScope.Own }));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var overridden = (await created.Content.ReadFromJsonAsync<RoleDto>())!;
+        Assert.Equal(HttpStatusCode.Forbidden, (await managerClient.PutAsJsonAsync($"/api/roles/{overridden.Id}",
+            new SaveRoleRequest(overridden.Name, overridden.Permissions, null, null, null, new Dictionary<string, SharedScope>()))).StatusCode);
     }
 
     [Fact]

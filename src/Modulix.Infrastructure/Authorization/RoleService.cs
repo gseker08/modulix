@@ -94,7 +94,7 @@ internal sealed class RoleService(
         await EnsureActorMayGrantScopeAsync(actingMembershipId, role.Scope, cancellationToken);
         await EnsureActorMayGrantOverridesAsync(actingMembershipId, overrides, previous: null, cancellationToken);
         await EnsureWithinLimitsAsync(tenant, role, overrides, previousScope: null, previousOverrides: null, cancellationToken);
-        await EnsureActorMayGrantCellsAsync(actingMembershipId, cells, previous: null, cancellationToken);
+        await EnsureActorMayGrantCellsAsync(actingMembershipId, cells, previous: null, role, overrides, cancellationToken);
         await EnsureCellsWithinLimitsAsync(tenant, role, cells, previous: null, cancellationToken);
 
         db.Roles.Add(role);
@@ -179,9 +179,9 @@ internal sealed class RoleService(
             await EnsureActorMayGrantScopeAsync(actingMembershipId, previousScope, cancellationToken);
         }
 
-        await EnsureActorMayGrantOverridesAsync(actingMembershipId, overrides, previousOverrides, cancellationToken);
+        await EnsureActorMayGrantOverridesAsync(actingMembershipId, overrides, previousOverrides, cancellationToken, role.Scope);
         await EnsureWithinLimitsAsync(tenant, role, overrides, previousScope, previousOverrides, cancellationToken);
-        await EnsureActorMayGrantCellsAsync(actingMembershipId, cells, previousCells, cancellationToken);
+        await EnsureActorMayGrantCellsAsync(actingMembershipId, cells, previousCells, role, overrides, cancellationToken);
         await EnsureCellsWithinLimitsAsync(tenant, role, cells, previousCells, cancellationToken);
 
         foreach (var row in existingOverrides.Where(o => !overrides.ContainsKey(o.EntityKey)))
@@ -725,7 +725,8 @@ internal sealed class RoleService(
         Guid? actingMembershipId,
         IReadOnlyDictionary<string, RecordScope> overrides,
         IReadOnlyDictionary<string, RecordScope>? previous,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RecordScope? fallbackScope = null)
     {
         foreach (var entityKey in overrides.Keys.Concat(previous?.Keys ?? []).Distinct(StringComparer.Ordinal))
         {
@@ -744,6 +745,12 @@ internal sealed class RoleService(
             if (hasOld)
             {
                 await EnsureActorMayGrantScopeAsync(actingMembershipId, previous![entityKey], cancellationToken);
+            }
+
+            if (!hasNew && fallbackScope is { } fallback)
+            {
+                // İstisna kaldırılınca tür rolün genel kapsamına döner; dar istisnayı silmek kapsamı genişletebilir.
+                await EnsureActorMayGrantScopeAsync(actingMembershipId, fallback, cancellationToken);
             }
         }
     }
@@ -902,6 +909,8 @@ internal sealed class RoleService(
         Guid? actingMembershipId,
         IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope> cells,
         IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope>? previous,
+        Role role,
+        IReadOnlyDictionary<string, RecordScope> overrides,
         CancellationToken cancellationToken)
     {
         foreach (var key in cells.Keys.Concat(previous?.Keys ?? []).Distinct())
@@ -921,6 +930,17 @@ internal sealed class RoleService(
             if (hasOld)
             {
                 await EnsureActorMayGrantScopeAsync(actingMembershipId, previous![key], cancellationToken);
+            }
+
+            if (!hasNew)
+            {
+                // Hücre kaldırılınca işlem bir üst düzeye düşer (atamada güncelleme hücresi, yoksa okuma düzeyi). Dar bir hücreyi
+                // silmek yetkiyi genişletir; işlemi yapan o düzeyi de verebilmelidir.
+                RecordScope fallback = key.Operation == RecordScopeOperation.Assign
+                    && cells.TryGetValue((key.EntityKey, RecordScopeOperation.Update), out var updateCell)
+                        ? updateCell
+                        : overrides.TryGetValue(key.EntityKey, out var overridden) ? overridden : role.Scope;
+                await EnsureActorMayGrantScopeAsync(actingMembershipId, fallback, cancellationToken);
             }
         }
     }
