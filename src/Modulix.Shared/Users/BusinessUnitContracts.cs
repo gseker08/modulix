@@ -19,6 +19,12 @@ public static class BusinessUnitKindLabels
     public static string Of(string kind) => Labels.TryGetValue(kind, out var label) ? label : kind;
 }
 
+/// <summary>Departman ağacı sınırı; sunucudaki <c>BusinessUnit.MaxDepth</c> ile aynı tutulur (kök 0, en derin düğüm 7).</summary>
+public static class BusinessUnitLimits
+{
+    public const int MaxDepth = 7;
+}
+
 /// <summary>Departman. <see cref="PathNames"/> kökten kendine adlardır (ör. "Merkez › Marmara Bayi").</summary>
 public sealed record BusinessUnitDto(
     Guid Id,

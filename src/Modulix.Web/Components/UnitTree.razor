@@ -1,0 +1,151 @@
+@* Departman ağacı (docs/design-system/component-catalog.md → UnitTree): kökten başlayan açılır/kapanır ağaç, ada göre arama,
+   seçili düğüm vurgulu, kapalı departman soluk ve "Kapalı" rozetli. Veri düz listedir; ağacı ParentId'lerden kurar. *@
+<div class="unit-search">
+    <input class="form-control" type="search" aria-label="@Texts.Get("admin.units.search")" placeholder="@Texts.Get("admin.units.search")"
+           value="@search" @oninput="e => search = e.Value?.ToString() ?? string.Empty" />
+</div>
+
+@if (Units.Count == 0)
+{
+    <EmptyState Compact="true" Title="@Texts.Get("admin.units.noMatch")" />
+}
+else
+{
+    var visible = Visible();
+    if (visible.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("admin.units.noMatch")" />
+    }
+    else
+    {
+        <ul class="unit-tree" role="tree" aria-label="@Texts.Get("admin.units.tree")">
+            @foreach (var root in Children(null))
+            {
+                @Node(root, visible)
+            }
+        </ul>
+    }
+}
+
+@code {
+    private readonly HashSet<Guid> expanded = [];
+    private Guid lastSelected;
+    private string search = string.Empty;
+    private IReadOnlyList<BusinessUnitDto>? lastUnits;
+    private bool initialized;
+
+    [Parameter, EditorRequired] public IReadOnlyList<BusinessUnitDto> Units { get; set; } = [];
+
+    [Parameter] public Guid? SelectedId { get; set; }
+
+    [Parameter] public EventCallback<Guid> OnSelect { get; set; }
+
+    private bool Searching => !string.IsNullOrWhiteSpace(search);
+
+    protected override void OnParametersSet()
+    {
+        if (!initialized && Units.Count > 0)
+        {
+            initialized = true;
+            if (Units.FirstOrDefault(u => u.ParentId is null) is { } root)
+            {
+                expanded.Add(root.Id);
+            }
+        }
+
+        // Seçili düğümün üstleri açılır (derin bağlantı ve taşıma sonrası düğüm görünür kalır).
+        if (SelectedId is { } selected && (selected != lastSelected || !ReferenceEquals(Units, lastUnits)))
+        {
+            lastSelected = selected;
+            lastUnits = Units;
+            var byId = Units.ToDictionary(u => u.Id);
+            var current = byId.GetValueOrDefault(selected)?.ParentId;
+            while (current is { } id && byId.TryGetValue(id, out var parent))
+            {
+                expanded.Add(id);
+                current = parent.ParentId;
+            }
+        }
+    }
+
+    private IEnumerable<BusinessUnitDto> Children(Guid? parentId) =>
+        Units.Where(u => u.ParentId == parentId).OrderBy(u => u.Name, StringComparer.CurrentCulture);
+
+    /// <summary>Aramada görünecek düğümler: adı eşleşen ve onun üstleri; arama yoksa boş küme "hepsi" demektir.</summary>
+    private HashSet<Guid> Visible()
+    {
+        if (!Searching)
+        {
+            return Units.Select(u => u.Id).ToHashSet();
+        }
+
+        var byId = Units.ToDictionary(u => u.Id);
+        var result = new HashSet<Guid>();
+        foreach (var unit in Units.Where(u => u.Name.Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Guid? current = unit.Id;
+            while (current is { } id && byId.TryGetValue(id, out var node))
+            {
+                result.Add(id);
+                current = node.ParentId;
+            }
+        }
+
+        return result;
+    }
+
+    private RenderFragment Node(BusinessUnitDto unit, HashSet<Guid> visible)
+    {
+        if (!visible.Contains(unit.Id))
+        {
+            return _ => { };
+        }
+
+        var children = Children(unit.Id).Where(c => visible.Contains(c.Id)).ToList();
+        var hasChildren = Units.Any(u => u.ParentId == unit.Id);
+        var open = hasChildren && (Searching ? children.Count > 0 : expanded.Contains(unit.Id));
+        var active = unit.Id == SelectedId;
+        return @<li role="treeitem" aria-selected="@(active ? "true" : "false")" aria-expanded="@(hasChildren ? (open ? "true" : "false") : null)">
+            @Row(unit, hasChildren, open, active)
+            @if (open)
+            {
+                <ul role="group">
+                    @foreach (var child in children)
+                    {
+                        @Node(child, visible)
+                    }
+                </ul>
+            }
+        </li>;
+    }
+
+    private RenderFragment Row(BusinessUnitDto unit, bool hasChildren, bool open, bool active) =>
+        @<div class="unit-tree-row @(active ? "active" : null) @(unit.IsActive ? null : "closed")">
+            @if (hasChildren)
+            {
+                <IconAction Icon="@(open ? "chevron-down" : "chevron-right")"
+                            Label="@(open ? Texts.Get("admin.units.collapse") : Texts.Get("admin.units.expand"))"
+                            OnClick="() => Toggle(unit.Id)" />
+            }
+            else
+            {
+                <span class="unit-tree-spacer" aria-hidden="true"></span>
+            }
+            <button type="button" class="unit-tree-select" aria-current="@(active ? "true" : null)" @onclick="() => OnSelect.InvokeAsync(unit.Id)">
+                <span>@unit.Name</span>
+                @if (!unit.IsActive)
+                {
+                    <span class="badge text-bg-secondary">@Texts.Get("admin.units.closed")</span>
+                }
+            </button>
+            <span class="record-tab-count" title="@Texts.Get("admin.userDetail.user")">@unit.MemberCount</span>
+        </div>;
+
+    private void Toggle(Guid id)
+    {
+        if (!expanded.Remove(id))
+        {
+            expanded.Add(id);
+        }
+    }
+}

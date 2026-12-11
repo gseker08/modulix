@@ -38,13 +38,13 @@ public class BusinessUnitMoveTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.DoesNotContain(
             (await admin.GetFromJsonAsync<UserAccessDto>($"/api/users/{u1Membership}/access"))!.Roles!, r => r.Name == "B rolü");
 
-        // Önizleme: 2 departman (A, A1), 2 kullanıcı (A'da yönetici, A1'de u1), kazanılan rol; hiçbir şey yazılmaz.
+        // Önizleme: 2 departman (A, A1), 3 kullanıcı (A'da iki yönetici adayı, A1'de u1), kazanılan rol; hiçbir şey yazılmaz.
         var treeBefore = await TreeAsync(admin);
         var auditBefore = await AuditCountAsync(t.Tenant.Id);
         var preview = await PreviewAsync(admin, t.UnitA.Id, t.UnitB.Id);
         Assert.True(preview.IsChange);
         Assert.Equal(2, preview.MovedUnitCount);
-        Assert.Equal(2, preview.AffectedUserCount);
+        Assert.Equal(3, preview.AffectedUserCount);
         Assert.Equal(["B rolü"], preview.GainedRoles);
         Assert.Empty(preview.LostRoles);
         Assert.Equal($"{t.Root.Name} › Bayi B › Bayi A", preview.NewPath);
@@ -88,7 +88,8 @@ public class BusinessUnitMoveTests(ModulixApiFactory factory) : IClassFixture<Mo
             var entry = await db.AuditLog.AsNoTracking().SingleAsync(a =>
                 a.EntityKey == CoreModule.AuditedEntityKeys.BusinessUnit && a.RecordId == t.UnitA.Id
                 && a.Action == AuditAction.Updated && a.Changes.Contains("parentChangeReason"));
-            Assert.Contains(Reason, entry.Changes);
+            // Denetim farkı JSON'dur; Türkçe harfler kaçışlı yazılabildiği için gerekçe çözülerek karşılaştırılır.
+            Assert.Contains(Reason, System.Text.RegularExpressions.Regex.Unescape(entry.Changes));
             Assert.Contains("movedUnitCount", entry.Changes);
             Assert.Contains("Bayi B", entry.Changes);
         }

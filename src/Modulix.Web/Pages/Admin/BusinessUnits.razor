@@ -2,10 +2,11 @@
 @inject ApiClient Api
 @inject SessionState Session
 @inject NavigationManager Navigation
+@inject ToastService Toasts
 
 <PageTitle>@Texts.Get("nav.app.admin.business-units") · Modulix</PageTitle>
 
-@* Departman ağacı (ADR-0026). Merkez kök departmandır; bayiler ve diğer yapılar altında yer alır. *@
+@* Departman ağacı (ADR-0026). Solda açılır/kapanır ağaç, sağda seçili departmanın kimlik kartı, komutları ve sekmeleri. Seçim ?id= ile adreste durur. *@
 <AuthGate Permission="@CoreAccess.ManageUsers">
     <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
 
@@ -20,138 +21,639 @@
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (units is not null)
+    @if (units is null)
     {
-        <form class="record-form settings-group" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
-            <h2>@Texts.Get("admin.units.new")</h2>
-            <FormTabs Title="@Texts.Get("admin.units.section")" Label="@Texts.Get("admin.units.sections")">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="unit-parent">@Texts.Get("admin.units.parent")</label>
-                    <select id="unit-parent" class="form-select" @bind="parentId">
-                        @foreach (var unit in units.Where(u => u.IsActive && u.Depth < MaxParentDepth))
-                        {
-                            <option value="@unit.Id">@unit.PathNames</option>
-                        }
-                    </select>
-                    <FieldError Field="parent" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="unit-name">@Texts.Get("admin.units.name")</label>
-                    <input id="unit-name" class="form-control" maxlength="200" placeholder="@Texts.Get("admin.units.namePlaceholder")" @bind="name" @bind:event="oninput" />
-                    <FieldError Field="name" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="unit-code">@Texts.Get("crm.products.col.code")</label>
-                    <input id="unit-code" class="form-control" maxlength="50" @bind="code" />
-                    <FieldError Field="code" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="unit-kind">@Texts.Get("admin.units.kind")</label>
-                    <select id="unit-kind" class="form-select" @bind="kind">
-                        @foreach (var option in ChildKinds)
-                        {
-                            <option value="@option.Key">@option.Value</option>
-                        }
-                    </select>
-                    <FieldError Field="kind" Errors="errors" />
-                </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name) || parentId == Guid.Empty)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("admin.units.add")</button>
-            </div>
-        </form>
-
-        <table class="table record-table">
-            <thead>
-                <tr><th>@Texts.Get("admin.unit")</th><th>@Texts.Get("common.field.kind")</th><th>@Texts.Get("crm.products.col.code")</th><th>@Texts.Get("admin.userDetail.user")</th><th>@Texts.Get("common.field.status")</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var unit in Ordered())
-                {
-                    <tr>
-                        <td data-label="@Texts.Get("admin.unit")" class="primary">
-                            <span style="padding-inline-start: @(unit.Depth * 1.25)rem">
-                                <a href="yonetim/departmanlar/@unit.Id">@unit.Name</a>
-                            </span>
-                        </td>
-                        <td data-label="@Texts.Get("common.field.kind")">@AdminLabels.UnitKind(unit.Kind)</td>
-                        <td data-label="@Texts.Get("crm.products.col.code")">@(unit.Code ?? "—")</td>
-                        <td data-label="@Texts.Get("admin.userDetail.user")">@unit.MemberCount</td>
-                        <td data-label="@Texts.Get("common.field.status")">@(unit.IsActive ? Texts.Get("admin.units.active") : Texts.Get("admin.units.closed"))</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        @if (message is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
     }
-    else if (message is null)
+    else
     {
-        <LoadingState />
+        <div class="unit-split">
+            <div class="unit-pane">
+                <UnitTree Units="units" SelectedId="selectedId" OnSelect="SelectAsync" />
+            </div>
+            <div class="unit-detail">
+                @if (detail is null)
+                {
+                    <LoadingState />
+                }
+                else
+                {
+                    var unit = detail.Unit;
+                    <div class="identity-card">
+                        <div class="identity-main">
+                            <h1>@unit.Name</h1>
+                            <span class="identity-sub"><AppIcon Name="landmark" Size="16" /> @unit.PathNames</span>
+                        </div>
+                        <div class="header-meta">
+                            <span class="badge @(unit.IsActive ? "text-bg-success" : "text-bg-secondary")">@(unit.IsActive ? Texts.Get("admin.units.active") : Texts.Get("admin.units.closed"))</span>
+                            <span class="badge tag">@AdminLabels.UnitKind(unit.Kind)</span>
+                            <span class="badge tag">@Texts.Get("admin.units.level", unit.Depth + 1)</span>
+                        </div>
+                    </div>
+
+                    <div class="unit-cmd-bar" role="toolbar" aria-label="@Texts.Get("admin.units.commands")">
+                        <button type="button" class="btn btn-tonal" disabled="@(!unit.IsActive || unit.Depth >= BusinessUnitLimits.MaxDepth)" @onclick="OpenAdd">
+                            <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.units.cmd.addChild")
+                        </button>
+                        @if (unit.ParentId is not null)
+                        {
+                            <button type="button" class="btn btn-tonal" disabled="@(!unit.IsActive)" @onclick="OpenMove">
+                                <AppIcon Name="arrow-left-right" Size="16" /> @Texts.Get("admin.units.cmd.changeParent")
+                            </button>
+                            @if (unit.IsActive)
+                            {
+                                <ConfirmAction Class="btn btn-outline-danger" AriaLabel="@Texts.Get("admin.unitDetail.close")"
+                                               Question="@Texts.Get("admin.units.closeQuestion", unit.Name)" OnConfirm="ToggleActiveAsync">
+                                    @Texts.Get("admin.units.cmd.close")
+                                </ConfirmAction>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="ToggleActiveAsync">@Texts.Get("admin.units.cmd.reopen")</button>
+                            }
+                        }
+                    </div>
+
+                    <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("admin.units.tabs")" />
+
+                    <TabPanel State="tabs" Key="genel">
+                        <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                            <h2>@Texts.Get("admin.units.section")</h2>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="unit-name">@Texts.Get("admin.units.name")</label>
+                                    <input id="unit-name" class="form-control" maxlength="200" @bind="name" @bind:event="oninput" />
+                                    <FieldError Field="name" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="unit-code">@Texts.Get("crm.products.col.code")</label>
+                                    <input id="unit-code" class="form-control" maxlength="50" @bind="code" @bind:event="oninput" />
+                                    <FieldError Field="code" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="unit-kind">@Texts.Get("admin.units.kind")</label>
+                                    @if (unit.ParentId is null)
+                                    {
+                                        <input id="unit-kind" class="form-control" value="@AdminLabels.UnitKind(unit.Kind)" disabled />
+                                    }
+                                    else
+                                    {
+                                        <select id="unit-kind" class="form-select" @bind="kind">
+                                            <option value="@BusinessUnitKindLabels.Dealer">@AdminLabels.UnitKind(BusinessUnitKindLabels.Dealer)</option>
+                                            <option value="@BusinessUnitKindLabels.Other">@AdminLabels.UnitKind(BusinessUnitKindLabels.Other)</option>
+                                        </select>
+                                    }
+                                    <FieldError Field="kind" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="unit-division">@Texts.Get("admin.units.division")</label>
+                                    <input id="unit-division" class="form-control" maxlength="200" @bind="division" @bind:event="oninput" />
+                                    <FieldError Field="division" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="unit-manager">@Texts.Get("admin.units.manager")</label>
+                                    <select id="unit-manager" class="form-select" @bind="managerId">
+                                        <option value="">@Texts.Get("admin.units.managerNone")</option>
+                                        @foreach (var member in ManagerOptions(detail))
+                                        {
+                                            <option value="@member.Key">@member.Value</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="manager" Errors="errors" />
+                                    <FieldError Field="managerMembershipId" Errors="errors" />
+                                </div>
+                            </div>
+                            <h2 class="mt-4">@Texts.Get("admin.units.contact")</h2>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="unit-phone">@Texts.Get("common.field.phone")</label>
+                                    <input id="unit-phone" class="form-control" type="tel" maxlength="50" @bind="phone" @bind:event="oninput" />
+                                    <FieldError Field="phone" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="unit-email">@Texts.Get("common.field.email")</label>
+                                    <input id="unit-email" class="form-control" type="email" maxlength="200" @bind="email" @bind:event="oninput" />
+                                    <FieldError Field="email" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="unit-website">@Texts.Get("admin.units.website")</label>
+                                    <input id="unit-website" class="form-control" maxlength="200" @bind="website" @bind:event="oninput" />
+                                    <FieldError Field="website" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="unit-address">@Texts.Get("admin.units.address")</label>
+                                    <input id="unit-address" class="form-control" maxlength="500" @bind="address" @bind:event="oninput" />
+                                    <FieldError Field="address" Errors="errors" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                            </div>
+                        </form>
+                    </TabPanel>
+
+                    <TabPanel State="tabs" Key="kullanicilar">
+                        @if (detail.Members.Count == 0)
+                        {
+                            <p class="text-muted">@((MarkupString)Texts.Get("admin.unitDetail.noUsers", "<a href=\"yonetim/kullanicilar\">", "</a>"))</p>
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <thead><tr><th>@Texts.Get("admin.userDetail.user")</th><th>@Texts.Get("common.field.email")</th></tr></thead>
+                                <tbody>
+                                    @foreach (var member in detail.Members)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("admin.userDetail.user")" class="primary"><a href="yonetim/kullanicilar/@member.MembershipId">@member.DisplayName</a></td>
+                                            <td data-label="@Texts.Get("common.field.email")">@member.Email</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </TabPanel>
+
+                    @* Departman rolleri (ADR-0026 K6): departmandaki her kullanıcı bu rollerin izinlerini ve kayıt kapsamını alır; kullanıcıya doğrudan atanan rollerle toplanır. *@
+                    <TabPanel State="tabs" Key="roller">
+                        @if (assignable.Count == 0)
+                        {
+                            <p class="text-muted">@((MarkupString)Texts.Get("admin.unitDetail.noAssignable", "<a href=\"yonetim/roller\">", "</a>"))</p>
+                        }
+                        else
+                        {
+                            <p class="text-muted small">@Texts.Get("admin.unitDetail.rolesHelp", unit.MemberCount)</p>
+                            <div class="role-picker">
+                                @foreach (var option in assignable)
+                                {
+                                    <div>
+                                        <label class="form-check">
+                                            <input class="form-check-input" type="checkbox" checked="@selectedRoles.ContainsKey(option.Id)"
+                                                   disabled="@(!unit.IsActive && !selectedRoles.ContainsKey(option.Id))"
+                                                   @onchange="e => ToggleRole(option.Id, e.Value is true)" />
+                                            <span class="form-check-label">@option.Name <small class="text-muted">· @AdminLabels.Scope(option.Scope)</small></span>
+                                        </label>
+                                        @if (selectedRoles.TryGetValue(option.Id, out var inherit))
+                                        {
+                                            <label class="form-check ms-4">
+                                                <input class="form-check-input" type="checkbox" checked="@inherit"
+                                                       @onchange="e => selectedRoles[option.Id] = e.Value is true" />
+                                                <span class="form-check-label">@Texts.Get("admin.unitDetail.inherit")</span>
+                                            </label>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <FieldError Field="roles" Errors="roleErrors" />
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveRolesAsync">@Texts.Get("admin.unitDetail.saveRoles")</button>
+                            </div>
+                        }
+                    </TabPanel>
+
+                    <TabPanel State="tabs" Key="alt">
+                        @if (Children().Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("admin.units.noChildren")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <thead>
+                                    <tr><th>@Texts.Get("admin.unit")</th><th>@Texts.Get("common.field.kind")</th><th>@Texts.Get("crm.products.col.code")</th><th>@Texts.Get("admin.userDetail.user")</th><th>@Texts.Get("common.field.status")</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var child in Children())
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("admin.unit")" class="primary"><button type="button" class="btn btn-link" @onclick="() => SelectAsync(child.Id)">@child.Name</button></td>
+                                            <td data-label="@Texts.Get("common.field.kind")">@AdminLabels.UnitKind(child.Kind)</td>
+                                            <td data-label="@Texts.Get("crm.products.col.code")">@(child.Code ?? "—")</td>
+                                            <td data-label="@Texts.Get("admin.userDetail.user")">@child.MemberCount</td>
+                                            <td data-label="@Texts.Get("common.field.status")">@(child.IsActive ? Texts.Get("admin.units.active") : Texts.Get("admin.units.closed"))</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </TabPanel>
+
+                    <Modal Open="addOpen" Title="@Texts.Get("admin.units.cmd.addChild")" Subtitle="@unit.Name" OnClose="CloseAdd">
+                        <ChildContent>
+                            @if (addError is not null)
+                            {
+                                <div class="alert alert-danger" role="alert">@addError</div>
+                            }
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="add-name">@Texts.Get("admin.units.name")</label>
+                                    <input id="add-name" class="form-control" maxlength="200" placeholder="@Texts.Get("admin.units.namePlaceholder")" @bind="addName" @bind:event="oninput" />
+                                    <FieldError Field="name" Errors="addErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="add-code">@Texts.Get("crm.products.col.code")</label>
+                                    <input id="add-code" class="form-control" maxlength="50" @bind="addCode" @bind:event="oninput" />
+                                    <FieldError Field="code" Errors="addErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="add-kind">@Texts.Get("admin.units.kind")</label>
+                                    <select id="add-kind" class="form-select" @bind="addKind">
+                                        <option value="@BusinessUnitKindLabels.Dealer">@AdminLabels.UnitKind(BusinessUnitKindLabels.Dealer)</option>
+                                        <option value="@BusinessUnitKindLabels.Other">@AdminLabels.UnitKind(BusinessUnitKindLabels.Other)</option>
+                                    </select>
+                                    <FieldError Field="kind" Errors="addErrors" />
+                                </div>
+                            </div>
+                        </ChildContent>
+                        <Footer>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CloseAdd">@Texts.Get("common.cancel")</button>
+                            <button type="button" class="btn btn-primary" disabled="@(addBusy || string.IsNullOrWhiteSpace(addName))" aria-busy="@(addBusy ? "true" : "false")" @onclick="AddAsync">@Texts.Get("admin.units.add")</button>
+                        </Footer>
+                    </Modal>
+
+                    <Modal Open="moveOpen" Title="@Texts.Get("admin.units.cmd.changeParent")" Subtitle="@unit.Name" OnClose="CloseMove">
+                        <ChildContent>
+                            @if (moveError is not null)
+                            {
+                                <div class="alert alert-danger" role="alert">@moveError</div>
+                            }
+                            <div class="unit-move-pair">
+                                <div>
+                                    <label class="form-label" for="move-current">@Texts.Get("admin.units.move.current")</label>
+                                    <input id="move-current" class="form-control" value="@ParentPath(unit)" disabled />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="move-new">@Texts.Get("admin.units.move.new")</label>
+                                    <select id="move-new" class="form-select" value="@newParent" @onchange="OnNewParentChanged">
+                                        <option value="">@Texts.Get("admin.units.move.choose")</option>
+                                        @foreach (var candidate in ParentCandidates(unit))
+                                        {
+                                            <option value="@candidate.Id">@candidate.PathNames</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                            @if (previewLoading)
+                            {
+                                <LoadingState />
+                            }
+                            else if (preview is not null)
+                            {
+                                <h3 class="sec-title mt-3">@Texts.Get("admin.units.move.impact")</h3>
+                                @if (!preview.IsChange)
+                                {
+                                    <div class="alert alert-info" role="status">@Texts.Get("admin.units.move.noChange")</div>
+                                }
+                                else
+                                {
+                                    <div class="impact-row">@Texts.Get("admin.units.move.moved") <span class="impact-value"><b>@preview.MovedUnitCount</b></span></div>
+                                    <div class="impact-row">@Texts.Get("admin.units.move.users") <span class="impact-value"><b>@preview.AffectedUserCount</b></span></div>
+                                    <div class="impact-row">@Texts.Get("admin.units.move.gained") <span class="impact-value">@(preview.GainedRoles.Count == 0 ? "—" : string.Join(", ", preview.GainedRoles))</span></div>
+                                    <div class="impact-row">@Texts.Get("admin.units.move.lost") <span class="impact-value">@(preview.LostRoles.Count == 0 ? "—" : string.Join(", ", preview.LostRoles))</span></div>
+                                    <div class="impact-row">@Texts.Get("admin.units.move.newPath") <span class="impact-value">@preview.NewPath</span></div>
+                                    @foreach (var warning in preview.Warnings)
+                                    {
+                                        <div class="alert alert-warning" role="status">@warning</div>
+                                    }
+                                }
+                            }
+                            <div class="mt-3">
+                                <label class="form-label" for="move-reason">@Texts.Get("admin.units.move.reason")</label>
+                                <textarea id="move-reason" class="form-control" rows="2" maxlength="500" @bind="moveReason" @bind:event="oninput"></textarea>
+                                <FieldError Field="reason" Errors="moveErrors" />
+                            </div>
+                        </ChildContent>
+                        <Footer>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CloseMove">@Texts.Get("common.cancel")</button>
+                            <button type="button" class="btn btn-primary"
+                                    disabled="@(moveBusy || preview is not { IsChange: true } || string.IsNullOrWhiteSpace(moveReason))"
+                                    aria-busy="@(moveBusy ? "true" : "false")" @onclick="MoveAsync">@Texts.Get("admin.units.move.submit")</button>
+                        </Footer>
+                    </Modal>
+                }
+            </div>
+        </div>
     }
 </AuthGate>
 
 @code {
-    // Kök dahil dört seviye (0..3): üst departman olabilecek en derin seviye 2'dir.
-    private const int MaxParentDepth = 3;
+    [SupplyParameterFromQuery(Name = "id")] public Guid? Id { get; set; }
 
-    // Özellik olarak tanımlıdır: metinler her okunuşta etkin dilden çözülür (ADR-0034).
-    private static IReadOnlyDictionary<string, string> ChildKinds => new Dictionary<string, string>
-    {
-        [BusinessUnitKindLabels.Dealer] = AdminLabels.UnitKind(BusinessUnitKindLabels.Dealer),
-        [BusinessUnitKindLabels.Other] = AdminLabels.UnitKind(BusinessUnitKindLabels.Other),
-    };
-
-    private IReadOnlyList<BusinessUnitDto>? units;
-    private Guid parentId;
-    private string name = string.Empty;
-    private string? code;
-    private string kind = BusinessUnitKindLabels.Dealer;
+    private readonly TabState tabs = new("genel");
+    private List<BusinessUnitDto>? units;
+    private Guid? selectedId;
+    private BusinessUnitDetailDto? detail;
+    private IReadOnlyList<RoleDto> allRoles = [];
+    private IReadOnlyList<RoleDto> assignable = [];
+    private Dictionary<Guid, bool> selectedRoles = [];
+    private IReadOnlyDictionary<string, string[]>? roleErrors;
+    private IReadOnlyDictionary<string, string[]>? errors;
     private string? message;
     private bool busy;
-    private IReadOnlyDictionary<string, string[]>? errors;
+
+    // Genel sekmesi formu.
+    private string name = string.Empty;
+    private string? code;
+    private string kind = string.Empty;
+    private string? division;
+    private Guid? managerId;
+    private string? phone;
+    private string? email;
+    private string? website;
+    private string? address;
+
+    // Alt departman ekleme penceresi.
+    private bool addOpen;
+    private bool addBusy;
+    private string addName = string.Empty;
+    private string? addCode;
+    private string addKind = BusinessUnitKindLabels.Dealer;
+    private string? addError;
+    private IReadOnlyDictionary<string, string[]>? addErrors;
+
+    // Üst departmanı değiştirme penceresi.
+    private bool moveOpen;
+    private bool moveBusy;
+    private bool previewLoading;
+    private string newParent = string.Empty;
+    private string moveReason = string.Empty;
+    private string? moveError;
+    private IReadOnlyDictionary<string, string[]>? moveErrors;
+    private BusinessUnitParentChangePreviewDto? preview;
+
+    private IReadOnlyList<TabItem> TabItems =>
+    [
+        new("genel", Texts.Get("admin.units.tab.general")),
+        new("kullanicilar", Texts.Get("nav.app.admin.users"), detail?.Members.Count),
+        new("roller", Texts.Get("nav.app.admin.roles"), selectedRoles.Count),
+        new("alt", Texts.Get("admin.units.tab.children"), Children().Count),
+    ];
 
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
         if (Session.Can(CoreAccess.ManageUsers))
         {
-            await LoadAsync();
+            await LoadUnitsAsync();
+            allRoles = (await Api.GetAsync<List<RoleDto>>("/api/roles")).Value ?? [];
+            assignable = allRoles
+                .Where(r => !r.IsSystem && (r.AssignLevel is RoleAssignLevel.Unit or RoleAssignLevel.Both))
+                .OrderBy(r => r.Name)
+                .ToList();
         }
     }
 
-    private async Task LoadAsync()
+    // Seçim adresteki ?id= değerinden gelir (yoksa ya da geçersizse kök); yenilemede ve derin bağlantıda aynı departman açılır.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (units is null)
+        {
+            return;
+        }
+
+        var target = Id is { } id && units.Any(u => u.Id == id) ? id : units.FirstOrDefault(u => u.ParentId is null)?.Id;
+        if (target != selectedId)
+        {
+            selectedId = target;
+            await LoadDetailAsync();
+        }
+    }
+
+    private async Task LoadUnitsAsync()
     {
         var result = await Api.GetAsync<List<BusinessUnitDto>>("/api/business-units");
         units = result.Value;
         message = result.Error;
-        if (units is not null && (parentId == Guid.Empty || units.All(u => u.Id != parentId)))
+    }
+
+    private async Task LoadDetailAsync()
+    {
+        detail = null;
+        selectedRoles = [];
+        if (selectedId is not { } id)
         {
-            parentId = units.FirstOrDefault(u => u.ParentId is null)?.Id ?? Guid.Empty;
+            return;
+        }
+
+        var result = await Api.GetAsync<BusinessUnitDetailDto>($"/api/business-units/{id}");
+        if (selectedId != id)
+        {
+            return;
+        }
+
+        message = result.Error;
+        if (result.Value is { } loaded)
+        {
+            Show(loaded);
+            var current = (await Api.GetAsync<List<BusinessUnitRoleDto>>($"/api/business-units/{id}/roles")).Value ?? [];
+            selectedRoles = current.ToDictionary(r => r.RoleId, r => r.InheritToChildren);
         }
     }
 
-    /// <summary>Ağaç sırası: her departman üst departmanının hemen altında, kardeşler ada göre.</summary>
-    private IEnumerable<BusinessUnitDto> Ordered()
+    private Task SelectAsync(Guid id)
     {
-        var byParent = units!.ToLookup(u => u.ParentId);
-        IEnumerable<BusinessUnitDto> Walk(Guid? parent) =>
-            byParent[parent].OrderBy(u => u.Name, StringComparer.CurrentCulture).SelectMany(u => new[] { u }.Concat(Walk(u.Id)));
-        return Walk(null);
+        Navigation.NavigateTo($"yonetim/departmanlar?id={id}");
+        return Task.CompletedTask;
     }
 
-    private async Task CreateAsync()
+    private void Show(BusinessUnitDetailDto loaded)
+    {
+        var unit = loaded.Unit;
+        detail = loaded;
+        errors = null;
+        (name, code, kind, division) = (unit.Name, unit.Code, unit.Kind, unit.Division);
+        (managerId, phone, email, website, address) = (unit.ManagerMembershipId, unit.Phone, unit.Email, unit.Website, unit.Address);
+    }
+
+    private List<BusinessUnitDto> Children() =>
+        units is null || selectedId is not { } id
+            ? []
+            : units.Where(u => u.ParentId == id).OrderBy(u => u.Name, StringComparer.CurrentCulture).ToList();
+
+    /// <summary>Yönetici adayları departmanın kullanıcılarıdır; mevcut yönetici üyelikten ayrılmışsa da listede kalır.</summary>
+    private static List<KeyValuePair<Guid, string>> ManagerOptions(BusinessUnitDetailDto current)
+    {
+        var options = current.Members.Select(m => new KeyValuePair<Guid, string>(m.MembershipId, m.DisplayName)).ToList();
+        if (current.Unit.ManagerMembershipId is { } manager && options.All(o => o.Key != manager))
+        {
+            options.Add(new(manager, current.Unit.ManagerName ?? manager.ToString()));
+        }
+
+        return options;
+    }
+
+    private async Task SaveAsync()
     {
         busy = true;
-        var result = await Api.PostAsync<BusinessUnitDetailDto>("/api/business-units", new CreateBusinessUnitRequest(parentId, name, code, kind));
+        var request = new UpdateBusinessUnitRequest(name, code, kind, division, phone, email, website, address, managerId, ProfileIncluded: true);
+        var result = await Api.PutAsync<BusinessUnitDetailDto>($"/api/business-units/{selectedId}", request);
         busy = false;
         errors = result.FieldErrors;
-        if (result.Value is { } created)
+        if (result.Value is { } saved)
         {
-            Navigation.NavigateTo($"yonetim/departmanlar/{created.Unit.Id}");
+            await LoadUnitsAsync();
+            Show(saved);
+            message = null;
+            Toasts.Success(Texts.Get("admin.unitDetail.saved"));
             return;
         }
 
         message = result.FieldErrors.Count > 0 ? null : result.Error;
+    }
+
+    private async Task ToggleActiveAsync()
+    {
+        busy = true;
+        var open = detail!.Unit.IsActive;
+        var result = await Api.PutAsync<BusinessUnitDetailDto>($"/api/business-units/{selectedId}/active", new SetBusinessUnitActiveRequest(!open));
+        busy = false;
+        if (result.Value is { } saved)
+        {
+            await LoadUnitsAsync();
+            Show(saved);
+            message = null;
+            Toasts.Success(open ? Texts.Get("admin.unitDetail.closed") : Texts.Get("admin.unitDetail.reopened"));
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private void ToggleRole(Guid roleId, bool on)
+    {
+        if (on)
+        {
+            selectedRoles.TryAdd(roleId, false);
+        }
+        else
+        {
+            selectedRoles.Remove(roleId);
+        }
+    }
+
+    private async Task SaveRolesAsync()
+    {
+        busy = true;
+        var request = new SetBusinessUnitRolesRequest(selectedRoles.Select(r => new BusinessUnitRoleItem(r.Key, r.Value)).ToList());
+        var result = await Api.PutAsync<List<BusinessUnitRoleDto>>($"/api/business-units/{selectedId}/roles", request);
+        busy = false;
+        roleErrors = result.FieldErrors;
+        if (!result.IsSuccess)
+        {
+            message = result.FieldErrors.Count > 0 ? null : result.Error;
+            return;
+        }
+
+        message = null;
+        selectedRoles = (result.Value ?? []).ToDictionary(r => r.RoleId, r => r.InheritToChildren);
+        Toasts.Success(Texts.Get("admin.unitDetail.rolesSaved"));
+    }
+
+    // ---- Alt departman ekle ----
+
+    private void OpenAdd()
+    {
+        (addName, addCode, addKind, addError, addErrors) = (string.Empty, null, BusinessUnitKindLabels.Dealer, null, null);
+        addOpen = true;
+    }
+
+    private void CloseAdd() => addOpen = false;
+
+    private async Task AddAsync()
+    {
+        addBusy = true;
+        var result = await Api.PostAsync<BusinessUnitDetailDto>("/api/business-units", new CreateBusinessUnitRequest(selectedId!.Value, addName, addCode, addKind));
+        addBusy = false;
+        addErrors = result.FieldErrors;
+        if (result.Value is { } created)
+        {
+            addOpen = false;
+            await LoadUnitsAsync();
+            Toasts.Success(Texts.Get("admin.units.created"));
+            await SelectAsync(created.Unit.Id);
+            return;
+        }
+
+        addError = result.FieldErrors.Count > 0 ? null : result.Error;
+    }
+
+    // ---- Üst departmanı değiştir ----
+
+    private string ParentPath(BusinessUnitDto unit) =>
+        units?.FirstOrDefault(u => u.Id == unit.ParentId)?.PathNames ?? "—";
+
+    /// <summary>Taşınan departman ile alt ağacı üst olamaz; kapalılar ve derinlik sınırını aşacak olanlar listede yoktur.</summary>
+    private IReadOnlyList<BusinessUnitDto> ParentCandidates(BusinessUnitDto unit)
+    {
+        var all = units ?? [];
+        var subtree = new HashSet<Guid> { unit.Id };
+        var queue = new Queue<Guid>([unit.Id]);
+        while (queue.Count > 0)
+        {
+            var parent = queue.Dequeue();
+            foreach (var child in all.Where(u => u.ParentId == parent && subtree.Add(u.Id)))
+            {
+                queue.Enqueue(child.Id);
+            }
+        }
+
+        var height = all.Where(u => subtree.Contains(u.Id)).Max(u => u.Depth) - unit.Depth;
+        return all
+            .Where(u => u.IsActive && !subtree.Contains(u.Id) && u.Id != unit.ParentId && u.Depth + 1 + height <= BusinessUnitLimits.MaxDepth)
+            .OrderBy(u => u.PathNames, StringComparer.CurrentCulture)
+            .ToList();
+    }
+
+    private void OpenMove()
+    {
+        (newParent, moveReason, moveError, moveErrors, preview, previewLoading) = (string.Empty, string.Empty, null, null, null, false);
+        moveOpen = true;
+    }
+
+    private void CloseMove() => moveOpen = false;
+
+    private async Task OnNewParentChanged(ChangeEventArgs e)
+    {
+        newParent = e.Value?.ToString() ?? string.Empty;
+        preview = null;
+        moveError = null;
+        if (!Guid.TryParse(newParent, out var parentId))
+        {
+            return;
+        }
+
+        previewLoading = true;
+        var chosen = newParent;
+        var result = await Api.GetAsync<BusinessUnitParentChangePreviewDto>($"/api/business-units/{selectedId}/parent-change-preview?newParentId={parentId}");
+        if (chosen != newParent)
+        {
+            return;
+        }
+
+        previewLoading = false;
+        preview = result.Value;
+        moveError = result.Error;
+    }
+
+    private async Task MoveAsync()
+    {
+        moveBusy = true;
+        var result = await Api.PutAsync<BusinessUnitDetailDto>($"/api/business-units/{selectedId}/parent",
+            new ChangeBusinessUnitParentRequest(Guid.Parse(newParent), moveReason.Trim()));
+        moveBusy = false;
+        moveErrors = result.FieldErrors;
+        if (result.IsSuccess)
+        {
+            moveOpen = false;
+            await LoadUnitsAsync();
+            await LoadDetailAsync();
+            Toasts.Success(Texts.Get("admin.units.move.done"));
+            return;
+        }
+
+        moveError = result.FieldErrors.Count > 0 ? null : result.Error;
     }
 }
