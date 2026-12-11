@@ -87,4 +87,37 @@ public static class EmailAdminMessages
 
     public static ServerMessage SmtpTestBody =>
         ServerMessage.Of("email.server.smtp.test-body", "Bu ileti, firmanızın kendi e-posta sunucusu ayarlarını sınamak için gönderildi. Bu iletiyi aldıysanız bağlantı çalışıyor.");
+
+    public static ServerMessage MailboxNotFound =>
+        ServerMessage.Of("email.server.mailbox.not-found", "Posta kutusu bulunamadı.");
+
+    public static ServerMessage MailboxNameInvalid(int maxLength) =>
+        ServerMessage.Of("email.server.mailbox.name-invalid", "Posta kutusu adı boş olamaz, en çok {0} karakter olabilir ve kontrol karakteri içeremez.", maxLength);
+
+    public static ServerMessage MailboxAddressInvalid(int maxLength) =>
+        ServerMessage.Of("email.server.mailbox.address-invalid", "Posta kutusu adresi tek bir geçerli e-posta adresi olmalıdır (en çok {0} karakter; ad ya da ikinci adres içeremez).", maxLength);
+
+    public static ServerMessage MailboxPasswordRequired =>
+        ServerMessage.Of("email.server.mailbox.password-required", "Yeni posta kutusu için parola girin.");
+
+    public static ServerMessage MailboxTargetInvalid(int maxLength) =>
+        ServerMessage.Of("email.server.mailbox.target-invalid", "Hedef boş olamaz ve en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage MailboxTargetOptionsInvalid(int maxLength) =>
+        ServerMessage.Of("email.server.mailbox.target-options-invalid", "Hedef seçenekleri en çok {0} karakterlik geçerli bir JSON olmalıdır.", maxLength);
+
+    public static ServerMessage MailboxResponsibleInvalid =>
+        ServerMessage.Of("email.server.mailbox.responsible-invalid", "Sorumlu, bu firmanın etkin bir üyesi olmalıdır (destek erişimi sorumlu olamaz).");
+
+    public static ServerMessage MailboxLimit(int limit) =>
+        ServerMessage.Of("email.server.mailbox.limit", "Bir firma en çok {0} posta kutusu tanımlayabilir.", limit);
+
+    public static ServerMessage MailboxDuplicate =>
+        ServerMessage.Of("email.server.mailbox.duplicate", "Bu adres ve sunucu için posta kutusu zaten tanımlı.");
+
+    public static ServerMessage MailboxTestRequired =>
+        ServerMessage.Of("email.server.mailbox.test-required", "Kayıtlı bilgilerle başarılı bir sınama yapılmadan posta kutusu etkinleştirilemez; önce kaydedin ve sınayın.");
+
+    public static ServerMessage MailboxConflict =>
+        ServerMessage.Of("email.server.mailbox.conflict", "Posta kutusu başkası tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.");
 }

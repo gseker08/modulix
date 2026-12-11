@@ -90,4 +90,42 @@ public class EmailScreenTests
 
     [Fact]
     public void SmtpStatusKey_KayitYoksaNone() => Assert.Equal("none", EmailAdminText.SmtpStatusKey(null));
+
+    private static InboundMailboxDto Mailbox(string state = "Draft", bool needsTest = false) =>
+        new(Guid.NewGuid(), "Destek", "destek@firma.com", "imap.firma.com", 993, "Ssl", "destek", true, "support.ticket", null, Guid.NewGuid(), state,
+            null, false, needsTest, 0, null, null, 0, 0, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+
+    [Theory]
+    [InlineData("Active", "stage-won")]
+    [InlineData("Error", "stage-lost")]
+    [InlineData("Draft", "stage-open")]
+    [InlineData("Disabled", "stage-open")]
+    public void MailboxStatusBadge_DurumuTonaCevirir(string state, string expected) => Assert.Equal(expected, EmailAdminText.MailboxStatusBadge(state));
+
+    [Fact]
+    public void CanEnableMailbox_EtkinDegilVeSinamaGuncelken()
+    {
+        Assert.True(EmailAdminText.CanEnableMailbox(Mailbox()));
+        Assert.True(EmailAdminText.CanEnableMailbox(Mailbox("Disabled")));
+        Assert.False(EmailAdminText.CanEnableMailbox(Mailbox("Active")));
+        Assert.False(EmailAdminText.CanEnableMailbox(Mailbox(needsTest: true)));
+        Assert.False(EmailAdminText.CanEnableMailbox(null));
+    }
+
+    [Fact]
+    public void CanDisableMailbox_YalnizEtkinKutuda()
+    {
+        Assert.True(EmailAdminText.CanDisableMailbox(Mailbox("Active")));
+        Assert.False(EmailAdminText.CanDisableMailbox(Mailbox("Disabled")));
+        Assert.False(EmailAdminText.CanDisableMailbox(null));
+    }
+
+    [Fact]
+    public void ResolveMailboxTarget_HedefYoksaVarsayilan_VarsaSeciliyiYaDaIlkini()
+    {
+        Assert.Equal(EmailAdminText.DefaultMailboxTarget, EmailAdminText.ResolveMailboxTarget(null, []));
+        InboundMailboxTargetDto[] targets = [new("a", "A"), new("b", "B")];
+        Assert.Equal("b", EmailAdminText.ResolveMailboxTarget("b", targets));
+        Assert.Equal("a", EmailAdminText.ResolveMailboxTarget("x", targets));
+    }
 }
