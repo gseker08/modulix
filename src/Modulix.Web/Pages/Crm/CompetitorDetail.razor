@@ -1,0 +1,388 @@
+@page "/crm/rakipler/{Id:guid}"
+@page "/crm/rakipler/yeni"
+@inject ApiClient Api
+@inject SessionState Session
+@inject FormLayouts Layouts
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@(competitor?.Name ?? Texts.Get("crm.competitors.single")) · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.CompetitorsRead">
+    <a class="back-link" href="crm/rakipler">← @Texts.Get("crm.competitors.title")</a>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+    @if (layoutError is not null)
+    {
+        <div class="alert alert-danger" role="alert">@layoutError</div>
+    }
+
+    @if (Id is not null && competitor is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState />
+        }
+    }
+    else
+    {
+        <div class="page-header">
+            <div class="page-heading">
+                <span class="page-icon" aria-hidden="true"><AppIcon Name="shield" Size="24" /></span>
+                <div>
+                    <h1>@(competitor?.Name ?? Texts.Get("crm.competitors.newTitle"))</h1>
+                    @if (competitor is not null)
+                    {
+                        <div class="header-meta">
+                            <span class="badge @(competitor.IsActive ? "status-customer" : "status-inactive")">@Texts.Get(competitor.IsActive ? "common.active" : "common.inactive")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+            @if (competitor is not null && CanWrite)
+            {
+                <div class="header-actions">
+                    <ConfirmAction Class="btn btn-outline-secondary" Disabled="@busy" Question="@Texts.Get(competitor.IsActive ? "crm.competitors.deactivateQuestion" : "crm.competitors.activateQuestion", competitor.Name)" OnConfirm="ToggleActiveAsync">@Texts.Get(competitor.IsActive ? "crm.competitors.deactivate" : "crm.competitors.activate")</ConfirmAction>
+                    @if (Session.Can(CrmAccess.CompetitorsDelete))
+                    {
+                        <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.competitors.deleteQuestion", competitor.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (summary is { Encountered: not null })
+        {
+            <div class="kpi-strip" role="group" aria-label="@Texts.Get("crm.competitors.kpi.aria")">
+                <div class="kpi-item">
+                    <span class="kpi-item-icon tone-brand" aria-hidden="true"><AppIcon Name="target" Size="20" /></span>
+                    <span><span class="kpi-item-label">@Texts.Get("crm.competitors.kpi.encountered")</span><strong>@summary.Encountered</strong></span>
+                </div>
+                <div class="kpi-item">
+                    <span class="kpi-item-icon tone-warning" aria-hidden="true"><AppIcon Name="percent" Size="20" /></span>
+                    <span><span class="kpi-item-label">@Texts.Get("crm.competitors.kpi.winRate")</span><strong>@WinRateText</strong><small>@Texts.Get("crm.competitors.kpi.winRateHint")</small></span>
+                </div>
+                <div class="kpi-item">
+                    <span class="kpi-item-icon tone-violet" aria-hidden="true"><AppIcon Name="trending-up" Size="20" /></span>
+                    <span><span class="kpi-item-label">@Texts.Get("crm.competitors.kpi.lost")</span><strong>@summary.Lost</strong></span>
+                </div>
+                <div class="kpi-item">
+                    <span class="kpi-item-icon tone-success" aria-hidden="true"><AppIcon Name="check-circle" Size="20" /></span>
+                    <span><span class="kpi-item-label">@Texts.Get("crm.competitors.kpi.won")</span><strong>@summary.Won</strong></span>
+                </div>
+                <div class="kpi-item">
+                    <span class="kpi-item-icon tone-info" aria-hidden="true"><AppIcon Name="hourglass" Size="20" /></span>
+                    <span><span class="kpi-item-label">@Texts.Get("crm.competitors.kpi.open")</span><strong>@summary.Open</strong></span>
+                </div>
+            </div>
+        }
+
+        @if (ShowOpportunitiesTab)
+        {
+            <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.competitors.tabs.aria")" Changed="_ => { }" />
+        }
+
+        <div role="@(ShowOpportunitiesTab ? "tabpanel" : null)" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="@(ShowOpportunitiesTab ? "record-tabpanel" : null)" hidden="@(ShowOpportunitiesTab && tabs.Hidden(TabGeneral))">
+            <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+                <div class="record-layout">
+                    @if (competitor is not null)
+                    {
+                        <aside class="record-summary" aria-label="@Texts.Get("crm.competitors.identity")">
+                            <div class="summary-card">
+                                <h3 class="summary-heading">@Texts.Get("crm.competitors.identity")</h3>
+                                <dl class="summary-facts">
+                                    <div><dt>@Texts.Get("common.field.city")</dt><dd>@(competitor.City ?? "—")</dd></div>
+                                    <div><dt>@Texts.Get("crm.competitors.country")</dt><dd>@(competitor.Country ?? "—")</dd></div>
+                                    <div><dt>@Texts.Get("crm.competitors.website")</dt><dd>@(competitor.Website ?? "—")</dd></div>
+                                </dl>
+                            </div>
+                        </aside>
+                    }
+
+                    <div class="record-main">
+                        <LayoutForm Layout="layout" Errors="errors" TabsLabel="@Texts.Get("crm.competitors.form.sections")">
+                            <Field Context="f">
+                                @switch (f.Key)
+                                {
+                                    case "name":
+                                        <label class="@f.LabelClass()" for="cmp-name">@f.Label</label>
+                                        <input id="cmp-name" class="form-control" maxlength="200" required aria-required="true" disabled="@(!CanWrite)" value="@Get("name")" @oninput="@(e => Set("name", e))" />
+                                        <FieldError Field="name" Errors="errors" />
+                                        break;
+                                    case "isActive":
+                                        <div class="form-check">
+                                            <input id="cmp-active" class="form-check-input" type="checkbox" disabled="@(!CanWrite)" checked="@isActive" @onchange="e => { isActive = (bool)(e.Value ?? false); dirty = true; }" />
+                                            <label class="form-check-label" for="cmp-active">@f.Label</label>
+                                        </div>
+                                        break;
+                                    case "website":
+                                    case "city":
+                                    case "country":
+                                        <label class="@f.LabelClass()" for="cmp-@f.Key">@f.Label</label>
+                                        <input id="cmp-@f.Key" class="form-control" maxlength="@(f.Key == "website" ? 500 : 100)" disabled="@(!CanWrite)" value="@Get(f.Key)" @oninput="e => Set(f.Key, e)" />
+                                        <FieldError Field="@f.Key" Errors="errors" />
+                                        break;
+                                    default:
+                                        <label class="@f.LabelClass()" for="cmp-@f.Key">@f.Label</label>
+                                        <textarea id="cmp-@f.Key" class="form-control" rows="@(f.Key == "notes" || f.Key == "description" ? 4 : 5)" maxlength="4000" disabled="@(!CanWrite)" value="@Get(f.Key)" @oninput="e => Set(f.Key, e)"></textarea>
+                                        <FieldError Field="@f.Key" Errors="errors" />
+                                        break;
+                                }
+                            </Field>
+                        </LayoutForm>
+
+                        @if (CanWrite)
+                        {
+                            <div class="form-actions">
+                                <UnsavedChanges IsDirty="() => dirty" />
+                                <a class="btn btn-outline-secondary ms-auto" href="@(competitor is null ? "crm/rakipler" : $"crm/rakipler/{competitor.Id}")">@Texts.Get("common.cancel")</a>
+                                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        @if (ShowOpportunitiesTab && tabs.Rendered(TabOpportunities))
+        {
+            <div role="tabpanel" id="tabpanel-@TabOpportunities" aria-labelledby="tab-@TabOpportunities" class="record-tabpanel" hidden="@tabs.Hidden(TabOpportunities)">
+                <FormSection Title="@Texts.Get("crm.opportunities.title")" Icon="target">
+                    @if (summary!.Opportunities!.Count == 0)
+                    {
+                        <EmptyState />
+                    }
+                    else
+                    {
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.competitors.opp.opportunity")</th>
+                                    @if (ShowAmountColumn)
+                                    {
+                                        <th scope="col">@Texts.Get("crm.opp.kpi.amount")</th>
+                                    }
+                                    <th scope="col">@Texts.Get("common.field.status")</th>
+                                    <th scope="col">@Texts.Get("crm.opportunities.col.closeDate")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in summary!.Opportunities!)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.competitors.opp.opportunity")" class="primary">
+                                            <a href="crm/firsatlar/@item.Id">@(item.Number is { Length: > 0 } number ? $"{number} · {item.Title}" : item.Title)</a>
+                                        </td>
+                                        @if (ShowAmountColumn)
+                                        {
+                                            <td data-label="@Texts.Get("crm.opp.kpi.amount")">@(item.Amount is { } amount && item.Currency is { } currency ? CrmLabels.Amount(amount, currency) : "—")</td>
+                                        }
+                                        <td data-label="@Texts.Get("common.field.status")">
+                                            <span class="badge stage-@item.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(item.Status)</span>
+                                            @if (item.LostToCompetitor)
+                                            {
+                                                <span class="badge status-inactive ms-1">@Texts.Get("crm.competitors.opp.winnerBadge")</span>
+                                            }
+                                        </td>
+                                        <td data-label="@Texts.Get("crm.opportunities.col.closeDate")">@(item.ExpectedCloseDate is { } close ? CrmLabels.Date(close) : "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (summary!.Truncated)
+                        {
+                            <p class="text-muted" role="status">@Texts.Get("crm.competitors.opp.truncated", CompetitorSummaryLimits.Opportunities)</p>
+                        }
+                    }
+                </FormSection>
+            </div>
+        }
+
+        @if (competitor is not null)
+        {
+            <RecordHistory EntityKey="@CrmEntityKeys.Competitor" RecordId="competitor.Id" Version="competitor.Version" />
+        }
+    }
+</AuthGate>
+
+@code {
+    private const string TabGeneral = "genel";
+    private const string TabOpportunities = "firsatlar";
+    private const string Url = "/api/crm/competitors";
+    private static readonly string[] TextKeys = ["name", "website", "city", "country", "description", "strengths", "weaknesses", "opportunities", "threats", "notes"];
+
+    private readonly TabState tabs = new(TabGeneral);
+    private readonly Dictionary<string, string?> texts = [];
+    private CompetitorDto? competitor;
+    private CompetitorSummaryDto? summary;
+    private FormLayoutDto? layout;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string? layoutError;
+    private bool isActive = true;
+    private bool dirty;
+    private bool busy;
+    private Guid? loadedId;
+    private bool initialized;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private bool CanWrite => Session.Can(CrmAccess.CompetitorsWrite);
+
+    // Özet null ise (fırsat okuma izni yok) şerit ve Fırsatlar sekmesi hiç çizilmez.
+    private bool ShowOpportunitiesTab => competitor is not null && summary is { Opportunities: not null };
+
+    private bool ShowAmountColumn => summary?.Opportunities?.Any(o => o.Amount is not null) == true;
+
+    private string WinRateText =>
+        summary is { Encountered: > 0, Lost: { } lost } ? $"%{Math.Round(100.0 * lost / summary.Encountered.Value):0}" : "—";
+
+    private IReadOnlyList<TabItem> DetailTabs =>
+        [new(TabGeneral, Texts.Get("crm.company.general")), new(TabOpportunities, Texts.Get("crm.opportunities.title"), summary?.Encountered)];
+
+    private string Get(string key) => texts.GetValueOrDefault(key) ?? string.Empty;
+
+    private void Set(string key, ChangeEventArgs e) => texts[key] = e.Value?.ToString();
+
+    protected override async Task OnInitializedAsync()
+    {
+        layout = await Layouts.ForAsync(CrmEntityKeys.Competitor);
+        layoutError = layout is null ? Texts.Get("common.form.loadFailed") : null;
+        initialized = true;
+        await LoadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Aynı sayfada başka kayda geçilirse (ör. yeni kayıttan sonra) yeniden yükle.
+        if (initialized && loadedId != Id)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        loadedId = Id;
+        message = null;
+        errors = null;
+        summary = null;
+        if (Id is not { } id)
+        {
+            competitor = null;
+            texts.Clear();
+            isActive = true;
+            dirty = false;
+            return;
+        }
+
+        var result = await Api.GetAsync<CompetitorDto>($"{Url}/{id}");
+        if (!result.IsSuccess)
+        {
+            competitor = null;
+            message = result.Error;
+            return;
+        }
+
+        Apply(result.Value!);
+        var summaryResult = await Api.GetAsync<CompetitorSummaryDto>($"{Url}/{id}/summary");
+        summary = summaryResult.Value;
+    }
+
+    private void Apply(CompetitorDto dto)
+    {
+        competitor = dto;
+        texts["name"] = dto.Name;
+        texts["website"] = dto.Website;
+        texts["city"] = dto.City;
+        texts["country"] = dto.Country;
+        texts["description"] = dto.Description;
+        texts["strengths"] = dto.Strengths;
+        texts["weaknesses"] = dto.Weaknesses;
+        texts["opportunities"] = dto.Opportunities;
+        texts["threats"] = dto.Threats;
+        texts["notes"] = dto.Notes;
+        isActive = dto.IsActive;
+        dirty = false;
+    }
+
+    private string? Clean(string key) => string.IsNullOrWhiteSpace(Get(key)) ? null : Get(key).Trim();
+
+    private async Task SaveAsync()
+    {
+        if (!CanWrite)
+        {
+            return;
+        }
+
+        var request = new SaveCompetitorRequest(
+            Get("name").Trim(), Clean("website"), Clean("city"), Clean("country"), Clean("description"), Clean("strengths"),
+            Clean("weaknesses"), Clean("opportunities"), Clean("threats"), Clean("notes"), isActive, competitor?.Version);
+        await SendAsync(request, created: competitor is null);
+    }
+
+    private async Task ToggleActiveAsync()
+    {
+        if (competitor is not { } c)
+        {
+            return;
+        }
+
+        // Kaydedilmemiş form değişikliği taşınmaz: yalnızca kayıtlı değerler ve durum değişir.
+        var request = new SaveCompetitorRequest(
+            c.Name, c.Website, c.City, c.Country, c.Description, c.Strengths, c.Weaknesses, c.Opportunities, c.Threats, c.Notes, !c.IsActive, c.Version);
+        await SendAsync(request, created: false);
+    }
+
+    private async Task SendAsync(SaveCompetitorRequest request, bool created)
+    {
+        busy = true;
+        message = null;
+        errors = null;
+        var result = created
+            ? await Api.PostAsync<CompetitorDto>(Url, request)
+            : await Api.PutAsync<CompetitorDto>($"{Url}/{competitor!.Id}", request);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        dirty = false;
+        Toasts.Success(Texts.Get("common.saved"));
+        if (created)
+        {
+            Navigation.NavigateTo($"crm/rakipler/{result.Value!.Id}");
+            return;
+        }
+
+        Apply(result.Value!);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (competitor is not { } c)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.DeleteAsync($"{Url}/{c.Id}?version={c.Version}");
+        busy = false;
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            Toasts.Success(Texts.Get("common.deleted"));
+            Navigation.NavigateTo("crm/rakipler");
+            return;
+        }
+
+        message = result.Error;
+    }
+}

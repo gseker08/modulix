@@ -516,8 +516,28 @@
                 @if (addingCompetitor)
                 {
                     <div class="inline-form">
-                        <label class="form-label" for="cp-name">@Texts.Get("crm.person.firstName")</label>
-                        <input id="cp-name" class="form-control" maxlength="200" @bind="competitorName" />
+                        @if (CanPickCompetitor)
+                        {
+                            @if (creatingCompetitor)
+                            {
+                                <label class="form-label" for="cp-new-name">@Texts.Get("crm.opp.competitor.newOne")</label>
+                                <input id="cp-new-name" class="form-control" maxlength="200" @bind="competitorName" />
+                            }
+                            else
+                            {
+                                <label class="form-label" for="cp-pick">@Texts.Get("crm.opp.competitor.label")</label>
+                                <LookupPicker Id="cp-pick" LookupKey="@CompetitorLookup" @bind-Value="competitorId" Required="true" Placeholder="@Texts.Get("crm.opp.competitor.pick")" />
+                            }
+                            @if (Session.Can(CrmAccess.CompetitorsWrite))
+                            {
+                                <button type="button" class="btn btn-tonal btn-sm" @onclick="ToggleNewCompetitor">@Texts.Get(creatingCompetitor ? "crm.opp.competitor.pick" : "crm.opp.competitor.newOne")</button>
+                            }
+                        }
+                        else
+                        {
+                            <label class="form-label" for="cp-name">@Texts.Get("crm.person.firstName")</label>
+                            <input id="cp-name" class="form-control" maxlength="200" @bind="competitorName" />
+                        }
                         <label class="form-label" for="cp-strengths">@Texts.Get("crm.opp.strengths")</label>
                         <textarea id="cp-strengths" class="form-control" rows="2" maxlength="4000" @bind="strengths"></textarea>
                         <label class="form-label" for="cp-weaknesses">@Texts.Get("crm.opp.weaknesses")</label>
@@ -529,8 +549,8 @@
                             <label class="form-label" for="cp-currency">@Texts.Get("crm.lead.convertPanel.currency")</label>
                             <input id="cp-currency" class="form-control" maxlength="3" @bind="altCurrency" />
                         }
-                        <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(competitorName))" @onclick="AddCompetitorAsync">@Texts.Get("common.add")</button>
-                        <button type="button" class="btn btn-outline-secondary" @onclick="() => addingCompetitor = false">@Texts.Get("common.dismiss")</button>
+                        <button type="button" class="btn btn-primary" disabled="@(busy || !CanAddCompetitor)" aria-busy="@(busy ? "true" : "false")" @onclick="AddCompetitorAsync">@Texts.Get(creatingCompetitor ? "crm.opp.competitor.createAndAdd" : "common.add")</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelAddCompetitor">@Texts.Get("common.dismiss")</button>
                     </div>
                 }
                 @if (competitors is null)
@@ -548,7 +568,15 @@
                         {
                             <li>
                                 <div class="item-main">
-                                    <strong>@c.Name</strong>@(opportunity.WinningCompetitorId == c.Id ? $" · {Texts.Get("crm.opp.winnerLower")}" : null)
+                                    @if (c.CompetitorId is { } linkedId && Session.Can(CrmAccess.CompetitorsRead))
+                                    {
+                                        <a href="crm/rakipler/@linkedId" aria-label="@Texts.Get("crm.opp.competitor.openCard", c.Name)"><strong>@c.Name</strong></a>
+                                    }
+                                    else
+                                    {
+                                        <strong>@c.Name</strong>
+                                    }
+                                    @(opportunity.WinningCompetitorId == c.Id ? $" · {Texts.Get("crm.opp.winnerLower")}" : null)
                                     <span class="text-muted">
                                         @(c.Strengths is { } s ? Texts.Get("crm.opp.strengthsLine", s) : null)
                                         @(c.Weaknesses is { } w ? $" · {Texts.Get("crm.opp.weaknessesLine", w)}" : null)
@@ -816,6 +844,9 @@
     private bool newPrimary;
     private readonly HashSet<string> newRoles = [];
     private string competitorName = string.Empty;
+    private Guid? competitorId;
+    private bool creatingCompetitor;
+    private const string CompetitorLookup = "crm.opportunity-competitor.competitor";
     private string? strengths;
     private string? weaknesses;
     private decimal? altAmount;
@@ -1062,17 +1093,52 @@
         message = string.Join(" ", result.FieldErrors.Values.SelectMany(v => v).Prepend(result.Error ?? string.Empty).Where(m => m.Length > 0).Distinct());
     }
 
+    // Rakip okuma izni varsa mevcut etkin rakiplerden seçilir (ya da hızlı yeni rakip açılır); yoksa eski serbest ad girişi kalır.
+    private bool CanPickCompetitor => Session.Can(CrmAccess.CompetitorsRead);
+
+    private bool CanAddCompetitor => CanPickCompetitor && !creatingCompetitor ? competitorId is not null : !string.IsNullOrWhiteSpace(competitorName);
+
+    private void ToggleNewCompetitor()
+    {
+        creatingCompetitor = !creatingCompetitor;
+        competitorName = string.Empty;
+        competitorId = null;
+    }
+
+    private void CancelAddCompetitor()
+    {
+        addingCompetitor = false;
+        creatingCompetitor = false;
+        competitorName = string.Empty;
+        competitorId = null;
+    }
+
     private async Task AddCompetitorAsync()
     {
         busy = true;
         message = null;
+        Guid? linkId = CanPickCompetitor && !creatingCompetitor ? competitorId : null;
+        if (creatingCompetitor)
+        {
+            // Hızlı oluşturma: önce rakip ana kaydı, sonra fırsata bağlanır. Aynı adlı rakip varsa sunucu 409/alan hatası döner.
+            var created = await Api.PostAsync<CompetitorDto>("/api/crm/competitors", new SaveCompetitorRequest(competitorName.Trim()));
+            if (!created.IsSuccess)
+            {
+                busy = false;
+                message = string.Join(" ", created.FieldErrors.Values.SelectMany(v => v).Prepend(created.Error ?? string.Empty).Where(m => m.Length > 0).Distinct());
+                return;
+            }
+
+            linkId = created.Value!.Id;
+        }
+
         var result = await Api.PostAsync<OpportunityCompetitorDto>("/api/crm/opportunity-competitors", new SaveOpportunityCompetitorRequest(
-            Id, competitorName, strengths, weaknesses, ShowAmounts ? altAmount : null, ShowAmounts && altAmount is not null ? altCurrency : null));
+            Id, linkId is null ? competitorName : null, strengths, weaknesses, ShowAmounts ? altAmount : null, ShowAmounts && altAmount is not null ? altCurrency : null,
+            CompetitorId: linkId));
         busy = false;
         if (result.IsSuccess)
         {
-            addingCompetitor = false;
-            competitorName = string.Empty;
+            CancelAddCompetitor();
             strengths = weaknesses = null;
             altAmount = null;
             await LoadAsync();

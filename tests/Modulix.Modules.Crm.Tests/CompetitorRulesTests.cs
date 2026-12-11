@@ -23,6 +23,15 @@ public class CompetitorRulesTests
         Assert.Equal(string.Empty, CompetitorRules.Normalize(input));
 
     [Fact]
+    public void Normalize_treats_turkish_dotted_and_dotless_i_as_same()
+    {
+        string expected = CompetitorRules.Normalize("Işık Lojistik");
+        Assert.Equal("IŞIK LOJISTIK", expected);
+        Assert.Equal(expected, CompetitorRules.Normalize("IŞIK LOJİSTİK"));
+        Assert.Equal(expected, CompetitorRules.Normalize("ışık lojistik"));
+    }
+
+    [Fact]
     public void Normalize_is_culture_invariant()
     {
         var previous = CultureInfo.CurrentCulture;

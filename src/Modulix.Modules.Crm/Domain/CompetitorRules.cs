@@ -11,7 +11,7 @@ public static class CompetitorRules
 
     /// <summary>
     /// Normalize ad: baştaki/sondaki boşluklar atılır, ardışık boşluklar tek boşluğa iner, kültürden bağımsız büyük harfe çevrilir
-    /// (Türkçe kültür kuralı yok: "i" → "I"). Yalnızca boşluk (U+0020) birleştirilir. Boş ya da boşluktan ibaret ad için boş metin döner.
+    /// (Türkçe kültür kuralı yok: "i", "ı", "İ" → "I"). Yalnızca boşluk (U+0020) birleştirilir. Boş ya da boşluktan ibaret ad için boş metin döner.
     /// </summary>
     public static string Normalize(string? name)
     {
@@ -20,6 +20,8 @@ public static class CompetitorRules
             return string.Empty;
         }
 
-        return string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+        // Türkçe "ı"/"İ" büyütmeden önce "I"ya indirilir (ToUpperInvariant "ı"yı büyütmez); SQL tarafı aynısını yapar.
+        string folded = string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Replace('ı', 'I').Replace('İ', 'I');
+        return folded.ToUpperInvariant();
     }
 }

@@ -1,3 +1,4 @@
+using Modulix.Modules.Crm.Domain;
 using System.Net;
 using System.Net.Http.Json;
 using Modulix.Infrastructure.Persistence;
@@ -42,6 +43,22 @@ public class CompetitorBackfillTests(ModulixApiFactory factory) : IClassFixture<
         // Başka tenant kendi rakibini alır.
         Assert.Equal(1, await ScalarAsync<int>(b.Id, "SELECT COUNT(*) FROM [crm].[Competitors]"));
         Assert.Equal(1, await ScalarAsync<int>(b.Id, "SELECT COUNT(*) FROM [crm].[OpportunityCompetitors] WHERE [CompetitorId] IS NOT NULL"));
+    }
+
+    [Fact]
+    public async Task Turkish_dotted_and_dotless_i_variants_match_the_csharp_normalization()
+    {
+        var a = await factory.CreateTenantAsync();
+        var opp = await InsertOpportunityAsync(a);
+        await InsertRowAsync(a.Id, opp, "Işık Lojistik", null, 1);
+        await InsertRowAsync(a.Id, opp, "IŞIK LOJİSTİK", null, 2);
+        await InsertRowAsync(a.Id, opp, "ışık lojistik", null, 3);
+
+        await RunScriptAsync();
+
+        Assert.Equal(1, await ScalarAsync<int>(a.Id, "SELECT COUNT(*) FROM [crm].[Competitors]"));
+        Assert.Equal(CompetitorRules.Normalize("Işık Lojistik"), await ScalarAsync<string>(a.Id, "SELECT [NormalizedName] FROM [crm].[Competitors]"));
+        Assert.Equal(3, await ScalarAsync<int>(a.Id, "SELECT COUNT(*) FROM [crm].[OpportunityCompetitors] WHERE [CompetitorId] IS NOT NULL"));
     }
 
     [Fact]

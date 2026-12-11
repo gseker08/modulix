@@ -15,6 +15,10 @@ public static class CompetitorBackfillSql
     private const string Collapse =
         "REPLACE(REPLACE(REPLACE(LTRIM(RTRIM({0})), N' ', NCHAR(1) + NCHAR(2)), NCHAR(2) + NCHAR(1), N''), NCHAR(1) + NCHAR(2), N' ')";
 
+    // Büyük harf: Türkçe "ı"/"İ" ve "i" önce "I"ya indirilir (ikili collation: ı/i/İ/I birbirine eşitlenmez); CompetitorRules.Normalize ile aynıdır.
+    private const string Fold =
+        "UPPER(REPLACE(REPLACE(REPLACE({0} COLLATE Latin1_General_100_BIN2, N'ı', N'I'), N'İ', N'I'), N'i', N'I'))";
+
     public static string Script { get; } = $"""
         DECLARE @TenantId uniqueidentifier;
         DECLARE tenant_cursor CURSOR LOCAL FAST_FORWARD FOR SELECT [Id] FROM [platform].[Tenants];
@@ -26,7 +30,7 @@ public static class CompetitorBackfillSql
 
             -- a) Bağsız satırların normalize adından rakip (ad = en eski satırın boşlukları toplanmış adı); var olan normalize ad atlanır.
             ;WITH rows AS (
-                SELECT oc.[Id], oc.[CreatedAt], x.[Collapsed], UPPER(x.[Collapsed]) AS [Normalized]
+                SELECT oc.[Id], oc.[CreatedAt], x.[Collapsed], {string.Format(Fold, "x.[Collapsed]")} AS [Normalized]
                 FROM [crm].[OpportunityCompetitors] oc
                 CROSS APPLY (SELECT {string.Format(Collapse, "oc.[Name]")} AS [Collapsed]) x
                 WHERE oc.[TenantId] = @TenantId AND oc.[CompetitorId] IS NULL
@@ -46,7 +50,7 @@ public static class CompetitorBackfillSql
             -- b) Satırların bağı.
             UPDATE oc SET oc.[CompetitorId] = c.[Id]
             FROM [crm].[OpportunityCompetitors] oc
-            CROSS APPLY (SELECT UPPER({string.Format(Collapse, "oc.[Name]")}) AS [Normalized]) x
+            CROSS APPLY (SELECT {string.Format(Fold, string.Format(Collapse, "oc.[Name]"))} AS [Normalized]) x
             JOIN [crm].[Competitors] c ON c.[TenantId] = oc.[TenantId] AND c.[NormalizedName] = x.[Normalized]
             WHERE oc.[TenantId] = @TenantId AND oc.[CompetitorId] IS NULL AND x.[Normalized] <> N'';
 
