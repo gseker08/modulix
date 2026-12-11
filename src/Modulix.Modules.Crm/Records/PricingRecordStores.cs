@@ -469,7 +469,12 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
             entity.UnitPrice = 0m;
         }
 
-        if (costBased && !await Context.Permissions.HasPermissionAsync(CrmModule.Permissions.ProductCostsRead, cancellationToken))
+        // Kayıtlı yöntem maliyet tabanlıysa saklı yüzde hassastır: maliyet izni olmayan kullanıcı kalemi değiştiremez
+        // (yöntemi liste yüzdesine çevirip saklı yüzdeyi "percent" alanında okuyamaz, hesabı da bozamaz).
+        string? storedMethod = await Context.Data.Set<PriceListItem>().AsNoTracking().Where(i => i.Id == entity.Id)
+            .Select(i => i.PricingMethod).SingleOrDefaultAsync(cancellationToken);
+        bool touchesCost = costBased || (storedMethod is not null && PricingRules.IsCostBased(storedMethod));
+        if (touchesCost && !await Context.Permissions.HasPermissionAsync(CrmModule.Permissions.ProductCostsRead, cancellationToken))
         {
             errors.Add(new RecordFieldError("pricingMethod", CrmMessages.Pricing.ItemCostPermission));
         }

@@ -202,8 +202,16 @@ public class PriceListItemMethodTests(ModulixApiFactory factory) : IClassFixture
         var second = await NewProductAsync(adminClient, "P-2", adt.Id);
         await PostAsync<PriceListItemDto>(noCostClient, Items, Item(list.Id, second.Id, "PercentOfList", percent: 50m));
 
+        // Maliyet tabanlı kalemi maliyet izni olmayan değiştiremez: yöntemi çevirip saklı yüzdeyi "percent" alanında okuyamaz.
+        await AssertStatusAsync(noCostClient.PutAsJsonAsync($"{Items}/{costItem.Id}",
+            Item(list.Id, product.Id, "PercentOfList") with { Version = costItem.Version }), HttpStatusCode.UnprocessableEntity);
+        await AssertStatusAsync(noCostClient.PutAsJsonAsync($"{Items}/{costItem.Id}",
+            Item(list.Id, product.Id, "Amount", unitPrice: 10m) with { Version = costItem.Version }), HttpStatusCode.UnprocessableEntity);
+
         var adminSees = (await adminClient.GetFromJsonAsync<PriceListItemDto>($"{Items}/{costItem.Id}"))!;
+        Assert.Equal("MarkupCurrentCost", adminSees.PricingMethod);
         Assert.Equal(25m, adminSees.CostPercent);
+        Assert.Null(adminSees.Percent);
     }
 
     [Fact]
