@@ -1,0 +1,397 @@
+@using System.Net
+@using Modulix.Shared.Settings
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+@* E-posta imzaları (ADR-0066 d1b): solda kuruluş imzası, sağda kullanıcının kendi imzaları. İmza gövdesi HTML textarea'dır; önizleme
+   sunucudan dönen temizlenmiş HTML'dir (yalnız burada MarkupString). "Kullanıcılar kendi imzasını tanımlayabilsin" ayarı Kuruluş
+   ayarlarından değişir; kapalıyken kullanıcı imzası yazılamaz (sunucu 403). Kuruluş imzasını okumak ve "İmzalarım" core.templates.read ister;
+   yalnız core.signatures.manage sahibi mevcut kuruluş imzasını göremez (GET 403), yine de yazabilir. 409'da girilenler korunur. *@
+<Notice Text="@message" Failed="true" />
+@if (conflict && canRead)
+{
+    <div class="form-actions">
+        <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="ReloadCurrentAsync">@Texts.Get("templates.conflict.reload")</button>
+    </div>
+}
+
+@if (loading)
+{
+    <LoadingState />
+}
+else
+{
+    <div class="template-signature-layout">
+        <section class="section-card" aria-labelledby="sig-org-title">
+            <div class="section-card-head">
+                <div class="section-card-heading">
+                    <h2 id="sig-org-title" class="section-card-title">@Texts.Get("templates.sig.org.title")</h2>
+                    <p class="section-card-description">@Texts.Get("templates.sig.org.help")</p>
+                </div>
+            </div>
+            <div class="section-card-body">
+                @if (editing == Editing.Organization)
+                {
+                    @EditForm
+                }
+                else
+                {
+                    @if (!canRead)
+                    {
+                        <p class="text-muted">@Texts.Get("templates.sig.org.unknown")</p>
+                    }
+                    else if (organization is null)
+                    {
+                        <p class="text-muted">@Texts.Get("templates.sig.org.none")</p>
+                    }
+                    else
+                    {
+                        <div>@((MarkupString)organization.BodyHtml)</div>
+                    }
+
+                    @if (canRead)
+                    {
+                    <p class="mt-3">
+                        <span class="badge @(userEnabled ? "stage-won" : "stage-open")">@Texts.Get(userEnabled ? "templates.sig.setting.on" : "templates.sig.setting.off")</span>
+                        <span class="me-2">@Texts.Get("templates.sig.setting.label")</span>
+                        @if (Session.Can(CoreAccess.ManageSettings))
+                        {
+                            <a href="yonetim/ayarlar">@Texts.Get("templates.sig.setting.change")</a>
+                        }
+                        else
+                        {
+                            <small class="text-muted">@Texts.Get("templates.sig.setting.changeHint")</small>
+                        }
+                    </p>
+                    }
+
+                    @if (Session.Can(CoreAccess.ManageSignatures))
+                    {
+                        <div class="form-actions">
+                            @if (canRead && organization is not null)
+                            {
+                                <ConfirmAction Icon="trash" Disabled="@busy" Question="@Texts.Get("templates.sig.deleteQuestion")" OnConfirm="DeleteOrganizationAsync">@Texts.Get("common.delete")</ConfirmAction>
+                            }
+                            <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="EditOrganization">@Texts.Get("common.edit")</button>
+                        </div>
+                    }
+                }
+            </div>
+        </section>
+
+        @if (canRead)
+        {
+        <section class="section-card" aria-labelledby="sig-mine-title">
+            <div class="section-card-head">
+                <div class="section-card-heading">
+                    <h2 id="sig-mine-title" class="section-card-title">@Texts.Get("templates.sig.mine.title")</h2>
+                    <p class="section-card-description">@Texts.Get("templates.sig.mine.help")</p>
+                </div>
+            </div>
+            <div class="section-card-body">
+                @if (!userEnabled)
+                {
+                    <p class="text-muted">@Texts.Get("templates.sig.mine.disabled")</p>
+                }
+
+                @if (editing is Editing.Mine)
+                {
+                    @EditForm
+                }
+                else if (mine.Count == 0)
+                {
+                    <EmptyState Compact="true" Icon="mail" Title="@Texts.Get("templates.sig.mine.empty")" />
+                }
+                else
+                {
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("templates.sig.mine.title")</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("common.field.name")</th>
+                                <th scope="col">@Texts.Get("templates.sig.default")</th>
+                                <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in mine)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("common.field.name")" class="primary"><strong>@s.Name</strong></td>
+                                    <td data-label="@Texts.Get("templates.sig.default")">
+                                        @if (s.IsDefault)
+                                        {
+                                            <span class="badge stage-won">@Texts.Get("templates.sig.default")</span>
+                                        }
+                                    </td>
+                                    <td class="actions">
+                                        @if (userEnabled)
+                                        {
+                                            <IconAction Icon="pencil" Label="@Texts.Get("templates.sig.editNamed", s.Name)" Disabled="@busy" OnClick="() => EditMine(s)" />
+                                            @if (!s.IsDefault)
+                                            {
+                                                <IconAction Icon="star" Label="@Texts.Get("templates.sig.makeDefault", s.Name)" Disabled="@busy" OnClick="() => MakeDefaultAsync(s)" />
+                                            }
+
+                                            <ConfirmAction Icon="trash" Disabled="@busy" AriaLabel="@Texts.Get("templates.sig.deleteNamed", s.Name)" Question="@Texts.Get("templates.sig.deleteQuestion")" OnConfirm="() => DeleteMineAsync(s)">@Texts.Get("common.delete")</ConfirmAction>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="mt-3">
+                        @foreach (var s in mine.Where(x => x.IsDefault))
+                        {
+                            <div>@((MarkupString)s.BodyHtml)</div>
+                        }
+                    </div>
+                }
+
+                @if (editing == Editing.None && userEnabled)
+                {
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="NewMine"><AppIcon Name="plus" Size="16" /> @Texts.Get("templates.sig.new")</button>
+                    </div>
+                }
+            </div>
+        </section>
+        }
+    </div>
+}
+
+@code {
+    private enum Editing
+    {
+        None,
+        Organization,
+        Mine,
+    }
+
+    private readonly List<SignatureDto> mine = [];
+    private SignatureDto? organization;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private Editing editing = Editing.None;
+    private Guid? editId;
+    private long editVersion;
+    private string editName = string.Empty;
+    private string editBody = string.Empty;
+    private bool editDefault;
+    private string? message;
+    private bool loading = true;
+    private bool busy;
+    private bool userEnabled = true;
+    private bool conflict;
+    private bool canRead;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        canRead = Session.Can(CoreAccess.ReadTemplates);
+        await ReloadAsync();
+        loading = false;
+    }
+
+    private async Task ReloadAsync()
+    {
+        // Okuma izni yoksa üç GET de 403 verir; yalnız ManageSignatures sahibi kuruluş imzasını yazabilir ama okuyamaz.
+        if (!canRead)
+        {
+            organization = null;
+            mine.Clear();
+            return;
+        }
+
+        var orgTask = Api.GetAsync<SignatureDto>("/api/templates/signatures/organization");
+        var mineTask = Api.GetAsync<List<SignatureDto>>("/api/templates/signatures/mine");
+        var settingsTask = Api.GetAsync<SettingsResponse>("/api/settings");
+        await Task.WhenAll(orgTask, mineTask, settingsTask);
+        var org = await orgTask;
+        organization = org.Status == HttpStatusCode.NotFound ? null : org.Value;
+        var list = await mineTask;
+        mine.Clear();
+        mine.AddRange(list.Value ?? []);
+        if (list.Error is not null)
+        {
+            message = list.Error;
+        }
+
+        if ((await settingsTask).Value is { } settings)
+        {
+            userEnabled = TemplateText.UserSignaturesEnabled(settings.Settings);
+        }
+    }
+
+    // Çakışmada kullanıcı bilerek güncel hâli ister: girilenler silinir.
+    private async Task ReloadCurrentAsync()
+    {
+        busy = true;
+        editing = Editing.None;
+        conflict = false;
+        message = null;
+        errors = null;
+        await ReloadAsync();
+        busy = false;
+    }
+
+    private void EditOrganization()
+    {
+        Begin(Editing.Organization, null, organization?.Name ?? string.Empty, organization?.BodyHtml ?? string.Empty, false, organization?.Version ?? 0);
+    }
+
+    private void NewMine() => Begin(Editing.Mine, null, string.Empty, string.Empty, mine.Count == 0, 0);
+
+    private void EditMine(SignatureDto s) => Begin(Editing.Mine, s.Id, s.Name, s.BodyHtml, s.IsDefault, s.Version);
+
+    private void Begin(Editing kind, Guid? id, string name, string body, bool isDefault, long version)
+    {
+        editing = kind;
+        editId = id;
+        editName = name;
+        editBody = body;
+        editDefault = isDefault;
+        editVersion = version;
+        errors = null;
+        message = null;
+    }
+
+    private void Cancel()
+    {
+        editing = Editing.None;
+        errors = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        message = null;
+        conflict = false;
+        errors = null;
+        var request = new SaveSignatureRequest(editing == Editing.Organization ? null : editName.Trim(), editBody, editDefault, editVersion);
+        ApiResult<SignatureDto> result = editing == Editing.Organization
+            ? await Api.PutAsync<SignatureDto>("/api/templates/signatures/organization", request)
+            : editId is { } id
+                ? await Api.PutAsync<SignatureDto>($"/api/templates/signatures/mine/{id}", request)
+                : await Api.PostAsync<SignatureDto>("/api/templates/signatures/mine", request);
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("templates.sig.saved"));
+            editing = Editing.None;
+            await ReloadAsync();
+        }
+        else if (result.Status == HttpStatusCode.Conflict)
+        {
+            // Girilenler korunur; düzenleme açık kalır.
+            conflict = true;
+            message = Texts.Get("templates.sig.conflict");
+        }
+        else
+        {
+            message = result.FieldErrors.Count == 0 ? result.Error : null;
+            errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+        }
+
+        busy = false;
+    }
+
+    private async Task MakeDefaultAsync(SignatureDto s)
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PutAsync<SignatureDto>($"/api/templates/signatures/mine/{s.Id}/default", new { });
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("templates.sig.defaultSet"));
+            await ReloadAsync();
+        }
+        else
+        {
+            message = result.Error;
+        }
+
+        busy = false;
+    }
+
+    private async Task DeleteMineAsync(SignatureDto s) =>
+        await DeleteAsync($"/api/templates/signatures/mine/{s.Id}?version={s.Version}");
+
+    private async Task DeleteOrganizationAsync()
+    {
+        if (organization is { } org)
+        {
+            await DeleteAsync($"/api/templates/signatures/organization?version={org.Version}");
+        }
+    }
+
+    private async Task DeleteAsync(string url)
+    {
+        busy = true;
+        message = null;
+        conflict = false;
+        var result = await Api.DeleteAsync(url);
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("templates.sig.deleted"));
+        }
+        else
+        {
+            conflict = result.Status == HttpStatusCode.Conflict;
+            message = conflict ? Texts.Get("templates.sig.conflict") : result.Error;
+        }
+
+        if (!conflict)
+        {
+            await ReloadAsync();
+        }
+
+        busy = false;
+    }
+
+    private RenderFragment EditForm => @<form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <ErrorSummary Errors="@errors" />
+        <div class="form-grid">
+            @if (editing == Editing.Mine)
+            {
+                <div class="span-12">
+                    <label class="form-label" for="sig-name">@Texts.Get("common.field.name")</label>
+                    <input id="sig-name" class="form-control" maxlength="100" @bind="editName" />
+                    <FieldError Field="name" Errors="errors" />
+                </div>
+            }
+
+            <div class="span-12">
+                <label class="form-label" for="sig-body">@Texts.Get("templates.sig.body")</label>
+                <textarea id="sig-body" class="form-control" rows="6" aria-describedby="sig-body-help" @bind="editBody" @bind:event="oninput"></textarea>
+                <small id="sig-body-help" class="text-muted">@Texts.Get("templates.sig.bodyHelp")</small>
+                <FieldError Field="bodyHtml" Errors="errors" />
+            </div>
+            @if (editing == Editing.Mine)
+            {
+                <div class="span-12">
+                    <label class="form-check-row">
+                        <input type="checkbox" class="form-check-input" @bind="editDefault" />
+                        <span>@Texts.Get("templates.sig.default")</span>
+                    </label>
+                </div>
+            }
+
+            @if (CurrentSavedHtml is { Length: > 0 } saved)
+            {
+                <div class="span-12">
+                    <span class="form-label">@Texts.Get("templates.sig.preview")</span>
+                    <div>@((MarkupString)saved)</div>
+                    <small class="text-muted">@Texts.Get("templates.sig.previewHelp")</small>
+                </div>
+            }
+        </div>
+        <div class="form-actions">
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancel">@Texts.Get("common.cancel")</button>
+            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        </div>
+    </form>;
+
+    // Önizleme sunucunun temizlediği kayıtlı gövdedir; yazılan ham HTML ekrana basılmaz.
+    private string? CurrentSavedHtml => editing == Editing.Organization ? organization?.BodyHtml : mine.FirstOrDefault(m => m.Id == editId)?.BodyHtml;
+}

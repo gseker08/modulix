@@ -44,6 +44,30 @@ public class AppNavigationTests
         menu.Sections.Where(s => s.Group?.Id == groupId).SelectMany(s => s.Entries).Select(e => e.Name);
 
     [Fact]
+    public void Sablonlar_SaltOkumaIzniYonetimBolumuAcmadanGorunur()
+    {
+        // E-posta şablonları (ADR-0066): okuma izni "Şablonlar"ı açar, ama Yönetim bölümünü açmaz.
+        var readOnly = Nav([], [CoreAccess.ReadTemplates]);
+        Assert.Equal([AppCatalog.Templates], readOnly.Roots().Select(r => r.Id));
+        Assert.Equal("Şablonlar", readOnly.Find(AppCatalog.Templates)!.Name);
+        Assert.DoesNotContain(readOnly.Roots(), r => r.Id == AppCatalog.Admin);
+
+        // İzinsiz kullanıcı görmez; yönetim izni olan hem Şablonlar'ı hem Yönetim'i görür.
+        Assert.Empty(Nav([], []).Roots());
+        var manager = Nav([], [CoreAccess.ManageTemplates]);
+        Assert.Contains(manager.Roots(), r => r.Id == AppCatalog.Templates);
+        Assert.Contains(manager.Roots(), r => r.Id == AppCatalog.Admin);
+
+        // Rota (liste, yeni ve ayrıntı) tek ögeye çözülür.
+        foreach (string route in new[] { "yonetim/sablonlar", "yonetim/sablonlar/yeni", "yonetim/sablonlar/3f2c0d54-0000-0000-0000-000000000000" })
+        {
+            Assert.Equal(AppCatalog.Templates, AppNavigation.Resolve(route)!.Id);
+        }
+
+        Assert.Single(AppCatalog.All, a => a.Route == "yonetim/sablonlar");
+    }
+
+    [Fact]
     public void Roots_list_only_enabled_apps_the_user_can_reach()
     {
         var nav = Nav([CrmAccess.ModuleKey], [CrmAccess.CompaniesRead]);

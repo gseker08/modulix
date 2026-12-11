@@ -1,0 +1,249 @@
+@page "/yonetim/sablonlar"
+@using System.Globalization
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@Texts.Get("templates.title") · Modulix</PageTitle>
+
+@* E-posta şablonları (ADR-0066): GET /api/templates/ görünür şablonların hepsini döndürür (en çok 500); arama, süzgeç, sıralama ve sayfalama istemcidedir.
+   İkinci sekme E-posta imzalarıdır (SignaturePanel). Okuma core.templates.read ister; kuruluş/ekip şablonunu yazmak core.templates.manage (sunucuda denetlenir). *@
+<AuthGate AnyPermission="@AllowedPermissions">
+    <PageHeader Title="@Texts.Get("templates.title")" Icon="mail" Subtitle="@Texts.Get("templates.subtitle")" />
+
+    <ViewTabs Items="Views" Value="@tab" ValueChanged="SelectTab" Label="@Texts.Get("templates.views")" />
+
+    @if (tab == signatures)
+    {
+        <SignaturePanel />
+    }
+    else
+    {
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => GoToPage(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("templates.search.aria")" placeholder="@Texts.Get("templates.search.placeholder")" @bind="search" @bind:event="oninput" @bind:after="() => GoToPage(1)" />
+        </form>
+        <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
+        <GridColumnPicker State="grid" />
+        @if (Session.Can(CoreAccess.ReadTemplates))
+        {
+            <a class="btn btn-primary" href="yonetim/sablonlar/yeni"><AppIcon Name="plus" Size="16" /> @Texts.Get("templates.new")</a>
+        }
+    </div>
+    @if (filtersOpen || ActiveFilters > 0)
+    {
+        <div class="filters">
+            <select class="form-select" aria-label="@Texts.Get("templates.col.entity")" @bind="entity" @bind:after="() => GoToPage(1)">
+                <option value="">@Texts.Get("templates.filter.entityAll")</option>
+                @foreach (var e in catalog?.Entities ?? [])
+                {
+                    <option value="@e.EntityKey">@e.DisplayName</option>
+                }
+            </select>
+            <select class="form-select" aria-label="@Texts.Get("templates.col.scope")" @bind="scope" @bind:after="() => GoToPage(1)">
+                <option value="">@Texts.Get("templates.filter.scopeAll")</option>
+                @foreach (var s in new[] { TemplateText.Organization, TemplateText.Team, TemplateText.Personal })
+                {
+                    <option value="@s">@TemplateText.ScopeLabel(s)</option>
+                }
+            </select>
+            <select class="form-select" aria-label="@Texts.Get("common.field.status")" @bind="status" @bind:after="() => GoToPage(1)">
+                <option value="">@Texts.Get("templates.filter.statusAll")</option>
+                @foreach (var s in TemplateText.Statuses)
+                {
+                    <option value="@s">@TemplateText.StatusLabel(s)</option>
+                }
+            </select>
+        </div>
+    }
+
+    <Notice Text="@message" Failed="true" />
+
+    @* Render başına bir kez süz + sırala *@
+    IReadOnlyList<TemplateDto> filtered = Filtered;
+    @if (all is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (filtered.Count == 0)
+    {
+        <EmptyState Icon="mail" Title="@Texts.Get("templates.empty.title")" Text="@Texts.Get("templates.empty.text")" />
+    }
+    else
+    {
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("templates.title")</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <th scope="col"><SortHeader Label="@column.Label" ColumnIcon="@column.Icon" Asc="@column.SortAsc" Desc="@column.SortDesc" Value="@grid.Sort" Default="@grid.DefaultSort" ValueChanged="SortBy" /></th>
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var template in PageItems(filtered, pageNumber))
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            <td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, template)</td>
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", template.Name)">
+                                <a class="view-menu-item" role="menuitem" href="yonetim/sablonlar/@template.Id"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></a>
+                                @if (CanCopy(template))
+                                {
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => CopyAsync(template)"><AppIcon Name="copy" Size="16" /> <span>@Texts.Get("templates.copy")</span></button>
+                                }
+                                @if (CanDelete(template))
+                                {
+                                    <RowMenuDelete Question="@Texts.Get("templates.deleteQuestion")" OnConfirm="() => DeleteAsync(template)" />
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="pageNumber" PageSize="ListPaging.Size" TotalCount="filtered.Count" PageChanged="GoToPage" />
+    }
+    }
+</AuthGate>
+
+@code {
+    private const string email = "email";
+    private const string signatures = "signatures";
+
+    private static readonly IReadOnlyList<string> AllowedPermissions = [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures];
+
+    private static GridColumnDef[] Columns =>
+    [
+        new("name", Texts.Get("common.field.name"), "type", "name", "-name", Locked: true),
+        new("entity", Texts.Get("templates.col.entity"), "tag", "entity", "-entity"),
+        new("usage", Texts.Get("templates.col.usage"), "map-pin", "usage", "-usage"),
+        new("language", Texts.Get("templates.col.language"), "globe", "language", "-language"),
+        new("scope", Texts.Get("templates.col.scope"), "users", "scope", "-scope"),
+        new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+        new("updated", Texts.Get("templates.col.updated"), "calendar", "updated", "-updated"),
+    ];
+
+    private static IReadOnlyList<ViewOption> Views =>
+    [
+        new(email, Texts.Get("templates.tab.email"), Icon: "mail"),
+        new(signatures, Texts.Get("templates.tab.signatures"), Icon: "pencil"),
+    ];
+
+    private string tab = email;
+
+    private void SelectTab(string key) => tab = key;
+
+    private readonly GridViewState grid = new("admin.templates", "-updated");
+    private List<TemplateDto>? all;
+    private TemplateCatalogDto? catalog;
+    private string? message;
+    private string search = "";
+    private string entity = "";
+    private string scope = "";
+    private string status = "";
+    private bool filtersOpen;
+    private int pageNumber = 1;
+
+    private int ActiveFilters => (entity.Length > 0 ? 1 : 0) + (scope.Length > 0 ? 1 : 0) + (status.Length > 0 ? 1 : 0);
+
+    private string EntityLabel(string? key) => TemplateText.EntityLabel(catalog, key);
+
+    private IReadOnlyList<TemplateDto> Filtered =>
+        TemplateText.Sort(TemplateText.Filter(all ?? [], search, entity, scope, status, EntityLabel), grid.Sort, EntityLabel);
+
+    private static IEnumerable<TemplateDto> PageItems(IReadOnlyList<TemplateDto> filtered, int page) => filtered.Skip((page - 1) * ListPaging.Size).Take(ListPaging.Size);
+
+    protected override async Task OnInitializedAsync()
+    {
+        grid.Define(Columns);
+        await Session.EnsureLoadedAsync();
+        if (Session.CanAny(AllowedPermissions) && Session.Can(CoreAccess.ReadTemplates))
+        {
+            var catalogTask = Api.GetAsync<TemplateCatalogDto>("/api/templates/catalog");
+            await Task.WhenAll(LoadAsync(), catalogTask);
+            catalog = (await catalogTask).Value;
+        }
+        else
+        {
+            // Şablon okuma izni yoksa (yalnız imza yönetimi) boş şablon listesi yerine imzalar sekmesi açılır.
+            all = [];
+            tab = signatures;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetAsync<List<TemplateDto>>("/api/templates/");
+        all = result.Value ?? [];
+        message = result.Error;
+    }
+
+    private void GoToPage(int page) => pageNumber = Math.Max(1, page);
+
+    private void SortBy(string key)
+    {
+        grid.Sort = key;
+        pageNumber = 1;
+    }
+
+    private bool CanManage => Session.Can(CoreAccess.ManageTemplates);
+
+    // Kişisel şablonu okuma izni olan yönetir; kuruluş ve ekip şablonu yönetim izni ister (sunucu da denetler).
+    private bool CanDelete(TemplateDto template) => TemplateText.CanDelete(template.Scope, CanManage, Session.Can(CoreAccess.ReadTemplates));
+
+    private bool CanCopy(TemplateDto template) => TemplateText.CanCopy(Session.Can(CoreAccess.ReadTemplates));
+
+    private RenderFragment CellContent(string key, TemplateDto template) => key switch
+    {
+        "name" => @<a href="yonetim/sablonlar/@template.Id">@template.Name</a>,
+        "entity" => @<text>@EntityLabel(template.EntityKey)</text>,
+        "usage" => @<text>@template.UsageLabel</text>,
+        "language" => @<text>@string.Join(", ", template.Texts.Select(t => t.Language.ToUpperInvariant()))</text>,
+        "scope" => @<text>@TemplateText.ScopeLabel(template.Scope)</text>,
+        "status" => @<span class="badge @(template.Status == TemplateText.Active ? "stage-won" : "stage-open")">@TemplateText.StatusLabel(template.Status)</span>,
+        "updated" => @<text>@template.UpdatedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</text>,
+        _ => @<text></text>,
+    };
+
+    private async Task CopyAsync(TemplateDto template)
+    {
+        // Yönetim izni yoksa kopya kişisel olur (kuruluş/ekip kopyası yazamaz).
+        string copyScope = TemplateText.CopyScope(template.Scope, CanManage);
+        var request = new SaveTemplateRequest(
+            template.Name + Texts.Get("templates.copySuffix"), template.EntityKey, template.UsageLabel, copyScope,
+            copyScope == TemplateText.Team ? template.TeamId : null, TemplateText.Draft, template.Texts);
+        var result = await Api.PostAsync<TemplateDto>("/api/templates/", request);
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("templates.copied"));
+            await LoadAsync();
+        }
+        else
+        {
+            message = result.Error;
+        }
+    }
+
+    private async Task DeleteAsync(TemplateDto template)
+    {
+        var result = await Api.DeleteAsync($"/api/templates/{template.Id}?version={template.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("templates.deleted"));
+            await LoadAsync();
+            pageNumber = Math.Min(pageNumber, Math.Max(1, (int)Math.Ceiling(Filtered.Count / (double)ListPaging.Size)));
+        }
+        else
+        {
+            message = result.Error;
+        }
+    }
+}

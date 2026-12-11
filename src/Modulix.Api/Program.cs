@@ -24,6 +24,7 @@ using Modulix.Api.Platform;
 using Modulix.Api.Records;
 using Modulix.Api.Settings;
 using Modulix.Api.Numbering;
+using Modulix.Api.Templates;
 using Modulix.Api.Webhooks;
 using Modulix.Api.Sectors;
 using Modulix.Api.Tenancy;
@@ -270,6 +271,7 @@ app.MapImportEndpoints();
 app.MapSettingsEndpoints();
 app.MapNumberingEndpoints();
 app.MapWebhookEndpoints();
+app.MapTemplateEndpoints();
 app.MapTextEndpoints();
 
 // Bilinmeyen API adresi 404 döner; diğer adresler arayüzün sayfalarıdır.

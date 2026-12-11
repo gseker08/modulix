@@ -37,6 +37,15 @@ public sealed class CoreModule : IModule
         /// <summary>Giden webhook uç noktalarını yönetir, test gönderir ve teslim geçmişini görür (ADR-0064). Seçilen olaylar firmadan dışarı gider.</summary>
         public const string ManageWebhooks = "core.webhooks.manage";
 
+        /// <summary>E-posta şablonlarını görür, önizler, deneme e-postası gönderir ve kendi kişisel şablonlarını yönetir (ADR-0066).</summary>
+        public const string ReadTemplates = "core.templates.read";
+
+        /// <summary>Kuruluş ve ekip e-posta şablonlarını oluşturur, değiştirir ve siler (ADR-0066).</summary>
+        public const string ManageTemplates = "core.templates.manage";
+
+        /// <summary>Kuruluş e-posta imzasını yazar ve kullanıcıların kendi imzasını tanımlama ayarını yönetir (ADR-0066 d1b).</summary>
+        public const string ManageSignatures = "core.signatures.manage";
+
         public const string ReadAudit = "core.audit.read";
 
         /// <summary>Özelleştirme (Y9): özel alanlar, listeler ve sektör profili.</summary>
@@ -125,6 +134,9 @@ public sealed class CoreModule : IModule
         new(Permissions.ManageExchangeRates, "Firmanın döviz kurlarını düzenler", "Döviz kurları"),
         new(Permissions.ManageNumbering, "Belge numarası serilerini yapılandırır ve sayacı ileri alır", "Belge numaraları"),
         new(Permissions.ManageWebhooks, "Webhook uç noktalarını yönetir; seçilen olaylar dış sisteme gönderilir", "Webhook'lar"),
+        new(Permissions.ReadTemplates, "E-posta şablonlarını görür, önizler ve kendi kişisel şablonlarını yönetir", "E-posta şablonları"),
+        new(Permissions.ManageTemplates, "Kuruluş ve ekip e-posta şablonlarını oluşturur, değiştirir ve siler", "E-posta şablonları"),
+        new(Permissions.ManageSignatures, "Kuruluş e-posta imzasını yazar ve kullanıcıların kendi imzasını tanımlama ayarını yönetir", "E-posta şablonları"),
         new(Permissions.ReadAudit, "Denetim kaydını görüntüler", "Denetim kaydı"),
         new(Permissions.ManageCustomization, "Özel alanları ve listeleri düzenler", "Özelleştirme"),
         new(Permissions.ManageCompanies, "İşletici şirketleri ve kullanıcıların şirket görevlerini yönetir", "Şirketler"),
@@ -256,6 +268,10 @@ public sealed class CoreModule : IModule
         /// <summary>Giden webhook uç noktası (ADR-0064); kaydın kimliği uç noktanın kimliğidir. Sır yazılmaz.</summary>
         public const string Webhook = "core.webhook";
 
+        /// <summary>E-posta şablonu (ADR-0066); kaydın kimliği şablonun kimliğidir. Gövde içeriği yazılmaz, yalnızca değiştiği (özet) yazılır.</summary>
+        public const string EmailTemplate = "core.email-template";
+        public const string EmailSignature = "core.email-signature";
+
         /// <summary>Onay talebi (ADR-0027 Dilim 4a); kaydın kimliği talebin kimliğidir. Karar, not ve atama değişikliği yazılır.</summary>
         public const string ApprovalRequest = "core.approval-request";
 
@@ -311,6 +327,9 @@ public sealed class CoreModule : IModule
     /// <summary>Çekirdeğin firma ayarları (Y6): firma profili ve bölgesel ayarlar.</summary>
     public static class SettingKeys
     {
+        /// <summary>Kullanıcılar kendi e-posta imzasını tanımlayabilsin (ADR-0066 d1b). Kapalıyken kullanıcı imzaları saklanır ama kullanılmaz.</summary>
+        public const string UserSignaturesEnabled = "core.signatures.user-enabled";
+
         public const string DisplayName = Modulix.Core.Contracts.Settings.ProfileSettingKeys.DisplayName;
         public const string LegalName = "core.profile.legal-name";
         public const string TaxOffice = "core.profile.tax-office";
@@ -363,6 +382,7 @@ public sealed class CoreModule : IModule
     private const string SecurityGroup = "Güvenlik";
     private const string AutomationGroup = "Otomasyon";
     private const string AiGroup = "Yapay zekâ";
+    private const string SignatureGroup = "E-posta imzaları";
     private const string AppearanceGroup = "Görünüm";
     private const string ExchangeRatesGroup = "Döviz kurları";
 
@@ -455,6 +475,13 @@ public sealed class CoreModule : IModule
         {
             Description = "Hayır derseniz bu firmanın hiçbir otomasyon kuralı çalışmaz ve kuyruktaki çalışmalar iptal edilir; kurallar silinmez. "
                 + "Beklenmedik bir davranışta hızlıca durdurmak içindir.",
+            Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
+        },
+
+        new(SettingKeys.UserSignaturesEnabled, "Kullanıcılar kendi imzasını tanımlayabilsin", SignatureGroup, SettingType.Choice, SettingValues.Yes)
+        {
+            Description = "Hayır derseniz kullanıcılar imza yazamaz ve kendi imzaları e-postalara eklenmez (yalnızca kuruluş imzası kullanılır); "
+                + "kayıtlı kullanıcı imzaları silinmez, ayar tekrar açılınca geçerli olur.",
             Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
         },
 
@@ -725,6 +752,28 @@ public sealed class CoreModule : IModule
         {
             ["name"] = "Ad", ["url"] = "Adres", ["eventTypes"] = "Olaylar", ["fieldSelection"] = "Gönderilen alanlar", ["isEnabled"] = "Etkin", ["secret"] = "İmza sırrı", ["reason"] = "Neden", ["resend"] = "Yeniden gönderilen teslim",
         }, "name"),
+        new(AuditedEntityKeys.EmailTemplate, "E-posta şablonu", null, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["entityKey"] = "Kayıt türü", ["usageLabel"] = "Kullanım etiketi", ["scope"] = "Kapsam", ["teamId"] = "Ekip",
+            ["status"] = "Durum", ["languages"] = "Diller", ["content"] = "İçerik (özet)", ["testEmail"] = "Deneme e-postası",
+        }, "name")
+        {
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["scope"] = new Dictionary<string, string> { ["Organization"] = "Kuruluş", ["Team"] = "Ekip", ["Personal"] = "Yalnızca ben" },
+                ["status"] = new Dictionary<string, string> { ["Draft"] = "Taslak", ["Active"] = "Etkin" },
+            },
+        },
+        new(AuditedEntityKeys.EmailSignature, "E-posta imzası", null, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["kind"] = "Tür", ["isDefault"] = "Varsayılan", ["content"] = "İçerik (özet)",
+        }, "name")
+        {
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["kind"] = new Dictionary<string, string> { ["Organization"] = "Kuruluş", ["User"] = "Kullanıcı" },
+            },
+        },
         new(AuditedEntityKeys.NumberSeries, "Belge serisi", null, new Dictionary<string, string>
         {
             ["series"] = "Seri", ["prefix"] = "Önek", ["digits"] = "Basamak", ["reset"] = "Sıfırlama", ["nextNumber"] = "Sıradaki numara",
@@ -979,6 +1028,7 @@ public sealed class CoreModule : IModule
         services.AddScoped<Webhooks.WebhookSubscriber>();
         services.AddScoped<Webhooks.WebhookDispatchJob>();
         services.AddScoped<Webhooks.WebhookDispatchAnchor>();
+        services.AddScoped<Templates.TemplateFiller>();
 
         // "Onaya gönder" aksiyonu ve yayındaki süreç adı denetimi (Dilim 4c-2).
         services.AddScoped<Modulix.Core.Approvals.RequestApprovalAction>();
