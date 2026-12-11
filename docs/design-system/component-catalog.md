@@ -165,3 +165,12 @@ Kalıcı olarak silen ya da ilişkiyi kaldıran hiçbir düğme tek tıkla çal�
 
 Üçünde de odak "Vazgeç"e gelir, Escape kapatır, onay düğmesi çalışırken `aria-busy` taşır. Kaydedilmeden önce yalnızca ekrandaki girdiyi değiştiren kaldırmalar (ör. `TagInput` etiketi) onay istemez.
 
+## Şablon düzenleyicisi sınıfları (ADR-0066)
+
+| Sınıf | Nerede | Not |
+|---|---|---|
+| `.template-editor-layout` | Şablon İçerik sekmesi | Gövde solda, alan listesi sağda (300 px); 900 px altında alt alta. |
+| `.template-field-list` / `.template-field-item` | Alan listesi | Tıklayınca imlece `{{alan}}` ekleyen, çerçevesiz satır düğmesi (hover/odak `--mx-surface-muted`); sağda alan anahtarı `code`. |
+| `.template-signature-layout` | E-posta imzaları sekmesi | Kuruluş imzası ve İmzalarım kartları iki eşit sütun; 900 px altında alt alta. Kartlar `section-card`'dır. |
+
+Önizleme sekmesi yeni sınıf eklemez (`form-grid`, `section-card`, `RecordPicker`, `Notice`, `EmptyState`).

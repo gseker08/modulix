@@ -1,0 +1,127 @@
+@using Modulix.Shared.Templates
+@inject IJSRuntime Js
+
+@* Şablon düzenleyicisinin İçerik sekmesi (ADR-0066): dil sekmeleri (ekle/kaldır), konu, HTML gövde ve yanda alan listesi.
+   Alan düğmesi {{anahtar}} işaretini gövdede imlecin olduğu yere ekler (wwwroot/js/template-editor.js); zengin metin düzenleyici yoktur. *@
+<div class="template-editor-layout">
+    <div class="pv-card">
+        <ViewTabs Items="LanguageTabs" Value="@active" ValueChanged="Select" Label="@Texts.Get("templates.content.languages")"
+                  NewView="NewLanguage" NewViewText="@Texts.Get("templates.content.addLanguage")" />
+        @if (Current is { } row)
+        {
+            <div class="form-grid">
+                <div class="span-12">
+                    <label class="form-label" for="tpl-subject">@Texts.Get("templates.content.subject")</label>
+                    <input id="tpl-subject" class="form-control" maxlength="300" disabled="@Disabled" @bind="row.Subject" />
+                    <FieldError Field="texts" Errors="Errors" />
+                </div>
+                <div class="span-12">
+                    <label class="form-label" for="tpl-body">@Texts.Get("templates.content.body")</label>
+                    <textarea id="tpl-body" class="form-control" rows="14" disabled="@Disabled" aria-describedby="tpl-body-help"
+                              @bind="row.BodyHtml" @bind:event="oninput"></textarea>
+                    <small id="tpl-body-help" class="text-muted">@Texts.Get("templates.content.bodyHelp")</small>
+                </div>
+            </div>
+            @if (Rows.Count > 1 && !Disabled)
+            {
+                <div class="form-actions">
+                    <button type="button" class="btn btn-ghost" @onclick="RemoveLanguage"><AppIcon Name="x" Size="16" /> @Texts.Get("templates.content.removeLanguage")</button>
+                </div>
+            }
+        }
+    </div>
+    <div class="pv-card">
+        <h2 class="h6">@Texts.Get("templates.content.fields")</h2>
+        <p class="text-muted">@Texts.Get("templates.content.fieldsHelp")</p>
+        @if (Entity is { } entity)
+        {
+            <p class="form-text mb-1">@entity.DisplayName</p>
+            @if (entity.Fields.Count == 0)
+            {
+                <p class="text-muted">@Texts.Get("templates.content.noFields")</p>
+            }
+            <div class="template-field-list">
+                @foreach (var field in entity.Fields)
+                {
+                    <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", field.Label)" @onclick="() => InsertAsync(field.Name)">
+                        @field.Label<code>@field.Name</code>
+                    </button>
+                }
+            </div>
+        }
+        <p class="form-text mt-3 mb-1">@Texts.Get("templates.content.sender")</p>
+        <div class="template-field-list">
+            @foreach (var name in SenderFields)
+            {
+                <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", name)" @onclick="() => InsertAsync(name)">
+                    @Texts.GetOr("templates.sender." + name, name)<code>@name</code>
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string active = string.Empty;
+
+    /// <summary>Düzenlenen dil satırları (sahibi sayfadır; dil ekleme/kaldırma bu listeyi değiştirir).</summary>
+    [Parameter, EditorRequired] public List<TemplateTextRow> Rows { get; set; } = [];
+
+    /// <summary>Seçili kayıt türünün alanları; tür yoksa yalnız gönderen alanları gösterilir.</summary>
+    [Parameter] public TemplateEntityDto? Entity { get; set; }
+
+    [Parameter] public IReadOnlyList<string> SenderFields { get; set; } = [];
+
+    [Parameter] public IReadOnlyDictionary<string, string[]>? Errors { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    private TemplateTextRow? Current => Rows.FirstOrDefault(r => r.Language == active) ?? Rows.FirstOrDefault();
+
+    private bool CanAdd => !Disabled && TemplateText.Languages.Any(l => Rows.All(r => r.Language != l));
+
+    private EventCallback NewLanguage => CanAdd ? EventCallback.Factory.Create(this, AddLanguage) : default;
+
+    private IReadOnlyList<ViewOption> LanguageTabs => [.. Rows.Select(r => new ViewOption(r.Language, TemplateText.LanguageLabel(r.Language)))];
+
+    protected override void OnParametersSet()
+    {
+        if (Rows.All(r => r.Language != active))
+        {
+            active = Rows.FirstOrDefault()?.Language ?? string.Empty;
+        }
+    }
+
+    private void Select(string language) => active = language;
+
+    private void AddLanguage()
+    {
+        string? next = TemplateText.Languages.FirstOrDefault(l => Rows.All(r => r.Language != l));
+        if (next is not null)
+        {
+            Rows.Add(new TemplateTextRow { Language = next });
+            active = next;
+        }
+    }
+
+    private void RemoveLanguage()
+    {
+        if (Current is { } row && Rows.Count > 1)
+        {
+            Rows.Remove(row);
+            active = Rows[0].Language;
+        }
+    }
+
+    private async Task InsertAsync(string fieldName)
+    {
+        if (Current is not { } row)
+        {
+            return;
+        }
+
+        string? value = await Js.InvokeAsync<string?>("modulixTemplateEditor.insertAtCaret", "tpl-body", TemplateText.Tag(fieldName));
+        // Gövde alanı DOM'da yoksa (null) işaret sona eklenir.
+        row.BodyHtml = value ?? row.BodyHtml + TemplateText.Tag(fieldName);
+    }
+}

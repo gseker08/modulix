@@ -959,7 +959,9 @@ Firma, kayıt alanlarıyla doldurulan çok dilli (tr, en, az) e-posta şablonlar
 - **Alanlar:** `{{alan.<ad>}}` kayıt alanı (kayıt türünün alan kataloğundan; bilinmeyen alan 400), `{{gonderen.ad}}`, `{{gonderen.eposta}}`, `{{gonderen.imza}}`. Boş ya da bulunamayan değer boş metindir; gövdede değerler HTML kodlanır, konuda düz metindir (satır sonu atılır). Kaydı çağıranın okuma izni ve alan görünürlüğü altında okunur; göremediği kayıt 404 verir.
 - **Dil seçimi:** istenen dil (dolu ise), firma varsayılan dili, `tr`, ilk dolu dil.
 - **Güvenlik:** gövde kaydedilirken ve doldurulduktan sonra kendi HTML temizleyicimizden geçer (betik, olay öznitelikleri, `javascript:`/`data:` adresleri, `style`, `iframe`, yorumlar atılır). Yazan uçlar `core.email-template` denetim kaydına yazılır; gövde ve konu kayda girmez.
-- **Kalan:** arayüz (Blazor ekranları) ve gönderim akışlarına bağlama.
+- **Ekranlar** (Yönetim > Şablonlar, `core.templates.read` / `manage` / `core.signatures.manage` ile açılır): `/yonetim/sablonlar` şablon listesi ve ikinci sekme "E-posta imzaları" (kuruluş imzası, imzalarım, "kullanıcılar kendi imzasını tanımlayabilsin" ayarının durumu; ayar Kuruluş ayarlarından değişir); `/yonetim/sablonlar/yeni` ve `/yonetim/sablonlar/{id}` düzenleyici (Genel | İçerik | Önizleme).
+- **Önizleme sekmesi:** dil ve (şablonun türü listelenebiliyorsa) kayıt seçilir, `POST /{id}/preview` ile doldurulmuş konu/gövde görünür; yeni ya da Taslak şablonda sunucu önizlemeyi ve deneme e-postasını reddettiği için açıklama gösterilir. "Deneme e-postası gönder" kendi adresinize kuyruğa yazar (saatlik sınırda 429 iletisi). Düzenleyicideki "Kopyala" ekrandaki hâlin taslak kopyasını açar.
+- **Kalan:** gönderim akışlarına (teklif, destek yanıtı vb.) bağlama.
 
 ### E-posta imzaları — dilim d1b (sunucu)
 

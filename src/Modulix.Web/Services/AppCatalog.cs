@@ -135,6 +135,7 @@ public static class AppCatalog
     public const string Logistics = "logistics";
     public const string Reports = "reports";
     public const string Approvals = "approvals";
+    public const string Templates = "templates";
     public const string Admin = "admin";
     public const string Platform = "platform";
 
@@ -356,6 +357,9 @@ public static class AppCatalog
 
         // Onay merkezi çekirdeğe aittir (ADR-0027 Dilim 4a): modül anahtarı yoktur, yalnızca izne bağlıdır.
         new(Approvals, null, "Onay merkezi", "badge-check", "onaylar", 84, AnyPermission: [CoreAccess.RequestApprovals, CoreAccess.DecideApprovals, CoreAccess.ManageApprovals], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Bekleyen onayları görüntüleyin ve hızlıca sonuçlandırın."),
+
+        // E-posta şablonları ve imzaları çekirdeğe aittir (ADR-0066): tek kök öge; salt okuma izni olan Yönetim bölümünü görmeden bu ögeyi görür.
+        new(Templates, null, "Şablonlar", "mail", "yonetim/sablonlar", 83, AnyPermission: [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures], Tone: AppTone.Teal, Group: ManagementGroup, Description: "E-posta şablonlarını ve imzalarını yönetin."),
 
         new(Admin, null, "Yönetim", "settings", null, 90, AnyPermission: CoreAccess.AdministrationPermissions, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Sistem, kullanıcı ve genel yönetim ayarlarını belirleyin."),
         new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true),
