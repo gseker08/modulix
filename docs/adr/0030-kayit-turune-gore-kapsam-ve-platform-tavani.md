@@ -198,3 +198,16 @@ Açık karar kalmadı. Doğrulanmayan noktalar bölüm 9'dadır.
 ## 10. Maliyet ve dağıtım
 
 Harici ücret yoktur. İki yeni tablo ve her istekte tür başına küçük bir hesap eklenir. Migration geriye uyumludur (eski uygulama sürümü tabloları görmez); geri dönüş için önceki sürüme dönmek yeterlidir, `Down` tabloları RLS politikasından çıkarıp siler (veri atılacaksa önce `tenant-export`). Tek paylaşımlı veritabanı bütün tenant'ları etkilediği için migration kesintisiz olmalıdır (yalnızca tablo ekler).
+
+## Ek: işlem başına erişim düzeyi (11 Aralık 2026)
+
+Kapsam o güne dek işlemden bağımsızdı (görmek, değiştirmek, silmek aynı küme). Bu ek, rolün bir kayıt türünde **güncelleme, silme ve atama** için okuma düzeyinden dar bir düzey almasını sağlar ("hepsini görsün, yalnızca kendi kayıtlarını güncellesin"). Davranış yalnızca hücre yazıldığında değişir; hücresi olmayan rol bugünkü gibi çalışır.
+
+- **Etkin düzey zinciri:** (rol, tür, işlem) hücresi; yoksa (yalnızca atamada) aynı türün güncelleme hücresi; yoksa tür istisnası; yoksa `Role.Scope`. Kişinin birden çok rolü varsa roller arası birleşim aynen kalır.
+- **Okumayla kesişim:** yazma/silme/atama kümesi okuma kümesiyle kesilir. Bu yüzden hücre okuma düzeyinden geniş olamaz (kayıtta 400; karşılaştırılamayan ekip/departman da 400). Tür istisnası ya da `Role.Scope` daraltılıp mevcut hücre okuma düzeyini aşar hale gelirse kayıt 400 ile reddedilir; aynı istekte hücre de düzeltilmelidir.
+- **403 / 404:** önce okuma kapsamı (dışındaysa 404, kaydın varlığı sızmaz), sonra işlem kapsamı (okunabilir ama işlem düzeyi dışındaysa 403). İzin anahtarı yine zorunlu kapıdır; "yok" düzeyi izin anahtarının olmamasıdır. Oluşturma düzeysizdir.
+- **Alt kayıt:** alt kayıt yazımı (fırsat iletişimcisi, aktivite notu, teklif satırı...) ana kaydın **güncelleme** düzeyini izler.
+- **Tavan ve koruma:** platform tavanı tür başına tektir ve bütün işlemlere uygulanır (hücre tavanı aşarsa yazarken 409). Yönetici muafiyeti aynen sürer; sistem rolünde hücre yazılamaz (409). `EnsureActorMayGrantScopeAsync` her yeni, değişen ve kaldırılan hücre için çalışır (yönetici olmayan kişi kendi düzeyinden geniş hücre veremez); hücre kaldırılınca işlemin düşeceği düzey (atamada güncelleme hücresi, yoksa okuma düzeyi) de denetlenir, çünkü dar hücreyi silmek yetkiyi genişletir. Aynı kural kaldırılan tür istisnasına da uygulanır (tür rolün genel kapsamına döner).
+- **Sözleşme:** `RoleDto`/`SaveRoleRequest.OperationScopes` = `[{ entityKey, operation: "update"|"delete"|"assign", scope }]`; verilmezse (`null`) mevcut hücreler değişmez, boş liste hepsini siler. Hücreler rol denetim kaydında (`operationScopes`) görünür. Anahtar yalnızca `GET /api/roles/scope-types` listesindeki türler olabilir (alt kayıt türü ve kapsam kullanmayan anahtar 400).
+- **Neden ayrı tablo:** `core.RoleScopeOperationOverrides`. `RoleScopeOverrides`'a `Operation` sütunu eklenseydi, sütunu bilmeyen eski sürüm işlemli satırı "bütün işlemler" sanıp düzeyi genişletirdi (yetki yükselmesi); ayrı tabloyu eski sürüm hiç görmez.
+- **Geri alma:** eski sürüme dönülürse hücreler yok sayılır; okuma düzeyi geçerli kalır ve yazma/silme/atama okuma düzeyine açılır. Hücreler yalnızca daraltabildiği için eski sürümde daraltıcı hücreler etkisiz kalır (kişi okuyabildiği her kaydı değiştirebilir). Dönmeden önce `docs/tenant-isletim.md` notuna bakın.

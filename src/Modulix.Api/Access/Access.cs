@@ -253,7 +253,8 @@ public static class AccessEndpoints
         {
             var role = await roles.CreateAsync(
                 request.Name, request.Permissions ?? [], ct, tenant.Current!.MembershipId, ToScope(request.Scope) ?? Core.Contracts.Authorization.RecordScope.All,
-                ToLevel(request.AssignLevel), request.HideOutOfScopeShared, ToOverrides(request.ScopeOverrides));
+                ToLevel(request.AssignLevel), request.HideOutOfScopeShared, ToOverrides(request.ScopeOverrides),
+                ToCells(request.OperationScopes));
             return Results.Created($"/api/roles/{role.Id}", ToDto(role));
         }
         catch (Exception ex) when (UserEndpoints.ToProblem(ex) is { } problem)
@@ -269,7 +270,7 @@ public static class AccessEndpoints
         {
             var role = await roles.UpdateAsync(
                 roleId, request.Name, request.Permissions ?? [], ct, tenant.Current!.MembershipId, ToScope(request.Scope), ToLevel(request.AssignLevel),
-                request.HideOutOfScopeShared, ToOverrides(request.ScopeOverrides));
+                request.HideOutOfScopeShared, ToOverrides(request.ScopeOverrides), ToCells(request.OperationScopes));
             return role is null ? RoleNotFound() : Results.Ok(ToDto(role));
         }
         catch (Exception ex) when (UserEndpoints.ToProblem(ex) is { } problem)
@@ -330,7 +331,32 @@ public static class AccessEndpoints
     private static RoleDto ToDto(RoleSummary role) =>
         new(role.Id, role.Name, role.Permissions, role.IsSystem, role.MemberCount, (Shared.Access.RecordScope)role.Scope,
             (Shared.Access.RoleAssignLevel)role.AssignLevel, role.UnitCount, role.HideOutOfScopeShared,
-            role.ScopeOverrides.ToDictionary(o => o.Key, o => (Shared.Access.RecordScope)o.Value));
+            role.ScopeOverrides.ToDictionary(o => o.Key, o => (Shared.Access.RecordScope)o.Value),
+            [.. role.OperationScopes.Select(c => new RoleOperationScopeDto(
+                c.EntityKey, OperationName(c.Operation), (Shared.Access.RecordScope)c.Scope))]);
+
+    private static string OperationName(Core.Contracts.Authorization.RecordScopeOperation operation) => operation switch
+    {
+        Core.Contracts.Authorization.RecordScopeOperation.Update => "update",
+        Core.Contracts.Authorization.RecordScopeOperation.Delete => "delete",
+        Core.Contracts.Authorization.RecordScopeOperation.Assign => "assign",
+        _ => operation.ToString().ToLowerInvariant(),
+    };
+
+    // Bilinmeyen işlem adı alan hatası (400) olur; tanımsız kapsam RoleService'te alan hatasıdır (operationScopes).
+    private static List<RoleOperationScope>? ToCells(IReadOnlyList<RoleOperationScopeDto>? cells) =>
+        cells is null
+            ? null
+            : [.. cells.Select(c => new RoleOperationScope(
+                c?.EntityKey ?? string.Empty,
+                c?.Operation switch
+                {
+                    "update" => Core.Contracts.Authorization.RecordScopeOperation.Update,
+                    "delete" => Core.Contracts.Authorization.RecordScopeOperation.Delete,
+                    "assign" => Core.Contracts.Authorization.RecordScopeOperation.Assign,
+                    _ => throw new ArgumentException($"Bilinmeyen işlem: '{c?.Operation}' (update, delete ya da assign olmalı).", "operationScopes"),
+                },
+                (Core.Contracts.Authorization.RecordScope)c.Scope))];
 
     // Tanımsız değer RoleService'te alan hatası olur (scopeOverrides).
     private static Dictionary<string, Core.Contracts.Authorization.RecordScope>? ToOverrides(

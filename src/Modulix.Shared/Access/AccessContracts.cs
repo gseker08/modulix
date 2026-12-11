@@ -197,7 +197,14 @@ public sealed record RoleDto(
     RoleAssignLevel AssignLevel = RoleAssignLevel.User,
     int UnitCount = 0,
     bool HideOutOfScopeShared = false,
-    IReadOnlyDictionary<string, RecordScope>? ScopeOverrides = null);
+    IReadOnlyDictionary<string, RecordScope>? ScopeOverrides = null,
+    IReadOnlyList<RoleOperationScopeDto>? OperationScopes = null);
+
+/// <summary>
+/// Rolün bir kayıt türünde işlem başına erişim düzeyi hücresi (ADR-0030 eki). <see cref="Operation"/>:
+/// "update", "delete" ya da "assign"; okuma düzeyi rolün kapsamı/tür istisnasıdır, hücre olmaz. Düzey okuma düzeyinden geniş olamaz.
+/// </summary>
+public sealed record RoleOperationScopeDto(string EntityKey, string Operation, RecordScope Scope);
 
 /// <summary>
 /// Rolde kapsamı ayarlanabilen kayıt türü; <see cref="MaxScope"/> platformun o tür için koyduğu tavandır (yoksa <c>null</c>).
@@ -212,6 +219,7 @@ public sealed record RoleTemplateDto(
 /// <summary>
 /// <see cref="Scope"/> verilmezse yeni rol tüm kayıtları görür, mevcut rolün kapsamı değişmez. <see cref="ScopeOverrides"/>
 /// (kayıt türü → kapsam, ADR-0030) verilmezse mevcut istisnalar değişmez; boş küme hepsini kaldırır.
+/// <see cref="OperationScopes"/> (işlem başına düzey hücreleri) için de aynı kural: verilmezse değişmez, boş liste hepsini siler.
 /// </summary>
 public sealed record SaveRoleRequest(
     string Name,
@@ -219,7 +227,8 @@ public sealed record SaveRoleRequest(
     RecordScope? Scope = null,
     RoleAssignLevel? AssignLevel = null,
     bool? HideOutOfScopeShared = null,
-    IReadOnlyDictionary<string, RecordScope>? ScopeOverrides = null);
+    IReadOnlyDictionary<string, RecordScope>? ScopeOverrides = null,
+    IReadOnlyList<RoleOperationScopeDto>? OperationScopes = null);
 
 public sealed record SetMembershipRolesRequest(IReadOnlyList<Guid> RoleIds);
 
