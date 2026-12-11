@@ -1053,3 +1053,59 @@ code {
             margin-left: 0;
         }
 }
+
+/* Şablon düzenleyicisi (ADR-0066): içerik sekmesinde gövde solda, alan listesi sağda; dar ekranda alt alta. */
+.template-editor-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: var(--mx-space-4);
+    align-items: start;
+}
+
+.template-field-list {
+    display: grid;
+    gap: 4px;
+}
+
+.template-field-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--mx-radius-input);
+    background: transparent;
+    color: var(--mx-text-primary);
+    font-size: var(--mx-fs-helper);
+    text-align: left;
+}
+
+    .template-field-item:hover,
+    .template-field-item:focus-visible {
+        background: var(--mx-surface-muted);
+    }
+
+    .template-field-item code {
+        color: var(--mx-text-secondary);
+    }
+
+@media (max-width: 900px) {
+    .template-editor-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Şablonlar > E-posta imzaları: kuruluş imzası ve kullanıcının imzaları yan yana; dar ekranda alt alta. */
+.template-signature-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mx-space-4);
+    align-items: start;
+}
+
+@media (max-width: 900px) {
+    .template-signature-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

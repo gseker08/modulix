@@ -21,6 +21,11 @@ internal sealed class BusinessUnitConfiguration : IEntityTypeConfiguration<Busin
         builder.Property(u => u.Depth).IsRequired();
         builder.Property(u => u.IsActive).IsRequired();
         builder.Property(u => u.CreatedAt).IsRequired();
+        builder.Property(u => u.Division).HasMaxLength(BusinessUnit.DivisionMaxLength);
+        builder.Property(u => u.Phone).HasMaxLength(BusinessUnit.PhoneMaxLength);
+        builder.Property(u => u.Email).HasMaxLength(BusinessUnit.EmailMaxLength);
+        builder.Property(u => u.Website).HasMaxLength(BusinessUnit.WebsiteMaxLength);
+        builder.Property(u => u.Address).HasMaxLength(BusinessUnit.AddressMaxLength);
         builder.Ignore(u => u.IsRoot);
 
         builder.HasAlternateKey(u => new { u.TenantId, u.Id });
@@ -43,6 +48,15 @@ internal sealed class BusinessUnitConfiguration : IEntityTypeConfiguration<Busin
             .HasForeignKey(u => new { u.TenantId, u.ParentId })
             .HasPrincipalKey(u => new { u.TenantId, u.Id })
             .OnDelete(DeleteBehavior.Restrict);
+
+        // Departman yöneticisi (isteğe bağlı): bileşik yabancı anahtar yöneticinin aynı tenant'ın üyeliği olmasını veritabanı
+        // düzeyinde de zorlar. Üyelik fiziksel silinmez (yalnızca davet iptalinde; bekleyen üye yönetici olamaz), bu yüzden Restrict.
+        builder.HasOne<Membership>()
+            .WithMany()
+            .HasForeignKey(u => new { u.TenantId, u.ManagerMembershipId })
+            .HasPrincipalKey(m => new { m.TenantId, m.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(u => new { u.TenantId, u.ManagerMembershipId });
     }
 }
 

@@ -70,6 +70,9 @@ public static class SettingKeys
     public const string AccentDark = "core.appearance.accent-dark";
     public const string RequireTwoFactor = "core.security.require-two-factor";
 
+    /// <summary>Kullanıcılar kendi e-posta imzasını tanımlayabilsin (ADR-0066).</summary>
+    public const string UserSignaturesEnabled = "core.signatures.user-enabled";
+
     /// <summary>Firmanın çalışma günleri ve mesai saatleri (ADR-0049 dilim 6c).</summary>
     public const string WorkDays = "core.calendar.work-days";
 

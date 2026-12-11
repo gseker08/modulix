@@ -37,7 +37,7 @@ public class BusinessUnitTests
     }
 
     [Fact]
-    public void Tree_has_at_most_four_levels()
+    public void Tree_has_at_most_eight_levels()
     {
         var unit = BusinessUnit.CreateRoot("Merkez");
         for (var depth = 1; depth <= BusinessUnit.MaxDepth; depth++)
@@ -45,6 +45,7 @@ public class BusinessUnitTests
             unit = BusinessUnit.CreateChild(unit, $"Seviye {depth}", null, BusinessUnitKinds.Other);
         }
 
+        Assert.Equal(7, BusinessUnit.MaxDepth);
         Assert.Equal(BusinessUnit.MaxDepth, unit.Depth);
         var failure = Assert.Throws<ArgumentException>(() => BusinessUnit.CreateChild(unit, "Çok derin", null, BusinessUnitKinds.Other));
         Assert.Equal("parent", failure.ParamName);
@@ -135,5 +136,135 @@ public class BusinessUnitTests
         member.MoveTo(target);
         Assert.Equal(target, member.BusinessUnitId);
         Assert.Throws<ArgumentException>(() => member.MoveTo(Guid.Empty));
+    }
+
+    [Fact]
+    public void Path_of_the_deepest_unit_fits_the_column()
+    {
+        var unit = BusinessUnit.CreateRoot("Merkez");
+        for (var depth = 1; depth <= BusinessUnit.MaxDepth; depth++)
+        {
+            unit = BusinessUnit.CreateChild(unit, $"Seviye {depth}", null, BusinessUnitKinds.Other);
+        }
+
+        // 8 seviye x (32 karakterlik kimlik + "/") + baştaki "/" = 265
+        Assert.Equal(8 * 33 + 1, unit.Path.Length);
+        Assert.True(unit.Path.Length <= BusinessUnit.PathMaxLength);
+    }
+
+    [Fact]
+    public void MoveTo_recomputes_parent_path_and_depth_and_rebase_updates_descendants()
+    {
+        var root = BusinessUnit.CreateRoot("Merkez");
+        var a = BusinessUnit.CreateChild(root, "A", null, BusinessUnitKinds.Dealer);
+        var b = BusinessUnit.CreateChild(root, "B", null, BusinessUnitKinds.Dealer);
+        var a1 = BusinessUnit.CreateChild(a, "A1", null, BusinessUnitKinds.Other);
+        var a11 = BusinessUnit.CreateChild(a1, "A11", null, BusinessUnitKinds.Other);
+
+        var oldPrefix = a.Path;
+        var oldDepth = a.Depth;
+        a.MoveTo(b, subtreeHeight: 2);
+        foreach (var descendant in new[] { a1, a11 })
+        {
+            descendant.Rebase(oldPrefix, a.Path, a.Depth - oldDepth);
+        }
+
+        Assert.Equal(b.Id, a.ParentId);
+        Assert.Equal($"{root.Path}{b.Id:N}/{a.Id:N}/", a.Path);
+        Assert.Equal(2, a.Depth);
+        Assert.Equal($"{a.Path}{a1.Id:N}/", a1.Path);
+        Assert.Equal(3, a1.Depth);
+        Assert.Equal($"{a.Path}{a1.Id:N}/{a11.Id:N}/", a11.Path);
+        Assert.Equal(4, a11.Depth);
+    }
+
+    [Fact]
+    public void MoveTo_rejects_root_itself_descendants_closed_targets_and_too_deep_subtrees()
+    {
+        var root = BusinessUnit.CreateRoot("Merkez");
+        var a = BusinessUnit.CreateChild(root, "A", null, BusinessUnitKinds.Dealer);
+        var a1 = BusinessUnit.CreateChild(a, "A1", null, BusinessUnitKinds.Other);
+        var closed = BusinessUnit.CreateChild(root, "Kapalı", null, BusinessUnitKinds.Other);
+        closed.Close();
+
+        Assert.Equal("newParent", Assert.Throws<ArgumentException>(() => root.MoveTo(a)).ParamName);
+        Assert.Throws<ArgumentException>(() => a.MoveTo(a));
+        Assert.Throws<ArgumentException>(() => a.MoveTo(a1));
+        Assert.Throws<ArgumentException>(() => a1.MoveTo(closed));
+
+        var deep = root;
+        for (var depth = 1; depth <= BusinessUnit.MaxDepth - 1; depth++)
+        {
+            deep = BusinessUnit.CreateChild(deep, $"D{depth}", null, BusinessUnitKinds.Other);
+        }
+
+        // deep, derinlik 6; yaprak taşınabilir (7), bir alt seviyesi olan alt ağaç taşınamaz (8).
+        a1.MoveTo(deep, subtreeHeight: 0);
+        Assert.Equal(BusinessUnit.MaxDepth, a1.Depth);
+        Assert.Throws<ArgumentException>(() => a.MoveTo(deep, subtreeHeight: 1));
+    }
+
+    [Fact]
+    public void Contact_fields_are_trimmed_validated_and_blank_becomes_null()
+    {
+        var unit = BusinessUnit.CreateRoot("Merkez");
+        unit.SetContact(" Marmara ", " 0212 000 00 00 ", " Bilgi@Acme.com.tr ", " https://acme.com.tr ", " Adres ");
+
+        Assert.Equal("Marmara", unit.Division);
+        Assert.Equal("0212 000 00 00", unit.Phone);
+        Assert.Equal("Bilgi@Acme.com.tr", unit.Email);
+        Assert.Equal("https://acme.com.tr", unit.Website);
+        Assert.Equal("Adres", unit.Address);
+
+        unit.SetContact(" ", "", null, "  ", null);
+        Assert.Null(unit.Division);
+        Assert.Null(unit.Phone);
+        Assert.Null(unit.Email);
+        Assert.Null(unit.Website);
+        Assert.Null(unit.Address);
+    }
+
+    [Theory]
+    [InlineData("email", "yok")]
+    [InlineData("email", "a@b")]
+    [InlineData("email", "a b@c.com")]
+    [InlineData("email", "a@@c.com")]
+    [InlineData("website", "ftp://x.com")]
+    [InlineData("website", "acme.com")]
+    [InlineData("website", "javascript:alert(1)")]
+    [InlineData("division", "TOO_LONG_DIVISION")]
+    [InlineData("phone", "TOO_LONG_PHONE")]
+    [InlineData("address", "TOO_LONG_ADDRESS")]
+    public void Contact_fields_reject_invalid_values(string field, string value)
+    {
+        value = value switch
+        {
+            "TOO_LONG_DIVISION" => new string('a', BusinessUnit.DivisionMaxLength + 1),
+            "TOO_LONG_PHONE" => new string('1', BusinessUnit.PhoneMaxLength + 1),
+            "TOO_LONG_ADDRESS" => new string('a', BusinessUnit.AddressMaxLength + 1),
+            _ => value,
+        };
+        var unit = BusinessUnit.CreateRoot("Merkez");
+
+        var failure = Assert.Throws<ArgumentException>(() => unit.SetContact(
+            field == "division" ? value : null,
+            field == "phone" ? value : null,
+            field == "email" ? value : null,
+            field == "website" ? value : null,
+            field == "address" ? value : null));
+        Assert.Equal(field, failure.ParamName);
+    }
+
+    [Fact]
+    public void Manager_can_be_set_and_cleared_but_not_empty_guid()
+    {
+        var unit = BusinessUnit.CreateRoot("Merkez");
+        var manager = Guid.NewGuid();
+
+        unit.SetManager(manager);
+        Assert.Equal(manager, unit.ManagerMembershipId);
+        unit.SetManager(null);
+        Assert.Null(unit.ManagerMembershipId);
+        Assert.Throws<ArgumentException>(() => unit.SetManager(Guid.Empty));
     }
 }

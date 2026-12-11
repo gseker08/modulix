@@ -1,0 +1,134 @@
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+@inject ToastService Toasts
+
+@* Şablon önizlemesi (ADR-0066): sunucu şablonu seçilen kayıtla doldurur (POST /api/templates/{id}/preview); konu düz metin,
+   gövde sunucuda temizlenmiş HTML'dir ve yalnız bu bileşende MarkupString olarak çizilir. Sunucu yalnız kaydedilmiş ve Etkin
+   şablonu önizler; önizleme kaydedilmiş hâli kullanır. Kayıt türü katalogda yoksa seçici gizlenir, önizleme kayıtsız yapılır. *@
+@if (BlockKey is { } block)
+{
+    <EmptyState Icon="mail" Compact="true" Title="@Texts.Get(block)" />
+}
+else
+{
+    <p class="text-muted">@Texts.Get("templates.preview.help")</p>
+    <div class="form-grid">
+        <div class="span-4">
+            <label class="form-label" for="tpl-prev-lang">@Texts.Get("templates.preview.language")</label>
+            <select id="tpl-prev-lang" class="form-select" @bind="language">
+                @foreach (string l in Languages)
+                {
+                    <option value="@l">@TemplateText.LanguageLabel(l)</option>
+                }
+            </select>
+        </div>
+        @if (PickerEntityKey is { } entityKey)
+        {
+            <div class="span-8">
+                <label class="form-label" for="tpl-prev-record">@Texts.Get("templates.preview.record")</label>
+                <RecordPicker Id="tpl-prev-record" EntityKey="@entityKey" @bind-Value="recordId" />
+                <small class="text-muted">@Texts.Get("templates.preview.recordHelp")</small>
+            </div>
+        }
+    </div>
+
+    <div class="form-actions">
+        <button type="button" class="btn btn-outline-secondary" disabled="@(busy || testBusy)" @onclick="TestEmailAsync" aria-busy="@(testBusy ? "true" : "false")">
+            <AppIcon Name="mail" Size="16" /> @Texts.Get("templates.preview.sendTest")
+        </button>
+        <button type="button" class="btn btn-tonal" disabled="@(busy || testBusy)" @onclick="PreviewAsync" aria-busy="@(busy ? "true" : "false")">
+            <AppIcon Name="eye" Size="16" /> @Texts.Get("templates.preview.run")
+        </button>
+    </div>
+
+    <Notice Text="@message" Failed="true" />
+
+    @if (filled is not null)
+    {
+        <section class="section-card" aria-label="@Texts.Get("templates.preview.result")">
+            <div class="section-card-body">
+                <p><strong>@Texts.Get("templates.content.subject"):</strong> @filled.Subject</p>
+                <div>@((MarkupString)filled.BodyHtml)</div>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private FilledTemplateDto? filled;
+    private string? message;
+    private string language = string.Empty;
+    private Guid? recordId;
+    private bool busy;
+    private bool testBusy;
+
+    [Parameter] public Guid? TemplateId { get; set; }
+
+    /// <summary>Sunucuda kayıtlı durum; Etkin değilse önizleme yapılamaz.</summary>
+    [Parameter] public string? SavedStatus { get; set; }
+
+    /// <summary>Şablonun kayıt türü anahtarı; katalogda yoksa seçici gizlenir.</summary>
+    [Parameter] public string? EntityKey { get; set; }
+
+    [Parameter] public TemplateCatalogDto? Catalog { get; set; }
+
+    /// <summary>Şablonda tanımlı diller.</summary>
+    [Parameter] public IReadOnlyList<string> Languages { get; set; } = [];
+
+    private string? BlockKey => TemplateText.PreviewBlockKey(TemplateId, SavedStatus);
+
+    private string? PickerEntityKey => TemplateText.PickerEntity(Catalog, EntityKey);
+
+    protected override void OnParametersSet()
+    {
+        if (!Languages.Contains(language))
+        {
+            language = Languages.FirstOrDefault() ?? TemplateText.Languages[0];
+        }
+
+        // Kayıt türü değiştiyse eski kayıt seçimi geçersizdir.
+        if (PickerEntityKey is null)
+        {
+            recordId = null;
+        }
+    }
+
+    private FillTemplateRequest Request => new(language, recordId);
+
+    private async Task PreviewAsync()
+    {
+        if (TemplateId is not { } id)
+        {
+            return;
+        }
+
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{id}/preview", Request);
+        busy = false;
+        filled = result.IsSuccess ? result.Value : null;
+        message = result.Error;
+    }
+
+    private async Task TestEmailAsync()
+    {
+        if (TemplateId is not { } id)
+        {
+            return;
+        }
+
+        testBusy = true;
+        message = null;
+        var result = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{id}/test-email", Request);
+        testBusy = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("templates.preview.testSent"));
+        }
+        else
+        {
+            // 429 (saatlik sınır) ve 400 (adres yok, etkin değil) iletisi sunucudan gelir.
+            message = result.Error;
+        }
+    }
+}
