@@ -1,3 +1,5 @@
+using Modulix.Core.Contracts.Authorization;
+
 namespace Modulix.Core.Contracts.Records;
 
 /// <summary>
@@ -9,9 +11,9 @@ public interface IRecordAccess
     /// <summary>
     /// Veri kapsamı (Y8): null ise tüm kayıtlar; aksi halde yalnızca sorumlusu bu kullanıcılardan biri olan kayıtlar.
     /// Kapsam kayıt türüne göre sorulur (ADR-0030): <paramref name="entityKey"/> kapsamı süzülecek kayıt türünün anahtarıdır
-    /// (ör. <c>crm.opportunity</c>). Aktif tenant yoksa boş küme.
+    /// (ör. <c>crm.opportunity</c>); <paramref name="operation"/> kapsamın hangi işlem için sorulduğudur. Aktif tenant yoksa boş küme.
     /// </summary>
-    Task<IReadOnlySet<Guid>?> GetOwnersAsync(string entityKey, CancellationToken cancellationToken);
+    Task<IReadOnlySet<Guid>?> GetOwnersAsync(string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken);
 
     /// <summary>Kullanıcının kayıt türünde işlem izni (modül tenant için açık ve izin rollerinde) var mı?</summary>
     Task<bool> CanAsync(string entityKey, RecordOperation operation, CancellationToken cancellationToken);

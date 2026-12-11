@@ -718,7 +718,7 @@ internal sealed class ForecastWorkflow(
         var canRead = await access.HasPermissionAsync(CrmModule.Permissions.OpportunitiesRead, cancellationToken);
         var amounts = await access.HasPermissionAsync(CrmModule.Permissions.OpportunityAmountsRead, cancellationToken);
         return new Visibility(
-            canRead && amounts, amounts, await recordAccess.GetOwnersAsync(CrmModule.Entities.Opportunity, cancellationToken),
+            canRead && amounts, amounts, await recordAccess.GetOwnersAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Read, cancellationToken),
             await access.HasPermissionAsync(CrmModule.Permissions.ForecastsWrite, cancellationToken),
             await access.HasPermissionAsync(CrmModule.Permissions.ForecastsSubmit, cancellationToken),
             await access.HasPermissionAsync(CrmModule.Permissions.ForecastsLock, cancellationToken),
@@ -956,7 +956,7 @@ internal sealed class ForecastWorkflow(
             return RecordResult<ForecastDetail>.Fail(RecordErrorCode.PermissionDenied, CrmMessages.Planning.ForecastPermission(CrmModule.Permissions.OpportunitiesRead));
         }
 
-        var owners = await recordAccess.GetOwnersAsync(CrmModule.Entities.Opportunity, cancellationToken);
+        var owners = await recordAccess.GetOwnersAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Read, cancellationToken);
         if (owners is null)
         {
             return null;

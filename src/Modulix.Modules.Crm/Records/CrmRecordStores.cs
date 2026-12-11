@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
@@ -177,7 +178,7 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
     /// ile kapsam içi kayıt ayırt edilemez.
     /// </summary>
     private async Task<ServerMessage> WithReferralHintAsync(bool sameParty, CancellationToken cancellationToken) =>
-        await Context.Access.GetOwnersAsync(EntityKey, cancellationToken) is not null
+        await Context.Access.GetOwnersAsync(EntityKey, RecordScopeOperation.Read, cancellationToken) is not null
         && await Context.Access.HidesOutOfScopeSharedRecordsAsync(cancellationToken)
             ? sameParty ? CrmMessages.Company.AlreadyInCrmReferral : CrmMessages.Company.TaxNumberTakenReferral
             : sameParty ? CrmMessages.Company.AlreadyInCrm : CrmMessages.Company.TaxNumberTaken;
@@ -526,7 +527,7 @@ internal sealed partial class ContactRecordStore(CrmStoreContext context) : CrmR
 
         var owner = await Context.Data.Set<Company>().AsNoTracking()
             .Where(c => c.Id == companyId).Select(c => c.OwnerId).SingleOrDefaultAsync(cancellationToken);
-        var scope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Company, cancellationToken);
+        var scope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Company, RecordScopeOperation.Read, cancellationToken);
         var visible = await Context.Access.CanAsync(CrmModule.Entities.Company, RecordOperation.Read, cancellationToken)
             && (scope is null || (owner is { } ownerId && scope.Contains(ownerId)));
         if (!visible)

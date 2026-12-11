@@ -40,8 +40,8 @@ public partial class RecordScopeRulesTests
         var contracts = File.ReadAllText(Path.Combine(
             RepositoryLayout.SourceProject("Modulix.Core.Contracts").Directory!.FullName, "Records", "RecordAccess.cs"));
 
-        Assert.Contains("GetOwnersAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken)", core, StringComparison.Ordinal);
-        Assert.Contains("GetOwnersAsync(string entityKey, CancellationToken cancellationToken)", contracts, StringComparison.Ordinal);
+        Assert.Contains("GetOwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken)", core, StringComparison.Ordinal);
+        Assert.Contains("GetOwnersAsync(string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken)", contracts, StringComparison.Ordinal);
     }
 
     // Yalnızca iptal belirteci alan çağrı; belirteç adları projede ct / cancellationToken. (tenant, belirteç) biçimini derleyici yakalar:

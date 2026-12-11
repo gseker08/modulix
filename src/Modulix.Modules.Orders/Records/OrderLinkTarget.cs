@@ -23,7 +23,7 @@ internal sealed class OrderLinkTarget(IModuleData data, IRecordAccess access) : 
         }
 
         var query = data.Set<SalesOrder>().AsNoTracking().Where(c => c.Id == recordId);
-        if (await access.GetOwnersAsync(EntityKey, cancellationToken) is { } owners)
+        if (await access.GetOwnersAsync(EntityKey, RecordScopeOperation.Read, cancellationToken) is { } owners)
         {
             var ids = owners.Select(id => (Guid?)id).ToList();
             query = query.Where(c => ids.Contains(c.OwnerId));

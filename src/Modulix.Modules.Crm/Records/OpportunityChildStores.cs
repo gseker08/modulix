@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Domain;
@@ -19,7 +20,7 @@ internal static class OpportunityLinks
             return false;
         }
 
-        var scope = await context.Access.GetOwnersAsync(CrmModule.Entities.Opportunity, cancellationToken);
+        var scope = await context.Access.GetOwnersAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Read, cancellationToken);
         return scope is null || (owner.OwnerId is { } ownerId && scope.Contains(ownerId));
     }
 

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Api.Localization;
@@ -213,7 +214,7 @@ public static class TenancySetup
                     return LocalizedProblems.ValidationProblem("entityKey", HostMessages.Tenancy.EntityKeyRequired);
                 }
 
-                var owners = assignable == true ? await scope.GetOwnersAsync(tenant.Current!, entityKey!, ct) : null;
+                var owners = assignable == true ? await scope.GetOwnersAsync(tenant.Current!, entityKey!, RecordScopeOperation.Assign, ct) : null;
                 return Results.Ok((await members.ListActiveAsync(ct))
                     .Where(m => owners is null || owners.Contains(m.UserId))
                     .Select(m => new TenantMemberResponse(m.UserId, m.DisplayName))

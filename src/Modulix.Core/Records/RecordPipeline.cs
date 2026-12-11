@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
@@ -48,7 +49,7 @@ public sealed class RecordPipeline(
         var hidden = await fieldAccess.GetHiddenFieldsAsync(tenant!, store!.EntityKey, cancellationToken);
         var custom = await CustomFieldsAsync(tenant!, store, cancellationToken);
         var data = await store.FindAsync(record.Id, cancellationToken);
-        if (data is null || !await InScopeAsync(tenant!, store!, data, cancellationToken))
+        if (data is null || !await InScopeAsync(tenant!, store!, data, RecordScopeOperation.Read, cancellationToken))
         {
             // Kapsam dışı kayıt, var olmayan kayıtla aynı cevabı alır; varlığı belli edilmez.
             return NotFound<RecordData>();
@@ -69,7 +70,7 @@ public sealed class RecordPipeline(
         var normalized = query with
         {
             // Kapsam sorguda uygulanır; sayfalama ve toplam sayı doğru kalır.
-            Owners = !store!.UsesOwnerScope ? null : await dataScope.GetOwnersAsync(tenant!, store.ScopeEntityKey, cancellationToken),
+            Owners = !store!.UsesOwnerScope ? null : await dataScope.GetOwnersAsync(tenant!, store.ScopeEntityKey, RecordScopeOperation.Read, cancellationToken),
             // Şirket kapsamı (ADR-0008): şirket kapsamlı depoda yalnızca erişilebilir şirketlerin kayıtları.
             Companies = store.CompanyField is null ? null : CompanyScope(),
             Page = Math.Clamp(query.Page, 1, 100_000),
@@ -179,7 +180,7 @@ public sealed class RecordPipeline(
         try
         {
             var created = await store.CreateAsync(values, cancellationToken);
-            if (!await InScopeAsync(tenant!, store, created, cancellationToken))
+            if (!await InScopeAsync(tenant!, store, created, RecordScopeOperation.Assign, cancellationToken))
             {
                 return OwnerOutOfScope<RecordData>(store);
             }
@@ -229,7 +230,7 @@ public sealed class RecordPipeline(
         }
 
         var before = await store!.FindAsync(id, cancellationToken);
-        if (before is null || !await InScopeAsync(tenant!, store, before, cancellationToken))
+        if (before is null || !await InScopeAsync(tenant!, store, before, RecordScopeOperation.Update, cancellationToken))
         {
             return NotFound<RecordData>();
         }
@@ -290,7 +291,7 @@ public sealed class RecordPipeline(
                 return NotFound<RecordData>();
             }
 
-            if (!await InScopeAsync(tenant!, store, updated, cancellationToken))
+            if (!await InScopeAsync(tenant!, store, updated, OwnerChanged(store, before, updated) ? RecordScopeOperation.Assign : RecordScopeOperation.Update, cancellationToken))
             {
                 return OwnerOutOfScope<RecordData>(store);
             }
@@ -324,7 +325,7 @@ public sealed class RecordPipeline(
         }
 
         var before = await store!.FindAsync(record.Id, cancellationToken);
-        if (before is null || !await InScopeAsync(tenant!, store, before, cancellationToken))
+        if (before is null || !await InScopeAsync(tenant!, store, before, RecordScopeOperation.Delete, cancellationToken))
         {
             return NotFound<bool>();
         }
@@ -450,7 +451,7 @@ public sealed class RecordPipeline(
 
         // Hedefi göremeyen, eski kimliğin nereye gittiğini de öğrenmez.
         var target = await store.FindAsync(link.TargetId, cancellationToken);
-        return target is not null && await InScopeAsync(tenant!, store, target, cancellationToken)
+        return target is not null && await InScopeAsync(tenant!, store, target, RecordScopeOperation.Read, cancellationToken)
             ? RecordResult<MergeLink>.Ok(link)
             : NotFound<MergeLink>();
     }
@@ -494,7 +495,7 @@ public sealed class RecordPipeline(
 
         var target = await store.FindAsync(request.TargetId, cancellationToken);
         var source = await store.FindAsync(request.SourceId, cancellationToken);
-        var targetVisible = target is not null && await InScopeAsync(tenant!, store, target, cancellationToken);
+        var targetVisible = target is not null && await InScopeAsync(tenant!, store, target, RecordScopeOperation.Update, cancellationToken);
         if (source is null && targetVisible && await mergeable.FindMergeLinkAsync(request.SourceId, cancellationToken) is { } link)
         {
             // Tekrarlanan istek: kaynak zaten kaldırıldı. Sessizce başarı dönmeyiz; hedefin güncel sürümüyle yeniden denenmeli.
@@ -502,7 +503,7 @@ public sealed class RecordPipeline(
                 $"Bu kayıt zaten birleştirilmiş (hedef: {link.TargetId}, {link.MergedAt:O})."), null, null, null);
         }
 
-        if (source is null || !targetVisible || !await InScopeAsync(tenant!, store, source, cancellationToken))
+        if (source is null || !targetVisible || !await InScopeAsync(tenant!, store, source, RecordScopeOperation.Delete, cancellationToken))
         {
             return new(NotFound<T>(), null, null, null);
         }
@@ -531,11 +532,18 @@ public sealed class RecordPipeline(
 
     private static string OwnerPrefix(IRecordStore store) => store.EntityKey[..(store.EntityKey.IndexOf('.') + 1)];
 
+    // Güncelleme sonrası sahip alanı değiştiyse yeni sahibin denetimi atama sayılır.
+    private static bool OwnerChanged(IRecordStore store, RecordData before, RecordData after)
+    {
+        string field = store.OwnerField ?? OwnedRecordType.OwnerField;
+        return !JsonNode.DeepEquals(before.Values[field], after.Values[field]);
+    }
+
     /// <summary>
     /// Adım 4, veri kapsamı: kayıt türünün sorumlu alanı varsa sorumlu kişinin kapsamında olmalıdır. Sorumlusu boş kayıt
     /// yalnızca "tüm kayıtlar" kapsamında görünür. Kapsam istek başına bir kez hesaplanır (servis saklar).
     /// </summary>
-    private async Task<bool> InScopeAsync(TenantContext tenant, IRecordStore store, RecordData record, CancellationToken cancellationToken)
+    private async Task<bool> InScopeAsync(TenantContext tenant, IRecordStore store, RecordData record, RecordScopeOperation operation, CancellationToken cancellationToken)
     {
         // Şirket kapsamı (ADR-0008): şirket kapsamlı kayıt yalnızca erişilebilir şirketlerde görünür.
         if (!InCompanyScope(store, record))
@@ -543,7 +551,7 @@ public sealed class RecordPipeline(
             return false;
         }
 
-        if (!store.UsesOwnerScope || await dataScope.GetOwnersAsync(tenant, store.ScopeEntityKey, cancellationToken) is not { } owners)
+        if (!store.UsesOwnerScope || await dataScope.GetOwnersAsync(tenant, store.ScopeEntityKey, operation, cancellationToken) is not { } owners)
         {
             return true;
         }

@@ -18,7 +18,7 @@ public sealed class ReportAccessStamp(ICurrentAccess access, IRecordAccess recor
     {
         var permissions = await access.GetPermissionsAsync(cancellationToken);
         var scope = await access.GetScopeAsync(cancellationToken);
-        var owners = await records.GetOwnersAsync(dataset.EntityKey, cancellationToken);
+        var owners = await records.GetOwnersAsync(dataset.EntityKey, RecordScopeOperation.Read, cancellationToken);
 
         var text = new StringBuilder(dataset.Key).Append('|').Append(scope).Append('|');
         text.AppendJoin(',', permissions.Order(StringComparer.Ordinal)).Append('|');

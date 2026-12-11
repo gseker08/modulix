@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Records;
@@ -14,8 +15,8 @@ internal sealed class RecordAccess(
 {
     private static readonly IReadOnlySet<Guid> NoOwners = new HashSet<Guid>();
 
-    public async Task<IReadOnlySet<Guid>?> GetOwnersAsync(string entityKey, CancellationToken cancellationToken) =>
-        tenant.Current is { } current ? await dataScope.GetOwnersAsync(current, entityKey, cancellationToken) : NoOwners;
+    public async Task<IReadOnlySet<Guid>?> GetOwnersAsync(string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        tenant.Current is { } current ? await dataScope.GetOwnersAsync(current, entityKey, operation, cancellationToken) : NoOwners;
 
     public async Task<bool> HidesOutOfScopeSharedRecordsAsync(CancellationToken cancellationToken) =>
         tenant.Current is { } current && await dataScope.HidesOutOfScopeSharedAsync(current, cancellationToken);
