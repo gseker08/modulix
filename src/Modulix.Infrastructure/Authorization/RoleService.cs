@@ -43,8 +43,9 @@ internal sealed class RoleService(
             .Select(g => new { RoleId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.RoleId, g => g.Count, cancellationToken);
         var overrides = await OverridesByRoleAsync(roles.Select(r => r.Id).ToList(), cancellationToken);
+        var cellsByRole = await CellsByRoleAsync(roles.Select(r => r.Id).ToList(), cancellationToken);
         return roles
-            .Select(r => ToSummary(r, overrides.GetValueOrDefault(r.Id)) with
+            .Select(r => ToSummary(r, overrides.GetValueOrDefault(r.Id), cellsByRole.GetValueOrDefault(r.Id)) with
             {
                 MemberCount = counts.GetValueOrDefault(r.Id),
                 UnitCount = unitCounts.GetValueOrDefault(r.Id),
@@ -69,7 +70,8 @@ internal sealed class RoleService(
         RecordScope scope = RecordScope.All,
         RoleAssignLevel? assignLevel = null,
         bool? hideOutOfScopeShared = null,
-        IReadOnlyDictionary<string, RecordScope>? scopeOverrides = null)
+        IReadOnlyDictionary<string, RecordScope>? scopeOverrides = null,
+        IReadOnlyList<RoleOperationScope>? operationScopes = null)
     {
         var tenant = RequireTenant();
         var role = new Role(name, permissions, scope);
@@ -84,12 +86,16 @@ internal sealed class RoleService(
         }
 
         var overrides = NormalizeOverrides(role, scopeOverrides);
+        var cells = NormalizeCells(role, operationScopes);
+        EnsureCellsWithinRead(role, overrides, cells);
         EnsureKnownPermissions(role);
         await EnsureUniqueNameAsync(role.Name, exceptRoleId: null, cancellationToken);
         await EnsureActorMayChangeAsync(actingMembershipId, role.Permissions, cancellationToken);
         await EnsureActorMayGrantScopeAsync(actingMembershipId, role.Scope, cancellationToken);
         await EnsureActorMayGrantOverridesAsync(actingMembershipId, overrides, previous: null, cancellationToken);
         await EnsureWithinLimitsAsync(tenant, role, overrides, previousScope: null, previousOverrides: null, cancellationToken);
+        await EnsureActorMayGrantCellsAsync(actingMembershipId, cells, previous: null, cancellationToken);
+        await EnsureCellsWithinLimitsAsync(tenant, role, cells, previous: null, cancellationToken);
 
         db.Roles.Add(role);
         foreach (var (entityKey, overrideScope) in overrides)
@@ -97,9 +103,14 @@ internal sealed class RoleService(
             db.RoleScopeOverrides.Add(new RoleScopeOverride(role.Id, entityKey, overrideScope));
         }
 
-        AuditRole(tenant, role.Id, AuditAction.Created, before: null, after: Snapshot(role, overrides));
+        foreach (var ((entityKey, operation), cellScope) in cells)
+        {
+            db.RoleScopeOperationOverrides.Add(new RoleScopeOperationOverride(role.Id, entityKey, operation, cellScope));
+        }
+
+        AuditRole(tenant, role.Id, AuditAction.Created, before: null, after: Snapshot(role, overrides, cells));
         await db.SaveChangesAsync(cancellationToken);
-        return ToSummary(role, overrides);
+        return ToSummary(role, overrides, ToCellList(cells));
     }
 
     public async Task<RoleSummary?> UpdateAsync(
@@ -111,7 +122,8 @@ internal sealed class RoleService(
         RecordScope? scope = null,
         RoleAssignLevel? assignLevel = null,
         bool? hideOutOfScopeShared = null,
-        IReadOnlyDictionary<string, RecordScope>? scopeOverrides = null)
+        IReadOnlyDictionary<string, RecordScope>? scopeOverrides = null,
+        IReadOnlyList<RoleOperationScope>? operationScopes = null)
     {
         var tenant = RequireTenant();
         var role = await db.Roles.SingleOrDefaultAsync(r => r.Id == roleId, cancellationToken);
@@ -122,7 +134,9 @@ internal sealed class RoleService(
 
         var existingOverrides = await db.RoleScopeOverrides.Where(o => o.RoleId == role.Id).ToListAsync(cancellationToken);
         var previousOverrides = existingOverrides.ToDictionary(o => o.EntityKey, o => o.Scope, StringComparer.Ordinal);
-        var before = Snapshot(role, previousOverrides);
+        var existingCells = await db.RoleScopeOperationOverrides.Where(o => o.RoleId == role.Id).ToListAsync(cancellationToken);
+        var previousCells = existingCells.ToDictionary(o => (o.EntityKey, o.Operation), o => o.Scope);
+        var before = Snapshot(role, previousOverrides, previousCells);
         var previous = role.Permissions;
         var previousScope = role.Scope;
         role.Rename(name);
@@ -148,6 +162,10 @@ internal sealed class RoleService(
         }
 
         var overrides = scopeOverrides is null ? previousOverrides : NormalizeOverrides(role, scopeOverrides);
+        var cells = operationScopes is null ? previousCells : NormalizeCells(role, operationScopes);
+
+        // Tür istisnası ya da rol kapsamı daraltılıp mevcut hücre okuma düzeyini aşar hale gelirse kayıt reddedilir (hücre de düzeltilmeli).
+        EnsureCellsWithinRead(role, overrides, cells);
         EnsureKnownPermissions(role);
         await EnsureUniqueNameAsync(role.Name, role.Id, cancellationToken);
 
@@ -163,6 +181,8 @@ internal sealed class RoleService(
 
         await EnsureActorMayGrantOverridesAsync(actingMembershipId, overrides, previousOverrides, cancellationToken);
         await EnsureWithinLimitsAsync(tenant, role, overrides, previousScope, previousOverrides, cancellationToken);
+        await EnsureActorMayGrantCellsAsync(actingMembershipId, cells, previousCells, cancellationToken);
+        await EnsureCellsWithinLimitsAsync(tenant, role, cells, previousCells, cancellationToken);
 
         foreach (var row in existingOverrides.Where(o => !overrides.ContainsKey(o.EntityKey)))
         {
@@ -181,14 +201,31 @@ internal sealed class RoleService(
             }
         }
 
-        var after = Snapshot(role, overrides);
+        foreach (var row in existingCells.Where(o => !cells.ContainsKey((o.EntityKey, o.Operation))))
+        {
+            db.RoleScopeOperationOverrides.Remove(row);
+        }
+
+        foreach (var ((entityKey, operation), cellScope) in cells)
+        {
+            if (existingCells.SingleOrDefault(o => o.EntityKey == entityKey && o.Operation == operation) is { } cellRow)
+            {
+                cellRow.SetScope(cellScope);
+            }
+            else
+            {
+                db.RoleScopeOperationOverrides.Add(new RoleScopeOperationOverride(role.Id, entityKey, operation, cellScope));
+            }
+        }
+
+        var after = Snapshot(role, overrides, cells);
         if (!JsonNode.DeepEquals(before, after))
         {
             AuditRole(tenant, role.Id, AuditAction.Updated, before, after);
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return ToSummary(role, overrides);
+        return ToSummary(role, overrides, ToCellList(cells));
     }
 
     public async Task<bool> DeleteAsync(
@@ -231,7 +268,13 @@ internal sealed class RoleService(
         // Rolün kapsam istisnaları rolle birlikte silinir (yabancı anahtar zinciri); denetim kaydında son hâli görünür.
         var removedOverrides = (await OverridesByRoleAsync([role.Id], cancellationToken)).GetValueOrDefault(role.Id);
         db.Roles.Remove(role);
-        AuditRole(tenant, role.Id, AuditAction.Deleted, Snapshot(role, removedOverrides), after: null);
+        var removedCells = (await CellsByRoleAsync([role.Id], cancellationToken)).GetValueOrDefault(role.Id) ?? [];
+        AuditRole(
+            tenant,
+            role.Id,
+            AuditAction.Deleted,
+            Snapshot(role, removedOverrides, removedCells.ToDictionary(c => (c.EntityKey, c.Operation), c => c.Scope)),
+            after: null);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
@@ -790,6 +833,165 @@ internal sealed class RoleService(
         }
     }
 
+    /// <summary>
+    /// İşlem başına düzey hücrelerini doğrular: bilinen, kapsamı ayarlanabilen kayıt türü (alt kayıt türleri ve kapsam kullanmayanlar
+    /// listede yoktur), güncelleme/silme/atama işlemi, tanımlı kapsam, (tür, işlem) başına tek hücre. Sistem rolünde hücre tutulmaz.
+    /// </summary>
+    private Dictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope> NormalizeCells(
+        Role role, IReadOnlyList<RoleOperationScope>? requested)
+    {
+        var result = new Dictionary<(string, RecordScopeOperation), RecordScope>();
+        if (requested is null || requested.Count == 0)
+        {
+            return result;
+        }
+
+        if (role.IsSystem)
+        {
+            throw new RoleConflictException($"'{role.Name}' sistem rolüdür; işlem başına erişim düzeyi verilemez.");
+        }
+
+        var known = scopeTypes.All().Select(t => t.EntityKey).ToHashSet(StringComparer.Ordinal);
+        foreach (RoleOperationScope cell in requested)
+        {
+            if (cell is null || !known.Contains(cell.EntityKey ?? string.Empty))
+            {
+                throw new ArgumentException($"Kapsamı ayarlanamayan ya da bilinmeyen kayıt türü: '{cell?.EntityKey}'.", "operationScopes");
+            }
+
+            if (cell.Operation is not (RecordScopeOperation.Update or RecordScopeOperation.Delete or RecordScopeOperation.Assign))
+            {
+                throw new ArgumentException("Erişim düzeyi yalnızca güncelleme, silme ve atama için tanımlanır.", "operationScopes");
+            }
+
+            if (!Enum.IsDefined(cell.Scope))
+            {
+                throw new ArgumentException("Geçersiz kayıt kapsamı.", "operationScopes");
+            }
+
+            if (!result.TryAdd((cell.EntityKey!, cell.Operation), cell.Scope))
+            {
+                throw new ArgumentException($"'{cell.EntityKey}' türünde aynı işlem için birden çok düzey verildi.", "operationScopes");
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Hücrenin düzeyi rolün o türdeki okuma düzeyini (tür istisnası, yoksa rol kapsamı) aşamaz; karşılaştırılamayan da reddedilir.</summary>
+    private static void EnsureCellsWithinRead(
+        Role role,
+        IReadOnlyDictionary<string, RecordScope> overrides,
+        IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope> cells)
+    {
+        foreach (var ((entityKey, _), cellScope) in cells.OrderBy(c => c.Key.EntityKey, StringComparer.Ordinal))
+        {
+            RecordScope read = overrides.TryGetValue(entityKey, out var overridden) ? overridden : role.Scope;
+            if (!RecordScopeRules.Covers(read, cellScope))
+            {
+                throw new ArgumentException(
+                    $"'{entityKey}' türündeki işlem düzeyi ({ScopeName(cellScope)}) okuma düzeyinden ({ScopeName(read)}) geniş ya da onunla "
+                    + "karşılaştırılamaz olamaz; önce okuma düzeyini genişletin ya da işlem düzeyini daraltın.",
+                    "operationScopes");
+            }
+        }
+    }
+
+    /// <summary>Yeni, değişen ya da kaldırılan her hücre, işlemi yapanın kapsamıyla sınırlıdır (yönetici hariç).</summary>
+    private async Task EnsureActorMayGrantCellsAsync(
+        Guid? actingMembershipId,
+        IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope> cells,
+        IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope>? previous,
+        CancellationToken cancellationToken)
+    {
+        foreach (var key in cells.Keys.Concat(previous?.Keys ?? []).Distinct())
+        {
+            var hasNew = cells.TryGetValue(key, out var wanted);
+            var hasOld = previous is not null && previous.TryGetValue(key, out var old);
+            if (hasNew && hasOld && wanted == previous![key])
+            {
+                continue;
+            }
+
+            if (hasNew)
+            {
+                await EnsureActorMayGrantScopeAsync(actingMembershipId, wanted, cancellationToken);
+            }
+
+            if (hasOld)
+            {
+                await EnsureActorMayGrantScopeAsync(actingMembershipId, previous![key], cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>Platform tavanı hücreye de uygulanır (tür başına tek tavan, bütün işlemler); yalnızca bu istekte değişen hücreler denetlenir.</summary>
+    private async Task EnsureCellsWithinLimitsAsync(
+        TenantContext tenant,
+        Role role,
+        IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope> cells,
+        IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope>? previous,
+        CancellationToken cancellationToken)
+    {
+        if (role.IsSystem || cells.Count == 0)
+        {
+            return;
+        }
+
+        var limits = await scopeLimits.GetAsync(tenant.TenantId, cancellationToken);
+        if (limits.Count == 0)
+        {
+            return;
+        }
+
+        var labels = scopeTypes.All().ToDictionary(t => t.EntityKey, t => t.Label, StringComparer.Ordinal);
+        var exceeded = new List<string>();
+        foreach (var (key, cellScope) in cells.OrderBy(c => c.Key.EntityKey, StringComparer.Ordinal).ThenBy(c => c.Key.Operation))
+        {
+            if (!limits.TryGetValue(key.EntityKey, out var limit)
+                || (previous is not null && previous.TryGetValue(key, out var old) && old == cellScope))
+            {
+                continue;
+            }
+
+            if (!RecordScopeRules.Covers(limit.MaxScope, cellScope))
+            {
+                exceeded.Add($"{labels.GetValueOrDefault(key.EntityKey, key.EntityKey)} (en fazla: {ScopeName(limit.MaxScope)})");
+            }
+        }
+
+        if (exceeded.Count > 0)
+        {
+            throw new RoleConflictException(
+                $"Platform bu firma için kayıt görünürlüğünü sınırlamış; '{role.Name}' rolünün işlem düzeyi şu türlerde sınırı aşıyor: "
+                + $"{string.Join(", ", exceeded.Distinct())}. Düzeyi daraltın.");
+        }
+    }
+
+    private async Task<Dictionary<Guid, List<RoleOperationScope>>> CellsByRoleAsync(
+        IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken)
+    {
+        if (roleIds.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await db.RoleScopeOperationOverrides.AsNoTracking()
+            .Where(o => roleIds.Contains(o.RoleId))
+            .Select(o => new { o.RoleId, o.EntityKey, o.Operation, o.Scope })
+            .ToListAsync(cancellationToken);
+        return rows
+            .GroupBy(o => o.RoleId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(o => o.EntityKey, StringComparer.Ordinal).ThenBy(o => o.Operation)
+                    .Select(o => new RoleOperationScope(o.EntityKey, o.Operation, o.Scope)).ToList());
+    }
+
+    private static List<RoleOperationScope> ToCellList(IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope> cells) =>
+        [.. cells.OrderBy(c => c.Key.EntityKey, StringComparer.Ordinal).ThenBy(c => c.Key.Operation)
+            .Select(c => new RoleOperationScope(c.Key.EntityKey, c.Key.Operation, c.Value))];
+
     private static string ScopeName(RecordScope scope) => scope switch
     {
         RecordScope.All => "Tüm kayıtlar",
@@ -861,7 +1063,24 @@ internal sealed class RoleService(
             ExecutionSource.Api,
             Activity.Current?.TraceId.ToString()));
 
-    private static JsonObject Snapshot(Role role, IReadOnlyDictionary<string, RecordScope>? overrides = null) => new()
+    private static JsonObject Snapshot(
+        Role role,
+        IReadOnlyDictionary<string, RecordScope>? overrides = null,
+        IReadOnlyDictionary<(string EntityKey, RecordScopeOperation Operation), RecordScope>? cells = null)
+    {
+        var snapshot = SnapshotBase(role, overrides);
+        if (cells is { Count: > 0 })
+        {
+            // Hücresiz rolde alan yazılmaz: eski denetim kayıtları ve hücresiz rollerin farkı değişmez.
+            snapshot["operationScopes"] = new JsonArray([.. cells
+                .OrderBy(c => c.Key.EntityKey, StringComparer.Ordinal).ThenBy(c => c.Key.Operation)
+                .Select(c => JsonValue.Create($"{c.Key.EntityKey} / {c.Key.Operation}: {ScopeName(c.Value)}"))]);
+        }
+
+        return snapshot;
+    }
+
+    private static JsonObject SnapshotBase(Role role, IReadOnlyDictionary<string, RecordScope>? overrides) => new()
     {
         ["name"] = role.Name,
         ["isSystem"] = role.IsSystem,
@@ -877,12 +1096,14 @@ internal sealed class RoleService(
     private static JsonArray RoleNames(IEnumerable<Guid> roleIds, IReadOnlyDictionary<Guid, string> names) =>
         new([.. roleIds.Select(id => names.GetValueOrDefault(id, id.ToString())).Order(StringComparer.Ordinal).Select(n => JsonValue.Create(n))]);
 
-    private static RoleSummary ToSummary(Role role, IReadOnlyDictionary<string, RecordScope>? overrides = null) =>
+    private static RoleSummary ToSummary(
+        Role role, IReadOnlyDictionary<string, RecordScope>? overrides = null, IReadOnlyList<RoleOperationScope>? cells = null) =>
         new(role.Id, role.Name, role.Permissions, role.IsSystem)
         {
             Scope = role.Scope,
             AssignLevel = role.AssignLevel,
             HideOutOfScopeShared = role.HideOutOfScopeShared,
             ScopeOverrides = overrides ?? new Dictionary<string, RecordScope>(),
+            OperationScopes = cells ?? [],
         };
 }

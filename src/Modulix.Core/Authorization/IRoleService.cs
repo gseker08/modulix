@@ -22,7 +22,13 @@ public sealed record RoleSummary(Guid Id, string Name, IReadOnlyList<string> Per
 
     /// <summary>Kayıt türüne göre kapsam istisnaları (ADR-0030 K2); anahtar kayıt türüdür. Olmayan türde <see cref="Scope"/> geçerlidir.</summary>
     public IReadOnlyDictionary<string, RecordScope> ScopeOverrides { get; init; } = new Dictionary<string, RecordScope>();
+
+    /// <summary>İşlem başına erişim düzeyi hücreleri (ADR-0030 eki); tür, işlem sırasıyla sıralıdır. Hücresi olmayan işlemde okuma düzeyi geçerlidir.</summary>
+    public IReadOnlyList<RoleOperationScope> OperationScopes { get; init; } = [];
 }
+
+/// <summary>Rolün bir kayıt türünde güncelleme, silme ya da atama için erişim düzeyi hücresi; okuma düzeyi hücre olmaz.</summary>
+public sealed record RoleOperationScope(string EntityKey, RecordScopeOperation Operation, RecordScope Scope);
 
 /// <summary>
 /// Rolde kapsamı ayarlanabilen kayıt türü ve platformun o tür için koyduğu tavan (ADR-0030 K9); tavan yoksa
@@ -72,12 +78,14 @@ public interface IRoleService
         RecordScope scope = RecordScope.All,
         RoleAssignLevel? assignLevel = null,
         bool? hideOutOfScopeShared = null,
-        IReadOnlyDictionary<string, RecordScope>? scopeOverrides = null);
+        IReadOnlyDictionary<string, RecordScope>? scopeOverrides = null,
+        IReadOnlyList<RoleOperationScope>? operationScopes = null);
 
     /// <summary>
     /// Rol bu tenant'ta yoksa <c>null</c>. <paramref name="scope"/> ve <paramref name="assignLevel"/> verilmezse değişmez.
     /// Departmana atanmış bir rolün atanabilir düzeyi "yalnızca kullanıcıya" yapılamaz (önce departman atamaları kaldırılır).
     /// <paramref name="scopeOverrides"/> verilmezse (<c>null</c>) istisnalar değişmez; boş küme hepsini kaldırır.
+    /// <paramref name="operationScopes"/> (işlem başına düzey hücreleri) için de aynı: <c>null</c> değiştirmez, boş liste hepsini siler.
     /// </summary>
     Task<RoleSummary?> UpdateAsync(
         Guid roleId,
@@ -88,7 +96,8 @@ public interface IRoleService
         RecordScope? scope = null,
         RoleAssignLevel? assignLevel = null,
         bool? hideOutOfScopeShared = null,
-        IReadOnlyDictionary<string, RecordScope>? scopeOverrides = null);
+        IReadOnlyDictionary<string, RecordScope>? scopeOverrides = null,
+        IReadOnlyList<RoleOperationScope>? operationScopes = null);
 
     /// <summary>
     /// Kapsamı ayarlanabilen kayıt türleri ve platform tavanları (ADR-0030 K9): rol ekranı tavanı aşan seçenekleri kapalı gösterir.
