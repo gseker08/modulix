@@ -1,10 +1,14 @@
+using System.Globalization;
+using System.Text;
 using Modulix.Api.Access;
 using Modulix.Core.Authorization;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Records;
 using Modulix.Core.Modules;
 using Modulix.Core.Organization;
 using Modulix.Core.Platform;
+using Modulix.Core.Settings;
 using Modulix.Shared.Users;
 
 namespace Modulix.Api.Users;
@@ -23,6 +27,7 @@ public static class UserEndpoints
             .WithTags("Users");
 
         users.MapGet("/", ListAsync);
+        users.MapGet("/export", ExportAsync);
         users.MapGet("/{membershipId:guid}", GetAsync);
         users.MapPost("/invitations", InviteAsync);
         users.MapPost("/{membershipId:guid}/invitation/resend", (Guid membershipId, HttpContext http, IUserAdministration admin, CancellationToken ct) =>
@@ -30,6 +35,7 @@ public static class UserEndpoints
         users.MapDelete("/{membershipId:guid}/invitation", (Guid membershipId, IUserAdministration admin, CancellationToken ct) =>
             Run(() => admin.CancelInvitationAsync(membershipId, ct)));
         users.MapPost("/{membershipId:guid}/disable", DisableAsync);
+        users.MapPost("/{membershipId:guid}/make-administrator", MakeAdministratorAsync);
         users.MapGet("/{membershipId:guid}/owned-records", GetOwnedRecordsAsync);
         users.MapGet("/{membershipId:guid}/access", GetAccessAsync);
         users.MapPost("/{membershipId:guid}/transfer-records", TransferRecordsAsync);
@@ -62,6 +68,118 @@ public static class UserEndpoints
                 Sort = sort,
             }, ct);
         return Results.Ok(new UserPageResponse(result.Items.Select(ToDto).ToList(), result.Page, result.PageSize, result.TotalCount));
+    }
+
+    /// <summary>
+    /// CSV: ad, e-posta, departman, roller, durum, son giriş. Liste ile aynı süzgeç, kapsam ve sıralama (<see cref="IUserAdministration.ExportAsync"/>);
+    /// sayfalama yoktur. Dışa aktarma denetim kaydına yazılır.
+    /// </summary>
+    private static async Task<IResult> ExportAsync(
+        string? search, UserStatus? status, Guid? roleId, bool? twoFactor, Guid? businessUnitId, string? sort,
+        IUserAdministration admin, ITenantSettings settings, IRecordExportAudit exportAudit, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(sort) && !UserSortKeys.All.Contains(sort))
+        {
+            return LocalizedProblems.ValidationProblem("sort", ServerMessages.Validation.InvalidSort, StatusCodes.Status422UnprocessableEntity);
+        }
+
+        UserPage result = await admin.ExportAsync(
+            new UserQuery(search, (MembershipStatus?)status, roleId, 1, AdminCsv.RowLimit)
+            {
+                TwoFactorEnabled = twoFactor,
+                BusinessUnitId = businessUnitId,
+                Sort = sort,
+            }, AdminCsv.RowLimit, ct);
+        if (result.TotalCount > AdminCsv.RowLimit)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: $"Dışa aktarma en çok {AdminCsv.RowLimit} kayıt içerebilir; süzgeci daraltın.");
+        }
+
+        TimeZoneInfo zone = RegionalTime.Find(await settings.GetValueAsync(CoreModule.SettingKeys.TimeZone, ct));
+        var csv = new StringBuilder();
+        csv.Append(AdminCsv.Row(["Ad", "E-posta", "Departman", "Roller", "Durum", "Son giriş"]));
+        foreach (TenantUser user in result.Items)
+        {
+            csv.Append(AdminCsv.Row(
+            [
+                user.DisplayName,
+                user.Email,
+                user.BusinessUnitName,
+                string.Join(", ", user.Roles.Select(r => r.Name)),
+                StatusText(user.Status),
+                user.LastSignInAt is { } last
+                    ? RegionalTime.ToLocal(last, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                    : null,
+            ]));
+        }
+
+        var filters = new Dictionary<string, string>();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            filters["search"] = search;
+        }
+
+        if (status is { } statusFilter)
+        {
+            filters["status"] = statusFilter.ToString();
+        }
+
+        if (roleId is { } roleFilter)
+        {
+            filters["roleId"] = roleFilter.ToString();
+        }
+
+        if (twoFactor is { } twoFactorFilter)
+        {
+            filters["twoFactor"] = twoFactorFilter ? "true" : "false";
+        }
+
+        if (businessUnitId is { } unitFilter)
+        {
+            filters["businessUnitId"] = unitFilter.ToString();
+        }
+
+        await exportAudit.RecordAsync(CoreModule.AuditedEntityKeys.Membership, result.Items.Count, filters, null, ct);
+        return AdminCsv.File(csv.ToString(), FormattableString.Invariant($"kullanicilar-{RegionalTime.ToLocal(DateTimeOffset.UtcNow, zone):yyyy-MM-dd}.csv"));
+    }
+
+    private static string StatusText(MembershipStatus status) => status switch
+    {
+        MembershipStatus.Active => "Etkin",
+        MembershipStatus.Disabled => "Devre dışı",
+        MembershipStatus.Invited => "Davet bekliyor",
+        _ => status.ToString(),
+    };
+
+    /// <summary>
+    /// "Yönetici yap": gövde isteğe bağlıdır (gerekçe, en çok 500 karakter) ve <see cref="DisableAsync"/> gibi elle okunur.
+    /// Kullanıcı zaten yöneticiyse hiçbir şey değişmez (<c>changed: false</c>).
+    /// </summary>
+    private static async Task<IResult> MakeAdministratorAsync(Guid membershipId, HttpRequest http, IUserAdministration admin, CancellationToken ct)
+    {
+        MakeAdministratorRequest? request = null;
+        if (http.HasJsonContentType())
+        {
+            try
+            {
+                request = await http.ReadFromJsonAsync<MakeAdministratorRequest>(ct);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return LocalizedProblems.Problem(StatusCodes.Status400BadRequest, HostMessages.User.BodyUnreadable);
+            }
+        }
+
+        try
+        {
+            return Results.Ok(new MakeAdministratorResponse(await admin.MakeAdministratorAsync(membershipId, request?.Reason, ct)));
+        }
+        catch (Exception ex) when (ToProblem(ex) is { } problem)
+        {
+            return problem;
+        }
     }
 
     private static async Task<IResult> GetAsync(Guid membershipId, IUserAdministration admin, CancellationToken ct) =>

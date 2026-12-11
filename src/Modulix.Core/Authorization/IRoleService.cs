@@ -129,6 +129,14 @@ public interface IRoleService
         Guid membershipId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken, Guid? actingMembershipId = null);
 
     /// <summary>
+    /// "Yönetici yap": sistem Yönetici rolünü üyeliğin mevcut rollerine ekler (diğer roller korunur). İşlemi yapan yönetici
+    /// olmalıdır (<see cref="Platform.UserAdministrationException"/>, AdministratorRequired); üyelik bu tenant'ta yoksa NotFound,
+    /// etkin değilse Conflict. Üyelik zaten yöneticiyse hiçbir şey yazılmaz ve <c>false</c> döner; aksi halde <c>true</c>.
+    /// <paramref name="reason"/> (en çok 500 karakter, aşarsa <see cref="ArgumentException"/>) denetim kaydına yazılır.
+    /// </summary>
+    Task<bool> GrantAdministratorAsync(Guid membershipId, Guid actingMembershipId, string? reason, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Yetki yükseltmeye karşı: yönetici olmayan kişi, izinleri, kapsamı ve kayıt türü istisnaları kendisinde olmayan bir
     /// rolü kimseye veremez ve kimseden alamaz (davet dahil); değilse <see cref="Platform.UserAdministrationException"/>.
     /// </summary>

@@ -8602,6 +8602,7 @@
   "meta.field.core.membership.companies": "Şirketler",
   "meta.field.core.membership.businessUnit": "Departman",
   "meta.field.core.membership.businessUnitChangeReason": "Departman değişikliği gerekçesi",
+  "meta.field.core.membership.adminGrantReason": "Yönetici yapma gerekçesi",
   "meta.field.core.membership.businessUnitRecords": "Departman değişikliğinde kayıtlar",
   "meta.field.core.membership.invitedAt": "Davet",
   "meta.field.core.membership.lockedOut": "Kilit",

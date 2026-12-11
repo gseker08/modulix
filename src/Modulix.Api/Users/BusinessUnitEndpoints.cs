@@ -41,6 +41,9 @@ public static class BusinessUnitEndpoints
         units.MapPut("/{businessUnitId:guid}/active", (Guid businessUnitId, SetBusinessUnitActiveRequest request, IBusinessUnitService service, CancellationToken ct) => RunAsync(async () =>
             await service.SetActiveAsync(businessUnitId, request.IsActive, ct) is { } unit ? Results.Ok(ToDto(unit)) : UnitNotFound()));
 
+        units.MapDelete("/{businessUnitId:guid}", (Guid businessUnitId, IBusinessUnitService service, CancellationToken ct) => RunAsync(async () =>
+            await service.DeleteAsync(businessUnitId, ct) ? Results.NoContent() : UnitNotFound()));
+
         // Üst departmanı değiştirme (ağaçta taşıma): önizleme yazmaz; taşıma gerekçe ister ve denetim kaydı bırakır.
         units.MapGet("/{businessUnitId:guid}/parent-change-preview", (Guid businessUnitId, Guid newParentId, IBusinessUnitService service, CancellationToken ct) => RunAsync(async () =>
             await service.PreviewParentChangeAsync(businessUnitId, newParentId, ct) is { } preview ? Results.Ok(ToDto(preview)) : UnitNotFound()));

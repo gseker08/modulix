@@ -8602,6 +8602,7 @@
   "meta.field.core.membership.companies": "Companies",
   "meta.field.core.membership.businessUnit": "Department",
   "meta.field.core.membership.businessUnitChangeReason": "Department change reason",
+  "meta.field.core.membership.adminGrantReason": "Reason for making administrator",
   "meta.field.core.membership.businessUnitRecords": "Records on department change",
   "meta.field.core.membership.invitedAt": "Invitation",
   "meta.field.core.membership.lockedOut": "Lock",

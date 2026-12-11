@@ -646,6 +646,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddScoped<HrStoreContext>();
+        services.AddScoped<Modulix.Core.Contracts.Tenancy.IBusinessUnitUsage, HrBusinessUnitUsage>();
         services.AddScoped<HrWorkflowGate>();
         services.AddScoped<IPayslipService, PayslipService>();
         services.AddScoped<IRecordStore, EmployeeRecordStore>();

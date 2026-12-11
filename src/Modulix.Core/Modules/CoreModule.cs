@@ -855,7 +855,7 @@ public sealed class CoreModule : IModule
         {
             ["email"] = "E-posta", ["displayName"] = "Ad soyad", ["status"] = "Durum", ["roles"] = "Roller",
             ["companies"] = "Şirketler", ["businessUnit"] = "Departman",
-            ["businessUnitChangeReason"] = "Departman değişikliği gerekçesi", ["businessUnitRecords"] = "Departman değişikliğinde kayıtlar",
+            ["businessUnitChangeReason"] = "Departman değişikliği gerekçesi", ["adminGrantReason"] = "Yönetici yapma gerekçesi", ["businessUnitRecords"] = "Departman değişikliğinde kayıtlar",
             ["invitedAt"] = "Davet", ["lockedOut"] = "Kilit", ["passwordResetRequestedAt"] = "Şifre sıfırlama bağlantısı",
             ["sessionsClosedAt"] = "Oturumları kapatıldı",
         }, "displayName")

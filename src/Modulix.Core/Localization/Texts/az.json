@@ -8602,6 +8602,7 @@
   "meta.field.core.membership.companies": "Şirkətlər",
   "meta.field.core.membership.businessUnit": "Şöbə",
   "meta.field.core.membership.businessUnitChangeReason": "Şöbə dəyişikliyinin səbəbi",
+  "meta.field.core.membership.adminGrantReason": "Administrator təyin etmə səbəbi",
   "meta.field.core.membership.businessUnitRecords": "Şöbə dəyişikliyində qeydlər",
   "meta.field.core.membership.invitedAt": "Dəvət",
   "meta.field.core.membership.lockedOut": "Kilid",

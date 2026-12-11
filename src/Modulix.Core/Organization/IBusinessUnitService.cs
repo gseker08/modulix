@@ -64,7 +64,7 @@ public sealed class BusinessUnitConflictException(string message) : Exception(me
 ///
 /// Kurallar: tenant'ın tek kök departmanı vardır ve kapatılamaz; üst departman etkin olmalıdır; ağaç en fazla sekiz seviyedir (kök dahil, derinlik 0..7);
 /// aynı üst departmanda aynı ad kullanılamaz; üyesi veya etkin alt departmanı olan departman kapatılamaz; kapalı departmana
-/// kullanıcı atanamaz. Departman silinmez.
+/// kullanıcı atanamaz. Yalnızca boş, kapalı, kök olmayan departman silinebilir (<see cref="DeleteAsync"/>).
 /// </summary>
 public interface IBusinessUnitService
 {
@@ -101,6 +101,13 @@ public interface IBusinessUnitService
 
     /// <summary>Departmanı kapatır ya da yeniden açar. Departman yoksa null.</summary>
     Task<BusinessUnitDetail?> SetActiveAsync(Guid businessUnitId, bool isActive, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Boş departmanı siler (ADR-0026). Departman yoksa ya da işlemcinin kapsamı dışındaysa <c>false</c>. Kök, açık, alt departmanı (kapalı dahil),
+    /// üyesi (devre dışı dahil) ya da rol ataması olan departman ve bir modülün "kullanımda" dediği departman
+    /// (<see cref="Contracts.Tenancy.IBusinessUnitUsage"/>) <see cref="BusinessUnitConflictException"/> verir. Silme, önceki durumla denetim kaydına yazılır.
+    /// </summary>
+    Task<bool> DeleteAsync(Guid businessUnitId, CancellationToken cancellationToken);
 
     /// <summary>Kullanıcının departmanı. Üyelik bu tenant'ta yoksa null.</summary>
     Task<MembershipBusinessUnit?> GetMembershipBusinessUnitAsync(Guid membershipId, CancellationToken cancellationToken);
