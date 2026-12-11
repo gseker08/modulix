@@ -120,7 +120,7 @@
                         var id = $"scope-{option}";
                         <div class="form-check">
                             <input id="@id" class="form-check-input" type="radio" name="scope" checked="@(scope == option)"
-                                   disabled="@(!CanGrantScope(option))" @onchange="() => scope = option" />
+                                   disabled="@(!CanGrantScope(option))" @onchange="() => ChooseScope(option)" />
                             <label class="form-check-label" for="@id">
                                 <strong>@AdminLabels.Scope(option)</strong> <span class="text-muted">@AdminLabels.ScopeDescription(option)</span>
                             </label>
@@ -139,8 +139,9 @@
                     <fieldset class="scope-choice">
                         <legend class="form-label">@Texts.Get("admin.roleDetail.overrides")</legend>
                         <p class="text-muted small">@Texts.Get("admin.roleDetail.overridesHelp")</p>
+                        <p class="text-muted">@Texts.Get("admin.roleDetail.opScope.help")</p>
                         <table class="table record-table">
-                            <thead><tr><th>@Texts.Get("admin.roleDetail.col.type")</th><th>@Texts.Get("admin.roleDetail.col.inRole")</th><th>@Texts.Get("admin.roleDetail.col.limit")</th></tr></thead>
+                            <thead><tr><th>@Texts.Get("admin.roleDetail.col.type")</th><th>@Texts.Get("admin.roleDetail.col.inRole")</th>@foreach (var op in Operations){<th>@OpLabel(op)</th>}<th>@Texts.Get("admin.roleDetail.col.limit")</th></tr></thead>
                             <tbody>
                                 @foreach (var type in scopeTypes)
                                 {
@@ -162,7 +163,26 @@
                                             {
                                                 <small class="text-danger d-block">@Texts.Get("admin.roleDetail.defaultExceeds")</small>
                                             }
+                                            @if (resetNotes.TryGetValue(type.EntityKey, out var resetNote))
+                                            {
+                                                <small class="text-muted d-block" role="status">@resetNote</small>
+                                            }
                                         </td>
+                                        @foreach (var op in Operations)
+                                        {
+                                            var opLabel = OpLabel(op);
+                                            <td data-label="@opLabel">
+                                                <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.opScope.for", type.Label, opLabel)"
+                                                        value="@(opScopes.TryGetValue((type.EntityKey, op), out var cell) ? ((int)cell).ToString() : string.Empty)"
+                                                        @onchange="e => ChooseOperation(type.EntityKey, op, e.Value as string)">
+                                                    <option value="">@Texts.Get("admin.roleDetail.opScope.sameAsRead")</option>
+                                                    @foreach (var option in ScopeOptions.Where(o => RecordScopeRules.Covers(ReadScope(type.EntityKey), o)))
+                                                    {
+                                                        <option value="@((int)option)" disabled="@(!CanGrantOverride(option))">@AdminLabels.Scope(option)</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                        }
                                         <td data-label="@Texts.Get("admin.roleDetail.col.limit")">
                                             @if (type.MaxScope is { } max)
                                             {
@@ -182,6 +202,7 @@
                             <button type="button" class="btn btn-tonal" @onclick="LowerToLimits">@Texts.Get("admin.roleDetail.lowerToLimits")</button>
                         }
                         <FieldError Field="scopeOverrides" Errors="errors" />
+                        <FieldError Field="operationScopes" Errors="errors" />
                     </fieldset>
                 }
 
@@ -326,6 +347,18 @@
     // sözlükte kalır ve kaydederken birlikte gönderilir (sunucu korur).
     private IReadOnlyList<RoleScopeTypeDto> scopeTypes = [];
     private Dictionary<string, RecordScope> overrides = new(StringComparer.Ordinal);
+    private static readonly string[] Operations = ["update", "delete", "assign"];
+
+    private static string OpLabel(string operation) => operation switch
+    {
+        "update" => Texts.Get("admin.roleDetail.opScope.update"),
+        "delete" => Texts.Get("admin.roleDetail.opScope.delete"),
+        _ => Texts.Get("admin.roleDetail.opScope.assign"),
+    };
+
+    // İşlem başına düzey hücreleri (ADR-0030 eki): (kayıt türü, işlem) → düzey; hücre yoksa işlem okuma düzeyini kullanır.
+    private Dictionary<(string Entity, string Operation), RecordScope> opScopes = [];
+    private Dictionary<string, string> resetNotes = new(StringComparer.Ordinal);
     private Guid? moveTo;
     private bool loaded;
     private bool deleting;
@@ -343,7 +376,7 @@
     [
         new("form-genel", Texts.Get("crm.quoteDetail.tab.general"), Errors: ErrorCount("name")),
         new("form-izin", Texts.Get("admin.roles.col.permissions"), Errors: ErrorCount("permissions")),
-        new("form-kapsam", Texts.Get("admin.roleDetail.tab.scope"), Errors: ErrorCount("scope", "scopeOverrides", "assignLevel", "hideOutOfScopeShared")),
+        new("form-kapsam", Texts.Get("admin.roleDetail.tab.scope"), Errors: ErrorCount("scope", "scopeOverrides", "operationScopes", "assignLevel", "hideOutOfScopeShared")),
     ];
 
     private bool OnFormTab => tabs.Active.StartsWith("form-", StringComparison.Ordinal);
@@ -432,6 +465,7 @@
         errors = null;
         tabs.Select("form-genel");
         message = null;
+        resetNotes.Clear();
 
         var permissionResult = await Api.GetAsync<List<PermissionDto>>("/api/roles/permissions");
         var roleResult = await Api.GetAsync<List<RoleDto>>("/api/roles");
@@ -450,6 +484,7 @@
             assignLevel = role?.AssignLevel ?? RoleAssignLevel.User;
             hideOutOfScopeShared = role?.HideOutOfScopeShared ?? false;
             overrides = OverridesOf(role);
+            opScopes = OpScopesOf(role);
         }
         else
         {
@@ -461,6 +496,7 @@
             assignLevel = source?.AssignLevel ?? RoleAssignLevel.User;
             hideOutOfScopeShared = source?.HideOutOfScopeShared ?? false;
             overrides = OverridesOf(source);
+            opScopes = OpScopesOf(source);
             templateKey = null;
             skippedFromTemplate = 0;
             templates = source is null ? (await Api.GetAsync<List<RoleTemplateDto>>("/api/roles/templates")).Value ?? [] : [];
@@ -526,6 +562,50 @@
     private static Dictionary<string, RecordScope> OverridesOf(RoleDto? source) =>
         source?.ScopeOverrides is { } items ? new(items, StringComparer.Ordinal) : new(StringComparer.Ordinal);
 
+    private static Dictionary<(string Entity, string Operation), RecordScope> OpScopesOf(RoleDto? source) =>
+        source?.OperationScopes is { } items
+            ? items.ToDictionary(i => (i.EntityKey, i.Operation), i => i.Scope)
+            : [];
+
+    // Türün okuma düzeyi: tür istisnası, yoksa rolün kapsamı.
+    private RecordScope ReadScope(string entityKey) => overrides.TryGetValue(entityKey, out var chosen) ? chosen : scope;
+
+    private void ChooseOperation(string entityKey, string operation, string? value)
+    {
+        if (int.TryParse(value, out var number) && Enum.IsDefined(typeof(RecordScope), number)
+            && RecordScopeRules.Covers(ReadScope(entityKey), (RecordScope)number))
+        {
+            opScopes[(entityKey, operation)] = (RecordScope)number;
+        }
+        else
+        {
+            opScopes.Remove((entityKey, operation));
+        }
+    }
+
+    private void ChooseScope(RecordScope option)
+    {
+        scope = option;
+        NormalizeOperations();
+    }
+
+    // Okuma düzeyi daralınca artık okuma düzeyini aşan hücreler "Okuma ile aynı"ya döner ve satırda not gösterilir.
+    private void NormalizeOperations()
+    {
+        resetNotes.Clear();
+        foreach (var group in opScopes.Where(c => !RecordScopeRules.Covers(ReadScope(c.Key.Entity), c.Value)).GroupBy(c => c.Key.Entity).ToList())
+        {
+            var names = string.Join(", ", group.Select(c => OpLabel(c.Key.Operation)));
+            foreach (var cell in group)
+            {
+                opScopes.Remove(cell.Key);
+            }
+
+            var label = scopeTypes.FirstOrDefault(t => t.EntityKey == group.Key)?.Label ?? group.Key;
+            resetNotes[group.Key] = Texts.Get("admin.roleDetail.opScope.reset", label, names);
+        }
+    }
+
     private void ChooseOverride(string entityKey, string? value)
     {
         if (int.TryParse(value, out var number) && Enum.IsDefined(typeof(RecordScope), number))
@@ -536,6 +616,8 @@
         {
             overrides.Remove(entityKey);
         }
+
+        NormalizeOperations();
     }
 
     private void LowerToLimits()
@@ -544,17 +626,24 @@
         {
             overrides[type.EntityKey] = type.MaxScope!.Value;
         }
+
+        NormalizeOperations();
     }
 
     // Yönetici rolüne yalnızca yönetici taşıyabilir (sunucu da denetler).
     private IEnumerable<RoleDto> MoveTargets() =>
         roles.Where(r => r.Id != role!.Id && (!r.IsSystem || Session.IsAdministrator)).OrderBy(r => r.Name);
 
+    // Her kayıtta tam liste gönderilir (null "değişmez" demektir; boş liste hepsini siler).
+    private List<RoleOperationScopeDto> OperationList() =>
+        opScopes.OrderBy(c => c.Key.Entity, StringComparer.Ordinal).ThenBy(c => c.Key.Operation, StringComparer.Ordinal)
+            .Select(c => new RoleOperationScopeDto(c.Key.Entity, c.Key.Operation, c.Value)).ToList();
+
     private async Task SaveAsync()
     {
         busy = true;
         notice = null;
-        var request = new SaveRoleRequest(name, selected.Order(StringComparer.Ordinal).ToList(), scope, assignLevel, hideOutOfScopeShared, overrides);
+        var request = new SaveRoleRequest(name, selected.Order(StringComparer.Ordinal).ToList(), scope, assignLevel, hideOutOfScopeShared, overrides, OperationList());
         var result = IsNew
             ? await Api.PostAsync<RoleDto>("/api/roles", request)
             : await Api.PutAsync<RoleDto>($"/api/roles/{RoleId}", request);
@@ -584,8 +673,11 @@
             AssignLevel = result.Value.AssignLevel,
             HideOutOfScopeShared = result.Value.HideOutOfScopeShared,
             ScopeOverrides = result.Value.ScopeOverrides,
+            OperationScopes = result.Value.OperationScopes,
         };
         overrides = OverridesOf(role);
+        opScopes = OpScopesOf(role);
+        resetNotes.Clear();
         selected = role.Permissions.ToHashSet();
         message = null;
         errors = null;
