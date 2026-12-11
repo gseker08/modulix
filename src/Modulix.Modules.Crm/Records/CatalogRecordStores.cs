@@ -463,7 +463,8 @@ internal sealed class MeasureUnitRecordStore(CrmStoreContext context) : CrmRecor
         {
             bool factorChanged = stored.FactorToBase != factor;
             IReadOnlyList<Guid> affected = factorChanged ? UnitGroupRules.Descendants(entity.Id, parents) : [entity.Id];
-            if (await data.Set<Product>().AnyAsync(p => affected.Contains(p.BaseUnitId), cancellationToken))
+            if (await data.Set<Product>().AnyAsync(p => affected.Contains(p.BaseUnitId), cancellationToken)
+                || await data.Set<PriceListItem>().AnyAsync(i => i.UnitId != null && affected.Contains(i.UnitId.Value), cancellationToken))
             {
                 throw new RecordValidationException([new RecordFieldError("factorToBase", CrmMessages.Pricing.UnitInUseLocked)]);
             }
@@ -520,6 +521,11 @@ internal sealed class MeasureUnitRecordStore(CrmStoreContext context) : CrmRecor
         if (await Context.Data.Set<Product>().AnyAsync(p => p.BaseUnitId == entity.Id, cancellationToken))
         {
             throw new RecordConflictException(CrmMessages.Pricing.UnitInUse);
+        }
+
+        if (await Context.Data.Set<PriceListItem>().AnyAsync(i => i.UnitId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.Pricing.UnitInPriceItem);
         }
 
         if (entity.IsBase)
@@ -602,6 +608,9 @@ internal sealed class ProductRecordStore(CrmStoreContext context) : CrmRecordSto
         Field.Count<Product>("quantityPrecision", p => p.QuantityPrecision, (p, v) => p.QuantityPrecision = v),
         Field.Money<Product>("cost", p => p.Cost, (p, v) => p.Cost = v),
         Field.Currency<Product>("costCurrency", p => p.CostCurrency, (p, v) => p.CostCurrency = v),
+        Field.Money<Product>("listPrice", p => p.ListPrice, (p, v) => p.ListPrice = v),
+        Field.OptionalCurrency<Product>("listPriceCurrency", p => p.ListPriceCurrency, (p, v) => p.ListPriceCurrency = v),
+        Field.Money<Product>("standardCost", p => p.StandardCost, (p, v) => p.StandardCost = v),
         Field.Minutes<Product>("serviceDurationMinutes", 525_600, p => p.ServiceDurationMinutes, (p, v) => p.ServiceDurationMinutes = v),
         Field.OptionalChoice<Product>("deliveryMode", CatalogRules.DeliveryModes, p => p.DeliveryMode, (p, v) => p.DeliveryMode = v),
         Field.Choice<Product>("chargeType", CatalogRules.ChargeTypes, p => p.ChargeType, (p, v) => p.ChargeType = v),
@@ -681,9 +690,34 @@ internal sealed class ProductRecordStore(CrmStoreContext context) : CrmRecordSto
             errors.Add(new RecordFieldError("serviceDurationMinutes", CrmMessages.Pricing.ServiceDurationServiceOnly));
         }
 
+        if (entity.ListPrice is not null && string.IsNullOrEmpty(entity.ListPriceCurrency))
+        {
+            errors.Add(new RecordFieldError("listPriceCurrency", CrmMessages.Pricing.ListPriceCurrencyRequired));
+        }
+
+        if (entity.ListPrice is null)
+        {
+            entity.ListPriceCurrency = null;
+        }
+
         if (await Context.Data.Set<Product>().AnyAsync(p => p.Id != entity.Id && p.Code == entity.Code, cancellationToken))
         {
             errors.Add(new RecordFieldError("code", CrmMessages.Pricing.ProductCodeTaken));
+        }
+
+        // Fiyat listesi kaleminde (kalem birimi) kullanılan ürünün temel birimi başka birim grubuna çevrilemez.
+        Guid? storedBase = await Context.Data.Set<Product>().AsNoTracking().Where(p => p.Id == entity.Id).Select(p => (Guid?)p.BaseUnitId).SingleOrDefaultAsync(cancellationToken);
+        if (storedBase is { } oldBase && oldBase != entity.BaseUnitId && entity.BaseUnitId != Guid.Empty
+            && await Context.Data.Set<PriceListItem>().AnyAsync(i => i.ProductId == entity.Id && i.UnitId != null, cancellationToken))
+        {
+            var groups = await Context.Data.Set<MeasureUnit>().AsNoTracking().Where(u => u.Id == oldBase || u.Id == entity.BaseUnitId)
+                .Select(u => new { u.Id, u.UnitGroupId, u.GroupKey }).ToListAsync(cancellationToken);
+            var before = groups.FirstOrDefault(u => u.Id == oldBase);
+            var after = groups.FirstOrDefault(u => u.Id == entity.BaseUnitId);
+            if (before is not null && after is not null && (before.UnitGroupId, before.UnitGroupId is null ? before.GroupKey : null) != (after.UnitGroupId, after.UnitGroupId is null ? after.GroupKey : null))
+            {
+                errors.Add(new RecordFieldError("baseUnitId", CrmMessages.Pricing.ProductUnitGroupLocked));
+            }
         }
 
         // Yaşam döngüsü: kayıttaki (veritabanındaki) durumdan yeni duruma geçiş izinli olmalı.

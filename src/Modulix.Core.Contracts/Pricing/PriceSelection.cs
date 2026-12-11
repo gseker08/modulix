@@ -21,8 +21,12 @@ public enum TierMethod
     Flat,
 }
 
-/// <summary>Miktar aralığı [<see cref="MinQuantity"/>, <see cref="MaxQuantity"/>) (üst sınır hariç; boşsa sınırsız). <see cref="IsFree"/> ücretsiz satıştır, fiyatın eksik olması değildir.</summary>
-public sealed record PriceTier(decimal MinQuantity, decimal? MaxQuantity, decimal UnitPrice, bool IsFree = false);
+/// <summary>
+/// Miktar aralığı [<see cref="MinQuantity"/>, <see cref="MaxQuantity"/>) (üst sınır hariç; boşsa sınırsız); temel birimde verilir.
+/// <see cref="IsFree"/> ücretsiz satıştır, fiyatın eksik olması değildir. <see cref="UnitPrice"/> kalem biriminin fiyatıdır;
+/// <see cref="PriceUnitFactor"/> kalem biriminin temel birime katsayısıdır (12'lik koli = 12). <see cref="SourceId"/> kaynak kalem kimliğidir.
+/// </summary>
+public sealed record PriceTier(decimal MinQuantity, decimal? MaxQuantity, decimal UnitPrice, bool IsFree = false, decimal PriceUnitFactor = 1m, Guid? SourceId = null);
 
 /// <summary>Bir ürün için fiyat listesi satırı (liste başlığı bilgisiyle). Yayımlanmış liste değişmez; değişiklik yeni sürümdür.</summary>
 public sealed record PriceListEntry(
@@ -41,7 +45,8 @@ public sealed record PriceSelection(
     decimal Quantity,
     decimal Total,
     bool IsFree,
-    IReadOnlyList<string> Explanation);
+    IReadOnlyList<string> Explanation,
+    PriceTier? Tier = null);
 
 /// <summary>
 /// Fiyat seçimi (tek sunucu tarafı servis). Sıra: açık seçim → müşteri → segment/kanal → tenant varsayılanı.
@@ -144,7 +149,7 @@ public static class PriceSelector
         if (entry.Method == TierMethod.Volume)
         {
             PriceTier? tier = tiers.LastOrDefault(t => quantity >= t.MinQuantity && (t.MaxQuantity is null || quantity < t.MaxQuantity));
-            return tier is null ? null : quantity * tier.UnitPrice;
+            return tier is null ? null : quantity * tier.UnitPrice / tier.PriceUnitFactor;
         }
 
         // Flat: miktarın düştüğü banttaki tutar, miktarla çarpılmaz. Bantlar arasında boşluk olabilir; boşluktaki miktar için fiyat yoktur.
@@ -167,7 +172,7 @@ public static class PriceSelector
             decimal upper = tier.MaxQuantity is { } m ? Math.Min(m, quantity) : quantity;
             if (upper > tier.MinQuantity)
             {
-                total += (upper - tier.MinQuantity) * tier.UnitPrice;
+                total += (upper - tier.MinQuantity) * tier.UnitPrice / tier.PriceUnitFactor;
             }
 
             if (tier.MaxQuantity is null || quantity <= tier.MaxQuantity)
@@ -196,7 +201,19 @@ public static class PriceSelector
             reason,
             $"Liste {entry.ListId} sürüm {entry.Version}, {entry.Currency}, yöntem: {how}.",
             free ? "Ücretsiz satış olarak tanımlı (eksik fiyat değil)." : $"Toplam bedel (indirim/vergi öncesi): {total}.",
-        ]);
+        ], SelectedTier(entry, quantity));
+    }
+
+    /// <summary>Seçilen kademe: Volume/Flat'ta miktarın düştüğü bant, Graduated'da miktarı kapsayan son kademe.</summary>
+    private static PriceTier? SelectedTier(PriceListEntry entry, decimal quantity)
+    {
+        var tiers = entry.Tiers.OrderBy(t => t.MinQuantity).ToList();
+        if (entry.Method == TierMethod.Graduated)
+        {
+            return tiers.FirstOrDefault(t => t.MaxQuantity is null || quantity <= t.MaxQuantity);
+        }
+
+        return tiers.LastOrDefault(t => quantity >= t.MinQuantity && (t.MaxQuantity is null || quantity < t.MaxQuantity));
     }
 
     private static string Describe(PriceListScope scope) => scope switch

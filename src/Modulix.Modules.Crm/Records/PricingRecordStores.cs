@@ -1,9 +1,11 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Pricing;
 using Modulix.Modules.Crm.Domain;
+using Modulix.Modules.Crm.Pricing;
 
 namespace Modulix.Modules.Crm.Records;
 
@@ -197,23 +199,34 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
         || stored.Segment != entity.Segment || stored.ValidFrom != entity.ValidFrom || stored.ValidTo != entity.ValidTo
         || stored.TierMethod != entity.TierMethod;
 
+    // Yayım: kademeler (kalem birimleri temel birime çevrilerek) doğrulanır, sonra Amount dışı her kalemin fiyatı hesaplanıp
+    // UnitPrice olarak dondurulur; yayımdan sonra maliyet/liste fiyatı değişse de fiyat değişmez. Kalem satırlarına ayrı denetim
+    // satırı yazılmaz: dondurma, liste yayım kaydının denetim satırı içinde aynı işlemde yapılır.
     private async Task ValidateForPublishAsync(PriceList entity, List<RecordFieldError> errors, CancellationToken cancellationToken)
     {
-        var items = await Context.Data.Set<PriceListItem>().AsNoTracking().Where(i => i.PriceListId == entity.Id).ToListAsync(cancellationToken);
+        List<PriceListItem> items = await Context.Data.Set<PriceListItem>().Where(i => i.PriceListId == entity.Id).ToListAsync(cancellationToken);
         if (items.Count == 0)
         {
             errors.Add(new RecordFieldError("status", CrmMessages.Pricing.PublishNeedsLines));
             return;
         }
 
+        List<Guid> productIds = [.. items.Select(i => i.ProductId).Distinct()];
+        Dictionary<Guid, Product> products = await Context.Data.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
+        Dictionary<Guid, decimal> factors = await Context.Data.Set<MeasureUnit>().AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FactorToBase, cancellationToken);
+        var resolver = new PriceItemResolver(Context.Data);
+
         foreach (var byProduct in items.GroupBy(i => i.ProductId))
         {
+            Product product = products[byProduct.Key];
             try
             {
-                PriceSelector.ValidateTiers(PriceListItemRecordStore.EntryOf(entity, byProduct));
+                PriceListEntry entry = PriceListItemRecordStore.EntryOf(entity, byProduct, PriceListItemRecordStore.Scale(factors, product.BaseUnitId));
+                PriceSelector.ValidateTiers(entry);
                 if (entity.TierMethod == PricingRules.MethodGraduated)
                 {
-                    EnsureContiguous(byProduct.OrderBy(i => i.MinQuantity).ToList());
+                    EnsureContiguous([.. entry.Tiers.OrderBy(t => t.MinQuantity)]);
                 }
             }
             catch (PricingException ex)
@@ -221,11 +234,28 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
                 errors.Add(new RecordFieldError("status", ex.Message));
                 return;
             }
+
+            foreach (PriceListItem item in byProduct.Where(i => i.PricingMethod != PricingRules.PricingAmount))
+            {
+                PriceItemResult result = await resolver.ResolveAsync(
+                    new PriceItemRequest(entity.Currency, item.ProductId, item.UnitId, item.PricingMethod, item.Percent,
+                        item.RoundingPolicy, item.RoundingOption, item.RoundingAmount),
+                    cancellationToken);
+                if (!result.IsSuccess)
+                {
+                    // Maliyet tutarı iletide yer almaz; yalnızca ürün kodu ve hata iletisi.
+                    errors.Add(new RecordFieldError("status", CrmMessages.Pricing.PublishItemFailed(product.Code, result.ErrorMessage!)));
+                    return;
+                }
+
+                item.UnitPrice = result.ItemUnitPrice!.Value;
+                item.Touch();
+            }
         }
     }
 
-    // Kademeli (Graduated) listede bantlar boşluksuz olmalı; aksi halde miktar karşılanamaz.
-    private static void EnsureContiguous(IReadOnlyList<PriceListItem> tiers)
+    // Kademeli (Graduated) listede bantlar boşluksuz olmalı; aksi halde miktar karşılanamaz (temel birimde).
+    private static void EnsureContiguous(IReadOnlyList<PriceTier> tiers)
     {
         for (int i = 1; i < tiers.Count; i++)
         {
@@ -273,7 +303,35 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
         Field.Quantity<PriceListItem>("maxQuantity", i => i.MaxQuantity, (i, v) => i.MaxQuantity = v),
         Field.Quantity<PriceListItem>("unitPrice", i => i.UnitPrice, (i, v) => i.UnitPrice = v ?? 0m),
         Field.Flag<PriceListItem>("isFree", i => i.IsFree, (i, v) => i.IsFree = v),
+        Field.Reference<PriceListItem, MeasureUnit>("unitId", "Birim bulunamadı.", i => i.UnitId, (i, v) => i.UnitId = v),
+        Field.ReadOnly<PriceListItem>("unitCode", i => i.Unit?.Code),
+        Field.Choice<PriceListItem>("pricingMethod", PricingRules.PricingMethods, i => i.PricingMethod, (i, v) => i.PricingMethod = v),
+        // Tek sütun (Percent), iki kayıt alanı: maliyet tabanlı yöntemde yüzde yalnızca costPercent'ten (hassas alan) okunur/yazılır.
+        PercentField("percent", i => !PricingRules.IsCostBased(i.PricingMethod) ? i.Percent : null,
+            (i, v) => { if (!PricingRules.IsCostBased(i.PricingMethod)) { i.Percent = v; } }),
+        PercentField("costPercent", i => PricingRules.IsCostBased(i.PricingMethod) ? i.Percent : null,
+            (i, v) => { if (PricingRules.IsCostBased(i.PricingMethod)) { i.Percent = v; } }),
+        Field.Choice<PriceListItem>("roundingPolicy", PricingRules.RoundingPolicies, i => i.RoundingPolicy, (i, v) => i.RoundingPolicy = v),
+        Field.OptionalChoice<PriceListItem>("roundingOption", PricingRules.RoundingOptions, i => i.RoundingOption, (i, v) => i.RoundingOption = v),
+        Field.Money<PriceListItem>("roundingAmount", i => i.RoundingAmount, (i, v) => i.RoundingAmount = v),
+        Field.Choice<PriceListItem>("quantitySelling", PricingRules.QuantitySellingOptions, i => i.QuantitySelling, (i, v) => i.QuantitySelling = v),
     ];
+
+    // Yöntem yüzdesi: 0 ile 99999,9999 arası, en çok 4 ondalık (liste yüzdesi 100'ü aşabilir; aralık yöntemine göre AppliedAsync'te denetlenir).
+    private static RecordField<PriceListItem> PercentField(string name, Func<PriceListItem, decimal?> get, Action<PriceListItem, decimal?> set) =>
+        new(name, required: false, nullable: true, node =>
+            {
+                if (node.GetValueKind() != JsonValueKind.Number || !node.AsValue().TryGetValue<decimal>(out decimal value))
+                {
+                    return ParsedValue.Fail(ServerMessages.Validation.Number);
+                }
+
+                return value is < 0 or > 99_999.9999m || decimal.Round(value, 4) != value
+                    ? ParsedValue.Fail(ServerMessages.Validation.Rate)
+                    : ParsedValue.Of(value);
+            },
+            e => get(e) is { } value ? JsonValue.Create(value) : null,
+            (e, v) => set(e, (decimal?)v));
 
     protected override IReadOnlyDictionary<string, RecordFilter<PriceListItem>> Filters { get; } =
         new Dictionary<string, RecordFilter<PriceListItem>>
@@ -282,7 +340,7 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
             ["productId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(i => i.ProductId == id) : null,
         };
 
-    protected override IQueryable<PriceListItem> Load(IQueryable<PriceListItem> source) => source.Include(i => i.Product);
+    protected override IQueryable<PriceListItem> Load(IQueryable<PriceListItem> source) => source.Include(i => i.Product).Include(i => i.Unit);
 
     protected override IOrderedQueryable<PriceListItem> Order(IQueryable<PriceListItem> source) =>
         source.OrderBy(i => i.Product!.Code).ThenBy(i => i.MinQuantity);
@@ -290,11 +348,20 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
     protected override IQueryable<PriceListItem> Search(IQueryable<PriceListItem> source, string term) =>
         source.Where(i => i.Product!.Code.Contains(term) || i.Product.Name.Contains(term));
 
-    /// <summary>Bir ürünün bir listedeki kademelerinden fiyat seçici girişi.</summary>
-    internal static PriceListEntry EntryOf(PriceList list, IEnumerable<PriceListItem> tiers) =>
+    /// <summary>
+    /// Bir ürünün bir listedeki kademelerinden fiyat seçici girişi. Aralık ve fiyat kalem biriminde saklanır; Min/Max temel birime çevrilir,
+    /// <c>PriceUnitFactor</c> (temel birim / kalem birimi) fiyatı bölmeden seçiciye taşınır.
+    /// </summary>
+    internal static PriceListEntry EntryOf(PriceList list, IEnumerable<PriceListItem> tiers, Func<Guid?, decimal> scale) =>
         new(list.Id, (int)Math.Min(list.Version, int.MaxValue), list.Currency, ScopeOf(list), list.Status == PricingRules.ListPublished,
             list.ValidFrom, list.ValidTo, MethodOf(list.TierMethod),
-            [.. tiers.Select(t => new PriceTier(t.MinQuantity, t.MaxQuantity, t.UnitPrice, t.IsFree))]);
+            [.. tiers.Select(t => new PriceTier(t.MinQuantity * scale(t.UnitId), t.MaxQuantity * scale(t.UnitId), t.UnitPrice, t.IsFree, scale(t.UnitId), t.Id))]);
+
+    /// <summary>Kalem birimi katsayısı / ürün temel birim katsayısı; kalem birimi boşsa (temel birim) ya da bilinmiyorsa 1.</summary>
+    internal static Func<Guid?, decimal> Scale(IReadOnlyDictionary<Guid, decimal> factors, Guid baseUnitId) =>
+        unitId => unitId is { } id && factors.TryGetValue(id, out decimal factor) && factors.TryGetValue(baseUnitId, out decimal baseFactor) && baseFactor > 0m
+            ? factor / baseFactor
+            : 1m;
 
     internal static TierMethod MethodOf(string method) => method switch
     {
@@ -324,6 +391,101 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
             errors.Add(new RecordFieldError("priceListId", CrmMessages.Pricing.DraftLinesOnly));
         }
 
+        var product = await Context.Data.Set<Product>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == entity.ProductId, cancellationToken);
+        if (product is null)
+        {
+            throw new RecordValidationException([new RecordFieldError("productId", "Ürün bulunamadı.")]);
+        }
+
+        bool amount = entity.PricingMethod == PricingRules.PricingAmount;
+        bool costBased = PricingRules.IsCostBased(entity.PricingMethod);
+        string percentField = costBased ? "costPercent" : "percent";
+
+        // Birim: ürünün temel birimiyle aynı birim grubunda olmalı (grup yoksa GroupKey).
+        if (entity.UnitId is { } unitId && unitId != product.BaseUnitId)
+        {
+            var pair = await Context.Data.Set<MeasureUnit>().AsNoTracking().Where(u => u.Id == unitId || u.Id == product.BaseUnitId)
+                .Select(u => new { u.Id, u.UnitGroupId, u.GroupKey }).ToListAsync(cancellationToken);
+            var unit = pair.FirstOrDefault(u => u.Id == unitId);
+            var baseUnit = pair.FirstOrDefault(u => u.Id == product.BaseUnitId);
+            if (unit is null || baseUnit is null
+                || (unit.UnitGroupId, unit.UnitGroupId is null ? unit.GroupKey : null) != (baseUnit.UnitGroupId, baseUnit.UnitGroupId is null ? baseUnit.GroupKey : null))
+            {
+                errors.Add(new RecordFieldError("unitId", CrmMessages.Pricing.ItemUnitGroup));
+            }
+        }
+
+        if (amount)
+        {
+            // Tutar yönteminde yüzde ve yuvarlama anlamsızdır; boşa çekilir.
+            entity.Percent = null;
+            entity.RoundingPolicy = PricingRules.RoundingNone;
+            entity.RoundingOption = null;
+            entity.RoundingAmount = null;
+        }
+        else
+        {
+            if (entity.IsFree)
+            {
+                errors.Add(new RecordFieldError("isFree", CrmMessages.Pricing.ItemFreeAmountOnly));
+            }
+
+            if (list.TierMethod == PricingRules.MethodFlat)
+            {
+                errors.Add(new RecordFieldError("pricingMethod", CrmMessages.Pricing.ItemFlatAmountOnly));
+            }
+
+            if (entity.Percent is null)
+            {
+                errors.Add(new RecordFieldError(percentField, CrmMessages.Pricing.ItemPercentRequired));
+            }
+
+            if (entity.RoundingPolicy == PricingRules.RoundingNone)
+            {
+                if (entity.RoundingOption is not null)
+                {
+                    errors.Add(new RecordFieldError("roundingOption", "Yuvarlama yokken seçenek girilemez."));
+                }
+
+                if (entity.RoundingAmount is not null)
+                {
+                    errors.Add(new RecordFieldError("roundingAmount", "Yuvarlama yokken tutar girilemez."));
+                }
+            }
+            else
+            {
+                if (entity.RoundingOption is null)
+                {
+                    errors.Add(new RecordFieldError("roundingOption", "Yuvarlama için seçenek zorunludur."));
+                }
+
+                if (entity.RoundingAmount is null)
+                {
+                    errors.Add(new RecordFieldError("roundingAmount", "Yuvarlama için tutar zorunludur."));
+                }
+            }
+
+            // Fiyat taslakta hesaplanmaz; yayımda dondurulur. Taslakta 0 saklanır.
+            entity.UnitPrice = 0m;
+        }
+
+        if (costBased && !await Context.Permissions.HasPermissionAsync(CrmModule.Permissions.ProductCostsRead, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("pricingMethod", CrmMessages.Pricing.ItemCostPermission));
+        }
+        else if (!amount && errors.Count == 0)
+        {
+            // Yüzde aralığı, eksik maliyet/liste fiyatı, para birimi farkı ve yuvarlama sonucu gerçek ürün verisiyle denetlenir (kur uydurulmaz).
+            PriceItemResult result = await new PriceItemResolver(Context.Data).ResolveAsync(
+                new PriceItemRequest(list.Currency, entity.ProductId, entity.UnitId, entity.PricingMethod, entity.Percent,
+                    entity.RoundingPolicy, entity.RoundingOption, entity.RoundingAmount),
+                cancellationToken);
+            if (!result.IsSuccess)
+            {
+                errors.Add(new RecordFieldError(result.ErrorCode == PricingErrors.InvalidRate ? percentField : "pricingMethod", result.ErrorMessage!));
+            }
+        }
+
         if (entity.IsFree)
         {
             entity.UnitPrice = 0m;
@@ -336,11 +498,13 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
 
         if (errors.Count == 0)
         {
+            // Kademe örtüşmesi kalem birimlerinden bağımsız, temel birime çevrilmiş aralıklarla denetlenir.
             var siblings = await Context.Data.Set<PriceListItem>().AsNoTracking()
                 .Where(i => i.PriceListId == entity.PriceListId && i.ProductId == entity.ProductId && i.Id != entity.Id).ToListAsync(cancellationToken);
+            Dictionary<Guid, decimal> factors = await Context.Data.Set<MeasureUnit>().AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FactorToBase, cancellationToken);
             try
             {
-                PriceSelector.ValidateTiers(EntryOf(list, [.. siblings, entity]));
+                PriceSelector.ValidateTiers(EntryOf(list, [.. siblings, entity], Scale(factors, product.BaseUnitId)));
             }
             catch (PricingException ex)
             {

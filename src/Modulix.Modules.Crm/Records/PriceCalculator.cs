@@ -71,8 +71,9 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
         var listIds = lists.Select(l => l.Id).ToList();
         var items = await data.Set<PriceListItem>().AsNoTracking()
             .Where(i => i.ProductId == product.Id && listIds.Contains(i.PriceListId)).ToListAsync(cancellationToken);
+        var scale = PriceListItemRecordStore.Scale(units.ToDictionary(u => u.Id, u => u.FactorToBase), product.BaseUnitId);
         var entries = lists
-            .Select(l => PriceListItemRecordStore.EntryOf(l, items.Where(i => i.PriceListId == l.Id)) with
+            .Select(l => PriceListItemRecordStore.EntryOf(l, items.Where(i => i.PriceListId == l.Id), scale) with
             {
                 Scope = l.Id == request.PriceListId ? PriceListScope.Explicit : PriceListItemRecordStore.ScopeOf(l),
             })
@@ -80,6 +81,14 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
             .ToList();
         var selection = PriceSelector.Select(entries, baseQuantity, currency, at, request.PriceListId);
         log.AddRange(selection.Explanation);
+
+        // Satılabilir miktar: seçilen kademenin kalemine göre, kalem birimine çevrilmiş miktarda denetlenir (açıklamaya maliyet girmez).
+        var sourceItem = selection.Tier?.SourceId is { } sourceId ? items.FirstOrDefault(i => i.Id == sourceId) : null;
+        if (sourceItem is not null)
+        {
+            PriceItemFormula.ValidateQuantity(sourceItem.QuantitySelling, Math.Round(baseQuantity / scale(sourceItem.UnitId), 8), product.QuantityPrecision);
+        }
+
         var chosen = lists.Single(l => l.Id == selection.List.ListId);
 
         // 3) İndirim: politikalar öncelik sırasıyla ardışık; elle indirim sona eklenir.

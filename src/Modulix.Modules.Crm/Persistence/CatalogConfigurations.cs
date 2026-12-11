@@ -75,6 +75,9 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.TaxCategory).HasMaxLength(30);
         builder.Property(p => p.Cost).HasPrecision(18, 2);
         builder.Property(p => p.CostCurrency).HasMaxLength(3).IsFixedLength().IsUnicode(false).IsRequired();
+        builder.Property(p => p.ListPrice).HasPrecision(18, 2);
+        builder.Property(p => p.ListPriceCurrency).HasMaxLength(3).IsFixedLength().IsUnicode(false);
+        builder.Property(p => p.StandardCost).HasPrecision(18, 2);
         builder.Property(p => p.DeliveryMode).HasMaxLength(20);
         builder.Property(p => p.ChargeType).HasMaxLength(20).IsRequired();
         builder.Property(p => p.RecurringPeriod).HasMaxLength(20);

@@ -49,6 +49,15 @@ internal sealed class PriceListItemConfiguration : IEntityTypeConfiguration<Pric
         builder.Property(i => i.UnitPrice).HasPrecision(28, 10);
         builder.HasIndex(i => new { i.TenantId, i.PriceListId, i.ProductId, i.MinQuantity }).IsUnique().HasDatabaseName("UX_PriceListItems_Tier");
         builder.HasIndex(i => new { i.TenantId, i.ProductId });
+        builder.Property(i => i.PricingMethod).HasMaxLength(30).IsRequired().HasDefaultValue(PricingRules.PricingAmount);
+        builder.Property(i => i.Percent).HasPrecision(9, 4);
+        builder.Property(i => i.RoundingPolicy).HasMaxLength(10).IsRequired().HasDefaultValue(PricingRules.RoundingNone);
+        builder.Property(i => i.RoundingOption).HasMaxLength(10);
+        builder.Property(i => i.RoundingAmount).HasPrecision(18, 4);
+        builder.Property(i => i.QuantitySelling).HasMaxLength(24).IsRequired().HasDefaultValue(PricingRules.QuantityNoControl);
+        builder.HasIndex(i => new { i.TenantId, i.UnitId });
+        builder.HasOne(i => i.Unit).WithMany().HasForeignKey(i => new { i.TenantId, i.UnitId })
+            .HasPrincipalKey(u => new { u.TenantId, u.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.ToTable(t => t.HasCheckConstraint("CK_PriceListItems_Tier",
             "[MinQuantity] >= 0 AND ([MaxQuantity] IS NULL OR [MaxQuantity] > [MinQuantity]) AND [UnitPrice] >= 0 AND ([IsFree] = 0 OR [UnitPrice] = 0)"));
         builder.HasOne(i => i.PriceList).WithMany().HasForeignKey(i => new { i.TenantId, i.PriceListId })
