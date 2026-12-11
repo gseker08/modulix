@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
@@ -29,7 +30,7 @@ internal sealed class CrmSharedRecordVisibility(IModuleData data, IRecordAccess 
         };
         if (entityKey is null
             || !await access.CanAsync(entityKey, RecordOperation.Read, cancellationToken)
-            || await access.GetOwnersAsync(entityKey, cancellationToken) is not { } owners
+            || await access.GetOwnersAsync(entityKey, RecordScopeOperation.Read, cancellationToken) is not { } owners
             || !await access.HidesOutOfScopeSharedRecordsAsync(cancellationToken))
         {
             return null;
@@ -66,7 +67,7 @@ internal sealed class CrmSharedRecordVisibility(IModuleData data, IRecordAccess 
         };
         if (entityKey is null
             || !await access.CanAsync(entityKey, RecordOperation.Read, cancellationToken)
-            || await access.GetOwnersAsync(entityKey, cancellationToken) is not { } owners)
+            || await access.GetOwnersAsync(entityKey, RecordScopeOperation.Read, cancellationToken) is not { } owners)
         {
             return none;
         }

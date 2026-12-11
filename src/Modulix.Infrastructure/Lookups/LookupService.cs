@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
@@ -233,7 +234,7 @@ internal sealed class LookupService(
     private async Task<RecordResult<LookupPage>> SearchMembersAsync(
         LookupInfo info, string? text, int page, int size, CancellationToken cancellationToken)
     {
-        var owners = await scope.GetOwnersAsync(tenantAccessor.Current!, info.Definition.SourceEntityKey, cancellationToken);
+        var owners = await scope.GetOwnersAsync(tenantAccessor.Current!, info.Definition.SourceEntityKey, RecordScopeOperation.Assign, cancellationToken);
         var matches = (await members.ListActiveAsync(cancellationToken))
             .Where(m => owners is null || owners.Contains(m.UserId))
             .Where(m => text is null || TurkishCulture.CompareInfo.IndexOf(m.DisplayName, text, Loose) >= 0)

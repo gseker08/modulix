@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Authorization;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Records;
@@ -208,7 +209,7 @@ public class RecordMergePipelineTests
         public Task<bool> HasPermissionAsync(TenantContext tenant, string entityKey, RecordOperation operation, CancellationToken cancellationToken) =>
             Task.FromResult(permitted());
 
-        public Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken) =>
+        public Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlySet<Guid>?>(inScope() ? null : new HashSet<Guid>());
     }
 

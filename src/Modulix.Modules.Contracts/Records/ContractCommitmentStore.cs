@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Contracts.Domain;
 using Modulix.Modules.Contracts.Lifecycle;
@@ -116,7 +117,7 @@ internal sealed class ContractCommitmentRecordStore(ContractsStoreContext contex
         }
 
         var contract = await data.Set<Contract>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == entity.ContractId, cancellationToken);
-        if (contract is null || (await Context.Access.GetOwnersAsync(ContractsModule.Entities.Contract, cancellationToken) is { } owners && !owners.Contains(contract.OwnerId ?? Guid.Empty)))
+        if (contract is null || (await Context.Access.GetOwnersAsync(ContractsModule.Entities.Contract, RecordScopeOperation.Update, cancellationToken) is { } owners && !owners.Contains(contract.OwnerId ?? Guid.Empty)))
         {
             throw new RecordValidationException([new RecordFieldError("contractId", ContractsMessages.Contract.NotFound)]);
         }

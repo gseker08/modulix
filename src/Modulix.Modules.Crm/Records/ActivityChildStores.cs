@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Activities;
@@ -47,7 +48,7 @@ internal abstract class ActivityChildStore<TChild>(CrmStoreContext context) : Cr
     {
         var query = await ActivityVisibility.DetailVisibleAsync(
             Context.Data.Set<Activity>().AsNoTracking().Where(a => a.Id == activityId), Context, cancellationToken);
-        if (await Context.Access.GetOwnersAsync(CrmModule.Entities.Activity, cancellationToken) is { } owners)
+        if (await Context.Access.GetOwnersAsync(CrmModule.Entities.Activity, RecordScopeOperation.Update, cancellationToken) is { } owners)
         {
             query = query.Where(ActivityVisibility.InScope(Context, owners));
         }

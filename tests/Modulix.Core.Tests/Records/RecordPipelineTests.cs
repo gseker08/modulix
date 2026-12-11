@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Authorization;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Records;
@@ -642,7 +643,7 @@ public class RecordPipelineTests
             Task.FromResult(allow());
 
         // Kapsam dışı: hiçbir sorumlunun kaydı görünmez.
-        public Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken) =>
+        public Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlySet<Guid>?>(allow() ? null : new HashSet<Guid>());
     }
 

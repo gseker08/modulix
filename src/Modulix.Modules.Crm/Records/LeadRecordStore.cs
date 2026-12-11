@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Records;
@@ -327,8 +328,8 @@ internal sealed class LeadRecordStore(CrmStoreContext context) : CrmRecordStore<
     private async Task EnsureReferencesVisibleAsync(Lead entity, JsonObject values, CancellationToken cancellationToken)
     {
         var errors = new List<RecordFieldError>();
-        var companyScope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Company, cancellationToken);
-        var contactScope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Contact, cancellationToken);
+        var companyScope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Company, RecordScopeOperation.Read, cancellationToken);
+        var contactScope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Contact, RecordScopeOperation.Read, cancellationToken);
         var stored = await Context.Data.Set<Lead>().AsNoTracking().Where(l => l.Id == entity.Id)
             .Select(l => new { l.CompanyId, l.ContactId, l.ServiceScope, l.CampaignId }).SingleOrDefaultAsync(cancellationToken);
 

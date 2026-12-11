@@ -23,6 +23,25 @@ public enum RecordScope
     UnitAndBelow = 5,
 }
 
+/// <summary>
+/// Kapsam (sahip kümesi) sorgusunun hangi işlem için sorulduğu. Kayıt izin işleminden (<c>RecordOperation</c>) ayrıdır: yalnızca
+/// sahip kümesinin hangi işleme göre hesaplanacağını söyler. Şimdilik hesap işlemden bağımsızdır.
+/// </summary>
+public enum RecordScopeOperation
+{
+    /// <summary>Okuma: liste, görünürlük, rapor, bağ hedefi.</summary>
+    Read = 1,
+
+    /// <summary>Güncelleme (alt kayıt işlemleri ana kaydın güncellemesidir).</summary>
+    Update = 2,
+
+    /// <summary>Silme.</summary>
+    Delete = 3,
+
+    /// <summary>Sorumlu atama (yeni sahip seçimi).</summary>
+    Assign = 4,
+}
+
 /// <summary>Kayıt kapsamlarının genişlik ve kapsama kuralları; sayısal değere bakılmaz.</summary>
 public static class RecordScopeRules
 {

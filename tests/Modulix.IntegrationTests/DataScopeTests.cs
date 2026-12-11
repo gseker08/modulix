@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Modules;
+using Modulix.Core.Records;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Access;
@@ -103,6 +104,27 @@ public class DataScopeTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         Assert.Equal(HttpStatusCode.BadRequest, (await adminClient.GetAsync("/api/tenant/members?assignable=true")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await adminClient.GetAsync("/api/tenant/members?assignable=true&entityKey=%20")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/tenant/members")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Owner_set_is_cached_per_operation_within_a_scope()
+    {
+        var (tenant, _, _, rep1, _, _) = await SetUpAsync();
+        var membershipId = await factory.GetMembershipIdAsync(rep1.Id, tenant.Id);
+
+        using IServiceScope scope = factory.OpenScope(tenant.Id);
+        IDataScopeService dataScope = scope.ServiceProvider.GetRequiredService<IDataScopeService>();
+        var context = new Modulix.Core.Contracts.Tenancy.TenantContext(tenant.Id, rep1.Id, membershipId);
+
+        var read = await dataScope.GetOwnersAsync(context, "crm.company", RecordScopeOperation.Read, CancellationToken.None);
+        var readAgain = await dataScope.GetOwnersAsync(context, "crm.company", RecordScopeOperation.Read, CancellationToken.None);
+        var update = await dataScope.GetOwnersAsync(context, "crm.company", RecordScopeOperation.Update, CancellationToken.None);
+
+        // Aynı işlem önbellekten gelir; farklı işlem ayrı hesaplanır (bugün içerik aynıdır).
+        Assert.NotNull(read);
+        Assert.Same(read, readAgain);
+        Assert.NotSame(read, update);
+        Assert.Equal(read, update);
     }
 
     [Fact]

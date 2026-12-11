@@ -15,14 +15,14 @@ namespace Modulix.Infrastructure.Authorization;
 internal sealed class MembershipDataScope(
     ModulixDbContext db, MembershipPermissions permissions, ScopeLimits limits, EventHandlingScope handling) : IDataScopeService
 {
-    private readonly Dictionary<(Guid MembershipId, string EntityKey), IReadOnlySet<Guid>?> cached = [];
+    private readonly Dictionary<(Guid MembershipId, string EntityKey, RecordScopeOperation Operation), IReadOnlySet<Guid>?> cached = [];
 
     /// <summary>
     /// Kapsam kayıt türüne göre çözülür (ADR-0030): rolün türe özel istisnası varsa o, yoksa varsayılan kapsamı; sonra platformun
     /// o tür için koyduğu tavana indirilir (okuma tarafı savunması, tavan sonradan daralsa da rol kaydı beklenmez). İstek başına
-    /// (üyelik, tür) çifti için bir kez hesaplanır. Tavan ve istisna kaydı yoksa sonuç eski tek-kapsam hesabıyla aynıdır.
+    /// (üyelik, tür, işlem) üçlüsü için bir kez hesaplanır. Tavan ve istisna kaydı yoksa sonuç eski tek-kapsam hesabıyla aynıdır.
     /// </summary>
-    public async Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken)
+    public async Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entityKey);
 
@@ -31,13 +31,13 @@ internal sealed class MembershipDataScope(
             return null;
         }
 
-        if (cached.TryGetValue((tenant.MembershipId, entityKey), out var hit))
+        if (cached.TryGetValue((tenant.MembershipId, entityKey, operation), out var hit))
         {
             return hit;
         }
 
         var owners = await OwnersAsync(tenant, entityKey, cancellationToken);
-        cached[(tenant.MembershipId, entityKey)] = owners;
+        cached[(tenant.MembershipId, entityKey, operation)] = owners;
         return owners;
     }
 

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
@@ -43,7 +44,7 @@ internal static class CompanyLinks
             return false;
         }
 
-        var scope = await context.Access.GetOwnersAsync(CrmModule.Entities.Company, cancellationToken);
+        var scope = await context.Access.GetOwnersAsync(CrmModule.Entities.Company, RecordScopeOperation.Read, cancellationToken);
         return scope is null || (owner.OwnerId is { } ownerId && scope.Contains(ownerId));
     }
 
@@ -56,7 +57,7 @@ internal static class CompanyLinks
         }
 
         var query = context.Data.Set<Contact>().AsNoTracking().Where(c => c.Id == contactId);
-        if (await context.Access.GetOwnersAsync(CrmModule.Entities.Contact, cancellationToken) is { } scope)
+        if (await context.Access.GetOwnersAsync(CrmModule.Entities.Contact, RecordScopeOperation.Read, cancellationToken) is { } scope)
         {
             query = query.Where(ContactRecordStore.VisibleTo(context.Data, scope));
         }

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 
@@ -27,9 +28,9 @@ public interface IDataScopeService
 {
     /// <summary>
     /// Null: tüm kayıtlar. Aksi halde yalnızca sorumlusu bu kullanıcılardan biri olan kayıtlar. Kapsam kayıt türüne göre
-    /// çözülür (ADR-0030); <paramref name="entityKey"/> süzülecek kayıt türünün anahtarıdır.
+    /// çözülür (ADR-0030); <paramref name="entityKey"/> süzülecek kayıt türünün anahtarıdır; <paramref name="operation"/> kapsamın hangi işlem için sorulduğudur.
     /// </summary>
-    Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken);
+    Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken);
 
     /// <summary>Kapsam dışı ortak kayıtlar gizli mi (ADR-0026 K8); varsayılan hayır.</summary>
     Task<bool> HidesOutOfScopeSharedAsync(TenantContext tenant, CancellationToken cancellationToken) => Task.FromResult(false);
@@ -94,7 +95,7 @@ public sealed class AllowAllPermissions : IPermissionService
 
 public sealed class TenantWideDataScope : IDataScopeService
 {
-    public Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken) =>
+    public Task<IReadOnlySet<Guid>?> GetOwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlySet<Guid>?>(null);
 }
 

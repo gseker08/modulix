@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Modules.Marketing.Contracts;
@@ -155,7 +156,7 @@ internal sealed class SegmentEngine(
         var scopes = new Dictionary<string, IReadOnlySet<Guid>?>(StringComparer.Ordinal);
         foreach (var entityKey in sources.SelectMany(s => s.ScopeEntityKeys).Distinct(StringComparer.Ordinal))
         {
-            scopes[entityKey] = await access.GetOwnersAsync(entityKey, cancellationToken);
+            scopes[entityKey] = await access.GetOwnersAsync(entityKey, RecordScopeOperation.Read, cancellationToken);
         }
 
         var context = new SegmentEvaluationContext(
