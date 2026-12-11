@@ -241,7 +241,7 @@
         summary is { Encountered: > 0, Lost: { } lost } ? $"%{Math.Round(100.0 * lost / summary.Encountered.Value):0}" : "—";
 
     private IReadOnlyList<TabItem> DetailTabs =>
-        [new(TabGeneral, Texts.Get("crm.company.general")), new(TabOpportunities, Texts.Get("crm.opportunities.title"), summary?.Encountered)];
+        [new(TabGeneral, Texts.Get("crm.competitors.single")), new(TabOpportunities, Texts.Get("crm.opportunities.title"), summary?.Encountered)];
 
     private string Get(string key) => texts.GetValueOrDefault(key) ?? string.Empty;
 
