@@ -193,10 +193,16 @@ internal sealed class OpportunityCompetitorConfiguration : IEntityTypeConfigurat
         builder.Property(c => c.AlternativeCurrency).HasMaxLength(Opportunity.CurrencyLength).IsFixedLength().IsUnicode(false);
         builder.Property(c => c.Notes).HasMaxLength(Opportunity.TextMaxLength);
         builder.HasIndex(c => new { c.TenantId, c.OpportunityId });
+        builder.HasIndex(c => new { c.TenantId, c.CompetitorId });
         builder.HasOne<Opportunity>()
             .WithMany()
             .HasForeignKey(c => new { c.TenantId, c.OpportunityId })
             .HasPrincipalKey(o => new { o.TenantId, o.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Competitor>()
+            .WithMany()
+            .HasForeignKey(c => new { c.TenantId, c.CompetitorId })
+            .HasPrincipalKey(r => new { r.TenantId, r.Id })
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

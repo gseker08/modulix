@@ -35,6 +35,7 @@ public static class CrmLookupDefinitions
     public const string QuotePriceList = "crm.quote.price-list";
     public const string QuoteOwner = "crm.quote.owner";
     public const string QuoteLineProduct = "crm.quote-line.product";
+    public const string OpportunityCompetitorCompetitor = "crm.opportunity-competitor.competitor";
     public const string QuoteRuleApprover = "crm.quote-approval-rule.approver";
     public const string QuoteDelegationFrom = "crm.quote-approval-delegation.from";
     public const string QuoteDelegationTo = "crm.quote-approval-delegation.to";
@@ -159,6 +160,16 @@ public static class CrmLookupDefinitions
             // Pasif ya da taslak ürün teklif kalemine eklenemez (QuoteLineRecordStore); seçici yalnızca satılabilir (Aktif) ürünleri getirir.
             FixedFilterName = "status",
             FixedFilterValue = CatalogRules.StatusActive,
+        },
+        new(OpportunityCompetitorCompetitor, CrmModule.Entities.OpportunityCompetitor, "competitorId", "Rakip", LookupTargetKind.Record, CrmModule.Entities.Competitor)
+        {
+            LabelFields = ["name"],
+            SecondaryFields = ["city", "country"],
+            SearchDescription = "Rakip adı, şehir ve ülke",
+            ViewPath = "crm/rakipler/{id}",
+            // Pasif rakip yeni fırsata eklenemez (OpportunityCompetitorRecordStore); seçici yalnızca etkin rakipleri getirir.
+            FixedFilterName = "active",
+            FixedFilterValue = "true",
         },
     ];
 }

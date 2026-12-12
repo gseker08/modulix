@@ -284,6 +284,21 @@ internal static class CrmMessages
         public static ServerMessage CompetitorNotListed =>
             ServerMessage.Of("crm.server.opportunity.competitor-not-listed", "Rakip bu fırsatın rakipleri arasında değil.");
 
+        public static ServerMessage CompetitorNotFound =>
+            ServerMessage.Of("crm.server.opportunity.competitor-record-not-found", "Rakip bulunamadı.");
+
+        public static ServerMessage CompetitorInactive =>
+            ServerMessage.Of("crm.server.opportunity.competitor-record-inactive", "Pasif rakip fırsata eklenemez; önce rakibi etkinleştirin.");
+
+        public static ServerMessage CompetitorAlreadyAdded =>
+            ServerMessage.Of("crm.server.opportunity.competitor-already-added", "Bu rakip fırsata zaten eklenmiş.");
+
+        public static ServerMessage CompetitorNameTaken =>
+            ServerMessage.Of("crm.server.competitor.name-taken", "Bu adla bir rakip zaten kayıtlı.");
+
+        public static ServerMessage CompetitorInUse =>
+            ServerMessage.Of("crm.server.competitor.in-use", "Fırsatlara bağlı rakip silinemez; pasifleştirin.");
+
         public static ServerMessage RecontactInFuture =>
             ServerMessage.Of("crm.server.opportunity.recontact-in-future", "Yeniden iletişim tarihi gelecekte olmalıdır.");
 
