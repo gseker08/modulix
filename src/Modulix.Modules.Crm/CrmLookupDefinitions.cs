@@ -35,6 +35,8 @@ public static class CrmLookupDefinitions
     public const string QuotePriceList = "crm.quote.price-list";
     public const string QuoteOwner = "crm.quote.owner";
     public const string QuoteLineProduct = "crm.quote-line.product";
+    public const string OpportunityPriceList = "crm.opportunity.price-list";
+    public const string OpportunityLineProduct = "crm.opportunity-line.product";
     public const string OpportunityCompetitorCompetitor = "crm.opportunity-competitor.competitor";
     public const string QuoteRuleApprover = "crm.quote-approval-rule.approver";
     public const string QuoteDelegationFrom = "crm.quote-approval-delegation.from";
@@ -158,6 +160,23 @@ public static class CrmLookupDefinitions
             SearchDescription = "Ürün kodu ve adı",
             ViewPath = "crm/urunler",
             // Pasif ya da taslak ürün teklif kalemine eklenemez (QuoteLineRecordStore); seçici yalnızca satılabilir (Aktif) ürünleri getirir.
+            FixedFilterName = "status",
+            FixedFilterValue = CatalogRules.StatusActive,
+        },
+        new(OpportunityPriceList, CrmModule.Entities.Opportunity, "priceListId", "Fiyat listesi", LookupTargetKind.Record, CrmModule.Entities.PriceList)
+        {
+            LabelFields = ["name"],
+            SecondaryFields = ["currency"],
+            SearchDescription = "Fiyat listesi adı ve segment",
+            ViewPath = "crm/fiyat-listeleri",
+        },
+        new(OpportunityLineProduct, CrmModule.Entities.OpportunityLine, "productId", "Ürün", LookupTargetKind.Record, CrmModule.Entities.Product)
+        {
+            LabelFields = ["name"],
+            SecondaryFields = ["code"],
+            SearchDescription = "Ürün kodu ve adı",
+            ViewPath = "crm/urunler",
+            // Pasif ya da taslak ürün fırsat satırına eklenemez (OpportunityLineRecordStore); seçici yalnızca satılabilir (Aktif) ürünleri getirir.
             FixedFilterName = "status",
             FixedFilterValue = CatalogRules.StatusActive,
         },

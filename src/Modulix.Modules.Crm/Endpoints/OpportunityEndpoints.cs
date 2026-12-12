@@ -37,6 +37,9 @@ internal static class OpportunityEndpoints
         ResourceEndpoints.MapResource<OpportunityCompetitorDto, SaveOpportunityCompetitorRequest>(crm, "/api/crm", "opportunity-competitors", CrmModule.Entities.OpportunityCompetitor,
             CrmModule.Permissions.OpportunitiesRead, CrmModule.Permissions.OpportunitiesWrite);
 
+        ResourceEndpoints.MapResource<OpportunityLineDto, SaveOpportunityLineRequest>(crm, "/api/crm", "opportunity-lines", CrmModule.Entities.OpportunityLine,
+            CrmModule.Permissions.OpportunitiesRead, CrmModule.Permissions.OpportunitiesWrite);
+
         var opportunities = crm.MapGroup("/opportunities");
         opportunities.MapGet("/settings", SettingsAsync).RequirePermission(CrmModule.Permissions.OpportunitiesRead);
         opportunities.MapGet("/report", ReportAsync).RequirePermission(CrmModule.Permissions.OpportunitiesRead);
