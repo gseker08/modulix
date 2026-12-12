@@ -70,6 +70,12 @@ public sealed record UserAccessDto(
 /// <summary><see cref="TransferToMembershipId"/> verilirse kişinin kayıtları önce bu üyeye devredilir.</summary>
 public sealed record DisableUserRequest(Guid? TransferToMembershipId);
 
+/// <summary>"Yönetici yap" isteği; gerekçe isteğe bağlıdır (en çok 500 karakter) ve denetim kaydına yazılır.</summary>
+public sealed record MakeAdministratorRequest(string? Reason);
+
+/// <summary><see cref="Changed"/>: yönetici rolü bu istekle eklendi (kullanıcı zaten yöneticiyse <c>false</c>).</summary>
+public sealed record MakeAdministratorResponse(bool Changed);
+
 public sealed record TransferRecordsRequest(Guid ToMembershipId);
 
 public sealed record TransferRecordsResponse(int Transferred);

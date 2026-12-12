@@ -54,7 +54,7 @@
                         </div>
                     </div>
 
-                    <div class="unit-cmd-bar" role="toolbar" aria-label="@Texts.Get("admin.units.commands")">
+                    <div class="unit-cmd-bar list-toolbar" role="toolbar" aria-label="@Texts.Get("admin.units.commands")">
                         <button type="button" class="btn btn-tonal" disabled="@(!unit.IsActive || unit.Depth >= BusinessUnitLimits.MaxDepth)" @onclick="OpenAdd">
                             <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.units.cmd.addChild")
                         </button>
@@ -63,6 +63,15 @@
                             <button type="button" class="btn btn-tonal" disabled="@(!unit.IsActive)" @onclick="OpenMove">
                                 <AppIcon Name="arrow-left-right" Size="16" /> @Texts.Get("admin.units.cmd.changeParent")
                             </button>
+                            @if (!unit.IsActive)
+                            {
+                                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="ToggleActiveAsync">@Texts.Get("admin.units.cmd.reopen")</button>
+                            }
+                        }
+                        <CopyLinkButton Url="@UnitLink(unit.Id)" />
+                        <span class="list-toolbar-spacer"></span>
+                        @if (unit.ParentId is not null)
+                        {
                             @if (unit.IsActive)
                             {
                                 <ConfirmAction Class="btn btn-outline-danger" AriaLabel="@Texts.Get("admin.unitDetail.close")"
@@ -72,10 +81,21 @@
                             }
                             else
                             {
-                                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="ToggleActiveAsync">@Texts.Get("admin.units.cmd.reopen")</button>
+                                <button type="button" class="btn btn-outline-danger" disabled="@(busy || deleteOpen)" @onclick="() => deleteOpen = true">
+                                    <AppIcon Name="trash" Size="16" /> @Texts.Get("admin.units.cmd.delete")
+                                </button>
                             }
                         }
                     </div>
+
+                    @if (deleteOpen && !unit.IsActive && unit.ParentId is not null)
+                    {
+                        @if (deleteError is not null)
+                        {
+                            <div class="alert alert-danger" role="alert">@deleteError</div>
+                        }
+                        <ConfirmBox Text="@Texts.Get("admin.units.deleteQuestion", unit.Name)" Busy="busy" Confirm="DeleteAsync" Cancel="CloseDelete" />
+                    }
 
                     <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("admin.units.tabs")" />
 
@@ -464,6 +484,8 @@
         var unit = loaded.Unit;
         detail = loaded;
         errors = null;
+        deleteOpen = false;
+        deleteError = null;
         (name, code, kind, division) = (unit.Name, unit.Code, unit.Kind, unit.Division);
         (managerId, phone, email, website, address) = (unit.ManagerMembershipId, unit.Phone, unit.Email, unit.Website, unit.Address);
     }
@@ -502,6 +524,38 @@
         }
 
         message = result.FieldErrors.Count > 0 ? null : result.Error;
+    }
+
+    private bool deleteOpen;
+    private string? deleteError;
+
+    private string UnitLink(Guid id) => Navigation.ToAbsoluteUri($"yonetim/departmanlar?id={id}").ToString();
+
+    private void CloseDelete()
+    {
+        deleteOpen = false;
+        deleteError = null;
+    }
+
+    // Kalıcı silme: yalnız kapalı, kök olmayan departman. 409'da sunucunun nedeni onay kutusunun üstünde gösterilir.
+    private async Task DeleteAsync()
+    {
+        Guid? parentId = detail!.Unit.ParentId;
+        busy = true;
+        deleteError = null;
+        var result = await Api.DeleteAsync($"/api/business-units/{selectedId}");
+        busy = false;
+        if (result.Error is { } error)
+        {
+            deleteError = error;
+            return;
+        }
+
+        deleteOpen = false;
+        message = null;
+        Toasts.Success(Texts.Get("admin.units.deleted"));
+        await LoadUnitsAsync();
+        await SelectAsync(parentId ?? units!.First(u => u.ParentId is null).Id);
     }
 
     private async Task ToggleActiveAsync()

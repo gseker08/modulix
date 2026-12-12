@@ -1,6 +1,9 @@
+using System.Text;
 using Modulix.Api.Access;
+using Modulix.Core.Contracts.Records;
 using Modulix.Core.Modules;
 using Modulix.Core.Platform;
+using Modulix.Core.Settings;
 using Modulix.Core.Teams;
 using Modulix.Shared.Users;
 
@@ -16,6 +19,7 @@ public static class TeamEndpoints
             .RequirePermission(CoreModule.Permissions.ManageUsers)
             .WithTags("Teams");
         teams.MapGet("/", async (ITeamService service, CancellationToken ct) => Results.Ok((await service.ListAsync(ct)).Select(ToDto).ToList()));
+        teams.MapGet("/export", ExportAsync);
         teams.MapGet("/{teamId:guid}", async (Guid teamId, ITeamService service, CancellationToken ct) =>
             await service.GetAsync(teamId, ct) is { } team ? Results.Ok(ToDto(team)) : TeamNotFound());
         teams.MapPost("/", (SaveTeamRequest request, ITeamService service, CancellationToken ct) => RunAsync(async () =>
@@ -69,6 +73,22 @@ public static class TeamEndpoints
                 : UserNotFound()));
 
         return app;
+    }
+
+    /// <summary>CSV: ad, açıklama, üye sayısı (ekip listesindeki sütunlar); dışa aktarma denetim kaydına yazılır.</summary>
+    private static async Task<IResult> ExportAsync(ITeamService service, ITenantSettings settings, IRecordExportAudit exportAudit, CancellationToken ct)
+    {
+        IReadOnlyList<TeamSummary> teams = await service.ListAsync(ct);
+        var csv = new StringBuilder();
+        csv.Append(AdminCsv.Row(["Ad", "Açıklama", "Üye sayısı"]));
+        foreach (TeamSummary team in teams)
+        {
+            csv.Append(AdminCsv.Row([team.Name, team.Description, team.MemberCount.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
+        }
+
+        TimeZoneInfo zone = RegionalTime.Find(await settings.GetValueAsync(CoreModule.SettingKeys.TimeZone, ct));
+        await exportAudit.RecordAsync(CoreModule.AuditedEntityKeys.Team, teams.Count, null, null, ct);
+        return AdminCsv.File(csv.ToString(), FormattableString.Invariant($"ekipler-{RegionalTime.ToLocal(DateTimeOffset.UtcNow, zone):yyyy-MM-dd}.csv"));
     }
 
     private static async Task<IResult> RunAsync(Func<Task<IResult>> action)
