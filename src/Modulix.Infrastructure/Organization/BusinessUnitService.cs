@@ -17,7 +17,8 @@ namespace Modulix.Infrastructure.Organization;
 /// Departman değişiklikleri <c>core.business-unit</c>, kullanıcının departmanı <c>core.membership</c> kaydı olarak denetime yazılır.
 /// </summary>
 internal sealed class BusinessUnitService(
-    ModulixDbContext db, ITenantContextAccessor tenantAccessor, MembershipPermissions permissions, IAuditWriter audit) : IBusinessUnitService
+    ModulixDbContext db, ITenantContextAccessor tenantAccessor, MembershipPermissions permissions, IAuditWriter audit,
+    IEnumerable<IBusinessUnitUsage> usages) : IBusinessUnitService
 {
     private const string PathSeparator = " › ";
     private const int ReasonMaxLength = 500;
@@ -387,6 +388,56 @@ internal sealed class BusinessUnitService(
         Audit(tenant, unit.Id, AuditAction.Updated, before, Snapshot(unit, parentName));
         await db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(unit, cancellationToken);
+    }
+
+    public async Task<bool> DeleteAsync(Guid businessUnitId, CancellationToken cancellationToken)
+    {
+        var tenant = RequireTenant();
+        var unit = await db.BusinessUnits.SingleOrDefaultAsync(u => u.Id == businessUnitId, cancellationToken);
+        if (unit is null || !await IsVisibleAsync(unit.Id, cancellationToken))
+        {
+            return false;
+        }
+
+        if (unit.IsRoot)
+        {
+            throw new BusinessUnitConflictException("Kök departman silinemez.");
+        }
+
+        if (unit.IsActive)
+        {
+            throw new BusinessUnitConflictException("Açık departman silinemez; önce departmanı kapatın.");
+        }
+
+        if (await db.BusinessUnits.AnyAsync(u => u.ParentId == unit.Id, cancellationToken))
+        {
+            throw new BusinessUnitConflictException("Alt departmanı olan departman silinemez; önce alt departmanları (kapalı olanlar dahil) silin ya da taşıyın.");
+        }
+
+        if (await db.BusinessUnitMembers.AnyAsync(m => m.BusinessUnitId == unit.Id, cancellationToken))
+        {
+            throw new BusinessUnitConflictException(
+                "Kullanıcısı olan departman silinemez; önce kullanıcıları (devre dışı olanlar dahil) başka bir departmana taşıyın.");
+        }
+
+        if (await db.BusinessUnitRoles.AnyAsync(r => r.BusinessUnitId == unit.Id, cancellationToken))
+        {
+            throw new BusinessUnitConflictException("Rol ataması olan departman silinemez; önce departmanın rollerini kaldırın.");
+        }
+
+        foreach (var usage in usages)
+        {
+            if (await usage.IsInUseAsync(unit.Id, cancellationToken))
+            {
+                throw new BusinessUnitConflictException("Departman bir modülde kullanılıyor (ör. çalışan, duyuru ya da anket hedefi); önce bu kayıtlardaki departmanı değiştirin.");
+            }
+        }
+
+        var before = Snapshot(unit, await ParentNameAsync(unit, cancellationToken));
+        db.BusinessUnits.Remove(unit);
+        Audit(tenant, unit.Id, AuditAction.Deleted, before, after: null);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public async Task<MembershipBusinessUnit?> GetMembershipBusinessUnitAsync(Guid membershipId, CancellationToken cancellationToken)

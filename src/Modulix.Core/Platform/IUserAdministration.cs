@@ -166,6 +166,12 @@ public interface IUserAdministration
 {
     Task<UserPage> ListAsync(UserQuery query, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Dışa aktarma için listenin tamamı: <see cref="ListAsync"/> ile aynı süzgeç, kapsam ve sıralama; sayfalama yoktur
+    /// (<paramref name="limit"/> kayıta kadar). <see cref="UserPage.TotalCount"/> sınırı aşıyorsa liste eksiktir.
+    /// </summary>
+    Task<UserPage> ExportAsync(UserQuery query, int limit, CancellationToken cancellationToken);
+
     /// <summary>Üyelik bu tenant'ta yoksa <c>null</c>.</summary>
     Task<TenantUser?> GetAsync(Guid membershipId, CancellationToken cancellationToken);
 
@@ -236,4 +242,11 @@ public interface IUserAdministration
     /// uygular.
     /// </summary>
     Task SetRolesAsync(Guid membershipId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// "Yönetici yap": sistem Yönetici rolünü kullanıcının rollerine ekler (<see cref="Authorization.IRoleService.GrantAdministratorAsync"/>).
+    /// Kapsam dışı ya da başka tenant'ın üyeliği NotFound; işlemi yapan yönetici değilse AdministratorRequired. Zaten yöneticiyse
+    /// bir şey yapmaz ve <c>false</c> döner.
+    /// </summary>
+    Task<bool> MakeAdministratorAsync(Guid membershipId, string? reason, CancellationToken cancellationToken);
 }

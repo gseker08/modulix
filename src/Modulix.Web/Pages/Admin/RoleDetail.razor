@@ -42,6 +42,13 @@
             }
         </div>
 
+        @if (!IsNew)
+        {
+            <div class="list-toolbar" role="toolbar" aria-label="@Texts.Get("admin.userDetail.commands")">
+                <CopyLinkButton />
+            </div>
+        }
+
         <div class="side-layout">
             <SideTabs Tabs="Sections" State="tabs" Label="@Texts.Get("admin.roleDetail.sections")" Changed="_ => { }" />
             <div class="side-content">

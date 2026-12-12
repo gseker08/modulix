@@ -53,11 +53,16 @@ internal sealed class UserAdministration(
     /// <summary>Aynı davetin yeniden gönderimi arasında beklenecek süre.</summary>
     public static readonly TimeSpan ResendCooldown = TimeSpan.FromMinutes(1);
 
-    public async Task<UserPage> ListAsync(UserQuery query, CancellationToken cancellationToken)
+    public Task<UserPage> ListAsync(UserQuery query, CancellationToken cancellationToken) =>
+        QueryAsync(query, Math.Clamp(query.Page, 1, 100_000), Math.Clamp(query.PageSize, 1, MaxPageSize), cancellationToken);
+
+    // Dışa aktarma liste ile aynı süzgeç, kapsam ve sıralamayı kullanır; yalnızca sayfa boyutu üst sınırı farklıdır.
+    public Task<UserPage> ExportAsync(UserQuery query, int limit, CancellationToken cancellationToken) =>
+        QueryAsync(query, 1, Math.Clamp(limit, 1, 100_000), cancellationToken);
+
+    private async Task<UserPage> QueryAsync(UserQuery query, int page, int pageSize, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        var page = Math.Clamp(query.Page, 1, 100_000);
-        var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
 
         var members =
             from membership in db.Memberships.AsNoTracking()
@@ -751,6 +756,17 @@ internal sealed class UserAdministration(
         {
             throw NotFound();
         }
+    }
+
+    public async Task<bool> MakeAdministratorAsync(Guid membershipId, string? reason, CancellationToken cancellationToken)
+    {
+        var tenant = RequireTenant();
+        if (!await memberScope.CanManageAsync(membershipId, cancellationToken))
+        {
+            throw NotFound();
+        }
+
+        return await roles.GrantAdministratorAsync(membershipId, tenant.MembershipId, reason, cancellationToken);
     }
 
     private TenantContext RequireTenant() =>

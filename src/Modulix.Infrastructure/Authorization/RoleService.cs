@@ -310,18 +310,73 @@ internal sealed class RoleService(
         Guid membershipId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken, Guid? actingMembershipId = null)
     {
         ArgumentNullException.ThrowIfNull(roleIds);
+        return await ApplyMembershipRolesAsync(membershipId, roleIds.ToHashSet(), adminGrantReason: null, actingMembershipId, cancellationToken)
+            != MembershipRolesResult.NotFound;
+    }
+
+    public const int AdminGrantReasonMaxLength = 500;
+
+    public async Task<bool> GrantAdministratorAsync(
+        Guid membershipId, Guid actingMembershipId, string? reason, CancellationToken cancellationToken)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (trimmed is { Length: > AdminGrantReasonMaxLength })
+        {
+            throw new ArgumentException($"Gerekçe en fazla {AdminGrantReasonMaxLength} karakter olabilir.", "reason");
+        }
+
+        var result = await ApplyMembershipRolesAsync(membershipId, wanted: null, trimmed, actingMembershipId, cancellationToken);
+        return result switch
+        {
+            MembershipRolesResult.NotFound => throw new UserAdministrationException(UserAdministrationError.NotFound, "Kullanıcı bulunamadı."),
+            _ => result == MembershipRolesResult.Changed,
+        };
+    }
+
+    private enum MembershipRolesResult
+    {
+        NotFound,
+        Unchanged,
+        Changed,
+    }
+
+    /// <summary>
+    /// Üyelik rol değişikliğinin ortak yolu (kilit, yönetici kuralları, yetki yükseltme denetimi, denetim kaydı).
+    /// <paramref name="wanted"/> <c>null</c> ise "Yönetici yap": sistem rolü mevcut rollere eklenir ve üyelik etkin olmalıdır.
+    /// </summary>
+    private async Task<MembershipRolesResult> ApplyMembershipRolesAsync(
+        Guid membershipId, HashSet<Guid>? wanted, string? adminGrantReason, Guid? actingMembershipId, CancellationToken cancellationToken)
+    {
         var tenant = RequireTenant();
         if (!await MembershipBelongsToTenantAsync(membershipId, tenant.TenantId, cancellationToken))
         {
-            return false;
+            return MembershipRolesResult.NotFound;
         }
 
-        var wanted = roleIds.ToHashSet();
-        var found = await db.Roles.Where(r => wanted.Contains(r.Id)).Select(r => r.Id).ToListAsync(cancellationToken);
-        var missing = wanted.Except(found).ToList();
-        if (missing.Count > 0)
+        var grantAdministrator = wanted is null;
+        if (grantAdministrator)
         {
-            throw new ArgumentException($"Bu tenant'ta bulunmayan rol: {string.Join(", ", missing)}.", nameof(roleIds));
+            var status = await db.Memberships.AsNoTracking()
+                .Where(m => m.Id == membershipId)
+                .Select(m => m.Status)
+                .SingleAsync(cancellationToken);
+            if (status != MembershipStatus.Active)
+            {
+                throw new UserAdministrationException(
+                    UserAdministrationError.Conflict, "Yönetici yapılabilmesi için kullanıcının üyeliği etkin olmalıdır.");
+            }
+
+            // Sistem rolü yoksa oluşturulur (kilit yalnızca var olan satırı tutabilir).
+            await EnsureSystemRoleAsync(cancellationToken);
+        }
+        else
+        {
+            var found = await db.Roles.Where(r => wanted!.Contains(r.Id)).Select(r => r.Id).ToListAsync(cancellationToken);
+            var missing = wanted!.Except(found).ToList();
+            if (missing.Count > 0)
+            {
+                throw new ArgumentException($"Bu tenant'ta bulunmayan rol: {string.Join(", ", missing)}.", "roleIds");
+            }
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -329,51 +384,58 @@ internal sealed class RoleService(
         var systemRoleId = await administrators.LockAsync(cancellationToken);
         var current = await db.MembershipRoles.Where(mr => mr.MembershipId == membershipId).ToListAsync(cancellationToken);
         var currentIds = current.Select(mr => mr.RoleId).ToHashSet();
+        HashSet<Guid> target = wanted ?? [.. currentIds, systemRoleId!.Value];
 
         if (actingMembershipId is { } actor
             && systemRoleId is { } system
-            && (currentIds.Contains(system) || wanted.Contains(system)))
+            && (currentIds.Contains(system) || target.Contains(system)))
         {
             await administrators.EnsureIsAdministratorAsync(system, actor, cancellationToken);
         }
 
-        if (systemRoleId is { } systemId && currentIds.Contains(systemId) && !wanted.Contains(systemId))
+        if (systemRoleId is { } systemId && currentIds.Contains(systemId) && !target.Contains(systemId))
         {
             await administrators.EnsureAnotherActiveAdministratorAsync(systemId, membershipId, cancellationToken);
         }
 
-        if (currentIds.SetEquals(wanted))
+        if (currentIds.SetEquals(target))
         {
-            return true;
+            return MembershipRolesResult.Unchanged;
         }
 
         // Yetki yükseltmeye karşı: verilen ya da alınan her rol, işlemi yapanın elindeki izin ve kapsamla sınırlıdır
         // (departman rolü atamasıyla aynı kural; yönetici hariç).
         if (actingMembershipId is { } acting)
         {
-            await EnsureActorMayAssignRolesAsync(acting, [.. wanted.Except(currentIds), .. currentIds.Except(wanted)], cancellationToken);
+            await EnsureActorMayAssignRolesAsync(acting, [.. target.Except(currentIds), .. currentIds.Except(target)], cancellationToken);
         }
 
-        db.MembershipRoles.RemoveRange(current.Where(mr => !wanted.Contains(mr.RoleId)));
-        foreach (var roleId in wanted.Except(currentIds))
+        db.MembershipRoles.RemoveRange(current.Where(mr => !target.Contains(mr.RoleId)));
+        foreach (var roleId in target.Except(currentIds))
         {
             db.MembershipRoles.Add(new MembershipRole(membershipId, roleId));
         }
 
         var names = await db.Roles.AsNoTracking()
-            .Where(r => currentIds.Contains(r.Id) || wanted.Contains(r.Id))
+            .Where(r => currentIds.Contains(r.Id) || target.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, r => r.Name, cancellationToken);
+        var after = new JsonObject { ["roles"] = RoleNames(target, names) };
+        if (adminGrantReason is not null)
+        {
+            after["adminGrantReason"] = adminGrantReason;
+        }
+
         Audit(
             tenant,
             MembershipEntityKey,
             membershipId,
             AuditAction.Updated,
             new JsonObject { ["roles"] = RoleNames(currentIds, names) },
-            new JsonObject { ["roles"] = RoleNames(wanted, names) });
+            after);
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return MembershipRolesResult.Changed;
     }
 
     public async Task EnsureActorMayAssignRolesAsync(Guid actingMembershipId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken)
