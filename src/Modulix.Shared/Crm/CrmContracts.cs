@@ -92,6 +92,7 @@ public static class CrmEntityKeys
     public const string Opportunity = "crm.opportunity";
     public const string OpportunityContact = "crm.opportunity-contact";
     public const string OpportunityCompetitor = "crm.opportunity-competitor";
+    public const string OpportunityLine = "crm.opportunity-line";
     public const string Competitor = "crm.competitor";
     public const string Activity = "crm.activity";
     public const string Lead = "crm.lead";
@@ -321,7 +322,9 @@ public sealed record OpportunityDto(
     int CloseDateChangeCount = 0,
     Guid? PrimaryQuoteId = null,
     List<string>? ServiceScope = null,
-    Guid? CampaignId = null);
+    Guid? CampaignId = null,
+    Guid? PriceListId = null,
+    string AmountSource = "Manual");
 
 public sealed record SaveOpportunityRequest(
     string Title,
@@ -354,7 +357,9 @@ public sealed record SaveOpportunityRequest(
     string? NextAction = null,
     DateOnly? NextActionDate = null,
     List<string>? ServiceScope = null,
-    Guid? CampaignId = null);
+    Guid? CampaignId = null,
+    Guid? PriceListId = null,
+    string? AmountSource = null);
 
 /// <summary>Aktivite tipinin hazır değerleri.</summary>
 public static class ActivityType

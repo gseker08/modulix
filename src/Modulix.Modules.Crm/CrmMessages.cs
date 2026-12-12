@@ -293,6 +293,44 @@ internal static class CrmMessages
         public static ServerMessage CompetitorAlreadyAdded =>
             ServerMessage.Of("crm.server.opportunity.competitor-already-added", "Bu rakip fırsata zaten eklenmiş.");
 
+        public static ServerMessage AmountFromLines =>
+            ServerMessage.Of("crm.server.opportunity.amount-from-lines", "Tutar ürün satırlarından hesaplanıyor; elle değiştirilemez. Önce tutar kaynağını \"Elle\" yapın.");
+
+        public static ServerMessage PricingLocked =>
+            ServerMessage.Of("crm.server.opportunity.pricing-locked", "Kapanmış fırsatın fiyat listesi ve tutar kaynağı değiştirilemez.");
+
+        public static ServerMessage AmountSourceDenied =>
+            ServerMessage.Of("crm.server.opportunity.amount-source-denied", "Tutar kaynağını değiştirmek için fırsat tutarlarını görme izni gerekir.");
+
+        public static ServerMessage LinesLocked =>
+            ServerMessage.Of("crm.server.opportunity.lines-locked", "Kapanmış fırsatın ürün satırları değiştirilemez.");
+
+        public static ServerMessage CurrencyLockedByLines =>
+            ServerMessage.Of("crm.server.opportunity.currency-locked-by-lines", "Ürün satırı olan fırsatın para birimi değiştirilemez.");
+
+        public static ServerMessage PriceListCurrency(string currency) =>
+            ServerMessage.Of("crm.server.opportunity.price-list-currency", "Fiyat listesi para birimi ({0}) fırsatın para biriminden farklı.", currency);
+
+        public static ServerMessage LineNameRequired => ServerMessage.Of("crm.server.opportunity.line-name-required", "Satır adı zorunludur.");
+
+        public static ServerMessage LineQuantityInvalid => ServerMessage.Of("crm.server.opportunity.line-quantity-invalid", "Miktar sıfırdan büyük olmalıdır.");
+
+        public static ServerMessage LinePriceNegative => ServerMessage.Of("crm.server.opportunity.line-price-negative", "Birim fiyat negatif olamaz.");
+
+        public static ServerMessage LineDiscountPercentInvalid =>
+            ServerMessage.Of("crm.server.opportunity.line-discount-invalid", "İndirim türü geçersiz ya da yüzde 0-100 arasında değil.");
+
+        public static ServerMessage LineDiscountExceeds =>
+            ServerMessage.Of("crm.server.opportunity.line-discount-exceeds", "İndirim satır tutarını aşamaz ve negatif olamaz.");
+
+        public static ServerMessage LineProductNotFound => ServerMessage.Of("crm.server.opportunity.line-product-not-found", "Ürün bulunamadı.");
+
+        public static ServerMessage LineProductNotSellable =>
+            ServerMessage.Of("crm.server.opportunity.line-product-not-sellable", "Pasif ya da taslak ürün fırsata eklenemez.");
+
+        public static ServerMessage LineLimit(int max) =>
+            ServerMessage.Of("crm.server.opportunity.line-limit", "Bir fırsatta en fazla {0} ürün satırı olabilir.", max);
+
         public static ServerMessage CompetitorNameTaken =>
             ServerMessage.Of("crm.server.competitor.name-taken", "Bu adla bir rakip zaten kayıtlı.");
 
@@ -543,6 +581,19 @@ internal static class CrmMessages
         public static ServerMessage OwnApproval => ServerMessage.Of("crm.server.quote.own-approval", "Kendi gönderdiğiniz teklifi onaylayamazsınız.");
 
         public static ServerMessage NotLinkedToOpportunity => ServerMessage.Of("crm.server.quote.not-linked-to-opportunity", "Teklif bu fırsata bağlı değil.");
+
+        public static ServerMessage ImportNotDraft =>
+            ServerMessage.Of("crm.server.quote.import-not-draft", "Fırsattan ürün yalnızca taslak teklife alınabilir.");
+
+        public static ServerMessage ImportNoOpportunity =>
+            ServerMessage.Of("crm.server.quote.import-no-opportunity", "Teklif bir fırsata bağlı olmadığı için ürün alınamaz.");
+
+        public static ServerMessage ImportNoLines =>
+            ServerMessage.Of("crm.server.quote.import-no-lines", "Fırsatta alınacak ürün satırı yok.");
+
+        public static ServerMessage ImportCurrencyMismatch(string quoteCurrency, string opportunityCurrency) =>
+            ServerMessage.Of("crm.server.quote.import-currency-mismatch",
+                "Teklif para birimi ({0}) fırsatın para biriminden ({1}) farklı; ürünler alınamaz.", quoteCurrency, opportunityCurrency);
 
         public static ServerMessage PrimaryNeedsPresented =>
             ServerMessage.Of("crm.server.quote.primary-needs-presented",

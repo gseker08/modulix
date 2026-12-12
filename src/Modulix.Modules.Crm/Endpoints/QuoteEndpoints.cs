@@ -103,6 +103,13 @@ internal static class QuoteEndpoints
             Created(await w.ReviseAsync(id, r.Reason, ct))).RequirePermission(CrmModule.Permissions.QuotesWrite);
         quotes.MapPost("/{id:guid}/duplicate", async (Guid id, IQuoteWorkflow w, CancellationToken ct) =>
             Created(await w.DuplicateAsync(id, ct))).RequirePermission(CrmModule.Permissions.QuotesWrite);
+
+        // Fırsatın ürün satırlarını taslak teklife kalem olarak ekler. Fırsatı okuma kapsamı ve tutar izni serviste, kayıt bulunduktan sonra denetlenir.
+        quotes.MapPost("/{id:guid}/import-opportunity-lines", async (Guid id, IQuoteOpportunityLineImporter importer, CancellationToken ct) =>
+        {
+            var result = await importer.ImportAsync(id, ct);
+            return result.IsSuccess ? Results.Ok(new ImportOpportunityLinesResponse(result.Value)) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(CrmModule.Permissions.QuotesWrite).PermissionCheckedInService();
     }
 
     private static async Task<IResult> Run(Task<RecordResult<RecordData>> action) => Ok(await action);
@@ -256,6 +263,9 @@ internal static class QuoteEndpoints
         return Results.Ok(new { s.ApprovalDiscountPercent, s.ApprovalGrossAbove, s.DefaultValidityDays, s.AllowSelfApproval });
     }
 }
+
+/// <summary>"Fırsattan ürünleri al" yanıtı: eklenen teklif kalemi sayısı.</summary>
+internal sealed record ImportOpportunityLinesResponse(int Imported);
 
 /// <summary>Teklif politikasını tenant ayarlarından okur (<see cref="ITenantSettingReader"/>); modülün kendi <c>ConfigureServices</c>'inde kaydolur (ADR-0046).</summary>
 internal sealed class QuotePolicyProvider(IServiceProvider services) : IQuotePolicyProvider

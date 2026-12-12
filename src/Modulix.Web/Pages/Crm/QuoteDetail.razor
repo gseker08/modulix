@@ -8,6 +8,7 @@
 @inject FormLayouts Layouts
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
+@inject ToastService Toasts
 
 <PageTitle>@(quote?.Title ?? Texts.Get("crm.quotes.new")) · Modulix</PageTitle>
 
@@ -181,6 +182,10 @@
                 @if (Draft && Session.Can(CrmAccess.QuotesWrite) && lineForm is null)
                 {
                     <button type="button" class="btn btn-outline-primary" @onclick="NewLine">@Texts.Get("crm.quoteDetail.addLine")</button>
+                    @if (quote.OpportunityId is not null)
+                    {
+                        <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(importing ? "true" : "false")" @onclick="ImportOpportunityLinesAsync">@Texts.Get("crm.quoteDetail.importOppLines")</button>
+                    }
                 }
 
                 @if (lineForm is not null)
@@ -794,6 +799,29 @@
         lineForm = null;
         lineDirty = false;
         Notify(Texts.Get("crm.quoteDetail.lineSaved"));
+        await LoadAsync(quote.Id);
+    }
+
+    private bool importing;
+
+    private sealed record ImportedLines(int Imported);
+
+    /// <summary>Taslak teklife bağlı fırsatın ürün satırlarını kalem olarak ekler (sunucu tutar iznini ve kapsamı denetler).</summary>
+    private async Task ImportOpportunityLinesAsync()
+    {
+        if (busy || importing || quote is null) { return; }
+        busy = true;
+        importing = true;
+        var result = await Api.PostAsync<ImportedLines>($"/api/crm/quotes/{quote.Id}/import-opportunity-lines", new { });
+        busy = false;
+        importing = false;
+        if (!result.IsSuccess)
+        {
+            Notify(result.Error, failed: true);
+            return;
+        }
+
+        Toasts.Success(Texts.Get("crm.quoteDetail.importedLines", result.Value?.Imported ?? 0));
         await LoadAsync(quote.Id);
     }
 
