@@ -188,6 +188,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string SurchargeRule = "crm.surcharge-rule";
         public const string ProductComponent = "crm.product-component";
         public const string DiscountPolicy = "crm.discount-policy";
+        public const string ProductRelationship = "crm.product-relationship";
         public const string DiscountList = "crm.discount-list";
         public const string DiscountListRange = "crm.discount-list-range";
         public const string Quote = "crm.quote";
@@ -1125,10 +1126,18 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(Entities.ProductComponent, "Paket bileşeni (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
-            ["packageId"] = "Paket", ["componentId"] = "Bileşen", ["quantity"] = "Miktar",
+            ["packageId"] = "Paket", ["componentId"] = "Bileşen", ["quantity"] = "Miktar", ["isOptional"] = "İsteğe bağlı",
         }, "componentId")
         {
             References = new Dictionary<string, string> { ["packageId"] = Entities.Product, ["componentId"] = Entities.Product },
+        },
+        new(Entities.ProductRelationship, "İlişkili ürün (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["productId"] = "Ürün", ["relatedProductId"] = "İlişkili ürün", ["relatedProductCode"] = "İlişkili ürün kodu", ["relatedProductName"] = "İlişkili ürün adı",
+            ["type"] = "İlişki türü", ["direction"] = "Yön", ["validTo"] = "Geçerlilik sonu",
+        }, "relatedProductId")
+        {
+            References = new Dictionary<string, string> { ["productId"] = Entities.Product, ["relatedProductId"] = Entities.Product },
         },
         new(Entities.DiscountPolicy, "İndirim politikası (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
@@ -1438,6 +1447,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, PriceListItemRecordStore>();
         services.AddScoped<IRecordStore, SurchargeRuleRecordStore>();
         services.AddScoped<IRecordStore, ProductComponentRecordStore>();
+        services.AddScoped<IRecordStore, ProductRelationshipRecordStore>();
         services.AddScoped<IRecordStore, DiscountPolicyRecordStore>();
         services.AddScoped<IRecordStore, DiscountListRecordStore>();
         services.AddScoped<IRecordStore, DiscountListRangeRecordStore>();

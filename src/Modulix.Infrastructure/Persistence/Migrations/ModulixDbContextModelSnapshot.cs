@@ -10780,6 +10780,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsOptional")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("PackageId")
                         .HasColumnType("uniqueidentifier");
 
@@ -10810,6 +10815,66 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("ProductComponents", "crm", t =>
                         {
                             t.HasCheckConstraint("CK_ProductComponents_Quantity", "[Quantity] > 0 AND [PackageId] <> [ComponentId]");
+                        });
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.ProductRelationship", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RelatedProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "RelatedProductId");
+
+                    b.HasIndex("TenantId", "ProductId", "RelatedProductId", "Type")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductRelationships_Pair");
+
+                    b.ToTable("ProductRelationships", "crm", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductRelationships_Direction", "[Direction] IN ('OneWay','TwoWay')");
+
+                            t.HasCheckConstraint("CK_ProductRelationships_Self", "[ProductId] <> [RelatedProductId]");
+
+                            t.HasCheckConstraint("CK_ProductRelationships_Type", "[Type] IN ('UpSell','CrossSell','Accessory','Substitute')");
                         });
                 });
 
@@ -21516,6 +21581,27 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Navigation("Component");
 
                     b.Navigation("Package");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.ProductRelationship", b =>
+                {
+                    b.HasOne("Modulix.Modules.Crm.Domain.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Modulix.Modules.Crm.Domain.Product", "RelatedProduct")
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RelatedProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("RelatedProduct");
                 });
 
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.Quote", b =>
