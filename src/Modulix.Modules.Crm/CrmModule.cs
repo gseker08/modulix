@@ -1478,6 +1478,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<QuoteCustomerAnchor>();
         services.AddScoped<IPriceCalculator, PriceCalculator>();
         services.AddScoped<IPriceItemResolver, PriceItemResolver>();
+        services.AddScoped<ProductRelatedService>();
         services.AddScoped<IRecordStore, SalesTargetRecordStore>();
         services.AddScoped<IRecordStore, ForecastSubmissionRecordStore>();
         services.AddScoped<IRecordStore, ForecastItemRecordStore>();

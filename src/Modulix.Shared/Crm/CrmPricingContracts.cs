@@ -182,3 +182,12 @@ public sealed record PriceItemPreviewRequestDto(
 
 /// <summary>Önizleme sonucu: kalem birimi fiyatı, temel birim fiyatı ve yuvarlama farkı; yöntem metni maliyet ya da liste fiyatı tutarı içermez.</summary>
 public sealed record PriceItemPreviewDto(decimal ItemUnitPrice, decimal BaseUnitPrice, decimal RoundingDifference, string MethodDescription);
+
+/// <summary>Önerilen ilişkili ürün: <paramref name="Direction"/> "Forward" (ürün → ilişkili) ya da "Reverse" (çift yönlü ilişkinin ters okuması).</summary>
+public sealed record RelatedProductItemDto(Guid RelationshipId, Guid ProductId, string Code, string Name, string Direction, DateOnly? ValidTo);
+
+/// <summary>Bir ilişki türündeki öneriler (<paramref name="Type"/>: UpSell, CrossSell, Accessory, Substitute).</summary>
+public sealed record RelatedProductGroupDto(string Type, IReadOnlyList<RelatedProductItemDto> Items);
+
+/// <summary>Ürünün tür gruplu "Öneriler" yanıtı; boş türler dönmez.</summary>
+public sealed record RelatedProductsDto(Guid ProductId, IReadOnlyList<RelatedProductGroupDto> Groups);
