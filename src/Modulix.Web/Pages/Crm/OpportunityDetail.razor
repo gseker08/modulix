@@ -881,6 +881,7 @@
 
             <aside class="detail-side" aria-label="@Texts.Get("crm.opp.side.aria")">
                 <RecordApprovalPanel EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" />
+                <SequenceNextStep TargetType="opportunity" TargetId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" Closed="@(opportunity.Status is not (OpportunityStatus.Open or OpportunityStatus.OnHold))" OnChanged="LoadAsync" />
                 <FormSection Title="@Texts.Get("crm.opp.timeline")" Icon="calendar" Class="side-card">
                     <Actions>
                         @if (Session.Can(CrmAccess.ActivitiesWrite) && opportunity.Status is OpportunityStatus.Open or OpportunityStatus.OnHold)

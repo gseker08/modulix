@@ -1,0 +1,312 @@
+@inject ApiClient Api
+@inject ToastService Toasts
+
+@* Kayıt kartındaki "Sıradaki adım" paneli (satış sıraları): kaydın etkin sıra bağlantısı ve bekleyen adımı. Etkin bağlantı yoksa
+   ve yazma izni varsa "Sıraya bağla" sunulur. Sunucu okuma iznini vermezse (403) panel hiç çizilmez. *@
+@if (!hidden)
+{
+    @if (loading)
+    {
+        <LoadingState />
+    }
+    else if (summary is null)
+    {
+        @if (CanWrite && !Closed)
+        {
+            <FormSection Title="@Texts.Get("crm.sequences.next.title")" Icon="repeat" Class="side-card">
+                @if (error is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@error</div>
+                }
+                @if (!picking)
+                {
+                    <button type="button" class="btn btn-tonal" @onclick="StartPickingAsync">@Texts.Get("crm.sequences.next.enroll")</button>
+                }
+                else if (options is null)
+                {
+                    <LoadingState />
+                }
+                else if (options.Count == 0)
+                {
+                    <p class="text-muted small mb-2">@Texts.Get("crm.sequences.next.noSequences")</p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => picking = false">@Texts.Get("common.cancel")</button>
+                }
+                else
+                {
+                    <label class="form-label" for="@IdOf("pick")">@Texts.Get("crm.sequences.next.pick")</label>
+                    <select id="@IdOf("pick")" class="form-select mb-2" @bind="pickedId">
+                        <option value="">—</option>
+                        @foreach (SalesSequenceDto option in options)
+                        {
+                            <option value="@option.Id">@option.Name</option>
+                        }
+                    </select>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@(busy || string.IsNullOrEmpty(pickedId))" aria-busy="@(busy ? "true" : "false")" @onclick="EnrollAsync">@Texts.Get("crm.sequences.next.enrollConfirm")</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => picking = false">@Texts.Get("common.cancel")</button>
+                    </div>
+                }
+            </FormSection>
+        }
+    }
+    else
+    {
+        <FormSection Title="@Texts.Get("crm.sequences.next.title")" Icon="repeat" Class="side-card">
+            @if (error is not null)
+            {
+                <div class="alert alert-danger" role="alert">@error</div>
+            }
+            <p class="mb-1"><strong>@summary.SequenceName</strong></p>
+            @if (summary.Step is { } step)
+            {
+                <p class="text-muted small mb-2">@Texts.Get("crm.sequences.next.position", step.Position, step.Total)</p>
+                <p class="mb-1"><AppIcon Name="@SalesSequenceText.KindIcon(step.Kind)" Size="16" /> <strong>@step.Title</strong></p>
+                @if (!string.IsNullOrWhiteSpace(step.Instructions))
+                {
+                    <p class="small mb-2">@step.Instructions</p>
+                }
+                @if (summary.DueOn is { } due)
+                {
+                    <p class="mb-2">
+                        <span class="text-muted small">@Texts.Get("crm.sequences.next.due"):</span>
+                        @CrmLabels.Date(due)
+                        @if (due < Today)
+                        {
+                            <span class="badge stage-lost">@Texts.Get("crm.sequences.next.overdue")</span>
+                        }
+                    </p>
+                }
+                @if (CanWrite && !Closed)
+                {
+                    @if (completing)
+                    {
+                        @if (step.Kind == "call")
+                        {
+                            <label class="form-label" for="@IdOf("outcome")">@Texts.Get("crm.act.outcome")</label>
+                            <select id="@IdOf("outcome")" class="form-select mb-2" @bind="outcome">
+                                @if (!step.RequireOutcome)
+                                {
+                                    <option value="">—</option>
+                                }
+                                <option value="@ActivityOutcome.Reached">@CrmText.ActivityOutcomeName(ActivityOutcome.Reached)</option>
+                                <option value="@ActivityOutcome.NoAnswer">@CrmText.ActivityOutcomeName(ActivityOutcome.NoAnswer)</option>
+                            </select>
+                        }
+                        <label class="form-label" for="@IdOf("notes")">@Texts.Get("common.field.notes")</label>
+                        <textarea id="@IdOf("notes")" class="form-control mb-2" rows="2" maxlength="2000" @bind="notes"></textarea>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-primary btn-sm" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="CompleteAsync">@Texts.Get("crm.sequences.next.complete")</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => completing = false">@Texts.Get("common.cancel")</button>
+                        </div>
+                    }
+                    else if (snoozing)
+                    {
+                        <label class="form-label" for="@IdOf("snooze")">@Texts.Get("crm.sequences.next.snoozeDays")</label>
+                        <select id="@IdOf("snooze")" class="form-select mb-2" @bind="snoozeDays">
+                            <option value="1">@Texts.Get("crm.sequences.next.snooze1")</option>
+                            <option value="3">@Texts.Get("crm.sequences.next.snooze3")</option>
+                            <option value="7">@Texts.Get("crm.sequences.next.snooze7")</option>
+                        </select>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-tonal btn-sm" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SnoozeAsync">@Texts.Get("crm.sequences.next.snooze")</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => snoozing = false">@Texts.Get("common.cancel")</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-primary btn-sm" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="BeginComplete">@Texts.Get("crm.sequences.next.complete")</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="SkipAsync">@Texts.Get("crm.sequences.next.skip")</button>
+                            <button type="button" class="btn btn-ghost btn-sm" disabled="@busy" @onclick="() => snoozing = true">@Texts.Get("crm.sequences.next.snooze")</button>
+                            <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.sequences.next.removeQuestion")" OnConfirm="RemoveAsync">@Texts.Get("crm.sequences.next.remove")</ConfirmAction>
+                        </div>
+                    }
+                }
+            }
+            else
+            {
+                <p class="text-muted small mb-2">@Texts.Get("crm.sequences.next.noStep")</p>
+                @if (CanWrite && !Closed)
+                {
+                    <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.sequences.next.removeQuestion")" OnConfirm="RemoveAsync">@Texts.Get("crm.sequences.next.remove")</ConfirmAction>
+                }
+            }
+        </FormSection>
+    }
+}
+
+@code {
+    private readonly string uid = Guid.NewGuid().ToString("N")[..8];
+    private SequenceEnrollmentSummaryDto? summary;
+    private List<SalesSequenceDto>? options;
+    private string? error;
+    private string pickedId = string.Empty;
+    private string outcome = string.Empty;
+    private string? notes;
+    private int snoozeDays = 1;
+    private bool loading = true;
+    private bool hidden;
+    private bool busy;
+    private bool picking;
+    private bool completing;
+    private bool snoozing;
+    private string? loadedKey;
+
+    /// <summary>Hedef türü: "lead" ya da "opportunity".</summary>
+    [Parameter, EditorRequired] public string TargetType { get; set; } = "lead";
+
+    [Parameter, EditorRequired] public Guid TargetId { get; set; }
+
+    [Parameter] public bool CanWrite { get; set; }
+
+    /// <summary>Kayıt kapalıysa (kazanıldı, kaybedildi, elendi vb.) eylem sunulmaz.</summary>
+    [Parameter] public bool Closed { get; set; }
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private DateOnly Today => DateOnly.FromDateTime(Regional.ToTenant(DateTimeOffset.UtcNow).DateTime);
+
+    private string IdOf(string name) => $"seqnext-{uid}-{name}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        string key = $"{TargetType}:{TargetId}";
+        if (key == loadedKey)
+        {
+            return;
+        }
+
+        loadedKey = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = summary is null;
+        string param = TargetType == "opportunity" ? "opportunityId" : "leadId";
+        ApiResult<CrmPage<SalesSequenceEnrollmentDto>> list = await Api.GetAsync<CrmPage<SalesSequenceEnrollmentDto>>($"/api/crm/sequence-enrollments?{param}={TargetId}&status=Active&pageSize=5");
+        if (list.Status == System.Net.HttpStatusCode.Forbidden)
+        {
+            hidden = true;
+            loading = false;
+            return;
+        }
+
+        if (!list.IsSuccess)
+        {
+            error = list.Error;
+            summary = null;
+            loading = false;
+            return;
+        }
+
+        SalesSequenceEnrollmentDto? active = list.Value?.Items.FirstOrDefault(e => e.Status == "Active");
+        if (active is null)
+        {
+            summary = null;
+            loading = false;
+            return;
+        }
+
+        ApiResult<SequenceEnrollmentSummaryDto> step = await Api.GetAsync<SequenceEnrollmentSummaryDto>($"/api/crm/sequence-enrollments/{active.Id}/step");
+        if (step.Status == System.Net.HttpStatusCode.Forbidden)
+        {
+            hidden = true;
+        }
+        else if (step.IsSuccess)
+        {
+            summary = step.Value;
+        }
+        else
+        {
+            error = step.Error;
+        }
+
+        loading = false;
+    }
+
+    private async Task StartPickingAsync()
+    {
+        picking = true;
+        error = null;
+        ApiResult<CrmPage<SalesSequenceDto>> result = await Api.GetAsync<CrmPage<SalesSequenceDto>>($"/api/crm/sequences?status=Active&targetType={TargetType}&pageSize=100");
+        if (!result.IsSuccess)
+        {
+            error = result.Error;
+            picking = false;
+            return;
+        }
+
+        options = result.Value?.Items.Where(s => s.Status == "Active" && s.TargetType == TargetType).ToList() ?? [];
+    }
+
+    private void BeginComplete()
+    {
+        error = null;
+        outcome = summary?.Step is { RequireOutcome: true, Kind: "call" } ? ActivityOutcome.Reached : string.Empty;
+        notes = null;
+        completing = true;
+    }
+
+    private Task EnrollAsync()
+    {
+        EnrollSequenceRequest body = new(
+            Guid.Parse(pickedId),
+            TargetType == "lead" ? TargetId : null,
+            TargetType == "opportunity" ? TargetId : null);
+        return RunAsync(() => Api.PostAsync<SalesSequenceEnrollmentDto>("/api/crm/sequence-enrollments", body), "crm.sequences.next.enrolled");
+    }
+
+    private Task CompleteAsync()
+    {
+        if (summary is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        string? chosen = summary.Step?.Kind == "call" && outcome.Length > 0 ? outcome : null;
+        string? trimmed = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        CompleteSequenceStepRequest body = new(summary.Version, chosen, trimmed);
+        return RunAsync(() => Api.PostAsync<SequenceAdvanceDto>($"/api/crm/sequence-enrollments/{summary.EnrollmentId}/complete", body), "crm.sequences.next.completed");
+    }
+
+    private Task SkipAsync()
+    {
+        SkipSequenceStepRequest body = new(summary!.Version);
+        return RunAsync(() => Api.PostAsync<SequenceAdvanceDto>($"/api/crm/sequence-enrollments/{summary.EnrollmentId}/skip", body), "crm.sequences.next.skipped");
+    }
+
+    private Task SnoozeAsync()
+    {
+        SnoozeSequenceRequest body = new(summary!.Version, snoozeDays);
+        return RunAsync(() => Api.PostAsync<SequenceAdvanceDto>($"/api/crm/sequence-enrollments/{summary.EnrollmentId}/snooze", body), "crm.sequences.next.snoozed");
+    }
+
+    private Task RemoveAsync()
+    {
+        RemoveSequenceEnrollmentRequest body = new(summary!.Version);
+        return RunAsync(() => Api.PostAsync<SalesSequenceEnrollmentDto>($"/api/crm/sequence-enrollments/{summary.EnrollmentId}/remove", body), "crm.sequences.next.removed");
+    }
+
+    private async Task RunAsync<T>(Func<Task<ApiResult<T>>> send, string successKey)
+    {
+        busy = true;
+        error = null;
+        ApiResult<T> result = await send();
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            // 403, 409 (sürüm çakışması, bağlantı artık etkin değil) ve doğrulama hataları kartta gösterilir.
+            error = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get(successKey));
+        picking = false;
+        completing = false;
+        snoozing = false;
+        pickedId = string.Empty;
+        await LoadAsync();
+        await OnChanged.InvokeAsync();
+    }
+}

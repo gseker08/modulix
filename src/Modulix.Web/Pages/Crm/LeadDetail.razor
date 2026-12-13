@@ -305,6 +305,8 @@
             </section>
         }
 
+        <SequenceNextStep TargetType="lead" TargetId="Id" CanWrite="CanEdit" Closed="!LeadStatus.IsOpen(lead.Status)" OnChanged="LoadActivitiesAsync" />
+
         <section class="detail-section">
             <div class="section-header">
                 <h2>@Texts.Get("crm.activities.title")</h2>

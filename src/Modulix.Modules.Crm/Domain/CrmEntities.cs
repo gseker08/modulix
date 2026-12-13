@@ -455,6 +455,12 @@ public sealed class Activity : CrmEntity, IOwnedEntity
     /// <summary>Aktivitenin bağlı olduğu Lead (isteğe bağlı); Lead için ayrı bir görev sistemi yoktur, bu aktivite tablosu kullanılır.</summary>
     public Guid? LeadId { get; internal set; }
 
+    /// <summary>Aktiviteyi tamamlanan sıra adımından üreten satış sırası bağlantısı (yalnızca sunucu yazar); yoksa boş.</summary>
+    public Guid? SequenceEnrollmentId { get; internal set; }
+
+    /// <summary>Aktiviteyi doğuran sıra adımının sırası; (bağlantı, sıra) çifti benzersizdir, çift tamamlamayı veritabanı reddeder.</summary>
+    public int? SequenceStepPosition { get; internal set; }
+
     /// <summary>
     /// Sonuç (<c>ActivityOutcomes</c>): Lead'in "gerçekleşen ilk teması"nı belirlemek için kullanılır. Boş olabilir.
     /// </summary>

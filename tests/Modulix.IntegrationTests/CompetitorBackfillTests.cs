@@ -122,6 +122,7 @@ public class CompetitorBackfillTests(ModulixApiFactory factory) : IClassFixture<
     private Task InsertRowAsync(Guid tenantId, Guid opportunityId, string name, string? strengths, int sort) =>
         ScalarAsync<int>(tenantId,
             "INSERT INTO [crm].[OpportunityCompetitors] ([Id],[TenantId],[OpportunityId],[Name],[Strengths],[Notes],[CreatedAt],[UpdatedAt],[Version]) " +
-            "VALUES (NEWID(), @t, @o, @n, @s, @i, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), 1); SELECT 1;",
+            // Oluşturma zamanı sıra numarasıyla ayrıştırılır: aynı ana düşen iki satırda "en eski satır" rastgele kimliğe kalmasın.
+            "VALUES (NEWID(), @t, @o, @n, @s, @i, DATEADD(second, CAST(@i AS int), SYSDATETIMEOFFSET()), SYSDATETIMEOFFSET(), 1); SELECT 1;",
             ("@t", tenantId), ("@o", opportunityId), ("@n", name), ("@s", (object?)strengths ?? DBNull.Value), ("@i", sort.ToString()));
 }
