@@ -243,7 +243,7 @@
                         {
                             <tr>
                                 <td data-label="@Texts.Get("crm.products.components.col.component")" class="primary">@component.ComponentCode — @component.ComponentName</td>
-                                <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")">@component.Quantity</td>
+                                <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")">@component.Quantity.ToString("0.####")</td>
                                 <td data-label="@Texts.Get("crm.products.components.col.unit")">@(allProducts.FirstOrDefault(p => p.Id == component.ComponentId)?.BaseUnitCode ?? "—")</td>
                                 <td data-label="@Texts.Get("crm.products.components.col.requirement")">
                                     <span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span>

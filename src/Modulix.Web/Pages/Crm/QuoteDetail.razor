@@ -238,41 +238,47 @@
                         </div>
                         @if (SuggestionGroups.Count > 0 || PackageComponents.Count > 0)
                         {
-                            <div class="record-form" aria-label="@Texts.Get("crm.quoteDetail.suggest.title")">
-                                <h4>@Texts.Get("crm.quoteDetail.suggest.title")</h4>
-                                @if (PackageComponents.Count > 0)
-                                {
-                                    <h5>@Texts.Get("crm.quoteDetail.suggest.components")</h5>
-                                    @if (PackageParent is null)
+                            <div class="section-card mt-3" aria-label="@Texts.Get("crm.quoteDetail.suggest.title")">
+                                <div class="section-card-head">
+                                    <h3 class="mb-0 me-auto">@Texts.Get("crm.quoteDetail.suggest.title")</h3>
+                                </div>
+                                <div class="section-card-body">
+                                    @if (PackageComponents.Count > 0 && PackageParent is null)
                                     {
                                         <p class="text-muted">@Texts.Get("crm.quoteDetail.suggest.saveFirst")</p>
                                     }
-                                    <ul class="list-unstyled">
-                                        @foreach (ProductComponentDto component in PackageComponents)
-                                        {
-                                            <li>
-                                                @component.ComponentCode — @component.ComponentName
-                                                <span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span>
-                                                <button type="button" class="btn btn-tonal" disabled="@(busy || PackageParent is null)" aria-busy="@(busy ? "true" : "false")"
-                                                        @onclick="() => AddSuggestedAsync(component.ComponentId, PackageChildRole, PackageParent?.StableKey)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
-                                            </li>
-                                        }
-                                    </ul>
-                                }
-                                @foreach (RelatedProductGroupDto group in SuggestionGroups)
-                                {
-                                    <h5>@RelationTypeLabel(group.Type)</h5>
-                                    <ul class="list-unstyled">
-                                        @foreach (RelatedProductItemDto item in group.Items)
-                                        {
-                                            <li>
-                                                @item.Code — @item.Name
-                                                <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")"
-                                                        @onclick="() => AddSuggestedAsync(item.ProductId, StandardRole, null)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
-                                            </li>
-                                        }
-                                    </ul>
-                                }
+                                    <table class="table record-table">
+                                        <tbody>
+                                            @foreach (ProductComponentDto component in PackageComponents)
+                                            {
+                                                <tr>
+                                                    <td><span class="badge status-info">@Texts.Get("crm.quoteDetail.suggest.components")</span></td>
+                                                    <td>@component.ComponentCode — @component.ComponentName</td>
+                                                    <td><span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span></td>
+                                                    <td class="actions">
+                                                        <button type="button" class="btn btn-tonal" disabled="@(busy || PackageParent is null)" aria-busy="@(busy ? "true" : "false")"
+                                                                @onclick="() => AddSuggestedAsync(component.ComponentId, PackageChildRole, PackageParent?.StableKey)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                                    </td>
+                                                </tr>
+                                            }
+                                            @foreach (RelatedProductGroupDto group in SuggestionGroups)
+                                            {
+                                                @foreach (RelatedProductItemDto item in group.Items)
+                                                {
+                                                    <tr>
+                                                        <td><span class="badge status-info">@RelationTypeLabel(group.Type)</span></td>
+                                                        <td>@item.Code — @item.Name</td>
+                                                        <td></td>
+                                                        <td class="actions">
+                                                            <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")"
+                                                                    @onclick="() => AddSuggestedAsync(item.ProductId, StandardRole, null)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         }
                         </TabPanel>
