@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Authorization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Infrastructure.Authorization;
@@ -19,7 +20,7 @@ namespace Modulix.Infrastructure.Organization;
 /// </summary>
 internal sealed class BusinessUnitService(
     ModulixDbContext db, ITenantContextAccessor tenantAccessor, MembershipPermissions permissions, IAuditWriter audit,
-    IEnumerable<IBusinessUnitUsage> usages, IDefaultTeamSync defaultTeams) : IBusinessUnitService
+    IEnumerable<IBusinessUnitUsage> usages, IDefaultTeamSync defaultTeams, IRoleService roleService) : IBusinessUnitService
 {
     private const string PathSeparator = " › ";
     private const int ReasonMaxLength = 500;
@@ -205,6 +206,17 @@ internal sealed class BusinessUnitService(
         if (!plan.IsChange)
         {
             return await DetailAsync(plan.Unit, cancellationToken);
+        }
+
+        // Taşıma, üst departmanlardan devralınan rolleri değiştirir: taşınan dalın üyeleri yeni üstlerin rollerini alır,
+        // eskilerininkini kaybeder. Değişen roller için rol atamadaki yükseltme koruması geçerlidir (ADR-0026).
+        var rolesBefore = await InheritedRolesAsync(PathIds(plan.Unit.Path).Where(id => id != plan.Unit.Id).ToList(), cancellationToken);
+        var rolesAfter = await InheritedRolesAsync(PathIds(plan.Target.Path), cancellationToken);
+        HashSet<Guid> changedRoles = [.. rolesBefore.Keys];
+        changedRoles.SymmetricExceptWith(rolesAfter.Keys);
+        if (changedRoles.Count > 0)
+        {
+            await roleService.EnsureActorMayAssignRolesAsync(tenant.MembershipId, [.. changedRoles], cancellationToken);
         }
 
         var names = units.ToDictionary(u => u.Id, u => u.Name);

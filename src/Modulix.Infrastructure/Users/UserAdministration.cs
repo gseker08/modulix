@@ -205,8 +205,8 @@ internal sealed class UserAdministration(
         var businessUnit = await ResolveInviteBusinessUnitAsync(tenant, invitation.BusinessUnitId, byPlatform, cancellationToken);
         if (!byPlatform)
         {
-            // Davet edilen kişi departman ekibine girer ve ekibin rollerini alır (ADR-0068); aynı yükseltme koruması.
-            await EnsureActorMayAssignDepartmentTeamRolesAsync(tenant, [businessUnit.Id], cancellationToken);
+            // Davet edilen kişi departmanın ve departman ekibinin rollerini alır (ADR-0026, ADR-0068); aynı yükseltme koruması.
+            await EnsureActorMayAssignDepartmentRolesAsync(tenant, fromBusinessUnitId: null, businessUnit.Id, cancellationToken);
         }
 
         var now = time.GetUtcNow();
@@ -489,15 +489,15 @@ internal sealed class UserAdministration(
                 "Kayıtlar ya kullanıcıyla birlikte taşınır ya da devredilir; ikisi birlikte seçilemez.", "transferRecordsToMembershipId");
         }
 
-        // Departman ekibinin rolleri kullanıcıya geçer ya da ondan alınır (ADR-0068): elle ekip üyeliğindeki yükseltme koruması
-        // taşımada da geçerlidir.
+        // Departmandan gelen roller (departman rolleri ve departman ekibinin rolleri) kullanıcıya geçer ya da ondan alınır:
+        // rol atamadaki yükseltme koruması taşımada da geçerlidir (ADR-0026, ADR-0068).
         Guid? currentUnitId = await db.BusinessUnitMembers.AsNoTracking()
             .Where(m => m.MembershipId == membershipId)
             .Select(m => (Guid?)m.BusinessUnitId)
             .SingleOrDefaultAsync(cancellationToken);
         if (currentUnitId != change.BusinessUnitId)
         {
-            await EnsureActorMayAssignDepartmentTeamRolesAsync(tenant, [currentUnitId, change.BusinessUnitId], cancellationToken);
+            await EnsureActorMayAssignDepartmentRolesAsync(tenant, currentUnitId, change.BusinessUnitId, cancellationToken);
         }
 
         var preview = await BuildChangePreviewAsync(membership, user, context, cancellationToken);
@@ -791,27 +791,53 @@ internal sealed class UserAdministration(
     }
 
     /// <summary>
-    /// Verilen departmanların varsayılan ekiplerine atanmış rolleri, işlemi yapanın verebileceğini doğrular
-    /// (<see cref="IRoleService.EnsureActorMayAssignRolesAsync"/>): departmana taşımak ya da davet etmek o rolleri vermektir.
+    /// Departmana taşımak ya da davet etmek, o departmandan gelen rolleri vermek (eskisininkileri geri almak) demektir: departmana
+    /// atanmış roller (üst departmanlardan devralınanlar dahil, ADR-0026) ve departman ekibinin rolleri (ADR-0068). İki departman
+    /// arasında değişen roller için işlemi yapanın yetkisi doğrulanır (<see cref="IRoleService.EnsureActorMayAssignRolesAsync"/>);
+    /// iki tarafta da olan rol değişmediği için denetlenmez.
     /// </summary>
-    private async Task EnsureActorMayAssignDepartmentTeamRolesAsync(
-        TenantContext tenant, IReadOnlyCollection<Guid?> businessUnitIds, CancellationToken cancellationToken)
+    private async Task EnsureActorMayAssignDepartmentRolesAsync(
+        TenantContext tenant, Guid? fromBusinessUnitId, Guid toBusinessUnitId, CancellationToken cancellationToken)
     {
-        List<Guid> unitIds = [.. businessUnitIds.Where(id => id is not null).Select(id => id!.Value).Distinct()];
-        if (unitIds.Count == 0)
+        HashSet<Guid> before = fromBusinessUnitId is { } from ? await DepartmentRoleIdsAsync(from, cancellationToken) : [];
+        HashSet<Guid> after = await DepartmentRoleIdsAsync(toBusinessUnitId, cancellationToken);
+        before.SymmetricExceptWith(after);
+        if (before.Count > 0)
         {
-            return;
+            await roles.EnsureActorMayAssignRolesAsync(tenant.MembershipId, [.. before], cancellationToken);
+        }
+    }
+
+    // Bir departmanın üyesine o departman yoluyla gelen roller; MembershipPermissions'taki etkin rol hesabıyla aynı kural.
+    private async Task<HashSet<Guid>> DepartmentRoleIdsAsync(Guid businessUnitId, CancellationToken cancellationToken)
+    {
+        string? path = await db.BusinessUnits.AsNoTracking()
+            .Where(u => u.Id == businessUnitId)
+            .Select(u => u.Path)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (path is null)
+        {
+            return [];
         }
 
-        List<Guid> roleIds = await (
+        var assigned = await (
+            from assignment in db.BusinessUnitRoles.AsNoTracking()
+            join owner in db.BusinessUnits.AsNoTracking() on assignment.BusinessUnitId equals owner.Id
+            select new { assignment.RoleId, assignment.InheritToChildren, OwnerId = owner.Id, OwnerPath = owner.Path })
+            .ToListAsync(cancellationToken);
+        HashSet<Guid> roleIds =
+        [
+            .. assigned
+                .Where(a => a.OwnerId == businessUnitId || (a.InheritToChildren && path.StartsWith(a.OwnerPath, StringComparison.Ordinal)))
+                .Select(a => a.RoleId),
+        ];
+
+        roleIds.UnionWith(await (
             from team in db.Teams.AsNoTracking()
             join teamRole in db.TeamRoles.AsNoTracking() on team.Id equals teamRole.TeamId
-            where team.BusinessUnitId != null && unitIds.Contains(team.BusinessUnitId.Value)
-            select teamRole.RoleId).Distinct().ToListAsync(cancellationToken);
-        if (roleIds.Count > 0)
-        {
-            await roles.EnsureActorMayAssignRolesAsync(tenant.MembershipId, roleIds, cancellationToken);
-        }
+            where team.BusinessUnitId == businessUnitId
+            select teamRole.RoleId).ToListAsync(cancellationToken));
+        return roleIds;
     }
 
     private TenantContext RequireTenant() =>
