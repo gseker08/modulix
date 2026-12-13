@@ -210,7 +210,7 @@
                             {
                                 <div>
                                     <label class="form-label" for="l-product">@Texts.Get("crm.quoteDetail.line.product")</label>
-                                    <LookupPicker Id="l-product" LookupKey="crm.quote-line.product" @bind-Value="lineForm.ProductId" Placeholder="@Texts.Get("crm.quoteDetail.line.productPlaceholder")"
+                                    <LookupPicker Id="l-product" LookupKey="crm.quote-line.product" Value="lineForm.ProductId" ValueChanged="ChooseLineProductAsync" Placeholder="@Texts.Get("crm.quoteDetail.line.productPlaceholder")"
                                                   Invalid="@(lineErrors?.ContainsKey("productId") == true)" />
                                     <FieldError Field="productId" Errors="lineErrors" />
                                 </div>
@@ -236,6 +236,45 @@
                                 <textarea id="l-desc" class="form-control" rows="2" maxlength="2000" @bind="lineForm.Description"></textarea>
                             </div>
                         </div>
+                        @if (SuggestionGroups.Count > 0 || PackageComponents.Count > 0)
+                        {
+                            <div class="record-form" aria-label="@Texts.Get("crm.quoteDetail.suggest.title")">
+                                <h4>@Texts.Get("crm.quoteDetail.suggest.title")</h4>
+                                @if (PackageComponents.Count > 0)
+                                {
+                                    <h5>@Texts.Get("crm.quoteDetail.suggest.components")</h5>
+                                    @if (PackageParent is null)
+                                    {
+                                        <p class="text-muted">@Texts.Get("crm.quoteDetail.suggest.saveFirst")</p>
+                                    }
+                                    <ul class="list-unstyled">
+                                        @foreach (ProductComponentDto component in PackageComponents)
+                                        {
+                                            <li>
+                                                @component.ComponentCode — @component.ComponentName
+                                                <span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span>
+                                                <button type="button" class="btn btn-tonal" disabled="@(busy || PackageParent is null)" aria-busy="@(busy ? "true" : "false")"
+                                                        @onclick="() => AddSuggestedAsync(component.ComponentId, PackageChildRole, PackageParent?.StableKey)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                                @foreach (RelatedProductGroupDto group in SuggestionGroups)
+                                {
+                                    <h5>@RelationTypeLabel(group.Type)</h5>
+                                    <ul class="list-unstyled">
+                                        @foreach (RelatedProductItemDto item in group.Items)
+                                        {
+                                            <li>
+                                                @item.Code — @item.Name
+                                                <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")"
+                                                        @onclick="() => AddSuggestedAsync(item.ProductId, StandardRole, null)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                        }
                         </TabPanel>
                         <TabPanel State="lineTabs" Key="line-vergi">
                         <div class="form-grid" @oninput="() => lineDirty = true">
@@ -751,22 +790,95 @@
         await LoadAsync(quote!.Id);
     }
 
+    // ---- Öneriler paneli: seçilen ürünün ilişkili ürünleri ve (paketse) bileşenleri; 403/404'te sessizce çizilmez.
+
+    private const string PackageChildRole = "PackageChild";
+    private const string StandardRole = "Standard";
+    private RelatedProductsDto? suggestions;
+    private List<ProductComponentDto> suggestedComponents = [];
+
+    private static string RelationTypeLabel(string type) => type switch
+    {
+        "UpSell" => Texts.Get("crm.products.related.type.upSell"),
+        "CrossSell" => Texts.Get("crm.products.related.type.crossSell"),
+        "Accessory" => Texts.Get("crm.products.related.type.accessory"),
+        "Substitute" => Texts.Get("crm.products.related.type.substitute"),
+        _ => type,
+    };
+
+    private IReadOnlyList<RelatedProductGroupDto> SuggestionGroups => suggestions is null
+        ? []
+        : suggestions.Groups
+            .Select(g => new RelatedProductGroupDto(g.Type, g.Items.Where(i => !lines.Any(l => l.ProductId == i.ProductId)).ToList()))
+            .Where(g => g.Items.Count > 0)
+            .ToList();
+
+    private IReadOnlyList<ProductComponentDto> PackageComponents => suggestedComponents;
+
+    private QuoteLineDto? PackageParent => lineForm?.ProductId is { } pid
+        ? lines.FirstOrDefault(l => l.ProductId == pid && l.Role != "PackageChild")
+        : null;
+
+    private async Task ChooseLineProductAsync(Guid? productId)
+    {
+        if (lineForm is null) { return; }
+        lineForm.ProductId = productId;
+        lineDirty = true;
+        await LoadSuggestionsAsync(productId);
+    }
+
+    private async Task LoadSuggestionsAsync(Guid? productId)
+    {
+        suggestions = null;
+        suggestedComponents = [];
+        if (productId is not { } id) { return; }
+
+        ApiResult<RelatedProductsDto> related = await Api.GetAsync<RelatedProductsDto>($"/api/crm/products/{id}/related");
+        if (related.IsSuccess) { suggestions = related.Value; }
+
+        (List<ProductComponentDto> loaded, string? error) = await Api.GetAllAsync<ProductComponentDto>($"/api/crm/product-components?packageId={id}");
+        if (error is null) { suggestedComponents = loaded; }
+    }
+
+    private async Task AddSuggestedAsync(Guid productId, string role, Guid? parentStableKey)
+    {
+        if (busy || quote is null) { return; }
+        busy = true;
+        SaveQuoteLineRequest request = new(QuoteId: quote.Id, ProductId: productId, Role: role, ParentStableKey: parentStableKey,
+            Custom: CustomFieldText.ForSave(LineCustomFields, []));
+        ApiResult<QuoteLineDto> result = await Api.PostAsync<QuoteLineDto>("/api/crm/quote-lines", request);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            lineErrors = result.FieldErrors;
+            lineMessage = result.Error;
+            return;
+        }
+
+        lineMessage = null;
+        Notify(Texts.Get("crm.quoteDetail.lineSaved"));
+        await LoadAsync(quote.Id);
+    }
+
     private void NewLine()
     {
         lineForm = new LineForm();
+        suggestions = null;
+        suggestedComponents = [];
         lineTabs.Select("line-kalem");
         lineErrors = null;
         lineMessage = null;
         lineDirty = false;
     }
 
-    private void EditLine(QuoteLineDto line)
+    private async Task EditLine(QuoteLineDto line)
     {
         lineForm = LineForm.From(line);
         lineTabs.Select("line-kalem");
         lineErrors = null;
         lineMessage = null;
         lineDirty = false;
+        await LoadSuggestionsAsync(line.ProductId);
     }
 
     private void CancelLine()
