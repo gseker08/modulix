@@ -57,7 +57,12 @@ public sealed record PriceCalculationLine(
     IReadOnlyList<PricedComponent> Components,
     DisplayAmounts? Display,
     DateTimeOffset CalculatedAt,
-    IReadOnlyList<string> Explanation);
+    IReadOnlyList<string> Explanation,
+    Guid? VolumeDiscountListId = null,
+    string? VolumeDiscountListName = null,
+    decimal VolumeDiscountPercent = 0,
+    decimal VolumeDiscountAmount = 0,
+    decimal VolumeDiscountTotal = 0);
 
 /// <summary>Başarılıysa <see cref="Line"/>, değilse kararlı <see cref="Code"/> (PricingErrors ya da hizmet kodu) ve açıklama.</summary>
 public sealed record PriceCalculationOutcome(PriceCalculationLine? Line, string? Code, string? Message)

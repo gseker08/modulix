@@ -1,0 +1,520 @@
+@page "/crm/indirim-listeleri"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("crm.discountLists.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.PricesRead">
+    <div class="page-header">
+        <h1>@Texts.Get("crm.discountLists.title")</h1>
+    </div>
+
+    <p class="text-muted">@Texts.Get("crm.discountLists.intro")</p>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (!loaded)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else
+    {
+        <div class="side-layout">
+            <div class="section-card">
+                <div class="section-card-body">
+                    <input class="form-control" type="search" aria-label="@Texts.Get("crm.discountLists.search")" placeholder="@Texts.Get("crm.discountLists.search")" @bind="search" @bind:event="oninput" />
+                    @if (canWrite)
+                    {
+                        <div class="mt-2 mb-2">
+                            <button type="button" class="btn btn-tonal" @onclick="NewList">@Texts.Get("crm.discountLists.newList")</button>
+                        </div>
+                    }
+                    @if (lists.Count == 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.discountLists.none")" />
+                    }
+                    else
+                    {
+                        <div class="side-tabs">
+                            @foreach (var item in VisibleLists())
+                            {
+                                <button type="button" class="side-tab @(selected?.Id == item.Id ? "active" : null)" @onclick="() => SelectAsync(item)">
+                                    <span>@item.Name</span>
+                                    <span class="badge status-info ms-auto">@KindLabel(item.Kind)</span>
+                                    @if (!item.IsActive)
+                                    {
+                                        <span class="badge status-muted">@Texts.Get("common.inactive")</span>
+                                    }
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="side-content">
+                @if (selected is null)
+                {
+                    @if (lists.Count > 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.discountLists.noSelection")" />
+                    }
+                }
+                else
+                {
+                    <div class="identity-card">
+                        <div class="identity-main">
+                            <h2 class="mb-0">@selected.Name</h2>
+                            <span class="identity-sub">@KindLabel(selected.Kind)@(selected.Kind == "Amount" ? $" · {selected.Currency}" : null)</span>
+                        </div>
+                        <span class="badge status-@(selected.IsActive ? "success" : "muted")">@(selected.IsActive ? Texts.Get("common.active") : Texts.Get("common.inactive"))</span>
+                    </div>
+
+                    <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.discountLists.tabs.aria")" Changed="_ => { }" />
+
+                    <TabPanel State="tabs" Key="ranges">
+                        <div class="section-card">
+                            <div class="section-card-head">
+                                <h2 class="mb-0 me-auto">@Texts.Get("crm.discountLists.tab.ranges")</h2>
+                                @if (canWrite)
+                                {
+                                    <button type="button" class="btn btn-primary" @onclick="NewRange">@Texts.Get("crm.discountLists.addRange")</button>
+                                }
+                            </div>
+                            <div class="section-card-body">
+                                @if (detailLoading)
+                                {
+                                    <LoadingState Kind="LoadingKind.Table" />
+                                }
+                                else if (ranges.Count == 0)
+                                {
+                                    <EmptyState Title="@Texts.Get("crm.discountLists.noRanges")" />
+                                }
+                                else
+                                {
+                                    <table class="table record-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">@Texts.Get("crm.discountLists.col.begin")</th>
+                                                <th scope="col">@Texts.Get("crm.discountLists.col.end")</th>
+                                                <th scope="col">@Texts.Get("crm.discountLists.col.value")</th>
+                                                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var range in ranges)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.discountLists.col.begin")" class="primary">@Plain(range.BeginQuantity).ToString("0.######")</td>
+                                                    <td data-label="@Texts.Get("crm.discountLists.col.end")">@(range.EndQuantity is { } end ? Plain(end).ToString("0.######") : Texts.Get("crm.discountLists.andAbove"))</td>
+                                                    <td data-label="@Texts.Get("crm.discountLists.col.value")">@ValueText(range.Value)</td>
+                                                    <td class="actions">
+                                                        @if (canWrite)
+                                                        {
+                                                            <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => EditRange(range)" />
+                                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteRangeAsync(range)">@Texts.Get("common.delete")</ConfirmAction>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </div>
+                        </div>
+                    </TabPanel>
+
+                    <TabPanel State="tabs" Key="items">
+                        <div class="section-card">
+                            <div class="section-card-body">
+                                @if (detailLoading)
+                                {
+                                    <LoadingState Kind="LoadingKind.Table" />
+                                }
+                                else if (usedItems.Count == 0)
+                                {
+                                    <EmptyState Title="@Texts.Get("crm.discountLists.noItems")" />
+                                }
+                                else
+                                {
+                                    <table class="table record-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">@Texts.Get("crm.discountLists.col.priceList")</th>
+                                                <th scope="col">@Texts.Get("crm.discountLists.col.product")</th>
+                                                <th scope="col">@Texts.Get("crm.discountLists.col.unit")</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var item in usedItems)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.discountLists.col.priceList")" class="primary">@PriceListName(item.PriceListId)</td>
+                                                    <td data-label="@Texts.Get("crm.discountLists.col.product")">@item.ProductCode — @item.ProductName</td>
+                                                    <td data-label="@Texts.Get("crm.discountLists.col.unit")">@(item.UnitCode ?? "—")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </div>
+                        </div>
+                    </TabPanel>
+
+                    <TabPanel State="tabs" Key="general">
+                        <form class="record-form" novalidate @onsubmit="SaveListAsync" @onsubmit:preventDefault>
+                            @ListFields(editForm, true)
+                            <div class="form-actions">
+                                @if (canWrite)
+                                {
+                                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                    <ConfirmAction Class="btn btn-outline-danger ms-auto" Question="@Texts.Get("crm.discountLists.deleteQuestion")" OnConfirm="DeleteListAsync">@Texts.Get("common.delete")</ConfirmAction>
+                                }
+                            </div>
+                        </form>
+                    </TabPanel>
+                }
+            </div>
+        </div>
+
+        <Modal Open="newForm is not null" Title="@Texts.Get("crm.discountLists.newList")" OnClose="CloseNew">
+            <ChildContent>
+                @if (newForm is not null)
+                {
+                    @ListFields(newForm, false)
+                }
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseNew">@Texts.Get("common.dismiss")</button>
+                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="CreateListAsync">@Texts.Get("common.save")</button>
+            </Footer>
+        </Modal>
+
+        <Modal Open="rangeForm is not null" Title="@(rangeForm?.Id is null ? Texts.Get("crm.discountLists.addRange") : Texts.Get("crm.discountLists.editRange"))" Subtitle="@selected?.Name" OnClose="CloseRange">
+            <ChildContent>
+                @if (rangeForm is not null)
+                {
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="rangeBegin">@Texts.Get("crm.discountLists.col.begin")</label>
+                            <input id="rangeBegin" class="form-control" type="number" step="any" min="0" @bind="rangeForm.Begin" />
+                            <FieldError Field="beginQuantity" Errors="rangeErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="rangeEnd">@Texts.Get("crm.discountLists.col.end")</label>
+                            <input id="rangeEnd" class="form-control" type="number" step="any" min="0" placeholder="@Texts.Get("crm.discountLists.andAbove")" @bind="rangeForm.End" />
+                            <FieldError Field="endQuantity" Errors="rangeErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="rangeValue">@(selected?.Kind == "Amount" ? Texts.Get("crm.discountLists.field.amount", selected.Currency ?? "") : Texts.Get("crm.discountLists.field.percent"))</label>
+                            <input id="rangeValue" class="form-control" type="number" step="any" min="0" @bind="rangeForm.Value" />
+                            <FieldError Field="value" Errors="rangeErrors" />
+                        </div>
+                    </div>
+                    <p class="text-muted">@Texts.Get("crm.discountLists.rangeHint")</p>
+                }
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseRange">@Texts.Get("common.dismiss")</button>
+                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveRangeAsync">@Texts.Get("common.save")</button>
+            </Footer>
+        </Modal>
+    }
+</AuthGate>
+
+@code {
+    private const string ListsUrl = "/api/crm/discount-lists";
+    private const string RangesUrl = "/api/crm/discount-list-ranges";
+
+    private readonly TabState tabs = new("ranges");
+    private List<DiscountListDto> lists = [];
+    private List<DiscountListRangeDto> ranges = [];
+    private List<PriceListItemDto> usedItems = [];
+    private List<PriceListDto> priceLists = [];
+    private DiscountListDto? selected;
+    private ListForm editForm = new();
+    private ListForm? newForm;
+    private RangeForm? rangeForm;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private IReadOnlyDictionary<string, string[]>? rangeErrors;
+    private string? message;
+    private string search = "";
+    private bool loaded;
+    private bool detailLoading;
+    private bool busy;
+
+    private bool canWrite => Session.Can(CrmAccess.PricesWrite);
+
+    private IReadOnlyList<TabItem> DetailTabs =>
+    [
+        new("ranges", Texts.Get("crm.discountLists.tab.ranges"), Count: ranges.Count),
+        new("items", Texts.Get("crm.discountLists.tab.items"), Count: usedItems.Count),
+        new("general", Texts.Get("crm.discountLists.tab.general"), Errors: errors is null ? 0 : errors.Count),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CrmAccess.PricesRead))
+        {
+            await LoadListsAsync(null);
+        }
+    }
+
+    private IEnumerable<DiscountListDto> VisibleLists()
+    {
+        return lists.Where(l => search.Length == 0 || l.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase));
+    }
+
+    private static string KindLabel(string kind) => kind == "Amount" ? Texts.Get("crm.discountLists.kind.amount") : Texts.Get("crm.discountLists.kind.percent");
+
+    // Sunucudan gelen ondalıkların sondaki sıfırları atılır (22.5000 → 22.5).
+    private static decimal Plain(decimal value) => value / 1.0000000000000000000000000000m;
+
+    private static decimal? Plain(decimal? value) => value is { } given ? Plain(given) : null;
+
+    private string ValueText(decimal value)
+    {
+        return selected?.Kind == "Amount" ? $"{value.ToString("0.00####")} {selected.Currency}" : $"%{Plain(value):0.####}";
+    }
+
+    private string PriceListName(Guid id) => priceLists.FirstOrDefault(p => p.Id == id)?.Name ?? "—";
+
+    private async Task LoadListsAsync(Guid? selectId)
+    {
+        var (items, error) = await Api.GetAllAsync<DiscountListDto>(ListsUrl);
+        message = error;
+        lists = items;
+        loaded = true;
+        var wanted = selectId ?? selected?.Id;
+        selected = lists.FirstOrDefault(l => l.Id == wanted) ?? lists.FirstOrDefault();
+        await LoadDetailAsync();
+    }
+
+    private async Task LoadDetailAsync()
+    {
+        ranges = [];
+        usedItems = [];
+        errors = null;
+        if (selected is null)
+        {
+            return;
+        }
+
+        editForm = new ListForm
+        {
+            Id = selected.Id, Version = selected.Version, Name = selected.Name, Kind = selected.Kind,
+            Currency = selected.Currency ?? "TRY", IsActive = selected.IsActive,
+        };
+        detailLoading = true;
+        var rangeResult = await Api.GetAllAsync<DiscountListRangeDto>($"{RangesUrl}?discountListId={selected.Id}");
+        ranges = rangeResult.Items.OrderBy(r => r.BeginQuantity).ToList();
+        message = rangeResult.Error ?? message;
+        var itemResult = await Api.GetAllAsync<PriceListItemDto>($"/api/crm/price-list-items?discountListId={selected.Id}");
+        usedItems = itemResult.Items;
+        if (usedItems.Count > 0 && priceLists.Count == 0)
+        {
+            priceLists = (await Api.GetAllAsync<PriceListDto>("/api/crm/price-lists")).Items;
+        }
+
+        detailLoading = false;
+    }
+
+    private async Task SelectAsync(DiscountListDto list)
+    {
+        CloseRange();
+        selected = list;
+        message = null;
+        await LoadDetailAsync();
+    }
+
+    private void NewList()
+    {
+        errors = null;
+        message = null;
+        newForm = new ListForm();
+    }
+
+    private void CloseNew()
+    {
+        newForm = null;
+        errors = null;
+    }
+
+    private async Task CreateListAsync()
+    {
+        busy = true;
+        var f = newForm!;
+        var result = await Api.PostAsync<DiscountListDto>(ListsUrl, new SaveDiscountListRequest(f.Name, f.Kind, f.Kind == "Amount" ? f.Currency : null, f.IsActive));
+        busy = false;
+        if (result.IsSuccess)
+        {
+            newForm = null;
+            errors = null;
+            Toasts.Success(Texts.Get("crm.discountLists.saved"));
+            tabs.Select("ranges");
+            await LoadListsAsync(result.Value?.Id);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private async Task SaveListAsync()
+    {
+        busy = true;
+        var f = editForm;
+        var request = new SaveDiscountListRequest(f.Name, f.Kind, f.Kind == "Amount" ? f.Currency : null, f.IsActive, f.Version);
+        var result = await Api.PutAsync<DiscountListDto>($"{ListsUrl}/{f.Id}", request);
+        busy = false;
+        if (result.IsSuccess)
+        {
+            errors = null;
+            message = null;
+            Toasts.Success(Texts.Get("crm.discountLists.saved"));
+            await LoadListsAsync(selected!.Id);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private async Task DeleteListAsync()
+    {
+        var result = await Api.DeleteAsync($"{ListsUrl}/{selected!.Id}?version={selected.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.discountLists.deleted"));
+            selected = null;
+            await LoadListsAsync(null);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private void NewRange()
+    {
+        rangeErrors = null;
+        var next = ranges.Count == 0 ? 1m : (ranges.Max(r => r.EndQuantity) ?? ranges.Max(r => r.BeginQuantity)) + 1m;
+        rangeForm = new RangeForm { Begin = Plain(next) };
+    }
+
+    private void EditRange(DiscountListRangeDto range)
+    {
+        rangeErrors = null;
+        rangeForm = new RangeForm { Id = range.Id, Version = range.Version, Begin = Plain(range.BeginQuantity), End = Plain(range.EndQuantity), Value = Plain(range.Value) };
+    }
+
+    private void CloseRange()
+    {
+        rangeForm = null;
+        rangeErrors = null;
+    }
+
+    private async Task SaveRangeAsync()
+    {
+        busy = true;
+        var f = rangeForm!;
+        var request = new SaveDiscountListRangeRequest(selected!.Id, f.Begin, f.Value, f.End, f.Version);
+        var result = f.Id is { } id
+            ? await Api.PutAsync<DiscountListRangeDto>($"{RangesUrl}/{id}", request)
+            : await Api.PostAsync<DiscountListRangeDto>(RangesUrl, request);
+        busy = false;
+        if (result.IsSuccess)
+        {
+            rangeForm = null;
+            rangeErrors = null;
+            message = null;
+            Toasts.Success(Texts.Get("crm.discountLists.rangeSaved"));
+            await LoadListsAsync(selected.Id);
+            return;
+        }
+
+        rangeErrors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private async Task DeleteRangeAsync(DiscountListRangeDto range)
+    {
+        var result = await Api.DeleteAsync($"{RangesUrl}/{range.Id}?version={range.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.discountLists.rangeDeleted"));
+            await LoadListsAsync(selected!.Id);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    // Aralığı olan listenin türü ve para birimi kilitlidir (sunucu da reddeder).
+    private RenderFragment ListFields(ListForm f, bool existing) => @<div class="form-grid">
+        <div>
+            <label class="form-label" for="@($"dlName{existing}")">@Texts.Get("common.field.nameRequired")</label>
+            <input id="@($"dlName{existing}")" class="form-control" maxlength="150" @bind="f.Name" />
+            <FieldError Field="name" Errors="errors" />
+        </div>
+        <div>
+            <label class="form-label" for="@($"dlKind{existing}")">@Texts.Get("crm.discountLists.field.kind")</label>
+            <select id="@($"dlKind{existing}")" class="form-select" disabled="@(existing && ranges.Count > 0)" @bind="f.Kind">
+                <option value="Percent">@Texts.Get("crm.discountLists.kind.percent")</option>
+                <option value="Amount">@Texts.Get("crm.discountLists.kind.amount")</option>
+            </select>
+            <FieldError Field="kind" Errors="errors" />
+        </div>
+        @if (f.Kind == "Amount")
+        {
+            <div>
+                <label class="form-label" for="@($"dlCurrency{existing}")">@Texts.Get("common.field.currencyRequired")</label>
+                <input id="@($"dlCurrency{existing}")" class="form-control" maxlength="3" disabled="@(existing && ranges.Count > 0)" @bind="f.Currency" />
+                <FieldError Field="currency" Errors="errors" />
+            </div>
+        }
+        <div>
+            <label class="form-label" for="@($"dlActive{existing}")">@Texts.Get("crm.discountLists.field.active")</label>
+            <select id="@($"dlActive{existing}")" class="form-select" @bind="f.IsActive">
+                <option value="True">@Texts.Get("common.yes")</option>
+                <option value="False">@Texts.Get("common.no")</option>
+            </select>
+        </div>
+        @if (existing && ranges.Count > 0)
+        {
+            <p class="text-muted">@Texts.Get("crm.discountLists.lockedHint")</p>
+        }
+    </div>;
+
+    private sealed class ListForm
+    {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public string Kind { get; set; } = "Percent";
+
+        public string Currency { get; set; } = "TRY";
+
+        public bool IsActive { get; set; } = true;
+    }
+
+    private sealed class RangeForm
+    {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public decimal Begin { get; set; } = 1m;
+
+        public decimal? End { get; set; }
+
+        public decimal Value { get; set; }
+    }
+}

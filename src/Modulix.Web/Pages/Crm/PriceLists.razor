@@ -135,7 +135,7 @@
             else
             {
                 <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("crm.priceLists.col.product")</th><th>@Texts.Get("crm.priceLists.col.unit")</th><th>@Texts.Get("crm.priceLists.col.method")</th><th>@Texts.Get("crm.priceLists.col.min")</th><th>@Texts.Get("crm.priceLists.col.max")</th><th>@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")</th><th></th></tr></thead>
+                    <thead><tr><th>@Texts.Get("crm.priceLists.col.product")</th><th>@Texts.Get("crm.priceLists.col.unit")</th><th>@Texts.Get("crm.priceLists.col.method")</th><th>@Texts.Get("crm.priceLists.item.discountList")</th><th>@Texts.Get("crm.priceLists.col.min")</th><th>@Texts.Get("crm.priceLists.col.max")</th><th>@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var item in items)
                         {
@@ -143,6 +143,7 @@
                                 <td data-label="@Texts.Get("crm.priceLists.col.product")" class="primary">@item.ProductCode — @item.ProductName</td>
                                 <td data-label="@Texts.Get("crm.priceLists.col.unit")">@(item.UnitCode ?? "—")</td>
                                 <td data-label="@Texts.Get("crm.priceLists.col.method")">@MethodText(item)</td>
+                                <td data-label="@Texts.Get("crm.priceLists.item.discountList")">@if (item.DiscountListId is { } discountId) { <span class="badge status-info">@DiscountListName(discountId)</span> }</td>
                                 <td data-label="@Texts.Get("crm.priceLists.col.min")">@item.MinQuantity.ToString("0.######")</td>
                                 <td data-label="@Texts.Get("crm.priceLists.col.maxShort")">@(item.MaxQuantity?.ToString("0.######") ?? Texts.Get("crm.priceLists.unlimited"))</td>
                                 <td data-label="@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")">@PriceText(item)</td>
@@ -219,6 +220,18 @@
                                     <FieldError Field="@(PricingLabels.IsCostBased(itemForm.Method) ? "costPercent" : "percent")" Errors="itemErrors" />
                                 </div>
                             }
+                            <div>
+                                <label class="form-label" for="itemDiscountList">@Texts.Get("crm.priceLists.item.discountList")</label>
+                                <select id="itemDiscountList" class="form-select" @bind="itemForm.DiscountListId">
+                                    <option value="">@Texts.Get("crm.priceLists.item.discountListNone")</option>
+                                    @foreach (var discountList in DiscountListChoices)
+                                    {
+                                        <option value="@discountList.Id">@discountList.Name</option>
+                                    }
+                                </select>
+                                <small class="text-muted">@Texts.Get("crm.priceLists.item.discountListHint")</small>
+                                <FieldError Field="discountListId" Errors="itemErrors" />
+                            </div>
                             <div>
                                 <label class="form-label" for="itemQuantitySelling">@Texts.Get("crm.priceLists.item.quantitySelling")</label>
                                 <select id="itemQuantitySelling" class="form-select" @bind="itemForm.QuantitySelling">
@@ -390,6 +403,7 @@
     private CrmPage<PriceListDto>? page;
     private List<CompanyDto> companies = [];
     private List<ProductDto> products = [];
+    private List<DiscountListDto> discountLists = [];
     private PriceListDto? opened;
     private List<PriceListItemDto>? items;
     private ListForm? form;
@@ -542,11 +556,22 @@
             products = (await Api.GetAllAsync<ProductDto>("/api/crm/products")).Items;
         }
 
+        if (discountLists.Count == 0)
+        {
+            discountLists = (await Api.GetAllAsync<DiscountListDto>("/api/crm/discount-lists")).Items;
+        }
+
         if (companies.Count == 0 && Session.Can(CrmAccess.CompaniesRead))
         {
             companies = (await Api.GetAllAsync<CompanyDto>("/api/crm/companies")).Items;
         }
     }
+
+    // Yalnız etkin listeler; tutar türündekiler fiyat listesiyle aynı para biriminde olmalıdır (kalemde seçili olan her zaman görünür).
+    private IEnumerable<DiscountListDto> DiscountListChoices => discountLists.Where(d =>
+        d.Id == itemForm.DiscountListId || (d.IsActive && (d.Kind == "Percent" || string.Equals(d.Currency, opened?.Currency, StringComparison.OrdinalIgnoreCase))));
+
+    private string DiscountListName(Guid id) => discountLists.FirstOrDefault(d => d.Id == id)?.Name ?? "—";
 
     private string CompanyName(Guid? id) => id is { } value && companies.FirstOrDefault(c => c.Id == value) is { } company ? $" · {company.Name}" : string.Empty;
 
@@ -683,7 +708,7 @@
             Price = Plain(item.UnitPrice), IsFree = item.IsFree, Method = item.PricingMethod,
             Percent = Plain(PricingLabels.IsCostBased(item.PricingMethod) ? item.CostPercent : item.Percent),
             RoundingPolicy = item.RoundingPolicy, RoundingOption = item.RoundingOption ?? "EndsIn", RoundingAmount = Plain(item.RoundingAmount),
-            QuantitySelling = item.QuantitySelling,
+            QuantitySelling = item.QuantitySelling, DiscountListId = item.DiscountListId,
         };
         await LoadUnitsAsync(keepUnit: true);
         await OpenItemModalAsync();
@@ -762,7 +787,7 @@
         var rounded = !amount && f.RoundingPolicy != "None";
         var request = new SavePriceListItemRequest(opened!.Id, f.ProductId, f.Min, amount && !f.IsFree ? f.Price : 0m, f.Max, amount && f.IsFree, f.Version,
             f.UnitId, f.Method, !amount && !cost ? f.Percent : null, cost ? f.Percent : null,
-            amount ? "None" : f.RoundingPolicy, rounded ? f.RoundingOption : null, rounded ? f.RoundingAmount : null, f.QuantitySelling);
+            amount ? "None" : f.RoundingPolicy, rounded ? f.RoundingOption : null, rounded ? f.RoundingAmount : null, f.QuantitySelling, f.DiscountListId);
         var result = f.Id is { } id
             ? await Api.PutAsync<PriceListItemDto>($"{ItemsUrl}/{id}", request)
             : await Api.PostAsync<PriceListItemDto>(ItemsUrl, request);
@@ -857,6 +882,8 @@
         public decimal? RoundingAmount { get; set; }
 
         public string QuantitySelling { get; set; } = "NoControl";
+
+        public Guid? DiscountListId { get; set; }
 
         public Guid ProductId { get; set; }
 

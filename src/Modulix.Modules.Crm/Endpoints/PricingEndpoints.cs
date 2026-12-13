@@ -35,6 +35,10 @@ internal static class PricingEndpoints
             CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
         ResourceEndpoints.MapResource<DiscountPolicyDto, SaveDiscountPolicyRequest>(crm, "/api/crm", "discount-policies", CrmModule.Entities.DiscountPolicy,
             CrmModule.Permissions.PricesRead, CrmModule.Permissions.PricesWrite);
+        ResourceEndpoints.MapResource<DiscountListDto, SaveDiscountListRequest>(crm, "/api/crm", "discount-lists", CrmModule.Entities.DiscountList,
+            CrmModule.Permissions.PricesRead, CrmModule.Permissions.PricesWrite);
+        ResourceEndpoints.MapResource<DiscountListRangeDto, SaveDiscountListRangeRequest>(crm, "/api/crm", "discount-list-ranges", CrmModule.Entities.DiscountListRange,
+            CrmModule.Permissions.PricesRead, CrmModule.Permissions.PricesWrite);
 
         crm.MapPost("/pricing/calculate", CalculateAsync).RequirePermission(CrmModule.Permissions.PricesRead);
 

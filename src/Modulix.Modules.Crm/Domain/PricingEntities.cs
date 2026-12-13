@@ -102,6 +102,42 @@ public sealed class PriceListItem : CrmEntity
 
     /// <summary><see cref="PricingRules.QuantitySellingOptions"/>.</summary>
     public string QuantitySelling { get; internal set; } = PricingRules.QuantityNoControl;
+
+    /// <summary>Kaleme bağlı hacim indirimi listesi; boşsa indirim yok. Aralıklar kalem birimindedir.</summary>
+    public Guid? DiscountListId { get; internal set; }
+
+    public DiscountList? DiscountList { get; internal set; }
+}
+
+/// <summary>Hacim indirimi listesi: miktar aralıklarına göre yüzde ya da birim başına tutar indirimi (<see cref="PricingRules.DiscountKinds"/>).</summary>
+public sealed class DiscountList : CrmEntity
+{
+    public const int NameMaxLength = 150;
+
+    public string Name { get; internal set; } = string.Empty;
+
+    /// <summary>Percent ya da Amount.</summary>
+    public string Kind { get; internal set; } = PricingRules.DiscountKindPercent;
+
+    /// <summary>Yalnız Amount türünde zorunlu (ISO 4217).</summary>
+    public string? Currency { get; internal set; }
+
+    public bool IsActive { get; internal set; } = true;
+
+    public List<DiscountListRange> Ranges { get; } = [];
+}
+
+/// <summary>İndirim aralığı: [Begin, End] iki ucu dahil, kalem biriminde miktar; End boşsa "ve üzeri".</summary>
+public sealed class DiscountListRange : CrmEntity
+{
+    public Guid DiscountListId { get; internal set; }
+
+    public decimal BeginQuantity { get; internal set; }
+
+    public decimal? EndQuantity { get; internal set; }
+
+    /// <summary>Percent türünde yüzde (0 &lt; v &lt;= 100), Amount türünde birim başına tutar.</summary>
+    public decimal Value { get; internal set; }
 }
 
 /// <summary>Paket bileşeni: <see cref="PackageId"/> ürünü, <see cref="ComponentId"/> ürününden <see cref="Quantity"/> (temel birim) içerir. Döngü reddedilir.</summary>
@@ -165,6 +201,11 @@ public static class PricingRules
     public static IReadOnlyList<string> ListStatuses { get; } = [ListDraft, ListPublished, ListArchived];
 
     public static IReadOnlyList<string> TierMethods { get; } = [MethodVolume, MethodGraduated, MethodFlat];
+
+    public const string DiscountKindPercent = "Percent";
+    public const string DiscountKindAmount = "Amount";
+
+    public static IReadOnlyList<string> DiscountKinds { get; } = [DiscountKindPercent, DiscountKindAmount];
 
     public const string PricingAmount = "Amount";
     public const string PricingPercentOfList = "PercentOfList";
