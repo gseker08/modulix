@@ -846,6 +846,9 @@ internal static class CrmMessages
         public static ServerMessage DiscountListCurrency =>
             ServerMessage.Of("crm.server.pricing.discount-list-currency", "Tutar türündeki indirim listesinin para birimi fiyat listesininkiyle aynı olmalıdır.");
 
+        public static ServerMessage ProductLinked =>
+            ServerMessage.Of("crm.server.pricing.product-linked", "Paket bileşeni ya da ilişkili ürün bağı olan ürün silinemez; önce bağları kaldırın.");
+
         public static ServerMessage DiscountListInUse =>
             ServerMessage.Of("crm.server.pricing.discount-list-in-use", "Fiyat kalemlerine bağlı indirim listesi silinemez; pasifleştirin.");
 

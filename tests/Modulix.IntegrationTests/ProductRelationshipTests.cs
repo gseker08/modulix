@@ -72,6 +72,11 @@ public class ProductRelationshipTests(ModulixApiFactory factory) : IClassFixture
             (await RelatedAsync(client, a.Id)).Groups.Single(g => g.Type == "Substitute").Items, i => i.Code == "DRAFT");
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Relations}/{draftRelation.Id}")).StatusCode);
 
+        // İlişki bağı olan taslak ürün silinemez (409); bağ kalkınca silinir.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/crm/products/{draft.Id}?version={draft.Version}")).StatusCode);
+        Assert.True((await client.DeleteAsync($"{Relations}/{draftRelation.Id}?version={draftRelation.Version}")).IsSuccessStatusCode);
+        Assert.True((await client.DeleteAsync($"/api/crm/products/{draft.Id}?version={draft.Version}")).IsSuccessStatusCode);
+
         // Düzenleme ve silme.
         ProductRelationshipDto edited = await ReadAsync<ProductRelationshipDto>(
             await client.PutAsJsonAsync($"{Relations}/{oldRelation.Id}", new SaveProductRelationshipRequest(a.Id, old.Id, "Accessory", ValidTo: today.AddDays(5), Version: oldRelation.Version)));

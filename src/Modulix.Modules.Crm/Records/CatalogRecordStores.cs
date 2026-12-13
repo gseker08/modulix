@@ -733,8 +733,18 @@ internal sealed class ProductRecordStore(CrmStoreContext context) : CrmRecordSto
         }
     }
 
-    protected override Task BeforeDeleteAsync(Product entity, CancellationToken cancellationToken) =>
-        entity.Status == CatalogRules.StatusDraft
-            ? Task.CompletedTask
-            : throw new RecordConflictException(CrmMessages.Pricing.ProductDeleteDraftOnly);
+    protected override async Task BeforeDeleteAsync(Product entity, CancellationToken cancellationToken)
+    {
+        if (entity.Status != CatalogRules.StatusDraft)
+        {
+            throw new RecordConflictException(CrmMessages.Pricing.ProductDeleteDraftOnly);
+        }
+
+        // Paket bileşeni ya da ilişkili ürün bağı olan ürün silinemez (yabancı anahtar hatası yerine anlaşılır 409).
+        if (await Context.Data.Set<ProductComponent>().AnyAsync(c => c.PackageId == entity.Id || c.ComponentId == entity.Id, cancellationToken)
+            || await Context.Data.Set<ProductRelationship>().AnyAsync(r => r.ProductId == entity.Id || r.RelatedProductId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.Pricing.ProductLinked);
+        }
+    }
 }
