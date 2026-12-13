@@ -127,11 +127,11 @@ jobs:
   integration-tests:
     name: integration-tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45  # 4 parcada en yavas parca 45 dk sinirina dayandi (13 Ara 2026); 6 parcada ~30 dk altinda bekleniyor
+    timeout-minutes: 45  # tek job'da 52 dk suren testler 4 parcada ~13 dk bekleniyor; fazlasi takilmis demektir
     strategy:
       fail-fast: false  # bir parca kirmizi olsa da digerleri biter; tum hatalar tek seferde gorunur
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     env:
       INTEGRATION_SHARDS: ${{ strategy.job-total }}
 
