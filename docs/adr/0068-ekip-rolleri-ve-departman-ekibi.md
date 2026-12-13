@@ -18,9 +18,31 @@
 
 - Departman başına otomatik varsayılan ekip (sonraki dilim, `Teams.BusinessUnitId`) **`RecordScope.Team` kapsamına girmez**: "ekibinin kayıtları" yalnızca elle kurulan ekiplerden hesaplanır. Aksi halde bir departman ekibi kendiliğinden kayıt görünürlüğünü sessizce genişletirdi. Varsayılan ekip yalnızca rol dağıtımı içindir ve elle üye/ad/silme değişikliğine kapalıdır.
 
+## Uygulama notu
+
+- Eşleme `IDefaultTeamSync` (Core) / `DefaultTeamSync` (Infrastructure) ile yapılır; yöntemler `SaveChanges` çağırmaz, çağıranın transaction'ına katılır (departman oluşturma/ad/silme/taşıma, davet, `DefaultBusinessUnit`). Destek üyeliği ekibe girmez.
+- Geri doldurma migration'da değil, `migrate` komutunun sonunda (`PersistenceSetup.BackfillDefaultTeamsAsync`) tenant başına kendi oturum bağlamı ve işlemiyle çalışır; eksik ekibi ve üyeliği ekler, artık geçersiz satırı siler, ikinci çalıştırmada 0 değişiklik döner.
+- Ad çakışması: ekip adı tenant içinde tekil olduğundan departman adı doluysa "<ad> (Departman)", o da doluysa "<ad> (Departman N)" kullanılır; ad, ekip adı sınırına sığacak biçimde kısaltılır.
+
 ## Sonuçlar ve riskler
 
 - Migration `AddTeamRoles` yalnızca yeni tablo ekler; geriye uyumludur.
 - Etkin rol hesabı bir kaynak daha okur; sorgu önbellekli yolda kalır.
 - Rol düzeyi etiketleri 5, 6, 7 birleşimleri için üç sözlükte (`admin.assign-level.*`) tanımlıdır.
 - Tenant-export ve tenant-delete `TeamRoles` tablosunu `TenantId` ile kapsar.
+
+## Ek: inceleme sonrası kararlar (13.12.2026)
+
+- **Taşıma ve davet de rol verir.** Bir kullanıcıyı departmana taşımak ya da departmana davet etmek, o departmanın ekibine atanmış
+  rolleri vermek (eski departmanınkileri geri almak) demektir. Bu yüzden iki yol da elle ekip üyeliğiyle aynı yükseltme
+  korumasından geçer (`IRoleService.EnsureActorMayAssignRolesAsync`; yönetici olmayan kişi kendisinde olmayan izni bu yoldan da
+  veremez, 403). Denetim kayıt kararı ve gerekçe denetimlerinden önce yapılır.
+- **Yabancı anahtar basamaklı siler.** `core.Teams.BusinessUnitId` yabancı anahtarı `ON DELETE CASCADE`'dir. Servis departmanı
+  silerken ekibi kendisi siler; basamak, sütunu bilmeyen önceki sürüm kodu içindir (geçiş sırasında eski sürüm departman silerse
+  500 yerine ekip de silinir).
+- **Geçiş penceresi.** Önceki sürüm kodu çalışırken açılan departmanın ekibi ve yapılan taşımaların ekip üyeliği eksik kalabilir;
+  `migrate` sonundaki geri doldurma idempotenttir ve yeniden çalıştırılarak tamamlar. Yeni kod, taşıma ve rol atama sırasında
+  eksik ekibi kendisi oluşturur.
+- **Paylaşım ve şablon hedefi olarak departman ekibi.** Rapor paylaşımı ve şablon görünürlüğü ekip üyeliğini okur ve departman
+  ekibini de hedef olarak sunar. Bu bilinçli bir seçimdir (hedefi yetkili kullanıcı kendisi seçer); kayıt kapsamı (`Team`)
+  bundan etkilenmez. Sonuç: departman değiştiren kullanıcı, departman ekibiyle paylaşılmış rapor ve şablonları da değiştirir.

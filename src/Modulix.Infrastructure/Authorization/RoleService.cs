@@ -664,6 +664,13 @@ internal sealed class RoleService(
                 $"'{notAssignable.Name}' rolü ekibe atanamaz; rolün atanabilir düzeyi ekibi içermiyor. Önce rolün düzeyini değiştirin.");
         }
 
+        // Kapalı departmanın varsayılan ekibine yeni rol eklenemez (ADR-0068); mevcut roller kaldırılabilir.
+        if (added.Count > 0 && team.BusinessUnitId is { } unitId
+            && !await db.BusinessUnits.AnyAsync(u => u.Id == unitId && u.IsActive, cancellationToken))
+        {
+            throw new RoleConflictException("Kapalı departmanın varsayılan ekibine rol eklenemez; önce departmanı yeniden açın.");
+        }
+
         if (added.Count == 0 && removed.Count == 0)
         {
             return await TeamAssignmentsAsync(team.Id, cancellationToken);

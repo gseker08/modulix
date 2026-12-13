@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Organization;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Infrastructure.Teams;
 
 namespace Modulix.Infrastructure.Organization;
 
@@ -26,6 +27,7 @@ public static class DefaultBusinessUnit
         var name = tenantName.Trim();
         root = BusinessUnit.CreateRoot(name.Length > BusinessUnit.NameMaxLength ? name[..BusinessUnit.NameMaxLength] : name);
         db.BusinessUnits.Add(root);
+        await new DefaultTeamSync(db).EnsureTeamAsync(root, cancellationToken);
         return root;
     }
 
@@ -41,5 +43,6 @@ public static class DefaultBusinessUnit
         }
 
         db.BusinessUnitMembers.Add(new BusinessUnitMember(root.Id, membershipId));
+        await new DefaultTeamSync(db).SyncMemberAsync(membershipId, oldUnitId: null, root.Id, cancellationToken);
     }
 }

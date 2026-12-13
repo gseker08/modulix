@@ -110,7 +110,8 @@ public static class BusinessUnitEndpoints
 
     private static BusinessUnitDetailDto ToDto(BusinessUnitDetail detail) => new(
         ToDto(detail.Unit),
-        detail.Members.Select(m => new BusinessUnitMemberDto(m.MembershipId, m.UserId, m.DisplayName, m.Email)).ToList());
+        detail.Members.Select(m => new BusinessUnitMemberDto(m.MembershipId, m.UserId, m.DisplayName, m.Email)).ToList(),
+        detail.DefaultTeamId);
 
     private static BusinessUnitChangePreviewDto ToDto(BusinessUnitChangePreview p) => new(
         p.MembershipId,

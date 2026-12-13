@@ -14,6 +14,7 @@ using Modulix.Core.Modules;
 using Modulix.Core.Organization;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
+using Modulix.Core.Teams;
 using Modulix.Infrastructure.Authorization;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Organization;
@@ -46,7 +47,8 @@ internal sealed class UserAdministration(
     IEntitlementResolver limits,
     UserSessions sessions,
     TimeProvider time,
-    IOptions<UserAdministrationOptions> options) : IUserAdministration
+    IOptions<UserAdministrationOptions> options,
+    IDefaultTeamSync defaultTeams) : IUserAdministration
 {
     public const int MaxPageSize = 100;
 
@@ -201,6 +203,12 @@ internal sealed class UserAdministration(
         }
 
         var businessUnit = await ResolveInviteBusinessUnitAsync(tenant, invitation.BusinessUnitId, byPlatform, cancellationToken);
+        if (!byPlatform)
+        {
+            // Davet edilen kişi departman ekibine girer ve ekibin rollerini alır (ADR-0068); aynı yükseltme koruması.
+            await EnsureActorMayAssignDepartmentTeamRolesAsync(tenant, [businessUnit.Id], cancellationToken);
+        }
+
         var now = time.GetUtcNow();
         await EnsureInvitationAllowanceAsync(tenant, now, cancellationToken);
 
@@ -243,6 +251,7 @@ internal sealed class UserAdministration(
         }
 
         db.BusinessUnitMembers.Add(new BusinessUnitMember(businessUnit.Id, membership.Id));
+        await defaultTeams.SyncMemberAsync(membership.Id, oldUnitId: null, businessUnit.Id, cancellationToken);
 
         Audit(tenant, membership.Id, AuditAction.Created, before: null, after: new JsonObject
         {
@@ -421,10 +430,11 @@ internal sealed class UserAdministration(
                 p, access.RolesGranting(p).Select(r => new UserRole(r.Id, r.Name, r.IsSystem) { ViaBusinessUnit = r.ViaBusinessUnit }).ToList()))
             .ToList();
         var unit = await membershipPermissions.GetUnitAsync(membershipId, cancellationToken);
+        // Departman varsayılan ekibi kapsam açıklamasında yer almaz (ADR-0068): Team kapsamını yalnızca elle kurulan ekipler genişletir.
         var teams = await (
             from member in db.TeamMembers.AsNoTracking()
             join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
-            where member.MembershipId == membershipId
+            where member.MembershipId == membershipId && team.BusinessUnitId == null
             orderby team.Name
             select team.Name)
             .ToListAsync(cancellationToken);
@@ -477,6 +487,17 @@ internal sealed class UserAdministration(
         {
             throw new ArgumentException(
                 "Kayıtlar ya kullanıcıyla birlikte taşınır ya da devredilir; ikisi birlikte seçilemez.", "transferRecordsToMembershipId");
+        }
+
+        // Departman ekibinin rolleri kullanıcıya geçer ya da ondan alınır (ADR-0068): elle ekip üyeliğindeki yükseltme koruması
+        // taşımada da geçerlidir.
+        Guid? currentUnitId = await db.BusinessUnitMembers.AsNoTracking()
+            .Where(m => m.MembershipId == membershipId)
+            .Select(m => (Guid?)m.BusinessUnitId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (currentUnitId != change.BusinessUnitId)
+        {
+            await EnsureActorMayAssignDepartmentTeamRolesAsync(tenant, [currentUnitId, change.BusinessUnitId], cancellationToken);
         }
 
         var preview = await BuildChangePreviewAsync(membership, user, context, cancellationToken);
@@ -767,6 +788,30 @@ internal sealed class UserAdministration(
         }
 
         return await roles.GrantAdministratorAsync(membershipId, tenant.MembershipId, reason, cancellationToken);
+    }
+
+    /// <summary>
+    /// Verilen departmanların varsayılan ekiplerine atanmış rolleri, işlemi yapanın verebileceğini doğrular
+    /// (<see cref="IRoleService.EnsureActorMayAssignRolesAsync"/>): departmana taşımak ya da davet etmek o rolleri vermektir.
+    /// </summary>
+    private async Task EnsureActorMayAssignDepartmentTeamRolesAsync(
+        TenantContext tenant, IReadOnlyCollection<Guid?> businessUnitIds, CancellationToken cancellationToken)
+    {
+        List<Guid> unitIds = [.. businessUnitIds.Where(id => id is not null).Select(id => id!.Value).Distinct()];
+        if (unitIds.Count == 0)
+        {
+            return;
+        }
+
+        List<Guid> roleIds = await (
+            from team in db.Teams.AsNoTracking()
+            join teamRole in db.TeamRoles.AsNoTracking() on team.Id equals teamRole.TeamId
+            where team.BusinessUnitId != null && unitIds.Contains(team.BusinessUnitId.Value)
+            select teamRole.RoleId).Distinct().ToListAsync(cancellationToken);
+        if (roleIds.Count > 0)
+        {
+            await roles.EnsureActorMayAssignRolesAsync(tenant.MembershipId, roleIds, cancellationToken);
+        }
     }
 
     private TenantContext RequireTenant() =>

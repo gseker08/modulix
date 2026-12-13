@@ -35,6 +35,24 @@ public sealed class Team : ITenantEntity, ICompanyShared
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>
+    /// Doluysa ekip o departmanın otomatik varsayılan ekibidir (ADR-0068): ad, üyelik ve silinme departmanı izler, elle değiştirilemez.
+    /// Null ise elle yönetilen ekiptir.
+    /// </summary>
+    public Guid? BusinessUnitId { get; private set; }
+
+    public bool IsDepartmentDefault => BusinessUnitId is not null;
+
+    /// <summary>Departmanın varsayılan ekibi (adı departman adından türer).</summary>
+    public static Team CreateDepartmentDefault(Guid businessUnitId, string name)
+    {
+        var team = new Team(name, description: null)
+        {
+            BusinessUnitId = businessUnitId,
+        };
+        return team;
+    }
+
     public void Rename(string name)
     {
         if (string.IsNullOrWhiteSpace(name))

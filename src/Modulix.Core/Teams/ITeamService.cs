@@ -4,18 +4,29 @@ namespace Modulix.Core.Teams;
 public sealed record TeamRoleRef(Guid Id, string Name);
 
 /// <summary>Ekip listesi satırı; <paramref name="Roles"/> ekibe atanmış roller (ekip rolleri, ADR-0068).</summary>
-public sealed record TeamSummary(Guid Id, string Name, string? Description, int MemberCount, bool IsPrimary = false, IReadOnlyList<TeamRoleRef>? Roles = null);
+public sealed record TeamSummary(
+    Guid Id, string Name, string? Description, int MemberCount, bool IsPrimary = false, IReadOnlyList<TeamRoleRef>? Roles = null, Guid? BusinessUnitId = null)
+{
+    /// <summary>Departmanın otomatik varsayılan ekibi (ADR-0068): ad, üyelik ve silinme departmandan gelir.</summary>
+    public bool IsDepartmentDefault => BusinessUnitId is not null;
+}
 
 /// <summary>Ekibin bir üyesi (üyelik kimliğiyle).</summary>
 public sealed record TeamMemberSummary(Guid MembershipId, Guid UserId, string DisplayName, string Email);
 
-public sealed record TeamDetail(Guid Id, string Name, string? Description, IReadOnlyList<TeamMemberSummary> Members, IReadOnlyList<TeamRoleRef>? Roles = null);
+public sealed record TeamDetail(
+    Guid Id, string Name, string? Description, IReadOnlyList<TeamMemberSummary> Members, IReadOnlyList<TeamRoleRef>? Roles = null, Guid? BusinessUnitId = null)
+{
+    public bool IsDepartmentDefault => BusinessUnitId is not null;
+}
 
 /// <summary>
 /// Aktif tenant'ın ekipleri (Y8). Çağıran <c>core.users.manage</c> iznine sahip olmalıdır (API denetler).
 /// Geçersiz ad veya bu tenant'ta olmayan üyelik için <see cref="ArgumentException"/> (ParamName alan adıdır).
 /// Değişiklikler <c>core.team</c> kaydı olarak denetim kaydına yazılır. Ekip silinince üyelikleri de silinir;
-/// kayıtlar kişiye bağlı olduğu için onlara dokunulmaz.
+/// kayıtlar kişiye bağlı olduğu için onlara dokunulmaz. Departmanın varsayılan ekibi (<see cref="TeamSummary.IsDepartmentDefault"/>) elle yeniden
+/// adlandırılamaz, silinemez, üyesi elle değiştirilemez (<see cref="Platform.UserAdministrationException"/> Conflict); kullanıcının ekiplerini
+/// değiştiren yöntemler varsayılan ekipleri yok sayar.
 /// </summary>
 public interface ITeamService
 {

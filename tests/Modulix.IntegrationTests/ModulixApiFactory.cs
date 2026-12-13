@@ -168,6 +168,7 @@ public sealed class ModulixApiFactory : WebApplicationFactory<Program>
                             "DELETE FROM [core].[ActivitySelections] WHERE [TenantId] = @t;" +
                             "DELETE FROM [core].[TeamRoles] WHERE [TenantId] = @t;" +
                             "DELETE FROM [core].[TeamMembers] WHERE [TenantId] = @t;" +
+                            "DELETE FROM [core].[Teams] WHERE [TenantId] = @t;" +
                             "DELETE FROM [core].[BusinessUnitRoles] WHERE [TenantId] = @t;" +
                             "DELETE FROM [core].[BusinessUnitMembers] WHERE [TenantId] = @t;" +
                             "DELETE FROM [core].[BusinessUnits] WHERE [TenantId] = @t;" +

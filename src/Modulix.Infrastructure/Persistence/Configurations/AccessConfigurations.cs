@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Modulix.Core.Authorization;
 using Modulix.Core.Modules;
+using Modulix.Core.Organization;
 using Modulix.Core.Platform;
 using Modulix.Core.Teams;
 
@@ -104,6 +105,19 @@ internal sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.HasIndex(t => new { t.TenantId, t.Name }).IsUnique();
         builder.HasAlternateKey(t => new { t.TenantId, t.Id });
+
+        // Departmanın varsayılan ekibi (ADR-0068): departman başına en fazla bir ekip; elle yönetilen ekiplerde alan boştur.
+        builder.Property(t => t.BusinessUnitId);
+        builder.Ignore(t => t.IsDepartmentDefault);
+        builder.HasIndex(t => new { t.TenantId, t.BusinessUnitId }).IsUnique().HasFilter("[BusinessUnitId] IS NOT NULL").HasDatabaseName("UX_Teams_BusinessUnit");
+
+        // Servis departmanı silerken ekibi de siler. Basamaklı silme, bu sütunu bilmeyen önceki sürüm kodu içindir:
+        // geçiş sırasında eski sürüm departman silerse yabancı anahtar ihlali yerine ekip de (üyeleri ve rolleriyle) silinir.
+        builder.HasOne<BusinessUnit>()
+            .WithMany()
+            .HasForeignKey(t => new { t.TenantId, t.BusinessUnitId })
+            .HasPrincipalKey(u => new { u.TenantId, u.Id })
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

@@ -5,11 +5,13 @@ namespace Modulix.Shared.Users;
 /// <summary>Ekibe atanmış rolün kimliği ve adı.</summary>
 public sealed record TeamRoleRefDto(Guid Id, string Name);
 
-public sealed record TeamDto(Guid Id, string Name, string? Description, int MemberCount, bool IsPrimary = false, IReadOnlyList<TeamRoleRefDto>? Roles = null);
+public sealed record TeamDto(
+    Guid Id, string Name, string? Description, int MemberCount, bool IsPrimary = false, IReadOnlyList<TeamRoleRefDto>? Roles = null, Guid? BusinessUnitId = null, bool IsDepartmentDefault = false);
 
 public sealed record TeamMemberDto(Guid MembershipId, Guid UserId, string DisplayName, string Email);
 
-public sealed record TeamDetailDto(Guid Id, string Name, string? Description, IReadOnlyList<TeamMemberDto> Members, IReadOnlyList<TeamRoleRefDto>? Roles = null);
+public sealed record TeamDetailDto(
+    Guid Id, string Name, string? Description, IReadOnlyList<TeamMemberDto> Members, IReadOnlyList<TeamRoleRefDto>? Roles = null, Guid? BusinessUnitId = null, bool IsDepartmentDefault = false);
 
 /// <summary>Ekibe atanmış rol (ayrıntı: kapsam).</summary>
 public sealed record TeamRoleDto(Guid RoleId, string RoleName, Access.RecordScope Scope);

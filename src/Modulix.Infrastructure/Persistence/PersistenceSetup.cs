@@ -121,6 +121,7 @@ public static class PersistenceSetup
         services.AddScoped<ScopeLimits>();
         services.AddScoped<ScopedRecordTypes>();
         services.AddScoped<ITeamService, TeamService>();
+        services.AddScoped<IDefaultTeamSync, DefaultTeamSync>();
 
         // Ortak iletişim tercihi (ADR-0025): modüller okuma sözleşmesini, API yönetimi kullanır.
         services.AddScoped<CommunicationService>();
@@ -281,6 +282,42 @@ public static class PersistenceSetup
         // Varsayılan 30 sn büyük tabloda dizin yeniden kurmaya yetmez (ör. denetim kaydının bölümlenmesi, ADR-0052); migration işletmen komutudur.
         context.Database.SetCommandTimeout(MigrationCommandTimeout);
         await context.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Departman varsayılan ekiplerini bütün tenant'lar için tamamlar (ADR-0068): her departmana ekip, her departman üyesine (destek hariç)
+    /// ekip üyeliği. Veri geri doldurması migration'da değil burada yapılır; idempotenttir, 'migrate' komutunun sonunda çalışır. Her tenant
+    /// kendi oturum bağlamıyla ve kendi işleminde işlenir (Row-Level Security). Eklenen/silinen toplam satır sayısını döner.
+    /// </summary>
+    public static async Task<int> BackfillDefaultTeamsAsync(string connectionString, ModuleCatalog modules, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        ArgumentNullException.ThrowIfNull(modules);
+
+        List<Guid> tenantIds;
+        await using (var platform = CreateContext(connectionString, modules))
+        {
+            tenantIds = await platform.Tenants.AsNoTracking().Select(t => t.Id).ToListAsync(cancellationToken);
+        }
+
+        var total = 0;
+        foreach (var tenantId in tenantIds)
+        {
+            var accessor = new FixedTenantAccessor(new TenantContext(tenantId, Guid.Empty, Guid.Empty));
+            var options = new DbContextOptionsBuilder<ModulixDbContext>();
+            options.UseModulixSqlServer(connectionString).AddInterceptors(new TenantSessionContextInterceptor(accessor));
+            await using var context = new ModulixDbContext(options.Options, accessor, modules);
+            context.Database.SetCommandTimeout(MigrationCommandTimeout);
+            total += await new DefaultTeamSync(context).BackfillAsync(cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return total;
+    }
+
+    private sealed class FixedTenantAccessor(TenantContext tenant) : ITenantContextAccessor
+    {
+        public TenantContext? Current { get; } = tenant;
     }
 
     /// <summary>

@@ -33,14 +33,14 @@ internal sealed class TeamService(
             .ToListAsync(cancellationToken);
         var rolesByTeam = roles.GroupBy(r => r.TeamId).ToDictionary(g => g.Key, g => (IReadOnlyList<TeamRoleRef>)[.. g.Select(r => r.Role)]);
         return teams
-            .Select(t => new TeamSummary(t.Id, t.Name, t.Description, counts.GetValueOrDefault(t.Id), Roles: rolesByTeam.GetValueOrDefault(t.Id) ?? []))
+            .Select(t => new TeamSummary(t.Id, t.Name, t.Description, counts.GetValueOrDefault(t.Id), Roles: rolesByTeam.GetValueOrDefault(t.Id) ?? [], BusinessUnitId: t.BusinessUnitId))
             .ToList();
     }
 
     public async Task<TeamDetail?> GetAsync(Guid teamId, CancellationToken cancellationToken)
     {
         var team = await db.Teams.AsNoTracking().SingleOrDefaultAsync(t => t.Id == teamId, cancellationToken);
-        return team is null ? null : new TeamDetail(team.Id, team.Name, team.Description, await MembersAsync(team.Id, cancellationToken), await RolesAsync(team.Id, cancellationToken));
+        return team is null ? null : new TeamDetail(team.Id, team.Name, team.Description, await MembersAsync(team.Id, cancellationToken), await RolesAsync(team.Id, cancellationToken), team.BusinessUnitId);
     }
 
     public async Task<TeamDetail> CreateAsync(string name, string? description, CancellationToken cancellationToken)
@@ -63,6 +63,12 @@ internal sealed class TeamService(
             return null;
         }
 
+        // Varsayılan ekibin adı departmandan gelir (ADR-0068); açıklaması değiştirilebilir.
+        if (team.IsDepartmentDefault && !string.Equals(name.Trim(), team.Name, StringComparison.Ordinal))
+        {
+            throw DefaultTeamConflict("Departmanın varsayılan ekibi yeniden adlandırılamaz; ad departman adından gelir.");
+        }
+
         var members = await MembersAsync(team.Id, cancellationToken);
         var before = Snapshot(team, members);
         team.Rename(name);
@@ -75,7 +81,7 @@ internal sealed class TeamService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return new TeamDetail(team.Id, team.Name, team.Description, members, await RolesAsync(team.Id, cancellationToken));
+        return new TeamDetail(team.Id, team.Name, team.Description, members, await RolesAsync(team.Id, cancellationToken), team.BusinessUnitId);
     }
 
     public async Task<bool> DeleteAsync(Guid teamId, CancellationToken cancellationToken)
@@ -85,6 +91,11 @@ internal sealed class TeamService(
         if (team is null)
         {
             return false;
+        }
+
+        if (team.IsDepartmentDefault)
+        {
+            throw DefaultTeamConflict("Departmanın varsayılan ekibi silinemez; ekip departmanla birlikte silinir.");
         }
 
         var members = await MembersAsync(team.Id, cancellationToken);
@@ -107,6 +118,11 @@ internal sealed class TeamService(
         if (team is null)
         {
             return null;
+        }
+
+        if (team.IsDepartmentDefault)
+        {
+            throw DefaultTeamConflict("Departmanın varsayılan ekibinin üyeleri elle değiştirilemez; üyelik kullanıcının departmanından gelir.");
         }
 
         var wanted = membershipIds.ToHashSet();
@@ -134,7 +150,7 @@ internal sealed class TeamService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return new TeamDetail(team.Id, team.Name, team.Description, after, await RolesAsync(team.Id, cancellationToken));
+        return new TeamDetail(team.Id, team.Name, team.Description, after, await RolesAsync(team.Id, cancellationToken), team.BusinessUnitId);
     }
 
     public async Task<IReadOnlyList<TeamSummary>?> GetMembershipTeamsAsync(Guid membershipId, CancellationToken cancellationToken)
@@ -149,9 +165,11 @@ internal sealed class TeamService(
             .Where(tm => tm.MembershipId == membershipId)
             .Select(tm => new { tm.Id, tm.TeamId, tm.IsPrimary })
             .ToListAsync(cancellationToken);
+        var defaultIds = await DefaultTeamIdsAsync(cancellationToken);
 
-        // Seçilmiş birincil ekip yoksa en önce katıldığı ekip birincildir (TeamDirectory ile aynı kural).
-        var primaryId = (rows.FirstOrDefault(r => r.IsPrimary) ?? rows.OrderBy(r => r.Id).FirstOrDefault())?.TeamId;
+        // Seçilmiş birincil ekip yoksa en önce katıldığı ekip birincildir (TeamDirectory ile aynı kural); varsayılan ekip birincil olmaz.
+        var manual = rows.Where(r => !defaultIds.Contains(r.TeamId)).ToList();
+        var primaryId = (manual.FirstOrDefault(r => r.IsPrimary) ?? manual.OrderBy(r => r.Id).FirstOrDefault())?.TeamId;
         return (await ListAsync(cancellationToken)).Where(t => rows.Any(r => r.TeamId == t.Id)).Select(t => t with { IsPrimary = t.Id == primaryId }).ToList();
     }
 
@@ -172,7 +190,10 @@ internal sealed class TeamService(
             throw new ArgumentException("Bu firmada bulunmayan ekip seçildi.", nameof(teamIds));
         }
 
-        var current = await db.TeamMembers.Where(tm => tm.MembershipId == membershipId).ToListAsync(cancellationToken);
+        // Departman varsayılan ekipleri kullanıcının departmanından gelir (ADR-0068): istekte olsalar da eklenmez, olmasalar da silinmez.
+        wanted.ExceptWith(teams.Where(t => t.IsDepartmentDefault).Select(t => t.Id));
+        var defaultIds = await DefaultTeamIdsAsync(cancellationToken);
+        var current = await db.TeamMembers.Where(tm => tm.MembershipId == membershipId && !defaultIds.Contains(tm.TeamId)).ToListAsync(cancellationToken);
         var changedTeams = current.Select(tm => tm.TeamId).Where(id => !wanted.Contains(id))
             .Concat(wanted.Except(current.Select(tm => tm.TeamId)))
             .ToHashSet();
@@ -224,7 +245,13 @@ internal sealed class TeamService(
             return false;
         }
 
-        var rows = await db.TeamMembers.Where(tm => tm.MembershipId == membershipId).ToListAsync(cancellationToken);
+        var defaultIds = await DefaultTeamIdsAsync(cancellationToken);
+        if (teamId is { } defaultChoice && defaultIds.Contains(defaultChoice))
+        {
+            throw new ArgumentException("Departmanın varsayılan ekibi birincil ekip olarak seçilemez.", nameof(teamId));
+        }
+
+        var rows = await db.TeamMembers.Where(tm => tm.MembershipId == membershipId && !defaultIds.Contains(tm.TeamId)).ToListAsync(cancellationToken);
         if (teamId is { } wanted && rows.All(r => r.TeamId != wanted))
         {
             throw new ArgumentException("Birincil ekip, kişinin üyesi olduğu ekiplerden biri olmalı.", nameof(teamId));
@@ -263,6 +290,13 @@ internal sealed class TeamService(
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
+
+    private async Task<IReadOnlySet<Guid>> DefaultTeamIdsAsync(CancellationToken cancellationToken) =>
+        (await db.Teams.AsNoTracking().Where(t => t.BusinessUnitId != null).Select(t => t.Id).ToListAsync(cancellationToken)).ToHashSet();
+
+    // Varsayılan ekip kuralı çatışması: API 409 döner.
+    private static Core.Platform.UserAdministrationException DefaultTeamConflict(string message) =>
+        new(Core.Platform.UserAdministrationError.Conflict, message);
 
     private async Task<IReadOnlyList<TeamRoleRef>> RolesAsync(Guid teamId, CancellationToken cancellationToken) =>
         await (

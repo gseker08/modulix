@@ -113,14 +113,16 @@ public static class TeamEndpoints
         }
     }
 
-    private static TeamDto ToDto(TeamSummary team) => new(team.Id, team.Name, team.Description, team.MemberCount, team.IsPrimary, ToRoleDtos(team.Roles));
+    private static TeamDto ToDto(TeamSummary team) => new(team.Id, team.Name, team.Description, team.MemberCount, team.IsPrimary, ToRoleDtos(team.Roles), team.BusinessUnitId, team.IsDepartmentDefault);
 
     private static TeamDetailDto ToDto(TeamDetail team) => new(
         team.Id,
         team.Name,
         team.Description,
         team.Members.Select(m => new TeamMemberDto(m.MembershipId, m.UserId, m.DisplayName, m.Email)).ToList(),
-        ToRoleDtos(team.Roles));
+        ToRoleDtos(team.Roles),
+        team.BusinessUnitId,
+        team.IsDepartmentDefault);
 
     private static IReadOnlyList<TeamRoleRefDto> ToRoleDtos(IReadOnlyList<TeamRoleRef>? roles) =>
         [.. (roles ?? []).Select(r => new TeamRoleRefDto(r.Id, r.Name))];
