@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Communication;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
@@ -427,6 +428,13 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
             [DomainEventTypes.RecordDeleted],
             [Entities.Ticket],
             [Permissions.TicketsRead, Permissions.TicketsWrite]),
+        // Gelen posta hedefi (ADR-0067): posta kutusundaki ileti talep açar ya da talebe mesaj ekler.
+        EventSubscription.For<SupportInboundMailAnchor>(
+            SupportMailTarget.SubscriptionKey,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.Ticket],
+            // Mesaj eklemek talebi okur ve son hareketini günceller: okuma ve yazma izni de gerekir; atama, kapatma ve iç not yoktur.
+            [Permissions.TicketsRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.MessagesReply]),
         EventSubscription.For<SupportSchedulerAnchor>(
             SupportJobs.Identity,
             [DomainEventTypes.RecordDeleted],
@@ -482,6 +490,8 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
         services.AddScoped<ICorrectiveActions, CorrectiveActions>();
         services.AddScoped<ISupportReports, SupportReports>();
         services.AddScoped<ITicketInbound, TicketInbound>();
+        services.AddScoped<IInboundMailTarget, SupportMailTarget>();
+        services.AddScoped<SupportInboundMailAnchor>();
         services.AddScoped<SurveyIssuer>();
         services.AddScoped<AcknowledgementSender>();
         services.AddScoped<ITicketSurveys, TicketSurveys>();
