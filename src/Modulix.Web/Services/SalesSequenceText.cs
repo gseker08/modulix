@@ -5,8 +5,8 @@ namespace Modulix.Web.Services;
 /// <summary>Satış sırası ekranlarının izin anahtarları (sunucudaki <c>CrmModule.Permissions</c> ile aynı) ve etiketleri.</summary>
 public static class SequenceAccess
 {
-    public const string Read = "crm.sequences.read";
-    public const string Manage = "crm.sequences.manage";
+    public const string Read = CrmAccess.SequencesRead;
+    public const string Manage = CrmAccess.SequencesManage;
 }
 
 public static class SalesSequenceText

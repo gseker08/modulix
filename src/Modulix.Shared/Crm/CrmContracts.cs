@@ -71,6 +71,8 @@ public static class CrmAccess
     public const string SalesReportsRead = "crm.sales-reports.read";
     public const string SalesTargetsRead = "crm.sales-targets.read";
     public const string SalesTargetsManage = "crm.sales-targets.manage";
+    public const string SequencesRead = "crm.sequences.read";
+    public const string SequencesManage = "crm.sequences.manage";
     public const string ForecastsRead = "crm.forecasts.read";
     public const string ForecastsWrite = "crm.forecasts.write";
     public const string ForecastsSubmit = "crm.forecasts.submit";
