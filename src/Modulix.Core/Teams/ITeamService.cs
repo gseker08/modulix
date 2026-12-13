@@ -1,12 +1,15 @@
 namespace Modulix.Core.Teams;
 
-/// <summary>Ekip listesi satırı.</summary>
-public sealed record TeamSummary(Guid Id, string Name, string? Description, int MemberCount, bool IsPrimary = false);
+/// <summary>Ekibe atanmış rolün kimliği ve adı.</summary>
+public sealed record TeamRoleRef(Guid Id, string Name);
+
+/// <summary>Ekip listesi satırı; <paramref name="Roles"/> ekibe atanmış roller (ekip rolleri, ADR-0068).</summary>
+public sealed record TeamSummary(Guid Id, string Name, string? Description, int MemberCount, bool IsPrimary = false, IReadOnlyList<TeamRoleRef>? Roles = null);
 
 /// <summary>Ekibin bir üyesi (üyelik kimliğiyle).</summary>
 public sealed record TeamMemberSummary(Guid MembershipId, Guid UserId, string DisplayName, string Email);
 
-public sealed record TeamDetail(Guid Id, string Name, string? Description, IReadOnlyList<TeamMemberSummary> Members);
+public sealed record TeamDetail(Guid Id, string Name, string? Description, IReadOnlyList<TeamMemberSummary> Members, IReadOnlyList<TeamRoleRef>? Roles = null);
 
 /// <summary>
 /// Aktif tenant'ın ekipleri (Y8). Çağıran <c>core.users.manage</c> iznine sahip olmalıdır (API denetler).

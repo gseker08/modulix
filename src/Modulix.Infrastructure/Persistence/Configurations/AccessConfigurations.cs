@@ -48,6 +48,7 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
         // Kapsam dışı ortak firma/kişileri gizleme (ADR-0026 K8): mevcut roller bugünkü davranışı korur (asgari kimlik görünür).
         builder.Property(r => r.HideOutOfScopeShared).IsRequired().HasDefaultValue(false);
         builder.Ignore(r => r.AssignableToUser);
+        builder.Ignore(r => r.AssignableToTeam);
 
         // Her tenant'ta en fazla bir sistem rolü ("Yönetici").
         builder.HasIndex(r => r.TenantId)
@@ -103,6 +104,33 @@ internal sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.HasIndex(t => new { t.TenantId, t.Name }).IsUnique();
         builder.HasAlternateKey(t => new { t.TenantId, t.Id });
+    }
+}
+
+internal sealed class TeamRoleConfiguration : IEntityTypeConfiguration<TeamRole>
+{
+    public void Configure(EntityTypeBuilder<TeamRole> builder)
+    {
+        builder.ToTable("TeamRoles", DatabaseSchemas.Core);
+        builder.HasKey(tr => tr.Id);
+        builder.Property(tr => tr.Id).ValueGeneratedNever();
+        builder.Property(tr => tr.TenantId).IsRequired();
+        builder.HasIndex(tr => new { tr.TenantId, tr.TeamId, tr.RoleId }).IsUnique();
+        builder.HasIndex(tr => new { tr.TenantId, tr.RoleId });
+
+        // Bileşik yabancı anahtarlar tenant içindedir. Ekip silinince ekip rolleri de silinir; rol silinirken atamaları
+        // aynı işlemde taşınır ya da kaldırılır (BusinessUnitRole ile aynı davranış).
+        builder.HasOne<Team>()
+            .WithMany()
+            .HasForeignKey(tr => new { tr.TenantId, tr.TeamId })
+            .HasPrincipalKey(t => new { t.TenantId, t.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<Core.Authorization.Role>()
+            .WithMany()
+            .HasForeignKey(tr => new { tr.TenantId, tr.RoleId })
+            .HasPrincipalKey(r => new { r.TenantId, r.Id })
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 

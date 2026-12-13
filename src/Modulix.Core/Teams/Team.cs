@@ -94,3 +94,29 @@ public sealed class TeamMember : ITenantEntity, ICompanyShared
 
     public void SetPrimary(bool primary) => IsPrimary = primary;
 }
+
+/// <summary>
+/// Ekibe atanan rol: ekibin her üyesi bu rolün izinlerini alır (ekip rolleri). Tenant verisidir; Row-Level Security ile korunur.
+/// </summary>
+public sealed class TeamRole : ITenantEntity, ICompanyShared
+{
+    private TeamRole()
+    {
+        // EF Core için
+    }
+
+    public TeamRole(Guid teamId, Guid roleId)
+    {
+        Id = Guid.CreateVersion7();
+        TeamId = teamId;
+        RoleId = roleId;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid TenantId { get; private set; }
+
+    public Guid TeamId { get; private set; }
+
+    public Guid RoleId { get; private set; }
+}

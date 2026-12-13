@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Authorization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
@@ -15,7 +16,7 @@ namespace Modulix.Infrastructure.Teams;
 /// "kim, ne zaman, hangi ekibe eklendi" ekibin geçmişinde görünür.
 /// </summary>
 internal sealed class TeamService(
-    ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit) : ITeamService
+    ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit, IRoleService roleService) : ITeamService
 {
     public async Task<IReadOnlyList<TeamSummary>> ListAsync(CancellationToken cancellationToken)
     {
@@ -24,13 +25,22 @@ internal sealed class TeamService(
             .GroupBy(tm => tm.TeamId)
             .Select(g => new { TeamId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.TeamId, g => g.Count, cancellationToken);
-        return teams.Select(t => new TeamSummary(t.Id, t.Name, t.Description, counts.GetValueOrDefault(t.Id))).ToList();
+        var roles = await (
+            from assignment in db.TeamRoles.AsNoTracking()
+            join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+            orderby role.Name
+            select new { assignment.TeamId, Role = new TeamRoleRef(role.Id, role.Name) })
+            .ToListAsync(cancellationToken);
+        var rolesByTeam = roles.GroupBy(r => r.TeamId).ToDictionary(g => g.Key, g => (IReadOnlyList<TeamRoleRef>)[.. g.Select(r => r.Role)]);
+        return teams
+            .Select(t => new TeamSummary(t.Id, t.Name, t.Description, counts.GetValueOrDefault(t.Id), Roles: rolesByTeam.GetValueOrDefault(t.Id) ?? []))
+            .ToList();
     }
 
     public async Task<TeamDetail?> GetAsync(Guid teamId, CancellationToken cancellationToken)
     {
         var team = await db.Teams.AsNoTracking().SingleOrDefaultAsync(t => t.Id == teamId, cancellationToken);
-        return team is null ? null : new TeamDetail(team.Id, team.Name, team.Description, await MembersAsync(team.Id, cancellationToken));
+        return team is null ? null : new TeamDetail(team.Id, team.Name, team.Description, await MembersAsync(team.Id, cancellationToken), await RolesAsync(team.Id, cancellationToken));
     }
 
     public async Task<TeamDetail> CreateAsync(string name, string? description, CancellationToken cancellationToken)
@@ -41,7 +51,7 @@ internal sealed class TeamService(
         db.Teams.Add(team);
         Audit(tenant, team.Id, AuditAction.Created, before: null, after: Snapshot(team, []));
         await db.SaveChangesAsync(cancellationToken);
-        return new TeamDetail(team.Id, team.Name, team.Description, []);
+        return new TeamDetail(team.Id, team.Name, team.Description, [], []);
     }
 
     public async Task<TeamDetail?> UpdateAsync(Guid teamId, string name, string? description, CancellationToken cancellationToken)
@@ -65,7 +75,7 @@ internal sealed class TeamService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return new TeamDetail(team.Id, team.Name, team.Description, members);
+        return new TeamDetail(team.Id, team.Name, team.Description, members, await RolesAsync(team.Id, cancellationToken));
     }
 
     public async Task<bool> DeleteAsync(Guid teamId, CancellationToken cancellationToken)
@@ -78,6 +88,10 @@ internal sealed class TeamService(
         }
 
         var members = await MembersAsync(team.Id, cancellationToken);
+
+        // Ekip silinince rolleri de kalkar: üyelerden rol izni almak, rolü kaldırmakla aynı yükseltme korumasına tabidir.
+        await EnsureActorMayAssignTeamRolesAsync(tenant, [team.Id], cancellationToken);
+        db.TeamRoles.RemoveRange(await db.TeamRoles.Where(tr => tr.TeamId == team.Id).ToListAsync(cancellationToken));
         db.TeamMembers.RemoveRange(await db.TeamMembers.Where(tm => tm.TeamId == team.Id).ToListAsync(cancellationToken));
         db.Teams.Remove(team);
         Audit(tenant, team.Id, AuditAction.Deleted, Snapshot(team, members), after: null);
@@ -100,6 +114,13 @@ internal sealed class TeamService(
 
         var before = await MembersAsync(team.Id, cancellationToken);
         var current = await db.TeamMembers.Where(tm => tm.TeamId == team.Id).ToListAsync(cancellationToken);
+
+        // Rollü ekibe üye eklemek ya da çıkarmak rol vermek/almaktır; yükseltme korumasına tabidir.
+        if (!current.Select(tm => tm.MembershipId).ToHashSet().SetEquals(wanted))
+        {
+            await EnsureActorMayAssignTeamRolesAsync(tenant, [team.Id], cancellationToken);
+        }
+
         db.TeamMembers.RemoveRange(current.Where(tm => !wanted.Contains(tm.MembershipId)));
         foreach (var membershipId in wanted.Except(current.Select(tm => tm.MembershipId)))
         {
@@ -113,7 +134,7 @@ internal sealed class TeamService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return new TeamDetail(team.Id, team.Name, team.Description, after);
+        return new TeamDetail(team.Id, team.Name, team.Description, after, await RolesAsync(team.Id, cancellationToken));
     }
 
     public async Task<IReadOnlyList<TeamSummary>?> GetMembershipTeamsAsync(Guid membershipId, CancellationToken cancellationToken)
@@ -159,6 +180,8 @@ internal sealed class TeamService(
         {
             return true;
         }
+
+        await EnsureActorMayAssignTeamRolesAsync(tenant, changedTeams, cancellationToken);
 
         // Her ekibin üye listesi değişti; denetim kaydı ekip başına yazılır.
         var allTeams = await db.Teams.AsNoTracking().Where(t => changedTeams.Contains(t.Id)).ToListAsync(cancellationToken);
@@ -239,6 +262,32 @@ internal sealed class TeamService(
 
         await db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    private async Task<IReadOnlyList<TeamRoleRef>> RolesAsync(Guid teamId, CancellationToken cancellationToken) =>
+        await (
+            from assignment in db.TeamRoles.AsNoTracking()
+            join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+            where assignment.TeamId == teamId
+            orderby role.Name
+            select new TeamRoleRef(role.Id, role.Name))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Yetki yükseltmeye karşı: ekiplerin rolleri üyelerine izin verir; yönetici olmayan işlemi yapan, ekibin rollerinden birinin
+    /// izin, kapsam ya da istisnasını taşımıyorsa o ekibin üyeliğini değiştiremez (<see cref="Core.Platform.UserAdministrationException"/>).
+    /// </summary>
+    private async Task EnsureActorMayAssignTeamRolesAsync(TenantContext tenant, IReadOnlyCollection<Guid> teamIds, CancellationToken cancellationToken)
+    {
+        var roleIds = await db.TeamRoles.AsNoTracking()
+            .Where(tr => teamIds.Contains(tr.TeamId))
+            .Select(tr => tr.RoleId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        if (roleIds.Count > 0)
+        {
+            await roleService.EnsureActorMayAssignRolesAsync(tenant.MembershipId, roleIds, cancellationToken);
+        }
     }
 
     private async Task<IReadOnlyList<TeamMemberSummary>> MembersAsync(Guid teamId, CancellationToken cancellationToken) =>
