@@ -1,0 +1,433 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Authorization;
+using Modulix.Infrastructure.Identity;
+using Modulix.Shared.Auth;
+using Modulix.Shared.Crm;
+using Modulix.Modules.Crm;
+using static Modulix.Modules.Crm.CrmModule.Permissions;
+using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
+
+namespace Modulix.IntegrationTests;
+
+/// <summary>
+/// Satış sıraları: tanım ve adımlar, kayda bağlama, adım ilerletme (tamamla, atla, ertele), doğrulama, tenant izolasyonu, yetki,
+/// kapanış kancası (müşteri adayı elenince, fırsat kazanılınca bağlantı biter) ve "İş listem".
+/// </summary>
+public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
+{
+    private const string Sequences = "/api/crm/sequences";
+    private const string Steps = "/api/crm/sequence-steps";
+    private const string Enrollments = "/api/crm/sequence-enrollments";
+
+    private static readonly string[] AdminPermissions =
+    [
+        CompaniesRead, CompaniesWrite, LeadsRead, LeadsCreate, LeadsUpdate, LeadsDisqualify, OpportunitiesRead, OpportunitiesWrite, OpportunitiesClose,
+        OpportunityAmountsRead, ActivitiesRead, ActivitiesWrite, SequencesRead, SequencesManage,
+    ];
+
+    [Fact]
+    public async Task A_sequence_runs_from_enrollment_through_complete_and_skip_to_completion_and_the_record_can_be_enrolled_again()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var sequence = await ActiveSequenceAsync(client, "Soğuk arama", "lead");
+        var lead = await LeadAsync(client, "Sıralı aday");
+
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+        Assert.Equal(("Active", 1), (enrollment.Status, enrollment.CurrentPosition));
+        Assert.NotNull(enrollment.CurrentDueAt);
+
+        var summary = (await client.GetFromJsonAsync<SequenceEnrollmentSummaryDto>($"{Enrollments}/{enrollment.Id}/step"))!;
+        Assert.Equal(("Ara", 1, 3, true), (summary.Step!.Title, summary.Step.Position, summary.Step.Total, summary.Step.RequireOutcome));
+
+        // 1. adım: sonuçla tamamla -> aktivite oluşur, konum 2, vade bekleme gününe göre kayar.
+        var done = await AdvanceAsync(client, $"{Enrollments}/{enrollment.Id}/complete", new CompleteSequenceStepRequest(enrollment.Version, "NoAnswer", "Açmadı"));
+        Assert.Equal(2, done.Enrollment.CurrentPosition);
+        Assert.NotNull(done.ActivityId);
+        Assert.True(done.Enrollment.CurrentDueAt > enrollment.CurrentDueAt);
+        var activity = (await client.GetFromJsonAsync<ActivityDto>($"/api/crm/activities/{done.ActivityId}"))!;
+        Assert.NotNull(activity.CompletedAt);
+        Assert.Equal("NoAnswer", activity.Outcome);
+        Assert.Equal(1, await factory.ScalarAsync<int>(tenant.Id,
+            "SELECT COUNT(*) FROM [crm].[Activities] WHERE [Id] = @id AND [SequenceEnrollmentId] = @e AND [SequenceStepPosition] = 1",
+            ("@id", done.ActivityId!.Value), ("@e", enrollment.Id)));
+
+        // 2. adım: atla -> aktivite yok.
+        var skipped = await AdvanceAsync(client, $"{Enrollments}/{enrollment.Id}/skip", new SkipSequenceStepRequest(done.Enrollment.Version, "Gerek yok"));
+        Assert.Equal((3, null), (skipped.Enrollment.CurrentPosition, skipped.ActivityId));
+
+        // Son adım: tamamla -> bağlantı biter.
+        var last = await AdvanceAsync(client, $"{Enrollments}/{enrollment.Id}/complete", new CompleteSequenceStepRequest(skipped.Enrollment.Version));
+        Assert.Equal("Completed", last.Enrollment.Status);
+        Assert.NotNull(last.ActivityId);
+
+        // Etkin bağlantı kalmadı: kayıt yeniden bağlanabilir.
+        var again = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+        Assert.Equal("Active", again.Status);
+
+        // Çıkarma
+        var removed = await client.PostAsJsonAsync($"{Enrollments}/{again.Id}/remove", new RemoveSequenceEnrollmentRequest(again.Version));
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.Equal("Removed", (await removed.Content.ReadFromJsonAsync<SalesSequenceEnrollmentDto>())!.Status);
+    }
+
+    [Fact]
+    public async Task Invalid_enrollments_steps_and_snoozes_are_rejected_and_a_valid_snooze_moves_the_due_date()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var lead = await LeadAsync(client, "Doğrulama adayı");
+
+        // Taslak sıraya bağlanamaz; adımsız sıra etkinleşmez.
+        var draft = await PostAsync<SalesSequenceDto>(client, Sequences, new SaveSalesSequenceRequest("Taslak", "lead"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync(Enrollments, new EnrollSequenceRequest(draft.Id, LeadId: lead.Id))).StatusCode);
+        var activate = await client.PutAsJsonAsync($"{Sequences}/{draft.Id}", new SaveSalesSequenceRequest("Taslak", "lead", "Active", Version: draft.Version));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, activate.StatusCode);
+
+        var sequence = await ActiveSequenceAsync(client, "Etkin", "lead");
+
+        // Tür uyuşmazlığı: müşteri adayı sırası fırsata bağlanamaz.
+        var company = await PostAsync<CompanyDto>(client, "/api/crm/companies", new SaveCompanyRequest($"Firma {Guid.NewGuid():N}"[..14]));
+        var opp = await PostAsync<OpportunityDto>(client, "/api/crm/opportunities", new SaveOpportunityRequest("Fırsat", company.Id, Amount: 10m, Currency: "TRY"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync(Enrollments, new EnrollSequenceRequest(sequence.Id, OpportunityId: opp.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync(Enrollments, new EnrollSequenceRequest(sequence.Id))).StatusCode);
+
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+
+        // Aynı kayıtta ikinci etkin sıra: 409.
+        var second = await ActiveSequenceAsync(client, "İkinci", "lead");
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Enrollments, new EnrollSequenceRequest(second.Id, LeadId: lead.Id))).StatusCode);
+
+        // Etkin bağlantı varken adım yazımı: 409.
+        var step = (await client.GetFromJsonAsync<CrmPage<SalesSequenceStepDto>>($"{Steps}?sequenceId={sequence.Id}"))!.Items.First();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Steps, new SaveSalesSequenceStepRequest(sequence.Id, "task", "Yeni"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"{Steps}/{step.Id}",
+            new SaveSalesSequenceStepRequest(sequence.Id, "call", "Değişti", step.Position, Version: step.Version))).StatusCode);
+
+        // Sonuç zorunlu adımda sonuçsuz tamamlama reddedilir; geçersiz sonuç da.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/complete", new CompleteSequenceStepRequest(enrollment.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/complete", new CompleteSequenceStepRequest(enrollment.Version, "Belki"))).StatusCode);
+
+        // Erteleme sınırları: 0 ve 15 reddedilir, geçerli erteleme vadeyi kaydırır.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/snooze", new SnoozeSequenceRequest(enrollment.Version, 0))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/snooze", new SnoozeSequenceRequest(enrollment.Version, 15))).StatusCode);
+        var snooze = await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/snooze", new SnoozeSequenceRequest(enrollment.Version, 3));
+        Assert.Equal(HttpStatusCode.OK, snooze.StatusCode);
+        var snoozed = (await snooze.Content.ReadFromJsonAsync<SalesSequenceEnrollmentDto>())!;
+        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3), snoozed.CurrentDueAt);
+
+        // Eski sürümle ilerletme: 409.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/skip", new SkipSequenceStepRequest(enrollment.Version))).StatusCode);
+
+        // Genel uçlardan bağlantı durumu yazılamaz.
+        var forged = await client.PutAsJsonAsync($"{Enrollments}/{enrollment.Id}", new JsonObject { ["status"] = "Completed", ["version"] = snoozed.Version });
+        Assert.False(forged.IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Another_tenant_cannot_see_enroll_or_advance_a_sequence()
+    {
+        var (_, adminA) = await SetUpAsync();
+        var (_, adminB) = await SetUpAsync();
+        using var clientA = await LoginAsync(adminA);
+        using var clientB = await LoginAsync(adminB);
+        var sequence = await ActiveSequenceAsync(clientA, "A sırası", "lead");
+        var lead = await LeadAsync(clientA, "A adayı");
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(clientA, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+        var leadB = await LeadAsync(clientB, "B adayı");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync($"{Sequences}/{sequence.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync($"{Enrollments}/{enrollment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync($"{Enrollments}/{enrollment.Id}/step")).StatusCode);
+        Assert.Empty((await clientB.GetFromJsonAsync<CrmPage<SalesSequenceEnrollmentDto>>(Enrollments))!.Items);
+        Assert.False((await clientB.PostAsJsonAsync(Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: leadB.Id))).IsSuccessStatusCode);
+        Assert.False((await clientB.PostAsJsonAsync(Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id))).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/complete", new CompleteSequenceStepRequest(enrollment.Version, "Reached"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/skip", new SkipSequenceStepRequest(enrollment.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/snooze", new SnoozeSequenceRequest(enrollment.Version, 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/remove", new RemoveSequenceEnrollmentRequest(enrollment.Version))).StatusCode);
+        Assert.Equal("Active", (await clientA.GetFromJsonAsync<SalesSequenceEnrollmentDto>($"{Enrollments}/{enrollment.Id}"))!.Status);
+    }
+
+    [Fact]
+    public async Task Sequence_definitions_need_the_manage_permission_enrolling_and_advancing_need_the_target_write_permission_and_activities_cannot_forge_the_link()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var adminClient = await LoginAsync(admin);
+        var sequence = await ActiveSequenceAsync(adminClient, "Yetki", "lead");
+        var lead = await LeadAsync(adminClient, "Yetki adayı");
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(adminClient, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+        var spare = await LeadAsync(adminClient, "Boş aday");
+
+        var reader = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [SequencesRead, LeadsRead, ActivitiesRead], Scope.All, reader);
+        using var readerClient = await LoginAsync(reader);
+
+        // Tanım yazma: manage yok -> 403; okuma serbest.
+        Assert.Equal(HttpStatusCode.OK, (await readerClient.GetAsync($"{Sequences}/{sequence.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync(Sequences, new SaveSalesSequenceRequest("Yasak", "lead"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PutAsJsonAsync($"{Sequences}/{sequence.Id}", new SaveSalesSequenceRequest("Yasak", "lead", "Active", Version: sequence.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync(Steps, new SaveSalesSequenceStepRequest(sequence.Id, "task", "Yasak"))).StatusCode);
+
+        // Bağlama ve ilerletme: hedef yazma izni (crm.leads.update) yok -> 403.
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync(Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: spare.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/complete", new CompleteSequenceStepRequest(enrollment.Version, "Reached"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/skip", new SkipSequenceStepRequest(enrollment.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/snooze", new SnoozeSequenceRequest(enrollment.Version, 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/remove", new RemoveSequenceEnrollmentRequest(enrollment.Version))).StatusCode);
+        Assert.Equal(1, (await adminClient.GetFromJsonAsync<SalesSequenceEnrollmentDto>($"{Enrollments}/{enrollment.Id}"))!.CurrentPosition);
+
+        // Genel aktivite ucundan sequenceEnrollmentId yazılamaz: ya reddedilir ya yok sayılır.
+        var forged = await adminClient.PostAsJsonAsync("/api/crm/activities", new JsonObject
+        {
+            ["subject"] = "Sahte", ["type"] = "Task", ["leadId"] = lead.Id.ToString(),
+            ["sequenceEnrollmentId"] = enrollment.Id.ToString(), ["sequenceStepPosition"] = 1,
+        });
+        if (forged.IsSuccessStatusCode)
+        {
+            var created = (await forged.Content.ReadFromJsonAsync<ActivityDto>())!;
+            Assert.Equal(0, await factory.ScalarAsync<int>(tenant.Id,
+                "SELECT COUNT(*) FROM [crm].[Activities] WHERE [Id] = @id AND [SequenceEnrollmentId] IS NOT NULL", ("@id", created.Id)));
+        }
+    }
+
+    [Fact]
+    public async Task Disqualifying_a_lead_and_winning_an_opportunity_end_their_enrollments_and_drop_them_from_my_work()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var leadSequence = await ActiveSequenceAsync(client, "Aday sırası", "lead");
+        var oppSequence = await ActiveSequenceAsync(client, "Fırsat sırası", "opportunity");
+        var lead = await LeadAsync(client, "Elenecek aday");
+        var company = await PostAsync<CompanyDto>(client, "/api/crm/companies", new SaveCompanyRequest($"Firma {Guid.NewGuid():N}"[..14]));
+        var opp = await PostAsync<OpportunityDto>(client, "/api/crm/opportunities", new SaveOpportunityRequest("Kazanılacak", company.Id, Amount: 10m, Currency: "TRY"));
+        var leadEnrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(leadSequence.Id, LeadId: lead.Id));
+        var oppEnrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(oppSequence.Id, OpportunityId: opp.Id));
+        Assert.Equal(2, (await MyWorkAsync(client)).All.Count());
+
+        var disqualify = await client.PostAsJsonAsync($"/api/crm/leads/{lead.Id}/disqualify", new DisqualifyLeadRequest(lead.Version, "NoBudget"));
+        Assert.True(disqualify.IsSuccessStatusCode, await disqualify.Content.ReadAsStringAsync());
+        var win = await client.PostAsJsonAsync($"/api/crm/opportunities/{opp.Id}/win", new WinOpportunityRequestDto(opp.Version));
+        Assert.True(win.IsSuccessStatusCode, await win.Content.ReadAsStringAsync());
+
+        foreach (Guid id in new[] { leadEnrollment.Id, oppEnrollment.Id })
+        {
+            var ended = (await client.GetFromJsonAsync<SalesSequenceEnrollmentDto>($"{Enrollments}/{id}"))!;
+            Assert.Equal("Ended", ended.Status);
+            Assert.False(string.IsNullOrWhiteSpace(ended.EndReason));
+        }
+
+        Assert.Empty((await MyWorkAsync(client)).All);
+    }
+
+    [Fact]
+    public async Task My_work_lists_only_the_session_users_records_and_groups_steps_by_due_date()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var other = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, AdminPermissions, Scope.All, other);
+        using var otherClient = await LoginAsync(other);
+        var sequence = await ActiveSequenceAsync(client, "İş listesi", "lead");
+
+        var mine = await LeadAsync(client, "Benim adayım");
+        var theirs = await LeadAsync(otherClient, "Onun adayı");
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: mine.Id));
+        await PostAsync<SalesSequenceEnrollmentDto>(otherClient, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: theirs.Id));
+
+        // İlk vade bugündür: "bugün" grubunda, yalnız kendi kaydım.
+        var work = await MyWorkAsync(client);
+        var item = Assert.Single(work.All);
+        Assert.Equal(("lead", mine.Id, enrollment.Id), (item.TargetType, item.TargetId, item.EnrollmentId));
+        Assert.Single(work.DueToday);
+        Assert.Empty(work.Overdue);
+
+        // Ertele: yarın ve sonra gruplarına kayar.
+        var snoozed = (await (await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/snooze", new SnoozeSequenceRequest(enrollment.Version, 1))).Content.ReadFromJsonAsync<SalesSequenceEnrollmentDto>())!;
+        work = await MyWorkAsync(client);
+        Assert.Single(work.Tomorrow);
+        Assert.Empty(work.DueToday);
+        await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/snooze", new SnoozeSequenceRequest(snoozed.Version, 5));
+        work = await MyWorkAsync(client);
+        Assert.Single(work.Later);
+        Assert.Empty(work.Tomorrow);
+
+        // Geçmiş vade (gecikmiş) için yalnızca kendi iş listem: diğer kullanıcınınki görünmez.
+        Assert.Single((await MyWorkAsync(otherClient)).All);
+    }
+
+    [Fact]
+    public async Task Enrollment_reads_follow_the_scope_of_the_target_type_not_the_opportunity_scope()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var adminClient = await LoginAsync(admin);
+        var leadSequence = await ActiveSequenceAsync(adminClient, "Kapsam aday", "lead");
+        var oppSequence = await ActiveSequenceAsync(adminClient, "Kapsam fırsat", "opportunity");
+        var adminLead = await LeadAsync(adminClient, "Yöneticinin adayı");
+        var company = await PostAsync<CompanyDto>(adminClient, "/api/crm/companies", new SaveCompanyRequest($"Firma {Guid.NewGuid():N}"[..14]));
+        var adminOpp = await PostAsync<OpportunityDto>(adminClient, "/api/crm/opportunities", new SaveOpportunityRequest("Yöneticinin fırsatı", company.Id, Amount: 10m, Currency: "TRY"));
+        var adminLeadEnrollment = await PostAsync<SalesSequenceEnrollmentDto>(adminClient, Enrollments, new EnrollSequenceRequest(leadSequence.Id, LeadId: adminLead.Id));
+        var adminOppEnrollment = await PostAsync<SalesSequenceEnrollmentDto>(adminClient, Enrollments, new EnrollSequenceRequest(oppSequence.Id, OpportunityId: adminOpp.Id));
+
+        // Aday kapsamı "kendi", fırsat kapsamı "tümü": başkasının aday bağlantısı görünmez, fırsat bağlantısı görünür.
+        var narrowLeads = await factory.CreateUserAsync(tenant);
+        await CreateRoleWithOverrideAsync(tenant.Id, Scope.Own, CrmModule.Entities.Opportunity, Scope.All, narrowLeads);
+        using var narrowLeadsClient = await LoginAsync(narrowLeads);
+        var ownLead = await LeadAsync(narrowLeadsClient, "Kendi adayım");
+        var ownLeadEnrollment = await PostAsync<SalesSequenceEnrollmentDto>(narrowLeadsClient, Enrollments, new EnrollSequenceRequest(leadSequence.Id, LeadId: ownLead.Id));
+        var ids = await EnrollmentIdsAsync(narrowLeadsClient);
+        Assert.Contains(ownLeadEnrollment.Id, ids);
+        Assert.Contains(adminOppEnrollment.Id, ids);
+        Assert.DoesNotContain(adminLeadEnrollment.Id, ids);
+        Assert.Equal(HttpStatusCode.NotFound, (await narrowLeadsClient.GetAsync($"{Enrollments}/{adminLeadEnrollment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await narrowLeadsClient.GetAsync($"{Enrollments}/{adminLeadEnrollment.Id}/step")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await narrowLeadsClient.GetAsync($"{Enrollments}/{ownLeadEnrollment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await narrowLeadsClient.GetAsync($"{Enrollments}/{ownLeadEnrollment.Id}/step")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await narrowLeadsClient.GetAsync($"{Enrollments}/{adminOppEnrollment.Id}")).StatusCode);
+
+        // Ters birleşim: aday "tümü", fırsat "kendi": başkasının fırsat bağlantısı görünmez.
+        var narrowOpps = await factory.CreateUserAsync(tenant);
+        await CreateRoleWithOverrideAsync(tenant.Id, Scope.All, CrmModule.Entities.Opportunity, Scope.Own, narrowOpps);
+        using var narrowOppsClient = await LoginAsync(narrowOpps);
+        var reverse = await EnrollmentIdsAsync(narrowOppsClient);
+        Assert.Contains(adminLeadEnrollment.Id, reverse);
+        Assert.DoesNotContain(adminOppEnrollment.Id, reverse);
+        Assert.Equal(HttpStatusCode.NotFound, (await narrowOppsClient.GetAsync($"{Enrollments}/{adminOppEnrollment.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await narrowOppsClient.GetAsync($"{Enrollments}/{adminLeadEnrollment.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Losing_an_opportunity_ends_its_enrollment_and_drops_it_from_my_work()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var sequence = await ActiveSequenceAsync(client, "Kaybedilecek sıra", "opportunity");
+        var company = await PostAsync<CompanyDto>(client, "/api/crm/companies", new SaveCompanyRequest($"Firma {Guid.NewGuid():N}"[..14]));
+        var opp = await PostAsync<OpportunityDto>(client, "/api/crm/opportunities", new SaveOpportunityRequest("Kaybedilecek", company.Id, Amount: 10m, Currency: "TRY"));
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, OpportunityId: opp.Id));
+        Assert.Single((await MyWorkAsync(client)).All);
+
+        var lose = await client.PostAsJsonAsync($"/api/crm/opportunities/{opp.Id}/lose", new LoseOpportunityRequestDto(opp.Version, "Timing"));
+        Assert.True(lose.IsSuccessStatusCode, await lose.Content.ReadAsStringAsync());
+
+        var ended = (await client.GetFromJsonAsync<SalesSequenceEnrollmentDto>($"{Enrollments}/{enrollment.Id}"))!;
+        Assert.Equal("Ended", ended.Status);
+        Assert.False(string.IsNullOrWhiteSpace(ended.EndReason));
+        Assert.Empty((await MyWorkAsync(client)).All);
+    }
+
+    [Fact]
+    public async Task Editing_a_closed_lead_leaves_its_ended_enrollment_untouched()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var sequence = await ActiveSequenceAsync(client, "Kapalı kayıt", "lead");
+        var lead = await LeadAsync(client, "Kapanacak aday");
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+        var disqualify = await client.PostAsJsonAsync($"/api/crm/leads/{lead.Id}/disqualify", new DisqualifyLeadRequest(lead.Version, "NoBudget"));
+        Assert.True(disqualify.IsSuccessStatusCode, await disqualify.Content.ReadAsStringAsync());
+        var ended = (await client.GetFromJsonAsync<SalesSequenceEnrollmentDto>($"{Enrollments}/{enrollment.Id}"))!;
+        Assert.Equal("Ended", ended.Status);
+
+        // Kapalı kaydın başka alanı düzenlenir (kabul edilmese de bağlantı değişmemelidir).
+        var current = (await client.GetFromJsonAsync<LeadDto>($"/api/crm/leads/{lead.Id}"))!;
+        await client.PutAsJsonAsync($"/api/crm/leads/{lead.Id}", new SaveLeadRequest("Yeni konu", LastName: "Yılmaz", Version: current.Version));
+        var after = (await client.GetFromJsonAsync<SalesSequenceEnrollmentDto>($"{Enrollments}/{enrollment.Id}"))!;
+        Assert.Equal((ended.Status, ended.EndReason, ended.EndedAt, ended.Version), (after.Status, after.EndReason, after.EndedAt, after.Version));
+    }
+
+    [Fact]
+    public async Task Completing_twice_with_the_same_version_conflicts_and_creates_a_single_activity()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var sequence = await ActiveSequenceAsync(client, "Çift tamamlama", "lead");
+        var lead = await LeadAsync(client, "Çift adayı");
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+
+        var request = new CompleteSequenceStepRequest(enrollment.Version, "Reached");
+        await AdvanceAsync(client, $"{Enrollments}/{enrollment.Id}/complete", request);
+        var second = await client.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/complete", request);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal(1, await factory.ScalarAsync<int>(tenant.Id,
+            "SELECT COUNT(*) FROM [crm].[Activities] WHERE [SequenceEnrollmentId] = @e", ("@e", enrollment.Id)));
+    }
+
+    private static async Task<List<Guid>> EnrollmentIdsAsync(HttpClient client)
+    {
+        var page = (await client.GetFromJsonAsync<JsonObject>($"{Enrollments}?pageSize=100"))!;
+        return [.. page["items"]!.AsArray().Select(i => Guid.Parse(i!["id"]!.GetValue<string>()))];
+    }
+
+    // Varsayılan kapsamı verilen, tek kayıt türü için istisnası olan rol (ADR-0030).
+    private async Task CreateRoleWithOverrideAsync(Guid tenantId, Scope scope, string entityKey, Scope overrideScope, ModulixUser user)
+    {
+        var role = await factory.CreateRoleAsync(tenantId, AdminPermissions, scope, user);
+        using var opened = factory.OpenScope(tenantId);
+        var db = opened.ServiceProvider.GetRequiredService<Modulix.Infrastructure.Persistence.ModulixDbContext>();
+        db.RoleScopeOverrides.Add(new RoleScopeOverride(role.Id, entityKey, overrideScope));
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<SalesSequenceDto> ActiveSequenceAsync(HttpClient client, string name, string target)
+    {
+        var draft = await PostAsync<SalesSequenceDto>(client, Sequences, new SaveSalesSequenceRequest(name, target));
+        await PostAsync<SalesSequenceStepDto>(client, Steps, new SaveSalesSequenceStepRequest(draft.Id, "call", "Ara", RequireOutcome: true));
+        await PostAsync<SalesSequenceStepDto>(client, Steps, new SaveSalesSequenceStepRequest(draft.Id, "email", "E-posta", WaitDays: 2));
+        await PostAsync<SalesSequenceStepDto>(client, Steps, new SaveSalesSequenceStepRequest(draft.Id, "task", "Görev"));
+        var activate = await client.PutAsJsonAsync($"{Sequences}/{draft.Id}", new SaveSalesSequenceRequest(name, target, "Active", Version: draft.Version));
+        Assert.True(activate.IsSuccessStatusCode, await activate.Content.ReadAsStringAsync());
+        return (await activate.Content.ReadFromJsonAsync<SalesSequenceDto>())!;
+    }
+
+    private static Task<LeadDto> LeadAsync(HttpClient client, string subject) =>
+        PostAsync<LeadDto>(client, "/api/crm/leads", new SaveLeadRequest(subject, LastName: "Yılmaz"));
+
+    private static async Task<MyWork> MyWorkAsync(HttpClient client)
+    {
+        var dto = (await client.GetFromJsonAsync<MyWorkDto>("/api/crm/my-work"))!;
+        return new MyWork(dto.Overdue, dto.DueToday, dto.Tomorrow, dto.Later);
+    }
+
+    private static async Task<SequenceAdvanceDto> AdvanceAsync(HttpClient client, string url, object body)
+    {
+        var response = await client.PostAsJsonAsync(url, body);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return (await response.Content.ReadFromJsonAsync<SequenceAdvanceDto>())!;
+    }
+
+    private static async Task<T> PostAsync<T>(HttpClient client, string url, object body)
+    {
+        var response = await client.PostAsJsonAsync(url, body);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
+
+    private async Task<(Core.Platform.Tenant Tenant, ModulixUser Admin)> SetUpAsync()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
+        var admin = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, AdminPermissions, Scope.All, admin);
+        return (tenant, admin);
+    }
+
+    private async Task<HttpClient> LoginAsync(ModulixUser user)
+    {
+        var client = factory.CreateBrowserClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(user.Email!, ModulixApiFactory.Password));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return client;
+    }
+
+    private sealed record MyWork(
+        IReadOnlyList<MyWorkItemDto> Overdue, IReadOnlyList<MyWorkItemDto> DueToday, IReadOnlyList<MyWorkItemDto> Tomorrow, IReadOnlyList<MyWorkItemDto> Later)
+    {
+        public IEnumerable<MyWorkItemDto> All => Overdue.Concat(DueToday).Concat(Tomorrow).Concat(Later);
+    }
+}

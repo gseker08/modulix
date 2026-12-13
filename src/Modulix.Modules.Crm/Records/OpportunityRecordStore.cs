@@ -284,6 +284,10 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
 
         var stageChanged = !string.Equals(stored.Stage, entity.Stage, StringComparison.Ordinal);
         var statusChanged = stored.Status != entity.Status;
+        if (statusChanged && OpportunityStatus.IsClosed(entity.Status))
+        {
+            await SequenceAutoEnd.EndAsync(Context.Data, SalesSequenceTarget.Opportunity, entity.Id, entity.Status, Context.Now, cancellationToken);
+        }
 
         if ((stageChanged || statusChanged) && !GateOpen)
         {
@@ -380,6 +384,7 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
         Context.Data.Set<OpportunityContact>().RemoveRange(await Context.Data.Set<OpportunityContact>().Where(c => c.OpportunityId == entity.Id).ToListAsync(cancellationToken));
         Context.Data.Set<OpportunityCompetitor>().RemoveRange(await Context.Data.Set<OpportunityCompetitor>().Where(c => c.OpportunityId == entity.Id).ToListAsync(cancellationToken));
         Context.Data.Set<OpportunityLine>().RemoveRange(await Context.Data.Set<OpportunityLine>().Where(l => l.OpportunityId == entity.Id).ToListAsync(cancellationToken));
+        await SequenceAutoEnd.RemoveAsync(Context.Data, SalesSequenceTarget.Opportunity, entity.Id, cancellationToken);
     }
 
     // ---- Ürün satırları: fiyat listesi ve tutar kaynağı kuralları

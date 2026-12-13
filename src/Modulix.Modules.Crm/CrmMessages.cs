@@ -1082,4 +1082,74 @@ internal static class CrmMessages
         public static ServerMessage Conflict =>
             ServerMessage.Of("crm.server.calendar-feed.conflict", "Takvim aboneliği aynı anda başka bir istekle değiştirildi; yeniden deneyin.");
     }
+
+    /// <summary>Satış sıraları: tanım, adım ve bağlantı kuralları.</summary>
+    public static class Sequence
+    {
+        public static ServerMessage NameTaken =>
+            ServerMessage.Of("crm.server.sequence.name-taken", "Bu adla bir satış sırası zaten kayıtlı.");
+
+        public static ServerMessage NeedsSteps =>
+            ServerMessage.Of("crm.server.sequence.needs-steps", "Adımı olmayan sıra etkinleştirilemez.");
+
+        public static ServerMessage InUse =>
+            ServerMessage.Of("crm.server.sequence.in-use", "Kayıtlara bağlanmış sıra silinemez; devre dışı bırakın.");
+
+        public static ServerMessage TargetTypeLocked =>
+            ServerMessage.Of("crm.server.sequence.target-type-locked", "Kayıtlara bağlanmış sırada hedef tür değiştirilemez.");
+
+        public static ServerMessage StepsLocked =>
+            ServerMessage.Of("crm.server.sequence.steps-locked", "Etkin sıranın adımları kayıtlara bağlıyken değiştirilemez; sırayı kopyalayın.");
+
+        public static ServerMessage StepLimit(int max) =>
+            ServerMessage.Of("crm.server.sequence.step-limit", "Bir sırada en fazla {0} adım olabilir.", max);
+
+        public static ServerMessage SequenceNotFound =>
+            ServerMessage.Of("crm.server.sequence.not-found", "Satış sırası bulunamadı.");
+
+        public static ServerMessage PositionTaken =>
+            ServerMessage.Of("crm.server.sequence.position-taken", "Bu sırada başka bir adım var.");
+
+        public static ServerMessage WaitDaysRange(int max) =>
+            ServerMessage.Of("crm.server.sequence.wait-days-range", "Bekleme günü 0 ile {0} arasında olmalıdır.", max);
+
+        public static ServerMessage OutcomeOnlyForCall =>
+            ServerMessage.Of("crm.server.sequence.outcome-only-call", "Sonuç zorunluluğu yalnızca arama adımında olur.");
+
+        public static ServerMessage SequenceNotActive =>
+            ServerMessage.Of("crm.server.sequence.not-active", "Yalnızca etkin sıra bir kayda bağlanabilir.");
+
+        public static ServerMessage TargetMismatch =>
+            ServerMessage.Of("crm.server.sequence.target-mismatch", "Sıranın hedef türü bu kayıtla uyuşmuyor.");
+
+        public static ServerMessage TargetRequired =>
+            ServerMessage.Of("crm.server.sequence.target-required", "Müşteri adayı ya da fırsattan tam biri verilmelidir.");
+
+        public static ServerMessage TargetNotFound =>
+            ServerMessage.Of("crm.server.sequence.target-not-found", "Bağlanacak kayıt bulunamadı.");
+
+        public static ServerMessage TargetHasNoOwner =>
+            ServerMessage.Of("crm.server.sequence.target-no-owner", "Sorumlusu olmayan kayda sıra bağlanamaz; önce sorumlu atayın.");
+
+        public static ServerMessage TargetClosed =>
+            ServerMessage.Of("crm.server.sequence.target-closed", "Kapanmış kayda sıra bağlanamaz.");
+
+        public static ServerMessage AlreadyEnrolled =>
+            ServerMessage.Of("crm.server.sequence.already-enrolled", "Bu kayıt zaten etkin bir satış sırasına bağlı.");
+
+        public static ServerMessage EnrollmentLocked =>
+            ServerMessage.Of("crm.server.sequence.enrollment-locked", "Bağlantı yalnızca çıkarılabilir; değiştirilemez.");
+
+        public static ServerMessage NotActive =>
+            ServerMessage.Of("crm.server.sequence.enrollment-not-active", "Bağlantı etkin değil.");
+
+        public static ServerMessage OutcomeRequired =>
+            ServerMessage.Of("crm.server.sequence.outcome-required", "Bu adımı tamamlarken arama sonucunu girmelisiniz.");
+
+        public static ServerMessage SnoozeRange(int max) =>
+            ServerMessage.Of("crm.server.sequence.snooze-range", "Erteleme 1 ile {0} gün arasında olmalıdır.", max);
+
+        public static ServerMessage StepMissing =>
+            ServerMessage.Of("crm.server.sequence.step-missing", "Sıranın bu adımı bulunamadı.");
+    }
 }

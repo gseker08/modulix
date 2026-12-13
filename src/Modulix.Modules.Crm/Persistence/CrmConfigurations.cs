@@ -296,6 +296,17 @@ internal sealed class ActivityConfiguration : IEntityTypeConfiguration<Activity>
             .IsUnique()
             .HasFilter("[ExternalSource] IS NOT NULL AND [ExternalId] IS NOT NULL");
 
+        // Sıra adımından doğan aktivite: aynı bağlantının aynı adımı iki kez tamamlanamaz (eşzamanlı çift tamamlamayı veritabanı reddeder).
+        builder.HasIndex(a => new { a.TenantId, a.SequenceEnrollmentId, a.SequenceStepPosition })
+            .IsUnique()
+            .HasDatabaseName("UX_Activities_SequenceStep")
+            .HasFilter("[SequenceEnrollmentId] IS NOT NULL");
+        builder.HasOne<SalesSequenceEnrollment>()
+            .WithMany()
+            .HasForeignKey(a => new { a.TenantId, a.SequenceEnrollmentId })
+            .HasPrincipalKey(e => new { e.TenantId, e.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<Activity>()
             .WithMany()
             .HasForeignKey(a => new { a.TenantId, a.PreviousActivityId })

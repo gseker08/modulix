@@ -271,7 +271,20 @@ internal sealed class LeadRecordStore(CrmStoreContext context) : CrmRecordStore<
         await ResolveIndustryAsync(entity, values, cancellationToken);
         await EnsureReferencesVisibleAsync(entity, values, cancellationToken);
         await ScoreAsync(entity, cancellationToken);
+
+        // Kapanışa geçiş (elendi/dönüştürüldü): etkin satış sırası bağlantısı aynı işlemde biter.
+        if (!LeadStatus.IsOpen(entity.Status))
+        {
+            string? stored = await Context.Data.Set<Lead>().AsNoTracking().Where(l => l.Id == entity.Id).Select(l => l.Status).SingleOrDefaultAsync(cancellationToken);
+            if (stored is not null && stored != entity.Status)
+            {
+                await SequenceAutoEnd.EndAsync(Context.Data, SalesSequenceTarget.Lead, entity.Id, entity.Status, Context.Now, cancellationToken);
+            }
+        }
     }
+
+    protected override Task BeforeDeleteAsync(Lead entity, CancellationToken cancellationToken) =>
+        SequenceAutoEnd.RemoveAsync(Context.Data, SalesSequenceTarget.Lead, entity.Id, cancellationToken);
 
     /// <summary>
     /// Puan (ADR-0050) her kayıtta etkin kurallardan yeniden hesaplanır; değişiklik denetim kaydına ve olaya kayıtla aynı işlemde girer.

@@ -17,6 +17,7 @@ using Modulix.Modules.Crm.Pricing;
 using Modulix.Modules.Crm.Quotes;
 using Modulix.Modules.Crm.Records;
 using Modulix.Modules.Crm.Reporting;
+using Modulix.Modules.Crm.Sequences;
 
 namespace Modulix.Modules.Crm;
 
@@ -60,6 +61,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string CompetitorsRead = "crm.competitors.read";
         public const string CompetitorsWrite = "crm.competitors.write";
         public const string CompetitorsDelete = "crm.competitors.delete";
+
+        // Satış sıraları: tanım okuma/yönetme. Kayda bağlama, çıkarma ve ilerletme kaydın kendi yazma iznine ve veri kapsamına bağlıdır.
+        public const string SequencesRead = "crm.sequences.read";
+        public const string SequencesManage = "crm.sequences.manage";
 
         // Fırsat yaşam döngüsü (ADR-0017). Aşama değiştirme/bekletme ve kapatma (kazan/kaybet/iptal), mevcut rollerin davranışı
         // bozulmasın diye yazma izniyle de yapılabilir; yeniden açma ve dışa aktarma kesinlikle ayrı izindir ve hiçbir hazır rolde yoktur.
@@ -164,6 +169,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string OpportunityCompetitor = "crm.opportunity-competitor";
         public const string OpportunityLine = "crm.opportunity-line";
         public const string Competitor = "crm.competitor";
+        public const string SalesSequence = "crm.sales-sequence";
+        public const string SalesSequenceStep = "crm.sales-sequence-step";
+        public const string SalesSequenceEnrollment = "crm.sales-sequence-enrollment";
         public const string Activity = "crm.activity";
         public const string ActivityLink = "crm.activity-link";
         public const string ActivityParticipant = "crm.activity-participant";
@@ -287,6 +295,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.CompetitorsRead, "Rakipleri görüntüler", "Rakipler"),
         new(Permissions.CompetitorsWrite, "Rakip ekler ve düzenler, pasifleştirir", "Rakipler"),
         new(Permissions.CompetitorsDelete, "Fırsata bağlı olmayan rakibi siler", "Rakipler"),
+        new(Permissions.SequencesRead, "Satış sıralarını ve bağlı kayıtlarını görüntüler", "Satış sıraları"),
+        new(Permissions.SequencesManage, "Satış sırası tanımlar, adımlarını düzenler", "Satış sıraları"),
         new(Permissions.ActivitiesRead, "Aktiviteleri görüntüler", "Aktiviteler"),
         new(Permissions.ActivitiesWrite, "Aktivite ekler, düzenler, tamamlar, iptal eder ve siler", "Aktiviteler"),
         new(Permissions.ActivitiesAssign, "Aktiviteyi başka kullanıcıya atar", "Aktiviteler"),
@@ -362,6 +372,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.ContactsRead, Permissions.ContactsWrite,
                 Permissions.OpportunitiesRead, Permissions.OpportunitiesWrite, Permissions.OpportunityAmountsRead,
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite,
+                Permissions.SequencesRead,
                 Permissions.ProductsRead, Permissions.PricesRead, Permissions.QuotesRead, Permissions.QuotesWrite,
                 Permissions.OpportunitiesChangeStage, Permissions.OpportunitiesClose,
                 Permissions.ActivitiesRead, Permissions.ActivitiesWrite, Permissions.ActivitiesReopen,
@@ -381,6 +392,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.CompaniesRead, Permissions.ContactsRead,
                 Permissions.OpportunitiesRead, Permissions.OpportunityAmountsRead, Permissions.QuotesRead,
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
+                Permissions.SequencesRead, Permissions.SequencesManage,
                 Permissions.ActivitiesRead, Permissions.ActivitiesManageCalendar,
                 Permissions.SalesReportsRead, Permissions.SalesTargetsRead, Permissions.SalesTargetsManage,
                 Permissions.ForecastsRead, Permissions.ForecastsWrite, Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
@@ -981,6 +993,29 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             References = new Dictionary<string, string> { ["opportunityId"] = Entities.Opportunity, ["productId"] = Entities.Product, ["unitId"] = Entities.MeasureUnit },
         },
+        new(Entities.SalesSequence, "Satış sırası (CRM)", Permissions.SequencesRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["targetType"] = "Hedef tür", ["status"] = "Durum", ["dayMode"] = "Gün sayımı", ["description"] = "Açıklama",
+        }, "name"),
+        new(Entities.SalesSequenceStep, "Satış sırası adımı (CRM)", Permissions.SequencesRead, new Dictionary<string, string>
+        {
+            ["sequenceId"] = "Sıra", ["position"] = "Sıra no", ["kind"] = "Tür", ["title"] = "Başlık", ["instructions"] = "Talimat",
+            ["waitDays"] = "Bekleme günü", ["requireOutcome"] = "Sonuç zorunlu",
+        }, "title")
+        {
+            References = new Dictionary<string, string> { ["sequenceId"] = Entities.SalesSequence },
+        },
+        new(Entities.SalesSequenceEnrollment, "Satış sırası bağlantısı (CRM)", Permissions.LeadsRead, new Dictionary<string, string>
+        {
+            ["sequenceId"] = "Sıra", ["leadId"] = "Müşteri adayı", ["opportunityId"] = "Fırsat", ["status"] = "Durum", ["endReason"] = "Bitiş nedeni",
+            ["currentPosition"] = "Sıradaki adım", ["currentDueAt"] = "Vade", ["startedAt"] = "Başlangıç", ["endedAt"] = "Bitiş",
+        })
+        {
+            References = new Dictionary<string, string>
+            {
+                ["sequenceId"] = Entities.SalesSequence, ["leadId"] = Entities.Lead, ["opportunityId"] = Entities.Opportunity,
+            },
+        },
         new(Entities.Competitor, "Rakip (CRM)", Permissions.CompetitorsRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["website"] = "Web sitesi", ["city"] = "Şehir", ["country"] = "Ülke", ["description"] = "Faaliyet notu",
@@ -996,6 +1031,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["onlineMeetingUrl"] = "Çevrim içi toplantı", ["isPrivate"] = "Özel", ["estimatedMinutes"] = "Tahmini süre (dk)", ["actualMinutes"] = "Gerçekleşen süre (dk)",
             ["rescheduleCount"] = "Ertelenme sayısı", ["previousActivityId"] = "Önceki aktivite", ["source"] = "Kaynak", ["createdBy"] = "Oluşturan",
             ["externalSource"] = "Dış kaynak", ["externalId"] = "Dış kimlik",
+            ["sequenceEnrollmentId"] = "Satış sırası bağlantısı", ["sequenceStepPosition"] = "Satış sırası adımı",
         }, "subject")
         {
             UserFields = ["ownerId", "createdBy"],
@@ -1429,6 +1465,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, OpportunityCompetitorRecordStore>();
         services.AddScoped<IRecordStore, OpportunityLineRecordStore>();
         services.AddScoped<IRecordStore, CompetitorRecordStore>();
+        services.AddScoped<SequenceWorkflowGate>();
+        services.AddScoped<SequenceProgress>();
+        services.AddScoped<ISequenceWorkflow, SequenceWorkflow>();
+        services.AddScoped<IMyWork, MyWork>();
+        services.AddScoped<IRecordStore, SalesSequenceRecordStore>();
+        services.AddScoped<IRecordStore, SalesSequenceStepRecordStore>();
+        services.AddScoped<IRecordStore, SalesSequenceEnrollmentRecordStore>();
         services.AddScoped<OpportunityWorkflowGate>();
         services.AddScoped<OpportunityHistoryReader>();
         services.AddScoped<IOpportunityWorkflow, OpportunityWorkflow>();

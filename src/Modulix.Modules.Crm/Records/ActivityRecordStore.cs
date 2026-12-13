@@ -60,6 +60,13 @@ internal sealed class ActivityRecordStore(CrmStoreContext context) : CrmRecordSt
         Field.Reference<Activity, Opportunity>("opportunityId", CrmMessages.Opportunity.NotFound, a => a.OpportunityId, (a, v) => a.OpportunityId = v),
         Field.Reference<Activity, Lead>("leadId", CrmMessages.Activity.LeadNotFound, a => a.LeadId, (a, v) => a.LeadId = v),
         Field.Owner<Activity>(OwnerField, a => a.OwnerId, (a, v) => a.OwnerId = v).GatedUpdate(),
+        Field.Id<Activity>("sequenceEnrollmentId", a => a.SequenceEnrollmentId, (a, v) => a.SequenceEnrollmentId = v).AsSystem(),
+        new RecordField<Activity>("sequenceStepPosition", required: false, nullable: true,
+            node => node.GetValueKind() == System.Text.Json.JsonValueKind.Number && node.AsValue().TryGetValue<int>(out var position) && position > 0
+                ? ParsedValue.Of(position)
+                : ParsedValue.Fail(ServerMessages.Validation.Number),
+            a => a.SequenceStepPosition is { } position ? JsonValue.Create(position) : null,
+            (a, v) => a.SequenceStepPosition = v as int?).AsSystem(),
         Field.Id<Activity>("createdBy", a => a.CreatedBy, (a, v) => a.CreatedBy = v).AsSystem(),
         Field.Text<Activity>("source", 20, a => a.Source, (a, v) => a.Source = v!).AsSystem(),
         Field.Count<Activity>("rescheduleCount", a => a.RescheduleCount, (a, v) => a.RescheduleCount = v).AsSystem(),
