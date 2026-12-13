@@ -693,6 +693,8 @@ public static class EmailSetup
         services.AddScoped<EmailDispatcher>();
         services.AddSingleton<SmtpPasswordProtector>();
         services.TryAddSingleton<ITenantSmtpSender, SmtpTenantSender>();
+        services.AddScoped<IInboundMailboxAdministration, InboundMailboxAdministration>();
+        services.TryAddSingleton<IImapProbe, MailKitImapProbe>();
         return services;
     }
 }

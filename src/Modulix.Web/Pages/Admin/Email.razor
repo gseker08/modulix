@@ -102,6 +102,10 @@
             </div>
         }
     }
+    else if (tab == mailboxesTab)
+    {
+        <EmailMailboxesPanel CanManage="@CanManage" />
+    }
     else
     {
         <div class="list-toolbar">
@@ -180,6 +184,7 @@
 @code {
     private const string settingsTab = "settings";
     private const string messagesTab = "messages";
+    private const string mailboxesTab = "mailboxes";
     private const string DefaultSort = "-created";
 
     // Ekranın her bölümü okuma ister (sunucuda GET uçları core.email.read); yönetme izni tek başına ekranı açmaz.
@@ -189,6 +194,7 @@
     [
         new(settingsTab, Texts.Get("emailadmin.tab.settings"), Icon: "settings"),
         new(messagesTab, Texts.Get("emailadmin.tab.messages"), Icon: "mail"),
+        new(mailboxesTab, Texts.Get("emailadmin.tab.mailboxes"), Icon: "inbox"),
     ];
 
     private static IReadOnlyList<ViewOption> ViewOptions => [.. EmailAdminText.Views.Select(v => new ViewOption(v, EmailAdminText.ViewLabel(v)))];

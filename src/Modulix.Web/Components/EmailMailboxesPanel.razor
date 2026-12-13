@@ -1,0 +1,476 @@
+@using System.Net
+@using Modulix.Shared.Email
+@inject ApiClient Api
+@inject ToastService Toasts
+
+@* Gelen posta kutuları (ADR-0067 dilim 3a): IMAP kutusu tanımı, sınama, etkinleştirme. Parola yanıtta hiç gelmez (yalnız HasPassword).
+   Yetki sunucuda denetlenir; ManageEmail yoksa alanlar kapalı, düğmeler gizlidir. *@
+<section class="section-card" aria-labelledby="email-mailbox-title">
+    <div class="section-card-head">
+        <div class="section-card-heading">
+            <h2 id="email-mailbox-title" class="section-card-title">@Texts.Get("emailadmin.mailbox.title")</h2>
+            <p class="section-card-description">@Texts.Get("emailadmin.mailbox.help")</p>
+        </div>
+    </div>
+    <div class="section-card-body">
+        @if (mailboxes is null)
+        {
+            @if (listMessage is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else
+            {
+                <Notice Text="@listMessage" Failed="true" />
+            }
+        }
+        else
+        {
+            <Notice Text="@listMessage" Failed="true" />
+            @if (CanManage)
+            {
+                <div class="list-toolbar">
+                    <button type="button" class="btn btn-primary ms-auto" disabled="@busy" @onclick="StartNew">@Texts.Get("emailadmin.mailbox.new")</button>
+                </div>
+            }
+
+            @if (mailboxes.Count == 0)
+            {
+                <EmptyState Icon="mail" Title="@Texts.Get("emailadmin.mailbox.empty.title")" Text="@Texts.Get("emailadmin.mailbox.empty.text")" />
+            }
+            else
+            {
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("emailadmin.tab.mailboxes")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("emailadmin.mailbox.col.name")</th>
+                            <th scope="col">@Texts.Get("emailadmin.mailbox.col.address")</th>
+                            <th scope="col">@Texts.Get("emailadmin.mailbox.col.target")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
+                            <th scope="col">@Texts.Get("emailadmin.mailbox.col.lastSync")</th>
+                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (InboundMailboxDto item in mailboxes)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("emailadmin.mailbox.col.name")" class="primary"><strong>@item.Name</strong></td>
+                                <td data-label="@Texts.Get("emailadmin.mailbox.col.address")">@item.Address</td>
+                                <td data-label="@Texts.Get("emailadmin.mailbox.col.target")">@TargetLabel(item.TargetKey)</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @EmailAdminText.MailboxStatusBadge(item.State)">@EmailAdminText.MailboxStatusLabel(item.State)</span></td>
+                                <td class="text-nowrap" data-label="@Texts.Get("emailadmin.mailbox.col.lastSync")">@(item.LastSyncAt is { } at ? CrmLabels.Time(at) : "—")</td>
+                                <td class="actions">
+                                    <IconAction Icon="pencil" Label="@Texts.Get("emailadmin.mailbox.edit", item.Name)" Disabled="@busy" OnClick="() => EditAsync(item)" />
+                                    @if (CanManage)
+                                    {
+                                        <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("emailadmin.mailbox.delete", item.Name)" Disabled="@busy" Question="@Texts.Get("emailadmin.mailbox.delete.question")" OnConfirm="() => DeleteAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            @if (editing)
+            {
+                <section class="section-card mt-3" aria-labelledby="email-mailbox-edit-title">
+                    <div class="section-card-head">
+                        <div class="section-card-heading">
+                            <h3 id="email-mailbox-edit-title" class="section-card-title">@(selected is null ? Texts.Get("emailadmin.mailbox.new") : selected.Name)</h3>
+                        </div>
+                        <IconAction Icon="x" Label="@Texts.Get("emailadmin.mailbox.close")" Disabled="@busy" OnClick="Close" />
+                    </div>
+                    <div class="section-card-body">
+                        <Notice Text="@message" Failed="true" />
+                        @if (conflict)
+                        {
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="ReloadSelectedAsync">@Texts.Get("emailadmin.conflict.reload")</button>
+                            </div>
+                        }
+
+                        <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                            <ErrorSummary Errors="@errors" />
+                            <div class="form-grid">
+                                <div class="span-6">
+                                    <label class="form-label" for="mbx-name">@Texts.Get("emailadmin.mailbox.name")</label>
+                                    <input id="mbx-name" class="form-control" maxlength="100" disabled="@(!CanManage)" @bind="name" />
+                                    <FieldError Field="name" Errors="errors" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="mbx-address">@Texts.Get("emailadmin.mailbox.address")</label>
+                                    <input id="mbx-address" class="form-control" type="email" maxlength="320" disabled="@(!CanManage)" @bind="address" />
+                                    <FieldError Field="address" Errors="errors" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="mbx-host">@Texts.Get("emailadmin.mailbox.host")</label>
+                                    <input id="mbx-host" class="form-control" maxlength="255" autocomplete="off" disabled="@(!CanManage)" @bind="host" />
+                                    <FieldError Field="imapHost" Errors="errors" />
+                                </div>
+                                <div class="span-3">
+                                    <label class="form-label" for="mbx-port">@Texts.Get("emailadmin.mailbox.port")</label>
+                                    <input id="mbx-port" class="form-control" type="number" min="1" max="65535" aria-describedby="mbx-port-help" disabled="@(!CanManage)" @bind="port" />
+                                    <small id="mbx-port-help" class="text-muted">@Texts.Get("emailadmin.mailbox.port.help")</small>
+                                    <FieldError Field="imapPort" Errors="errors" />
+                                </div>
+                                <div class="span-3">
+                                    <label class="form-label" for="mbx-security">@Texts.Get("emailadmin.mailbox.security")</label>
+                                    <select id="mbx-security" class="form-select" disabled="@(!CanManage)" @bind="security">
+                                        <option value="Ssl">@Texts.Get("emailadmin.mailbox.security.ssl")</option>
+                                        <option value="StartTls">@Texts.Get("emailadmin.mailbox.security.starttls")</option>
+                                    </select>
+                                    <FieldError Field="security" Errors="errors" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="mbx-user">@Texts.Get("emailadmin.mailbox.userName")</label>
+                                    <input id="mbx-user" class="form-control" maxlength="320" autocomplete="off" disabled="@(!CanManage)" @bind="userName" />
+                                    <FieldError Field="userName" Errors="errors" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="mbx-password">@Texts.Get("emailadmin.mailbox.password")</label>
+                                    <input id="mbx-password" class="form-control" type="password" maxlength="500" autocomplete="new-password"
+                                           placeholder="@(selected is { HasPassword: true } ? Texts.Get("emailadmin.mailbox.password.saved") : null)" disabled="@(!CanManage)" @bind="password" />
+                                    <FieldError Field="password" Errors="errors" />
+                                </div>
+                                <div class="span-12">
+                                    @if (targets.Count == 0)
+                                    {
+                                        <Notice Text="@Texts.Get("emailadmin.mailbox.target.none")" />
+                                    }
+                                    else
+                                    {
+                                        <label class="form-label" for="mbx-target">@Texts.Get("emailadmin.mailbox.target")</label>
+                                        <select id="mbx-target" class="form-select" disabled="@(!CanManage)" @bind="targetKey">
+                                            @foreach (InboundMailboxTargetDto target in targets)
+                                            {
+                                                <option value="@target.Key">@target.Label</option>
+                                            }
+                                        </select>
+                                        <FieldError Field="targetKey" Errors="errors" />
+                                    }
+                                </div>
+                            </div>
+
+                            @if (selected is not null)
+                            {
+                                <p class="mt-3 mb-0" role="status">
+                                    <span class="badge @EmailAdminText.MailboxStatusBadge(selected.State)">@EmailAdminText.MailboxStatusLabel(selected.State)</span>
+                                    @if (selected.NeedsTest)
+                                    {
+                                        <span class="ms-2">@Texts.Get("emailadmin.mailbox.needsTest")</span>
+                                    }
+                                    @if (selected.TestedAt is { } testedAt)
+                                    {
+                                        <small class="text-muted d-block">@Texts.Get("emailadmin.mailbox.tested", CrmLabels.Time(testedAt), Texts.Get(selected.TestOk ? "emailadmin.mailbox.tested.ok" : "emailadmin.mailbox.tested.failed"))</small>
+                                    }
+                                </p>
+                            }
+
+                            @if (testResult is not null)
+                            {
+                                <div class="mt-3" role="status">
+                                    @if (testResult.Ok)
+                                    {
+                                        <span class="badge stage-won">@Texts.Get("emailadmin.mailbox.test.ok")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge stage-lost">@Texts.Get("emailadmin.mailbox.test.failed")</span>
+                                        <span class="ms-2">@testResult.Error</span>
+                                    }
+                                    <small class="text-muted d-block">@Texts.Get("emailadmin.mailbox.test.savedNote")</small>
+                                </div>
+                            }
+
+                            @if (CanManage)
+                            {
+                                <div class="form-actions">
+                                    @if (EmailAdminText.CanDisableMailbox(selected))
+                                    {
+                                        <ConfirmAction Class="btn btn-outline-danger" Disabled="@busy" Question="@Texts.Get("emailadmin.mailbox.disable.question")" OnConfirm="DisableAsync">@Texts.Get("emailadmin.mailbox.disable")</ConfirmAction>
+                                    }
+                                    @if (EmailAdminText.CanEnableMailbox(selected))
+                                    {
+                                        <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="EnableAsync">@Texts.Get("emailadmin.mailbox.enable")</button>
+                                    }
+                                    @if (selected is not null)
+                                    {
+                                        <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(testing ? "true" : "false")" @onclick="TestAsync">@Texts.Get("emailadmin.mailbox.test")</button>
+                                    }
+                                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(saving ? "true" : "false")">@Texts.Get("common.save")</button>
+                                </div>
+                            }
+                        </form>
+                    </div>
+                </section>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>Yazma izni (<c>core.email.manage</c>); yoksa alanlar kapalı, düğmeler gizli. Sunucu da denetler.</summary>
+    [Parameter] public bool CanManage { get; set; }
+
+    private List<InboundMailboxDto>? mailboxes;
+    private IReadOnlyList<InboundMailboxTargetDto> targets = [];
+    private InboundMailboxDto? selected;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private InboundMailboxTestResultDto? testResult;
+    private string name = "";
+    private string address = "";
+    private string host = "";
+    private int? port = 993;
+    private string security = "Ssl";
+    private string userName = "";
+    private string password = "";
+    private string targetKey = "";
+    private string? message;
+    private string? listMessage;
+    private bool editing;
+    private bool busy;
+    private bool saving;
+    private bool testing;
+    private bool conflict;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var targetsTask = Api.GetAsync<List<InboundMailboxTargetDto>>("/api/email/mailboxes/targets");
+        var listTask = LoadListAsync();
+        await Task.WhenAll(targetsTask, listTask);
+        targets = (await targetsTask).Value ?? [];
+    }
+
+    private async Task LoadListAsync()
+    {
+        var result = await Api.GetAsync<List<InboundMailboxDto>>("/api/email/mailboxes");
+        mailboxes = result.Value;
+        listMessage = result.Error;
+    }
+
+    private string TargetLabel(string key) => targets.FirstOrDefault(t => t.Key == key)?.Label ?? "—";
+
+    private void StartNew()
+    {
+        selected = null;
+        editing = true;
+        ClearState();
+        name = "";
+        address = "";
+        host = "";
+        port = 993;
+        security = "Ssl";
+        userName = "";
+        password = "";
+        targetKey = EmailAdminText.ResolveMailboxTarget(null, targets);
+    }
+
+    private async Task EditAsync(InboundMailboxDto item)
+    {
+        ClearState();
+        var result = await Api.GetAsync<InboundMailboxDto>($"/api/email/mailboxes/{item.Id}");
+        if (result.Value is { } dto)
+        {
+            Apply(dto);
+            editing = true;
+        }
+        else
+        {
+            listMessage = result.Error;
+        }
+    }
+
+    // Çakışmada kullanıcı bilerek güncel hâli ister: girilenler silinir.
+    private async Task ReloadSelectedAsync()
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        busy = true;
+        ClearState();
+        var result = await Api.GetAsync<InboundMailboxDto>($"/api/email/mailboxes/{selected.Id}");
+        if (result.Value is { } dto)
+        {
+            Apply(dto);
+        }
+        else
+        {
+            message = result.Error;
+        }
+
+        await LoadListAsync();
+        busy = false;
+    }
+
+    private void Close()
+    {
+        editing = false;
+        selected = null;
+        ClearState();
+    }
+
+    private void ClearState()
+    {
+        message = null;
+        listMessage = null;
+        errors = null;
+        conflict = false;
+        testResult = null;
+    }
+
+    private void Apply(InboundMailboxDto dto)
+    {
+        selected = dto;
+        name = dto.Name;
+        address = dto.Address;
+        host = dto.ImapHost;
+        port = dto.ImapPort;
+        security = dto.Security;
+        userName = dto.UserName;
+        password = "";
+        targetKey = EmailAdminText.ResolveMailboxTarget(dto.TargetKey, targets);
+    }
+
+    private async Task RefreshAsync(InboundMailboxDto dto)
+    {
+        Apply(dto);
+        await LoadListAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        saving = true;
+        message = null;
+        conflict = false;
+        errors = null;
+        testResult = null;
+        // Sorumlu: yeni kayıtta gönderilmez (sunucu işlemi yapan üyeyi atar); düzenlemede mevcut sorumlu korunur.
+        var request = new SaveInboundMailboxRequest(
+            EmailAdminText.NullIfBlank(name), EmailAdminText.NullIfBlank(address), EmailAdminText.NullIfBlank(host), port, security,
+            EmailAdminText.NullIfBlank(userName), EmailAdminText.NullIfBlank(password), targetKey, selected?.TargetOptions,
+            selected?.ResponsibleMembershipId, selected?.Version ?? 0);
+        bool isNew = selected is null;
+        var result = isNew
+            ? await Api.PostAsync<InboundMailboxDto>("/api/email/mailboxes", request)
+            : await Api.PutAsync<InboundMailboxDto>($"/api/email/mailboxes/{selected!.Id}", request);
+        if (result.IsSuccess && result.Value is { } dto)
+        {
+            await RefreshAsync(dto);
+            Toasts.Success(Texts.Get(isNew ? "emailadmin.mailbox.created" : "emailadmin.mailbox.saved"));
+        }
+        else if (result.Status == HttpStatusCode.Conflict)
+        {
+            // Girilenler korunur.
+            conflict = true;
+            message = Texts.Get("emailadmin.mailbox.conflict");
+        }
+        else
+        {
+            message = result.FieldErrors.Count == 0 ? result.Error : null;
+            errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+        }
+
+        saving = false;
+        busy = false;
+    }
+
+    private async Task TestAsync()
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        busy = true;
+        testing = true;
+        message = null;
+        errors = null;
+        testResult = null;
+        var result = await Api.PostAsync<InboundMailboxTestResultDto>($"/api/email/mailboxes/{selected.Id}/test", new { });
+        if (result.IsSuccess && result.Value is { } dto)
+        {
+            testResult = dto;
+            // Sınama sonucu kayda işlendi: güncel durumu al (girilenler korunur).
+            var refreshed = await Api.GetAsync<InboundMailboxDto>($"/api/email/mailboxes/{selected.Id}");
+            if (refreshed.Value is { } current)
+            {
+                selected = current;
+            }
+
+            await LoadListAsync();
+        }
+        else
+        {
+            // 429 (hız sınırı) dahil sunucu metni gösterilir.
+            message = result.Error;
+        }
+
+        testing = false;
+        busy = false;
+    }
+
+    private async Task EnableAsync()
+    {
+        await ToggleAsync("enable", "emailadmin.mailbox.enabled");
+    }
+
+    private async Task DisableAsync()
+    {
+        await ToggleAsync("disable", "emailadmin.mailbox.disabled");
+    }
+
+    private async Task ToggleAsync(string action, string doneKey)
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        busy = true;
+        message = null;
+        testResult = null;
+        var result = await Api.PostAsync<InboundMailboxDto>($"/api/email/mailboxes/{selected.Id}/{action}", new VersionRequest(selected.Version));
+        if (result.IsSuccess && result.Value is { } dto)
+        {
+            selected = dto;
+            await LoadListAsync();
+            Toasts.Success(Texts.Get(doneKey));
+        }
+        else
+        {
+            // 409: önce sınanmalı ya da sürüm eski; sunucu metni gösterilir.
+            message = result.Error;
+        }
+
+        busy = false;
+    }
+
+    private async Task DeleteAsync(InboundMailboxDto item)
+    {
+        busy = true;
+        listMessage = null;
+        var result = await Api.DeleteAsync($"/api/email/mailboxes/{item.Id}");
+        if (result.IsSuccess)
+        {
+            if (selected?.Id == item.Id)
+            {
+                Close();
+            }
+
+            Toasts.Success(Texts.Get("emailadmin.mailbox.deleted"));
+        }
+        else
+        {
+            listMessage = result.Error;
+        }
+
+        await LoadListAsync();
+        busy = false;
+    }
+}

@@ -93,4 +93,31 @@ public static class EmailAdminText
         "error" => "stage-lost",
         _ => "stage-open",
     };
+
+    public const string MailboxDraft = "Draft";
+    public const string MailboxActive = "Active";
+    public const string MailboxDisabled = "Disabled";
+    public const string MailboxError = "Error";
+
+    /// <summary>Hedef listesi boşken (alıcı işi henüz yok) sunucuya gönderilen varsayılan hedef anahtarı.</summary>
+    public const string DefaultMailboxTarget = "support.ticket";
+
+    public static string MailboxStatusLabel(string state) => Texts.GetOr("emailadmin.mailbox.status." + state, state);
+
+    /// <summary>Posta kutusu durum tonu: Etkin başarı, Hata tehlike, Taslak ve Devre dışı nötr.</summary>
+    public static string MailboxStatusBadge(string state) => state switch
+    {
+        MailboxActive => "stage-won",
+        MailboxError => "stage-lost",
+        _ => "stage-open",
+    };
+
+    /// <summary>Etkinleştir yalnız etkin değilken ve kayıtlı bilgilerle güncel sınama varken açıktır (sunucu da 409 verir).</summary>
+    public static bool CanEnableMailbox(InboundMailboxDto? dto) => dto is not null && dto.State != MailboxActive && !dto.NeedsTest;
+
+    public static bool CanDisableMailbox(InboundMailboxDto? dto) => dto is not null && dto.State == MailboxActive;
+
+    /// <summary>Hedef seçeneği yoksa seçici yerine bilgi gösterilir ve varsayılan hedef gönderilir; varsa seçili (ya da ilk) anahtar.</summary>
+    public static string ResolveMailboxTarget(string? chosen, IReadOnlyList<InboundMailboxTargetDto> targets) =>
+        targets.Count == 0 ? DefaultMailboxTarget : targets.Any(t => t.Key == chosen) ? chosen! : targets[0].Key;
 }

@@ -76,8 +76,58 @@ public static class EmailAdminEndpoints
             Results.Ok(ToDto(await admin.DisableSmtpAsync(request.Version, ct)))))
             .RequirePermission(CoreModule.Permissions.ManageEmail);
 
+        // Gelen posta kutuları (IMAP). Sabit "targets" yolu {id:guid} ile çakışmaz.
+        group.MapGet("/mailboxes", async (IInboundMailboxAdministration admin, CancellationToken ct) =>
+            Results.Ok((await admin.ListAsync(ct)).Select(ToDto).ToList()))
+            .RequirePermission(CoreModule.Permissions.ReadEmail);
+
+        group.MapGet("/mailboxes/targets", async (IInboundMailboxAdministration admin, CancellationToken ct) =>
+            Results.Ok((await admin.TargetsAsync(ct)).Select(t => new InboundMailboxTargetDto(t.Key, t.Label)).ToList()))
+            .RequirePermission(CoreModule.Permissions.ReadEmail);
+
+        group.MapGet("/mailboxes/{id:guid}", async (Guid id, IInboundMailboxAdministration admin, CancellationToken ct) =>
+            await admin.GetAsync(id, ct) is { } view ? Results.Ok(ToDto(view)) : MailboxNotFound())
+            .RequirePermission(CoreModule.Permissions.ReadEmail);
+
+        group.MapPost("/mailboxes", (SaveInboundMailboxRequest request, IInboundMailboxAdministration admin, CancellationToken ct) => RunAsync(async () =>
+        {
+            InboundMailboxView view = await admin.CreateAsync(ToInput(request), ct);
+            return Results.Created($"/api/email/mailboxes/{view.Id}", ToDto(view));
+        }))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
+        group.MapPut("/mailboxes/{id:guid}", (Guid id, SaveInboundMailboxRequest request, IInboundMailboxAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.UpdateAsync(id, ToInput(request), request.Version, ct) is { } view ? Results.Ok(ToDto(view)) : MailboxNotFound()))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
+        group.MapDelete("/mailboxes/{id:guid}", (Guid id, IInboundMailboxAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.DeleteAsync(id, ct) ? Results.NoContent() : MailboxNotFound()))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
+        group.MapPost("/mailboxes/{id:guid}/test", (Guid id, IInboundMailboxAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.TestAsync(id, ct) is { } result ? Results.Ok(new InboundMailboxTestResultDto(result.Ok, result.Error)) : MailboxNotFound()))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
+        group.MapPost("/mailboxes/{id:guid}/enable", (Guid id, VersionRequest request, IInboundMailboxAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.EnableAsync(id, request.Version, ct) is { } view ? Results.Ok(ToDto(view)) : MailboxNotFound()))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
+        group.MapPost("/mailboxes/{id:guid}/disable", (Guid id, VersionRequest request, IInboundMailboxAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.DisableAsync(id, request.Version, ct) is { } view ? Results.Ok(ToDto(view)) : MailboxNotFound()))
+            .RequirePermission(CoreModule.Permissions.ManageEmail);
+
         return app;
     }
+
+    private static IResult MailboxNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, EmailAdminMessages.MailboxNotFound);
+
+    private static InboundMailboxInput ToInput(SaveInboundMailboxRequest r) => new(
+        r.Name, r.Address, r.ImapHost, r.ImapPort, r.Security, r.UserName, r.Password, r.TargetKey, r.TargetOptions, r.ResponsibleMembershipId);
+
+    private static InboundMailboxDto ToDto(InboundMailboxView v) => new(
+        v.Id, v.Name, v.Address, v.ImapHost, v.ImapPort, v.Security, v.UserName, v.HasPassword, v.TargetKey, v.TargetOptions, v.ResponsibleMembershipId,
+        v.State, v.TestedAt, v.TestOk, v.NeedsTest, v.ConsecutiveFailures, v.LastSyncAt, v.LastErrorKind, v.ProcessedCount, v.SkippedCount, v.Version,
+        v.CreatedAt, v.UpdatedAt);
 
     private static SmtpSettingsDto ToDto(SmtpSettingsView v) => new(
         v.Host, v.Port, v.Security, v.FromAddress, v.UserName, v.HasPassword, v.Enabled, v.State, v.TestedAt, v.TestOk, v.NeedsTest, v.ConsecutiveFailures, v.Version);

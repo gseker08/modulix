@@ -28,3 +28,12 @@
 - Arıza durumunda platforma geri düşme yoktur: 3 ardışık hata ya da kimlik hatasında durum `Hata` olur, yöneticilere bir kez bildirim ve e-posta gider, iletiler kuyrukta bekler.
 - Bu durumda From adresi firmanın kendi adresidir. Neden: sunucu yalnız kendi alan adı adına gönderime izin verir (SPF/DKIM/DMARC); platform adresiyle gönderilen ileti reddedilir ya da sahte gönderen sayılır. Bu, ADR'nin ilk dilimindeki "From platformundur" kuralının yalnız firma SMTP'si etkinken değişen hâlidir.
 - Platform e-postaları (parola sıfırlama, davet vb.) her zaman platform sunucusundan gider; firma SMTP'si yalnız firmaya ait iletilerde kullanılır.
+
+## Ek: gelen posta kutuları (dilim 3)
+
+- Gelen posta kutuları `core.InboundMailboxes` tablosunda tutulur: dilim 1-2'deki firma e-posta ayarlarının (global tablo) aksine bu bir **RLS'li tenant tablosudur** (`ITenantEntity`, `TenantIsolationSql.AddTable`). Gerekçe: kutuyu okuyan iş tenant bağlamında çalışır (kayıt boru hattı, sorumlu üye, hedef kayıt aynı tenant'tadır); tablo RLS dışında olsaydı tenant süzgeci yalnızca uygulama koduna kalırdı. Firma dışa aktarma ve silme `TenantId` ile kapsar.
+- Parola, SMTP parolasından ayrı bir `IDataProtector` amacıyla (purpose) şifrelenir; bir anahtarın sızması ötekini açmaz. Parola yanıtta, denetimde ve günlükte yoktur.
+- İzinli portlar 143 ve 993; sunucu adresi SMTP ile aynı SSRF denetiminden geçer. Sınama hız sınırlıdır, sınanmadan etkinleştirme 409 döner.
+- Sorumlu üye etkin üye olmalıdır (destek üyeliği değil); verilmezse işlemi yapan üye atanır.
+- Alıcı işi (`IModuleJob`/host zamanlayıcısı) ve hedef portu (gelen iletiyi destek talebi gibi bir kayda çeviren sözleşme) sonraki PR'dadır; o zamana dek hedef listesi boştur ve kutu yalnızca tanımlanıp sınanır.
+
