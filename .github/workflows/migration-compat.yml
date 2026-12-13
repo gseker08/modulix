@@ -45,11 +45,11 @@ jobs:
   previous-tests:
     name: previous-tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       INTEGRATION_SHARDS: ${{ strategy.job-total }}
 
