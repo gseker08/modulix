@@ -895,6 +895,9 @@ public sealed class Lead : CrmEntity, IOwnedEntity
 
     public DateTimeOffset? AssignedAt { get; internal set; }
 
+    /// <summary>Adayı sahibine atayan atama kuralı (<c>LeadAssignmentRule</c>); elle ya da formla atanmışsa boş. Kural silinebileceğinden yabancı anahtar yoktur.</summary>
+    public Guid? AssignedByRuleId { get; internal set; }
+
     // Takip ve dönüşüm
     public DateTimeOffset? FirstContactAt { get; internal set; }
 

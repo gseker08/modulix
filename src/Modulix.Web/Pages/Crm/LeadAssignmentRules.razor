@@ -1,0 +1,221 @@
+@page "/crm/atama-kurallari"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject CrmLookups Lookups
+
+<PageTitle>@Texts.Get("crm.assignmentRules.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.AssignmentRulesRead">
+    <PageHeader Title="@Texts.Get("crm.assignmentRules.title")" Icon="user-check" Subtitle="@(page is null ? Texts.Get("crm.assignmentRules.subtitle") : Texts.Get("common.records", page.TotalCount))" />
+    @if (page is not null)
+    {
+        <p class="text-muted">@Texts.Get("crm.assignmentRules.subtitle")</p>
+    }
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("crm.assignmentRules.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("crm.assignmentRules.search.aria")" placeholder="@Texts.Get("crm.assignmentRules.search.placeholder")" @bind="search" />
+        </form>
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(CrmAccess.AssignmentRulesManage))
+        {
+            <a class="btn btn-primary" href="crm/atama-kurallari/yeni"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.assignmentRules.new")</a>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState />
+    }
+    else
+    {
+        <table class="table record-table">
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var rule in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, rule)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", rule.Name)">
+                                <a class="view-menu-item" role="menuitem" href="crm/atama-kurallari/@rule.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                @if (Session.Can(CrmAccess.AssignmentRulesManage))
+                                {
+                                    <RowMenuDelete Question="@Texts.Get("crm.assignmentRules.deleteQuestion", rule.Name)" OnConfirm="() => DeleteAsync(rule)" />
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string Url = "/api/crm/lead-assignment-rules";
+    private const string AllView = "all";
+
+    private static GridColumnDef[] Columns =>
+    [
+        new("position", Texts.Get("crm.assignmentRules.position"), "hash", "position", "-position"),
+        new("name", Texts.Get("common.field.name"), "type", "name", "-name", Locked: true),
+        new("conditions", Texts.Get("crm.assignmentRules.tab.conditions"), "filter"),
+        new("distribution", Texts.Get("crm.assignmentRules.distribution"), "shuffle"),
+        new("capacity", Texts.Get("crm.assignmentRules.maxOpenLeads"), "hash"),
+        new("status", Texts.Get("common.field.status"), "tag"),
+    ];
+
+    private readonly GridViewState grid = new("crm.assignmentRules", "position");
+    private CrmPage<LeadAssignmentRuleDto>? page;
+    private IReadOnlyList<IndustryDto> industries = [];
+    private readonly Dictionary<Guid, string> campaignNames = [];
+    private string? message;
+    private string? search;
+    private string view = AllView;
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("crm.assignmentRules.view.all"), Icon: "list"),
+        new("true", Texts.Get("crm.assignmentRules.view.active"), Icon: "check-circle"),
+        new("false", Texts.Get("crm.assignmentRules.view.inactive"), Icon: "tag"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        grid.Define(Columns);
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CrmAccess.AssignmentRulesRead))
+        {
+            await Lookups.LoadAsync();
+            industries = (await Api.GetAsync<List<IndustryDto>>("/api/industries")).Value ?? [];
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (view != AllView)
+        {
+            url += $"&isActive={view}";
+        }
+
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        var result = await Api.GetAsync<CrmPage<LeadAssignmentRuleDto>>(url);
+        page = result.Value;
+        message = result.Error;
+        if (page is not null && Session.IsModuleEnabled("marketing"))
+        {
+            await LookupNames.ResolveAsync(Api, "crm.lead.campaign", page.Items.Where(r => r.CampaignId is not null).Select(r => r.CampaignId!.Value), campaignNames);
+        }
+    }
+
+    private async Task DeleteAsync(LeadAssignmentRuleDto rule)
+    {
+        var result = await Api.DeleteAsync($"{Url}/{rule.Id}?version={rule.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.deleted"));
+            await LoadAsync(page?.Page ?? 1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    /// <summary>Dolu koşulları "Kaynak: Web · Şehir: İzmir" biçiminde özetler; hiç yoksa "Tüm adaylar".</summary>
+    private string ConditionSummary(LeadAssignmentRuleDto rule)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(rule.Source))
+        {
+            parts.Add($"{Texts.Get("crm.company.source")}: {Lookups.Label(CrmLeadLists.Source, rule.Source)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.SectorKey))
+        {
+            parts.Add($"{Texts.Get("crm.assignmentRules.sector")}: {industries.FirstOrDefault(i => i.Code == rule.SectorKey)?.Name ?? rule.SectorKey}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.City))
+        {
+            parts.Add($"{Texts.Get("common.field.city")}: {rule.City}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.Country))
+        {
+            parts.Add($"{Texts.Get("crm.assignmentRules.country")}: {rule.Country}");
+        }
+
+        if (rule.CampaignId is { } campaignId)
+        {
+            parts.Add($"{Texts.Get("crm.leads.col.campaign")}: {campaignNames.GetValueOrDefault(campaignId, "—")}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.Priority))
+        {
+            parts.Add($"{Texts.Get("crm.leads.col.priority")}: {CrmText.LeadPriorityName(rule.Priority)}");
+        }
+
+        return parts.Count == 0 ? Texts.Get("crm.assignmentRules.allLeads") : string.Join(" · ", parts);
+    }
+
+    private static string DistributionName(string distribution) =>
+        distribution == "LeastLoaded" ? Texts.Get("crm.assignmentRules.distribution.leastLoaded") : Texts.Get("crm.assignmentRules.distribution.roundRobin");
+
+    private RenderFragment Cell(GridColumnDef column, LeadAssignmentRuleDto rule) => @<td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, rule)</td>;
+
+    private RenderFragment CellContent(string key, LeadAssignmentRuleDto rule) => key switch
+    {
+        "position" => @<text>@rule.Position</text>,
+        "name" => @<a href="crm/atama-kurallari/@rule.Id">@rule.Name</a>,
+        "conditions" => @<text>@ConditionSummary(rule)</text>,
+        "distribution" => @<text>@DistributionName(rule.Distribution)</text>,
+        "capacity" => @<text>@(rule.MaxOpenLeads is { } max ? max.ToString() : "—")</text>,
+        "status" => @<span class="badge @(rule.IsActive ? "status-customer" : "status-inactive")">@Texts.Get(rule.IsActive ? "crm.assignmentRules.view.active" : "crm.assignmentRules.view.inactive")</span>,
+        _ => @<text></text>,
+    };
+}

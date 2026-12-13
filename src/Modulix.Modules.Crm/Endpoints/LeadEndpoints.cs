@@ -10,6 +10,7 @@ using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Crm.Leads;
+using Modulix.Modules.Crm.Records;
 using Modulix.Shared.Crm;
 
 namespace Modulix.Modules.Crm.Endpoints;
@@ -39,6 +40,7 @@ internal static class LeadEndpoints
         leads.MapGet("/{id:guid}/score", ScoreAsync).RequirePermission(CrmModule.Permissions.LeadsRead);
 
         leads.MapPost("/{id:guid}/assign", AssignAsync).RequirePermission(CrmModule.Permissions.LeadsAssign);
+        leads.MapPost("/apply-assignment-rules", ApplyAssignmentRulesAsync).RequirePermission(CrmModule.Permissions.LeadsAssign);
         leads.MapPost("/{id:guid}/start-contacting", StartContactingAsync).RequirePermission(CrmModule.Permissions.LeadsQualify);
         leads.MapPost("/{id:guid}/qualify", QualifyAsync).RequirePermission(CrmModule.Permissions.LeadsQualify);
         leads.MapPost("/{id:guid}/nurture", NurtureAsync).RequirePermission(CrmModule.Permissions.LeadsQualify);
@@ -52,6 +54,13 @@ internal static class LeadEndpoints
 
     private static async Task<IResult> AssignAsync(Guid id, AssignLeadRequest request, ILeadWorkflow workflow, CancellationToken ct) =>
         Lead(await workflow.AssignAsync(id, request.OwnerId, request.Version, ct));
+
+    private static async Task<IResult> ApplyAssignmentRulesAsync(
+        ApplyLeadAssignmentRulesRequest? request, CrmStoreContext context, IRecordPipeline pipeline, LeadWorkflowGate gate, CancellationToken ct)
+    {
+        (int assigned, int skipped) = await new LeadAssignmentApplier(context, pipeline, gate).ApplyAsync(request?.Ids, ct);
+        return Results.Ok(new ApplyLeadAssignmentRulesResult(assigned, skipped));
+    }
 
     private static async Task<IResult> StartContactingAsync(Guid id, LeadVersionRequest request, ILeadWorkflow workflow, CancellationToken ct) =>
         Lead(await workflow.StartContactingAsync(id, request.Version, ct));

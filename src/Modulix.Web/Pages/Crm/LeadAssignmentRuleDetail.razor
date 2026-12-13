@@ -1,0 +1,463 @@
+@page "/crm/atama-kurallari/{Id:guid}"
+@page "/crm/atama-kurallari/yeni"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+@inject CrmLookups Lookups
+
+<PageTitle>@(rule?.Name ?? Texts.Get("crm.assignmentRules.single")) · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.AssignmentRulesRead">
+    <a class="back-link" href="crm/atama-kurallari">← @Texts.Get("crm.assignmentRules.title")</a>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (Id is not null && rule is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState />
+        }
+    }
+    else
+    {
+        <div class="page-header">
+            <div class="page-heading">
+                <span class="page-icon" aria-hidden="true"><AppIcon Name="user-check" Size="24" /></span>
+                <div>
+                    <h1>@(rule?.Name ?? Texts.Get("crm.assignmentRules.newTitle"))</h1>
+                    @if (rule is not null)
+                    {
+                        <div class="header-meta">
+                            <span class="badge @(rule.IsActive ? "status-customer" : "status-inactive")">@Texts.Get(rule.IsActive ? "crm.assignmentRules.view.active" : "crm.assignmentRules.view.inactive")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+            @if (rule is not null && CanManage)
+            {
+                <div class="header-actions">
+                    <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.assignmentRules.deleteQuestion", rule.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                </div>
+            }
+        </div>
+
+        <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.assignmentRules.tabs.aria")" Changed="_ => { }" />
+
+        <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <div role="tabpanel" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="record-tabpanel" hidden="@tabs.Hidden(TabGeneral)">
+                <FormSection Title="@Texts.Get("crm.assignmentRules.tab.general")" Icon="user-check">
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-name">@Texts.Get("common.field.name")</label>
+                        <input id="rule-name" class="form-control" maxlength="120" required aria-required="true" disabled="@(!CanManage)" value="@name" @oninput="e => name = e.Value?.ToString() ?? string.Empty" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-position">@Texts.Get("crm.assignmentRules.position")</label>
+                        <input id="rule-position" class="form-control" type="number" min="0" disabled="@(!CanManage)" value="@position" @onchange="e => position = int.TryParse(e.Value?.ToString(), out var p) ? p : 0" />
+                        <small class="form-text text-muted">@Texts.Get("crm.assignmentRules.position.help")</small>
+                        <FieldError Field="position" Errors="errors" />
+                    </div>
+                    <div class="form-check mb-3">
+                        <input id="rule-active" class="form-check-input" type="checkbox" disabled="@(!CanManage)" checked="@isActive" @onchange="e => { isActive = (bool)(e.Value ?? false); dirty = true; }" />
+                        <label class="form-check-label" for="rule-active">@Texts.Get("crm.assignmentRules.active")</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-distribution">@Texts.Get("crm.assignmentRules.distribution")</label>
+                        <select id="rule-distribution" class="form-select" disabled="@(!CanManage)" value="@distribution" @onchange="e => SetChoice(ref distribution, e)">
+                            <option value="RoundRobin">@Texts.Get("crm.assignmentRules.distribution.roundRobin")</option>
+                            <option value="LeastLoaded">@Texts.Get("crm.assignmentRules.distribution.leastLoaded")</option>
+                        </select>
+                        <FieldError Field="distribution" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-max">@Texts.Get("crm.assignmentRules.maxOpenLeads")</label>
+                        <input id="rule-max" class="form-control" type="number" min="1" disabled="@(!CanManage)" value="@maxOpenLeads" @onchange="e => { maxOpenLeads = int.TryParse(e.Value?.ToString(), out var m) ? m : null; dirty = true; }" />
+                        <small class="form-text text-muted">@Texts.Get("crm.assignmentRules.maxOpenLeads.help")</small>
+                        <FieldError Field="maxOpenLeads" Errors="errors" />
+                    </div>
+                </FormSection>
+            </div>
+
+            <div role="tabpanel" id="tabpanel-@TabConditions" aria-labelledby="tab-@TabConditions" class="record-tabpanel" hidden="@tabs.Hidden(TabConditions)">
+                <FormSection Title="@Texts.Get("crm.assignmentRules.tab.conditions")" Icon="filter">
+                    <p class="text-muted">@Texts.Get("crm.assignmentRules.conditions.note")</p>
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-source">@Texts.Get("crm.company.source")</label>
+                        <select id="rule-source" class="form-select" disabled="@(!CanManage)" value="@source" @onchange="e => SetNullable(ref source, e)">
+                            <option value="">—</option>
+                            @foreach (var s in Lookups.Choices(CrmLeadLists.Source, source))
+                            {
+                                <option value="@s.Key">@s.Label</option>
+                            }
+                        </select>
+                        <FieldError Field="source" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-sector">@Texts.Get("crm.assignmentRules.sector")</label>
+                        <select id="rule-sector" class="form-select" disabled="@(!CanManage)" value="@sectorKey" @onchange="e => SetNullable(ref sectorKey, e)">
+                            <option value="">—</option>
+                            @foreach (var industry in industries.Where(i => i.IsActive || i.Code == sectorKey).OrderBy(i => i.Name, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), true)))
+                            {
+                                <option value="@industry.Code">@industry.Name</option>
+                            }
+                        </select>
+                        <FieldError Field="sectorKey" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-city">@Texts.Get("common.field.city")</label>
+                        <input id="rule-city" class="form-control" maxlength="100" disabled="@(!CanManage)" value="@city" @oninput="e => city = e.Value?.ToString()" />
+                        <FieldError Field="city" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-country">@Texts.Get("crm.assignmentRules.country")</label>
+                        <input id="rule-country" class="form-control" maxlength="2" placeholder="TR" disabled="@(!CanManage)" value="@country" @oninput="e => country = e.Value?.ToString()" />
+                        <FieldError Field="country" Errors="errors" />
+                    </div>
+                    @if (Session.IsModuleEnabled("marketing"))
+                    {
+                        <div class="mb-3">
+                            <label class="form-label" for="rule-campaign">@Texts.Get("crm.leads.col.campaign")</label>
+                            <LookupPicker Id="rule-campaign" LookupKey="crm.lead.campaign" Value="campaignId" ValueChanged="CampaignChanged" ReadOnly="@(!CanManage)" Placeholder="—" Invalid="@(errors?.ContainsKey("campaignId") == true)" />
+                            <FieldError Field="campaignId" Errors="errors" />
+                        </div>
+                    }
+                    <div class="mb-3">
+                        <label class="form-label" for="rule-priority">@Texts.Get("crm.leads.col.priority")</label>
+                        <select id="rule-priority" class="form-select" disabled="@(!CanManage)" value="@priority" @onchange="e => SetNullable(ref priority, e)">
+                            <option value="">—</option>
+                            @foreach (var p in LeadPriority.All)
+                            {
+                                <option value="@p">@CrmText.LeadPriorityName(p)</option>
+                            }
+                        </select>
+                        <FieldError Field="priority" Errors="errors" />
+                    </div>
+                </FormSection>
+            </div>
+
+            @if (CanManage)
+            {
+                <div class="form-actions">
+                    <UnsavedChanges IsDirty="() => dirty" />
+                    <a class="btn btn-outline-secondary ms-auto" href="@(rule is null ? "crm/atama-kurallari" : $"crm/atama-kurallari/{rule.Id}")">@Texts.Get("common.cancel")</a>
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            }
+        </form>
+
+        @if (rule is not null && tabs.Rendered(TabMembers))
+        {
+            <div role="tabpanel" id="tabpanel-@TabMembers" aria-labelledby="tab-@TabMembers" class="record-tabpanel" hidden="@tabs.Hidden(TabMembers)">
+                <FormSection Title="@Texts.Get("crm.assignmentRules.tab.members")" Icon="users">
+                    @if (memberMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@memberMessage</div>
+                    }
+                    @if (members is null)
+                    {
+                        <LoadingState Kind="LoadingKind.Table" />
+                    }
+                    else if (members.Count == 0)
+                    {
+                        <EmptyState />
+                    }
+                    else
+                    {
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.assignmentRules.member")</th>
+                                    <th scope="col">@Texts.Get("crm.assignmentRules.position")</th>
+                                    @if (CanManage)
+                                    {
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var member in members)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.assignmentRules.member")" class="primary"><OwnerCell Name="@Lookups.MemberName(member.UserId)" /></td>
+                                        <td data-label="@Texts.Get("crm.assignmentRules.position")">@member.Position</td>
+                                        @if (CanManage)
+                                        {
+                                            <td class="actions">
+                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Question="@Texts.Get("crm.assignmentRules.member.removeQuestion", Lookups.MemberName(member.UserId))" OnConfirm="() => RemoveMemberAsync(member)">@Texts.Get("common.delete")</ConfirmAction>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    @if (CanManage)
+                    {
+                        <div class="action-row">
+                            <LookupPicker Id="rule-member" LookupKey="crm.lead.owner" Value="newMember" ValueChanged="MemberChosen" Placeholder="@Texts.Get("crm.lead.chooseOwner")" />
+                            <button type="button" class="btn btn-tonal" disabled="@(busy || newMember is null)" aria-busy="@(busy ? "true" : "false")" @onclick="AddMemberAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.assignmentRules.member.add")</button>
+                        </div>
+                    }
+                </FormSection>
+            </div>
+        }
+    }
+</AuthGate>
+
+@code {
+    private const string TabGeneral = "genel";
+    private const string TabConditions = "kosullar";
+    private const string TabMembers = "saticilar";
+    private const string Url = "/api/crm/lead-assignment-rules";
+    private const string MembersUrl = "/api/crm/lead-assignment-rule-members";
+
+    private readonly TabState tabs = new(TabGeneral);
+    private LeadAssignmentRuleDto? rule;
+    private List<LeadAssignmentRuleMemberDto>? members;
+    private IReadOnlyList<IndustryDto> industries = [];
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string? memberMessage;
+    private string name = string.Empty;
+    private int position;
+    private bool isActive = true;
+    private string distribution = "RoundRobin";
+    private int? maxOpenLeads;
+    private string? source;
+    private string? sectorKey;
+    private string? city;
+    private string? country;
+    private Guid? campaignId;
+    private string? priority;
+    private Guid? newMember;
+    private bool dirty;
+    private bool busy;
+    private Guid? loadedId;
+    private bool initialized;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private bool CanManage => Session.Can(CrmAccess.AssignmentRulesManage);
+
+    private IReadOnlyList<TabItem> DetailTabs => rule is null
+        ?
+        [
+            new(TabGeneral, Texts.Get("crm.assignmentRules.tab.general")),
+            new(TabConditions, Texts.Get("crm.assignmentRules.tab.conditions")),
+        ]
+        :
+        [
+            new(TabGeneral, Texts.Get("crm.assignmentRules.tab.general")),
+            new(TabConditions, Texts.Get("crm.assignmentRules.tab.conditions")),
+            new(TabMembers, Texts.Get("crm.assignmentRules.tab.members"), members?.Count),
+        ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        initialized = true;
+        await LoadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized && loadedId != Id)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(CrmAccess.AssignmentRulesRead))
+        {
+            return;
+        }
+
+        await Lookups.LoadAsync();
+        industries = (await Api.GetAsync<List<IndustryDto>>("/api/industries")).Value ?? [];
+        loadedId = Id;
+        message = null;
+        errors = null;
+        members = null;
+        if (Id is not { } id)
+        {
+            rule = null;
+            Reset();
+            return;
+        }
+
+        var result = await Api.GetAsync<LeadAssignmentRuleDto>($"{Url}/{id}");
+        if (!result.IsSuccess)
+        {
+            rule = null;
+            message = result.Error;
+            return;
+        }
+
+        Apply(result.Value!);
+        await LoadMembersAsync();
+    }
+
+    private void Reset()
+    {
+        name = string.Empty;
+        position = 0;
+        isActive = true;
+        distribution = "RoundRobin";
+        maxOpenLeads = null;
+        source = sectorKey = city = country = priority = null;
+        campaignId = null;
+        dirty = false;
+    }
+
+    private void Apply(LeadAssignmentRuleDto dto)
+    {
+        rule = dto;
+        name = dto.Name;
+        position = dto.Position;
+        isActive = dto.IsActive;
+        distribution = dto.Distribution;
+        maxOpenLeads = dto.MaxOpenLeads;
+        source = dto.Source;
+        sectorKey = dto.SectorKey;
+        city = dto.City;
+        country = dto.Country;
+        campaignId = dto.CampaignId;
+        priority = dto.Priority;
+        dirty = false;
+    }
+
+    private async Task LoadMembersAsync()
+    {
+        if (rule is null)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<CrmPage<LeadAssignmentRuleMemberDto>>($"{MembersUrl}?ruleId={rule.Id}&page=1&pageSize=100");
+        members = result.Value?.Items.OrderBy(m => m.Position).ToList() ?? [];
+        memberMessage = result.Error;
+    }
+
+    private void SetChoice(ref string field, ChangeEventArgs e)
+    {
+        field = e.Value?.ToString() ?? field;
+        dirty = true;
+    }
+
+    private void SetNullable(ref string? field, ChangeEventArgs e)
+    {
+        field = Clean(e.Value?.ToString());
+        dirty = true;
+    }
+
+    private void CampaignChanged(Guid? value)
+    {
+        campaignId = value;
+        dirty = true;
+    }
+
+    private void MemberChosen(Guid? value) => newMember = value;
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private async Task SaveAsync()
+    {
+        if (!CanManage)
+        {
+            return;
+        }
+
+        var request = new SaveLeadAssignmentRuleRequest(
+            name.Trim(), position, isActive, Clean(source), Clean(sectorKey), Clean(city), Clean(country)?.ToUpperInvariant(),
+            campaignId, Clean(priority), distribution, maxOpenLeads, rule?.Version);
+        busy = true;
+        message = null;
+        errors = null;
+        var result = rule is null
+            ? await Api.PostAsync<LeadAssignmentRuleDto>(Url, request)
+            : await Api.PutAsync<LeadAssignmentRuleDto>($"{Url}/{rule.Id}", request);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        dirty = false;
+        Toasts.Success(Texts.Get("common.saved"));
+        if (rule is null)
+        {
+            Navigation.NavigateTo($"crm/atama-kurallari/{result.Value!.Id}");
+            return;
+        }
+
+        Apply(result.Value!);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (rule is not { } r)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.DeleteAsync($"{Url}/{r.Id}?version={r.Version}");
+        busy = false;
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            Toasts.Success(Texts.Get("common.deleted"));
+            Navigation.NavigateTo("crm/atama-kurallari");
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private async Task AddMemberAsync()
+    {
+        if (rule is not { } r || newMember is not { } userId || !CanManage)
+        {
+            return;
+        }
+
+        busy = true;
+        memberMessage = null;
+        int next = members is { Count: > 0 } ? members.Max(m => m.Position) + 1 : 1;
+        var result = await Api.PostAsync<LeadAssignmentRuleMemberDto>(MembersUrl, new SaveLeadAssignmentRuleMemberRequest(r.Id, userId, next));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            memberMessage = result.Error;
+            return;
+        }
+
+        newMember = null;
+        Toasts.Success(Texts.Get("common.saved"));
+        await LoadMembersAsync();
+    }
+
+    private async Task RemoveMemberAsync(LeadAssignmentRuleMemberDto member)
+    {
+        memberMessage = null;
+        var result = await Api.DeleteAsync($"{MembersUrl}/{member.Id}?version={member.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.deleted"));
+            await LoadMembersAsync();
+            return;
+        }
+
+        memberMessage = result.Error;
+    }
+}

@@ -218,6 +218,7 @@ public static class AppCatalog
         new("crm.competitors", Crm, "Rakipler", "shield", "crm/rakipler", 25, CrmAccess.ModuleKey, CrmAccess.CompetitorsRead, Tone: AppTone.Teal, Group: CrmSalesGroup),
         new("crm.my-work", Crm, "İş listem", "check-circle", "crm/is-listem", 15, CrmAccess.ModuleKey, AnyPermission: [CrmAccess.LeadsRead, CrmAccess.OpportunitiesRead], Tone: AppTone.Teal, Group: CrmWorkspaceGroup),
         new("crm.sequences", Crm, "Satış sıraları", "repeat", "crm/satis-siralari", 27, CrmAccess.ModuleKey, SequenceAccess.Read, Tone: AppTone.Teal, Group: CrmSalesGroup),
+        new("crm.assignment-rules", Crm, "Atama kuralları", "user-check", "crm/atama-kurallari", 28, CrmAccess.ModuleKey, CrmAccess.AssignmentRulesRead, Tone: AppTone.Teal, Group: CrmSalesGroup),
         new("crm.quotes", Crm, "Teklifler", "file-text", "crm/teklifler", 30, CrmAccess.ModuleKey, CrmAccess.QuotesRead, Group: CrmSalesGroup),
 
         // Ürün ve Fiyatlandırma

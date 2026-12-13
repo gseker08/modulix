@@ -1,6 +1,7 @@
 @page "/crm/leadler"
 @inject ApiClient Api
 @inject SessionState Session
+@inject ToastService Toasts
 @inject CrmLookups Lookups
 @inject Modulix.Web.Services.ActivityOptions Activities
 
@@ -45,6 +46,10 @@
         </form>
         <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
         <GridColumnPicker State="grid" Changed="@(() => Task.CompletedTask)" />
+        @if (Session.Can(CrmAccess.LeadsAssign))
+        {
+            <button type="button" class="btn btn-tonal" disabled="@applying" aria-busy="@(applying ? "true" : "false")" @onclick="ApplyRulesAsync"><AppIcon Name="user-check" Size="16" /> @Texts.Get("crm.leads.applyRules")</button>
+        }
         @if (Session.Can(CrmAccess.LeadsCreate) && !editing)
         {
             <button type="button" class="btn btn-primary" @onclick="() => editing = true"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.leads.new")</button>
@@ -218,6 +223,23 @@
     private DateOnly? to;
     private bool editing;
     private bool showReport;
+    private bool applying;
+
+    private async Task ApplyRulesAsync()
+    {
+        applying = true;
+        message = null;
+        var result = await Api.PostAsync<ApplyLeadAssignmentRulesResult>($"{Url}/apply-assignment-rules", new ApplyLeadAssignmentRulesRequest());
+        applying = false;
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("crm.leads.applyRules.done", result.Value!.Assigned, result.Value.Skipped));
+        await LoadAsync(page?.Page ?? 1);
+    }
     private int? target;
 
     protected override async Task OnInitializedAsync()
