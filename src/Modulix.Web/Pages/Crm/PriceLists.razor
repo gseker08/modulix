@@ -1,6 +1,7 @@
 @page "/crm/fiyat-listeleri"
 @inject ApiClient Api
 @inject SessionState Session
+@inject ToastService Toasts
 
 <PageTitle>@Texts.Get("crm.priceLists.title") · Modulix</PageTitle>
 
@@ -134,18 +135,21 @@
             else
             {
                 <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("crm.priceLists.col.product")</th><th>@Texts.Get("crm.priceLists.col.min")</th><th>@Texts.Get("crm.priceLists.col.max")</th><th>@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")</th><th></th></tr></thead>
+                    <thead><tr><th>@Texts.Get("crm.priceLists.col.product")</th><th>@Texts.Get("crm.priceLists.col.unit")</th><th>@Texts.Get("crm.priceLists.col.method")</th><th>@Texts.Get("crm.priceLists.col.min")</th><th>@Texts.Get("crm.priceLists.col.max")</th><th>@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var item in items)
                         {
                             <tr>
                                 <td data-label="@Texts.Get("crm.priceLists.col.product")" class="primary">@item.ProductCode — @item.ProductName</td>
+                                <td data-label="@Texts.Get("crm.priceLists.col.unit")">@(item.UnitCode ?? "—")</td>
+                                <td data-label="@Texts.Get("crm.priceLists.col.method")">@MethodText(item)</td>
                                 <td data-label="@Texts.Get("crm.priceLists.col.min")">@item.MinQuantity.ToString("0.######")</td>
                                 <td data-label="@Texts.Get("crm.priceLists.col.maxShort")">@(item.MaxQuantity?.ToString("0.######") ?? Texts.Get("crm.priceLists.unlimited"))</td>
-                                <td data-label="@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")">@(item.IsFree ? Texts.Get("crm.priceLists.free") : $"{item.UnitPrice.ToString("0.00####")} {opened.Currency}")</td>
+                                <td data-label="@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")">@PriceText(item)</td>
                                 <td class="actions">
                                     @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
                                     {
+                                        <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenItemAsync(item)" />
                                         <ConfirmAction OnConfirm="() => DeleteItemAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
                                     }
                                 </td>
@@ -162,44 +166,146 @@
 
             @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
             {
-                <form class="form-grid" novalidate @onsubmit="AddItemAsync" @onsubmit:preventDefault>
-                    <div>
-                        <label class="form-label" for="itemProduct">@Texts.Get("crm.priceLists.item.product")</label>
-                        <select id="itemProduct" class="form-select" @bind="itemForm.ProductId">
-                            <option value="@Guid.Empty">—</option>
-                            @foreach (var product in products)
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="OpenNewItemAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.priceLists.addItem")</button>
+                </div>
+                <Modal Open="itemOpen" Class="wide" Title="@Texts.Get("crm.priceLists.item.title")" Subtitle="@opened.Name" OnClose="CloseItemModal">
+                    <ChildContent>
+                        <div class="form-grid">
+                            <div>
+                                <label class="form-label" for="itemProduct">@Texts.Get("crm.priceLists.item.product")</label>
+                                <select id="itemProduct" class="form-select" disabled="@(itemForm.Id is not null)" @bind="itemForm.ProductId" @bind:after="ProductChangedAsync">
+                                    <option value="@Guid.Empty">—</option>
+                                    @foreach (var product in products)
+                                    {
+                                        <option value="@product.Id">@product.Code — @product.Name</option>
+                                    }
+                                </select>
+                                <FieldError Field="productId" Errors="itemErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="itemUnit">@Texts.Get("crm.priceLists.item.unit")</label>
+                                <select id="itemUnit" class="form-select" @bind="itemForm.UnitId" @bind:after="PreviewAsync">
+                                    @foreach (var unit in itemUnits)
+                                    {
+                                        <option value="@unit.Id">@unit.Name (@unit.Code)</option>
+                                    }
+                                </select>
+                                <FieldError Field="unitId" Errors="itemErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="itemMethod">@Texts.Get("crm.priceLists.item.method")</label>
+                                <select id="itemMethod" class="form-select" @bind="itemForm.Method" @bind:after="PreviewAsync">
+                                    @foreach (var method in MethodChoices)
+                                    {
+                                        <option value="@method.Key">@method.Label</option>
+                                    }
+                                </select>
+                                <FieldError Field="pricingMethod" Errors="itemErrors" />
+                            </div>
+                            @if (itemForm.Method == "Amount")
                             {
-                                <option value="@product.Id">@product.Code — @product.Name</option>
+                                <div>
+                                    <label class="form-label" for="itemPrice">@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.item.bandAmount" : "crm.priceLists.item.unitPrice")</label>
+                                    <input id="itemPrice" class="form-control" type="number" step="any" min="0" disabled="@itemForm.IsFree" @bind="itemForm.Price" />
+                                    <FieldError Field="unitPrice" Errors="itemErrors" />
+                                </div>
                             }
-                        </select>
-                        <FieldError Field="productId" Errors="itemErrors" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="itemMin">@Texts.Get("crm.priceLists.item.min")</label>
-                        <input id="itemMin" class="form-control" type="number" step="any" min="0" @bind="itemForm.Min" />
-                        <FieldError Field="minQuantity" Errors="itemErrors" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="itemMax">@Texts.Get("crm.priceLists.col.max")</label>
-                        <input id="itemMax" class="form-control" type="number" step="any" min="0" @bind="itemForm.Max" />
-                        <FieldError Field="maxQuantity" Errors="itemErrors" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="itemPrice">@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.item.bandAmount" : "crm.priceLists.item.unitPrice")</label>
-                        <input id="itemPrice" class="form-control" type="number" step="any" min="0" disabled="@itemForm.IsFree" @bind="itemForm.Price" />
-                        <FieldError Field="unitPrice" Errors="itemErrors" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="itemFree">@Texts.Get("crm.priceLists.item.free")</label>
-                        <select id="itemFree" class="form-select" @bind="itemForm.IsFree">
-                            <option value="False">@Texts.Get("common.no")</option>
-                            <option value="True">@Texts.Get("common.yes")</option>
-                        </select>
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-outline-primary" disabled="@busy">@Texts.Get("crm.priceLists.addItem")</button>
-                    </div>
-                </form>
+                            else
+                            {
+                                <div>
+                                    <label class="form-label" for="itemPercent">@Texts.Get("crm.priceLists.item.percent")</label>
+                                    <input id="itemPercent" class="form-control" type="number" step="any" @bind="itemForm.Percent" @bind:after="PreviewAsync" />
+                                    <FieldError Field="@(PricingLabels.IsCostBased(itemForm.Method) ? "costPercent" : "percent")" Errors="itemErrors" />
+                                </div>
+                            }
+                            <div>
+                                <label class="form-label" for="itemQuantitySelling">@Texts.Get("crm.priceLists.item.quantitySelling")</label>
+                                <select id="itemQuantitySelling" class="form-select" @bind="itemForm.QuantitySelling">
+                                    @foreach (var option in PricingLabels.QuantitySellings)
+                                    {
+                                        <option value="@option.Key">@option.Label</option>
+                                    }
+                                </select>
+                                <FieldError Field="quantitySelling" Errors="itemErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="itemMin">@Texts.Get("crm.priceLists.item.min")</label>
+                                <input id="itemMin" class="form-control" type="number" step="any" min="0" @bind="itemForm.Min" />
+                                <FieldError Field="minQuantity" Errors="itemErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="itemMax">@Texts.Get("crm.priceLists.col.max")</label>
+                                <input id="itemMax" class="form-control" type="number" step="any" min="0" @bind="itemForm.Max" />
+                                <FieldError Field="maxQuantity" Errors="itemErrors" />
+                            </div>
+                            @if (itemForm.Method == "Amount")
+                            {
+                                <div>
+                                    <label class="form-label" for="itemFree">@Texts.Get("crm.priceLists.item.free")</label>
+                                    <select id="itemFree" class="form-select" @bind="itemForm.IsFree">
+                                        <option value="False">@Texts.Get("common.no")</option>
+                                        <option value="True">@Texts.Get("common.yes")</option>
+                                    </select>
+                                </div>
+                            }
+                        </div>
+                        @if (itemForm.Method != "Amount")
+                        {
+                            <p class="text-muted">@Texts.Get("crm.priceLists.item.methodHint")</p>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="itemRounding">@Texts.Get("crm.priceLists.item.rounding")</label>
+                                    <select id="itemRounding" class="form-select" @bind="itemForm.RoundingPolicy" @bind:after="PreviewAsync">
+                                        @foreach (var policy in PricingLabels.RoundingPolicies)
+                                        {
+                                            <option value="@policy.Key">@policy.Label</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="roundingPolicy" Errors="itemErrors" />
+                                </div>
+                                @if (itemForm.RoundingPolicy != "None")
+                                {
+                                    <div>
+                                        <label class="form-label" for="itemRoundingOption">@Texts.Get("crm.priceLists.item.roundingOption")</label>
+                                        <select id="itemRoundingOption" class="form-select" @bind="itemForm.RoundingOption" @bind:after="PreviewAsync">
+                                            @foreach (var option in PricingLabels.RoundingOptions)
+                                            {
+                                                <option value="@option.Key">@option.Label</option>
+                                            }
+                                        </select>
+                                        <FieldError Field="roundingOption" Errors="itemErrors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="itemRoundingAmount">@Texts.Get("crm.priceLists.item.roundingAmount")</label>
+                                        <input id="itemRoundingAmount" class="form-control" type="number" step="any" min="0" @bind="itemForm.RoundingAmount" @bind:after="PreviewAsync" />
+                                        <FieldError Field="roundingAmount" Errors="itemErrors" />
+                                    </div>
+                                }
+                            </div>
+                            <section class="alert alert-info mt-3" aria-live="polite">
+                                <h3>@Texts.Get("crm.priceLists.item.summary")</h3>
+                                @if (previewMessage is not null)
+                                {
+                                    <div class="alert alert-warning" role="alert">@previewMessage</div>
+                                }
+                                else if (preview is not null)
+                                {
+                                    <dl>
+                                        <dt>@Texts.Get("crm.priceLists.item.summaryMethod")</dt><dd>@CatalogLabels.Label(PricingLabels.Methods, itemForm.Method) · %@(itemForm.Percent?.ToString("0.####"))</dd>
+                                        <dt>@Texts.Get("crm.priceLists.item.summaryRounding")</dt><dd>@preview.RoundingDifference.ToString("+0.00##;-0.00##;0.00") @opened.Currency</dd>
+                                        <dt>@Texts.Get("crm.priceLists.item.summaryUnitPrice")</dt><dd><strong>@preview.ItemUnitPrice.ToString("0.00####") @opened.Currency</strong></dd>
+                                    </dl>
+                                }
+                                <small class="text-muted">@Texts.Get("crm.priceLists.item.summaryHint")</small>
+                            </section>
+                        }
+                    </ChildContent>
+                    <Footer>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CloseItemModal">@Texts.Get("common.dismiss")</button>
+                        <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveItemAsync">@Texts.Get("common.save")</button>
+                    </Footer>
+                </Modal>
             }
 
             <div class="form-actions">
@@ -299,6 +405,11 @@
         new("form-gecerlilik", Texts.Get("crm.priceLists.tab.validity"), Errors: ErrorCount("tierMethod", "validFrom", "validTo")),
     ];
     private ItemForm itemForm = new();
+    private bool itemOpen;
+    private List<MeasureUnitDto> allUnits = [];
+    private List<MeasureUnitDto> itemUnits = [];
+    private PriceItemPreviewDto? preview;
+    private string? previewMessage;
     private IReadOnlyDictionary<string, string[]>? errors;
     private IReadOnlyDictionary<string, string[]>? itemErrors;
     private string? message;
@@ -513,6 +624,7 @@
         await EnsureLookupsAsync();
         opened = list;
         itemForm = new ItemForm();
+        itemOpen = false;
         itemErrors = null;
         itemMessage = null;
         await ReloadItemsAsync();
@@ -531,19 +643,137 @@
         itemMessage = error;
     }
 
-    private async Task AddItemAsync()
+    private IEnumerable<(string Key, string Label)> MethodChoices =>
+        PricingLabels.Methods.Where(m => !PricingLabels.IsCostBased(m.Key) || Session.Can(CrmAccess.ProductCostsRead));
+
+    private string MethodText(PriceListItemDto item)
+    {
+        var percent = PricingLabels.IsCostBased(item.PricingMethod) ? item.CostPercent : item.Percent;
+        var label = PricingLabels.Label(PricingLabels.Methods, item.PricingMethod);
+        return item.PricingMethod != "Amount" && percent is { } value ? $"{label} (% {value.ToString("0.##")})" : label;
+    }
+
+    private string PriceText(PriceListItemDto item)
+    {
+        if (item.PricingMethod != "Amount")
+        {
+            return opened!.Status == "Draft" ? Texts.Get("crm.priceLists.calcOnPublish") : $"{item.UnitPrice.ToString("0.00####")} {opened.Currency}";
+        }
+
+        return item.IsFree ? Texts.Get("crm.priceLists.free") : $"{item.UnitPrice.ToString("0.00####")} {opened!.Currency}";
+    }
+
+    private async Task OpenNewItemAsync()
+    {
+        itemForm = new ItemForm();
+        itemUnits = [];
+        await OpenItemModalAsync();
+    }
+
+    // Sunucudan gelen ondalıkların sondaki sıfırları atılır (22.5000 → 22.5); giriş alanı sade görünür.
+    private static decimal Plain(decimal value) => value / 1.0000000000000000000000000000m;
+
+    private static decimal? Plain(decimal? value) => value is { } given ? Plain(given) : null;
+
+    private async Task OpenItemAsync(PriceListItemDto item)
+    {
+        itemForm = new ItemForm
+        {
+            Id = item.Id, Version = item.Version, ProductId = item.ProductId, UnitId = item.UnitId, Min = Plain(item.MinQuantity), Max = Plain(item.MaxQuantity),
+            Price = Plain(item.UnitPrice), IsFree = item.IsFree, Method = item.PricingMethod,
+            Percent = Plain(PricingLabels.IsCostBased(item.PricingMethod) ? item.CostPercent : item.Percent),
+            RoundingPolicy = item.RoundingPolicy, RoundingOption = item.RoundingOption ?? "EndsIn", RoundingAmount = Plain(item.RoundingAmount),
+            QuantitySelling = item.QuantitySelling,
+        };
+        await LoadUnitsAsync(keepUnit: true);
+        await OpenItemModalAsync();
+    }
+
+    private async Task OpenItemModalAsync()
+    {
+        itemErrors = null;
+        itemMessage = null;
+        preview = null;
+        previewMessage = null;
+        itemOpen = true;
+        await PreviewAsync();
+    }
+
+    private void CloseItemModal() => itemOpen = false;
+
+    private async Task ProductChangedAsync()
+    {
+        await LoadUnitsAsync(keepUnit: false);
+        await PreviewAsync();
+    }
+
+    // Birim seçenekleri ürünün temel biriminin grubundaki birimlerdir; grup yoksa yalnız temel birim.
+    private async Task LoadUnitsAsync(bool keepUnit)
+    {
+        var product = products.FirstOrDefault(p => p.Id == itemForm.ProductId);
+        if (product is null)
+        {
+            itemUnits = [];
+            return;
+        }
+
+        if (allUnits.Count == 0)
+        {
+            allUnits = (await Api.GetAllAsync<MeasureUnitDto>("/api/crm/units")).Items;
+        }
+
+        var baseUnit = allUnits.FirstOrDefault(u => u.Id == product.BaseUnitId);
+        itemUnits = baseUnit?.UnitGroupId is { } group ? [.. allUnits.Where(u => u.UnitGroupId == group)] : baseUnit is null ? [] : [baseUnit];
+        if (!keepUnit || itemForm.UnitId is null || itemUnits.All(u => u.Id != itemForm.UnitId))
+        {
+            itemForm.UnitId = product.BaseUnitId;
+        }
+    }
+
+    private async Task PreviewAsync()
+    {
+        var f = itemForm;
+        if (!itemOpen && f.Id is null && f.ProductId == Guid.Empty)
+        {
+            return;
+        }
+
+        if (f.Method == "Amount" || f.ProductId == Guid.Empty || f.Percent is null)
+        {
+            preview = null;
+            previewMessage = null;
+            return;
+        }
+
+        var cost = PricingLabels.IsCostBased(f.Method);
+        var result = await Api.PostAsync<PriceItemPreviewDto>("/api/crm/pricing/price-list-items/preview",
+            new PriceItemPreviewRequestDto(opened!.Id, f.ProductId, f.Method, cost ? null : f.Percent, cost ? f.Percent : null, f.UnitId,
+                f.RoundingPolicy, f.RoundingPolicy == "None" ? null : f.RoundingOption, f.RoundingPolicy == "None" ? null : f.RoundingAmount));
+        preview = result.IsSuccess ? result.Value : null;
+        previewMessage = result.IsSuccess ? null : result.Error ?? string.Join(" ", result.FieldErrors.SelectMany(e => e.Value));
+    }
+
+    private async Task SaveItemAsync()
     {
         busy = true;
         var f = itemForm;
-        var result = await Api.PostAsync<PriceListItemDto>(ItemsUrl,
-            new SavePriceListItemRequest(opened!.Id, f.ProductId, f.Min, f.IsFree ? 0m : f.Price, f.Max, f.IsFree));
+        var amount = f.Method == "Amount";
+        var cost = PricingLabels.IsCostBased(f.Method);
+        var rounded = !amount && f.RoundingPolicy != "None";
+        var request = new SavePriceListItemRequest(opened!.Id, f.ProductId, f.Min, amount && !f.IsFree ? f.Price : 0m, f.Max, amount && f.IsFree, f.Version,
+            f.UnitId, f.Method, !amount && !cost ? f.Percent : null, cost ? f.Percent : null,
+            amount ? "None" : f.RoundingPolicy, rounded ? f.RoundingOption : null, rounded ? f.RoundingAmount : null, f.QuantitySelling);
+        var result = f.Id is { } id
+            ? await Api.PutAsync<PriceListItemDto>($"{ItemsUrl}/{id}", request)
+            : await Api.PostAsync<PriceListItemDto>(ItemsUrl, request);
         busy = false;
 
         if (result.IsSuccess)
         {
-            itemForm = new ItemForm { ProductId = f.ProductId };
+            itemOpen = false;
             itemErrors = null;
             itemMessage = null;
+            Toasts.Success(Texts.Get("crm.priceLists.item.saved"));
             await ReloadItemsAsync();
             return;
         }
@@ -610,6 +840,24 @@
 
     private sealed class ItemForm
     {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public Guid? UnitId { get; set; }
+
+        public string Method { get; set; } = "Amount";
+
+        public decimal? Percent { get; set; }
+
+        public string RoundingPolicy { get; set; } = "None";
+
+        public string RoundingOption { get; set; } = "EndsIn";
+
+        public decimal? RoundingAmount { get; set; }
+
+        public string QuantitySelling { get; set; } = "NoControl";
+
         public Guid ProductId { get; set; }
 
         public decimal Min { get; set; } = 1m;

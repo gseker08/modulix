@@ -65,7 +65,10 @@ public sealed record ProductDto(
     int? ServiceDurationMinutes,
     string? DeliveryMode,
     string ChargeType,
-    string? RecurringPeriod);
+    string? RecurringPeriod,
+    decimal? ListPrice = null,
+    string? ListPriceCurrency = null,
+    decimal? StandardCost = null);
 
 public sealed record SaveProductRequest(
     string Code,
@@ -91,7 +94,10 @@ public sealed record SaveProductRequest(
     string? DeliveryMode = null,
     string ChargeType = "OneTime",
     string? RecurringPeriod = null,
-    long? Version = null);
+    long? Version = null,
+    decimal? ListPrice = null,
+    string? ListPriceCurrency = null,
+    decimal? StandardCost = null);
 
 // Sektör profilinin önerdiği katalog kalemleri (GET/POST /api/crm/products/starter-pack): ör. lojistik profilinde masraf kalemleri.
 // Exists: aynı kodlu ürün zaten katalogdadır (yüklenmez, değişmez). Tutarlar firmaya aittir; paket yalnızca kartları açar.

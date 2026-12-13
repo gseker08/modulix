@@ -36,6 +36,13 @@
             </div>
         </div>
 
+        @* Komut çubuğu: bağlantıyı kopyala solda, yıkıcı Sil en sağda (onay aşağıdaki bölümde açılır). *@
+        <div class="list-toolbar" role="toolbar" aria-label="@Texts.Get("admin.userDetail.commands")">
+            <CopyLinkButton />
+            <span class="list-toolbar-spacer"></span>
+            <button type="button" class="btn btn-outline-danger" disabled="@(busy || deleting)" @onclick="() => deleting = true">@Texts.Get("admin.teamDetail.delete")</button>
+        </div>
+
         <div class="side-layout">
             <SideTabs Tabs="Sections" State="tabs" Label="@Texts.Get("admin.teams.sections")" />
             <div class="side-content">
@@ -68,7 +75,6 @@
             {
                 <div class="account-actions">
                     <div>
-                        <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="() => deleting = true">@Texts.Get("admin.teamDetail.delete")</button>
                         <small class="text-muted">@Texts.Get("admin.teamDetail.deleteHint")</small>
                     </div>
                 </div>

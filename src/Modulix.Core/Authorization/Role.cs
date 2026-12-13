@@ -75,9 +75,14 @@ public sealed class Role : ITenantEntity, ICompanyShared
         HideOutOfScopeShared = hide;
     }
 
-    public bool AssignableToUnit => AssignLevel is RoleAssignLevel.Unit or RoleAssignLevel.Both;
+    /// <summary>Geçerli düzeyler 1..7 bayrak birleşimidir (User=1, Unit=2, Team=4); 0 ve 7'den büyük değerler geçersizdir.</summary>
+    public static bool IsValidAssignLevel(RoleAssignLevel level) => (int)level is >= 1 and <= 7;
 
-    public bool AssignableToUser => AssignLevel is RoleAssignLevel.User or RoleAssignLevel.Both;
+    public bool AssignableToUnit => ((int)AssignLevel & (int)RoleAssignLevel.Unit) != 0;
+
+    public bool AssignableToUser => ((int)AssignLevel & (int)RoleAssignLevel.User) != 0;
+
+    public bool AssignableToTeam => ((int)AssignLevel & (int)RoleAssignLevel.Team) != 0;
 
     /// <summary>
     /// Aynı adlı eski bir rolü sistem rolüne çevirir (sistem rolü öncesi oluşturulmuş "Yönetici" rolleri için).
@@ -96,7 +101,7 @@ public sealed class Role : ITenantEntity, ICompanyShared
     public void SetAssignLevel(RoleAssignLevel level)
     {
         EnsureEditable();
-        if (!Enum.IsDefined(level))
+        if (!IsValidAssignLevel(level))
         {
             throw new ArgumentException("Geçersiz atanabilir düzey.", nameof(level));
         }

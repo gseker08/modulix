@@ -8,6 +8,7 @@ using Modulix.Core.Modules;
 using Modulix.Core.Organization;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
+using Modulix.Core.Teams;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Organization;
@@ -17,7 +18,8 @@ namespace Modulix.Infrastructure.Organization;
 /// Departman değişiklikleri <c>core.business-unit</c>, kullanıcının departmanı <c>core.membership</c> kaydı olarak denetime yazılır.
 /// </summary>
 internal sealed class BusinessUnitService(
-    ModulixDbContext db, ITenantContextAccessor tenantAccessor, MembershipPermissions permissions, IAuditWriter audit) : IBusinessUnitService
+    ModulixDbContext db, ITenantContextAccessor tenantAccessor, MembershipPermissions permissions, IAuditWriter audit,
+    IEnumerable<IBusinessUnitUsage> usages, IDefaultTeamSync defaultTeams) : IBusinessUnitService
 {
     private const string PathSeparator = " › ";
     private const int ReasonMaxLength = 500;
@@ -75,6 +77,7 @@ internal sealed class BusinessUnitService(
 
         await EnsureUniqueNameAsync(unit.ParentId, unit.Name, exceptId: null, cancellationToken);
         db.BusinessUnits.Add(unit);
+        await defaultTeams.EnsureTeamAsync(unit, cancellationToken);
         Audit(tenant, unit.Id, AuditAction.Created, before: null, after: Snapshot(unit, parent.Name));
         await db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(unit, cancellationToken);
@@ -111,6 +114,7 @@ internal sealed class BusinessUnitService(
         }
 
         await EnsureUniqueNameAsync(unit.ParentId, unit.Name, unit.Id, cancellationToken);
+        await defaultTeams.RenameAsync(unit, cancellationToken);
         var after = Snapshot(unit, parentName);
         if (!JsonNode.DeepEquals(before, after))
         {
@@ -389,6 +393,64 @@ internal sealed class BusinessUnitService(
         return await DetailAsync(unit, cancellationToken);
     }
 
+    public async Task<bool> DeleteAsync(Guid businessUnitId, CancellationToken cancellationToken)
+    {
+        var tenant = RequireTenant();
+        var unit = await db.BusinessUnits.SingleOrDefaultAsync(u => u.Id == businessUnitId, cancellationToken);
+        if (unit is null || !await IsVisibleAsync(unit.Id, cancellationToken))
+        {
+            return false;
+        }
+
+        if (unit.IsRoot)
+        {
+            throw new BusinessUnitConflictException("Kök departman silinemez.");
+        }
+
+        if (unit.IsActive)
+        {
+            throw new BusinessUnitConflictException("Açık departman silinemez; önce departmanı kapatın.");
+        }
+
+        if (await db.BusinessUnits.AnyAsync(u => u.ParentId == unit.Id, cancellationToken))
+        {
+            throw new BusinessUnitConflictException("Alt departmanı olan departman silinemez; önce alt departmanları (kapalı olanlar dahil) silin ya da taşıyın.");
+        }
+
+        if (await db.BusinessUnitMembers.AnyAsync(m => m.BusinessUnitId == unit.Id, cancellationToken))
+        {
+            throw new BusinessUnitConflictException(
+                "Kullanıcısı olan departman silinemez; önce kullanıcıları (devre dışı olanlar dahil) başka bir departmana taşıyın.");
+        }
+
+        if (await db.BusinessUnitRoles.AnyAsync(r => r.BusinessUnitId == unit.Id, cancellationToken))
+        {
+            throw new BusinessUnitConflictException("Rol ataması olan departman silinemez; önce departmanın rollerini kaldırın.");
+        }
+
+        // Varsayılan ekibe rol atanmışsa departman silinemez (rol atamalı departman kuralının eşi).
+        if (await defaultTeams.FindTeamIdAsync(unit.Id, cancellationToken) is { } defaultTeamId
+            && await db.TeamRoles.AnyAsync(r => r.TeamId == defaultTeamId, cancellationToken))
+        {
+            throw new BusinessUnitConflictException("Varsayılan ekibine rol atanmış departman silinemez; önce ekibin rollerini kaldırın.");
+        }
+
+        foreach (var usage in usages)
+        {
+            if (await usage.IsInUseAsync(unit.Id, cancellationToken))
+            {
+                throw new BusinessUnitConflictException("Departman bir modülde kullanılıyor (ör. çalışan, duyuru ya da anket hedefi); önce bu kayıtlardaki departmanı değiştirin.");
+            }
+        }
+
+        var before = Snapshot(unit, await ParentNameAsync(unit, cancellationToken));
+        await defaultTeams.RemoveTeamAsync(unit.Id, cancellationToken);
+        db.BusinessUnits.Remove(unit);
+        Audit(tenant, unit.Id, AuditAction.Deleted, before, after: null);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<MembershipBusinessUnit?> GetMembershipBusinessUnitAsync(Guid membershipId, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
@@ -459,6 +521,8 @@ internal sealed class BusinessUnitService(
             current.MoveTo(target.Id);
         }
 
+        await defaultTeams.SyncMemberAsync(membershipId, previous?.Id, target.Id, cancellationToken);
+
         // Gerekçe ve kayıtların akıbeti yalnızca sonraki hâlde yazılır; değişiklik farkında görünürler.
         var after = new JsonObject { ["businessUnit"] = PathNames(target, names) };
         if (!string.IsNullOrWhiteSpace(reason))
@@ -496,7 +560,7 @@ internal sealed class BusinessUnitService(
             select new BusinessUnitMemberSummary(membership.Id, user.Id, user.DisplayName, user.Email!))
             .ToListAsync(cancellationToken);
         var managers = await ManagerNamesAsync([unit], cancellationToken);
-        return new BusinessUnitDetail(ToSummary(unit, names, counts, managers), members);
+        return new BusinessUnitDetail(ToSummary(unit, names, counts, managers), members, await defaultTeams.FindTeamIdAsync(unit.Id, cancellationToken));
     }
 
     private async Task<Dictionary<Guid, int>> MemberCountsAsync(CancellationToken cancellationToken) =>

@@ -1,0 +1,164 @@
+@page "/crm/rakipler"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("crm.competitors.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.CompetitorsRead">
+    <PageHeader Title="@Texts.Get("crm.competitors.title")" Icon="shield" Subtitle="@(page is null ? Texts.Get("crm.competitors.subtitle") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("crm.competitors.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("crm.competitors.search.aria")" placeholder="@Texts.Get("crm.competitors.search.placeholder")" @bind="search" />
+        </form>
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(CrmAccess.CompetitorsWrite))
+        {
+            <a class="btn btn-primary" href="crm/rakipler/yeni"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.competitors.new")</a>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState />
+    }
+    else
+    {
+        <table class="table record-table">
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var competitor in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, competitor)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", competitor.Name)">
+                                <a class="view-menu-item" role="menuitem" href="crm/rakipler/@competitor.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                @if (Session.Can(CrmAccess.CompetitorsDelete))
+                                {
+                                    <RowMenuDelete Question="@Texts.Get("crm.competitors.deleteQuestion", competitor.Name)" OnConfirm="() => DeleteAsync(competitor)" />
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string Url = "/api/crm/competitors";
+    private const string ActiveView = "active";
+    private const string InactiveView = "inactive";
+    private const string AllView = "all";
+
+    private static GridColumnDef[] Columns =>
+    [
+        new("name", Texts.Get("common.field.name"), "type", "name", "-name", Locked: true),
+        new("city", Texts.Get("common.field.city"), "map-pin", "city", "-city"),
+        new("country", Texts.Get("crm.competitors.country"), "landmark", "country", "-country"),
+        new("website", Texts.Get("crm.competitors.website"), "globe"),
+        new("status", Texts.Get("common.field.status"), "tag", "isActive", "-isActive"),
+    ];
+
+    private readonly GridViewState grid = new("crm.competitors", "name");
+    private CrmPage<CompetitorDto>? page;
+    private string? message;
+    private string? search;
+    private string view = ActiveView;
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(ActiveView, Texts.Get("crm.competitors.view.active"), Icon: "shield"),
+        new(InactiveView, Texts.Get("crm.competitors.view.inactive"), Icon: "tag"),
+        new(AllView, Texts.Get("crm.competitors.view.all"), Icon: "list"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        grid.Define(Columns);
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CrmAccess.CompetitorsRead))
+        {
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    // Sütun seçimi değişince veri yeniden çekilmez; olay işleyicisi sayfada olduğu için tablo yeniden çizilir.
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&view={Uri.EscapeDataString(view)}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        var result = await Api.GetAsync<CrmPage<CompetitorDto>>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private async Task DeleteAsync(CompetitorDto competitor)
+    {
+        var result = await Api.DeleteAsync($"{Url}/{competitor.Id}?version={competitor.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.deleted"));
+            await LoadAsync(page?.Page ?? 1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private RenderFragment Cell(GridColumnDef column, CompetitorDto competitor) => @<td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, competitor)</td>;
+
+    private RenderFragment CellContent(string key, CompetitorDto competitor) => key switch
+    {
+        "name" => @<a href="crm/rakipler/@competitor.Id">@competitor.Name</a>,
+        "city" => @<text>@competitor.City</text>,
+        "country" => @<text>@competitor.Country</text>,
+        "website" => @<text>@competitor.Website</text>,
+        "status" => @<span class="badge @(competitor.IsActive ? "status-customer" : "status-inactive")">@Texts.Get(competitor.IsActive ? "common.active" : "common.inactive")</span>,
+        _ => @<text></text>,
+    };
+}

@@ -125,6 +125,14 @@ public sealed class Product : CrmEntity
 
     public string CostCurrency { get; internal set; } = "TRY";
 
+    /// <summary>Liste fiyatı (fiyat kalemi "liste yüzdesi" yöntemi için); boşsa tanımsız.</summary>
+    public decimal? ListPrice { get; internal set; }
+
+    public string? ListPriceCurrency { get; internal set; }
+
+    /// <summary>Standart maliyet (hassas, <c>crm.product-costs.read</c>); para birimi <see cref="CostCurrency"/>.</summary>
+    public decimal? StandardCost { get; internal set; }
+
     /// <summary>Hizmet süresi (dakika), teslim şekli ve ücretlendirme (tek seferlik / dönemsel).</summary>
     public int? ServiceDurationMinutes { get; internal set; }
 

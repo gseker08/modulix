@@ -3,7 +3,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Pricing;
 using Modulix.Core.Hosting;
+using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Pricing;
 using Modulix.Shared.Crm;
 
@@ -34,6 +37,44 @@ internal static class PricingEndpoints
             CrmModule.Permissions.PricesRead, CrmModule.Permissions.PricesWrite);
 
         crm.MapPost("/pricing/calculate", CalculateAsync).RequirePermission(CrmModule.Permissions.PricesRead);
+
+        // Yazmaz (yolu /preview ile biter; salt okunur lisansta da çalışır). Maliyet tabanlı yöntemde maliyet izni ayrıca serviste denetlenir.
+        crm.MapPost("/pricing/price-list-items/preview", PreviewItemAsync).RequirePermission(CrmModule.Permissions.PricesRead);
+    }
+
+    private static async Task<IResult> PreviewItemAsync(
+        PriceItemPreviewRequestDto request, IPriceItemResolver resolver, ICurrentAccess access, CancellationToken ct)
+    {
+        if (!PricingRules.PricingMethods.Contains(request.PricingMethod) || request.PricingMethod == PricingRules.PricingAmount)
+        {
+            return Results.Json(new PriceCalculationErrorDto(PricingErrors.InvalidRule, "Önizleme için hesaplanabilir bir fiyat yöntemi seçin."), Json,
+                statusCode: StatusCodes.Status422UnprocessableEntity);
+        }
+
+        bool costBased = PricingRules.IsCostBased(request.PricingMethod);
+        if (costBased && !await access.HasPermissionAsync(CrmModule.Permissions.ProductCostsRead, ct))
+        {
+            return Results.Json(new PriceCalculationErrorDto("forbidden", "Maliyet tabanlı yöntem için maliyet görme izni gerekir."), Json,
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        string? currency = await resolver.ListCurrencyAsync(request.PriceListId, ct);
+        if (currency is null)
+        {
+            return Results.Json(new PriceCalculationErrorDto("price-list-not-found", "Fiyat listesi bulunamadı."), Json, statusCode: StatusCodes.Status404NotFound);
+        }
+
+        PriceItemResult result = await resolver.ResolveAsync(
+            new PriceItemRequest(currency, request.ProductId, request.UnitId, request.PricingMethod, costBased ? request.CostPercent : request.Percent,
+                request.RoundingPolicy, request.RoundingOption, request.RoundingAmount),
+            ct);
+        if (!result.IsSuccess)
+        {
+            int status = result.ErrorCode == PriceCalculationErrors.ProductNotFound ? StatusCodes.Status404NotFound : StatusCodes.Status422UnprocessableEntity;
+            return Results.Json(new PriceCalculationErrorDto(result.ErrorCode!, result.ErrorMessage!), Json, statusCode: status);
+        }
+
+        return Results.Ok(new PriceItemPreviewDto(result.ItemUnitPrice!.Value, result.BaseUnitPrice!.Value, result.RoundingDifference!.Value, result.MethodDescription!));
     }
 
     private static async Task<IResult> CalculateAsync(PriceCalculationRequestDto request, IPriceCalculator calculator, CancellationToken ct)

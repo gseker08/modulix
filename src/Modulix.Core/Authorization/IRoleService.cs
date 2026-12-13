@@ -17,6 +17,9 @@ public sealed record RoleSummary(Guid Id, string Name, IReadOnlyList<string> Per
     /// <summary>Rolün atandığı departman sayısı; yalnızca listede doldurulur.</summary>
     public int UnitCount { get; init; }
 
+    /// <summary>Rolün atandığı ekip sayısı; yalnızca listede doldurulur.</summary>
+    public int TeamCount { get; init; }
+
     /// <summary>Kapsam dışı ortak firma/kişiler gizlenir mi (ADR-0026 K8).</summary>
     public bool HideOutOfScopeShared { get; init; }
 
@@ -38,6 +41,9 @@ public sealed record RoleScopeType(string EntityKey, string ModuleKey, string La
 
 /// <summary>Departmana atanmış rol (ADR-0026 K6).</summary>
 public sealed record BusinessUnitRoleAssignment(Guid RoleId, string RoleName, RecordScope Scope, bool InheritToChildren);
+
+/// <summary>Ekibe atanmış rol (ekip rolleri, ADR-0068): ekibin her üyesi rolün izinlerini ve kapsamını alır.</summary>
+public sealed record TeamRoleAssignment(Guid RoleId, string RoleName, RecordScope Scope);
 
 /// <summary>Departmana atanacak rol ve alt departmanlara inip inmeyeceği.</summary>
 public sealed record BusinessUnitRoleRequest(Guid RoleId, bool InheritToChildren = false);
@@ -129,6 +135,14 @@ public interface IRoleService
         Guid membershipId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken, Guid? actingMembershipId = null);
 
     /// <summary>
+    /// "Yönetici yap": sistem Yönetici rolünü üyeliğin mevcut rollerine ekler (diğer roller korunur). İşlemi yapan yönetici
+    /// olmalıdır (<see cref="Platform.UserAdministrationException"/>, AdministratorRequired); üyelik bu tenant'ta yoksa NotFound,
+    /// etkin değilse Conflict. Üyelik zaten yöneticiyse hiçbir şey yazılmaz ve <c>false</c> döner; aksi halde <c>true</c>.
+    /// <paramref name="reason"/> (en çok 500 karakter, aşarsa <see cref="ArgumentException"/>) denetim kaydına yazılır.
+    /// </summary>
+    Task<bool> GrantAdministratorAsync(Guid membershipId, Guid actingMembershipId, string? reason, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Yetki yükseltmeye karşı: yönetici olmayan kişi, izinleri, kapsamı ve kayıt türü istisnaları kendisinde olmayan bir
     /// rolü kimseye veremez ve kimseden alamaz (davet dahil); değilse <see cref="Platform.UserAdministrationException"/>.
     /// </summary>
@@ -150,6 +164,22 @@ public interface IRoleService
     Task<IReadOnlyList<BusinessUnitRoleAssignment>?> SetBusinessUnitRolesAsync(
         Guid businessUnitId,
         IReadOnlyCollection<BusinessUnitRoleRequest> roles,
+        CancellationToken cancellationToken,
+        Guid? actingMembershipId = null);
+
+    /// <summary>Ekibe atanmış roller (role göre sıralı); ekip bu tenant'ta yoksa <c>null</c>.</summary>
+    Task<IReadOnlyList<TeamRoleAssignment>?> GetTeamRolesAsync(Guid teamId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ekibin rollerini verilen listeyle değiştirir (ADR-0068); ekip yoksa <c>null</c>. Kurallar: sistem rolü ekibe atanamaz;
+    /// rolün atanabilir düzeyi ekibi içermelidir (aksi halde <see cref="RoleConflictException"/>); bu tenant'ta olmayan rol
+    /// <see cref="ArgumentException"/>; <paramref name="actingMembershipId"/> verilirse eklenen ve çıkarılan her rolün izin,
+    /// kapsam ve istisnalarını işlemi yapan da taşımalıdır (yönetici hariç; aksi halde <see cref="Platform.UserAdministrationException"/>).
+    /// Değişiklik ekibin kaydına (önce/sonra rol adları) yazılır.
+    /// </summary>
+    Task<IReadOnlyList<TeamRoleAssignment>?> SetTeamRolesAsync(
+        Guid teamId,
+        IReadOnlyCollection<Guid> roleIds,
         CancellationToken cancellationToken,
         Guid? actingMembershipId = null);
 }

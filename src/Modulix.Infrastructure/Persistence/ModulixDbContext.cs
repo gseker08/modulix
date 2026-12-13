@@ -110,6 +110,8 @@ public class ModulixDbContext(
 
     public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
 
+    public DbSet<TeamRole> TeamRoles => Set<TeamRole>();
+
     // Ortak iletişim tercihi (ADR-0025).
     public DbSet<CommunicationPreference> CommunicationPreferences => Set<CommunicationPreference>();
 

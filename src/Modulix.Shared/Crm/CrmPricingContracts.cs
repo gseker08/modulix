@@ -45,10 +45,21 @@ public sealed record PriceListItemDto(
     decimal MinQuantity,
     decimal? MaxQuantity,
     decimal UnitPrice,
-    bool IsFree);
+    bool IsFree,
+    Guid? UnitId = null,
+    string? UnitCode = null,
+    string PricingMethod = "Amount",
+    decimal? Percent = null,
+    decimal? CostPercent = null,
+    string RoundingPolicy = "None",
+    string? RoundingOption = null,
+    decimal? RoundingAmount = null,
+    string QuantitySelling = "NoControl");
 
 public sealed record SavePriceListItemRequest(
-    Guid PriceListId, Guid ProductId, decimal MinQuantity, decimal UnitPrice, decimal? MaxQuantity = null, bool IsFree = false, long? Version = null);
+    Guid PriceListId, Guid ProductId, decimal MinQuantity, decimal UnitPrice, decimal? MaxQuantity = null, bool IsFree = false, long? Version = null,
+    Guid? UnitId = null, string PricingMethod = "Amount", decimal? Percent = null, decimal? CostPercent = null,
+    string RoundingPolicy = "None", string? RoundingOption = null, decimal? RoundingAmount = null, string QuantitySelling = "NoControl");
 
 public sealed record ProductComponentDto(Guid Id, long Version, Guid PackageId, Guid ComponentId, string? ComponentCode, string? ComponentName, decimal Quantity);
 
@@ -131,3 +142,18 @@ public sealed record PriceCalculationDto(
 
 /// <summary>Fiyat hesabı hatası: <c>code</c> kararlı bir anahtardır (price-not-found, price-conflict, tax-rate-not-found, …).</summary>
 public sealed record PriceCalculationErrorDto(string Code, string Message);
+
+/// <summary>Fiyat kalemi önizleme isteği (POST /api/crm/pricing/price-list-items/preview): kalem alanları kaydedilmeden hesaplanır. Yöntem maliyet tabanlıysa yüzde <c>CostPercent</c>'ten okunur.</summary>
+public sealed record PriceItemPreviewRequestDto(
+    Guid PriceListId,
+    Guid ProductId,
+    string PricingMethod,
+    decimal? Percent = null,
+    decimal? CostPercent = null,
+    Guid? UnitId = null,
+    string RoundingPolicy = "None",
+    string? RoundingOption = null,
+    decimal? RoundingAmount = null);
+
+/// <summary>Önizleme sonucu: kalem birimi fiyatı, temel birim fiyatı ve yuvarlama farkı; yöntem metni maliyet ya da liste fiyatı tutarı içermez.</summary>
+public sealed record PriceItemPreviewDto(decimal ItemUnitPrice, decimal BaseUnitPrice, decimal RoundingDifference, string MethodDescription);

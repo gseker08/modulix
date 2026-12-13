@@ -15,6 +15,22 @@ public static class PricingLabels
     private static readonly (string Key, string Label)[] RateSourceSource =
         [("Manual", "Elle giriş"), ("CentralBank", "Merkez bankası"), ("Import", "İçe aktarma")];
 
+    private static readonly (string Key, string Label)[] MethodSource =
+    [
+        ("Amount", "Tutar"), ("PercentOfList", "Liste fiyatının yüzdesi"), ("MarkupCurrentCost", "Güncel maliyet üstü kâr yüzdesi"),
+        ("MarginCurrentCost", "Güncel maliyete göre marj yüzdesi"), ("MarkupStandardCost", "Standart maliyet üstü kâr yüzdesi"),
+        ("MarginStandardCost", "Standart maliyete göre marj yüzdesi"),
+    ];
+
+    private static readonly (string Key, string Label)[] RoundingPolicySource =
+        [("None", "Yok"), ("Up", "Yukarı"), ("Down", "Aşağı"), ("Nearest", "En yakına")];
+
+    private static readonly (string Key, string Label)[] RoundingOptionSource =
+        [("EndsIn", "Şununla biter"), ("MultipleOf", "Şunun katı")];
+
+    private static readonly (string Key, string Label)[] QuantitySellingSource =
+        [("NoControl", "Denetim yok"), ("Whole", "Yalnızca tam sayı"), ("WholeAndFractional", "Tam ve kesirli")];
+
     private static readonly (string Key, string Label)[] ErrorHintSource =
     [
         ("price-not-found", "Bu ürün, tarih, para birimi ve miktar için yayımlanmış bir fiyat yok."),
@@ -24,6 +40,10 @@ public static class PricingLabels
         ("product-not-sellable", "Ürün bu tarihte satışa uygun değil."),
     ];
 
+    public const string MethodGroup = "crm.pricing-method";
+    public const string RoundingPolicyGroup = "crm.pricing-rounding";
+    public const string RoundingOptionGroup = "crm.pricing-rounding-option";
+    public const string QuantitySellingGroup = "crm.pricing-quantity";
     public const string ScopeGroup = "crm.pricelist-scope";
     public const string TierMethodGroup = "crm.pricelist-tier";
     public const string ListStatusGroup = "crm.pricelist-status";
@@ -37,6 +57,17 @@ public static class PricingLabels
     public static IReadOnlyList<(string Key, string Label)> TierMethods => Translate(TierMethodGroup, TierMethodSource);
 
     public static IReadOnlyList<(string Key, string Label)> ListStatuses => Translate(ListStatusGroup, ListStatusSource);
+
+    public static IReadOnlyList<(string Key, string Label)> Methods => Translate(MethodGroup, MethodSource);
+
+    public static IReadOnlyList<(string Key, string Label)> RoundingPolicies => Translate(RoundingPolicyGroup, RoundingPolicySource);
+
+    public static IReadOnlyList<(string Key, string Label)> RoundingOptions => Translate(RoundingOptionGroup, RoundingOptionSource);
+
+    public static IReadOnlyList<(string Key, string Label)> QuantitySellings => Translate(QuantitySellingGroup, QuantitySellingSource);
+
+    /// <summary>Maliyet tabanlı yöntemler maliyet görme izni ister ve yüzdeyi <c>costPercent</c> olarak gönderir.</summary>
+    public static bool IsCostBased(string? method) => method is "MarkupCurrentCost" or "MarginCurrentCost" or "MarkupStandardCost" or "MarginStandardCost";
 
     /// <summary>Hesap hatası açıklamaları (anahtar: hata kodu); <see cref="ErrorHint"/> bunlardan okur.</summary>
     public static IReadOnlyList<(string Key, string Label)> ErrorHints => Translate(ErrorHintGroup, ErrorHintSource);

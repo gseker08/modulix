@@ -25,6 +25,9 @@ public static class HostMessages
         public static ServerMessage RoleNotFound => ServerMessage.Of("host.server.user.role-not-found", "Rol bulunamadı.");
 
         public static ServerMessage MembershipNotFound => ServerMessage.Of("host.server.user.membership-not-found", "Üyelik bulunamadı.");
+
+        public static ServerMessage ExportLimit(int limit) =>
+            ServerMessage.Of("host.server.user.export-limit", "Dışa aktarma en çok {0} kayıt içerebilir; süzgeci daraltın.", limit);
     }
 
     /// <summary>Şirket ve şube uçları.</summary>

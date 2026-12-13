@@ -145,7 +145,8 @@ public class DataScopeTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         var rep2Membership = await factory.GetMembershipIdAsync(rep2.Id, tenant.Id);
         Assert.Equal(HttpStatusCode.NoContent,
             (await adminClient.PutAsJsonAsync($"/api/users/{rep2Membership}/teams", new SetMembershipTeamsRequest([]))).StatusCode);
-        Assert.Empty((await adminClient.GetFromJsonAsync<List<TeamDto>>($"/api/users/{rep2Membership}/teams"))!);
+        // Departmanın varsayılan ekibi kullanıcının ekiplerini değiştiren çağrıdan etkilenmez (ADR-0068); elle kurulan ekip kalmaz.
+        Assert.Empty((await adminClient.GetFromJsonAsync<List<TeamDto>>($"/api/users/{rep2Membership}/teams"))!.Where(t => !t.IsDepartmentDefault));
         Assert.Equal(0, (await leadClient.GetFromJsonAsync<CrmPage<CompanyDto>>("/api/crm/companies"))!.TotalCount);
         Assert.Equal(2, (await adminClient.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!.Single(t => t.Id == team.Id).MemberCount);
 
@@ -187,7 +188,7 @@ public class DataScopeTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         var otherAdmin = await factory.CreateUserAsync(other);
         await MakeAdministratorAsync(other.Id, otherAdmin);
         using var otherClient = await LoginAsync(otherAdmin);
-        Assert.Empty((await otherClient.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!);
+        Assert.Empty((await otherClient.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!.Where(t => !t.IsDepartmentDefault));
         Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync($"/api/teams/{team.Id}")).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await adminClient.DeleteAsync($"/api/teams/{team.Id}")).StatusCode);

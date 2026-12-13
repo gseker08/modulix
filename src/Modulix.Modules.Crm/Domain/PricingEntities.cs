@@ -80,6 +80,28 @@ public sealed class PriceListItem : CrmEntity
     public decimal UnitPrice { get; internal set; }
 
     public bool IsFree { get; internal set; }
+
+    /// <summary>Kalem birimi (aralık ve fiyat bu birimdedir); boşsa ürünün temel birimi.</summary>
+    public Guid? UnitId { get; internal set; }
+
+    public MeasureUnit? Unit { get; internal set; }
+
+    /// <summary><see cref="PricingRules.PricingMethods"/>; Amount dışında fiyat yayımda hesaplanıp <see cref="UnitPrice"/>'a dondurulur.</summary>
+    public string PricingMethod { get; internal set; } = PricingRules.PricingAmount;
+
+    /// <summary>Yöntem yüzdesi; Amount'ta boştur.</summary>
+    public decimal? Percent { get; internal set; }
+
+    /// <summary><see cref="PricingRules.RoundingPolicies"/>.</summary>
+    public string RoundingPolicy { get; internal set; } = PricingRules.RoundingNone;
+
+    /// <summary><see cref="PricingRules.RoundingOptions"/>; politika None ise boştur.</summary>
+    public string? RoundingOption { get; internal set; }
+
+    public decimal? RoundingAmount { get; internal set; }
+
+    /// <summary><see cref="PricingRules.QuantitySellingOptions"/>.</summary>
+    public string QuantitySelling { get; internal set; } = PricingRules.QuantityNoControl;
 }
 
 /// <summary>Paket bileşeni: <see cref="PackageId"/> ürünü, <see cref="ComponentId"/> ürününden <see cref="Quantity"/> (temel birim) içerir. Döngü reddedilir.</summary>
@@ -143,6 +165,35 @@ public static class PricingRules
     public static IReadOnlyList<string> ListStatuses { get; } = [ListDraft, ListPublished, ListArchived];
 
     public static IReadOnlyList<string> TierMethods { get; } = [MethodVolume, MethodGraduated, MethodFlat];
+
+    public const string PricingAmount = "Amount";
+    public const string PricingPercentOfList = "PercentOfList";
+    public const string PricingMarkupCurrentCost = "MarkupCurrentCost";
+    public const string PricingMarginCurrentCost = "MarginCurrentCost";
+    public const string PricingMarkupStandardCost = "MarkupStandardCost";
+    public const string PricingMarginStandardCost = "MarginStandardCost";
+    public const string RoundingNone = "None";
+    public const string RoundingUp = "Up";
+    public const string RoundingDown = "Down";
+    public const string RoundingNearest = "Nearest";
+    public const string RoundingEndsIn = "EndsIn";
+    public const string RoundingMultipleOf = "MultipleOf";
+    public const string QuantityNoControl = "NoControl";
+    public const string QuantityWhole = "Whole";
+    public const string QuantityWholeAndFractional = "WholeAndFractional";
+
+    public static IReadOnlyList<string> PricingMethods { get; } =
+        [PricingAmount, PricingPercentOfList, PricingMarkupCurrentCost, PricingMarginCurrentCost, PricingMarkupStandardCost, PricingMarginStandardCost];
+
+    public static IReadOnlyList<string> RoundingPolicies { get; } = [RoundingNone, RoundingUp, RoundingDown, RoundingNearest];
+
+    public static IReadOnlyList<string> RoundingOptions { get; } = [RoundingEndsIn, RoundingMultipleOf];
+
+    public static IReadOnlyList<string> QuantitySellingOptions { get; } = [QuantityNoControl, QuantityWhole, QuantityWholeAndFractional];
+
+    /// <summary>Maliyet tabanlı yöntem (maliyet izni ister).</summary>
+    public static bool IsCostBased(string method) =>
+        method is PricingMarkupCurrentCost or PricingMarginCurrentCost or PricingMarkupStandardCost or PricingMarginStandardCost;
 
 
     /// <summary>Taslak → Yayımlandı → Arşiv; geri dönüş yoktur. Aynı durum geçerlidir (başka alan değişirken).</summary>

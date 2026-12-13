@@ -309,7 +309,7 @@ public class AppNavigationTests
         var menu = nav.Context("crm/teklifler")!;
         var workspace = EntryNames(menu, AppCatalog.CrmWorkspaceGroup).ToList();
 
-        Assert.Equal(["Pano", "Aktiviteler", "Onay bekleyen işlerim"], workspace);
+        Assert.Equal(["Pano", "Aktiviteler", "İş listem", "Onay bekleyen işlerim"], workspace);
 
         // Karar ekranlarına doğrudan bağlantı ya da bildirim e-postası gelirse üst satır işaretlenir; sayfalar ayrı satır olmaz.
         foreach (var path in new[] { "crm/teklif-onaylari", "sozlesmeler/onaylar", "crm/onay-bekleyenler" })

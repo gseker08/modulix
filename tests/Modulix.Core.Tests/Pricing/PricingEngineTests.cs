@@ -340,4 +340,47 @@ public class PricingEngineTests
         Assert.Equal(PricingErrors.PackageCycle, Assert.Throws<PricingException>(() =>
             PackageCalculator.EnsureNoCycle(a, new Dictionary<Guid, IReadOnlyList<Guid>> { [a] = [a] })).Code);
     }
+
+    [Fact]
+    public void Birim_carpani_koli_fiyatini_temel_birime_cevirir()
+    {
+        Guid sourceId = Guid.NewGuid();
+        var tier = new PriceTier(1m, null, 100m, PriceUnitFactor: 12m, SourceId: sourceId);
+        var entry = new PriceListEntry(Guid.NewGuid(), 1, "TRY", PriceListScope.TenantDefault, true, null, null, TierMethod.Volume, [tier]);
+        PriceSelection selection = PriceSelector.Select([entry], 24m, "TRY", DateTimeOffset.UtcNow);
+        Assert.Equal(200m, selection.Total);
+        Assert.Equal(tier, selection.Tier);
+        Assert.Equal(sourceId, selection.Tier!.SourceId);
+    }
+
+    [Fact]
+    public void Birim_carpani_bolme_kaybi_yaratmaz()
+    {
+        // 100 / 12 × 12: önce çarpılıp tek bölme yapıldığı için tam 100 çıkar.
+        var entry = new PriceListEntry(Guid.NewGuid(), 1, "TRY", PriceListScope.TenantDefault, true, null, null, TierMethod.Volume,
+            [new PriceTier(1m, null, 100m, PriceUnitFactor: 12m)]);
+        Assert.Equal(100m, PriceSelector.Select([entry], 12m, "TRY", DateTimeOffset.UtcNow).Total);
+    }
+
+    [Fact]
+    public void Graduated_birim_carpani_ve_secilen_kademe()
+    {
+        var first = new PriceTier(0m, 12m, 120m, PriceUnitFactor: 12m);
+        var second = new PriceTier(12m, null, 96m, PriceUnitFactor: 12m);
+        var entry = new PriceListEntry(Guid.NewGuid(), 1, "TRY", PriceListScope.TenantDefault, true, null, null, TierMethod.Graduated, [first, second]);
+        PriceSelection selection = PriceSelector.Select([entry], 24m, "TRY", DateTimeOffset.UtcNow);
+        Assert.Equal(120m + 96m, selection.Total);
+        Assert.Equal(second, selection.Tier);
+    }
+
+    [Fact]
+    public void Varsayilan_carpan_eski_sonucu_verir_ve_tier_doner()
+    {
+        var entry = new PriceListEntry(Guid.NewGuid(), 1, "TRY", PriceListScope.TenantDefault, true, null, null, TierMethod.Volume,
+            [new PriceTier(1m, null, 7m)]);
+        PriceSelection selection = PriceSelector.Select([entry], 3m, "TRY", DateTimeOffset.UtcNow);
+        Assert.Equal(21m, selection.Total);
+        Assert.Equal(1m, selection.Tier!.PriceUnitFactor);
+        Assert.Null(selection.Tier.SourceId);
+    }
 }

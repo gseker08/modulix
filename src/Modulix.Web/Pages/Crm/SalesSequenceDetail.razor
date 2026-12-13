@@ -1,0 +1,562 @@
+@page "/crm/satis-siralari/{Id:guid}"
+@page "/crm/satis-siralari/yeni"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@(sequence?.Name ?? Texts.Get("crm.sequences.single")) · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@SequenceAccess.Read">
+    <a class="back-link" href="crm/satis-siralari">← @Texts.Get("crm.sequences.title")</a>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (Id is not null && sequence is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState />
+        }
+    }
+    else
+    {
+        <div class="page-header">
+            <div class="page-heading">
+                <span class="page-icon" aria-hidden="true"><AppIcon Name="repeat" Size="24" /></span>
+                <div>
+                    <h1>@(sequence?.Name ?? Texts.Get("crm.sequences.newTitle"))</h1>
+                    @if (sequence is not null)
+                    {
+                        <div class="header-meta">
+                            <span class="badge @SalesSequenceText.StatusClass(sequence.Status)">@SalesSequenceText.Status(sequence.Status)</span>
+                        </div>
+                    }
+                </div>
+            </div>
+            @if (sequence is not null && CanManage)
+            {
+                <div class="header-actions">
+                    @if (sequence.Status != "Active")
+                    {
+                        <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="@(() => ChangeStatusAsync("Active"))">@Texts.Get("crm.sequences.activate")</button>
+                    }
+                    @if (sequence.Status == "Active")
+                    {
+                        <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="@(() => ChangeStatusAsync("Inactive"))">@Texts.Get("crm.sequences.deactivate")</button>
+                    }
+                    <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.sequences.deleteQuestion", sequence.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                </div>
+            }
+        </div>
+
+        <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.sequences.tabs.aria")" Changed="_ => { }" />
+
+        <div role="tabpanel" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="record-tabpanel" hidden="@tabs.Hidden(TabGeneral)">
+            <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+                <FormSection Title="@Texts.Get("crm.sequences.tab.general")" Icon="repeat">
+                    <div class="mb-3">
+                        <label class="form-label" for="seq-name">@Texts.Get("common.field.name")</label>
+                        <input id="seq-name" class="form-control" maxlength="200" required aria-required="true" disabled="@(!CanManage)" value="@name" @oninput="e => name = e.Value?.ToString() ?? string.Empty" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="seq-target">@Texts.Get("crm.sequences.target")</label>
+                        <select id="seq-target" class="form-select" disabled="@(!CanManage)" value="@targetType" @onchange="e => SetChoice(ref targetType, e)">
+                            <option value="lead">@Texts.Get("crm.sequences.target.lead")</option>
+                            <option value="opportunity">@Texts.Get("crm.sequences.target.opportunity")</option>
+                        </select>
+                        <FieldError Field="targetType" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="seq-daymode">@Texts.Get("crm.sequences.dayMode")</label>
+                        <select id="seq-daymode" class="form-select" disabled="@(!CanManage)" value="@dayMode" @onchange="e => SetChoice(ref dayMode, e)">
+                            <option value="Calendar">@Texts.Get("crm.sequences.dayMode.calendar")</option>
+                            <option value="Weekdays">@Texts.Get("crm.sequences.dayMode.weekdays")</option>
+                        </select>
+                        <FieldError Field="dayMode" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="seq-status">@Texts.Get("common.field.status")</label>
+                        <select id="seq-status" class="form-select" disabled="@(!CanManage)" value="@status" @onchange="e => SetChoice(ref status, e)">
+                            <option value="Draft">@Texts.Get("crm.sequences.status.draft")</option>
+                            <option value="Active">@Texts.Get("crm.sequences.status.active")</option>
+                            <option value="Inactive">@Texts.Get("crm.sequences.status.inactive")</option>
+                        </select>
+                        <FieldError Field="status" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="seq-desc">@Texts.Get("common.field.description")</label>
+                        <textarea id="seq-desc" class="form-control" rows="4" maxlength="2000" disabled="@(!CanManage)" value="@description" @oninput="e => description = e.Value?.ToString()"></textarea>
+                        <FieldError Field="description" Errors="errors" />
+                    </div>
+                </FormSection>
+
+                @if (CanManage)
+                {
+                    <div class="form-actions">
+                        <UnsavedChanges IsDirty="() => dirty" />
+                        <a class="btn btn-outline-secondary ms-auto" href="@(sequence is null ? "crm/satis-siralari" : $"crm/satis-siralari/{sequence.Id}")">@Texts.Get("common.cancel")</a>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    </div>
+                }
+            </form>
+        </div>
+
+        @if (sequence is not null && tabs.Rendered(TabSteps))
+        {
+            <div role="tabpanel" id="tabpanel-@TabSteps" aria-labelledby="tab-@TabSteps" class="record-tabpanel" hidden="@tabs.Hidden(TabSteps)">
+                <FormSection Title="@Texts.Get("crm.sequences.tab.steps")" Icon="list">
+                    @if (stepMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@stepMessage</div>
+                    }
+                    @if (steps is null)
+                    {
+                        <LoadingState Kind="LoadingKind.Table" />
+                    }
+                    else if (steps.Count == 0)
+                    {
+                        <EmptyState />
+                    }
+                    else
+                    {
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.sequences.step.position")</th>
+                                    <th scope="col">@Texts.Get("crm.sequences.step.kind")</th>
+                                    <th scope="col">@Texts.Get("crm.sequences.step.title")</th>
+                                    <th scope="col">@Texts.Get("crm.sequences.step.waitDays")</th>
+                                    <th scope="col">@Texts.Get("crm.sequences.step.outcome")</th>
+                                    @if (CanManage)
+                                    {
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var step in steps)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.sequences.step.position")">@step.Position</td>
+                                        <td data-label="@Texts.Get("crm.sequences.step.kind")"><AppIcon Name="@SalesSequenceText.KindIcon(step.Kind)" Size="16" /> @SalesSequenceText.Kind(step.Kind)</td>
+                                        <td data-label="@Texts.Get("crm.sequences.step.title")" class="primary">@step.Title</td>
+                                        <td data-label="@Texts.Get("crm.sequences.step.waitDays")">@step.WaitDays</td>
+                                        <td data-label="@Texts.Get("crm.sequences.step.outcome")">
+                                            @if (step.RequireOutcome)
+                                            {
+                                                <span class="badge status-prospect">@Texts.Get("crm.sequences.step.outcomeRequired")</span>
+                                            }
+                                        </td>
+                                        @if (CanManage)
+                                        {
+                                            <td class="actions">
+                                                <IconAction Icon="pencil" Label="@Texts.Get("common.edit")" OnClick="() => EditStep(step)" />
+                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Question="@Texts.Get("crm.sequences.step.deleteQuestion", step.Title)" OnConfirm="() => DeleteStepAsync(step)">@Texts.Get("common.delete")</ConfirmAction>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    @if (CanManage)
+                    {
+                        @if (stepForm)
+                        {
+                            <form class="record-form" novalidate @onsubmit="SaveStepAsync" @onsubmit:preventDefault>
+                                <div class="mb-3">
+                                    <label class="form-label" for="step-kind">@Texts.Get("crm.sequences.step.kind")</label>
+                                    <select id="step-kind" class="form-select" value="@stepKind" @onchange="SetStepKind">
+                                        <option value="call">@Texts.Get("crm.sequences.kind.call")</option>
+                                        <option value="email">@Texts.Get("crm.sequences.kind.email")</option>
+                                        <option value="task">@Texts.Get("crm.sequences.kind.task")</option>
+                                    </select>
+                                    <FieldError Field="kind" Errors="stepErrors" />
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="step-title">@Texts.Get("crm.sequences.step.title")</label>
+                                    <input id="step-title" class="form-control" maxlength="200" required aria-required="true" value="@stepTitle" @oninput="e => stepTitle = e.Value?.ToString() ?? string.Empty" />
+                                    <FieldError Field="title" Errors="stepErrors" />
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="step-instr">@Texts.Get("crm.sequences.step.instructions")</label>
+                                    <textarea id="step-instr" class="form-control" rows="3" maxlength="2000" value="@stepInstructions" @oninput="e => stepInstructions = e.Value?.ToString()"></textarea>
+                                    <FieldError Field="instructions" Errors="stepErrors" />
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="step-wait">@Texts.Get("crm.sequences.step.waitDays")</label>
+                                    <input id="step-wait" class="form-control" type="number" min="0" max="90" value="@stepWait" @onchange="e => stepWait = int.TryParse(e.Value?.ToString(), out var w) ? w : 0" />
+                                    <FieldError Field="waitDays" Errors="stepErrors" />
+                                </div>
+                                @if (stepKind == "call")
+                                {
+                                    <div class="form-check mb-3">
+                                        <input id="step-outcome" class="form-check-input" type="checkbox" checked="@stepOutcome" @onchange="e => stepOutcome = (bool)(e.Value ?? false)" />
+                                        <label class="form-check-label" for="step-outcome">@Texts.Get("crm.sequences.step.outcomeRequired")</label>
+                                    </div>
+                                }
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-outline-secondary ms-auto" @onclick="CancelStep">@Texts.Get("common.cancel")</button>
+                                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                </div>
+                            </form>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-tonal" @onclick="NewStep"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.sequences.step.new")</button>
+                        }
+                    }
+                </FormSection>
+            </div>
+        }
+
+        @if (sequence is not null && tabs.Rendered(TabEnrollments))
+        {
+            <div role="tabpanel" id="tabpanel-@TabEnrollments" aria-labelledby="tab-@TabEnrollments" class="record-tabpanel" hidden="@tabs.Hidden(TabEnrollments)">
+                <FormSection Title="@Texts.Get("crm.sequences.tab.enrollments")" Icon="link">
+                    @if (enrollments is null)
+                    {
+                        <LoadingState Kind="LoadingKind.Table" />
+                    }
+                    else if (enrollments.Count == 0)
+                    {
+                        <EmptyState />
+                    }
+                    else
+                    {
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.sequences.enrollment.record")</th>
+                                    <th scope="col">@Texts.Get("common.field.status")</th>
+                                    <th scope="col">@Texts.Get("crm.sequences.enrollment.currentStep")</th>
+                                    <th scope="col">@Texts.Get("crm.sequences.enrollment.due")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in enrollments)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.sequences.enrollment.record")" class="primary">
+                                            @if (item.LeadId is { } leadId)
+                                            {
+                                                <a href="crm/leadler/@leadId">@Texts.Get("crm.sequences.target.lead")</a>
+                                            }
+                                            else if (item.OpportunityId is { } opportunityId)
+                                            {
+                                                <a href="crm/firsatlar/@opportunityId">@Texts.Get("crm.sequences.target.opportunity")</a>
+                                            }
+                                        </td>
+                                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @(item.Status == "Active" ? "status-customer" : "status-inactive")">@SalesSequenceText.EnrollmentStatus(item.Status)</span></td>
+                                        <td data-label="@Texts.Get("crm.sequences.enrollment.currentStep")">@item.CurrentPosition</td>
+                                        <td data-label="@Texts.Get("crm.sequences.enrollment.due")">@(item.CurrentDueAt is { } due ? CrmLabels.Date(due) : "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </FormSection>
+            </div>
+        }
+    }
+</AuthGate>
+
+@code {
+    private const string TabGeneral = "genel";
+    private const string TabSteps = "adimlar";
+    private const string TabEnrollments = "baglantilar";
+    private const string Url = "/api/crm/sequences";
+    private const string StepsUrl = "/api/crm/sequence-steps";
+    private const string EnrollmentsUrl = "/api/crm/sequence-enrollments";
+
+    private readonly TabState tabs = new(TabGeneral);
+    private SalesSequenceDto? sequence;
+    private List<SalesSequenceStepDto>? steps;
+    private List<SalesSequenceEnrollmentDto>? enrollments;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private IReadOnlyDictionary<string, string[]>? stepErrors;
+    private string? message;
+    private string? stepMessage;
+    private string name = string.Empty;
+    private string targetType = "lead";
+    private string dayMode = "Calendar";
+    private string status = "Draft";
+    private string? description;
+    private bool dirty;
+    private bool busy;
+    private Guid? loadedId;
+    private bool initialized;
+
+    // Adım formu
+    private bool stepForm;
+    private SalesSequenceStepDto? editingStep;
+    private string stepKind = "call";
+    private string stepTitle = string.Empty;
+    private string? stepInstructions;
+    private int stepWait;
+    private bool stepOutcome;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private bool CanManage => Session.Can(SequenceAccess.Manage);
+
+    private IReadOnlyList<TabItem> DetailTabs => sequence is null
+        ? [new(TabGeneral, Texts.Get("crm.sequences.tab.general"))]
+        :
+        [
+            new(TabGeneral, Texts.Get("crm.sequences.tab.general")),
+            new(TabSteps, Texts.Get("crm.sequences.tab.steps"), steps?.Count),
+            new(TabEnrollments, Texts.Get("crm.sequences.tab.enrollments"), enrollments?.Count),
+        ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        initialized = true;
+        await LoadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized && loadedId != Id)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        loadedId = Id;
+        message = null;
+        errors = null;
+        steps = null;
+        enrollments = null;
+        stepForm = false;
+        if (Id is not { } id)
+        {
+            sequence = null;
+            name = string.Empty;
+            targetType = "lead";
+            dayMode = "Calendar";
+            status = "Draft";
+            description = null;
+            dirty = false;
+            return;
+        }
+
+        var result = await Api.GetAsync<SalesSequenceDto>($"{Url}/{id}");
+        if (!result.IsSuccess)
+        {
+            sequence = null;
+            message = result.Error;
+            return;
+        }
+
+        Apply(result.Value!);
+        // Sekme sayaçları için ikisi de baştan yüklenir.
+        await LoadStepsAsync();
+        await LoadEnrollmentsAsync();
+    }
+
+    private async Task LoadStepsAsync()
+    {
+        if (sequence is null)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<CrmPage<SalesSequenceStepDto>>($"{StepsUrl}?sequenceId={sequence.Id}&page=1&pageSize=50");
+        steps = result.Value?.Items.OrderBy(s => s.Position).ToList() ?? [];
+        stepMessage = result.Error;
+    }
+
+    private async Task LoadEnrollmentsAsync()
+    {
+        if (sequence is null)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<CrmPage<SalesSequenceEnrollmentDto>>($"{EnrollmentsUrl}?sequenceId={sequence.Id}&page=1&pageSize=50");
+        enrollments = result.Value?.Items.ToList() ?? [];
+    }
+
+    private void Apply(SalesSequenceDto dto)
+    {
+        sequence = dto;
+        name = dto.Name;
+        targetType = dto.TargetType;
+        dayMode = dto.DayMode;
+        status = dto.Status;
+        description = dto.Description;
+        dirty = false;
+    }
+
+    private void SetChoice(ref string field, ChangeEventArgs e)
+    {
+        field = e.Value?.ToString() ?? field;
+        dirty = true;
+    }
+
+    private void SetStepKind(ChangeEventArgs e)
+    {
+        stepKind = e.Value?.ToString() ?? "call";
+        if (stepKind != "call")
+        {
+            stepOutcome = false;
+        }
+    }
+
+    private string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private async Task SaveAsync()
+    {
+        if (!CanManage)
+        {
+            return;
+        }
+
+        await SendAsync(new SaveSalesSequenceRequest(name.Trim(), targetType, status, dayMode, Clean(description), sequence?.Version), created: sequence is null);
+    }
+
+    private async Task ChangeStatusAsync(string newStatus)
+    {
+        if (sequence is not { } s)
+        {
+            return;
+        }
+
+        // Kaydedilmemiş form değişikliği taşınmaz: yalnızca kayıtlı değerler ve durum değişir.
+        await SendAsync(new SaveSalesSequenceRequest(s.Name, s.TargetType, newStatus, s.DayMode, s.Description, s.Version), created: false);
+    }
+
+    private async Task SendAsync(SaveSalesSequenceRequest request, bool created)
+    {
+        busy = true;
+        message = null;
+        errors = null;
+        var result = created
+            ? await Api.PostAsync<SalesSequenceDto>(Url, request)
+            : await Api.PutAsync<SalesSequenceDto>($"{Url}/{sequence!.Id}", request);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        dirty = false;
+        Toasts.Success(Texts.Get("common.saved"));
+        if (created)
+        {
+            Navigation.NavigateTo($"crm/satis-siralari/{result.Value!.Id}");
+            return;
+        }
+
+        Apply(result.Value!);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (sequence is not { } s)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.DeleteAsync($"{Url}/{s.Id}?version={s.Version}");
+        busy = false;
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            Toasts.Success(Texts.Get("common.deleted"));
+            Navigation.NavigateTo("crm/satis-siralari");
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private void NewStep()
+    {
+        editingStep = null;
+        stepKind = "call";
+        stepTitle = string.Empty;
+        stepInstructions = null;
+        stepWait = 0;
+        stepOutcome = false;
+        stepErrors = null;
+        stepMessage = null;
+        stepForm = true;
+    }
+
+    private void EditStep(SalesSequenceStepDto step)
+    {
+        editingStep = step;
+        stepKind = step.Kind;
+        stepTitle = step.Title;
+        stepInstructions = step.Instructions;
+        stepWait = step.WaitDays;
+        stepOutcome = step.RequireOutcome;
+        stepErrors = null;
+        stepMessage = null;
+        stepForm = true;
+    }
+
+    private void CancelStep()
+    {
+        stepForm = false;
+        stepErrors = null;
+    }
+
+    private async Task SaveStepAsync()
+    {
+        if (sequence is not { } s || !CanManage)
+        {
+            return;
+        }
+
+        var request = new SaveSalesSequenceStepRequest(
+            s.Id, stepKind, stepTitle.Trim(), editingStep?.Position ?? 0, Clean(stepInstructions), stepWait,
+            stepKind == "call" && stepOutcome, editingStep?.Version);
+        busy = true;
+        stepMessage = null;
+        stepErrors = null;
+        var result = editingStep is null
+            ? await Api.PostAsync<SalesSequenceStepDto>(StepsUrl, request)
+            : await Api.PutAsync<SalesSequenceStepDto>($"{StepsUrl}/{editingStep.Id}", request);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            // Etkin bağlantı varken adım kilitlidir (409): sunucunun iletisi gösterilir.
+            stepErrors = result.FieldErrors;
+            stepMessage = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.saved"));
+        stepForm = false;
+        await LoadStepsAsync();
+    }
+
+    private async Task DeleteStepAsync(SalesSequenceStepDto step)
+    {
+        stepMessage = null;
+        var result = await Api.DeleteAsync($"{StepsUrl}/{step.Id}?version={step.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.deleted"));
+            await LoadStepsAsync();
+            return;
+        }
+
+        stepMessage = result.Error;
+    }
+}

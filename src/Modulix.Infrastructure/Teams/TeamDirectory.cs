@@ -17,10 +17,11 @@ internal sealed class TeamDirectory(ModulixDbContext db, ITenantContextAccessor 
             return [];
         }
 
-        var teams = await db.Teams.AsNoTracking().Select(t => new TeamInfo(t.Id, t.Name)).ToListAsync(cancellationToken);
+        var teams = await db.Teams.AsNoTracking().Where(t => t.BusinessUnitId == null).Select(t => new TeamInfo(t.Id, t.Name)).ToListAsync(cancellationToken);
         return [.. teams.OrderBy(t => t.Name, StringComparer.CurrentCulture)];
     }
 
+    // Departmanın otomatik varsayılan ekibi (ADR-0068) rapor kırılımında birincil ekip sayılmaz.
     public async Task<IReadOnlyDictionary<Guid, Guid>> PrimaryTeamsOfUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
     {
         if (tenant.Current is not { } current || userIds.Count == 0)
@@ -32,7 +33,8 @@ internal sealed class TeamDirectory(ModulixDbContext db, ITenantContextAccessor 
         var rows = await (
                 from member in db.TeamMembers.AsNoTracking()
                 join membership in db.Memberships.AsNoTracking() on member.MembershipId equals membership.Id
-                where membership.TenantId == current.TenantId && wanted.Contains(membership.UserId)
+                join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
+                where membership.TenantId == current.TenantId && team.BusinessUnitId == null && wanted.Contains(membership.UserId)
                 select new { membership.UserId, member.TeamId, member.Id, member.IsPrimary })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.IsPrimary).ThenBy(r => r.Id).First().TeamId);

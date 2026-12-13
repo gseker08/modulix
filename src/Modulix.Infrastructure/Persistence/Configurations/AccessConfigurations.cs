@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Modulix.Core.Authorization;
 using Modulix.Core.Modules;
+using Modulix.Core.Organization;
 using Modulix.Core.Platform;
 using Modulix.Core.Teams;
 
@@ -48,6 +49,7 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
         // Kapsam dışı ortak firma/kişileri gizleme (ADR-0026 K8): mevcut roller bugünkü davranışı korur (asgari kimlik görünür).
         builder.Property(r => r.HideOutOfScopeShared).IsRequired().HasDefaultValue(false);
         builder.Ignore(r => r.AssignableToUser);
+        builder.Ignore(r => r.AssignableToTeam);
 
         // Her tenant'ta en fazla bir sistem rolü ("Yönetici").
         builder.HasIndex(r => r.TenantId)
@@ -103,6 +105,46 @@ internal sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.HasIndex(t => new { t.TenantId, t.Name }).IsUnique();
         builder.HasAlternateKey(t => new { t.TenantId, t.Id });
+
+        // Departmanın varsayılan ekibi (ADR-0068): departman başına en fazla bir ekip; elle yönetilen ekiplerde alan boştur.
+        builder.Property(t => t.BusinessUnitId);
+        builder.Ignore(t => t.IsDepartmentDefault);
+        builder.HasIndex(t => new { t.TenantId, t.BusinessUnitId }).IsUnique().HasFilter("[BusinessUnitId] IS NOT NULL").HasDatabaseName("UX_Teams_BusinessUnit");
+
+        // Servis departmanı silerken ekibi de siler. Basamaklı silme, bu sütunu bilmeyen önceki sürüm kodu içindir:
+        // geçiş sırasında eski sürüm departman silerse yabancı anahtar ihlali yerine ekip de (üyeleri ve rolleriyle) silinir.
+        builder.HasOne<BusinessUnit>()
+            .WithMany()
+            .HasForeignKey(t => new { t.TenantId, t.BusinessUnitId })
+            .HasPrincipalKey(u => new { u.TenantId, u.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class TeamRoleConfiguration : IEntityTypeConfiguration<TeamRole>
+{
+    public void Configure(EntityTypeBuilder<TeamRole> builder)
+    {
+        builder.ToTable("TeamRoles", DatabaseSchemas.Core);
+        builder.HasKey(tr => tr.Id);
+        builder.Property(tr => tr.Id).ValueGeneratedNever();
+        builder.Property(tr => tr.TenantId).IsRequired();
+        builder.HasIndex(tr => new { tr.TenantId, tr.TeamId, tr.RoleId }).IsUnique();
+        builder.HasIndex(tr => new { tr.TenantId, tr.RoleId });
+
+        // Bileşik yabancı anahtarlar tenant içindedir. Ekip silinince ekip rolleri de silinir; rol silinirken atamaları
+        // aynı işlemde taşınır ya da kaldırılır (BusinessUnitRole ile aynı davranış).
+        builder.HasOne<Team>()
+            .WithMany()
+            .HasForeignKey(tr => new { tr.TenantId, tr.TeamId })
+            .HasPrincipalKey(t => new { t.TenantId, t.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<Core.Authorization.Role>()
+            .WithMany()
+            .HasForeignKey(tr => new { tr.TenantId, tr.RoleId })
+            .HasPrincipalKey(r => new { r.TenantId, r.Id })
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
