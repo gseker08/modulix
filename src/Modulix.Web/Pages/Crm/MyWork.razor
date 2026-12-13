@@ -1,0 +1,158 @@
+@page "/crm/is-listem"
+@inject ApiClient Api
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("crm.myWork.title") · Modulix</PageTitle>
+
+@* "İş listem": oturum kullanıcısının sahibi olduğu kayıtların etkin satış sırası adımları, vadeye göre gruplu (/api/crm/my-work). *@
+<AuthGate Module="@CrmAccess.ModuleKey" AnyPermission="@ReadPermissions">
+    <PageHeader Title="@Texts.Get("crm.myWork.title")" Icon="check-circle" Subtitle="@Texts.Get("crm.myWork.subtitle")" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (work is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+    }
+    else if (Groups().All(g => g.Items.Count == 0))
+    {
+        <EmptyState Icon="check-circle" Title="@Texts.Get("crm.myWork.empty")" Text="@Texts.Get("crm.myWork.emptyText")" />
+    }
+    else
+    {
+        @foreach ((string title, IReadOnlyList<MyWorkItemDto> items, bool late) in Groups())
+        {
+            @if (items.Count > 0)
+            {
+                <section class="detail-section">
+                    <div class="section-header"><h2>@title <span class="badge @(late ? "stage-lost" : "tag")">@items.Count</span></h2></div>
+                    <ul class="item-list">
+                        @foreach (MyWorkItemDto item in items)
+                        {
+                            <li>
+                                <div class="item-main">
+                                    <strong><AppIcon Name="@SalesSequenceText.KindIcon(item.Step.Kind)" Size="16" /> @item.Step.Title</strong>
+                                    <span class="text-muted">
+                                        <a href="@TargetHref(item)">@item.TargetName</a>
+                                        · @item.SequenceName · @Texts.Get("crm.sequences.next.position", item.Step.Position, item.Step.Total)
+                                        · @CrmLabels.Date(item.DueOn)
+                                    </span>
+                                    @if (completingId == item.EnrollmentId)
+                                    {
+                                        <div class="mt-2">
+                                            <label class="form-label" for="mw-outcome-@item.EnrollmentId">@Texts.Get("crm.act.outcome")</label>
+                                            <select id="mw-outcome-@item.EnrollmentId" class="form-select mb-2" @bind="outcome">
+                                                <option value="@ActivityOutcome.Reached">@CrmText.ActivityOutcomeName(ActivityOutcome.Reached)</option>
+                                                <option value="@ActivityOutcome.NoAnswer">@CrmText.ActivityOutcomeName(ActivityOutcome.NoAnswer)</option>
+                                            </select>
+                                            <label class="form-label" for="mw-notes-@item.EnrollmentId">@Texts.Get("common.field.notes")</label>
+                                            <textarea id="mw-notes-@item.EnrollmentId" class="form-control mb-2" rows="2" maxlength="2000" @bind="notes"></textarea>
+                                            <div class="d-flex gap-2">
+                                                <button type="button" class="btn btn-primary btn-sm" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="@(() => CompleteAsync(item, outcome))">@Texts.Get("crm.sequences.next.complete")</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => completingId = null">@Texts.Get("common.cancel")</button>
+                                            </div>
+                                        </div>
+                                    }
+                                    @if (errorId == item.EnrollmentId && rowError is not null)
+                                    {
+                                        <div class="alert alert-danger mt-2 mb-0" role="alert">@rowError</div>
+                                    }
+                                </div>
+                                <div class="item-actions">
+                                    <IconAction Icon="check" Label="@Texts.Get("crm.sequences.next.complete")" Disabled="@busy" OnClick="@(() => BeginComplete(item))" />
+                                    <IconAction Icon="chevron-right" Label="@Texts.Get("crm.sequences.next.skip")" Disabled="@busy" OnClick="@(() => SkipAsync(item))" />
+                                    <IconAction Icon="clock" Label="@Texts.Get("crm.myWork.snooze1")" Disabled="@busy" OnClick="@(() => SnoozeAsync(item))" />
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        }
+    }
+</AuthGate>
+
+@code {
+    private static readonly string[] ReadPermissions = [CrmAccess.LeadsRead, CrmAccess.OpportunitiesRead];
+
+    private MyWorkDto? work;
+    private string? message;
+    private string? rowError;
+    private Guid? errorId;
+    private Guid? completingId;
+    private string outcome = ActivityOutcome.Reached;
+    private string? notes;
+    private bool busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private IReadOnlyList<(string Title, IReadOnlyList<MyWorkItemDto> Items, bool Late)> Groups() => work is null
+        ? []
+        :
+        [
+            (Texts.Get("crm.myWork.overdue"), work.Overdue, true),
+            (Texts.Get("crm.myWork.today"), work.DueToday, false),
+            (Texts.Get("crm.myWork.tomorrow"), work.Tomorrow, false),
+            (Texts.Get("crm.myWork.later"), work.Later, false),
+        ];
+
+    private static string TargetHref(MyWorkItemDto item) =>
+        item.TargetType == "opportunity" ? $"crm/firsatlar/{item.TargetId}" : $"crm/leadler/{item.TargetId}";
+
+    private async Task LoadAsync()
+    {
+        ApiResult<MyWorkDto> result = await Api.GetAsync<MyWorkDto>("/api/crm/my-work");
+        work = result.Value;
+        message = result.Error;
+    }
+
+    private async Task BeginComplete(MyWorkItemDto item)
+    {
+        rowError = null;
+        if (item.Step.Kind == "call" && item.Step.RequireOutcome)
+        {
+            // Sonuç zorunlu: satır altında küçük form açılır.
+            outcome = ActivityOutcome.Reached;
+            notes = null;
+            completingId = item.EnrollmentId;
+            return;
+        }
+
+        await CompleteAsync(item, null);
+    }
+
+    private Task CompleteAsync(MyWorkItemDto item, string? chosen) =>
+        RunAsync(item, "complete", new CompleteSequenceStepRequest(item.Version, chosen, string.IsNullOrWhiteSpace(notes) ? null : notes.Trim()), "crm.sequences.next.completed");
+
+    private Task SkipAsync(MyWorkItemDto item) =>
+        RunAsync(item, "skip", new SkipSequenceStepRequest(item.Version), "crm.sequences.next.skipped");
+
+    private Task SnoozeAsync(MyWorkItemDto item) =>
+        RunAsync(item, "snooze", new SnoozeSequenceRequest(item.Version, 1), "crm.sequences.next.snoozed");
+
+    private async Task RunAsync(MyWorkItemDto item, string action, object body, string successKey)
+    {
+        busy = true;
+        rowError = null;
+        errorId = null;
+        ApiResult<SequenceAdvanceDto> result = await Api.PostAsync<SequenceAdvanceDto>($"/api/crm/sequence-enrollments/{item.EnrollmentId}/{action}", body);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errorId = item.EnrollmentId;
+            rowError = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get(successKey));
+        completingId = null;
+        notes = null;
+        await LoadAsync();
+    }
+}

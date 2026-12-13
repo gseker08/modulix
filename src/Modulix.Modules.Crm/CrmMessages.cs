@@ -284,6 +284,59 @@ internal static class CrmMessages
         public static ServerMessage CompetitorNotListed =>
             ServerMessage.Of("crm.server.opportunity.competitor-not-listed", "Rakip bu fırsatın rakipleri arasında değil.");
 
+        public static ServerMessage CompetitorNotFound =>
+            ServerMessage.Of("crm.server.opportunity.competitor-record-not-found", "Rakip bulunamadı.");
+
+        public static ServerMessage CompetitorInactive =>
+            ServerMessage.Of("crm.server.opportunity.competitor-record-inactive", "Pasif rakip fırsata eklenemez; önce rakibi etkinleştirin.");
+
+        public static ServerMessage CompetitorAlreadyAdded =>
+            ServerMessage.Of("crm.server.opportunity.competitor-already-added", "Bu rakip fırsata zaten eklenmiş.");
+
+        public static ServerMessage AmountFromLines =>
+            ServerMessage.Of("crm.server.opportunity.amount-from-lines", "Tutar ürün satırlarından hesaplanıyor; elle değiştirilemez. Önce tutar kaynağını \"Elle\" yapın.");
+
+        public static ServerMessage PricingLocked =>
+            ServerMessage.Of("crm.server.opportunity.pricing-locked", "Kapanmış fırsatın fiyat listesi ve tutar kaynağı değiştirilemez.");
+
+        public static ServerMessage AmountSourceDenied =>
+            ServerMessage.Of("crm.server.opportunity.amount-source-denied", "Tutar kaynağını değiştirmek için fırsat tutarlarını görme izni gerekir.");
+
+        public static ServerMessage LinesLocked =>
+            ServerMessage.Of("crm.server.opportunity.lines-locked", "Kapanmış fırsatın ürün satırları değiştirilemez.");
+
+        public static ServerMessage CurrencyLockedByLines =>
+            ServerMessage.Of("crm.server.opportunity.currency-locked-by-lines", "Ürün satırı olan fırsatın para birimi değiştirilemez.");
+
+        public static ServerMessage PriceListCurrency(string currency) =>
+            ServerMessage.Of("crm.server.opportunity.price-list-currency", "Fiyat listesi para birimi ({0}) fırsatın para biriminden farklı.", currency);
+
+        public static ServerMessage LineNameRequired => ServerMessage.Of("crm.server.opportunity.line-name-required", "Satır adı zorunludur.");
+
+        public static ServerMessage LineQuantityInvalid => ServerMessage.Of("crm.server.opportunity.line-quantity-invalid", "Miktar sıfırdan büyük olmalıdır.");
+
+        public static ServerMessage LinePriceNegative => ServerMessage.Of("crm.server.opportunity.line-price-negative", "Birim fiyat negatif olamaz.");
+
+        public static ServerMessage LineDiscountPercentInvalid =>
+            ServerMessage.Of("crm.server.opportunity.line-discount-invalid", "İndirim türü geçersiz ya da yüzde 0-100 arasında değil.");
+
+        public static ServerMessage LineDiscountExceeds =>
+            ServerMessage.Of("crm.server.opportunity.line-discount-exceeds", "İndirim satır tutarını aşamaz ve negatif olamaz.");
+
+        public static ServerMessage LineProductNotFound => ServerMessage.Of("crm.server.opportunity.line-product-not-found", "Ürün bulunamadı.");
+
+        public static ServerMessage LineProductNotSellable =>
+            ServerMessage.Of("crm.server.opportunity.line-product-not-sellable", "Pasif ya da taslak ürün fırsata eklenemez.");
+
+        public static ServerMessage LineLimit(int max) =>
+            ServerMessage.Of("crm.server.opportunity.line-limit", "Bir fırsatta en fazla {0} ürün satırı olabilir.", max);
+
+        public static ServerMessage CompetitorNameTaken =>
+            ServerMessage.Of("crm.server.competitor.name-taken", "Bu adla bir rakip zaten kayıtlı.");
+
+        public static ServerMessage CompetitorInUse =>
+            ServerMessage.Of("crm.server.competitor.in-use", "Fırsatlara bağlı rakip silinemez; pasifleştirin.");
+
         public static ServerMessage RecontactInFuture =>
             ServerMessage.Of("crm.server.opportunity.recontact-in-future", "Yeniden iletişim tarihi gelecekte olmalıdır.");
 
@@ -528,6 +581,19 @@ internal static class CrmMessages
         public static ServerMessage OwnApproval => ServerMessage.Of("crm.server.quote.own-approval", "Kendi gönderdiğiniz teklifi onaylayamazsınız.");
 
         public static ServerMessage NotLinkedToOpportunity => ServerMessage.Of("crm.server.quote.not-linked-to-opportunity", "Teklif bu fırsata bağlı değil.");
+
+        public static ServerMessage ImportNotDraft =>
+            ServerMessage.Of("crm.server.quote.import-not-draft", "Fırsattan ürün yalnızca taslak teklife alınabilir.");
+
+        public static ServerMessage ImportNoOpportunity =>
+            ServerMessage.Of("crm.server.quote.import-no-opportunity", "Teklif bir fırsata bağlı olmadığı için ürün alınamaz.");
+
+        public static ServerMessage ImportNoLines =>
+            ServerMessage.Of("crm.server.quote.import-no-lines", "Fırsatta alınacak ürün satırı yok.");
+
+        public static ServerMessage ImportCurrencyMismatch(string quoteCurrency, string opportunityCurrency) =>
+            ServerMessage.Of("crm.server.quote.import-currency-mismatch",
+                "Teklif para birimi ({0}) fırsatın para biriminden ({1}) farklı; ürünler alınamaz.", quoteCurrency, opportunityCurrency);
 
         public static ServerMessage PrimaryNeedsPresented =>
             ServerMessage.Of("crm.server.quote.primary-needs-presented",
@@ -1033,5 +1099,75 @@ internal static class CrmMessages
 
         public static ServerMessage Conflict =>
             ServerMessage.Of("crm.server.calendar-feed.conflict", "Takvim aboneliği aynı anda başka bir istekle değiştirildi; yeniden deneyin.");
+    }
+
+    /// <summary>Satış sıraları: tanım, adım ve bağlantı kuralları.</summary>
+    public static class Sequence
+    {
+        public static ServerMessage NameTaken =>
+            ServerMessage.Of("crm.server.sequence.name-taken", "Bu adla bir satış sırası zaten kayıtlı.");
+
+        public static ServerMessage NeedsSteps =>
+            ServerMessage.Of("crm.server.sequence.needs-steps", "Adımı olmayan sıra etkinleştirilemez.");
+
+        public static ServerMessage InUse =>
+            ServerMessage.Of("crm.server.sequence.in-use", "Kayıtlara bağlanmış sıra silinemez; devre dışı bırakın.");
+
+        public static ServerMessage TargetTypeLocked =>
+            ServerMessage.Of("crm.server.sequence.target-type-locked", "Kayıtlara bağlanmış sırada hedef tür değiştirilemez.");
+
+        public static ServerMessage StepsLocked =>
+            ServerMessage.Of("crm.server.sequence.steps-locked", "Etkin sıranın adımları kayıtlara bağlıyken değiştirilemez; sırayı kopyalayın.");
+
+        public static ServerMessage StepLimit(int max) =>
+            ServerMessage.Of("crm.server.sequence.step-limit", "Bir sırada en fazla {0} adım olabilir.", max);
+
+        public static ServerMessage SequenceNotFound =>
+            ServerMessage.Of("crm.server.sequence.not-found", "Satış sırası bulunamadı.");
+
+        public static ServerMessage PositionTaken =>
+            ServerMessage.Of("crm.server.sequence.position-taken", "Bu sırada başka bir adım var.");
+
+        public static ServerMessage WaitDaysRange(int max) =>
+            ServerMessage.Of("crm.server.sequence.wait-days-range", "Bekleme günü 0 ile {0} arasında olmalıdır.", max);
+
+        public static ServerMessage OutcomeOnlyForCall =>
+            ServerMessage.Of("crm.server.sequence.outcome-only-call", "Sonuç zorunluluğu yalnızca arama adımında olur.");
+
+        public static ServerMessage SequenceNotActive =>
+            ServerMessage.Of("crm.server.sequence.not-active", "Yalnızca etkin sıra bir kayda bağlanabilir.");
+
+        public static ServerMessage TargetMismatch =>
+            ServerMessage.Of("crm.server.sequence.target-mismatch", "Sıranın hedef türü bu kayıtla uyuşmuyor.");
+
+        public static ServerMessage TargetRequired =>
+            ServerMessage.Of("crm.server.sequence.target-required", "Müşteri adayı ya da fırsattan tam biri verilmelidir.");
+
+        public static ServerMessage TargetNotFound =>
+            ServerMessage.Of("crm.server.sequence.target-not-found", "Bağlanacak kayıt bulunamadı.");
+
+        public static ServerMessage TargetHasNoOwner =>
+            ServerMessage.Of("crm.server.sequence.target-no-owner", "Sorumlusu olmayan kayda sıra bağlanamaz; önce sorumlu atayın.");
+
+        public static ServerMessage TargetClosed =>
+            ServerMessage.Of("crm.server.sequence.target-closed", "Kapanmış kayda sıra bağlanamaz.");
+
+        public static ServerMessage AlreadyEnrolled =>
+            ServerMessage.Of("crm.server.sequence.already-enrolled", "Bu kayıt zaten etkin bir satış sırasına bağlı.");
+
+        public static ServerMessage EnrollmentLocked =>
+            ServerMessage.Of("crm.server.sequence.enrollment-locked", "Bağlantı yalnızca çıkarılabilir; değiştirilemez.");
+
+        public static ServerMessage NotActive =>
+            ServerMessage.Of("crm.server.sequence.enrollment-not-active", "Bağlantı etkin değil.");
+
+        public static ServerMessage OutcomeRequired =>
+            ServerMessage.Of("crm.server.sequence.outcome-required", "Bu adımı tamamlarken arama sonucunu girmelisiniz.");
+
+        public static ServerMessage SnoozeRange(int max) =>
+            ServerMessage.Of("crm.server.sequence.snooze-range", "Erteleme 1 ile {0} gün arasında olmalıdır.", max);
+
+        public static ServerMessage StepMissing =>
+            ServerMessage.Of("crm.server.sequence.step-missing", "Sıranın bu adımı bulunamadı.");
     }
 }

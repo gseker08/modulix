@@ -69,8 +69,7 @@ internal sealed class QuoteOpportunitySync(
         var values = new JsonObject { ["primaryQuoteId"] = quoteId?.ToString() };
         if (quote is not null && policy.SyncOpportunityAmount && Text(opportunity.Value!, "status") == OpportunityStatus.Open)
         {
-            values["amount"] = quote.NetTotal;
-            values["currency"] = quote.Currency;
+            await ApplyAmountAsync(values, opportunity.Value!, quote, cancellationToken);
         }
 
         using (gate.Open(WritePermissions, quote is null ? "quote.primary-cleared" : "quote.primary-set"))
@@ -101,10 +100,14 @@ internal sealed class QuoteOpportunitySync(
 
         var open = Text(opportunity.Value!, "status") == OpportunityStatus.Open;
         var values = new JsonObject { ["primaryQuoteId"] = quote.Id.ToString() };
+        string? amountNote = null;
+        bool amountSynced = false;
         if (syncAmount && open)
         {
-            values["amount"] = quote.NetTotal;
-            values["currency"] = quote.Currency;
+            amountSynced = await ApplyAmountAsync(values, opportunity.Value!, quote, cancellationToken);
+            amountNote = amountSynced
+                ? (values["amountSource"] is not null ? " Fırsat tutarı artık ürün satırlarından değil tekliften geldiği için tutar kaynağı Elle olarak değiştirildi." : null)
+                : " Fırsattaki ürün satırlarının para birimi teklifinkinden farklı olduğu için tutar eşitlenmedi.";
         }
 
         RecordResult<RecordData> result;
@@ -118,11 +121,45 @@ internal sealed class QuoteOpportunitySync(
             return $"Fırsat güncellenemedi: {result.Error!.Message}";
         }
 
+        if (syncAmount && open && !amountSynced)
+        {
+            return $"Esas teklif olarak bağlandı.{amountNote}";
+        }
+
         return syncAmount
             ? open
-                ? $"Esas teklif olarak bağlandı; fırsat tutarı {quote.NetTotal.ToString("N2", CultureInfo.InvariantCulture)} {quote.Currency} olarak eşitlendi."
+                ? $"Esas teklif olarak bağlandı; fırsat tutarı {quote.NetTotal.ToString("N2", CultureInfo.InvariantCulture)} {quote.Currency} olarak eşitlendi.{amountNote}"
                 : "Esas teklif olarak bağlandı; fırsat açık olmadığı için tutar eşitlenmedi."
             : "Esas teklif olarak bağlandı (tutar eşitleme kapalı).";
+    }
+
+    /// <summary>
+    /// Tutar eşitleme değerlerini yazar. Fırsatın tutarı ürün satırlarından geliyorsa (Lines) kaynak Elle'ye çevrilir; fırsatta ürün satırı varken
+    /// para birimleri farklıysa eşitleme atlanır (false döner), satırların para birimi bozulmaz.
+    /// </summary>
+    private async Task<bool> ApplyAmountAsync(JsonObject values, RecordData opportunity, Quote quote, CancellationToken cancellationToken)
+    {
+        bool lines = Text(opportunity, "amountSource") == OpportunityAmountSource.Lines;
+        if (!string.Equals(Text(opportunity, "currency"), quote.Currency, StringComparison.OrdinalIgnoreCase) && await HasLinesAsync(opportunity.Id, cancellationToken))
+        {
+            return false;
+        }
+
+        values["amount"] = quote.NetTotal;
+        values["currency"] = quote.Currency;
+        if (lines)
+        {
+            values["amountSource"] = OpportunityAmountSource.Manual;
+        }
+
+        return true;
+    }
+
+    private async Task<bool> HasLinesAsync(Guid opportunityId, CancellationToken cancellationToken)
+    {
+        var page = await pipeline.QueryAsync(
+            new RecordQuery(CrmModule.Entities.OpportunityLine, 1, 1, null, new Dictionary<string, string> { ["opportunityId"] = opportunityId.ToString() }), cancellationToken);
+        return page.IsSuccess && page.Value!.TotalCount > 0;
     }
 
     /// <summary>Yeni revizyon aynı ailedense esas teklif yeni revizyona geçer.</summary>

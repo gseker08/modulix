@@ -333,7 +333,8 @@ public static class AccessEndpoints
             (Shared.Access.RoleAssignLevel)role.AssignLevel, role.UnitCount, role.HideOutOfScopeShared,
             role.ScopeOverrides.ToDictionary(o => o.Key, o => (Shared.Access.RecordScope)o.Value),
             [.. role.OperationScopes.Select(c => new RoleOperationScopeDto(
-                c.EntityKey, OperationName(c.Operation), (Shared.Access.RecordScope)c.Scope))]);
+                c.EntityKey, OperationName(c.Operation), (Shared.Access.RecordScope)c.Scope))],
+            role.TeamCount);
 
     private static string OperationName(Core.Contracts.Authorization.RecordScopeOperation operation) => operation switch
     {

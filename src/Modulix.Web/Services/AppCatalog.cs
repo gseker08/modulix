@@ -215,6 +215,9 @@ public static class AppCatalog
         // Satış
         new("crm.leads", Crm, "Müşteri adayları", "inbox", "crm/leadler", 10, CrmAccess.ModuleKey, CrmAccess.LeadsRead, Group: CrmSalesGroup),
         new("crm.opportunities", Crm, "Fırsatlar", "target", "crm/firsatlar", 20, CrmAccess.ModuleKey, CrmAccess.OpportunitiesRead, Group: CrmSalesGroup),
+        new("crm.competitors", Crm, "Rakipler", "shield", "crm/rakipler", 25, CrmAccess.ModuleKey, CrmAccess.CompetitorsRead, Tone: AppTone.Teal, Group: CrmSalesGroup),
+        new("crm.my-work", Crm, "İş listem", "check-circle", "crm/is-listem", 15, CrmAccess.ModuleKey, AnyPermission: [CrmAccess.LeadsRead, CrmAccess.OpportunitiesRead], Tone: AppTone.Teal, Group: CrmWorkspaceGroup),
+        new("crm.sequences", Crm, "Satış sıraları", "repeat", "crm/satis-siralari", 27, CrmAccess.ModuleKey, SequenceAccess.Read, Tone: AppTone.Teal, Group: CrmSalesGroup),
         new("crm.quotes", Crm, "Teklifler", "file-text", "crm/teklifler", 30, CrmAccess.ModuleKey, CrmAccess.QuotesRead, Group: CrmSalesGroup),
 
         // Ürün ve Fiyatlandırma

@@ -24,6 +24,9 @@ public static class CrmAccess
     public const string OpportunitiesRead = "crm.opportunities.read";
     public const string OpportunityAmountsRead = "crm.opportunity-amounts.read";
     public const string OpportunitiesWrite = "crm.opportunities.write";
+    public const string CompetitorsRead = "crm.competitors.read";
+    public const string CompetitorsWrite = "crm.competitors.write";
+    public const string CompetitorsDelete = "crm.competitors.delete";
     public const string OpportunitiesChangeStage = "crm.opportunities.change-stage";
     public const string OpportunitiesClose = "crm.opportunities.close";
     public const string OpportunitiesReopen = "crm.opportunities.reopen";
@@ -68,6 +71,8 @@ public static class CrmAccess
     public const string SalesReportsRead = "crm.sales-reports.read";
     public const string SalesTargetsRead = "crm.sales-targets.read";
     public const string SalesTargetsManage = "crm.sales-targets.manage";
+    public const string SequencesRead = "crm.sequences.read";
+    public const string SequencesManage = "crm.sequences.manage";
     public const string ForecastsRead = "crm.forecasts.read";
     public const string ForecastsWrite = "crm.forecasts.write";
     public const string ForecastsSubmit = "crm.forecasts.submit";
@@ -89,6 +94,8 @@ public static class CrmEntityKeys
     public const string Opportunity = "crm.opportunity";
     public const string OpportunityContact = "crm.opportunity-contact";
     public const string OpportunityCompetitor = "crm.opportunity-competitor";
+    public const string OpportunityLine = "crm.opportunity-line";
+    public const string Competitor = "crm.competitor";
     public const string Activity = "crm.activity";
     public const string Lead = "crm.lead";
     public const string Quote = "crm.quote";
@@ -317,7 +324,9 @@ public sealed record OpportunityDto(
     int CloseDateChangeCount = 0,
     Guid? PrimaryQuoteId = null,
     List<string>? ServiceScope = null,
-    Guid? CampaignId = null);
+    Guid? CampaignId = null,
+    Guid? PriceListId = null,
+    string AmountSource = "Manual");
 
 public sealed record SaveOpportunityRequest(
     string Title,
@@ -350,7 +359,9 @@ public sealed record SaveOpportunityRequest(
     string? NextAction = null,
     DateOnly? NextActionDate = null,
     List<string>? ServiceScope = null,
-    Guid? CampaignId = null);
+    Guid? CampaignId = null,
+    Guid? PriceListId = null,
+    string? AmountSource = null);
 
 /// <summary>Aktivite tipinin hazır değerleri.</summary>
 public static class ActivityType

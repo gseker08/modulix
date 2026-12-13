@@ -142,6 +142,29 @@ public static class CrmForms
             new("description", "Açıklama / talep metni", "ihtiyac", 12),
         ]),
 
+        new(CrmModule.Entities.Competitor, "Rakip",
+        [new(General, "Genel bilgiler"), new("analiz", "Güçlü ve zayıf yönler"), new("notlar", "Notlar ve ek bilgiler")],
+        [
+            new("kimlik", "Rakip bilgileri", "shield"),
+            new("guc", "Güçlü ve zayıf yönler", "trending-up", Tab: "analiz"),
+            new("firsat", "Fırsatlar ve tehditler", "target", Tab: "analiz"),
+            new("not", "Notlar", "message-square", Tab: "notlar"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "notlar"),
+        ],
+        [
+            new("name", "Rakip adı", "kimlik", 6, Required: true, Fixed: true),
+            new("isActive", "Aktif", "kimlik", 6, Fixed: true),
+            new("website", "Web sitesi", "kimlik", 6),
+            new("city", "Şehir", "kimlik", 3),
+            new("country", "Ülke", "kimlik", 3),
+            new("description", "Faaliyet notu", "kimlik", 12),
+            new("strengths", "Güçlü yönler", "guc", 6),
+            new("weaknesses", "Zayıf yönler", "guc", 6),
+            new("opportunities", "Fırsatlar", "firsat", 6),
+            new("threats", "Tehditler", "firsat", 6),
+            new("notes", "Notlar", "not", 12),
+        ]),
+
         new(CrmModule.Entities.Activity, "Aktivite",
         [new(General, "Aktivite ve zaman"), new("iliskili", "İlişkili kayıtlar"), new("yer", "Yer ve ayrıntılar")],
         [

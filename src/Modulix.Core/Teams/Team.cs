@@ -35,6 +35,24 @@ public sealed class Team : ITenantEntity, ICompanyShared
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>
+    /// Doluysa ekip o departmanın otomatik varsayılan ekibidir (ADR-0068): ad, üyelik ve silinme departmanı izler, elle değiştirilemez.
+    /// Null ise elle yönetilen ekiptir.
+    /// </summary>
+    public Guid? BusinessUnitId { get; private set; }
+
+    public bool IsDepartmentDefault => BusinessUnitId is not null;
+
+    /// <summary>Departmanın varsayılan ekibi (adı departman adından türer).</summary>
+    public static Team CreateDepartmentDefault(Guid businessUnitId, string name)
+    {
+        var team = new Team(name, description: null)
+        {
+            BusinessUnitId = businessUnitId,
+        };
+        return team;
+    }
+
     public void Rename(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -93,4 +111,30 @@ public sealed class TeamMember : ITenantEntity, ICompanyShared
     public bool IsPrimary { get; private set; }
 
     public void SetPrimary(bool primary) => IsPrimary = primary;
+}
+
+/// <summary>
+/// Ekibe atanan rol: ekibin her üyesi bu rolün izinlerini alır (ekip rolleri). Tenant verisidir; Row-Level Security ile korunur.
+/// </summary>
+public sealed class TeamRole : ITenantEntity, ICompanyShared
+{
+    private TeamRole()
+    {
+        // EF Core için
+    }
+
+    public TeamRole(Guid teamId, Guid roleId)
+    {
+        Id = Guid.CreateVersion7();
+        TeamId = teamId;
+        RoleId = roleId;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid TenantId { get; private set; }
+
+    public Guid TeamId { get; private set; }
+
+    public Guid RoleId { get; private set; }
 }

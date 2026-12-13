@@ -2,6 +2,7 @@
 @inject ApiClient Api
 @inject SessionState Session
 @inject NavigationManager Navigation
+@inject ToastService Toasts
 
 <PageTitle>@(user?.DisplayName ?? Texts.Get("admin.userDetail.user")) · Modulix</PageTitle>
 
@@ -46,6 +47,16 @@
                     <span class="badge tag">@Texts.Get("admin.userDetail.you")</span>
                 }
             </div>
+        </div>
+
+        @* Komut çubuğu: tonlu komutlar solda, yıkıcı olanlar en sağda. Yönetici yap yalnız yönetici çağırana ve henüz yönetici olmayan etkin üyeye görünür. *@
+        <div class="list-toolbar" role="toolbar" aria-label="@Texts.Get("admin.userDetail.commands")">
+            @if (CanMakeAdministrator)
+            {
+                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="() => makeAdminOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("admin.users.makeAdmin")</button>
+            }
+            <CopyLinkButton />
+            <span class="list-toolbar-spacer"></span>
         </div>
 
         @if (Locked)
@@ -307,6 +318,8 @@
             </div>
         </div>
 
+        <MakeAdministratorDialog Open="makeAdminOpen" User="user" OnClose="() => makeAdminOpen = false" Done="AdministratorMadeAsync" />
+
         <PickDialog TKey="Guid" Open="@(dialog == RolesDialog)" Title="@Texts.Get("admin.userDetail.assignRoles")" Subtitle="@user.DisplayName"
                     SearchPlaceholder="@Texts.Get("admin.userDetail.searchRoles")" Items="RoleItems" Selected="user.Roles.Select(r => r.Id)"
                     Busy="busy" Error="@dialogError" OnSave="SaveRolesAsync" OnClose="CloseDialog" />
@@ -442,6 +455,22 @@
     private string? notice;
     private bool busy;
     private int accessVersion;
+
+    private bool makeAdminOpen;
+
+    private bool CanMakeAdministrator => Session.IsAdministrator && user is { Status: UserStatus.Active, IsAdministrator: false };
+
+    private async Task AdministratorMadeAsync(bool changed)
+    {
+        makeAdminOpen = false;
+        Toasts.Success(Texts.Get(changed ? "admin.users.makeAdmin.done" : "admin.users.makeAdmin.already", user?.DisplayName));
+        await LoadAsync();
+        accessVersion++;
+        if (user?.IsCurrentUser == true)
+        {
+            await Session.RefreshAsync();
+        }
+    }
 
     /// <summary>Yönetici olmayan kullanıcı yöneticinin hesabında işlem yapamaz (sunucu da reddeder).</summary>
     private bool Locked => user is { IsAdministrator: true } && !Session.IsAdministrator;

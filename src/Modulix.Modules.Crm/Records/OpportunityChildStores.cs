@@ -191,7 +191,10 @@ internal sealed class OpportunityCompetitorRecordStore(CrmStoreContext context) 
     protected override IReadOnlyList<RecordField<OpportunityCompetitor>> Fields { get; } =
     [
         Field.SharedId<OpportunityCompetitor>("opportunityId", c => c.OpportunityId),
-        Field.Text<OpportunityCompetitor>("name", Opportunity.ShortMaxLength, c => c.Name, (c, v) => c.Name = v!, required: true),
+        // Rakip ana kaydı (isteğe bağlı). Seçimle gelen bağda ad ana kayıttan kopyalanır, bu yüzden ad burada zorunlu değildir;
+        // bağsız satırda adın dolu olduğu AppliedAsync'te denetlenir.
+        Field.Reference<OpportunityCompetitor, Competitor>("competitorId", CrmMessages.Opportunity.CompetitorNotFound, c => c.CompetitorId, (c, v) => c.CompetitorId = v),
+        Field.Text<OpportunityCompetitor>("name", Opportunity.ShortMaxLength, c => c.Name, (c, v) => c.Name = v ?? string.Empty),
         Field.Text<OpportunityCompetitor>("strengths", Opportunity.TextMaxLength, c => c.Strengths, (c, v) => c.Strengths = v),
         Field.Text<OpportunityCompetitor>("weaknesses", Opportunity.TextMaxLength, c => c.Weaknesses, (c, v) => c.Weaknesses = v),
         Field.Money<OpportunityCompetitor>("alternativeAmount", c => c.AlternativeAmount, (c, v) => c.AlternativeAmount = v),
@@ -203,6 +206,7 @@ internal sealed class OpportunityCompetitorRecordStore(CrmStoreContext context) 
         new Dictionary<string, RecordFilter<OpportunityCompetitor>>
         {
             ["opportunityId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(c => c.OpportunityId == id) : null,
+            ["competitorId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(c => c.CompetitorId == id) : null,
         };
 
     protected override IOrderedQueryable<OpportunityCompetitor> Order(IQueryable<OpportunityCompetitor> source) =>
@@ -236,8 +240,52 @@ internal sealed class OpportunityCompetitorRecordStore(CrmStoreContext context) 
         return (values, false);
     }
 
-    protected override Task AppliedAsync(OpportunityCompetitor entity, JsonObject values, CancellationToken cancellationToken)
+    /// <summary>
+    /// Rakip bağı kuralları: bağ varsa rakip etkin olmalı (yeni bağ ya da değişen bağ için; eski bağ pasifleşse de görünür kalır), aynı fırsata
+    /// aynı rakip iki kez eklenemez ve ad ana kayıttan kopyalanır. Bağsız eklemede (eski API) ad etkin bir rakiple eşleşirse bağlanır;
+    /// eşleşmezse bağsız kalır (otomatik rakip açılmaz).
+    /// </summary>
+    protected override async Task AppliedAsync(OpportunityCompetitor entity, JsonObject values, CancellationToken cancellationToken)
     {
+        var stored = await Context.Data.Set<OpportunityCompetitor>().AsNoTracking()
+            .Where(c => c.Id == entity.Id).Select(c => new { c.CompetitorId }).SingleOrDefaultAsync(cancellationToken);
+        bool isNew = stored is null;
+        entity.Name = entity.Name.Trim();
+
+        if (entity.CompetitorId is null && isNew && entity.Name.Length > 0)
+        {
+            string normalized = CompetitorRules.Normalize(entity.Name);
+            entity.CompetitorId = await Context.Data.Set<Competitor>().AsNoTracking()
+                .Where(c => c.NormalizedName == normalized && c.IsActive
+                    && !Context.Data.Set<OpportunityCompetitor>().Any(o => o.OpportunityId == entity.OpportunityId && o.CompetitorId == c.Id))
+                .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (entity.CompetitorId is { } competitorId)
+        {
+            var competitor = await Context.Data.Set<Competitor>().AsNoTracking().SingleAsync(c => c.Id == competitorId, cancellationToken);
+            bool linkChanged = isNew || stored!.CompetitorId != competitorId;
+            if (linkChanged && !competitor.IsActive)
+            {
+                throw new RecordValidationException([new RecordFieldError("competitorId", CrmMessages.Opportunity.CompetitorInactive)]);
+            }
+
+            if (linkChanged && await Context.Data.Set<OpportunityCompetitor>().AnyAsync(
+                    c => c.Id != entity.Id && c.OpportunityId == entity.OpportunityId && c.CompetitorId == competitorId, cancellationToken))
+            {
+                throw new RecordValidationException([new RecordFieldError("competitorId", CrmMessages.Opportunity.CompetitorAlreadyAdded)]);
+            }
+
+            if (linkChanged || entity.Name.Length == 0)
+            {
+                entity.Name = competitor.Name;
+            }
+        }
+        else if (entity.Name.Length == 0)
+        {
+            throw new RecordValidationException([new RecordFieldError("name", ServerMessages.Validation.Required)]);
+        }
+
         if (entity.AlternativeCurrency is { } code && (code.Length != Opportunity.CurrencyLength || !code.All(char.IsAsciiLetter)))
         {
             throw new RecordValidationException([new RecordFieldError("alternativeCurrency", ServerMessages.Validation.Currency)]);
@@ -247,7 +295,5 @@ internal sealed class OpportunityCompetitorRecordStore(CrmStoreContext context) 
         {
             throw new RecordValidationException([new RecordFieldError("alternativeCurrency", CrmMessages.Opportunity.AlternativeCurrencyRequired)]);
         }
-
-        return Task.CompletedTask;
     }
 }

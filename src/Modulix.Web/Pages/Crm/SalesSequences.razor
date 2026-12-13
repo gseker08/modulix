@@ -1,0 +1,166 @@
+@page "/crm/satis-siralari"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("crm.sequences.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@SequenceAccess.Read">
+    <PageHeader Title="@Texts.Get("crm.sequences.title")" Icon="repeat" Subtitle="@(page is null ? Texts.Get("crm.sequences.subtitle") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("crm.sequences.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("crm.sequences.search.aria")" placeholder="@Texts.Get("crm.sequences.search.placeholder")" @bind="search" />
+        </form>
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(SequenceAccess.Manage))
+        {
+            <a class="btn btn-primary" href="crm/satis-siralari/yeni"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.sequences.new")</a>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState />
+    }
+    else
+    {
+        <table class="table record-table">
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var sequence in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, sequence)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", sequence.Name)">
+                                <a class="view-menu-item" role="menuitem" href="crm/satis-siralari/@sequence.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                @if (Session.Can(SequenceAccess.Manage))
+                                {
+                                    <RowMenuDelete Question="@Texts.Get("crm.sequences.deleteQuestion", sequence.Name)" OnConfirm="() => DeleteAsync(sequence)" />
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string Url = "/api/crm/sequences";
+    private const string AllView = "all";
+
+    private static GridColumnDef[] Columns =>
+    [
+        new("name", Texts.Get("common.field.name"), "type", "name", "-name", Locked: true),
+        new("target", Texts.Get("crm.sequences.target"), "target"),
+        new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+        new("dayMode", Texts.Get("crm.sequences.dayMode"), "clock"),
+    ];
+
+    private readonly GridViewState grid = new("crm.sequences", "name");
+    private CrmPage<SalesSequenceDto>? page;
+    private string? message;
+    private string? search;
+    private string view = AllView;
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("crm.sequences.view.all"), Icon: "list"),
+        new("Active", Texts.Get("crm.sequences.view.active"), Icon: "check-circle"),
+        new("Draft", Texts.Get("crm.sequences.view.draft"), Icon: "file-text"),
+        new("Inactive", Texts.Get("crm.sequences.view.inactive"), Icon: "tag"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        grid.Define(Columns);
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(SequenceAccess.Read))
+        {
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    // Sütun seçimi değişince veri yeniden çekilmez; olay işleyicisi sayfada olduğu için tablo yeniden çizilir.
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (view != AllView)
+        {
+            url += $"&status={Uri.EscapeDataString(view)}";
+        }
+
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        var result = await Api.GetAsync<CrmPage<SalesSequenceDto>>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+
+    private async Task DeleteAsync(SalesSequenceDto sequence)
+    {
+        var result = await Api.DeleteAsync($"{Url}/{sequence.Id}?version={sequence.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.deleted"));
+            await LoadAsync(page?.Page ?? 1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private RenderFragment Cell(GridColumnDef column, SalesSequenceDto sequence) => @<td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, sequence)</td>;
+
+    private RenderFragment CellContent(string key, SalesSequenceDto sequence) => key switch
+    {
+        "name" => @<a href="crm/satis-siralari/@sequence.Id">@sequence.Name</a>,
+        "target" => @<text>@SalesSequenceText.Target(sequence.TargetType)</text>,
+        "status" => @<span class="badge @SalesSequenceText.StatusClass(sequence.Status)">@SalesSequenceText.Status(sequence.Status)</span>,
+        "dayMode" => @<text>@SalesSequenceText.DayMode(sequence.DayMode)</text>,
+        _ => @<text></text>,
+    };
+}

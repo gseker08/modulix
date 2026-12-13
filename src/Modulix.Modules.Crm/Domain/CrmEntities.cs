@@ -139,6 +139,12 @@ public sealed class Opportunity : CrmEntity, IOwnedEntity
     /// <summary>Fırsatın esas teklifi (ADR-0019): tutar eşitleme ve raporlama bu teklife bakar. Yalnızca iş akışıyla yazılır.</summary>
     public Guid? PrimaryQuoteId { get; internal set; }
 
+    /// <summary>Ürün satırlarının fiyatlandığı fiyat listesi (isteğe bağlı); para birimi fırsatınkiyle aynı olmalıdır.</summary>
+    public Guid? PriceListId { get; internal set; }
+
+    /// <summary>Tutarın kaynağı (<see cref="OpportunityAmountSource"/>): Manual elle, Lines ürün satırları toplamı.</summary>
+    public string AmountSource { get; internal set; } = OpportunityAmountSource.Manual;
+
     public DateOnly? ExpectedCloseDate { get; internal set; }
 
     /// <summary>Kazanma olasılığı (yüzde, 0-100).</summary>
@@ -318,10 +324,66 @@ public sealed class OpportunityContact : CrmEntity
     public Contact Contact { get; internal set; } = null!;
 }
 
-/// <summary>Fırsattaki rakip: güçlü/zayıf yönler ve biliniyorsa alternatif teklif. Rakip firma kaydı olmak zorunda değildir.</summary>
+/// <summary>Fırsat tutar kaynağı değerleri.</summary>
+public static class OpportunityAmountSource
+{
+    public const string Manual = "Manual";
+    public const string Lines = "Lines";
+    public const int MaxLength = 10;
+
+    public static readonly IReadOnlyList<string> All = [Manual, Lines];
+}
+
+/// <summary>
+/// Fırsat ürün satırı: katalog ürünü ya da serbest satır. Ad, birim ve fiyat satırda kopya olarak durur (katalog değişse de satır
+/// değişmez). <see cref="LineTotal"/> yalnızca sunucuda hesaplanır; tutar kaynağı "Lines" ise fırsat tutarı satır toplamıdır.
+/// </summary>
+public sealed class OpportunityLine : CrmEntity
+{
+    public const int NameMaxLength = 200;
+    public const int CodeMaxLength = 50;
+    public const int TextMaxLength = 2000;
+    public const int UnitNameMaxLength = 100;
+    public const int MaxLinesPerOpportunity = 500;
+
+    public Guid OpportunityId { get; internal set; }
+
+    public int Position { get; internal set; }
+
+    public Guid? ProductId { get; internal set; }
+
+    public string? ProductCode { get; internal set; }
+
+    public string Name { get; internal set; } = string.Empty;
+
+    public Guid? UnitId { get; internal set; }
+
+    public string? UnitName { get; internal set; }
+
+    public decimal Quantity { get; internal set; } = 1m;
+
+    public decimal UnitPrice { get; internal set; }
+
+    /// <summary>None, Percent ya da Amount (<c>QuoteDiscountKind</c> ile aynı adlar).</summary>
+    public string DiscountKind { get; internal set; } = "None";
+
+    public decimal DiscountValue { get; internal set; }
+
+    /// <summary>Miktar × birim fiyat − indirim (sunucuda hesaplanır).</summary>
+    public decimal LineTotal { get; internal set; }
+
+    public string? Description { get; internal set; }
+}
+
+/// <summary>
+/// Fırsattaki rakip: güçlü/zayıf yönler ve biliniyorsa alternatif teklif. Rakip ana kaydına (<see cref="CompetitorId"/>) bağlanması
+/// isteğe bağlıdır; eski satırlar ve yalnız adla eklenenler bağsız kalabilir. Güçlü/zayıf yön fırsata özgüdür, ana kayıttan kopyalanmaz.
+/// </summary>
 public sealed class OpportunityCompetitor : CrmEntity
 {
     public Guid OpportunityId { get; internal set; }
+
+    public Guid? CompetitorId { get; internal set; }
 
     public string Name { get; internal set; } = string.Empty;
 
@@ -392,6 +454,12 @@ public sealed class Activity : CrmEntity, IOwnedEntity
 
     /// <summary>Aktivitenin bağlı olduğu Lead (isteğe bağlı); Lead için ayrı bir görev sistemi yoktur, bu aktivite tablosu kullanılır.</summary>
     public Guid? LeadId { get; internal set; }
+
+    /// <summary>Aktiviteyi tamamlanan sıra adımından üreten satış sırası bağlantısı (yalnızca sunucu yazar); yoksa boş.</summary>
+    public Guid? SequenceEnrollmentId { get; internal set; }
+
+    /// <summary>Aktiviteyi doğuran sıra adımının sırası; (bağlantı, sıra) çifti benzersizdir, çift tamamlamayı veritabanı reddeder.</summary>
+    public int? SequenceStepPosition { get; internal set; }
 
     /// <summary>
     /// Sonuç (<c>ActivityOutcomes</c>): Lead'in "gerçekleşen ilk teması"nı belirlemek için kullanılır. Boş olabilir.
