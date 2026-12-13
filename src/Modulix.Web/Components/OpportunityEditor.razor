@@ -127,7 +127,11 @@
                     break;
                 case "amount":
                     <label class="@f.LabelClass()" for="amount">@f.Label</label>
-                    <input id="amount" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Amount" />
+                    <input id="amount" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" required="@f.Required" aria-required="@f.AriaRequired()" readonly="@AmountFromLines" @bind="form.Amount" />
+                    @if (AmountFromLines)
+                    {
+                        <small class="text-muted">@Texts.Get("crm.opp.lines.amountFromLines")</small>
+                    }
                     <FieldError Field="amount" Errors="errors" />
                     break;
                 case "probability":
@@ -269,6 +273,8 @@
     private OpportunityForm form = new();
     private OpportunityDto? source;
     private bool initialized;
+    private bool AmountFromLines => Opportunity?.AmountSource == "Lines";
+
     private IReadOnlyDictionary<string, string[]>? errors;
     private string? message;
     private bool busy;
@@ -355,7 +361,8 @@
             CustomerBudget: form.CustomerBudget, BudgetStatus: form.BudgetStatus, NeedDescription: form.NeedDescription,
             CurrentProblem: form.CurrentProblem, ExpectedBenefit: form.ExpectedBenefit, Scope: form.Scope, SuccessCriteria: form.SuccessCriteria,
             Risks: form.Risks, DecisionProcess: form.DecisionProcess, TargetDecisionDate: form.TargetDecisionDate,
-            NextAction: form.NextAction, NextActionDate: form.NextActionDate, ServiceScope: form.ServiceScope, CampaignId: form.CampaignId);
+            NextAction: form.NextAction, NextActionDate: form.NextActionDate, ServiceScope: form.ServiceScope, CampaignId: form.CampaignId,
+            PriceListId: Opportunity?.PriceListId, AmountSource: Opportunity?.AmountSource);
         var result = form.Id is { } id
             ? await Api.PutAsync<OpportunityDto>($"{Url}/{id}", request)
             : await Api.PostAsync<OpportunityDto>(Url, request);

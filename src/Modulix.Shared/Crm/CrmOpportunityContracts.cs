@@ -88,6 +88,24 @@ public sealed record SaveOpportunityCompetitorRequest(
     Guid OpportunityId, string? Name = null, string? Strengths = null, string? Weaknesses = null, decimal? AlternativeAmount = null,
     string? AlternativeCurrency = null, string? Notes = null, long? Version = null, Guid? CompetitorId = null);
 
+/// <summary>
+/// Fırsat ürün satırı. Fiyat, indirim ve satır tutarı hassas alandır: tutar izni olmayan kullanıcıda boş döner.
+/// <paramref name="LineTotal"/> yalnızca sunucuda hesaplanır.
+/// </summary>
+public sealed record OpportunityLineDto(
+    Guid Id, long Version, Guid OpportunityId, int Position, Guid? ProductId, string? ProductCode, string Name, Guid? UnitId, string? UnitName,
+    decimal Quantity, decimal? UnitPrice, string? DiscountKind, decimal? DiscountValue, decimal? LineTotal, string? Description);
+
+/// <summary>
+/// Fırsat ürün satırı kaydı. Katalog ürünü seçilirse ürün kodu ve ad üründen kopyalanır; serbest satırda <paramref name="Name"/> zorunludur.
+/// Tutar izni olmayan kullanıcı <paramref name="UnitPrice"/>, <paramref name="DiscountKind"/> ve <paramref name="DiscountValue"/> gönderemez:
+/// birim fiyat sunucuda fırsatın fiyat listesinden çözülür.
+/// </summary>
+public sealed record SaveOpportunityLineRequest(
+    Guid OpportunityId, string? Name = null, Guid? ProductId = null, Guid? UnitId = null, string? UnitName = null, decimal Quantity = 1m,
+    decimal? UnitPrice = null, string? DiscountKind = null, decimal? DiscountValue = null, string? Description = null, int? Position = null,
+    long? Version = null);
+
 // ---- Eylemler
 
 public sealed record ChangeOpportunityStageRequest(long Version, string Stage, string? Note = null);

@@ -88,6 +88,13 @@ internal sealed class OpportunityConfiguration : IEntityTypeConfiguration<Opport
         builder.Property(o => o.Currency).HasMaxLength(Opportunity.CurrencyLength).IsFixedLength().IsUnicode(false).IsRequired();
         builder.Property(o => o.LostReason).HasMaxLength(Opportunity.LostReasonMaxLength);
         builder.Property(o => o.Notes).HasMaxLength(Company.NotesMaxLength);
+        // Tutar kaynağı mevcut fırsatlar için "Manual" varsayılanıyla eklenir (tutarlar değişmez).
+        builder.Property(o => o.AmountSource).HasMaxLength(OpportunityAmountSource.MaxLength).IsRequired().HasDefaultValue(OpportunityAmountSource.Manual);
+        builder.HasOne<PriceList>()
+            .WithMany()
+            .HasForeignKey(o => new { o.TenantId, o.PriceListId })
+            .HasPrincipalKey(l => new { l.TenantId, l.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(o => new { o.TenantId, o.Stage });
         builder.HasIndex(o => new { o.TenantId, o.OwnerId });
         // Liste ve rapor okumaları "durum süzgeci + en yeni önce" sıralıdır (ORDER BY CreatedAt DESC, Id): bu dizin sıralamayı ve sayfalamayı
@@ -203,6 +210,36 @@ internal sealed class OpportunityCompetitorConfiguration : IEntityTypeConfigurat
             .WithMany()
             .HasForeignKey(c => new { c.TenantId, c.CompetitorId })
             .HasPrincipalKey(r => new { r.TenantId, r.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class OpportunityLineConfiguration : IEntityTypeConfiguration<OpportunityLine>
+{
+    public void Configure(EntityTypeBuilder<OpportunityLine> builder)
+    {
+        CrmTables.ConfigureCommon(builder, "OpportunityLines");
+        builder.Property(l => l.ProductCode).HasMaxLength(OpportunityLine.CodeMaxLength);
+        builder.Property(l => l.Name).HasMaxLength(OpportunityLine.NameMaxLength).IsRequired();
+        builder.Property(l => l.UnitName).HasMaxLength(OpportunityLine.UnitNameMaxLength);
+        builder.Property(l => l.Quantity).HasPrecision(28, 10);
+        builder.Property(l => l.UnitPrice).HasPrecision(28, 10);
+        builder.Property(l => l.DiscountKind).HasMaxLength(10).IsRequired();
+        builder.Property(l => l.DiscountValue).HasPrecision(18, 4);
+        builder.Property(l => l.LineTotal).HasPrecision(18, 2);
+        builder.Property(l => l.Description).HasMaxLength(OpportunityLine.TextMaxLength);
+        builder.HasIndex(l => new { l.TenantId, l.OpportunityId, l.Position });
+        builder.HasIndex(l => new { l.TenantId, l.ProductId });
+        builder.ToTable(t => t.HasCheckConstraint("CK_OpportunityLines_Amounts", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [DiscountValue] >= 0"));
+        builder.HasOne<Opportunity>()
+            .WithMany()
+            .HasForeignKey(l => new { l.TenantId, l.OpportunityId })
+            .HasPrincipalKey(o => new { o.TenantId, o.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(l => new { l.TenantId, l.ProductId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id })
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

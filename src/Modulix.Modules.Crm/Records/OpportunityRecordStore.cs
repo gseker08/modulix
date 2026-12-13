@@ -53,6 +53,9 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
         Field.ListChoice<Opportunity>("source", CrmModule.Lists.LeadSource, o => o.Source, (o, v) => o.Source = v, required: false),
         Field.Money<Opportunity>("amount", o => o.Amount, (o, v) => o.Amount = v),
         Field.Currency<Opportunity>("currency", o => o.Currency, (o, v) => o.Currency = v),
+        // Ürün satırları (A1): fiyat listesi ve tutar kaynağı. Kaynak "Lines" iken tutar satır toplamıdır (AppliedAsync kuralları).
+        Field.Reference<Opportunity, PriceList>("priceListId", "Fiyat listesi bulunamadı.", o => o.PriceListId, (o, v) => o.PriceListId = v),
+        Field.Choice<Opportunity>("amountSource", OpportunityAmountSource.All, o => o.AmountSource, (o, v) => o.AmountSource = v),
         Field.Money<Opportunity>("customerBudget", o => o.CustomerBudget, (o, v) => o.CustomerBudget = v),
         Field.Choice<Opportunity>("budgetStatus", OpportunityBudgetStatus.All, o => o.BudgetStatus, (o, v) => o.BudgetStatus = v),
         Field.Date<Opportunity>("expectedCloseDate", o => o.ExpectedCloseDate, (o, v) => o.ExpectedCloseDate = v),
@@ -242,7 +245,9 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
     {
         await LoadAsync(cancellationToken);
         var stored = await Context.Data.Set<Opportunity>().AsNoTracking().Where(o => o.Id == entity.Id)
-            .Select(o => new Stored(o.CompanyId, o.ContactId, o.Stage, o.Status, o.ExpectedCloseDate, o.Probability, o.ServiceScope, o.CampaignId)).SingleOrDefaultAsync(cancellationToken);
+            .Select(o => new Stored(
+                o.CompanyId, o.ContactId, o.Stage, o.Status, o.ExpectedCloseDate, o.Probability, o.ServiceScope, o.CampaignId,
+                o.Amount, o.Currency, o.AmountSource, o.PriceListId)).SingleOrDefaultAsync(cancellationToken);
 
         // Lookup alanlarının sunucu doğrulaması (ADR-0016): bağlanan firma/kişi çağıranın görebildiği kayıt olmalı ve kişi seçili
         // firmayla ilişkili olmalıdır. İş akışı yazımlarında ve değişmeyen bağlarda denetlenmez.
@@ -255,6 +260,7 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
                 errors, Context, "contactId", entity.ContactId, entity.CompanyId, stored?.ContactId, stored?.CompanyId, cancellationToken);
             await ServiceScopeGuard.AddErrorsAsync(errors, Context, "serviceScope", entity.ServiceScope, stored?.ServiceScope, cancellationToken);
             await LookupGuard.AddCampaignErrorAsync(errors, Context, "campaignId", entity.CampaignId, stored?.CampaignId, cancellationToken);
+            await AddPriceListErrorsAsync(errors, entity, stored, cancellationToken);
             if (errors.Count > 0)
             {
                 throw new RecordValidationException(errors);
@@ -263,7 +269,17 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
 
         if (stored is null)
         {
+            if (!GateOpen && entity.AmountSource == OpportunityAmountSource.Lines)
+            {
+                entity.Amount = 0m; // yeni fırsatın satırı yok: Lines kaynağında tutar satır toplamıdır
+            }
+
             return; // yeni kayıt: varsayılanlar atandıktan sonra OnCreated tamamlar
+        }
+
+        if (!GateOpen)
+        {
+            await ApplyAmountSourceRulesAsync(entity, stored, cancellationToken);
         }
 
         var stageChanged = !string.Equals(stored.Stage, entity.Stage, StringComparison.Ordinal);
@@ -363,12 +379,88 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
         Context.Data.Set<OpportunityHistory>().RemoveRange(await Context.Data.Set<OpportunityHistory>().Where(h => h.OpportunityId == entity.Id).ToListAsync(cancellationToken));
         Context.Data.Set<OpportunityContact>().RemoveRange(await Context.Data.Set<OpportunityContact>().Where(c => c.OpportunityId == entity.Id).ToListAsync(cancellationToken));
         Context.Data.Set<OpportunityCompetitor>().RemoveRange(await Context.Data.Set<OpportunityCompetitor>().Where(c => c.OpportunityId == entity.Id).ToListAsync(cancellationToken));
+        Context.Data.Set<OpportunityLine>().RemoveRange(await Context.Data.Set<OpportunityLine>().Where(l => l.OpportunityId == entity.Id).ToListAsync(cancellationToken));
+    }
+
+    // ---- Ürün satırları: fiyat listesi ve tutar kaynağı kuralları
+
+    /// <summary>Fiyat listesi değişmişse (ya da yeni kayıtta verilmişse) para birimi fırsatınkiyle aynı olmalıdır.</summary>
+    private async Task AddPriceListErrorsAsync(List<RecordFieldError> errors, Opportunity entity, Stored? stored, CancellationToken cancellationToken)
+    {
+        if (entity.PriceListId is not { } listId || listId == stored?.PriceListId)
+        {
+            return;
+        }
+
+        var list = await Context.Data.Set<PriceList>().AsNoTracking().Where(l => l.Id == listId).Select(l => new { l.Currency }).SingleOrDefaultAsync(cancellationToken);
+        if (list is not null && !string.Equals(list.Currency, entity.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add(new RecordFieldError("priceListId", CrmMessages.Opportunity.PriceListCurrency(list.Currency)));
+        }
+    }
+
+    /// <summary>
+    /// Tutar kaynağı kuralları (kapı kapalıyken, yani kullanıcı düzenlemesinde): kapanmış fırsatta fiyat listesi ve kaynak değişmez,
+    /// satır varken para birimi değişmez, "Lines" iken tutar elle yazılamaz, Manual'dan Lines'a geçişte tutar satır toplamı olur
+    /// (Lines'tan Manual'a geçişte son tutar kalır). Para birimi değişirse bağlı fiyat listesinin para birimi de uyumlu olmalıdır.
+    /// </summary>
+    private async Task ApplyAmountSourceRulesAsync(Opportunity entity, Stored stored, CancellationToken cancellationToken)
+    {
+        bool sourceChanged = !string.Equals(stored.AmountSource, entity.AmountSource, StringComparison.Ordinal);
+        bool listChanged = stored.PriceListId != entity.PriceListId;
+        bool currencyChanged = !string.Equals(stored.Currency, entity.Currency, StringComparison.Ordinal);
+
+        if (OpportunityStatus.IsClosed(stored.Status) && (sourceChanged || listChanged))
+        {
+            throw new RecordValidationException([new RecordFieldError(listChanged ? "priceListId" : "amountSource", CrmMessages.Opportunity.PricingLocked)]);
+        }
+
+        // Tutar kaynağı fırsat tutarını dolaylı olarak değiştirir; tutarı göremeyen kullanıcı kaynağı da değiştiremez.
+        if (sourceChanged && !await Context.Permissions.HasPermissionAsync(CrmModule.Permissions.OpportunityAmountsRead, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(CrmMessages.Opportunity.AmountSourceDenied);
+        }
+
+        if (currencyChanged)
+        {
+            if (await Context.Data.Set<OpportunityLine>().AnyAsync(l => l.OpportunityId == entity.Id, cancellationToken))
+            {
+                throw new RecordValidationException([new RecordFieldError("currency", CrmMessages.Opportunity.CurrencyLockedByLines)]);
+            }
+
+            var errors = new List<RecordFieldError>();
+            if (entity.PriceListId is { } listId && !listChanged)
+            {
+                var list = await Context.Data.Set<PriceList>().AsNoTracking().Where(l => l.Id == listId).Select(l => new { l.Currency }).SingleOrDefaultAsync(cancellationToken);
+                if (list is not null && !string.Equals(list.Currency, entity.Currency, StringComparison.OrdinalIgnoreCase))
+                {
+                    errors.Add(new RecordFieldError("currency", CrmMessages.Opportunity.PriceListCurrency(list.Currency)));
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                throw new RecordValidationException(errors);
+            }
+        }
+
+        if (entity.AmountSource == OpportunityAmountSource.Lines)
+        {
+            if (stored.AmountSource == OpportunityAmountSource.Lines && entity.Amount != stored.Amount)
+            {
+                throw new RecordValidationException([new RecordFieldError("amount", CrmMessages.Opportunity.AmountFromLines)]);
+            }
+
+            // Lines'a geçişte (ya da tutar izni olmayanın kaydında) tutar her zaman satır toplamıdır; istemciden gelen değer kaynak değildir.
+            entity.Amount = await OpportunityLineTotals.SumAsync(Context.Data, entity.Id, null, null, cancellationToken);
+        }
     }
 
     // ---- Yardımcılar
 
     private sealed record Stored(
-        Guid CompanyId, Guid? ContactId, string Stage, string Status, DateOnly? ExpectedCloseDate, int? Probability, string? ServiceScope, Guid? CampaignId);
+        Guid CompanyId, Guid? ContactId, string Stage, string Status, DateOnly? ExpectedCloseDate, int? Probability, string? ServiceScope, Guid? CampaignId,
+        decimal? Amount, string Currency, string AmountSource, Guid? PriceListId);
 
     private async Task LoadAsync(CancellationToken cancellationToken)
     {

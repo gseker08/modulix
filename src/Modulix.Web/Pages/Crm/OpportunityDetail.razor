@@ -3,6 +3,7 @@
 @inject SessionState Session
 @inject CrmLookups Lookups
 @inject ActivityOptions ActivityNames
+@inject ToastService Toasts
 
 <PageTitle>@(opportunity?.OpportunityNumber ?? Texts.Get("crm.opportunity.single")) · Modulix</PageTitle>
 
@@ -597,6 +598,184 @@
             </div>
             }
 
+            @if (tabs.Rendered(TabProducts))
+            {
+            <div role="tabpanel" id="tabpanel-@TabProducts" aria-labelledby="tab-@TabProducts" class="record-tabpanel" hidden="@tabs.Hidden(TabProducts)">
+            <FormSection Title="@Texts.Get("crm.opp.lines.title")" Icon="package">
+                <ChildContent>
+                @if (oppLines is null)
+                {
+                    <LoadingState />
+                }
+                else
+                {
+                    @if (OpportunityClosed)
+                    {
+                        <p class="text-muted">@Texts.Get("crm.opp.lines.closed")</p>
+                    }
+
+                    @if (pricingMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@pricingMessage</div>
+                    }
+
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="ol-pricelist">@Texts.Get("crm.opp.lines.priceList")</label>
+                            <LookupPicker Id="ol-pricelist" LookupKey="crm.opportunity.price-list" Value="opportunity.PriceListId" ValueChanged="PriceListChangedAsync" Placeholder="—"
+                                          Disabled="@(!CanChangeLines || busy)" Invalid="@(pricingErrors?.ContainsKey("priceListId") == true)" />
+                            <FieldError Field="priceListId" Errors="pricingErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="ol-source">@Texts.Get("crm.opp.lines.amountSource")</label>
+                            <select id="ol-source" class="form-select" value="@opportunity.AmountSource" disabled="@(!CanChangeLines || busy)" @onchange="AmountSourceChangedAsync">
+                                <option value="Manual">@Texts.Get("crm.opp.lines.source.Manual")</option>
+                                <option value="Lines">@Texts.Get("crm.opp.lines.source.Lines")</option>
+                            </select>
+                            <FieldError Field="amountSource" Errors="pricingErrors" />
+                        </div>
+                    </div>
+
+                    @if (CanChangeLines && lineForm is null)
+                    {
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="NewLine">@Texts.Get("crm.opp.lines.add")</button>
+                        </div>
+                    }
+
+                    @if (lineForm is not null)
+                    {
+                        <form class="record-form" novalidate @onsubmit="SaveLineAsync" @onsubmit:preventDefault>
+                            <h3>@(lineForm.Id is null ? Texts.Get("crm.opp.lines.new") : Texts.Get("crm.opp.lines.edit"))</h3>
+                            @if (lineMessage is not null) { <div class="alert alert-danger" role="alert">@lineMessage</div> }
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="ol-product">@Texts.Get("crm.opp.lines.product")</label>
+                                    <LookupPicker Id="ol-product" LookupKey="crm.opportunity-line.product" @bind-Value="lineForm.ProductId" Placeholder="@Texts.Get("crm.opp.lines.productPlaceholder")"
+                                                  Invalid="@(lineErrors?.ContainsKey("productId") == true)" />
+                                    <FieldError Field="productId" Errors="lineErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="ol-name">@Texts.Get(lineForm.ProductId is null ? "crm.opp.lines.nameRequired" : "crm.opp.lines.nameFromProduct")</label>
+                                    <input id="ol-name" class="form-control" maxlength="200" @bind="lineForm.Name" />
+                                    <FieldError Field="name" Errors="lineErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="ol-qty">@Texts.Get("crm.opp.lines.quantity")</label>
+                                    <input id="ol-qty" type="number" step="any" min="0" class="form-control" @bind="lineForm.Quantity" />
+                                    <FieldError Field="quantity" Errors="lineErrors" />
+                                </div>
+                                @if (lineForm.ProductId is null)
+                                {
+                                    <div>
+                                        <label class="form-label" for="ol-unit">@Texts.Get("crm.opp.lines.unit")</label>
+                                        <input id="ol-unit" class="form-control" maxlength="50" @bind="lineForm.UnitName" />
+                                        <FieldError Field="unitName" Errors="lineErrors" />
+                                    </div>
+                                }
+                                @if (ShowAmounts)
+                                {
+                                    <div>
+                                        <label class="form-label" for="ol-price">@Texts.Get(lineForm.ProductId is null ? "crm.opp.lines.unitPrice" : "crm.opp.lines.unitPriceFromList")</label>
+                                        <input id="ol-price" type="number" step="any" min="0" class="form-control" @bind="lineForm.UnitPrice" />
+                                        <FieldError Field="unitPrice" Errors="lineErrors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="ol-dk">@Texts.Get("crm.opp.lines.discountKind")</label>
+                                        <select id="ol-dk" class="form-select" @bind="lineForm.DiscountKind">
+                                            @foreach (var kind in QuoteLabels.DiscountKinds) { <option value="@kind.Key">@kind.Label</option> }
+                                        </select>
+                                        <FieldError Field="discountKind" Errors="lineErrors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="ol-dv">@Texts.Get("crm.opp.lines.discountValue")</label>
+                                        <input id="ol-dv" type="number" step="0.01" min="0" class="form-control" @bind="lineForm.DiscountValue" disabled="@(lineForm.DiscountKind == "None")" />
+                                        <FieldError Field="discountValue" Errors="lineErrors" />
+                                    </div>
+                                }
+                                <div class="span-all">
+                                    <label class="form-label" for="ol-desc">@Texts.Get("crm.opp.lines.description")</label>
+                                    <textarea id="ol-desc" class="form-control" rows="2" maxlength="2000" @bind="lineForm.Description"></textarea>
+                                    <FieldError Field="description" Errors="lineErrors" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.opp.lines.save")</button>
+                                <button type="button" class="btn btn-outline-secondary" @onclick="CancelLine">@Texts.Get("common.dismiss")</button>
+                            </div>
+                        </form>
+                    }
+
+                    @if (oppLines.Count == 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.opp.lines.empty")" Text="@Texts.Get("crm.opp.lines.emptyText")" Compact="true" />
+                    }
+                    else
+                    {
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("crm.opp.lines.caption")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.opp.lines.product")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.quantity")</th>
+                                    <th scope="col">@Texts.Get("crm.opp.lines.unit")</th>
+                                    @if (ShowAmounts)
+                                    {
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.unitPrice")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.discount")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.lineTotal")</th>
+                                    }
+                                    <th scope="col"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in oppLines)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.opp.lines.product")" class="primary">
+                                            @line.Name
+                                            @if (!string.IsNullOrWhiteSpace(line.ProductCode)) { <small class="text-muted">@line.ProductCode</small> }
+                                            @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
+                                        </td>
+                                        <td data-label="@Texts.Get("crm.opp.lines.quantity")" class="text-end">@line.Quantity.ToString("0.######")</td>
+                                        <td data-label="@Texts.Get("crm.opp.lines.unit")">@(string.IsNullOrWhiteSpace(line.UnitName) ? "—" : line.UnitName)</td>
+                                        @if (ShowAmounts)
+                                        {
+                                            <td data-label="@Texts.Get("crm.opp.lines.unitPrice")" class="text-end">@(line.UnitPrice is { } unitPrice ? CrmLabels.Amount(unitPrice, opportunity.Currency) : "—")</td>
+                                            <td data-label="@Texts.Get("crm.opp.lines.discount")" class="text-end">@DiscountText(line)</td>
+                                            <td data-label="@Texts.Get("crm.opp.lines.lineTotal")" class="text-end">@(line.LineTotal is { } lineTotal ? CrmLabels.Amount(lineTotal, opportunity.Currency) : "—")</td>
+                                        }
+                                        <td class="actions">
+                                            @if (CanChangeLines)
+                                            {
+                                                <IconAction Icon="pencil" Label="@Texts.Get("crm.opp.lines.editOf", line.Name)" Disabled="@busy" OnClick="() => EditLine(line)" />
+                                                <ConfirmAction Icon="trash" Disabled="@busy" AriaLabel="@Texts.Get("crm.opp.lines.deleteOf", line.Name)" OnConfirm="() => DeleteLineAsync(line)">@Texts.Get("common.delete")</ConfirmAction>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    @if (ShowAmounts)
+                    {
+                        <dl class="summary-list">
+                            <div><dt>@Texts.Get("crm.opp.lines.total")</dt><dd>@(LinesTotal is { } sum ? CrmLabels.Amount(sum, opportunity.Currency) : "—")</dd></div>
+                            <div><dt>@Texts.Get("crm.opp.lines.oppAmount")</dt><dd>@(opportunity.Amount is { } oppAmount ? CrmLabels.Amount(oppAmount, opportunity.Currency) : "—")</dd></div>
+                        </dl>
+                        @if (opportunity.AmountSource == "Manual" && LinesTotal is { } mismatchSum && mismatchSum != opportunity.Amount && oppLines.Count > 0)
+                        {
+                            <p class="text-muted" role="status">@Texts.Get("crm.opp.lines.mismatch")</p>
+                        }
+                    }
+                }
+                </ChildContent>
+            </FormSection>
+
+            </div>
+            }
+
             @if (tabs.Rendered(TabQuotes))
             {
             <div role="tabpanel" id="tabpanel-@TabQuotes" aria-labelledby="tab-@TabQuotes" class="record-tabpanel" hidden="@tabs.Hidden(TabQuotes)">
@@ -787,6 +966,7 @@
     private OpportunityDto? opportunity;
     private IReadOnlyList<OpportunityContactDto>? contacts;
     private IReadOnlyList<OpportunityCompetitorDto>? competitors;
+    private IReadOnlyList<OpportunityLineDto>? oppLines;
     private IReadOnlyList<ActivityDto>? activities;
     private IReadOnlyList<QuoteDto>? quotes;
     private IReadOnlyList<QuoteLineDto>? primaryLines;
@@ -800,6 +980,7 @@
     private const string TabGeneral = "genel";
     private const string TabContacts = "kisiler";
     private const string TabCompetitors = "rakipler";
+    private const string TabProducts = "urunler";
     private const string TabQuotes = "teklifler";
     private const string TabHistory = "gecmis";
     private readonly TabState tabs = new(TabGeneral);
@@ -809,7 +990,7 @@
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("crm.company.general")), new(TabContacts, Texts.Get("crm.contacts.title"), contacts?.Count), new(TabCompetitors, Texts.Get("crm.opp.competitors"), competitors?.Count)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("crm.company.general")), new(TabContacts, Texts.Get("crm.contacts.title"), contacts?.Count), new(TabCompetitors, Texts.Get("crm.opp.competitors"), competitors?.Count), new(TabProducts, Texts.Get("crm.opp.lines.tab"), oppLines?.Count)];
             if (Session.Can(CrmAccess.QuotesRead))
             {
                 list.Add(new(TabQuotes, Texts.Get("crm.quotes.title"), quotes?.Count));
@@ -986,6 +1167,7 @@
         stage = opportunity.Stage;
         contacts = (await Api.GetAsync<CrmPage<OpportunityContactDto>>($"/api/crm/opportunity-contacts?opportunityId={Id}&pageSize=100")).Value?.Items ?? [];
         competitors = (await Api.GetAsync<CrmPage<OpportunityCompetitorDto>>($"/api/crm/opportunity-competitors?opportunityId={Id}&pageSize=100")).Value?.Items ?? [];
+        oppLines = (await Api.GetAllAsync<OpportunityLineDto>($"/api/crm/opportunity-lines?opportunityId={Id}")).Items;
         history = (await Api.GetAsync<List<OpportunityHistoryDto>>($"/api/crm/opportunities/{Id}/history")).Value ?? [];
         activities = Session.Can(CrmAccess.ActivitiesRead)
             ? (await Api.GetAsync<CrmPage<ActivityDto>>($"/api/crm/activities?opportunityId={Id}&pageSize=100")).Value?.Items ?? []
@@ -1191,4 +1373,146 @@
         "Status" => $"{CrmText.OpportunityStatusName(h.FromStatus ?? string.Empty)} → {CrmText.OpportunityStatusName(h.ToStatus ?? string.Empty)} · {Lookups.Label(CrmLists.OpportunityStage, h.ToStage)}",
         _ => $"{Lookups.Label(CrmLists.OpportunityStage, h.FromStage)} → {Lookups.Label(CrmLists.OpportunityStage, h.ToStage)}",
     };
+
+    // ---- Ürünler sekmesi (fırsat ürün satırları)
+    private OpportunityLineForm? lineForm;
+    private IReadOnlyDictionary<string, string[]>? lineErrors;
+    private IReadOnlyDictionary<string, string[]>? pricingErrors;
+    private string? lineMessage;
+    private string? pricingMessage;
+
+    private bool OpportunityClosed => opportunity is not null && OpportunityStatus.IsClosed(opportunity.Status);
+
+    private bool CanChangeLines => CanEdit && !OpportunityClosed;
+
+    private decimal? LinesTotal => oppLines is not null && oppLines.All(l => l.LineTotal is not null) ? oppLines.Sum(l => l.LineTotal!.Value) : null;
+
+    private string DiscountText(OpportunityLineDto line) => line.DiscountKind switch
+    {
+        "Percent" when line.DiscountValue is { } percent => $"%{percent.ToString("0.##")}",
+        "Amount" when line.DiscountValue is { } value => CrmLabels.Amount(value, opportunity!.Currency),
+        _ => "—",
+    };
+
+    private void NewLine()
+    {
+        lineForm = new OpportunityLineForm();
+        lineErrors = null;
+        lineMessage = null;
+    }
+
+    private void EditLine(OpportunityLineDto line)
+    {
+        lineForm = new OpportunityLineForm
+        {
+            Id = line.Id, Version = line.Version, Position = line.Position, ProductId = line.ProductId, UnitId = line.UnitId, Name = line.Name, UnitName = line.UnitName,
+            Quantity = line.Quantity, UnitPrice = line.UnitPrice, DiscountKind = line.DiscountKind ?? "None", DiscountValue = line.DiscountValue, Description = line.Description,
+        };
+        lineErrors = null;
+        lineMessage = null;
+    }
+
+    private void CancelLine() => lineForm = null;
+
+    private async Task SaveLineAsync()
+    {
+        if (busy || lineForm is not { } f || opportunity is null)
+        {
+            return;
+        }
+
+        busy = true;
+        lineMessage = null;
+        var amounts = ShowAmounts;
+        var request = new SaveOpportunityLineRequest(
+            Id, string.IsNullOrWhiteSpace(f.Name) ? null : f.Name.Trim(), f.ProductId, f.UnitId, f.ProductId is null && !string.IsNullOrWhiteSpace(f.UnitName) ? f.UnitName.Trim() : null,
+            f.Quantity, amounts ? f.UnitPrice : null, amounts ? f.DiscountKind : null, amounts && f.DiscountKind != "None" ? f.DiscountValue : null,
+            string.IsNullOrWhiteSpace(f.Description) ? null : f.Description.Trim(), f.Position, f.Version);
+        var result = f.Id is { } lineId
+            ? await Api.PutAsync<OpportunityLineDto>($"/api/crm/opportunity-lines/{lineId}", request)
+            : await Api.PostAsync<OpportunityLineDto>("/api/crm/opportunity-lines", request);
+        busy = false;
+
+        if (!result.IsSuccess)
+        {
+            lineErrors = result.FieldErrors;
+            lineMessage = result.Error;
+            return;
+        }
+
+        lineForm = null;
+        Toasts.Success(Texts.Get("crm.opp.lines.saved"));
+        await LoadAsync();
+    }
+
+    private async Task DeleteLineAsync(OpportunityLineDto line)
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.DeleteAsync($"/api/crm/opportunity-lines/{line.Id}?version={line.Version}");
+        busy = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.opp.lines.deleted"));
+        }
+        else
+        {
+            pricingMessage = result.Error;
+        }
+
+        await LoadAsync();
+    }
+
+    private Task PriceListChangedAsync(Guid? priceListId) => SavePricingAsync(priceListId, opportunity!.AmountSource);
+
+    private Task AmountSourceChangedAsync(ChangeEventArgs e) => SavePricingAsync(opportunity!.PriceListId, e.Value?.ToString() ?? "Manual");
+
+    /// <summary>Fiyat listesi ve tutar kaynağı fırsat kaydının alanlarıdır: mevcut değerlerle birlikte, güncel sürümle kaydedilir.</summary>
+    private async Task SavePricingAsync(Guid? priceListId, string amountSource)
+    {
+        if (busy || opportunity is not { } o)
+        {
+            return;
+        }
+
+        busy = true;
+        pricingMessage = null;
+        pricingErrors = null;
+        var request = new SaveOpportunityRequest(
+            o.Title, o.CompanyId, o.ContactId, o.Stage, o.Amount, o.Currency, o.ExpectedCloseDate, o.Notes, o.Version,
+            o.Probability, o.LostReason, o.OwnerId, o.Custom, o.Description, o.Priority, o.Type, o.Source, o.CustomerBudget, o.BudgetStatus,
+            o.NeedDescription, o.CurrentProblem, o.ExpectedBenefit, o.Scope, o.SuccessCriteria, o.Risks, o.DecisionProcess, o.TargetDecisionDate,
+            o.NextAction, o.NextActionDate, o.ServiceScope, o.CampaignId, priceListId, amountSource);
+        var result = await Api.PutAsync<OpportunityDto>($"/api/crm/opportunities/{o.Id}", request);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            pricingErrors = result.FieldErrors;
+            pricingMessage = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("crm.opp.lines.pricingSaved"));
+        await LoadAsync();
+    }
+
+    private sealed class OpportunityLineForm
+    {
+        public Guid? Id { get; set; }
+        public long? Version { get; set; }
+        public int? Position { get; set; }
+        public Guid? ProductId { get; set; }
+        public Guid? UnitId { get; set; }
+        public string? Name { get; set; }
+        public string? UnitName { get; set; }
+        public decimal Quantity { get; set; } = 1m;
+        public decimal? UnitPrice { get; set; }
+        public string DiscountKind { get; set; } = "None";
+        public decimal? DiscountValue { get; set; }
+        public string? Description { get; set; }
+    }
 }

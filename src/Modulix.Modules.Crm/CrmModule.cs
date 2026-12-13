@@ -162,6 +162,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string Opportunity = "crm.opportunity";
         public const string OpportunityContact = "crm.opportunity-contact";
         public const string OpportunityCompetitor = "crm.opportunity-competitor";
+        public const string OpportunityLine = "crm.opportunity-line";
         public const string Competitor = "crm.competitor";
         public const string Activity = "crm.activity";
         public const string ActivityLink = "crm.activity-link";
@@ -498,6 +499,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         // Maliyet tabanlı fiyat yüzdesi maliyetten türetilir; maliyet izni olmayan görmez (yöntem adı görünür).
         new(Entities.PriceListItem, Permissions.ProductCostsRead, ["costPercent"]),
         new(Entities.QuoteLine, Permissions.QuoteCostsRead, ["unitCost"]),
+        // Fırsat ürün satırındaki fiyat, indirim ve satır tutarı fırsat tutarından türer; tutar izni olmayan göremez ve gönderemez.
+        new(Entities.OpportunityLine, Permissions.OpportunityAmountsRead, ["unitPrice", "discountKind", "discountValue", "lineTotal"]),
     ];
 
     /// <summary>Kural altyapısı yetenekleri (ADR-0027, Dilim 3): müşteri adayı ve fırsat olayları, alanlar, aktivite ilişkisi, tarama kaynağı, takip aktivitesi aksiyonu.</summary>
@@ -677,7 +680,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Features.Opportunities,
             "Fırsatlar",
             [
-                Entities.Opportunity, Entities.OpportunityContact, Entities.OpportunityCompetitor, Entities.Competitor, Entities.SalesTarget, Entities.SalesTargetRevision,
+                Entities.Opportunity, Entities.OpportunityContact, Entities.OpportunityCompetitor, Entities.OpportunityLine, Entities.Competitor, Entities.SalesTarget, Entities.SalesTargetRevision,
                 Entities.ForecastSubmission, Entities.ForecastItem, Entities.ForecastAdjustment,
             ],
             [
@@ -940,6 +943,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["decisionProcess"] = "Karar süreci", ["targetDecisionDate"] = "Hedef karar tarihi", ["nextAction"] = "Sonraki aksiyon",
             ["nextActionDate"] = "Aksiyon tarihi", ["lastInteractionAt"] = "Son müşteri etkileşimi", ["stageEnteredAt"] = "Aşamaya giriş",
             ["probabilityManual"] = "Olasılık elle girildi", ["actualCloseDate"] = "Gerçek kapanış", ["wonAmount"] = "Kazanılan tutar", ["primaryQuoteId"] = "Esas teklif",
+            ["priceListId"] = "Fiyat listesi", ["amountSource"] = "Tutar kaynağı",
             ["wonCurrency"] = "Kazanılan para birimi", ["winReason"] = "Kazanma nedeni", ["handoverNote"] = "Devir notu",
             ["lossReason"] = "Kaybetme nedeni", ["winningCompetitorId"] = "Kazanan rakip", ["recontactDate"] = "Yeniden iletişim",
             ["holdReviewDate"] = "Yeniden değerlendirme", ["closureCycle"] = "Kapanış döngüsü", ["closeDateChangeCount"] = "Kapanış tarihi değişimi",
@@ -949,7 +953,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             References = new Dictionary<string, string>
             {
                 ["companyId"] = Entities.Company, ["contactId"] = Entities.Contact, ["sourceLeadId"] = Entities.Lead, ["campaignId"] = ExternalEntities.Campaign,
-                ["winningCompetitorId"] = Entities.OpportunityCompetitor, ["primaryQuoteId"] = Entities.Quote,
+                ["winningCompetitorId"] = Entities.OpportunityCompetitor, ["primaryQuoteId"] = Entities.Quote, ["priceListId"] = Entities.PriceList,
             },
         },
         new(Entities.OpportunityContact, "Fırsat kişisi (CRM)", Permissions.OpportunitiesRead, new Dictionary<string, string>
@@ -967,6 +971,15 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         }, "name")
         {
             References = new Dictionary<string, string> { ["opportunityId"] = Entities.Opportunity, ["competitorId"] = Entities.Competitor },
+        },
+        new(Entities.OpportunityLine, "Fırsat ürün satırı (CRM)", Permissions.OpportunitiesRead, new Dictionary<string, string>
+        {
+            ["opportunityId"] = "Fırsat", ["position"] = "Sıra", ["productId"] = "Ürün", ["productCode"] = "Ürün kodu", ["name"] = "Ad", ["unitId"] = "Birim",
+            ["unitName"] = "Birim adı", ["quantity"] = "Miktar", ["unitPrice"] = "Birim fiyat", ["discountKind"] = "İndirim türü", ["discountValue"] = "İndirim",
+            ["lineTotal"] = "Satır tutarı", ["description"] = "Açıklama",
+        }, "name")
+        {
+            References = new Dictionary<string, string> { ["opportunityId"] = Entities.Opportunity, ["productId"] = Entities.Product, ["unitId"] = Entities.MeasureUnit },
         },
         new(Entities.Competitor, "Rakip (CRM)", Permissions.CompetitorsRead, new Dictionary<string, string>
         {
@@ -1392,6 +1405,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<QuoteExpiryJob>();
         services.AddScoped<IAcceptedQuoteSource, AcceptedQuoteSource>();
         services.AddScoped<IQuoteOpportunitySync, QuoteOpportunitySync>();
+        services.AddScoped<IQuoteOpportunityLineImporter, QuoteOpportunityLineImporter>();
         services.AddScoped<QuoteLifecycleSubscriber>();
         services.AddScoped<QuoteLineApprovalSubscriber>();
         services.AddScoped<QuoteExpiryAnchor>();
@@ -1413,6 +1427,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IForecastWorkflow, ForecastWorkflow>();
         services.AddScoped<IRecordStore, OpportunityContactRecordStore>();
         services.AddScoped<IRecordStore, OpportunityCompetitorRecordStore>();
+        services.AddScoped<IRecordStore, OpportunityLineRecordStore>();
         services.AddScoped<IRecordStore, CompetitorRecordStore>();
         services.AddScoped<OpportunityWorkflowGate>();
         services.AddScoped<OpportunityHistoryReader>();
