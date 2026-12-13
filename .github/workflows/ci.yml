@@ -127,11 +127,13 @@ jobs:
   integration-tests:
     name: integration-tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45  # tek job'da 52 dk suren testler 4 parcada ~13 dk bekleniyor; fazlasi takilmis demektir
+    # Test sayisi buyudukce parca suresi uzar (13 Ara 2026: 4 parcada en yavasi 45 dk sinirina takildi, toplam ~105 dk).
+    # 6 parcada ortalama ~18 dk, en yavas parca ~30 dk beklenir; sinira yaklasinca once parca sayisini artir.
+    timeout-minutes: 60
     strategy:
       fail-fast: false  # bir parca kirmizi olsa da digerleri biter; tum hatalar tek seferde gorunur
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       INTEGRATION_SHARDS: ${{ strategy.job-total }}
 
@@ -211,14 +213,14 @@ jobs:
             echo "::notice title=integration-${{ matrix.shard }}::${line:-ozet bulunamadi}"
           done
 
-      # En yavas siniflar: parca dengesini veriyle ayarlamak icin (job ozetinde gorunur).
+      # En yavas siniflar: parca dengesini veriyle ayarlamak icin (job ozetinde ve job kaydinda gorunur).
       - name: En yavas siniflar
         if: always()
         run: |
           {
             echo "### Parca ${{ matrix.shard }}/$INTEGRATION_SHARDS: en yavas test siniflari"
             bash scripts/ci-slow-classes.sh "$RUNNER_TEMP/trx/integration.trx"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Hata ayrintisi GitHub annotation olarak yazilir (kayit dosyasina erisemeyen araclar icin).
       - name: Hata ozeti
