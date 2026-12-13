@@ -46,7 +46,7 @@ public sealed record BusinessUnitDto(
 
 public sealed record BusinessUnitMemberDto(Guid MembershipId, Guid UserId, string DisplayName, string Email);
 
-public sealed record BusinessUnitDetailDto(BusinessUnitDto Unit, IReadOnlyList<BusinessUnitMemberDto> Members);
+public sealed record BusinessUnitDetailDto(BusinessUnitDto Unit, IReadOnlyList<BusinessUnitMemberDto> Members, Guid? DefaultTeamId = null);
 
 public sealed record CreateBusinessUnitRequest(Guid ParentId, string Name, string? Code, string Kind);
 

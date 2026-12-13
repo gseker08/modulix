@@ -7,6 +7,7 @@ using Modulix.Core.Modules;
 using Modulix.Core.Organization;
 using Modulix.Core.Platform;
 using Modulix.Core.Settings;
+using Modulix.Core.Teams;
 
 namespace Modulix.Infrastructure.Authorization;
 
@@ -37,6 +38,9 @@ internal sealed class AccessCacheInvalidator(AccessCache cache) : ISaveChangesIn
         typeof(BusinessUnit),
         typeof(BusinessUnitMember),
         typeof(BusinessUnitRole),
+        typeof(Team),
+        typeof(TeamMember),
+        typeof(TeamRole),
     };
 
     private readonly HashSet<Guid> pendingTenants = [];

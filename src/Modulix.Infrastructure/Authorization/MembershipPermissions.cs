@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Tenancy;
+using Modulix.Core.Teams;
 using Modulix.Core.Modules;
+using Modulix.Core.Platform;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Authorization;
@@ -319,27 +321,47 @@ internal sealed class MembershipPermissions
             .ToListAsync(cancellationToken);
 
         var unit = await GetUnitAsync(membershipId, cancellationToken);
-        if (unit is null)
+        var viaUnit = new List<GrantingRole>();
+        if (unit is not null)
         {
-            return direct;
+            // Departman atamaları: kullanıcının kendi departmanındakiler ve üst departmanlarda "alt departmanlara da uygula"
+            // işaretli olanlar. Atama sayısı küçüktür; yol karşılaştırması bellekte yapılır.
+            var assigned = await (
+                from assignment in db.BusinessUnitRoles.AsNoTracking()
+                join owner in db.BusinessUnits.AsNoTracking() on assignment.BusinessUnitId equals owner.Id
+                join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+                select new { assignment.InheritToChildren, OwnerId = owner.Id, OwnerName = owner.Name, OwnerPath = owner.Path, Role = role })
+                .ToListAsync(cancellationToken);
+
+            var directIds = direct.Select(r => r.Id).ToHashSet();
+            viaUnit = assigned
+                .Where(a => a.OwnerId == unit.Id || (a.InheritToChildren && unit.Path.StartsWith(a.OwnerPath, StringComparison.Ordinal)))
+                .Where(a => !directIds.Contains(a.Role.Id))
+                .OrderBy(a => a.Role.Name, StringComparer.CurrentCulture)
+                .Select(a => new GrantingRole(a.Role.Id, a.Role.Name, a.Role.IsSystem, a.Role.Permissions, a.Role.Scope, a.OwnerName, a.Role.HideOutOfScopeShared))
+                .DistinctBy(r => r.Id)
+                .ToList();
         }
 
-        // Departman atamaları: kullanıcının kendi departmanındakiler ve üst departmanlarda "alt departmanlara da uygula"
-        // işaretli olanlar. Atama sayısı küçüktür; yol karşılaştırması bellekte yapılır.
-        var assigned = await (
-            from assignment in db.BusinessUnitRoles.AsNoTracking()
-            join owner in db.BusinessUnits.AsNoTracking() on assignment.BusinessUnitId equals owner.Id
+        // Ekip rolleri: üyenin olduğu ekiplere atanan roller. Sistem rolü ekip üzerinden yetki vermez; destek üyeliği ekip dalından
+        // izin almaz (destek erişimi kendi izin kümesiyle çalışır, ADR-0028).
+        var taken = direct.Select(r => r.Id).Concat(viaUnit.Select(r => r.Id)).ToHashSet();
+        var viaTeam = (await (
+            from member in db.TeamMembers.AsNoTracking()
+            join membership in db.Memberships.AsNoTracking() on member.MembershipId equals membership.Id
+            join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
+            join assignment in db.TeamRoles.AsNoTracking() on team.Id equals assignment.TeamId
             join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
-            select new { assignment.InheritToChildren, OwnerId = owner.Id, OwnerName = owner.Name, OwnerPath = owner.Path, Role = role })
-            .ToListAsync(cancellationToken);
-
-        var directIds = direct.Select(r => r.Id).ToHashSet();
-        var viaUnit = assigned
-            .Where(a => a.OwnerId == unit.Id || (a.InheritToChildren && unit.Path.StartsWith(a.OwnerPath, StringComparison.Ordinal)))
-            .Where(a => !directIds.Contains(a.Role.Id))
+            where member.MembershipId == membershipId && membership.Status != MembershipStatus.Support && !role.IsSystem
+            select new { TeamName = team.Name, Role = role })
+            .ToListAsync(cancellationToken))
+            .Where(a => !taken.Contains(a.Role.Id))
             .OrderBy(a => a.Role.Name, StringComparer.CurrentCulture)
-            .Select(a => new GrantingRole(a.Role.Id, a.Role.Name, a.Role.IsSystem, a.Role.Permissions, a.Role.Scope, a.OwnerName, a.Role.HideOutOfScopeShared))
-            .DistinctBy(r => r.Id);
-        return [.. direct, .. viaUnit];
+            .ThenBy(a => a.TeamName, StringComparer.CurrentCulture)
+            .Select(a => new GrantingRole(a.Role.Id, a.Role.Name, a.Role.IsSystem, a.Role.Permissions, a.Role.Scope, a.TeamName, a.Role.HideOutOfScopeShared))
+            .DistinctBy(r => r.Id)
+            .ToList();
+
+        return [.. direct, .. viaUnit, .. viaTeam];
     }
 }

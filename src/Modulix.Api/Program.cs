@@ -50,6 +50,10 @@ if (args.Contains("migrate", StringComparer.OrdinalIgnoreCase))
     var migrationsConnection = RequiredConnectionString(builder.Configuration, PersistenceSetup.MigrationsConnectionName);
     await PersistenceSetup.MigrateAsync(migrationsConnection, ModuleCatalog.Create(ModulixModules.Create()));
     Console.WriteLine("Migration'lar uygulandı.");
+
+    // Departman varsayılan ekiplerinin geri doldurulması (ADR-0068): migration'da değil burada, idempotent.
+    var backfilled = await PersistenceSetup.BackfillDefaultTeamsAsync(migrationsConnection, ModuleCatalog.Create(ModulixModules.Create()));
+    Console.WriteLine($"Departman ekipleri tamamlandı ({backfilled} değişiklik).");
     return;
 }
 

@@ -170,6 +170,10 @@ public enum RoleAssignLevel
     User = 1,
     Unit = 2,
     Both = 3,
+    Team = 4,
+    UserAndTeam = 5,
+    UnitAndTeam = 6,
+    All = 7,
 }
 
 public static class RoleAssignLevelLabels
@@ -179,6 +183,10 @@ public static class RoleAssignLevelLabels
         RoleAssignLevel.User => "Yalnızca kullanıcıya",
         RoleAssignLevel.Unit => "Yalnızca departmana",
         RoleAssignLevel.Both => "Kullanıcıya ve departmana",
+        RoleAssignLevel.Team => "Yalnızca ekibe",
+        RoleAssignLevel.UserAndTeam => "Kullanıcıya ve ekibe",
+        RoleAssignLevel.UnitAndTeam => "Departmana ve ekibe",
+        RoleAssignLevel.All => "Kullanıcıya, departmana ve ekibe",
         _ => level.ToString(),
     };
 }
@@ -198,7 +206,8 @@ public sealed record RoleDto(
     int UnitCount = 0,
     bool HideOutOfScopeShared = false,
     IReadOnlyDictionary<string, RecordScope>? ScopeOverrides = null,
-    IReadOnlyList<RoleOperationScopeDto>? OperationScopes = null);
+    IReadOnlyList<RoleOperationScopeDto>? OperationScopes = null,
+    int TeamCount = 0);
 
 /// <summary>
 /// Rolün bir kayıt türünde işlem başına erişim düzeyi hücresi (ADR-0030 eki). <see cref="Operation"/>:

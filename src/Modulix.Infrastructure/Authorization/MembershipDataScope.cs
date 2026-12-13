@@ -141,7 +141,11 @@ internal sealed class MembershipDataScope(
     internal static async Task<IReadOnlySet<Guid>> TeamOwnersAsync(
         ModulixDbContext db, Guid membershipId, Guid userId, CancellationToken cancellationToken)
     {
-        var teamIds = db.TeamMembers.Where(tm => tm.MembershipId == membershipId).Select(tm => tm.TeamId);
+        // Departmanın otomatik varsayılan ekibi kapsamı genişletmez (ADR-0068): yalnızca elle kurulan ekipler sayılır.
+        var manualTeamIds = db.Teams.Where(t => t.BusinessUnitId == null).Select(t => t.Id);
+        var teamIds = db.TeamMembers
+            .Where(tm => tm.MembershipId == membershipId && manualTeamIds.Contains(tm.TeamId))
+            .Select(tm => tm.TeamId);
         var teammates = await (
             from member in db.TeamMembers.AsNoTracking()
             join membership in db.Memberships.AsNoTracking() on member.MembershipId equals membership.Id

@@ -45,7 +45,8 @@ public sealed record BusinessUnitParentChangePreview(
 /// <summary>Departmanın bir üyesi (üyelik kimliğiyle).</summary>
 public sealed record BusinessUnitMemberSummary(Guid MembershipId, Guid UserId, string DisplayName, string Email);
 
-public sealed record BusinessUnitDetail(BusinessUnitSummary Unit, IReadOnlyList<BusinessUnitMemberSummary> Members);
+/// <summary><paramref name="DefaultTeamId"/> departmanın otomatik varsayılan ekibidir (ADR-0068); henüz yoksa null.</summary>
+public sealed record BusinessUnitDetail(BusinessUnitSummary Unit, IReadOnlyList<BusinessUnitMemberSummary> Members, Guid? DefaultTeamId = null);
 
 /// <summary>Kullanıcının departmanı.</summary>
 public sealed record MembershipBusinessUnit(Guid Id, string Name, string PathNames, string Kind, bool IsActive);
