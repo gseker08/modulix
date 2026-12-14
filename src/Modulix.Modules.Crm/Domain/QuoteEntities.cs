@@ -223,6 +223,38 @@ public sealed class QuoteLine : CrmEntity
     public decimal Tax { get; internal set; }
 
     public decimal Gross { get; internal set; }
+
+    /// <summary>
+    /// Kayıt gövdesindeki <c>properties</c> alanı (yalnız yazılır, haritalanmaz): ürün ailesi özellik değerlerinin tam kümesi.
+    /// Null ise gövdede alan yoktur. <c>QuoteLinePropertyService</c> kayıt kaydedilirken işler.
+    /// </summary>
+    internal System.Text.Json.Nodes.JsonArray? PendingProperties { get; set; }
+}
+
+/// <summary>
+/// Teklif satırının ürün ailesi özellik değeri. Özellik adı, veri türü ve seçenek etiketi anlık kopya olarak durur;
+/// aile tanımı sonradan değişse ya da silinse de teklif aynı kalır. Satır silinince değerler de silinir.
+/// </summary>
+public sealed class QuoteLinePropertyValue : CrmEntity
+{
+    public const int KeyMaxLength = 64;
+    public const int NameMaxLength = 200;
+    public const int DataTypeMaxLength = 20;
+    public const int ValueMaxLength = 2000;
+    public const int OptionLabelMaxLength = 200;
+
+    public Guid QuoteLineId { get; internal set; }
+
+    public string PropertyKey { get; internal set; } = string.Empty;
+
+    public string PropertyName { get; internal set; } = string.Empty;
+
+    public string DataType { get; internal set; } = string.Empty;
+
+    public string? Value { get; internal set; }
+
+    /// <summary>Seçenek türünde seçilen seçeneğin o anki etiketi.</summary>
+    public string? OptionLabel { get; internal set; }
 }
 
 /// <summary>Teklif tarihçesi: her geçiş (kim, ne zaman, hangi durumdan hangisine, gerekçe). Eklenir, değişmez.</summary>

@@ -14,6 +14,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Crm.Quotes;
+using Modulix.Modules.Crm.Records;
 using Modulix.Shared.Crm;
 
 namespace Modulix.Modules.Crm.Endpoints;
@@ -46,6 +47,8 @@ internal static class QuoteEndpoints
         quotes.MapGet("/{id:guid}/approval-requirements", ApprovalRequirementsAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
         quotes.MapGet("/{id:guid}/compare", CompareAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
         quotes.MapGet("/{id:guid}/surcharges", SurchargesAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
+        quotes.MapGet("/{id:guid}/line-properties", LinePropertiesAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
+        quotes.MapGet("/line-property-definitions", LinePropertyDefinitionsAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
         quotes.MapGet("/{id:guid}/handover", HandoverAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
         crm.MapPost("/opportunities/{id:guid}/primary-quote", async (Guid id, SetPrimaryQuoteRequest r, IQuoteOpportunitySync sync, CancellationToken ct) =>
         {
@@ -173,6 +176,18 @@ internal static class QuoteEndpoints
 
         return Results.Ok(new QuoteSurchargeBreakdownDto(result.Value.Currency, r.Total, applied, skipped, r.GroupTotals));
     }
+
+    // Satırlardaki ürün ailesi özellik değerleri; teklif kapsam denetimi kayıt boru hattının Get'iyle yapılır (kapsam dışı teklif 404).
+    private static async Task<IResult> LinePropertiesAsync(Guid id, IRecordPipeline pipeline, QuoteLinePropertyService properties, CancellationToken ct)
+    {
+        var record = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.Quote, id), ct);
+        return record.IsSuccess
+            ? Results.Ok(await properties.ListForQuoteAsync(id, ct))
+            : RecordProblems.ToProblem(record.Error!);
+    }
+
+    private static async Task<IResult> LinePropertyDefinitionsAsync(Guid productId, QuoteLinePropertyService properties, CancellationToken ct) =>
+        Results.Ok(await properties.DefinitionsAsync(productId, ct));
 
     private static async Task<IResult> CompareAsync(Guid id, Guid with, IQuoteComparison comparison, CancellationToken ct)
     {
