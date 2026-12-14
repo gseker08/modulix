@@ -155,7 +155,18 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
             await RestrictAsync(Load(Data.Set<TEntity>().AsNoTracking()), cancellationToken), queryFilters, cancellationToken);
         if (query.Owners is { } owners && UsesScope)
         {
-            source = await ScopeToOwnersAsync(source, owners, cancellationToken);
+            var scoped = await ScopeToOwnersAsync(source, owners, cancellationToken);
+
+            // Kayıt paylaşımı (ADR-0069): "sahip kapsamında VEYA paylaşılmış". Yalnızca ana sahipli türde; alt kayıtların kimliği
+            // ana kaydın kimliği değildir. Alt sorgu kayıt başına tek satır verir, tekrar ve sayfalama bozulmaz.
+            if (query.SharedIds is { Count: > 0 } sharedIds && EntityKey == ScopeEntityKey)
+            {
+                var shared = sharedIds.ToList();
+                var inScope = scoped.Select(e => e.Id);
+                scoped = source.Where(e => inScope.Contains(e.Id) || shared.Contains(e.Id));
+            }
+
+            source = scoped;
         }
         if (query.Search is { } term)
         {

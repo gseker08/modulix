@@ -10,8 +10,11 @@ public class RecordShareCoverageTests
 {
     private const string CallMarker = "GetOwnersAsync(";
 
-    /// <summary>Paylaşımı uygulayan çağıranlar (dilim 2'de dolar).</summary>
-    private static readonly HashSet<string> Shared = [];
+    /// <summary>Paylaşımı uygulayan çağıranlar (boru hattı; CRM ana sahipli depolar sorguyu <c>RecordQuery.SharedIds</c> ile genişletir).</summary>
+    private static readonly HashSet<string> Shared =
+    [
+        "src/Modulix.Core/Records/RecordPipeline.cs",
+    ];
 
     /// <summary>Paylaşımın bilinçli olarak uygulanmadığı dosyalar ve gerekçe.</summary>
     private static readonly IReadOnlyDictionary<string, string> Excluded = new Dictionary<string, string>
@@ -24,6 +27,7 @@ public class RecordShareCoverageTests
         ["src/Modulix.Modules.Crm/Reporting/SalesAnalytics.cs"] = "Toplu satış analizi sahip kapsamıyla sınırlı kalır.",
         ["src/Modulix.Modules.Crm/Reporting/SalesOverview.cs"] = "Toplu özet sahip kapsamıyla sınırlı kalır.",
         ["src/Modulix.Modules.Crm/Reporting/ForecastWorkflow.cs"] = "Tahmin akışı sahip kapsamıyla sınırlı kalır.",
+        ["src/Modulix.Infrastructure/Lookups/LookupService.cs"] = "Atanabilir üye listesi (Assign kapsamı) kayıt aramaz; paylaşım kaydı görünür kılar, üye listesini değil.",
         ["src/Modulix.Api/Tenancy/Tenancy.cs"] = "Atanabilir üye listesi sahip kapsamıyla belirlenir.",
         ["src/Modulix.Modules.Contracts/Records/ContractCommitmentStore.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
         ["src/Modulix.Modules.Contracts/Records/ContractLinkTarget.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
@@ -36,8 +40,6 @@ public class RecordShareCoverageTests
     /// <summary>Paylaşımı henüz uygulamayan CRM ve çekirdek çağıranlar. Yalnızca küçülür (dilim 2).</summary>
     private static readonly HashSet<string> Pending =
     [
-        "src/Modulix.Core/Records/RecordPipeline.cs",
-        "src/Modulix.Infrastructure/Lookups/LookupService.cs",
         "src/Modulix.Modules.Crm/Records/ActivityChildStores.cs",
         "src/Modulix.Modules.Crm/Records/ActivityLinkTargets.cs",
         "src/Modulix.Modules.Crm/Records/CompanyContactRecordStore.cs",

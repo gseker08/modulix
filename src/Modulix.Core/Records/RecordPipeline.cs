@@ -36,7 +36,9 @@ public sealed class RecordPipeline(
     RecordCommandContext? commandContext = null,
     IFormLayoutProvider? formLayouts = null,
     FieldRules.IFieldRuleGate? fieldRules = null,
-    ClosedFeatureFields? closedFields = null) : IRecordPipeline
+    ClosedFeatureFields? closedFields = null,
+    IRecordShareResolver? shares = null,
+    IRecordShareCleanup? shareCleanup = null) : IRecordPipeline
 {
     public async Task<RecordResult<RecordData>> GetAsync(RecordRef record, CancellationToken cancellationToken)
     {
@@ -73,10 +75,19 @@ public sealed class RecordPipeline(
             Owners = !store!.UsesOwnerScope ? null : await dataScope.GetOwnersAsync(tenant!, store.ScopeEntityKey, RecordScopeOperation.Read, cancellationToken),
             // Şirket kapsamı (ADR-0008): şirket kapsamlı depoda yalnızca erişilebilir şirketlerin kayıtları.
             Companies = store.CompanyField is null ? null : CompanyScope(),
+            // Çağıranın verdiği paylaşım kimlikleri yok sayılır; yalnızca aşağıda çözücüden doldurulur.
+            SharedIds = null,
             Page = Math.Clamp(query.Page, 1, 100_000),
             PageSize = Math.Clamp(query.PageSize, 1, query.Bulk ? RecordQuery.MaxBulkPageSize : RecordQuery.MaxPageSize),
             Search = string.IsNullOrEmpty(search) ? null : search[..Math.Min(search.Length, RecordQuery.MaxSearchLength)],
         };
+
+        // Kayıt paylaşımı (ADR-0069): sahip kapsamı varsa paylaşılan ana kayıtlar da görünür (süzgeç: Owner in Owners OR Id in SharedIds).
+        if (normalized.Owners is not null && shares is not null && store.ScopeEntityKey == store.EntityKey
+            && await shares.SharedRecordIdsAsync(tenant!, store.ScopeEntityKey, RecordScopeOperation.Read, cancellationToken) is { Count: > 0 } sharedIds)
+        {
+            normalized = normalized with { SharedIds = sharedIds };
+        }
 
         if (normalized.Filters is { Count: > RecordQuery.MaxFilters })
         {
@@ -293,7 +304,18 @@ public sealed class RecordPipeline(
                 return NotFound<RecordData>();
             }
 
-            if (!await InScopeAsync(tenant!, store, updated, OwnerChanged(store, before, updated) ? RecordScopeOperation.Assign : RecordScopeOperation.Update, cancellationToken))
+            if (OwnerChanged(store, before, updated))
+            {
+                // Yeni sorumlu her zaman kişinin kendi atama kapsamında olmalıdır; paylaşım bunu genişletmez (ADR-0069).
+                // Kayda yalnızca paylaşımla erişen kişi sorumluyu değiştirmek için ayrıca Atama hakkını taşımalıdır.
+                if (!await InScopeAsync(tenant!, store, updated, RecordScopeOperation.Assign, cancellationToken, allowShare: false)
+                    || !(await InScopeAsync(tenant!, store, before, RecordScopeOperation.Update, cancellationToken, allowShare: false)
+                        || await InScopeAsync(tenant!, store, before, RecordScopeOperation.Assign, cancellationToken)))
+                {
+                    return OwnerOutOfScope<RecordData>(store);
+                }
+            }
+            else if (!await InScopeAsync(tenant!, store, updated, RecordScopeOperation.Update, cancellationToken))
             {
                 return OwnerOutOfScope<RecordData>(store);
             }
@@ -341,6 +363,7 @@ public sealed class RecordPipeline(
                 return NotFound<bool>();
             }
 
+            await RemoveSharesAsync(tenant!, store, record.Id, cancellationToken);
             Record(tenant!, source, before.EntityKey, before.Id, AuditAction.Deleted, DomainEventTypes.RecordDeleted, before.Values, after: null, before.Version + 1, reason: null, CompanyIdOf(store, before.Values));
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return RecordResult<bool>.Ok(true);
@@ -427,6 +450,7 @@ public sealed class RecordPipeline(
                 before, after, outcome.TargetAfter.Version, reason: null, CompanyIdOf(store, outcome.TargetAfter.Values));
             Record(tenant, source, entityKey, request.SourceId, AuditAction.Merged, DomainEventTypes.RecordMerged,
                 outcome.SourceBefore.Values, gone, outcome.SourceBefore.Version + 1, reason: null, CompanyIdOf(store, outcome.SourceBefore.Values));
+            await RemoveSharesAsync(tenant, store, request.SourceId, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return RecordResult<MergeResult>.Ok(new MergeResult(outcome.TargetAfter, request.SourceId, [.. outcome.Impacts, .. plan.Impacts]));
         }
@@ -541,6 +565,15 @@ public sealed class RecordPipeline(
         return await references.PlanAsync(sharedKey, OwnerPrefix(store), sharedId, cancellationToken);
     }
 
+    // Silinen (ya da birleştirmede kaynak) ana kaydın paylaşım satırları aynı SaveChanges içinde silinir (ADR-0069).
+    private async Task RemoveSharesAsync(TenantContext tenant, IRecordStore store, Guid recordId, CancellationToken cancellationToken)
+    {
+        if (shareCleanup is not null && store.ScopeEntityKey == store.EntityKey)
+        {
+            await shareCleanup.RemoveForRecordAsync(tenant, store.EntityKey, recordId, cancellationToken);
+        }
+    }
+
     private static string OwnerPrefix(IRecordStore store) => store.EntityKey[..(store.EntityKey.IndexOf('.') + 1)];
 
     // Güncelleme sonrası sahip alanı değiştiyse yeni sahibin denetimi atama sayılır.
@@ -554,7 +587,8 @@ public sealed class RecordPipeline(
     /// Adım 4, veri kapsamı: kayıt türünün sorumlu alanı varsa sorumlu kişinin kapsamında olmalıdır. Sorumlusu boş kayıt
     /// yalnızca "tüm kayıtlar" kapsamında görünür. Kapsam istek başına bir kez hesaplanır (servis saklar).
     /// </summary>
-    private async Task<bool> InScopeAsync(TenantContext tenant, IRecordStore store, RecordData record, RecordScopeOperation operation, CancellationToken cancellationToken)
+    private async Task<bool> InScopeAsync(
+        TenantContext tenant, IRecordStore store, RecordData record, RecordScopeOperation operation, CancellationToken cancellationToken, bool allowShare = true)
     {
         // Şirket kapsamı (ADR-0008): şirket kapsamlı kayıt yalnızca erişilebilir şirketlerde görünür.
         if (!InCompanyScope(store, record))
@@ -573,8 +607,26 @@ public sealed class RecordPipeline(
             return true;
         }
 
-        return await store.IsInOwnerScopeAsync(record, owners, cancellationToken);
+        if (await store.IsInOwnerScopeAsync(record, owners, cancellationToken))
+        {
+            return true;
+        }
+
+        // Kayıt paylaşımı (ADR-0069): sahip kapsamının alternatifi; şirket kapsamı yukarıda zaten geçti. Alt kayıtta ana kaydın kimliğini
+        // depodan öğrenmenin yolu yoktur; yalnızca ana kayıtta (kapsam anahtarı = kendi anahtarı) uygulanır.
+        return allowShare
+            && shares is not null
+            && store.ScopeEntityKey == store.EntityKey
+            && await shares.HasRightAsync(tenant, store.ScopeEntityKey, record.Id, ToShareRight(operation), cancellationToken);
     }
+
+    private static RecordShareRights ToShareRight(RecordScopeOperation operation) => operation switch
+    {
+        RecordScopeOperation.Update => RecordShareRights.Update,
+        RecordScopeOperation.Delete => RecordShareRights.Delete,
+        RecordScopeOperation.Assign => RecordShareRights.Assign,
+        _ => RecordShareRights.Read,
+    };
 
     /// <summary>
     /// Güncelleme/silme için iki aşamalı kapsam kapısı: önce okuma kapsamı (kayıt yok ya da okunamıyorsa 404, varlığı sızmaz),
