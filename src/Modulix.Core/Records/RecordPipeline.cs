@@ -83,7 +83,7 @@ public sealed class RecordPipeline(
         };
 
         // Kayıt paylaşımı (ADR-0069): sahip kapsamı varsa paylaşılan ana kayıtlar da görünür (süzgeç: Owner in Owners OR Id in SharedIds).
-        if (normalized.Owners is not null && shares is not null && store.ScopeEntityKey == store.EntityKey
+        if (normalized.Owners is not null && shares is not null && SharesApply(store)
             && await shares.SharedRecordIdsAsync(tenant!, store.ScopeEntityKey, RecordScopeOperation.Read, cancellationToken) is { Count: > 0 } sharedIds)
         {
             normalized = normalized with { SharedIds = sharedIds };
@@ -612,13 +612,21 @@ public sealed class RecordPipeline(
             return true;
         }
 
-        // Kayıt paylaşımı (ADR-0069): sahip kapsamının alternatifi; şirket kapsamı yukarıda zaten geçti. Alt kayıtta ana kaydın kimliğini
-        // depodan öğrenmenin yolu yoktur; yalnızca ana kayıtta (kapsam anahtarı = kendi anahtarı) uygulanır.
-        return allowShare
-            && shares is not null
-            && store.ScopeEntityKey == store.EntityKey
-            && await shares.HasRightAsync(tenant, store.ScopeEntityKey, record.Id, ToShareRight(operation), cancellationToken);
+        // Kayıt paylaşımı (ADR-0069): sahip kapsamının alternatifi; şirket kapsamı yukarıda zaten geçti. Ana kayıtta kendi kimliği,
+        // alt kayıtta (IParentScopedRecordStore) ana kaydın kimliği sorulur; ana kayda verilen hak alt kayda aynen iner.
+        if (!allowShare || shares is null || !SharesApply(store))
+        {
+            return false;
+        }
+
+        Guid? sharedId = store.ScopeEntityKey == store.EntityKey ? record.Id : ((IParentScopedRecordStore)store).ParentIdOf(record);
+        return sharedId is { } id
+            && await shares.HasRightAsync(tenant, store.ScopeEntityKey, id, ToShareRight(operation), cancellationToken);
     }
+
+    // Paylaşım ana kayıtta ya da ana kaydın kimliğini bildiren alt kayıt deposunda uygulanır.
+    private static bool SharesApply(IRecordStore store) =>
+        store.ScopeEntityKey == store.EntityKey || store is IParentScopedRecordStore;
 
     private static RecordShareRights ToShareRight(RecordScopeOperation operation) => operation switch
     {

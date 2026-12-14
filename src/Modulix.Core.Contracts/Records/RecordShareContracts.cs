@@ -53,6 +53,17 @@ public interface IRecordShareResolver
 }
 
 /// <summary>
+/// İsteğe bağlı depo yeteneği (ADR-0069): kapsamı ana kayıttan türeyen alt kayıt deposu (<see cref="IRecordStore.ScopeEntityKey"/> kendi
+/// anahtarından farklı) ana kaydın kimliğini bildirirse boru hattı paylaşımı alt kayda da uygular: alt kayıt, paylaşılan ana kaydı izler.
+/// Bu arayüzü uygulamayan alt kayıt deposu paylaşımı tanımaz.
+/// </summary>
+public interface IParentScopedRecordStore
+{
+    /// <summary>Kaydın <see cref="IRecordStore.ScopeEntityKey"/> türündeki ana kaydının kimliği; bilinmiyorsa null (paylaşım uygulanmaz).</summary>
+    Guid? ParentIdOf(RecordData record);
+}
+
+/// <summary>
 /// Kayıt silinince (ya da birleştirmede kaynak kayıt gidince) paylaşım satırlarının temizliği (ADR-0069). Satırlar yalnızca bağlam
 /// değişikliği olarak işaretlenir; <c>SaveChanges</c> çağıranındır (kayıtla aynı transaction).
 /// </summary>
