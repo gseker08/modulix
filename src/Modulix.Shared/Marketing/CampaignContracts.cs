@@ -52,6 +52,58 @@ public sealed record SaveCampaignRequest(
     string? CostCurrency = null,
     string? Topic = null);
 
+/// <summary>Kampanya planlama görevi. Durum: Open, InProgress, Done, Cancelled. <c>CompletedAt</c> sunucuda durumdan türer; kampanya oluşturulduktan sonra değişmez.</summary>
+public sealed record CampaignTaskDto(
+    Guid Id,
+    long Version,
+    Guid CampaignId,
+    string Subject,
+    string? Description,
+    Guid? AssigneeId,
+    DateOnly? DueOn,
+    string Status,
+    DateTimeOffset? CompletedAt);
+
+public sealed record SaveCampaignTaskRequest(
+    long Version = 0,
+    Guid? CampaignId = null,
+    string? Subject = null,
+    string? Description = null,
+    Guid? AssigneeId = null,
+    DateOnly? DueOn = null,
+    string? Status = null);
+
+/// <summary>
+/// Kampanya etkinliği. Tür: PhoneRound, Event, Mail, Other; durum: Proposed, Pending, InProgress, Done, Cancelled.
+/// <c>Budget</c> ve <c>ActualCost</c> marketing.financials.read iznine bağlıdır (izinsiz okuyucuya gelmez, yazılamaz).
+/// </summary>
+public sealed record CampaignActivityDto(
+    Guid Id,
+    long Version,
+    Guid CampaignId,
+    string Subject,
+    string Type,
+    DateTimeOffset? PlannedStart,
+    DateTimeOffset? PlannedEnd,
+    decimal? Budget,
+    decimal? ActualCost,
+    Guid? OwnerId,
+    string Status,
+    string? Notes);
+
+public sealed record SaveCampaignActivityRequest(
+    long Version = 0,
+    Guid? CampaignId = null,
+    string? Subject = null,
+    string? Type = null,
+    DateTimeOffset? PlannedStart = null,
+    DateTimeOffset? PlannedEnd = null,
+    decimal? Budget = null,
+    decimal? ActualCost = null,
+    Guid? OwnerId = null,
+    string? Status = null,
+    string? Notes = null);
+
 /// <summary>Hedef kitle girdisi: <c>SegmentId</c> ya da <c>TargetId</c>'den tam biri (hedef: taraf, ortak kişi ya da lead kimliği). Mod: Include, Exclude.</summary>
 public sealed record CampaignAudienceEntryDto(Guid Id, long Version, Guid CampaignId, string Mode, Guid? SegmentId, Guid? TargetId, string? Reason, Guid? AddedBy);
 

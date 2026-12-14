@@ -153,6 +153,10 @@ public static class MarketingAccess
     public const string SegmentsWrite = "marketing.segments.write";
     public const string SegmentsPublish = "marketing.segments.publish";
     public const string JourneysPublish = "marketing.journeys.publish";
+    public const string CampaignTasksRead = "marketing.campaign-tasks.read";
+    public const string CampaignTasksWrite = "marketing.campaign-tasks.write";
+    public const string CampaignActivitiesRead = "marketing.campaign-activities.read";
+    public const string CampaignActivitiesWrite = "marketing.campaign-activities.write";
     public const string RecipientsRead = "marketing.recipients.read";
     public const string CampaignsRead = "marketing.campaigns.read";
     public const string FinancialsRead = "marketing.financials.read";
