@@ -41,6 +41,9 @@ internal sealed class PlatformAdministration(
 {
     public const int MaxPageSize = 50;
 
+    /// <summary>Firma kullanıcı listesinin üst sınırı.</summary>
+    public const int MaxMembers = 200;
+
     /// <summary>Denetim kaydındaki kayıt türü.</summary>
     public const string TenantEntityKey = "core.tenant";
 
@@ -139,6 +142,60 @@ internal sealed class PlatformAdministration(
                 .Where(e => order.ContainsKey(e.ModuleKey))
                 .OrderBy(e => order[e.ModuleKey])
                 .Select(e => new TenantEntitlement(e.ModuleKey, e.IsEnabled, e.Source, e.ValidUntil, e.Note))]);
+    }
+
+    public async Task<PlatformTenantMemberList?> ListMembersAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        if (!await db.Tenants.AsNoTracking().AnyAsync(t => t.Id == tenantId, cancellationToken))
+        {
+            return null;
+        }
+
+        // Rol atamaları firma verisidir (RLS): firmanın kendi kapsamında okunur, süzgeç atlanmaz. Üyelikler platform
+        // tablosudur (RLS ve sorgu süzgeci yok); firma süzgeci burada açıkça yazılır.
+        await using var scope = tenantScopes.Create(new TenantContext(tenantId, Guid.Empty, Guid.Empty));
+        var tenantDb = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        var members = tenantDb.Memberships.AsNoTracking().Where(m => m.TenantId == tenantId && m.Status != MembershipStatus.Support);
+        var total = await members.CountAsync(cancellationToken);
+        var rows = await (
+            from membership in members
+            join user in tenantDb.Users.AsNoTracking() on membership.UserId equals user.Id
+            orderby user.DisplayName, membership.Id
+            select new
+            {
+                membership.Id,
+                user.DisplayName,
+                Email = user.Email ?? string.Empty,
+                Phone = user.PhoneNumber,
+                membership.Status,
+                membership.LastSignInAt,
+            })
+            .Take(MaxMembers)
+            .ToListAsync(cancellationToken);
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var roleRows = await (
+            from assignment in tenantDb.MembershipRoles.AsNoTracking()
+            join role in tenantDb.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+            where ids.Contains(assignment.MembershipId)
+            select new { assignment.MembershipId, role.Name, role.IsSystem })
+            .ToListAsync(cancellationToken);
+        var rolesByMembership = roleRows.GroupBy(r => r.MembershipId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var items = rows.Select(r =>
+        {
+            var roles = rolesByMembership.GetValueOrDefault(r.Id) ?? [];
+            return new PlatformTenantMember(
+                r.Id,
+                r.DisplayName,
+                r.Email,
+                string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone,
+                r.Status,
+                [.. roles.Select(x => x.Name).Order(StringComparer.CurrentCulture)],
+                roles.Any(x => x.IsSystem),
+                r.LastSignInAt);
+        }).ToList();
+        return new PlatformTenantMemberList(items, total, total > items.Count);
     }
 
     public async Task<TenantCreationResult> CreateTenantAsync(TenantCreation creation, Guid actingUserId, CancellationToken cancellationToken)

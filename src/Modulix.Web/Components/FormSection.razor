@@ -22,14 +22,46 @@
         {
             <div class="section-card-actions">@Actions</div>
         }
+        @if (Collapsible)
+        {
+            <IconAction Icon="@(collapsed ? "chevron-right" : "chevron-down")"
+                        Label="@Texts.Get(collapsed ? "common.expand" : "common.collapse")"
+                        OnClick="Toggle" aria-expanded="@(collapsed ? "false" : "true")" aria-controls="@bodyId" />
+        }
     </div>
-    <div class="section-card-body">
-        @ChildContent
-    </div>
+    @if (!Collapsible || !collapsed)
+    {
+        <div id="@(Collapsible ? bodyId : null)" class="section-card-body">
+            @ChildContent
+        </div>
+    }
 </section>
 
 @code {
     private readonly string headingId = $"section-{Guid.NewGuid():N}";
+    private string bodyId => headingId + "-body";
+    private bool collapsed;
+    private bool collapseInitialized;
+
+    protected override void OnParametersSet()
+    {
+        // Başlangıç durumu yalnızca ilk çizimde uygulanır; sonra kullanıcının seçimi korunur.
+        if (!collapseInitialized)
+        {
+            collapsed = Collapsible && InitiallyCollapsed;
+            collapseInitialized = true;
+        }
+    }
+
+    private void Toggle() => collapsed = !collapsed;
+
+    /// <summary>Başlığın sağına aç/kapa düğmesi koyar; kapalıyken gövde çizilmez.</summary>
+    [Parameter]
+    public bool Collapsible { get; set; }
+
+    /// <summary><see cref="Collapsible"/> iken ilk çizimde kapalı başlar.</summary>
+    [Parameter]
+    public bool InitiallyCollapsed { get; set; }
 
     [Parameter, EditorRequired]
     public string Title { get; set; } = "";
