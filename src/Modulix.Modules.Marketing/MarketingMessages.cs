@@ -112,6 +112,19 @@ internal static class MarketingMessages
             ServerMessage.Of("marketing.server.audience.snapshot-no-delete", "Dondurulmuş hedef kitle silinemez.");
     }
 
+    /// <summary>Kampanya planlama görevleri ve etkinlikleri.</summary>
+    public static class Planning
+    {
+        public static ServerMessage ArchivedLocked =>
+            ServerMessage.Of("marketing.server.planning.archived-locked", "Arşivlenen kampanyanın planlaması değiştirilemez; önce geri alın.");
+
+        public static ServerMessage EndBeforeStart =>
+            ServerMessage.Of("marketing.server.planning.end-before-start", "Bitiş zamanı başlangıçtan önce olamaz.");
+
+        public static ServerMessage NoDelete =>
+            ServerMessage.Of("marketing.server.planning.no-delete", "Planlama görevi ya da etkinliği olan kampanya silinemez; arşivleyin.");
+    }
+
     /// <summary>Segment kaydı, üyeleri ve sürümleri.</summary>
     public static class Segment
     {

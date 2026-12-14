@@ -25,6 +25,11 @@ internal static class CampaignEndpoints
         ResourceEndpoints.MapResource<AudienceSnapshotDto, SaveAudienceSnapshotRequest>(group, Prefix, "audience-snapshots", MarketingModule.Entities.AudienceSnapshot,
             MarketingModule.Permissions.CampaignsRead, MarketingModule.Permissions.CampaignsAudience);
 
+        ResourceEndpoints.MapResource<CampaignTaskDto, SaveCampaignTaskRequest>(group, Prefix, "campaign-tasks", MarketingModule.Entities.CampaignTask,
+            MarketingModule.Permissions.CampaignTasksRead, MarketingModule.Permissions.CampaignTasksWrite);
+        ResourceEndpoints.MapResource<CampaignActivityDto, SaveCampaignActivityRequest>(group, Prefix, "campaign-activities", MarketingModule.Entities.CampaignActivity,
+            MarketingModule.Permissions.CampaignActivitiesRead, MarketingModule.Permissions.CampaignActivitiesWrite);
+
         RunEndpoints.MapRunEndpoints(group);
         ResponseEndpoints.MapResponseEndpoints(group);
         ReportEndpoints.MapReportEndpoints(group);
