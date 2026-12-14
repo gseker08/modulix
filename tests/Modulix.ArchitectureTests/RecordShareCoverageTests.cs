@@ -10,10 +10,20 @@ public class RecordShareCoverageTests
 {
     private const string CallMarker = "GetOwnersAsync(";
 
-    /// <summary>Paylaşımı uygulayan çağıranlar (boru hattı; CRM ana sahipli depolar sorguyu <c>RecordQuery.SharedIds</c> ile genişletir).</summary>
+    /// <summary>Paylaşımı uygulayan çağıranlar (boru hattı; CRM depoları sorguyu <c>RecordQuery.SharedIds</c> ile, bağ doğrulayıcılar <c>GetSharedIdsAsync</c> ile genişletir; alt kayıt ana kaydı izler).</summary>
     private static readonly HashSet<string> Shared =
     [
         "src/Modulix.Core/Records/RecordPipeline.cs",
+        "src/Modulix.Modules.Crm/Records/ActivityChildStores.cs",
+        "src/Modulix.Modules.Crm/Records/ActivityLinkTargets.cs",
+        "src/Modulix.Modules.Crm/Records/CompanyContactRecordStore.cs",
+        "src/Modulix.Modules.Crm/Records/CrmRecordStores.cs",
+        "src/Modulix.Modules.Crm/Records/CrmSharedRecordVisibility.cs",
+        "src/Modulix.Modules.Crm/Records/LeadAccess.cs",
+        "src/Modulix.Modules.Crm/Records/LeadRecordStore.cs",
+        "src/Modulix.Modules.Crm/Records/OpportunityChildStores.cs",
+        "src/Modulix.Modules.Crm/Records/QuoteRecordStores.cs",
+        "src/Modulix.Modules.Crm/Records/SalesSequenceRecordStores.cs",
     ];
 
     /// <summary>Paylaşımın bilinçli olarak uygulanmadığı dosyalar ve gerekçe.</summary>
@@ -38,20 +48,8 @@ public class RecordShareCoverageTests
         ["src/Modulix.Modules.Support/Records/SupportReader.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
     };
 
-    /// <summary>Paylaşımı henüz uygulamayan CRM ve çekirdek çağıranlar. Yalnızca küçülür (dilim 2).</summary>
-    private static readonly HashSet<string> Pending =
-    [
-        "src/Modulix.Modules.Crm/Records/ActivityChildStores.cs",
-        "src/Modulix.Modules.Crm/Records/ActivityLinkTargets.cs",
-        "src/Modulix.Modules.Crm/Records/CompanyContactRecordStore.cs",
-        "src/Modulix.Modules.Crm/Records/CrmRecordStores.cs",
-        "src/Modulix.Modules.Crm/Records/CrmSharedRecordVisibility.cs",
-        "src/Modulix.Modules.Crm/Records/LeadAccess.cs",
-        "src/Modulix.Modules.Crm/Records/LeadRecordStore.cs",
-        "src/Modulix.Modules.Crm/Records/OpportunityChildStores.cs",
-        "src/Modulix.Modules.Crm/Records/QuoteRecordStores.cs",
-        "src/Modulix.Modules.Crm/Records/SalesSequenceRecordStores.cs",
-    ];
+    /// <summary>Paylaşımı henüz uygulamayan CRM ve çekirdek çağıranlar. Yalnızca küçülür; şu an boş.</summary>
+    private static readonly HashSet<string> Pending = [];
 
     [Fact]
     public void Every_owner_scope_caller_is_classified()

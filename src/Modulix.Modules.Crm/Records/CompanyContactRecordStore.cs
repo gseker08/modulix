@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
@@ -45,7 +46,9 @@ internal static class CompanyLinks
         }
 
         var scope = await context.Access.GetOwnersAsync(CrmModule.Entities.Company, RecordScopeOperation.Read, cancellationToken);
-        return scope is null || (owner.OwnerId is { } ownerId && scope.Contains(ownerId));
+        return scope is null
+            || (owner.OwnerId is { } ownerId && scope.Contains(ownerId))
+            || (await context.Access.GetSharedIdsAsync(CrmModule.Entities.Company, RecordScopeOperation.Read, cancellationToken)).Contains(companyId);
     }
 
     /// <summary>
@@ -64,7 +67,8 @@ internal static class CompanyLinks
         {
             var owner = await context.Data.Set<Company>().AsNoTracking()
                 .Where(c => c.Id == companyId).Select(c => c.OwnerId).SingleOrDefaultAsync(cancellationToken);
-            if (owner is not { } ownerId || !scope.Contains(ownerId))
+            if ((owner is not { } ownerId || !scope.Contains(ownerId))
+                && !(await context.Access.GetSharedIdsAsync(CrmModule.Entities.Company, RecordScopeOperation.Update, cancellationToken)).Contains(companyId))
             {
                 throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
             }
@@ -82,7 +86,8 @@ internal static class CompanyLinks
 
         if (await context.Access.GetOwnersAsync(CrmModule.Entities.Contact, RecordScopeOperation.Update, cancellationToken) is { } scope
             && !await context.Data.Set<Contact>().AsNoTracking().Where(c => c.Id == contactId)
-                .Where(ContactRecordStore.VisibleTo(context.Data, scope)).AnyAsync(cancellationToken))
+                .Where(ContactRecordStore.VisibleTo(context.Data, scope)).AnyAsync(cancellationToken)
+            && !await SharedContactAsync(context, contactId, RecordScopeOperation.Update, cancellationToken))
         {
             throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
         }
@@ -99,11 +104,18 @@ internal static class CompanyLinks
         var query = context.Data.Set<Contact>().AsNoTracking().Where(c => c.Id == contactId);
         if (await context.Access.GetOwnersAsync(CrmModule.Entities.Contact, RecordScopeOperation.Read, cancellationToken) is { } scope)
         {
-            query = query.Where(ContactRecordStore.VisibleTo(context.Data, scope));
+            return await query.Where(ContactRecordStore.VisibleTo(context.Data, scope)).AnyAsync(cancellationToken)
+                || await SharedContactAsync(context, contactId, RecordScopeOperation.Read, cancellationToken);
         }
 
         return await query.AnyAsync(cancellationToken);
     }
+
+    // Kayıt paylaşımı (ADR-0069): kişi çağırana bu hakla paylaşılmışsa (kayıt var olmalı) kapsam dışı olsa da görünür/yazılabilir.
+    private static async Task<bool> SharedContactAsync(
+        CrmStoreContext context, Guid contactId, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        (await context.Access.GetSharedIdsAsync(CrmModule.Entities.Contact, operation, cancellationToken)).Contains(contactId)
+        && await context.Data.Set<Contact>().AsNoTracking().AnyAsync(c => c.Id == contactId, cancellationToken);
 }
 
 /// <summary>
@@ -176,6 +188,12 @@ internal sealed class CompanyContactRecordStore(CrmStoreContext context) : CrmRe
             .Where(c => c.Id == companyId).Select(c => c.OwnerId).SingleOrDefaultAsync(cancellationToken);
         return owner is { } ownerId && owners.Contains(ownerId);
     }
+
+    protected override Guid? ParentIdOf(RecordData record) =>
+        record.Values["companyId"]?.GetValue<string>() is { } text && Guid.TryParse(text, out var id) ? id : null;
+
+    protected override Expression<Func<CompanyContact, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        l => sharedParentIds.Contains(l.CompanyId);
 
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(
         CompanyContact entity, JsonObject values, CancellationToken cancellationToken)

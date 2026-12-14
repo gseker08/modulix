@@ -364,7 +364,8 @@ internal sealed class LeadRecordStore(CrmStoreContext context) : CrmRecordStore<
             var owner = await Context.Data.Set<Company>().AsNoTracking().Where(c => c.Id == companyId)
                 .Select(c => c.OwnerId).SingleOrDefaultAsync(cancellationToken);
             var visible = await Context.Access.CanAsync(CrmModule.Entities.Company, RecordOperation.Read, cancellationToken)
-                && (companyScope is null || (owner is { } ownerId && companyScope.Contains(ownerId)));
+                && (companyScope is null || (owner is { } ownerId && companyScope.Contains(ownerId))
+                    || (await Context.Access.GetSharedIdsAsync(CrmModule.Entities.Company, RecordScopeOperation.Read, cancellationToken)).Contains(companyId));
             if (!visible)
             {
                 errors.Add(new RecordFieldError("companyId", CrmMessages.Lookup.CompanyNotFound));
@@ -375,7 +376,9 @@ internal sealed class LeadRecordStore(CrmStoreContext context) : CrmRecordStore<
         {
             var visible = await Context.Access.CanAsync(CrmModule.Entities.Contact, RecordOperation.Read, cancellationToken)
                 && (contactScope is null || await Context.Data.Set<Contact>().AsNoTracking().Where(c => c.Id == contactId)
-                    .Where(ContactRecordStore.VisibleTo(Context.Data, contactScope)).AnyAsync(cancellationToken));
+                    .Where(ContactRecordStore.VisibleTo(Context.Data, contactScope)).AnyAsync(cancellationToken)
+                    || ((await Context.Access.GetSharedIdsAsync(CrmModule.Entities.Contact, RecordScopeOperation.Read, cancellationToken)).Contains(contactId)
+                        && await Context.Data.Set<Contact>().AsNoTracking().AnyAsync(c => c.Id == contactId, cancellationToken)));
             if (!visible)
             {
                 errors.Add(new RecordFieldError("contactId", CrmMessages.Lookup.ContactNotFound));

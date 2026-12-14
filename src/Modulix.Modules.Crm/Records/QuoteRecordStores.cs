@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
@@ -441,7 +442,10 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         }
 
         var scope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Quote, RecordScopeOperation.Read, cancellationToken);
-        return scope is null || (quote.OwnerId is { } owner && scope.Contains(owner)) ? quote : null;
+        // Kayıt paylaşımı (ADR-0069): Read hakkıyla paylaşılan teklif de görünür.
+        return scope is null || (quote.OwnerId is { } owner && scope.Contains(owner))
+            || (await Context.Access.GetSharedIdsAsync(CrmModule.Entities.Quote, RecordScopeOperation.Read, cancellationToken)).Contains(id)
+            ? quote : null;
     }
 
     private async Task ValidateRelationsAsync(Quote entity, List<RecordFieldError> errors, CancellationToken cancellationToken)
@@ -596,6 +600,12 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         return owner is { } ownerId && owners.Contains(ownerId);
     }
 
+    protected override Guid? ParentIdOf(RecordData record) =>
+        record.Values["quoteId"]?.GetValue<string>() is { } text && Guid.TryParse(text, out var id) ? id : null;
+
+    protected override Expression<Func<QuoteLine, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        l => sharedParentIds.Contains(l.QuoteId);
+
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(QuoteLine entity, JsonObject values, CancellationToken cancellationToken)
     {
         var quoteId = FieldNamed("quoteId").Parse(values["quoteId"]).Value as Guid?;
@@ -696,7 +706,10 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         }
 
         var scope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Quote, RecordScopeOperation.Update, cancellationToken);
-        return scope is null || (parent.OwnerId is { } owner && scope.Contains(owner)) ? parent : null;
+        // Kayıt paylaşımı (ADR-0069): kalem yazımı teklifin güncellemesidir; Update hakkıyla paylaşılan teklif de yazılabilir.
+        return scope is null || (parent.OwnerId is { } owner && scope.Contains(owner))
+            || (await Context.Access.GetSharedIdsAsync(CrmModule.Entities.Quote, RecordScopeOperation.Update, cancellationToken)).Contains(quoteId)
+            ? parent : null;
     }
 
     // Fiyat kaynağı sunucudur: ürün satırında fiyat listeden hesaplanır; listeden farklı elle fiyat, serbest kalem ve indirim değişikliği

@@ -308,9 +308,16 @@ internal sealed class SalesSequenceEnrollmentRecordStore(CrmStoreContext context
         bool opportunitiesAll = opportunities && opportunityOwners is null;
         bool leadsScoped = leads && leadOwners is not null;
         bool opportunitiesScoped = opportunities && opportunityOwners is not null;
+
+        // Kayıt paylaşımı (ADR-0069): kapsamlı okumada Read hakkıyla paylaşılan aday/fırsatın adımları da görünür.
+        List<Guid?> sharedLeads = leadsScoped
+            ? [.. (await Context.Access.GetSharedIdsAsync(CrmModule.Entities.Lead, RecordScopeOperation.Read, cancellationToken)).Select(id => (Guid?)id)] : [];
+        List<Guid?> sharedOpportunities = opportunitiesScoped
+            ? [.. (await Context.Access.GetSharedIdsAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Read, cancellationToken)).Select(id => (Guid?)id)] : [];
         return source.Where(e =>
-            (e.LeadId != null && (leadsAll || (leadsScoped && leadSet.Any(l => l.Id == e.LeadId && leadIds.Contains(l.OwnerId)))))
-            || (e.OpportunityId != null && (opportunitiesAll || (opportunitiesScoped && opportunitySet.Any(o => o.Id == e.OpportunityId && opportunityIds.Contains(o.OwnerId))))));
+            (e.LeadId != null && (leadsAll || (leadsScoped && (leadSet.Any(l => l.Id == e.LeadId && leadIds.Contains(l.OwnerId)) || sharedLeads.Contains(e.LeadId)))))
+            || (e.OpportunityId != null && (opportunitiesAll || (opportunitiesScoped
+                && (opportunitySet.Any(o => o.Id == e.OpportunityId && opportunityIds.Contains(o.OwnerId)) || sharedOpportunities.Contains(e.OpportunityId))))));
     }
 
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(
@@ -446,13 +453,15 @@ internal sealed class SalesSequenceEnrollmentRecordStore(CrmStoreContext context
 
         var readScope = await Context.Access.GetOwnersAsync(entityKey, RecordScopeOperation.Read, cancellationToken);
         if (!found || !await Context.Access.CanAsync(entityKey, RecordOperation.Read, cancellationToken)
-            || (readScope is not null && !(ownerId is { } viewer && readScope.Contains(viewer))))
+            || (readScope is not null && !(ownerId is { } viewer && readScope.Contains(viewer))
+                && !(await Context.Access.GetSharedIdsAsync(entityKey, RecordScopeOperation.Read, cancellationToken)).Contains(id)))
         {
             throw new RecordValidationException([new RecordFieldError(field, CrmMessages.Sequence.TargetNotFound)]);
         }
 
         if (await Context.Access.GetOwnersAsync(entityKey, RecordScopeOperation.Update, cancellationToken) is { } updateScope
-            && !(ownerId is { } editor && updateScope.Contains(editor)))
+            && !(ownerId is { } editor && updateScope.Contains(editor))
+            && !(await Context.Access.GetSharedIdsAsync(entityKey, RecordScopeOperation.Update, cancellationToken)).Contains(id))
         {
             throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
         }

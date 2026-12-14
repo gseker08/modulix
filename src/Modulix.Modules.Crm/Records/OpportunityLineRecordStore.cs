@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Localization;
@@ -70,6 +71,11 @@ internal sealed class OpportunityLineRecordStore(CrmStoreContext context, IPrice
 
     protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         OpportunityLinks.InScopeAsync(Context, record, owners, cancellationToken);
+
+    protected override Guid? ParentIdOf(RecordData record) => OpportunityLinks.ParentId(record);
+
+    protected override Expression<Func<OpportunityLine, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        l => sharedParentIds.Contains(l.OpportunityId);
 
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(
         OpportunityLine entity, JsonObject values, CancellationToken cancellationToken)

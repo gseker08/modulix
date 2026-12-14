@@ -32,8 +32,12 @@ internal static class LeadAccess
             return true;
         }
 
-        return owner.OwnerId is { } ownerId
-            ? scope.Contains(ownerId)
-            : await permissions.HasPermissionAsync(CrmModule.Permissions.LeadsAssign, cancellationToken);
+        if (owner.OwnerId is { } ownerId ? scope.Contains(ownerId) : await permissions.HasPermissionAsync(CrmModule.Permissions.LeadsAssign, cancellationToken))
+        {
+            return true;
+        }
+
+        // Kayıt paylaşımı (ADR-0069): Read hakkıyla paylaşılan Lead de görünür.
+        return (await access.GetSharedIdsAsync(CrmModule.Entities.Lead, RecordScopeOperation.Read, cancellationToken)).Contains(leadId);
     }
 }

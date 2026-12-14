@@ -224,6 +224,60 @@ public class RecordShareAccessTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(4, ids.Distinct().Count());
     }
 
+    [Fact]
+    public async Task Child_records_follow_the_shared_parent_opportunity()
+    {
+        var env = await SetUpAsync();
+        using var owner = await LoginAsync(env.Owner);
+        using var target = await LoginAsync(env.Target);
+        using var outsider = await LoginAsync(env.Other);
+        var company = await CreateCompanyAsync(owner, "Alt kayıt firması");
+        var opportunity = await CreateOpportunityAsync(owner, "Alt kayıt fırsatı", company.Id);
+        var created = await owner.PostAsJsonAsync("/api/crm/opportunity-competitors", new SaveOpportunityCompetitorRequest(opportunity.Id, "Rakip A"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        string list = $"/api/crm/opportunity-competitors?opportunityId={opportunity.Id}";
+
+        // Paylaşımsız: ne hedef ne üçüncü kullanıcı alt kaydı görür.
+        Assert.Equal(0, (await target.GetFromJsonAsync<CrmPage<OpportunityCompetitorDto>>(list))!.TotalCount);
+
+        // Yalnız Read paylaşımı: alt kayıt hedefe görünür, üçüncü kullanıcıya görünmez; yazma 403.
+        await ShareAsync(env, opportunity.Id, env.Target, RecordShareRights.Read, "crm.opportunity");
+        Assert.Equal(1, (await target.GetFromJsonAsync<CrmPage<OpportunityCompetitorDto>>(list))!.TotalCount);
+        Assert.Equal(0, (await outsider.GetFromJsonAsync<CrmPage<OpportunityCompetitorDto>>(list))!.TotalCount);
+        var denied = await target.PostAsJsonAsync("/api/crm/opportunity-competitors", new SaveOpportunityCompetitorRequest(opportunity.Id, "Rakip B"));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        // Update paylaşımı alt kayıt eklemeye yeter.
+        await ShareAsync(env, opportunity.Id, env.Target, RecordShareRights.Update, "crm.opportunity");
+        var added = await target.PostAsJsonAsync("/api/crm/opportunity-competitors", new SaveOpportunityCompetitorRequest(opportunity.Id, "Rakip B"));
+        Assert.True(added.StatusCode == HttpStatusCode.Created, await added.Content.ReadAsStringAsync());
+        Assert.Equal(2, (await target.GetFromJsonAsync<CrmPage<OpportunityCompetitorDto>>(list))!.TotalCount);
+    }
+
+    [Fact]
+    public async Task Record_can_link_to_a_shared_company_but_not_to_an_unshared_one()
+    {
+        var env = await SetUpAsync();
+        using var owner = await LoginAsync(env.Owner);
+        using var target = await LoginAsync(env.Target);
+        var shared = await CreateCompanyAsync(owner, "Paylaşılan bağ firması");
+        var hidden = await CreateCompanyAsync(owner, "Paylaşılmayan bağ firması");
+        await ShareAsync(env, shared.Id, env.Target, RecordShareRights.Read);
+
+        // Hedef paylaşılan firmaya kendi sorumlusu olduğu fırsatı bağlayabilir; paylaşılmayana bağlayamaz.
+        var linked = await target.PostAsJsonAsync("/api/crm/opportunities", new SaveOpportunityRequest("Paylaşılan firmaya fırsat", shared.Id));
+        Assert.True(linked.StatusCode == HttpStatusCode.Created, await linked.Content.ReadAsStringAsync());
+        var refused = await target.PostAsJsonAsync("/api/crm/opportunities", new SaveOpportunityRequest("Paylaşılmayan firmaya fırsat", hidden.Id));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+    }
+
+    private static async Task<OpportunityDto> CreateOpportunityAsync(HttpClient client, string title, Guid companyId)
+    {
+        var response = await client.PostAsJsonAsync("/api/crm/opportunities", new SaveOpportunityRequest(title, companyId));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<OpportunityDto>())!;
+    }
+
     private async Task<int> CountSharesAsync(Guid tenantId, Guid recordId)
     {
         using var scope = factory.OpenScope(tenantId);
