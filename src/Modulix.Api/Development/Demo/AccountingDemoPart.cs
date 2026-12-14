@@ -29,6 +29,8 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
 
     public int Order => 70;
 
+    public bool AppliesTo(DemoSeedContext context) => true;
+
     public Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
         context.Api.AnyRecordAsync(AccountKey, cancellationToken);
 
@@ -37,25 +39,26 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
         // Muhasebe kayıtlarını mali işler sorumlusu girer.
         DemoApi finance = await context.AsAsync(context.UserOrAdmin("deniz").Key);
         CancellationToken ct = cancellationToken;
+        DemoBooks books = BooksFor(context);
 
         await finance.PostAsync($"{Api}/ledger-accounts/load-template", new { companyId = (Guid?)null }, ct);
         await SupportMarketingDemoTools.SetSettingAsync(context.Api, "accounting.journal.auto-post", "true", ct);
 
         (Dictionary<string, Guid> accounts, Guid companyId) = await CreateAccountsAsync(context, finance, ct);
-        Dictionary<string, JsonNode> sales = await CreateInvoicesAsync(context, finance, SalesKey, "sales-invoices", SalesInvoices, accounts, ct);
-        Dictionary<string, JsonNode> purchases = await CreateInvoicesAsync(context, finance, PurchaseKey, "purchase-invoices", PurchaseInvoices, accounts, ct);
+        Dictionary<string, JsonNode> sales = await CreateInvoicesAsync(context, finance, SalesKey, "sales-invoices", books.Sales, accounts, ct);
+        Dictionary<string, JsonNode> purchases = await CreateInvoicesAsync(context, finance, PurchaseKey, "purchase-invoices", books.Purchases, accounts, ct);
 
-        await CreateReturnAsync(context, finance, sales, ct);
-        await CreatePaymentsAsync(context, finance, ReceiptKey, "receipts", Receipts, accounts, sales, ct);
-        await CreatePaymentsAsync(context, finance, DisbursementKey, "disbursements", Disbursements, accounts, purchases, ct);
-        await CreateJournalAsync(context, finance, ct);
+        await CreateReturnAsync(context, finance, books, sales, ct);
+        await CreatePaymentsAsync(context, finance, ReceiptKey, "receipts", books.Receipts, accounts, sales, ct);
+        await CreatePaymentsAsync(context, finance, DisbursementKey, "disbursements", books.Disbursements, accounts, purchases, ct);
+        await CreateJournalAsync(context, finance, books.Journal, ct);
 
         if (context.HasModule("orders"))
         {
             await InvoiceOrdersAsync(context, finance, companyId, ct);
         }
 
-        await SendEDocumentsAsync(context, finance, sales, ct);
+        await SendEDocumentsAsync(context, finance, books, sales, ct);
     }
 
     /// <summary>Ana verideki etkin firmalara cari açar: müşteri rolündekiler alıcı, tedarikçi/taşıyıcı/müşavir rolündekiler satıcı.</summary>
@@ -126,10 +129,10 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
         return created;
     }
 
-    /// <summary>Kesilmiş bir satış faturasının ilk kaleminden kısmi iade: hasarlı teslim edilen paletler.</summary>
-    private static async Task CreateReturnAsync(DemoSeedContext context, DemoApi api, Dictionary<string, JsonNode> sales, CancellationToken ct)
+    /// <summary>Kesilmiş bir satış faturasının ilk kaleminden kısmi iade (hasarlı teslim edilen miktar).</summary>
+    private static async Task CreateReturnAsync(DemoSeedContext context, DemoApi api, DemoBooks books, Dictionary<string, JsonNode> sales, CancellationToken ct)
     {
-        if (!sales.TryGetValue(ReturnedInvoiceKey, out JsonNode? original))
+        if (!sales.TryGetValue(books.ReturnedInvoiceKey, out JsonNode? original))
         {
             return;
         }
@@ -140,9 +143,9 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
         {
             ["originalInvoiceId"] = Id(original).ToString(),
             ["invoiceDate"] = Iso(context.Today.AddDays(-6)),
-            ["supplierDocumentNo"] = "ANK2026000000318",
-            ["notes"] = "Teslimatta hasar tespit edilen 2 palet için iade.",
-            ["lines"] = new JsonArray(new JsonObject { ["originalLineId"] = line["lineId"]!.GetValue<Guid>().ToString(), ["quantity"] = 2m }),
+            ["supplierDocumentNo"] = books.ReturnDocumentNo,
+            ["notes"] = books.ReturnNotes,
+            ["lines"] = new JsonArray(new JsonObject { ["originalLineId"] = line["lineId"]!.GetValue<Guid>().ToString(), ["quantity"] = books.ReturnQuantity }),
         }, ct);
         await api.PostAsync($"{Api}/sales-returns/{Id(draft)}/issue", new { version = Version(draft) }, ct);
     }
@@ -190,10 +193,10 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
         }
     }
 
-    private static async Task CreateJournalAsync(DemoSeedContext context, DemoApi api, CancellationToken ct)
+    private static async Task CreateJournalAsync(DemoSeedContext context, DemoApi api, DemoJournal[] entries, CancellationToken ct)
     {
         Dictionary<string, Guid> ledger = new(StringComparer.Ordinal);
-        foreach (string code in JournalEntries.SelectMany(e => e.Lines).Select(l => l.Code).Distinct())
+        foreach (string code in entries.SelectMany(e => e.Lines).Select(l => l.Code).Distinct())
         {
             JsonNode page = (await api.GetAsync($"/api/records/{LedgerKey}?pageSize=50&search={code}", ct))!;
             JsonNode? match = page["items"]!.AsArray().FirstOrDefault(i => i!["values"]!["code"]!.GetValue<string>() == code);
@@ -203,7 +206,7 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
             }
         }
 
-        foreach (DemoJournal row in JournalEntries.Where(e => e.Lines.All(l => ledger.ContainsKey(l.Code))))
+        foreach (DemoJournal row in entries.Where(e => e.Lines.All(l => ledger.ContainsKey(l.Code))))
         {
             JsonNode entry = await WriteAsync(api, JournalKey, new JsonObject
             {
@@ -261,26 +264,32 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
     }
 
     /// <summary>e-Belge profili (simülasyon sağlayıcısı) ve kesilmiş iki satış faturasının gönderimi.</summary>
-    private static async Task SendEDocumentsAsync(DemoSeedContext context, DemoApi api, Dictionary<string, JsonNode> sales, CancellationToken ct)
+    private static async Task SendEDocumentsAsync(DemoSeedContext context, DemoApi api, DemoBooks books, Dictionary<string, JsonNode> sales, CancellationToken ct)
     {
-        bool acme = context.Tenant.Slug == "acme";
+        // Satıcı bilgisi: (unvan, vergi no, vergi dairesi, adres, ilçe, il, e-Fatura öneki, e-Arşiv öneki).
+        (string seller, string taxNumber, string taxOffice, string address, string district, string city, string prefix, string archive) = context.Tenant.Slug switch
+        {
+            "acme" => ("Acme Lojistik ve Antrepo Hizmetleri A.Ş.", "9876543210", "Çayırova", "Şekerpınar Mah. Lojistik Cad. No: 12", "Çayırova", "Kocaeli", "ACM", "ACA"),
+            "boyss" => ("Boyss Petrokimya San. ve Tic. A.Ş.", "6271045866", "Ümraniye", "Tatlısu Mah. Erkaya Sok. No: 1", "Ümraniye", "İstanbul", "BYS", "BYA"),
+            _ => ($"{context.Tenant.Name} A.Ş.", "9876543210", "Tuzla", "Aydınlı Mah. Nakliyeciler Sitesi B Blok No: 7", "Tuzla", "İstanbul", "BTA", "BTR"),
+        };
         await WriteAsync(context.Api, ProfileKey, new JsonObject
         {
-            ["sellerName"] = acme ? "Acme Lojistik ve Antrepo Hizmetleri A.Ş." : $"{context.Tenant.Name} A.Ş.",
-            ["taxNumber"] = "9876543210",
-            ["taxOffice"] = acme ? "Çayırova" : "Tuzla",
-            ["address"] = acme ? "Şekerpınar Mah. Lojistik Cad. No: 12" : "Aydınlı Mah. Nakliyeciler Sitesi B Blok No: 7",
-            ["district"] = acme ? "Çayırova" : "Tuzla",
-            ["city"] = acme ? "Kocaeli" : "İstanbul",
+            ["sellerName"] = seller,
+            ["taxNumber"] = taxNumber,
+            ["taxOffice"] = taxOffice,
+            ["address"] = address,
+            ["district"] = district,
+            ["city"] = city,
             ["eInvoiceEnabled"] = true,
             ["senderAlias"] = "urn:mail:defaultgb@ornek.com.tr",
-            ["invoicePrefix"] = acme ? "ACM" : "BTA",
-            ["archivePrefix"] = acme ? "ACA" : "BTR",
+            ["invoicePrefix"] = prefix,
+            ["archivePrefix"] = archive,
             ["defaultScenario"] = "basic",
             ["provider"] = "simulation",
         }, ct);
 
-        foreach (string key in EDocumentInvoiceKeys.Where(sales.ContainsKey))
+        foreach (string key in books.EDocumentInvoiceKeys.Where(sales.ContainsKey))
         {
             await api.PostAsync($"{Api}/e-documents/send", new { invoiceId = Id(sales[key]) }, ct);
         }

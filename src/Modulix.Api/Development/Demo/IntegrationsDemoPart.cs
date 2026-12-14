@@ -17,6 +17,8 @@ public sealed class IntegrationsDemoPart : IDemoSeedPart
 
     public int Order => 92;
 
+    public bool AppliesTo(DemoSeedContext context) => true;
+
     public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
         (await context.Api.GetAsync(Webhooks, cancellationToken))!.AsArray().Count > 0;
 

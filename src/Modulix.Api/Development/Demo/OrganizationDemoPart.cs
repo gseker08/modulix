@@ -16,54 +16,46 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
 
     public int Order => 12;
 
+    public bool AppliesTo(DemoSeedContext context) => true;
+
     public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
         await HasTeamsAsync(context, cancellationToken) && !await HasPendingStartersAsync(context, cancellationToken);
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
-        bool acme = context.Tenant.Slug == "acme";
+        Setup setup = Setup.For(context.Tenant.Slug);
         if (await HasTeamsAsync(context, cancellationToken))
         {
             // Kurulum daha önce yazılmış; yalnızca sonradan açılan modüllerle kullanılabilir hale gelen sektör alt profilleri eklenir.
-            await SeedSectorAsync(context, acme, cancellationToken);
+            await SeedSectorAsync(context, setup, cancellationToken);
             return;
         }
 
-        await SeedProfileAsync(context, acme, cancellationToken);
-        await SeedBranchesAsync(context, acme, cancellationToken);
-        await SeedRolesAsync(context, acme, cancellationToken);
+        await SeedProfileAsync(context, setup, cancellationToken);
+        await SeedBranchesAsync(context, setup, cancellationToken);
+        await SeedRolesAsync(context, setup, cancellationToken);
         await SeedExchangeRatesAsync(context, cancellationToken);
         await SeedHolidaysAsync(context, cancellationToken);
         await SeedNumberSeriesAsync(context, cancellationToken);
         await SeedRelationshipsAsync(context, cancellationToken);
-        await SeedSectorAsync(context, acme, cancellationToken);
-        await SeedCustomizationAsync(context, cancellationToken);
+        await SeedSectorAsync(context, setup, cancellationToken);
+        await SeedCustomizationAsync(context, setup, cancellationToken);
 
         // Ekipler en sonda: bölümün "dolu" işareti (yarıda kalan çalıştırma yeniden denenebilsin).
-        await SeedTeamsAsync(context, acme, cancellationToken);
+        await SeedTeamsAsync(context, setup, cancellationToken);
     }
 
-    private static async Task SeedProfileAsync(DemoSeedContext context, bool acme, CancellationToken ct)
+    private static async Task SeedProfileAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
     {
-        Dictionary<string, string> wanted = acme
-            ? new()
-            {
-                ["core.profile.legal-name"] = "Acme Lojistik ve Antrepo Hizmetleri A.Ş.",
-                ["core.profile.tax-office"] = "Tuzla",
-                ["core.profile.tax-number"] = "5490089346",
-                ["core.profile.address"] = "Aydınlı Mah. Lojistik Cad. No: 42\nTuzla / İstanbul",
-                ["core.profile.phone"] = "0216 555 40 40",
-                ["core.profile.email"] = "info@acmelojistik.demo",
-            }
-            : new()
-            {
-                ["core.profile.legal-name"] = "Beta Taşımacılık Ticaret Ltd. Şti.",
-                ["core.profile.tax-office"] = "Kazımkarabekir",
-                ["core.profile.tax-number"] = "1750066914",
-                ["core.profile.address"] = "Nakliyeciler Sitesi C Blok No: 21\nYakutiye / Erzurum",
-                ["core.profile.phone"] = "0442 555 60 60",
-                ["core.profile.email"] = "bilgi@betatasimacilik.demo",
-            };
+        Dictionary<string, string> wanted = new()
+        {
+            ["core.profile.legal-name"] = setup.LegalName,
+            ["core.profile.tax-office"] = setup.TaxOffice,
+            ["core.profile.tax-number"] = setup.TaxNumber,
+            ["core.profile.address"] = setup.Address,
+            ["core.profile.phone"] = setup.Phone,
+            ["core.profile.email"] = setup.Email,
+        };
 
         JsonNode settings = (await context.Api.GetAsync("/api/settings", ct))!;
         JsonObject values = [];
@@ -79,7 +71,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         await context.Api.PutAsync("/api/settings", new JsonObject { ["values"] = values }, ct);
 
         // Logo: firmanın vurgu renginde küçük bir kare (gerçek logo arayüzden yüklenir).
-        using ByteArrayContent logo = new(acme ? DemoFiles.Png(96, 96, 14, 116, 144) : DemoFiles.Png(96, 96, 180, 83, 9));
+        using ByteArrayContent logo = new(DemoFiles.Png(96, 96, setup.Logo.R, setup.Logo.G, setup.Logo.B));
         logo.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         using HttpResponseMessage response = await context.Api.Http.PutAsync("/api/settings/logo", logo, ct);
         if (!response.IsSuccessStatusCode)
@@ -88,12 +80,12 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         }
     }
 
-    private static async Task SeedBranchesAsync(DemoSeedContext context, bool acme, CancellationToken ct)
+    private static async Task SeedBranchesAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
     {
         JsonArray companies = (await context.Api.GetAsync("/api/companies", ct))!.AsArray();
         Guid companyId = companies.First(c => c!["isDefault"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
 
-        string[] names = acme ? ["Tuzla Merkez", "Gebze Antrepo", "Mersin Liman Ofisi"] : ["Erzurum Merkez", "Trabzon Aktarma"];
+        string[] names = setup.Branches;
         List<Guid> branchIds = [];
         foreach (string name in names)
         {
@@ -104,7 +96,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         for (int i = 0; i < context.Users.Count; i++)
         {
             DemoUser user = context.Users[i];
-            Guid branchId = user.Key is "burak" or "hakan" ? branchIds[1] : branchIds[0];
+            Guid branchId = setup.FieldMembers.Contains(user.Key) ? branchIds[1] : branchIds[0];
             await context.Api.PutAsync($"/api/memberships/{user.MembershipId}/companies", new
             {
                 assignments = new[] { new { companyId, branchId } },
@@ -112,22 +104,9 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         }
     }
 
-    private static async Task SeedTeamsAsync(DemoSeedContext context, bool acme, CancellationToken ct)
+    private static async Task SeedTeamsAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
     {
-        (string Name, string Description, string[] Members)[] teams = acme
-            ?
-            [
-                ("Yönetim", "Genel müdürlük ve mali işler", ["ayse", "deniz"]),
-                ("Satış", "Kurumsal satış ve teklif ekibi", ["can", "ayse"]),
-                ("Operasyon ve Depo", "Sevkiyat planlama, filo ve antrepo operasyonu", ["burak"]),
-                ("Müşteri Hizmetleri", "Destek talepleri ve müşteri iletişimi", ["elif"]),
-                ("İnsan Kaynakları", "İşe alım, izin ve masraf süreçleri", ["zeynep"]),
-            ]
-            :
-            [
-                ("Yönetim", "Firma yönetimi ve mali işler", ["mehmet", "deniz"]),
-                ("Sevkiyat Planlama", "Sefer planlama ve sürücü koordinasyonu", ["hakan", "mehmet"]),
-            ];
+        (string Name, string Description, string[] Members)[] teams = setup.Teams;
 
         foreach ((string name, string description, string[] members) in teams)
         {
@@ -143,7 +122,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
     /// Hazır rol şablonlarından roller oluşturur ve üyelere görevlerine uyan rolü (Yönetici rolüne ek olarak) atar. Bir role menü
     /// düzeni ve kayıt türüne özel kapsam verilir; kök departmana da bir rol bağlanır.
     /// </summary>
-    private static async Task SeedRolesAsync(DemoSeedContext context, bool acme, CancellationToken ct)
+    private static async Task SeedRolesAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
     {
         JsonArray templates = (await context.Api.GetAsync("/api/roles/templates", ct))!.AsArray();
         JsonArray existing = (await context.Api.GetAsync("/api/roles", ct))!.AsArray();
@@ -206,20 +185,18 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
 
         Guid fieldRoleId = await context.Api.CreateAsync("/api/roles", new JsonObject
         {
-            ["name"] = acme ? "Saha Personeli (salt okuma)" : "Sürücü Koordinatörü (salt okuma)",
+            ["name"] = setup.FieldRoleName,
             ["permissions"] = new JsonArray([.. readOnly.Select(p => (JsonNode?)JsonValue.Create(p))]),
             ["scope"] = 2, // RecordScope.Team
             ["assignLevel"] = 3, // RoleAssignLevel.Both: kullanıcıya ve departmana atanabilir
             ["scopeOverrides"] = overrides,
         }, ct);
 
-        string moduleKey = acme ? "crm" : "logistics";
-        string[] menuKeys = acme ? ["crm.companies", "crm.contacts", "crm.activities"] : ["logistics.shipments", "logistics.trips", "logistics.drivers"];
+        string[] menuKeys = setup.FieldRoleMenu;
         await context.Api.PutAsync($"/api/roles/{fieldRoleId}/menu", new
         {
             items = menuKeys.Select((key, index) => new { itemKey = key, order = (int?)(index + 1), hidden = false }).ToArray(),
         }, ct);
-        _ = moduleKey;
 
         JsonArray units = (await context.Api.GetAsync("/api/business-units", ct))!.AsArray();
         Guid rootId = units.First(u => u!["parentId"] is null)!["id"]!.GetValue<Guid>();
@@ -305,32 +282,32 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
                     ["roleCode"] = role,
                     ["status"] = DemoMasterData.RelationshipStatusOf(company),
                     ["startDate"] = context.Today.AddMonths(-(6 + company.Name.Length % 30)).ToString("yyyy-MM-dd"),
-                    ["notes"] = DemoMasterData.RelationshipNote(role),
+                    ["notes"] = DemoMasterData.RelationshipNote(company, role),
                 }, ct);
             }
         }
     }
 
+    /// <summary>Elle kurulan ekip var mı? Departmanın otomatik varsayılan ekibi (ADR-0068) firma açılırken oluştuğu için sayılmaz.</summary>
     private static async Task<bool> HasTeamsAsync(DemoSeedContext context, CancellationToken ct) =>
-        (await context.Api.GetAsync("/api/teams", ct))!.AsArray().Count > 0;
+        (await context.Api.GetAsync("/api/teams", ct))!.AsArray().Any(t => t!["isDepartmentDefault"]?.GetValue<bool>() != true);
 
-    private static string[] WantedStarters(bool acme) => acme ? ["kara-tasimaciligi", "gumruklu-antrepo"] : ["kara-tasimaciligi"];
 
     /// <summary>İstenen alt profil başlangıcı artık eklenebilir (modülleri açık) ama henüz eklenmemiş mi?</summary>
     private static async Task<bool> HasPendingStartersAsync(DemoSeedContext context, CancellationToken ct)
     {
-        string[] wanted = WantedStarters(context.Tenant.Slug == "acme");
+        string[] wanted = Setup.For(context.Tenant.Slug).Starters;
         JsonArray starters = (await context.Api.GetAsync("/api/customization/sub-profiles/starters", ct))!.AsArray();
         return starters.Any(s => wanted.Contains(s!["key"]!.GetValue<string>())
             && s["missingModules"]!.AsArray().Count == 0 && !s["added"]!.GetValue<bool>());
     }
 
     /// <summary>Faaliyet seçimi (lojistik kataloğundan) ve hazır alt profiller; alt profili etkinleştirmek özel alanlarını kurar.</summary>
-    private static async Task SeedSectorAsync(DemoSeedContext context, bool acme, CancellationToken ct)
+    private static async Task SeedSectorAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
     {
         JsonNode catalog = (await context.Api.GetAsync("/api/sectors/catalog", ct))!;
         JsonArray nodes = catalog is JsonArray array ? array : catalog["nodes"]!.AsArray();
-        string[] codes = acme ? ["karayolu-tasimaciligi", "gumruklu-antrepo"] : ["karayolu-tasimaciligi"];
+        string[] codes = setup.SectorCodes;
         Guid[] selected =
         [
             .. nodes.Where(n => codes.Contains(n!["code"]!.GetValue<string>())).Select(n => n!["id"]!.GetValue<Guid>()),
@@ -341,7 +318,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         }
 
         JsonArray starters = (await context.Api.GetAsync("/api/customization/sub-profiles/starters", ct))!.AsArray();
-        string[] wanted = WantedStarters(acme);
+        string[] wanted = setup.Starters;
         foreach (JsonNode? starter in starters)
         {
             string key = starter!["key"]!.GetValue<string>();
@@ -361,7 +338,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
     }
 
     /// <summary>Firmaya özel alan, arama ayarı ve form düzeni: ana kayıt türünde (CRM firması ya da sevkiyat) birer örnek.</summary>
-    private static async Task SeedCustomizationAsync(DemoSeedContext context, CancellationToken ct)
+    private static async Task SeedCustomizationAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
     {
         string entityKey = context.HasModule("crm") ? "crm.company" : "logistics.shipment";
         await context.Api.PostAsync("/api/customization/fields", new
@@ -377,7 +354,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         await context.Api.PostAsync("/api/customization/fields", new
         {
             entityKey,
-            label = context.HasModule("crm") ? "Yıllık sevkiyat adedi (tahmini)" : "Sigorta poliçe no",
+            label = context.HasModule("crm") ? setup.NumberFieldLabel : "Sigorta poliçe no",
             type = context.HasModule("crm") ? 3 : 1, // Number / Text
             required = false,
             showInList = false,
@@ -401,7 +378,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
             }
 
             string? category = list["values"]!.AsArray().LastOrDefault()?["category"]?.GetValue<string>();
-            values.Add(new JsonObject { ["key"] = null, ["label"] = "Lojistik fuarı (LogiTrans)", ["category"] = category, ["active"] = true });
+            values.Add(new JsonObject { ["key"] = null, ["label"] = setup.SourceListValue, ["category"] = category, ["active"] = true });
             await context.Api.PutAsync($"/api/customization/lists/{list["key"]!.GetValue<string>()}", new JsonObject { ["values"] = values }, ct);
         }
 
@@ -446,5 +423,61 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
             ["fields"] = saved,
             ["version"] = layout["version"]!.GetValue<long>(),
         }, ct);
+    }
+
+    /// <summary>
+    /// Firmaya göre değişen kurulum değerleri: profil, şubeler (ikincisi saha şubesidir; <see cref="FieldMembers"/> oraya atanır), ekipler,
+    /// salt okunur saha rolü ve menüsü, faaliyet seçimi (lojistik kataloğundan; katalogda karşılığı olmayan sektörde boş) ve özelleştirme örnekleri.
+    /// Ekip üyeleri firmanın kendi üye anahtarlarıdır.
+    /// </summary>
+    private sealed record Setup(
+        string LegalName, string TaxOffice, string TaxNumber, string Address, string Phone, string Email, (byte R, byte G, byte B) Logo,
+        string[] Branches, string[] FieldMembers, (string Name, string Description, string[] Members)[] Teams, string FieldRoleName,
+        string[] FieldRoleMenu, string[] SectorCodes, string[] Starters, string NumberFieldLabel, string SourceListValue)
+    {
+        public static Setup For(string slug) => slug switch
+        {
+            "acme" => Acme,
+            "boyss" => Boyss,
+            _ => Beta,
+        };
+
+        private static readonly Setup Acme = new(
+            "Acme Lojistik ve Antrepo Hizmetleri A.Ş.", "Tuzla", "5490089346", "Aydınlı Mah. Lojistik Cad. No: 42\nTuzla / İstanbul", "0216 555 40 40",
+            "info@acmelojistik.demo", (14, 116, 144), ["Tuzla Merkez", "Gebze Antrepo", "Mersin Liman Ofisi"], ["burak"],
+            [
+                ("Yönetim", "Genel müdürlük ve mali işler", ["ayse", "deniz"]),
+                ("Satış", "Kurumsal satış ve teklif ekibi", ["can", "ayse"]),
+                ("Operasyon ve Depo", "Sevkiyat planlama, filo ve antrepo operasyonu", ["burak"]),
+                ("Müşteri Hizmetleri", "Destek talepleri ve müşteri iletişimi", ["elif"]),
+                ("İnsan Kaynakları", "İşe alım, izin ve masraf süreçleri", ["zeynep"]),
+            ],
+            "Saha Personeli (salt okuma)", ["crm.companies", "crm.contacts", "crm.activities"], ["karayolu-tasimaciligi", "gumruklu-antrepo"],
+            ["kara-tasimaciligi", "gumruklu-antrepo"], "Yıllık sevkiyat adedi (tahmini)", "Lojistik fuarı (LogiTrans)");
+
+        private static readonly Setup Beta = new(
+            "Beta Taşımacılık Ticaret Ltd. Şti.", "Kazımkarabekir", "1750066914", "Nakliyeciler Sitesi C Blok No: 21\nYakutiye / Erzurum", "0442 555 60 60",
+            "bilgi@betatasimacilik.demo", (180, 83, 9), ["Erzurum Merkez", "Trabzon Aktarma"], ["hakan"],
+            [
+                ("Yönetim", "Firma yönetimi ve mali işler", ["mehmet", "deniz"]),
+                ("Sevkiyat Planlama", "Sefer planlama ve sürücü koordinasyonu", ["hakan", "mehmet"]),
+            ],
+            "Sürücü Koordinatörü (salt okuma)", ["logistics.shipments", "logistics.trips", "logistics.drivers"], ["karayolu-tasimaciligi"],
+            ["kara-tasimaciligi"], "Yıllık sevkiyat adedi (tahmini)", "Lojistik fuarı (LogiTrans)");
+
+        // Boyss Petrokimya: merkez ofis Ümraniye'de, stok Tuzla ve Çayırova'daki depolarda (firmanın web sitesindeki genel bilgi);
+        // vergi numarası, telefon ve e-posta uydurmadır.
+        private static readonly Setup Boyss = new(
+            "Boyss Petrokimya San. ve Tic. A.Ş.", "Ümraniye", "6271045866", "Tatlısu Mah. Erkaya Sok. No: 1\nÜmraniye / İstanbul", "0216 555 70 70",
+            "info@boysspetrokimya.demo", (23, 37, 84), ["Ümraniye Merkez Ofis", "Tuzla Depo", "Çayırova Antrepo"], ["volkan"],
+            [
+                ("Yönetim", "Genel müdürlük ve finans", ["kerem", "nilay"]),
+                ("Satış – Polimerler ve Kauçuk", "Polimer, sentetik kauçuk ve plastifiyan satışları", ["baris", "kerem"]),
+                ("Satış – Katkılar ve Özel Kimyasallar", "Peroksit, stabilizatör, alev geciktirici, silan ve katalizör satışları", ["ozge", "baris"]),
+                ("Tedarik Zinciri ve Lojistik", "İthalat, gümrük, depo ve sevkiyat planlama", ["volkan"]),
+                ("Müşteri Hizmetleri", "Sipariş takibi, numune ve teknik doküman talepleri", ["irem"]),
+            ],
+            "Depo Görevlisi (salt okuma)", ["crm.companies", "crm.contacts", "crm.activities"], [], [],
+            "Yıllık hammadde tüketimi (ton, tahmini)", "Plastik ve kauçuk fuarı (PlastEurasia)");
     }
 }

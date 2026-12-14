@@ -117,6 +117,12 @@ internal static class DemoAcceptedQuotes
                 : await api.CreateAsync("/api/crm/units", new { code, name, groupKey = group }, ct);
         }
 
+        // Firmanın kendi kataloğundaki diğer birimler de (ör. Kilogram, Ton) adıyla kullanılabilir.
+        foreach (JsonNode? unit in existing)
+        {
+            result.TryAdd(unit!["name"]!.GetValue<string>(), unit["id"]!.GetValue<Guid>());
+        }
+
         return result;
     }
 }
