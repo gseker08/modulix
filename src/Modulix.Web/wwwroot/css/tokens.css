@@ -162,7 +162,7 @@
     --mx-map-route-3: #C084FC;
     --mx-hero-fill-realized: #FFFFFF;
     --mx-hero-fill-weighted: #A1A1AA;
-    --mx-focus-ring: 0 0 0 3px rgba(var(--mx-brand-primary-rgb), 0.28);
+    --mx-focus-ring: 0 0 0 3px rgba(var(--mx-brand-primary-rgb), 0.5);
 
     /* Kabuk ölçüleri */
     --mx-header-height: 4rem;

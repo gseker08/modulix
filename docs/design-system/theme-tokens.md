@@ -31,8 +31,8 @@ Birincil renk beyaz metinle çok yüksek kontrast verir (AA üstü); koyu temada
 | `--mx-text-primary` | `#18181B` | `#EDEDEF` |
 | `--mx-text-secondary` | `#63636B`* | `#A1A1AA` |
 | `--mx-text-quiet` | `#44444B` (tablo gövde hücre metni) | `#B4B4BC` |
-| `--mx-text-label` | `#2B3A55` | `#C9D4E5` |
-| `--mx-text-on-brand` | `#FFFFFF` | `#07111F` |
+| `--mx-text-label` | `#33333A` | `#D0D0D5` |
+| `--mx-text-on-brand` | `#FFFFFF` | `#0C0C0D` |
 
 \* Referanstaki `#64748B` sayfa zemininde 4.47:1, seçili menü zemininde 4.32:1 kontrast verdiği için WCAG AA'yı (4.5:1) sağlayan en yakın ton `#5D6B81` seçildi (sayfa zemininde 5.1:1, seçili menü zemininde 4.9:1).
 
