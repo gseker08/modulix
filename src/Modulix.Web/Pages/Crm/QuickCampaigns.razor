@@ -1,0 +1,108 @@
+@page "/crm/hizli-kampanyalar"
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+
+<PageTitle>@Texts.Get("crm.quickCampaigns.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.QuickCampaignsRead">
+    <PageHeader Title="@Texts.Get("crm.quickCampaigns.title")" Icon="megaphone" Subtitle="@(page is null ? Texts.Get("crm.quickCampaigns.subtitle") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@AllView" ValueChanged="_ => Task.CompletedTask" Label="@Texts.Get("crm.quickCampaigns.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("crm.quickCampaigns.search.aria")" placeholder="@Texts.Get("crm.quickCampaigns.search.placeholder")" @bind="search" />
+        </form>
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Icon="megaphone" Title="@Texts.Get("crm.quickCampaigns.none")" Text="@Texts.Get("crm.quickCampaigns.none.text")" />
+    }
+    else
+    {
+        <table class="table record-table">
+            <thead>
+                <tr>
+                    <SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="type" Asc="name" Desc="-name" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" />
+                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.type")</th>
+                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.targetType")</th>
+                    <th scope="col">@Texts.Get("common.field.status")</th>
+                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.created")</th>
+                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.skipped")</th>
+                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.failed")</th>
+                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.runBy")</th>
+                    <SortHeader Label="@Texts.Get("crm.quickCampaigns.col.date")" ColumnIcon="calendar" Asc="created" Desc="-created" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" />
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var campaign in page.Items)
+                {
+                    <tr>
+                        <td data-label="@Texts.Get("common.field.name")" class="primary"><a href="crm/hizli-kampanyalar/@campaign.Id">@campaign.Name</a></td>
+                        <td data-label="@Texts.Get("crm.quickCampaigns.col.type")">@QuickCampaignLabels.ActivityType(campaign.ActivityType)</td>
+                        <td data-label="@Texts.Get("crm.quickCampaigns.col.targetType")">@QuickCampaignLabels.TargetType(campaign.TargetType)</td>
+                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @QuickCampaignLabels.StatusBadge(campaign.Status)">@QuickCampaignLabels.Status(campaign.Status)</span></td>
+                        <td data-label="@Texts.Get("crm.quickCampaigns.col.created")">@campaign.CreatedCount / @campaign.TotalCount</td>
+                        <td data-label="@Texts.Get("crm.quickCampaigns.col.skipped")">@campaign.SkippedCount</td>
+                        <td data-label="@Texts.Get("crm.quickCampaigns.col.failed")">@campaign.FailedCount</td>
+                        <td data-label="@Texts.Get("crm.quickCampaigns.col.runBy")"><OwnerCell Name="@Lookups.MemberName(campaign.RunBy)" /></td>
+                        <td data-label="@Texts.Get("crm.quickCampaigns.col.date")">@campaign.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string Url = "/api/crm/quick-campaigns";
+    private const string AllView = "all";
+    private const string DefaultSort = "-created";
+
+    private CrmPage<QuickCampaignDto>? page;
+    private string? message;
+    private string? search;
+    private string sort = DefaultSort;
+
+    // Sunucu "çalıştıran" süzgeci sunmadığı için yalnızca "Tümü" görünümü vardır.
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("crm.quickCampaigns.view.all"), Icon: "list"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CrmAccess.QuickCampaignsRead))
+        {
+            await Lookups.LoadAsync();
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task SortAsync(string key)
+    {
+        sort = key;
+        await LoadAsync(1);
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}&sort={Uri.EscapeDataString(sort)}";
+        var result = await Api.GetAsync<CrmPage<QuickCampaignDto>>(url);
+        page = result.Value;
+        message = result.Error;
+    }
+}

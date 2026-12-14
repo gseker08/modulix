@@ -61,6 +61,7 @@ internal sealed class ActivityRecordStore(CrmStoreContext context) : CrmRecordSt
         Field.Reference<Activity, Lead>("leadId", CrmMessages.Activity.LeadNotFound, a => a.LeadId, (a, v) => a.LeadId = v),
         Field.Owner<Activity>(OwnerField, a => a.OwnerId, (a, v) => a.OwnerId = v).GatedUpdate(),
         Field.Id<Activity>("sequenceEnrollmentId", a => a.SequenceEnrollmentId, (a, v) => a.SequenceEnrollmentId = v).AsSystem(),
+        Field.Id<Activity>("quickCampaignId", a => a.QuickCampaignId, (a, v) => a.QuickCampaignId = v).AsSystem(),
         new RecordField<Activity>("sequenceStepPosition", required: false, nullable: true,
             node => node.GetValueKind() == System.Text.Json.JsonValueKind.Number && node.AsValue().TryGetValue<int>(out var position) && position > 0
                 ? ParsedValue.Of(position)
@@ -100,6 +101,7 @@ internal sealed class ActivityRecordStore(CrmStoreContext context) : CrmRecordSt
         ["priority"] = (q, v, _) => ActivityPriority.All.Contains(v) ? q.Where(a => a.Priority == v) : null,
         ["type"] = (q, v, _) => ChoiceValueKeys.IsValid(v) ? q.Where(a => a.Type == v) : null,
         ["previousActivityId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(a => a.PreviousActivityId == id) : null,
+        ["quickCampaignId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(a => a.QuickCampaignId == id) : null,
         ["participant"] = (q, v, ctx) => FilterValue.User(v, ctx) is { } user
             ? q.Where(a => ctx.Data.Set<ActivityParticipant>().Any(p => p.ActivityId == a.Id && p.UserId == user))
             : null,

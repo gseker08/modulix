@@ -458,6 +458,9 @@ public sealed class Activity : CrmEntity, IOwnedEntity
     /// <summary>Aktiviteyi tamamlanan sıra adımından üreten satış sırası bağlantısı (yalnızca sunucu yazar); yoksa boş.</summary>
     public Guid? SequenceEnrollmentId { get; internal set; }
 
+    /// <summary>Aktiviteyi açan hızlı kampanya (yalnızca sunucu yazar); kampanya kaydı silinmediğinden yabancı anahtar gerekmez.</summary>
+    public Guid? QuickCampaignId { get; internal set; }
+
     /// <summary>Aktiviteyi doğuran sıra adımının sırası; (bağlantı, sıra) çifti benzersizdir, çift tamamlamayı veritabanı reddeder.</summary>
     public int? SequenceStepPosition { get; internal set; }
 

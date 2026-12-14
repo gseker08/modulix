@@ -1120,6 +1120,31 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.assignment-rule.member-limit", "Bir kuralın havuzunda en fazla {0} kullanıcı olabilir.", max);
     }
 
+    /// <summary>Hızlı kampanya: çalıştırma doğrulamaları.</summary>
+    public static class QuickCampaign
+    {
+        public static ServerMessage InvalidType =>
+            ServerMessage.Of("crm.server.quick-campaign.invalid-type", "Aktivite türü call, task, meeting ya da email olmalıdır.");
+
+        public static ServerMessage InvalidOwnerMode =>
+            ServerMessage.Of("crm.server.quick-campaign.invalid-owner-mode", "Sorumlu kipi me, record-owner ya da user olmalıdır.");
+
+        public static ServerMessage InvalidTargetType =>
+            ServerMessage.Of("crm.server.quick-campaign.invalid-target-type", "Hedef türü firma, kişi ya da müşteri adayı olmalıdır.");
+
+        public static ServerMessage NoTargets =>
+            ServerMessage.Of("crm.server.quick-campaign.no-targets", "En az bir hedef seçilmelidir.");
+
+        public static ServerMessage TooManyTargets(int max) =>
+            ServerMessage.Of("crm.server.quick-campaign.too-many-targets", "Bir kampanyada en fazla {0} hedef olabilir.", max);
+
+        public static ServerMessage OwnerRequired =>
+            ServerMessage.Of("crm.server.quick-campaign.owner-required", "Belirli kullanıcı seçildiğinde sorumlu kullanıcı verilmelidir.");
+
+        public static ServerMessage OwnerNotMember =>
+            ServerMessage.Of("crm.server.quick-campaign.owner-not-member", "Kullanıcı bu firmanın etkin üyesi değil.");
+    }
+
     /// <summary>Satış sıraları: tanım, adım ve bağlantı kuralları.</summary>
     public static class Sequence
     {

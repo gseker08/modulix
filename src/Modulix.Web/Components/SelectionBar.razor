@@ -1,0 +1,17 @@
+@* Liste seçim çubuğu (docs/design-system/component-catalog.md → SelectionBar): seçili kayıt sayısı, eylem düğmeleri, "Seçimi temizle". *@
+@if (Count > 0)
+{
+    <div class="list-toolbar" role="region" aria-label="@Texts.Get("common.selection.aria")">
+        <span class="badge status-customer">@Texts.Get("common.selection.count", Count)</span>
+        @ChildContent
+        <IconAction Icon="x" Label="@Texts.Get("common.selection.clear")" OnClick="OnClear" />
+    </div>
+}
+
+@code {
+    [Parameter] public int Count { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public EventCallback OnClear { get; set; }
+}

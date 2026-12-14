@@ -181,3 +181,9 @@ Kalıcı olarak silen ya da ilişkiyi kaldıran hiçbir düğme tek tıkla çal�
 
 - `CopyLinkButton` (Components): `btn-ghost` ikonlu "Bağlantıyı kopyala"; `Url` verilmezse geçerli sayfanın tam adresini (`NavigationManager.Uri`), verilirse onu (ör. departmanda `?id=`) panoya yazar ve toast ("Bağlantı kopyalandı.") gösterir.
 - Kullanıcı, departman, ekip ve rol kartlarında komut çubuğu (`list-toolbar`) sırası sabittir: solda `btn-tonal` eylemler, ardından `btn-ghost` Bağlantıyı kopyala, `list-toolbar-spacer`, en sağda yıkıcı eylem (`btn-outline-danger` / `ConfirmAction`; uzun sorulu silmede `ConfirmBox`).
+
+## Liste seçim çubuğu: SelectionBar (hızlı kampanya)
+
+- Liste tablosunda ilk sütun onay kutusudur (`form-check-input`; başlıkta "sayfadakilerin tümü", satırda kaydın adıyla `aria-label`). Seçim yalnızca görünen sayfa için tutulur; sayfa ya da sıralama değişince temizlenir.
+- `SelectionBar`: seçim varken araç çubuğunun altında çıkar. `Count` (seçili sayısı, `badge`), `ChildContent` (eylem düğmeleri, `btn-tonal`) ve sonda "Seçimi temizle" (`IconAction Icon="x"`, `OnClear`). Yeni CSS yoktur: `list-toolbar`, `badge`, `btn-tonal` kullanılır. Eylem düğmesi yalnızca ilgili izni olana gösterilir (sunucu ayrıca denetler).
+- Kullanım: Firmalar, Kişiler ve Müşteri adayları listelerinde "Hızlı kampanya" (en çok 200 kayıt); sihirbaz `crm/hizli-kampanyalar/yeni`.

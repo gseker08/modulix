@@ -290,6 +290,7 @@ internal sealed class ActivityConfiguration : IEntityTypeConfiguration<Activity>
         builder.HasIndex(a => new { a.TenantId, a.StartAt });
         builder.HasIndex(a => new { a.TenantId, a.StartDate });
         builder.HasIndex(a => new { a.TenantId, a.PreviousActivityId });
+        builder.HasIndex(a => new { a.TenantId, a.QuickCampaignId }).HasDatabaseName("IX_Activities_QuickCampaign").HasFilter("[QuickCampaignId] IS NOT NULL");
 
         // Aynı dış olayın iki kez üretilmesini veritabanı engeller (webhook / içe aktarma tekrarı).
         builder.HasIndex(a => new { a.TenantId, a.ExternalSource, a.ExternalId })
