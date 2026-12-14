@@ -61,6 +61,9 @@ public static class CrmDemoData
 /// <summary>
 /// CRM örnek verisi (Acme Lojistik): hizmet ağırlıklı katalog ve fiyatlandırma, müşteri adayları, fırsatlar, aktiviteler, teklifler
 /// (onay, sunum, paylaşım, kabul/ret, süre dolumu) ve satış planlama. Her şey gerçek uçlardan, işi yapan üyenin oturumuyla yazılır.
+/// Petrokimya profilinde (Boyss Petrokimya) aynı akış o firmanın verisiyle çalışır: ambalaj birimli birim grupları, kimyasal hammadde
+/// kataloğu, formülasyon paketleri, ilişkili ürünler, indirim listeli fiyat listeleri ve USD ağırlıklı satış kayıtları
+/// (<c>CrmDemoPart.Boyss.*.cs</c>).
 /// </summary>
 public sealed class CrmDemoPart : IDemoSeedPart
 {
@@ -70,6 +73,8 @@ public sealed class CrmDemoPart : IDemoSeedPart
 
     public int Order => 20;
 
+    public bool AppliesTo(DemoSeedContext context) => true;
+
     public Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
         context.Api.AnyRecordAsync("crm.product", cancellationToken);
 
@@ -77,6 +82,21 @@ public sealed class CrmDemoPart : IDemoSeedPart
     {
         CrmDemoRun run = new(context, cancellationToken);
         await run.LoadMasterDataAsync();
+        if (context.Profile == DemoProfiles.Petrochemical)
+        {
+            await run.SeedBoyssSettingsAsync();
+            await run.SeedBoyssCatalogAsync();
+            await run.SeedBoyssPricingAsync();
+            await run.SeedBoyssDirectoryAsync();
+            await run.SeedBoyssLeadsAsync();
+            await run.SeedBoyssOpportunitiesAsync();
+            await run.SeedBoyssActivitiesAsync();
+            await run.SeedBoyssQuotesAsync();
+            await run.SeedBoyssPlanningAsync();
+            await run.RunBoyssJobsAsync();
+            return;
+        }
+
         await run.SeedSettingsAsync();
         await run.SeedCatalogAsync();
         await run.SeedPricingAsync();
@@ -108,7 +128,8 @@ internal sealed partial class CrmDemoRun(DemoSeedContext context, CancellationTo
     /// <summary>Ana veri bölümünün oluşturduğu firma ve kişilerin kimlikleri (firma adına, kişi e-postasına göre).</summary>
     public async Task LoadMasterDataAsync()
     {
-        foreach (DemoCompany company in DemoMasterData.Acme)
+        // Acme listesi Beta'da da yazılıdır (Beta kendi müşterilerine ek olarak onu alır); petrokimya profilinin listesi kendisinindir.
+        foreach (DemoCompany company in context.Profile == DemoProfiles.Petrochemical ? DemoMasterData.For(context.Tenant.Slug) : DemoMasterData.Acme)
         {
             companies[company.Name] = await context.Api.RequireRecordAsync("crm.company", company.Name, ct);
         }

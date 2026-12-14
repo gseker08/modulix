@@ -63,7 +63,12 @@ public static class DemoSeedHost
     /// <summary>Uç noktalar eşlendikten sonra: temeli yazar, uygulamayı başlatır, içerik bölümlerini çalıştırır ve durdurur.</summary>
     public static async Task RunAsync(WebApplication app, X509Certificate2 certificate)
     {
-        await DemoDataSeeder.SeedAsync(app.Services);
+        // İsteğe bağlı süzgeç: "seed --Seed:Tenants=boyss" yalnızca o firmayı (virgülle birden çok) yazar.
+        HashSet<string> only =
+        [
+            .. (app.Configuration["Seed:Tenants"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        ];
+        await DemoDataSeeder.SeedAsync(app.Services, only);
 
         await app.StartAsync();
         try
@@ -88,14 +93,14 @@ public static class DemoSeedHost
             }
 
             Console.WriteLine("Örnek veri yazılıyor...");
-            await DemoDataSeeder.SeedContentAsync(app.Services, LoginAsync, Console.WriteLine);
+            await DemoDataSeeder.SeedContentAsync(app.Services, LoginAsync, Console.WriteLine, only);
         }
         finally
         {
             await app.StopAsync();
         }
 
-        string users = string.Join(", ", DemoDataSeeder.Tenants.SelectMany(t => t.Members).Select(m => m.Email).Distinct());
+        string users = string.Join(", ", DemoDataSeeder.Tenants.Where(t => only.Count == 0 || only.Contains(t.Slug)).SelectMany(t => t.Members).Select(m => m.Email).Distinct());
         Console.WriteLine($"Örnek veri hazır. Kullanıcılar: {users}; platform yöneticisi {DemoDataSeeder.PlatformEmail} (şifre: {DemoDataSeeder.DemoPassword})");
     }
 

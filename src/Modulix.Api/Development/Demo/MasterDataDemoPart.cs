@@ -30,6 +30,8 @@ public sealed class MasterDataDemoPart : IDemoSeedPart
 
     public int Order => 10;
 
+    public bool AppliesTo(DemoSeedContext context) => true;
+
     /// <summary>Firmaların hepsi varsa dolu sayılır; eksik firma varsa bölüm çalışır ve yalnızca eksikleri ekler.</summary>
     public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
@@ -132,7 +134,7 @@ public sealed class MasterDataDemoPart : IDemoSeedPart
                 RoleCode = role,
                 Status = Enum.Parse<PartyRelationshipStatus>(DemoMasterData.RelationshipStatusOf(company)),
                 StartDate = context.Today.AddMonths(-(6 + company.Name.Length % 30)),
-                Notes = DemoMasterData.RelationshipNote(role),
+                Notes = DemoMasterData.RelationshipNote(company, role),
             });
         }
 
@@ -203,12 +205,18 @@ public static class DemoMasterData
     public const string DoguNakliyat = "Doğu Nakliyat ve Lojistik Ltd. Şti.";
 
     /// <summary>Beta kendi müşterilerine ek olarak Acme listesindeki firmaları da alır (ada göre tekil), böylece bütün bölümler çalışır.</summary>
-    public static IReadOnlyList<DemoCompany> For(string tenantSlug) => tenantSlug == "acme" ? Acme : BetaAll;
+    public static IReadOnlyList<DemoCompany> For(string tenantSlug) => tenantSlug switch
+    {
+        "acme" => Acme,
+        "boyss" => BoyssDemoData.Companies,
+        _ => BetaAll,
+    };
 
 
     /// <summary>Firmanın ilişki rolü kodları (platformun ilişki rolü kataloğundan).</summary>
     public static string[] RolesOf(DemoCompany company) => company.Name switch
     {
+        _ when BoyssDemoData.Roles.TryGetValue(company.Name, out string[]? roles) => roles,
         SahinGumruk => ["gumruk-musaviri"],
         YildizNakliyat or DoguNakliyat => ["alt-yuklenici", "tasiyici"],
         PetroYakit or GuvenSigorta => ["tedarikci"],
@@ -224,8 +232,9 @@ public static class DemoMasterData
         _ => "Active",
     };
 
-    public static string RelationshipNote(string roleCode) => roleCode switch
+    public static string RelationshipNote(DemoCompany company, string roleCode) => roleCode switch
     {
+        _ when BoyssDemoData.Roles.ContainsKey(company.Name) => BoyssDemoData.RelationshipNote(roleCode),
         "musteri" => "Taşıma ve depolama hizmeti alan müşteri.",
         "ithalatci-malik" => "Gümrüklü antrepodaki eşyanın maliki (ithalatçı).",
         "tasiyici" => "Yoğun dönemde sefer verilen anlaşmalı taşıyıcı.",

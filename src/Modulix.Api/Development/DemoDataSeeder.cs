@@ -19,7 +19,9 @@ namespace Modulix.Api.Development;
 /// İki adımda çalışır: önce temel (2 tenant, demo kullanıcıları, platform yöneticisi, modül hakları; her tenant'ta tüm
 /// izinleri olan "Yönetici" rolü bütün demo üyelerine atanır), sonra içerik: her tenant için açık modüllerin
 /// <see cref="IDemoSeedPart"/> bölümleri gerçek API uçlarından demo kullanıcılarının oturumuyla yazar
-/// (<see cref="DemoSeedHost"/>). Her iki firmada da bütün modüller açıktır; Beta üyeleri Acme üyelerinin yerine geçer (<see cref="DemoMember.ActsAs"/>), sınırlı rolli üç Beta üyesi yönetici değildir.
+/// (<see cref="DemoSeedHost"/>). Acme ve Beta'da bütün modüller açıktır; Beta üyeleri Acme üyelerinin yerine geçer (<see cref="DemoMember.ActsAs"/>), sınırlı rolli üç Beta üyesi yönetici değildir.
+/// Boyss Petrokimya kimyasal hammadde ithalatçısı/dağıtıcısıdır (<see cref="DemoProfiles.Petrochemical"/>): kendi sektörüne göre yazılmış
+/// bölümlerle dolar; bir bölüm hangi profillerde çalışacağını <see cref="IDemoSeedPart.AppliesTo"/> ile söyler.
 /// </summary>
 public static class DemoDataSeeder
 {
@@ -31,7 +33,7 @@ public static class DemoDataSeeder
     /// <summary>Demo firmaları ve üyeleri. Her firmanın ilk üyesi yöneticidir; içerik bölümleri varsayılan olarak onun oturumuyla yazar.</summary>
     public static readonly IReadOnlyList<DemoTenant> Tenants =
     [
-        new("Acme Lojistik", "acme",
+        new("Acme Lojistik", "acme", "acmelojistik",
             ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"],
             [
                 new("ayse", "ayse@acme.demo", "Ayşe Yılmaz", "Genel Müdür"),
@@ -41,7 +43,7 @@ public static class DemoDataSeeder
                 new("burak", "burak@acme.demo", "Burak Çelik", "Operasyon ve Depo Sorumlusu"),
                 new("zeynep", "zeynep@acme.demo", "Zeynep Arslan", "İnsan Kaynakları Uzmanı"),
             ]),
-        new("Beta Taşımacılık", "beta",
+        new("Beta Taşımacılık", "beta", "betatasimacilik",
             ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"],
             [
                 new("mehmet", "mehmet@beta.demo", "Mehmet Kaya", "Firma Sahibi", "ayse"),
@@ -56,10 +58,24 @@ public static class DemoDataSeeder
                 new("esra", "esra@beta.demo", "Esra Polat", "Muhasebe Uzmanı", null, Limited: true),
                 new("okan", "okan@beta.demo", "Okan Güneş", "Depo Görevlisi", null, Limited: true),
             ]),
+
+        // Kimyasal hammadde ve katkı ithalatı/dağıtımı. Şirket adı ve ürün grupları firmanın genel web sitesinden alınmıştır;
+        // üyeler, müşteriler, fiyatlar ve bütün kayıtlar uydurmadır. Yalnızca içeriği bu profile göre yazılmış modüller açıktır.
+        new("Boyss Petrokimya", "boyss", "boysspetrokimya",
+            ["crm", "orders", "accounting"],
+            [
+                new("kerem", "kerem@boyss.demo", "Kerem Aydoğan", "Genel Müdür", "ayse"),
+                new("nilay", "nilay@boyss.demo", "Nilay Sönmez", "Finans ve Muhasebe Müdürü", "deniz"),
+                new("baris", "baris@boyss.demo", "Barış Uçar", "Satış Müdürü (Polimerler ve Kauçuk)", "can"),
+                new("irem", "irem@boyss.demo", "İrem Toprak", "Müşteri Hizmetleri ve Sipariş Uzmanı", "elif"),
+                new("volkan", "volkan@boyss.demo", "Volkan Erdem", "Tedarik Zinciri ve Lojistik Sorumlusu", "burak"),
+                new("ozge", "ozge@boyss.demo", "Özge Demirel", "Satış Temsilcisi (Katkılar ve Özel Kimyasallar)"),
+            ],
+            DemoProfiles.Petrochemical),
     ];
 
     /// <summary>Temel: tenant'lar, kullanıcılar, üyelikler, modül hakları ve yönetici rolü. API gerektirmez.</summary>
-    public static async Task SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    public static async Task SeedAsync(IServiceProvider services, IReadOnlySet<string>? only = null, CancellationToken cancellationToken = default)
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
@@ -74,7 +90,7 @@ public static class DemoDataSeeder
             await users.UpdateAsync(platform);
         }
 
-        foreach (DemoTenant demo in Tenants)
+        foreach (DemoTenant demo in Selected(only))
         {
             var tenant = await EnsureTenantAsync(db, demo.Name, demo.Slug, cancellationToken);
             foreach (DemoMember member in demo.Members)
@@ -97,12 +113,14 @@ public static class DemoDataSeeder
 
     /// <summary>
     /// İçerik: her demo firması için bölümleri sırayla çalıştırır. <paramref name="login"/> verilen e-postayla oturum açmış
-    /// API istemcisi döner (tenant kimliği, tenant seçilsin mi). Dolu bölüm atlanır.
+    /// API istemcisi döner (tenant kimliği, tenant seçilsin mi). Dolu bölüm atlanır. <paramref name="only"/> verilirse yalnızca
+    /// o slug'lı firmalar yazılır (<c>seed --Seed:Tenants=boyss</c>).
     /// </summary>
     public static async Task SeedContentAsync(
-        IServiceProvider services, Func<string, Guid, bool, Task<DemoApi>> login, Action<string> log, CancellationToken cancellationToken = default)
+        IServiceProvider services, Func<string, Guid, bool, Task<DemoApi>> login, Action<string> log, IReadOnlySet<string>? only = null,
+        CancellationToken cancellationToken = default)
     {
-        foreach (DemoTenant demo in Tenants)
+        foreach (DemoTenant demo in Selected(only))
         {
             // Bölümler firma başına yeniden oluşturulur: bazıları çalışırken kayıt kimliklerini kendi alanlarında tutar.
             IDemoSeedPart[] parts =
@@ -116,7 +134,7 @@ public static class DemoDataSeeder
             await using DemoSeedContext context = await OpenContextAsync(services, demo, login, cancellationToken);
             foreach (IDemoSeedPart part in parts)
             {
-                if (part.ModuleKey is { } moduleKey && !context.HasModule(moduleKey))
+                if (!part.AppliesTo(context) || (part.ModuleKey is { } moduleKey && !context.HasModule(moduleKey)))
                 {
                     continue;
                 }
@@ -131,6 +149,20 @@ public static class DemoDataSeeder
                 log($"  {demo.Slug}: {part.Name} dolduruldu.");
             }
         }
+    }
+
+    /// <summary>Yazılacak demo firmaları: süzgeç boşsa hepsi; bilinmeyen slug hata verir (yazım yanlışı sessizce boş geçmesin).</summary>
+    private static IReadOnlyList<DemoTenant> Selected(IReadOnlySet<string>? only)
+    {
+        if (only is null || only.Count == 0)
+        {
+            return Tenants;
+        }
+
+        string[] unknown = [.. only.Where(slug => Tenants.All(t => t.Slug != slug))];
+        return unknown.Length > 0
+            ? throw new InvalidOperationException($"Örnek veri: bilinmeyen demo firması: {string.Join(", ", unknown)}. Geçerli: {string.Join(", ", Tenants.Select(t => t.Slug))}.")
+            : [.. Tenants.Where(t => only.Contains(t.Slug))];
     }
 
     private static async Task<DemoSeedContext> OpenContextAsync(
@@ -152,7 +184,7 @@ public static class DemoDataSeeder
             members.Add(new DemoUser(member.Key, member.Email, member.DisplayName, member.JobTitle, ids.UserId, ids.MembershipId, member.ActsAs, member.Limited));
         }
 
-        DemoSeedContext context = new(tenant, modules, members, services, (email, selectTenant) => login(email, tenant.Id, selectTenant));
+        DemoSeedContext context = new(tenant, demo, modules, members, services, (email, selectTenant) => login(email, tenant.Id, selectTenant));
         await context.OpenAsync();
         return context;
     }
@@ -248,8 +280,22 @@ public static class DemoDataSeeder
     }
 }
 
-/// <summary>Demo firması: açık modüller (bağımlılık sırasıyla) ve üyeler.</summary>
-public sealed record DemoTenant(string Name, string Slug, IReadOnlyList<string> Modules, IReadOnlyList<DemoMember> Members);
+/// <summary>
+/// Demo firması: açık modüller (bağımlılık sırasıyla) ve üyeler. <see cref="Domain"/> uydurma web/e-posta alan adının gövdesidir
+/// (<c>https://www.{Domain}.example</c>, <c>info@{Domain}.demo</c>); <see cref="Profile"/> hangi içerik bölümlerinin çalışacağını belirler.
+/// </summary>
+public sealed record DemoTenant(
+    string Name, string Slug, string Domain, IReadOnlyList<string> Modules, IReadOnlyList<DemoMember> Members, string Profile = DemoProfiles.Logistics);
+
+/// <summary>Demo firmasının sektör profili: içerik bölümleri verisini buna göre seçer.</summary>
+public static class DemoProfiles
+{
+    /// <summary>Lojistik ve antrepo (Acme, Beta): bölümlerin özgün verisi.</summary>
+    public const string Logistics = "lojistik";
+
+    /// <summary>Kimyasal hammadde ithalatı ve dağıtımı (Boyss Petrokimya).</summary>
+    public const string Petrochemical = "petrokimya";
+}
 
 /// <summary>
 /// Demo üyesi: <see cref="Key"/> bölümlerin kullandığı kısa ad; <see cref="JobTitle"/> örnek veride unvan olarak kullanılır.
