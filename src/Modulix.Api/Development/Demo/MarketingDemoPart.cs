@@ -15,6 +15,10 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
 {
     private const string Api = "/api/marketing";
 
+    private SegmentSpec[] segmentSpecs = Segments;
+    private CampaignSpec[] campaignSpecs = Campaigns;
+    private (string Campaign, ResponseSpec[] Specs)[] responseSpecs = Responses;
+    private JourneySpec[] journeySpecs = Journeys;
     private readonly Dictionary<string, Guid> segments = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Guid> campaigns = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Guid> contents = new(StringComparer.Ordinal);
@@ -23,6 +27,8 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
     private readonly Dictionary<string, Guid> parties = new(StringComparer.Ordinal);
 
     public string Name => "Pazarlama (segmentler, kampanyalar, gönderimler, yanıtlar, yolculuklar)";
+
+    public bool AppliesTo(DemoSeedContext context) => true;
 
     public string? ModuleKey => "marketing";
 
@@ -33,6 +39,14 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
+        if (context.Profile == DemoProfiles.Petrochemical)
+        {
+            segmentSpecs = BoyssSegments;
+            campaignSpecs = BoyssCampaigns;
+            responseSpecs = BoyssResponses;
+            journeySpecs = BoyssJourneys;
+        }
+
         EnsurePublicUrl(context);
         await SetSettingAsync(context.Api, "marketing.provider", "fake", cancellationToken);
         await SetSettingAsync(context.Api, "marketing.frequency.daily-limit", "3", cancellationToken);
@@ -76,11 +90,13 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
             await api.PutAsync("/api/communication/topics", new { key, name, isActive = true }, ct);
         }
 
-        foreach (DemoCompany company in DemoMasterData.Acme)
+        bool petrochemical = context.Profile == DemoProfiles.Petrochemical;
+        string deniedAddress = petrochemical ? BoyssDeniedAddress : DeniedAddress;
+        foreach (DemoCompany company in DemoMasterData.For(context.Tenant.Slug))
         {
             foreach (DemoPerson person in company.People)
             {
-                bool denied = person.Email == DeniedAddress;
+                bool denied = person.Email == deniedAddress;
                 await api.PutAsync("/api/communication/preferences", new
                 {
                     channel = "Email",
@@ -95,7 +111,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
         }
 
         // Konu tercihi yalnızca daraltır: kişi pazarlama iznini korur ama anket iletilerini istemez.
-        await api.PutAsync("/api/communication/topic-preferences", new { channel = "Email", address = SurveyOptOutAddress, topicKey = TopicSurveys, optedOut = true, source = "manual" }, ct);
+        await api.PutAsync("/api/communication/topic-preferences", new { channel = "Email", address = petrochemical ? BoyssSurveyOptOutAddress : SurveyOptOutAddress, topicKey = TopicSurveys, optedOut = true, source = "manual" }, ct);
     }
 
     // ---- Segmentler
@@ -103,7 +119,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
     private async Task SeedSegmentsAsync(DemoSeedContext context, CancellationToken ct)
     {
         DemoApi can = await context.AsAsync("can");
-        foreach (SegmentSpec spec in Segments)
+        foreach (SegmentSpec spec in segmentSpecs)
         {
             Guid id = await can.CreateAsync($"{Api}/segments", new
             {
@@ -153,7 +169,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
     private async Task SeedCampaignsAsync(DemoSeedContext context, CancellationToken ct)
     {
         DemoApi can = await context.AsAsync("can");
-        foreach (CampaignSpec spec in Campaigns)
+        foreach (CampaignSpec spec in campaignSpecs)
         {
             Guid id = await can.CreateAsync($"{Api}/campaigns", new
             {
@@ -217,7 +233,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
     {
         DemoApi can = await context.AsAsync("can");
         DemoApi ayse = context.Api;
-        foreach (CampaignSpec spec in Campaigns.Where(c => c.Stage != RunStage.None))
+        foreach (CampaignSpec spec in campaignSpecs.Where(c => c.Stage != RunStage.None))
         {
             Guid runId = await can.CreateAsync($"{Api}/campaign-runs", new
             {
@@ -290,7 +306,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
 
     private async Task SeedResponsesAsync(DemoSeedContext context, CancellationToken ct)
     {
-        foreach ((string campaign, ResponseSpec[] specs) in Responses)
+        foreach ((string campaign, ResponseSpec[] specs) in responseSpecs)
         {
             JsonArray accepted = (await context.Api.GetAsync($"{Api}/campaign-runs/{runs[campaign]}/deliveries?status=Accepted&pageSize=50", ct))!["items"]!.AsArray();
             for (int i = 0; i < specs.Length && i < accepted.Count; i++)
@@ -318,7 +334,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
         DemoApi can = await context.AsAsync("can");
         DemoApi ayse = context.Api;
         Dictionary<string, Guid> journeys = new(StringComparer.Ordinal);
-        foreach (JourneySpec spec in Journeys)
+        foreach (JourneySpec spec in journeySpecs)
         {
             Guid id = await can.CreateAsync($"{Api}/journeys", new
             {
@@ -376,7 +392,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
             await can.PostAsync($"{Api}/journey-enrollments/{Id(active[1])}/exit", new { reason = "Müşteri temsilcisi firmayla doğrudan görüşüyor; otomatik iletiler durduruldu." }, ct);
         }
 
-        foreach (JourneySpec spec in Journeys.Where(j => j.State == JourneyState.Paused))
+        foreach (JourneySpec spec in journeySpecs.Where(j => j.State == JourneyState.Paused))
         {
             await ayse.PostAsync($"{Api}/journeys/{journeys[spec.Code]}/pause", new { }, ct);
         }
