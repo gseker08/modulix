@@ -61,15 +61,16 @@
     {
         <table class="table record-table">
             <thead>
-                <tr><th>@Texts.Get("admin.teams.col.team")</th><th>@Texts.Get("common.field.description")</th><th>@Texts.Get("admin.roles.col.members")</th></tr>
+                <tr><th>@Texts.Get("admin.teams.col.team")</th><th>@Texts.Get("common.field.description")</th><th>@Texts.Get("admin.roles.col.members")</th><th>@Texts.Get("admin.teams.col.roles")</th></tr>
             </thead>
             <tbody>
                 @foreach (var team in teams)
                 {
                     <tr>
-                        <td data-label="@Texts.Get("admin.teams.col.team")" class="primary"><a href="yonetim/ekipler/@team.Id">@team.Name</a></td>
+                        <td data-label="@Texts.Get("admin.teams.col.team")" class="primary"><a href="yonetim/ekipler/@team.Id">@team.Name</a>@if (team.IsDepartmentDefault) { <text> </text><span class="badge">@Texts.Get("admin.teams.departmentTeam")</span> }</td>
                         <td data-label="@Texts.Get("common.field.description")">@(team.Description ?? "—")</td>
                         <td data-label="@Texts.Get("admin.roles.col.members")">@team.MemberCount</td>
+                        <td data-label="@Texts.Get("admin.teams.col.roles")">@(team.Roles?.Count ?? 0)</td>
                     </tr>
                 }
             </tbody>

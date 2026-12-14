@@ -258,6 +258,47 @@ public class DefaultTeamTests(ModulixApiFactory factory) : IClassFixture<Modulix
             (await actor.PutAsJsonAsync($"/api/users/{s.MemberMembershipId}/business-unit", new SetMembershipBusinessUnitRequest(plain.Unit.Id))).StatusCode);
     }
 
+    [Fact]
+    public async Task Non_administrator_cannot_move_or_invite_into_a_department_whose_roles_grant_permissions_they_lack()
+    {
+        var s = await SetUpAsync();
+        var actorUser = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id, [CoreAccess.ManageUsers], actorUser);
+        using var admin = await LoginAsync(s.Admin);
+        using var actor = await LoginAsync(actorUser);
+
+        // Üst departmana "alt departmanlara da uygula" ile atanan rol iki alt departmana da gelir; biri ayrıca kendi rolünü taşır.
+        var parent = await CreateUnitAsync(admin, s.RootId, "Bölge");
+        var strong = await CreateUnitAsync(admin, parent.Unit.Id, "Güçlü şube");
+        var sibling = await CreateUnitAsync(admin, parent.Unit.Id, "Kardeş şube");
+        var inherited = await CreateRoleAsync(admin, "Bölge rolü", CompanyAccess, RoleAssignLevel.Unit);
+        var own = await CreateRoleAsync(admin, "Şube rolü", [CompaniesRead], RoleAssignLevel.Unit);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(
+            $"/api/business-units/{parent.Unit.Id}/roles", new SetBusinessUnitRolesRequest([new BusinessUnitRoleItem(inherited.Id, true)]))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(
+            $"/api/business-units/{strong.Unit.Id}/roles", new SetBusinessUnitRolesRequest([new BusinessUnitRoleItem(own.Id, false)]))).StatusCode);
+
+        // Departman rolleri (devralınan dahil) taşıma ve davetle verilir: atayanda olmayan izin bu yoldan verilemez.
+        var moved = await actor.PutAsJsonAsync(
+            $"/api/users/{s.MemberMembershipId}/business-unit", new SetMembershipBusinessUnitRequest(sibling.Unit.Id, "Görev değişikliği", MoveRecordsWithUser: true));
+        Assert.True(moved.StatusCode == HttpStatusCode.Forbidden, await moved.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await actor.PostAsJsonAsync("/api/users/invitations",
+                new InviteUserRequest($"davet-{Guid.NewGuid():N}@test.modulix", "Davetli", [], strong.Unit.Id))).StatusCode);
+
+        // Yönetici üyeyi kardeş şubeye aldıktan sonra: güçlü şubeye taşımak yeni bir rol (Şube rolü) verir, yine reddedilir.
+        await MoveAsync(admin, s.MemberMembershipId, sibling.Unit.Id);
+        var toStrong = await actor.PutAsJsonAsync(
+            $"/api/users/{s.MemberMembershipId}/business-unit", new SetMembershipBusinessUnitRequest(strong.Unit.Id, "Görev değişikliği", MoveRecordsWithUser: true));
+        Assert.True(toStrong.StatusCode == HttpStatusCode.Forbidden, await toStrong.Content.ReadAsStringAsync());
+
+        // Aynı rolleri taşıyan iki departman arasında taşıma rol değiştirmez; denetime takılmaz.
+        var twin = await CreateUnitAsync(admin, parent.Unit.Id, "İkiz şube");
+        var same = await actor.PutAsJsonAsync(
+            $"/api/users/{s.MemberMembershipId}/business-unit", new SetMembershipBusinessUnitRequest(twin.Unit.Id, "Görev değişikliği", MoveRecordsWithUser: true));
+        Assert.True(same.IsSuccessStatusCode, await same.Content.ReadAsStringAsync());
+    }
+
     private static async Task<TeamDetailDto> GetTeamAsync(HttpClient client, Guid teamId) =>
         (await client.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{teamId}"))!;
 

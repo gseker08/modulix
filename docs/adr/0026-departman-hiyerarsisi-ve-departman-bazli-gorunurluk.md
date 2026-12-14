@@ -168,3 +168,16 @@ Tümü 2 Kasım 2026'da ADR'nin kabulüyle onaylanmıştır.
 - `DELETE /api/business-units/{id}` (`core.users.manage`): yalnızca **kapalı, boş, kök olmayan** departman silinir (204). 409 (veri değişmez): kök; açık departman (önce kapatılır); alt departmanı olan (kapalı alt departmanlar dahil); üyesi olan (devre dışı üyeler dahil); rol ataması olan; bir modülün "kullanımda" dediği departman. Departman yoksa, başka tenant'ınsa ya da kapsamlı işlemciye görünmüyorsa 404.
 - **Modül kancası:** `IBusinessUnitUsage` (`Core.Contracts/Tenancy`): `IsInUseAsync(businessUnitId)`. Departmana kendi tablosundan başvuran modül (ör. İK: çalışan, pozisyon, duyuru/anket hedefi) bu arayüzü uygular ve `IModule` kaydında ekler; `BusinessUnitService.DeleteAsync` hepsini sorar, biri `true` derse silmez. Core modül tablolarını bilmez ve modüller birbirinin tablosuna dokunmaz.
 - **Denetim:** silme, önceki durumla `core.businessunit` için `Deleted` kaydı yazar.
+
+## Ek: departmandan gelen roller ve yükseltme koruması (13.12.2026)
+
+Departmana atanmış roller (üst departmanlardan devralınanlar dahil) üyeye departman üyeliğiyle gelir. Bu yüzden üyeliği ya da
+devralmayı değiştiren üç yol da rol atamadaki yükseltme korumasından geçer (`IRoleService.EnsureActorMayAssignRolesAsync`;
+yönetici olmayan kişi kendisinde olmayan izin, kapsam ya da istisnayı taşıyan rolü veremez ve geri alamaz, 403):
+
+- kullanıcıyı başka departmana taşıma (`PUT /api/users/{id}/business-unit`),
+- departmana davet (`POST /api/users/invitations`; platform daveti hariç),
+- departmanı ağaçta taşıma (`PUT /api/business-units/{id}/parent`; taşınan dalın devraldığı roller değişir).
+
+Yalnızca iki durum arasında **değişen** roller denetlenir: aynı rolleri taşıyan iki departman arasındaki taşıma engellenmez.
+Departman ekibinin rolleri (ADR-0068) aynı denetime dahildir. Önceden bu yollarda denetim yoktu.

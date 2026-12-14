@@ -222,14 +222,18 @@
                         var id = $"level-{option}";
                         <div class="form-check">
                             <input id="@id" class="form-check-input" type="radio" name="assign-level" checked="@(assignLevel == option)"
-                                   disabled="@(role is { UnitCount: > 0 } && option == RoleAssignLevel.User)"
+                                   disabled="@((role is { UnitCount: > 0 } && ((int)option & (int)RoleAssignLevel.Unit) == 0) || (role is { TeamCount: > 0 } && ((int)option & (int)RoleAssignLevel.Team) == 0))"
                                    @onchange="() => assignLevel = option" />
                             <label class="form-check-label" for="@id"><strong>@AdminLabels.AssignLevel(option)</strong></label>
                         </div>
                     }
                     @if (role is { UnitCount: > 0 })
                     {
-                        <small class="text-muted">@Texts.Get("admin.roleDetail.assignedToUnits", role.UnitCount)</small>
+                        <small class="text-muted d-block">@Texts.Get("admin.roleDetail.assignedToUnits", role.UnitCount)</small>
+                    }
+                    @if (role is { TeamCount: > 0 })
+                    {
+                        <small class="text-muted d-block">@Texts.Get("admin.roleDetail.assignedToTeams", role.TeamCount)</small>
                     }
                     <FieldError Field="assignLevel" Errors="errors" />
                 </fieldset>
@@ -548,7 +552,7 @@
     private static readonly RecordScope[] ScopeOptions =
         [RecordScope.All, RecordScope.UnitAndBelow, RecordScope.Unit, RecordScope.Team, RecordScope.Own];
 
-    private static readonly RoleAssignLevel[] AssignLevelOptions = [RoleAssignLevel.User, RoleAssignLevel.Unit, RoleAssignLevel.Both];
+    private static readonly RoleAssignLevel[] AssignLevelOptions = Enum.GetValues<RoleAssignLevel>();
 
     // Sunucu da denetler: yönetici olmayan kişi kendi kapsamının kapsamadığı kapsamı veremez, kapsamadığı kapsamlı rolü daraltamaz.
     // Ekip ile departman birbirini kapsamaz; ekranda kişinin en geniş kapsamı bilinir, kesin karar sunucudadır.
