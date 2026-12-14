@@ -35,6 +35,20 @@ public sealed record PlatformTenantPage(IReadOnlyList<PlatformTenant> Items, int
 /// <summary>Firmanın Yönetici rolündeki üyesi; davet bekleyenler de listelenir.</summary>
 public sealed record TenantAdministrator(Guid MembershipId, string DisplayName, string Email, MembershipStatus Status);
 
+/// <summary>Firmanın bir üyesi (platform firma sayfası "Kullanıcılar"); <see cref="IsAdministrator"/> sistem rolü (Yönetici) atanmış demektir.</summary>
+public sealed record PlatformTenantMember(
+    Guid MembershipId,
+    string DisplayName,
+    string Email,
+    string? Phone,
+    MembershipStatus Status,
+    IReadOnlyList<string> Roles,
+    bool IsAdministrator,
+    DateTimeOffset? LastSignInAt);
+
+/// <summary>Firma üyeleri; destek üyeliği hariçtir. <see cref="Truncated"/> doluysa <see cref="Total"/> listelenenden fazladır.</summary>
+public sealed record PlatformTenantMemberList(IReadOnlyList<PlatformTenantMember> Items, int Total, bool Truncated);
+
 /// <summary>Firmanın bir modül hakkının koşulları (ADR-0028); kapalı hak da satır olarak gelir.</summary>
 public sealed record TenantEntitlement(string ModuleKey, bool IsEnabled, EntitlementSource Source, DateTimeOffset? ValidUntil, string? Note);
 
@@ -168,6 +182,9 @@ public interface IPlatformAdministration
 
     /// <summary>Firma yoksa <c>null</c>.</summary>
     Task<PlatformTenantDetail?> GetTenantAsync(Guid tenantId, CancellationToken cancellationToken);
+
+    /// <summary>Firmanın kullanıcıları (salt okunur, destek üyeliği hariç, en çok 200). Firma yoksa <c>null</c>.</summary>
+    Task<PlatformTenantMemberList?> ListMembersAsync(Guid tenantId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Firmayı tek işlemde açar: firma, Yönetici sistem rolü, seçilen modüller ve şablon rolleri, ilk yöneticinin daveti

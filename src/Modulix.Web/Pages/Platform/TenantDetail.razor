@@ -33,272 +33,441 @@
             </div>
         </div>
 
-        <dl class="detail-grid">
-            <div><dt>@Texts.Get("platform.slug")</dt><dd>@tenant.Slug</dd></div>
-            <div><dt>@Texts.Get("platform.openedAt")</dt><dd>@CrmLabels.Time(tenant.CreatedAt)</dd></div>
-            <div><dt>@Texts.Get("platform.activeMembers")</dt><dd>@tenant.ActiveMemberCount</dd></div>
-            <div><dt>@Texts.Get("platform.tenantDetail.enabledModules")</dt><dd>@ModuleNames(tenant.EnabledModules)</dd></div>
-            <div><dt>@Texts.Get("platform.profile")</dt><dd>@ProfileName(tenant.ProfileKey)</dd></div>
-        </dl>
+        <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("platform.tenant.tabs.aria")" Changed="_ => { }" />
 
-        @if (modules is not null)
-        {
-            <section class="detail-section">
-                <div class="section-header"><h2>@Texts.Get("platform.modules")</h2></div>
-                <p class="text-muted">@Texts.Get("platform.tenantDetail.modulesIntro")</p>
-                @* Karşılanmayan bağımlılıklar (ADR-0051): zorunlu eksik uyarı, isteğe bağlı eksik bilgi. Hak kendiliğinden değişmez. *@
-                @foreach (var missing in tenant.MissingDependencies ?? [])
-                {
-                    <div class="alert @(missing.Required ? "alert-warning" : "alert-info")" role="status">
-                        @Texts.Get(missing.Required ? "platform.dependency.missingRequired" : "platform.dependency.missingOptional", ModuleNames([missing.ModuleKey]), ModuleNames([missing.DependencyKey]), missing.Reason)
-                    </div>
-                }
+        <TabPanel State="tabs" Key="@TabGeneral">
+            @if (tabs.Rendered(TabGeneral))
+            {
+                <dl class="detail-grid">
+                    <div><dt>@Texts.Get("platform.slug")</dt><dd>@tenant.Slug</dd></div>
+                    <div><dt>@Texts.Get("platform.openedAt")</dt><dd>@CrmLabels.Time(tenant.CreatedAt)</dd></div>
+                    <div><dt>@Texts.Get("platform.activeMembers")</dt><dd>@tenant.ActiveMemberCount</dd></div>
+                    <div><dt>@Texts.Get("platform.tenantDetail.enabledModules")</dt><dd>@ModuleNames(tenant.EnabledModules)</dd></div>
+                    <div><dt>@Texts.Get("platform.profile")</dt><dd>@ProfileName(tenant.ProfileKey)</dd></div>
+                </dl>
 
-                @foreach (var module in modules.Modules)
-                {
-                    <ModuleToggle TenantId="tenant.Id" TenantName="@tenant.Name" ModuleKey="@module.Key" ModuleName="@module.DisplayName"
-                                  Enabled="tenant.EnabledModules.Contains(module.Key)" ShowLabel="true"
-                                  Changed="error => ModuleChangedAsync(module, error)" />
-                    @foreach (var dependency in module.Dependencies ?? [])
+                <section class="detail-section">
+                    <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.administrators")</h2></div>
+                    @if (membersError is not null)
                     {
-                        <div class="form-text">@Texts.Get(dependency.Required ? "platform.dependency.required" : "platform.dependency.optional", dependency.DisplayName, dependency.Reason)</div>
+                        <div class="alert alert-danger" role="alert">@membersError</div>
                     }
-                }
+                    else if (members is null)
+                    {
+                        <LoadingState Kind="LoadingKind.Table" />
+                    }
+                    else if (!members.Items.Any(m => m.IsAdministrator))
+                    {
+                        <div class="alert alert-warning">@Texts.Get("platform.tenantDetail.noAdministrators")</div>
+                    }
+                    else
+                    {
+                        <div class="table-wrap">
+                            <table class="table record-table">
+                                <thead>
+                                    <tr>
+                                        <th>@Texts.Get("common.field.name")</th>
+                                        <th>@Texts.Get("common.field.email")</th>
+                                        <th>@Texts.Get("common.field.phone")</th>
+                                        <th>@Texts.Get("common.field.status")</th>
+                                        <th>@Texts.Get("platform.tenant.members.lastSignIn")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var administrator in members.Items.Where(m => m.IsAdministrator))
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("common.field.name")" class="primary">@administrator.DisplayName</td>
+                                            <td data-label="@Texts.Get("common.field.email")"><a href="mailto:@administrator.Email">@administrator.Email</a></td>
+                                            <td data-label="@Texts.Get("common.field.phone")">@PhoneLink(administrator.Phone)</td>
+                                            <td data-label="@Texts.Get("common.field.status")">
+                                                <span class="badge user-@administrator.Status.ToString().ToLowerInvariant()">@AdminLabels.Status(administrator.Status)</span>
+                                            </td>
+                                            <td data-label="@Texts.Get("platform.tenant.members.lastSignIn")">@(administrator.LastSignInAt is { } last ? CrmLabels.Time(last) : Texts.Get("platform.tenant.members.never"))</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
 
-                <h3>@Texts.Get("platform.tenantDetail.terms")</h3>
-                <p class="text-muted">@Texts.Get("platform.tenantDetail.termsIntro")</p>
-                @if (Conditions().Count > 0)
-                {
-                    <ul>
-                        @foreach (var line in Conditions())
-                        {
-                            <li>@line</li>
-                        }
-                    </ul>
-                }
-                else
-                {
-                    <p class="text-muted">@Texts.Get("platform.tenantDetail.noTerms")</p>
-                }
-
-                @if (tenant.EnabledModules.Count > 0)
-                {
-                    <form class="inline-form" novalidate @onsubmit="SaveTermsAsync" @onsubmit:preventDefault>
-                        <h3>@Texts.Get("platform.tenantDetail.editTerms")</h3>
+                <section class="detail-section">
+                    <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.name")</h2></div>
+                    <form class="inline-form" novalidate @onsubmit="RenameAsync" @onsubmit:preventDefault>
                         <div class="form-grid">
                             <div>
-                                <label class="form-label" for="termsModule">@Texts.Get("platform.module")</label>
-                                <select id="termsModule" class="form-select" value="@termsModule" @onchange="e => ChooseTermsModule((string?)e.Value)">
-                                    <option value="">@Texts.Get("support.choose")</option>
-                                    @foreach (var key in tenant.EnabledModules)
-                                    {
-                                        <option value="@key">@ModuleNames([key])</option>
-                                    }
-                                </select>
-                            </div>
-                            <div>
-                                <label class="form-label" for="termsSource">@Texts.Get("platform.source")</label>
-                                <select id="termsSource" class="form-select" @bind="termsSource">
-                                    @foreach (var source in Enum.GetValues<LicenseSource>())
-                                    {
-                                        <option value="@source">@PlatformLabels.LicenseSourceOf(source)</option>
-                                    }
-                                </select>
-                                <FieldError Field="source" Errors="termsErrors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="termsUntil">@Texts.Get("platform.untilOptional")</label>
-                                <input id="termsUntil" class="form-control" type="date" @bind="termsUntil" />
-                                <FieldError Field="validUntil" Errors="termsErrors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="termsNote">@Texts.Get("platform.note") @(termsSource == LicenseSource.Exception ? "*" : null)</label>
-                                <input id="termsNote" class="form-control" maxlength="500" @bind="termsNote" @bind:event="oninput" />
-                                <FieldError Field="note" Errors="termsErrors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="termsReason">@Texts.Get("platform.tenantDetail.termsReason")</label>
-                                <input id="termsReason" class="form-control" maxlength="500" @bind="termsReason" @bind:event="oninput" />
-                                <FieldError Field="reason" Errors="termsErrors" />
+                                <label class="form-label" for="tenantName">@Texts.Get("common.field.name")</label>
+                                <input id="tenantName" class="form-control" maxlength="200" @bind="newName" />
+                                <FieldError Field="name" Errors="renameErrors" />
                             </div>
                         </div>
                         <div class="form-actions">
-                            <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrEmpty(termsModule))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("platform.tenantDetail.saveTerms")</button>
+                            <button type="submit" class="btn btn-outline-primary" disabled="@(busy || newName == tenant.Name)">@Texts.Get("platform.tenantDetail.saveName")</button>
                         </div>
                     </form>
+                </section>
+
+                @if (profiles.Count > 0)
+                {
+                    <section class="detail-section">
+                        <div class="section-header"><h2>@Texts.Get("platform.profile")</h2></div>
+                        <p class="text-muted">@Texts.Get("platform.tenantDetail.profileIntro")</p>
+                        <div class="inline-form">
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="profileKey">@Texts.Get("platform.tenantDetail.profileLabel")</label>
+                                    <select id="profileKey" class="form-select" value="@profileKey" @onchange="e => PreviewProfileAsync((string?)e.Value)">
+                                        <option value="">@Texts.Get("support.choose")</option>
+                                        @foreach (var profile in profiles)
+                                        {
+                                            <option value="@profile.Key">@profile.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                            @if (plan is not null)
+                            {
+                                <ProfilePreview Plan="plan" />
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-primary" disabled="@busy" @onclick="ApplyProfileAsync">@Texts.Get("admin.sectorProfile.apply")</button>
+                                </div>
+                            }
+                        </div>
+                    </section>
                 }
-            </section>
-        }
-
-        <TenantPlanSection TenantId="TenantId" Changed="LoadAsync" />
-
-        <TenantFeatureLicenseSection TenantId="TenantId" />
-
-        <TenantBillingSection TenantId="TenantId" />
-
-        <TenantSupportSection TenantId="TenantId" Operational="IsOperational(tenant.Status)" />
-
-        <TenantScopeLimitsSection TenantId="TenantId" />
-
-        @if (profiles.Count > 0)
-        {
-            <section class="detail-section">
-                <div class="section-header"><h2>@Texts.Get("platform.profile")</h2></div>
-                <p class="text-muted">@Texts.Get("platform.tenantDetail.profileIntro")</p>
-                <div class="inline-form">
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="profileKey">@Texts.Get("platform.tenantDetail.profileLabel")</label>
-                            <select id="profileKey" class="form-select" value="@profileKey" @onchange="e => PreviewProfileAsync((string?)e.Value)">
-                                <option value="">@Texts.Get("support.choose")</option>
-                                @foreach (var profile in profiles)
-                                {
-                                    <option value="@profile.Key">@profile.Name</option>
-                                }
-                            </select>
-                        </div>
-                    </div>
-                    @if (plan is not null)
-                    {
-                        <ProfilePreview Plan="plan" />
-                        <div class="form-actions">
-                            <button type="button" class="btn btn-primary" disabled="@busy" @onclick="ApplyProfileAsync">@Texts.Get("admin.sectorProfile.apply")</button>
-                        </div>
-                    }
-                </div>
-            </section>
-        }
-
-        <section class="detail-section">
-            <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.administrators")</h2></div>
-            @if (detail.Administrators.Count == 0)
-            {
-                <div class="alert alert-warning">@Texts.Get("platform.tenantDetail.noAdministrators")</div>
             }
-            else
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabUsers">
+            @if (tabs.Rendered(TabUsers))
             {
-                <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("common.field.email")</th><th>@Texts.Get("common.field.status")</th></tr></thead>
-                    <tbody>
-                        @foreach (var administrator in detail.Administrators)
+                <section class="detail-section">
+                    <div class="section-header"><h2>@Texts.Get("platform.tenant.members.title")</h2></div>
+                    <p class="text-muted">@Texts.Get("platform.tenant.members.intro")</p>
+                    @if (membersError is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@membersError</div>
+                    }
+                    else if (members is null)
+                    {
+                        <LoadingState Kind="LoadingKind.Table" />
+                    }
+                    else if (members.Items.Count == 0)
+                    {
+                        <EmptyState Title="@Texts.Get("platform.tenant.members.empty")" />
+                    }
+                    else
+                    {
+                        <div class="table-wrap">
+                            <table class="table record-table">
+                                <thead>
+                                    <tr>
+                                        <th>@Texts.Get("common.field.name")</th>
+                                        <th>@Texts.Get("common.field.email")</th>
+                                        <th>@Texts.Get("common.field.phone")</th>
+                                        <th>@Texts.Get("platform.tenant.members.roles")</th>
+                                        <th>@Texts.Get("common.field.status")</th>
+                                        <th>@Texts.Get("platform.tenant.members.lastSignIn")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var member in members.Items)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("common.field.name")" class="primary">
+                                                @member.DisplayName
+                                                @if (member.IsAdministrator)
+                                                {
+                                                    <span class="badge">@Texts.Get("platform.tenant.members.administrator")</span>
+                                                }
+                                            </td>
+                                            <td data-label="@Texts.Get("common.field.email")"><a href="mailto:@member.Email">@member.Email</a></td>
+                                            <td data-label="@Texts.Get("common.field.phone")">@PhoneLink(member.Phone)</td>
+                                            <td data-label="@Texts.Get("platform.tenant.members.roles")">@(member.Roles.Count == 0 ? "—" : string.Join(", ", member.Roles))</td>
+                                            <td data-label="@Texts.Get("common.field.status")">
+                                                <span class="badge user-@member.Status.ToString().ToLowerInvariant()">@AdminLabels.Status(member.Status)</span>
+                                            </td>
+                                            <td data-label="@Texts.Get("platform.tenant.members.lastSignIn")">@(member.LastSignInAt is { } last ? CrmLabels.Time(last) : Texts.Get("platform.tenant.members.never"))</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        @if (members.Truncated)
                         {
-                            <tr>
-                                <td data-label="@Texts.Get("common.field.name")" class="primary">@administrator.DisplayName</td>
-                                <td data-label="@Texts.Get("common.field.email")">@administrator.Email</td>
-                                <td data-label="@Texts.Get("common.field.status")">
-                                    <span class="badge user-@administrator.Status.ToString().ToLowerInvariant()">@AdminLabels.Status(administrator.Status)</span>
-                                </td>
-                            </tr>
+                            <p class="text-muted">@Texts.Get("platform.tenant.members.truncated", members.Items.Count, members.Total)</p>
                         }
-                    </tbody>
-                </table>
-            }
+                    }
 
-            @if (IsOperational(tenant.Status))
-            {
-                <form class="inline-form" novalidate @onsubmit="InviteAsync" @onsubmit:preventDefault>
-                    <h3>@Texts.Get("platform.tenantDetail.invite")</h3>
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="inviteEmail">@Texts.Get("admin.invite.email")</label>
-                            <input id="inviteEmail" class="form-control" type="email" autocomplete="off" @bind="inviteEmail" />
-                            <FieldError Field="email" Errors="inviteErrors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="inviteName">@Texts.Get("admin.invite.name")</label>
-                            <input id="inviteName" class="form-control" maxlength="200" @bind="inviteName" />
-                            <FieldError Field="displayName" Errors="inviteErrors" />
-                        </div>
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("admin.invite.send")</button>
-                    </div>
-                </form>
-            }
-        </section>
-
-        <section class="detail-section">
-            <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.name")</h2></div>
-            <form class="inline-form" novalidate @onsubmit="RenameAsync" @onsubmit:preventDefault>
-                <div class="form-grid">
-                    <div>
-                        <label class="form-label" for="tenantName">@Texts.Get("common.field.name")</label>
-                        <input id="tenantName" class="form-control" maxlength="200" @bind="newName" />
-                        <FieldError Field="name" Errors="renameErrors" />
-                    </div>
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-outline-primary" disabled="@(busy || newName == tenant.Name)">@Texts.Get("platform.tenantDetail.saveName")</button>
-                </div>
-            </form>
-        </section>
-
-        <section class="detail-section">
-            <div class="section-header"><h2>@Texts.Get("common.field.status")</h2></div>
-            @if (confirmingClose)
-            {
-                <div class="alert alert-warning confirm" role="alertdialog">
-                    <p>@Texts.Get("platform.tenantDetail.closeConfirm", tenant.ActiveMemberCount)</p>
-                    <label class="form-label" for="closeReason">@Texts.Get("platform.reasonRequired")</label>
-                    <input id="closeReason" class="form-control" maxlength="500" @bind="closeReason" @bind:event="oninput" />
-                    <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrWhiteSpace(closeReason))" @onclick="CloseAsync">@Texts.Get("platform.tenantDetail.close")</button>
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => confirmingClose = false">@Texts.Get("common.dismiss")</button>
-                </div>
-            }
-            else if (IsOperational(tenant.Status))
-            {
-                <div class="account-actions">
-                    @if (tenant.Status == TenantState.Trial)
+                    @if (IsOperational(tenant.Status))
                     {
-                        <div>
-                            <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="ActivateAsync">@Texts.Get("platform.tenantDetail.activate")</button>
-                            <small class="text-muted">@Texts.Get("platform.tenantDetail.activateHint")</small>
+                        <form class="inline-form" novalidate @onsubmit="InviteAsync" @onsubmit:preventDefault>
+                            <h3>@Texts.Get("platform.tenantDetail.invite")</h3>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="inviteEmail">@Texts.Get("admin.invite.email")</label>
+                                    <input id="inviteEmail" class="form-control" type="email" autocomplete="off" @bind="inviteEmail" />
+                                    <FieldError Field="email" Errors="inviteErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="inviteName">@Texts.Get("admin.invite.name")</label>
+                                    <input id="inviteName" class="form-control" maxlength="200" @bind="inviteName" />
+                                    <FieldError Field="displayName" Errors="inviteErrors" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("admin.invite.send")</button>
+                            </div>
+                        </form>
+                    }
+                </section>
+            }
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabModules">
+            @if (tabs.Rendered(TabModules))
+            {
+                @if (modules is not null)
+                {
+                    <section class="detail-section">
+                        <div class="section-header"><h2>@Texts.Get("platform.modules")</h2></div>
+                        <p class="text-muted">@Texts.Get("platform.tenantDetail.modulesIntro")</p>
+                        @* Karşılanmayan bağımlılıklar (ADR-0051): zorunlu eksik uyarı, isteğe bağlı eksik bilgi. Hak kendiliğinden değişmez. *@
+                        @foreach (var missing in tenant.MissingDependencies ?? [])
+                        {
+                            <div class="alert @(missing.Required ? "alert-warning" : "alert-info")" role="status">
+                                @Texts.Get(missing.Required ? "platform.dependency.missingRequired" : "platform.dependency.missingOptional", ModuleNames([missing.ModuleKey]), ModuleNames([missing.DependencyKey]), missing.Reason)
+                            </div>
+                        }
+
+                        <div class="table-wrap">
+                            <table class="table record-table">
+                                <thead>
+                                    <tr>
+                                        <th>@Texts.Get("platform.module")</th>
+                                        <th>@Texts.Get("common.field.status")</th>
+                                        <th>@Texts.Get("platform.source")</th>
+                                        <th>@Texts.Get("platform.until")</th>
+                                        <th>@Texts.Get("platform.tenant.modules.dependencies")</th>
+                                        <th>@Texts.Get("platform.tenant.modules.toggle")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var module in modules.Modules)
+                                    {
+                                        var enabled = tenant.EnabledModules.Contains(module.Key);
+                                        var entitlement = detail.Entitlements?.FirstOrDefault(e => e.ModuleKey == module.Key);
+                                        <tr>
+                                            <td data-label="@Texts.Get("platform.module")" class="primary">@module.DisplayName</td>
+                                            <td data-label="@Texts.Get("common.field.status")">
+                                                <span class="badge user-@(enabled ? "active" : "disabled")">@Texts.Get(enabled ? "platform.tenant.modules.on" : "platform.tenant.modules.off")</span>
+                                            </td>
+                                            <td data-label="@Texts.Get("platform.source")">@(enabled && entitlement is not null ? PlatformLabels.LicenseSourceOf(entitlement.Source) : "—")</td>
+                                            <td data-label="@Texts.Get("platform.until")">@(enabled && entitlement?.ValidUntil is { } until ? CrmLabels.Time(until) : "—")</td>
+                                            <td data-label="@Texts.Get("platform.tenant.modules.dependencies")">
+                                                @if ((module.Dependencies ?? []).Count == 0)
+                                                {
+                                                    @:—
+                                                }
+                                                else
+                                                {
+                                                    @foreach (var dependency in module.Dependencies!)
+                                                    {
+                                                        <div class="form-text">@Texts.Get(dependency.Required ? "platform.dependency.required" : "platform.dependency.optional", dependency.DisplayName, dependency.Reason)</div>
+                                                    }
+                                                }
+                                            </td>
+                                            <td data-label="@Texts.Get("platform.tenant.modules.toggle")">
+                                                <ModuleToggle TenantId="tenant.Id" TenantName="@tenant.Name" ModuleKey="@module.Key" ModuleName="@module.DisplayName"
+                                                              Enabled="enabled" ShowLabel="false"
+                                                              Changed="error => ModuleChangedAsync(module, error)" />
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <h3>@Texts.Get("platform.tenantDetail.terms")</h3>
+                        <p class="text-muted">@Texts.Get("platform.tenantDetail.termsIntro")</p>
+                        @if (Conditions().Count > 0)
+                        {
+                            <ul>
+                                @foreach (var line in Conditions())
+                                {
+                                    <li>@line</li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <p class="text-muted">@Texts.Get("platform.tenantDetail.noTerms")</p>
+                        }
+
+                        @if (tenant.EnabledModules.Count > 0)
+                        {
+                            <form class="inline-form" novalidate @onsubmit="SaveTermsAsync" @onsubmit:preventDefault>
+                                <h3>@Texts.Get("platform.tenantDetail.editTerms")</h3>
+                                <div class="form-grid">
+                                    <div>
+                                        <label class="form-label" for="termsModule">@Texts.Get("platform.module")</label>
+                                        <select id="termsModule" class="form-select" value="@termsModule" @onchange="e => ChooseTermsModule((string?)e.Value)">
+                                            <option value="">@Texts.Get("support.choose")</option>
+                                            @foreach (var key in tenant.EnabledModules)
+                                            {
+                                                <option value="@key">@ModuleNames([key])</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="termsSource">@Texts.Get("platform.source")</label>
+                                        <select id="termsSource" class="form-select" @bind="termsSource">
+                                            @foreach (var source in Enum.GetValues<LicenseSource>())
+                                            {
+                                                <option value="@source">@PlatformLabels.LicenseSourceOf(source)</option>
+                                            }
+                                        </select>
+                                        <FieldError Field="source" Errors="termsErrors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="termsUntil">@Texts.Get("platform.untilOptional")</label>
+                                        <input id="termsUntil" class="form-control" type="date" @bind="termsUntil" />
+                                        <FieldError Field="validUntil" Errors="termsErrors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="termsNote">@Texts.Get("platform.note") @(termsSource == LicenseSource.Exception ? "*" : null)</label>
+                                        <input id="termsNote" class="form-control" maxlength="500" @bind="termsNote" @bind:event="oninput" />
+                                        <FieldError Field="note" Errors="termsErrors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="termsReason">@Texts.Get("platform.tenantDetail.termsReason")</label>
+                                        <input id="termsReason" class="form-control" maxlength="500" @bind="termsReason" @bind:event="oninput" />
+                                        <FieldError Field="reason" Errors="termsErrors" />
+                                    </div>
+                                </div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrEmpty(termsModule))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("platform.tenantDetail.saveTerms")</button>
+                                </div>
+                            </form>
+                        }
+                    </section>
+                }
+            }
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabLicense">
+            @if (tabs.Rendered(TabLicense))
+            {
+                <TenantPlanSection TenantId="TenantId" Changed="LoadAsync" />
+
+                <TenantFeatureLicenseSection TenantId="TenantId" />
+
+                <TenantBillingSection TenantId="TenantId" />
+
+                <TenantScopeLimitsSection TenantId="TenantId" />
+            }
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabSupport">
+            @if (tabs.Rendered(TabSupport))
+            {
+                <TenantSupportSection TenantId="TenantId" Operational="IsOperational(tenant.Status)" />
+
+                <section class="detail-section">
+                    <div class="section-header"><h2>@Texts.Get("common.field.status")</h2></div>
+                    @if (confirmingClose)
+                    {
+                        <div class="alert alert-warning confirm" role="alertdialog">
+                            <p>@Texts.Get("platform.tenantDetail.closeConfirm", tenant.ActiveMemberCount)</p>
+                            <label class="form-label" for="closeReason">@Texts.Get("platform.reasonRequired")</label>
+                            <input id="closeReason" class="form-control" maxlength="500" @bind="closeReason" @bind:event="oninput" />
+                            <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrWhiteSpace(closeReason))" @onclick="CloseAsync">@Texts.Get("platform.tenantDetail.close")</button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => confirmingClose = false">@Texts.Get("common.dismiss")</button>
                         </div>
                     }
-                    <div>
-                        <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="() => confirmingClose = true">@Texts.Get("platform.tenantDetail.close")</button>
-                        <small class="text-muted">@Texts.Get("platform.tenantDetail.closeHint")</small>
-                    </div>
-                </div>
-                <form class="inline-form" novalidate @onsubmit="SuspendAsync" @onsubmit:preventDefault>
-                    <h3>@Texts.Get("platform.tenantDetail.suspend")</h3>
-                    <p class="text-muted">@Texts.Get("platform.tenantDetail.suspendIntro")</p>
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="suspendReason">@Texts.Get("platform.reasonRequired")</label>
-                            <input id="suspendReason" class="form-control" maxlength="500" @bind="suspendReason" @bind:event="oninput" />
-                            <FieldError Field="reason" Errors="suspendErrors" />
+                    else if (IsOperational(tenant.Status))
+                    {
+                        <div class="account-actions">
+                            @if (tenant.Status == TenantState.Trial)
+                            {
+                                <div>
+                                    <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="ActivateAsync">@Texts.Get("platform.tenantDetail.activate")</button>
+                                    <small class="text-muted">@Texts.Get("platform.tenantDetail.activateHint")</small>
+                                </div>
+                            }
+                            <div>
+                                <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="() => confirmingClose = true">@Texts.Get("platform.tenantDetail.close")</button>
+                                <small class="text-muted">@Texts.Get("platform.tenantDetail.closeHint")</small>
+                            </div>
                         </div>
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-outline-danger" disabled="@(busy || string.IsNullOrWhiteSpace(suspendReason))">@Texts.Get("platform.tenantDetail.suspend")</button>
-                    </div>
-                </form>
+                        <form class="inline-form" novalidate @onsubmit="SuspendAsync" @onsubmit:preventDefault>
+                            <h3>@Texts.Get("platform.tenantDetail.suspend")</h3>
+                            <p class="text-muted">@Texts.Get("platform.tenantDetail.suspendIntro")</p>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="suspendReason">@Texts.Get("platform.reasonRequired")</label>
+                                    <input id="suspendReason" class="form-control" maxlength="500" @bind="suspendReason" @bind:event="oninput" />
+                                    <FieldError Field="reason" Errors="suspendErrors" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-outline-danger" disabled="@(busy || string.IsNullOrWhiteSpace(suspendReason))">@Texts.Get("platform.tenantDetail.suspend")</button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="account-actions">
+                            <div>
+                                <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="ReopenAsync">
+                                    @(tenant.Status == TenantState.Suspended ? Texts.Get("platform.tenantDetail.unsuspend") : Texts.Get("platform.tenantDetail.reopen"))
+                                </button>
+                                <small class="text-muted">@Texts.Get("platform.tenantDetail.reopenHint")</small>
+                            </div>
+                        </div>
+                    }
+                </section>
             }
-            else
-            {
-                <div class="account-actions">
-                    <div>
-                        <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="ReopenAsync">
-                            @(tenant.Status == TenantState.Suspended ? Texts.Get("platform.tenantDetail.unsuspend") : Texts.Get("platform.tenantDetail.reopen"))
-                        </button>
-                        <small class="text-muted">@Texts.Get("platform.tenantDetail.reopenHint")</small>
-                    </div>
-                </div>
-            }
-        </section>
+        </TabPanel>
 
-        <section class="detail-section">
-            <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.history")</h2></div>
-            <p class="text-muted">@Texts.Get("platform.tenantDetail.historyIntro")</p>
-            <PlatformAuditList TenantId="TenantId" Version="auditVersion" />
-        </section>
+        <TabPanel State="tabs" Key="@TabHistory">
+            @if (tabs.Rendered(TabHistory))
+            {
+                <section class="detail-section">
+                    <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.history")</h2></div>
+                    <p class="text-muted">@Texts.Get("platform.tenantDetail.historyIntro")</p>
+                    <PlatformAuditList TenantId="TenantId" Version="auditVersion" />
+                </section>
+            }
+        </TabPanel>
     }
 </PlatformGate>
 
 @code {
     [Parameter] public Guid TenantId { get; set; }
 
+    private const string TabGeneral = "genel";
+    private const string TabUsers = "kullanicilar";
+    private const string TabModules = "moduller";
+    private const string TabLicense = "lisans";
+    private const string TabSupport = "destek";
+    private const string TabHistory = "gecmis";
+
+    private readonly TabState tabs = new(TabGeneral);
+
+    private IReadOnlyList<TabItem> DetailTabs =>
+    [
+        new(TabGeneral, Texts.Get("platform.tenant.tabs.general")),
+        new(TabUsers, Texts.Get("platform.tenant.tabs.users"), members?.Total),
+        new(TabModules, Texts.Get("platform.tenant.tabs.modules")),
+        new(TabLicense, Texts.Get("platform.tenant.tabs.license")),
+        new(TabSupport, Texts.Get("platform.tenant.tabs.support")),
+        new(TabHistory, Texts.Get("platform.tenant.tabs.history")),
+    ];
+
+    private PlatformTenantMembersDto? members;
+    private string? membersError;
     private PlatformTenantDetailResponse? detail;
     private PlatformModulesResponse? modules;
     private IReadOnlyList<SectorProfileDto> profiles = [];
@@ -338,7 +507,30 @@
         message = result.Error;
         auditVersion++;
         newName = detail?.Tenant.Name ?? string.Empty;
+        await LoadMembersAsync();
     }
+
+    // Üye listesi hata verirse yalnız kullanıcı bölümleri hata gösterir; sayfanın geri kalanı çalışır.
+    private async Task LoadMembersAsync()
+    {
+        var result = await Api.GetAsync<PlatformTenantMembersDto>($"/api/platform/tenants/{TenantId}/members");
+        members = result.Value;
+        membersError = result.Value is null ? result.Error ?? Texts.Get("platform.tenant.members.loadFailed") : null;
+    }
+
+    private static RenderFragment PhoneLink(string? phone) => builder =>
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+        {
+            builder.AddContent(0, "—");
+            return;
+        }
+
+        builder.OpenElement(1, "a");
+        builder.AddAttribute(2, "href", "tel:" + new string(phone.Where(c => char.IsDigit(c) || c == '+').ToArray()));
+        builder.AddContent(3, phone);
+        builder.CloseElement();
+    };
 
     private async Task InviteAsync()
     {

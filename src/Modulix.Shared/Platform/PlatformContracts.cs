@@ -71,6 +71,20 @@ public sealed record PlatformTenantPageResponse(IReadOnlyList<PlatformTenantDto>
 
 public sealed record TenantAdministratorDto(Guid MembershipId, string DisplayName, string Email, UserStatus Status);
 
+/// <summary>Firmanın bir kullanıcısı (salt okunur); <see cref="IsAdministrator"/> Yönetici sistem rolü atanmış demektir.</summary>
+public sealed record PlatformTenantMemberDto(
+    Guid MembershipId,
+    string DisplayName,
+    string Email,
+    string? Phone,
+    UserStatus Status,
+    IReadOnlyList<string> Roles,
+    bool IsAdministrator,
+    DateTimeOffset? LastSignInAt);
+
+/// <summary>Firma kullanıcıları; <see cref="Truncated"/> doluysa <see cref="Total"/> listelenenden fazladır (en çok 200).</summary>
+public sealed record PlatformTenantMembersDto(IReadOnlyList<PlatformTenantMemberDto> Items, int Total, bool Truncated);
+
 public sealed record PlatformTenantDetailResponse(
     PlatformTenantDto Tenant, IReadOnlyList<TenantAdministratorDto> Administrators, IReadOnlyList<TenantEntitlementDto>? Entitlements = null);
 
