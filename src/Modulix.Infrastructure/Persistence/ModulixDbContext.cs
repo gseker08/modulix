@@ -11,6 +11,7 @@ using Modulix.Core.Communication;
 using Modulix.Core.Customization;
 using Modulix.Core.Imports;
 using Modulix.Core.Lookups;
+using Modulix.Core.Records;
 using Modulix.Core.Teams;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Sectors;
@@ -111,6 +112,9 @@ public class ModulixDbContext(
     public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
 
     public DbSet<TeamRole> TeamRoles => Set<TeamRole>();
+
+    // Kayıt paylaşımı (ADR-0069).
+    public DbSet<RecordShare> RecordShares => Set<RecordShare>();
 
     // Ortak iletişim tercihi (ADR-0025).
     public DbSet<CommunicationPreference> CommunicationPreferences => Set<CommunicationPreference>();

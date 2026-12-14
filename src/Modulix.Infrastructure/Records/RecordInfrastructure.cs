@@ -290,6 +290,7 @@ public static class RecordsSetup
         services.TryAddScoped<IEntitlementService, ModuleEntitlementService>();
         services.TryAddScoped<IPermissionService, StorePermissionService>();
         services.TryAddScoped<IDataScopeService, MembershipDataScope>();
+        services.TryAddScoped<IRecordShareResolver, RecordShareResolver>();
         services.TryAddScoped<IRecordAccess, RecordAccess>();
         services.TryAddScoped<IFieldAccessService, PermissionFieldAccess>();
 

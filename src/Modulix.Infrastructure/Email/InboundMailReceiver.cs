@@ -175,7 +175,7 @@ internal sealed class InboundMailReceiver(
         ModulixDbContext scopedDb = services.GetRequiredService<ModulixDbContext>();
         await using var transaction = await scopedDb.Database.BeginTransactionAsync(cancellationToken);
         InboundMailResult result = await scoped.HandleAsync(
-            item, new InboundMailTargetContext(tenantId, mailbox.Id, mailbox.Address, membershipId, mailbox.TargetOptions), cancellationToken);
+            item, new InboundMailTargetContext(tenantId, mailbox.Id, mailbox.Address, membershipId, userId, mailbox.TargetOptions), cancellationToken);
         bool processed = result.Outcome is InboundMailOutcome.Created or InboundMailOutcome.Appended;
         await AdvanceAsync(scopedDb, tenantId, mailbox.Id, message.Uid, processed, cancellationToken);
         await transaction.CommitAsync(cancellationToken);

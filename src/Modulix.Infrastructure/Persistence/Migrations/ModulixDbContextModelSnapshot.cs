@@ -3319,6 +3319,62 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantSubscriptions", "platform");
                 });
 
+            modelBuilder.Entity("Modulix.Core.Records.RecordShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("EntityKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("GrantedByMembershipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Rights")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TargetKind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("TargetMembershipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("TargetTeamId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "TargetMembershipId", "EntityKey");
+
+                    b.HasIndex("TenantId", "TargetTeamId", "EntityKey");
+
+                    b.HasIndex("TenantId", "EntityKey", "RecordId", "TargetMembershipId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_RecordShares_Member")
+                        .HasFilter("[TargetMembershipId] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "EntityKey", "RecordId", "TargetTeamId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_RecordShares_Team")
+                        .HasFilter("[TargetTeamId] IS NOT NULL");
+
+                    b.ToTable("RecordShares", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordShares_Target", "([TargetMembershipId] IS NOT NULL AND [TargetTeamId] IS NULL) OR ([TargetMembershipId] IS NULL AND [TargetTeamId] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Modulix.Core.Reporting.Dashboard", b =>
                 {
                     b.Property<Guid>("Id")
@@ -20840,6 +20896,21 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PlanId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Modulix.Core.Records.RecordShare", b =>
+                {
+                    b.HasOne("Modulix.Core.Platform.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TargetMembershipId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Modulix.Core.Teams.Team", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TargetTeamId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Modulix.Core.Reporting.DashboardDefault", b =>

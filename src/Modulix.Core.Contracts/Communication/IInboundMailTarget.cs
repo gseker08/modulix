@@ -37,8 +37,12 @@ public sealed record InboundMailItem(
     bool SuppressAutoResponse,
     bool NullReturnPath);
 
-/// <summary>Teslimin yapıldığı kutu ve tenant; <see cref="Options"/> kutunun hedef seçenekleridir (JSON metni).</summary>
-public sealed record InboundMailTargetContext(Guid TenantId, Guid MailboxId, string MailboxAddress, Guid ResponsibleMembershipId, string? Options);
+/// <summary>
+/// Teslimin yapıldığı kutu ve tenant; <see cref="Options"/> kutunun hedef seçenekleridir (JSON metni). Sorumlu üye hem üyelik hem kullanıcı
+/// kimliğiyle verilir: kayıt sahibi alanları kullanıcı kimliği ister.
+/// </summary>
+public sealed record InboundMailTargetContext(
+    Guid TenantId, Guid MailboxId, string MailboxAddress, Guid ResponsibleMembershipId, Guid ResponsibleUserId, string? Options);
 
 /// <summary>
 /// Gelen posta hedefi (ADR-0067): bir modül, posta kutusundan gelen iletiyi kendi kaydına çevirir. Alıcı iş hedefi <see cref="Key"/> ile bulur,
