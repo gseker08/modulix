@@ -503,7 +503,7 @@ public static class ServerMessages
 
         /// <summary>Vurgu rengi biçimi (E8); örnek renk koddur, çevrilmez.</summary>
         public static ServerMessage AccentFormat =>
-            ServerMessage.Of("server.setting.accent-format", "Renk #RRGGBB biçiminde olmalıdır (ör. #087DB8).");
+            ServerMessage.Of("server.setting.accent-format", "Renk #RRGGBB biçiminde olmalıdır (ör. #1F1F23).");
 
         /// <summary>Vurgu rengi açık temada yeterince okunmuyor; <paramref name="contrast"/> ölçülen, <paramref name="minimum"/> gereken oran ("0.0" biçiminde).</summary>
         public static ServerMessage AccentLowContrastLight(string contrast, string minimum) =>

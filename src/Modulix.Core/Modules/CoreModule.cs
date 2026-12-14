@@ -423,14 +423,14 @@ public sealed class CoreModule : IModule
             Description = "Bağlantı, odak ve etkin sekme rengi; #RRGGBB. Boşsa Modulix rengi kullanılır. Okunabilirlik için açık zeminde en az 4.5:1 kontrast gerekir.",
             MaxLength = 7,
             Pattern = Settings.AccentColor.Pattern,
-            PatternMessage = "Renk #RRGGBB biçiminde olmalıdır (ör. #087DB8).",
+            PatternMessage = "Renk #RRGGBB biçiminde olmalıdır (ör. #1F1F23).",
         },
         new(SettingKeys.AccentDark, "Vurgu rengi (koyu tema)", AppearanceGroup, SettingType.Text)
         {
             Description = "Koyu temadaki vurgu rengi; #RRGGBB. Boşsa Modulix rengi kullanılır. Koyu zeminde en az 4.5:1 kontrast gerekir.",
             MaxLength = 7,
             Pattern = Settings.AccentColor.Pattern,
-            PatternMessage = "Renk #RRGGBB biçiminde olmalıdır (ör. #3BAEE6).",
+            PatternMessage = "Renk #RRGGBB biçiminde olmalıdır (ör. #F4F4F5).",
         },
         new(SettingKeys.TimeZone, "Saat dilimi", RegionalGroup, SettingType.Choice, RegionalOptions.DefaultTimeZone)
         {

@@ -3,9 +3,9 @@
 Her yeni ya da değişen ekran için açık ve koyu temada, **1440px**, **1024px** ve **390px** genişlikte uygula.
 
 ## Kabuk
-- [ ] Logo "Modulix" (M büyük, `ü` yok, turkuaz x); daraltılmış menüde yalnızca işaret.
+- [ ] Logo "Modulix" (M büyük, `ü` yok, monokrom işaret); daraltılmış menüde yalnızca işaret.
 - [ ] Sol menüde doğru öğe aktif; sayfa yenilenince ve doğrudan bağlantıyla açılınca da.
-- [ ] Aktif öğede sol vurgu çizgisi (birincil mavi), açık mavi zemin (`--mx-surface-muted`) ve koyu mavi metin (`--mx-tone-brand-fg`).
+- [ ] Aktif öğede sol vurgu çizgisi (birincil renk), nötr açık zemin (`--mx-surface-muted`) ve koyu nötr metin (`--mx-tone-brand-fg`).
 - [ ] Menüyü Daralt çalışıyor, tercih yenilemeden sonra korunuyor; ikonlarda `title` ipucu var.
 - [ ] Üst çubuk: tema düğmesi, avatar + ad + kuruluş, profil menüsü (Escape ve dışarı tıklama kapatır).
 - [ ] Tab ile ilk odak "İçeriğe geç"; odak halkası her etkileşimli öğede görünür.

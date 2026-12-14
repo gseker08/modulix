@@ -74,7 +74,7 @@
     outline-offset: 2px;
 }
 
-/* Aktif modül: koyu lacivert başlık (referans tasarımdaki "CRM" alanı). */
+/* Aktif modül: nötr yüzeyli, çerçeveli kart (referans tasarımdaki "CRM" alanı). */
 .nav-module {
     display: flex;
     align-items: center;
@@ -83,10 +83,10 @@
     margin-bottom: var(--mx-space-2);
     padding: var(--mx-space-3) var(--mx-space-3);
     border-radius: var(--mx-radius-button);
-    background: linear-gradient(135deg, var(--mx-brand-navy-light), var(--mx-brand-navy));
-    border: 1.5px solid var(--mx-brand-teal);
-    box-shadow: 0 0 0 3px rgba(0, 194, 199, 0.14);
-    color: #fff;
+    background: var(--mx-surface-muted);
+    border: 1.5px solid var(--mx-border-strong);
+    box-shadow: none;
+    color: var(--mx-text-primary);
     font-size: var(--mx-fs-body);
     font-weight: 700;
     white-space: nowrap;
@@ -95,7 +95,7 @@
 
     .nav-module ::deep .app-icon {
         flex: none;
-        color: var(--mx-brand-teal);
+        color: var(--mx-text-primary);
     }
 
 /* Açılır bölümler (CRM gezintisi): başlık + girintili bağlantılar. Aktif bağlantı açık zemin, kalın yazı ve dolu nokta ile ayırt edilir. */

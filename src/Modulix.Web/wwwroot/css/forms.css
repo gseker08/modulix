@@ -253,8 +253,9 @@
 }
 
 .record-tab.active .record-tab-count {
-    background: var(--mx-gradient-brand);
-    color: var(--mx-text-on-brand);
+    background: var(--mx-surface);
+    border: 1px solid var(--mx-border-strong);
+    color: var(--mx-text-primary);
     font-weight: 700;
 }
 

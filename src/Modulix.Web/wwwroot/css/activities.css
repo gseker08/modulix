@@ -636,13 +636,13 @@
 }
 
 .pipeline-step.is-current .pipeline-label {
-    background: linear-gradient(90deg, var(--mx-brand-navy-light), var(--mx-brand-primary));
-    color: #fff;
+    background: var(--mx-gradient-brand);
+    color: var(--mx-text-on-brand);
 }
 
     .pipeline-step.is-current .pipeline-mark {
-        background: rgba(255, 255, 255, 0.2);
-        color: #fff;
+        background: color-mix(in srgb, var(--mx-text-on-brand) 20%, transparent);
+        color: var(--mx-text-on-brand);
     }
 
 .pipeline-step.cat-won.is-current .pipeline-label {
