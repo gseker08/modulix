@@ -92,7 +92,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
 
         bool petrochemical = context.Profile == DemoProfiles.Petrochemical;
         string deniedAddress = petrochemical ? BoyssDeniedAddress : DeniedAddress;
-        foreach (DemoCompany company in DemoMasterData.For(context.Tenant.Slug))
+        foreach (DemoCompany company in petrochemical ? DemoMasterData.For(context.Tenant.Slug) : DemoMasterData.Acme)
         {
             foreach (DemoPerson person in company.People)
             {

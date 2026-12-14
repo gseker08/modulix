@@ -135,7 +135,7 @@ public sealed partial class MarketingDemoPart
             ],
             RunStage.Draft, 45, 75, Budget: 22000m, TestSend: false),
         new("kaucuk-stok-rezervasyonu", "Sentetik Kauçuk Stok Rezervasyonu", "SBR, EPDM ve SBS için ithalat partisi öncesi ön rezervasyon çağrısı.",
-            "Çapraz satış", "Company", "PrimaryContact", TopicCampaigns, [], 
+            "Çapraz satış", "Company", "PrimaryContact", TopicCampaigns, [],
             [(AnadoluKaucuk, true, "EPDM ana müşterisi"), (AkdenizTaban, true, "SBS için eski müşteri; geri kazanım")],
             [
                 ("Ocak ithalat partisi için kauçuk rezervasyonlarınızı alıyoruz",
