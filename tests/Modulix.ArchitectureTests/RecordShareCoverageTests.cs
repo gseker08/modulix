@@ -1,0 +1,92 @@
+namespace Modulix.ArchitectureTests;
+
+/// <summary>
+/// Kayıt paylaşımı kapsaması (ADR-0069). Sahip kümesini (<c>GetOwnersAsync</c>) çağıran her dosya üç listeden birinde olmalıdır:
+/// <see cref="Shared"/> (paylaşımı uygular), <see cref="Excluded"/> (gerekçeyle dışarıda) ya da <see cref="Pending"/> (henüz
+/// uygulanmadı; yalnızca küçülür, dilim 2'de Shared'a taşınır). Listede olmayan yeni çağıran testi kırar: yeni kapı paylaşımı
+/// düşünmeden sahip kümesine dayanamaz.
+/// </summary>
+public class RecordShareCoverageTests
+{
+    private const string CallMarker = "GetOwnersAsync(";
+
+    /// <summary>Paylaşımı uygulayan çağıranlar (dilim 2'de dolar).</summary>
+    private static readonly HashSet<string> Shared = [];
+
+    /// <summary>Paylaşımın bilinçli olarak uygulanmadığı dosyalar ve gerekçe.</summary>
+    private static readonly IReadOnlyDictionary<string, string> Excluded = new Dictionary<string, string>
+    {
+        ["src/Modulix.Core.Contracts/Records/RecordAccess.cs"] = "Sözleşme tanımı; çağıran değil.",
+        ["src/Modulix.Core/Records/RecordPipelinePorts.cs"] = "Sözleşme tanımı (IDataScopeService); çağıran değil.",
+        ["src/Modulix.Infrastructure/Authorization/MembershipDataScope.cs"] = "Sahip kümesinin kendisini hesaplar.",
+        ["src/Modulix.Infrastructure/Records/RecordAccess.cs"] = "Sahip kümesini modüllere iletir; karar vermez.",
+        ["src/Modulix.Core/Reporting/ReportAccessStamp.cs"] = "Rapor damgası sahip kapsamına bağlıdır; paylaşım rapora sızmaz.",
+        ["src/Modulix.Modules.Crm/Reporting/SalesAnalytics.cs"] = "Toplu satış analizi sahip kapsamıyla sınırlı kalır.",
+        ["src/Modulix.Modules.Crm/Reporting/SalesOverview.cs"] = "Toplu özet sahip kapsamıyla sınırlı kalır.",
+        ["src/Modulix.Modules.Crm/Reporting/ForecastWorkflow.cs"] = "Tahmin akışı sahip kapsamıyla sınırlı kalır.",
+        ["src/Modulix.Api/Tenancy/Tenancy.cs"] = "Atanabilir üye listesi sahip kapsamıyla belirlenir.",
+        ["src/Modulix.Modules.Contracts/Records/ContractCommitmentStore.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
+        ["src/Modulix.Modules.Contracts/Records/ContractLinkTarget.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
+        ["src/Modulix.Modules.Contracts/Records/ContractRecordStore.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
+        ["src/Modulix.Modules.Marketing/Records/SegmentEngine.cs"] = "Segment hesabı sahip kapsamıyla sınırlı kalır.",
+        ["src/Modulix.Modules.Orders/Records/OrderLinkTarget.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
+        ["src/Modulix.Modules.Support/Records/SupportReader.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
+    };
+
+    /// <summary>Paylaşımı henüz uygulamayan CRM ve çekirdek çağıranlar. Yalnızca küçülür (dilim 2).</summary>
+    private static readonly HashSet<string> Pending =
+    [
+        "src/Modulix.Core/Records/RecordPipeline.cs",
+        "src/Modulix.Infrastructure/Lookups/LookupService.cs",
+        "src/Modulix.Modules.Crm/Records/ActivityChildStores.cs",
+        "src/Modulix.Modules.Crm/Records/ActivityLinkTargets.cs",
+        "src/Modulix.Modules.Crm/Records/CompanyContactRecordStore.cs",
+        "src/Modulix.Modules.Crm/Records/CrmRecordStores.cs",
+        "src/Modulix.Modules.Crm/Records/CrmSharedRecordVisibility.cs",
+        "src/Modulix.Modules.Crm/Records/LeadAccess.cs",
+        "src/Modulix.Modules.Crm/Records/LeadRecordStore.cs",
+        "src/Modulix.Modules.Crm/Records/OpportunityChildStores.cs",
+        "src/Modulix.Modules.Crm/Records/QuoteRecordStores.cs",
+        "src/Modulix.Modules.Crm/Records/SalesSequenceRecordStores.cs",
+    ];
+
+    [Fact]
+    public void Every_owner_scope_caller_is_classified()
+    {
+        var unclassified = Callers()
+            .Where(f => !Shared.Contains(f) && !Excluded.ContainsKey(f) && !Pending.Contains(f))
+            .ToList();
+
+        Assert.True(unclassified.Count == 0,
+            "GetOwnersAsync çağıran dosya Shared/Excluded/Pending listelerinden birine eklenmeli (ADR-0069): " + string.Join(", ", unclassified));
+    }
+
+    [Fact]
+    public void Classified_files_still_call_owner_scope()
+    {
+        // Listeler yalnızca küçülür: artık çağırmayan dosyanın satırı silinir.
+        var callers = Callers().ToHashSet();
+        var stale = Shared.Concat(Excluded.Keys).Concat(Pending).Where(f => !callers.Contains(f)).ToList();
+
+        Assert.True(stale.Count == 0, "Artık GetOwnersAsync çağırmayan dosya listeden çıkarılmalı: " + string.Join(", ", stale));
+    }
+
+    [Fact]
+    public void Lists_do_not_overlap()
+    {
+        var overlap = Shared.Intersect(Excluded.Keys).Concat(Shared.Intersect(Pending)).Concat(Excluded.Keys.Intersect(Pending)).ToList();
+
+        Assert.Empty(overlap);
+    }
+
+    private static List<string> Callers()
+    {
+        var root = RepositoryLayout.Root.FullName;
+        return [.. new DirectoryInfo(Path.Combine(root, "src")).EnumerateFiles("*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.FullName.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                && !f.FullName.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Where(f => File.ReadAllText(f.FullName).Contains(CallMarker, StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(root, f.FullName).Replace(Path.DirectorySeparatorChar, '/'))
+            .Order(StringComparer.Ordinal)];
+    }
+}

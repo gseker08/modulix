@@ -90,6 +90,12 @@ public sealed record RecordQuery(
     public IReadOnlySet<Guid>? Owners { get; init; }
 
     /// <summary>
+    /// Kayıt paylaşımı (ADR-0069): doluysa süzgeç "sahip bu kümede VEYA kimlik bu kümede" olur. Boru hattı doldurur; çağıranın
+    /// verdiği değer yok sayılır. Null ise paylaşım yoktur. Henüz hiçbir kayıt deposu kullanmaz (altyapı).
+    /// </summary>
+    public IReadOnlyCollection<Guid>? SharedIds { get; init; }
+
+    /// <summary>
     /// Şirket kapsamı (ADR-0008, adım 3): doluysa yalnızca <see cref="IRecordStore.CompanyField"/> değeri bu şirketlerden
     /// biri olan kayıtlar döner. Boş küme hiçbir kayıt döndürmez. Boru hattı doldurur (çağıranın verdiği değer yok sayılır);
     /// null ise süzgeç yoktur (ortak depo, ya da bütün şirketlere erişen yönetici/arka plan bağlamı). Şirket kapsamlı depo
