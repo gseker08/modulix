@@ -601,6 +601,7 @@ internal sealed partial class CrmDemoRun
         priceLists[BoyssCrmData.UsdListe] = usd;
         priceLists[BoyssCrmData.TlListe] = lira;
 
+        await SeedBoyssMorePricingAsync(api, yearStart);
         await SeedBoyssSurchargeRulesAsync(api);
         await SeedBoyssDiscountPoliciesAsync(api);
     }

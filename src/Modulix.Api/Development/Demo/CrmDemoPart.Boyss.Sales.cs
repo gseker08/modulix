@@ -245,6 +245,12 @@ internal sealed partial class CrmDemoRun
             [new(Cpe, 72_000m, "Katkı"), new(AkrilikProses, 12_000m, "Katkı")],
             "Yıllık 72 ton CPE 135A ve 12 ton akrilik proses yardımcısı.",
             FlowNote: "Müşteri CPE'de fiyatı %6 daha düşük olan rakip teklifi seçti."),
+        new("ozge", "Başkent Yapı Kimyasalları – mastik için silan ve katalizör teklifi", BaskentYapiKimya, "tuncay.ozturk@baskentyapikimya.demo", "baskent-silan", "Presented", [],
+            [new(Ameo, 18_000m, "Bağlayıcı ajan"), new(Dbtdl, 2_000m, "Katalizör"), new(Vtmo, 3_000m, "Bağlayıcı ajan", Optional: true)],
+            "Yeni mastik serisi için ilk yıl 18 ton amino silan ve 2 ton DBTDL; vinil silan isteğe bağlı.", ValidDays: 20),
+        new("ozge", "Körfez Masterbatch – erukamid ve PE wax deneme teklifi", KorfezMasterbatch, "melis.tan@korfezmasterbatch.demo", "korfez-pewax", "Draft", [],
+            [new(Erukamid, 9_000m, "Katkı"), new(PeWax, 7_000m, "Katkı")],
+            "Film masterbatch serisi için numune denemesi sonrası ilk parti: 9 ton erukamid ve 7 ton PE wax."),
         new("baris", "İç Anadolu Hortum – DOTP tanker alımı teklifi", IcAnadoluHortum, "yasin.demirel@icanadoluhortum.demo", "hortum-dotp", "Draft", [],
             [new(Dotp, 48_000m, "Plastifiyan"), new(Esbo, 2_000m, "Yardımcı stabilizatör", Optional: true)],
             "Aylık iki tanker (48 ton) DOTP; ESBO isteğe bağlı. Teslim Kayseri fabrika."),
@@ -422,6 +428,13 @@ internal sealed partial class CrmDemoRun
             ("polikem", "Polikem Dış Ticaret A.Ş.", "İstanbul", "Geniş poliolefin stoğu; spot piyasada agresif fiyat.", "Katkı ve özel kimyasallarda teknik destek zayıf."),
             ("asya", "Asya Kimya İthalat Ltd. Şti.", "İzmir", "PVC katkılarında düşük fiyatlı Uzak Doğu kaynakları.", "Lot bazında kalite tutarsızlığı; teslim süreleri uzun."),
             ("dogrudan", "Doğrudan üretici ithalatı", "—", "Aracısız alımda birim fiyat avantajı.", "Yüksek asgari sipariş, akreditif ve stok yükü müşteride."),
+            ("kimyatrade", "KimyaTrade Hammadde Pazarlama A.Ş.", "Kocaeli", "Geniş solvent ve plastifiyan stoku; hızlı teslim.", "Polimerde sınırlı ürün gamı; teknik destek yok."),
+            ("anadolupolimer", "Anadolu Polimer Tedarik Ltd. Şti.", "Konya", "İç Anadolu'da yerel depo; esnek vade.", "Peroksit ve katkıda ürün çeşidi az."),
+            ("ortadogu", "Ortadoğu Petrokimya Ticaret Ltd. Şti.", "Mersin", "Körfez kaynaklı polietilende düşük fiyat.", "Teslim süreleri belirsiz; lot tutarsızlığı."),
+            ("baltik", "Baltık Kimya İthalat A.Ş.", "İstanbul", "Avrupa menşeli katkı ve stabilizatör; belgeli kalite.", "Yüksek fiyat; minimum 5 ton sipariş."),
+            ("egepigment", "Ege Pigment ve Boya Hammaddeleri A.Ş.", "İzmir", "Pigmentte yerel stok ve renk eşleştirme desteği.", "Polimer ve kauçuk portföyü yok."),
+            ("marmarakimya", "Marmara Kimya Dağıtım Ltd. Şti.", "İstanbul", "Küçük parti ve bidon satışında esneklik.", "Büyük tonajda kapasite yetersiz."),
+            ("trakyaplastik", "Trakya Plastik Hammadde Ltd. Şti.", "Tekirdağ", "Geri dönüşüm kaynaklı ucuz PP ve PE.", "Kalite sertifikası zayıf; otomotiv onayı yok."),
         ];
         Dictionary<string, Guid> catalog = new(StringComparer.Ordinal);
         foreach ((string key, string name, string city, string strengths, string weaknesses) in rivals)
