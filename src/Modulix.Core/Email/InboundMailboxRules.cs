@@ -24,6 +24,12 @@ public static class InboundMailboxRules
     public const int TestPerHour = 20;
     public const int TestTimeoutSeconds = 10;
 
+    /// <summary>Alıcı işinin bir kutu okuması için zaman aşımı.</summary>
+    public const int ReadTimeoutSeconds = 30;
+
+    /// <summary>Tur başına kutu başına en çok ileti.</summary>
+    public const int MaxMessagesPerRun = 50;
+
     public static readonly IReadOnlyList<int> AllowedPorts = [143, 993];
 
     public static ServerMessage? ValidateHost(string? host, bool allowPrivateNetworks = false) =>

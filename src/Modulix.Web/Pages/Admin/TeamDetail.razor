@@ -2,6 +2,7 @@
 @inject ApiClient Api
 @inject SessionState Session
 @inject NavigationManager Navigation
+@inject ToastService Toasts
 
 <PageTitle>@(team?.Name ?? Texts.Get("admin.teams.col.team")) · Modulix</PageTitle>
 
@@ -32,7 +33,17 @@
             <OwnerCell Name="@team.Name" AvatarOnly="true" />
             <div class="identity-main">
                 <h1>@team.Name</h1>
-                <span class="identity-sub"><AppIcon Name="users" Size="16" /> @Texts.Get("admin.userDetail.memberCount", team.Members.Count)</span>
+                <span class="identity-sub">
+                    <AppIcon Name="users" Size="16" /> @Texts.Get("admin.userDetail.memberCount", team.Members.Count)
+                    @if (team.IsDepartmentDefault)
+                    {
+                        <span class="badge">@Texts.Get("admin.teams.departmentTeam")</span>
+                        @if (team.BusinessUnitId is { } unitId)
+                        {
+                            <a href="yonetim/departmanlar?id=@unitId">@Texts.Get("admin.teamDetail.departmentLink")</a>
+                        }
+                    }
+                </span>
             </div>
         </div>
 
@@ -40,7 +51,10 @@
         <div class="list-toolbar" role="toolbar" aria-label="@Texts.Get("admin.userDetail.commands")">
             <CopyLinkButton />
             <span class="list-toolbar-spacer"></span>
-            <button type="button" class="btn btn-outline-danger" disabled="@(busy || deleting)" @onclick="() => deleting = true">@Texts.Get("admin.teamDetail.delete")</button>
+            @if (!team.IsDepartmentDefault)
+            {
+                <button type="button" class="btn btn-outline-danger" disabled="@(busy || deleting)" @onclick="() => deleting = true">@Texts.Get("admin.teamDetail.delete")</button>
+            }
         </div>
 
         <div class="side-layout">
@@ -53,7 +67,7 @@
             <div class="form-grid">
                 <div>
                     <label class="form-label" for="teamName">@Texts.Get("admin.teams.name")</label>
-                    <input id="teamName" class="form-control" maxlength="100" @bind="name" @bind:event="oninput" />
+                    <input id="teamName" class="form-control" maxlength="100" disabled="@team.IsDepartmentDefault" @bind="name" @bind:event="oninput" />
                     <FieldError Field="name" Errors="errors" />
                 </div>
                 <div>
@@ -63,12 +77,18 @@
                 </div>
             </div>
             </FormTabs>
+            @if (team.IsDepartmentDefault)
+            {
+                <p class="text-muted small">@Texts.Get("admin.teamDetail.departmentInfo")</p>
+            }
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary"
                         disabled="@(busy || string.IsNullOrWhiteSpace(name) || (name.Trim() == team.Name && (description ?? "") == (team.Description ?? "")))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
             </div>
         </form>
 
+        @if (!team.IsDepartmentDefault)
+        {
         <section class="detail-section">
             <div class="section-header"><h2>@Texts.Get("admin.teamDetail.delete")</h2></div>
             @if (!deleting)
@@ -88,13 +108,14 @@
                 </div>
             }
         </section>
+        }
         </TabPanel>
         <TabPanel State="tabs" Key="uyeler">
         @* Üyeler sayfada özet olarak durur; ekleme/çıkarma atama penceresinde (PickDialog) yapılır. *@
         <section class="detail-section">
             <div class="section-header">
                 <h2>@Texts.Get("admin.roles.col.members")</h2>
-                @if (members is { Count: > 0 })
+                @if (members is { Count: > 0 } && !team.IsDepartmentDefault)
                 {
                     <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="OpenMembers">
                         <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.teamDetail.assignMembers")
@@ -109,13 +130,18 @@
             {
                 <EmptyState Compact="true" Title="@Texts.Get("admin.teamDetail.noUsers")" />
             }
+            else if (team.IsDepartmentDefault && team.Members.Count == 0)
+            {
+                <p class="text-muted small">@Texts.Get("admin.teamDetail.departmentInfo")</p>
+                <EmptyState Compact="true" Title="@Texts.Get("admin.teamDetail.noMembers")" />
+            }
             else if (team.Members.Count == 0)
             {
                 <EmptyState Compact="true" Title="@Texts.Get("admin.teamDetail.noMembers")" />
             }
             else
             {
-                <p class="text-muted small">@Texts.Get("admin.teamDetail.selected", team.Members.Count)</p>
+                <p class="text-muted small">@Texts.Get("admin.teamDetail.selected", team.Members.Count)@(team.IsDepartmentDefault ? " " + Texts.Get("admin.teamDetail.departmentInfo") : null)</p>
                 <div class="assigned-tags">
                     @foreach (var member in team.Members.OrderBy(m => m.DisplayName))
                     {
@@ -125,8 +151,42 @@
             }
         </section>
         </TabPanel>
+        <TabPanel State="tabs" Key="roller">
+        @* Ekip rolleri (ADR-0068): ekibin üyeleri bu rollerin izinlerini alır; düzenleme atama penceresinde yapılır. *@
+        <section class="detail-section">
+            <div class="section-header">
+                <h2>@Texts.Get("admin.teamDetail.tab.roles")</h2>
+                <button type="button" class="btn btn-tonal" disabled="@(busy || RoleItems.Count == 0)" @onclick="OpenRoles">
+                    <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.teamDetail.assignRoles")
+                </button>
+            </div>
+            <p class="text-muted small">@Texts.Get("admin.teamDetail.rolesHint")</p>
+            @if (RoleItems.Count == 0)
+            {
+                <p class="text-muted small">@Texts.Get("admin.teamDetail.noAssignableRoles")</p>
+            }
+            @if (team.Roles is not { Count: > 0 })
+            {
+                <EmptyState Compact="true" Title="@Texts.Get("admin.teamDetail.noRoles")" />
+            }
+            else
+            {
+                <div class="assigned-tags">
+                    @foreach (var role in team.Roles.OrderBy(r => r.Name))
+                    {
+                        <a class="badge tag" href="yonetim/roller/@role.Id">@role.Name</a>
+                    }
+                </div>
+            }
+        </section>
+        </TabPanel>
             </div>
         </div>
+
+        <PickDialog TKey="Guid" Open="pickingRoles" Title="@Texts.Get("admin.teamDetail.assignRoles")" Subtitle="@team.Name"
+                    SearchPlaceholder="@Texts.Get("admin.teamDetail.searchRoles")" Items="RoleItems"
+                    Selected="(team.Roles ?? []).Select(r => r.Id)"
+                    Busy="busy" Error="@dialogError" OnSave="SaveRolesAsync" OnClose="CloseRoles" />
 
         <PickDialog TKey="Guid" Open="pickingMembers" Title="@Texts.Get("admin.teamDetail.assignMembers")" Subtitle="@team.Name"
                     SearchPlaceholder="@Texts.Get("admin.teamDetail.searchMembers")" Icon="user" Items="MemberItems"
@@ -141,12 +201,15 @@
     private TeamDetailDto? team;
     private List<UserDto>? members;
     private bool pickingMembers;
+    private bool pickingRoles;
+    private List<RoleDto> roles = [];
     private readonly TabState tabs = new("genel");
 
     private IReadOnlyList<SideTabItem> Sections =>
     [
         new("genel", Texts.Get("admin.userDetail.tab.general"), "sliders", Errors: errors?.Count ?? 0),
         new("uyeler", Texts.Get("admin.roles.col.members"), "users", team?.Members.Count),
+        new("roller", Texts.Get("admin.teamDetail.tab.roles"), "layers", team?.Roles?.Count),
     ];
     private string? dialogError;
     private string name = string.Empty;
@@ -173,6 +236,7 @@
 
             // Davet bekleyenler de eklenebilir; devre dışı olanlar gösterilmez (ekipteyse yine işaretli kalır).
             var current = loaded.Members.Select(m => m.MembershipId).ToHashSet();
+            roles = (await Api.GetAsync<List<RoleDto>>("/api/roles")).Value ?? [];
             var users = await Api.GetAsync<UserPageResponse>("/api/users?pageSize=100");
             members = users.Value?.Items
                 .Where(u => u.Status != UserStatus.Disabled || current.Contains(u.MembershipId))
@@ -190,6 +254,42 @@
 
     private IReadOnlyList<PickItem<Guid>> MemberItems =>
         members?.Select(u => new PickItem<Guid>(u.MembershipId, u.DisplayName, u.Email)).ToList() ?? [];
+
+    /// <summary>Yalnız ekibe atanabilir roller (atanabilir düzeyde Ekip biti olanlar); sistem rolü listelenmez. Atanmış rol listede kalır.</summary>
+    private IReadOnlyList<PickItem<Guid>> RoleItems
+    {
+        get
+        {
+            var current = (team?.Roles ?? []).Select(r => r.Id).ToHashSet();
+            return roles
+                .Where(r => !r.IsSystem && (((int)r.AssignLevel & (int)RoleAssignLevel.Team) != 0 || current.Contains(r.Id)))
+                .OrderBy(r => r.Name)
+                .Select(r => new PickItem<Guid>(r.Id, r.Name, null))
+                .ToList();
+        }
+    }
+
+    private void OpenRoles() => (pickingRoles, dialogError, notice) = (true, null, null);
+
+    private void CloseRoles() => (pickingRoles, dialogError) = (false, null);
+
+    private async Task SaveRolesAsync(IReadOnlyList<Guid> roleIds)
+    {
+        busy = true;
+        notice = null;
+        var result = await Api.PutAsync<TeamDetailDto>($"/api/teams/{TeamId}/roles", new SetTeamRolesRequest(roleIds));
+        busy = false;
+        if (result.Value is { } saved)
+        {
+            Show(saved);
+            CloseRoles();
+            Toasts.Success(Texts.Get("admin.teamDetail.rolesSaved"));
+            return;
+        }
+
+        // 403 (yükseltme koruması) ve 409 pencerede gösterilir; pencere açık kalır.
+        dialogError = result.Error;
+    }
 
     private void OpenMembers() => (pickingMembers, dialogError, notice) = (true, null, null);
 

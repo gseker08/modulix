@@ -74,9 +74,16 @@ public sealed record DiscountListRangeDto(
 public sealed record SaveDiscountListRangeRequest(
     Guid DiscountListId, decimal BeginQuantity, decimal Value, decimal? EndQuantity = null, long? Version = null);
 
-public sealed record ProductComponentDto(Guid Id, long Version, Guid PackageId, Guid ComponentId, string? ComponentCode, string? ComponentName, decimal Quantity);
+public sealed record ProductComponentDto(Guid Id, long Version, Guid PackageId, Guid ComponentId, string? ComponentCode, string? ComponentName, decimal Quantity, bool IsOptional = false);
 
-public sealed record SaveProductComponentRequest(Guid PackageId, Guid ComponentId, decimal Quantity = 1m, long? Version = null);
+public sealed record SaveProductComponentRequest(Guid PackageId, Guid ComponentId, decimal Quantity = 1m, long? Version = null, bool IsOptional = false);
+
+public sealed record ProductRelationshipDto(
+    Guid Id, long Version, Guid ProductId, Guid RelatedProductId, string? RelatedProductCode, string? RelatedProductName,
+    string Type, string Direction, DateOnly? ValidTo);
+
+public sealed record SaveProductRelationshipRequest(
+    Guid ProductId, Guid RelatedProductId, string Type = "CrossSell", string Direction = "OneWay", DateOnly? ValidTo = null, long? Version = null);
 
 public sealed record DiscountPolicyDto(
     Guid Id,
@@ -121,7 +128,7 @@ public sealed record PriceCalculationRequestDto(
     decimal? ManualDiscountPercent = null,
     string? DisplayCurrency = null);
 
-public sealed record PricedComponentDto(Guid ProductId, string Code, string Name, decimal BaseQuantity);
+public sealed record PricedComponentDto(Guid ProductId, string Code, string Name, decimal BaseQuantity, bool IsOptional = false);
 
 public sealed record DisplayAmountsDto(string Currency, decimal Rate, DateOnly RateDate, decimal Net, decimal Tax, decimal Gross);
 
@@ -175,3 +182,12 @@ public sealed record PriceItemPreviewRequestDto(
 
 /// <summary>Önizleme sonucu: kalem birimi fiyatı, temel birim fiyatı ve yuvarlama farkı; yöntem metni maliyet ya da liste fiyatı tutarı içermez.</summary>
 public sealed record PriceItemPreviewDto(decimal ItemUnitPrice, decimal BaseUnitPrice, decimal RoundingDifference, string MethodDescription);
+
+/// <summary>Önerilen ilişkili ürün: <paramref name="Direction"/> "Forward" (ürün → ilişkili) ya da "Reverse" (çift yönlü ilişkinin ters okuması).</summary>
+public sealed record RelatedProductItemDto(Guid RelationshipId, Guid ProductId, string Code, string Name, string Direction, DateOnly? ValidTo);
+
+/// <summary>Bir ilişki türündeki öneriler (<paramref name="Type"/>: UpSell, CrossSell, Accessory, Substitute).</summary>
+public sealed record RelatedProductGroupDto(string Type, IReadOnlyList<RelatedProductItemDto> Items);
+
+/// <summary>Ürünün tür gruplu "Öneriler" yanıtı; boş türler dönmez.</summary>
+public sealed record RelatedProductsDto(Guid ProductId, IReadOnlyList<RelatedProductGroupDto> Groups);

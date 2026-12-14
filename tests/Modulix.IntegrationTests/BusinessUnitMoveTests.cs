@@ -332,6 +332,28 @@ public class BusinessUnitMoveTests(ModulixApiFactory factory) : IClassFixture<Mo
         BusinessUnitDto UnitB);
 
     // Kök → Bayi A → Bayi A Alt; kök → Bayi B. A'da iki yönetici (ağaç, departman), A Alt'ta u1, B'de ağaç yöneticisi.
+    [Fact]
+    public async Task Non_administrator_cannot_move_a_department_under_a_parent_whose_inherited_roles_they_lack()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        using var aTree = await LoginAsync(t.TreeManagerA);
+        var strong = (await CreateAsync(admin, t.UnitA.Id, "A Güçlü")).Unit;
+        var plain = (await CreateAsync(admin, t.UnitA.Id, "A Rolsüz")).Unit;
+        var wide = await CreateRoleAsync(admin, "Geniş devralınan rol", [ManageUsers, CompaniesRead, CompaniesWrite], SharedScope.All, RoleAssignLevel.Unit);
+        await AssignRoleAsync(admin, strong.Id, wide.Id, inherit: true);
+        var before = await TreeAsync(admin);
+
+        // Taşınan dalın üyeleri yeni üstün devralınan rolünü alır: taşıyanda olmayan izin ve kapsam bu yoldan verilemez.
+        Assert.Equal(HttpStatusCode.Forbidden, (await MoveAsync(aTree, t.UnitA1.Id, strong.Id, Reason)).StatusCode);
+        Assert.Equal(before, await TreeAsync(admin));
+
+        // Devralınan rolü olmayan üste taşıma serbesttir; yönetici güçlü üste taşıyabilir, oradan çıkarmak da aynı kurala bağlıdır.
+        Assert.Equal(HttpStatusCode.OK, (await MoveAsync(aTree, t.UnitA1.Id, plain.Id, Reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await MoveAsync(admin, t.UnitA1.Id, strong.Id, Reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await MoveAsync(aTree, t.UnitA1.Id, plain.Id, Reason)).StatusCode);
+    }
+
     private async Task<Setup> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();

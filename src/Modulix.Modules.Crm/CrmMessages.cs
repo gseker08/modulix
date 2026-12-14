@@ -846,11 +846,23 @@ internal static class CrmMessages
         public static ServerMessage DiscountListCurrency =>
             ServerMessage.Of("crm.server.pricing.discount-list-currency", "Tutar türündeki indirim listesinin para birimi fiyat listesininkiyle aynı olmalıdır.");
 
+        public static ServerMessage ProductLinked =>
+            ServerMessage.Of("crm.server.pricing.product-linked", "Paket bileşeni ya da ilişkili ürün bağı olan ürün silinemez; önce bağları kaldırın.");
+
         public static ServerMessage DiscountListInUse =>
             ServerMessage.Of("crm.server.pricing.discount-list-in-use", "Fiyat kalemlerine bağlı indirim listesi silinemez; pasifleştirin.");
 
         public static ServerMessage DiscountListLocked =>
             ServerMessage.Of("crm.server.pricing.discount-list-locked", "Aralığı olan ya da fiyat kalemine bağlı indirim listesinin türü ve para birimi değiştirilemez.");
+
+        public static ServerMessage RelationshipSelf =>
+            ServerMessage.Of("crm.server.pricing.relationship-self", "Ürün kendisiyle ilişkilendirilemez.");
+
+        public static ServerMessage RelationshipExists =>
+            ServerMessage.Of("crm.server.pricing.relationship-exists", "Bu ürün için aynı türde bu ilişki zaten tanımlı.");
+
+        public static ServerMessage RelationshipReverse =>
+            ServerMessage.Of("crm.server.pricing.relationship-reverse", "Aynı türde ters yönde çift yönlü bir ilişki zaten var.");
 
         public static ServerMessage SaleEndBeforeStart => ServerMessage.Of("crm.server.pricing.sale-end-before-start", "Satış bitişi başlangıçtan önce olamaz.");
 

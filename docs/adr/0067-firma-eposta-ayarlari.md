@@ -37,3 +37,10 @@
 - Sorumlu üye etkin üye olmalıdır (destek üyeliği değil); verilmezse işlemi yapan üye atanır.
 - Alıcı işi (`IModuleJob`/host zamanlayıcısı) ve hedef portu (gelen iletiyi destek talebi gibi bir kayda çeviren sözleşme) sonraki PR'dadır; o zamana dek hedef listesi boştur ve kutu yalnızca tanımlanıp sınanır.
 
+### Alıcı işi ve hedef portu (dilim 3b)
+
+- Alıcı Core'un zamanlanmış işidir (`core.inbound-mail`, `IModuleJob`); yeni `BackgroundService` yazılmadı. Tenant kapsamını, kilidi ve kaydı host zamanlayıcısı yapar.
+- Core, Destek ve CRM'e başvuramadığı için teslim `IInboundMailTarget` portuyla yapılır (`Modulix.Core.Contracts.Communication`); hedefi sahibi olan modül uygular ve DI'a kaydeder.
+- Kimlik: her ileti ayrı bir tenant kapsamında, hedef modülün bildirdiği sistem kimliğiyle (`EventHandlingScope`, ör. `support.inbound-mail`) işlenir; izinler o kimliğin bildirdikleriyle sınırlıdır (destek hedefi: talep okuma, oluşturma, yazma ve yanıt; atama, kapatma, iç not yok). Kutunun sorumlu üyesi kaydın sahibi olarak kullanılır ve her turda etkinliği doğrulanır.
+- Kayıt ve kontrol noktası aynı işlemde yazılır; hata sayacı ve `Error` durumu ayrı kapsamda kalıcıdır (tur geri alınsa da kaybolmaz).
+- Bilinen risk: gönderen adresi (From) SPF/DKIM doğrulanmadan okunur. Talebin bildiren adresini ve talep numarasını bilen biri sahte gönderenle o talebe mesaj ekleyebilir; başka talebi okuyamaz ya da değiştiremez. `Authentication-Results` denetimi sonraki bir dilimde değerlendirilir.

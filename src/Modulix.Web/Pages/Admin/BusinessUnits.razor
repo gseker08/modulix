@@ -102,6 +102,14 @@
                     <TabPanel State="tabs" Key="genel">
                         <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
                             <h2>@Texts.Get("admin.units.section")</h2>
+                            @if (detail.DefaultTeamId is { } defaultTeamId)
+                            {
+                                <p class="text-muted small">
+                                    <AppIcon Name="users" Size="16" />
+                                    <a href="yonetim/ekipler/@defaultTeamId">@Texts.Get("admin.units.defaultTeam")</a>
+                                    · @Texts.Get("admin.units.defaultTeamHint")
+                                </p>
+                            }
                             <div class="form-grid">
                                 <div>
                                     <label class="form-label" for="unit-name">@Texts.Get("admin.units.name")</label>

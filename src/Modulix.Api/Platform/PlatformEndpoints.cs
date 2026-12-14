@@ -33,6 +33,7 @@ public static class PlatformEndpoints
         platform.MapGet("/modules", ListModules);
         platform.MapGet("/tenants", ListTenantsAsync);
         platform.MapGet("/tenants/{tenantId:guid}", GetTenantAsync);
+        platform.MapGet("/tenants/{tenantId:guid}/members", ListMembersAsync);
         platform.MapPost("/tenants", CreateTenantAsync);
         platform.MapPut("/tenants/{tenantId:guid}", (Guid tenantId, RenameTenantRequest request, ClaimsPrincipal user, IPlatformAdministration admin, CancellationToken ct) =>
             Run(() => admin.RenameTenantAsync(tenantId, request.Name, UserId(user), ct)));
@@ -248,6 +249,18 @@ public static class PlatformEndpoints
 
     private static async Task<IResult> GetTenantAsync(Guid tenantId, IPlatformAdministration admin, CancellationToken ct) =>
         await admin.GetTenantAsync(tenantId, ct) is { } detail ? Results.Ok(ToDto(detail)) : TenantNotFound();
+
+    private static async Task<IResult> ListMembersAsync(Guid tenantId, IPlatformAdministration admin, CancellationToken ct)
+    {
+        var list = await admin.ListMembersAsync(tenantId, ct);
+        return list is null
+            ? TenantNotFound()
+            : Results.Ok(new PlatformTenantMembersDto(
+                list.Items.Select(m => new PlatformTenantMemberDto(
+                    m.MembershipId, m.DisplayName, m.Email, m.Phone, (UserStatus)m.Status, m.Roles, m.IsAdministrator, m.LastSignInAt)).ToList(),
+                list.Total,
+                list.Truncated));
+    }
 
     private static async Task<IResult> CreateTenantAsync(
         CreateTenantRequest request, ClaimsPrincipal user, HttpContext http, IPlatformAdministration admin, CancellationToken ct)

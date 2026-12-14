@@ -695,6 +695,8 @@ public static class EmailSetup
         services.TryAddSingleton<ITenantSmtpSender, SmtpTenantSender>();
         services.AddScoped<IInboundMailboxAdministration, InboundMailboxAdministration>();
         services.TryAddSingleton<IImapProbe, MailKitImapProbe>();
+        services.TryAddSingleton<IImapReader, MailKitImapReader>();
+        services.AddScoped<IInboundMailReceiver, InboundMailReceiver>();
         return services;
     }
 }

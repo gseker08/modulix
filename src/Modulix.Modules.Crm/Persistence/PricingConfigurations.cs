@@ -106,11 +106,34 @@ internal sealed class ProductComponentConfiguration : IEntityTypeConfiguration<P
     {
         CrmTables.ConfigureCommon(builder, "ProductComponents");
         builder.Property(c => c.Quantity).HasPrecision(28, 10);
+        builder.Property(c => c.IsOptional).HasDefaultValue(false);
         builder.HasIndex(c => new { c.TenantId, c.PackageId, c.ComponentId }).IsUnique().HasDatabaseName("UX_ProductComponents_Pair");
         builder.ToTable(t => t.HasCheckConstraint("CK_ProductComponents_Quantity", "[Quantity] > 0 AND [PackageId] <> [ComponentId]"));
         builder.HasOne(c => c.Package).WithMany().HasForeignKey(c => new { c.TenantId, c.PackageId })
             .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(c => c.Component).WithMany().HasForeignKey(c => new { c.TenantId, c.ComponentId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ProductRelationshipConfiguration : IEntityTypeConfiguration<ProductRelationship>
+{
+    public void Configure(EntityTypeBuilder<ProductRelationship> builder)
+    {
+        CrmTables.ConfigureCommon(builder, "ProductRelationships");
+        builder.Property(r => r.Type).HasMaxLength(12).IsRequired();
+        builder.Property(r => r.Direction).HasMaxLength(10).IsRequired();
+        builder.HasIndex(r => new { r.TenantId, r.ProductId, r.RelatedProductId, r.Type }).IsUnique().HasDatabaseName("UX_ProductRelationships_Pair");
+        builder.HasIndex(r => new { r.TenantId, r.RelatedProductId });
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_ProductRelationships_Self", "[ProductId] <> [RelatedProductId]");
+            t.HasCheckConstraint("CK_ProductRelationships_Type", "[Type] IN ('UpSell','CrossSell','Accessory','Substitute')");
+            t.HasCheckConstraint("CK_ProductRelationships_Direction", "[Direction] IN ('OneWay','TwoWay')");
+        });
+        builder.HasOne(r => r.Product).WithMany().HasForeignKey(r => new { r.TenantId, r.ProductId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(r => r.RelatedProduct).WithMany().HasForeignKey(r => new { r.TenantId, r.RelatedProductId })
             .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 }

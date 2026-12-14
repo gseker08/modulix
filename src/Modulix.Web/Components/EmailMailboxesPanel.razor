@@ -158,6 +158,10 @@
                             {
                                 <p class="mt-3 mb-0" role="status">
                                     <span class="badge @EmailAdminText.MailboxStatusBadge(selected.State)">@EmailAdminText.MailboxStatusLabel(selected.State)</span>
+                                    @if (selected.LastErrorKind is { } errorKind)
+                                    {
+                                        <span class="ms-2">@EmailAdminText.MailboxErrorLabel(errorKind)</span>
+                                    }
                                     @if (selected.NeedsTest)
                                     {
                                         <span class="ms-2">@Texts.Get("emailadmin.mailbox.needsTest")</span>

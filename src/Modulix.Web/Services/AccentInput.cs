@@ -9,9 +9,9 @@ namespace Modulix.Web.Services;
 public static partial class AccentInput
 {
     /// <summary>Tarayıcının renk seçicisi geçerli değer ister; renk yoksa gösterilen Modulix varsayılanı.</summary>
-    public const string DefaultLight = "#087DB8";
+    public const string DefaultLight = "#1F1F23";
 
-    public const string DefaultDark = "#3BAEE6";
+    public const string DefaultDark = "#F4F4F5";
 
     /// <summary>
     /// Boşlukları atar; 6 onaltılık hane ise (başında # olsun ya da olmasın) <c>#RRGGBB</c> büyük harfe çevirir. Başka her değer

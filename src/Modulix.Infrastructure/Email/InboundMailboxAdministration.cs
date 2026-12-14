@@ -3,10 +3,12 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Modulix.Core.Contracts.Communication;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Email;
+using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
 using Modulix.Infrastructure.Persistence;
@@ -20,6 +22,7 @@ namespace Modulix.Infrastructure.Email;
 internal sealed class InboundMailboxAdministration(
     ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit, TimeProvider time, ILocalizer localizer,
     SmtpPasswordProtector passwordProtector, IImapProbe probe, IOptions<EmailOptions> emailOptions,
+    IEnumerable<IInboundMailTarget> targets, IModuleLicense license,
     ILogger<InboundMailboxAdministration> logger) : IInboundMailboxAdministration
 {
     // Denetim anahtarları: kutu değişiklikleri ve (hız sınırı için sayılan) sınama olayları. Parola değeri hiçbirinde yoktur.
@@ -46,6 +49,7 @@ internal sealed class InboundMailboxAdministration(
         TenantContext tenant = RequireTenant();
         await EnsureActiveMemberAsync(tenant, cancellationToken);
         Validated valid = Validate(input, tenant.MembershipId);
+        await EnsureTargetAsync(tenant.TenantId, valid.TargetKey, cancellationToken);
         if (string.IsNullOrEmpty(input.Password))
         {
             throw new EmailAdminValidationException(EmailAdminMessages.MailboxPasswordRequired, "password");
@@ -82,6 +86,7 @@ internal sealed class InboundMailboxAdministration(
         TenantContext tenant = RequireTenant();
         await EnsureActiveMemberAsync(tenant, cancellationToken);
         Validated valid = Validate(input, tenant.MembershipId);
+        await EnsureTargetAsync(tenant.TenantId, valid.TargetKey, cancellationToken);
         InboundMailbox? row = await db.InboundMailboxes.SingleOrDefaultAsync(m => m.TenantId == tenant.TenantId && m.Id == id, cancellationToken);
         if (row is null)
         {
@@ -235,8 +240,30 @@ internal sealed class InboundMailboxAdministration(
     public Task<InboundMailboxView?> DisableAsync(Guid id, long expectedVersion, CancellationToken cancellationToken) =>
         ChangeStateAsync(id, expectedVersion, enable: false, cancellationToken);
 
-    public Task<IReadOnlyList<InboundMailboxTargetView>> TargetsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<InboundMailboxTargetView>>([]);
+    public async Task<IReadOnlyList<InboundMailboxTargetView>> TargetsAsync(CancellationToken cancellationToken)
+    {
+        Guid tenantId = RequireTenant().TenantId;
+        List<InboundMailboxTargetView> views = [];
+        foreach (IInboundMailTarget target in targets.OrderBy(t => t.Label, StringComparer.CurrentCulture))
+        {
+            if (await license.AllowsAsync(tenantId, target.ModuleKey, write: true, cancellationToken))
+            {
+                views.Add(new InboundMailboxTargetView(target.Key, target.Label));
+            }
+        }
+
+        return views;
+    }
+
+    /// <summary>Hedef kayıtlı ve modülü bu firmada yazılabilir olmalı (bilinmeyen anahtar 400).</summary>
+    private async Task EnsureTargetAsync(Guid tenantId, string targetKey, CancellationToken cancellationToken)
+    {
+        IInboundMailTarget? target = targets.FirstOrDefault(t => t.Key == targetKey);
+        if (target is null || !await license.AllowsAsync(tenantId, target.ModuleKey, write: true, cancellationToken))
+        {
+            throw new EmailAdminValidationException(EmailAdminMessages.MailboxTargetInvalid(InboundMailboxRules.TargetKeyMaxLength), "targetKey");
+        }
+    }
 
     private async Task<InboundMailboxView?> ChangeStateAsync(Guid id, long expectedVersion, bool enable, CancellationToken cancellationToken)
     {

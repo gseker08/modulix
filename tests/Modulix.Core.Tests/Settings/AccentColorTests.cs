@@ -7,13 +7,15 @@ namespace Modulix.Core.Tests.Settings;
 public class AccentColorTests
 {
     [Theory]
-    [InlineData("#087DB8", false, true)]   // Modulix açık teması
+    [InlineData("#1F1F23", false, true)]   // Modulix açık teması
     [InlineData("#0B5C87", false, true)]
     [InlineData("#7DD3FC", false, false)]  // beyaz üstünde okunmaz
     [InlineData("#FFFFFF", false, false)]
-    [InlineData("#3BAEE6", true, true)]    // Modulix koyu teması
+    [InlineData("#F4F4F5", true, true)]    // Modulix koyu teması
     [InlineData("#1E3A5F", true, false)]   // koyu zeminde okunmaz
     [InlineData("#000000", true, false)]
+    [InlineData("#0B5C87", true, false)]   // açık temanın mavisi koyu zeminde okunmaz
+    [InlineData("#087DB8", false, true)]   // eski marka mavisi hâlâ geçerli bir firma rengi
     [InlineData("", false, true)]          // boş = firma rengi yok
     [InlineData("", true, true)]
     public void Contrast_is_checked_against_the_theme_surfaces(string color, bool dark, bool valid)
@@ -44,27 +46,27 @@ public class AccentColorTests
 
         Assert.Equal("", light.DefaultValue);
         Assert.Equal("", dark.DefaultValue);
-        Assert.Null(SettingRules.Validate(light, "#087DB8"));
+        Assert.Null(SettingRules.Validate(light, "#1F1F23"));
         Assert.NotNull(SettingRules.Validate(light, "#7DD3FC"));
-        Assert.Null(SettingRules.Validate(dark, "#3BAEE6"));
-        Assert.NotNull(SettingRules.Validate(dark, "#087DB8")); // açık temanın rengi koyu zeminde yetmez
+        Assert.Null(SettingRules.Validate(dark, "#F4F4F5"));
+        Assert.NotNull(SettingRules.Validate(dark, "#1F1F23")); // açık temanın rengi koyu zeminde yetmez
     }
 
     [Fact]
     public void Shipped_brand_colors_pass_their_own_rule()
     {
         // tokens.css varsayılanları kendi kuralımızı geçmelidir.
-        Assert.Null(AccentColor.Validate("#087DB8", dark: false));
-        Assert.Null(AccentColor.Validate("#3BAEE6", dark: true));
-        Assert.True(AccentColor.Contrast("#087DB8", "#FFFFFF") >= AccentColor.MinContrast);
+        Assert.Null(AccentColor.Validate("#1F1F23", dark: false));
+        Assert.Null(AccentColor.Validate("#F4F4F5", dark: true));
+        Assert.True(AccentColor.Contrast("#1F1F23", "#FFFFFF") >= AccentColor.MinContrast);
     }
 
     [Fact]
     public void Check_reports_contrast_for_valid_formats_and_none_for_empty_or_malformed()
     {
-        var ok = AccentColor.Check("#087DB8", dark: false);
+        var ok = AccentColor.Check("#1F1F23", dark: false);
         Assert.True(ok.Valid);
-        Assert.InRange(ok.Contrast!.Value, 4.5, 4.6);
+        Assert.True(ok.Contrast!.Value >= AccentColor.MinContrast);
         Assert.Null(ok.Message);
 
         var low = AccentColor.Check("#7DD3FC", dark: false);

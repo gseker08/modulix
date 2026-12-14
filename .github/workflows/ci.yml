@@ -204,6 +204,16 @@ jobs:
         if: failure()
         run: mkdir -p "$RUNNER_TEMP/steplogs"; docker compose logs sqlserver --tail 100 2>&1 | tee "$RUNNER_TEMP/steplogs/sqlserver.log"
 
+      # Deadlock tanisi: testlerde ara sira gorulen "deadlock victim" hatasinin grafigini job kaydina yazar
+      # (scripts/ci-deadlock-graphs.sql; system_health olay oturumu, sa ile). Tani adimidir, job sonucunu etkilemez.
+      - name: SQL Server deadlock grafikleri
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          docker compose cp scripts/ci-deadlock-graphs.sql sqlserver:/tmp/ci-deadlock-graphs.sql
+          docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -y 0 -i /tmp/ci-deadlock-graphs.sql
+
       - name: Test ozeti
         if: always()
         run: |

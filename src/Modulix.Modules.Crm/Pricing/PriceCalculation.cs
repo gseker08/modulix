@@ -23,7 +23,7 @@ public sealed record PriceCalculationRequest(
     decimal? ManualDiscountPercent = null,
     string? DisplayCurrency = null);
 
-public sealed record PricedComponent(Guid ProductId, string Code, string Name, decimal BaseQuantity);
+public sealed record PricedComponent(Guid ProductId, string Code, string Name, decimal BaseQuantity, bool IsOptional = false);
 
 public sealed record DisplayAmounts(string Currency, decimal Rate, DateOnly RateDate, decimal Net, decimal Tax, decimal Gross);
 

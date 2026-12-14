@@ -580,6 +580,7 @@ internal sealed class ProductComponentRecordStore(CrmStoreContext context) : Crm
         Field.ReadOnly<ProductComponent>("componentCode", c => c.Component?.Code),
         Field.ReadOnly<ProductComponent>("componentName", c => c.Component?.Name),
         Field.Decimal<ProductComponent>("quantity", c => c.Quantity, (c, v) => { if (v is { } q) { c.Quantity = q; } }),
+        Field.Flag<ProductComponent>("isOptional", c => c.IsOptional, (c, v) => c.IsOptional = v),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<ProductComponent>> Filters { get; } =
@@ -621,6 +622,79 @@ internal sealed class ProductComponentRecordStore(CrmStoreContext context) : Crm
             catch (PricingException ex)
             {
                 errors.Add(new RecordFieldError("componentId", ex.Message));
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new RecordValidationException(errors);
+        }
+    }
+}
+
+/// <summary>
+/// İlişkili ürün: kendine ilişki, aynı (ürün, ilişkili, tür) ve aynı türde ters yönde TwoWay çakışması reddedilir.
+/// Ürünler tenant süzgeçli Reference alanlarıyla doğrulanır (başka tenant ürünü bulunamaz).
+/// </summary>
+internal sealed class ProductRelationshipRecordStore(CrmStoreContext context) : CrmRecordStore<ProductRelationship>(context)
+{
+    public override string EntityKey => CrmModule.Entities.ProductRelationship;
+
+    protected override string ReadPermission => CrmModule.Permissions.ProductsRead;
+
+    protected override string WritePermission => CrmModule.Permissions.ProductsWrite;
+
+    protected override bool DefaultsOwnerToCurrentUser => false;
+
+    protected override IReadOnlyList<RecordField<ProductRelationship>> Fields { get; } =
+    [
+        Field.Reference<ProductRelationship, Product>("productId", "Ürün bulunamadı.", r => r.ProductId == Guid.Empty ? null : r.ProductId,
+            (r, v) => r.ProductId = v ?? Guid.Empty, required: true),
+        Field.Reference<ProductRelationship, Product>("relatedProductId", "İlişkili ürün bulunamadı.", r => r.RelatedProductId == Guid.Empty ? null : r.RelatedProductId,
+            (r, v) => r.RelatedProductId = v ?? Guid.Empty, required: true),
+        Field.ReadOnly<ProductRelationship>("relatedProductCode", r => r.RelatedProduct?.Code),
+        Field.ReadOnly<ProductRelationship>("relatedProductName", r => r.RelatedProduct?.Name),
+        Field.Choice<ProductRelationship>("type", ProductRelationshipRules.Types, r => r.Type, (r, v) => r.Type = v),
+        Field.Choice<ProductRelationship>("direction", ProductRelationshipRules.Directions, r => r.Direction, (r, v) => r.Direction = v),
+        Field.Date<ProductRelationship>("validTo", r => r.ValidTo, (r, v) => r.ValidTo = v),
+    ];
+
+    protected override IReadOnlyDictionary<string, RecordFilter<ProductRelationship>> Filters { get; } =
+        new Dictionary<string, RecordFilter<ProductRelationship>>
+        {
+            ["productId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(r => r.ProductId == id) : null,
+            ["relatedProductId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(r => r.RelatedProductId == id) : null,
+            ["type"] = (q, v, _) => ProductRelationshipRules.Types.Contains(v) ? q.Where(r => r.Type == v) : null,
+        };
+
+    protected override IQueryable<ProductRelationship> Load(IQueryable<ProductRelationship> source) => source.Include(r => r.RelatedProduct);
+
+    protected override IOrderedQueryable<ProductRelationship> Order(IQueryable<ProductRelationship> source) =>
+        source.OrderBy(r => r.Type).ThenBy(r => r.RelatedProduct!.Code);
+
+    protected override IQueryable<ProductRelationship> Search(IQueryable<ProductRelationship> source, string term) =>
+        source.Where(r => r.RelatedProduct!.Code.Contains(term) || r.RelatedProduct.Name.Contains(term));
+
+    protected override async Task AppliedAsync(ProductRelationship entity, JsonObject values, CancellationToken cancellationToken)
+    {
+        if (entity.ProductId == entity.RelatedProductId)
+        {
+            throw new RecordValidationException([new RecordFieldError("relatedProductId", CrmMessages.Pricing.RelationshipSelf)]);
+        }
+
+        var errors = new List<RecordFieldError>();
+        var set = Context.Data.Set<ProductRelationship>();
+        if (await set.AnyAsync(r => r.Id != entity.Id && r.ProductId == entity.ProductId && r.RelatedProductId == entity.RelatedProductId && r.Type == entity.Type, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("relatedProductId", CrmMessages.Pricing.RelationshipExists));
+        }
+        else
+        {
+            var reverse = await set.AsNoTracking().Where(r => r.ProductId == entity.RelatedProductId && r.RelatedProductId == entity.ProductId && r.Type == entity.Type)
+                .Select(r => r.Direction).ToListAsync(cancellationToken);
+            if (reverse.Count > 0 && (entity.Direction == ProductRelationshipRules.TwoWay || reverse.Contains(ProductRelationshipRules.TwoWay)))
+            {
+                errors.Add(new RecordFieldError("relatedProductId", CrmMessages.Pricing.RelationshipReverse));
             }
         }
 
