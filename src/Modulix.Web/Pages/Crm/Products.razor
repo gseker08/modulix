@@ -23,7 +23,7 @@
         <div class="record-form">
             <h2>@(form.Id is null ? Texts.Get("crm.products.new") : Texts.Get("crm.products.edit"))</h2>
             <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("crm.products.formSections")" Changed="_ => { }" />
-            <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault hidden="@(tabs.Active == PackageTab)">
+            <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault hidden="@(tabs.Active == PackageTab || tabs.Active == RelatedTab)">
                 <TabPanel State="tabs" Key="form-genel">
                     <div class="form-grid">
                         <div>
@@ -237,13 +237,17 @@
             else
             {
                 <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("crm.products.components.col.component")</th><th>@Texts.Get("crm.products.components.col.quantity")</th><th></th></tr></thead>
+                    <thead><tr><th>@Texts.Get("crm.products.components.col.component")</th><th>@Texts.Get("crm.products.components.col.quantity")</th><th>@Texts.Get("crm.products.components.col.unit")</th><th>@Texts.Get("crm.products.components.col.requirement")</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var component in components)
                         {
                             <tr>
                                 <td data-label="@Texts.Get("crm.products.components.col.component")" class="primary">@component.ComponentCode — @component.ComponentName</td>
-                                <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")">@component.Quantity</td>
+                                <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")">@component.Quantity.ToString("0.####")</td>
+                                <td data-label="@Texts.Get("crm.products.components.col.unit")">@(allProducts.FirstOrDefault(p => p.Id == component.ComponentId)?.BaseUnitCode ?? "—")</td>
+                                <td data-label="@Texts.Get("crm.products.components.col.requirement")">
+                                    <span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span>
+                                </td>
                                 <td class="actions">
                                     @if (Session.Can(CrmAccess.ProductsWrite))
                                     {
@@ -280,14 +284,119 @@
                         <input id="componentQty" class="form-control" type="number" step="any" min="0" @bind="componentForm.Quantity" />
                         <FieldError Field="quantity" Errors="componentErrors" />
                     </div>
+                    <div>
+                        <label class="form-check">
+                            <input type="checkbox" class="form-check-input" @bind="componentForm.IsOptional" />
+                            <span class="form-check-label">@Texts.Get("crm.products.components.isOptional")</span>
+                        </label>
+                        <div class="form-text">@Texts.Get("crm.products.components.optionalHelp")</div>
+                    </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-outline-primary" disabled="@busy">@Texts.Get("crm.products.components.add")</button>
                     </div>
                 </form>
             }
                 </TabPanel>
+                <TabPanel State="tabs" Key="@RelatedTab">
+                    <h3>@Texts.Get("crm.products.related.title")</h3>
+                    <p class="text-muted">@Texts.Get("crm.products.related.help")</p>
+                    @if (relationships.Count == 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.products.related.none")" />
+                    }
+                    else
+                    {
+                        <table class="table record-table">
+                            <thead><tr><th>@Texts.Get("crm.products.related.col.product")</th><th>@Texts.Get("crm.products.related.col.type")</th><th>@Texts.Get("crm.products.related.col.direction")</th><th>@Texts.Get("crm.products.related.col.validity")</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (ProductRelationshipDto rel in relationships)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.products.related.col.product")" class="primary">@rel.RelatedProductCode — @rel.RelatedProductName</td>
+                                        <td data-label="@Texts.Get("crm.products.related.col.type")"><span class="badge status-info">@RelationTypeLabel(rel.Type)</span></td>
+                                        <td data-label="@Texts.Get("crm.products.related.col.direction")">@(rel.Direction == "TwoWay" ? Texts.Get("crm.products.related.direction.twoWay") : Texts.Get("crm.products.related.direction.oneWay"))</td>
+                                        <td data-label="@Texts.Get("crm.products.related.col.validity")">@(rel.ValidTo is { } validTo ? Texts.Get("crm.products.related.validUntil", validTo.ToString("dd.MM.yyyy")) : Texts.Get("crm.products.related.indefinite"))</td>
+                                        <td class="actions">
+                                            @if (Session.Can(CrmAccess.ProductsWrite))
+                                            {
+                                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => EditRelationship(rel)" />
+                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteRelationshipAsync(rel)">@Texts.Get("common.delete")</ConfirmAction>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    @if (relationshipMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@relationshipMessage</div>
+                    }
+                    @if (Session.Can(CrmAccess.ProductsWrite))
+                    {
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-outline-primary" @onclick="() => StartRelationship(packageId)">@Texts.Get("crm.products.related.add")</button>
+                        </div>
+                    }
+                </TabPanel>
+            }
+            else if (tabs.Active == RelatedTab)
+            {
+                <EmptyState Title="@Texts.Get("crm.products.related.unsaved")" />
             }
         </div>
+
+        <Modal Open="relForm is not null" Title="@(relForm?.Id is null ? Texts.Get("crm.products.related.add") : Texts.Get("crm.products.related.edit"))" OnClose="CloseRelationship">
+            <ChildContent>
+                @if (relForm is not null)
+                {
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="relProduct">@Texts.Get("crm.products.related.col.product")</label>
+                            <select id="relProduct" class="form-select" @bind="relForm.RelatedProductId">
+                                <option value="@Guid.Empty">—</option>
+                                @foreach (ProductDto candidate in allProducts.Where(p => p.Id != relForm.ProductId))
+                                {
+                                    <option value="@candidate.Id">@candidate.Code — @candidate.Name</option>
+                                }
+                            </select>
+                            <FieldError Field="relatedProductId" Errors="relationshipErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="relType">@Texts.Get("crm.products.related.col.type")</label>
+                            <select id="relType" class="form-select" @bind="relForm.Type">
+                                @foreach (string type in RelationTypes)
+                                {
+                                    <option value="@type">@RelationTypeLabel(type)</option>
+                                }
+                            </select>
+                            <FieldError Field="type" Errors="relationshipErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="relDirection">@Texts.Get("crm.products.related.col.direction")</label>
+                            <select id="relDirection" class="form-select" @bind="relForm.Direction">
+                                <option value="OneWay">@Texts.Get("crm.products.related.direction.oneWay")</option>
+                                <option value="TwoWay">@Texts.Get("crm.products.related.direction.twoWay")</option>
+                            </select>
+                            <FieldError Field="direction" Errors="relationshipErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="relValidTo">@Texts.Get("crm.products.related.field.validTo")</label>
+                            <input id="relValidTo" class="form-control" type="date" @bind="relForm.ValidTo" />
+                            <FieldError Field="validTo" Errors="relationshipErrors" />
+                        </div>
+                    </div>
+                    @if (relationshipMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@relationshipMessage</div>
+                    }
+                }
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseRelationship">@Texts.Get("common.dismiss")</button>
+                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveRelationshipAsync">@Texts.Get("common.save")</button>
+            </Footer>
+        </Modal>
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır (tür); durum süzgeci "Filtrele" satırındadır ve görünümle birlikte kaydedilir. *@
@@ -422,6 +531,22 @@
 
     // Her kayıt formu sekmelidir; hatalı alan içeren sekme "!" rozeti taşır, kayıt denemesinden sonra hatalı ilk sekme açılır.
     private const string PackageTab = "form-paket";
+    private const string RelatedTab = "form-iliski";
+    private static readonly string[] RelationTypes = ["UpSell", "CrossSell", "Accessory", "Substitute"];
+
+    private static string RelationTypeLabel(string type) => type switch
+    {
+        "UpSell" => Texts.Get("crm.products.related.type.upSell"),
+        "CrossSell" => Texts.Get("crm.products.related.type.crossSell"),
+        "Accessory" => Texts.Get("crm.products.related.type.accessory"),
+        "Substitute" => Texts.Get("crm.products.related.type.substitute"),
+        _ => type,
+    };
+
+    private List<ProductRelationshipDto> relationships = [];
+    private RelationshipForm? relForm;
+    private IReadOnlyDictionary<string, string[]>? relationshipErrors;
+    private string? relationshipMessage;
     private readonly TabState tabs = new("form-genel");
 
     private int ErrorCount(params string[] fields) => errors is null ? 0 : fields.Count(errors.ContainsKey);
@@ -440,6 +565,8 @@
             {
                 items.Add(new(PackageTab, Texts.Get("crm.products.components.title"), Count: components.Count));
             }
+
+            items.Add(new(RelatedTab, Texts.Get("crm.products.related.title"), Count: form?.Id is null ? null : relationships.Count));
 
             return items;
         }
@@ -674,7 +801,7 @@
     {
         busy = true;
         var result = await Api.PostAsync<ProductComponentDto>("/api/crm/product-components",
-            new SaveProductComponentRequest(packageId, componentForm.ComponentId, componentForm.Quantity));
+            new SaveProductComponentRequest(packageId, componentForm.ComponentId, componentForm.Quantity, IsOptional: componentForm.IsOptional));
         busy = false;
 
         if (result.IsSuccess)
@@ -701,6 +828,77 @@
         componentMessage = result.Error;
     }
 
+    private async Task LoadRelationshipsAsync(Guid productId)
+    {
+        (List<ProductRelationshipDto> loaded, string? error) = await Api.GetAllAsync<ProductRelationshipDto>($"/api/crm/product-relationships?productId={productId}");
+        relationships = loaded;
+        relationshipMessage = error;
+        if (allProducts.Count == 0)
+        {
+            allProducts = (await Api.GetAllAsync<ProductDto>(Url)).Items;
+        }
+    }
+
+    private void StartRelationship(Guid productId)
+    {
+        relForm = new RelationshipForm { ProductId = productId };
+        relationshipErrors = null;
+        relationshipMessage = null;
+    }
+
+    private void EditRelationship(ProductRelationshipDto rel)
+    {
+        relForm = new RelationshipForm
+        {
+            Id = rel.Id, Version = rel.Version, ProductId = rel.ProductId, RelatedProductId = rel.RelatedProductId,
+            Type = rel.Type, Direction = rel.Direction, ValidTo = rel.ValidTo?.ToDateTime(TimeOnly.MinValue),
+        };
+        relationshipErrors = null;
+        relationshipMessage = null;
+    }
+
+    private void CloseRelationship() => relForm = null;
+
+    private async Task SaveRelationshipAsync()
+    {
+        if (relForm is null)
+        {
+            return;
+        }
+
+        busy = true;
+        SaveProductRelationshipRequest body = new(relForm.ProductId, relForm.RelatedProductId, relForm.Type, relForm.Direction,
+            relForm.ValidTo is { } d ? DateOnly.FromDateTime(d) : null, relForm.Version);
+        ApiResult<ProductRelationshipDto> result = relForm.Id is { } id
+            ? await Api.PutAsync<ProductRelationshipDto>($"/api/crm/product-relationships/{id}", body)
+            : await Api.PostAsync<ProductRelationshipDto>("/api/crm/product-relationships", body);
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            Guid productId = relForm.ProductId;
+            relForm = null;
+            await LoadRelationshipsAsync(productId);
+            Toasts.Success(Texts.Get("crm.products.related.saved"));
+            return;
+        }
+
+        relationshipErrors = result.FieldErrors;
+        relationshipMessage = result.Error;
+    }
+
+    private async Task DeleteRelationshipAsync(ProductRelationshipDto rel)
+    {
+        ApiResult<bool> result = await Api.DeleteAsync($"/api/crm/product-relationships/{rel.Id}?version={rel.Version}");
+        if (result.IsSuccess)
+        {
+            await LoadRelationshipsAsync(rel.ProductId);
+            return;
+        }
+
+        relationshipMessage = result.Error;
+    }
+
     private async Task Edit(ProductDto p)
     {
         form = new ProductForm
@@ -718,7 +916,10 @@
         message = null;
         componentForm = new ComponentForm();
         componentErrors = null;
+        relForm = null;
+        relationships = [];
         await LoadComponentsAsync(p.Id);
+        await LoadRelationshipsAsync(p.Id);
     }
 
     // ---- Toplu aktif yapma: her ürün mevcut PUT ucundan (kayıt boru hattı, yetki, yaşam döngüsü denetimi) geçer; sonuç ürün başınadır.
@@ -842,6 +1043,25 @@
         public Guid ComponentId { get; set; }
 
         public decimal Quantity { get; set; } = 1m;
+
+        public bool IsOptional { get; set; }
+    }
+
+    private sealed class RelationshipForm
+    {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public Guid ProductId { get; init; }
+
+        public Guid RelatedProductId { get; set; }
+
+        public string Type { get; set; } = "CrossSell";
+
+        public string Direction { get; set; } = "OneWay";
+
+        public DateTime? ValidTo { get; set; }
     }
 
     private sealed class ProductForm

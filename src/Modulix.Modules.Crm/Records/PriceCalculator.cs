@@ -123,7 +123,7 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
         }
 
         var components = await data.Set<ProductComponent>().AsNoTracking().Where(c => c.PackageId == product.Id).Include(c => c.Component)
-            .Select(c => new PricedComponent(c.ComponentId, c.Component!.Code, c.Component.Name, c.Quantity * baseQuantity)).ToListAsync(cancellationToken);
+            .Select(c => new PricedComponent(c.ComponentId, c.Component!.Code, c.Component.Name, c.Quantity * baseQuantity, c.IsOptional)).ToListAsync(cancellationToken);
 
         return new PriceCalculationOutcome(new PriceCalculationLine(
             product.Id, product.Code, product.Name, request.Quantity, saleUnitId, baseQuantity, currency, chosen.Id, chosen.Version, chosen.Name,

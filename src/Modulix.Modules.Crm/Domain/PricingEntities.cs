@@ -152,6 +152,45 @@ public sealed class ProductComponent : CrmEntity
     public Product? Component { get; internal set; }
 
     public decimal Quantity { get; internal set; } = 1m;
+
+    /// <summary>İsteğe bağlı bileşen (varsayılan false = zorunlu). Paket fiyatını etkilemez; teklifte temsilci seçer.</summary>
+    public bool IsOptional { get; internal set; }
+}
+
+/// <summary>İlişkili ürün sabitleri: tür ve yön.</summary>
+public static class ProductRelationshipRules
+{
+    public const string UpSell = "UpSell";
+    public const string CrossSell = "CrossSell";
+    public const string Accessory = "Accessory";
+    public const string Substitute = "Substitute";
+    public const string OneWay = "OneWay";
+    public const string TwoWay = "TwoWay";
+
+    public static readonly IReadOnlyList<string> Types = [UpSell, CrossSell, Accessory, Substitute];
+
+    public static readonly IReadOnlyList<string> Directions = [OneWay, TwoWay];
+}
+
+/// <summary>
+/// İlişkili ürün (Dynamics "Product Relationship"): <see cref="ProductId"/> → <see cref="RelatedProductId"/>, tür ve yön ile.
+/// TwoWay ise ilişki iki yönden de geçerlidir (tek satır saklanır). <see cref="ValidTo"/> sonrası öneri dışıdır.
+/// </summary>
+public sealed class ProductRelationship : CrmEntity
+{
+    public Guid ProductId { get; internal set; }
+
+    public Product? Product { get; internal set; }
+
+    public Guid RelatedProductId { get; internal set; }
+
+    public Product? RelatedProduct { get; internal set; }
+
+    public string Type { get; internal set; } = ProductRelationshipRules.CrossSell;
+
+    public string Direction { get; internal set; } = ProductRelationshipRules.OneWay;
+
+    public DateOnly? ValidTo { get; internal set; }
 }
 
 /// <summary>
