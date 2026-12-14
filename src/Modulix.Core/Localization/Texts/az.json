@@ -14021,6 +14021,7 @@
   "crm.server.pricing.family-property-not-found": "Ailə xüsusiyyəti tapılmadı.",
   "crm.server.pricing.family-key-conflict": "Bu xüsusiyyət açarı aşağıdakı məhsul ailələrində (üst və alt ailələr daxil) artıq var: {0}.",
   "crm.server.pricing.family-move-conflict": "Məhsul ailəsi köçürülə bilməz; xüsusiyyət açarları yeni üst ailələrlə toqquşur: {0}.",
+  "crm.server.pricing.family-move-orphans-overrides": "Məhsul ailəsi köçürülə bilməz; bu xüsusiyyətlərin dəyişdirmələri yeni yerdə qarşılıqsız qalır: {0}. Əvvəlcə bu dəyişdirmələri silin.",
   "crm.server.pricing.family-has-properties": "Xüsusiyyəti və ya xüsusiyyət əvəzləməsi olan məhsul ailəsi silinə bilməz; əvvəlcə xüsusiyyətləri silin.",
   "crm.server.pricing.family-choice-default-on-create": "Seçim xüsusiyyəti yaradılarkən susmaya görə dəyər verilə bilməz; əvvəlcə seçimləri əlavə edin.",
   "crm.server.pricing.family-option-not-choice": "Seçim yalnız seçim tipli xüsusiyyətə əlavə olunur.",

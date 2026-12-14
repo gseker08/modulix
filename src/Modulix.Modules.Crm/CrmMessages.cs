@@ -876,6 +876,9 @@ internal static class CrmMessages
         public static ServerMessage FamilyMoveConflict(string keys) =>
             ServerMessage.Of("crm.server.pricing.family-move-conflict", "Ürün ailesi taşınamaz; özellik anahtarları yeni üst ailelerle çakışıyor: {0}.", keys);
 
+        public static ServerMessage FamilyMoveOrphansOverrides(string properties) =>
+            ServerMessage.Of("crm.server.pricing.family-move-orphans-overrides", "Ürün ailesi taşınamaz; şu özelliklerin geçersiz kılmaları yeni yerde karşılıksız kalır: {0}. Önce bu geçersiz kılmaları kaldırın.", properties);
+
         public static ServerMessage FamilyHasProperties =>
             ServerMessage.Of("crm.server.pricing.family-has-properties", "Özelliği ya da özellik geçersiz kılması olan ürün ailesi silinemez; önce özellikleri kaldırın.");
 

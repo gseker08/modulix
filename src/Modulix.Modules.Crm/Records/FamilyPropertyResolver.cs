@@ -240,6 +240,32 @@ public static class FamilyPropertyResolver
             .ToList();
     }
 
+    /// <summary>
+    /// Aile (alt ağacıyla) yeni üste taşınırsa sahipsiz kalacak geçersiz kılmaların özellik adları: geçersiz kılınan özelliğin sahibi
+    /// taşınan alt ağacın dışında ve yeni üst zincirde değilse kılma artık bir atanın özelliğine bağlı olmaz. Köke taşımada da denetlenir.
+    /// </summary>
+    public static IReadOnlyList<string> FindOrphanedOverrides(
+        Guid familyId,
+        Guid? newParentId,
+        IReadOnlyList<FamilyNode> nodes,
+        IReadOnlyList<FamilyPropertyRow> properties,
+        IReadOnlyList<FamilyPropertyOverrideRow> overrides)
+    {
+        HashSet<Guid> subtree = Subtree(familyId, nodes);
+        subtree.Add(familyId);
+        HashSet<Guid> newChain = newParentId is { } parentId ? Chain(parentId, nodes).Select(n => n.Id).ToHashSet() : [];
+        Dictionary<Guid, FamilyPropertyRow> byId = properties.ToDictionary(p => p.Id);
+
+        return overrides
+            .Where(o => subtree.Contains(o.FamilyId) && byId.ContainsKey(o.PropertyId))
+            .Select(o => byId[o.PropertyId])
+            .Where(p => !subtree.Contains(p.FamilyId) && !newChain.Contains(p.FamilyId))
+            .Select(p => p.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     /// <summary>Değeri türüne göre doğrular; boş değer "değer yok" sayılır (geçerli). Hata yoksa null.</summary>
     public static FamilyValueError? ValidateValue(
         string dataType,

@@ -52,17 +52,24 @@ internal sealed class ProductCategoryRecordStore(CrmStoreContext context) : CrmR
             current = await Context.Data.Set<ProductCategory>().AsNoTracking().Where(c => c.Id == id).Select(c => c.ParentId).SingleOrDefaultAsync(cancellationToken);
         }
 
-        // Ürün ailesi özellik anahtarları: taşınan ailenin alt ağacı yeni üst zincirle çakışamaz.
-        if (entity.ParentId is { } newParentId && await Context.Data.Set<ProductFamilyProperty>().AnyAsync(cancellationToken))
+        // Ürün ailesi özellikleri: taşınan alt ağacın anahtarları yeni üst zincirle çakışamaz, geçersiz kılmaları sahipsiz kalamaz.
+        Guid? storedParentId = await Context.Data.Set<ProductCategory>().AsNoTracking().Where(c => c.Id == entity.Id)
+            .Select(c => c.ParentId).SingleOrDefaultAsync(cancellationToken);
+        if (storedParentId != entity.ParentId && await Context.Data.Set<ProductFamilyProperty>().AnyAsync(cancellationToken))
         {
-            IReadOnlyList<string> conflicts = FamilyPropertyResolver.FindMoveConflicts(
-                entity.Id,
-                newParentId,
-                await FamilyLoader.LoadNodesAsync(Context.Data, cancellationToken),
-                await FamilyLoader.LoadPropertiesAsync(Context.Data, cancellationToken));
+            List<FamilyNode> nodes = await FamilyLoader.LoadNodesAsync(Context.Data, cancellationToken);
+            List<FamilyPropertyRow> properties = await FamilyLoader.LoadPropertiesAsync(Context.Data, cancellationToken);
+            IReadOnlyList<string> conflicts = FamilyPropertyResolver.FindMoveConflicts(entity.Id, entity.ParentId, nodes, properties);
             if (conflicts.Count > 0)
             {
                 throw new RecordValidationException([new RecordFieldError("parentId", CrmMessages.Pricing.FamilyMoveConflict(string.Join(", ", conflicts)))]);
+            }
+
+            IReadOnlyList<string> orphaned = FamilyPropertyResolver.FindOrphanedOverrides(
+                entity.Id, entity.ParentId, nodes, properties, await FamilyLoader.LoadOverridesAsync(Context.Data, cancellationToken));
+            if (orphaned.Count > 0)
+            {
+                throw new RecordValidationException([new RecordFieldError("parentId", CrmMessages.Pricing.FamilyMoveOrphansOverrides(string.Join(", ", orphaned)))]);
             }
         }
     }

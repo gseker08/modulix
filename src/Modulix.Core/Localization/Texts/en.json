@@ -14021,6 +14021,7 @@
   "crm.server.pricing.family-property-not-found": "Family property not found.",
   "crm.server.pricing.family-key-conflict": "This property key already exists in these product families (including parent and child families): {0}.",
   "crm.server.pricing.family-move-conflict": "The product family cannot be moved; its property keys conflict with the new parent families: {0}.",
+  "crm.server.pricing.family-move-orphans-overrides": "The product family cannot be moved; overrides of these properties would have no source at the new place: {0}. Remove those overrides first.",
   "crm.server.pricing.family-has-properties": "A product family that has properties or property overrides cannot be deleted; remove the properties first.",
   "crm.server.pricing.family-choice-default-on-create": "A choice property cannot have a default value when it is created; add the options first.",
   "crm.server.pricing.family-option-not-choice": "Options can only be added to a choice property.",

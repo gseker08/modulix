@@ -118,6 +118,25 @@ public class FamilyPropertyResolverTests
     }
 
     [Fact]
+    public void FindOrphanedOverrides_sahibi_yeni_zincirde_olmayan_kilmayi_bulur()
+    {
+        FamilyPropertyRow rootProp = Prop(Root, "boy");
+        FamilyPropertyRow midProp = Prop(Mid, "renk");
+        FamilyPropertyRow[] props = [rootProp, midProp];
+        FamilyPropertyOverrideRow[] overrides =
+        [
+            new(Guid.NewGuid(), Mid, rootProp.Id, "1", null, null),
+            new(Guid.NewGuid(), Leaf, midProp.Id, null, true, null),
+        ];
+
+        // Köke taşınınca kökteki özelliğin kılması sahipsiz kalır; alt ağaç içindeki kılma etkilenmez.
+        Assert.Equal([rootProp.Name], FamilyPropertyResolver.FindOrphanedOverrides(Mid, null, Nodes, props, overrides));
+        // Sahibi yeni zincirde kalıyorsa sorun yok.
+        Assert.Empty(FamilyPropertyResolver.FindOrphanedOverrides(Mid, Sibling, Nodes, props, overrides));
+        Assert.Equal([midProp.Name], FamilyPropertyResolver.FindOrphanedOverrides(Leaf, Root, Nodes, props, overrides));
+    }
+
+    [Fact]
     public void IsDescendant_kendisi_icin_yanlis_alt_icin_dogru()
     {
         Assert.True(FamilyPropertyResolver.IsDescendant(Leaf, Root, Nodes));

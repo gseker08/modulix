@@ -43,6 +43,11 @@ internal static class FamilyLoader
     public static Task<List<FamilyNode>> LoadNodesAsync(IModuleData data, CancellationToken cancellationToken) =>
         data.Set<ProductCategory>().AsNoTracking().Select(c => new FamilyNode(c.Id, c.ParentId, c.Name)).ToListAsync(cancellationToken);
 
+    public static Task<List<FamilyPropertyOverrideRow>> LoadOverridesAsync(IModuleData data, CancellationToken cancellationToken) =>
+        data.Set<ProductFamilyPropertyOverride>().AsNoTracking()
+            .Select(o => new FamilyPropertyOverrideRow(o.Id, o.FamilyId, o.PropertyId, o.DefaultValue, o.IsRequired, o.IsHidden))
+            .ToListAsync(cancellationToken);
+
     public static Task<List<FamilyPropertyRow>> LoadPropertiesAsync(IModuleData data, CancellationToken cancellationToken) =>
         data.Set<ProductFamilyProperty>().AsNoTracking()
             .Select(p => new FamilyPropertyRow(

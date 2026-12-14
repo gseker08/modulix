@@ -158,6 +158,32 @@ public class ProductFamilyPropertyTests(ModulixApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task Moving_a_family_away_from_the_owner_of_an_overridden_property_is_rejected()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        ProductCategoryDto root = await NewFamilyAsync(client, "Kök");
+        ProductCategoryDto other = await NewFamilyAsync(client, "Diğer kök");
+        ProductCategoryDto child = await NewFamilyAsync(client, "Alt", root.Id);
+        ProductFamilyPropertyDto note = await PostAsync<ProductFamilyPropertyDto>(client, Properties,
+            new SaveProductFamilyPropertyRequest(root.Id, "Not", "Text"));
+        ProductFamilyPropertyOverrideDto overrideRow = await PostAsync<ProductFamilyPropertyOverrideDto>(client, Overrides,
+            new SaveProductFamilyPropertyOverrideRequest(child.Id, note.Id, DefaultValue: "x"));
+
+        // Geçersiz kılınan özelliğin sahibi yeni üst zincirde değil: başka köke ya da köke taşıma reddedilir.
+        await AssertStatusAsync(client.PutAsJsonAsync($"{Categories}/{child.Id}",
+            new SaveProductCategoryRequest("Alt", other.Id, Version: child.Version)), HttpStatusCode.UnprocessableEntity);
+        await AssertStatusAsync(client.PutAsJsonAsync($"{Categories}/{child.Id}",
+            new SaveProductCategoryRequest("Alt", null, Version: child.Version)), HttpStatusCode.UnprocessableEntity);
+
+        // Geçersiz kılma kaldırılınca taşınır.
+        Assert.True((await client.DeleteAsync($"{Overrides}/{overrideRow.Id}?version={overrideRow.Version}")).IsSuccessStatusCode);
+        Assert.True((await client.PutAsJsonAsync($"{Categories}/{child.Id}",
+            new SaveProductCategoryRequest("Alt", other.Id, Version: child.Version))).IsSuccessStatusCode);
+        Assert.Empty(await EffectiveAsync(client, child.Id));
+    }
+
+    [Fact]
     public async Task Family_properties_never_cross_tenants()
     {
         var (_, adminA) = await SetUpAsync();

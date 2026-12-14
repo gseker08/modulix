@@ -14021,6 +14021,7 @@
   "crm.server.pricing.family-property-not-found": "Aile özelliği bulunamadı.",
   "crm.server.pricing.family-key-conflict": "Bu özellik anahtarı şu ürün ailelerinde (üst ya da alt aile dahil) zaten var: {0}.",
   "crm.server.pricing.family-move-conflict": "Ürün ailesi taşınamaz; özellik anahtarları yeni üst ailelerle çakışıyor: {0}.",
+  "crm.server.pricing.family-move-orphans-overrides": "Ürün ailesi taşınamaz; şu özelliklerin geçersiz kılmaları yeni yerde karşılıksız kalır: {0}. Önce bu geçersiz kılmaları kaldırın.",
   "crm.server.pricing.family-has-properties": "Özelliği ya da özellik geçersiz kılması olan ürün ailesi silinemez; önce özellikleri kaldırın.",
   "crm.server.pricing.family-choice-default-on-create": "Seçim özelliği oluşturulurken varsayılan değer verilemez; önce seçenekleri ekleyin.",
   "crm.server.pricing.family-option-not-choice": "Seçenek yalnızca seçim türündeki özelliğe eklenir.",
