@@ -292,7 +292,6 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
     private static async Task<bool> HasTeamsAsync(DemoSeedContext context, CancellationToken ct) =>
         (await context.Api.GetAsync("/api/teams", ct))!.AsArray().Any(t => t!["isDepartmentDefault"]?.GetValue<bool>() != true);
 
-
     /// <summary>İstenen alt profil başlangıcı artık eklenebilir (modülleri açık) ama henüz eklenmemiş mi?</summary>
     private static async Task<bool> HasPendingStartersAsync(DemoSeedContext context, CancellationToken ct)
     {
@@ -466,7 +465,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
             ["kara-tasimaciligi"], "Yıllık sevkiyat adedi (tahmini)", "Lojistik fuarı (LogiTrans)");
 
         // Boyss Petrokimya: merkez ofis Ümraniye'de, stok Tuzla ve Çayırova'daki depolarda (firmanın web sitesindeki genel bilgi);
-        // vergi numarası, telefon ve e-posta uydurmadır.
+        // vergi numarası, telefon ve e-posta uydurmadır (vergi numarası rastgele üretildi, yalnızca denetim hanesi geçerlidir; firmanın gerçek numarası değildir).
         private static readonly Setup Boyss = new(
             "Boyss Petrokimya San. ve Tic. A.Ş.", "Ümraniye", "6271045866", "Tatlısu Mah. Erkaya Sok. No: 1\nÜmraniye / İstanbul", "0216 555 70 70",
             "info@boysspetrokimya.demo", (23, 37, 84), ["Ümraniye Merkez Ofis", "Tuzla Depo", "Çayırova Antrepo"], ["volkan"],
