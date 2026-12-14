@@ -4,32 +4,33 @@ Kaynak: `src/Modulix.Web/wwwroot/css/tokens.css` içindeki `:root, [data-theme="
 
 ## Marka renkleri
 
-Modulix paleti **lacivert / mavi / turkuaz** üzerine kuruludur (referans CRM tasarımı, 31.10.2026 kararı; önceki indigo/lila/krem denemesi geri alındı). Logo (`wwwroot/img/modulix-logo*.png`, `modulix-mark*.png`) aynı paleti taşır: iki çapraz şeritten oluşan "X", sol yarı lacivert, sağ üst turkuaz, sağ alt mavi; koyu tema için `-dark` sürümleri.
+Modulix paleti **saf monokrom** (14.12.2026 kararı, "Yön A"): siyah/beyaz ve nötr griler; renk yalnızca durum (başarı, uyarı, hata) ve grafik verisinde kalır. Önceki lacivert / mavi / turkuaz paleti (31.10.2026) bu kararla kalktı. Logo (`wwwroot/img/modulix-logo*.png`, `modulix-mark*.png`, `favicon.png`, `icon-192.png`) monokromdur; koyu tema için `-dark` sürümleri. Dolu siyah (koyu temada dolu beyaz) yalnızca birincil düğmede kullanılır; aktif modül kartı, avatar, geçerli sayfa düğmesi ve sekme sayacı nötr yüzey + çerçeve ile seçilir.
 
 | Token | Açık | Koyu | Kullanım |
 |---|---|---|---|
-| `--mx-brand-navy` | `#101D35` | — | Ana marka rengi: logo yazısı, aktif modül başlığı, ana metin |
-| `--mx-brand-navy-light` | `#173B68` | — | Aktif modül başlığı gradyanı, avatar, logo işaretinin sol çizgisi |
-| `--mx-brand-primary` | `#087DB8` | `#3BAEE6` | Ana etkileşim rengi: birincil buton, bağlantı, odak, aktif sekme, aktif menü çizgisi |
-| `--mx-brand-primary-hover` | `#066A9C` | `#6CC6F2` | Hover/active |
-| `--mx-brand-teal` | `#00C2C7` | `#2DD4D8` | Marka vurgusu: koyu zeminde (aktif modül ikonu), logo işaretinin sağ çizgisi |
-| `--mx-brand-teal-dark` | `#008F98` | `#5EEAEE` | Açık zeminde erişilebilir turkuaz (logo "x", büyük metin 3.9:1) |
+| `--mx-brand-navy` | `#111113` | — | Ana marka rengi: birincil düğme dolgusu (`--mx-fill-primary`), logo |
+| `--mx-brand-navy-light` | `#2A2A2E` | — | Koyu nötr ikinci ton (hover) |
+| `--mx-brand-primary` | `#1F1F23` | `#F4F4F5` | Ana etkileşim rengi: birincil buton, bağlantı, odak, aktif sekme, aktif menü çizgisi |
+| `--mx-brand-primary-hover` | `#000000` | `#FFFFFF` | Hover/active |
+| `--mx-brand-teal` | `#8A8A92` | `#A1A1AA` | Nötr orta gri (adı geriye uyum için kaldı) |
+| `--mx-brand-teal-dark` | `#3F3F46` | `#D4D4D8` | Nötr koyu gri (adı geriye uyum için kaldı) |
 
-Birincil renk beyaz metinle 4.53:1 verir; 14px düğme metni için AA sınırındadır, bu yüzden düğme metni 600 ağırlıktadır ve daha açık bir mavi birincil olarak kullanılmaz.
+Birincil renk beyaz metinle çok yüksek kontrast verir (AA üstü); koyu temada birincil açık gri/beyazdır ve metni `--mx-text-on-brand` (`#0C0C0D`) olur.
 
 ## Yüzey ve metin
 
 | Token | Açık | Koyu |
 |---|---|---|
-| `--mx-background` | `#FFFFFF` | `#0B1322` |
-| `--mx-surface` | `#FFFFFF` | `#121D33` |
-| `--mx-surface-muted` | `#EEF5FA` (seçili menü, hafif vurgu) | `#192842` |
-| `--mx-surface-control` | `#E6EDF5` (ikincil düğme dolgusu) | `#1E2F4D` |
-| `--mx-surface-hover` | `#F3F7FB` | `#16233B` |
-| `--mx-border` | `#DCE5F0` | `#243654` |
-| `--mx-border-strong` | `#B9C8DA` | `#3A5078` |
-| `--mx-text-primary` | `#101D35` | `#E6EDF7` |
-| `--mx-text-secondary` | `#5D6B81`* | `#9FB0C8` |
+| `--mx-background` | `#FFFFFF` | `#0C0C0D` |
+| `--mx-surface` | `#FFFFFF` | `#171718` |
+| `--mx-surface-muted` | `#F4F4F5` (seçili menü, hafif vurgu) | `#1F1F21` |
+| `--mx-surface-control` | `#EBEBED` (ikincil düğme dolgusu, avatar, geçerli sayfa düğmesi) | `#29292C` |
+| `--mx-surface-hover` | `#F7F7F8` | `#1B1B1D` |
+| `--mx-border` | `#E4E4E7` | `#2C2C30` |
+| `--mx-border-strong` | `#C4C4C9` | `#48484E` |
+| `--mx-text-primary` | `#18181B` | `#EDEDEF` |
+| `--mx-text-secondary` | `#63636B`* | `#A1A1AA` |
+| `--mx-text-quiet` | `#44444B` (tablo gövde hücre metni) | `#B4B4BC` |
 | `--mx-text-label` | `#2B3A55` | `#C9D4E5` |
 | `--mx-text-on-brand` | `#FFFFFF` | `#07111F` |
 
@@ -76,18 +77,19 @@ Yazı tipi **Manrope** (OFL lisanslı, değişken ağırlık 400–800). Dosyala
 
 - Boşluk (4px tabanlı): `--mx-space-1` 4px · `-2` 8px · `-3` 12px · `-4` 16px · `-5` 20px · `-6` 24px · `-8` 32px.
 - Köşe: input 9px, button 10px, card 12px, drawer 16px, modal 16px, badge hap (999px) (`--mx-radius-*`).
-- Gölge: `--mx-shadow-control` (etkin sekme gibi küçük denetimler), `--mx-shadow-card` (kart), `--mx-shadow-raised` (hover), `--mx-shadow-popover` (açılır menü/panel): lacivert tabanlı, yumuşak. Parlama gölgesi (`--mx-shadow-glow`) 12.11.2026'da kaldırıldı; düğmeler `--mx-shadow-control` / `--mx-shadow-raised` kullanır.
-- Birincil eylem (CTA, 12.11.2026 görsel kararı): `--mx-gradient-cta` (açık `#0A8093` → `#0B6AA6`, beyaz metinle iki uçta da ≥4.5:1; koyu `#2DD4D8` → `#4DB4F2` + koyu metin), `--mx-gradient-cta-hover`, ışıma `--mx-shadow-cta` / `--mx-shadow-cta-hover`. `.btn-primary`, bildirim sayacı bunu kullanır. Etkin sekme çizgisi `--mx-gradient-tab-line` (turkuaz→mavi).
+- Gölge: `--mx-shadow-control` (etkin sekme gibi küçük denetimler), `--mx-shadow-card` (kart), `--mx-shadow-raised` (hover), `--mx-shadow-popover` (açılır menü/panel): siyah tabanlı (`rgba(0,0,0,…)`), yumuşak. Parlama gölgesi (`--mx-shadow-glow`) 12.11.2026'da kaldırıldı; düğmeler `--mx-shadow-control` / `--mx-shadow-raised` kullanır.
+- Birincil eylem (CTA, 12.11.2026 görsel kararı): `--mx-gradient-cta` (açık `#2E2E33` → `#111113`, beyaz metin; koyu `#FFFFFF` → `#D4D4D8` + koyu metin), `--mx-gradient-cta-hover`, ışıma `--mx-shadow-cta` / `--mx-shadow-cta-hover`. `.btn-primary`, bildirim sayacı bunu kullanır. Etkin sekme çizgisi `--mx-gradient-tab-line` (siyah→gri; koyu temada beyaz→gri).
 - Kabuk yüzeyleri: `--mx-panel-bg` (içerik paneli degradesi), `--mx-panel-border`, `--mx-radius-panel` (24px), `--mx-shadow-panel`. Kart köşesi `--mx-radius-card` 16px'tir.
-- Düğme renkleri: `--mx-fill-primary` artık birincil düğmede kullanılmaz (eski çizgili stil kalktı; token geriye uyumluluk için kalır); `--mx-fill-danger` yıkıcı onay düğmesinin dolgusudur. Değerler: `--mx-fill-primary` (açık temada `--mx-brand-navy` `#101D35`, hover `--mx-brand-navy-light`; koyu temada `#E6EDF7`, hover `#FFFFFF`) ve `--mx-fill-danger` (`#DC2626`, hover `#B91C1C`; koyu temada `#F87171`, hover `#FCA5A5`). Metin `--mx-text-on-brand` (beyaz / `#07111F`); kontrast AA (en düşük: beyaz üstünde `#DC2626` yaklaşık 4,8:1).
-- Marka degradesi: `--mx-gradient-brand` (`#087DB8` → `#1F5FCB`; koyu temada `#3BAEE6` → `#6FA8FA` + koyu metin) etkin sekme çizgisi ve sayaç rozeti, etkin çip, bölüm kartı ikonu için; `--mx-gradient-brand-hover` hover durumu; `--mx-nav-active-bg` seçili menü öğesi. Pano bandı için `--mx-gradient-hero` (açık sağ uç `#0A5F8F`, koyu `#125580`; ikincil metin `--mx-text-on-hero-muted` ile AA), kutular `--mx-hero-tile` / `--mx-hero-tile-hover`. Beyaz metinle en düşük kontrast 4.5:1'dir (AA); bu yüzden açık uç `#087DB8`'den açık tutulmaz.
+- Düğme renkleri: `--mx-fill-primary` artık birincil düğmede kullanılmaz (eski çizgili stil kalktı; token geriye uyumluluk için kalır); `--mx-fill-danger` yıkıcı onay düğmesinin dolgusudur. Değerler: `--mx-fill-primary` (açık temada `--mx-brand-navy` `#111113`, hover `--mx-brand-navy-light`; koyu temada `#EDEDEF`, hover `#FFFFFF`) ve `--mx-fill-danger` (`#DC2626`, hover `#B91C1C`; koyu temada `#F87171`, hover `#FCA5A5`). Metin `--mx-text-on-brand` (beyaz / `#0C0C0D`); kontrast AA (en düşük: beyaz üstünde `#DC2626` yaklaşık 4,8:1).
+- Marka degradesi: `--mx-gradient-brand` (`#3F3F46` → `#18181B`; koyu temada `#FFFFFF` → `#C4C4C9` + koyu metin) etkin sekme çizgisi ve sayaç rozeti, etkin çip, bölüm kartı ikonu için; `--mx-gradient-brand-hover` hover durumu; `--mx-nav-active-bg` seçili menü öğesi. Pano bandı için `--mx-gradient-hero` (açık sağ uç `#3F3F46`, koyu `#34343A`; ikincil metin `--mx-text-on-hero-muted` ile AA), kutular `--mx-hero-tile` / `--mx-hero-tile-hover`. Beyaz metinle en düşük kontrast 4.5:1'dir (AA); bu yüzden açık uç `#3F3F46`'dan açık tutulmaz. Güzergâh haritası (`--mx-map-*`) nötr koyu gri zemin kullanır; rota renkleri veri rengidir.
 - Pano göstergesi (`dash-hero`, `GoalMeter`): bant `--mx-gradient-hero` ve `--mx-text-on-hero*` tokenlarını kullanır. `--mx-hero-track` gösterge zemini, `--mx-hero-line` ayırıcı, `--mx-hero-fill-realized` ve `--mx-hero-fill-weighted` gösterge dolguları (zeminle en az 3:1). Bant parlama gölgesi almaz.
+- Seçilebilirlik (14.12.2026): tablodaki kayıt adı bağlantısı ağırlık 800, `--mx-text-primary` renkli, alt çizgisiz ve sonunda 14 px sağ-yukarı ok (`--mx-text-secondary`, mask SVG) taşır; `.page-breadcrumb a` kalın ve birincil renklidir.
 - Odak: `--mx-focus-ring` (3px, birincil rengin %28'i).
 - Kabuk: `--mx-header-height` 64px, `--mx-sidebar-width` 248px, `--mx-sidebar-collapsed-width` 72px, `--mx-control-height` 36px (dokunmatik ekranda 44px; `btn-sm` 30px, dokunmatikte 36px).
 
 ## Grafik serileri
 
-`--chart-c0` … `--chart-c5`: mavi, turkuaz, amber, lacivert, kırmızı, gri. Koyu temada açık tonları tanımlıdır.
+`--chart-c0` … `--chart-c5`: siyah, koyu gri, amber, gri, kırmızı, açık gri (c2 ve c4 durum rengidir). Koyu temada açık tonları tanımlıdır.
 
 ## Firmanın değiştirebileceği tokenlar (E8, 22.11.2026)
 
@@ -98,12 +100,12 @@ Yazı tipi **Manrope** (OFL lisanslı, değişken ağırlık 400–800). Dosyala
 | Vurgu rengi (açık tema) | `--mx-brand-primary` | firma değeri | Bağlantı, odak, aktif sekme çizgisi, aktif menü çizgisi, `--bs-primary`, `--bs-link-color` |
 | Vurgu rengi (koyu tema) | `--mx-brand-primary` | firma değeri | Aynı; koyu zeminde açık ton gerekir |
 
-Firmadan yalnızca bu iki değer (açık/koyu, `#RRGGBB`) alınır; Web (`shell.js`) şunları **türetir**, firma ayrıca girmez: `--mx-brand-primary-rgb` (rgb üçlüsü), `--mx-brand-primary-hover` (açık temada %12 koyulaştırılmış, koyu temada %12 açılmış ton) ve odak halkası (`--mx-focus-ring` zaten `-rgb`'den üretilir). Birincil düğmenin (CTA) degradesi de vurgudan türetilir: `--mx-gradient-cta` vurgudan başlayıp açık temada %20 koyulaşan, koyu temada %20 açılan uca gider; `--mx-gradient-cta-hover` %12 → %30, ışıma `--mx-shadow-cta*` vurgunun rgb'siyle (açık 0.28, koyu 0.18 alfa; hover'da +0.08). Uçlar vurgudan yalnızca beyaz metne (açık) ya da koyu metne (koyu) doğru uzaklaştığı için yukarıdaki kontrast kuralı CTA için de yeterlidir. Firma ayarı yoksa `tokens.css`'teki turkuaz→mavi degrade aynen geçerlidir. `--mx-brand-teal*` ile marka degradesi (`--mx-gradient-brand*`) sabit kalır.
+Firmadan yalnızca bu iki değer (açık/koyu, `#RRGGBB`) alınır; Web (`shell.js`) şunları **türetir**, firma ayrıca girmez: `--mx-brand-primary-rgb` (rgb üçlüsü), `--mx-brand-primary-hover` (açık temada %12 koyulaştırılmış, koyu temada %12 açılmış ton) ve odak halkası (`--mx-focus-ring` zaten `-rgb`'den üretilir). Birincil düğmenin (CTA) degradesi de vurgudan türetilir: `--mx-gradient-cta` vurgudan başlayıp açık temada %20 koyulaşan, koyu temada %20 açılan uca gider; `--mx-gradient-cta-hover` %12 → %30, ışıma `--mx-shadow-cta*` vurgunun rgb'siyle (açık 0.28, koyu 0.18 alfa; hover'da +0.08). Uçlar vurgudan yalnızca beyaz metne (açık) ya da koyu metne (koyu) doğru uzaklaştığı için yukarıdaki kontrast kuralı CTA için de yeterlidir. Firma ayarı yoksa `tokens.css`'teki monokrom degrade aynen geçerlidir. `--mx-brand-teal*` ile marka degradesi (`--mx-gradient-brand*`) sabit kalır.
 
 **Kontrast kuralı (sunucuda doğrulanır, geçmeyen renk reddedilir; arayüz yalnızca önizler):**
 
-- Açık tema: vurgu rengi `--mx-surface` (`#FFFFFF`) üzerinde en az 4.5:1 (bağlantı/odak metni) ve `--mx-text-on-brand` (`#FFFFFF`) ile en az 4.5:1 (vurgu dolgulu sayaç rozeti, etkin çip). Sayfa zemini ve seçili menü zemini kurala girmez: varsayılan marka rengi de oralarda 4.1–4.3:1 verir (beyazda 4.53:1), kural varsayılandan katı olamaz.
-- Koyu tema: vurgu rengi `--mx-surface` (`#121D33`), `--mx-background` (`#0B1322`) ve `--mx-surface-muted` (`#192842`) üzerinde en az 4.5:1 ve `--mx-text-on-brand` (`#07111F`) ile en az 4.5:1.
+- Açık tema: vurgu rengi `--mx-surface` (`#FFFFFF`) üzerinde en az 4.5:1 (bağlantı/odak metni) ve `--mx-text-on-brand` (`#FFFFFF`) ile en az 4.5:1 (vurgu dolgulu sayaç rozeti, etkin çip). Sayfa zemini ve seçili menü zemini kurala girmez: varsayılan marka rengi bu kuralı rahatça geçer.
+- Koyu tema: vurgu rengi `--mx-surface` (`#171718`), `--mx-background` (`#0C0C0D`) ve `--mx-surface-muted` (`#1F1F21`) üzerinde en az 4.5:1 ve `--mx-text-on-brand` (`#0C0C0D`) ile en az 4.5:1.
 - Kontrast WCAG göreli parlaklığı ile hesaplanır; hesap tek yerde (sunucu) yazılır, Web önizlemesi aynı sonucu API'den alır.
 - Firma yalnızca `#RRGGBB` verebilir (ad, `rgb()`, `var()`, alfa kabul edilmez); değer CSS'e yazılmadan önce bu desenle doğrulanır, bu yüzden CSS enjeksiyonu yoktur.
 

@@ -37,8 +37,8 @@ public class AccentInputTests
     public void Picker_shows_the_color_or_the_theme_default_when_unset_or_invalid()
     {
         Assert.Equal("#0b5c87", AccentInput.PickerValue("#0B5C87", dark: false));
-        Assert.Equal("#087db8", AccentInput.PickerValue("", dark: false));
-        Assert.Equal("#3baee6", AccentInput.PickerValue("", dark: true));
-        Assert.Equal("#3baee6", AccentInput.PickerValue("nonsense", dark: true));
+        Assert.Equal("#1f1f23", AccentInput.PickerValue("", dark: false));
+        Assert.Equal("#f4f4f5", AccentInput.PickerValue("", dark: true));
+        Assert.Equal("#f4f4f5", AccentInput.PickerValue("nonsense", dark: true));
     }
 }

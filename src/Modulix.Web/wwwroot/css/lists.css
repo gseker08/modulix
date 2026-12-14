@@ -21,7 +21,8 @@
     }
 
     .page-breadcrumb a {
-        color: var(--mx-text-secondary);
+        color: var(--mx-text-primary);
+        font-weight: 700;
         text-decoration: none;
     }
 
@@ -543,6 +544,7 @@ tr.done td.primary {
         .record-table td {
             height: 2.75rem;
             font-size: var(--mx-fs-table);
+            color: var(--mx-text-quiet);
         }
 
         .record-table > tbody > tr > td.actions,
@@ -561,14 +563,30 @@ tr.done td.primary {
             padding: 0.2em 0.6em;
         }
 
-        /* Kayıt bağlantısı: alt çizgisiz, yarı kalın; çizgi üzerine gelince görünür. */
-        .record-table td.primary a {
-            font-weight: 600;
+        /* Kayıt adı bağlantısı: alt çizgisiz, ekstra kalın, birincil metin renginde ve sonunda sağ-yukarı ok (14.12.2026). */
+        .record-table td.primary a,
+        .record-table td.primary > .btn-link {
+            color: var(--mx-text-primary);
+            font-weight: 800;
             text-decoration: none;
         }
 
-            .record-table td.primary a:hover {
+            .record-table td.primary a:hover,
+            .record-table td.primary > .btn-link:hover {
                 text-decoration: none;
+            }
+
+            .record-table td.primary a::after,
+            .record-table td.primary > .btn-link::after {
+                content: "";
+                display: inline-block;
+                width: 14px;
+                height: 14px;
+                margin-left: 6px;
+                vertical-align: -2px;
+                background: var(--mx-text-secondary);
+                -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M9 7h8v8'/%3E%3C/svg%3E") center/contain no-repeat;
+                mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M9 7h8v8'/%3E%3C/svg%3E") center/contain no-repeat;
             }
 
     .record-table td.actions {
@@ -878,11 +896,12 @@ tr.done td.primary {
         opacity: 0.55;
     }
 
-    /* Geçerli sayfa: degrade + beyaz ("disabled" olsa da tam opaklıkla okunur). */
+    /* Geçerli sayfa: kontrol yüzeyi + belirgin çerçeve (dolu siyah yalnızca birincil düğmede; "disabled" olsa da tam opaklıkla okunur). */
     .pager-btn.active {
-        border-color: transparent;
-        background: var(--mx-gradient-brand);
-        color: var(--mx-text-on-brand);
+        border: 1.5px solid var(--mx-text-primary);
+        background: var(--mx-surface-control);
+        color: var(--mx-text-primary);
+        box-shadow: none;
         opacity: 1;
     }
 
@@ -1041,11 +1060,8 @@ tr.done td.primary {
     font-weight: 700;
 }
 
-.avatar-tone-0 { background: var(--mx-tone-brand-bg); color: var(--mx-tone-brand-fg); }
-.avatar-tone-1 { background: var(--mx-tone-teal-bg); color: var(--mx-tone-teal-fg); }
-.avatar-tone-2 { background: var(--mx-tone-violet-bg); color: var(--mx-tone-violet-fg); }
-.avatar-tone-3 { background: var(--mx-tone-warning-bg); color: var(--mx-tone-warning-fg); }
-.avatar-tone-4 { background: var(--mx-tone-success-bg); color: var(--mx-tone-success-fg); }
+/* Monokrom tema: bütün avatar tonları aynı nötr görünür (sınıflar geriye uyum için kalır). */
+.avatar-tone-0, .avatar-tone-1, .avatar-tone-2, .avatar-tone-3, .avatar-tone-4 { background: var(--mx-surface-control); color: var(--mx-text-primary); }
 
 /* Satır eylemleri: ikincil (beyaz çerçeveli) düğme tabloda yumuşak görünür; birincil/yıkıcı zaten global yumuşaktır. */
 .record-table td.actions .btn-outline-secondary {

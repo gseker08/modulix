@@ -22,12 +22,12 @@ public static partial class AccentColor
 
     public const string Pattern = "^#[0-9A-Fa-f]{6}$";
 
-    // Açık temada kart/panel yüzeyi (--mx-surface) ve marka üstü metin aynı beyazdır; varsayılan marka rengi de ancak bunu (4.53:1) karşılar.
+    // Açık temada kart/panel yüzeyi (--mx-surface) ve marka üstü metin aynı beyazdır; varsayılan marka rengi de bunu rahatça karşılar.
     private static readonly string[] LightSurfaces = ["#FFFFFF"];
     private const string LightOnBrand = "#FFFFFF";
 
-    private static readonly string[] DarkSurfaces = ["#121D33", "#0B1322", "#192842"];
-    private const string DarkOnBrand = "#07111F";
+    private static readonly string[] DarkSurfaces = ["#171718", "#0C0C0D", "#1F1F21"];
+    private const string DarkOnBrand = "#0C0C0D";
 
     /// <summary>Renk geçerliyse <c>null</c>, değilse kullanıcıya gösterilecek (çevrilebilir) hata. Boş değer "firma rengi yok" demektir.</summary>
     public static ServerMessage? Validate(string value, bool dark) => Check(value, dark).Error;

@@ -84,8 +84,8 @@
     width: 2.375rem;
     height: 2.375rem;
     border-radius: 50%;
-    background: var(--mx-brand-navy-light);
-    color: #fff;
+    background: var(--mx-surface-control);
+    color: var(--mx-text-primary);
     font-size: var(--mx-fs-label);
     font-weight: 600;
 }
