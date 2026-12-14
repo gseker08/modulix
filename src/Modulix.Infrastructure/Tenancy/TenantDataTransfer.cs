@@ -46,6 +46,10 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
 {
     private const string TenantColumn = "TenantId";
 
+    // SQL Server hata 1205: işlem kilitlenme kurbanı seçildi ve geri alındı.
+    private const int DeadlockVictim = 1205;
+    private const int DeleteAttempts = 5;
+
     // Türkçe karakterler XXXX olarak değil olduğu gibi yazılır: dışa aktarılan dosya insan tarafından okunabilir olmalıdır.
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -110,69 +114,24 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
     {
         var tenant = await FindAsync(tenantId, cancellationToken);
 
-        await using var connection = await OpenAsync(tenantId, cancellationToken);
-        var remaining = await TenantTablesAsync(connection, cancellationToken);
-        var counts = new List<TenantTableCount>(remaining.Count);
-
-        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
-
-        // Stok hareket defteri yalnızca eklenir (ADR-0032 K13): veritabanı tetikleyicisi silmeyi reddeder. Tenant verisinin tamamen silinmesi tek meşru istisnadır
-        // ve yalnızca bu bağlantı için bayrakla açılır (oturum değeri bağlantı havuzuna dönerken sıfırlanır; uygulamanın normal yazma yolu bayrağı hiç kurmaz).
-        await using (var purge = connection.CreateCommand())
+        // Silme uzun bir işlemdir ve basamaklı silmeler çocuk tablolarda aralık kilidi alır; aynı anda başka tenant'a yazan bir
+        // istekle kilitlenebilir (deadlock). Kurban olarak bu komut seçilir (DeleteRowsAsync önceliği düşürür; karşı taraf olağan öncelikteyse): kullanıcı isteği
+        // değil silme geri alınır ve burada baştan denenir. İşlem bütünüyle geri alındığı için yeniden denemek güvenlidir.
+        List<TenantTableCount> counts;
+        for (int attempt = 1; ; attempt++)
         {
-            purge.Transaction = transaction;
-            purge.CommandText = "EXEC sp_set_session_context N'AllowLedgerPurge', 1;";
-            await purge.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        // Yabancı anahtar sırası koddan değil hatadan öğrenilir: bir turda silinemeyen (başka tablonun satırları ona bağlı)
-        // tablo sonraki turda yeniden denenir; bir turda hiç ilerleme olmazsa döngüsel bağımlılık var demektir ve işlem geri alınır.
-        while (remaining.Count > 0)
-        {
-            var blocked = new List<(string Schema, string Table)>();
-            foreach (var (schema, table) in remaining)
+            try
             {
-                try
-                {
-                    await using var savepoint = connection.CreateCommand();
-                    savepoint.Transaction = transaction;
-                    savepoint.CommandText = "SAVE TRANSACTION TenantDelete;";
-                    await savepoint.ExecuteNonQueryAsync(cancellationToken);
-
-                    await using var command = connection.CreateCommand();
-                    command.Transaction = transaction;
-                    command.CommandText = $"DELETE FROM {Quote(schema, table)} WHERE [{TenantColumn}] = @tenant;";
-                    command.Parameters.AddWithValue("@tenant", tenantId);
-                    counts.Add(new TenantTableCount(schema, table, await command.ExecuteNonQueryAsync(cancellationToken)));
-                }
-                catch (SqlException exception) when (exception.Number == 547)
-                {
-                    await using var rollback = connection.CreateCommand();
-                    rollback.Transaction = transaction;
-                    rollback.CommandText = "ROLLBACK TRANSACTION TenantDelete;";
-                    await rollback.ExecuteNonQueryAsync(cancellationToken);
-                    blocked.Add((schema, table));
-                }
+                counts = await DeleteRowsAsync(tenantId, cancellationToken);
+                break;
             }
-
-            if (blocked.Count == remaining.Count)
+            catch (SqlException exception) when (exception.Number == DeadlockVictim && attempt < DeleteAttempts)
             {
-                throw new InvalidOperationException(
-                    "Tenant verisi silinemedi: yabancı anahtar bağımlılığı çözülemiyor (" + string.Join(", ", blocked.Select(b => $"{b.Schema}.{b.Table}")) + ").");
+                logger.LogWarning(exception, "Tenant {Slug} ({TenantId}) silinirken kilitlenme (deadlock) oldu; işlem geri alındı, yeniden deneniyor ({Attempt}/{Attempts}).",
+                    tenant.Slug, tenant.Id, attempt, DeleteAttempts);
+                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), cancellationToken);
             }
-
-            remaining = blocked;
         }
-
-        await using (var command = connection.CreateCommand())
-        {
-            command.Transaction = transaction;
-            command.CommandText = $"DELETE FROM [{DatabaseSchemas.Platform}].[Tenants] WHERE [Id] = @tenant;";
-            command.Parameters.AddWithValue("@tenant", tenantId);
-            counts.Add(new TenantTableCount(DatabaseSchemas.Platform, "Tenants", await command.ExecuteNonQueryAsync(cancellationToken)));
-        }
-
-        await transaction.CommitAsync(cancellationToken);
 
         // Dosya içerikleri üst veri kesinleştikten sonra silinir (ADR-0040 K6). Silinemezse komut başarısız olur ve operatör tekrar çalıştırır; tenant kaydı
         // artık yoktur, bu yüzden yeniden çalıştırma yalnızca içerik dizinini temizler.
@@ -192,6 +151,103 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
             tenant.Slug, tenant.Id, counts.Count, counts.Sum(c => c.Rows));
         await AuditAsync(PlatformAuditActions.TenantDeleted, tenant, counts, null, cancellationToken);
         return new TenantDeleteResult(tenant.Id, tenant.Slug, counts);
+    }
+
+    /// <summary>Tenant'ın bütün satırlarını ve tenant kaydını tek işlemde siler; kilitlenmede kurban olarak bu bağlantı seçilir (düşük öncelik).</summary>
+    private async Task<List<TenantTableCount>> DeleteRowsAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        var remaining = await TenantTablesAsync(connection, cancellationToken);
+        var counts = new List<TenantTableCount>(remaining.Count);
+
+        // Oturum ayarıdır; havuza dönen bağlantıda kalmasın diye çıkışta açıkça geri alınır.
+        await using (var priority = connection.CreateCommand())
+        {
+            priority.CommandText = "SET DEADLOCK_PRIORITY LOW;";
+            await priority.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        try
+        {
+            await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
+
+            // Stok hareket defteri yalnızca eklenir (ADR-0032 K13): veritabanı tetikleyicisi silmeyi reddeder. Tenant verisinin tamamen silinmesi tek meşru istisnadır
+            // ve yalnızca bu bağlantı için bayrakla açılır (oturum değeri bağlantı havuzuna dönerken sıfırlanır; uygulamanın normal yazma yolu bayrağı hiç kurmaz).
+            await using (var purge = connection.CreateCommand())
+            {
+                purge.Transaction = transaction;
+                purge.CommandText = "EXEC sp_set_session_context N'AllowLedgerPurge', 1;";
+                await purge.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            // Yabancı anahtar sırası koddan değil hatadan öğrenilir: bir turda silinemeyen (başka tablonun satırları ona bağlı)
+            // tablo sonraki turda yeniden denenir; bir turda hiç ilerleme olmazsa döngüsel bağımlılık var demektir ve işlem geri alınır.
+            while (remaining.Count > 0)
+            {
+                var blocked = new List<(string Schema, string Table)>();
+                foreach (var (schema, table) in remaining)
+                {
+                    try
+                    {
+                        await using var savepoint = connection.CreateCommand();
+                        savepoint.Transaction = transaction;
+                        savepoint.CommandText = "SAVE TRANSACTION TenantDelete;";
+                        await savepoint.ExecuteNonQueryAsync(cancellationToken);
+
+                        await using var command = connection.CreateCommand();
+                        command.Transaction = transaction;
+                        command.CommandText = $"DELETE FROM {Quote(schema, table)} WHERE [{TenantColumn}] = @tenant;";
+                        command.Parameters.AddWithValue("@tenant", tenantId);
+                        counts.Add(new TenantTableCount(schema, table, await command.ExecuteNonQueryAsync(cancellationToken)));
+                    }
+                    catch (SqlException exception) when (exception.Number == 547)
+                    {
+                        await using var rollback = connection.CreateCommand();
+                        rollback.Transaction = transaction;
+                        rollback.CommandText = "ROLLBACK TRANSACTION TenantDelete;";
+                        await rollback.ExecuteNonQueryAsync(cancellationToken);
+                        blocked.Add((schema, table));
+                    }
+                }
+
+                if (blocked.Count == remaining.Count)
+                {
+                    throw new InvalidOperationException(
+                        "Tenant verisi silinemedi: yabancı anahtar bağımlılığı çözülemiyor (" + string.Join(", ", blocked.Select(b => $"{b.Schema}.{b.Table}")) + ").");
+                }
+
+                remaining = blocked;
+            }
+
+            await using (var command = connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = $"DELETE FROM [{DatabaseSchemas.Platform}].[Tenants] WHERE [Id] = @tenant;";
+                command.Parameters.AddWithValue("@tenant", tenantId);
+                counts.Add(new TenantTableCount(DatabaseSchemas.Platform, "Tenants", await command.ExecuteNonQueryAsync(cancellationToken)));
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return counts;
+        }
+        finally
+        {
+            await ResetDeadlockPriorityAsync(connection);
+        }
+    }
+
+    private static async Task ResetDeadlockPriorityAsync(SqlConnection connection)
+    {
+        try
+        {
+            await using var reset = connection.CreateCommand();
+            reset.CommandText = "SET DEADLOCK_PRIORITY NORMAL;";
+            await reset.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is SqlException or InvalidOperationException)
+        {
+            // Bağlantı kopmuşsa havuza dönmez; asıl hatayı örtme.
+        }
     }
 
     /// <summary>
