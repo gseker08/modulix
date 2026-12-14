@@ -51,3 +51,13 @@ public interface IRecordShareResolver
     /// <summary>Kayıt kullanıcıya <paramref name="right"/> hakkıyla paylaşılmış mı (Read'siz satır hiçbir hak vermez)?</summary>
     Task<bool> HasRightAsync(TenantContext tenant, string entityKey, Guid recordId, RecordShareRights right, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Kayıt silinince (ya da birleştirmede kaynak kayıt gidince) paylaşım satırlarının temizliği (ADR-0069). Satırlar yalnızca bağlam
+/// değişikliği olarak işaretlenir; <c>SaveChanges</c> çağıranındır (kayıtla aynı transaction).
+/// </summary>
+public interface IRecordShareCleanup
+{
+    /// <summary>Kaydın bütün paylaşım satırlarını siler (tenant süzgeci uygulanır).</summary>
+    Task RemoveForRecordAsync(TenantContext tenant, string entityKey, Guid recordId, CancellationToken cancellationToken);
+}
