@@ -591,6 +591,10 @@ internal sealed class LeadConfiguration : IEntityTypeConfiguration<Lead>
         builder.HasIndex(l => new { l.TenantId, l.NormalizedEmail });
         builder.HasIndex(l => new { l.TenantId, l.NormalizedPhone });
 
+        // Atama kuralı izi (yabancı anahtar yok); round-robin son atamayı kural + sahip üzerinden okur.
+        builder.HasIndex(l => new { l.TenantId, l.AssignedByRuleId, l.OwnerId })
+            .HasFilter("[AssignedByRuleId] IS NOT NULL");
+
         // Teknik tekrar (aynı gönderimin yeniden iletilmesi) veritabanı düzeyinde de engellenir; boş değerler tekilleştirilmez.
         builder.HasIndex(l => new { l.TenantId, l.ExternalSource, l.ExternalSubmissionId })
             .IsUnique()

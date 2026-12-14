@@ -84,6 +84,7 @@ internal sealed class LeadRecordStore(CrmStoreContext context) : CrmRecordStore<
         Field.Time<Lead>("firstReceivedAt", l => l.FirstReceivedAt, (l, v) => { if (v is { } time) { l.FirstReceivedAt = time; } }).AsSystem(),
         Field.Owner<Lead>(OwnerField, l => l.OwnerId, (l, v) => l.OwnerId = v).GatedUpdate(),
         Field.Time<Lead>("assignedAt", l => l.AssignedAt, (l, v) => l.AssignedAt = v).AsSystem(),
+        Field.Id<Lead>("assignedByRuleId", l => l.AssignedByRuleId, (l, v) => l.AssignedByRuleId = v).AsSystem(),
         Field.Time<Lead>("firstContactAt", l => l.FirstContactAt, (l, v) => l.FirstContactAt = v).AsSystem(),
         Field.Time<Lead>("followUpAt", l => l.FollowUpAt, (l, v) => l.FollowUpAt = v).AsSystem(),
         Field.Time<Lead>("qualifiedAt", l => l.QualifiedAt, (l, v) => l.QualifiedAt = v).AsSystem(),
@@ -323,6 +324,18 @@ internal sealed class LeadRecordStore(CrmStoreContext context) : CrmRecordStore<
         entity.IndustryCode = industry.Code;
         entity.IndustryEntry = industry;
         entity.Industry = null;
+    }
+
+    /// <summary>
+    /// Sahipsiz yeni aday (web formu, kampanya yanıtı vb.) için atama kuralları uygulanır; puanlama ve referans denetimi bu aşamadan önce
+    /// bitmiştir. Sahipli aday (ör. formun varsayılan sorumlusu) değişmez.
+    /// </summary>
+    protected override async Task CreatedAsync(Lead entity, CancellationToken cancellationToken)
+    {
+        if (entity.OwnerId is null)
+        {
+            await LeadAssignmentEngine.TryAssignAsync(Context, entity, cancellationToken);
+        }
     }
 
     /// <summary>Sorumluyla açılan Lead, açıldığı anda atanmış sayılır (varsayılan sorumlu atamasından sonra).</summary>

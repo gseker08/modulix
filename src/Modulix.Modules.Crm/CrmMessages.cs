@@ -1101,6 +1101,25 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.calendar-feed.conflict", "Takvim aboneliği aynı anda başka bir istekle değiştirildi; yeniden deneyin.");
     }
 
+    /// <summary>Müşteri adayı atama kuralları: tanım ve havuz kuralları.</summary>
+    public static class AssignmentRule
+    {
+        public static ServerMessage NameTaken =>
+            ServerMessage.Of("crm.server.assignment-rule.name-taken", "Bu adla bir atama kuralı zaten kayıtlı.");
+
+        public static ServerMessage RuleNotFound =>
+            ServerMessage.Of("crm.server.assignment-rule.not-found", "Atama kuralı bulunamadı.");
+
+        public static ServerMessage UserNotMember =>
+            ServerMessage.Of("crm.server.assignment-rule.user-not-member", "Kullanıcı bu firmanın etkin üyesi değil.");
+
+        public static ServerMessage MemberExists =>
+            ServerMessage.Of("crm.server.assignment-rule.member-exists", "Bu kullanıcı kuralın havuzunda zaten var.");
+
+        public static ServerMessage MemberLimit(int max) =>
+            ServerMessage.Of("crm.server.assignment-rule.member-limit", "Bir kuralın havuzunda en fazla {0} kullanıcı olabilir.", max);
+    }
+
     /// <summary>Satış sıraları: tanım, adım ve bağlantı kuralları.</summary>
     public static class Sequence
     {
