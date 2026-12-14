@@ -1,6 +1,8 @@
 @page "/crm/kisiler"
 @inject ApiClient Api
 @inject SessionState Session
+@inject Modulix.Web.Services.QuickCampaignSelection CampaignSelection
+@inject NavigationManager Navigation
 @inject CrmLookups Lookups
 
 <PageTitle>@Texts.Get("crm.contacts.title") · Modulix</PageTitle>
@@ -32,6 +34,13 @@
         }
     </div>
 
+    @if (Session.Can(CrmAccess.QuickCampaignsRun))
+    {
+        <SelectionBar Count="picked.Count" OnClear="ClearPicks">
+            <button type="button" class="btn btn-tonal" @onclick="StartQuickCampaign"><AppIcon Name="megaphone" Size="16" /> @Texts.Get("crm.quickCampaigns.start")</button>
+        </SelectionBar>
+    }
+
     <PersonalViewBar Active="Active" Dirty="grid.Differs(Active)" Naming="views.Naming" NamingChanged="views.StartNaming" Error="@views.Error"
                      SaveAs="SaveAsAsync" UpdateView="UpdateViewAsync" DiscardChanges="DiscardAsync" DeleteView="DeleteViewAsync" />
 
@@ -48,6 +57,10 @@
         <table class="table record-table">
             <thead>
                 <tr>
+                    @if (Session.Can(CrmAccess.QuickCampaignsRun))
+                    {
+                        <th scope="col"><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.all")" checked="@AllPicked" @onchange="e => PickAll((bool)(e.Value ?? false))" /></th>
+                    }
                     @foreach (var column in grid.VisibleColumns)
                     {
                         <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
@@ -59,6 +72,10 @@
                 @foreach (var contact in page.Items)
                 {
                     <tr>
+                        @if (Session.Can(CrmAccess.QuickCampaignsRun))
+                        {
+                            <td><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.row", $"{contact.FirstName} {contact.LastName}")" checked="@picked.Contains(contact.Id)" @onchange="e => Pick(contact.Id, (bool)(e.Value ?? false))" /></td>
+                        }
                         @foreach (var column in grid.VisibleColumns)
                         {
                             @Cell(column, contact)
@@ -200,6 +217,7 @@
 
     private async Task LoadAsync(int pageNumber)
     {
+        picked.Clear();
         var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
         if (grid.Sort != grid.DefaultSort)
         {
@@ -256,5 +274,43 @@
     {
         editing = false;
         await LoadAsync(page?.Page ?? 1);
+    }
+
+    private readonly HashSet<Guid> picked = [];
+
+    private bool AllPicked => page is { Items.Count: > 0 } && page.Items.All(r => picked.Contains(r.Id));
+
+    private void Pick(Guid id, bool on)
+    {
+        if (on)
+        {
+            picked.Add(id);
+        }
+        else
+        {
+            picked.Remove(id);
+        }
+    }
+
+    private void PickAll(bool on)
+    {
+        foreach (var row in page?.Items ?? [])
+        {
+            Pick(row.Id, on);
+        }
+    }
+
+    private void ClearPicks() => picked.Clear();
+
+    private void StartQuickCampaign()
+    {
+        var targets = (page?.Items ?? []).Where(r => picked.Contains(r.Id)).Select(contact => (contact.Id, $"{contact.FirstName} {contact.LastName}")).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        CampaignSelection.Set("contact", targets);
+        Navigation.NavigateTo("crm/hizli-kampanyalar/yeni");
     }
 }

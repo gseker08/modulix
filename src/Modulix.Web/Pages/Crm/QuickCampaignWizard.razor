@@ -1,0 +1,203 @@
+@page "/crm/hizli-kampanyalar/yeni"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+@inject Modulix.Web.Services.QuickCampaignSelection Selection
+
+<PageTitle>@Texts.Get("crm.quickCampaigns.wizard.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.QuickCampaignsRun">
+    <a class="back-link" href="crm/hizli-kampanyalar">← @Texts.Get("crm.quickCampaigns.title")</a>
+    <PageHeader Title="@Texts.Get("crm.quickCampaigns.wizard.title")" Icon="megaphone" Subtitle="@Texts.Get("crm.quickCampaigns.wizard.subtitle")" />
+
+    @if (!Selection.HasTargets)
+    {
+        <EmptyState Icon="megaphone" Title="@Texts.Get("crm.quickCampaigns.noSelection")" Text="@Texts.Get("crm.quickCampaigns.noSelection.text")">
+            <a class="btn btn-tonal" href="crm/firmalar">@Texts.Get("crm.companies.title")</a>
+            <a class="btn btn-tonal" href="crm/kisiler">@Texts.Get("crm.contacts.title")</a>
+            <a class="btn btn-tonal" href="crm/leadler">@Texts.Get("crm.leads.title")</a>
+        </EmptyState>
+    }
+    else
+    {
+        @if (message is not null)
+        {
+            <div class="alert alert-danger" role="alert">@message</div>
+        }
+
+        <TabBar Tabs="WizardTabs" State="tabs" Label="@Texts.Get("crm.quickCampaigns.wizard.steps")" Changed="_ => { }" />
+
+        <form class="record-form sectioned" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
+            <div role="tabpanel" id="tabpanel-@TabName" aria-labelledby="tab-@TabName" class="record-tabpanel" hidden="@tabs.Hidden(TabName)">
+                <FormSection Title="@Texts.Get("crm.quickCampaigns.step.name")" Icon="megaphone">
+                    <div class="mb-3">
+                        <label class="form-label" for="qc-name">@Texts.Get("common.field.name")</label>
+                        <input id="qc-name" class="form-control" maxlength="120" required aria-required="true" value="@name" @oninput="e => name = e.Value?.ToString() ?? string.Empty" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="qc-type">@Texts.Get("crm.quickCampaigns.col.type")</label>
+                        <select id="qc-type" class="form-select" value="@type" @onchange="e => type = e.Value?.ToString() ?? type">
+                            @foreach (var t in QuickCampaignLabels.ActivityTypes)
+                            {
+                                <option value="@t">@QuickCampaignLabels.ActivityType(t)</option>
+                            }
+                        </select>
+                        <FieldError Field="type" Errors="errors" />
+                    </div>
+                </FormSection>
+            </div>
+
+            <div role="tabpanel" id="tabpanel-@TabOwner" aria-labelledby="tab-@TabOwner" class="record-tabpanel" hidden="@tabs.Hidden(TabOwner)">
+                <FormSection Title="@Texts.Get("crm.quickCampaigns.step.owner")" Icon="user-check">
+                    <div class="mb-3">
+                        <label class="form-label" for="qc-owner-mode">@Texts.Get("crm.quickCampaigns.col.ownerMode")</label>
+                        <select id="qc-owner-mode" class="form-select" value="@ownerMode" @onchange="e => ownerMode = e.Value?.ToString() ?? ownerMode">
+                            <option value="me">@QuickCampaignLabels.OwnerMode("me")</option>
+                            <option value="record-owner">@QuickCampaignLabels.OwnerMode("record-owner")</option>
+                            @if (Session.Can(CrmAccess.ActivitiesAssign))
+                            {
+                                <option value="user">@QuickCampaignLabels.OwnerMode("user")</option>
+                            }
+                        </select>
+                        <FieldError Field="ownerMode" Errors="errors" />
+                    </div>
+                    @if (ownerMode == "user")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label" for="qc-owner">@Texts.Get("common.field.owner")</label>
+                            <LookupPicker Id="qc-owner" LookupKey="crm.lead.owner" Value="ownerId" ValueChanged="v => ownerId = v" Placeholder="@Texts.Get("crm.lead.chooseOwner")" Invalid="@(errors?.ContainsKey("ownerId") == true)" />
+                            <FieldError Field="ownerId" Errors="errors" />
+                        </div>
+                    }
+                </FormSection>
+            </div>
+
+            <div role="tabpanel" id="tabpanel-@TabContent" aria-labelledby="tab-@TabContent" class="record-tabpanel" hidden="@tabs.Hidden(TabContent)">
+                <FormSection Title="@Texts.Get("crm.quickCampaigns.step.content")" Icon="file-text">
+                    <div class="mb-3">
+                        <label class="form-label" for="qc-subject">@Texts.Get("crm.quickCampaigns.col.subject")</label>
+                        <input id="qc-subject" class="form-control" maxlength="200" required aria-required="true" value="@subject" @oninput="e => subject = e.Value?.ToString() ?? string.Empty" />
+                        <FieldError Field="subject" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="qc-body">@Texts.Get("crm.quickCampaigns.body")</label>
+                        <textarea id="qc-body" class="form-control" rows="4" maxlength="2000" value="@body" @oninput="e => body = e.Value?.ToString()"></textarea>
+                        <FieldError Field="body" Errors="errors" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="qc-due">@Texts.Get("crm.quickCampaigns.dueAt")</label>
+                        <input id="qc-due" class="form-control" type="datetime-local" value="@(dueAt?.ToString("yyyy-MM-ddTHH:mm"))" @onchange="e => dueAt = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : null" />
+                        <FieldError Field="dueAt" Errors="errors" />
+                    </div>
+                </FormSection>
+            </div>
+
+            <div role="tabpanel" id="tabpanel-@TabSummary" aria-labelledby="tab-@TabSummary" class="record-tabpanel" hidden="@tabs.Hidden(TabSummary)">
+                <FormSection Title="@Texts.Get("crm.quickCampaigns.step.summary")" Icon="check-circle">
+                    <dl class="summary-facts">
+                        <div><dt>@Texts.Get("common.field.name")</dt><dd>@name</dd></div>
+                        <div><dt>@Texts.Get("crm.quickCampaigns.col.type")</dt><dd>@QuickCampaignLabels.ActivityType(type)</dd></div>
+                        <div><dt>@Texts.Get("crm.quickCampaigns.col.ownerMode")</dt><dd>@QuickCampaignLabels.OwnerMode(ownerMode)</dd></div>
+                        <div><dt>@Texts.Get("crm.quickCampaigns.col.subject")</dt><dd>@subject</dd></div>
+                        <div><dt>@Texts.Get("crm.quickCampaigns.col.targetType")</dt><dd>@QuickCampaignLabels.TargetType(Selection.TargetType)</dd></div>
+                        <div><dt>@Texts.Get("crm.quickCampaigns.col.total")</dt><dd>@Selection.Ids.Count</dd></div>
+                    </dl>
+                    <p class="text-muted">
+                        @string.Join(", ", Selection.Names.Take(PreviewCount))@(Selection.Names.Count > PreviewCount ? Texts.Get("crm.quickCampaigns.more", Selection.Names.Count - PreviewCount) : string.Empty)
+                    </p>
+                </FormSection>
+            </div>
+
+            <div class="form-actions">
+                <a class="btn btn-outline-secondary ms-auto" href="crm/hizli-kampanyalar" @onclick="Selection.Clear">@Texts.Get("common.cancel")</a>
+                <button type="submit" class="btn btn-primary" disabled="@saving" aria-busy="@(saving ? "true" : "false")">@Texts.Get("crm.quickCampaigns.run")</button>
+            </div>
+        </form>
+    }
+</AuthGate>
+
+@code {
+    private const string TabName = "ad";
+    private const string TabOwner = "sorumlu";
+    private const string TabContent = "icerik";
+    private const string TabSummary = "ozet";
+    private const int PreviewCount = 5;
+
+    private readonly TabState tabs = new(TabName);
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string name = string.Empty;
+    private string type = "call";
+    private string ownerMode = "me";
+    private Guid? ownerId;
+    private string subject = string.Empty;
+    private string? body;
+    private DateTime? dueAt;
+    private bool saving;
+
+    private IReadOnlyList<TabItem> WizardTabs =>
+    [
+        new(TabName, Texts.Get("crm.quickCampaigns.step.name"), Errors: CountErrors("name", "type")),
+        new(TabOwner, Texts.Get("crm.quickCampaigns.step.owner"), Errors: CountErrors("ownerMode", "ownerId")),
+        new(TabContent, Texts.Get("crm.quickCampaigns.step.content"), Errors: CountErrors("subject", "body", "dueAt")),
+        new(TabSummary, Texts.Get("crm.quickCampaigns.step.summary"), Errors: CountErrors("targetIds", "targetType")),
+    ];
+
+    protected override async Task OnInitializedAsync() => await Session.EnsureLoadedAsync();
+
+    private int CountErrors(params string[] fields) => errors is null ? 0 : fields.Count(errors.ContainsKey);
+
+    /// <summary>Sunucuya gitmeden eksik zorunlu alanları alanın yanında gösterir.</summary>
+    private bool Validate()
+    {
+        var found = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            found["name"] = [Texts.Get("common.required")];
+        }
+
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            found["subject"] = [Texts.Get("common.required")];
+        }
+
+        if (ownerMode == "user" && ownerId is null)
+        {
+            found["ownerId"] = [Texts.Get("common.required")];
+        }
+
+        errors = found.Count == 0 ? null : found;
+        return found.Count == 0;
+    }
+
+    private async Task RunAsync()
+    {
+        message = null;
+        if (!Validate())
+        {
+            tabs.RevealFirstFailing(WizardTabs);
+            return;
+        }
+
+        DateTimeOffset? due = dueAt is { } d ? new DateTimeOffset(d, TimeZoneInfo.Local.GetUtcOffset(d)) : null;
+        var request = new RunQuickCampaignRequest(
+            name.Trim(), type, ownerMode, subject.Trim(), Selection.TargetType, Selection.Ids,
+            ownerMode == "user" ? ownerId : null, string.IsNullOrWhiteSpace(body) ? null : body.Trim(), due);
+        saving = true;
+        var result = await Api.PostAsync<QuickCampaignResultDto>("/api/crm/quick-campaigns", request);
+        saving = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            tabs.RevealFirstFailing(WizardTabs);
+            return;
+        }
+
+        Selection.Clear();
+        Toasts.Success(Texts.Get("crm.quickCampaigns.done", result.Value!.Created, result.Value.Skipped + result.Value.Failed));
+        Navigation.NavigateTo($"crm/hizli-kampanyalar/{result.Value.Id}");
+    }
+}

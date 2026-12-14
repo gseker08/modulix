@@ -1,6 +1,8 @@
 @page "/crm/leadler"
 @inject ApiClient Api
 @inject SessionState Session
+@inject Modulix.Web.Services.QuickCampaignSelection CampaignSelection
+@inject NavigationManager Navigation
 @inject ToastService Toasts
 @inject CrmLookups Lookups
 @inject Modulix.Web.Services.ActivityOptions Activities
@@ -55,6 +57,13 @@
             <button type="button" class="btn btn-primary" @onclick="() => editing = true"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.leads.new")</button>
         }
     </div>
+
+    @if (Session.Can(CrmAccess.QuickCampaignsRun))
+    {
+        <SelectionBar Count="picked.Count" OnClear="ClearPicks">
+            <button type="button" class="btn btn-tonal" @onclick="StartQuickCampaign"><AppIcon Name="megaphone" Size="16" /> @Texts.Get("crm.quickCampaigns.start")</button>
+        </SelectionBar>
+    }
     @if (filtersOpen || ActiveFilters > 0)
     {
         <div class="filters">
@@ -123,6 +132,10 @@
         <table class="table record-table">
             <thead>
                 <tr>
+                    @if (Session.Can(CrmAccess.QuickCampaignsRun))
+                    {
+                        <th scope="col"><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.all")" checked="@AllPicked" @onchange="e => PickAll((bool)(e.Value ?? false))" /></th>
+                    }
                     @foreach (var column in grid.VisibleColumns)
                     {
                         <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
@@ -134,6 +147,10 @@
                 @foreach (var lead in page.Items)
                 {
                     <tr>
+                        @if (Session.Can(CrmAccess.QuickCampaignsRun))
+                        {
+                            <td><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.row", lead.Subject)" checked="@picked.Contains(lead.Id)" @onchange="e => Pick(lead.Id, (bool)(e.Value ?? false))" /></td>
+                        }
                         @foreach (var column in grid.VisibleColumns)
                         {
                             @Cell(column, lead)
@@ -411,6 +428,7 @@
 
     private async Task LoadAsync(int pageNumber)
     {
+        picked.Clear();
         var result = await Api.GetAsync<CrmPage<LeadDto>>($"{Url}?{Query(pageNumber)}");
         page = result.Value;
         message = result.Error;
@@ -492,4 +510,42 @@
     }
 
     private sealed record ViewDefinition(string Key, string Label, string Icon, Func<SessionState, bool> Visible);
+
+    private readonly HashSet<Guid> picked = [];
+
+    private bool AllPicked => page is { Items.Count: > 0 } && page.Items.All(r => picked.Contains(r.Id));
+
+    private void Pick(Guid id, bool on)
+    {
+        if (on)
+        {
+            picked.Add(id);
+        }
+        else
+        {
+            picked.Remove(id);
+        }
+    }
+
+    private void PickAll(bool on)
+    {
+        foreach (var row in page?.Items ?? [])
+        {
+            Pick(row.Id, on);
+        }
+    }
+
+    private void ClearPicks() => picked.Clear();
+
+    private void StartQuickCampaign()
+    {
+        var targets = (page?.Items ?? []).Where(r => picked.Contains(r.Id)).Select(lead => (lead.Id, lead.Subject)).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        CampaignSelection.Set("lead", targets);
+        Navigation.NavigateTo("crm/hizli-kampanyalar/yeni");
+    }
 }

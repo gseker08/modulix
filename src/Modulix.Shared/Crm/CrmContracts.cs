@@ -75,6 +75,8 @@ public static class CrmAccess
     public const string SequencesManage = "crm.sequences.manage";
     public const string AssignmentRulesRead = "crm.assignment-rules.read";
     public const string AssignmentRulesManage = "crm.assignment-rules.manage";
+    public const string QuickCampaignsRead = "crm.quick-campaigns.read";
+    public const string QuickCampaignsRun = "crm.quick-campaigns.run";
     public const string ForecastsRead = "crm.forecasts.read";
     public const string ForecastsWrite = "crm.forecasts.write";
     public const string ForecastsSubmit = "crm.forecasts.submit";
