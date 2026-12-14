@@ -4,6 +4,7 @@ using Modulix.Core.Authorization;
 using Modulix.Core.Modules;
 using Modulix.Core.Organization;
 using Modulix.Core.Platform;
+using Modulix.Core.Records;
 using Modulix.Core.Teams;
 
 namespace Modulix.Infrastructure.Persistence.Configurations;
@@ -271,6 +272,48 @@ internal sealed class RoleMenuItemConfiguration : IEntityTypeConfiguration<RoleM
             .WithMany()
             .HasForeignKey(i => new { i.TenantId, i.RoleId })
             .HasPrincipalKey(r => new { r.TenantId, r.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class RecordShareConfiguration : IEntityTypeConfiguration<RecordShare>
+{
+    public void Configure(EntityTypeBuilder<RecordShare> builder)
+    {
+        // Tenant verisi (ADR-0069): core şemasında; Row-Level Security ile korunur (migration: TenantIsolationSql).
+        builder.ToTable("RecordShares", DatabaseSchemas.Core, t => t.HasCheckConstraint(
+            "CK_RecordShares_Target",
+            "([TargetMembershipId] IS NOT NULL AND [TargetTeamId] IS NULL) OR ([TargetMembershipId] IS NULL AND [TargetTeamId] IS NOT NULL)"));
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.TenantId).IsRequired();
+        builder.Property(s => s.EntityKey).HasMaxLength(RecordShare.EntityKeyMaxLength).IsRequired();
+        builder.Property(s => s.RecordId).IsRequired();
+        builder.Property(s => s.TargetKind).IsRequired();
+        builder.Property(s => s.Rights).IsRequired();
+        builder.Property(s => s.CreatedAt).IsRequired();
+
+        // Bir kayıt aynı hedefe tek satırla paylaşılır.
+        builder.HasIndex(s => new { s.TenantId, s.EntityKey, s.RecordId, s.TargetMembershipId })
+            .IsUnique().HasFilter("[TargetMembershipId] IS NOT NULL").HasDatabaseName("UX_RecordShares_Member");
+        builder.HasIndex(s => new { s.TenantId, s.EntityKey, s.RecordId, s.TargetTeamId })
+            .IsUnique().HasFilter("[TargetTeamId] IS NOT NULL").HasDatabaseName("UX_RecordShares_Team");
+
+        // Arama hedeften başlar (kullanıcıya paylaşılanlar).
+        builder.HasIndex(s => new { s.TenantId, s.TargetMembershipId, s.EntityKey });
+        builder.HasIndex(s => new { s.TenantId, s.TargetTeamId, s.EntityKey });
+
+        // Bileşik yabancı anahtarlar tenant içindedir (ADR-0020). Üyelik ya da ekip silinince paylaşım da silinir.
+        builder.HasOne<Membership>()
+            .WithMany()
+            .HasForeignKey(s => new { s.TenantId, s.TargetMembershipId })
+            .HasPrincipalKey(m => new { m.TenantId, m.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<Team>()
+            .WithMany()
+            .HasForeignKey(s => new { s.TenantId, s.TargetTeamId })
+            .HasPrincipalKey(t => new { t.TenantId, t.Id })
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
