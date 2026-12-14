@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Communication;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Automation;
 using Modulix.Core.Contracts.Events;
@@ -12,6 +13,7 @@ using Modulix.Modules.Crm.Activities;
 using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Crm.Endpoints;
 using Modulix.Modules.Crm.Leads;
+using Modulix.Modules.Crm.Lifecycle;
 using Modulix.Modules.Crm.Opportunities;
 using Modulix.Modules.Crm.Pricing;
 using Modulix.Modules.Crm.Quotes;
@@ -1320,6 +1322,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.LeadForm],
             [Permissions.LeadsRead, Permissions.LeadsCreate, Permissions.LeadFormsManage]),
+        // Gelen posta hedefi (ADR-0067): posta kutusundaki ileti müşteri adayı açar. Yalnızca okuma (aynı e-postalı açık aday ve tekrar araması)
+        // ve oluşturma; atama, düzenleme, nitelendirme yoktur (sahip kutunun sorumlu üyesidir, kendi adına açmak atama izni istemez).
+        EventSubscription.For<CrmInboundMailAnchor>(
+            CrmMailTarget.SubscriptionKey,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.Lead],
+            [Permissions.LeadsRead, Permissions.LeadsCreate]),
         // Herkese açık müşteri teklif sayfasının sistem kimliği (ADR-0019): yalnızca belirteçle bağlı olduğu teklife karar yazar.
         EventSubscription.For<QuoteCustomerAnchor>(
             "crm.quote-customer",
@@ -1561,6 +1570,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, LeadFormRecordStore>();
         services.AddScoped<IRecordStore, LeadScoreRuleRecordStore>();
         services.AddScoped<ILeadIntake, LeadIntake>();
+        services.AddScoped<IInboundMailTarget, CrmMailTarget>();
+        services.AddScoped<CrmInboundMailAnchor>();
         services.AddScoped<ILeadFormAdmin, LeadFormAdmin>();
         services.AddScoped<LeadIntakeAnchor>();
         services.AddScoped<LeadWorkflowGate>();
