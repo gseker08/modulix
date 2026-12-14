@@ -104,6 +104,9 @@ public static class EmailAdminText
 
     public static string MailboxStatusLabel(string state) => Texts.GetOr("emailadmin.mailbox.status." + state, state);
 
+    /// <summary>Alıcı işinin son hata türü (sunucunun yazdığı sınıf) için kısa açıklama; bilinmeyen tür genel iletiye düşer.</summary>
+    public static string MailboxErrorLabel(string kind) => Texts.GetOr("emailadmin.mailbox.error." + kind, Texts.Get("emailadmin.mailbox.error.Other"));
+
     /// <summary>Posta kutusu durum tonu: Etkin başarı, Hata tehlike, Taslak ve Devre dışı nötr.</summary>
     public static string MailboxStatusBadge(string state) => state switch
     {

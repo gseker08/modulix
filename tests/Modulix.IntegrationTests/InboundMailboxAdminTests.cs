@@ -78,12 +78,15 @@ public sealed class InboundMailboxAdminTests(ModulixApiFactory factory) : IClass
     }
 
     [Fact]
-    public async Task Targets_list_is_empty_for_now()
+    public async Task Targets_list_contains_the_licensed_support_target_and_unknown_target_is_rejected()
     {
         Setup s = await SetUpAsync();
         HttpResponseMessage response = await s.Client.GetAsync($"{Api}/targets");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Empty((await response.Content.ReadFromJsonAsync<List<InboundMailboxTargetDto>>())!);
+        Assert.Contains((await response.Content.ReadFromJsonAsync<List<InboundMailboxTargetDto>>())!, t => t.Key == "support.ticket");
+
+        HttpResponseMessage unknown = await s.Client.PostAsJsonAsync(Api, Save(s.MembershipId) with { TargetKey = "yok.hedef" });
+        await AssertFieldErrorAsync(unknown, "targetKey");
     }
 
     [Fact]
@@ -355,6 +358,7 @@ public sealed class InboundMailboxAdminTests(ModulixApiFactory factory) : IClass
     private async Task<Setup> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, "support", enabled: true);
         ModulixUser admin = await factory.CreateUserAsync(tenant);
         await factory.MakeAdministratorAsync(tenant.Id, admin);
         return new Setup(tenant.Id, admin, await factory.GetMembershipIdAsync(admin.Id, tenant.Id), await LoginAsync(admin));

@@ -66,6 +66,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string SequencesRead = "crm.sequences.read";
         public const string SequencesManage = "crm.sequences.manage";
 
+        // Müşteri adayı atama kuralları: tanım okuma/yönetme. "Kuralları uygula" ucu kaydın kendi atama iznine (crm.leads.assign) bağlıdır.
+        public const string AssignmentRulesRead = "crm.assignment-rules.read";
+        public const string AssignmentRulesManage = "crm.assignment-rules.manage";
+
         // Fırsat yaşam döngüsü (ADR-0017). Aşama değiştirme/bekletme ve kapatma (kazan/kaybet/iptal), mevcut rollerin davranışı
         // bozulmasın diye yazma izniyle de yapılabilir; yeniden açma ve dışa aktarma kesinlikle ayrı izindir ve hiçbir hazır rolde yoktur.
         public const string OpportunitiesChangeStage = "crm.opportunities.change-stage";
@@ -172,6 +176,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string SalesSequence = "crm.sales-sequence";
         public const string SalesSequenceStep = "crm.sales-sequence-step";
         public const string SalesSequenceEnrollment = "crm.sales-sequence-enrollment";
+        public const string LeadAssignmentRule = "crm.lead-assignment-rule";
+        public const string LeadAssignmentRuleMember = "crm.lead-assignment-rule-member";
         public const string Activity = "crm.activity";
         public const string ActivityLink = "crm.activity-link";
         public const string ActivityParticipant = "crm.activity-participant";
@@ -300,6 +306,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.CompetitorsDelete, "Fırsata bağlı olmayan rakibi siler", "Rakipler"),
         new(Permissions.SequencesRead, "Satış sıralarını ve bağlı kayıtlarını görüntüler", "Satış sıraları"),
         new(Permissions.SequencesManage, "Satış sırası tanımlar, adımlarını düzenler", "Satış sıraları"),
+        new(Permissions.AssignmentRulesRead, "Müşteri adayı atama kurallarını görüntüler", "Atama kuralları"),
+        new(Permissions.AssignmentRulesManage, "Müşteri adayı atama kuralı ve havuzunu tanımlar", "Atama kuralları"),
         new(Permissions.ActivitiesRead, "Aktiviteleri görüntüler", "Aktiviteler"),
         new(Permissions.ActivitiesWrite, "Aktivite ekler, düzenler, tamamlar, iptal eder ve siler", "Aktiviteler"),
         new(Permissions.ActivitiesAssign, "Aktiviteyi başka kullanıcıya atar", "Aktiviteler"),
@@ -396,6 +404,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.OpportunitiesRead, Permissions.OpportunityAmountsRead, Permissions.QuotesRead,
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
                 Permissions.SequencesRead, Permissions.SequencesManage,
+                Permissions.AssignmentRulesRead, Permissions.AssignmentRulesManage,
                 Permissions.ActivitiesRead, Permissions.ActivitiesManageCalendar,
                 Permissions.SalesReportsRead, Permissions.SalesTargetsRead, Permissions.SalesTargetsManage,
                 Permissions.ForecastsRead, Permissions.ForecastsWrite, Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
@@ -1019,6 +1028,18 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 ["sequenceId"] = Entities.SalesSequence, ["leadId"] = Entities.Lead, ["opportunityId"] = Entities.Opportunity,
             },
         },
+        new(Entities.LeadAssignmentRule, "Atama kuralı (CRM)", Permissions.AssignmentRulesRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["position"] = "Sıra", ["isActive"] = "Etkin", ["source"] = "Kaynak", ["sectorKey"] = "Sektör", ["city"] = "Şehir",
+            ["country"] = "Ülke", ["campaignId"] = "Kampanya", ["priority"] = "Öncelik", ["distribution"] = "Dağıtım", ["maxOpenLeads"] = "Açık aday üst sınırı",
+        }, "name"),
+        new(Entities.LeadAssignmentRuleMember, "Atama kuralı üyesi (CRM)", Permissions.AssignmentRulesRead, new Dictionary<string, string>
+        {
+            ["ruleId"] = "Kural", ["userId"] = "Kullanıcı", ["position"] = "Sıra",
+        })
+        {
+            References = new Dictionary<string, string> { ["ruleId"] = Entities.LeadAssignmentRule },
+        },
         new(Entities.Competitor, "Rakip (CRM)", Permissions.CompetitorsRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["website"] = "Web sitesi", ["city"] = "Şehir", ["country"] = "Ülke", ["description"] = "Faaliyet notu",
@@ -1502,6 +1523,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SalesSequenceRecordStore>();
         services.AddScoped<IRecordStore, SalesSequenceStepRecordStore>();
         services.AddScoped<IRecordStore, SalesSequenceEnrollmentRecordStore>();
+        services.AddScoped<IRecordStore, LeadAssignmentRuleRecordStore>();
+        services.AddScoped<IRecordStore, LeadAssignmentRuleMemberRecordStore>();
         services.AddScoped<OpportunityWorkflowGate>();
         services.AddScoped<OpportunityHistoryReader>();
         services.AddScoped<IOpportunityWorkflow, OpportunityWorkflow>();

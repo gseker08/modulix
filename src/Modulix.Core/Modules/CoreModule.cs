@@ -1001,6 +1001,10 @@ public sealed class CoreModule : IModule
         // Webhook teslim işinin kimliği (oturumsuz): izin taşımaz, olay işlemez (uç nokta kaydı olay üretmez).
         EventSubscription.For<Webhooks.WebhookDispatchAnchor>(
             Webhooks.WebhookDispatchJob.Identity, [DomainEventTypes.RecordDeleted], [AuditedEntityKeys.Webhook], []),
+        // Gelen posta alıcı işinin kimliği (oturumsuz): izin taşımaz; teslim hedefin kendi kimliğiyle yapılır (ADR-0067).
+        EventSubscription.For<Email.InboundMailAnchor>(
+            // Kayıt türü boş bırakılmaz (boş = her kayıt türü); çapa olay işlemediği için kur işiyle aynı dar tür verilir.
+            Email.InboundMailJob.Identity, [DomainEventTypes.RecordDeleted], [Modulix.Core.Contracts.Currency.CurrencyEntities.ExchangeRate], []),
         // Zamanlanmış kur işinin kimliği (oturumsuz): yalnızca kur yazma iznini taşır, olay işlemez.
         EventSubscription.For<Currency.ExchangeRateJobAnchor>(
             Currency.ExchangeRateJob.Identity, [DomainEventTypes.RecordDeleted], [Modulix.Core.Contracts.Currency.CurrencyEntities.ExchangeRate], [Permissions.ManageExchangeRates]),
@@ -1013,6 +1017,8 @@ public sealed class CoreModule : IModule
     IReadOnlyList<ModuleJobDefinition> IModule.Jobs { get; } =
     [
         ModuleJobDefinition.For<Currency.ExchangeRateJob>(Currency.ExchangeRateJob.JobKey, TimeSpan.FromHours(6), Currency.ExchangeRateJob.Identity),
+        // Gelen posta alıcısı (ADR-0067): IMAP kutularını iki dakikada bir yoklar.
+        ModuleJobDefinition.For<Email.InboundMailJob>(Email.InboundMailJob.JobKey, TimeSpan.FromSeconds(120), Email.InboundMailJob.Identity),
         // Giden webhook teslimi (ADR-0064): kuyruk işi, dakikada bir; sırada iş kalırsa 5 saniye sonra.
         ModuleJobDefinition.For<Webhooks.WebhookDispatchJob>(Webhooks.WebhookDispatchJob.JobKey, TimeSpan.FromMinutes(1), Webhooks.WebhookDispatchJob.Identity)
             with { BusyInterval = TimeSpan.FromSeconds(5) },
@@ -1040,6 +1046,8 @@ public sealed class CoreModule : IModule
         services.AddScoped<Currency.CentralBankRateSync>();
         services.AddScoped<Currency.ExchangeRateJob>();
         services.AddScoped<Webhooks.WebhookSubscriber>();
+        services.AddScoped<Email.InboundMailJob>();
+        services.AddScoped<Email.InboundMailAnchor>();
         services.AddScoped<Webhooks.WebhookDispatchJob>();
         services.AddScoped<Webhooks.WebhookDispatchAnchor>();
         services.AddScoped<Templates.TemplateFiller>();

@@ -59,6 +59,7 @@ internal static class CrmEndpoints
             CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
         CompetitorEndpoints.Map(crm);
         SalesSequenceEndpoints.Map(crm);
+        LeadAssignmentRuleEndpoints.Map(crm);
         ProductStarterPackEndpoints.Map(crm);
         PricingEndpoints.Map(crm);
         ProductRelationshipEndpoints.Map(crm);

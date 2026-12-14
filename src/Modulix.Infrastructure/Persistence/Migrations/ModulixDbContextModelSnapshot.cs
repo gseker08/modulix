@@ -9303,6 +9303,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("AssignedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("AssignedByRuleId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("CampaignId")
                         .HasColumnType("uniqueidentifier");
 
@@ -9540,6 +9543,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "Score");
 
+                    b.HasIndex("TenantId", "AssignedByRuleId", "OwnerId")
+                        .HasFilter("[AssignedByRuleId] IS NOT NULL");
+
                     b.HasIndex("TenantId", "ExternalSource", "ExternalSubmissionId")
                         .IsUnique()
                         .HasFilter("[ExternalSource] IS NOT NULL AND [ExternalSubmissionId] IS NOT NULL");
@@ -9556,6 +9562,126 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Leads_Score", "[Score] BETWEEN 0 AND 100");
                         });
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.LeadAssignmentRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Country")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Distribution")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("MaxOpenLeads")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Priority")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("SectorKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("UX_LeadAssignmentRules_Name");
+
+                    b.HasIndex("TenantId", "IsActive", "Position");
+
+                    b.ToTable("LeadAssignmentRules", "crm", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeadAssignmentRules_Values", "[Position] >= 0 AND ([MaxOpenLeads] IS NULL OR [MaxOpenLeads] > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.LeadAssignmentRuleMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "UserId");
+
+                    b.HasIndex("TenantId", "RuleId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_LeadAssignmentRuleMembers_User");
+
+                    b.ToTable("LeadAssignmentRuleMembers", "crm");
                 });
 
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.LeadForm", b =>
@@ -21363,6 +21489,16 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("IndustryEntry");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.LeadAssignmentRuleMember", b =>
+                {
+                    b.HasOne("Modulix.Modules.Crm.Domain.LeadAssignmentRule", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RuleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.Location", b =>
