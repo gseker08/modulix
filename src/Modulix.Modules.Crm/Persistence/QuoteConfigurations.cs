@@ -87,6 +87,8 @@ internal sealed class QuoteLineConfiguration : IEntityTypeConfiguration<QuoteLin
         builder.Property(l => l.Tax).HasPrecision(18, 2);
         builder.Property(l => l.Gross).HasPrecision(18, 2);
 
+        builder.Ignore(l => l.PendingProperties);
+
         builder.HasIndex(l => new { l.TenantId, l.QuoteId, l.StableKey }).IsUnique().HasDatabaseName("UX_QuoteLines_QuoteKey");
         builder.HasIndex(l => new { l.TenantId, l.QuoteId, l.Position });
         builder.HasIndex(l => new { l.TenantId, l.ProductId });
@@ -100,6 +102,24 @@ internal sealed class QuoteLineConfiguration : IEntityTypeConfiguration<QuoteLin
             .HasPrincipalKey(q => new { q.TenantId, q.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Product>().WithMany().HasForeignKey(l => new { l.TenantId, l.ProductId })
             .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class QuoteLinePropertyValueConfiguration : IEntityTypeConfiguration<QuoteLinePropertyValue>
+{
+    public void Configure(EntityTypeBuilder<QuoteLinePropertyValue> builder)
+    {
+        CrmTables.ConfigureCommon(builder, "QuoteLinePropertyValues");
+        builder.Property(v => v.PropertyKey).HasMaxLength(QuoteLinePropertyValue.KeyMaxLength).IsRequired();
+        builder.Property(v => v.PropertyName).HasMaxLength(QuoteLinePropertyValue.NameMaxLength).IsRequired();
+        builder.Property(v => v.DataType).HasMaxLength(QuoteLinePropertyValue.DataTypeMaxLength).IsRequired();
+        builder.Property(v => v.Value).HasMaxLength(QuoteLinePropertyValue.ValueMaxLength);
+        builder.Property(v => v.OptionLabel).HasMaxLength(QuoteLinePropertyValue.OptionLabelMaxLength);
+        builder.HasIndex(v => new { v.TenantId, v.QuoteLineId, v.PropertyKey }).IsUnique().HasDatabaseName("UX_QuoteLinePropertyValues_Key");
+
+        // Satır dört ayrı yerden silinir; değerler satırla birlikte düşer.
+        builder.HasOne<QuoteLine>().WithMany().HasForeignKey(v => new { v.TenantId, v.QuoteLineId })
+            .HasPrincipalKey(l => new { l.TenantId, l.Id }).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

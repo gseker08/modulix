@@ -664,6 +664,18 @@ internal static class CrmMessages
         public static ServerMessage LineDeleteLocked =>
             ServerMessage.Of("crm.server.quote.line-delete-locked", "Taslak olmayan teklifin kalemi silinemez; yeni revizyon açın.");
 
+        public static ServerMessage LinePropertiesNotAllowed =>
+            ServerMessage.Of("crm.server.quote.line-properties-not-allowed", "Bu kalemin ürününün ürün ailesinde özellik yok; özellik değeri gönderilemez.");
+
+        public static ServerMessage LinePropertiesInvalid =>
+            ServerMessage.Of("crm.server.quote.line-properties-invalid", "Özellik listesi geçersiz: her öğe bir anahtar ve değer içermeli, anahtar tekrar etmemelidir.");
+
+        public static ServerMessage LinePropertyUnknown =>
+            ServerMessage.Of("crm.server.quote.line-property-unknown", "Bu özellik ürünün ürün ailesinde etkin değil ya da gizli.");
+
+        public static ServerMessage LinePropertyRequired =>
+            ServerMessage.Of("crm.server.quote.line-property-required", "Zorunlu özellik: bir değer girin.");
+
         public static ServerMessage SurchargeLineLocked =>
             ServerMessage.Of("crm.server.quote.surcharge-line-locked", "Bu kalem bir ek ücret kuralından üretildi; düzenlenemez. Kuralı değiştirin ya da kapatın.");
 

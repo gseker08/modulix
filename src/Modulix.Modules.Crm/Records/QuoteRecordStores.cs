@@ -484,6 +484,7 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         var lines = await Context.Data.Set<QuoteLine>().AsNoTracking().Where(l => l.QuoteId == source.Id && l.SourceRuleId == null).OrderBy(l => l.Position).ToListAsync(cancellationToken);
         var keys = lines.ToDictionary(l => l.StableKey, l => duplicate ? Guid.CreateVersion7() : l.StableKey);
         var copies = new List<QuoteLine>();
+        var lineMap = new Dictionary<Guid, Guid>();
         foreach (QuoteLine l in lines)
         {
             var copy = new QuoteLine
@@ -496,7 +497,11 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
             };
             Context.Data.Set<QuoteLine>().Add(copy);
             copies.Add(copy);
+            lineMap[l.Id] = copy.Id;
         }
+
+        // Ürün ailesi özellik değerleri yeni satır kimlikleriyle kopyalanır (anlık kopya aynen taşınır).
+        await new QuoteLinePropertyService(Context.Data).CopyAsync(lineMap, cancellationToken);
 
         if (duplicate)
         {
@@ -557,6 +562,7 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         Field.Id<QuoteLine>("parentStableKey", l => l.ParentStableKey, (l, v) => l.ParentStableKey = v),
         Field.OptionalChoice<QuoteLine>("recurringPeriod", CatalogRules.RecurringPeriods, l => l.RecurringPeriod, (l, v) => l.RecurringPeriod = v),
         Field.Quantity<QuoteLine>("unitCost", l => l.UnitCost, (l, v) => l.UnitCost = v),
+        Field.PendingJsonArray<QuoteLine>("properties", (l, v) => l.PendingProperties = v),
         Field.Flag<QuoteLine>("included", l => l.Included, (l, v) => l.Included = v).AsSystem(),
         Field.Money<QuoteLine>("listAmount", l => l.ListAmount, (l, v) => l.ListAmount = v ?? 0m).AsSystem(),
         Field.Money<QuoteLine>("lineDiscount", l => l.LineDiscount, (l, v) => l.LineDiscount = v ?? 0m).AsSystem(),
@@ -636,7 +642,16 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
                 throw new RecordValidationException([new RecordFieldError("quoteId", CrmMessages.Quote.LineLocked)]);
             }
 
+            // Ürün değişimi saklı üründen anlaşılır (varlıkta artık yeni ürün var); ürün ailesi özellik değerleri fiyat ve koruma adımlarından sonra işlenir.
+            var storedProductId = isNew
+                ? null
+                : await Context.Data.Set<QuoteLine>().AsNoTracking().Where(l => l.Id == entity.Id).Select(l => l.ProductId).SingleOrDefaultAsync(cancellationToken);
+            var productChanged = !isNew && storedProductId != entity.ProductId;
+
             await ApplyPricingAndGuardsAsync(entity, values, parent, isNew, cancellationToken);
+            var pendingProperties = entity.PendingProperties;
+            entity.PendingProperties = null;
+            await new QuoteLinePropertyService(Context.Data).ApplyAsync(entity, pendingProperties, productChanged, isNew, cancellationToken);
         }
 
         if (isNew && entity.Position == 0)
