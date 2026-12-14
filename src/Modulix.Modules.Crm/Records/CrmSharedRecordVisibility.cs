@@ -36,23 +36,28 @@ internal sealed class CrmSharedRecordVisibility(IModuleData data, IRecordAccess 
             return null;
         }
 
+        // Kayıt paylaşımı (ADR-0069): çağırana paylaşılan firma/kişi kapsam dışı olsa da gizlenmez.
+        var shared = (await access.GetSharedIdsAsync(entityKey, RecordScopeOperation.Read, cancellationToken)).ToList();
+
         if (sharedEntityKey == SharedEntities.PartyRelationship)
         {
             // İlişki kaydı firmasının kuralına uyar: kapsam dışı firmanın kayıtları gizlenir.
             var scopeOwners = owners.Select(id => (Guid?)id).ToList();
-            var hiddenParties = data.Set<Company>().AsNoTracking().Where(c => c.OwnerId == null || !scopeOwners.Contains(c.OwnerId)).Select(c => c.PartyId);
+            var hiddenParties = data.Set<Company>().AsNoTracking()
+                .Where(c => (c.OwnerId == null || !scopeOwners.Contains(c.OwnerId)) && !shared.Contains(c.Id)).Select(c => c.PartyId);
             return data.Set<PartyRelationship>().AsNoTracking().Where(r => hiddenParties.Contains(r.PartyId)).Select(r => r.Id);
         }
 
         if (sharedEntityKey == SharedEntities.Party)
         {
             var ownerIds = owners.Select(id => (Guid?)id).ToList();
-            return data.Set<Company>().AsNoTracking().Where(c => c.OwnerId == null || !ownerIds.Contains(c.OwnerId)).Select(c => c.PartyId);
+            return data.Set<Company>().AsNoTracking()
+                .Where(c => (c.OwnerId == null || !ownerIds.Contains(c.OwnerId)) && !shared.Contains(c.Id)).Select(c => c.PartyId);
         }
 
         var visible = ContactRecordStore.VisibleTo(data, owners);
         var hidden = Expression.Lambda<Func<Contact, bool>>(Expression.Not(visible.Body), visible.Parameters);
-        return data.Set<Contact>().AsNoTracking().Where(hidden).Select(c => c.PersonId);
+        return data.Set<Contact>().AsNoTracking().Where(hidden).Where(c => !shared.Contains(c.Id)).Select(c => c.PersonId);
     }
 
     public async Task<IReadOnlySet<Guid>> RestrictedAsync(
@@ -73,10 +78,12 @@ internal sealed class CrmSharedRecordVisibility(IModuleData data, IRecordAccess 
         }
 
         var idList = ids.ToList();
+        var shared = (await access.GetSharedIdsAsync(entityKey, RecordScopeOperation.Read, cancellationToken)).ToList();
         if (sharedEntityKey == SharedEntities.PartyRelationship)
         {
             var scopeOwners = owners.Select(id => (Guid?)id).ToList();
-            var restrictedParties = data.Set<Company>().AsNoTracking().Where(c => c.OwnerId == null || !scopeOwners.Contains(c.OwnerId)).Select(c => c.PartyId);
+            var restrictedParties = data.Set<Company>().AsNoTracking()
+                .Where(c => (c.OwnerId == null || !scopeOwners.Contains(c.OwnerId)) && !shared.Contains(c.Id)).Select(c => c.PartyId);
             none.UnionWith(await data.Set<PartyRelationship>().AsNoTracking()
                 .Where(r => idList.Contains(r.Id) && restrictedParties.Contains(r.PartyId)).Select(r => r.Id).ToListAsync(cancellationToken));
             return none;
@@ -87,7 +94,7 @@ internal sealed class CrmSharedRecordVisibility(IModuleData data, IRecordAccess 
             var ownerIds = owners.Select(id => (Guid?)id).ToList();
             var all = await data.Set<Company>().AsNoTracking().Where(c => idList.Contains(c.PartyId)).Select(c => c.PartyId).ToListAsync(cancellationToken);
             var visible = await data.Set<Company>().AsNoTracking()
-                .Where(c => idList.Contains(c.PartyId) && ownerIds.Contains(c.OwnerId)).Select(c => c.PartyId).ToListAsync(cancellationToken);
+                .Where(c => idList.Contains(c.PartyId) && (ownerIds.Contains(c.OwnerId) || shared.Contains(c.Id))).Select(c => c.PartyId).ToListAsync(cancellationToken);
             none.UnionWith(all.Except(visible));
             return none;
         }
@@ -96,6 +103,8 @@ internal sealed class CrmSharedRecordVisibility(IModuleData data, IRecordAccess 
         var visibleContacts = await data.Set<Contact>().AsNoTracking()
             .Where(c => idList.Contains(c.PersonId)).Where(ContactRecordStore.VisibleTo(data, owners)).Select(c => c.PersonId)
             .ToListAsync(cancellationToken);
+        visibleContacts.AddRange(await data.Set<Contact>().AsNoTracking()
+            .Where(c => idList.Contains(c.PersonId) && shared.Contains(c.Id)).Select(c => c.PersonId).ToListAsync(cancellationToken));
         none.UnionWith(contacts.Except(visibleContacts));
         return none;
     }

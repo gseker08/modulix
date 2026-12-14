@@ -18,6 +18,11 @@ internal sealed class RecordAccess(
     public async Task<IReadOnlySet<Guid>?> GetOwnersAsync(string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken) =>
         tenant.Current is { } current ? await dataScope.GetOwnersAsync(current, entityKey, operation, cancellationToken) : NoOwners;
 
+    public async Task<IReadOnlyCollection<Guid>> GetSharedIdsAsync(string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        tenant.Current is { } current
+            ? await services.GetRequiredService<IRecordShareResolver>().SharedRecordIdsAsync(current, entityKey, operation, cancellationToken)
+            : [];
+
     public async Task<bool> HidesOutOfScopeSharedRecordsAsync(CancellationToken cancellationToken) =>
         tenant.Current is { } current && await dataScope.HidesOutOfScopeSharedAsync(current, cancellationToken);
 

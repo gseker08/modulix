@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
@@ -43,6 +44,12 @@ internal abstract class ActivityChildStore<TChild>(CrmStoreContext context) : Cr
         && await Context.Data.Set<Activity>().AsNoTracking().Where(a => a.Id == activityId)
             .Where(ActivityVisibility.InScope(Context, owners)).AnyAsync(cancellationToken);
 
+    protected override Guid? ParentIdOf(RecordData record) =>
+        Guid.TryParse(record.Values["activityId"]?.GetValue<string>(), out var id) ? id : null;
+
+    protected override Expression<Func<TChild, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        c => sharedParentIds.Contains(c.ActivityId);
+
     /// <summary>Çağıranın yazabileceği (kapsamında ve ayrıntısı görünür) aktivite mi? Görünmeyen aktivite var olmayan gibi yanıtlanır.</summary>
     protected async Task EnsureActivityEditableAsync(Guid activityId, CancellationToken cancellationToken)
     {
@@ -50,7 +57,10 @@ internal abstract class ActivityChildStore<TChild>(CrmStoreContext context) : Cr
             Context.Data.Set<Activity>().AsNoTracking().Where(a => a.Id == activityId), Context, cancellationToken);
         if (await Context.Access.GetOwnersAsync(CrmModule.Entities.Activity, RecordScopeOperation.Update, cancellationToken) is { } owners)
         {
-            query = query.Where(ActivityVisibility.InScope(Context, owners));
+            // Kayıt paylaşımı (ADR-0069): Update hakkıyla paylaşılan aktivite de yazılabilir.
+            var shared = (await Context.Access.GetSharedIdsAsync(CrmModule.Entities.Activity, RecordScopeOperation.Update, cancellationToken)).ToList();
+            var inScope = ActivityVisibility.InScope(Context, owners);
+            query = shared.Count > 0 && shared.Contains(activityId) ? query : query.Where(inScope);
         }
 
         if (!await query.AnyAsync(cancellationToken))

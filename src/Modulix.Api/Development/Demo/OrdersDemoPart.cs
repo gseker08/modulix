@@ -21,6 +21,8 @@ public sealed partial class OrdersDemoPart : IDemoSeedPart
 
     public int Order => 30;
 
+    public bool AppliesTo(DemoSeedContext context) => true;
+
     public Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
         context.Api.AnyRecordAsync("orders.order", cancellationToken);
 
@@ -32,7 +34,7 @@ public sealed partial class OrdersDemoPart : IDemoSeedPart
             return;
         }
 
-        foreach (DemoOrder order in Orders)
+        foreach (DemoOrder order in context.Profile == DemoProfiles.Petrochemical ? BoyssOrders : Orders)
         {
             await SeedOrderAsync(context, order, cancellationToken);
         }
@@ -41,12 +43,15 @@ public sealed partial class OrdersDemoPart : IDemoSeedPart
     private static async Task SeedOrderAsync(DemoSeedContext context, DemoOrder spec, CancellationToken ct)
     {
         DemoApi sales = await context.AsAsync(spec.OwnerKey);
-        string approverKey = spec.OwnerKey == "ayse" ? "deniz" : "ayse";
+        // Onayı sahibi dışındaki yönetici verir: genel müdürün siparişini mali işler, diğerlerini genel müdür.
+        string approverKey = context.User(spec.OwnerKey).Is("ayse") ? "deniz" : "ayse";
+        bool petrochemical = context.Profile == DemoProfiles.Petrochemical;
         DemoApi approver = await context.AsAsync(approverKey);
         DateOnly today = context.Today;
 
         Guid quoteId = await DemoAcceptedQuotes.CreateAsync(
-            context, spec.OwnerKey, spec.Customer, spec.Title, spec.Currency, spec.Lines, PaymentTerms, DeliveryTerms, ct);
+            context, spec.OwnerKey, spec.Customer, spec.Title, spec.Currency, spec.Lines,
+            petrochemical ? BoyssPaymentTerms : PaymentTerms, petrochemical ? BoyssDeliveryTerms : DeliveryTerms, ct);
         Guid orderId = await CreateOrderAsync(sales, quoteId, spec, today, ct);
         if (spec.Stage == DemoOrderStage.Draft)
         {
@@ -159,7 +164,7 @@ public sealed partial class OrdersDemoPart : IDemoSeedPart
     private static async Task<bool> HandoverAsync(DemoSeedContext context, DemoApi sales, Guid orderId, DemoOrder spec, CancellationToken ct)
     {
         DemoApi ops = await context.AsAsync(Ops);
-        DemoPerson contact = DemoMasterData.Acme.First(c => c.Name == spec.Customer).People[0];
+        DemoPerson contact = DemoMasterData.For(context.Tenant.Slug).First(c => c.Name == spec.Customer).People[0];
         JsonNode detail = (await sales.PostAsync($"{Base}/orders/{orderId}/handover", new { }, ct))!;
         Guid handoverId = Id(detail["handover"]!);
         bool preparing = spec.Stage == DemoOrderStage.HandoverPreparing;

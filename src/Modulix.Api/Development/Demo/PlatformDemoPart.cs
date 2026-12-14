@@ -19,6 +19,8 @@ public sealed class PlatformDemoPart : IDemoSeedPart
 
     public int Order => 4;
 
+    public bool AppliesTo(DemoSeedContext context) => true;
+
     public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
         DemoApi platform = await context.PlatformAsync();

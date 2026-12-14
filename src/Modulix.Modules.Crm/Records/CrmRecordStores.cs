@@ -529,7 +529,8 @@ internal sealed partial class ContactRecordStore(CrmStoreContext context) : CrmR
             .Where(c => c.Id == companyId).Select(c => c.OwnerId).SingleOrDefaultAsync(cancellationToken);
         var scope = await Context.Access.GetOwnersAsync(CrmModule.Entities.Company, RecordScopeOperation.Read, cancellationToken);
         var visible = await Context.Access.CanAsync(CrmModule.Entities.Company, RecordOperation.Read, cancellationToken)
-            && (scope is null || (owner is { } ownerId && scope.Contains(ownerId)));
+            && (scope is null || (owner is { } ownerId && scope.Contains(ownerId))
+                || (await Context.Access.GetSharedIdsAsync(CrmModule.Entities.Company, RecordScopeOperation.Read, cancellationToken)).Contains(companyId));
         if (!visible)
         {
             throw new RecordValidationException([new RecordFieldError("companyId", CrmMessages.Lookup.CompanyNotFound)]);

@@ -15,6 +15,14 @@ public interface IRecordAccess
     /// </summary>
     Task<IReadOnlySet<Guid>?> GetOwnersAsync(string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Kayıt paylaşımı (ADR-0069): kullanıcıya <paramref name="operation"/> hakkıyla paylaşılmış kayıt kimlikleri (<paramref name="entityKey"/>
+    /// ana kaydın türüdür). Paylaşım yalnızca sahip kapsamının alternatifidir; izin anahtarını ve şirket kapsamını vermez, çağıran bunları ayrıca denetler.
+    /// Aktif tenant yoksa boş küme.
+    /// </summary>
+    Task<IReadOnlyCollection<Guid>> GetSharedIdsAsync(string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyCollection<Guid>>([]);
+
     /// <summary>Kullanıcının kayıt türünde işlem izni (modül tenant için açık ve izin rollerinde) var mı?</summary>
     Task<bool> CanAsync(string entityKey, RecordOperation operation, CancellationToken cancellationToken);
 
