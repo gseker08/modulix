@@ -46,6 +46,10 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
 {
     private const string TenantColumn = "TenantId";
 
+    // SQL Server hata 1205: işlem kilitlenme kurbanı seçildi ve geri alındı.
+    private const int DeadlockVictim = 1205;
+    private const int DeleteAttempts = 5;
+
     // Türkçe karakterler XXXX olarak değil olduğu gibi yazılır: dışa aktarılan dosya insan tarafından okunabilir olmalıdır.
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -110,9 +114,58 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
     {
         var tenant = await FindAsync(tenantId, cancellationToken);
 
+        // Silme uzun bir işlemdir ve basamaklı silmeler çocuk tablolarda aralık kilidi alır; aynı anda başka tenant'a yazan bir
+        // istekle kilitlenebilir (deadlock). Kurban her zaman bu komut olur (DeleteRowsAsync önceliği düşürür): kullanıcı isteği
+        // değil silme geri alınır ve burada baştan denenir. İşlem bütünüyle geri alındığı için yeniden denemek güvenlidir.
+        List<TenantTableCount> counts;
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                counts = await DeleteRowsAsync(tenantId, cancellationToken);
+                break;
+            }
+            catch (SqlException exception) when (exception.Number == DeadlockVictim && attempt < DeleteAttempts)
+            {
+                logger.LogWarning(exception, "Tenant {Slug} ({TenantId}) silinirken kilitlenme (deadlock) oldu; işlem geri alındı, yeniden deneniyor ({Attempt}/{Attempts}).",
+                    tenant.Slug, tenant.Id, attempt, DeleteAttempts);
+                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), cancellationToken);
+            }
+        }
+
+        // Dosya içerikleri üst veri kesinleştikten sonra silinir (ADR-0040 K6). Silinemezse komut başarısız olur ve operatör tekrar çalıştırır; tenant kaydı
+        // artık yoktur, bu yüzden yeniden çalıştırma yalnızca içerik dizinini temizler.
+        int deletedFiles;
+        try
+        {
+            deletedFiles = await blobs.DeleteTenantAsync(tenantId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(exception, "Tenant {Slug} ({TenantId}) veritabanından silindi ama dosya içerikleri silinemedi; komutu tekrar çalıştırın.", tenant.Slug, tenant.Id);
+            throw;
+        }
+
+        logger.LogWarning("Tenant {Slug} ({TenantId}) dosya içeriği silindi: {Files} dosya.", tenant.Slug, tenant.Id, deletedFiles);
+        logger.LogWarning("Tenant {Slug} ({TenantId}) silindi: {Tables} tablodan {Rows} satır.",
+            tenant.Slug, tenant.Id, counts.Count, counts.Sum(c => c.Rows));
+        await AuditAsync(PlatformAuditActions.TenantDeleted, tenant, counts, null, cancellationToken);
+        return new TenantDeleteResult(tenant.Id, tenant.Slug, counts);
+    }
+
+    /// <summary>Tenant'ın bütün satırlarını ve tenant kaydını tek işlemde siler; kilitlenmede kurban bu bağlantıdır.</summary>
+    private async Task<List<TenantTableCount>> DeleteRowsAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
         await using var connection = await OpenAsync(tenantId, cancellationToken);
         var remaining = await TenantTablesAsync(connection, cancellationToken);
         var counts = new List<TenantTableCount>(remaining.Count);
+
+        // Oturum ayarıdır; bağlantı havuza dönerken sıfırlanır.
+        await using (var priority = connection.CreateCommand())
+        {
+            priority.CommandText = "SET DEADLOCK_PRIORITY LOW;";
+            await priority.ExecuteNonQueryAsync(cancellationToken);
+        }
 
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
 
@@ -173,25 +226,7 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
         }
 
         await transaction.CommitAsync(cancellationToken);
-
-        // Dosya içerikleri üst veri kesinleştikten sonra silinir (ADR-0040 K6). Silinemezse komut başarısız olur ve operatör tekrar çalıştırır; tenant kaydı
-        // artık yoktur, bu yüzden yeniden çalıştırma yalnızca içerik dizinini temizler.
-        int deletedFiles;
-        try
-        {
-            deletedFiles = await blobs.DeleteTenantAsync(tenantId, cancellationToken);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            logger.LogError(exception, "Tenant {Slug} ({TenantId}) veritabanından silindi ama dosya içerikleri silinemedi; komutu tekrar çalıştırın.", tenant.Slug, tenant.Id);
-            throw;
-        }
-
-        logger.LogWarning("Tenant {Slug} ({TenantId}) dosya içeriği silindi: {Files} dosya.", tenant.Slug, tenant.Id, deletedFiles);
-        logger.LogWarning("Tenant {Slug} ({TenantId}) silindi: {Tables} tablodan {Rows} satır.",
-            tenant.Slug, tenant.Id, counts.Count, counts.Sum(c => c.Rows));
-        await AuditAsync(PlatformAuditActions.TenantDeleted, tenant, counts, null, cancellationToken);
-        return new TenantDeleteResult(tenant.Id, tenant.Slug, counts);
+        return counts;
     }
 
     /// <summary>

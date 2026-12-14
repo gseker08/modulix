@@ -233,7 +233,9 @@ dotnet run --project src/Modulix.Api -- tenant-export acme --dir exports/acme
 **Silme (`tenant-delete`):** aynı tabloları tek işlemde boşaltır ve tenant kaydını siler; yabancı anahtar sırası hatadan
 öğrenilir (silinemeyen tablo sonraki turda denenir). Geri alınamaz: komut kısa adın `--confirm` ile tekrar yazılmasını ister,
 önce dışa aktarın. Kullanıcı hesapları (`platform.Users`) kişiye aittir, silinmez; yalnızca üyelikleri kalkar. Hesap silme
-ayrı bir kişisel veri sürecidir. Silme uygulama günlüğüne uyarı olarak yazılır.
+ayrı bir kişisel veri sürecidir. Silme uygulama günlüğüne uyarı olarak yazılır. Silme, aynı anda başka firmaya yazan
+isteklerle kilitlenirse (deadlock) kurban her zaman silme komutudur (`SET DEADLOCK_PRIORITY LOW`): işlem geri alınır ve komut
+kendiliğinden baştan dener (en çok 5 kez); kullanıcı istekleri etkilenmez.
 
 ```bash
 dotnet run --project src/Modulix.Api -- tenant-delete acme --confirm acme
