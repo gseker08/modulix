@@ -661,6 +661,8 @@
   "common.add": "Add",
   "common.choose": "Select…",
   "common.dismiss": "Cancel",
+  "common.expand": "Expand",
+  "common.collapse": "Collapse",
   "common.form.loadFailed": "The form layout could not be loaded; refresh the page and try again.",
   "common.inactive": "Inactive",
   "common.inactiveLower": "inactive",

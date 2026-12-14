@@ -519,6 +519,11 @@
     border-bottom: 1px solid var(--mx-border);
 }
 
+/* Kapalı (Collapsible) bölümde gövde çizilmez; başlığın alt çizgisi kalkar. */
+.section-card-head:last-child {
+    border-bottom: 0;
+}
+
 .section-card-body {
     padding: var(--mx-space-4);
 }

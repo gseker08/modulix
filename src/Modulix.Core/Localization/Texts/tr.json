@@ -661,6 +661,8 @@
   "common.add": "Ekle",
   "common.choose": "Seçin…",
   "common.dismiss": "Vazgeç",
+  "common.expand": "Aç",
+  "common.collapse": "Kapat",
   "common.form.loadFailed": "Form düzeni yüklenemedi; sayfayı yenileyip yeniden deneyin.",
   "common.inactive": "Pasif",
   "common.inactiveLower": "pasif",

@@ -661,6 +661,8 @@
   "common.add": "Əlavə et",
   "common.choose": "Seçin…",
   "common.dismiss": "İmtina",
+  "common.expand": "Aç",
+  "common.collapse": "Bağla",
   "common.form.loadFailed": "Form düzəni yüklənmədi; səhifəni yeniləyib yenidən cəhd edin.",
   "common.inactive": "Passiv",
   "common.inactiveLower": "passiv",

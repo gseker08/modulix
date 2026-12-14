@@ -38,16 +38,56 @@
         <TabPanel State="tabs" Key="@TabGeneral">
             @if (tabs.Rendered(TabGeneral))
             {
-                <dl class="detail-grid">
-                    <div><dt>@Texts.Get("platform.slug")</dt><dd>@tenant.Slug</dd></div>
-                    <div><dt>@Texts.Get("platform.openedAt")</dt><dd>@CrmLabels.Time(tenant.CreatedAt)</dd></div>
-                    <div><dt>@Texts.Get("platform.activeMembers")</dt><dd>@tenant.ActiveMemberCount</dd></div>
-                    <div><dt>@Texts.Get("platform.tenantDetail.enabledModules")</dt><dd>@ModuleNames(tenant.EnabledModules)</dd></div>
-                    <div><dt>@Texts.Get("platform.profile")</dt><dd>@ProfileName(tenant.ProfileKey)</dd></div>
-                </dl>
+                <FormSection Title="@Texts.Get("platform.tenant.tabs.general")" Icon="building">
+                    <form class="form-grid" novalidate @onsubmit="RenameAsync" @onsubmit:preventDefault>
+                        <div class="span-3"><span class="form-label">@Texts.Get("platform.slug")</span><div>@tenant.Slug</div></div>
+                        <div class="span-3"><span class="form-label">@Texts.Get("platform.openedAt")</span><div>@CrmLabels.Time(tenant.CreatedAt)</div></div>
+                        <div class="span-3"><span class="form-label">@Texts.Get("platform.activeMembers")</span><div>@tenant.ActiveMemberCount</div></div>
+                        <div class="span-3"><span class="form-label">@Texts.Get("platform.profile")</span><div>@ProfileName(tenant.ProfileKey)</div></div>
+                        <div class="span-12"><span class="form-label">@Texts.Get("platform.tenantDetail.enabledModules")</span><div>@ModuleNames(tenant.EnabledModules)</div></div>
 
-                <section class="detail-section">
-                    <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.administrators")</h2></div>
+                        <div class="span-4">
+                            <label class="form-label" for="tenantName">@Texts.Get("platform.tenantDetail.name")</label>
+                            <input id="tenantName" class="form-control" maxlength="200" @bind="newName" />
+                            <FieldError Field="name" Errors="renameErrors" />
+                        </div>
+                        <div class="span-2 align-self-end">
+                            <button type="submit" class="btn btn-outline-primary" disabled="@(busy || newName == tenant.Name)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("platform.tenantDetail.saveName")</button>
+                        </div>
+
+                        @if (profiles.Count > 0)
+                        {
+                            <div class="span-4">
+                                <label class="form-label" for="profileKey">@Texts.Get("platform.tenantDetail.profileLabel")</label>
+                                <select id="profileKey" class="form-select" value="@profileKey" @onchange="e => PreviewProfileAsync((string?)e.Value)">
+                                    <option value="">@Texts.Get("support.choose")</option>
+                                    @foreach (var profile in profiles)
+                                    {
+                                        <option value="@profile.Key">@profile.Name</option>
+                                    }
+                                </select>
+                                <div class="form-text">@Texts.Get("platform.tenantDetail.profileIntro")</div>
+                            </div>
+                            @if (plan is not null)
+                            {
+                                <div class="span-2 align-self-end">
+                                    <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="ApplyProfileAsync">@Texts.Get("admin.sectorProfile.apply")</button>
+                                </div>
+                                <div class="span-12"><ProfilePreview Plan="plan" /></div>
+                            }
+                        }
+                    </form>
+                </FormSection>
+
+                <FormSection Title="@Texts.Get("platform.tenantDetail.administrators")" Icon="shield-check" Collapsible>
+                    <Actions>
+                        @if (members is not null)
+                        {
+                            <span class="badge">@members.Items.Count(m => m.IsAdministrator)</span>
+                        }
+                    </Actions>
+                    <ChildContent>
+
                     @if (membersError is not null)
                     {
                         <div class="alert alert-danger" role="alert">@membersError</div>
@@ -90,61 +130,15 @@
                             </table>
                         </div>
                     }
-                </section>
-
-                <section class="detail-section">
-                    <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.name")</h2></div>
-                    <form class="inline-form" novalidate @onsubmit="RenameAsync" @onsubmit:preventDefault>
-                        <div class="form-grid">
-                            <div>
-                                <label class="form-label" for="tenantName">@Texts.Get("common.field.name")</label>
-                                <input id="tenantName" class="form-control" maxlength="200" @bind="newName" />
-                                <FieldError Field="name" Errors="renameErrors" />
-                            </div>
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-outline-primary" disabled="@(busy || newName == tenant.Name)">@Texts.Get("platform.tenantDetail.saveName")</button>
-                        </div>
-                    </form>
-                </section>
-
-                @if (profiles.Count > 0)
-                {
-                    <section class="detail-section">
-                        <div class="section-header"><h2>@Texts.Get("platform.profile")</h2></div>
-                        <p class="text-muted">@Texts.Get("platform.tenantDetail.profileIntro")</p>
-                        <div class="inline-form">
-                            <div class="form-grid">
-                                <div>
-                                    <label class="form-label" for="profileKey">@Texts.Get("platform.tenantDetail.profileLabel")</label>
-                                    <select id="profileKey" class="form-select" value="@profileKey" @onchange="e => PreviewProfileAsync((string?)e.Value)">
-                                        <option value="">@Texts.Get("support.choose")</option>
-                                        @foreach (var profile in profiles)
-                                        {
-                                            <option value="@profile.Key">@profile.Name</option>
-                                        }
-                                    </select>
-                                </div>
-                            </div>
-                            @if (plan is not null)
-                            {
-                                <ProfilePreview Plan="plan" />
-                                <div class="form-actions">
-                                    <button type="button" class="btn btn-primary" disabled="@busy" @onclick="ApplyProfileAsync">@Texts.Get("admin.sectorProfile.apply")</button>
-                                </div>
-                            }
-                        </div>
-                    </section>
-                }
+                    </ChildContent>
+                </FormSection>
             }
         </TabPanel>
 
         <TabPanel State="tabs" Key="@TabUsers">
             @if (tabs.Rendered(TabUsers))
             {
-                <section class="detail-section">
-                    <div class="section-header"><h2>@Texts.Get("platform.tenant.members.title")</h2></div>
-                    <p class="text-muted">@Texts.Get("platform.tenant.members.intro")</p>
+                <FormSection Title="@Texts.Get("platform.tenant.members.title")" Icon="users" Description="@Texts.Get("platform.tenant.members.intro")">
                     @if (membersError is not null)
                     {
                         <div class="alert alert-danger" role="alert">@membersError</div>
@@ -199,29 +193,29 @@
                             <p class="text-muted">@Texts.Get("platform.tenant.members.truncated", members.Items.Count, members.Total)</p>
                         }
                     }
+                </FormSection>
 
-                    @if (IsOperational(tenant.Status))
-                    {
-                        <form class="inline-form" novalidate @onsubmit="InviteAsync" @onsubmit:preventDefault>
-                            <h3>@Texts.Get("platform.tenantDetail.invite")</h3>
-                            <div class="form-grid">
-                                <div>
-                                    <label class="form-label" for="inviteEmail">@Texts.Get("admin.invite.email")</label>
-                                    <input id="inviteEmail" class="form-control" type="email" autocomplete="off" @bind="inviteEmail" />
-                                    <FieldError Field="email" Errors="inviteErrors" />
-                                </div>
-                                <div>
-                                    <label class="form-label" for="inviteName">@Texts.Get("admin.invite.name")</label>
-                                    <input id="inviteName" class="form-control" maxlength="200" @bind="inviteName" />
-                                    <FieldError Field="displayName" Errors="inviteErrors" />
-                                </div>
+                @if (IsOperational(tenant.Status))
+                {
+                    <FormSection Title="@Texts.Get("platform.tenantDetail.invite")" Icon="mail" Collapsible InitiallyCollapsed>
+                        <form class="form-grid" novalidate @onsubmit="InviteAsync" @onsubmit:preventDefault>
+                            <div class="span-4">
+                                <label class="form-label" for="inviteEmail">@Texts.Get("admin.invite.email")</label>
+                                <input id="inviteEmail" class="form-control" type="email" autocomplete="off" @bind="inviteEmail" />
+                                <FieldError Field="email" Errors="inviteErrors" />
                             </div>
-                            <div class="form-actions">
+                            <div class="span-4">
+                                <label class="form-label" for="inviteName">@Texts.Get("admin.invite.name")</label>
+                                <input id="inviteName" class="form-control" maxlength="200" @bind="inviteName" />
+                                <FieldError Field="displayName" Errors="inviteErrors" />
+                            </div>
+                            <div class="span-3">
+                                <span class="form-label" aria-hidden="true">&nbsp;</span>
                                 <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("admin.invite.send")</button>
                             </div>
                         </form>
-                    }
-                </section>
+                    </FormSection>
+                }
             }
         </TabPanel>
 
@@ -230,9 +224,7 @@
             {
                 @if (modules is not null)
                 {
-                    <section class="detail-section">
-                        <div class="section-header"><h2>@Texts.Get("platform.modules")</h2></div>
-                        <p class="text-muted">@Texts.Get("platform.tenantDetail.modulesIntro")</p>
+                    <FormSection Title="@Texts.Get("platform.modules")" Icon="layers" Description="@Texts.Get("platform.tenantDetail.modulesIntro")">
                         @* Karşılanmayan bağımlılıklar (ADR-0051): zorunlu eksik uyarı, isteğe bağlı eksik bilgi. Hak kendiliğinden değişmez. *@
                         @foreach (var missing in tenant.MissingDependencies ?? [])
                         {
@@ -288,9 +280,9 @@
                                 </tbody>
                             </table>
                         </div>
+                    </FormSection>
 
-                        <h3>@Texts.Get("platform.tenantDetail.terms")</h3>
-                        <p class="text-muted">@Texts.Get("platform.tenantDetail.termsIntro")</p>
+                    <FormSection Title="@Texts.Get("platform.tenantDetail.terms")" Icon="file-text" Description="@Texts.Get("platform.tenantDetail.termsIntro")" Collapsible InitiallyCollapsed="@(termsErrors is null || termsErrors.Count == 0)">
                         @if (Conditions().Count > 0)
                         {
                             <ul>
@@ -304,9 +296,6 @@
                         {
                             <p class="text-muted">@Texts.Get("platform.tenantDetail.noTerms")</p>
                         }
-
-                        @if (tenant.EnabledModules.Count > 0)
-                        {
                             <form class="inline-form" novalidate @onsubmit="SaveTermsAsync" @onsubmit:preventDefault>
                                 <h3>@Texts.Get("platform.tenantDetail.editTerms")</h3>
                                 <div class="form-grid">
@@ -350,8 +339,7 @@
                                     <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrEmpty(termsModule))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("platform.tenantDetail.saveTerms")</button>
                                 </div>
                             </form>
-                        }
-                    </section>
+                    </FormSection>
                 }
             }
         </TabPanel>
@@ -374,8 +362,7 @@
             {
                 <TenantSupportSection TenantId="TenantId" Operational="IsOperational(tenant.Status)" />
 
-                <section class="detail-section">
-                    <div class="section-header"><h2>@Texts.Get("common.field.status")</h2></div>
+                <FormSection Title="@Texts.Get("common.field.status")" Icon="activity">
                     @if (confirmingClose)
                     {
                         <div class="alert alert-warning confirm" role="alertdialog">
@@ -427,18 +414,16 @@
                             </div>
                         </div>
                     }
-                </section>
+                </FormSection>
             }
         </TabPanel>
 
         <TabPanel State="tabs" Key="@TabHistory">
             @if (tabs.Rendered(TabHistory))
             {
-                <section class="detail-section">
-                    <div class="section-header"><h2>@Texts.Get("platform.tenantDetail.history")</h2></div>
-                    <p class="text-muted">@Texts.Get("platform.tenantDetail.historyIntro")</p>
+                <FormSection Title="@Texts.Get("platform.tenantDetail.history")" Icon="history" Description="@Texts.Get("platform.tenantDetail.historyIntro")">
                     <PlatformAuditList TenantId="TenantId" Version="auditVersion" />
-                </section>
+                </FormSection>
             }
         </TabPanel>
     }
