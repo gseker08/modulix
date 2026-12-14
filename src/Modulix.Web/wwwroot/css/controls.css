@@ -1110,3 +1110,9 @@ code {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Koyu temada Bootstrap'in .text-danger rengi (#DC3545) yüzeyde yaklaşık 3,96:1 kalır (tarayıcıda ölçüldü; AA altı); iletide kullanılan açık kırmızı token'ı kullanılır.
+   Bootstrap'in .text-danger kuralı !important taşıdığı için bu kural da !important ile yazılır. */
+[data-theme="dark"] .text-danger {
+    color: var(--mx-danger-text) !important;
+}
