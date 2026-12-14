@@ -27,7 +27,10 @@ public class CampaignFinancialsPermissionTests
     [Fact]
     public void Budget_and_actual_cost_are_sensitive_but_the_currency_is_not()
     {
-        var sensitive = Assert.Single(Module.SensitiveFields);
+        // Kampanya ve kampanya etkinliği (planlama, dilim 6a) aynı izin ve alanlarla hassastır.
+        Assert.Equal(2, Module.SensitiveFields.Count);
+        Assert.All(Module.SensitiveFields, f => Assert.Equal(["actualCost", "budget"], f.Fields.Order(StringComparer.Ordinal)));
+        var sensitive = Module.SensitiveFields.Single(f => f.EntityKey == MarketingModule.Entities.Campaign);
 
         Assert.Equal(MarketingModule.Entities.Campaign, sensitive.EntityKey);
         Assert.Equal(MarketingModule.Permissions.FinancialsRead, sensitive.Permission);

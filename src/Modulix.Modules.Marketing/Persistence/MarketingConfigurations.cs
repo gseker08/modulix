@@ -117,6 +117,39 @@ internal sealed class CampaignAudienceEntryConfiguration : IEntityTypeConfigurat
     }
 }
 
+internal sealed class CampaignTaskConfiguration : IEntityTypeConfiguration<CampaignTask>
+{
+    public void Configure(EntityTypeBuilder<CampaignTask> builder)
+    {
+        MarketingTables.ConfigureCommon(builder, "CampaignTasks");
+        builder.Property(t => t.Subject).HasMaxLength(CampaignTask.SubjectMaxLength).IsRequired();
+        builder.Property(t => t.Description).HasMaxLength(CampaignTask.DescriptionMaxLength);
+        builder.Property(t => t.Status).HasMaxLength(20).IsRequired();
+
+        builder.HasIndex(t => new { t.TenantId, t.CampaignId });
+        builder.HasOne<Campaign>().WithMany().HasForeignKey(t => new { t.TenantId, t.CampaignId })
+            .HasPrincipalKey(c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class CampaignActivityConfiguration : IEntityTypeConfiguration<CampaignActivity>
+{
+    public void Configure(EntityTypeBuilder<CampaignActivity> builder)
+    {
+        MarketingTables.ConfigureCommon(builder, "CampaignActivities");
+        builder.Property(a => a.Subject).HasMaxLength(CampaignActivity.SubjectMaxLength).IsRequired();
+        builder.Property(a => a.Type).HasMaxLength(20).IsRequired();
+        builder.Property(a => a.Budget).HasPrecision(18, 2);
+        builder.Property(a => a.ActualCost).HasPrecision(18, 2);
+        builder.Property(a => a.Status).HasMaxLength(20).IsRequired();
+        builder.Property(a => a.Notes).HasMaxLength(CampaignActivity.NotesMaxLength);
+
+        builder.HasIndex(a => new { a.TenantId, a.CampaignId });
+        builder.HasOne<Campaign>().WithMany().HasForeignKey(a => new { a.TenantId, a.CampaignId })
+            .HasPrincipalKey(c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class AudienceSnapshotConfiguration : IEntityTypeConfiguration<AudienceSnapshot>
 {
     public void Configure(EntityTypeBuilder<AudienceSnapshot> builder)

@@ -1,0 +1,304 @@
+@* Kampanya detayındaki "Etkinlikler" sekmesi: kampanyaya bağlı planlı etkinlikler (marketing.campaign-activities). Bütçe ve maliyet yalnız financials.read izniyle görünür. *@
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+@if (items is null)
+{
+    <LoadingState Kind="LoadingKind.Table" />
+}
+else
+{
+    @if (CanEdit && !formOpen)
+    {
+        <div class="form-actions"><button type="button" class="btn btn-tonal" @onclick="StartNew">@T("marketing.activities.newActivity", "Yeni etkinlik")</button></div>
+    }
+    else if (Archived)
+    {
+        <p class="text-muted">@Texts.Get("marketing.campaignDetail.archivedNote")</p>
+    }
+
+    @if (formOpen && CanEdit)
+    {
+        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <fieldset disabled="@saving">
+                <div class="form-grid">
+                    <div class="span-6">
+                        <label class="form-label" for="pa-subject">@T("marketing.planning.subject", "Konu")</label>
+                        <input id="pa-subject" class="form-control" maxlength="200" @bind="subject" />
+                        <FieldError Field="subject" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label" for="pa-type">@Texts.Get("common.field.kind")</label>
+                        <select id="pa-type" class="form-select" @bind="type">
+                            @foreach (var s in Types) { <option value="@s.Key">@TypeLabel(s.Key)</option> }
+                        </select>
+                        <FieldError Field="type" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label" for="pa-status">@Texts.Get("common.field.status")</label>
+                        <select id="pa-status" class="form-select" @bind="status">
+                            @foreach (var s in Statuses) { <option value="@s.Key">@StatusLabel(s.Key)</option> }
+                        </select>
+                        <FieldError Field="status" Errors="errors" />
+                    </div>
+                    <div class="span-6">
+                        <label class="form-label" for="pa-start">@T("marketing.activities.plannedStart", "Planlanan başlangıç")</label>
+                        <input id="pa-start" class="form-control" type="datetime-local" @bind="plannedStart" />
+                        <FieldError Field="plannedStart" Errors="errors" />
+                    </div>
+                    <div class="span-6">
+                        <label class="form-label" for="pa-end">@T("marketing.activities.plannedEnd", "Planlanan bitiş")</label>
+                        <input id="pa-end" class="form-control" type="datetime-local" @bind="plannedEnd" />
+                        <FieldError Field="plannedEnd" Errors="errors" />
+                    </div>
+                    <div class="span-6">
+                        <label class="form-label" for="pa-owner">@Texts.Get("common.field.owner")</label>
+                        <LookupPicker Id="pa-owner" LookupKey="@OwnerLookup" @bind-Value="ownerId" Placeholder="@Texts.Get("common.none")" />
+                        <FieldError Field="ownerId" Errors="errors" />
+                    </div>
+                    @if (CanFinancials)
+                    {
+                        <div class="span-3">
+                            <label class="form-label" for="pa-budget">@Texts.Get("marketing.budget") (@Currency)</label>
+                            <input id="pa-budget" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="budget" />
+                            <FieldError Field="budget" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label" for="pa-cost">@Texts.Get("marketing.campaignDetail.actualCost") (@Currency)</label>
+                            <input id="pa-cost" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="actualCost" />
+                            <FieldError Field="actualCost" Errors="errors" />
+                        </div>
+                    }
+                    <div class="span-12">
+                        <label class="form-label" for="pa-notes">@Texts.Get("common.field.notes")</label>
+                        <textarea id="pa-notes" class="form-control" rows="3" maxlength="1000" @bind="notes"></textarea>
+                        <FieldError Field="notes" Errors="errors" />
+                    </div>
+                </div>
+            </fieldset>
+            @if (formError is not null) { <div class="alert alert-danger" role="alert">@formError</div> }
+            <div class="form-actions">
+                <button type="button" class="btn btn-outline-secondary" disabled="@saving" @onclick="CloseForm">@Texts.Get("common.cancel")</button>
+                <button type="submit" class="btn btn-primary" disabled="@saving" aria-busy="@(saving ? "true" : "false")">@Texts.Get("common.save")</button>
+            </div>
+        </form>
+    }
+
+    @if (loadError is not null)
+    {
+        <div class="alert alert-warning" role="alert">@loadError</div>
+    }
+    else if (items.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@T("marketing.activities.noActivities", "Bu kampanyada henüz etkinlik yok.")" />
+    }
+    else
+    {
+        <table class="table record-table">
+            <caption class="visually-hidden">@T("marketing.campaignDetail.tab.activities", "Etkinlikler")</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@T("marketing.planning.subject", "Konu")</th>
+                    <th scope="col">@Texts.Get("common.field.kind")</th>
+                    <th scope="col">@T("marketing.activities.planned", "Planlanan")</th>
+                    <th scope="col">@Texts.Get("common.field.owner")</th>
+                    <th scope="col">@Texts.Get("common.field.status")</th>
+                    @if (CanFinancials)
+                    {
+                        <th scope="col">@Texts.Get("marketing.budget")</th>
+                        <th scope="col">@Texts.Get("marketing.campaignDetail.actualCost")</th>
+                    }
+                    @if (CanEdit) { <th scope="col">@Texts.Get("common.actions")</th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var a in items.Items)
+                {
+                    <tr>
+                        <td data-label="@T("marketing.planning.subject", "Konu")" class="primary">@a.Subject</td>
+                        <td data-label="@Texts.Get("common.field.kind")">@TypeLabel(a.Type)</td>
+                        <td data-label="@T("marketing.activities.planned", "Planlanan")">@Period(a)</td>
+                        <td data-label="@Texts.Get("common.field.owner")"><OwnerCell Name="@OwnerName(a.OwnerId)" /></td>
+                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@StatusTone(a.Status)">@StatusLabel(a.Status)</span></td>
+                        @if (CanFinancials)
+                        {
+                            <td data-label="@Texts.Get("marketing.budget")">@Money(a.Budget)</td>
+                            <td data-label="@Texts.Get("marketing.campaignDetail.actualCost")">@Money(a.ActualCost)</td>
+                        }
+                        @if (CanEdit)
+                        {
+                            <td data-label="@Texts.Get("common.actions")" class="actions">
+                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => StartEdit(a)" />
+                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@saving" OnConfirm="() => DeleteAsync(a)">@Texts.Get("common.delete")</ConfirmAction>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager Page="items.Page" PageSize="items.PageSize" TotalCount="items.TotalCount" PageChanged="LoadAsync" />
+    }
+}
+
+@code {
+    private const string OwnerLookup = "core.notification.recipient";
+    private const int PageSize = 25;
+
+    [Parameter, EditorRequired] public Guid CampaignId { get; set; }
+
+    [Parameter] public bool Archived { get; set; }
+
+    /// <summary>Kampanyanın maliyet para birimi (CostCurrency); boşsa TRY.</summary>
+    [Parameter] public string? CostCurrency { get; set; }
+
+    /// <summary>Liste toplamı değişince sekme sayacı için bildirilir.</summary>
+    [Parameter] public EventCallback<int> OnCountChanged { get; set; }
+
+    private static readonly (string Key, string Label)[] Types = [("PhoneRound", "Telefon turu"), ("Event", "Etkinlik / fuar"), ("Mail", "Posta / mektup"), ("Other", "Diğer")];
+
+    private static readonly (string Key, string Label)[] Statuses = [("Proposed", "Önerildi"), ("Pending", "Bekliyor"), ("InProgress", "Sürüyor"), ("Done", "Tamamlandı"), ("Cancelled", "İptal")];
+
+    private PagedResult<CampaignActivityDto>? items;
+    private readonly Dictionary<Guid, string> names = [];
+    private string? loadError;
+    private string? formError;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private bool formOpen;
+    private bool saving;
+    private CampaignActivityDto? editing;
+    private string subject = string.Empty;
+    private string type = "PhoneRound";
+    private string status = "Proposed";
+    private string notes = string.Empty;
+    private DateTime? plannedStart;
+    private DateTime? plannedEnd;
+    private Guid? ownerId;
+    private decimal? budget;
+    private decimal? actualCost;
+
+    private bool CanEdit => !Archived && Session.Can(MarketingAccess.CampaignActivitiesWrite);
+
+    private bool CanFinancials => Session.Can(MarketingAccess.FinancialsRead);
+
+    private string Currency => string.IsNullOrWhiteSpace(CostCurrency) ? "TRY" : CostCurrency;
+
+    private static string T(string key, string fallback) => Texts.GetOr(key, fallback);
+
+    private static string TypeLabel(string key) => MarketingLabels.Of("marketing.campaign-activity-type", key, Types.FirstOrDefault(s => s.Key == key).Label ?? key);
+
+    private static string StatusLabel(string key) => MarketingLabels.Of("marketing.campaign-activity-status", key, Statuses.FirstOrDefault(s => s.Key == key).Label ?? key);
+
+    private static string StatusTone(string key) => key switch { "Done" => "won", "Cancelled" => "lost", "InProgress" => "lead", _ => "onhold" };
+
+    private string Money(decimal? value) => value is { } amount ? $"{amount:N2} {Currency}" : "—";
+
+    private static string Period(CampaignActivityDto a) =>
+        a.PlannedStart is null && a.PlannedEnd is null
+            ? "—"
+            : $"{(a.PlannedStart is { } s ? CrmLabels.Time(s) : "—")} – {(a.PlannedEnd is { } e ? CrmLabels.Time(e) : "—")}";
+
+    private string? OwnerName(Guid? id) => id is { } value && names.TryGetValue(value, out var name) ? name : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        await LoadAsync(1);
+    }
+
+    private async Task LoadAsync(int page)
+    {
+        var result = await Api.GetAsync<PagedResult<CampaignActivityDto>>($"/api/marketing/campaign-activities?campaignId={CampaignId}&page={page}&pageSize={PageSize}");
+        if (!result.IsSuccess)
+        {
+            loadError = result.Error;
+            items ??= new PagedResult<CampaignActivityDto>([], 1, PageSize, 0);
+            return;
+        }
+
+        loadError = null;
+        items = result.Value!;
+        await ResolveNamesAsync();
+        await OnCountChanged.InvokeAsync(items.TotalCount);
+    }
+
+    private async Task ResolveNamesAsync()
+    {
+        var ids = items!.Items.Where(a => a.OwnerId is { } id && !names.ContainsKey(id)).Select(a => a.OwnerId!.Value).Distinct().ToList();
+        if (ids.Count == 0) { return; }
+        var result = await Api.PostAsync<LookupResolveDto>($"/api/lookups/{OwnerLookup}/resolve", new ResolveLookupRequest(ids));
+        foreach (var item in result.IsSuccess ? result.Value!.Items : [])
+        {
+            if (!item.Unavailable && item.Label is { } label) { names[item.Id] = label; }
+        }
+    }
+
+    private void StartNew()
+    {
+        editing = null;
+        subject = notes = string.Empty;
+        type = "PhoneRound";
+        status = "Proposed";
+        plannedStart = plannedEnd = null;
+        ownerId = null;
+        budget = actualCost = null;
+        errors = null;
+        formError = null;
+        formOpen = true;
+    }
+
+    private void StartEdit(CampaignActivityDto a)
+    {
+        editing = a;
+        subject = a.Subject;
+        type = a.Type;
+        status = a.Status;
+        notes = a.Notes ?? string.Empty;
+        plannedStart = a.PlannedStart is { } s ? Regional.ToTenant(s).DateTime : null;
+        plannedEnd = a.PlannedEnd is { } e ? Regional.ToTenant(e).DateTime : null;
+        ownerId = a.OwnerId;
+        budget = a.Budget;
+        actualCost = a.ActualCost;
+        errors = null;
+        formError = null;
+        formOpen = true;
+    }
+
+    private void CloseForm() => formOpen = false;
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        errors = null;
+        formError = null;
+        var body = new SaveCampaignActivityRequest(
+            editing?.Version ?? 0, CampaignId, subject.Trim(), type,
+            plannedStart is { } s ? Regional.FromTenant(s) : null, plannedEnd is { } e ? Regional.FromTenant(e) : null,
+            CanFinancials ? budget : null, CanFinancials ? actualCost : null, ownerId, status, string.IsNullOrWhiteSpace(notes) ? null : notes.Trim());
+        var result = editing is null
+            ? await Api.PostAsync<CampaignActivityDto>("/api/marketing/campaign-activities", body)
+            : await Api.PutAsync<CampaignActivityDto>($"/api/marketing/campaign-activities/{editing.Id}", body);
+        saving = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+            formError = errors is null ? result.Error : null;
+            return;
+        }
+
+        formOpen = false;
+        Toasts.Success(Texts.Get("common.saved"));
+        await LoadAsync(items?.Page ?? 1);
+    }
+
+    private async Task DeleteAsync(CampaignActivityDto a)
+    {
+        saving = true;
+        var result = await Api.DeleteAsync($"/api/marketing/campaign-activities/{a.Id}?version={a.Version}");
+        saving = false;
+        if (!result.IsSuccess) { loadError = result.Error; return; }
+        Toasts.Success(Texts.Get("common.deleted"));
+        var page = items is { Items.Count: 1, Page: > 1 } ? items.Page - 1 : items?.Page ?? 1;
+        await LoadAsync(page);
+    }
+}
