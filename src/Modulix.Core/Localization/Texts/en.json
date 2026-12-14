@@ -172,6 +172,7 @@
   "crm.quoteDetail.suggest.title": "Suggestions",
   "crm.quoteDetail.suggest.components": "Package components",
   "crm.quoteDetail.suggest.add": "Add",
+  "crm.quoteDetail.line.properties": "Product properties",
   "crm.quoteDetail.suggest.saveFirst": "Save the package line first to add components.",
   "crm.discountLists.title": "Discount lists",
   "crm.discountLists.intro": "Define quantity-based discount lists and attach them to price list items.",

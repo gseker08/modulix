@@ -172,6 +172,7 @@
   "crm.quoteDetail.suggest.title": "Təkliflər",
   "crm.quoteDetail.suggest.components": "Paket komponentləri",
   "crm.quoteDetail.suggest.add": "Əlavə et",
+  "crm.quoteDetail.line.properties": "Məhsul xassələri",
   "crm.quoteDetail.suggest.saveFirst": "Komponent əlavə etmək üçün əvvəlcə paket sətrini yadda saxlayın.",
   "crm.discountLists.title": "Endirim siyahıları",
   "crm.discountLists.intro": "Miqdara görə pilləli endirim siyahıları təyin edin; qiymət siyahısı bəndinə bağlanır.",

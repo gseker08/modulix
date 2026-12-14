@@ -172,6 +172,7 @@
   "crm.quoteDetail.suggest.title": "Öneriler",
   "crm.quoteDetail.suggest.components": "Paket bileşenleri",
   "crm.quoteDetail.suggest.add": "Ekle",
+  "crm.quoteDetail.line.properties": "Ürün özellikleri",
   "crm.quoteDetail.suggest.saveFirst": "Bileşen eklemek için önce paket kalemini kaydedin.",
   "crm.discountLists.title": "İndirim listeleri",
   "crm.discountLists.intro": "Miktara göre kademeli indirim listeleri tanımlayın; fiyat listesi kalemine bağlanır.",
