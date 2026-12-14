@@ -51,6 +51,20 @@ internal sealed class ProductCategoryRecordStore(CrmStoreContext context) : CrmR
 
             current = await Context.Data.Set<ProductCategory>().AsNoTracking().Where(c => c.Id == id).Select(c => c.ParentId).SingleOrDefaultAsync(cancellationToken);
         }
+
+        // Ürün ailesi özellik anahtarları: taşınan ailenin alt ağacı yeni üst zincirle çakışamaz.
+        if (entity.ParentId is { } newParentId && await Context.Data.Set<ProductFamilyProperty>().AnyAsync(cancellationToken))
+        {
+            IReadOnlyList<string> conflicts = FamilyPropertyResolver.FindMoveConflicts(
+                entity.Id,
+                newParentId,
+                await FamilyLoader.LoadNodesAsync(Context.Data, cancellationToken),
+                await FamilyLoader.LoadPropertiesAsync(Context.Data, cancellationToken));
+            if (conflicts.Count > 0)
+            {
+                throw new RecordValidationException([new RecordFieldError("parentId", CrmMessages.Pricing.FamilyMoveConflict(string.Join(", ", conflicts)))]);
+            }
+        }
     }
 
     protected override async Task BeforeDeleteAsync(ProductCategory entity, CancellationToken cancellationToken)
@@ -59,6 +73,12 @@ internal sealed class ProductCategoryRecordStore(CrmStoreContext context) : CrmR
             || await Context.Data.Set<Product>().AnyAsync(p => p.CategoryId == entity.Id, cancellationToken))
         {
             throw new RecordConflictException(CrmMessages.Pricing.CategoryInUse);
+        }
+
+        if (await Context.Data.Set<ProductFamilyProperty>().AnyAsync(p => p.FamilyId == entity.Id, cancellationToken)
+            || await Context.Data.Set<ProductFamilyPropertyOverride>().AnyAsync(o => o.FamilyId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.Pricing.FamilyHasProperties);
         }
     }
 }

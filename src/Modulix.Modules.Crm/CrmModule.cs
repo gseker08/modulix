@@ -195,6 +195,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string ProductComponent = "crm.product-component";
         public const string DiscountPolicy = "crm.discount-policy";
         public const string ProductRelationship = "crm.product-relationship";
+        public const string ProductFamilyProperty = "crm.product-family-property";
+        public const string ProductFamilyPropertyOption = "crm.product-family-property-option";
+        public const string ProductFamilyPropertyOverride = "crm.product-family-property-override";
         public const string DiscountList = "crm.discount-list";
         public const string DiscountListRange = "crm.discount-list-range";
         public const string Quote = "crm.quote";
@@ -1160,6 +1163,29 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             References = new Dictionary<string, string> { ["productId"] = Entities.Product, ["relatedProductId"] = Entities.Product },
         },
+        new(Entities.ProductFamilyProperty, "Ürün ailesi özelliği (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["familyId"] = "Ürün ailesi", ["key"] = "Anahtar", ["name"] = "Ad", ["dataType"] = "Veri türü", ["defaultValue"] = "Varsayılan değer",
+            ["isRequired"] = "Zorunlu", ["isHidden"] = "Gizli", ["minValue"] = "En küçük değer", ["maxValue"] = "En büyük değer",
+            ["maxLength"] = "En çok uzunluk", ["sortOrder"] = "Sıra", ["isActive"] = "Aktif",
+        }, "name")
+        {
+            References = new Dictionary<string, string> { ["familyId"] = Entities.ProductCategory },
+        },
+        new(Entities.ProductFamilyPropertyOption, "Aile özelliği seçeneği (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["propertyId"] = "Özellik", ["key"] = "Anahtar", ["label"] = "Etiket", ["sortOrder"] = "Sıra", ["isActive"] = "Aktif",
+        }, "label")
+        {
+            References = new Dictionary<string, string> { ["propertyId"] = Entities.ProductFamilyProperty },
+        },
+        new(Entities.ProductFamilyPropertyOverride, "Aile özelliği geçersiz kılma (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["familyId"] = "Ürün ailesi", ["propertyId"] = "Özellik", ["defaultValue"] = "Varsayılan değer", ["isRequired"] = "Zorunlu", ["isHidden"] = "Gizli",
+        }, "propertyId")
+        {
+            References = new Dictionary<string, string> { ["familyId"] = Entities.ProductCategory, ["propertyId"] = Entities.ProductFamilyProperty },
+        },
         new(Entities.DiscountPolicy, "İndirim politikası (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["percent"] = "Yüzde", ["amount"] = "Tutar", ["currency"] = "Para birimi", ["priority"] = "Öncelik", ["stackable"] = "Birleşebilir",
@@ -1469,6 +1495,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SurchargeRuleRecordStore>();
         services.AddScoped<IRecordStore, ProductComponentRecordStore>();
         services.AddScoped<IRecordStore, ProductRelationshipRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyOptionRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyOverrideRecordStore>();
         services.AddScoped<IRecordStore, DiscountPolicyRecordStore>();
         services.AddScoped<IRecordStore, DiscountListRecordStore>();
         services.AddScoped<IRecordStore, DiscountListRangeRecordStore>();
@@ -1500,6 +1529,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IPriceCalculator, PriceCalculator>();
         services.AddScoped<IPriceItemResolver, PriceItemResolver>();
         services.AddScoped<ProductRelatedService>();
+        services.AddScoped<FamilyPropertyService>();
         services.AddScoped<IRecordStore, SalesTargetRecordStore>();
         services.AddScoped<IRecordStore, ForecastSubmissionRecordStore>();
         services.AddScoped<IRecordStore, ForecastItemRecordStore>();

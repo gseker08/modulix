@@ -35,6 +35,12 @@ internal static class PricingEndpoints
             CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
         ResourceEndpoints.MapResource<ProductRelationshipDto, SaveProductRelationshipRequest>(crm, "/api/crm", "product-relationships", CrmModule.Entities.ProductRelationship,
             CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
+        ResourceEndpoints.MapResource<ProductFamilyPropertyDto, SaveProductFamilyPropertyRequest>(crm, "/api/crm", "product-family-properties", CrmModule.Entities.ProductFamilyProperty,
+            CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
+        ResourceEndpoints.MapResource<ProductFamilyPropertyOptionDto, SaveProductFamilyPropertyOptionRequest>(crm, "/api/crm", "product-family-property-options", CrmModule.Entities.ProductFamilyPropertyOption,
+            CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
+        ResourceEndpoints.MapResource<ProductFamilyPropertyOverrideDto, SaveProductFamilyPropertyOverrideRequest>(crm, "/api/crm", "product-family-property-overrides", CrmModule.Entities.ProductFamilyPropertyOverride,
+            CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
         ResourceEndpoints.MapResource<DiscountPolicyDto, SaveDiscountPolicyRequest>(crm, "/api/crm", "discount-policies", CrmModule.Entities.DiscountPolicy,
             CrmModule.Permissions.PricesRead, CrmModule.Permissions.PricesWrite);
         ResourceEndpoints.MapResource<DiscountListDto, SaveDiscountListRequest>(crm, "/api/crm", "discount-lists", CrmModule.Entities.DiscountList,
