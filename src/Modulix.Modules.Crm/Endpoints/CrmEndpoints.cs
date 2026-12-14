@@ -64,6 +64,7 @@ internal static class CrmEndpoints
         ProductStarterPackEndpoints.Map(crm);
         PricingEndpoints.Map(crm);
         ProductRelationshipEndpoints.Map(crm);
+        ProductFamilyEndpoints.Map(crm);
         OpportunityEndpoints.Map(crm);
         ResourceEndpoints.MapResource<ActivityDto, SaveActivityRequest>(crm, "/api/crm", "activities", CrmModule.Entities.Activity,
             CrmModule.Permissions.ActivitiesRead, CrmModule.Permissions.ActivitiesWrite);

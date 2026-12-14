@@ -201,6 +201,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string ProductComponent = "crm.product-component";
         public const string DiscountPolicy = "crm.discount-policy";
         public const string ProductRelationship = "crm.product-relationship";
+        public const string ProductFamilyProperty = "crm.product-family-property";
+        public const string ProductFamilyPropertyOption = "crm.product-family-property-option";
+        public const string ProductFamilyPropertyOverride = "crm.product-family-property-override";
         public const string DiscountList = "crm.discount-list";
         public const string DiscountListRange = "crm.discount-list-range";
         public const string Quote = "crm.quote";
@@ -333,8 +336,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.LeadsExport, "Müşteri adayı listesini dışa aktarır", "Müşteri adayları"),
         new(Permissions.LeadFormsManage, "Müşteri adayı toplama formlarını ve entegrasyon sırlarını yönetir", "Müşteri adayı formları"),
         new(Permissions.LeadScoringManage, "Müşteri adayı puan kurallarını tanımlar ve değiştirir", "Müşteri adayı puanı"),
-        new(Permissions.ProductsRead, "Ürün, hizmet, kategori ve birimleri görüntüler", "Ürün kataloğu"),
-        new(Permissions.ProductsWrite, "Ürün, hizmet, kategori ve birim ekler, düzenler", "Ürün kataloğu"),
+        new(Permissions.ProductsRead, "Ürün, hizmet, ürün ailesi ve birimleri görüntüler", "Ürün kataloğu"),
+        new(Permissions.ProductsWrite, "Ürün, hizmet, ürün ailesi ve birim ekler, düzenler", "Ürün kataloğu"),
         new(Permissions.ProductCostsRead, "Ürün maliyetini görür ve düzenler", "Ürün maliyeti"),
         new(Permissions.PricesRead, "Fiyat listelerini, vergi oranlarını, kurları ve indirim politikalarını görüntüler; fiyat hesaplar", "Fiyatlandırma"),
         new(Permissions.PricesWrite, "Fiyat listesi, vergi oranı, kur ve indirim politikası ekler, düzenler, yayımlar", "Fiyatlandırma"),
@@ -1105,9 +1108,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             UserFields = ["userId"],
             References = new Dictionary<string, string> { ["activityId"] = Entities.Activity, ["contactId"] = Entities.Contact },
         },
-        new(Entities.ProductCategory, "Ürün kategorisi (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        new(Entities.ProductCategory, "Ürün ailesi (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
-            ["name"] = "Ad", ["parentId"] = "Üst kategori", ["isActive"] = "Aktif",
+            ["name"] = "Ad", ["parentId"] = "Üst aile", ["isActive"] = "Aktif",
         }, "name")
         {
             References = new Dictionary<string, string> { ["parentId"] = Entities.ProductCategory },
@@ -1126,7 +1129,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         }, "name"),
         new(Entities.Product, "Ürün / hizmet (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
-            ["code"] = "Kod", ["name"] = "Ad", ["description"] = "Açıklama", ["kind"] = "Tür", ["status"] = "Durum", ["categoryId"] = "Kategori",
+            ["code"] = "Kod", ["name"] = "Ad", ["description"] = "Açıklama", ["kind"] = "Tür", ["status"] = "Durum", ["categoryId"] = "Ürün ailesi",
             ["baseUnitId"] = "Temel birim", ["externalCode"] = "Dış sistem kodu", ["barcode"] = "Barkod", ["brand"] = "Marka", ["model"] = "Model",
             ["tags"] = "Etiketler", ["saleStart"] = "Satış başlangıcı", ["saleEnd"] = "Satış bitişi", ["taxCategory"] = "Vergi kategorisi",
             ["priceIncludesTax"] = "Fiyat vergi dahil", ["quantityPrecision"] = "Miktar hassasiyeti", ["cost"] = "Maliyet", ["costCurrency"] = "Maliyet para birimi",
@@ -1182,6 +1185,29 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         }, "relatedProductId")
         {
             References = new Dictionary<string, string> { ["productId"] = Entities.Product, ["relatedProductId"] = Entities.Product },
+        },
+        new(Entities.ProductFamilyProperty, "Ürün ailesi özelliği (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["familyId"] = "Ürün ailesi", ["key"] = "Anahtar", ["name"] = "Ad", ["dataType"] = "Veri türü", ["defaultValue"] = "Varsayılan değer",
+            ["isRequired"] = "Zorunlu", ["isHidden"] = "Gizli", ["minValue"] = "En küçük değer", ["maxValue"] = "En büyük değer",
+            ["maxLength"] = "En çok uzunluk", ["sortOrder"] = "Sıra", ["isActive"] = "Aktif",
+        }, "name")
+        {
+            References = new Dictionary<string, string> { ["familyId"] = Entities.ProductCategory },
+        },
+        new(Entities.ProductFamilyPropertyOption, "Aile özelliği seçeneği (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["propertyId"] = "Özellik", ["key"] = "Anahtar", ["label"] = "Etiket", ["sortOrder"] = "Sıra", ["isActive"] = "Aktif",
+        }, "label")
+        {
+            References = new Dictionary<string, string> { ["propertyId"] = Entities.ProductFamilyProperty },
+        },
+        new(Entities.ProductFamilyPropertyOverride, "Aile özelliği geçersiz kılma (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["familyId"] = "Ürün ailesi", ["propertyId"] = "Özellik", ["defaultValue"] = "Varsayılan değer", ["isRequired"] = "Zorunlu", ["isHidden"] = "Gizli",
+        }, "propertyId")
+        {
+            References = new Dictionary<string, string> { ["familyId"] = Entities.ProductCategory, ["propertyId"] = Entities.ProductFamilyProperty },
         },
         new(Entities.DiscountPolicy, "İndirim politikası (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
@@ -1499,6 +1525,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SurchargeRuleRecordStore>();
         services.AddScoped<IRecordStore, ProductComponentRecordStore>();
         services.AddScoped<IRecordStore, ProductRelationshipRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyOptionRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyOverrideRecordStore>();
         services.AddScoped<IRecordStore, DiscountPolicyRecordStore>();
         services.AddScoped<IRecordStore, DiscountListRecordStore>();
         services.AddScoped<IRecordStore, DiscountListRangeRecordStore>();
@@ -1530,6 +1559,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IPriceCalculator, PriceCalculator>();
         services.AddScoped<IPriceItemResolver, PriceItemResolver>();
         services.AddScoped<ProductRelatedService>();
+        services.AddScoped<FamilyPropertyService>();
         services.AddScoped<IRecordStore, SalesTargetRecordStore>();
         services.AddScoped<IRecordStore, ForecastSubmissionRecordStore>();
         services.AddScoped<IRecordStore, ForecastItemRecordStore>();

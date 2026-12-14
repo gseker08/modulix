@@ -22,7 +22,7 @@ internal sealed class ProductCategoryRecordStore(CrmStoreContext context) : CrmR
     protected override IReadOnlyList<RecordField<ProductCategory>> Fields { get; } =
     [
         Field.Text<ProductCategory>("name", ProductCategory.NameMaxLength, c => c.Name, (c, v) => c.Name = v!, required: true),
-        Field.Reference<ProductCategory, ProductCategory>("parentId", "Üst kategori bulunamadı.", c => c.ParentId, (c, v) => c.ParentId = v),
+        Field.Reference<ProductCategory, ProductCategory>("parentId", "Üst aile bulunamadı.", c => c.ParentId, (c, v) => c.ParentId = v),
         Field.Flag<ProductCategory>("isActive", c => c.IsActive, (c, v) => c.IsActive = v),
     ];
 
@@ -51,6 +51,27 @@ internal sealed class ProductCategoryRecordStore(CrmStoreContext context) : CrmR
 
             current = await Context.Data.Set<ProductCategory>().AsNoTracking().Where(c => c.Id == id).Select(c => c.ParentId).SingleOrDefaultAsync(cancellationToken);
         }
+
+        // Ürün ailesi özellikleri: taşınan alt ağacın anahtarları yeni üst zincirle çakışamaz, geçersiz kılmaları sahipsiz kalamaz.
+        Guid? storedParentId = await Context.Data.Set<ProductCategory>().AsNoTracking().Where(c => c.Id == entity.Id)
+            .Select(c => c.ParentId).SingleOrDefaultAsync(cancellationToken);
+        if (storedParentId != entity.ParentId && await Context.Data.Set<ProductFamilyProperty>().AnyAsync(cancellationToken))
+        {
+            List<FamilyNode> nodes = await FamilyLoader.LoadNodesAsync(Context.Data, cancellationToken);
+            List<FamilyPropertyRow> properties = await FamilyLoader.LoadPropertiesAsync(Context.Data, cancellationToken);
+            IReadOnlyList<string> conflicts = FamilyPropertyResolver.FindMoveConflicts(entity.Id, entity.ParentId, nodes, properties);
+            if (conflicts.Count > 0)
+            {
+                throw new RecordValidationException([new RecordFieldError("parentId", CrmMessages.Pricing.FamilyMoveConflict(string.Join(", ", conflicts)))]);
+            }
+
+            IReadOnlyList<string> orphaned = FamilyPropertyResolver.FindOrphanedOverrides(
+                entity.Id, entity.ParentId, nodes, properties, await FamilyLoader.LoadOverridesAsync(Context.Data, cancellationToken));
+            if (orphaned.Count > 0)
+            {
+                throw new RecordValidationException([new RecordFieldError("parentId", CrmMessages.Pricing.FamilyMoveOrphansOverrides(string.Join(", ", orphaned)))]);
+            }
+        }
     }
 
     protected override async Task BeforeDeleteAsync(ProductCategory entity, CancellationToken cancellationToken)
@@ -59,6 +80,12 @@ internal sealed class ProductCategoryRecordStore(CrmStoreContext context) : CrmR
             || await Context.Data.Set<Product>().AnyAsync(p => p.CategoryId == entity.Id, cancellationToken))
         {
             throw new RecordConflictException(CrmMessages.Pricing.CategoryInUse);
+        }
+
+        if (await Context.Data.Set<ProductFamilyProperty>().AnyAsync(p => p.FamilyId == entity.Id, cancellationToken)
+            || await Context.Data.Set<ProductFamilyPropertyOverride>().AnyAsync(o => o.FamilyId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.Pricing.FamilyHasProperties);
         }
     }
 }
@@ -591,7 +618,7 @@ internal sealed class ProductRecordStore(CrmStoreContext context) : CrmRecordSto
         Field.Text<Product>("description", Product.TextMaxLength, p => p.Description, (p, v) => p.Description = v),
         Field.Choice<Product>("kind", CatalogRules.Kinds, p => p.Kind, (p, v) => p.Kind = v),
         Field.Choice<Product>("status", CatalogRules.Statuses, p => p.Status, (p, v) => p.Status = v),
-        Field.Reference<Product, ProductCategory>("categoryId", "Kategori bulunamadı.", p => p.CategoryId, (p, v) => p.CategoryId = v),
+        Field.Reference<Product, ProductCategory>("categoryId", "Ürün ailesi bulunamadı.", p => p.CategoryId, (p, v) => p.CategoryId = v),
         Field.ReadOnly<Product>("categoryName", p => p.Category?.Name),
         Field.Reference<Product, MeasureUnit>("baseUnitId", "Birim bulunamadı.", p => p.BaseUnitId == Guid.Empty ? null : p.BaseUnitId,
             (p, v) => p.BaseUnitId = v ?? Guid.Empty, required: true),

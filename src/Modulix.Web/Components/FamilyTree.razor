@@ -1,0 +1,150 @@
+@* Ürün ailesi ağacı (UnitTree ile aynı CSS sınıfları): kökten başlayan açılır/kapanır ağaç, ada göre arama,
+   seçili düğüm vurgulu, pasif aile soluk ve "Pasif" rozetli. Veri düz listedir; ağacı ParentId'lerden kurar. *@
+<div class="unit-search">
+    <input class="form-control" type="search" aria-label="@Texts.Get("crm.productFamilies.search")" placeholder="@Texts.Get("crm.productFamilies.search")"
+           value="@search" @oninput="e => search = e.Value?.ToString() ?? string.Empty" />
+</div>
+
+@if (Families.Count == 0)
+{
+    <EmptyState Compact="true" Title="@Texts.Get("crm.productFamilies.noMatch")" />
+}
+else
+{
+    var visible = Visible();
+    if (visible.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("crm.productFamilies.noMatch")" />
+    }
+    else
+    {
+        <ul class="unit-tree" role="tree" aria-label="@Texts.Get("crm.productFamilies.tree")">
+            @foreach (var root in Children(null))
+            {
+                @Node(root, visible)
+            }
+        </ul>
+    }
+}
+
+@code {
+    private readonly HashSet<Guid> expanded = [];
+    private Guid lastSelected;
+    private string search = string.Empty;
+    private IReadOnlyList<ProductCategoryDto>? lastFamilies;
+    private bool initialized;
+
+    [Parameter, EditorRequired] public IReadOnlyList<ProductCategoryDto> Families { get; set; } = [];
+
+    [Parameter] public Guid? SelectedId { get; set; }
+
+    [Parameter] public EventCallback<Guid> OnSelect { get; set; }
+
+    private bool Searching => !string.IsNullOrWhiteSpace(search);
+
+    protected override void OnParametersSet()
+    {
+        if (!initialized && Families.Count > 0)
+        {
+            initialized = true;
+            if (Families.FirstOrDefault(u => u.ParentId is null) is { } root)
+            {
+                expanded.Add(root.Id);
+            }
+        }
+
+        // Seçili düğümün üstleri açılır (derin bağlantı ve taşıma sonrası düğüm görünür kalır).
+        if (SelectedId is { } selected && (selected != lastSelected || !ReferenceEquals(Families, lastFamilies)))
+        {
+            lastSelected = selected;
+            lastFamilies = Families;
+            var byId = Families.ToDictionary(u => u.Id);
+            var current = byId.GetValueOrDefault(selected)?.ParentId;
+            while (current is { } id && byId.TryGetValue(id, out var parent))
+            {
+                expanded.Add(id);
+                current = parent.ParentId;
+            }
+        }
+    }
+
+    private IEnumerable<ProductCategoryDto> Children(Guid? parentId) =>
+        Families.Where(u => u.ParentId == parentId).OrderBy(u => u.Name, StringComparer.CurrentCulture);
+
+    /// <summary>Aramada görünecek düğümler: adı eşleşen ve onun üstleri; arama yoksa boş küme "hepsi" demektir.</summary>
+    private HashSet<Guid> Visible()
+    {
+        if (!Searching)
+        {
+            return Families.Select(u => u.Id).ToHashSet();
+        }
+
+        var byId = Families.ToDictionary(u => u.Id);
+        var result = new HashSet<Guid>();
+        foreach (var family in Families.Where(u => u.Name.Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Guid? current = family.Id;
+            while (current is { } id && byId.TryGetValue(id, out var node))
+            {
+                result.Add(id);
+                current = node.ParentId;
+            }
+        }
+
+        return result;
+    }
+
+    private RenderFragment Node(ProductCategoryDto family, HashSet<Guid> visible)
+    {
+        if (!visible.Contains(family.Id))
+        {
+            return _ => { };
+        }
+
+        var children = Children(family.Id).Where(c => visible.Contains(c.Id)).ToList();
+        var hasChildren = Families.Any(u => u.ParentId == family.Id);
+        var open = hasChildren && (Searching ? children.Count > 0 : expanded.Contains(family.Id));
+        var active = family.Id == SelectedId;
+        return @<li role="treeitem" aria-selected="@(active ? "true" : "false")" aria-expanded="@(hasChildren ? (open ? "true" : "false") : null)">
+            @Row(family, hasChildren, open, active)
+            @if (open)
+            {
+                <ul role="group">
+                    @foreach (var child in children)
+                    {
+                        @Node(child, visible)
+                    }
+                </ul>
+            }
+        </li>;
+    }
+
+    private RenderFragment Row(ProductCategoryDto family, bool hasChildren, bool open, bool active) =>
+        @<div class="unit-tree-row @(active ? "active" : null) @(family.IsActive ? null : "closed")">
+            @if (hasChildren)
+            {
+                <IconAction Icon="@(open ? "chevron-down" : "chevron-right")"
+                            Label="@(open ? Texts.Get("admin.units.collapse") : Texts.Get("admin.units.expand"))"
+                            OnClick="() => Toggle(family.Id)" />
+            }
+            else
+            {
+                <span class="unit-tree-spacer" aria-hidden="true"></span>
+            }
+            <button type="button" class="unit-tree-select" aria-current="@(active ? "true" : null)" @onclick="() => OnSelect.InvokeAsync(family.Id)">
+                <span>@family.Name</span>
+                @if (!family.IsActive)
+                {
+                    <span class="badge text-bg-secondary">@Texts.Get("common.inactive")</span>
+                }
+            </button>
+        </div>;
+
+    private void Toggle(Guid id)
+    {
+        if (!expanded.Remove(id))
+        {
+            expanded.Add(id);
+        }
+    }
+}
