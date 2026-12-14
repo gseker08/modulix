@@ -72,6 +72,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string AssignmentRulesRead = "crm.assignment-rules.read";
         public const string AssignmentRulesManage = "crm.assignment-rules.manage";
 
+        // Mükerrer algılama kuralları (ADR-0013 eki): tanım okuma/yönetme (yayınlama ve geri alma da yönetme iznidir).
+        public const string DuplicateRulesRead = "crm.duplicate-rules.read";
+        public const string DuplicateRulesManage = "crm.duplicate-rules.manage";
+
         // Fırsat yaşam döngüsü (ADR-0017). Aşama değiştirme/bekletme ve kapatma (kazan/kaybet/iptal), mevcut rollerin davranışı
         // bozulmasın diye yazma izniyle de yapılabilir; yeniden açma ve dışa aktarma kesinlikle ayrı izindir ve hiçbir hazır rolde yoktur.
         public const string OpportunitiesChangeStage = "crm.opportunities.change-stage";
@@ -180,6 +184,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string SalesSequenceEnrollment = "crm.sales-sequence-enrollment";
         public const string LeadAssignmentRule = "crm.lead-assignment-rule";
         public const string LeadAssignmentRuleMember = "crm.lead-assignment-rule-member";
+        public const string DuplicateRule = "crm.duplicate-rule";
+        public const string DuplicateRuleCondition = "crm.duplicate-rule-condition";
         public const string Activity = "crm.activity";
         public const string ActivityLink = "crm.activity-link";
         public const string ActivityParticipant = "crm.activity-participant";
@@ -310,6 +316,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.SequencesManage, "Satış sırası tanımlar, adımlarını düzenler", "Satış sıraları"),
         new(Permissions.AssignmentRulesRead, "Müşteri adayı atama kurallarını görüntüler", "Atama kuralları"),
         new(Permissions.AssignmentRulesManage, "Müşteri adayı atama kuralı ve havuzunu tanımlar", "Atama kuralları"),
+        new(Permissions.DuplicateRulesRead, "Mükerrer algılama kurallarını görüntüler", "Mükerrer kuralları"),
+        new(Permissions.DuplicateRulesManage, "Mükerrer algılama kuralı tanımlar, yayınlar ve yayından kaldırır", "Mükerrer kuralları"),
         new(Permissions.ActivitiesRead, "Aktiviteleri görüntüler", "Aktiviteler"),
         new(Permissions.ActivitiesWrite, "Aktivite ekler, düzenler, tamamlar, iptal eder ve siler", "Aktiviteler"),
         new(Permissions.ActivitiesAssign, "Aktiviteyi başka kullanıcıya atar", "Aktiviteler"),
@@ -757,6 +765,16 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             PatternMessage = "1-9999 arası tam sayı girin.",
             MaxLength = 4,
         },
+        new(SettingKeys.DuplicateDetectionOnSave, "Kayıt sırasında mükerrer önerisi", "CRM Mükerrer algılama", SettingType.Choice, "true")
+        {
+            Description = "Evet seçilirse firma, kişi ve müşteri adayı kaydedilirken olası mükerrer kayıtlar önerilir. Hayır seçilirse öneri boş döner; kayıt hiçbir zaman engellenmez.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
+        new(SettingKeys.DuplicateDetectionOnLeadConvert, "Müşteri adayı dönüştürülürken mükerrer önerisi", "CRM Mükerrer algılama", SettingType.Choice, "true")
+        {
+            Description = "Evet seçilirse müşteri adayı dönüştürülürken olası mükerrer kayıtlar önerilir. Hayır seçilirse öneri boş döner; dönüştürme hiçbir zaman engellenmez.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
         // Fırsat politikası (ADR-0017). Modül ayarları yönetim ekranından düzenlenir; geçersiz biçim kaydedilmez.
         new(SettingKeys.OpportunityStageRequirements, "Fırsat aşama koşulları", "CRM Fırsat", SettingType.Text,
             "Proposal=amount|expectedCloseDate;Negotiation=amount|expectedCloseDate|contactId")
@@ -1041,6 +1059,17 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         })
         {
             References = new Dictionary<string, string> { ["ruleId"] = Entities.LeadAssignmentRule },
+        },
+        new(Entities.DuplicateRule, "Mükerrer kuralı (CRM)", Permissions.DuplicateRulesRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["entityType"] = "Kayıt türü", ["ignoreEmpty"] = "Boş değerleri yok say", ["status"] = "Durum",
+        }, "name"),
+        new(Entities.DuplicateRuleCondition, "Mükerrer kuralı koşulu (CRM)", Permissions.DuplicateRulesRead, new Dictionary<string, string>
+        {
+            ["ruleId"] = "Kural", ["field"] = "Alan", ["mode"] = "Eşleşme", ["length"] = "Karakter sayısı", ["position"] = "Sıra",
+        })
+        {
+            References = new Dictionary<string, string> { ["ruleId"] = Entities.DuplicateRule },
         },
         new(Entities.Competitor, "Rakip (CRM)", Permissions.CompetitorsRead, new Dictionary<string, string>
         {
@@ -1407,6 +1436,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// <summary>Takvim aboneliği (ICS) açık mı (varsayılan evet); kapalıyken üretme 409, herkese açık uç 404 döner.</summary>
         public const string CalendarFeedEnabled = "crm.calendar-feed.enabled";
         public const string LeadFirstContactTargetHours = "crm.lead.first-contact-target-hours";
+        public const string DuplicateDetectionOnSave = "crm.duplicate-detection.on-save";
+        public const string DuplicateDetectionOnLeadConvert = "crm.duplicate-detection.on-lead-convert";
         public const string OpportunityStageRequirements = "crm.opportunity.stage-requirements";
         public const string OpportunityStageProbabilities = "crm.opportunity.stage-probabilities";
         public const string OpportunityStaleDays = "crm.opportunity.stale-days";
@@ -1534,6 +1565,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SalesSequenceEnrollmentRecordStore>();
         services.AddScoped<IRecordStore, LeadAssignmentRuleRecordStore>();
         services.AddScoped<IRecordStore, LeadAssignmentRuleMemberRecordStore>();
+        services.AddScoped<IRecordStore, DuplicateRuleRecordStore>();
+        services.AddScoped<IRecordStore, DuplicateRuleConditionRecordStore>();
+        services.AddScoped<DuplicateRuleEngine>();
         services.AddScoped<OpportunityWorkflowGate>();
         services.AddScoped<OpportunityHistoryReader>();
         services.AddScoped<IOpportunityWorkflow, OpportunityWorkflow>();
@@ -1575,6 +1609,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<ILeadFormAdmin, LeadFormAdmin>();
         services.AddScoped<LeadIntakeAnchor>();
         services.AddScoped<LeadWorkflowGate>();
+        services.AddScoped<DuplicateRuleStatusGate>();
         services.AddScoped<CampaignLinkTrust>();
         services.AddScoped<ILeadQualificationRule, MinimumQualificationRule>();
         services.AddScoped<ILeadWorkflow, LeadWorkflow>();

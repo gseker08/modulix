@@ -1113,6 +1113,40 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.calendar-feed.conflict", "Takvim aboneliği aynı anda başka bir istekle değiştirildi; yeniden deneyin.");
     }
 
+    /// <summary>Mükerrer algılama kuralları: tanım, koşul ve yayın kuralları (ADR-0013 eki).</summary>
+    public static class DuplicateRules
+    {
+        public static ServerMessage NameTaken =>
+            ServerMessage.Of("crm.server.duplicate-rule.name-taken", "Bu adla bu kayıt türü için bir mükerrer kuralı zaten kayıtlı.");
+
+        public static ServerMessage RuleNotFound =>
+            ServerMessage.Of("crm.server.duplicate-rule.not-found", "Mükerrer kuralı bulunamadı.");
+
+        public static ServerMessage PublishedReadOnly =>
+            ServerMessage.Of("crm.server.duplicate-rule.published-read-only", "Yayındaki kural değiştirilemez ya da silinemez; önce yayından kaldırın.");
+
+        public static ServerMessage FieldNotAllowed =>
+            ServerMessage.Of("crm.server.duplicate-rule.field-not-allowed", "Bu alan bu kayıt türünün mükerrer kuralında kullanılamaz.");
+
+        public static ServerMessage SimilarNotAllowed =>
+            ServerMessage.Of("crm.server.duplicate-rule.similar-not-allowed", "Benzer eşleşmesi yalnızca firma unvanında ve kişi ad/soyadında kullanılabilir.");
+
+        public static ServerMessage ConditionCount(int max) =>
+            ServerMessage.Of("crm.server.duplicate-rule.condition-count", "Kuralın 1 ile {0} arasında koşulu olmalıdır.", max);
+
+        public static ServerMessage ContactExactOnly =>
+            ServerMessage.Of("crm.server.duplicate-rule.contact-exact-only", "Firma ve kişi kurallarında e-posta ve telefon yalnızca tam eşleşme olarak kullanılabilir.");
+
+        public static ServerMessage ContactSingle =>
+            ServerMessage.Of("crm.server.duplicate-rule.contact-single", "Bir kuralda en çok bir e-posta ya da telefon koşulu olabilir.");
+
+        public static ServerMessage StatusActionOnly =>
+            ServerMessage.Of("crm.server.duplicate-rule.status-action-only", "Kuralın durumu yalnızca yayınlama ve yayından kaldırma işlemleriyle değişir.");
+
+        public static ServerMessage PublishLimit(int max) =>
+            ServerMessage.Of("crm.server.duplicate-rule.publish-limit", "Bir kayıt türünde en çok {0} yayında kural olabilir.", max);
+    }
+
     /// <summary>Müşteri adayı atama kuralları: tanım ve havuz kuralları.</summary>
     public static class AssignmentRule
     {
