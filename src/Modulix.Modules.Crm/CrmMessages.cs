@@ -715,7 +715,7 @@ internal static class CrmMessages
     /// <summary>Ürün kataloğu, birim, vergi, kur, fiyat listesi, paket ve indirim politikası iletileri.</summary>
     public static class Pricing
     {
-        public static ServerMessage CategoryCycle => ServerMessage.Of("crm.server.pricing.category-cycle", "Kategori kendi altına taşınamaz (döngü).");
+        public static ServerMessage CategoryCycle => ServerMessage.Of("crm.server.pricing.category-cycle", "Ürün ailesi kendi altına taşınamaz (döngü).");
 
         public static ServerMessage SurchargeAmountRequired =>
             ServerMessage.Of("crm.server.pricing.surcharge-amount-required", "Bu kural türü için sıfırdan büyük bir tutar girin.");
@@ -748,7 +748,7 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.pricing.surcharge-list-invalid", "Liste geçersiz: çarpan anahtarları geçerli ve tekrarsız, koşullar anahtar, işleç ve değer içermelidir.");
 
         public static ServerMessage CategoryInUse =>
-            ServerMessage.Of("crm.server.pricing.category-in-use", "Alt kategorisi ya da ürünü olan kategori silinemez; pasifleştirin.");
+            ServerMessage.Of("crm.server.pricing.category-in-use", "Alt ailesi ya da ürünü olan ürün ailesi silinemez; pasifleştirin.");
 
         public static ServerMessage UnitFactorPositive =>
             ServerMessage.Of("crm.server.pricing.unit-factor-positive", "Dönüşüm katsayısı sıfırdan büyük olmalıdır.");

@@ -22,7 +22,7 @@ internal sealed class ProductCategoryRecordStore(CrmStoreContext context) : CrmR
     protected override IReadOnlyList<RecordField<ProductCategory>> Fields { get; } =
     [
         Field.Text<ProductCategory>("name", ProductCategory.NameMaxLength, c => c.Name, (c, v) => c.Name = v!, required: true),
-        Field.Reference<ProductCategory, ProductCategory>("parentId", "Üst kategori bulunamadı.", c => c.ParentId, (c, v) => c.ParentId = v),
+        Field.Reference<ProductCategory, ProductCategory>("parentId", "Üst aile bulunamadı.", c => c.ParentId, (c, v) => c.ParentId = v),
         Field.Flag<ProductCategory>("isActive", c => c.IsActive, (c, v) => c.IsActive = v),
     ];
 
@@ -611,7 +611,7 @@ internal sealed class ProductRecordStore(CrmStoreContext context) : CrmRecordSto
         Field.Text<Product>("description", Product.TextMaxLength, p => p.Description, (p, v) => p.Description = v),
         Field.Choice<Product>("kind", CatalogRules.Kinds, p => p.Kind, (p, v) => p.Kind = v),
         Field.Choice<Product>("status", CatalogRules.Statuses, p => p.Status, (p, v) => p.Status = v),
-        Field.Reference<Product, ProductCategory>("categoryId", "Kategori bulunamadı.", p => p.CategoryId, (p, v) => p.CategoryId = v),
+        Field.Reference<Product, ProductCategory>("categoryId", "Ürün ailesi bulunamadı.", p => p.CategoryId, (p, v) => p.CategoryId = v),
         Field.ReadOnly<Product>("categoryName", p => p.Category?.Name),
         Field.Reference<Product, MeasureUnit>("baseUnitId", "Birim bulunamadı.", p => p.BaseUnitId == Guid.Empty ? null : p.BaseUnitId,
             (p, v) => p.BaseUnitId = v ?? Guid.Empty, required: true),
