@@ -14,6 +14,7 @@ public class RecordShareCoverageTests
     private static readonly HashSet<string> Shared =
     [
         "src/Modulix.Core/Records/RecordPipeline.cs",
+        "src/Modulix.Infrastructure/Authorization/RecordShareService.cs",
         "src/Modulix.Modules.Crm/Records/ActivityChildStores.cs",
         "src/Modulix.Modules.Crm/Records/ActivityLinkTargets.cs",
         "src/Modulix.Modules.Crm/Records/CompanyContactRecordStore.cs",

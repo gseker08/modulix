@@ -56,6 +56,15 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// <summary>Firmaları / kişileri birleştirir (ADR-0013). Yazma izninden ayrıdır; hiçbir hazır role verilmez.</summary>
         public const string CompaniesMerge = "crm.companies.merge";
         public const string ContactsMerge = "crm.contacts.merge";
+
+        // Kayıt paylaşımı (ADR-0069): kaydı kişi ya da ekiple paylaşma/kaldırma. İzin anahtarı vermez, kayıt kapsamını genişletir; mevcut rollere
+        // otomatik eklenmez (bilinçli). Teklifte "crm.quotes.share" müşteri belgesi (PDF) paylaşımı için kullanıldığından kayıt paylaşımı ayrı anahtardır.
+        public const string CompaniesShare = "crm.companies.share";
+        public const string ContactsShare = "crm.contacts.share";
+        public const string LeadsShare = "crm.leads.share";
+        public const string OpportunitiesShare = "crm.opportunities.share";
+        public const string QuotesRecordShare = "crm.quotes.share-record";
+        public const string ActivitiesShare = "crm.activities.share";
         public const string OpportunitiesRead = "crm.opportunities.read";
         public const string OpportunitiesWrite = "crm.opportunities.write";
 
@@ -301,6 +310,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.CompaniesWrite, "Firma ekler, düzenler ve siler", "Firmalar"),
         new(Permissions.ContactsRead, "Kişileri görüntüler", "Kişiler"),
         new(Permissions.ContactsWrite, "Kişi ekler, düzenler ve siler", "Kişiler"),
+        new(Permissions.CompaniesShare, "Firmayı kişi ya da ekiple paylaşır", "Firmalar"),
+        new(Permissions.ContactsShare, "Kişiyi başka kişi ya da ekiple paylaşır", "Kişiler"),
+        new(Permissions.LeadsShare, "Müşteri adayını kişi ya da ekiple paylaşır", "Müşteri adayları"),
+        new(Permissions.OpportunitiesShare, "Fırsatı kişi ya da ekiple paylaşır", "Fırsatlar"),
+        new(Permissions.QuotesRecordShare, "Teklif kaydını kişi ya da ekiple paylaşır (müşteri belgesi paylaşımından ayrıdır)", "Teklifler"),
+        new(Permissions.ActivitiesShare, "Aktiviteyi kişi ya da ekiple paylaşır", "Aktiviteler"),
         new(Permissions.CompaniesMerge, "Mükerrer firmaları birleştirir", "Firmalar"),
         new(Permissions.ContactsMerge, "Mükerrer kişileri birleştirir", "Kişiler"),
         new(Permissions.OpportunitiesRead, "Fırsatları görüntüler", "Fırsatlar"),
@@ -706,7 +721,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [
                 Permissions.LeadsRead, Permissions.LeadsCreate, Permissions.LeadsUpdate, Permissions.LeadsDelete, Permissions.LeadsAssign,
                 Permissions.LeadsQualify, Permissions.LeadsDisqualify, Permissions.LeadsConvert, Permissions.LeadsExport,
-                Permissions.LeadFormsManage, Permissions.LeadScoringManage,
+                Permissions.LeadFormsManage, Permissions.LeadScoringManage, Permissions.LeadsShare,
             ],
             [])
         {
@@ -724,7 +739,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
                 Permissions.OpportunitiesReopen, Permissions.OpportunitiesExport, Permissions.OpportunityAmountsRead, Permissions.SalesReportsRead,
                 Permissions.SalesTargetsRead, Permissions.SalesTargetsManage, Permissions.ForecastsRead, Permissions.ForecastsWrite,
-                Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
+                Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen, Permissions.OpportunitiesShare,
             ],
             [])
         {
@@ -737,7 +752,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [
                 Permissions.QuotesRead, Permissions.QuotesWrite, Permissions.QuotesDiscount, Permissions.QuotesManualPrice, Permissions.QuotesApprove,
                 Permissions.QuotesPresent, Permissions.QuotesRecordDecision, Permissions.QuotesCancel, Permissions.QuotesShare,
-                Permissions.QuoteRulesManage, Permissions.QuotesExport, Permissions.QuoteCostsRead,
+                Permissions.QuoteRulesManage, Permissions.QuotesExport, Permissions.QuoteCostsRead, Permissions.QuotesRecordShare,
             ],
             [])
         {

@@ -292,6 +292,7 @@ public static class RecordsSetup
         services.TryAddScoped<IDataScopeService, MembershipDataScope>();
         services.TryAddScoped<IRecordShareResolver, RecordShareResolver>();
         services.TryAddScoped<IRecordShareCleanup, RecordShareCleanup>();
+        services.TryAddScoped<IRecordShareService, RecordShareService>();
         services.TryAddScoped<IRecordAccess, RecordAccess>();
         services.TryAddScoped<IFieldAccessService, PermissionFieldAccess>();
 
