@@ -40,6 +40,10 @@
                 }
             </div>
             <div class="header-actions">
+                @if (quote is not null)
+                {
+                    <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                }
                 <a class="btn btn-outline-secondary" href="crm/teklifler">@Texts.Get("crm.quoteDetail.backToList")</a>
             </div>
         </div>
@@ -695,9 +699,16 @@
             </section>
         }
     }
+
+    @if (quote is not null)
+    {
+        <RecordAccessDialog Open="accessOpen" EntityKey="quotes" RecordId="quote.Id" RecordName="@quote.Title" OnClose="() => accessOpen = false" />
+    }
 </AuthGate>
 
 @code {
+    private bool accessOpen;
+
     [Parameter] public Guid? Id { get; set; }
 
     private QuoteDto? quote;

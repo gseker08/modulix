@@ -50,6 +50,26 @@ public sealed class AccessKeyStatusTests : IClassFixture<ModulixApiFactory>, IAs
     }
 
     [Fact]
+    public async Task Missing_public_url_on_a_non_loopback_host_returns_an_empty_address()
+    {
+        // App:PublicUrl boş ve Host yerel değil: PublicUrl.Resolve atar, uç 500 yerine boş adres döner (arayüz uyarı gösterir).
+        var tenant = await factory.CreateTenantAsync();
+        var user = await factory.CreateUserAsync(tenant);
+        await using WebApplicationFactory<Program> noUrl = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", ""));
+        using HttpClient client = noUrl.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://app.example.test"),
+            HandleCookies = true,
+            AllowAutoRedirect = false,
+        });
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(user.Email!, ModulixApiFactory.Password))).StatusCode);
+
+        HttpResponseMessage response = await client.GetAsync(Status);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(string.Empty, (await response.Content.ReadFromJsonAsync<AccessKeyStatusDto>())!.McpUrl);
+    }
+
+    [Fact]
     public async Task Status_is_scoped_to_the_session_tenant()
     {
         using HttpClient on = await StartAsync(connectorEnabled: true);

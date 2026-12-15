@@ -18,6 +18,10 @@
                 @* Hata renk dışında "!" işareti ve gizli metinle de anlatılır. *@
                 <span class="record-tab-count record-tab-invalid"><span aria-hidden="true">!</span><span class="visually-hidden">@Texts.Get("common.tab.invalid", tab.Errors)</span></span>
             }
+            @if (tab.Dirty)
+            {
+                <span class="record-tab-count"><span aria-hidden="true">•</span><span class="visually-hidden">@Texts.Get("common.tab.dirty")</span></span>
+            }
         </button>
     }
 </div>

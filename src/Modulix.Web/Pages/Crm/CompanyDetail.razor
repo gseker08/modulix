@@ -41,6 +41,7 @@
                 </div>
             </div>
             <div class="header-actions">
+                <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
                 @if (Session.Can(CrmAccess.CompaniesMerge))
                 {
                     <a class="btn btn-outline-secondary" href="@($"crm/firmalar/{Id}/birlestir")">@Texts.Get("crm.company.merge")</a>
@@ -385,9 +386,13 @@
                                Saved="OpportunitySaved" Deleted="OpportunitySaved" Cancelled="() => editingOpportunity = false" />
         </Drawer>
     }
+
+    <RecordAccessDialog Open="accessOpen" EntityKey="companies" RecordId="Id" RecordName="@(company?.Name)" OnClose="() => accessOpen = false" />
 </AuthGate>
 
 @code {
+    private bool accessOpen;
+
     // Listeler sunucuda sayfalanır; özetler (sayı, toplam) sunucuda erişilebilir tüm kayıtlar üzerinden hesaplanır (ADR-0010).
     private const int ListSize = 20;
 

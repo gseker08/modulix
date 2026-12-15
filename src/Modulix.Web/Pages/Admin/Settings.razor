@@ -13,7 +13,13 @@
     {
         <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
     }
-    <h1>@Title</h1>
+    <div class="page-header">
+        <h1>@Title</h1>
+        @if (ModuleKey is not null && settings is not null && settings.Any(s => s.ModuleKey == ModuleKey && IsFeaturePreference(s)))
+        {
+            <a class="btn btn-tonal" href="modul-ayarlari/@ModuleKey/bolumler">@Texts.Get("modulefeatures.title")</a>
+        }
+    </div>
 
     @if (message is not null)
     {
@@ -32,113 +38,102 @@
             <LoadingState />
         }
     }
+    else if (tabs is null)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("admin.settings.empty")" />
+    }
     else
     {
-        @if (ModuleKey is not null && settings.Any(s => s.ModuleKey == ModuleKey && IsFeaturePreference(s)))
-        {
-            <p><a class="btn btn-tonal" href="modul-ayarlari/@ModuleKey/bolumler">@Texts.Get("modulefeatures.title")</a></p>
-        }
+        <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("admin.settings.groupSections")" />
 
-        @if (ModuleKey is not null && !settings.Any(InScope))
+        @for (int index = 0; index < groups.Count; index++)
         {
-            <EmptyState Compact="true" Title="@Texts.Get("admin.settings.empty")" />
-        }
-
-        <section class="record-form settings-group" hidden="@(ModuleKey is not null)">
-            <h2>@Texts.Get("admin.settings.logo")</h2>
-            @if (logoMessage is not null)
-            {
-                <div class="alert @(logoFailed ? "alert-danger" : "alert-success")" role="@(logoFailed ? "alert" : "status")">@logoMessage</div>
-            }
-            @if (Session.Logo is { } logo)
-            {
-                <p><img class="logo-preview" src="@logo.Url" alt="@Texts.Get("admin.settings.logoAlt")" /></p>
-            }
-            else
-            {
-                <p class="text-muted">@Texts.Get("admin.settings.noLogo")</p>
-            }
-            @if (canEdit)
-            {
-                <div class="form-actions">
-                    <label class="btn btn-outline-primary mb-0">
-                        @(Session.Logo is null ? Texts.Get("admin.settings.uploadLogo") : Texts.Get("admin.settings.changeLogo"))
-                        <InputFile class="visually-hidden" accept="image/png,image/jpeg" OnChange="UploadLogoAsync" disabled="@busy" />
-                    </label>
-                    @if (Session.Logo is not null)
+            IGrouping<string, SettingDto> group = groups[index];
+            string tabKey = GroupTabKey(index);
+            <TabPanel State="tabs" Key="@tabKey">
+                <form class="record-form settings-group" novalidate @onsubmit="() => SaveAsync(group.Key)" @onsubmit:preventDefault>
+                    @if (notices.TryGetValue(group.Key, out var notice))
                     {
-                        <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="RemoveLogoAsync">@Texts.Get("admin.settings.removeLogo")</button>
+                        <div class="alert alert-success" role="status">@notice</div>
                     }
-                </div>
-                <div class="form-text">@Texts.Get("admin.settings.logoHint")</div>
-            }
-        </section>
-
-        @foreach (var group in settings.Where(InScope).GroupBy(s => s.Group))
-        {
-            <form class="record-form settings-group" novalidate @onsubmit="() => SaveAsync(group.Key)" @onsubmit:preventDefault>
-                <h2>@group.Key</h2>
-                @if (notices.TryGetValue(group.Key, out var notice))
-                {
-                    <div class="alert alert-success" role="status">@notice</div>
-                }
-                @if (groupErrors.TryGetValue(group.Key, out var groupError))
-                {
-                    <div class="alert alert-danger" role="alert">@groupError</div>
-                }
-
-                <FormTabs Title="@group.Key" Label="@Texts.Get("admin.settings.groupSections")">
-                <div class="form-grid">
-                    @foreach (var setting in group)
+                    @if (groupErrors.TryGetValue(group.Key, out var groupError))
                     {
-                        var id = "s-" + setting.Key.Replace('.', '-');
-                        <div class="@(setting.Kind == SettingKind.MultilineText ? "span-all" : null)">
-                            <label class="form-label" for="@id">@setting.Label@(setting.Required ? " *" : null)</label>
-                            @switch (setting.Kind)
+                        <div class="alert alert-danger" role="alert">@groupError</div>
+                    }
+
+                    @if (group.Any(s => s.Section is null))
+                    {
+                        <div class="form-grid">
+                            @foreach (SettingDto setting in group.Where(s => s.Section is null))
                             {
-                                case SettingKind.Choice:
-                                    <select id="@id" class="form-select" disabled="@(!canEdit)"
-                                            value="@values[setting.Key]" @onchange="e => Set(setting, e.Value)">
-                                        @foreach (var option in setting.Options)
-                                        {
-                                            <option value="@option.Value">@option.Label</option>
-                                        }
-                                    </select>
-                                    break;
-                                case SettingKind.MultilineText:
-                                    <textarea id="@id" class="form-control" rows="3" maxlength="@setting.MaxLength" disabled="@(!canEdit)"
-                                              value="@values[setting.Key]" @onchange="e => Set(setting, e.Value)"></textarea>
-                                    break;
-                                case SettingKind.Text when setting.Key is SettingKeys.AccentLight or SettingKeys.AccentDark:
-                                    <AccentColorField Id="@id" Value="@values[setting.Key]" Dark="@(setting.Key == SettingKeys.AccentDark)"
-                                                      Disabled="@(!canEdit)" ValueChanged="v => Set(setting, v)" />
-                                    break;
-                                default:
-                                    <input id="@id" class="form-control" type="@InputType(setting.Kind)" maxlength="@setting.MaxLength"
-                                           disabled="@(!canEdit)" value="@values[setting.Key]" @onchange="e => Set(setting, e.Value)" />
-                                    break;
+                                @Field(setting)
                             }
-                            @if (setting.Description is { } description)
-                            {
-                                <div class="form-text">@description</div>
-                            }
-                            <FieldError Field="@setting.Key" Errors="errors" />
                         </div>
                     }
-                </div>
-                </FormTabs>
 
-                @if (canEdit)
-                {
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@(busy || !IsChanged(group))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                        @if (IsChanged(group))
-                        {
-                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => Reset(group)">@Texts.Get("common.dismiss")</button>
-                        }
-                    </div>
-                }
-            </form>
+                    @{
+                        int sectionIndex = 0;
+                    }
+                    @foreach (IGrouping<string?, SettingDto> block in group.Where(s => s.Section is not null).GroupBy(s => s.Section))
+                    {
+                        string sectionTitle = block.Key ?? string.Empty;
+                        <FormSection Title="@sectionTitle" Collapsible InitiallyCollapsed="@(sectionIndex > 0)" ForceOpen="@block.Any(HasError)">
+                            <div class="form-grid">
+                                @foreach (SettingDto setting in block)
+                                {
+                                    @Field(setting)
+                                }
+                            </div>
+                        </FormSection>
+                        sectionIndex++;
+                    }
+
+                    @if (canEdit)
+                    {
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" disabled="@(busy || !IsChanged(group))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                            @if (IsChanged(group))
+                            {
+                                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => Reset(group)">@Texts.Get("common.dismiss")</button>
+                            }
+                        </div>
+                    }
+                </form>
+            </TabPanel>
+        }
+
+        @if (ModuleKey is null)
+        {
+            <TabPanel State="tabs" Key="@LogoTabKey">
+                <section class="record-form settings-group">
+                    @if (logoMessage is not null)
+                    {
+                        <div class="alert @(logoFailed ? "alert-danger" : "alert-success")" role="@(logoFailed ? "alert" : "status")">@logoMessage</div>
+                    }
+                    @if (Session.Logo is { } logo)
+                    {
+                        <p><img class="logo-preview" src="@logo.Url" alt="@Texts.Get("admin.settings.logoAlt")" /></p>
+                    }
+                    else
+                    {
+                        <p class="text-muted">@Texts.Get("admin.settings.noLogo")</p>
+                    }
+                    @if (canEdit)
+                    {
+                        <div class="form-actions">
+                            <label class="btn btn-outline-primary mb-0">
+                                @(Session.Logo is null ? Texts.Get("admin.settings.uploadLogo") : Texts.Get("admin.settings.changeLogo"))
+                                <InputFile class="visually-hidden" accept="image/png,image/jpeg" OnChange="UploadLogoAsync" disabled="@busy" />
+                            </label>
+                            @if (Session.Logo is not null)
+                            {
+                                <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="RemoveLogoAsync">@Texts.Get("admin.settings.removeLogo")</button>
+                            }
+                        </div>
+                        <div class="form-text">@Texts.Get("admin.settings.logoHint")</div>
+                    }
+                </section>
+            </TabPanel>
         }
     }
 </AuthGate>
@@ -157,7 +152,12 @@
 
     private bool InScope(SettingDto setting) => setting.ModuleKey == (ModuleKey ?? CoreAccess.ModuleKey) && !IsFeaturePreference(setting);
 
+    private const string LogoTabKey = "logo";
+
     private IReadOnlyList<SettingDto>? settings;
+    private List<IGrouping<string, SettingDto>> groups = [];
+    private TabState? tabs;
+    private string? loadedModuleKey;
     private readonly Dictionary<string, string> values = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> notices = [];
     private readonly Dictionary<string, string> groupErrors = [];
@@ -180,9 +180,95 @@
         }
     }
 
+    private static string GroupTabKey(int index) => "g" + index;
+
+    // Her grup bir sekmedir; çekirdek ayarlarında Logo son sekmedir (kendi yükleme akışı, kirli işareti yok).
+    private IReadOnlyList<TabItem> TabItems
+    {
+        get
+        {
+            List<TabItem> items = [];
+            for (int index = 0; index < groups.Count; index++)
+            {
+                IGrouping<string, SettingDto> group = groups[index];
+                items.Add(new TabItem(GroupTabKey(index), group.Key, group.Count(), group.Count(HasError), IsChanged(group)));
+            }
+
+            if (ModuleKey is null)
+            {
+                items.Add(new TabItem(LogoTabKey, Texts.Get("admin.settings.logo")));
+            }
+
+            return items;
+        }
+    }
+
+    private bool HasError(SettingDto setting) => errors is not null && errors.TryGetValue(setting.Key, out string[]? messages) && messages.Length > 0;
+
+    private RenderFragment Field(SettingDto setting) => @<div class="@(setting.Kind == SettingKind.MultilineText ? "span-all" : null)">
+        @{
+            string id = "s-" + setting.Key.Replace('.', '-');
+        }
+        <label class="form-label" for="@id">@setting.Label@(setting.Required ? " *" : null)</label>
+        @switch (setting.Kind)
+        {
+            case SettingKind.Choice:
+                <select id="@id" class="form-select" disabled="@(!canEdit)"
+                        value="@values[setting.Key]" @onchange="e => Set(setting, e.Value)">
+                    @foreach (SettingOptionDto option in setting.Options)
+                    {
+                        <option value="@option.Value">@option.Label</option>
+                    }
+                </select>
+                break;
+            case SettingKind.MultilineText:
+                <textarea id="@id" class="form-control" rows="3" maxlength="@setting.MaxLength" disabled="@(!canEdit)"
+                          value="@values[setting.Key]" @onchange="e => Set(setting, e.Value)"></textarea>
+                break;
+            case SettingKind.Text when setting.Key is SettingKeys.AccentLight or SettingKeys.AccentDark:
+                <AccentColorField Id="@id" Value="@values[setting.Key]" Dark="@(setting.Key == SettingKeys.AccentDark)"
+                                  Disabled="@(!canEdit)" ValueChanged="v => Set(setting, v)" />
+                break;
+            default:
+                <input id="@id" class="form-control" type="@InputType(setting.Kind)" maxlength="@setting.MaxLength"
+                       disabled="@(!canEdit)" value="@values[setting.Key]" @onchange="e => Set(setting, e.Value)" />
+                break;
+        }
+        @if (setting.Description is { } description)
+        {
+            <div class="form-text">@description</div>
+        }
+        <FieldError Field="@setting.Key" Errors="errors" />
+    </div>;
+
+    // Sayfa modüller arasında yeniden kullanılır (yalnızca ModuleKey değişir): sekmeler yeni modüle göre baştan kurulur.
+    protected override void OnParametersSet()
+    {
+        if (settings is not null && loadedModuleKey != ModuleKey)
+        {
+            errors = null;
+            notices.Clear();
+            groupErrors.Clear();
+            logoMessage = null;
+            BuildGroups(resetTabs: true);
+        }
+    }
+
+    private void BuildGroups(bool resetTabs)
+    {
+        loadedModuleKey = ModuleKey;
+        groups = [.. settings!.Where(InScope).GroupBy(s => s.Group)];
+        if (resetTabs)
+        {
+            tabs = groups.Count > 0 || ModuleKey is null ? new TabState(groups.Count > 0 ? GroupTabKey(0) : LogoTabKey) : null;
+        }
+    }
+
     private void Load(IReadOnlyList<SettingDto> loaded)
     {
         settings = loaded;
+        BuildGroups(resetTabs: tabs is null);
+
         values.Clear();
         foreach (var setting in loaded)
         {
@@ -223,6 +309,11 @@
             new SaveSettingsRequest(changed.ToDictionary(s => s.Key, s => new SettingWriteDto(values[s.Key], s.Version))));
         busy = false;
         errors = result.FieldErrors;
+        if (result.Value is null)
+        {
+            // Hatalı alan başka sekmede kalmasın.
+            tabs!.RevealFirstFailing(TabItems);
+        }
 
         if (result.Value is { } saved)
         {
