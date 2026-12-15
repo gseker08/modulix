@@ -67,7 +67,7 @@
     @if (tabs.Active == QuotesTab)
     {
         <div id="tabpanel-quotes" role="tabpanel" aria-labelledby="tab-quotes" aria-busy="@(quotes.Loading ? "true" : "false")">
-            <AnalyticsStatus Loading="quotes.Loading" Error="quotes.Error" Forbidden="quotes.Forbidden" OnRetry="() => LoadAsync(quotes, QuotesTab)" />
+            <AnalyticsStatus Loading="quotes.Loading" Error="@quotes.Error" Forbidden="quotes.Forbidden" OnRetry="() => LoadAsync(quotes, QuotesTab)" />
             @if (quotes.Report is { } qr)
             {
                 var q = qr.Data;
@@ -176,7 +176,7 @@
     @if (tabs.Active == LeadsTab)
     {
         <div id="tabpanel-leads" role="tabpanel" aria-labelledby="tab-leads" aria-busy="@(leads.Loading ? "true" : "false")">
-            <AnalyticsStatus Loading="leads.Loading" Error="leads.Error" Forbidden="leads.Forbidden" OnRetry="() => LoadAsync(leads, LeadsTab)" />
+            <AnalyticsStatus Loading="leads.Loading" Error="@leads.Error" Forbidden="leads.Forbidden" OnRetry="() => LoadAsync(leads, LeadsTab)" />
             @if (leads.Report is { } lr)
             {
                 var l = lr.Data;
@@ -251,7 +251,7 @@
     @if (tabs.Active == StagesTab)
     {
         <div id="tabpanel-stages" role="tabpanel" aria-labelledby="tab-stages" aria-busy="@(stages.Loading ? "true" : "false")">
-            <AnalyticsStatus Loading="stages.Loading" Error="stages.Error" Forbidden="stages.Forbidden" OnRetry="() => LoadAsync(stages, StagesTab)" />
+            <AnalyticsStatus Loading="stages.Loading" Error="@stages.Error" Forbidden="stages.Forbidden" OnRetry="() => LoadAsync(stages, StagesTab)" />
             @if (stages.Report is { } sr)
             {
                 var s = sr.Data;
