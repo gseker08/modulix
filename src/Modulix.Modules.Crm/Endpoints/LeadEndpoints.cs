@@ -120,10 +120,12 @@ internal static class LeadEndpoints
     // ---- Olası eşleşmeler
 
     private static Task<IResult> DuplicatesAsync(
-        string? email, string? phone, string? companyName, string? website, Guid? excludeId, IRecordPipeline pipeline, CancellationToken ct) =>
-        MatchesAsync(email, phone, companyName, website, excludeId, pipeline, ct);
+        string? email, string? phone, string? companyName, string? website, string? firstName, string? lastName, Guid? excludeId,
+        IRecordPipeline pipeline, ITenantSettingReader settings, DuplicateRuleEngine engine, CancellationToken ct) =>
+        MatchesAsync(email, phone, companyName, website, firstName, lastName, excludeId, CrmModule.SettingKeys.DuplicateDetectionOnSave, pipeline, settings, engine, ct);
 
-    private static async Task<IResult> LeadDuplicatesAsync(Guid id, IRecordPipeline pipeline, CancellationToken ct)
+    private static async Task<IResult> LeadDuplicatesAsync(
+        Guid id, IRecordPipeline pipeline, ITenantSettingReader settings, DuplicateRuleEngine engine, CancellationToken ct)
     {
         var lead = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.Lead, id), ct);
         if (!lead.IsSuccess)
@@ -132,7 +134,9 @@ internal static class LeadEndpoints
         }
 
         string? Text(string name) => lead.Value!.Values[name]?.GetValue<string>();
-        return await MatchesAsync(Text("email"), Text("phone"), Text("companyName"), Text("website"), id, pipeline, ct);
+        return await MatchesAsync(
+            Text("email"), Text("phone"), Text("companyName"), Text("website"), Text("firstName"), Text("lastName"), id,
+            CrmModule.SettingKeys.DuplicateDetectionOnLeadConvert, pipeline, settings, engine, ct);
     }
 
     /// <summary>
@@ -156,8 +160,15 @@ internal static class LeadEndpoints
     /// birleştirilmez; aynı e-posta/telefon tek başına mükerrer kanıtı değildir (aynı kişinin farklı ihtiyacı yeni Lead olabilir).
     /// </summary>
     private static async Task<IResult> MatchesAsync(
-        string? email, string? phone, string? companyName, string? website, Guid? excludeId, IRecordPipeline pipeline, CancellationToken ct)
+        string? email, string? phone, string? companyName, string? website, string? firstName, string? lastName, Guid? excludeId,
+        string settingKey, IRecordPipeline pipeline, ITenantSettingReader settings, DuplicateRuleEngine engine, CancellationToken ct)
     {
+        // Kayıt ya da dönüştürme sırasında öneri kapalıysa liste boş döner (ayarlar: crm.duplicate-detection.on-save / on-lead-convert).
+        if (!await DuplicateDetectionSettings.EnabledAsync(settings, settingKey, ct))
+        {
+            return Results.Ok(new List<LeadMatchDto>());
+        }
+
         var found = new Dictionary<(string Kind, Guid Id), (string Title, string? Status, List<string> Reasons)>();
 
         async Task AddAsync(string entity, string kind, string filter, string? value, string reason, Func<RecordData, string> title)
@@ -194,10 +205,31 @@ internal static class LeadEndpoints
         string CompanyTitle(RecordData r) => r.Values["name"]?.GetValue<string>() ?? string.Empty;
         string ContactTitle(RecordData r) => $"{r.Values["firstName"]?.GetValue<string>()} {r.Values["lastName"]?.GetValue<string>()}".Trim();
 
-        await AddAsync(CrmModule.Entities.Lead, "Lead", "email", email, "Aynı e-posta", LeadTitle);
-        await AddAsync(CrmModule.Entities.Lead, "Lead", "phone", phone, "Aynı telefon", LeadTitle);
-        await AddAsync(CrmModule.Entities.Lead, "Lead", "companyName", companyName, "Aynı firma adı", LeadTitle);
-        await AddAsync(CrmModule.Entities.Lead, "Lead", "websiteDomain", website, "Aynı web alan adı", LeadTitle);
+        // Müşteri adayı türünde yayınlı kural varsa sabit aday süzgeçleri yerine kurallar çalışır; firma ve kişi blokları aynen kalır.
+        if (await engine.HasPublishedAsync(Domain.DuplicateRuleTypes.Lead, ct))
+        {
+            var outcome = await engine.FindAsync(Domain.DuplicateRuleTypes.Lead, new Dictionary<string, string?>
+            {
+                ["firstName"] = firstName, ["lastName"] = lastName, ["companyName"] = companyName, ["email"] = email, ["phone"] = phone,
+            }, excludeId, ct);
+            if (outcome.Error is { } failure)
+            {
+                return RecordProblems.ToProblem(failure);
+            }
+
+            foreach (var hit in outcome.Hits)
+            {
+                found[("Lead", hit.Item.Id)] = (LeadTitle(hit.Item), hit.Item.Values["status"]?.GetValue<string>(), [.. hit.RuleNames.Select(n => $"Kural: {n}")]);
+            }
+        }
+        else
+        {
+            await AddAsync(CrmModule.Entities.Lead, "Lead", "email", email, "Aynı e-posta", LeadTitle);
+            await AddAsync(CrmModule.Entities.Lead, "Lead", "phone", phone, "Aynı telefon", LeadTitle);
+            await AddAsync(CrmModule.Entities.Lead, "Lead", "companyName", companyName, "Aynı firma adı", LeadTitle);
+            await AddAsync(CrmModule.Entities.Lead, "Lead", "websiteDomain", website, "Aynı web alan adı", LeadTitle);
+        }
+
         await AddAsync(CrmModule.Entities.Company, "Company", "contactValue", email, "Aynı e-posta", CompanyTitle);
         await AddAsync(CrmModule.Entities.Company, "Company", "contactValue", phone, "Aynı telefon", CompanyTitle);
         await AddAsync(CrmModule.Entities.Contact, "Contact", "contactValue", email, "Aynı e-posta", ContactTitle);

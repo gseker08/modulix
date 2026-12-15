@@ -83,3 +83,10 @@ Birleştirme **sözleşmesi** çekirdekte (`IMergeableRecordStore`, `MergeReques
 - Lokasyon kodu çakışması ve döngü kullanıcıya engel olarak gösterilir ama arayüzde çözüm aracı yoktur (kullanıcı kodu yeniden adlandırır / ilişkiyi kaldırır, sonra tekrar dener).
 - Birleştirmenin geri alınması ve toplu (arka plan) birleştirme yoktur.
 - Arayüz (öneri paneli, birleştirme sihirbazı) derlenir ve API'si entegrasyon testlerinden geçer; tarayıcıda elle denenmedi.
+
+
+## Ek: yapılandırılabilir kurallar (14.12.2026)
+
+Sabit ad/e-posta/telefon eşleşmesi, firmanın tanımlayabildiği mükerrer kurallarıyla genişletildi (`crm.DuplicateRules` + `crm.DuplicateRuleConditions`, RLS'li). Kural bir kayıt türüne bağlıdır; 1-3 koşul VE, kurallar VEYA ile birleşir, sonuç en çok 10 kayıttır. Eşleşme biçimleri: tam, ilk N, son N (N 1-50), benzer (yalnız firma unvanı ve kişi ad/soyadı). Kural Taslak/Yayında olur; yayınlı kural salt okunurdur ve tür başına en çok 5 yayınlı kural bulunur (sayım ve yazma tenant kilidi altında aynı işlemde). Türde yayınlı kural yoksa bu kararın sabit davranışı aynen sürer; varsa o tür için ad/e-posta/telefon bloğu yerine kurallar çalışır, vergi numarası kesin eşleşmesi değişmez. Denetim yine uyarıdır, kaydı engellemez; aramalar kayıt boru hattından (kapsam, alan yetkisi) geçer. Ayarlar `crm.duplicate-detection.on-save` ve `on-lead-convert`.
+
+Aday havuzu: kuralın ana (süzgeç) koşuluyla boru hattından en çok 20 kayıt çekilir, diğer koşullar bu havuzda bellekte değerlendirilir; ana koşula uyan 20'den fazla kayıt varsa havuzun dışında kalanlar önerilmez (yanlış negatif kabul edilen bir sınırdır). Firma/kişide e-posta ve telefon iletişim noktasında aranır: yalnız tam eşleşme, kural başına en çok bir tane ve varsa ana koşul odur. Durum yalnız yayınlama/yayından kaldırma uçlarından değişir; kural adı (tenant, tür, ad) bazında benzersizdir.
