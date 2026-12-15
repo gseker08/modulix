@@ -10,6 +10,14 @@ namespace Modulix.Infrastructure.Identity;
 /// <summary>Anahtar listesi satırı; özet ve ham değer içermez.</summary>
 public sealed record AccessKeyInfo(Guid Id, string Name, string Hint, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked);
 
+/// <summary>Yönetici listesi satırı: sahibin görünen adı ve e-postası dahil; özet ve ham değer içermez.</summary>
+public sealed record TenantAccessKeyInfo(
+    Guid Id, Guid UserId, string Name, string Hint, string OwnerName, string? OwnerEmail,
+    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked);
+
+/// <summary>Yönetici iptalinin sonucu: anahtarın sahibi ve adı (bildirim ve denetim için).</summary>
+public sealed record RevokedAccessKey(Guid UserId, string Name, string OwnerName, string? OwnerEmail);
+
 /// <summary>Doğrulanmış anahtarın kimliği (kimlik doğrulama şeması için).</summary>
 public sealed record ActiveAccessKey(Guid Id, Guid UserId, Guid TenantId, string Scope);
 
@@ -129,6 +137,43 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
             .Where(k => k.Id == id && k.UserId == userId && k.TenantId == tenantId && k.RevokedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(k => k.RevokedAt, now), cancellationToken);
         return changed > 0;
+    }
+
+    /// <summary>Firmadaki bütün anahtarlar (sahibi fark etmez; iptal ve süresi dolanlar dahil), yeniden eskiye, en çok 200.</summary>
+    public async Task<IReadOnlyList<TenantAccessKeyInfo>> ListForTenantAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        List<TenantAccessKeyInfo> list = await (
+                from k in db.AccessKeys.AsNoTracking()
+                join u in db.Users.AsNoTracking() on k.UserId equals u.Id
+                where k.TenantId == tenantId
+                orderby k.CreatedAt descending
+                select new TenantAccessKeyInfo(k.Id, k.UserId, k.Name, k.Hint, u.DisplayName, u.Email, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.RevokedAt != null))
+            .Take(200)
+            .ToListAsync(cancellationToken);
+        return list;
+    }
+
+    /// <summary>
+    /// Yönetici iptali: sahibi fark etmez, yalnızca bu firma. Bulunamayan, başka firmanın ya da zaten iptal edilmiş anahtar için <c>null</c>.
+    /// </summary>
+    public async Task<RevokedAccessKey?> RevokeInTenantAsync(Guid id, Guid tenantId, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = time.GetUtcNow();
+        int changed = await db.AccessKeys
+            .Where(k => k.Id == id && k.TenantId == tenantId && k.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(k => k.RevokedAt, now), cancellationToken);
+        if (changed == 0)
+        {
+            return null;
+        }
+
+        // Sahip ve ad aynı firma süzgeciyle okunur (iptal yazıldıktan sonra).
+        return await (
+                from k in db.AccessKeys.AsNoTracking()
+                join u in db.Users.AsNoTracking() on k.UserId equals u.Id
+                where k.Id == id && k.TenantId == tenantId
+                select new RevokedAccessKey(k.UserId, k.Name, u.DisplayName, u.Email))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     /// <summary>Ham anahtara karşılık gelen etkin (iptal edilmemiş, süresi dolmamış) anahtar; yoksa <c>null</c>.</summary>

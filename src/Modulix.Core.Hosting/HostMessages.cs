@@ -287,6 +287,9 @@ public static class HostMessages
         public static ServerMessage AccessKeySupport =>
             ServerMessage.Of("host.server.account.access-key-support", "Destek erişimiyle erişim anahtarı üretilemez.");
 
+        public static ServerMessage AccessKeySupportRevoke =>
+            ServerMessage.Of("host.server.account.access-key-support-revoke", "Destek erişimiyle erişim anahtarı iptal edilemez.");
+
         public static ServerMessage AccessKeyInvalidName =>
             ServerMessage.Of("host.server.account.access-key-invalid-name", "Anahtar adı 1-100 karakter olmalı.");
 
