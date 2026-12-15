@@ -114,6 +114,7 @@ internal sealed class ContractLineConfiguration : IEntityTypeConfiguration<Contr
         builder.Property(l => l.Description).HasMaxLength(ContractLine.TextMaxLength);
         builder.Property(l => l.UnitName).HasMaxLength(ContractLine.UnitMaxLength);
         builder.Property(l => l.BillingPeriod).HasMaxLength(ContractLine.PeriodMaxLength);
+        builder.Property(l => l.PropertiesJson);
         builder.Property(l => l.Quantity).HasPrecision(18, 6);
         builder.Property(l => l.UnitPrice).HasPrecision(18, 6);
         builder.Property(l => l.DiscountPercent).HasPrecision(9, 4);

@@ -272,6 +272,9 @@ internal sealed class OrderFromQuote(
                     ["sourceQuoteId"] = quote.QuoteId.ToString(),
                     ["sourceQuoteLineKey"] = line.StableKey.ToString(),
                 };
+                // Özellik değerleri anlık kopyadır; kısmi dönüşümde her sipariş satırına aynen yazılır. Alan sistem alanıdır (yalnızca bu kapı açıkken yazılır).
+                Set(lineValues, "propertiesJson", Modulix.Shared.Crm.LinePropertySnapshot.Serialize(
+                    line.Properties?.Select(p => new Modulix.Shared.Crm.LinePropertyCopyDto(p.Key, p.Name, p.DataType, p.Value, p.OptionLabel))));
                 var added = await pipeline.CreateAsync(new RecordCommand(OrdersModule.Entities.OrderLine, null, lineValues), ct);
                 if (!added.IsSuccess)
                 {

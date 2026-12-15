@@ -118,6 +118,7 @@
                                     @line.Name
                                     @if (line.ProductCode is not null) { <small class="text-muted">@line.ProductCode</small> }
                                     @if (line.IsCancelled) { <span class="badge stage-cancelled">@Texts.Get("orders.detail.cancelled-badge")</span> }
+                                    <LinePropertyList Items="LinePropertySnapshot.Parse(line.PropertiesJson)" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" />
                                 </td>
                                 <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, line.Kind)</td>
                                 <td data-label="@Texts.Get("orders.detail.col.quantity")" class="text-end">

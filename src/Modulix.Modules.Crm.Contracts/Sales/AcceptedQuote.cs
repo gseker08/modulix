@@ -3,6 +3,9 @@ namespace Modulix.Modules.Crm.Contracts.Sales;
 // Kabul edilen teklifin sipariş/sözleşme gibi sonraki modüllere devri için entegrasyon sözleşmesi (ADR-0019, dilim 7). Sipariş ya da sözleşme
 // modülü henüz yoktur; bu sözleşme onların CRM'e bağlanmadan (yalnızca CRM sözleşme projesi üzerinden) kabul edilmiş teklifi okuyabilmesi içindir.
 
+/// <summary>Kalemin özellik değerinin anlık kopyası (ürün ailesi özelliği). Yalnızca dolu değerler taşınır.</summary>
+public sealed record AcceptedQuoteLineProperty(string Key, string Name, string DataType, string? Value, string? OptionLabel);
+
 /// <summary>Kabul edilen teklifin kalemi. Değerler teklifin sunulduğu andaki kopyadır (katalog değişse de aynı kalır).</summary>
 public sealed record AcceptedQuoteLine(
     Guid StableKey,
@@ -33,6 +36,9 @@ public sealed record AcceptedQuoteLine(
     public decimal ListAmount { get; init; }
 
     public decimal LineDiscount { get; init; }
+
+    /// <summary>Kalemin dolu özellik değerleri (teklifteki sırayla; anlık kopya). Boş ya da null = özellik yok.</summary>
+    public IReadOnlyList<AcceptedQuoteLineProperty>? Properties { get; init; }
 }
 
 /// <summary>

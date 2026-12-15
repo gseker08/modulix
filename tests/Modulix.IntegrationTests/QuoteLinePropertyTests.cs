@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
+using Modulix.Shared.Contracts;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Orders;
+using Modulix.Shared.Records;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -251,6 +254,180 @@ public class QuoteLinePropertyTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(HttpStatusCode.NotFound, (await ownClient.GetAsync($"/api/crm/quotes/{quote.Id}/line-properties")).StatusCode);
     }
 
+    [Fact]
+    public async Task Presented_document_and_public_view_carry_filled_line_properties_with_option_labels()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto quote = await NewQuoteAsync(admin, s.CompanyId);
+        await AddLineAsync(admin, quote.Id, f.Product.Id, Props((f.Color.Key, f.Blue.Key), (f.Weight.Key, "5.5")));
+        await AddLineAsync(admin, quote.Id, f.Plain.Id);
+        await PresentAsync(admin, quote.Id);
+
+        QuoteDocumentDto document = Assert.Single((await admin.GetFromJsonAsync<List<QuoteDocumentDto>>($"/api/crm/quotes/{quote.Id}/documents"))!);
+        Assert.Equal(4, document.TemplateVersion);
+        byte[] pdf = await admin.GetByteArrayAsync($"/api/crm/quotes/{quote.Id}/documents/{document.Id}/file");
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));
+
+        HttpResponseMessage link = await admin.PostAsJsonAsync($"/api/crm/quotes/{quote.Id}/share-links", new CreateQuoteShareLinkRequest());
+        Assert.True(link.StatusCode == HttpStatusCode.Created, await link.Content.ReadAsStringAsync());
+        string token = (await link.Content.ReadFromJsonAsync<QuoteShareLinkCreatedDto>())!.Token;
+        using HttpClient anonymous = factory.CreateClient();
+        HttpResponseMessage viewResponse = await anonymous.PostAsJsonAsync($"/api/public/quotes/{s.Tenant.Slug}/view", new PublicQuoteTokenRequest(token));
+        Assert.True(viewResponse.StatusCode == HttpStatusCode.OK, await viewResponse.Content.ReadAsStringAsync());
+        PublicQuoteView view = (await viewResponse.Content.ReadFromJsonAsync<PublicQuoteView>())!;
+
+        PublicQuoteLine withProps = view.Content!.Lines.Single(l => l.Properties is { Count: > 0 });
+        Assert.Equal(2, withProps.Properties!.Count);
+        LinePropertyCopyDto color = withProps.Properties.Single(p => p.Key == f.Color.Key);
+        Assert.Equal((f.Blue.Key, "Mavi", "Choice"), (color.Value, color.OptionLabel, color.DataType));
+        Assert.DoesNotContain(withProps.Properties, p => p.Key == f.Note.Key || string.IsNullOrWhiteSpace(p.Value));
+        Assert.Null(view.Content.Lines.Single(l => !ReferenceEquals(l, withProps)).Properties);
+    }
+
+    [Fact]
+    public async Task Accepted_quote_becomes_orders_with_a_property_snapshot_on_every_partial_line_and_in_the_handover()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto accepted = await AcceptedQuoteAsync(admin, s, f);
+
+        AcceptedQuoteDto handover = (await admin.GetFromJsonAsync<AcceptedQuoteDto>($"/api/crm/quotes/{accepted.Id}/handover"))!;
+        AcceptedQuoteLineDto handoverLine = handover.Lines.Single(l => l.Name == "Cihaz");
+        Assert.Equal(2, handoverLine.Properties!.Count);
+        Assert.Equal("Mavi", handoverLine.Properties!.Single(p => p.Key == f.Color.Key).OptionLabel);
+        Assert.Null(handover.Lines.Single(l => l.Name == "Düz").Properties);
+
+        OrderSourceDto preview = (await admin.GetFromJsonAsync<OrderSourceDto>($"/api/orders/from-quote/{accepted.Id}"))!;
+        Guid device = preview.Lines.Single(l => l.Name == "Cihaz").StableKey;
+        Guid plain = preview.Lines.Single(l => l.Name == "Düz").StableKey;
+
+        OrderDto first = await PostAsync<OrderDto>(admin, $"/api/orders/from-quote/{accepted.Id}", new CreateOrderFromQuoteRequest("Partial", [new(device, 1m)]));
+        OrderDto second = await PostAsync<OrderDto>(admin, $"/api/orders/from-quote/{accepted.Id}", new CreateOrderFromQuoteRequest("Partial", [new(device, 3m), new(plain, 1m)]));
+
+        OrderLineDto firstLine = (await OrderLinesAsync(admin, first.Id)).Single();
+        OrderLineDto secondDevice = (await OrderLinesAsync(admin, second.Id)).Single(l => l.Name == "Cihaz");
+        OrderLineDto secondPlain = (await OrderLinesAsync(admin, second.Id)).Single(l => l.Name == "Düz");
+        Assert.False(string.IsNullOrWhiteSpace(firstLine.PropertiesJson));
+        Assert.Equal(firstLine.PropertiesJson, secondDevice.PropertiesJson);
+        Assert.Null(secondPlain.PropertiesJson);
+
+        IReadOnlyList<LinePropertyCopyDto> copies = LinePropertySnapshot.Parse(firstLine.PropertiesJson);
+        Assert.Equal(new[] { f.Color.Key, f.Weight.Key }.OrderBy(k => k, StringComparer.Ordinal).ToArray(), copies.Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+        LinePropertyCopyDto blue = copies.Single(c => c.Key == f.Color.Key);
+        Assert.Equal((f.Blue.Key, "Mavi", "Renk"), (blue.Value, blue.OptionLabel, blue.Name));
+        Assert.Equal("5.5", copies.Single(c => c.Key == f.Weight.Key).Value);
+    }
+
+    [Fact]
+    public async Task Accepted_quote_becomes_a_contract_with_a_property_snapshot_on_the_line()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto accepted = await AcceptedQuoteAsync(admin, s, f);
+
+        ContractDto contract = await CreateContractAsync(admin, accepted.Id);
+        List<ContractLineDto> lines = await ContractLinesAsync(admin, contract.Id);
+        ContractLineDto device = lines.Single(l => l.Name == "Cihaz");
+        IReadOnlyList<LinePropertyCopyDto> copies = LinePropertySnapshot.Parse(device.PropertiesJson);
+        Assert.Equal(2, copies.Count);
+        Assert.Equal("Mavi", copies.Single(c => c.Key == f.Color.Key).OptionLabel);
+        Assert.Null(lines.Single(l => l.Name == "Düz").PropertiesJson);
+    }
+
+    [Fact]
+    public async Task Order_and_contract_line_snapshots_cannot_be_changed_through_updates()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto accepted = await AcceptedQuoteAsync(admin, s, f);
+        const string forged = "[{\"key\":\"sahte\",\"name\":\"Sahte\",\"dataType\":\"Text\",\"value\":\"x\",\"optionLabel\":null}]";
+
+        OrderDto order = await PostAsync<OrderDto>(admin, $"/api/orders/from-quote/{accepted.Id}", new CreateOrderFromQuoteRequest());
+        OrderLineDto orderLine = (await OrderLinesAsync(admin, order.Id)).Single(l => l.Name == "Cihaz");
+        string? orderBefore = orderLine.PropertiesJson;
+        HttpResponseMessage orderPut = await admin.PutAsJsonAsync($"/api/orders/order-lines/{orderLine.Id}",
+            new { version = orderLine.Version, description = "Not", propertiesJson = forged });
+        Assert.True((int)orderPut.StatusCode < 500, await orderPut.Content.ReadAsStringAsync());
+        OrderLineDto orderAfter = (await OrderLinesAsync(admin, order.Id)).Single(l => l.Name == "Cihaz");
+        Assert.Equal(orderBefore, orderAfter.PropertiesJson);
+        Assert.DoesNotContain("sahte", orderAfter.PropertiesJson);
+        Assert.Null((await OrderLinesAsync(admin, order.Id)).Single(l => l.Name == "Düz").PropertiesJson);
+
+        ContractDto contract = await CreateContractAsync(admin, accepted.Id);
+        ContractLineDto contractLine = (await ContractLinesAsync(admin, contract.Id)).Single(l => l.Name == "Cihaz");
+        HttpResponseMessage contractPut = await admin.PutAsJsonAsync($"/api/contracts/contract-lines/{contractLine.Id}",
+            new
+            {
+                contractId = contract.Id, name = contractLine.Name, kind = contractLine.Kind, quantity = contractLine.Quantity, unitPrice = contractLine.UnitPrice,
+                taxRatePercent = contractLine.TaxRatePercent, version = contractLine.Version, propertiesJson = forged,
+            });
+        Assert.True((int)contractPut.StatusCode < 500, await contractPut.Content.ReadAsStringAsync());
+        ContractLineDto contractAfter = (await ContractLinesAsync(admin, contract.Id)).Single(l => l.Name == "Cihaz");
+        Assert.Equal(contractLine.PropertiesJson, contractAfter.PropertiesJson);
+        Assert.DoesNotContain("sahte", contractAfter.PropertiesJson);
+        Assert.Null((await ContractLinesAsync(admin, contract.Id)).Single(l => l.Name == "Düz").PropertiesJson);
+    }
+
+    [Fact]
+    public async Task Order_contract_and_handover_snapshots_never_cross_tenants()
+    {
+        S a = await SetUpAsync();
+        S b = await SetUpAsync();
+        using HttpClient adminA = await LoginAsync(a.Admin);
+        using HttpClient adminB = await LoginAsync(b.Admin);
+        F f = await NewFamilyAsync(adminA, a);
+        QuoteDto accepted = await AcceptedQuoteAsync(adminA, a, f);
+        OrderDto order = await PostAsync<OrderDto>(adminA, $"/api/orders/from-quote/{accepted.Id}", new CreateOrderFromQuoteRequest());
+        ContractDto contract = await CreateContractAsync(adminA, accepted.Id);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"/api/crm/quotes/{accepted.Id}/handover")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"/api/orders/orders/{order.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"/api/contracts/contracts/{contract.Id}")).StatusCode);
+
+        string orderLines = await adminB.GetStringAsync($"/api/orders/order-lines?orderId={order.Id}");
+        string orderList = await adminB.GetStringAsync("/api/orders/order-lines");
+        string contractLines = await adminB.GetStringAsync($"/api/contracts/contract-lines?contractId={contract.Id}");
+        string contractList = await adminB.GetStringAsync("/api/contracts/contract-lines");
+        foreach (string body in new[] { orderLines, orderList, contractLines, contractList })
+        {
+            Assert.DoesNotContain(f.Blue.Key, body);
+            Assert.DoesNotContain("Mavi", body);
+            Assert.DoesNotContain("Cihaz", body);
+        }
+    }
+
+    [Fact]
+    public async Task Snapshot_lines_need_read_permissions_of_their_own_module()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto accepted = await AcceptedQuoteAsync(admin, s, f);
+        OrderDto order = await PostAsync<OrderDto>(admin, $"/api/orders/from-quote/{accepted.Id}", new CreateOrderFromQuoteRequest());
+        ContractDto contract = await CreateContractAsync(admin, accepted.Id);
+
+        // Yalnız CRM kişi izni olan kullanıcı sipariş, sözleşme ve teklif devrini okuyamaz.
+        ModulixUser outsider = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id, [ContactsRead], Scope.All, outsider);
+        using HttpClient outsiderClient = await LoginAsync(outsider);
+        Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.GetAsync($"/api/orders/order-lines?orderId={order.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.GetAsync($"/api/contracts/contract-lines?contractId={contract.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.GetAsync($"/api/crm/quotes/{accepted.Id}/handover")).StatusCode);
+
+        // Yalnız teklif okuyan devri görür ama sipariş ve sözleşme satırını görmez.
+        ModulixUser quoteReader = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id, [QuotesRead], Scope.All, quoteReader);
+        using HttpClient quoteReaderClient = await LoginAsync(quoteReader);
+        Assert.Equal(HttpStatusCode.OK, (await quoteReaderClient.GetAsync($"/api/crm/quotes/{accepted.Id}/handover")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await quoteReaderClient.GetAsync($"/api/orders/order-lines?orderId={order.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await quoteReaderClient.GetAsync($"/api/contracts/contract-lines?contractId={contract.Id}")).StatusCode);
+    }
+
     // ---- yardımcılar
 
     private sealed record S(Core.Platform.Tenant Tenant, ModulixUser Admin, Guid CompanyId);
@@ -291,6 +468,29 @@ public class QuoteLinePropertyTests(ModulixApiFactory factory) : IClassFixture<M
         ProductDto plain = await PostAsync<ProductDto>(client, "/api/crm/products", new SaveProductRequest("QLP-2", "Ailesiz ürün", unit.Id, Status: "Active"));
         return new F(root, child, product, plain, color, weight, note, hidden, inactive, red, blue);
     }
+
+    // Kabul edilmiş teklif: "Cihaz" (4 adet, Mavi + 5.5; Not boş) ve özelliksiz "Düz" satırı.
+    private static async Task<QuoteDto> AcceptedQuoteAsync(HttpClient client, S s, F f)
+    {
+        QuoteDto quote = await NewQuoteAsync(client, s.CompanyId);
+        await PostAsync<QuoteLineDto>(client, Lines, Line(quote.Id, f.Product.Id, Props((f.Color.Key, f.Blue.Key), (f.Weight.Key, "5.5"), (f.Note.Key, ""))) with { Name = "Cihaz", Quantity = 4m });
+        await PostAsync<QuoteLineDto>(client, Lines, Line(quote.Id, f.Plain.Id) with { Name = "Düz" });
+        await PresentAsync(client, quote.Id);
+        QuoteDto presented = (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!;
+        HttpResponseMessage response = await client.PostAsJsonAsync($"/api/crm/quotes/{quote.Id}/record-accepted", new QuoteTransitionRequest(presented.Version));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<QuoteDto>())!;
+    }
+
+    private static async Task<ContractDto> CreateContractAsync(HttpClient client, Guid quoteId) =>
+        await PostAsync<ContractDto>(client, $"/api/contracts/from-quote/{quoteId}",
+            new CreateContractFromQuoteRequest(StartDate: new DateOnly(2026, 11, 1), TermMonths: 12, RenewalMode: "Manual", RenewalPeriodMonths: 12, NoticePeriodDays: 60));
+
+    private static async Task<List<OrderLineDto>> OrderLinesAsync(HttpClient client, Guid orderId) =>
+        (await client.GetFromJsonAsync<PagedResult<OrderLineDto>>($"/api/orders/order-lines?orderId={orderId}"))!.Items.ToList();
+
+    private static async Task<List<ContractLineDto>> ContractLinesAsync(HttpClient client, Guid contractId) =>
+        (await client.GetFromJsonAsync<PagedResult<ContractLineDto>>($"/api/contracts/contract-lines?contractId={contractId}"))!.Items.ToList();
 
     private static IReadOnlyList<QuoteLinePropertyInputDto> Props(params (string Key, string? Value)[] items) =>
         items.Select(i => new QuoteLinePropertyInputDto(i.Key, i.Value)).ToList();
@@ -343,6 +543,8 @@ public class QuoteLinePropertyTests(ModulixApiFactory factory) : IClassFixture<M
     {
         Core.Platform.Tenant tenant = await factory.CreateTenantAsync();
         await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
+        await factory.SetModuleAsync(tenant.Id, "orders", enabled: true);
+        await factory.SetModuleAsync(tenant.Id, "contracts", enabled: true);
         ModulixUser admin = await factory.CreateUserAsync(tenant);
         await factory.MakeAdministratorAsync(tenant.Id, admin);
         using HttpClient client = await LoginAsync(admin);

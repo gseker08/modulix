@@ -92,6 +92,7 @@ else if (view is not null)
                                 @if (line.Code is not null) { <small class="text-muted"> (@line.Code)</small> }
                                 @if (RoleNote(line) is { } note) { <div class="small text-muted">@note</div> }
                                 @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
+                                <LinePropertyList Items="line.Properties" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" />
                             </td>
                             <td data-label="@Texts.Get("crm.public-quote.col.quantity")" class="text-end">@line.Quantity.ToString("0.####", Regional.Numbers)@(line.Unit is null ? null : $" {line.Unit}")</td>
                             <td data-label="@Texts.Get("crm.public-quote.col.unit-price")" class="text-end">@line.UnitPrice.ToString("N2", Regional.Numbers)</td>
