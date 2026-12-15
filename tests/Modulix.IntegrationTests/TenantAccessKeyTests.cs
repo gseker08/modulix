@@ -180,9 +180,14 @@ public sealed class TenantAccessKeyTests : IClassFixture<ModulixApiFactory>, IAs
 
         using (var scope = factory.Services.CreateScope())
         {
-            await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Memberships
-                .Where(m => m.UserId == admin.Id && m.TenantId == tenant.Id)
+            // Destek üyeliği yalnız etkin bir erişim kaydı (SupportAccessGrant) varken çözülür; kayıt yoksa üyelik hiç bulunmaz
+            // ve 403 "IsSupport" korumasından değil "üyelik yok" dalından gelirdi.
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            await db.Memberships.Where(m => m.UserId == admin.Id && m.TenantId == tenant.Id)
                 .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, MembershipStatus.Support));
+            Guid membershipId = await factory.GetMembershipIdAsync(admin.Id, tenant.Id);
+            db.SupportAccessGrants.Add(new SupportAccessGrant(tenant.Id, admin.Id, membershipId, "Anahtar iptali sınaması", DateTimeOffset.UtcNow, 30));
+            await db.SaveChangesAsync();
         }
 
         Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.DeleteAsync($"{Admin}/{key.Id}")).StatusCode);
