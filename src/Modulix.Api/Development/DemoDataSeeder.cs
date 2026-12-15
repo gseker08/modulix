@@ -244,11 +244,51 @@ public static class DemoDataSeeder
         return tenant;
     }
 
+    /// <summary>
+    /// Var olan demo hesabını seed'in oturum açabileceği duruma getirir: iki adımlı doğrulama (giriş 202 döner, oturum açılmaz ve sonraki
+    /// istekler 401 olur), kilitlenme ve değişmiş şifre seed'i durdurur. Yalnızca geliştirme ortamındaki demo hesapları için çalışır.
+    /// </summary>
+    private static async Task RestoreDemoStateAsync(UserManager<ModulixUser> users, ModulixUser user)
+    {
+        // Yalnızca demo alan adlı (.demo) hesaplara dokunulur; aynı veritabanındaki başka hesap etkilenmez.
+        if (user.Email is null || !user.Email.EndsWith(".demo", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!await users.CheckPasswordAsync(user, DemoPassword))
+        {
+            string token = await users.GeneratePasswordResetTokenAsync(user);
+            Require(await users.ResetPasswordAsync(user, token, DemoPassword), user, "şifresi sıfırlanamadı");
+        }
+
+        if (user.TwoFactorEnabled)
+        {
+            Require(await users.SetTwoFactorEnabledAsync(user, false), user, "iki adımlı doğrulaması kapatılamadı");
+        }
+
+        if (await users.IsLockedOutAsync(user))
+        {
+            Require(await users.SetLockoutEndDateAsync(user, null), user, "kilidi kaldırılamadı");
+        }
+
+        Require(await users.ResetAccessFailedCountAsync(user), user, "hatalı giriş sayacı sıfırlanamadı");
+    }
+
+    private static void Require(IdentityResult result, ModulixUser user, string what)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException($"Örnek kullanıcı ({user.Email}) {what}: {string.Join("; ", result.Errors.Select(e => e.Description))}");
+        }
+    }
+
     private static async Task<ModulixUser> EnsureUserAsync(UserManager<ModulixUser> users, string email, string displayName)
     {
         var user = await users.FindByEmailAsync(email);
         if (user is not null)
         {
+            await RestoreDemoStateAsync(users, user);
             return user;
         }
 
