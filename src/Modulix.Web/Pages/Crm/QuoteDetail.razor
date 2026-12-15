@@ -236,6 +236,55 @@
                                 <textarea id="l-desc" class="form-control" rows="2" maxlength="2000" @bind="lineForm.Description"></textarea>
                             </div>
                         </div>
+                        @if (propertyDefs.Count > 0)
+                        {
+                            <FormSection Title="@Texts.Get("crm.quoteDetail.line.properties")" Icon="list" Class="mt-3">
+                                <div class="form-grid" @oninput="() => lineDirty = true">
+                                    @if (lineErrors?.ContainsKey("properties") == true)
+                                    {
+                                        <div class="span-all"><FieldError Field="properties" Errors="lineErrors" /></div>
+                                    }
+                                    @foreach (QuoteLinePropertyDefinitionDto def in propertyDefs)
+                                    {
+                                        string inputId = "l-prop-" + def.Key;
+                                        string fieldKey = "properties." + def.Key;
+                                        <div>
+                                            <label class="@(def.IsRequired ? "form-label required" : "form-label")" for="@inputId">@def.Name</label>
+                                            @if (def.DataType == "Choice")
+                                            {
+                                                <select id="@inputId" class="form-select" aria-required="@(def.IsRequired ? "true" : "false")" value="@PropertyInput(def.Key)" @onchange="e => SetPropertyInput(def.Key, e.Value?.ToString())">
+                                                    <option value="">—</option>
+                                                    @foreach (QuoteLinePropertyOptionDto option in def.Options)
+                                                    {
+                                                        <option value="@option.Key">@option.Label</option>
+                                                    }
+                                                </select>
+                                            }
+                                            else if (def.DataType == "YesNo")
+                                            {
+                                                <select id="@inputId" class="form-select" aria-required="@(def.IsRequired ? "true" : "false")" value="@PropertyInput(def.Key)" @onchange="e => SetPropertyInput(def.Key, e.Value?.ToString())">
+                                                    <option value="">—</option>
+                                                    <option value="true">@Texts.Get("common.yes")</option>
+                                                    <option value="false">@Texts.Get("common.no")</option>
+                                                </select>
+                                            }
+                                            else if (def.DataType is "Integer" or "Decimal")
+                                            {
+                                                <input id="@inputId" type="number" class="form-control" step="@(def.DataType == "Integer" ? "1" : "any")" min="@def.MinValue?.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                       max="@def.MaxValue?.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-required="@(def.IsRequired ? "true" : "false")"
+                                                       value="@PropertyInput(def.Key)" @onchange="e => SetPropertyInput(def.Key, e.Value?.ToString())" />
+                                            }
+                                            else
+                                            {
+                                                <input id="@inputId" type="text" class="form-control" maxlength="@def.MaxLength" aria-required="@(def.IsRequired ? "true" : "false")"
+                                                       value="@PropertyInput(def.Key)" @onchange="e => SetPropertyInput(def.Key, e.Value?.ToString())" />
+                                            }
+                                            <FieldError Field="@fieldKey" Errors="lineErrors" />
+                                        </div>
+                                    }
+                                </div>
+                            </FormSection>
+                        }
                         @if (SuggestionGroups.Count > 0 || PackageComponents.Count > 0)
                         {
                             <div class="section-card mt-3" aria-label="@Texts.Get("crm.quoteDetail.suggest.title")">
@@ -400,6 +449,8 @@
                                         @if (line.SourceRuleId is not null) { <span class="badge stage-open" title="@Texts.Get("crm.quoteDetail.surchargeHint")">@Texts.Get("crm.quoteDetail.surchargeBadge")</span> }
                                         @if (!string.IsNullOrEmpty(line.RecurringPeriod)) { <span class="badge stage-qualified">@QuoteLabels.Label(QuoteLabels.Periods, line.RecurringPeriod)</span> }
                                         @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
+                                        @{ string propertySummary = PropertySummary(line.Id); }
+                                        @if (propertySummary.Length > 0) { <div class="small text-muted">@propertySummary</div> }
                                     </td>
                                     <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")" class="text-end">@line.Quantity.ToString("0.######")@(string.IsNullOrWhiteSpace(line.UnitName) ? null : " " + line.UnitName)</td>
                                     <td data-label="@Texts.Get("crm.quoteDetail.col.unitPrice")" class="text-end">@line.UnitPrice.ToString("N2")</td>
@@ -678,7 +729,7 @@
 
     private IReadOnlyList<TabItem> LineTabs =>
     [
-        new("line-kalem", Texts.Get("crm.quoteDetail.col.line"), Errors: ErrorCount(lineErrors, "kind", "productId", "name", "quantity", "unitPrice", "description")),
+        new("line-kalem", Texts.Get("crm.quoteDetail.col.line"), Errors: ErrorCount(lineErrors, "kind", "productId", "name", "quantity", "unitPrice", "description") + (lineErrors?.Keys.Count(k => k == "properties" || k.StartsWith("properties.", StringComparison.Ordinal)) ?? 0)),
         new("line-vergi", Texts.Get("crm.quoteDetail.tab.lineTax"), Errors: ErrorCount(lineErrors, "taxRatePercent", "discountValue", "recurringPeriod")),
         new("line-rol", Texts.Get("crm.quoteDetail.tab.lineRole"), Errors: ErrorCount(lineErrors, "parentStableKey")),
         .. (LineCustomFields.Count > 0 ? [new TabItem("line-ek", Texts.Get("custom-fields.section"), Errors: LineCustomFields.Count(f => lineErrors?.ContainsKey("custom." + f.Key) == true))] : Array.Empty<TabItem>()),
@@ -747,6 +798,8 @@
         isPrimaryQuote = loaded.OpportunityId is { } oppId && Session.Can(CrmAccess.OpportunitiesRead)
             && (await Api.GetAsync<OpportunityDto>($"/api/crm/opportunities/{oppId}")).Value?.PrimaryQuoteId == loaded.Id;
         family = (await Api.GetAllAsync<QuoteDto>($"/api/crm/quotes?familyId={loaded.FamilyId}")).Items;
+        ApiResult<List<QuoteLinePropertyValueDto>> propertyValues = await Api.GetAsync<List<QuoteLinePropertyValueDto>>($"/api/crm/quotes/{id}/line-properties");
+        savedPropertyValues = propertyValues.IsSuccess ? propertyValues.Value ?? [] : [];
     }
 
     private async Task ConfirmLeaveAsync(LocationChangingContext context)
@@ -831,6 +884,50 @@
         lineForm.ProductId = productId;
         lineDirty = true;
         await LoadSuggestionsAsync(productId);
+        await LoadPropertyDefinitionsAsync(productId, null);
+    }
+
+    // ---- Ürün ailesi özellikleri: satır formunda sorulur, satırla birlikte kaydedilir; 403/404'te bölüm çizilmez.
+
+    private List<QuoteLinePropertyDefinitionDto> propertyDefs = [];
+    private readonly Dictionary<string, string> propertyInputs = [];
+    private List<QuoteLinePropertyValueDto> savedPropertyValues = [];
+
+    private string PropertyInput(string key) => propertyInputs.TryGetValue(key, out string? value) ? value : string.Empty;
+
+    private void SetPropertyInput(string key, string? value)
+    {
+        string text = value ?? string.Empty;
+        bool numeric = propertyDefs.Any(d => d.Key == key && d.DataType is "Integer" or "Decimal");
+        propertyInputs[key] = numeric ? text.Replace(',', '.') : text;
+    }
+
+    /// <summary>Ürünün özellik tanımlarını yükler; satır düzenleniyorsa kayıtlı değerler, değilse varsayılanlar girdilere yazılır.</summary>
+    private async Task LoadPropertyDefinitionsAsync(Guid? productId, Guid? lineId)
+    {
+        propertyDefs = [];
+        propertyInputs.Clear();
+        if (productId is not { } id) { return; }
+
+        ApiResult<List<QuoteLinePropertyDefinitionDto>> result = await Api.GetAsync<List<QuoteLinePropertyDefinitionDto>>($"/api/crm/quotes/line-property-definitions?productId={id}");
+        if (!result.IsSuccess || result.Value is not { Count: > 0 } definitions || lineForm?.ProductId != id) { return; }
+
+        propertyDefs = [.. definitions.OrderBy(d => d.SortOrder)];
+        foreach (QuoteLinePropertyDefinitionDto def in propertyDefs)
+        {
+            QuoteLinePropertyValueDto? saved = lineId is { } lid
+                ? savedPropertyValues.FirstOrDefault(v => v.QuoteLineId == lid && v.PropertyKey == def.Key)
+                : null;
+            propertyInputs[def.Key] = saved is not null ? saved.Value ?? string.Empty : def.DefaultValue ?? string.Empty;
+        }
+    }
+
+    private string PropertySummary(Guid lineId)
+    {
+        IEnumerable<string> parts = savedPropertyValues
+            .Where(v => v.QuoteLineId == lineId && !string.IsNullOrEmpty(v.Value))
+            .Select(v => $"{v.PropertyName}: {(v.DataType == "Choice" ? v.OptionLabel ?? v.Value : v.DataType == "YesNo" ? Texts.Get(v.Value == "true" ? "common.yes" : "common.no") : v.Value)}");
+        return string.Join(" · ", parts);
     }
 
     private async Task LoadSuggestionsAsync(Guid? productId)
@@ -871,6 +968,8 @@
         lineForm = new LineForm();
         suggestions = null;
         suggestedComponents = [];
+        propertyDefs = [];
+        propertyInputs.Clear();
         lineTabs.Select("line-kalem");
         lineErrors = null;
         lineMessage = null;
@@ -885,6 +984,7 @@
         lineMessage = null;
         lineDirty = false;
         await LoadSuggestionsAsync(line.ProductId);
+        await LoadPropertyDefinitionsAsync(line.ProductId, line.Id);
     }
 
     private void CancelLine()
@@ -900,7 +1000,10 @@
         var request = new SaveQuoteLineRequest(
             quote.Id, Blank(f.Name), f.Kind, f.ProductId, f.Quantity, f.UnitPrice, null, f.DiscountKind, f.DiscountValue, f.TaxRatePercent, null, f.Role,
             f.IsSelected, f.Role == "PackageChild" ? f.ParentStableKey : null, Blank(f.RecurringPeriod), Blank(f.Description), null, f.Position,
-            Session.Can(CrmAccess.QuoteCostsRead) ? f.UnitCost : null, f.Version, CustomFieldText.ForSave(LineCustomFields, f.Custom));
+            Session.Can(CrmAccess.QuoteCostsRead) ? f.UnitCost : null, f.Version, CustomFieldText.ForSave(LineCustomFields, f.Custom),
+            Properties: propertyDefs.Count > 0 && f.Kind != "Free" && f.ProductId is not null
+                ? [.. propertyDefs.Select(d => new QuoteLinePropertyInputDto(d.Key, PropertyInput(d.Key)))]
+                : null);
         var result = f.Id is { } id
             ? await Api.PutAsync<QuoteLineDto>($"/api/crm/quote-lines/{id}", request)
             : await Api.PostAsync<QuoteLineDto>("/api/crm/quote-lines", request);

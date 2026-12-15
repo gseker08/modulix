@@ -136,7 +136,22 @@ public sealed record SaveQuoteLineRequest(
     int Position = 0,
     decimal? UnitCost = null,
     long? Version = null,
-    JsonObject? Custom = null);
+    JsonObject? Custom = null,
+    IReadOnlyList<QuoteLinePropertyInputDto>? Properties = null);
+
+/// <summary>Teklif satırına yazılan ürün ailesi özellik değeri (anahtar + değer; değer metin olarak taşınır, tür sunucuda doğrulanır).</summary>
+public sealed record QuoteLinePropertyInputDto(string Key, string? Value);
+
+/// <summary>Satırda saklanan özellik değeri; ad, tür ve seçenek etiketi yazıldığı andaki anlık kopyadır.</summary>
+public sealed record QuoteLinePropertyValueDto(
+    Guid QuoteLineId, string PropertyKey, string PropertyName, string DataType, string? Value, string? OptionLabel);
+
+/// <summary>Ürünün ailesinden gelen, satırda sorulacak etkin özellik (aktif ve gizli olmayan).</summary>
+public sealed record QuoteLinePropertyDefinitionDto(
+    string Key, string Name, string DataType, string? DefaultValue, bool IsRequired, decimal? MinValue, decimal? MaxValue, int? MaxLength,
+    int SortOrder, IReadOnlyList<QuoteLinePropertyOptionDto> Options);
+
+public sealed record QuoteLinePropertyOptionDto(string Key, string Label);
 
 /// <summary>Durum geçişi isteği; <see cref="Version"/> eşzamanlılık için zorunludur, <see cref="Reason"/> reddetme/iptal/değişiklik isteğinde zorunludur.</summary>
 public sealed record QuoteTransitionRequest(long Version, string? Reason = null);

@@ -188,6 +188,12 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
         {
             throw new RecordConflictException(MarketingMessages.Campaign.NoDelete);
         }
+
+        if (await Context.Data.Set<CampaignTask>().AnyAsync(t => t.CampaignId == entity.Id, cancellationToken)
+            || await Context.Data.Set<CampaignActivity>().AnyAsync(a => a.CampaignId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(MarketingMessages.Planning.NoDelete);
+        }
     }
 
     private static string? NormalizeUtm(string field, string? value, List<RecordFieldError> errors)

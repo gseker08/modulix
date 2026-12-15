@@ -62,7 +62,7 @@ public static class DemoDataSeeder
         // Kimyasal hammadde ve katkı ithalatı/dağıtımı. Şirket adı ve ürün grupları firmanın genel web sitesinden alınmıştır;
         // üyeler, müşteriler, fiyatlar ve bütün kayıtlar uydurmadır. Yalnızca içeriği bu profile göre yazılmış modüller açıktır.
         new("Boyss Petrokimya", "boyss", "boysspetrokimya",
-            ["crm", "orders", "accounting"],
+            ["crm", "orders", "accounting", "marketing"],
             [
                 new("kerem", "kerem@boyss.demo", "Kerem Aydoğan", "Genel Müdür", "ayse"),
                 new("nilay", "nilay@boyss.demo", "Nilay Sönmez", "Finans ve Muhasebe Müdürü", "deniz"),

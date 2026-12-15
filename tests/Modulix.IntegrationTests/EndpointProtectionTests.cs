@@ -114,6 +114,7 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
     {
         // Zorunlu sorgu parametresi eksik: ASP.NET bağlama hatasını (400) izin filtresinden önce verir; uçta RequirePermission vardır.
         ["GET /api/crm/quotes/{id:guid}/compare"] = "with parametresi zorunlu; crm.quotes.read",
+        ["GET /api/crm/quotes/line-property-definitions"] = "productId parametresi zorunlu; crm.quotes.read",
         ["DELETE /api/customization/form-layouts/{entityKey}"] = "version parametresi zorunlu; form tasarımı yönetimi izni",
         ["GET /api/marketing/segment-fields"] = "target parametresi zorunlu; pazarlama izni",
         ["GET /api/users/{membershipId:guid}/business-unit/change-preview"] = "businessUnitId parametresi zorunlu; kullanıcı yönetimi izni",

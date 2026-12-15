@@ -290,6 +290,20 @@
             </div>
         }
 
+        @if (tabState.Rendered("planlama"))
+        {
+            <div id="tabpanel-planlama" role="tabpanel" aria-labelledby="tab-planlama" hidden="@tabState.Hidden("planlama")">
+                <CampaignPlanningTab CampaignId="campaign.Id" Archived="IsArchived" OnCountChanged="c => taskCount = c" />
+            </div>
+        }
+
+        @if (tabState.Rendered("etkinlikler"))
+        {
+            <div id="tabpanel-etkinlikler" role="tabpanel" aria-labelledby="tab-etkinlikler" hidden="@tabState.Hidden("etkinlikler")">
+                <CampaignActivitiesTab CampaignId="campaign.Id" Archived="IsArchived" CostCurrency="@campaign.CostCurrency" OnCountChanged="c => activityCount = c" />
+            </div>
+        }
+
         @if (tabState.Rendered("bagli"))
         {
             <div id="tabpanel-bagli" role="tabpanel" aria-labelledby="tab-bagli" hidden="@tabState.Hidden("bagli")">
@@ -418,6 +432,9 @@
 
     private sealed record TargetChoice(Guid Id, string Label);
 
+    private int? taskCount;
+    private int? activityCount;
+
     private bool IsArchived => campaign?.Status == "Archived";
 
     private bool CanWrite => Session.Can(MarketingAccess.CampaignsWrite);
@@ -431,6 +448,8 @@
         new("genel", Texts.Get("crm.quoteDetail.tab.general")), new("kitle", Texts.Get("marketing.campaignDetail.tab.audience")),
         new("dondurulmus", Texts.Get("marketing.campaignDetail.tab.snapshots")), new("calistirmalar", Texts.Get("marketing.campaignDetail.tab.runs")),
         .. (Session.Can(MarketingAccess.ResponsesRead) ? new[] { new TabItem("yanitlar", Texts.Get("marketing.campaignDetail.tab.responses")) } : []),
+        .. (Session.Can(MarketingAccess.CampaignTasksRead) ? new[] { new TabItem("planlama", Texts.GetOr("marketing.campaignDetail.tab.planning", "Planlama"), taskCount) } : []),
+        .. (Session.Can(MarketingAccess.CampaignActivitiesRead) ? new[] { new TabItem("etkinlikler", Texts.GetOr("marketing.campaignDetail.tab.activities", "Etkinlikler"), activityCount) } : []),
         .. (CampaignLinkedRecordsPanel.Visible(Session) ? new[] { new TabItem("bagli", Texts.Get("marketing.campaignDetail.tab.linked")) } : []),
     ];
 
@@ -441,6 +460,17 @@
         var result = await Api.GetAsync<CampaignDto>($"/api/marketing/campaigns/{Id}");
         if (!result.IsSuccess) { loadError = result.Error; return; }
         Apply(result.Value!);
+
+        // Sekme sayaçları: yalnızca izin varsa toplamı almak için tek kayıtlık sorgu.
+        if (Session.Can(MarketingAccess.CampaignTasksRead))
+        {
+            taskCount = (await Api.GetAsync<PagedResult<CampaignTaskDto>>($"/api/marketing/campaign-tasks?campaignId={Id}&pageSize=1")).Value?.TotalCount;
+        }
+
+        if (Session.Can(MarketingAccess.CampaignActivitiesRead))
+        {
+            activityCount = (await Api.GetAsync<PagedResult<CampaignActivityDto>>($"/api/marketing/campaign-activities?campaignId={Id}&pageSize=1")).Value?.TotalCount;
+        }
 
         // Konu listesi çekirdeğin iletişim okuma iznini ister; izin yoksa yalnızca kampanyanın mevcut konusu gösterilir.
         if (Session.Can(CoreAccess.ReadCommunication))

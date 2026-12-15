@@ -1513,6 +1513,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<CalendarFeedAnchor>();
         services.AddScoped<Modulix.Modules.Crm.Quotes.IQuotePolicyProvider, QuotePolicyProvider>();
         services.AddScoped<QuoteDocumentService>();
+        services.AddScoped<QuoteLinePropertyService>();
         services.AddScoped<QuoteDelivery>();
         services.AddScoped<Modulix.Modules.Crm.Reporting.ISalesReportingPolicyProvider, SalesReportingPolicyProvider>();
         services.AddScoped<LeadScoreJob>();

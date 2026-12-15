@@ -179,6 +179,22 @@ internal static class Field
             e => get(e) is { Length: > 0 } stored ? JsonNode.Parse(stored) : null,
             (e, v) => set(e, (string?)v));
 
+    /// <summary>
+    /// Yalnız yazılan JSON dizisi alanı (ör. teklif satırı özellik değerleri): dizi biçimi doğrulanır, öğe doğrulaması ve yazım
+    /// çağıranın deposundadır; hiçbir yanıtta okunmaz. Dizi verilmezse (null) alan yazılmaz.
+    /// </summary>
+    public static RecordField<T> PendingJsonArray<T>(string name, Action<T, JsonArray> set) =>
+        new RecordField<T>(name, required: false, nullable: true,
+            node => node is JsonArray array ? ParsedValue.Of(array) : ParsedValue.Fail(CrmMessages.Quote.LinePropertiesInvalid),
+            _ => null,
+            (e, v) =>
+            {
+                if (v is JsonArray array)
+                {
+                    set(e, array);
+                }
+            }).AsWriteOnly();
+
     public static RecordField<T> Email<T>(string name, int maxLength, Func<T, string?> get, Action<T, string?> set) =>
         new(name, required: false, nullable: true, node =>
             {
