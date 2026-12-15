@@ -54,6 +54,9 @@ public sealed class CoreModule : IModule
 
         public const string ReadAudit = "core.audit.read";
 
+        /// <summary>Başkasının bir kayıttaki erişimini ("Erişimi denetle", ADR-0069) sorgular; kendi erişimini sormak için gerekmez. Veri erişimi vermez.</summary>
+        public const string CheckAccess = "core.access.check";
+
         /// <summary>Özelleştirme (Y9): özel alanlar, listeler ve sektör profili.</summary>
         public const string ManageCustomization = "core.customization.manage";
 
@@ -146,6 +149,7 @@ public sealed class CoreModule : IModule
         new(Permissions.ReadEmail, "Firmanın e-posta teslim durumunu ve gönderim kayıtlarını görür", "E-posta"),
         new(Permissions.ManageEmail, "Firmanın e-posta gönderen adını ve yanıt adresini yönetir, başarısız e-postayı yeniden gönderir", "E-posta"),
         new(Permissions.ReadAudit, "Denetim kaydını görüntüler", "Denetim kaydı"),
+        new(Permissions.CheckAccess, "Başkasının bir kayıttaki erişimini nedenleriyle sorgular", "Erişim denetimi"),
         new(Permissions.ManageCustomization, "Özel alanları ve listeleri düzenler", "Özelleştirme"),
         new(Permissions.ManageCompanies, "İşletici şirketleri ve kullanıcıların şirket görevlerini yönetir", "Şirketler"),
         new(Permissions.ReadCommunication, "İletişim tercihlerini, izin geçmişini ve engelleri görüntüler", "İletişim tercihleri"),
