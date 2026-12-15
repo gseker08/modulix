@@ -137,6 +137,7 @@ public static class AppCatalog
     public const string Approvals = "approvals";
     public const string Templates = "templates";
     public const string Email = "email";
+    public const string DataManagement = "data-management";
     public const string Admin = "admin";
     public const string Platform = "platform";
 
@@ -370,6 +371,9 @@ public static class AppCatalog
 
         // E-posta gönderim ayarları ve kayıtları çekirdeğe aittir (ADR-0067): tek kök öge, yalnız izne bağlıdır.
         new(Email, null, "E-posta", "arrow-left-right", "yonetim/eposta", 82, AnyPermission: [CoreAccess.ReadEmail, CoreAccess.ManageEmail], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Gönderen kimliğini ve e-posta gönderim kayıtlarını yönetin."),
+
+        // Veri yönetimi: CRM mükerrer algılama kuralları (ADR-0013 eki); modül anahtarı ve izne bağlı tek kök öge.
+        new(DataManagement, null, "Veri yönetimi", "layers", "yonetim/veri", 81, ModuleKey: CrmAccess.ModuleKey, AnyPermission: [CrmAccess.DuplicateRulesRead, CrmAccess.DuplicateRulesManage], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Mükerrer algılama kurallarını yönetin."),
 
         new(Admin, null, "Yönetim", "settings", null, 90, AnyPermission: CoreAccess.AdministrationPermissions, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Sistem, kullanıcı ve genel yönetim ayarlarını belirleyin."),
         new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true),
