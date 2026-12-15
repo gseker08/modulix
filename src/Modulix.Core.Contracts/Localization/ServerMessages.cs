@@ -72,6 +72,31 @@ public static class ServerMessages
             ServerMessage.Of("server.exchange-rate.exists", "Bu para birimi çifti için o güne ait kur zaten var.");
     }
 
+    /// <summary>Kayıt paylaşımı iletileri (ADR-0069).</summary>
+    public static class RecordShare
+    {
+        public static ServerMessage NotShareable =>
+            ServerMessage.Of("server.share.not-shareable", "Bu kayıt türü paylaşılamaz.");
+
+        public static ServerMessage ShareDenied =>
+            ServerMessage.Of("server.share.share-denied", "Bu kaydı paylaşma yetkiniz yok.");
+
+        public static ServerMessage RightsInvalid =>
+            ServerMessage.Of("server.share.rights-invalid", "Geçerli en az bir hak seçin.");
+
+        public static ServerMessage RightsExceeded =>
+            ServerMessage.Of("server.share.rights-exceeded", "Kendinizde olmayan bir hakkı veremezsiniz.");
+
+        public static ServerMessage TargetNotFound =>
+            ServerMessage.Of("server.share.target-not-found", "Paylaşılacak kişi ya da ekip bulunamadı; etkin bir üye ya da elle kurulan bir ekip seçin.");
+
+        public static ServerMessage TargetSelf =>
+            ServerMessage.Of("server.share.target-self", "Kaydı kendinizle paylaşamazsınız.");
+
+        public static ServerMessage Concurrent =>
+            ServerMessage.Of("server.share.concurrent", "Paylaşım aynı anda değiştirildi; yeniden deneyin.");
+    }
+
     /// <summary>Kayıt boru hattının iletileri.</summary>
     public static class Record
     {

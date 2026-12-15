@@ -17,6 +17,7 @@ public sealed record DemoUser(
 /// </summary>
 public sealed class DemoSeedContext(
     Tenant tenant,
+    DemoTenant demo,
     IReadOnlySet<string> modules,
     IReadOnlyList<DemoUser> allUsers,
     IServiceProvider services,
@@ -28,6 +29,12 @@ public sealed class DemoSeedContext(
     private readonly IReadOnlyList<DemoUser> users = [.. allUsers.Where(u => !u.Limited)];
 
     public Tenant Tenant => tenant;
+
+    /// <summary>Firmanın sektör profili (<see cref="DemoProfiles"/>); bölümler verisini buna göre seçer.</summary>
+    public string Profile => demo.Profile;
+
+    /// <summary>Firmanın uydurma alan adı gövdesi (ör. "acmelojistik").</summary>
+    public string Domain => demo.Domain;
 
     /// <summary>Tenant için açık modül anahtarları ("crm", "logistics" …).</summary>
     public IReadOnlySet<string> Modules => modules;
@@ -99,11 +106,11 @@ public sealed class DemoSeedContext(
         }
 
         return value
-            .Replace("acmelojistik.example", "betatasimacilik.example", StringComparison.Ordinal)
-            .Replace("acmelojistik.demo", "betatasimacilik.demo", StringComparison.Ordinal)
-            .Replace("@acme.demo", "@beta.demo", StringComparison.Ordinal)
+            .Replace("acmelojistik.example", $"{demo.Domain}.example", StringComparison.Ordinal)
+            .Replace("acmelojistik.demo", $"{demo.Domain}.demo", StringComparison.Ordinal)
+            .Replace("@acme.demo", $"@{tenant.Slug}.demo", StringComparison.Ordinal)
             .Replace("Acme Lojistik", tenant.Name, StringComparison.Ordinal)
-            .Replace("Acme Pack", "Beta Pack", StringComparison.Ordinal);
+            .Replace("Acme Pack", $"{tenant.Name.Split(' ')[0]} Pack", StringComparison.Ordinal);
     }
 
     private async Task<DemoApi> ClientAsync(string email, bool selectTenant)
@@ -133,6 +140,12 @@ public interface IDemoSeedPart
 
     /// <summary>Çalışma sırası: ana veri 10, CRM 20, ona dayanan modüller 30+, en son core 90.</summary>
     int Order { get; }
+
+    /// <summary>
+    /// Bölüm bu firmada çalışır mı? Varsayılan: yalnızca lojistik profilinde (bölümlerin özgün verisi Acme/Beta içindir).
+    /// Verisini profile göre seçen ya da sektörden bağımsız olan bölüm bunu genişletir.
+    /// </summary>
+    bool AppliesTo(DemoSeedContext context) => context.Profile == DemoProfiles.Logistics;
 
     Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken);
 

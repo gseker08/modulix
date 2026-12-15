@@ -91,7 +91,8 @@ public sealed record RecordQuery(
 
     /// <summary>
     /// Kayıt paylaşımı (ADR-0069): doluysa süzgeç "sahip bu kümede VEYA kimlik bu kümede" olur. Boru hattı doldurur; çağıranın
-    /// verdiği değer yok sayılır. Null ise paylaşım yoktur. Henüz hiçbir kayıt deposu kullanmaz (altyapı).
+    /// verdiği değer yok sayılır. Null ise paylaşım yoktur. Alt kayıt deposunda (<see cref="IParentScopedRecordStore"/>) kimlikler
+    /// paylaşılan ANA kayıtlarındır ve süzgeç "ana kaydın sahibi kümede VEYA ana kayıt kimliği bu kümede" olur.
     /// </summary>
     public IReadOnlyCollection<Guid>? SharedIds { get; init; }
 

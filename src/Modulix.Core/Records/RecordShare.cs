@@ -53,6 +53,13 @@ public sealed class RecordShare : ITenantEntity, ICompanyShared
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>Mevcut paylaşımın haklarını değiştirir (upsert); Okuma bayrağı örtük kalır.</summary>
+    public void ChangeRights(RecordShareRights rights, Guid? grantedByMembershipId)
+    {
+        Rights = rights | RecordShareRights.Read;
+        GrantedByMembershipId = grantedByMembershipId;
+    }
+
     public static RecordShare ForMembership(string entityKey, Guid recordId, Guid membershipId, RecordShareRights rights, Guid? grantedByMembershipId) =>
         new(entityKey, recordId, rights, grantedByMembershipId)
         {

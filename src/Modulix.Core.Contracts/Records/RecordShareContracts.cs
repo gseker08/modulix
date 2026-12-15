@@ -51,3 +51,57 @@ public interface IRecordShareResolver
     /// <summary>Kayıt kullanıcıya <paramref name="right"/> hakkıyla paylaşılmış mı (Read'siz satır hiçbir hak vermez)?</summary>
     Task<bool> HasRightAsync(TenantContext tenant, string entityKey, Guid recordId, RecordShareRights right, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// İsteğe bağlı depo yeteneği (ADR-0069): kapsamı ana kayıttan türeyen alt kayıt deposu (<see cref="IRecordStore.ScopeEntityKey"/> kendi
+/// anahtarından farklı) ana kaydın kimliğini bildirirse boru hattı paylaşımı alt kayda da uygular: alt kayıt, paylaşılan ana kaydı izler.
+/// Bu arayüzü uygulamayan alt kayıt deposu paylaşımı tanımaz.
+/// </summary>
+public interface IParentScopedRecordStore
+{
+    /// <summary>Kaydın <see cref="IRecordStore.ScopeEntityKey"/> türündeki ana kaydının kimliği; bilinmiyorsa null (paylaşım uygulanmaz).</summary>
+    Guid? ParentIdOf(RecordData record);
+}
+
+/// <summary>
+/// Kayıt silinince (ya da birleştirmede kaynak kayıt gidince) paylaşım satırlarının temizliği (ADR-0069). Satırlar yalnızca bağlam
+/// değişikliği olarak işaretlenir; <c>SaveChanges</c> çağıranındır (kayıtla aynı transaction).
+/// </summary>
+public interface IRecordShareCleanup
+{
+    /// <summary>Kaydın bütün paylaşım satırlarını siler (tenant süzgeci uygulanır).</summary>
+    Task RemoveForRecordAsync(TenantContext tenant, string entityKey, Guid recordId, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Kaydın bir paylaşım satırı (ADR-0069). <see cref="TargetId"/>: kişi paylaşımında kullanıcı (hesap) kimliği, ekip paylaşımında ekip kimliği
+/// (üye seçicisi ve ekip listesi aynı kimliği verir). <see cref="Rights"/> her zaman Okuma bayrağını taşır.
+/// </summary>
+public sealed record RecordShareEntryDto(
+    Guid Id,
+    RecordShareTargetKind TargetKind,
+    Guid TargetId,
+    string TargetName,
+    RecordShareRights Rights,
+    string? GrantedByName,
+    DateTimeOffset CreatedAt);
+
+/// <summary>
+/// Kayıt paylaşımı yönetimi (ADR-0069): paylaşımları listeler, ekler ya da hakkını değiştirir, kaldırır. Tenant ve kullanıcı oturumdan gelir.
+/// Kayıt çağıran için okunabilir olmalıdır (değilse "bulunamadı", varlığı sızmaz); paylaşma yetkisi, kayıtta Güncelleme kapsamı
+/// (paylaşımla gelmişse Paylaş bayrağı da) gerektirir (yoksa 403); verilen her hak çağıranın o kayıttaki etkin hakkının alt kümesi olmalıdır
+/// (aşım 403). Hedef etkin üye ya da elle kurulan ekiptir (olmayan hedef, kendine paylaşım, geçersiz hak 422). Her değişiklik aynı
+/// işlemde denetim kaydına yazılır. İzin anahtarını (<c>crm.&lt;tür&gt;.share</c>) uç noktası denetler.
+/// </summary>
+public interface IRecordShareService
+{
+    /// <summary>Kaydın paylaşımları (en eskiden yeniye).</summary>
+    Task<RecordResult<IReadOnlyList<RecordShareEntryDto>>> ListAsync(string entityKey, Guid recordId, CancellationToken cancellationToken);
+
+    /// <summary>Aynı (kayıt, hedef) için paylaşım yoksa ekler, varsa haklarını değiştirir (upsert). Okuma bayrağı örtük eklenir.</summary>
+    Task<RecordResult<RecordShareEntryDto>> SetAsync(
+        string entityKey, Guid recordId, RecordShareTargetKind targetKind, Guid targetId, RecordShareRights rights, CancellationToken cancellationToken);
+
+    /// <summary>Paylaşımı kaldırır; satır bu kayda ait değilse "bulunamadı".</summary>
+    Task<RecordResult<bool>> RemoveAsync(string entityKey, Guid recordId, Guid shareId, CancellationToken cancellationToken);
+}

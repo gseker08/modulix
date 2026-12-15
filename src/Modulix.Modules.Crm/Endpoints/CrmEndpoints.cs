@@ -61,10 +61,13 @@ internal static class CrmEndpoints
         SalesSequenceEndpoints.Map(crm);
         LeadAssignmentRuleEndpoints.Map(crm);
         DuplicateRuleEndpoints.Map(crm);
+        QuickCampaignEndpoints.Map(crm);
         ProductStarterPackEndpoints.Map(crm);
         PricingEndpoints.Map(crm);
         ProductRelationshipEndpoints.Map(crm);
+        ProductFamilyEndpoints.Map(crm);
         OpportunityEndpoints.Map(crm);
+        RecordShareEndpoints.Map(crm);
         ResourceEndpoints.MapResource<ActivityDto, SaveActivityRequest>(crm, "/api/crm", "activities", CrmModule.Entities.Activity,
             CrmModule.Permissions.ActivitiesRead, CrmModule.Permissions.ActivitiesWrite);
         ActivityEndpoints.Map(crm);

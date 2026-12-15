@@ -18,7 +18,7 @@ namespace Modulix.Modules.Crm.Records;
 /// Ortak kaydın uzantısı olan entity (ADR-0006, ör. firma → taraf) ortak kaydı <see cref="Load"/> ile yükler, yeni kayıtta
 /// <see cref="PrepareNewAsync"/> ile bağlar ve <see cref="SharedOf"/> ile verir; ortak alanlar navigation üzerinden yazılır.
 /// </summary>
-internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IRecordStore
+internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IRecordStore, IParentScopedRecordStore
     where TEntity : CrmEntity, new()
 {
     /// <summary>Sorumlu alanının adı; oluştururken boş bırakılırsa isteği yapan kullanıcı atanır.</summary>
@@ -101,6 +101,21 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
             && Guid.TryParse(text, out var owner)
             && owners.Contains(owner));
 
+    // Paylaşılan kayıt süzgeci: ana türde kimlik, alt kayıtta ParentIdOf'un karşılığı olan ana kimlik sütunu (SharedParentFilter).
+    private Expression<Func<TEntity, bool>>? SharedFilter(List<Guid> shared) =>
+        EntityKey == ScopeEntityKey ? e => shared.Contains(e.Id) : SharedParentFilter(shared);
+
+    /// <summary>
+    /// Alt kayıt deposu: kaydın ana kayıt kimliği paylaşılan kimliklerde mi (ör. <c>l => ids.Contains(l.OpportunityId)</c>)? Null ise depo
+    /// paylaşımı tanımaz. <see cref="ParentIdOf"/> ile birlikte geçersiz kılınır (ADR-0069).
+    /// </summary>
+    protected virtual Expression<Func<TEntity, bool>>? SharedParentFilter(List<Guid> sharedParentIds) => null;
+
+    /// <summary>Alt kayıt deposu: kaydın ana kaydının kimliği (ADR-0069); bilinmiyorsa null.</summary>
+    protected virtual Guid? ParentIdOf(RecordData record) => null;
+
+    Guid? IParentScopedRecordStore.ParentIdOf(RecordData record) => EntityKey == ScopeEntityKey ? null : ParentIdOf(record);
+
     /// <summary>Listeye veri kapsamını uygular (sorguda; sayfalama ve toplam doğru kalır).</summary>
     protected virtual IQueryable<TEntity> ScopeToOwners(IQueryable<TEntity> source, IReadOnlySet<Guid> owners) =>
         source.Where(OwnedBy(owners));
@@ -155,7 +170,19 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
             await RestrictAsync(Load(Data.Set<TEntity>().AsNoTracking()), cancellationToken), queryFilters, cancellationToken);
         if (query.Owners is { } owners && UsesScope)
         {
-            source = await ScopeToOwnersAsync(source, owners, cancellationToken);
+            var scoped = await ScopeToOwnersAsync(source, owners, cancellationToken);
+
+            // Kayıt paylaşımı (ADR-0069): "sahip kapsamında VEYA paylaşılmış". Ana sahipli türde kimlik kendisidir; alt kayıtta
+            // SharedIds paylaşılan ANA kayıtların kimlikleridir (SharedParentFilter). Alt sorgu kayıt başına tek satır verir,
+            // tekrar ve sayfalama bozulmaz.
+            if (query.SharedIds is { Count: > 0 } sharedIds && SharedFilter(sharedIds.ToList()) is { } sharedFilter)
+            {
+                var inScope = scoped.Select(e => e.Id);
+                var sharedRows = source.Where(sharedFilter).Select(e => e.Id);
+                scoped = source.Where(e => inScope.Contains(e.Id) || sharedRows.Contains(e.Id));
+            }
+
+            source = scoped;
         }
         if (query.Search is { } term)
         {

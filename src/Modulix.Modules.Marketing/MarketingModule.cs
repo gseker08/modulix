@@ -79,6 +79,18 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
 
         /// <summary>Müşteri yolculuğunu yayımlar, duraklatır, sürdürür ve arşivler (ADR-0056).</summary>
         public const string JourneysPublish = "marketing.journeys.publish";
+
+        /// <summary>Kampanya planlama görevlerini görüntüler. Kapsam kampanyanın sorumlusuna göredir.</summary>
+        public const string CampaignTasksRead = "marketing.campaign-tasks.read";
+
+        /// <summary>Kampanya planlama görevi oluşturur, düzenler ve siler.</summary>
+        public const string CampaignTasksWrite = "marketing.campaign-tasks.write";
+
+        /// <summary>Kampanya etkinliklerini görüntüler (bütçe ve maliyet ayrıca financials.read ister).</summary>
+        public const string CampaignActivitiesRead = "marketing.campaign-activities.read";
+
+        /// <summary>Kampanya etkinliği oluşturur, düzenler ve siler.</summary>
+        public const string CampaignActivitiesWrite = "marketing.campaign-activities.write";
     }
 
     public static class Events
@@ -103,6 +115,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         public const string SegmentVersion = "marketing.segment-version";
         public const string Campaign = "marketing.campaign";
         public const string CampaignAudience = "marketing.campaign-audience";
+        public const string CampaignTask = "marketing.campaign-task";
+        public const string CampaignActivity = "marketing.campaign-activity";
         public const string AudienceSnapshot = "marketing.audience-snapshot";
         public const string CampaignContent = "marketing.campaign-content";
         public const string CampaignRun = "marketing.campaign-run";
@@ -145,6 +159,10 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         new(Permissions.JourneysRead, "Müşteri yolculuklarını ve yolculuk kayıtlarını görüntüler", "Yolculuklar"),
         new(Permissions.JourneysWrite, "Müşteri yolculuğu oluşturur ve düzenler", "Yolculuklar"),
         new(Permissions.JourneysPublish, "Müşteri yolculuğunu yayımlar, duraklatır, sürdürür ve arşivler", "Yolculuklar"),
+        new(Permissions.CampaignTasksRead, "Kampanya planlama görevlerini görüntüler", "Kampanya planlaması"),
+        new(Permissions.CampaignTasksWrite, "Kampanya planlama görevi oluşturur, düzenler ve siler", "Kampanya planlaması"),
+        new(Permissions.CampaignActivitiesRead, "Kampanya etkinliklerini görüntüler", "Kampanya etkinlikleri"),
+        new(Permissions.CampaignActivitiesWrite, "Kampanya etkinliği oluşturur, düzenler ve siler", "Kampanya etkinlikleri"),
     ];
 
     /// <summary>Devre dışı bırakılan kişinin segmentleri devredilir (ADR-0004).</summary>
@@ -159,7 +177,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             "marketing.specialist",
             "Pazarlama uzmanı",
             "Segmentleri görüntüler, oluşturur ve düzenler; alıcıları görür. Yayımlayamaz. Kendi ve ekibinin segmentlerini görür.",
-            [Permissions.SegmentsRead, Permissions.SegmentsWrite, Permissions.RecipientsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.CampaignsWrite, Permissions.CampaignsAudience, Permissions.ResponsesRead, Permissions.ResponsesWrite, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.JourneysWrite])
+            [Permissions.SegmentsRead, Permissions.SegmentsWrite, Permissions.RecipientsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.CampaignsWrite, Permissions.CampaignsAudience, Permissions.ResponsesRead, Permissions.ResponsesWrite, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.JourneysWrite, Permissions.CampaignTasksRead, Permissions.CampaignTasksWrite, Permissions.CampaignActivitiesRead, Permissions.CampaignActivitiesWrite])
         {
             Scope = RecordScope.Team,
         },
@@ -167,7 +185,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             "marketing.manager",
             "Pazarlama yöneticisi",
             "Bütün segmentleri yönetir, yayımlar ve arşivler.",
-            [Permissions.SegmentsRead, Permissions.SegmentsWrite, Permissions.SegmentsPublish, Permissions.RecipientsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.CampaignsWrite, Permissions.CampaignsAudience, Permissions.CampaignsApprove, Permissions.CampaignsSend, Permissions.ResponsesRead, Permissions.ResponsesWrite, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.JourneysWrite, Permissions.JourneysPublish])
+            [Permissions.SegmentsRead, Permissions.SegmentsWrite, Permissions.SegmentsPublish, Permissions.RecipientsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.CampaignsWrite, Permissions.CampaignsAudience, Permissions.CampaignsApprove, Permissions.CampaignsSend, Permissions.ResponsesRead, Permissions.ResponsesWrite, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.JourneysWrite, Permissions.JourneysPublish, Permissions.CampaignTasksRead, Permissions.CampaignTasksWrite, Permissions.CampaignActivitiesRead, Permissions.CampaignActivitiesWrite])
         {
             Scope = RecordScope.All,
         },
@@ -175,7 +193,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             "marketing.viewer",
             "Pazarlama izleyici",
             "Segmentleri ve sayılarını görüntüler; alıcı listesini görmez.",
-            [Permissions.SegmentsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.ResponsesRead, Permissions.ReportsRead, Permissions.JourneysRead])
+            [Permissions.SegmentsRead, Permissions.CampaignsRead, Permissions.FinancialsRead, Permissions.ResponsesRead, Permissions.ReportsRead, Permissions.JourneysRead, Permissions.CampaignTasksRead, Permissions.CampaignActivitiesRead])
         {
             Scope = RecordScope.All,
         },
@@ -185,6 +203,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
     IReadOnlyList<SensitiveFields> IModule.SensitiveFields { get; } =
     [
         new(Entities.Campaign, Permissions.FinancialsRead, ["budget", "actualCost"]),
+        new(Entities.CampaignActivity, Permissions.FinancialsRead, ["budget", "actualCost"]),
     ];
 
     IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
@@ -253,6 +272,32 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
             {
                 ["mode"] = new Dictionary<string, string> { ["Include"] = "Dahil", ["Exclude"] = "Hariç" },
+            },
+        },
+        new(Entities.CampaignTask, "Kampanya planlama görevi", Permissions.CampaignTasksRead, new Dictionary<string, string>
+        {
+            ["campaignId"] = "Kampanya", ["subject"] = "Konu", ["description"] = "Açıklama", ["assigneeId"] = "Sorumlu", ["dueOn"] = "Son tarih", ["status"] = "Durum", ["completedAt"] = "Tamamlanma zamanı",
+        }, "subject")
+        {
+            UserFields = ["assigneeId"],
+            References = new Dictionary<string, string> { ["campaignId"] = Entities.Campaign },
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["status"] = new Dictionary<string, string> { ["Open"] = "Açık", ["InProgress"] = "Sürüyor", ["Done"] = "Tamamlandı", ["Cancelled"] = "İptal edildi" },
+            },
+        },
+        new(Entities.CampaignActivity, "Kampanya etkinliği", Permissions.CampaignActivitiesRead, new Dictionary<string, string>
+        {
+            ["campaignId"] = "Kampanya", ["subject"] = "Konu", ["type"] = "Tür", ["plannedStart"] = "Planlanan başlangıç", ["plannedEnd"] = "Planlanan bitiş",
+            ["budget"] = "Bütçe", ["actualCost"] = "Gerçekleşen maliyet", ["ownerId"] = "Sorumlu", ["status"] = "Durum", ["notes"] = "Notlar",
+        }, "subject")
+        {
+            UserFields = ["ownerId"],
+            References = new Dictionary<string, string> { ["campaignId"] = Entities.Campaign },
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["type"] = new Dictionary<string, string> { ["PhoneRound"] = "Telefon turu", ["Event"] = "Etkinlik", ["Mail"] = "Posta", ["Other"] = "Diğer" },
+                ["status"] = new Dictionary<string, string> { ["Proposed"] = "Önerildi", ["Pending"] = "Bekliyor", ["InProgress"] = "Sürüyor", ["Done"] = "Tamamlandı", ["Cancelled"] = "İptal edildi" },
             },
         },
         new(Entities.AudienceSnapshot, "Dondurulmuş hedef kitle", Permissions.CampaignsRead, new Dictionary<string, string>
@@ -463,6 +508,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<SnapshotRecipients>();
         services.AddScoped<IRecordStore, CampaignRecordStore>();
         services.AddScoped<IRecordStore, CampaignAudienceRecordStore>();
+        services.AddScoped<IRecordStore, CampaignTaskRecordStore>();
+        services.AddScoped<IRecordStore, CampaignActivityRecordStore>();
         services.AddScoped<IRecordStore, AudienceSnapshotRecordStore>();
         services.AddScoped<ICampaignAudience, CampaignAudienceService>();
         services.AddScoped<IRecordStore, CampaignContentRecordStore>();

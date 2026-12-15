@@ -16,9 +16,24 @@ internal abstract class CrmActivityLinkTarget(IModuleData data, IRecordAccess ac
 
     protected IModuleData Data => data;
 
-    public async Task<bool> IsVisibleAsync(Guid recordId, CancellationToken cancellationToken) =>
-        await access.CanAsync(EntityKey, RecordOperation.Read, cancellationToken)
-        && await ExistsInScopeAsync(recordId, await access.GetOwnersAsync(EntityKey, RecordScopeOperation.Read, cancellationToken), cancellationToken);
+    public async Task<bool> IsVisibleAsync(Guid recordId, CancellationToken cancellationToken)
+    {
+        if (!await access.CanAsync(EntityKey, RecordOperation.Read, cancellationToken))
+        {
+            return false;
+        }
+
+        var owners = await access.GetOwnersAsync(EntityKey, RecordScopeOperation.Read, cancellationToken);
+        if (await ExistsInScopeAsync(recordId, owners, cancellationToken))
+        {
+            return true;
+        }
+
+        // Kayıt paylaşımı (ADR-0069): hedef kayıt çağırana paylaşılmışsa (kayıt var olmalı) kapsam dışı olsa da görünür.
+        return owners is not null
+            && (await access.GetSharedIdsAsync(EntityKey, RecordScopeOperation.Read, cancellationToken)).Contains(recordId)
+            && await ExistsInScopeAsync(recordId, null, cancellationToken);
+    }
 
     public async Task<string?> GetTitleAsync(Guid recordId, CancellationToken cancellationToken) =>
         await IsVisibleAsync(recordId, cancellationToken) ? await TitleAsync(recordId, cancellationToken) : null;

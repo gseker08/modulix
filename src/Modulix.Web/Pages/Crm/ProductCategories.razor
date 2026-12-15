@@ -1,143 +1,616 @@
 @page "/crm/urun-kategorileri"
 @inject ApiClient Api
 @inject SessionState Session
+@inject ToastService Toasts
 
-<PageTitle>@Texts.Get("crm.productCategories.title") · Modulix</PageTitle>
+<PageTitle>@Texts.Get("crm.productFamilies.title") · Modulix</PageTitle>
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.ProductsRead">
     <div class="page-header">
-        <h1>@Texts.Get("crm.productCategories.title")</h1>
-        @if (Session.Can(CrmAccess.ProductsWrite) && form is null)
-        {
-            <button type="button" class="btn btn-primary" @onclick="() => form = new()">@Texts.Get("crm.productCategories.new")</button>
-        }
+        <h1>@Texts.Get("crm.productFamilies.title")</h1>
     </div>
+
+    <p class="text-muted">@Texts.Get("crm.productFamilies.intro")</p>
 
     @if (message is not null)
     {
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (form is not null)
-    {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? Texts.Get("crm.productCategories.new") : Texts.Get("crm.productCategories.edit"))</h2>
-            <FormTabs Title="@Texts.Get("crm.productCategories.info")" Label="@Texts.Get("crm.productCategories.formSections")">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="name">@Texts.Get("common.field.nameRequired")</label>
-                    <input id="name" class="form-control" maxlength="100" @bind="form.Name" />
-                    <FieldError Field="name" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="parent">@Texts.Get("crm.productCategories.parent")</label>
-                    <select id="parent" class="form-select" @bind="form.ParentId">
-                        <option value="">—</option>
-                        @foreach (var item in all.Where(c => c.Id != form.Id))
-                        {
-                            <option value="@item.Id">@PathOf(item)</option>
-                        }
-                    </select>
-                    <FieldError Field="parentId" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="active">@Texts.Get("common.field.status")</label>
-                    <select id="active" class="form-select" @bind="form.IsActive">
-                        <option value="True">@Texts.Get("common.active")</option>
-                        <option value="False">@Texts.Get("common.inactive")</option>
-                    </select>
-                </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
-                @if (form.Id is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
-    }
-
     @if (!loaded)
     {
         <LoadingState Kind="LoadingKind.Table" />
     }
-    else if (all.Count == 0)
-    {
-        <EmptyState Title="@Texts.Get("crm.productCategories.none")" />
-    }
     else
     {
-        <table class="table record-table">
-            <thead><tr><th>@Texts.Get("crm.products.field.category")</th><th>@Texts.Get("common.field.status")</th><th></th></tr></thead>
-            <tbody>
-                @foreach (var category in all.OrderBy(PathOf, StringComparer.CurrentCulture))
+        <div class="side-layout">
+            <div class="section-card">
+                <div class="section-card-body">
+                    @if (canWrite)
+                    {
+                        <div class="mb-2">
+                            <button type="button" id="family-new" class="btn btn-tonal" @onclick="StartNew">@Texts.Get("crm.productFamilies.new")</button>
+                        </div>
+                    }
+                    @if (all.Count == 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.productFamilies.none")" />
+                    }
+                    else
+                    {
+                        <FamilyTree Families="all" SelectedId="selected?.Id" OnSelect="SelectAsync" />
+                    }
+                </div>
+            </div>
+
+            <div class="side-content">
+                @if (selected is null)
                 {
-                    <tr>
-                        <td data-label="@Texts.Get("crm.products.field.category")" class="primary">@PathOf(category)</td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge status-@(category.IsActive ? "success" : "muted")">@(category.IsActive ? Texts.Get("common.active") : Texts.Get("common.inactive"))</span></td>
-                        <td class="actions">
-                            @if (Session.Can(CrmAccess.ProductsWrite))
-                            {
-                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Edit(category)">@Texts.Get("common.edit")</button>
-                            }
-                        </td>
-                    </tr>
+                    @if (all.Count > 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.productFamilies.noSelection")" />
+                    }
                 }
-            </tbody>
-        </table>
+                else
+                {
+                    <div class="identity-card">
+                        <div class="identity-main">
+                            <h2 class="mb-0">@selected.Name</h2>
+                            <span class="identity-sub">@PathOf(selected)</span>
+                        </div>
+                        <span class="badge status-@(selected.IsActive ? "success" : "muted")">@(selected.IsActive ? Texts.Get("common.active") : Texts.Get("common.inactive"))</span>
+                        <span class="badge status-info">@Texts.Get("crm.productFamilies.productCount", products.Count)</span>
+                    </div>
+
+                    <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("crm.productFamilies.tabs")" Changed="_ => { }" />
+
+                    <TabPanel State="tabs" Key="@PropertiesTab">
+                        <div class="section-card">
+                            <div class="section-card-head">
+                                <p class="text-muted me-auto mb-0">@Texts.Get("crm.productFamilies.props.intro")</p>
+                                @if (canWrite)
+                                {
+                                    <button type="button" id="property-add" class="btn btn-primary" @onclick="StartNewProperty">@Texts.Get("crm.productFamilies.props.add")</button>
+                                }
+                            </div>
+                            <div class="section-card-body">
+                                @if (propertiesLoading)
+                                {
+                                    <LoadingState Kind="LoadingKind.Table" />
+                                }
+                                else if (properties.Count == 0)
+                                {
+                                    <EmptyState Title="@Texts.Get("crm.productFamilies.props.none")" />
+                                }
+                                else
+                                {
+                                    <table class="table record-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">@Texts.Get("crm.productFamilies.props.col.property")</th>
+                                                <th scope="col">@Texts.Get("crm.productFamilies.props.col.dataType")</th>
+                                                <th scope="col">@Texts.Get("crm.productFamilies.props.col.default")</th>
+                                                <th scope="col">@Texts.Get("crm.productFamilies.props.col.required")</th>
+                                                <th scope="col">@Texts.Get("crm.productFamilies.props.col.source")</th>
+                                                <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (EffectiveFamilyPropertyDto property in properties)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.productFamilies.props.col.property")" class="primary">
+                                                        @property.Name
+                                                        <small class="text-muted d-block">@property.Key</small>
+                                                    </td>
+                                                    <td data-label="@Texts.Get("crm.productFamilies.props.col.dataType")">@TypeLabel(property.DataType)</td>
+                                                    <td data-label="@Texts.Get("crm.productFamilies.props.col.default")">@DefaultText(property)</td>
+                                                    <td data-label="@Texts.Get("crm.productFamilies.props.col.required")"><span class="badge status-@(property.IsRequired ? "success" : "muted")">@(property.IsRequired ? Texts.Get("common.yes") : Texts.Get("common.no"))</span></td>
+                                                    <td data-label="@Texts.Get("crm.productFamilies.props.col.source")">
+                                                        @(property.IsInherited ? Texts.Get("crm.productFamilies.props.source.inherited", property.SourceFamilyName) : Texts.Get("crm.productFamilies.props.source.own"))
+                                                        @if (property.IsOverridden)
+                                                        {
+                                                            <span class="badge status-info">@Texts.Get("crm.productFamilies.props.overridden")</span>
+                                                        }
+                                                        @if (property.IsHidden)
+                                                        {
+                                                            <span class="badge status-muted">@Texts.Get("crm.productFamilies.props.hidden")</span>
+                                                        }
+                                                        @if (!property.IsActive)
+                                                        {
+                                                            <span class="badge status-muted">@Texts.Get("common.inactive")</span>
+                                                        }
+                                                    </td>
+                                                    <td class="actions">
+                                                        @if (canWrite)
+                                                        {
+                                                            @if (!property.IsInherited)
+                                                            {
+                                                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => EditPropertyAsync(property)" />
+                                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeletePropertyAsync(property)">@Texts.Get("common.delete")</ConfirmAction>
+                                                            }
+                                                            else
+                                                            {
+                                                                <IconAction Icon="square-pen" Label="@Texts.Get("crm.productFamilies.props.override")" OnClick="() => EditOverrideAsync(property)" />
+                                                                @if (property.IsOverridden && property.OverrideId is not null)
+                                                                {
+                                                                    <ConfirmAction Icon="history" AriaLabel="@Texts.Get("crm.productFamilies.props.revert")" OnConfirm="() => RevertOverrideAsync(property)">@Texts.Get("crm.productFamilies.props.revert")</ConfirmAction>
+                                                                }
+                                                            }
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </div>
+                        </div>
+                    </TabPanel>
+
+                    <TabPanel State="tabs" Key="@ProductsTab">
+                        <div class="section-card">
+                            <div class="section-card-body">
+                                @if (productsLoading)
+                                {
+                                    <LoadingState Kind="LoadingKind.Table" />
+                                }
+                                else if (products.Count == 0)
+                                {
+                                    <EmptyState Title="@Texts.Get("crm.productFamilies.products.none")" />
+                                }
+                                else
+                                {
+                                    <table class="table record-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">@Texts.Get("crm.products.col.code")</th>
+                                                <th scope="col">@Texts.Get("crm.productFamilies.products.col.name")</th>
+                                                <th scope="col">@Texts.Get("common.field.status")</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (ProductDto product in products)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.products.col.code")" class="primary"><a class="btn-link fw-bold" href="/crm/urunler">@product.Code</a></td>
+                                                    <td data-label="@Texts.Get("crm.productFamilies.products.col.name")">@product.Name</td>
+                                                    <td data-label="@Texts.Get("common.field.status")"><span class="badge status-@(product.Status == "Active" ? "success" : "muted")">@StatusLabel(product.Status)</span></td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </div>
+                        </div>
+                    </TabPanel>
+
+                    <TabPanel State="tabs" Key="@GeneralTab">
+                        @if (genForm is not null)
+                        {
+                            <form class="record-form" novalidate @onsubmit="() => SaveFamilyAsync(genForm)" @onsubmit:preventDefault>
+                                <div class="form-grid">
+                                    <div>
+                                        <label class="form-label" for="gen-name">@Texts.Get("common.field.nameRequired")</label>
+                                        <input id="gen-name" class="form-control" maxlength="100" @bind="genForm.Name" />
+                                        <FieldError Field="name" Errors="errors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="gen-parent">@Texts.Get("crm.productFamilies.parent")</label>
+                                        <select id="gen-parent" class="form-select" @bind="genForm.ParentId">
+                                            <option value="">—</option>
+                                            @foreach (ProductCategoryDto item in ParentChoices(genForm.Id))
+                                            {
+                                                <option value="@item.Id">@PathOf(item)</option>
+                                            }
+                                        </select>
+                                        <FieldError Field="parentId" Errors="errors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="gen-active">@Texts.Get("common.field.status")</label>
+                                        <select id="gen-active" class="form-select" @bind="genForm.IsActive">
+                                            <option value="True">@Texts.Get("common.active")</option>
+                                            <option value="False">@Texts.Get("common.inactive")</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                @if (canWrite)
+                                {
+                                    <div class="form-actions">
+                                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                        <span class="ms-auto">
+                                            <ConfirmAction Disabled="busy" OnConfirm="DeleteFamilyAsync">@Texts.Get("common.delete")</ConfirmAction>
+                                        </span>
+                                    </div>
+                                }
+                            </form>
+                        }
+                    </TabPanel>
+                }
+            </div>
+        </div>
+
+        @* Yeni aile *@
+        <Modal Open="newForm is not null" Title="@Texts.Get("crm.productFamilies.newTitle")" OnClose="CloseNew">
+            <ChildContent>
+                @if (newForm is not null)
+                {
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="new-name">@Texts.Get("common.field.nameRequired")</label>
+                            <input id="new-name" class="form-control" maxlength="100" @bind="newForm.Name" />
+                            <FieldError Field="name" Errors="newErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="new-parent">@Texts.Get("crm.productFamilies.parent")</label>
+                            <select id="new-parent" class="form-select" @bind="newForm.ParentId">
+                                <option value="">—</option>
+                                @foreach (ProductCategoryDto item in all.OrderBy(PathOf, StringComparer.CurrentCulture))
+                                {
+                                    <option value="@item.Id">@PathOf(item)</option>
+                                }
+                            </select>
+                            <FieldError Field="parentId" Errors="newErrors" />
+                        </div>
+                    </div>
+                    @if (modalMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@modalMessage</div>
+                    }
+                }
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseNew">@Texts.Get("common.dismiss")</button>
+                <button type="button" id="family-new-save" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => SaveFamilyAsync(newForm!)">@Texts.Get("common.save")</button>
+            </Footer>
+        </Modal>
+
+        @* Kendi özelliği: ekle / düzenle *@
+        <Modal Open="propForm is not null" Title="@(propForm?.Id is null ? Texts.Get("crm.productFamilies.props.new") : Texts.Get("crm.productFamilies.props.edit"))" Subtitle="@selected?.Name" OnClose="CloseProperty">
+            <ChildContent>
+                @if (propForm is not null)
+                {
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="prop-name">@Texts.Get("crm.productFamilies.field.name")</label>
+                            <input id="prop-name" class="form-control" maxlength="100" @bind="propForm.Name" />
+                            <FieldError Field="name" Errors="propErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="prop-type">@Texts.Get("crm.productFamilies.field.dataType")</label>
+                            <select id="prop-type" class="form-select" disabled="@(propForm.Id is not null)" value="@propForm.DataType" @onchange="OnTypeChanged">
+                                @foreach (string type in DataTypes)
+                                {
+                                    <option value="@type">@TypeLabel(type)</option>
+                                }
+                            </select>
+                            <FieldError Field="dataType" Errors="propErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="prop-default">@Texts.Get("crm.productFamilies.field.default")</label>
+                            @switch (propForm.DataType)
+                            {
+                                case "Choice":
+                                    <select id="prop-default" class="form-select" @bind="propForm.DefaultValue">
+                                        <option value="">—</option>
+                                        @foreach (ProductFamilyPropertyOptionDto option in propOptions.Where(o => o.IsActive))
+                                        {
+                                            <option value="@option.Key">@option.Label</option>
+                                        }
+                                    </select>
+                                    break;
+                                case "YesNo":
+                                    <select id="prop-default" class="form-select" @bind="propForm.DefaultValue">
+                                        <option value="">—</option>
+                                        <option value="true">@Texts.Get("common.yes")</option>
+                                        <option value="false">@Texts.Get("common.no")</option>
+                                    </select>
+                                    break;
+                                case "Integer":
+                                case "Decimal":
+                                    <input id="prop-default" class="form-control" type="number" step="any" @bind="propForm.DefaultValue" />
+                                    break;
+                                default:
+                                    <input id="prop-default" class="form-control" @bind="propForm.DefaultValue" />
+                                    break;
+                            }
+                            <FieldError Field="defaultValue" Errors="propErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="prop-sort">@Texts.Get("crm.productFamilies.field.sortOrder")</label>
+                            <input id="prop-sort" class="form-control" type="number" @bind="propForm.SortOrder" />
+                            <FieldError Field="sortOrder" Errors="propErrors" />
+                        </div>
+                        @if (propForm.DataType is "Integer" or "Decimal")
+                        {
+                            <div>
+                                <label class="form-label" for="prop-min">@Texts.Get("crm.productFamilies.field.min")</label>
+                                <input id="prop-min" class="form-control" type="number" step="any" @bind="propForm.MinValue" />
+                                <FieldError Field="minValue" Errors="propErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="prop-max">@Texts.Get("crm.productFamilies.field.max")</label>
+                                <input id="prop-max" class="form-control" type="number" step="any" @bind="propForm.MaxValue" />
+                                <FieldError Field="maxValue" Errors="propErrors" />
+                            </div>
+                        }
+                        @if (propForm.DataType == "Text")
+                        {
+                            <div>
+                                <label class="form-label" for="prop-maxlen">@Texts.Get("crm.productFamilies.field.maxLength")</label>
+                                <input id="prop-maxlen" class="form-control" type="number" min="1" @bind="propForm.MaxLength" />
+                                <FieldError Field="maxLength" Errors="propErrors" />
+                            </div>
+                        }
+                        <div>
+                            <label class="form-check">
+                                <input id="prop-required" class="form-check-input" type="checkbox" @bind="propForm.IsRequired" />
+                                <span class="form-check-label">@Texts.Get("crm.productFamilies.field.required")</span>
+                            </label>
+                            <label class="form-check">
+                                <input id="prop-hidden" class="form-check-input" type="checkbox" @bind="propForm.IsHidden" />
+                                <span class="form-check-label">@Texts.Get("crm.productFamilies.field.hidden")</span>
+                            </label>
+                            <label class="form-check">
+                                <input id="prop-active" class="form-check-input" type="checkbox" @bind="propForm.IsActive" />
+                                <span class="form-check-label">@Texts.Get("crm.productFamilies.field.active")</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    @if (propForm.DataType == "Choice")
+                    {
+                        <h3>@Texts.Get("crm.productFamilies.options.title")</h3>
+                        @if (propForm.Id is null)
+                        {
+                            <p class="text-muted">@Texts.Get("crm.productFamilies.options.unsaved")</p>
+                        }
+                        else
+                        {
+                            @if (propOptions.Count == 0)
+                            {
+                                <p class="text-muted">@Texts.Get("crm.productFamilies.options.none")</p>
+                            }
+                            else
+                            {
+                                <table class="table record-table">
+                                    <tbody>
+                                        @foreach (ProductFamilyPropertyOptionDto option in propOptions)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("crm.productFamilies.options.label")" class="primary">@option.Label</td>
+                                                <td data-label="@Texts.Get("common.field.status")"><span class="badge status-@(option.IsActive ? "success" : "muted")">@(option.IsActive ? Texts.Get("common.active") : Texts.Get("common.inactive"))</span></td>
+                                                <td class="actions">
+                                                    <IconAction Icon="@(option.IsActive ? "x" : "check")" Label="@(option.IsActive ? Texts.Get("crm.productFamilies.options.deactivate") : Texts.Get("crm.productFamilies.options.activate"))" OnClick="() => ToggleOptionAsync(option)" />
+                                                    <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteOptionAsync(option)">@Texts.Get("common.delete")</ConfirmAction>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="option-label">@Texts.Get("crm.productFamilies.options.label")</label>
+                                    <input id="option-label" class="form-control" maxlength="100" @bind="newOptionLabel" @bind:event="oninput" />
+                                    <FieldError Field="label" Errors="optionErrors" />
+                                </div>
+                                <div class="align-self-end">
+                                    <button type="button" id="option-add" class="btn btn-outline-primary" disabled="@(busy || string.IsNullOrWhiteSpace(newOptionLabel))" @onclick="AddOptionAsync">@Texts.Get("crm.productFamilies.options.add")</button>
+                                </div>
+                            </div>
+                        }
+                    }
+
+                    @if (modalMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@modalMessage</div>
+                    }
+                }
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseProperty">@Texts.Get("common.dismiss")</button>
+                <button type="button" id="property-save" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SavePropertyAsync">@Texts.Get("common.save")</button>
+            </Footer>
+        </Modal>
+
+        @* Devralınan özelliği geçersiz kıl *@
+        <Modal Open="ovForm is not null" Title="@Texts.Get("crm.productFamilies.props.overrideTitle")" Subtitle="@ovForm?.PropertyName" OnClose="CloseOverride">
+            <ChildContent>
+                @if (ovForm is not null)
+                {
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="ov-default">@Texts.Get("crm.productFamilies.field.default")</label>
+                            @switch (ovForm.DataType)
+                            {
+                                case "Choice":
+                                    <select id="ov-default" class="form-select" @bind="ovForm.DefaultValue">
+                                        <option value="">—</option>
+                                        @foreach (EffectiveFamilyPropertyOptionDto option in ovForm.Options.Where(o => o.IsActive))
+                                        {
+                                            <option value="@option.Key">@option.Label</option>
+                                        }
+                                    </select>
+                                    break;
+                                case "YesNo":
+                                    <select id="ov-default" class="form-select" @bind="ovForm.DefaultValue">
+                                        <option value="">—</option>
+                                        <option value="true">@Texts.Get("common.yes")</option>
+                                        <option value="false">@Texts.Get("common.no")</option>
+                                    </select>
+                                    break;
+                                case "Integer":
+                                case "Decimal":
+                                    <input id="ov-default" class="form-control" type="number" step="any" @bind="ovForm.DefaultValue" />
+                                    break;
+                                default:
+                                    <input id="ov-default" class="form-control" @bind="ovForm.DefaultValue" />
+                                    break;
+                            }
+                            <div class="form-text">@Texts.Get("crm.productFamilies.field.defaultInherit")</div>
+                            <FieldError Field="defaultValue" Errors="ovErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="ov-required">@Texts.Get("crm.productFamilies.field.required")</label>
+                            <select id="ov-required" class="form-select" @bind="ovForm.Required">
+                                <option value="">@Texts.Get("crm.productFamilies.inherit")</option>
+                                <option value="true">@Texts.Get("common.yes")</option>
+                                <option value="false">@Texts.Get("common.no")</option>
+                            </select>
+                            <FieldError Field="isRequired" Errors="ovErrors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="ov-hidden">@Texts.Get("crm.productFamilies.field.hidden")</label>
+                            <select id="ov-hidden" class="form-select" @bind="ovForm.Hidden">
+                                <option value="">@Texts.Get("crm.productFamilies.inherit")</option>
+                                <option value="true">@Texts.Get("common.yes")</option>
+                                <option value="false">@Texts.Get("common.no")</option>
+                            </select>
+                            <FieldError Field="isHidden" Errors="ovErrors" />
+                        </div>
+                    </div>
+                    @if (modalMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@modalMessage</div>
+                    }
+                }
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseOverride">@Texts.Get("common.dismiss")</button>
+                <button type="button" id="override-save" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveOverrideAsync">@Texts.Get("common.save")</button>
+            </Footer>
+        </Modal>
     }
 </AuthGate>
 
 @code {
     private const string Url = "/api/crm/product-categories";
+    private const string PropsUrl = "/api/crm/product-family-properties";
+    private const string OptionsUrl = "/api/crm/product-family-property-options";
+    private const string OverridesUrl = "/api/crm/product-family-property-overrides";
+    private const string PropertiesTab = "tab-ozellikler";
+    private const string ProductsTab = "tab-urunler";
+    private const string GeneralTab = "tab-genel";
 
+    private static readonly string[] DataTypes = ["Choice", "Text", "Integer", "Decimal", "YesNo"];
+
+    private readonly TabState tabs = new(PropertiesTab);
     private List<ProductCategoryDto> all = [];
-    private bool loaded;
-    private CategoryForm? form;
+    private List<EffectiveFamilyPropertyDto> properties = [];
+    private List<ProductDto> products = [];
+    private List<ProductFamilyPropertyOptionDto> propOptions = [];
+    private ProductCategoryDto? selected;
+    private CategoryForm? genForm;
+    private CategoryForm? newForm;
+    private PropertyForm? propForm;
+    private OverrideForm? ovForm;
     private IReadOnlyDictionary<string, string[]>? errors;
+    private IReadOnlyDictionary<string, string[]>? newErrors;
+    private IReadOnlyDictionary<string, string[]>? propErrors;
+    private IReadOnlyDictionary<string, string[]>? ovErrors;
+    private IReadOnlyDictionary<string, string[]>? optionErrors;
     private string? message;
+    private string? modalMessage;
+    private string newOptionLabel = string.Empty;
+    private bool loaded;
+    private bool propertiesLoading;
+    private bool productsLoading;
     private bool busy;
+
+    private bool canWrite => Session.Can(CrmAccess.ProductsWrite);
+
+    private IReadOnlyList<TabItem> PageTabs =>
+    [
+        new(PropertiesTab, Texts.Get("crm.productFamilies.tab.properties"), properties.Count),
+        new(ProductsTab, Texts.Get("crm.productFamilies.tab.products"), products.Count),
+        new(GeneralTab, Texts.Get("crm.productFamilies.tab.general")),
+    ];
 
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
         if (Session.Can(CrmAccess.ProductsRead))
         {
-            await LoadAsync();
+            await LoadAsync(null);
         }
     }
 
-    // Ağaç için tüm kategoriler gerekir; sayfa sayfa okunur.
-    private async Task LoadAsync()
+    // Ağaç için tüm aileler gerekir; sayfa sayfa okunur. selectId verilirse o aile, yoksa mevcut seçim (ya da ilk kök) seçilir.
+    private async Task LoadAsync(Guid? selectId)
     {
-        var items = new List<ProductCategoryDto>();
-        for (var pageNumber = 1; ; pageNumber++)
-        {
-            var result = await Api.GetAsync<CrmPage<ProductCategoryDto>>($"{Url}?page={pageNumber}&pageSize=100");
-            if (result.Value is not { } chunk)
-            {
-                message = result.Error;
-                break;
-            }
-
-            items.AddRange(chunk.Items);
-            if (items.Count >= chunk.TotalCount || chunk.Items.Count == 0)
-            {
-                break;
-            }
-        }
-
+        var (items, error) = await Api.GetAllAsync<ProductCategoryDto>(Url);
+        message = error;
         all = items;
         loaded = true;
+        Guid? wanted = selectId ?? selected?.Id;
+        selected = all.FirstOrDefault(c => c.Id == wanted)
+            ?? all.Where(c => c.ParentId is null).OrderBy(c => c.Name, StringComparer.CurrentCulture).FirstOrDefault()
+            ?? all.FirstOrDefault();
+        genForm = selected is null ? null : ToForm(selected);
+        await LoadDetailAsync();
     }
 
-    private string PathOf(ProductCategoryDto category)
+    private async Task LoadDetailAsync()
     {
-        var names = new List<string> { category.Name };
-        ProductCategoryDto? current = category;
+        await LoadPropertiesAsync();
+        await LoadProductsAsync();
+    }
+
+    private async Task LoadPropertiesAsync()
+    {
+        properties = [];
+        if (selected is null)
+        {
+            return;
+        }
+
+        propertiesLoading = true;
+        var result = await Api.GetAsync<List<EffectiveFamilyPropertyDto>>($"{Url}/{selected.Id}/properties");
+        properties = result.Value ?? [];
+        if (result.Value is null)
+        {
+            message = result.Error;
+        }
+
+        propertiesLoading = false;
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        products = [];
+        if (selected is null)
+        {
+            return;
+        }
+
+        productsLoading = true;
+        var (items, error) = await Api.GetAllAsync<ProductDto>($"/api/crm/products?categoryId={selected.Id}");
+        products = items;
+        if (error is not null)
+        {
+            message = error;
+        }
+
+        productsLoading = false;
+    }
+
+    private async Task SelectAsync(Guid id)
+    {
+        message = null;
+        errors = null;
+        selected = all.FirstOrDefault(c => c.Id == id);
+        genForm = selected is null ? null : ToForm(selected);
+        await LoadDetailAsync();
+    }
+
+    private static CategoryForm ToForm(ProductCategoryDto family) =>
+        new() { Id = family.Id, Version = family.Version, Name = family.Name, ParentId = family.ParentId, IsActive = family.IsActive };
+
+    private string PathOf(ProductCategoryDto family)
+    {
+        var names = new List<string> { family.Name };
+        ProductCategoryDto? current = family;
         for (var depth = 0; current?.ParentId is { } parentId && depth < 20; depth++)
         {
             current = all.FirstOrDefault(c => c.Id == parentId);
@@ -150,17 +623,68 @@
         return string.Join(" › ", names);
     }
 
-    private void Edit(ProductCategoryDto category)
+    // Üst aile seçeneklerinden kendisi ve altındaki aileler çıkarılır (döngü olmasın).
+    private IEnumerable<ProductCategoryDto> ParentChoices(Guid? id)
     {
-        form = new CategoryForm { Id = category.Id, Version = category.Version, Name = category.Name, ParentId = category.ParentId, IsActive = category.IsActive };
-        errors = null;
-        message = null;
+        var excluded = new HashSet<Guid>();
+        if (id is { } own)
+        {
+            excluded.Add(own);
+            var added = true;
+            while (added)
+            {
+                added = false;
+                foreach (var child in all.Where(c => c.ParentId is { } p && excluded.Contains(p) && !excluded.Contains(c.Id)))
+                {
+                    excluded.Add(child.Id);
+                    added = true;
+                }
+            }
+        }
+
+        return all.Where(c => !excluded.Contains(c.Id)).OrderBy(PathOf, StringComparer.CurrentCulture);
     }
 
-    private async Task SaveAsync()
+    private static string TypeLabel(string dataType) => Texts.Get($"crm.productFamilies.type.{dataType}");
+
+    private static string StatusLabel(string status) =>
+        CatalogLabels.Statuses.FirstOrDefault(s => s.Key == status).Label ?? status;
+
+    private static string DefaultText(EffectiveFamilyPropertyDto property)
+    {
+        if (string.IsNullOrEmpty(property.DefaultValue))
+        {
+            return "—";
+        }
+
+        return property.DataType switch
+        {
+            "YesNo" => property.DefaultValue == "true" ? Texts.Get("common.yes") : Texts.Get("common.no"),
+            "Choice" => property.Options.FirstOrDefault(o => o.Key == property.DefaultValue)?.Label ?? property.DefaultValue,
+            _ => property.DefaultValue,
+        };
+    }
+
+    // ---- Aile (genel + yeni) ----
+
+    private void StartNew()
+    {
+        newErrors = null;
+        modalMessage = null;
+        newForm = new CategoryForm { ParentId = selected?.Id };
+    }
+
+    private void CloseNew()
+    {
+        newForm = null;
+        newErrors = null;
+        modalMessage = null;
+    }
+
+    private async Task SaveFamilyAsync(CategoryForm form)
     {
         busy = true;
-        var request = new SaveProductCategoryRequest(form!.Name, form.ParentId, form.IsActive, form.Version);
+        var request = new SaveProductCategoryRequest(form.Name, form.ParentId, form.IsActive, form.Version);
         var result = form.Id is { } id
             ? await Api.PutAsync<ProductCategoryDto>($"{Url}/{id}", request)
             : await Api.PostAsync<ProductCategoryDto>(Url, request);
@@ -168,32 +692,323 @@
 
         if (result.IsSuccess)
         {
-            form = null;
+            var isNew = form.Id is null;
+            CloseNew();
             errors = null;
             message = null;
-            await LoadAsync();
+            Toasts.Success(Texts.Get("crm.productFamilies.saved"));
+            await LoadAsync(isNew ? result.Value?.Id : form.Id);
             return;
         }
 
-        errors = result.FieldErrors;
-        message = result.Error;
+        if (form.Id is null)
+        {
+            newErrors = result.FieldErrors;
+            modalMessage = result.Error;
+        }
+        else
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+        }
     }
 
-    private async Task DeleteAsync()
+    private async Task DeleteFamilyAsync()
     {
+        if (genForm is null)
+        {
+            return;
+        }
+
         busy = true;
-        var result = await Api.DeleteAsync($"{Url}/{form!.Id}?version={form.Version}");
+        var result = await Api.DeleteAsync($"{Url}/{genForm.Id}?version={genForm.Version}");
         busy = false;
 
         if (result.IsSuccess)
         {
-            form = null;
-            await LoadAsync();
+            selected = null;
+            message = null;
+            Toasts.Success(Texts.Get("crm.productFamilies.deleted"));
+            await LoadAsync(null);
             return;
         }
 
         message = result.Error;
     }
+
+    // ---- Kendi özelliği ----
+
+    private void StartNewProperty()
+    {
+        propErrors = null;
+        optionErrors = null;
+        modalMessage = null;
+        propOptions = [];
+        newOptionLabel = string.Empty;
+        propForm = new PropertyForm { SortOrder = properties.Count == 0 ? 0 : properties.Max(p => p.SortOrder) + 10 };
+    }
+
+    private async Task EditPropertyAsync(EffectiveFamilyPropertyDto property)
+    {
+        var result = await Api.GetAsync<ProductFamilyPropertyDto>($"{PropsUrl}/{property.PropertyId}");
+        if (result.Value is not { } dto)
+        {
+            message = result.Error;
+            return;
+        }
+
+        propErrors = null;
+        optionErrors = null;
+        modalMessage = null;
+        newOptionLabel = string.Empty;
+        propForm = new PropertyForm
+        {
+            Id = dto.Id, Version = dto.Version, Name = dto.Name, DataType = dto.DataType, DefaultValue = dto.DefaultValue,
+            IsRequired = dto.IsRequired, IsHidden = dto.IsHidden, MinValue = dto.MinValue, MaxValue = dto.MaxValue,
+            MaxLength = dto.MaxLength, SortOrder = dto.SortOrder, IsActive = dto.IsActive,
+        };
+        await LoadOptionsAsync();
+    }
+
+    private void CloseProperty()
+    {
+        propForm = null;
+        propErrors = null;
+        modalMessage = null;
+    }
+
+    private void OnTypeChanged(ChangeEventArgs e)
+    {
+        if (propForm is not null && propForm.Id is null)
+        {
+            propForm.DataType = e.Value?.ToString() ?? "Text";
+            propForm.DefaultValue = null;
+        }
+    }
+
+    private async Task SavePropertyAsync()
+    {
+        if (propForm is null || selected is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var defaultValue = string.IsNullOrWhiteSpace(propForm.DefaultValue) ? null : propForm.DefaultValue;
+        var isNumber = propForm.DataType is "Integer" or "Decimal";
+        var request = new SaveProductFamilyPropertyRequest(
+            selected.Id, propForm.Name, propForm.DataType, defaultValue, propForm.IsRequired, propForm.IsHidden,
+            isNumber ? propForm.MinValue : null, isNumber ? propForm.MaxValue : null,
+            propForm.DataType == "Text" ? propForm.MaxLength : null, propForm.SortOrder, propForm.IsActive, propForm.Version);
+        var result = propForm.Id is { } id
+            ? await Api.PutAsync<ProductFamilyPropertyDto>($"{PropsUrl}/{id}", request)
+            : await Api.PostAsync<ProductFamilyPropertyDto>(PropsUrl, request);
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            CloseProperty();
+            Toasts.Success(Texts.Get("crm.productFamilies.props.saved"));
+            await LoadPropertiesAsync();
+            return;
+        }
+
+        propErrors = result.FieldErrors;
+        modalMessage = result.Error;
+    }
+
+    private async Task DeletePropertyAsync(EffectiveFamilyPropertyDto property)
+    {
+        var current = await Api.GetAsync<ProductFamilyPropertyDto>($"{PropsUrl}/{property.PropertyId}");
+        if (current.Value is not { } dto)
+        {
+            message = current.Error;
+            return;
+        }
+
+        var result = await Api.DeleteAsync($"{PropsUrl}/{dto.Id}?version={dto.Version}");
+        if (result.IsSuccess)
+        {
+            message = null;
+            Toasts.Success(Texts.Get("crm.productFamilies.props.deleted"));
+            await LoadPropertiesAsync();
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    // ---- Seçenekler (Choice) ----
+
+    private async Task LoadOptionsAsync()
+    {
+        if (propForm?.Id is not { } id)
+        {
+            propOptions = [];
+            return;
+        }
+
+        var (items, error) = await Api.GetAllAsync<ProductFamilyPropertyOptionDto>($"{OptionsUrl}?propertyId={id}");
+        propOptions = items.OrderBy(o => o.SortOrder).ThenBy(o => o.Label, StringComparer.CurrentCulture).ToList();
+        if (error is not null)
+        {
+            modalMessage = error;
+        }
+    }
+
+    private async Task AddOptionAsync()
+    {
+        if (propForm?.Id is not { } id)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<ProductFamilyPropertyOptionDto>(OptionsUrl,
+            new SaveProductFamilyPropertyOptionRequest(id, newOptionLabel.Trim(), propOptions.Count == 0 ? 0 : propOptions.Max(o => o.SortOrder) + 10));
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            newOptionLabel = string.Empty;
+            optionErrors = null;
+            modalMessage = null;
+            await LoadOptionsAsync();
+            await LoadPropertiesAsync();
+            return;
+        }
+
+        optionErrors = result.FieldErrors;
+        modalMessage = result.Error;
+    }
+
+    private async Task ToggleOptionAsync(ProductFamilyPropertyOptionDto option)
+    {
+        var result = await Api.PutAsync<ProductFamilyPropertyOptionDto>($"{OptionsUrl}/{option.Id}",
+            new SaveProductFamilyPropertyOptionRequest(option.PropertyId, option.Label, option.SortOrder, !option.IsActive, option.Version));
+        if (result.IsSuccess)
+        {
+            modalMessage = null;
+            await LoadOptionsAsync();
+            await LoadPropertiesAsync();
+            return;
+        }
+
+        modalMessage = result.Error;
+    }
+
+    private async Task DeleteOptionAsync(ProductFamilyPropertyOptionDto option)
+    {
+        var result = await Api.DeleteAsync($"{OptionsUrl}/{option.Id}?version={option.Version}");
+        if (result.IsSuccess)
+        {
+            modalMessage = null;
+            await LoadOptionsAsync();
+            await LoadPropertiesAsync();
+            return;
+        }
+
+        modalMessage = result.Error;
+    }
+
+    // ---- Devralınan özelliği geçersiz kılma ----
+
+    private async Task EditOverrideAsync(EffectiveFamilyPropertyDto property)
+    {
+        var form = new OverrideForm { PropertyId = property.PropertyId, PropertyName = property.Name, DataType = property.DataType, Options = property.Options };
+
+        // Yalnız bu ailenin kendi geçersiz kılması düzenlenir; devralınan (üst ailenin) değer forma konmaz.
+        if (property.IsOverridden && property.OverrideId is { } overrideId)
+        {
+            var existing = await Api.GetAsync<ProductFamilyPropertyOverrideDto>($"{OverridesUrl}/{overrideId}");
+            if (existing.Value is not { } dto)
+            {
+                message = existing.Error;
+                return;
+            }
+
+            if (dto.FamilyId == selected?.Id)
+            {
+                form.Id = dto.Id;
+                form.Version = dto.Version;
+                form.DefaultValue = dto.DefaultValue;
+                form.Required = dto.IsRequired?.ToString().ToLowerInvariant() ?? string.Empty;
+                form.Hidden = dto.IsHidden?.ToString().ToLowerInvariant() ?? string.Empty;
+            }
+        }
+
+        ovErrors = null;
+        modalMessage = null;
+        ovForm = form;
+    }
+
+    private void CloseOverride()
+    {
+        ovForm = null;
+        ovErrors = null;
+        modalMessage = null;
+    }
+
+    private async Task SaveOverrideAsync()
+    {
+        if (ovForm is null || selected is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var request = new SaveProductFamilyPropertyOverrideRequest(
+            selected.Id, ovForm.PropertyId, string.IsNullOrWhiteSpace(ovForm.DefaultValue) ? null : ovForm.DefaultValue,
+            ParseTriState(ovForm.Required), ParseTriState(ovForm.Hidden), ovForm.Version);
+        var result = ovForm.Id is { } id
+            ? await Api.PutAsync<ProductFamilyPropertyOverrideDto>($"{OverridesUrl}/{id}", request)
+            : await Api.PostAsync<ProductFamilyPropertyOverrideDto>(OverridesUrl, request);
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            CloseOverride();
+            Toasts.Success(Texts.Get("crm.productFamilies.props.saved"));
+            await LoadPropertiesAsync();
+            return;
+        }
+
+        ovErrors = result.FieldErrors;
+        modalMessage = result.Error;
+    }
+
+    private async Task RevertOverrideAsync(EffectiveFamilyPropertyDto property)
+    {
+        if (property.OverrideId is not { } overrideId)
+        {
+            return;
+        }
+
+        var current = await Api.GetAsync<ProductFamilyPropertyOverrideDto>($"{OverridesUrl}/{overrideId}");
+        if (current.Value is not { } dto)
+        {
+            message = current.Error;
+            return;
+        }
+
+        var result = await Api.DeleteAsync($"{OverridesUrl}/{dto.Id}?version={dto.Version}");
+        if (result.IsSuccess)
+        {
+            message = null;
+            Toasts.Success(Texts.Get("crm.productFamilies.props.reverted"));
+            await LoadPropertiesAsync();
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private static bool? ParseTriState(string value) => value switch
+    {
+        "true" => true,
+        "false" => false,
+        _ => null,
+    };
 
     private sealed class CategoryForm
     {
@@ -206,5 +1021,53 @@
         public Guid? ParentId { get; set; }
 
         public bool IsActive { get; set; } = true;
+    }
+
+    private sealed class PropertyForm
+    {
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public string DataType { get; set; } = "Text";
+
+        public string? DefaultValue { get; set; }
+
+        public bool IsRequired { get; set; }
+
+        public bool IsHidden { get; set; }
+
+        public decimal? MinValue { get; set; }
+
+        public decimal? MaxValue { get; set; }
+
+        public int? MaxLength { get; set; }
+
+        public int SortOrder { get; set; }
+
+        public bool IsActive { get; set; } = true;
+    }
+
+    private sealed class OverrideForm
+    {
+        public Guid? Id { get; set; }
+
+        public long? Version { get; set; }
+
+        public Guid PropertyId { get; init; }
+
+        public string PropertyName { get; init; } = string.Empty;
+
+        public string DataType { get; init; } = "Text";
+
+        public IReadOnlyList<EffectiveFamilyPropertyOptionDto> Options { get; init; } = [];
+
+        public string? DefaultValue { get; set; }
+
+        public string Required { get; set; } = string.Empty;
+
+        public string Hidden { get; set; } = string.Empty;
     }
 }

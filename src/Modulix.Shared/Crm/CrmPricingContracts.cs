@@ -85,6 +85,32 @@ public sealed record ProductRelationshipDto(
 public sealed record SaveProductRelationshipRequest(
     Guid ProductId, Guid RelatedProductId, string Type = "CrossSell", string Direction = "OneWay", DateOnly? ValidTo = null, long? Version = null);
 
+public sealed record ProductFamilyPropertyDto(
+    Guid Id, long Version, Guid FamilyId, string Key, string Name, string DataType, string? DefaultValue, bool IsRequired, bool IsHidden,
+    decimal? MinValue, decimal? MaxValue, int? MaxLength, int SortOrder, bool IsActive);
+
+public sealed record SaveProductFamilyPropertyRequest(
+    Guid FamilyId, string Name, string DataType = "Text", string? DefaultValue = null, bool IsRequired = false, bool IsHidden = false,
+    decimal? MinValue = null, decimal? MaxValue = null, int? MaxLength = null, int SortOrder = 0, bool IsActive = true, long? Version = null);
+
+public sealed record ProductFamilyPropertyOptionDto(Guid Id, long Version, Guid PropertyId, string Key, string Label, int SortOrder, bool IsActive);
+
+public sealed record SaveProductFamilyPropertyOptionRequest(Guid PropertyId, string Label, int SortOrder = 0, bool IsActive = true, long? Version = null);
+
+public sealed record ProductFamilyPropertyOverrideDto(
+    Guid Id, long Version, Guid FamilyId, Guid PropertyId, string? DefaultValue, bool? IsRequired, bool? IsHidden);
+
+public sealed record SaveProductFamilyPropertyOverrideRequest(
+    Guid FamilyId, Guid PropertyId, string? DefaultValue = null, bool? IsRequired = null, bool? IsHidden = null, long? Version = null);
+
+public sealed record EffectiveFamilyPropertyOptionDto(Guid Id, string Key, string Label, int SortOrder, bool IsActive);
+
+public sealed record EffectiveFamilyPropertyDto(
+    Guid PropertyId, string Key, string Name, string DataType, string? DefaultValue, bool IsRequired, bool IsHidden,
+    decimal? MinValue, decimal? MaxValue, int? MaxLength, int SortOrder, bool IsActive,
+    Guid SourceFamilyId, string SourceFamilyName, bool IsInherited, bool IsOverridden, Guid? OverrideId,
+    IReadOnlyList<EffectiveFamilyPropertyOptionDto> Options);
+
 public sealed record DiscountPolicyDto(
     Guid Id,
     long Version,

@@ -664,6 +664,18 @@ internal static class CrmMessages
         public static ServerMessage LineDeleteLocked =>
             ServerMessage.Of("crm.server.quote.line-delete-locked", "Taslak olmayan teklifin kalemi silinemez; yeni revizyon açın.");
 
+        public static ServerMessage LinePropertiesNotAllowed =>
+            ServerMessage.Of("crm.server.quote.line-properties-not-allowed", "Bu kalemin ürününün ürün ailesinde özellik yok; özellik değeri gönderilemez.");
+
+        public static ServerMessage LinePropertiesInvalid =>
+            ServerMessage.Of("crm.server.quote.line-properties-invalid", "Özellik listesi geçersiz: her öğe bir anahtar ve değer içermeli, anahtar tekrar etmemelidir.");
+
+        public static ServerMessage LinePropertyUnknown =>
+            ServerMessage.Of("crm.server.quote.line-property-unknown", "Bu özellik ürünün ürün ailesinde etkin değil ya da gizli.");
+
+        public static ServerMessage LinePropertyRequired =>
+            ServerMessage.Of("crm.server.quote.line-property-required", "Zorunlu özellik: bir değer girin.");
+
         public static ServerMessage SurchargeLineLocked =>
             ServerMessage.Of("crm.server.quote.surcharge-line-locked", "Bu kalem bir ek ücret kuralından üretildi; düzenlenemez. Kuralı değiştirin ya da kapatın.");
 
@@ -715,7 +727,7 @@ internal static class CrmMessages
     /// <summary>Ürün kataloğu, birim, vergi, kur, fiyat listesi, paket ve indirim politikası iletileri.</summary>
     public static class Pricing
     {
-        public static ServerMessage CategoryCycle => ServerMessage.Of("crm.server.pricing.category-cycle", "Kategori kendi altına taşınamaz (döngü).");
+        public static ServerMessage CategoryCycle => ServerMessage.Of("crm.server.pricing.category-cycle", "Ürün ailesi kendi altına taşınamaz (döngü).");
 
         public static ServerMessage SurchargeAmountRequired =>
             ServerMessage.Of("crm.server.pricing.surcharge-amount-required", "Bu kural türü için sıfırdan büyük bir tutar girin.");
@@ -748,7 +760,7 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.pricing.surcharge-list-invalid", "Liste geçersiz: çarpan anahtarları geçerli ve tekrarsız, koşullar anahtar, işleç ve değer içermelidir.");
 
         public static ServerMessage CategoryInUse =>
-            ServerMessage.Of("crm.server.pricing.category-in-use", "Alt kategorisi ya da ürünü olan kategori silinemez; pasifleştirin.");
+            ServerMessage.Of("crm.server.pricing.category-in-use", "Alt ailesi ya da ürünü olan ürün ailesi silinemez; pasifleştirin.");
 
         public static ServerMessage UnitFactorPositive =>
             ServerMessage.Of("crm.server.pricing.unit-factor-positive", "Dönüşüm katsayısı sıfırdan büyük olmalıdır.");
@@ -863,6 +875,78 @@ internal static class CrmMessages
 
         public static ServerMessage RelationshipReverse =>
             ServerMessage.Of("crm.server.pricing.relationship-reverse", "Aynı türde ters yönde çift yönlü bir ilişki zaten var.");
+
+        public static ServerMessage FamilyNotFound =>
+            ServerMessage.Of("crm.server.pricing.family-not-found", "Ürün ailesi bulunamadı.");
+
+        public static ServerMessage FamilyPropertyNotFound =>
+            ServerMessage.Of("crm.server.pricing.family-property-not-found", "Aile özelliği bulunamadı.");
+
+        public static ServerMessage FamilyKeyConflict(string families) =>
+            ServerMessage.Of("crm.server.pricing.family-key-conflict", "Bu özellik anahtarı şu ürün ailelerinde (üst ya da alt aile dahil) zaten var: {0}.", families);
+
+        public static ServerMessage FamilyMoveConflict(string keys) =>
+            ServerMessage.Of("crm.server.pricing.family-move-conflict", "Ürün ailesi taşınamaz; özellik anahtarları yeni üst ailelerle çakışıyor: {0}.", keys);
+
+        public static ServerMessage FamilyMoveOrphansOverrides(string properties) =>
+            ServerMessage.Of("crm.server.pricing.family-move-orphans-overrides", "Ürün ailesi taşınamaz; şu özelliklerin geçersiz kılmaları yeni yerde karşılıksız kalır: {0}. Önce bu geçersiz kılmaları kaldırın.", properties);
+
+        public static ServerMessage FamilyHasProperties =>
+            ServerMessage.Of("crm.server.pricing.family-has-properties", "Özelliği ya da özellik geçersiz kılması olan ürün ailesi silinemez; önce özellikleri kaldırın.");
+
+        public static ServerMessage FamilyChoiceDefaultOnCreate =>
+            ServerMessage.Of("crm.server.pricing.family-choice-default-on-create", "Seçim özelliği oluşturulurken varsayılan değer verilemez; önce seçenekleri ekleyin.");
+
+        public static ServerMessage FamilyOptionNotChoice =>
+            ServerMessage.Of("crm.server.pricing.family-option-not-choice", "Seçenek yalnızca seçim türündeki özelliğe eklenir.");
+
+        public static ServerMessage FamilyOptionInUse =>
+            ServerMessage.Of("crm.server.pricing.family-option-in-use", "Özelliğin ya da bir geçersiz kılmanın varsayılan değeri olan seçenek silinemez ya da pasifleştirilemez; önce varsayılan değeri değiştirin.");
+
+        public static ServerMessage FamilyOverrideNotDescendant =>
+            ServerMessage.Of("crm.server.pricing.family-override-not-descendant", "Geçersiz kılma yalnızca özelliğin tanımlı olduğu ailenin alt ailelerinde yapılabilir.");
+
+        public static ServerMessage FamilyOverrideExists =>
+            ServerMessage.Of("crm.server.pricing.family-override-exists", "Bu aile için bu özellik zaten geçersiz kılınmış.");
+
+        public static ServerMessage FamilyDefinitionUnknownType =>
+            ServerMessage.Of("crm.server.pricing.family-definition-unknown-type", "Veri türü geçersiz.");
+
+        public static ServerMessage FamilyDefinitionMinGreaterThanMax =>
+            ServerMessage.Of("crm.server.pricing.family-definition-min-greater-than-max", "En küçük değer en büyük değerden büyük olamaz.");
+
+        public static ServerMessage FamilyDefinitionMaxLengthNotAllowed =>
+            ServerMessage.Of("crm.server.pricing.family-definition-max-length-not-allowed", "En çok uzunluk yalnızca metin özelliğinde verilir.");
+
+        public static ServerMessage FamilyDefinitionMaxLengthRange =>
+            ServerMessage.Of("crm.server.pricing.family-definition-max-length-range", "En çok uzunluk 1 ile 2000 arasında olmalıdır.");
+
+        public static ServerMessage FamilyDefinitionRangeNotAllowed =>
+            ServerMessage.Of("crm.server.pricing.family-definition-range-not-allowed", "En küçük ve en büyük değer yalnızca sayı özelliğinde verilir.");
+
+        public static ServerMessage FamilyDefinitionIntegerBoundNotWhole =>
+            ServerMessage.Of("crm.server.pricing.family-definition-integer-bound-not-whole", "Tam sayı özelliğinin sınırları tam sayı olmalıdır.");
+
+        public static ServerMessage FamilyValueNotInOptions =>
+            ServerMessage.Of("crm.server.pricing.family-value-not-in-options", "Değer etkin seçeneklerden biri olmalıdır.");
+
+        public static ServerMessage FamilyValueTextLength =>
+            ServerMessage.Of("crm.server.pricing.family-value-text-length", "Değer izin verilen en çok uzunluğu aşıyor.");
+
+        public static ServerMessage FamilyValueNotInteger =>
+            ServerMessage.Of("crm.server.pricing.family-value-not-integer", "Değer tam sayı olmalıdır.");
+
+        public static ServerMessage FamilyValueNotDecimal =>
+            ServerMessage.Of("crm.server.pricing.family-value-not-decimal", "Değer sayı olmalıdır.");
+
+        public static ServerMessage FamilyValueTooManyDecimals =>
+            ServerMessage.Of("crm.server.pricing.family-value-too-many-decimals", "Değer en çok 4 ondalık basamak içerebilir.");
+
+        public static ServerMessage FamilyValueOutOfRange =>
+            ServerMessage.Of("crm.server.pricing.family-value-out-of-range", "Değer izin verilen aralığın dışında.");
+
+        public static ServerMessage FamilyValueNotYesNo =>
+            ServerMessage.Of("crm.server.pricing.family-value-not-yes-no", "Değer 'true' ya da 'false' olmalıdır.");
 
         public static ServerMessage SaleEndBeforeStart => ServerMessage.Of("crm.server.pricing.sale-end-before-start", "Satış bitişi başlangıçtan önce olamaz.");
 
@@ -1164,6 +1248,31 @@ internal static class CrmMessages
 
         public static ServerMessage MemberLimit(int max) =>
             ServerMessage.Of("crm.server.assignment-rule.member-limit", "Bir kuralın havuzunda en fazla {0} kullanıcı olabilir.", max);
+    }
+
+    /// <summary>Hızlı kampanya: çalıştırma doğrulamaları.</summary>
+    public static class QuickCampaign
+    {
+        public static ServerMessage InvalidType =>
+            ServerMessage.Of("crm.server.quick-campaign.invalid-type", "Aktivite türü call, task, meeting ya da email olmalıdır.");
+
+        public static ServerMessage InvalidOwnerMode =>
+            ServerMessage.Of("crm.server.quick-campaign.invalid-owner-mode", "Sorumlu kipi me, record-owner ya da user olmalıdır.");
+
+        public static ServerMessage InvalidTargetType =>
+            ServerMessage.Of("crm.server.quick-campaign.invalid-target-type", "Hedef türü firma, kişi ya da müşteri adayı olmalıdır.");
+
+        public static ServerMessage NoTargets =>
+            ServerMessage.Of("crm.server.quick-campaign.no-targets", "En az bir hedef seçilmelidir.");
+
+        public static ServerMessage TooManyTargets(int max) =>
+            ServerMessage.Of("crm.server.quick-campaign.too-many-targets", "Bir kampanyada en fazla {0} hedef olabilir.", max);
+
+        public static ServerMessage OwnerRequired =>
+            ServerMessage.Of("crm.server.quick-campaign.owner-required", "Belirli kullanıcı seçildiğinde sorumlu kullanıcı verilmelidir.");
+
+        public static ServerMessage OwnerNotMember =>
+            ServerMessage.Of("crm.server.quick-campaign.owner-not-member", "Kullanıcı bu firmanın etkin üyesi değil.");
     }
 
     /// <summary>Satış sıraları: tanım, adım ve bağlantı kuralları.</summary>

@@ -56,6 +56,15 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// <summary>Firmaları / kişileri birleştirir (ADR-0013). Yazma izninden ayrıdır; hiçbir hazır role verilmez.</summary>
         public const string CompaniesMerge = "crm.companies.merge";
         public const string ContactsMerge = "crm.contacts.merge";
+
+        // Kayıt paylaşımı (ADR-0069): kaydı kişi ya da ekiple paylaşma/kaldırma. İzin anahtarı vermez, kayıt kapsamını genişletir; mevcut rollere
+        // otomatik eklenmez (bilinçli). Teklifte "crm.quotes.share" müşteri belgesi (PDF) paylaşımı için kullanıldığından kayıt paylaşımı ayrı anahtardır.
+        public const string CompaniesShare = "crm.companies.share";
+        public const string ContactsShare = "crm.contacts.share";
+        public const string LeadsShare = "crm.leads.share";
+        public const string OpportunitiesShare = "crm.opportunities.share";
+        public const string QuotesRecordShare = "crm.quotes.share-record";
+        public const string ActivitiesShare = "crm.activities.share";
         public const string OpportunitiesRead = "crm.opportunities.read";
         public const string OpportunitiesWrite = "crm.opportunities.write";
 
@@ -71,6 +80,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         // Müşteri adayı atama kuralları: tanım okuma/yönetme. "Kuralları uygula" ucu kaydın kendi atama iznine (crm.leads.assign) bağlıdır.
         public const string AssignmentRulesRead = "crm.assignment-rules.read";
         public const string AssignmentRulesManage = "crm.assignment-rules.manage";
+        public const string QuickCampaignsRead = "crm.quick-campaigns.read";
+        public const string QuickCampaignsRun = "crm.quick-campaigns.run";
 
         // Mükerrer algılama kuralları (ADR-0013 eki): tanım okuma/yönetme (yayınlama ve geri alma da yönetme iznidir).
         public const string DuplicateRulesRead = "crm.duplicate-rules.read";
@@ -186,6 +197,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string LeadAssignmentRuleMember = "crm.lead-assignment-rule-member";
         public const string DuplicateRule = "crm.duplicate-rule";
         public const string DuplicateRuleCondition = "crm.duplicate-rule-condition";
+        public const string QuickCampaign = "crm.quick-campaign";
+        public const string QuickCampaignTarget = "crm.quick-campaign-target";
         public const string Activity = "crm.activity";
         public const string ActivityLink = "crm.activity-link";
         public const string ActivityParticipant = "crm.activity-participant";
@@ -203,6 +216,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string ProductComponent = "crm.product-component";
         public const string DiscountPolicy = "crm.discount-policy";
         public const string ProductRelationship = "crm.product-relationship";
+        public const string ProductFamilyProperty = "crm.product-family-property";
+        public const string ProductFamilyPropertyOption = "crm.product-family-property-option";
+        public const string ProductFamilyPropertyOverride = "crm.product-family-property-override";
         public const string DiscountList = "crm.discount-list";
         public const string DiscountListRange = "crm.discount-list-range";
         public const string Quote = "crm.quote";
@@ -300,6 +316,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.CompaniesWrite, "Firma ekler, düzenler ve siler", "Firmalar"),
         new(Permissions.ContactsRead, "Kişileri görüntüler", "Kişiler"),
         new(Permissions.ContactsWrite, "Kişi ekler, düzenler ve siler", "Kişiler"),
+        new(Permissions.CompaniesShare, "Firmayı kişi ya da ekiple paylaşır", "Firmalar"),
+        new(Permissions.ContactsShare, "Kişiyi başka kişi ya da ekiple paylaşır", "Kişiler"),
+        new(Permissions.LeadsShare, "Müşteri adayını kişi ya da ekiple paylaşır", "Müşteri adayları"),
+        new(Permissions.OpportunitiesShare, "Fırsatı kişi ya da ekiple paylaşır", "Fırsatlar"),
+        new(Permissions.QuotesRecordShare, "Teklif kaydını kişi ya da ekiple paylaşır (müşteri belgesi paylaşımından ayrıdır)", "Teklifler"),
+        new(Permissions.ActivitiesShare, "Aktiviteyi kişi ya da ekiple paylaşır", "Aktiviteler"),
         new(Permissions.CompaniesMerge, "Mükerrer firmaları birleştirir", "Firmalar"),
         new(Permissions.ContactsMerge, "Mükerrer kişileri birleştirir", "Kişiler"),
         new(Permissions.OpportunitiesRead, "Fırsatları görüntüler", "Fırsatlar"),
@@ -318,6 +340,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.AssignmentRulesManage, "Müşteri adayı atama kuralı ve havuzunu tanımlar", "Atama kuralları"),
         new(Permissions.DuplicateRulesRead, "Mükerrer algılama kurallarını görüntüler", "Mükerrer kuralları"),
         new(Permissions.DuplicateRulesManage, "Mükerrer algılama kuralı tanımlar, yayınlar ve yayından kaldırır", "Mükerrer kuralları"),
+        new(Permissions.QuickCampaignsRead, "Hızlı kampanyaları ve sonuçlarını görüntüler", "Hızlı kampanyalar"),
+        new(Permissions.QuickCampaignsRun, "Seçili kayıtlar için hızlı kampanya çalıştırır", "Hızlı kampanyalar"),
         new(Permissions.ActivitiesRead, "Aktiviteleri görüntüler", "Aktiviteler"),
         new(Permissions.ActivitiesWrite, "Aktivite ekler, düzenler, tamamlar, iptal eder ve siler", "Aktiviteler"),
         new(Permissions.ActivitiesAssign, "Aktiviteyi başka kullanıcıya atar", "Aktiviteler"),
@@ -335,8 +359,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.LeadsExport, "Müşteri adayı listesini dışa aktarır", "Müşteri adayları"),
         new(Permissions.LeadFormsManage, "Müşteri adayı toplama formlarını ve entegrasyon sırlarını yönetir", "Müşteri adayı formları"),
         new(Permissions.LeadScoringManage, "Müşteri adayı puan kurallarını tanımlar ve değiştirir", "Müşteri adayı puanı"),
-        new(Permissions.ProductsRead, "Ürün, hizmet, kategori ve birimleri görüntüler", "Ürün kataloğu"),
-        new(Permissions.ProductsWrite, "Ürün, hizmet, kategori ve birim ekler, düzenler", "Ürün kataloğu"),
+        new(Permissions.ProductsRead, "Ürün, hizmet, ürün ailesi ve birimleri görüntüler", "Ürün kataloğu"),
+        new(Permissions.ProductsWrite, "Ürün, hizmet, ürün ailesi ve birim ekler, düzenler", "Ürün kataloğu"),
         new(Permissions.ProductCostsRead, "Ürün maliyetini görür ve düzenler", "Ürün maliyeti"),
         new(Permissions.PricesRead, "Fiyat listelerini, vergi oranlarını, kurları ve indirim politikalarını görüntüler; fiyat hesaplar", "Fiyatlandırma"),
         new(Permissions.PricesWrite, "Fiyat listesi, vergi oranı, kur ve indirim politikası ekler, düzenler, yayımlar", "Fiyatlandırma"),
@@ -393,7 +417,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.ContactsRead, Permissions.ContactsWrite,
                 Permissions.OpportunitiesRead, Permissions.OpportunitiesWrite, Permissions.OpportunityAmountsRead,
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite,
-                Permissions.SequencesRead,
+                Permissions.SequencesRead, Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
                 Permissions.ProductsRead, Permissions.PricesRead, Permissions.QuotesRead, Permissions.QuotesWrite,
                 Permissions.OpportunitiesChangeStage, Permissions.OpportunitiesClose,
                 Permissions.ActivitiesRead, Permissions.ActivitiesWrite, Permissions.ActivitiesReopen,
@@ -415,6 +439,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
                 Permissions.SequencesRead, Permissions.SequencesManage,
                 Permissions.AssignmentRulesRead, Permissions.AssignmentRulesManage,
+                Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
                 Permissions.ActivitiesRead, Permissions.ActivitiesManageCalendar,
                 Permissions.SalesReportsRead, Permissions.SalesTargetsRead, Permissions.SalesTargetsManage,
                 Permissions.ForecastsRead, Permissions.ForecastsWrite, Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
@@ -430,7 +455,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [
                 Permissions.LeadsRead, Permissions.LeadsCreate, Permissions.LeadsUpdate, Permissions.LeadsAssign, Permissions.LeadsExport,
                 Permissions.ActivitiesRead, Permissions.ActivitiesWrite, Permissions.ActivitiesAssign, Permissions.ActivitiesReopen,
-                Permissions.ActivitiesManageCalendar,
+                Permissions.ActivitiesManageCalendar, Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
             ])
         {
             Scope = RecordScope.All,
@@ -704,7 +729,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [
                 Permissions.LeadsRead, Permissions.LeadsCreate, Permissions.LeadsUpdate, Permissions.LeadsDelete, Permissions.LeadsAssign,
                 Permissions.LeadsQualify, Permissions.LeadsDisqualify, Permissions.LeadsConvert, Permissions.LeadsExport,
-                Permissions.LeadFormsManage, Permissions.LeadScoringManage,
+                Permissions.LeadFormsManage, Permissions.LeadScoringManage, Permissions.LeadsShare,
             ],
             [])
         {
@@ -722,7 +747,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
                 Permissions.OpportunitiesReopen, Permissions.OpportunitiesExport, Permissions.OpportunityAmountsRead, Permissions.SalesReportsRead,
                 Permissions.SalesTargetsRead, Permissions.SalesTargetsManage, Permissions.ForecastsRead, Permissions.ForecastsWrite,
-                Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
+                Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen, Permissions.OpportunitiesShare,
             ],
             [])
         {
@@ -735,7 +760,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [
                 Permissions.QuotesRead, Permissions.QuotesWrite, Permissions.QuotesDiscount, Permissions.QuotesManualPrice, Permissions.QuotesApprove,
                 Permissions.QuotesPresent, Permissions.QuotesRecordDecision, Permissions.QuotesCancel, Permissions.QuotesShare,
-                Permissions.QuoteRulesManage, Permissions.QuotesExport, Permissions.QuoteCostsRead,
+                Permissions.QuoteRulesManage, Permissions.QuotesExport, Permissions.QuoteCostsRead, Permissions.QuotesRecordShare,
             ],
             [])
         {
@@ -1071,6 +1096,20 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             References = new Dictionary<string, string> { ["ruleId"] = Entities.DuplicateRule },
         },
+        new(Entities.QuickCampaign, "Hızlı kampanya (CRM)", Permissions.QuickCampaignsRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["activityType"] = "Aktivite türü", ["ownerMode"] = "Sorumlu kipi", ["ownerUserId"] = "Sorumlu", ["subject"] = "Konu",
+            ["body"] = "Açıklama", ["dueAt"] = "Son tarih", ["targetType"] = "Hedef türü", ["status"] = "Durum", ["totalCount"] = "Hedef sayısı",
+            ["createdCount"] = "Oluşan", ["skippedCount"] = "Atlanan", ["failedCount"] = "Başarısız", ["runBy"] = "Çalıştıran",
+        }, "name"),
+        new(Entities.QuickCampaignTarget, "Hızlı kampanya hedefi (CRM)", Permissions.QuickCampaignsRead, new Dictionary<string, string>
+        {
+            ["quickCampaignId"] = "Kampanya", ["targetType"] = "Hedef türü", ["targetId"] = "Hedef", ["targetName"] = "Hedef adı",
+            ["status"] = "Durum", ["reason"] = "Neden", ["activityId"] = "Aktivite",
+        }, "targetName")
+        {
+            References = new Dictionary<string, string> { ["quickCampaignId"] = Entities.QuickCampaign },
+        },
         new(Entities.Competitor, "Rakip (CRM)", Permissions.CompetitorsRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["website"] = "Web sitesi", ["city"] = "Şehir", ["country"] = "Ülke", ["description"] = "Faaliyet notu",
@@ -1086,7 +1125,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["onlineMeetingUrl"] = "Çevrim içi toplantı", ["isPrivate"] = "Özel", ["estimatedMinutes"] = "Tahmini süre (dk)", ["actualMinutes"] = "Gerçekleşen süre (dk)",
             ["rescheduleCount"] = "Ertelenme sayısı", ["previousActivityId"] = "Önceki aktivite", ["source"] = "Kaynak", ["createdBy"] = "Oluşturan",
             ["externalSource"] = "Dış kaynak", ["externalId"] = "Dış kimlik",
-            ["sequenceEnrollmentId"] = "Satış sırası bağlantısı", ["sequenceStepPosition"] = "Satış sırası adımı",
+            ["sequenceEnrollmentId"] = "Satış sırası bağlantısı", ["sequenceStepPosition"] = "Satış sırası adımı", ["quickCampaignId"] = "Hızlı kampanya",
         }, "subject")
         {
             UserFields = ["ownerId", "createdBy"],
@@ -1113,9 +1152,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             UserFields = ["userId"],
             References = new Dictionary<string, string> { ["activityId"] = Entities.Activity, ["contactId"] = Entities.Contact },
         },
-        new(Entities.ProductCategory, "Ürün kategorisi (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        new(Entities.ProductCategory, "Ürün ailesi (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
-            ["name"] = "Ad", ["parentId"] = "Üst kategori", ["isActive"] = "Aktif",
+            ["name"] = "Ad", ["parentId"] = "Üst aile", ["isActive"] = "Aktif",
         }, "name")
         {
             References = new Dictionary<string, string> { ["parentId"] = Entities.ProductCategory },
@@ -1134,7 +1173,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         }, "name"),
         new(Entities.Product, "Ürün / hizmet (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
         {
-            ["code"] = "Kod", ["name"] = "Ad", ["description"] = "Açıklama", ["kind"] = "Tür", ["status"] = "Durum", ["categoryId"] = "Kategori",
+            ["code"] = "Kod", ["name"] = "Ad", ["description"] = "Açıklama", ["kind"] = "Tür", ["status"] = "Durum", ["categoryId"] = "Ürün ailesi",
             ["baseUnitId"] = "Temel birim", ["externalCode"] = "Dış sistem kodu", ["barcode"] = "Barkod", ["brand"] = "Marka", ["model"] = "Model",
             ["tags"] = "Etiketler", ["saleStart"] = "Satış başlangıcı", ["saleEnd"] = "Satış bitişi", ["taxCategory"] = "Vergi kategorisi",
             ["priceIncludesTax"] = "Fiyat vergi dahil", ["quantityPrecision"] = "Miktar hassasiyeti", ["cost"] = "Maliyet", ["costCurrency"] = "Maliyet para birimi",
@@ -1190,6 +1229,29 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         }, "relatedProductId")
         {
             References = new Dictionary<string, string> { ["productId"] = Entities.Product, ["relatedProductId"] = Entities.Product },
+        },
+        new(Entities.ProductFamilyProperty, "Ürün ailesi özelliği (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["familyId"] = "Ürün ailesi", ["key"] = "Anahtar", ["name"] = "Ad", ["dataType"] = "Veri türü", ["defaultValue"] = "Varsayılan değer",
+            ["isRequired"] = "Zorunlu", ["isHidden"] = "Gizli", ["minValue"] = "En küçük değer", ["maxValue"] = "En büyük değer",
+            ["maxLength"] = "En çok uzunluk", ["sortOrder"] = "Sıra", ["isActive"] = "Aktif",
+        }, "name")
+        {
+            References = new Dictionary<string, string> { ["familyId"] = Entities.ProductCategory },
+        },
+        new(Entities.ProductFamilyPropertyOption, "Aile özelliği seçeneği (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["propertyId"] = "Özellik", ["key"] = "Anahtar", ["label"] = "Etiket", ["sortOrder"] = "Sıra", ["isActive"] = "Aktif",
+        }, "label")
+        {
+            References = new Dictionary<string, string> { ["propertyId"] = Entities.ProductFamilyProperty },
+        },
+        new(Entities.ProductFamilyPropertyOverride, "Aile özelliği geçersiz kılma (CRM)", Permissions.ProductsRead, new Dictionary<string, string>
+        {
+            ["familyId"] = "Ürün ailesi", ["propertyId"] = "Özellik", ["defaultValue"] = "Varsayılan değer", ["isRequired"] = "Zorunlu", ["isHidden"] = "Gizli",
+        }, "propertyId")
+        {
+            References = new Dictionary<string, string> { ["familyId"] = Entities.ProductCategory, ["propertyId"] = Entities.ProductFamilyProperty },
         },
         new(Entities.DiscountPolicy, "İndirim politikası (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
@@ -1482,6 +1544,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<CalendarFeedAnchor>();
         services.AddScoped<Modulix.Modules.Crm.Quotes.IQuotePolicyProvider, QuotePolicyProvider>();
         services.AddScoped<QuoteDocumentService>();
+        services.AddScoped<QuoteLinePropertyService>();
         services.AddScoped<QuoteDelivery>();
         services.AddScoped<Modulix.Modules.Crm.Reporting.ISalesReportingPolicyProvider, SalesReportingPolicyProvider>();
         services.AddScoped<LeadScoreJob>();
@@ -1509,6 +1572,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SurchargeRuleRecordStore>();
         services.AddScoped<IRecordStore, ProductComponentRecordStore>();
         services.AddScoped<IRecordStore, ProductRelationshipRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyOptionRecordStore>();
+        services.AddScoped<IRecordStore, ProductFamilyPropertyOverrideRecordStore>();
         services.AddScoped<IRecordStore, DiscountPolicyRecordStore>();
         services.AddScoped<IRecordStore, DiscountListRecordStore>();
         services.AddScoped<IRecordStore, DiscountListRangeRecordStore>();
@@ -1540,6 +1606,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IPriceCalculator, PriceCalculator>();
         services.AddScoped<IPriceItemResolver, PriceItemResolver>();
         services.AddScoped<ProductRelatedService>();
+        services.AddScoped<FamilyPropertyService>();
         services.AddScoped<IRecordStore, SalesTargetRecordStore>();
         services.AddScoped<IRecordStore, ForecastSubmissionRecordStore>();
         services.AddScoped<IRecordStore, ForecastItemRecordStore>();
@@ -1568,6 +1635,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, DuplicateRuleRecordStore>();
         services.AddScoped<IRecordStore, DuplicateRuleConditionRecordStore>();
         services.AddScoped<DuplicateRuleEngine>();
+        services.AddScoped<QuickCampaignGate>();
+        services.AddScoped<IRecordStore, QuickCampaignRecordStore>();
+        services.AddScoped<IRecordStore, QuickCampaignTargetRecordStore>();
+        services.AddScoped<QuickCampaignRunner>();
         services.AddScoped<OpportunityWorkflowGate>();
         services.AddScoped<OpportunityHistoryReader>();
         services.AddScoped<IOpportunityWorkflow, OpportunityWorkflow>();

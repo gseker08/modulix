@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
@@ -21,8 +22,14 @@ internal static class OpportunityLinks
         }
 
         var scope = await context.Access.GetOwnersAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Read, cancellationToken);
-        return scope is null || (owner.OwnerId is { } ownerId && scope.Contains(ownerId));
+        return scope is null
+            || (owner.OwnerId is { } ownerId && scope.Contains(ownerId))
+            || (await context.Access.GetSharedIdsAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Read, cancellationToken)).Contains(opportunityId);
     }
+
+    /// <summary>Alt kaydın ana fırsat kimliği (ADR-0069 kayıt paylaşımı); okunamıyorsa null.</summary>
+    public static Guid? ParentId(RecordData record) =>
+        record.Values["opportunityId"]?.GetValue<string>() is { } text && Guid.TryParse(text, out var id) ? id : null;
 
     /// <summary>
     /// Alt kayıt yazımı için ana fırsat denetimi: görülemiyorsa "bulunamadı" alan hatası; görülüyor ama güncelleme kapsamı
@@ -39,7 +46,8 @@ internal static class OpportunityLinks
         {
             var owner = await context.Data.Set<Opportunity>().AsNoTracking()
                 .Where(o => o.Id == opportunityId).Select(o => o.OwnerId).SingleOrDefaultAsync(cancellationToken);
-            if (owner is not { } ownerId || !scope.Contains(ownerId))
+            if ((owner is not { } ownerId || !scope.Contains(ownerId))
+                && !(await context.Access.GetSharedIdsAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Update, cancellationToken)).Contains(opportunityId))
             {
                 throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
             }
@@ -110,6 +118,11 @@ internal sealed class OpportunityContactRecordStore(CrmStoreContext context) : C
 
     protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         OpportunityLinks.InScopeAsync(Context, record, owners, cancellationToken);
+
+    protected override Guid? ParentIdOf(RecordData record) => OpportunityLinks.ParentId(record);
+
+    protected override Expression<Func<OpportunityContact, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        l => sharedParentIds.Contains(l.OpportunityId);
 
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(
         OpportunityContact entity, JsonObject values, CancellationToken cancellationToken)
@@ -224,6 +237,11 @@ internal sealed class OpportunityCompetitorRecordStore(CrmStoreContext context) 
 
     protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         OpportunityLinks.InScopeAsync(Context, record, owners, cancellationToken);
+
+    protected override Guid? ParentIdOf(RecordData record) => OpportunityLinks.ParentId(record);
+
+    protected override Expression<Func<OpportunityCompetitor, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        l => sharedParentIds.Contains(l.OpportunityId);
 
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(
         OpportunityCompetitor entity, JsonObject values, CancellationToken cancellationToken)

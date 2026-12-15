@@ -115,7 +115,15 @@ internal sealed partial class CrmDemoRun
         await AdvanceAsync(await As("ayse"), opportunities["delta-antrepo"], "Proposal");
         await AdvanceAsync(await As("can"), opportunities["toroslar-frigo"], "Negotiation");
 
-        foreach (OpportunityRow row in OpportunityRows)
+        await CreateOpportunitiesAsync(OpportunityRows);
+        await SeedOpportunityPeopleAsync();
+        await CloseOpportunitiesAsync(OpportunityRows);
+    }
+
+    /// <summary>Fırsatları açar ve her birini aradaki aşamalardan geçirerek hedef aşamasına taşır.</summary>
+    private async Task CreateOpportunitiesAsync(OpportunityRow[] rows)
+    {
+        foreach (OpportunityRow row in rows)
         {
             DemoApi api = await As(row.Owner);
             Guid id = await CreateAsync(api, "crm.opportunity", new JsonObject
@@ -139,11 +147,12 @@ internal sealed partial class CrmDemoRun
             opportunityCompany[row.Key] = row.Company;
             await AdvanceAsync(api, id, row.Stage);
         }
+    }
 
-        await SeedOpportunityPeopleAsync();
-
-        // Teklife bağlı olmayan kapanışlar; teklifli fırsatları teklif bölümü kapatır.
-        foreach (OpportunityRow row in OpportunityRows)
+    /// <summary>Teklife bağlı olmayan kapanışlar (kazanıldı, kaybedildi, beklemede); teklifli fırsatları teklif bölümü kapatır.</summary>
+    private async Task CloseOpportunitiesAsync(OpportunityRow[] rows)
+    {
+        foreach (OpportunityRow row in rows)
         {
             DemoApi api = await As(row.Owner);
             string[] end = row.End.Split(':');
@@ -346,9 +355,11 @@ internal sealed partial class CrmDemoRun
             "Müşteri toplantıya katılmadı; yeniden planlanmadı.", "NoAnswer", Location: "Delta Yapı Etimesgut Şantiyesi"),
     ];
 
-    public async Task SeedActivitiesAsync()
+    public Task SeedActivitiesAsync() => SeedActivitiesAsync(ActivityRows);
+
+    private async Task SeedActivitiesAsync(ActivityRow[] rows)
     {
-        foreach (ActivityRow row in ActivityRows)
+        foreach (ActivityRow row in rows)
         {
             DemoApi api = await As(row.Owner);
             bool timed = row.Type is "Meeting" or "Visit";

@@ -1,0 +1,160 @@
+@page "/crm/hizli-kampanyalar/{Id:guid}"
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+
+<PageTitle>@(campaign?.Name ?? Texts.Get("crm.quickCampaigns.single")) · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.QuickCampaignsRead">
+    <a class="back-link" href="crm/hizli-kampanyalar">← @Texts.Get("crm.quickCampaigns.title")</a>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (campaign is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState />
+        }
+    }
+    else
+    {
+        <div class="page-header">
+            <div class="page-heading">
+                <span class="page-icon" aria-hidden="true"><AppIcon Name="megaphone" Size="24" /></span>
+                <div>
+                    <h1>@campaign.Name</h1>
+                    <div class="header-meta">
+                        <span class="badge @QuickCampaignLabels.StatusBadge(campaign.Status)">@QuickCampaignLabels.Status(campaign.Status)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <FormSection Title="@Texts.Get("crm.quickCampaigns.summary")" Icon="megaphone">
+            <dl class="summary-facts">
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.type")</dt><dd>@QuickCampaignLabels.ActivityType(campaign.ActivityType)</dd></div>
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.targetType")</dt><dd>@QuickCampaignLabels.TargetType(campaign.TargetType)</dd></div>
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.ownerMode")</dt><dd>@QuickCampaignLabels.OwnerMode(campaign.OwnerMode)@(campaign.OwnerUserId is { } ownerId ? " · " + Lookups.MemberName(ownerId) : string.Empty)</dd></div>
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.subject")</dt><dd>@campaign.Subject</dd></div>
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.runBy")</dt><dd>@Lookups.MemberName(campaign.RunBy)</dd></div>
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.date")</dt><dd>@campaign.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</dd></div>
+            </dl>
+            <dl class="summary-facts summary-numbers">
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.total")</dt><dd>@campaign.TotalCount</dd></div>
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.created")</dt><dd>@campaign.CreatedCount</dd></div>
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.skipped")</dt><dd>@campaign.SkippedCount</dd></div>
+                <div><dt>@Texts.Get("crm.quickCampaigns.col.failed")</dt><dd>@campaign.FailedCount</dd></div>
+            </dl>
+        </FormSection>
+
+        <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.quickCampaigns.tabs.aria")" Changed="_ => { }" />
+
+        <div role="tabpanel" id="tabpanel-@TabTargets" aria-labelledby="tab-@TabTargets" class="record-tabpanel" hidden="@tabs.Hidden(TabTargets)">
+            @if (targets is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else if (targets.Items.Count == 0)
+            {
+                <EmptyState Compact="true" />
+            }
+            else
+            {
+                <table class="table record-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("crm.quickCampaigns.col.target")</th>
+                            <th scope="col">@Texts.Get("crm.quickCampaigns.col.result")</th>
+                            <th scope="col">@Texts.Get("crm.quickCampaigns.col.reason")</th>
+                            <th scope="col">@Texts.Get("crm.quickCampaigns.col.activity")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var target in targets.Items)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("crm.quickCampaigns.col.target")" class="primary">
+                                    @if (target.Status == "Skipped" && target.Reason == "not-found")
+                                    {
+                                        @target.TargetName
+                                    }
+                                    else
+                                    {
+                                        <a href="@QuickCampaignLabels.TargetUrl(target.TargetType, target.TargetId)">@target.TargetName</a>
+                                    }
+                                </td>
+                                <td data-label="@Texts.Get("crm.quickCampaigns.col.result")"><span class="badge @QuickCampaignLabels.StatusBadge(target.Status)">@QuickCampaignLabels.TargetStatus(target.Status)</span></td>
+                                <td data-label="@Texts.Get("crm.quickCampaigns.col.reason")">@QuickCampaignLabels.Reason(target.Reason)</td>
+                                <td data-label="@Texts.Get("crm.quickCampaigns.col.activity")">
+                                    @if (target.ActivityId is not null)
+                                    {
+                                        <span>@Texts.Get("crm.quickCampaigns.activityCreated")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <Pager PageSizeChoice="true" Page="targets.Page" PageSize="targets.PageSize" TotalCount="targets.TotalCount" PageChanged="LoadTargetsAsync" />
+            }
+        </div>
+    }
+</AuthGate>
+
+@code {
+    private const string TabTargets = "hedefler";
+
+    private readonly TabState tabs = new(TabTargets);
+    private QuickCampaignDto? campaign;
+    private CrmPage<QuickCampaignTargetDto>? targets;
+    private string? message;
+    private Guid loadedId;
+
+    [Parameter] public Guid Id { get; set; }
+
+    private IReadOnlyList<TabItem> DetailTabs => [new(TabTargets, Texts.Get("crm.quickCampaigns.tab.targets"), targets?.TotalCount)];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedId == Id)
+        {
+            return;
+        }
+
+        loadedId = Id;
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(CrmAccess.QuickCampaignsRead))
+        {
+            return;
+        }
+
+        await Lookups.LoadAsync();
+        campaign = null;
+        targets = null;
+        message = null;
+        var result = await Api.GetAsync<QuickCampaignDto>($"/api/crm/quick-campaigns/{Id}");
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        campaign = result.Value;
+        await LoadTargetsAsync(1);
+    }
+
+    private async Task LoadTargetsAsync(int pageNumber)
+    {
+        var result = await Api.GetAsync<CrmPage<QuickCampaignTargetDto>>($"/api/crm/quick-campaign-targets?quickCampaignId={Id}&page={pageNumber}&pageSize={ListPaging.Size}");
+        targets = result.Value;
+        message = result.Error;
+    }
+}

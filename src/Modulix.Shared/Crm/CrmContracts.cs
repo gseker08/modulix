@@ -19,6 +19,12 @@ public static class CrmAccess
     public const string CompaniesWrite = "crm.companies.write";
     public const string ContactsRead = "crm.contacts.read";
     public const string ContactsWrite = "crm.contacts.write";
+    public const string CompaniesShare = "crm.companies.share";
+    public const string ContactsShare = "crm.contacts.share";
+    public const string LeadsShare = "crm.leads.share";
+    public const string OpportunitiesShare = "crm.opportunities.share";
+    public const string QuotesRecordShare = "crm.quotes.share-record";
+    public const string ActivitiesShare = "crm.activities.share";
     public const string CompaniesMerge = "crm.companies.merge";
     public const string ContactsMerge = "crm.contacts.merge";
     public const string OpportunitiesRead = "crm.opportunities.read";
@@ -77,6 +83,8 @@ public static class CrmAccess
     public const string AssignmentRulesManage = "crm.assignment-rules.manage";
     public const string DuplicateRulesRead = "crm.duplicate-rules.read";
     public const string DuplicateRulesManage = "crm.duplicate-rules.manage";
+    public const string QuickCampaignsRead = "crm.quick-campaigns.read";
+    public const string QuickCampaignsRun = "crm.quick-campaigns.run";
     public const string ForecastsRead = "crm.forecasts.read";
     public const string ForecastsWrite = "crm.forecasts.write";
     public const string ForecastsSubmit = "crm.forecasts.submit";
