@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Tenancy;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Contracts;
 using Modulix.Shared.Crm;
@@ -432,6 +434,64 @@ public class QuoteLinePropertyTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(HttpStatusCode.OK, (await quoteReaderClient.GetAsync($"/api/crm/quotes/{accepted.Id}/handover")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await quoteReaderClient.GetAsync($"/api/orders/order-lines?orderId={order.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await quoteReaderClient.GetAsync($"/api/contracts/contract-lines?contractId={contract.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Order_contract_and_public_snapshots_stay_unchanged_when_the_catalog_changes_later()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto accepted = await AcceptedQuoteAsync(admin, s, f);
+        OrderDto order = await PostAsync<OrderDto>(admin, $"/api/orders/from-quote/{accepted.Id}", new CreateOrderFromQuoteRequest());
+        ContractDto contract = await CreateContractAsync(admin, accepted.Id);
+        string? orderBefore = (await OrderLinesAsync(admin, order.Id)).Single(l => l.Name == "Cihaz").PropertiesJson;
+        string? contractBefore = (await ContractLinesAsync(admin, contract.Id)).Single(l => l.Name == "Cihaz").PropertiesJson;
+        Assert.Contains("Mavi", orderBefore);
+
+        // Katalogda seçenek etiketi değişir, özellik adı değişir ve özellik silinir.
+        ProductFamilyPropertyOptionDto blueNow = (await admin.GetFromJsonAsync<ProductFamilyPropertyOptionDto>($"/api/crm/product-family-property-options/{f.Blue.Id}"))!;
+        HttpResponseMessage rename = await admin.PutAsJsonAsync($"/api/crm/product-family-property-options/{f.Blue.Id}",
+            new SaveProductFamilyPropertyOptionRequest(f.Color.Id, "Lacivert", blueNow.SortOrder, true, blueNow.Version));
+        Assert.True(rename.IsSuccessStatusCode, await rename.Content.ReadAsStringAsync());
+        ProductFamilyPropertyDto weightNow = (await admin.GetFromJsonAsync<ProductFamilyPropertyDto>($"/api/crm/product-family-properties/{f.Weight.Id}"))!;
+        Assert.True((await admin.DeleteAsync($"/api/crm/product-family-properties/{f.Weight.Id}?version={weightNow.Version}")).IsSuccessStatusCode);
+
+        Assert.Equal(orderBefore, (await OrderLinesAsync(admin, order.Id)).Single(l => l.Name == "Cihaz").PropertiesJson);
+        Assert.Equal(contractBefore, (await ContractLinesAsync(admin, contract.Id)).Single(l => l.Name == "Cihaz").PropertiesJson);
+        AcceptedQuoteDto handover = (await admin.GetFromJsonAsync<AcceptedQuoteDto>($"/api/crm/quotes/{accepted.Id}/handover"))!;
+        Assert.Equal(2, handover.Lines.Single(l => l.Name == "Cihaz").Properties!.Count);
+        Assert.Equal("Mavi", handover.Lines.Single(l => l.Name == "Cihaz").Properties!.Single(p => p.Key == f.Color.Key).OptionLabel);
+        Assert.DoesNotContain("Lacivert", orderBefore + contractBefore);
+    }
+
+    [Fact]
+    public async Task Tenant_export_carries_the_snapshot_columns_of_order_and_contract_lines()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto accepted = await AcceptedQuoteAsync(admin, s, f);
+        await PostAsync<OrderDto>(admin, $"/api/orders/from-quote/{accepted.Id}", new CreateOrderFromQuoteRequest());
+        await CreateContractAsync(admin, accepted.Id);
+        string directory = Path.Combine(Path.GetTempPath(), "modulix-export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<ITenantDataTransfer>().ExportAsync(s.Tenant.Id, directory, CancellationToken.None);
+            string[] withColumn = Directory.GetFiles(directory, "*.json")
+                .Where(file => File.ReadAllText(file).Contains("\"PropertiesJson\"", StringComparison.Ordinal) && File.ReadAllText(file).Contains("Mavi", StringComparison.Ordinal))
+                .Select(Path.GetFileName).OfType<string>().ToArray();
+            Assert.Contains(withColumn, n => n.StartsWith("orders.", StringComparison.Ordinal));
+            Assert.Contains(withColumn, n => n.StartsWith("contracts.", StringComparison.Ordinal));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
     }
 
     // ---- yardımcılar
