@@ -244,11 +244,41 @@ public static class DemoDataSeeder
         return tenant;
     }
 
+    /// <summary>
+    /// Var olan demo hesabını seed'in oturum açabileceği duruma getirir: iki adımlı doğrulama (giriş 202 döner, oturum açılmaz ve sonraki
+    /// istekler 401 olur), kilitlenme ve değişmiş şifre seed'i durdurur. Yalnızca geliştirme ortamındaki demo hesapları için çalışır.
+    /// </summary>
+    private static async Task RestoreDemoStateAsync(UserManager<ModulixUser> users, ModulixUser user)
+    {
+        if (user.TwoFactorEnabled)
+        {
+            await users.SetTwoFactorEnabledAsync(user, false);
+        }
+
+        if (await users.IsLockedOutAsync(user))
+        {
+            await users.SetLockoutEndDateAsync(user, null);
+        }
+
+        await users.ResetAccessFailedCountAsync(user);
+        if (!await users.CheckPasswordAsync(user, DemoPassword))
+        {
+            string token = await users.GeneratePasswordResetTokenAsync(user);
+            IdentityResult reset = await users.ResetPasswordAsync(user, token, DemoPassword);
+            if (!reset.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"Örnek kullanıcının şifresi sıfırlanamadı ({user.Email}): {string.Join("; ", reset.Errors.Select(e => e.Description))}");
+            }
+        }
+    }
+
     private static async Task<ModulixUser> EnsureUserAsync(UserManager<ModulixUser> users, string email, string displayName)
     {
         var user = await users.FindByEmailAsync(email);
         if (user is not null)
         {
+            await RestoreDemoStateAsync(users, user);
             return user;
         }
 
