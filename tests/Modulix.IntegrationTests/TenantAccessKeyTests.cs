@@ -170,6 +170,26 @@ public sealed class TenantAccessKeyTests : IClassFixture<ModulixApiFactory>, IAs
         Assert.Equal(0, count);
     }
 
+    [Fact]
+    public async Task Support_membership_cannot_revoke_member_keys()
+    {
+        var (tenant, admin, adminClient) = await StartAsync();
+        var member = await factory.CreateUserAsync(tenant);
+        using var memberClient = await LoginAsync(member.Email!);
+        var key = await CreateKeyAsync(memberClient, "Üye anahtarı", 30);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Memberships
+                .Where(m => m.UserId == admin.Id && m.TenantId == tenant.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, MembershipStatus.Support));
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.DeleteAsync($"{Admin}/{key.Id}")).StatusCode);
+        using var keyClient = NewKeyClient();
+        Assert.Equal(HttpStatusCode.OK, (await McpCallAsync(keyClient, key.Key)).StatusCode);
+    }
+
     // ---- yardımcılar ----
 
     private async Task<QueuedEmail> LatestEmailAsync(string address, string reference)
