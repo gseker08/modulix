@@ -250,26 +250,36 @@ public static class DemoDataSeeder
     /// </summary>
     private static async Task RestoreDemoStateAsync(UserManager<ModulixUser> users, ModulixUser user)
     {
+        // Yalnızca demo alan adlı (.demo) hesaplara dokunulur; aynı veritabanındaki başka hesap etkilenmez.
+        if (user.Email is null || !user.Email.EndsWith(".demo", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!await users.CheckPasswordAsync(user, DemoPassword))
+        {
+            string token = await users.GeneratePasswordResetTokenAsync(user);
+            Require(await users.ResetPasswordAsync(user, token, DemoPassword), user, "şifresi sıfırlanamadı");
+        }
+
         if (user.TwoFactorEnabled)
         {
-            await users.SetTwoFactorEnabledAsync(user, false);
+            Require(await users.SetTwoFactorEnabledAsync(user, false), user, "iki adımlı doğrulaması kapatılamadı");
         }
 
         if (await users.IsLockedOutAsync(user))
         {
-            await users.SetLockoutEndDateAsync(user, null);
+            Require(await users.SetLockoutEndDateAsync(user, null), user, "kilidi kaldırılamadı");
         }
 
-        await users.ResetAccessFailedCountAsync(user);
-        if (!await users.CheckPasswordAsync(user, DemoPassword))
+        Require(await users.ResetAccessFailedCountAsync(user), user, "hatalı giriş sayacı sıfırlanamadı");
+    }
+
+    private static void Require(IdentityResult result, ModulixUser user, string what)
+    {
+        if (!result.Succeeded)
         {
-            string token = await users.GeneratePasswordResetTokenAsync(user);
-            IdentityResult reset = await users.ResetPasswordAsync(user, token, DemoPassword);
-            if (!reset.Succeeded)
-            {
-                throw new InvalidOperationException(
-                    $"Örnek kullanıcının şifresi sıfırlanamadı ({user.Email}): {string.Join("; ", reset.Errors.Select(e => e.Description))}");
-            }
+            throw new InvalidOperationException($"Örnek kullanıcı ({user.Email}) {what}: {string.Join("; ", result.Errors.Select(e => e.Description))}");
         }
     }
 
