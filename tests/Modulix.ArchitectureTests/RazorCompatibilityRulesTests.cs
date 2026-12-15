@@ -41,6 +41,36 @@ public sealed partial class RazorCompatibilityRulesTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
+    /// <summary>
+    /// <c>string</c> türündeki bileşen parametresine <c>@</c> olmadan yazılan değer değişken değil düz metindir
+    /// (<c>Error="error"</c> ekranda hep "error" yazan bir hata kutusu çizer; 15.12.2026'da Satış analizi, Ekip ve Veri kalitesi ekranlarında bulundu).
+    /// <c>AnalyticsStatus.Error</c> her zaman <c>Error="@değişken"</c> biçiminde verilir.
+    /// </summary>
+    [Fact]
+    public void AnalyticsStatus_error_is_bound_as_an_expression()
+    {
+        var web = new DirectoryInfo(Path.Combine(RepositoryLayout.Root.FullName, "src", "Modulix.Web"));
+        var separator = Path.DirectorySeparatorChar;
+        var violations = new List<string>();
+        foreach (var file in web.EnumerateFiles("*.razor", SearchOption.AllDirectories)
+                     .Where(f => !f.FullName.Contains($"{separator}obj{separator}") && !f.FullName.Contains($"{separator}bin{separator}")))
+        {
+            var lines = File.ReadAllLines(file.FullName);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (LiteralAnalyticsError().IsMatch(lines[i]))
+                {
+                    violations.Add($"{Path.GetRelativePath(web.FullName, file.FullName)}:{i + 1}: Error=\"@değişken\" yazın (@ yoksa değer düz metindir)");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [GeneratedRegex(@"<AnalyticsStatus\b[^>]*\bError=""[^@""]")]
+    private static partial Regex LiteralAnalyticsError();
+
     [GeneratedRegex(@"@section\.")]
     private static partial Regex SectionMember();
 
