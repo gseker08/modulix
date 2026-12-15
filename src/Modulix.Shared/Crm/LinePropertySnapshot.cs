@@ -14,8 +14,8 @@ public static class LinePropertySnapshot
 {
     public const int MaxCount = 50;
 
-    /// <summary>Sütun için güvenli üst sınır (50 öğe x en uzun alanlar); kayıt deposu bu uzunluğu doğrular.</summary>
-    public const int MaxJsonLength = 400_000;
+    /// <summary>Sütun için güvenli üst sınır (50 öğe x 2000 karakter, en kötü JSON kaçışıyla 6 kat); kayıt deposu bu uzunluğu doğrular.</summary>
+    public const int MaxJsonLength = 800_000;
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 

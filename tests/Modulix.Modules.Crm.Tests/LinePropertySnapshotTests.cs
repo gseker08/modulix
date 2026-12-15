@@ -76,6 +76,18 @@ public class LinePropertySnapshotTests
     }
 
     [Fact]
+    public void Worst_case_snapshot_fits_the_stored_length_limit()
+    {
+        // 50 özellik x 2000 denetim karakteri: JSON kaçışı her karakteri 6 karaktere çıkarır; sınır bunu da taşımalıdır (aktarım uzunluk hatasıyla kesilmez).
+        string value = new('\u0001', 2000);
+        string? json = LinePropertySnapshot.Serialize(Enumerable.Range(0, 60).Select(n => new LinePropertyCopyDto($"k{n}", new string('a', 200), "Text", value, null)));
+
+        Assert.NotNull(json);
+        Assert.True(json!.Length <= LinePropertySnapshot.MaxJsonLength, json.Length.ToString());
+        Assert.Equal(LinePropertySnapshot.MaxCount, LinePropertySnapshot.Parse(json).Count);
+    }
+
+    [Fact]
     public void Composer_binds_property_values_to_their_line_only_and_skips_surcharges_and_empty_values()
     {
         QuoteLine withValues = new() { Name = "Cihaz", Position = 1, Quantity = 1m, UnitPrice = 10m, Net = 10m, ListAmount = 10m };

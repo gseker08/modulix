@@ -371,6 +371,12 @@ public class QuoteLinePropertyTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(contractLine.PropertiesJson, contractAfter.PropertiesJson);
         Assert.DoesNotContain("sahte", contractAfter.PropertiesJson);
         Assert.Null((await ContractLinesAsync(admin, contract.Id)).Single(l => l.Name == "Düz").PropertiesJson);
+
+        // Elle eklenen sözleşme kaleminde de sistem alanı istemciden yazılamaz.
+        HttpResponseMessage manual = await admin.PostAsJsonAsync("/api/contracts/contract-lines",
+            new { contractId = contract.Id, name = "Elle kalem", kind = "Service", quantity = 1m, unitPrice = 10m, taxRatePercent = 20m, propertiesJson = forged });
+        Assert.True((int)manual.StatusCode < 500, await manual.Content.ReadAsStringAsync());
+        Assert.All(await ContractLinesAsync(admin, contract.Id), l => Assert.DoesNotContain("sahte", l.PropertiesJson ?? string.Empty));
     }
 
     [Fact]
