@@ -259,7 +259,7 @@ Platformu işleten ekip için ayrı bir alan: menüde **Platform** (`/platform`)
 
 ### Kuruluş ve modül ayarları (Y6)
 
-**Yönetim → Kuruluş ayarları** (`/yonetim/ayarlar`): yalnızca çekirdeğin ayarları: logo, kuruluş profili (görünen ad, ticari unvan, vergi dairesi ve no, adres, telefon, e-posta), bölgesel ayarlar (saat dilimi, para birimi, tarih ve sayı biçimi), güvenlik ve otomasyon. Her bölüm ayrı kaydedilir.
+**Yönetim → Kuruluş ayarları** (`/yonetim/ayarlar`): yalnızca çekirdeğin ayarları: logo, kuruluş profili (görünen ad, ticari unvan, vergi dairesi ve no, adres, telefon, e-posta), bölgesel ayarlar (saat dilimi, para birimi, tarih ve sayı biçimi), güvenlik ve otomasyon. Ayar ekranları (kuruluş ve modül ayarları) grup = sekmedir (sekmede ayar sayısı, hatalı alan ve kaydedilmemiş değişiklik işareti); logo ayrı sekmedir. Çok ayarlı gruplarda ayarlar `SettingDefinition.Section` ile açılır bölüm kartlarında toplanır (CRM Teklif ve Fırsat, Sözleşmeler; bölümü olmayan ayar grubun üstünde düz görünür). Her sekme ayrı kaydedilir; sekmeler arasında girilen değer korunur. `GET /api/settings` yanıtındaki `section` bölüm adını (okurun dilinde) taşır, bölümsüz ayarda null.
 
 **Modül ayarları** (`/modul-ayarlari/{modül}`): her modülün ayarları kendi menüsünden açılır (CRM Ayarları → Genel CRM ayarları; Sözleşme, Sipariş, Pazarlama ve Destek için de aynısı); Yönetim girişi bu ekranlara yalnızca bağlantı verir. Altyapı, API (`/api/settings`) ve izin (`core.settings.manage`) ortaktır.
 

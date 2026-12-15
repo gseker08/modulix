@@ -50,6 +50,24 @@ public class SettingsTests(ModulixApiFactory factory) : IClassFixture<ModulixApi
     }
 
     [Fact]
+    public async Task Settings_response_carries_the_section_translated_to_the_readers_language_and_null_for_sectionless()
+    {
+        var (client, tenantId) = await ManagerAsync();
+        await factory.SetModuleAsync(tenantId, "crm", true);
+        const string quoteKey = "crm.quote.default-validity-days";
+
+        var turkish = await GetAsync(client);
+        Assert.Equal("Genel", turkish[quoteKey].Section);
+        Assert.Null(turkish[SettingKeys.Currency].Section);
+        Assert.Null(turkish[SettingKeys.DisplayName].Section);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/account/language", new Modulix.Shared.Account.UpdateLanguageRequest("en"))).StatusCode);
+        var english = await GetAsync(client);
+        Assert.Equal("General", english[quoteKey].Section);
+        Assert.Null(english[SettingKeys.Currency].Section);
+    }
+
+    [Fact]
     public async Task Unknown_keys_and_invalid_values_are_rejected_and_nothing_is_written()
     {
         var (client, tenantId) = await ManagerAsync();

@@ -51,6 +51,12 @@
             collapsed = Collapsible && InitiallyCollapsed;
             collapseInitialized = true;
         }
+
+        // Hatalı alan içeren kapalı kart açılır (hata gizli kalmaz).
+        if (Collapsible && ForceOpen)
+        {
+            collapsed = false;
+        }
     }
 
     private void Toggle() => collapsed = !collapsed;
@@ -62,6 +68,10 @@
     /// <summary><see cref="Collapsible"/> iken ilk çizimde kapalı başlar.</summary>
     [Parameter]
     public bool InitiallyCollapsed { get; set; }
+
+    /// <summary><see cref="Collapsible"/> iken kartı açar (ör. içinde hatalı alan var).</summary>
+    [Parameter]
+    public bool ForceOpen { get; set; }
 
     [Parameter, EditorRequired]
     public string Title { get; set; } = "";

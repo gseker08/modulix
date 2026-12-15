@@ -52,6 +52,9 @@ public static class MetadataTexts
     /// <summary>Firma ayarının ekrandaki bölüm adı (<see cref="SettingDefinition.Group"/>); ayar başınadır.</summary>
     public static string SettingGroupKey(string settingKey) => $"meta.setting.{settingKey}.group";
 
+    /// <summary>Firma ayarının grup içindeki bölüm adı (<see cref="SettingDefinition.Section"/>); yalnızca bölümü olan ayarlar için.</summary>
+    public static string SettingSectionKey(string settingKey) => $"meta.setting.{settingKey}.section";
+
     /// <summary>Firma ayarının açıklaması.</summary>
     public static string SettingDescriptionKey(string settingKey) => $"meta.setting.{settingKey}.description";
 

@@ -1,7 +1,7 @@
 namespace Modulix.Web.Components;
 
-/// <summary>Sekme başlığı; <see cref="Count"/> doluysa yanında sayı, <see cref="Errors"/> sıfırdan büyükse hatalı alan işareti gösterilir.</summary>
-public sealed record TabItem(string Key, string Label, int? Count = null, int Errors = 0);
+/// <summary>Sekme başlığı; <see cref="Count"/> doluysa yanında sayı, <see cref="Errors"/> sıfırdan büyükse hatalı alan işareti, <see cref="Dirty"/> ise kaydedilmemiş değişiklik işareti gösterilir.</summary>
+public sealed record TabItem(string Key, string Label, int? Count = null, int Errors = 0, bool Dirty = false);
 
 /// <summary>Sol sekme çubuğundaki (<c>SideTabs</c>) bir sekme: <see cref="Icon"/> <c>AppIcon</c> adıdır, <see cref="Count"/> isteğe bağlı sayaç, <see cref="Errors"/> sekmedeki hatalı alan sayısı.</summary>
 public sealed record SideTabItem(string Key, string Label, string Icon, int? Count = null, int Errors = 0);
