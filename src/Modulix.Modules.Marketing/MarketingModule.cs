@@ -290,6 +290,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         {
             ["campaignId"] = "Kampanya", ["subject"] = "Konu", ["type"] = "Tür", ["plannedStart"] = "Planlanan başlangıç", ["plannedEnd"] = "Planlanan bitiş",
             ["budget"] = "Bütçe", ["actualCost"] = "Gerçekleşen maliyet", ["ownerId"] = "Sorumlu", ["status"] = "Durum", ["notes"] = "Notlar",
+            ["distributedAt"] = "Dağıtım zamanı", ["distributedCount"] = "Dağıtılan aktivite sayısı",
         }, "subject")
         {
             UserFields = ["ownerId"],
@@ -512,6 +513,9 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<IRecordStore, CampaignActivityRecordStore>();
         services.AddScoped<IRecordStore, AudienceSnapshotRecordStore>();
         services.AddScoped<ICampaignAudience, CampaignAudienceService>();
+        services.AddScoped<Records.DistributionSnapshots>();
+        services.AddScoped<Distribution.ICampaignActivityDistributor, Distribution.CampaignActivityDistributor>();
+        services.AddScoped<Segments.ISegmentTargetResolver, Segments.SegmentTargetResolver>();
         services.AddScoped<IRecordStore, CampaignContentRecordStore>();
         services.AddScoped<IRecordStore, CampaignRunRecordStore>();
         services.AddScoped<DeliveryJournal>();

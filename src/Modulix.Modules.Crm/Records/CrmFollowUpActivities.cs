@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Modulix.Modules.Crm.Contracts.Activities;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Modules.Crm.Domain;
 
 namespace Modulix.Modules.Crm.Records;
@@ -40,7 +41,7 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
 
         var values = new JsonObject
         {
-            ["type"] = "FollowUp",
+            ["type"] = string.IsNullOrWhiteSpace(request.ActivityType) ? "FollowUp" : request.ActivityType,
             ["subject"] = request.Subject.Length > 200 ? request.Subject[..200] : request.Subject,
             ["dueAt"] = new DateTimeOffset(request.DueDate.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture),
         };
@@ -77,14 +78,33 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
             return new FollowUpResult(null, created.Error!.Message, created.Error.Code is RecordErrorCode.FeatureNotLicensed or RecordErrorCode.NoActiveTenant);
         }
 
+        var (linkKey, linkId) = await ResolveLinkAsync(request.LinkedEntityKey, request.LinkedRecordId, cancellationToken);
         await pipeline.CreateAsync(new RecordCommand(CrmModule.Entities.ActivityLink, null, new JsonObject
         {
             ["activityId"] = created.Value!.Id.ToString(),
-            ["entityKey"] = request.LinkedEntityKey,
-            ["recordId"] = request.LinkedRecordId.ToString(),
+            ["entityKey"] = linkKey,
+            ["recordId"] = linkId.ToString(),
             ["isPrimary"] = false,
         }), cancellationToken);
         return new FollowUpResult(created.Value.Id, null);
+    }
+
+    /// <summary>Ortak firma/kişi kimliğini (core.party, core.person) CRM firma/kişi kaydına çevirir; bulunamazsa ya da başka anahtarsa olduğu gibi bırakır.</summary>
+    private async Task<(string Key, Guid Id)> ResolveLinkAsync(string key, Guid id, CancellationToken cancellationToken)
+    {
+        if (key == SharedEntities.Party
+            && await data.Set<Company>().AsNoTracking().Where(c => c.PartyId == id).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken) is { } companyId)
+        {
+            return (CrmModule.Entities.Company, companyId);
+        }
+
+        if (key == SharedEntities.Person
+            && await data.Set<Contact>().AsNoTracking().Where(c => c.PersonId == id).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken) is { } contactId)
+        {
+            return (CrmModule.Entities.Contact, contactId);
+        }
+
+        return (key, id);
     }
 
     private async Task<Guid?> ExistingAsync(string key, CancellationToken cancellationToken) =>

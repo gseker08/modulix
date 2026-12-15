@@ -2,6 +2,7 @@
 @inject ApiClient Api
 @inject SessionState Session
 @inject NavigationManager Navigation
+@inject Modulix.Web.Services.QuickCampaignSelection CampaignSelection
 
 <PageTitle>@(segment?.Name ?? Texts.Get("marketing.segments.col.name")) · Modulix</PageTitle>
 
@@ -38,6 +39,10 @@
                 @if (CanPublish)
                 {
                     <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ToggleArchiveAsync">@(IsArchived ? Texts.Get("marketing.restore") : Texts.Get("marketing.archive"))</button>
+                }
+                @if (CanQuickCampaign)
+                {
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="StartQuickCampaignAsync">@Texts.Get("marketing.segmentDetail.quickCampaign")</button>
                 }
                 @if (CanWrite)
                 {
@@ -376,6 +381,8 @@
 
     private bool CanWrite => Session.Can(MarketingAccess.SegmentsWrite);
 
+    private bool CanQuickCampaign => Session.Can(CrmAccess.QuickCampaignsRun) && CampaignDistribution.QuickTargetType(segment?.Target) is not null;
+
     private bool CanPublish => Session.Can(MarketingAccess.SegmentsPublish);
 
     private bool CanManageMembers => CanWrite && !IsArchived;
@@ -449,6 +456,48 @@
 
     private SaveSegmentRequest Save(string? draft) =>
         new(segment!.Version, segment.Code, name.Trim(), Blank(description), segment.Target, segment.Kind, Blank(purpose), segment.OwnerId, draft);
+
+    private async Task StartQuickCampaignAsync()
+    {
+        string? targetType = CampaignDistribution.QuickTargetType(segment?.Target);
+        if (targetType is null) { return; }
+
+        busy = true;
+        message = null;
+        var resolved = await Api.PostAsync<ResolveTargetsResult>($"/api/marketing/segments/{Id}/resolve-targets", new { });
+        if (!resolved.IsSuccess)
+        {
+            busy = false;
+            Report(resolved.Error, true);
+            return;
+        }
+
+        if (resolved.Value!.TooMany)
+        {
+            busy = false;
+            Report(Texts.Get("marketing.segmentDetail.quickCampaignTooMany", resolved.Value.Limit), true);
+            return;
+        }
+
+        var mapped = resolved.Value.Targets.Count == 0
+            ? null
+            : await Api.PostAsync<MapSharedTargetsResult>("/api/crm/quick-campaigns/map-shared-targets", new MapSharedTargetsRequest(targetType, resolved.Value.Targets));
+        busy = false;
+        if (mapped is { IsSuccess: false })
+        {
+            Report(mapped.Error, true);
+            return;
+        }
+
+        if (mapped?.Value is not { Targets.Count: > 0 } map)
+        {
+            Report(Texts.Get("marketing.segmentDetail.quickCampaignEmpty"), true);
+            return;
+        }
+
+        CampaignSelection.Set(targetType, map.Targets.Select(t => (t.Id, t.Name)));
+        Navigation.NavigateTo("crm/hizli-kampanyalar/yeni");
+    }
 
     private async Task SaveGeneralAsync()
     {
