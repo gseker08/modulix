@@ -18,7 +18,8 @@ internal sealed class CrmStoreContext(
     IOpportunityPolicyProvider? policy = null, IActivityCodeCatalog? activityCodes = null, IIndustryCatalog? industries = null,
     IServiceProvider? services = null, CampaignLinkTrust? campaignTrust = null, TimeProvider? time = null,
     Modulix.Core.Contracts.Numbering.IDocumentNumbers? numbers = null, ICommercialCustomFields? commercialFields = null,
-    Modulix.Core.Contracts.Currency.IExchangeRateReader? exchangeRates = null)
+    Modulix.Core.Contracts.Currency.IExchangeRateReader? exchangeRates = null,
+    DuplicateRuleStatusGate? duplicateRuleGate = null)
 {
     /// <summary>Firmanın kur defteri okuyucusu (teklif gösterge kuru); servissiz kurulumda (birim testi) yoktur ve kur doldurma atlanır.</summary>
     public Modulix.Core.Contracts.Currency.IExchangeRateReader? ExchangeRates { get; } = exchangeRates;
@@ -95,6 +96,9 @@ internal sealed class CrmStoreContext(
 
     /// <summary>Aktivite iş akışı kapısı (<see cref="ActivityWorkflowGate"/>).</summary>
     public ActivityWorkflowGate ActivityGate { get; } = activityGate ?? new ActivityWorkflowGate();
+
+    /// <summary>Mükerrer kuralı durum geçişi kapısı (<see cref="DuplicateRuleStatusGate"/>).</summary>
+    public DuplicateRuleStatusGate DuplicateRuleGate { get; } = duplicateRuleGate ?? new DuplicateRuleStatusGate();
 
     /// <summary>Aktivite ilişkisine açılmış kayıt türleri (ADR-0015); her modül kendi hedefini kaydeder.</summary>
     public IReadOnlyList<IActivityLinkTarget> LinkTargets { get; } = [.. linkTargets];

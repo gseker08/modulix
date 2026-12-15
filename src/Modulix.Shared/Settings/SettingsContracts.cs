@@ -16,6 +16,7 @@ public sealed record SettingOptionDto(string Value, string Label);
 /// <summary>
 /// Bir ayar ve aktif firmadaki değeri. <see cref="Version"/>: kaydedilmemiş ayar için 0; kaydederken geri gönderilir,
 /// arada başkası kaydetmişse 409.
+/// <see cref="Section"/>: grup içindeki bölüm adı (yoksa null).
 /// </summary>
 public sealed record SettingDto(
     string Key,
@@ -29,7 +30,8 @@ public sealed record SettingDto(
     IReadOnlyList<SettingOptionDto> Options,
     string DefaultValue,
     string Value,
-    long Version);
+    long Version,
+    string? Section = null);
 
 /// <summary><see cref="Logo"/>: firmanın logosu varsa bilgisi; görüntü <c>/api/settings/logo?v={Version}</c> adresindedir.</summary>
 public sealed record SettingsResponse(IReadOnlyList<SettingDto> Settings, TenantLogoDto? Logo = null);

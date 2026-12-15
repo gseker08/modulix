@@ -97,6 +97,16 @@ public static class ServerMessages
             ServerMessage.Of("server.share.concurrent", "Paylaşım aynı anda değiştirildi; yeniden deneyin.");
     }
 
+    /// <summary>"Erişimi denetle" iletileri (ADR-0069 PR-4a).</summary>
+    public static class AccessCheck
+    {
+        public static ServerMessage Denied =>
+            ServerMessage.Of("server.access-check.denied", "Başka bir kullanıcının erişimini sorgulama yetkiniz yok.");
+
+        public static ServerMessage TargetNotFound =>
+            ServerMessage.Of("server.access-check.target-not-found", "Kullanıcı bulunamadı; bu firmanın etkin bir üyesini seçin.");
+    }
+
     /// <summary>Kayıt boru hattının iletileri.</summary>
     public static class Record
     {

@@ -293,6 +293,9 @@ public static class CoreAccess
 
     public const string ReadAudit = "core.audit.read";
 
+    /// <summary>Başkasının bir kayıttaki erişimini nedenleriyle sorgular ("Erişimi denetle", ADR-0069). Yönetim izni değildir.</summary>
+    public const string CheckAccess = "core.access.check";
+
     /// <summary>Özelleştirme (Y9): özel alanlar, listeler ve sektör profili.</summary>
     public const string ManageCustomization = "core.customization.manage";
 

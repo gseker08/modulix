@@ -48,6 +48,9 @@
                     }
                 </div>
             </div>
+            <div class="header-actions">
+                <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+            </div>
         </div>
 
         @if (lead.Status == LeadStatus.Converted)
@@ -363,9 +366,13 @@
         <NotesPanel ParentEntityKey="@CrmEntityKeys.Lead" ParentId="Id" CanWrite="Session.Can(CrmAccess.LeadsUpdate)" />
         <RecordHistory EntityKey="@CrmEntityKeys.Lead" RecordId="Id" Version="lead.Version" />
     }
+
+    <RecordAccessDialog Open="accessOpen" EntityKey="leads" RecordId="Id" RecordName="@(lead?.Subject)" OnClose="() => accessOpen = false" />
 </AuthGate>
 
 @code {
+    private bool accessOpen;
+
     private LeadDto? lead;
     private IReadOnlyList<ActivityDto>? activities;
     private IReadOnlyList<LeadMatchDto>? matches;

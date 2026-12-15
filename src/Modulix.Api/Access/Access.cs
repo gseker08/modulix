@@ -1,3 +1,4 @@
+using Modulix.Api.Account;
 using Modulix.Api.Localization;
 using Modulix.Api.Tenancy;
 using Modulix.Api.Users;
@@ -24,6 +25,8 @@ public static class AccessEndpoints
         tenant.MapGet("/modules", GetModulesAsync);
         tenant.MapGet("/access", GetMyAccessAsync);
         tenant.MapGet("/features", GetFeaturesAsync);
+
+        app.MapTenantAccessKeyEndpoints();
 
         var roles = app.MapGroup("/api/roles")
             .RequireAuthorization()

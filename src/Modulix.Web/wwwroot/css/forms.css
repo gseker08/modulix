@@ -583,6 +583,13 @@
     gap: var(--mx-space-3) var(--mx-space-4);
 }
 
+/* Bootstrap'in kaydırma kabı panelin genişliğini tablodan almaz (bkz. .report-table-wrap, modules.css). */
+.table-responsive {
+    position: relative;
+    width: 100%;
+    contain: inline-size;
+}
+
 .section-card > .section-card-body > .record-table,
 .section-card > .section-card-body > .table-responsive {
     margin-bottom: 0;
