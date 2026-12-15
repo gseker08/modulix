@@ -56,7 +56,7 @@
         </div>
     </form>
 
-    <AnalyticsStatus Loading="loading" Error="error" Forbidden="forbidden" OnRetry="LoadAsync" />
+    <AnalyticsStatus Loading="loading" Error="@error" Forbidden="forbidden" OnRetry="LoadAsync" />
 
     @if (report is { } r)
     {
