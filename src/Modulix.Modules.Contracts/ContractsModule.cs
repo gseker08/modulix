@@ -162,11 +162,13 @@ public sealed class ContractsModule : IModule, IModuleEndpoints, IModulePublicEn
     [
         new(SettingKeys.AllowSelfApproval, "Sözleşme iç onay: kendi gönderdiğini onaylama", "Sözleşmeler", SettingType.Choice, "false")
         {
+            Section = "İç onay",
             Description = "Evet seçilirse sözleşmeyi onaya gönderen kişi onaylama yetkisine sahipse kendi gönderdiğini onaylayabilir. Varsayılan hayırdır (hazırlayan ve onaylayan ayrılır).",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         new(SettingKeys.ApprovalDueHours, "Sözleşme iç onay: hedef süre (saat)", "Sözleşmeler", SettingType.Text, "72")
         {
+            Section = "İç onay",
             Description = "Onaya gönderilen sözleşme için hedeflenen karar süresi. Süre aşılırsa onay gecikmiş görünür (onay iş listesinde ve sözleşmede). 0 kapalıdır.",
             Pattern = @"^[0-9]{1,4}$",
             PatternMessage = "0-9999 arası tam sayı girin.",
@@ -174,11 +176,13 @@ public sealed class ContractsModule : IModule, IModuleEndpoints, IModulePublicEn
         },
         new(SettingKeys.SignatureProvider, "Sözleşme imzası: sağlayıcı", "Sözleşmeler", SettingType.Choice, "none")
         {
+            Section = "İmza",
             Description = "Yok: yalnızca manuel imza (imzalı belge yüklenir, yetkili doğrular). Simülasyon: yalnızca test içindir; kimseye istek ya da e-posta göndermez ve imzaların hiçbir hukuki değeri yoktur.",
             Options = [new SettingOption("none", "Yok (yalnızca manuel imza)"), new SettingOption("simulation", "Simülasyon (test; hukuki değeri yoktur)")],
         },
         new(SettingKeys.SignatureValidityDays, "Sözleşme imzası: istek geçerlilik süresi (gün)", "Sözleşmeler", SettingType.Text, "14")
         {
+            Section = "İmza",
             Description = "İmza isteği bu kadar gün içinde tamamlanmazsa süresi dolar. 1-90 arası.",
             Pattern = @"^[0-9]{1,2}$",
             PatternMessage = "1-90 arası tam sayı girin.",
@@ -186,6 +190,7 @@ public sealed class ContractsModule : IModule, IModuleEndpoints, IModulePublicEn
         },
         new(SettingKeys.RenewalReminderDays, "Sözleşme yenileme: hatırlatma eşikleri (gün)", "Sözleşmeler", SettingType.Text, "90,60,30,7")
         {
+            Section = "Yenileme",
             Description = "Son bildirim tarihine (yoksa bitişe) bu kadar gün kala sorumluya takip aktivitesi açılır. Virgülle ayrılmış günler (ör. 90,60,30,7).",
             Pattern = @"^[0-9, ]{1,40}$",
             PatternMessage = "Virgülle ayrılmış gün sayıları girin (ör. 90,60,30,7).",
@@ -193,21 +198,25 @@ public sealed class ContractsModule : IModule, IModuleEndpoints, IModulePublicEn
         },
         new(SettingKeys.AllowAutoRenewal, "Sözleşme yenileme: otomatik uzatmaya izin ver", "Sözleşmeler", SettingType.Choice, "false")
         {
+            Section = "Yenileme",
             Description = "Evet seçilirse, yenileme yöntemi otomatik olan imzalı sözleşmeler son bildirim tarihi geçince ve dönem bitiminde yenileme süresi kadar kendiliğinden uzatılır. Hayır (varsayılan) iken hiçbir sözleşme kendiliğinden uzatılmaz.",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         new(SettingKeys.ProviderName, "Sözleşme belgesi: hizmet veren ünvanı", "Sözleşmeler", SettingType.Text)
         {
+            Section = "Sözleşme belgesi",
             Description = "Belge başlığında ve imza alanında görünür; şablonda {{hizmet_veren.unvan}} değişkeniyle kullanılır.",
             MaxLength = 200,
         },
         new(SettingKeys.ProviderDetails, "Sözleşme belgesi: hizmet veren iletişim bilgileri", "Sözleşmeler", SettingType.MultilineText)
         {
+            Section = "Sözleşme belgesi",
             Description = "Belge başlığının altında küçük yazıyla görünür (adres, vergi no, telefon).",
             MaxLength = 500,
         },
         new(SettingKeys.FooterNote, "Sözleşme belgesi: alt bilgi notu", "Sözleşmeler", SettingType.Text)
         {
+            Section = "Sözleşme belgesi",
             Description = "Her sayfanın altında görünür (ör. gizlilik notu).",
             MaxLength = 200,
         },

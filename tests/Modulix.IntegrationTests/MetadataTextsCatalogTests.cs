@@ -16,6 +16,18 @@ public class MetadataTextsCatalogTests
     private static readonly ModuleCatalog Catalog = ModuleCatalog.Create(
         (IModule[])typeof(Program).Assembly.GetType("ModulixModules", throwOnError: true)!.GetMethod("Create")!.Invoke(null, null)!);
 
+    /// <summary>Ayar ekranı grup = sekme, bölüm = açılır kart: çok ayarlı CRM Teklif/Fırsat ve Sözleşmeler ayarları bölümlüdür, diğerleri değildir.</summary>
+    [Fact]
+    public void Quote_opportunity_and_contract_settings_have_sections_and_the_others_do_not()
+    {
+        string[] sectioned = ["CRM Teklif", "CRM Fırsat", "Sözleşmeler"];
+        foreach (var setting in Catalog.Settings)
+        {
+            var expected = sectioned.Contains(setting.Definition.Group);
+            Assert.True(expected == !string.IsNullOrWhiteSpace(setting.Definition.Section), $"{setting.Definition.Key}: Section {(expected ? "olmalı" : "olmamalı")}.");
+        }
+    }
+
     private static IEnumerable<(string Key, string Source)> Names() =>
         AuditedNames().Concat(AccessNames()).Concat(FormNames()).Concat(SettingNames()).Concat(CustomizationNames()).Concat(ImportNames()).Concat(FeatureNames());
 
@@ -53,6 +65,7 @@ public class MetadataTextsCatalogTests
     private static IEnumerable<(string Key, string Source)> SettingNames() =>
         Catalog.Settings.SelectMany(s =>
             new[] { (MetadataTexts.SettingKey(s.Definition.Key), s.Definition.DisplayName), (MetadataTexts.SettingGroupKey(s.Definition.Key), s.Definition.Group) }
+                .Concat(s.Definition.Section is { } section ? [(MetadataTexts.SettingSectionKey(s.Definition.Key), section)] : [])
                 .Concat(s.Definition.Description is { } description ? [(MetadataTexts.SettingDescriptionKey(s.Definition.Key), description)] : [])
                 .Concat(s.Definition.PatternMessage is { } pattern ? [(MetadataTexts.SettingPatternMessageKey(s.Definition.Key), pattern)] : [])
                 .Concat(s.Definition.Options.Select(o => (MetadataTexts.SettingOptionKey(s.Definition.Key, o.Value), o.Label))));

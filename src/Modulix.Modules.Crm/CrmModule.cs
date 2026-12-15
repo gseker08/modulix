@@ -786,6 +786,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(SettingKeys.OpportunityStageRequirements, "Fırsat aşama koşulları", "CRM Fırsat", SettingType.Text,
             "Proposal=amount|expectedCloseDate;Negotiation=amount|expectedCloseDate|contactId")
         {
+            Section = "Aşama kuralları",
             Description = "Bir aşamaya geçerken dolu olması gereken alanlar. Biçim: Aşama=alan|alan;Aşama=alan (ör. Proposal=amount|expectedCloseDate). Boş bırakılırsa koşul uygulanmaz.",
             Pattern = @"^$|^[A-Za-z][A-Za-z0-9_.-]*=[A-Za-z]+(\|[A-Za-z]+)*(;[A-Za-z][A-Za-z0-9_.-]*=[A-Za-z]+(\|[A-Za-z]+)*)*$",
             PatternMessage = "Biçim: Aşama=alan|alan;Aşama=alan",
@@ -794,6 +795,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(SettingKeys.OpportunityStageProbabilities, "Fırsat aşama olasılıkları (%)", "CRM Fırsat", SettingType.Text,
             "Lead=10;Qualified=25;Proposal=50;Negotiation=75")
         {
+            Section = "Aşama kuralları",
             Description = "Aşamanın varsayılan kazanma olasılığı. Biçim: Aşama=yüzde;Aşama=yüzde. Kullanıcı olasılığı elle girdiyse aşama değişince ezilmez; kazanılanda 100, kaybedilen ve iptalde 0 uygulanır.",
             Pattern = @"^$|^[A-Za-z][A-Za-z0-9_.-]*=(100|[0-9]{1,2})(;[A-Za-z][A-Za-z0-9_.-]*=(100|[0-9]{1,2}))*$",
             PatternMessage = "Biçim: Aşama=yüzde;Aşama=yüzde (0-100)",
@@ -801,13 +803,23 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.OpportunityStaleDays, "Fırsat hareketsizlik eşiği (gün)", "CRM Fırsat", SettingType.Text, "30")
         {
+            Section = "Hareketsizlik",
             Description = "Son müşteri etkileşiminden bu kadar gün geçen açık fırsat hareketsiz sayılır.",
+            Pattern = @"^[1-9][0-9]{0,3}$",
+            PatternMessage = "1-9999 arası tam sayı girin.",
+            MaxLength = 4,
+        },
+        new(SettingKeys.QuoteDefaultValidityDays, "Teklif varsayılan geçerlilik süresi (gün)", "CRM Teklif", SettingType.Text, "30")
+        {
+            Section = "Genel",
+            Description = "Yeni tekliflerde önerilen geçerlilik süresi.",
             Pattern = @"^[1-9][0-9]{0,3}$",
             PatternMessage = "1-9999 arası tam sayı girin.",
             MaxLength = 4,
         },
         new(SettingKeys.QuoteApprovalDiscountPercent, "Teklif iç onay: indirim eşiği (%)", "CRM Teklif", SettingType.Text)
         {
+            Section = "İç onay",
             Description = "Toplam indirim bu yüzdeyi aşan teklif iç onay almadan müşteriye sunulamaz. Boş bırakılırsa indirimden onay istenmez.",
             Pattern = @"^$|^(100|[0-9]{1,2})(.[0-9]{1,2})?$",
             PatternMessage = "0-100 arası bir yüzde girin.",
@@ -815,30 +827,27 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteApprovalGrossAbove, "Teklif iç onay: toplam tutar eşiği", "CRM Teklif", SettingType.Text)
         {
+            Section = "İç onay",
             Description = "Genel toplamı bu tutarı aşan teklif (teklifin kendi para biriminde) iç onay almadan sunulamaz. Boş bırakılırsa tutardan onay istenmez.",
             Pattern = @"^$|^[0-9]{1,13}(.[0-9]{1,2})?$",
             PatternMessage = "Negatif olmayan bir tutar girin.",
             MaxLength = 16,
         },
-        new(SettingKeys.QuoteDefaultValidityDays, "Teklif varsayılan geçerlilik süresi (gün)", "CRM Teklif", SettingType.Text, "30")
-        {
-            Description = "Yeni tekliflerde önerilen geçerlilik süresi.",
-            Pattern = @"^[1-9][0-9]{0,3}$",
-            PatternMessage = "1-9999 arası tam sayı girin.",
-            MaxLength = 4,
-        },
         new(SettingKeys.QuoteAllowSelfApproval, "Teklif iç onay: kendi gönderdiğini onaylama", "CRM Teklif", SettingType.Choice, "false")
         {
+            Section = "İç onay",
             Description = "Evet seçilirse teklifi onaya gönderen kişi onaylayan yetkisine sahipse kendi teklifini onaylayabilir. Varsayılan hayırdır.",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         new(SettingKeys.QuoteOnAcceptWinOpportunity, "Teklif kabulünde fırsatı kazanıldı yap", "CRM Teklif", SettingType.Choice, "false")
         {
+            Section = "Genel",
             Description = "Evet seçilirse müşteri bir teklifi kabul edince (ya da kabul kaydedilince) teklifin bağlı olduğu açık fırsat kazanıldı olarak kapanır; kazanılan tutar teklifin net toplamıdır. Varsayılan hayırdır.",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         new(SettingKeys.QuoteFollowUpDays, "Teklif sunumundan sonra takip aktivitesi (gün)", "CRM Teklif", SettingType.Text, "0")
         {
+            Section = "Takip ve hatırlatma",
             Description = "Teklif müşteriye sunulunca bu kadar gün sonrasına teklif sorumlusu için takip aktivitesi açılır. 0 kapalıdır.",
             Pattern = @"^[0-9]{1,3}$",
             PatternMessage = "0-999 arası tam sayı girin.",
@@ -846,6 +855,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteExpiryReminderDays, "Teklif süresi dolmadan hatırlatma (gün)", "CRM Teklif", SettingType.Text, "0")
         {
+            Section = "Takip ve hatırlatma",
             Description = "Müşteride bekleyen teklifin geçerliliği bitmeden bu kadar gün önce sorumlu için hatırlatma aktivitesi açılır. 0 kapalıdır.",
             Pattern = @"^[0-9]{1,3}$",
             PatternMessage = "0-999 arası tam sayı girin.",
@@ -853,11 +863,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteSyncOpportunityAmount, "Fırsat tutarını esas tekliften eşitle", "CRM Teklif", SettingType.Choice, "false")
         {
+            Section = "Genel",
             Description = "Evet seçilirse açık fırsatın tutarı ve para birimi, esas teklifi müşteriye sunulduğunda (ve esas teklif değiştirildiğinde) teklifin net toplamıyla eşitlenir. Varsayılan hayırdır; fırsat tutarı elle girilir.",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         new(SettingKeys.QuoteApprovalReminderHours, "Teklif iç onay hatırlatması (saat)", "CRM Teklif", SettingType.Text, "0")
         {
+            Section = "İç onay",
             Description = "Onay bekleyen teklif bu kadar saat karar almadan beklerse, o adımın adlı onaylayanlarına (ve vekillerine) bir kez e-posta hatırlatması gönderilir. Adlı onaylayanı olmayan adımda gönderilmez. 0 kapalıdır.",
             Pattern = @"^[0-9]{1,3}$",
             PatternMessage = "0-999 arası tam sayı girin.",
@@ -865,6 +877,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteReplyReminderDays, "Yanıtsız teklif önerisi (gün)", "CRM Teklif", SettingType.Text, "3")
         {
+            Section = "Takip ve hatırlatma",
             Description = "CRM panosundaki Benim günüm sekmesi, müşteriye sunulup bu kadar gündür yanıt alınmayan teklifi hatırlatmayı önerir. 0 kapalıdır. Fırsatın hareketsizlik önerisi Fırsat hareketsizlik eşiğini kullanır.",
             Pattern = @"^[0-9]{1,3}$",
             PatternMessage = "0-999 arası tam sayı girin.",
@@ -894,11 +907,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteSellerDetails, "Teklif belgesi: satıcı bilgileri", "CRM Teklif", SettingType.Text)
         {
+            Section = "Teklif belgesi",
             Description = "Müşteri teklif belgesinin (PDF) başlığında firma adının altında görünür: adres, telefon, vergi dairesi/numarası gibi. Boş bırakılabilir.",
             MaxLength = 300,
         },
         new(SettingKeys.QuoteFooterNote, "Teklif belgesi: alt bilgi notu", "CRM Teklif", SettingType.Text)
         {
+            Section = "Teklif belgesi",
             Description = "Müşteri teklif belgesinin her sayfasının altında görünen kısa not. Boş bırakılabilir.",
             MaxLength = 200,
         },
