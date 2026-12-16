@@ -16,7 +16,8 @@ public sealed record AcceptedQuoteLineDto(
     decimal Net,
     decimal Tax,
     decimal Gross,
-    string? RecurringPeriod);
+    string? RecurringPeriod,
+    IReadOnlyList<LinePropertyCopyDto>? Properties = null);
 
 public sealed record AcceptedQuoteDto(
     Guid QuoteId,

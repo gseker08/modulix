@@ -40,7 +40,8 @@ public sealed record PublicQuoteSeller(string Name, string? Details, string? Foo
 public sealed record PublicQuoteLine(
     string? GroupName, string? Code, string Name, string? Description, decimal Quantity, string? Unit, decimal UnitPrice,
     string DiscountKind, decimal DiscountValue, decimal TaxRatePercent, string Role, bool IsSelected, bool Included, string? RecurringPeriod,
-    decimal ListAmount, decimal LineDiscount, decimal Net, decimal Tax, decimal Gross);
+    decimal ListAmount, decimal LineDiscount, decimal Net, decimal Tax, decimal Gross,
+    IReadOnlyList<LinePropertyCopyDto>? Properties = null);
 
 public sealed record PublicQuoteTax(decimal RatePercent, decimal Net, decimal Tax);
 

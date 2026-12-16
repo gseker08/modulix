@@ -234,6 +234,12 @@ public sealed class SalesOrderLine : OrdersEntity
 
     public Guid SourceQuoteLineKey { get; internal set; }
 
+    /// <summary>
+    /// Teklif kaleminin özellik değerlerinin anlık kopyası (JSON: [{key,name,dataType,value,optionLabel}], yalnızca dolu değerler; en çok 50). Tekliften
+    /// oluşturulurken yazılır, sonra değişmez; boş = özellik yok (eski satırlar).
+    /// </summary>
+    public string? PropertiesJson { get; internal set; }
+
     /// <summary>Teslim edilen miktar (ürün kalemi); gerçekleşme kayıtlarından sunucu yazar.</summary>
     public decimal DeliveredQuantity { get; internal set; }
 

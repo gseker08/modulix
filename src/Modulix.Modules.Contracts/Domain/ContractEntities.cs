@@ -247,6 +247,12 @@ public sealed class ContractLine : ContractsEntity
     /// <summary>Kalemin geldiği teklif. Sözleşme iptal edilince boşaltılır (kalem yeniden sözleşmeye alınabilir); aynı teklif kalemi ikinci kez kullanılamaz.</summary>
     public Guid? SourceQuoteId { get; internal set; }
 
+    /// <summary>
+    /// Teklif kaleminin özellik değerlerinin anlık kopyası (JSON: [{key,name,dataType,value,optionLabel}], yalnızca dolu değerler; en çok 50). Tekliften
+    /// oluşturulurken yazılır, sonra değişmez; boş = özellik yok.
+    /// </summary>
+    public string? PropertiesJson { get; internal set; }
+
     // ---- Sunucu hesabı
 
     public decimal ListAmount { get; internal set; }

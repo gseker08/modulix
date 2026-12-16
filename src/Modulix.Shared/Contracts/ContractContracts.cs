@@ -117,7 +117,8 @@ public sealed record ContractLineDto(
     decimal? LineDiscount,
     decimal? Net,
     decimal? Tax,
-    decimal? Gross);
+    decimal? Gross,
+    string? PropertiesJson = null);
 
 public sealed record SaveContractLineRequest(
     Guid ContractId,

@@ -1,4 +1,5 @@
 using Modulix.Modules.Crm.Domain;
+using Modulix.Shared.Crm;
 
 namespace Modulix.Modules.Crm.Quotes;
 
@@ -19,7 +20,7 @@ public sealed record ComposedQuoteLines(
 /// </summary>
 public static class QuoteDocumentComposer
 {
-    internal static ComposedQuoteLines Compose(IReadOnlyList<QuoteLine> lines)
+    internal static ComposedQuoteLines Compose(IReadOnlyList<QuoteLine> lines, ILookup<Guid, QuoteLinePropertyValue>? properties = null)
     {
         var manual = lines.Where(l => l.SourceRuleId is null).ToList();
         var surcharges = lines.Where(l => l.SourceRuleId is not null && l.Included).OrderBy(l => l.Position).ToList();
@@ -81,12 +82,27 @@ public static class QuoteDocumentComposer
                 + folded.Where(c => string.Equals(c.GroupName!.Trim(), name, StringComparison.OrdinalIgnoreCase)).Sum(c => c.Net)))
             .ToList();
 
-        return new ComposedQuoteLines([.. ordered.Select(ToSnapshotLine)], subtotals, unlisted);
+        return new ComposedQuoteLines([.. ordered.Select(l => ToSnapshotLine(l, properties))], subtotals, unlisted);
     }
 
-    private static QuoteSnapshotLine ToSnapshotLine(QuoteLine l) => new(
+    private static QuoteSnapshotLine ToSnapshotLine(QuoteLine l, ILookup<Guid, QuoteLinePropertyValue>? properties) => new(
         l.GroupName, l.ProductCode, l.Name,
         l.SourceRuleId is null ? l.Description : null, // ek ücretin hesap ayrıntısı iç bilgidir
         l.Quantity, l.UnitName, l.UnitPrice, l.DiscountKind, l.DiscountValue, l.TaxRatePercent, l.Role, l.IsSelected, l.Included, l.RecurringPeriod,
-        l.ListAmount, l.LineDiscount, l.Net, l.Tax, l.Gross);
+        l.ListAmount, l.LineDiscount, l.Net, l.Tax, l.Gross,
+        PropertiesOf(l, properties));
+
+    // Satırın dolu özellik değerleri, teklifteki sırayla (anahtar sırası); ek ücret satırında özellik yoktur. Boş değerli özellik belgeye girmez.
+    private static IReadOnlyList<LinePropertyCopyDto>? PropertiesOf(QuoteLine l, ILookup<Guid, QuoteLinePropertyValue>? properties)
+    {
+        if (properties is null || l.SourceRuleId is not null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<LinePropertyCopyDto> copies = LinePropertySnapshot.Normalize(
+            properties[l.Id].OrderBy(v => v.PropertyKey, StringComparer.Ordinal)
+                .Select(v => new LinePropertyCopyDto(v.PropertyKey, v.PropertyName, v.DataType, v.Value, v.OptionLabel)));
+        return copies.Count == 0 ? null : copies;
+    }
 }
