@@ -110,6 +110,9 @@ public class QuotePackageLineTests(ModulixApiFactory factory) : IClassFixture<Mo
         await AssertStatusAsync(admin.PutAsJsonAsync($"{Lines}/{auto.Id}", Save(auto) with { Description = "Not" }), HttpStatusCode.OK);
         Assert.Equal(auto.Quantity, (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{auto.Id}"))!.Quantity);
 
+        await AssertStatusAsync(admin.PutAsJsonAsync($"{Lines}/{manual.Id}", Save(manual) with { Quantity = 4m }), HttpStatusCode.OK);
+        Assert.Equal(4m, (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{manual.Id}"))!.Quantity);
+        manual = (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{manual.Id}"))!;
         await AssertStatusAsync(admin.DeleteAsync($"{Lines}/{manual.Id}?version={manual.Version}"), HttpStatusCode.NoContent);
         Assert.Equal(2, (await LinesAsync(admin, quote.Id)).Count);
 
