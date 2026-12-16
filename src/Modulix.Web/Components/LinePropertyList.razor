@@ -1,0 +1,19 @@
+@using Modulix.Shared.Crm
+
+@if (Items is { Count: > 0 })
+{
+    @foreach (LinePropertyCopyDto item in Items)
+    {
+        <div class="small text-muted">@item.Name: @LinePropertySnapshot.DisplayValue(item.DataType, item.Value, item.OptionLabel, Yes, No)</div>
+    }
+}
+
+@code {
+    /// <summary>Satırın anlık özellik kopyaları; boşsa hiçbir şey çizilmez.</summary>
+    [Parameter] public IReadOnlyList<LinePropertyCopyDto>? Items { get; set; }
+
+    /// <summary>Evet/Hayır metni (sayfa kendi dilinde verir).</summary>
+    [Parameter] public string Yes { get; set; } = "Evet";
+
+    [Parameter] public string No { get; set; } = "Hayır";
+}

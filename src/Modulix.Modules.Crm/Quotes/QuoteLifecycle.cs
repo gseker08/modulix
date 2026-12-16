@@ -470,6 +470,21 @@ internal sealed class QuoteExpiryAnchor : IEventSubscriber
 /// <summary>Kabul edilmiş teklifi sonraki modüllere veren sözleşmenin uygulaması (<see cref="IAcceptedQuoteSource"/>).</summary>
 internal sealed class AcceptedQuoteSource(IRecordPipeline pipeline, QuoteReader reader) : IAcceptedQuoteSource
 {
+    // Dolu özellik değerleri, teklifteki sırayla (anahtar sırası); anlık kopya olarak devredilir. Ek ücret satırında özellik yoktur.
+    private static IReadOnlyList<AcceptedQuoteLineProperty>? AcceptedProperties(QuoteLine line, ILookup<Guid, QuoteLinePropertyValue> values)
+    {
+        if (line.SourceRuleId is not null)
+        {
+            return null;
+        }
+
+        List<AcceptedQuoteLineProperty> result = [.. Modulix.Shared.Crm.LinePropertySnapshot.Normalize(
+                values[line.Id].OrderBy(v => v.PropertyKey, StringComparer.Ordinal)
+                    .Select(v => new Modulix.Shared.Crm.LinePropertyCopyDto(v.PropertyKey, v.PropertyName, v.DataType, v.Value, v.OptionLabel)))
+            .Select(c => new AcceptedQuoteLineProperty(c.Key, c.Name, c.DataType, c.Value, c.OptionLabel))];
+        return result.Count == 0 ? null : result;
+    }
+
     public async Task<AcceptedQuote?> GetAsync(Guid quoteId, CancellationToken cancellationToken)
     {
         // Görünürlük (izin ve veri kapsamı) kayıt boru hattında doğrulanır; kapsam dışı ya da kabul edilmemiş teklif "yok" sayılır.
@@ -481,11 +496,13 @@ internal sealed class AcceptedQuoteSource(IRecordPipeline pipeline, QuoteReader 
 
         var decision = await reader.LastDecisionAsync(quoteId, cancellationToken);
         var document = (await reader.DocumentsAsync(quoteId, cancellationToken)).FirstOrDefault();
+        var propertyValues = (await reader.PropertyValuesAsync(quoteId, cancellationToken)).ToLookup(v => v.QuoteLineId);
         var lines = (await reader.LinesAsync(quoteId, cancellationToken)).Where(l => l.Included)
             .Select(l => new AcceptedQuoteLine(
                 l.StableKey, l.Position, l.ProductCode, l.Name, l.Description, l.Quantity, l.UnitName, l.UnitPrice, l.TaxRatePercent, l.Net, l.Tax, l.Gross, l.RecurringPeriod)
             {
                 Kind = l.Kind, ParentStableKey = l.ParentStableKey, GroupName = l.GroupName, ProductId = l.ProductId, ListAmount = l.ListAmount, LineDiscount = l.LineDiscount + l.DocumentDiscountShare,
+                Properties = AcceptedProperties(l, propertyValues),
             })
             .ToList();
         var accepted = await reader.AcceptEventAsync(quoteId, cancellationToken);

@@ -110,6 +110,7 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         builder.Property(l => l.Gross).HasPrecision(18, 2);
         builder.Property(l => l.RecurringPeriod).HasMaxLength(SalesOrderLine.KindMaxLength);
         builder.Property(l => l.PlannedDate).HasColumnType("date");
+        builder.Property(l => l.PropertiesJson);
 
         builder.HasIndex(l => new { l.TenantId, l.OrderId, l.Position });
         // Aynı siparişte aynı teklif kalemi bir kez bulunur; sipariş sınırları arasındaki toplam miktarı tüketim defteri denetler.

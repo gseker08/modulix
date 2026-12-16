@@ -1,6 +1,7 @@
 using System.Globalization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Modules.Crm.Quotes;
+using Modulix.Shared.Crm;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -16,9 +17,9 @@ public static class QuotePdf
 {
     /// <summary>
     /// Şablon sürümü: görünüm değiştiğinde artırılır; belgeyle birlikte saklanır. 2: grup alt toplam satırı ve "ayrıca gösterilmeyen ek ücretleri içerir" notu
-    /// (ek ücret sunum seçimi, ADR-0018 Dilim 2c); eski belgeler 1 olarak kalır.
+    /// (ek ücret sunum seçimi, ADR-0018 Dilim 2c); eski belgeler 1 olarak kalır. 4: satır altında ürün ailesi özellik değerleri.
     /// </summary>
-    public const int TemplateVersion = 3;
+    public const int TemplateVersion = 4;
 
     private static readonly NumberFormatInfo Numbers = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = ".", NumberGroupSizes = [3] };
     private static readonly string Accent = "#1F4E79";
@@ -198,6 +199,13 @@ public static class QuotePdf
                     if (line.Description is { Length: > 0 } description)
                     {
                         item.Item().Text(description).FontSize(8).FontColor(Muted);
+                    }
+
+                    // Ürün ailesi özellikleri (anlık kopya): açıklamadan sonra "Ad: değer" satırları; alanı olmayan eski belge özelliksiz çizilir.
+                    foreach (var property in LinePropertySnapshot.Normalize(line.Properties))
+                    {
+                        item.Item().Text($"{property.Name}: {LinePropertySnapshot.DisplayValue(property.DataType, property.Value, property.OptionLabel, t.Get("common.yes"), t.Get("common.no"))}")
+                            .FontSize(7.5f).FontColor(Muted);
                     }
 
                     if (line.RecurringPeriod is { Length: > 0 } period)

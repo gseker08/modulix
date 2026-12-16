@@ -126,6 +126,7 @@ internal sealed class ContractLineRecordStore(ContractsStoreContext context) : C
         Field.OptionalChoice<ContractLine>("billingPeriod", BillingPeriods.All, l => l.BillingPeriod, (l, v) => l.BillingPeriod = v),
         Field.Id<ContractLine>("sourceQuoteLineKey", l => l.SourceQuoteLineKey, (l, v) => l.SourceQuoteLineKey = v).AsSystem(),
         Field.Id<ContractLine>("sourceQuoteId", l => l.SourceQuoteId, (l, v) => l.SourceQuoteId = v).AsSystem(),
+        Field.Text<ContractLine>("propertiesJson", Modulix.Shared.Crm.LinePropertySnapshot.MaxJsonLength, l => l.PropertiesJson, (l, v) => l.PropertiesJson = v).AsSystem(),
         Field.Money<ContractLine>("listAmount", l => l.ListAmount, (l, v) => l.ListAmount = v ?? 0m).AsSystem(),
         Field.Money<ContractLine>("lineDiscount", l => l.LineDiscount, (l, v) => l.LineDiscount = v ?? 0m).AsSystem(),
         Field.Money<ContractLine>("net", l => l.Net, (l, v) => l.Net = v ?? 0m).AsSystem(),

@@ -448,7 +448,8 @@
                                 {
                                     <tr>
                                         <td data-label="#">@l.Position</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.line")" class="primary">@l.Name @if (l.ProductCode is not null) { <small class="text-muted">@l.ProductCode</small> }</td>
+                                        <td data-label="@Texts.Get("crm.quoteDetail.col.line")" class="primary">@l.Name @if (l.ProductCode is not null) { <small class="text-muted">@l.ProductCode</small> }
+                                            <LinePropertyList Items="LinePropertySnapshot.Parse(l.PropertiesJson)" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" /></td>
                                         <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")" class="text-end">@(l.Kind == "Text" ? "—" : $"{l.Quantity.ToString("G29", Regional.Numbers)} {l.UnitName}")</td>
                                         <td data-label="@Texts.Get("crm.quoteDetail.col.unitPrice")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.UnitPrice, contract.Currency))</td>
                                         <td data-label="@Texts.Get("crm.quoteDetail.col.tax")" class="text-end">@l.TaxRatePercent.ToString("G29", Regional.Numbers)</td>

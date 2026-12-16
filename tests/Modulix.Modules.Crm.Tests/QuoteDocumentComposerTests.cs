@@ -138,8 +138,8 @@ public class QuoteDocumentComposerTests
         var pdf = QuotePdf.Render(snapshot, new LocalizedTexts("tr", new KeyCatalog()));
 
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));
-        // Şablon sürümü 3: gösterge tutarı satırı eklendi; daha önce sunulmuş belgeler eski haliyle kalır.
-        Assert.Equal(3, QuotePdf.TemplateVersion);
+        // Şablon sürümü 4: satır özellikleri eklendi (3: gösterge tutarı satırı); daha önce sunulmuş belgeler eski haliyle kalır.
+        Assert.Equal(4, QuotePdf.TemplateVersion);
     }
 
     [Fact]

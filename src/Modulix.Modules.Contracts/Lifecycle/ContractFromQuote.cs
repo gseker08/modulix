@@ -177,6 +177,9 @@ internal sealed class ContractFromQuote(
                     ["sourceQuoteLineKey"] = line.StableKey.ToString(),
                     ["sourceQuoteId"] = quote.QuoteId.ToString(),
                 };
+                // Özellik değerleri anlık kopyadır (sistem alanı: yalnızca bu kapı açıkken yazılır, istemciden gelen değer yok sayılır).
+                Set(lineValues, "propertiesJson", Modulix.Shared.Crm.LinePropertySnapshot.Serialize(
+                    line.Properties?.Select(p => new Modulix.Shared.Crm.LinePropertyCopyDto(p.Key, p.Name, p.DataType, p.Value, p.OptionLabel))));
                 var added = await pipeline.CreateAsync(new RecordCommand(ContractsModule.Entities.ContractLine, null, lineValues), ct);
                 if (!added.IsSuccess)
                 {

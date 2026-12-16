@@ -98,7 +98,8 @@ public sealed record OrderLineDto(
     decimal DeliveredQuantity,
     decimal CancelledQuantity,
     bool IsCancelled,
-    DateOnly? PlannedDate);
+    DateOnly? PlannedDate,
+    string? PropertiesJson = null);
 
 public sealed record SaveOrderLineRequest(long Version, string? Description = null, DateOnly? PlannedDate = null);
 
