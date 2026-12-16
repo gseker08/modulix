@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
@@ -211,6 +212,50 @@ public class QuotePackageLineTests(ModulixApiFactory factory) : IClassFixture<Mo
         using HttpClient readerClient = await LoginAsync(reader);
         await AssertStatusAsync(readerClient.PostAsJsonAsync(Lines, Line(quote.Id, p.Package.Id, 1m, 100m)), HttpStatusCode.Forbidden);
         Assert.Empty(await LinesAsync(admin, quote.Id));
+    }
+
+    [Fact]
+    public async Task A_user_cannot_add_a_package_to_a_quote_outside_their_scope()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        P p = await NewPackageAsync(admin, "K", (2m, false));
+        QuoteDto quote = await NewQuoteAsync(admin, s.CompanyId);
+        QuoteLineDto package = await PostAsync<QuoteLineDto>(admin, Lines, Line(quote.Id, p.Package.Id, 1m, 100m));
+
+        ModulixUser own = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id, [QuotesRead, QuotesWrite], Scope.Own, own);
+        using HttpClient ownClient = await LoginAsync(own);
+        HttpResponseMessage add = await ownClient.PostAsJsonAsync(Lines, Line(quote.Id, p.Package.Id, 1m, 100m));
+        Assert.False(add.IsSuccessStatusCode, $"Kapsam dışı teklife paket eklenebildi: {add.StatusCode}");
+        HttpResponseMessage edit = await ownClient.PutAsJsonAsync($"{Lines}/{package.Id}", Save(package with { Quantity = 5m }));
+        Assert.False(edit.IsSuccessStatusCode, $"Kapsam dışı paket kalemi değiştirilebildi: {edit.StatusCode}");
+
+        List<QuoteLineDto> all = await LinesAsync(admin, quote.Id);
+        Assert.Equal(2, all.Count);
+        Assert.Equal(2m, all.Single(l => l.SourceComponentId is not null).Quantity);
+    }
+
+    [Fact]
+    public async Task Automatic_children_do_not_feed_quantity_based_surcharges()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        P p = await NewPackageAsync(admin, "S", (2m, false));
+        await PostAsync<SurchargeRuleDto>(admin, "/api/crm/surcharge-rules", new SaveSurchargeRuleRequest(
+            "Bileşen başına ücret", "Fixed", "EUR", Amount: 10m, QuantityKeys: new JsonArray("quantity.bl-s-0"), TaxRatePercent: 0m));
+        QuoteDto quote = await PostAsync<QuoteDto>(admin, "/api/crm/quotes",
+            new SaveQuoteRequest("Teklif", s.CompanyId, Currency: "EUR", ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+
+        // Paketle gelen bileşen (6 adet) ek ücreti tetiklemez: ne ilk eklemede ne sonraki hesapta.
+        QuoteLineDto package = await PostAsync<QuoteLineDto>(admin, Lines, Line(quote.Id, p.Package.Id, 3m, 100m));
+        Assert.Equal(300m, (await admin.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!.NetTotal);
+        await PutAsync(admin, package with { Quantity = 4m });
+        Assert.Equal(400m, (await admin.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!.NetTotal);
+
+        // Aynı ürün ayrı kalem olarak satılınca kural çalışır (4 × 10).
+        await PostAsync<QuoteLineDto>(admin, Lines, Line(quote.Id, p.Components[0].Id, 4m, 1m));
+        Assert.Equal(400m + 4m + 40m, (await admin.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!.NetTotal);
     }
 
     // ---- yardımcılar

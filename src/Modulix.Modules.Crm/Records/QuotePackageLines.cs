@@ -131,6 +131,8 @@ internal static class QuotePackageLines
                 Role = ChildRole,
                 ParentStableKey = package.StableKey,
                 SourceComponentId = c.Id,
+                // Bileşen satırı hiçbir toplama girmez; ilk hesaptan önce çalışan ek ücret bağlamı da (quantity.<kod>) onu saymasın.
+                Included = false,
             };
             data.Set<QuoteLine>().Add(child);
             added.Add(child);
