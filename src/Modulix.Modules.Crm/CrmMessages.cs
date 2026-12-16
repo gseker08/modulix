@@ -682,6 +682,15 @@ internal static class CrmMessages
         public static ServerMessage SurchargeLineDeleteLocked =>
             ServerMessage.Of("crm.server.quote.surcharge-line-delete-locked", "Kuraldan üretilen kalem silinemez; ilgili kuralı kapatın ya da koşullarını değiştirin.");
 
+        public static ServerMessage PackageComponentLocked =>
+            ServerMessage.Of("crm.server.quote.package-component-locked", "Bu kalem paketle birlikte gelen bir bileşendir; miktarı, ürünü ve üst kalemi değiştirilemez. Paket miktarını ya da ürününü değiştirin.");
+
+        public static ServerMessage PackageComponentDeleteLocked =>
+            ServerMessage.Of("crm.server.quote.package-component-delete-locked", "Paketle gelen bileşen tek başına silinemez; paketi kaldırın ya da ürününü değiştirin.");
+
+        public static ServerMessage PackageComponentNotSellable(string code) =>
+            ServerMessage.Of("crm.server.quote.package-component-not-sellable", "Paketin zorunlu bileşeni ({0}) pasif ya da taslak olduğu için paket teklife eklenemez.", code);
+
         public static ServerMessage ProductNotFound => ServerMessage.Of("crm.server.quote.product-not-found", "Ürün bulunamadı.");
 
         public static ServerMessage ProductNotSellable =>

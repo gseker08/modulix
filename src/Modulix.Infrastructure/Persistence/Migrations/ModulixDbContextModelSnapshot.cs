@@ -12150,6 +12150,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<Guid?>("SourceComponentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("SourceRuleId")
                         .HasColumnType("uniqueidentifier");
 

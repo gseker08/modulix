@@ -309,8 +309,15 @@
                                                     <td>@component.ComponentCode — @component.ComponentName</td>
                                                     <td><span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span></td>
                                                     <td class="actions">
-                                                        <button type="button" class="btn btn-tonal" disabled="@(busy || PackageParent is null)" aria-busy="@(busy ? "true" : "false")"
-                                                                @onclick="() => AddSuggestedAsync(component.ComponentId, PackageChildRole, PackageParent?.StableKey)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                                        @if (HasComponentLine(component))
+                                                        {
+                                                            <span class="badge status-success">@Texts.Get("crm.quoteDetail.suggest.added")</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <button type="button" class="btn btn-tonal" disabled="@(busy || PackageParent is null)" aria-busy="@(busy ? "true" : "false")"
+                                                                    @onclick="() => AddSuggestedAsync(component.ComponentId, PackageChildRole, PackageParent?.StableKey)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                                        }
                                                     </td>
                                                 </tr>
                                             }
@@ -450,6 +457,7 @@
                                             <span class="badge stage-onhold">@QuoteLabels.Label(QuoteLabels.Roles, line.Role) · @(line.Included ? Texts.Get("crm.quoteDetail.selectedBadge") : Texts.Get("crm.quoteDetail.notInTotalBadge"))</span>
                                         }
                                         @if (line.Role == "PackageChild") { <span class="badge stage-open">@Texts.Get("crm.quoteDetail.packageChildBadge")</span> }
+                                        @if (line.SourceComponentId is not null) { <span class="badge stage-open">@Texts.Get("crm.quoteDetail.includedWithPackageBadge")</span> }
                                         @if (line.SourceRuleId is not null) { <span class="badge stage-open" title="@Texts.Get("crm.quoteDetail.surchargeHint")">@Texts.Get("crm.quoteDetail.surchargeBadge")</span> }
                                         @if (!string.IsNullOrEmpty(line.RecurringPeriod)) { <span class="badge stage-qualified">@QuoteLabels.Label(QuoteLabels.Periods, line.RecurringPeriod)</span> }
                                         @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
@@ -464,7 +472,7 @@
                                     <td data-label="@Texts.Get("crm.quotes.col.total")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Gross.ToString("N2"))</td>
                                     @if (ShowCost) { <td data-label="@Texts.Get("crm.quoteDetail.col.cost")" class="text-end">@(line.UnitCost is { } cost ? cost.ToString("N2") : "—")</td> }
                                     <td class="actions">
-                                        @if (Draft && Session.Can(CrmAccess.QuotesWrite) && line.SourceRuleId is null)
+                                        @if (Draft && Session.Can(CrmAccess.QuotesWrite) && line.SourceRuleId is null && line.SourceComponentId is null)
                                         {
                                             <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => EditLine(line)" aria-label="@Texts.Get("crm.quoteDetail.editLineOf", line.Name)">@Texts.Get("common.edit")</button>
                                             <ConfirmAction Disabled="@busy" AriaLabel="@Texts.Get("crm.quoteDetail.deleteLineOf", line.Name)" OnConfirm="() => DeleteLineAsync(line)">@Texts.Get("common.delete")</ConfirmAction>
@@ -888,6 +896,10 @@
     private QuoteLineDto? PackageParent => lineForm?.ProductId is { } pid
         ? lines.FirstOrDefault(l => l.ProductId == pid && l.Role != "PackageChild")
         : null;
+
+    /// <summary>Paket kaleminin altında bu bileşen için zaten satır var mı (kendiliğinden ya da elle eklenmiş).</summary>
+    private bool HasComponentLine(ProductComponentDto component) => PackageParent is { } parent
+        && lines.Any(l => l.ParentStableKey == parent.StableKey && l.ProductId == component.ComponentId);
 
     private async Task ChooseLineProductAsync(Guid? productId)
     {
