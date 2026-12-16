@@ -34,3 +34,47 @@ public sealed record RecordShareDto(
 
 /// <summary>Paylaşım ekler ya da aynı hedefin haklarını değiştirir (PUT, upsert).</summary>
 public sealed record SaveRecordShareRequest(int TargetKind, Guid TargetId, int Rights);
+
+// Erişimi denetle ucunun (GET /api/crm/<tür>/{id}/access-check?userId=, ADR-0069 PR-4a) sözleşmeleri.
+
+/// <summary>Bir hakkın verilme/verilmeme nedeni anahtarları (<c>RecordAccessRightDto.Reason</c>).</summary>
+public static class RecordAccessReasonDto
+{
+    /// <summary>Sahip kapsamı (kendi kaydı ya da rol kapsamı).</summary>
+    public const string OwnerScope = "owner-scope";
+
+    /// <summary>Kullanıcıya doğrudan paylaşım.</summary>
+    public const string ShareDirect = "share-direct";
+
+    /// <summary>Elle kurulan ekip üzerinden paylaşım (<c>TeamName</c> dolu).</summary>
+    public const string ShareTeam = "share-team";
+
+    /// <summary>Tür izni yok (ya da modül/bölüm kapalı).</summary>
+    public const string PermissionMissing = "permission-missing";
+
+    /// <summary>Kayıt sahip kapsamı dışında ve hak veren paylaşım yok.</summary>
+    public const string OutOfScope = "out-of-scope";
+
+    /// <summary>Kaydın şirketi kullanıcının erişebildiği şirketler dışında.</summary>
+    public const string CompanyScope = "company-scope";
+
+    /// <summary>Lisans salt okunur; yazma kapalı.</summary>
+    public const string LicenseReadOnly = "license-read-only";
+}
+
+/// <summary>Tek hakkın kararı; <c>Right</c> <see cref="RecordShareRightsDto"/> değerlerinden biridir.</summary>
+public sealed record RecordAccessRightDto(int Right, bool Allowed, string Reason, string? TeamName);
+
+/// <summary>Sorgulanan kullanıcıyla ilgili paylaşım satırı (doğrudan ya da ekip üzerinden).</summary>
+public sealed record RecordAccessShareDto(
+    Guid Id, int TargetKind, string? TeamName, int Rights, string? GrantedByName, DateTimeOffset CreatedAt);
+
+/// <summary>Kullanıcının kayıttaki Okuma/Güncelleme/Silme/Atama/Paylaş hakları, nedenleri, kaydın sahibi ve ilgili paylaşımlar.</summary>
+public sealed record RecordAccessCheckDto(
+    Guid RecordId,
+    Guid UserId,
+    string UserName,
+    Guid? OwnerUserId,
+    string? OwnerName,
+    IReadOnlyList<RecordAccessRightDto> Rights,
+    IReadOnlyList<RecordAccessShareDto> Shares);

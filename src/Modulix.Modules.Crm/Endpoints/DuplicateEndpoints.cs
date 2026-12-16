@@ -5,6 +5,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Settings;
+using Modulix.Modules.Crm.Domain;
+using Modulix.Modules.Crm.Records;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
 using Modulix.Shared.Crm;
@@ -34,8 +37,15 @@ internal static class DuplicateEndpoints
     }
 
     private static async Task<IResult> CompaniesAsync(
-        string? name, string? taxNumber, string? email, string? phone, Guid? excludeId, IRecordPipeline pipeline, CancellationToken ct)
+        string? name, string? taxNumber, string? email, string? phone, string? city, Guid? excludeId,
+        IRecordPipeline pipeline, ITenantSettingReader settings, DuplicateRuleEngine engine, CancellationToken ct)
     {
+        // Kayıt sırasında öneri kapalıysa liste boş döner (ayar: crm.duplicate-detection.on-save).
+        if (!await DuplicateDetectionSettings.EnabledAsync(settings, CrmModule.SettingKeys.DuplicateDetectionOnSave, ct))
+        {
+            return Results.Ok(new List<DuplicateCandidateDto>());
+        }
+
         var found = new Dictionary<string, Candidate>();
 
         if (taxNumber?.Trim() is { Length: > 0 } number)
@@ -68,7 +78,23 @@ internal static class DuplicateEndpoints
             }
         }
 
-        if (name is { Length: > 0 } && NameKey(name) is { Length: >= 3 } key)
+        // Türde yayınlı kural varsa ad/e-posta/telefon bloğu yerine kurallar çalışır; vergi no ve ortak taraf yolu aynen kalır.
+        var useRules = await engine.HasPublishedAsync(DuplicateRuleTypes.Company, ct);
+        if (useRules)
+        {
+            var outcome = await engine.FindAsync(DuplicateRuleTypes.Company, new Dictionary<string, string?>
+            {
+                ["name"] = name, ["taxNumber"] = taxNumber, ["email"] = email, ["phone"] = phone, ["city"] = city,
+            }, excludeId, ct);
+            if (outcome.Error is { } failure)
+            {
+                return RecordProblems.ToProblem(failure);
+            }
+
+            AddRuleHits(found, outcome);
+        }
+
+        if (!useRules && name is { Length: > 0 } && NameKey(name) is { Length: >= 3 } key)
         {
             // Arama ünvandaki en uzun sözcükle yapılır; benzerlik ünvan anahtarıyla ayrıca denetlenir.
             var term = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).OrderByDescending(t => t.Length).First();
@@ -84,7 +110,7 @@ internal static class DuplicateEndpoints
             }
         }
 
-        foreach (var (value, label) in new[] { (email, "Aynı e-posta"), (phone, "Aynı telefon") })
+        foreach (var (value, label) in useRules ? [] : new (string? Value, string Label)[] { (email, "Aynı e-posta"), (phone, "Aynı telefon") })
         {
             if (string.IsNullOrWhiteSpace(value))
             {
@@ -105,11 +131,32 @@ internal static class DuplicateEndpoints
     }
 
     private static async Task<IResult> ContactsAsync(
-        string? firstName, string? lastName, string? email, string? phone, Guid? excludeId, IRecordPipeline pipeline, CancellationToken ct)
+        string? firstName, string? lastName, string? email, string? phone, Guid? excludeId,
+        IRecordPipeline pipeline, ITenantSettingReader settings, DuplicateRuleEngine engine, CancellationToken ct)
     {
+        if (!await DuplicateDetectionSettings.EnabledAsync(settings, CrmModule.SettingKeys.DuplicateDetectionOnSave, ct))
+        {
+            return Results.Ok(new List<DuplicateCandidateDto>());
+        }
+
         var found = new Dictionary<string, Candidate>();
 
-        if (lastName?.Trim() is { Length: > 1 } last)
+        var useRules = await engine.HasPublishedAsync(DuplicateRuleTypes.Contact, ct);
+        if (useRules)
+        {
+            var outcome = await engine.FindAsync(DuplicateRuleTypes.Contact, new Dictionary<string, string?>
+            {
+                ["firstName"] = firstName, ["lastName"] = lastName, ["email"] = email, ["phone"] = phone,
+            }, excludeId, ct);
+            if (outcome.Error is { } failure)
+            {
+                return RecordProblems.ToProblem(failure);
+            }
+
+            AddRuleHits(found, outcome);
+        }
+
+        if (!useRules && lastName?.Trim() is { Length: > 1 } last)
         {
             var byName = await pipeline.QueryAsync(Query(CrmModule.Entities.Contact, last), ct);
             if (!byName.IsSuccess)
@@ -125,7 +172,7 @@ internal static class DuplicateEndpoints
             }
         }
 
-        foreach (var (value, label) in new[] { (email, "Aynı e-posta"), (phone, "Aynı telefon") })
+        foreach (var (value, label) in useRules ? [] : new (string? Value, string Label)[] { (email, "Aynı e-posta"), (phone, "Aynı telefon") })
         {
             if (string.IsNullOrWhiteSpace(value))
             {
@@ -143,6 +190,17 @@ internal static class DuplicateEndpoints
         }
 
         return Results.Ok(Ordered(found, null));
+    }
+
+    private static void AddRuleHits(Dictionary<string, Candidate> found, DuplicateRuleOutcome outcome)
+    {
+        foreach (var hit in outcome.Hits)
+        {
+            foreach (var ruleName in hit.RuleNames)
+            {
+                Add(found, hit.Item, $"Kural: {ruleName}", exact: false);
+            }
+        }
     }
 
     private sealed record Candidate(Guid? Id, Guid? SharedId, JsonObject Values, bool Exact, List<string> Reasons);

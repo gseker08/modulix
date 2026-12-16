@@ -83,6 +83,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string QuickCampaignsRead = "crm.quick-campaigns.read";
         public const string QuickCampaignsRun = "crm.quick-campaigns.run";
 
+        // Mükerrer algılama kuralları (ADR-0013 eki): tanım okuma/yönetme (yayınlama ve geri alma da yönetme iznidir).
+        public const string DuplicateRulesRead = "crm.duplicate-rules.read";
+        public const string DuplicateRulesManage = "crm.duplicate-rules.manage";
+
         // Fırsat yaşam döngüsü (ADR-0017). Aşama değiştirme/bekletme ve kapatma (kazan/kaybet/iptal), mevcut rollerin davranışı
         // bozulmasın diye yazma izniyle de yapılabilir; yeniden açma ve dışa aktarma kesinlikle ayrı izindir ve hiçbir hazır rolde yoktur.
         public const string OpportunitiesChangeStage = "crm.opportunities.change-stage";
@@ -191,6 +195,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string SalesSequenceEnrollment = "crm.sales-sequence-enrollment";
         public const string LeadAssignmentRule = "crm.lead-assignment-rule";
         public const string LeadAssignmentRuleMember = "crm.lead-assignment-rule-member";
+        public const string DuplicateRule = "crm.duplicate-rule";
+        public const string DuplicateRuleCondition = "crm.duplicate-rule-condition";
         public const string QuickCampaign = "crm.quick-campaign";
         public const string QuickCampaignTarget = "crm.quick-campaign-target";
         public const string Activity = "crm.activity";
@@ -332,6 +338,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.SequencesManage, "Satış sırası tanımlar, adımlarını düzenler", "Satış sıraları"),
         new(Permissions.AssignmentRulesRead, "Müşteri adayı atama kurallarını görüntüler", "Atama kuralları"),
         new(Permissions.AssignmentRulesManage, "Müşteri adayı atama kuralı ve havuzunu tanımlar", "Atama kuralları"),
+        new(Permissions.DuplicateRulesRead, "Mükerrer algılama kurallarını görüntüler", "Mükerrer kuralları"),
+        new(Permissions.DuplicateRulesManage, "Mükerrer algılama kuralı tanımlar, yayınlar ve yayından kaldırır", "Mükerrer kuralları"),
         new(Permissions.QuickCampaignsRead, "Hızlı kampanyaları ve sonuçlarını görüntüler", "Hızlı kampanyalar"),
         new(Permissions.QuickCampaignsRun, "Seçili kayıtlar için hızlı kampanya çalıştırır", "Hızlı kampanyalar"),
         new(Permissions.ActivitiesRead, "Aktiviteleri görüntüler", "Aktiviteler"),
@@ -782,10 +790,21 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             PatternMessage = "1-9999 arası tam sayı girin.",
             MaxLength = 4,
         },
+        new(SettingKeys.DuplicateDetectionOnSave, "Kayıt sırasında mükerrer önerisi", "CRM Mükerrer algılama", SettingType.Choice, "true")
+        {
+            Description = "Evet seçilirse firma, kişi ve müşteri adayı kaydedilirken olası mükerrer kayıtlar önerilir. Hayır seçilirse öneri boş döner; kayıt hiçbir zaman engellenmez.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
+        new(SettingKeys.DuplicateDetectionOnLeadConvert, "Müşteri adayı dönüştürülürken mükerrer önerisi", "CRM Mükerrer algılama", SettingType.Choice, "true")
+        {
+            Description = "Evet seçilirse müşteri adayı dönüştürülürken olası mükerrer kayıtlar önerilir. Hayır seçilirse öneri boş döner; dönüştürme hiçbir zaman engellenmez.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
         // Fırsat politikası (ADR-0017). Modül ayarları yönetim ekranından düzenlenir; geçersiz biçim kaydedilmez.
         new(SettingKeys.OpportunityStageRequirements, "Fırsat aşama koşulları", "CRM Fırsat", SettingType.Text,
             "Proposal=amount|expectedCloseDate;Negotiation=amount|expectedCloseDate|contactId")
         {
+            Section = "Aşama kuralları",
             Description = "Bir aşamaya geçerken dolu olması gereken alanlar. Biçim: Aşama=alan|alan;Aşama=alan (ör. Proposal=amount|expectedCloseDate). Boş bırakılırsa koşul uygulanmaz.",
             Pattern = @"^$|^[A-Za-z][A-Za-z0-9_.-]*=[A-Za-z]+(\|[A-Za-z]+)*(;[A-Za-z][A-Za-z0-9_.-]*=[A-Za-z]+(\|[A-Za-z]+)*)*$",
             PatternMessage = "Biçim: Aşama=alan|alan;Aşama=alan",
@@ -794,6 +813,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(SettingKeys.OpportunityStageProbabilities, "Fırsat aşama olasılıkları (%)", "CRM Fırsat", SettingType.Text,
             "Lead=10;Qualified=25;Proposal=50;Negotiation=75")
         {
+            Section = "Aşama kuralları",
             Description = "Aşamanın varsayılan kazanma olasılığı. Biçim: Aşama=yüzde;Aşama=yüzde. Kullanıcı olasılığı elle girdiyse aşama değişince ezilmez; kazanılanda 100, kaybedilen ve iptalde 0 uygulanır.",
             Pattern = @"^$|^[A-Za-z][A-Za-z0-9_.-]*=(100|[0-9]{1,2})(;[A-Za-z][A-Za-z0-9_.-]*=(100|[0-9]{1,2}))*$",
             PatternMessage = "Biçim: Aşama=yüzde;Aşama=yüzde (0-100)",
@@ -801,13 +821,23 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.OpportunityStaleDays, "Fırsat hareketsizlik eşiği (gün)", "CRM Fırsat", SettingType.Text, "30")
         {
+            Section = "Hareketsizlik",
             Description = "Son müşteri etkileşiminden bu kadar gün geçen açık fırsat hareketsiz sayılır.",
+            Pattern = @"^[1-9][0-9]{0,3}$",
+            PatternMessage = "1-9999 arası tam sayı girin.",
+            MaxLength = 4,
+        },
+        new(SettingKeys.QuoteDefaultValidityDays, "Teklif varsayılan geçerlilik süresi (gün)", "CRM Teklif", SettingType.Text, "30")
+        {
+            Section = "Genel",
+            Description = "Yeni tekliflerde önerilen geçerlilik süresi.",
             Pattern = @"^[1-9][0-9]{0,3}$",
             PatternMessage = "1-9999 arası tam sayı girin.",
             MaxLength = 4,
         },
         new(SettingKeys.QuoteApprovalDiscountPercent, "Teklif iç onay: indirim eşiği (%)", "CRM Teklif", SettingType.Text)
         {
+            Section = "İç onay",
             Description = "Toplam indirim bu yüzdeyi aşan teklif iç onay almadan müşteriye sunulamaz. Boş bırakılırsa indirimden onay istenmez.",
             Pattern = @"^$|^(100|[0-9]{1,2})(.[0-9]{1,2})?$",
             PatternMessage = "0-100 arası bir yüzde girin.",
@@ -815,30 +845,27 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteApprovalGrossAbove, "Teklif iç onay: toplam tutar eşiği", "CRM Teklif", SettingType.Text)
         {
+            Section = "İç onay",
             Description = "Genel toplamı bu tutarı aşan teklif (teklifin kendi para biriminde) iç onay almadan sunulamaz. Boş bırakılırsa tutardan onay istenmez.",
             Pattern = @"^$|^[0-9]{1,13}(.[0-9]{1,2})?$",
             PatternMessage = "Negatif olmayan bir tutar girin.",
             MaxLength = 16,
         },
-        new(SettingKeys.QuoteDefaultValidityDays, "Teklif varsayılan geçerlilik süresi (gün)", "CRM Teklif", SettingType.Text, "30")
-        {
-            Description = "Yeni tekliflerde önerilen geçerlilik süresi.",
-            Pattern = @"^[1-9][0-9]{0,3}$",
-            PatternMessage = "1-9999 arası tam sayı girin.",
-            MaxLength = 4,
-        },
         new(SettingKeys.QuoteAllowSelfApproval, "Teklif iç onay: kendi gönderdiğini onaylama", "CRM Teklif", SettingType.Choice, "false")
         {
+            Section = "İç onay",
             Description = "Evet seçilirse teklifi onaya gönderen kişi onaylayan yetkisine sahipse kendi teklifini onaylayabilir. Varsayılan hayırdır.",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         new(SettingKeys.QuoteOnAcceptWinOpportunity, "Teklif kabulünde fırsatı kazanıldı yap", "CRM Teklif", SettingType.Choice, "false")
         {
+            Section = "Genel",
             Description = "Evet seçilirse müşteri bir teklifi kabul edince (ya da kabul kaydedilince) teklifin bağlı olduğu açık fırsat kazanıldı olarak kapanır; kazanılan tutar teklifin net toplamıdır. Varsayılan hayırdır.",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         new(SettingKeys.QuoteFollowUpDays, "Teklif sunumundan sonra takip aktivitesi (gün)", "CRM Teklif", SettingType.Text, "0")
         {
+            Section = "Takip ve hatırlatma",
             Description = "Teklif müşteriye sunulunca bu kadar gün sonrasına teklif sorumlusu için takip aktivitesi açılır. 0 kapalıdır.",
             Pattern = @"^[0-9]{1,3}$",
             PatternMessage = "0-999 arası tam sayı girin.",
@@ -846,6 +873,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteExpiryReminderDays, "Teklif süresi dolmadan hatırlatma (gün)", "CRM Teklif", SettingType.Text, "0")
         {
+            Section = "Takip ve hatırlatma",
             Description = "Müşteride bekleyen teklifin geçerliliği bitmeden bu kadar gün önce sorumlu için hatırlatma aktivitesi açılır. 0 kapalıdır.",
             Pattern = @"^[0-9]{1,3}$",
             PatternMessage = "0-999 arası tam sayı girin.",
@@ -853,11 +881,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteSyncOpportunityAmount, "Fırsat tutarını esas tekliften eşitle", "CRM Teklif", SettingType.Choice, "false")
         {
+            Section = "Genel",
             Description = "Evet seçilirse açık fırsatın tutarı ve para birimi, esas teklifi müşteriye sunulduğunda (ve esas teklif değiştirildiğinde) teklifin net toplamıyla eşitlenir. Varsayılan hayırdır; fırsat tutarı elle girilir.",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         new(SettingKeys.QuoteApprovalReminderHours, "Teklif iç onay hatırlatması (saat)", "CRM Teklif", SettingType.Text, "0")
         {
+            Section = "İç onay",
             Description = "Onay bekleyen teklif bu kadar saat karar almadan beklerse, o adımın adlı onaylayanlarına (ve vekillerine) bir kez e-posta hatırlatması gönderilir. Adlı onaylayanı olmayan adımda gönderilmez. 0 kapalıdır.",
             Pattern = @"^[0-9]{1,3}$",
             PatternMessage = "0-999 arası tam sayı girin.",
@@ -865,6 +895,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteReplyReminderDays, "Yanıtsız teklif önerisi (gün)", "CRM Teklif", SettingType.Text, "3")
         {
+            Section = "Takip ve hatırlatma",
             Description = "CRM panosundaki Benim günüm sekmesi, müşteriye sunulup bu kadar gündür yanıt alınmayan teklifi hatırlatmayı önerir. 0 kapalıdır. Fırsatın hareketsizlik önerisi Fırsat hareketsizlik eşiğini kullanır.",
             Pattern = @"^[0-9]{1,3}$",
             PatternMessage = "0-999 arası tam sayı girin.",
@@ -894,11 +925,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.QuoteSellerDetails, "Teklif belgesi: satıcı bilgileri", "CRM Teklif", SettingType.Text)
         {
+            Section = "Teklif belgesi",
             Description = "Müşteri teklif belgesinin (PDF) başlığında firma adının altında görünür: adres, telefon, vergi dairesi/numarası gibi. Boş bırakılabilir.",
             MaxLength = 300,
         },
         new(SettingKeys.QuoteFooterNote, "Teklif belgesi: alt bilgi notu", "CRM Teklif", SettingType.Text)
         {
+            Section = "Teklif belgesi",
             Description = "Müşteri teklif belgesinin her sayfasının altında görünen kısa not. Boş bırakılabilir.",
             MaxLength = 200,
         },
@@ -1066,6 +1099,17 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         })
         {
             References = new Dictionary<string, string> { ["ruleId"] = Entities.LeadAssignmentRule },
+        },
+        new(Entities.DuplicateRule, "Mükerrer kuralı (CRM)", Permissions.DuplicateRulesRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["entityType"] = "Kayıt türü", ["ignoreEmpty"] = "Boş değerleri yok say", ["status"] = "Durum",
+        }, "name"),
+        new(Entities.DuplicateRuleCondition, "Mükerrer kuralı koşulu (CRM)", Permissions.DuplicateRulesRead, new Dictionary<string, string>
+        {
+            ["ruleId"] = "Kural", ["field"] = "Alan", ["mode"] = "Eşleşme", ["length"] = "Karakter sayısı", ["position"] = "Sıra",
+        })
+        {
+            References = new Dictionary<string, string> { ["ruleId"] = Entities.DuplicateRule },
         },
         new(Entities.QuickCampaign, "Hızlı kampanya (CRM)", Permissions.QuickCampaignsRead, new Dictionary<string, string>
         {
@@ -1469,6 +1513,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// <summary>Takvim aboneliği (ICS) açık mı (varsayılan evet); kapalıyken üretme 409, herkese açık uç 404 döner.</summary>
         public const string CalendarFeedEnabled = "crm.calendar-feed.enabled";
         public const string LeadFirstContactTargetHours = "crm.lead.first-contact-target-hours";
+        public const string DuplicateDetectionOnSave = "crm.duplicate-detection.on-save";
+        public const string DuplicateDetectionOnLeadConvert = "crm.duplicate-detection.on-lead-convert";
         public const string OpportunityStageRequirements = "crm.opportunity.stage-requirements";
         public const string OpportunityStageProbabilities = "crm.opportunity.stage-probabilities";
         public const string OpportunityStaleDays = "crm.opportunity.stale-days";
@@ -1601,6 +1647,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SalesSequenceEnrollmentRecordStore>();
         services.AddScoped<IRecordStore, LeadAssignmentRuleRecordStore>();
         services.AddScoped<IRecordStore, LeadAssignmentRuleMemberRecordStore>();
+        services.AddScoped<IRecordStore, DuplicateRuleRecordStore>();
+        services.AddScoped<IRecordStore, DuplicateRuleConditionRecordStore>();
+        services.AddScoped<DuplicateRuleEngine>();
         services.AddScoped<QuickCampaignGate>();
         services.AddScoped<IRecordStore, QuickCampaignRecordStore>();
         services.AddScoped<IRecordStore, QuickCampaignTargetRecordStore>();
@@ -1647,6 +1696,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<ILeadFormAdmin, LeadFormAdmin>();
         services.AddScoped<LeadIntakeAnchor>();
         services.AddScoped<LeadWorkflowGate>();
+        services.AddScoped<DuplicateRuleStatusGate>();
         services.AddScoped<CampaignLinkTrust>();
         services.AddScoped<ILeadQualificationRule, MinimumQualificationRule>();
         services.AddScoped<ILeadWorkflow, LeadWorkflow>();

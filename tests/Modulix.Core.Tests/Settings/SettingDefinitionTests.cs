@@ -25,6 +25,14 @@ public class SettingDefinitionTests
         Assert.Equal("Para birimi", audited.Options["key"][CoreModule.SettingKeys.Currency]);
     }
 
+    [Fact]
+    public void Section_defaults_to_null_and_core_settings_have_none()
+    {
+        Assert.Null(new SettingDefinition("sales.mode", "Mod", "Grup", SettingType.Text).Section);
+        Assert.Equal("Bölüm", new SettingDefinition("sales.mode", "Mod", "Grup", SettingType.Text) { Section = "Bölüm" }.Section);
+        Assert.All(ModuleCatalog.Create().Settings, s => Assert.Null(s.Definition.Section));
+    }
+
     [Theory]
     [InlineData("crm.currency")]
     [InlineData("sales.Currency")]

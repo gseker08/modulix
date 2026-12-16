@@ -1,0 +1,99 @@
+@inject ApiClient Api
+@inject ToastService Toasts
+
+@* Firmadaki bütün kişisel erişim anahtarları (ADR-0047 Ek A): firma yöneticisi kimin asistan bağladığını görür ve iptal eder.
+   İzin ve destek üyeliği denetimi sunucudadır; sayfa AuthGate ile de korunur. *@
+<section id="firma-erisim-anahtarlari" class="record-form settings-group">
+    <h2>@Texts.Get("admin.aiAccess.keys.title")</h2>
+    <p class="text-muted">@Texts.Get("admin.aiAccess.keys.info")</p>
+    <Notice Text="@notice" Failed="failed" />
+
+    @if (keys is null)
+    {
+        @if (!failed)
+        {
+            <LoadingState />
+        }
+    }
+    else if (keys.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("admin.aiAccess.keys.empty")" />
+    }
+    else
+    {
+        <ul class="session-list">
+            @foreach (TenantAccessKeyDto key in keys)
+            {
+                <li class="session-item">
+                    <div>
+                        <strong>@key.Name</strong>
+                        @if (key.IsMine)
+                        {
+                            <span class="badge ms-1">@Texts.Get("admin.aiAccess.keys.mine")</span>
+                        }
+                        <span class="badge @StateClass(key) ms-1">@StateText(key)</span>
+                        <div class="text-muted small">
+                            @key.OwnerName@(string.IsNullOrWhiteSpace(key.OwnerEmail) ? null : $" ({key.OwnerEmail})") ·
+                            <code>mxk_…@key.Hint</code> ·
+                            @Texts.Get("account.accessKeys.meta", CrmLabels.Time(key.CreatedAt), CrmLabels.Time(key.ExpiresAt),
+                                key.LastUsedAt is { } used ? CrmLabels.Time(used) : Texts.Get("account.accessKeys.neverUsed"))
+                        </div>
+                    </div>
+                    @if (IsActive(key))
+                    {
+                        <ConfirmAction Icon="trash" Disabled="@busy" AriaLabel="@Texts.Get("account.accessKeys.revoke")"
+                                       Question="@Texts.Get("admin.aiAccess.keys.revokeQuestion")" OnConfirm="() => RevokeAsync(key)">@Texts.Get("account.accessKeys.revoke")</ConfirmAction>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<TenantAccessKeyDto>? keys;
+    private string? notice;
+    private bool failed;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => await LoadKeysAsync();
+
+    private async Task LoadKeysAsync()
+    {
+        ApiResult<List<TenantAccessKeyDto>> result = await Api.GetAsync<List<TenantAccessKeyDto>>("/api/tenant/access-keys");
+        keys = result.Value;
+        if (result.IsSuccess)
+        {
+            (notice, failed) = (null, false);
+        }
+        else
+        {
+            (notice, failed) = (result.Error, true);
+        }
+    }
+
+    private async Task RevokeAsync(TenantAccessKeyDto key)
+    {
+        busy = true;
+        notice = null;
+        ApiResult<bool> result = await Api.DeleteAsync($"/api/tenant/access-keys/{key.Id}");
+        busy = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("admin.aiAccess.keys.revoked"));
+            await LoadKeysAsync();
+        }
+        else
+        {
+            (notice, failed) = (result.Error, true);
+        }
+    }
+
+    private static bool IsActive(TenantAccessKeyDto key) => !key.Revoked && key.ExpiresAt > DateTimeOffset.UtcNow;
+
+    private static string StateClass(TenantAccessKeyDto key) => IsActive(key) ? "user-active" : "user-locked";
+
+    private static string StateText(TenantAccessKeyDto key) => key.Revoked
+        ? Texts.Get("account.accessKeys.state.revoked")
+        : key.ExpiresAt <= DateTimeOffset.UtcNow ? Texts.Get("account.accessKeys.state.expired") : Texts.Get("account.accessKeys.state.active");
+}

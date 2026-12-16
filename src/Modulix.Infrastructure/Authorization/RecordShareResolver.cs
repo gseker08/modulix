@@ -67,6 +67,24 @@ internal sealed class RecordShareResolver(ModulixDbContext db) : IRecordShareRes
         return await Shares(tenant, entityKey, mask).AnyAsync(s => s.RecordId == recordId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<RecordShareGrant>> GrantsAsync(
+        TenantContext tenant, string entityKey, Guid recordId, RecordShareRights right, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entityKey);
+
+        if (!await IsActiveAsync(tenant, cancellationToken))
+        {
+            return [];
+        }
+
+        RecordShareRights mask = RecordShareRights.Read | right;
+        List<RecordShare> rows = await Shares(tenant, entityKey, mask)
+            .Where(s => s.RecordId == recordId)
+            .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id)
+            .ToListAsync(cancellationToken);
+        return [.. rows.Select(s => new RecordShareGrant(s.Id, s.TargetKind, s.TargetTeamId, s.Rights, s.GrantedByMembershipId, s.CreatedAt))];
+    }
+
     private static RecordShareRights ToRight(RecordScopeOperation operation) => operation switch
     {
         RecordScopeOperation.Read => RecordShareRights.Read,

@@ -303,6 +303,12 @@ public sealed record SettingDefinition(string Key, string DisplayName, string Gr
 
     public string? Description { get; init; }
 
+    /// <summary>
+    /// Grubun (ayar ekranında sekme) içindeki bölüm adı; ayar çok olan gruplarda ilgili ayarları açılır kartta toplar.
+    /// <c>null</c> ise ayar bölümsüz, grubun üstünde düz görünür. Bölüm sırası tanım sırasıdır.
+    /// </summary>
+    public string? Section { get; init; }
+
     public int MaxLength { get; init; } = DefaultMaxLength;
 
     public bool Required { get; init; }

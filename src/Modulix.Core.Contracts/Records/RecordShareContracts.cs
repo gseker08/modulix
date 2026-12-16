@@ -50,7 +50,17 @@ public interface IRecordShareResolver
 
     /// <summary>Kayıt kullanıcıya <paramref name="right"/> hakkıyla paylaşılmış mı (Read'siz satır hiçbir hak vermez)?</summary>
     Task<bool> HasRightAsync(TenantContext tenant, string entityKey, Guid recordId, RecordShareRights right, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Kayıtta kullanıcıya <paramref name="right"/> hakkını (Okuma ile birlikte) veren paylaşım satırları (doğrudan ve elle kurulan ekip üzerinden);
+    /// <see cref="HasRightAsync"/> ile aynı süzgeç. "Erişimi denetle" nedeni göstermek için kullanır.
+    /// </summary>
+    Task<IReadOnlyList<RecordShareGrant>> GrantsAsync(TenantContext tenant, string entityKey, Guid recordId, RecordShareRights right, CancellationToken cancellationToken);
 }
+
+/// <summary>Kullanıcıya hak veren paylaşım satırı: doğrudan ise <see cref="TeamId"/> boştur.</summary>
+public sealed record RecordShareGrant(
+    Guid ShareId, RecordShareTargetKind Kind, Guid? TeamId, RecordShareRights Rights, Guid? GrantedByMembershipId, DateTimeOffset CreatedAt);
 
 /// <summary>
 /// İsteğe bağlı depo yeteneği (ADR-0069): kapsamı ana kayıttan türeyen alt kayıt deposu (<see cref="IRecordStore.ScopeEntityKey"/> kendi

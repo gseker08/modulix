@@ -108,6 +108,9 @@ public static class AccessKeyEndpoints
         await audit.RecordAsync(user, AuditAction.AccessKeyCreated, [current.TenantId], AuthEndpoints.Client(http), ct,
             details: new JsonObject { ["accessKeyId"] = issued.Key.Id, ["name"] = issued.Key.Name, ["days"] = request.Days });
 
+        // Bildirim e-postası ham anahtarı içermez; hata anahtarı bozmaz.
+        await AccessKeyMails.Create(http).SendCreatedAsync(user, issued.Key.Name, issued.Key.ExpiresAt, ct);
+
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new CreateAccessKeyResponse(issued.Key.Id, issued.RawKey, issued.Key.ExpiresAt));
     }

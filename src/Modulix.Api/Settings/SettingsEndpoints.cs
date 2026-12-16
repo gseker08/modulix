@@ -122,5 +122,6 @@ public static class SettingsEndpoints
             [.. v.Definition.Options.Select(o => new SettingOptionDto(o.Value, MetadataTexts.Text(bundle, MetadataTexts.SettingOptionKey(v.Definition.Key, o.Value), o.Label)))],
             v.Definition.DefaultValue,
             v.Value,
-            v.Version))], logo is null ? null : ToDto(logo));
+            v.Version,
+            v.Definition.Section is null ? null : MetadataTexts.Text(bundle, MetadataTexts.SettingSectionKey(v.Definition.Key), v.Definition.Section)))], logo is null ? null : ToDto(logo));
 }

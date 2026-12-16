@@ -1,0 +1,398 @@
+@using System.Net
+@using Modulix.Shared.Auth
+@using Modulix.Shared.Users
+@* "Erişimi yönet" penceresi (ADR-0069): "Paylaşım" sekmesinde kaydın paylaşım satırları (kullanıcı ya da elle kurulan ekip; Okuma örtük ve kilitli,
+   her hak değişikliği PUT ile hemen kaydedilir, kaldırma onaylıdır), "Erişimi denetle" sekmesinde seçilen kullanıcının haklarının var/yok ve neden
+   bilgisi. Uçlar /api/crm/{EntityKey}/{RecordId}/shares ve /access-check; sunucu yetkisizse 403 iletisi pencerede gösterilir. *@
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject ToastService Toasts
+
+<Modal Open="Open" Title="@Texts.Get("crm.share.manage")" Subtitle="@RecordName" Class="wide" OnClose="CloseAsync">
+    <ChildContent>
+        <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("crm.share.tab.aria")" Changed="OnTabChangedAsync" />
+
+        <TabPanel State="tabs" Key="@TabShares">
+            @if (sharesError is not null)
+            {
+                <div class="alert alert-danger" role="alert">@sharesError</div>
+            }
+            @if (loadingShares)
+            {
+                <LoadingState Kind="LoadingKind.Table" Rows="3" />
+            }
+            else if (!sharesForbidden)
+            {
+                @if (shares.Count == 0)
+                {
+                    <EmptyState Compact="true" Icon="users" Title="@Texts.Get("crm.share.empty")" Text="@Texts.Get("crm.share.empty.text")" />
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.share.col.target")</th>
+                                    @foreach (int right in RecordAccessText.Rights)
+                                    {
+                                        <th scope="col">@Texts.Get(RecordAccessText.RightKey(right)!)</th>
+                                    }
+                                    <th scope="col"><span class="visually-hidden">@Texts.Get("crm.share.remove")</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (RecordShareDto share in shares)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.share.col.target")">
+                                            <strong>@share.TargetName</strong>
+                                            <span class="badge">@Texts.Get(share.TargetKind == RecordShareTargetKindDto.Team ? "crm.share.kind.team" : "crm.share.kind.user")</span>
+                                            @if (share.GrantedByName is { } grantedBy)
+                                            {
+                                                <div class="text-muted">@Texts.Get("crm.share.grantedBy", grantedBy)</div>
+                                            }
+                                        </td>
+                                        @foreach (int right in RecordAccessText.Rights)
+                                        {
+                                            bool locked = right == RecordShareRightsDto.Read;
+                                            string rightName = Texts.Get(RecordAccessText.RightKey(right)!);
+                                            <td data-label="@rightName">
+                                                <input type="checkbox" class="form-check-input" checked="@RecordAccessText.Has(share.Rights, right)"
+                                                       disabled="@(locked || busy)" title="@(locked ? Texts.Get("crm.share.readLocked") : null)"
+                                                       aria-label="@($"{share.TargetName}: {rightName}")"
+                                                       @onchange="e => ToggleAsync(share, right, (bool)(e.Value ?? false))" />
+                                            </td>
+                                        }
+                                        <td class="actions">
+                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("crm.share.remove")" Question="@Texts.Get("crm.share.remove.question")"
+                                                           Disabled="busy" OnConfirm="() => RemoveAsync(share)">@Texts.Get("crm.share.remove.confirm")</ConfirmAction>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <fieldset class="mt-3">
+                    <legend class="h6">@Texts.Get("crm.share.add.title")</legend>
+                    @if (teamsFailed)
+                    {
+                        <div class="alert alert-warning" role="note">@Texts.Get("crm.share.teamsUnavailable")</div>
+                    }
+                    <div class="d-flex flex-wrap gap-2 align-items-end">
+                        <div>
+                            <label class="form-label" for="share-kind">@Texts.Get("crm.share.add.kind")</label>
+                            <select id="share-kind" class="form-select" value="@addKind" @onchange="OnKindChanged">
+                                <option value="@RecordShareTargetKindDto.User">@Texts.Get("crm.share.kind.user")</option>
+                                <option value="@RecordShareTargetKindDto.Team">@Texts.Get("crm.share.kind.team")</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="share-target">@Texts.Get("crm.share.add.target")</label>
+                            <select id="share-target" class="form-select" @bind="addTarget">
+                                <option value="@Guid.Empty">@Texts.Get("crm.share.add.pick")</option>
+                                @foreach ((Guid id, string name) in Candidates())
+                                {
+                                    <option value="@id">@name</option>
+                                }
+                            </select>
+                        </div>
+                        <button type="button" class="btn btn-tonal" disabled="@(busy || addTarget == Guid.Empty)"
+                                aria-busy="@(busy ? "true" : "false")" @onclick="AddAsync">
+                            <AppIcon Name="plus" Size="16" /> @Texts.Get("crm.share.add")
+                        </button>
+                    </div>
+                </fieldset>
+            }
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabCheck">
+            <p class="text-muted">@Texts.Get("crm.share.check.hint")</p>
+            @if (checkError is not null)
+            {
+                <div class="alert alert-danger" role="alert">@checkError</div>
+            }
+            <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+                <div>
+                    <label class="form-label" for="check-user">@Texts.Get("crm.share.check.user")</label>
+                    <select id="check-user" class="form-select" @bind="checkUser">
+                        @foreach (TenantMemberResponse member in Lookups.Members)
+                        {
+                            <option value="@member.UserId">@(member.UserId == SelfId ? Texts.Get("crm.share.check.me", member.DisplayName) : member.DisplayName)</option>
+                        }
+                    </select>
+                </div>
+                <button type="button" class="btn btn-tonal" disabled="@checking" aria-busy="@(checking ? "true" : "false")" @onclick="CheckAsync">
+                    <AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.check.run")
+                </button>
+            </div>
+            @if (checking)
+            {
+                <LoadingState Kind="LoadingKind.Table" Rows="5" />
+            }
+            else if (check is not null)
+            {
+                <p><strong>@check.UserName</strong> · @(check.OwnerName is { } owner ? Texts.Get("crm.share.check.owner", owner) : Texts.Get("crm.share.check.ownerNone"))</p>
+                <div class="table-responsive">
+                    <table class="record-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("crm.share.check.right")</th>
+                                <th scope="col">@Texts.Get("crm.share.check.result")</th>
+                                <th scope="col">@Texts.Get("crm.share.check.reason")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (RecordAccessRightDto right in check.Rights)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("crm.share.check.right")">@Texts.Get(RecordAccessText.RightKey(right.Right) ?? "crm.share.reason.unknown")</td>
+                                    <td data-label="@Texts.Get("crm.share.check.result")">
+                                        <span class="badge @(right.Allowed ? "stage-won" : "stage-lost")">@Texts.Get(right.Allowed ? "crm.share.check.allowed" : "crm.share.check.denied")</span>
+                                    </td>
+                                    <td data-label="@Texts.Get("crm.share.check.reason")">@RecordAccessText.ReasonText(right)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (check.Shares.Count > 0)
+                {
+                    <h3 class="h6 mt-3">@Texts.Get("crm.share.check.shares")</h3>
+                    <ul>
+                        @foreach (RecordAccessShareDto share in check.Shares)
+                        {
+                            <li>
+                                @(share.TargetKind == RecordShareTargetKindDto.Team ? Texts.Get("crm.share.reason.share-team", share.TeamName ?? "—") : Texts.Get("crm.share.reason.share-direct"))
+                                (@string.Join(", ", RecordAccessText.Rights.Where(r => RecordAccessText.Has(share.Rights, r)).Select(r => Texts.Get(RecordAccessText.RightKey(r)!))))
+                                @if (share.GrantedByName is { } by)
+                                {
+                                    <span class="text-muted"> · @Texts.Get("crm.share.grantedBy", by)</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+        </TabPanel>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="CloseAsync">@Texts.Get("common.close")</button>
+    </Footer>
+</Modal>
+
+@code {
+    private const string TabShares = "shares";
+    private const string TabCheck = "check";
+
+    private TabState tabs = new(TabShares);
+    private List<RecordShareDto> shares = [];
+    private List<TeamDto> teams = [];
+    private bool teamsLoaded;
+    private bool teamsFailed;
+    private bool loadingShares;
+    private bool sharesForbidden;
+    private bool busy;
+    private bool wasOpen;
+    private string? sharesError;
+    private int addKind = RecordShareTargetKindDto.User;
+    private Guid addTarget;
+
+    private Guid checkUser;
+    private bool checking;
+    private string? checkError;
+    private RecordAccessCheckDto? check;
+
+    /// <summary>Pencere açık mı.</summary>
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>Kayıt türünün API dilimi: companies, contacts, leads, opportunities, quotes ya da activities.</summary>
+    [Parameter, EditorRequired] public string EntityKey { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public Guid RecordId { get; set; }
+
+    /// <summary>Başlığın yanında gösterilen kayıt adı.</summary>
+    [Parameter] public string? RecordName { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Guid SelfId => Session.User?.UserId ?? Guid.Empty;
+
+    private string BaseUrl => $"/api/crm/{EntityKey}/{RecordId}";
+
+    private IReadOnlyList<TabItem> Tabs =>
+    [
+        new TabItem(TabShares, Texts.Get("crm.share.tab.shares"), shares.Count > 0 ? shares.Count : null),
+        new TabItem(TabCheck, Texts.Get("crm.share.tab.check")),
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Open && !wasOpen)
+        {
+            wasOpen = true;
+            tabs = new TabState(TabShares);
+            shares = [];
+            check = null;
+            sharesError = null;
+            checkError = null;
+            sharesForbidden = false;
+            addKind = RecordShareTargetKindDto.User;
+            addTarget = Guid.Empty;
+            checkUser = SelfId;
+            if (Lookups.Members.Count == 0)
+            {
+                await Lookups.LoadAsync();
+            }
+
+            await LoadSharesAsync();
+        }
+        else if (!Open)
+        {
+            wasOpen = false;
+        }
+    }
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private static string ErrorText(ApiResult<RecordShareDto> result) => result.FieldErrors.Count > 0
+        ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v))
+        : result.Error ?? string.Empty;
+
+    private async Task LoadSharesAsync(bool initial = true)
+    {
+        // Kaydetme sonrası yeniden yüklemede tablo iskelete dönmez (titreme ve odak kaybı olmasın).
+        loadingShares = initial;
+        sharesError = null;
+        var result = await Api.GetAsync<List<RecordShareDto>>($"{BaseUrl}/shares");
+        loadingShares = false;
+        if (result.Value is { } list)
+        {
+            shares = list;
+            sharesForbidden = false;
+            return;
+        }
+
+        sharesForbidden = result.Status == HttpStatusCode.Forbidden;
+        sharesError = sharesForbidden ? Texts.Get("crm.share.forbidden") : result.Error;
+    }
+
+    private async Task EnsureTeamsAsync()
+    {
+        if (teamsLoaded)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<List<TeamDto>>("/api/teams");
+        teamsLoaded = true;
+        teamsFailed = result.Value is null;
+        // Departman ekipleri paylaşım hedefi olamaz (yalnız elle kurulan ekipler).
+        teams = (result.Value ?? []).Where(t => t.BusinessUnitId is null && !t.IsDepartmentDefault).ToList();
+    }
+
+    private IEnumerable<(Guid Id, string Name)> Candidates()
+    {
+        var taken = shares.Where(s => s.TargetKind == addKind).Select(s => s.TargetId).ToHashSet();
+        return addKind == RecordShareTargetKindDto.Team
+            ? teams.Where(t => !taken.Contains(t.Id)).Select(t => (t.Id, t.Name))
+            : Lookups.Members.Where(m => !taken.Contains(m.UserId)).Select(m => (m.UserId, m.DisplayName));
+    }
+
+    private async Task OnKindChanged(ChangeEventArgs e)
+    {
+        addKind = int.TryParse(e.Value?.ToString(), out int kind) ? kind : RecordShareTargetKindDto.User;
+        addTarget = Guid.Empty;
+        if (addKind == RecordShareTargetKindDto.Team)
+        {
+            await EnsureTeamsAsync();
+        }
+    }
+
+    private async Task<bool> SaveAsync(int kind, Guid target, int rights)
+    {
+        busy = true;
+        sharesError = null;
+        var result = await Api.PutAsync<RecordShareDto>($"{BaseUrl}/shares", new SaveRecordShareRequest(kind, target, rights));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            string message = result.Status == HttpStatusCode.Forbidden ? Texts.Get("crm.share.forbidden") : ErrorText(result);
+            // Onay kutusu sunucudaki durumla ayrışmasın: hata sonrası da güncel liste çekilir (ileti korunur).
+            await LoadSharesAsync(initial: false);
+            sharesError = message;
+            return false;
+        }
+
+        await LoadSharesAsync(initial: false);
+        return true;
+    }
+
+    private async Task ToggleAsync(RecordShareDto share, int right, bool on)
+    {
+        if (await SaveAsync(share.TargetKind, share.TargetId, RecordAccessText.Set(share.Rights, right, on)))
+        {
+            Toasts.Success(Texts.Get("crm.share.saved"));
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        if (addTarget == Guid.Empty)
+        {
+            return;
+        }
+
+        if (await SaveAsync(addKind, addTarget, RecordShareRightsDto.Read))
+        {
+            addTarget = Guid.Empty;
+            Toasts.Success(Texts.Get("crm.share.saved"));
+        }
+    }
+
+    private async Task RemoveAsync(RecordShareDto share)
+    {
+        busy = true;
+        sharesError = null;
+        var result = await Api.DeleteAsync($"{BaseUrl}/shares/{share.Id}");
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            sharesError = result.Status == HttpStatusCode.Forbidden ? Texts.Get("crm.share.forbidden") : result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("crm.share.removed"));
+        await LoadSharesAsync(initial: false);
+    }
+
+    private async Task OnTabChangedAsync(string key)
+    {
+        if (key == TabCheck && check is null && checkError is null)
+        {
+            await CheckAsync();
+        }
+    }
+
+    private async Task CheckAsync()
+    {
+        checking = true;
+        checkError = null;
+        string query = checkUser != Guid.Empty && checkUser != SelfId ? $"?userId={checkUser}" : string.Empty;
+        var result = await Api.GetAsync<RecordAccessCheckDto>($"{BaseUrl}/access-check{query}");
+        checking = false;
+        if (result.Value is { } value)
+        {
+            check = value;
+            return;
+        }
+
+        check = null;
+        checkError = result.Status == HttpStatusCode.Forbidden
+            ? Texts.Get(query.Length > 0 ? "crm.share.check.forbidden" : "crm.share.forbidden")
+            : result.Error;
+    }
+}
