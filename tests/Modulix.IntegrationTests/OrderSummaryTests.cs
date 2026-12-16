@@ -47,7 +47,8 @@ public partial class OrderFulfillmentTests
         var service = (await FulfillmentAsync(ops, order.Id)).Services.Single();
         await PlanServiceAsync(ops, order.Id, service.LineId, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-3)));
         await SqlAsync(s.Tenant.Id, "UPDATE orders.Deliveries SET PlannedDate = {0} WHERE Id = {1}", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-2)), second.Id);
-        await SqlAsync(s.Tenant.Id, "UPDATE orders.OperationJobs SET Status = 'AwaitingAssignment', ResponsibleUserId = NULL WHERE OrderId = {0} AND Kind = 'Service'", order.Id);
+        // Devirdeki sabit hedef bitiş tarihi (15.12.2026) geçince hizmet işi de gecikmiş sayılmasın: bitişi ileri alınır.
+        await SqlAsync(s.Tenant.Id, "UPDATE orders.OperationJobs SET Status = 'AwaitingAssignment', ResponsibleUserId = NULL, PlannedEndDate = {1} WHERE OrderId = {0} AND Kind = 'Service'", order.Id, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)));
         await SqlAsync(s.Tenant.Id, "UPDATE orders.OperationJobs SET PlannedStartDate = {0}, PlannedEndDate = {1} WHERE OrderId = {2} AND Kind = 'Delivery'", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-5)), DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)), order.Id);
 
         summary = await SummaryAsync(ops);

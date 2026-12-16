@@ -497,7 +497,7 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
                 ProductCode = l.ProductCode, Name = l.Name, Description = l.Description, Quantity = l.Quantity, UnitId = l.UnitId, UnitName = l.UnitName,
                 UnitPrice = l.UnitPrice, DiscountKind = l.DiscountKind, DiscountValue = l.DiscountValue, TaxRatePercent = l.TaxRatePercent, TaxCode = l.TaxCode,
                 Role = l.Role, IsSelected = l.IsSelected, ParentStableKey = l.ParentStableKey is { } p ? keys[p] : null, RecurringPeriod = l.RecurringPeriod,
-                UnitCost = l.UnitCost, CustomFields = l.CustomFields,
+                UnitCost = l.UnitCost, CustomFields = l.CustomFields, SourceComponentId = l.SourceComponentId,
             };
             Context.Data.Set<QuoteLine>().Add(copy);
             copies.Add(copy);
@@ -545,6 +545,7 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         Field.SharedId<QuoteLine>("quoteId", l => l.QuoteId),
         Field.SharedId<QuoteLine>("stableKey", l => l.StableKey),
         Field.Id<QuoteLine>("sourceRuleId", l => l.SourceRuleId, (_, _) => { }).AsSystem(),
+        Field.Id<QuoteLine>("sourceComponentId", l => l.SourceComponentId, (_, _) => { }).AsSystem(),
         Field.Text<QuoteLine>("surchargePresentation", 20, l => l.SurchargePresentation, (_, _) => { }).AsSystem(),
         Field.Count<QuoteLine>("position", l => l.Position, (l, v) => l.Position = v),
         Field.Text<QuoteLine>("groupName", QuoteLine.NameMaxLength, l => l.GroupName, (l, v) => l.GroupName = v),
@@ -638,6 +639,18 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
             throw new RecordValidationException([new RecordFieldError("name", CrmMessages.Quote.SurchargeLineLocked)]);
         }
 
+        // Paketle gelen bileşen satırı: miktar, ürün, rol ve üst kalem elle değiştirilemez (saklı satırla karşılaştırılır). Sistemin kendi yazımı bu yoldan geçmez.
+        if (!isNew && !gate.IsOpen && entity.SourceComponentId is not null)
+        {
+            var stored = await Context.Data.Set<QuoteLine>().AsNoTracking().Where(l => l.Id == entity.Id)
+                .Select(l => new { l.Quantity, l.ProductId, l.Role, l.ParentStableKey }).SingleOrDefaultAsync(cancellationToken);
+            if (stored is not null && (stored.Quantity != entity.Quantity || stored.ProductId != entity.ProductId || stored.Role != entity.Role || stored.ParentStableKey != entity.ParentStableKey))
+            {
+                var field = stored.Quantity != entity.Quantity ? "quantity" : stored.ProductId != entity.ProductId ? "productId" : stored.Role != entity.Role ? "role" : "parentStableKey";
+                throw new RecordValidationException([new RecordFieldError(field, CrmMessages.Quote.PackageComponentLocked)]);
+            }
+        }
+
         var parent = quote?.Id == entity.QuoteId ? quote : await LoadQuoteAsync(entity.QuoteId, cancellationToken);
         quote = null;
         if (parent is null)
@@ -645,6 +658,10 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
             throw new RecordValidationException([new RecordFieldError("quoteId", CrmMessages.Quote.NotFound)]);
         }
 
+        QuotePackageLines.Result? packageResult = null;
+        var packageStoredChange = false;
+        var packageProductChanged = false;
+        decimal? packageStoredQuantity = null;
         if (!gate.IsOpen)
         {
             if (parent.Status != QuoteStatus.Draft)
@@ -653,10 +670,14 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
             }
 
             // Ürün değişimi saklı üründen anlaşılır (varlıkta artık yeni ürün var); ürün ailesi özellik değerleri fiyat ve koruma adımlarından sonra işlenir.
-            var storedProductId = isNew
+            var storedLine = isNew
                 ? null
-                : await Context.Data.Set<QuoteLine>().AsNoTracking().Where(l => l.Id == entity.Id).Select(l => l.ProductId).SingleOrDefaultAsync(cancellationToken);
-            var productChanged = !isNew && storedProductId != entity.ProductId;
+                : await Context.Data.Set<QuoteLine>().AsNoTracking().Where(l => l.Id == entity.Id).Select(l => new { l.ProductId, l.Quantity }).SingleOrDefaultAsync(cancellationToken);
+            var productChanged = !isNew && storedLine?.ProductId != entity.ProductId;
+            var quantityChanged = !isNew && storedLine is not null && storedLine.Quantity != entity.Quantity;
+            packageStoredChange = productChanged || quantityChanged;
+            packageProductChanged = productChanged;
+            packageStoredQuantity = storedLine?.Quantity;
 
             await ApplyPricingAndGuardsAsync(entity, values, parent, isNew, cancellationToken);
             var pendingProperties = entity.PendingProperties;
@@ -670,7 +691,27 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
             entity.Position = (last ?? 0) + 1;
         }
 
-        await QuoteTotals.RecalculateAsync(Context.Data, parent, isNew ? [entity] : null, null, "discountValue", cancellationToken);
+        // Paket ürünlü kalemin zorunlu bileşenleri aynı işlemde üretilir ya da eşitlenir (kayıt hatası tüm işlemi geri alır).
+        if (!gate.IsOpen && entity.Role != QuotePackageLines.ChildRole && entity.SourceRuleId is null && entity.ProductId is not null
+            && (isNew || packageStoredChange))
+        {
+            packageResult = await QuotePackageLines.SyncAsync(Context.Data, parent, entity, isNew, packageProductChanged, packageStoredQuantity, cancellationToken);
+            if (packageResult.Added.Count > 0 || packageResult.Removed.Count > 0)
+            {
+                QuoteHistory.Add(Context, parent, "PackageComponentsGenerated", parent.Status, parent.Status,
+                    $"Eklenen: {packageResult.Added.Count}, silinen: {packageResult.Removed.Count}. Bileşenler: {string.Join(", ", packageResult.ComponentCodes)}");
+            }
+        }
+
+        List<QuoteLine> pendingLines = [];
+        if (isNew)
+        {
+            pendingLines.Add(entity);
+        }
+
+        pendingLines.AddRange(packageResult?.Added ?? []);
+        List<Guid>? removedLineIds = packageResult is { Removed.Count: > 0 } ? [.. packageResult.Removed.Select(l => l.Id)] : null;
+        await QuoteTotals.RecalculateAsync(Context.Data, parent, pendingLines.Count > 0 ? pendingLines : null, removedLineIds, "discountValue", cancellationToken);
         TouchParent(parent);
     }
 
@@ -686,6 +727,11 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         if (entity.SourceRuleId is not null && !gate.IsOpen)
         {
             throw new RecordConflictException(CrmMessages.Quote.SurchargeLineDeleteLocked);
+        }
+
+        if (entity.SourceComponentId is not null && !gate.IsOpen)
+        {
+            throw new RecordConflictException(CrmMessages.Quote.PackageComponentDeleteLocked);
         }
 
         // Paket ana kalemi silinince bileşenleri de gider; toplam kalan kalemlerden yeniden hesaplanır.

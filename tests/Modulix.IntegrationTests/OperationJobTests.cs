@@ -301,6 +301,9 @@ public class OperationJobTests(ModulixApiFactory factory) : IClassFixture<Moduli
         var service = jobs.Single(j => j.Kind == "Service");
         var runner = new OrderJobsRunner(factory.Services);
 
+        // Devirdeki sabit hedef bitiş tarihi (15.12.2026) geçince işler ilk turda gecikmiş sayılmasın: bitişler ileri alınır.
+        await SqlAsync(s.Tenant.Id, "UPDATE orders.OperationJobs SET PlannedEndDate = {0} WHERE OrderId = {1}", DateTime.UtcNow.Date.AddDays(30), order.Id);
+
         // Atama bekleyen iş: servis işini iptal edip kalemini atanmamış bir işe taşıyoruz; 48 saat önce açılmış gibi yaşlandırılır.
         var lineId = (await JobDetailAsync(ops, service.Id)).Lines.Single().OrderLineId;
         await ActAsync(ops, service.Id, "cancel", service.Version, reason: "Yeniden açılacak");
