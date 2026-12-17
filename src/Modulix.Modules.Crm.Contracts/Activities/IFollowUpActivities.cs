@@ -5,7 +5,7 @@ namespace Modulix.Modules.Crm.Contracts.Activities;
 /// aynı anahtarla ikinci aktivite açılmaz (en az bir kez teslim eden çağıranlar için, ör. kural motoru); mevcut aktivitenin kimliği döner.
 /// </summary>
 public sealed record FollowUpRequest(
-    string Subject, string? Description, DateOnly DueDate, Guid? AssigneeId, string LinkedEntityKey, Guid LinkedRecordId, string? IdempotencyKey = null);
+    string Subject, string? Description, DateOnly DueDate, Guid? AssigneeId, string LinkedEntityKey, Guid LinkedRecordId, string? IdempotencyKey = null, string? ActivityType = null);
 
 /// <summary>Sonuç: oluştuysa aktivite kimliği, oluşmadıysa nedeni. <see cref="Unavailable"/>: aktivite modülü bu tenant için kapalı (hata değil, yok sayılabilir durum). <see cref="AlreadyExisted"/>: aynı idempotency anahtarıyla aktivite zaten vardı, yenisi açılmadı.</summary>
 public sealed record FollowUpResult(Guid? ActivityId, string? Error, bool Unavailable = false, bool AlreadyExisted = false)

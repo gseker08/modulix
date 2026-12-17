@@ -148,6 +148,8 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
         Field.Owner<CampaignActivity>("ownerId", a => a.OwnerId, (a, v) => a.OwnerId = v),
         Field.Choice<CampaignActivity>("status", CampaignActivityStatuses.All, a => a.Status, (a, v) => a.Status = v),
         Field.Text<CampaignActivity>("notes", CampaignActivity.NotesMaxLength, a => a.Notes, (a, v) => a.Notes = v),
+        Field.Time<CampaignActivity>("distributedAt", a => a.DistributedAt, (a, v) => a.DistributedAt = v).AsSystem(),
+        Field.Integer<CampaignActivity>("distributedCount", a => a.DistributedCount, (a, v) => a.DistributedCount = v).AsSystem(),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<CampaignActivity>> Filters { get; } = new Dictionary<string, RecordFilter<CampaignActivity>>
@@ -206,3 +208,22 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
     protected override async Task BeforeDeleteAsync(CampaignActivity entity, CancellationToken cancellationToken) =>
         await CampaignChildRules.EnsureCampaignOpenAsync(Context, entity.CampaignId, cancellationToken);
 }
+
+/// <summary>
+/// Dağıtım servisinin okuma yardımcısı: kampanyanın en yeni dondurulmuş hedef kitlesi (en yeni <c>TakenAt</c>) ve alıcı yükü. Çağıran kampanya kapsamını
+/// kayıt boru hattıyla zaten doğrulamış olmalıdır; alıcı görüntüleme izni servisin işidir.
+/// </summary>
+internal sealed class DistributionSnapshots(MarketingStoreContext context, SnapshotRecipients recipients)
+{
+    public async Task<LatestSnapshot?> LatestAsync(Guid campaignId, CancellationToken cancellationToken)
+    {
+        var latest = await context.Data.Set<AudienceSnapshot>().AsNoTracking()
+            .Where(s => s.CampaignId == campaignId)
+            .OrderByDescending(s => s.TakenAt).ThenByDescending(s => s.Id)
+            .Select(s => new { s.Id, s.Target, s.TakenAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        return latest is null ? null : new LatestSnapshot(latest.Id, latest.Target, latest.TakenAt, await recipients.ReadAsync(latest.Id, cancellationToken));
+    }
+}
+
+internal sealed record LatestSnapshot(Guid Id, string Target, DateTimeOffset TakenAt, string? RecipientsJson);

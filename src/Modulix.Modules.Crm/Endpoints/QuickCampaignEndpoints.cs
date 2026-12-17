@@ -33,6 +33,13 @@ internal static class QuickCampaignEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(CrmModule.Permissions.QuickCampaignsRun);
 
+        // Segment (ortak kimlik) hedeflerini CRM kimliklerine çevirir; yazmaz, kayıt okuma izni ve kapsamı uygulanır.
+        campaigns.MapPost("/map-shared-targets", async (MapSharedTargetsRequest request, QuickCampaignTargetMapper mapper, CancellationToken ct) =>
+        {
+            RecordResult<MapSharedTargetsResult> result = await mapper.MapAsync(request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(CrmModule.Permissions.QuickCampaignsRun);
+
         crm.MapGet("/quick-campaign-targets", (int? page, int? pageSize, string? search, HttpRequest http, IRecordPipeline pipeline, CancellationToken ct) =>
             ListAsync<QuickCampaignTargetDto>(CrmModule.Entities.QuickCampaignTarget, page, pageSize, search, http, pipeline, ct))
             .RequirePermission(CrmModule.Permissions.QuickCampaignsRead);

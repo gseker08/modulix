@@ -1654,6 +1654,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, QuickCampaignRecordStore>();
         services.AddScoped<IRecordStore, QuickCampaignTargetRecordStore>();
         services.AddScoped<QuickCampaignRunner>();
+        services.AddScoped<QuickCampaignTargetMapper>();
         services.AddScoped<OpportunityWorkflowGate>();
         services.AddScoped<OpportunityHistoryReader>();
         services.AddScoped<IOpportunityWorkflow, OpportunityWorkflow>();

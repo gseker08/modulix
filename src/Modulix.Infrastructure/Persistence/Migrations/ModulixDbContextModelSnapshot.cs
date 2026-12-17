@@ -16319,6 +16319,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTimeOffset?>("DistributedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("DistributedCount")
+                        .HasColumnType("int");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");

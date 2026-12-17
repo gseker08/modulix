@@ -108,6 +108,12 @@ internal static class MarketingEndpoints
             return Evaluation(result);
         }).RequirePermission(MarketingModule.Permissions.SegmentsRead);
 
+        segments.MapPost("/{id:guid}/resolve-targets", async (Guid id, ISegmentTargetResolver resolver, CancellationToken ct) =>
+        {
+            var result = await resolver.ResolveAsync(id, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.SegmentsRead);
+
         segments.MapGet("/{id:guid}/members", async (Guid id, int? page, int? pageSize, ISegmentService service, CancellationToken ct) =>
             Evaluation(await service.MembersAsync(id, page ?? 1, pageSize ?? 25, ct))).RequirePermission(MarketingModule.Permissions.SegmentsRead);
 
