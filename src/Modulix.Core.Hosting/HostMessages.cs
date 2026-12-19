@@ -28,6 +28,17 @@ public static class HostMessages
 
         public static ServerMessage ExportLimit(int limit) =>
             ServerMessage.Of("host.server.user.export-limit", "Dışa aktarma en çok {0} kayıt içerebilir; süzgeci daraltın.", limit);
+
+        public static ServerMessage ManagerNotFound => ServerMessage.Of("host.server.user.manager-not-found", "Yönetici bulunamadı.");
+
+        public static ServerMessage ManagerSelf => ServerMessage.Of("host.server.user.manager-self", "Kullanıcı kendi yöneticisi olamaz.");
+
+        public static ServerMessage ManagerCycle => ServerMessage.Of("host.server.user.manager-cycle", "Bu seçim yönetici zincirinde döngü oluşturur.");
+
+        public static ServerMessage ManagerInactive => ServerMessage.Of("host.server.user.manager-inactive", "Yönetici etkin bir kullanıcı olmalıdır.");
+
+        public static ServerMessage ManagerSubjectInactive =>
+            ServerMessage.Of("host.server.user.manager-subject-inactive", "Yalnızca etkin bir kullanıcıya yönetici atanabilir.");
     }
 
     /// <summary>Şirket ve şube uçları.</summary>

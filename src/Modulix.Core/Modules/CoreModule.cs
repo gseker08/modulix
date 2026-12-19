@@ -382,6 +382,23 @@ public sealed class CoreModule : IModule
 
         /// <summary>Yapay zekâ erişimi: "Hayır" ise firmada yapay zekâ özellikleri kapalıdır (varsayılan kapalı; açık rıza).</summary>
         public const string AiEnabled = "core.ai.enabled";
+
+        /// <summary>Yönetici hiyerarşisi kipi (ADR-0070): <see cref="HierarchyModes"/> değerlerinden biri; varsayılan kapalı.</summary>
+        public const string HierarchyMode = "core.hierarchy.mode";
+
+        /// <summary>Yönetici hiyerarşisinde yöneticinin kaç seviye aşağıyı görebileceği (1-100, varsayılan <see cref="HierarchyModes.DefaultDepth"/>).</summary>
+        public const string HierarchyDepth = "core.hierarchy.depth";
+    }
+
+    /// <summary>Yönetici hiyerarşisi ayarlarının değerleri (ADR-0070).</summary>
+    public static class HierarchyModes
+    {
+        public const string Off = "off";
+        public const string Manager = "manager";
+
+        public const int DefaultDepth = 3;
+        public const int MinDepth = 1;
+        public const int MaxDepth = 100;
     }
 
     /// <summary>Evet/Hayır ayarlarının değerleri.</summary>
@@ -403,6 +420,7 @@ public sealed class CoreModule : IModule
     private const string SignatureGroup = "E-posta imzaları";
     private const string AppearanceGroup = "Görünüm";
     private const string ExchangeRatesGroup = "Döviz kurları";
+    private const string HierarchyGroup = "Yönetici hiyerarşisi";
 
     IReadOnlyList<SettingDefinition> IModule.Settings { get; } =
     [
@@ -508,6 +526,21 @@ public sealed class CoreModule : IModule
             Description = "Açıksa firmanın yapay zekâ özellikleri kullanılabilir. Yapay zekâ yalnızca kullanıcının kendi yetkisi kadar veriye erişir "
                 + "ve yaptığı her işlem denetim kaydına yazılır. Kapalıyken hiçbir veri yapay zekâya gönderilmez.",
             Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
+        },
+
+        // ADR-0070: yönetici hiyerarşisi; varsayılan kapalı. Yönetici, astlarının kayıtlarını yalnızca okur (yazma genişlemez).
+        new(SettingKeys.HierarchyMode, "Yönetici hiyerarşisi", HierarchyGroup, SettingType.Choice, HierarchyModes.Off)
+        {
+            Description = "Yönetici seçeneğinde bir yönetici, astlarının (kullanıcıya atanan yöneticiler üzerinden) kayıtlarını okuyabilir. "
+                + "Yalnızca okuma genişler; yazma ve silme yetkisi değişmez. Kapalıyken yönetici ilişkisi saklanır ama kapsamı etkilemez.",
+            Options = [new(HierarchyModes.Off, "Kapalı"), new(HierarchyModes.Manager, "Yönetici")],
+        },
+        new(SettingKeys.HierarchyDepth, "Hiyerarşi derinliği", HierarchyGroup, SettingType.Text, HierarchyModes.DefaultDepth.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        {
+            Description = "Yöneticinin kaç seviye aşağıdaki astların kayıtlarını görebileceği (1-100). 1 yalnızca doğrudan astlardır.",
+            MaxLength = 3,
+            Pattern = "^([1-9][0-9]?|100)$",
+            PatternMessage = "Derinlik 1 ile 100 arasında bir sayı olmalıdır.",
         },
     ];
 
@@ -858,7 +891,7 @@ public sealed class CoreModule : IModule
         new(AuditedEntityKeys.Membership, "Kullanıcı", null, new Dictionary<string, string>
         {
             ["email"] = "E-posta", ["displayName"] = "Ad soyad", ["status"] = "Durum", ["roles"] = "Roller",
-            ["companies"] = "Şirketler", ["businessUnit"] = "Departman",
+            ["companies"] = "Şirketler", ["businessUnit"] = "Departman", ["manager"] = "Yönetici",
             ["businessUnitChangeReason"] = "Departman değişikliği gerekçesi", ["adminGrantReason"] = "Yönetici yapma gerekçesi", ["businessUnitRecords"] = "Departman değişikliğinde kayıtlar",
             ["invitedAt"] = "Davet", ["lockedOut"] = "Kilit", ["passwordResetRequestedAt"] = "Şifre sıfırlama bağlantısı",
             ["sessionsClosedAt"] = "Oturumları kapatıldı",

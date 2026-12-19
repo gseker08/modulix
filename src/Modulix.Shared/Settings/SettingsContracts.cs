@@ -91,4 +91,10 @@ public static class SettingKeys
 
     /// <summary>Dış yapay zekâ asistanı bağlayıcısı (ADR-0047 Ek A): "true" ise üyeler kişisel erişim anahtarı üretebilir (varsayılan kapalı).</summary>
     public const string AiConnectorEnabled = "core.ai-connector.enabled";
+
+    /// <summary>Yönetici hiyerarşisi kipi (ADR-0070): <c>off</c> (varsayılan) ya da <c>manager</c>.</summary>
+    public const string HierarchyMode = "core.hierarchy.mode";
+
+    /// <summary>Yönetici hiyerarşisi derinliği (ADR-0070): 1-100, varsayılan 3.</summary>
+    public const string HierarchyDepth = "core.hierarchy.depth";
 }
