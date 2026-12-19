@@ -24,3 +24,15 @@ public sealed record QuickCampaignDto(
 /// <summary>Kampanyanın hedef satırı.</summary>
 public sealed record QuickCampaignTargetDto(
     Guid Id, Guid QuickCampaignId, string TargetType, Guid TargetId, string TargetName, string Status, string? Reason, Guid? ActivityId);
+
+/// <summary>
+/// Ortak (segment) hedef kimliklerini CRM kayıt kimliklerine çevirme isteği (dilim 6b). <paramref name="TargetType"/>: company (core.party kimliği),
+/// contact (core.person kimliği), lead (kimlik aynı); en çok 200 kimlik.
+/// </summary>
+public sealed record MapSharedTargetsRequest(string TargetType, IReadOnlyList<Guid> Ids);
+
+/// <summary>Eşlenen hedef: CRM kayıt kimliği ve görünen ad.</summary>
+public sealed record MappedTargetDto(Guid Id, string Name);
+
+/// <summary>Eşleme sonucu; bulunamayan ya da okuma kapsamı dışındaki kimlikler atlanır ve <paramref name="Skipped"/> ile sayılır.</summary>
+public sealed record MapSharedTargetsResult(string TargetType, IReadOnlyList<MappedTargetDto> Targets, int Skipped);

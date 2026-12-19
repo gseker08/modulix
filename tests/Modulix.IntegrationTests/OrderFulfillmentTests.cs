@@ -421,7 +421,7 @@ public partial class OrderFulfillmentTests(ModulixApiFactory factory) : IClassFi
 
     private static SaveHandoverRequest Full(long version, Guid responsible) => new(
         version, Scope: "Sunucu cihazlarının kurulumu", Deliverables: "Kurulu cihazlar ve rapor", Location: "Gebze depo", ContactName: "Ali Veli", ContactPhone: "0532 000 00 00",
-        TargetStartDate: new DateOnly(2026, 12, 1), TargetEndDate: new DateOnly(2026, 12, 15), Priority: "High", ResponsibleUserId: responsible,
+        TargetStartDate: new DateOnly(2099, 12, 1), TargetEndDate: new DateOnly(2099, 12, 15), Priority: "High", ResponsibleUserId: responsible,
         CompletionCriteria: "Cihazlar çalışır durumda", AcceptanceCriteria: "Müşteri kabul tutanağını imzalar");
 
     /// <summary>Onaylı sipariş (bir ürün + bir hizmet kalemi) → hazır devir → gönderim → operasyon kabulü.</summary>

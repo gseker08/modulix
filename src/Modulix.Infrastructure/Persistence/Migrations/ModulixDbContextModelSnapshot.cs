@@ -7234,6 +7234,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("PropertiesJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
@@ -16316,6 +16319,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTimeOffset?>("DistributedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("DistributedCount")
+                        .HasColumnType("int");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -18619,6 +18628,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("ProductId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PropertiesJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 4)

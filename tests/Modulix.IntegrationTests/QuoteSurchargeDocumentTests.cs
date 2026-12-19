@@ -103,7 +103,7 @@ public class QuoteSurchargeDocumentTests(ModulixApiFactory factory) : IClassFixt
         Assert.NotNull(content.ExchangeRateDate);
 
         var documents = (await admin.GetFromJsonAsync<List<QuoteDocumentDto>>($"/api/crm/quotes/{quote.Id}/documents"))!;
-        Assert.Equal(3, documents.Single().TemplateVersion);
+        Assert.Equal(4, documents.Single().TemplateVersion);
         var pdf = await admin.GetByteArrayAsync($"/api/crm/quotes/{quote.Id}/documents/{documents.Single().Id}/file");
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));
 

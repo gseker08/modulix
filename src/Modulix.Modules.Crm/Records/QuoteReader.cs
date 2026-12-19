@@ -74,6 +74,13 @@ internal sealed class QuoteReader(IModuleData data)
     public async Task<List<QuoteLine>> LinesAsync(Guid quoteId, CancellationToken cancellationToken) =>
         await data.Set<QuoteLine>().AsNoTracking().Where(l => l.QuoteId == quoteId).OrderBy(l => l.Position).ThenBy(l => l.CreatedAt).ToListAsync(cancellationToken);
 
+    /// <summary>Teklifin satırlarındaki özellik değerleri (belge verisi ve kabul edilen teklif için; sıralamayı çağıran yapar). Çağıran teklif görünürlüğünü doğrulamış olmalıdır.</summary>
+    public async Task<List<QuoteLinePropertyValue>> PropertyValuesAsync(Guid quoteId, CancellationToken cancellationToken) =>
+        await (from v in data.Set<QuoteLinePropertyValue>().AsNoTracking()
+               join l in data.Set<QuoteLine>().AsNoTracking() on v.QuoteLineId equals l.Id
+               where l.QuoteId == quoteId
+               select v).ToListAsync(cancellationToken);
+
     /// <summary>Birden çok teklifin kalemleri (marj raporu). Çağıran maliyet iznini kendisi denetlemiş olmalıdır.</summary>
     public async Task<List<QuoteLine>> LinesForQuotesAsync(IReadOnlyCollection<Guid> quoteIds, CancellationToken cancellationToken) =>
         quoteIds.Count == 0 ? [] : await data.Set<QuoteLine>().AsNoTracking().Where(l => quoteIds.Contains(l.QuoteId)).ToListAsync(cancellationToken);

@@ -50,6 +50,7 @@ internal sealed class OrderLineRecordStore(OrdersStoreContext context) : OrdersR
         Field.Text<SalesOrderLine>("recurringPeriod", SalesOrderLine.KindMaxLength, l => l.RecurringPeriod, (l, v) => l.RecurringPeriod = v).AsSystem(),
         Field.Id<SalesOrderLine>("sourceQuoteId", l => l.SourceQuoteId == Guid.Empty ? null : l.SourceQuoteId, (l, v) => l.SourceQuoteId = v ?? Guid.Empty).AsSystem(),
         Field.Id<SalesOrderLine>("sourceQuoteLineKey", l => l.SourceQuoteLineKey == Guid.Empty ? null : l.SourceQuoteLineKey, (l, v) => l.SourceQuoteLineKey = v ?? Guid.Empty).AsSystem(),
+        Field.Text<SalesOrderLine>("propertiesJson", Modulix.Shared.Crm.LinePropertySnapshot.MaxJsonLength, l => l.PropertiesJson, (l, v) => l.PropertiesJson = v).AsSystem(),
         Field.Quantity<SalesOrderLine>("deliveredQuantity", l => l.DeliveredQuantity, (l, v) => l.DeliveredQuantity = v ?? 0m).AsSystem(),
         Field.Quantity<SalesOrderLine>("cancelledQuantity", l => l.CancelledQuantity, (l, v) => l.CancelledQuantity = v ?? 0m).AsSystem(),
         Field.Flag<SalesOrderLine>("isCancelled", l => l.IsCancelled, (l, v) => l.IsCancelled = v).AsSystem(),

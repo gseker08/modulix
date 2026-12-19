@@ -94,7 +94,8 @@ internal sealed class QuoteSharing(
         // Belgede görünen satırlar ek ücretin sunum seçimine göre kurulur (gizlenen/gruba dahil edilen ek ücret satır olarak görünmez); vergi grupları ise
         // teklifin TÜM dahil satırlarından hesaplanır, bu yüzden görünmeyen ek ücretin vergisi de toplamda yer alır.
         var allLines = await reader.LinesAsync(quoteId, cancellationToken);
-        var composed = QuoteDocumentComposer.Compose(allLines);
+        var propertyValues = (await reader.PropertyValuesAsync(quoteId, cancellationToken)).ToLookup(v => v.QuoteLineId);
+        var composed = QuoteDocumentComposer.Compose(allLines, propertyValues);
         var lines = composed.Lines.ToList();
         var taxGroups = allLines.Where(l => l.Included).GroupBy(l => l.TaxRatePercent).OrderBy(g => g.Key)
             .Select(g => new QuoteSnapshotTax(g.Key, g.Sum(l => l.Net), g.Sum(l => l.Tax))).ToList();

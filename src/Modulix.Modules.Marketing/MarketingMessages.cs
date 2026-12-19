@@ -125,6 +125,38 @@ internal static class MarketingMessages
             ServerMessage.Of("marketing.server.planning.no-delete", "Planlama görevi ya da etkinliği olan kampanya silinemez; arşivleyin.");
     }
 
+    /// <summary>Kampanya etkinliğinin CRM aktivitelerine dağıtımı.</summary>
+    public static class Distribution
+    {
+        public static ServerMessage ActivityClosed =>
+            ServerMessage.Of("marketing.server.distribution.activity-closed", "Tamamlanan ya da iptal edilen etkinlik dağıtılamaz.");
+
+        public static ServerMessage CampaignArchived =>
+            ServerMessage.Of("marketing.server.distribution.campaign-archived", "Arşivlenen kampanyanın etkinliği dağıtılamaz; önce geri alın.");
+
+        public static ServerMessage NoSnapshot =>
+            ServerMessage.Of("marketing.server.distribution.no-snapshot", "Kampanyanın dondurulmuş hedef kitlesi yok; önce hedef kitleyi dondurun.");
+
+        public static ServerMessage NoEligible =>
+            ServerMessage.Of("marketing.server.distribution.no-eligible", "Dondurulmuş hedef kitlede dağıtılacak uygun hedef yok.");
+
+        public static ServerMessage TooMany(string count, string limit) =>
+            ServerMessage.Of("marketing.server.distribution.too-many", "Dağıtılacak {0} hedef var; en fazla {1} hedefe dağıtılabilir. Hedef kitleyi daraltın.", count, limit);
+
+        public static ServerMessage CrmUnavailable =>
+            ServerMessage.Of("marketing.server.distribution.crm-unavailable", "Aktivite modülü (CRM) bu firma için kapalı; etkinlik dağıtılamadı.");
+
+        public static ServerMessage TargetFailed =>
+            ServerMessage.Of("marketing.server.distribution.target-failed", "Aktivite oluşturulamadı.");
+    }
+
+    /// <summary>Segment hedeflerinin hızlı kampanya için çözülmesi.</summary>
+    public static class SegmentResolve
+    {
+        public static ServerMessage CrmReadDenied =>
+            ServerMessage.Of("marketing.server.segment-resolve.crm-read-denied", "Bu segmentin hedef türündeki kayıtları görme yetkiniz yok.");
+    }
+
     /// <summary>Segment kaydı, üyeleri ve sürümleri.</summary>
     public static class Segment
     {
