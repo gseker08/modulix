@@ -202,6 +202,12 @@ public sealed class QuoteLine : CrmEntity
     /// </summary>
     public Guid? SourceRuleId { get; internal set; }
 
+    /// <summary>
+    /// Doluysa satır bir paketin zorunlu bileşeninden sunucuca üretilmiştir (kaynak <see cref="ProductComponent"/> kimliği; yabancı anahtar değil, kopya).
+    /// Tek başına silinemez, miktarı elle değiştirilemez; paket miktarı ya da ürünü değişince sunucu günceller.
+    /// </summary>
+    public Guid? SourceComponentId { get; internal set; }
+
     /// <summary>Satırı üreten kuralın o andaki sürümü (sunum sonrası tarihsel izleme için).</summary>
     public long? SourceRuleVersion { get; internal set; }
 
