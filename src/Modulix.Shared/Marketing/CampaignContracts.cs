@@ -89,7 +89,9 @@ public sealed record CampaignActivityDto(
     decimal? ActualCost,
     Guid? OwnerId,
     string Status,
-    string? Notes);
+    string? Notes,
+    DateTimeOffset? DistributedAt = null,
+    int? DistributedCount = null);
 
 public sealed record SaveCampaignActivityRequest(
     long Version = 0,

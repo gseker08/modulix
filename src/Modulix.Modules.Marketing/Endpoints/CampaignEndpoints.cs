@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Modulix.Core.Contracts.Records;
 using Modulix.Core.Hosting;
+using Modulix.Modules.Marketing.Distribution;
 using Modulix.Modules.Marketing.Audiences;
 using Modulix.Shared.Marketing;
 
@@ -29,6 +31,13 @@ internal static class CampaignEndpoints
             MarketingModule.Permissions.CampaignTasksRead, MarketingModule.Permissions.CampaignTasksWrite);
         ResourceEndpoints.MapResource<CampaignActivityDto, SaveCampaignActivityRequest>(group, Prefix, "campaign-activities", MarketingModule.Entities.CampaignActivity,
             MarketingModule.Permissions.CampaignActivitiesRead, MarketingModule.Permissions.CampaignActivitiesWrite);
+
+        // Dağıtım: izinler serviste (write + recipients.read) denetlenir; uç yazma iznini de ister.
+        group.MapPost("/campaign-activities/{id:guid}/distribute", async (Guid id, ICampaignActivityDistributor distributor, CancellationToken ct) =>
+        {
+            var result = await distributor.DistributeAsync(id, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.CampaignActivitiesWrite);
 
         RunEndpoints.MapRunEndpoints(group);
         ResponseEndpoints.MapResponseEndpoints(group);

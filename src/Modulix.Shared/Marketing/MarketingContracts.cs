@@ -178,3 +178,13 @@ public static class MarketingTimelineKeys
 
     public const string Response = "marketing.campaign-response";
 }
+
+/// <summary>Kampanya etkinliğini CRM aktivitelerine dağıtma sonucu (dilim 6b). Atlanan: dondurulmuş hedef kitlede uygun olmayan (elenen/çözülemeyen) satırlar.</summary>
+public sealed record DistributeResult(
+    int Created, int AlreadyExisted, int Skipped, int Failed, IReadOnlyList<string> Errors, DateTimeOffset SnapshotTakenAt);
+
+/// <summary>
+/// Segment hedeflerini hızlı kampanya için çözme sonucu. <paramref name="Target"/>: company, contact ya da lead. Kimlikler segment hedef kimlikleridir (firma ve kişide
+/// ortak kayıt kimliği). Hedef sayısı <paramref name="Limit"/>'i aşarsa <paramref name="TooMany"/> doludur ve liste boş döner.
+/// </summary>
+public sealed record ResolveTargetsResult(string Target, IReadOnlyList<Guid> Targets, bool TooMany, int Limit);

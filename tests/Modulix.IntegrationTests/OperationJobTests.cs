@@ -37,7 +37,7 @@ public class OperationJobTests(ModulixApiFactory factory) : IClassFixture<Moduli
         var service = jobs.Single(j => j.Kind == "Service");
         Assert.Matches(@"^IS-\d{4}-\d{5}$", delivery.Number);
         Assert.Equal(("kind:Product", "Planned", "High", s.Ops.Id, "Handover"), (delivery.GroupKey, delivery.Status, delivery.Priority, delivery.ResponsibleUserId, delivery.Source));
-        Assert.Equal((new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 15), "Gebze depo"), (delivery.PlannedStartDate, delivery.PlannedEndDate, delivery.Location));
+        Assert.Equal((new DateOnly(2099, 12, 1), new DateOnly(2099, 12, 15), "Gebze depo"), (delivery.PlannedStartDate, delivery.PlannedEndDate, delivery.Location));
         Assert.Equal("kind:Service", service.GroupKey);
         Assert.Contains(order.Number, delivery.Title);
 
@@ -301,9 +301,6 @@ public class OperationJobTests(ModulixApiFactory factory) : IClassFixture<Moduli
         var service = jobs.Single(j => j.Kind == "Service");
         var runner = new OrderJobsRunner(factory.Services);
 
-        // Devirdeki sabit hedef bitiş tarihi (15.12.2026) geçince işler ilk turda gecikmiş sayılmasın: bitişler ileri alınır.
-        await SqlAsync(s.Tenant.Id, "UPDATE orders.OperationJobs SET PlannedEndDate = {0} WHERE OrderId = {1}", DateTime.UtcNow.Date.AddDays(30), order.Id);
-
         // Atama bekleyen iş: servis işini iptal edip kalemini atanmamış bir işe taşıyoruz; 48 saat önce açılmış gibi yaşlandırılır.
         var lineId = (await JobDetailAsync(ops, service.Id)).Lines.Single().OrderLineId;
         await ActAsync(ops, service.Id, "cancel", service.Version, reason: "Yeniden açılacak");
@@ -339,7 +336,7 @@ public class OperationJobTests(ModulixApiFactory factory) : IClassFixture<Moduli
 
     private static SaveHandoverRequest Full(long version, Guid responsible) => new(
         version, Scope: "Sunucu cihazlarının kurulumu", Deliverables: "Kurulu cihazlar ve rapor", Location: "Gebze depo", ContactName: "Ali Veli", ContactPhone: "0532 000 00 00",
-        TargetStartDate: new DateOnly(2026, 12, 1), TargetEndDate: new DateOnly(2026, 12, 15), Priority: "High", ResponsibleUserId: responsible,
+        TargetStartDate: new DateOnly(2099, 12, 1), TargetEndDate: new DateOnly(2099, 12, 15), Priority: "High", ResponsibleUserId: responsible,
         CompletionCriteria: "Cihazlar çalışır durumda", AcceptanceCriteria: "Müşteri kabul tutanağını imzalar");
 
     /// <summary>Onaylı sipariş (bir ürün + bir hizmet kalemi) → hazır devir → gönderim → operasyon kabulü; işler devir kabulünde üretilir.</summary>

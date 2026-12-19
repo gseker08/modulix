@@ -85,6 +85,20 @@ else
         </form>
     }
 
+    @if (distributeError is not null)
+    {
+        <div class="alert alert-danger" role="alert">@distributeError</div>
+    }
+    @if (distributeFailures.Count > 0)
+    {
+        <div class="alert alert-warning" role="alert">
+            @Texts.Get("marketing.activities.distributeFailures")
+            <ul class="mb-0">
+                @foreach (string failure in distributeFailures) { <li>@failure</li> }
+            </ul>
+        </div>
+    }
+
     @if (loadError is not null)
     {
         <div class="alert alert-warning" role="alert">@loadError</div>
@@ -104,6 +118,7 @@ else
                     <th scope="col">@T("marketing.activities.planned", "Planlanan")</th>
                     <th scope="col">@Texts.Get("common.field.owner")</th>
                     <th scope="col">@Texts.Get("common.field.status")</th>
+                    <th scope="col">@Texts.Get("marketing.activities.col.distribution")</th>
                     @if (CanFinancials)
                     {
                         <th scope="col">@Texts.Get("marketing.budget")</th>
@@ -121,6 +136,7 @@ else
                         <td data-label="@T("marketing.activities.planned", "Planlanan")">@Period(a)</td>
                         <td data-label="@Texts.Get("common.field.owner")"><OwnerCell Name="@OwnerName(a.OwnerId)" /></td>
                         <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@StatusTone(a.Status)">@StatusLabel(a.Status)</span></td>
+                        <td data-label="@Texts.Get("marketing.activities.col.distribution")">@DistributionText(a)</td>
                         @if (CanFinancials)
                         {
                             <td data-label="@Texts.Get("marketing.budget")">@Money(a.Budget)</td>
@@ -129,6 +145,10 @@ else
                         @if (CanEdit)
                         {
                             <td data-label="@Texts.Get("common.actions")" class="actions">
+                                @if (CampaignDistribution.CanDistribute(a.Status))
+                                {
+                                    <ConfirmAction Icon="mail" Class="btn btn-outline-secondary btn-sm" AriaLabel="@Texts.Get("marketing.activities.distribute")" Question="@Texts.Get("marketing.activities.distributeConfirm")" Disabled="@saving" OnConfirm="() => DistributeAsync(a)">@Texts.Get("marketing.activities.distributeConfirmYes")</ConfirmAction>
+                                }
                                 <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => StartEdit(a)" />
                                 <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@saving" OnConfirm="() => DeleteAsync(a)">@Texts.Get("common.delete")</ConfirmAction>
                             </td>
@@ -163,6 +183,8 @@ else
     private readonly Dictionary<Guid, string> names = [];
     private string? loadError;
     private string? formError;
+    private string? distributeError;
+    private IReadOnlyList<string> distributeFailures = [];
     private IReadOnlyDictionary<string, string[]>? errors;
     private bool formOpen;
     private bool saving;
@@ -197,6 +219,11 @@ else
         a.PlannedStart is null && a.PlannedEnd is null
             ? "—"
             : $"{(a.PlannedStart is { } s ? CrmLabels.Time(s) : "—")} – {(a.PlannedEnd is { } e ? CrmLabels.Time(e) : "—")}";
+
+    private static string DistributionText(CampaignActivityDto a) =>
+        a.DistributedAt is { } at
+            ? $"{CrmLabels.Time(at)} · {Texts.Get("marketing.activities.distributedCount", a.DistributedCount ?? 0)}"
+            : "—";
 
     private string? OwnerName(Guid? id) => id is { } value && names.TryGetValue(value, out var name) ? name : null;
 
@@ -288,6 +315,25 @@ else
 
         formOpen = false;
         Toasts.Success(Texts.Get("common.saved"));
+        await LoadAsync(items?.Page ?? 1);
+    }
+
+    private async Task DistributeAsync(CampaignActivityDto a)
+    {
+        saving = true;
+        distributeError = null;
+        distributeFailures = [];
+        var result = await Api.PostAsync<DistributeResult>($"/api/marketing/campaign-activities/{a.Id}/distribute", new { });
+        saving = false;
+        if (!result.IsSuccess)
+        {
+            distributeError = result.Error;
+            return;
+        }
+
+        DistributeResult value = result.Value!;
+        distributeFailures = CampaignDistribution.FirstErrors(value);
+        Toasts.Success(Texts.Get("marketing.activities.distributeResult", value.Created, value.AlreadyExisted, value.Skipped, value.Failed));
         await LoadAsync(items?.Page ?? 1);
     }
 

@@ -79,4 +79,10 @@ public sealed class CampaignActivity : MarketingEntity
     public string Status { get; internal set; } = CampaignActivityStatuses.Proposed;
 
     public string? Notes { get; internal set; }
+
+    /// <summary>Etkinlik CRM aktivitesi olarak dağıtıldığı son zaman; yalnızca dağıtım servisi yazar (istemci yazımına kapalı).</summary>
+    public DateTimeOffset? DistributedAt { get; internal set; }
+
+    /// <summary>Son dağıtımda oluşturulan ya da önceden var olan aktivite sayısı; yalnızca dağıtım servisi yazar.</summary>
+    public int? DistributedCount { get; internal set; }
 }
