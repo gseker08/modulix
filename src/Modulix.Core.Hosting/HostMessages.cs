@@ -37,6 +37,12 @@ public static class HostMessages
 
         public static ServerMessage ManagerInactive => ServerMessage.Of("host.server.user.manager-inactive", "Yönetici etkin bir kullanıcı olmalıdır.");
 
+        public static ServerMessage ManagerElevation =>
+            ServerMessage.Of("host.server.user.manager-elevation", "Kendinizi ya da altınızdaki zinciri başkasının kayıtlarını okumak için yönetici yapamazsınız.");
+
+        public static ServerMessage ManagerConflict =>
+            ServerMessage.Of("host.server.user.manager-conflict", "Yönetici ataması başka bir değişiklikle çakıştı; yeniden deneyin.");
+
         public static ServerMessage ManagerSubjectInactive =>
             ServerMessage.Of("host.server.user.manager-subject-inactive", "Yalnızca etkin bir kullanıcıya yönetici atanabilir.");
     }

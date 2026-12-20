@@ -289,6 +289,7 @@ public static class RecordsSetup
         services.TryAddScoped<IFeatureAccess, Modulix.Infrastructure.Modules.FeatureAccess>();
         services.TryAddScoped<IEntitlementService, ModuleEntitlementService>();
         services.TryAddScoped<IPermissionService, StorePermissionService>();
+        services.TryAddScoped<ManagerHierarchyScope>();
         services.TryAddScoped<IDataScopeService, MembershipDataScope>();
         services.TryAddScoped<IRecordShareResolver, RecordShareResolver>();
         services.TryAddScoped<IRecordShareCleanup, RecordShareCleanup>();

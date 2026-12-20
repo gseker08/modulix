@@ -17800,6 +17800,8 @@
   "host.server.user.export-limit": "An export can contain at most {0} records; narrow the filter.",
   "host.server.user.manager-not-found": "Manager not found.",
   "host.server.user.manager-self": "A user cannot be their own manager.",
+  "host.server.user.manager-elevation": "You cannot make yourself or your own chain a manager to read others' records.",
+  "host.server.user.manager-conflict": "The manager assignment conflicted with another change; try again.",
   "host.server.user.manager-cycle": "This choice would create a loop in the manager chain.",
   "host.server.user.manager-inactive": "The manager must be an active user.",
   "host.server.user.manager-subject-inactive": "A manager can only be assigned to an active user.",
@@ -18306,5 +18308,6 @@
   "crm.share.reason.out-of-scope": "Record is out of scope and no share grants the right",
   "crm.share.reason.company-scope": "The record's company is outside the user's companies",
   "crm.share.reason.license-read-only": "License is read-only; writing is disabled",
+  "crm.share.reason.hierarchy": "Record owner is in the user's manager hierarchy",
   "crm.share.reason.unknown": "No reason given"
 }

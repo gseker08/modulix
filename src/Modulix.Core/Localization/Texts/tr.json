@@ -17800,6 +17800,8 @@
   "host.server.user.export-limit": "Dışa aktarma en çok {0} kayıt içerebilir; süzgeci daraltın.",
   "host.server.user.manager-not-found": "Yönetici bulunamadı.",
   "host.server.user.manager-self": "Kullanıcı kendi yöneticisi olamaz.",
+  "host.server.user.manager-elevation": "Kendinizi ya da altınızdaki zinciri başkasının kayıtlarını okumak için yönetici yapamazsınız.",
+  "host.server.user.manager-conflict": "Yönetici ataması başka bir değişiklikle çakıştı; yeniden deneyin.",
   "host.server.user.manager-cycle": "Bu seçim yönetici zincirinde döngü oluşturur.",
   "host.server.user.manager-inactive": "Yönetici etkin bir kullanıcı olmalıdır.",
   "host.server.user.manager-subject-inactive": "Yalnızca etkin bir kullanıcıya yönetici atanabilir.",
@@ -18306,5 +18308,6 @@
   "crm.share.reason.out-of-scope": "Kayıt kapsam dışında ve hak veren paylaşım yok",
   "crm.share.reason.company-scope": "Kaydın şirketi erişebildiği şirketler dışında",
   "crm.share.reason.license-read-only": "Lisans salt okunur; yazma kapalı",
+  "crm.share.reason.hierarchy": "Kayıt sahibi kullanıcının yönetici hiyerarşisinde",
   "crm.share.reason.unknown": "Neden belirtilmedi"
 }

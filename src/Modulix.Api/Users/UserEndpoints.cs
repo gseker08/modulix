@@ -198,6 +198,8 @@ public static class UserEndpoints
                 ManagerAssignmentResult.Self => Unprocessable(field, HostMessages.User.ManagerSelf),
                 ManagerAssignmentResult.Cycle => Unprocessable(field, HostMessages.User.ManagerCycle),
                 ManagerAssignmentResult.ManagerInactive => Unprocessable(field, HostMessages.User.ManagerInactive),
+                ManagerAssignmentResult.ElevationDenied => LocalizedProblems.Problem(StatusCodes.Status403Forbidden, HostMessages.User.ManagerElevation),
+                ManagerAssignmentResult.Conflict => LocalizedProblems.Problem(StatusCodes.Status409Conflict, HostMessages.User.ManagerConflict),
                 _ => Unprocessable(field, HostMessages.User.ManagerSubjectInactive),
             };
         }

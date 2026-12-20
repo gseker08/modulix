@@ -24,6 +24,12 @@ public enum ManagerAssignmentResult
 
     /// <summary>Yönetici atanan üyelik etkin (Active) değil.</summary>
     SubjectInactive = 7,
+
+    /// <summary>Yönetici olmayan işlemci kendini ya da altındaki zinciri yönetici zincirine koyuyor (yetki yükseltme). API 403.</summary>
+    ElevationDenied = 8,
+
+    /// <summary>Eşzamanlı atama çakıştı (kilit çakışması, yeniden denemeden sonra da). API 409.</summary>
+    Conflict = 9,
 }
 
 /// <summary>Doğrudan astın özeti (GET /api/users/{id}/reports).</summary>

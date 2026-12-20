@@ -17800,6 +17800,8 @@
   "host.server.user.export-limit": "İxrac ən çox {0} qeyd ehtiva edə bilər; süzgəci daraldın.",
   "host.server.user.manager-not-found": "Menecer tapılmadı.",
   "host.server.user.manager-self": "İstifadəçi öz meneceri ola bilməz.",
+  "host.server.user.manager-elevation": "Özünüzü və ya zəncirinizi başqasının qeydlərini oxumaq üçün menecer edə bilməzsiniz.",
+  "host.server.user.manager-conflict": "Menecer təyinatı başqa dəyişiklikle toqquşdu; yenidən cəhd edin.",
   "host.server.user.manager-cycle": "Bu seçim menecer zəncirində dövr yaradır.",
   "host.server.user.manager-inactive": "Menecer aktiv istifadəçi olmalıdır.",
   "host.server.user.manager-subject-inactive": "Menecer yalnız aktiv istifadəçiyə təyin edilə bilər.",
@@ -18306,5 +18308,6 @@
   "crm.share.reason.out-of-scope": "Qeyd əhatədən kənardadır və hüquq verən paylaşım yoxdur",
   "crm.share.reason.company-scope": "Qeydin şirkəti istifadəçinin çatdığı şirkətlərdən kənardadır",
   "crm.share.reason.license-read-only": "Lisenziya yalnız oxunur; yazma bağlıdır",
+  "crm.share.reason.hierarchy": "Qeyd sahibi istifadəçinin rəhbər iyerarxiyasındadır",
   "crm.share.reason.unknown": "Səbəb göstərilməyib"
 }

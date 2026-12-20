@@ -1,6 +1,7 @@
 using System.Data;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
@@ -29,6 +30,31 @@ internal sealed class ManagerAssignmentService(
     {
         TenantContext tenant = RequireTenant();
 
+        // Serileştirilebilir işlemde iki eşzamanlı atama kilit çakışabilir (SQL 1205, biri kurban seçilir): bir kez yeniden denenir,
+        // yine olursa 500 yerine Conflict döner. Geri alınan işlemin bekleyen kayıtları (bağ, denetim) izleyiciden atılır.
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await SetCoreAsync(tenant, membershipId, managerMembershipId, cancellationToken);
+            }
+            catch (Exception exception) when (IsDeadlockVictim(exception))
+            {
+                db.ChangeTracker.Clear();
+                if (attempt >= 2)
+                {
+                    return ManagerAssignmentResult.Conflict;
+                }
+            }
+        }
+    }
+
+    private async Task<ManagerAssignmentResult> SetCoreAsync(
+        TenantContext tenant, Guid membershipId, Guid? managerMembershipId, CancellationToken cancellationToken)
+    {
+        // Bütün denetimler (üyelik, Active durumu, yönetici rolü, zincir) aynı serileştirilebilir işlemde yapılır.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
         Membership? membership = await FindAsync(tenant, membershipId, cancellationToken);
         if (membership is null)
         {
@@ -37,14 +63,17 @@ internal sealed class ManagerAssignmentService(
 
         // Yöneticinin hesabını yalnızca yönetici değiştirebilir: aksi halde izin sahibi biri kendini yöneticinin yöneticisi yapıp
         // kayıtlarını okuyabilirdi.
-        if (await IsAdministratorAsync(membershipId, cancellationToken) && !await IsAdministratorAsync(tenant.MembershipId, cancellationToken))
+        bool callerIsAdministrator = await IsAdministratorAsync(tenant.MembershipId, cancellationToken);
+        if (!callerIsAdministrator && await IsAdministratorAsync(membershipId, cancellationToken))
         {
             throw new UserAdministrationException(UserAdministrationError.AdministratorRequired, AdministratorGuard.AdministratorRequiredMessage);
         }
 
         if (managerMembershipId is null)
         {
-            return await ClearAsync(tenant, membershipId, cancellationToken);
+            ManagerAssignmentResult cleared = await ClearAsync(tenant, membershipId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return cleared;
         }
 
         Guid managerId = managerMembershipId.Value;
@@ -69,13 +98,12 @@ internal sealed class ManagerAssignmentService(
             return ManagerAssignmentResult.SubjectInactive;
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-
         // Zincir yöneticiden yukarı tam yürünür: atanan üyeliğe ulaşılırsa döngüdür. Ziyaret kümesi bozuk veriye karşı sonsuz döngüyü keser.
         Dictionary<Guid, Guid> parents = await db.MembershipManagers.AsNoTracking()
             .Where(mm => mm.TenantId == tenant.TenantId)
             .ToDictionaryAsync(mm => mm.MembershipId, mm => mm.ManagerMembershipId, cancellationToken);
         var visited = new HashSet<Guid>();
+        bool callerInChain = false;
         Guid? current = managerId;
         while (current is { } node && visited.Add(node))
         {
@@ -84,7 +112,15 @@ internal sealed class ManagerAssignmentService(
                 return ManagerAssignmentResult.Cycle;
             }
 
+            callerInChain |= node == tenant.MembershipId;
             current = parents.TryGetValue(node, out Guid up) ? up : null;
+        }
+
+        // Yetki yükseltme koruması: yönetici olmayan, kendini (ya da altındaki zinciri) bu üyeliğin yönetici zincirine koyamaz;
+        // yoksa üyeliğin kayıtlarını okuyabilirdi. Üçüncü kişiye atama serbesttir (ADR-0070 risk notu).
+        if (callerInChain && !callerIsAdministrator)
+        {
+            return ManagerAssignmentResult.ElevationDenied;
         }
 
         MembershipManager? link = await db.MembershipManagers.SingleOrDefaultAsync(mm => mm.MembershipId == membershipId, cancellationToken);
@@ -107,6 +143,20 @@ internal sealed class ManagerAssignmentService(
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ManagerAssignmentResult.Ok;
+    }
+
+    // SQL Server 1205 (kilit çakışması, kurban seçilme); EF iç hatayı sarabildiği için iç hatalar da denetlenir.
+    private static bool IsDeadlockVictim(Exception exception)
+    {
+        for (Exception? e = exception; e is not null; e = e.InnerException)
+        {
+            if (e is SqlException { Number: 1205 })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task<IReadOnlyList<ManagerReport>?> GetReportsAsync(Guid membershipId, CancellationToken cancellationToken)

@@ -297,6 +297,13 @@ Doğrulama uygulamasıyla (TOTP: Google/Microsoft Authenticator vb.) çalışır
 - **Kayıp telefon ve kodlar**: yalnızca platform yöneticisi sıfırlar (Platform sayfası, `POST /api/platform/users/reset-two-factor`): doğrulama kapanır, kişinin tüm oturumları kapatılır. Platform hesabınınkini yalnızca başka bir platform sahibi (Owner) sıfırlayabilir (403).
 - Denetim kaydına "Hesap" olarak açma, kapatma, kod yenileme, kurtarma koduyla giriş ve sıfırlama yazılır (sıfırlamada işlemi yapan platform yöneticisidir).
 
+### Yönetici hiyerarşisi ([ADR-0070](docs/adr/0070-yonetici-hiyerarsisi.md))
+
+Üyeliğe doğrudan yönetici atanır; yönetici, altındaki (doğrudan ve dolaylı) üyelerin kayıtlarını **yalnızca okuyabilir** (yazma, silme, atama ve paylaşım genişlemez).
+
+- **Ayarlar** (Yönetim → Ayarlar): `core.hierarchy.mode` (`off` varsayılan, `manager`) ve `core.hierarchy.depth` (varsayılan 3, 1-100; dışı reddedilir). Platform kapsam tavanı Own ise hiyerarşi eklenmez. Destek üyeliği ast sayılmaz.
+- **Uçlar** (`core.users.manage`): `PUT /api/users/{id}/manager` gövde `{ managerMembershipId }` (null kaldırır; 204, kendisi/döngü/destek/etkin olmayan üyelik 422, başka tenant'ın üyeliği 404, yönetici olmayanın kendini ya da altındaki zinciri yönetici yapması 403, eşzamanlı çakışma 409); `GET /api/users/{id}/reports` doğrudan astları döner. Kullanıcı satırında `managerMembershipId` ve `managerName` bulunur. Her değişiklik denetim kaydına yazılır.
+
 ### Ekipler ve kayıt kapsamı (Y8a)
 
 Roller "hangi tür kaydı", kayıt kapsamı "hangi kayıtları" belirler. Kapsam rol başınadır: **Tüm kayıtlar**, **Departmanın ve alt departmanların kayıtları**, **Departmanın kayıtları** ([ADR-0026](docs/adr/0026-departman-hiyerarsisi-ve-departman-bazli-gorunurluk.md)), **Ekibinin kayıtları** (kendisinin ve ekip arkadaşlarının sorumlu olduğu kayıtlar) ya da **Yalnızca kendi kayıtları**. Kişinin birden fazla rolü varsa her rolün gördüğü kayıtlar **birleşir** (en geniş kapsam değil: ekip ile departman birbirini kapsamaz); Yönetici her zaman tüm kayıtları görür. Mevcut roller "Tüm kayıtlar" ile başlar; "Satış temsilcisi" şablonu "Yalnızca kendi kayıtları" önerir.
