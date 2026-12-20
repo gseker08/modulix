@@ -1,0 +1,73 @@
+@* "Yöneticiyi değiştir" penceresi (kullanıcı kartı): etkin üyeler arasından tek seçim (kendisi ve destek üyeleri listede yoktur).
+   Kaydet PUT /api/users/{membershipId}/manager çağırır; seçimi boş bırakıp kaydetmek yöneticiyi kaldırır. Sunucu hataları
+   (403 yükseltme koruması, 409 çakışma, 422 döngü) pencerede gösterilir. *@
+@inject ApiClient Api
+
+<PickDialog TKey="Guid" Open="Open && loaded" Title="@Texts.Get("admin.users.manager.change")" Subtitle="@User?.DisplayName"
+            SearchPlaceholder="@Texts.Get("admin.users.manager.search")" Items="items" Selected="selected" Single="true" Icon="user"
+            SaveLabel="@Texts.Get("common.save")" Busy="busy" Error="@error" OnSave="SaveAsync" OnClose="CloseAsync" />
+
+@code {
+    private IReadOnlyList<PickItem<Guid>> items = [];
+    private IReadOnlyList<Guid> selected = [];
+    private string? error;
+    private bool busy;
+    private bool wasOpen;
+    private bool loaded;
+
+    [Parameter] public bool Open { get; set; }
+
+    [Parameter] public UserDto? User { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Yönetici kaydedildi (ya da kaldırıldı).</summary>
+    [Parameter] public EventCallback Done { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Open && !wasOpen && User is not null)
+        {
+            error = null;
+            selected = User.ManagerMembershipId is { } current ? [current] : [];
+            var page = await Api.GetAsync<UserPageResponse>("/api/users?status=Active&pageSize=100");
+            items = page.Value?.Items
+                .Where(u => u.MembershipId != User.MembershipId && u.Status == UserStatus.Active)
+                .Select(u => new PickItem<Guid>(u.MembershipId, u.DisplayName, u.Email))
+                .ToList() ?? [];
+            error = page.Value is null ? page.Error : null;
+            // PickDialog açılırken Items'ı anlık alır; liste gelmeden açılmasın.
+            loaded = true;
+        }
+
+        if (!Open)
+        {
+            loaded = false;
+        }
+
+        wasOpen = Open;
+    }
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private async Task SaveAsync(IReadOnlyList<Guid> keys)
+    {
+        if (User is null)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        Guid? managerId = keys.Count > 0 ? keys[0] : null;
+        var result = await Api.PutAsync<bool>($"/api/users/{User.MembershipId}/manager", new SetManagerRequest(managerId));
+        busy = false;
+        if (result.Error is not null || result.FieldErrors.Count > 0)
+        {
+            error = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+            return;
+        }
+
+        await Done.InvokeAsync();
+    }
+}

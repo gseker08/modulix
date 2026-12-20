@@ -55,6 +55,16 @@
             {
                 <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="() => makeAdminOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("admin.users.makeAdmin")</button>
             }
+            @if (user.Status != UserStatus.Disabled)
+            {
+                <button type="button" class="btn btn-ghost" disabled="@(busy || Locked)" @onclick="() => managerOpen = true"><AppIcon Name="user" Size="16" /> @Texts.Get("admin.users.manager.change")</button>
+                @if (user.ManagerMembershipId is not null)
+                {
+                    <ConfirmAction Class="btn btn-ghost" Disabled="@(busy || Locked)" Question="@Texts.Get("admin.users.manager.removeQuestion")" OnConfirm="RemoveManagerAsync">
+                        <AppIcon Name="x" Size="16" /> @Texts.Get("admin.users.manager.remove")
+                    </ConfirmAction>
+                }
+            }
             <CopyLinkButton />
             <span class="list-toolbar-spacer"></span>
         </div>
@@ -71,6 +81,47 @@
         <dl class="detail-grid">
             <div><dt>@Texts.Get("common.field.email")</dt><dd>@user.Email</dd></div>
             <div><dt>@Texts.Get("admin.unit")</dt><dd>@(currentUnit?.PathNames ?? user.BusinessUnitName ?? "—")</dd></div>
+            <div>
+                <dt>@Texts.Get("admin.users.manager")</dt>
+                <dd>
+                    @if (user.ManagerMembershipId is { } managerId)
+                    {
+                        <a href="/yonetim/kullanicilar/@managerId">@(user.ManagerName ?? "—")</a>
+                    }
+                    else
+                    {
+                        @("—")
+                    }
+                    @if (hierarchyOff)
+                    {
+                        <div class="text-muted small">@Texts.Get("admin.users.manager.hierarchyOff")</div>
+                    }
+                </dd>
+            </div>
+            <div>
+                <dt>@Texts.Get("admin.users.manager.reports")</dt>
+                <dd>
+                    @if (reports.Count == 0)
+                    {
+                        @Texts.Get("admin.users.manager.reportsCount", 0)
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-link p-0" aria-expanded="@(reportsOpen ? "true" : "false")" @onclick="() => reportsOpen = !reportsOpen">
+                            @Texts.Get("admin.users.manager.reportsCount", reports.Count)
+                        </button>
+                        @if (reportsOpen)
+                        {
+                            <ul class="list-unstyled mb-0 mt-1">
+                                @foreach (ManagerReportDto report in reports)
+                                {
+                                    <li><a href="/yonetim/kullanicilar/@report.MembershipId">@report.DisplayName</a> <span class="text-muted small">@report.Email</span></li>
+                                }
+                            </ul>
+                        }
+                    }
+                </dd>
+            </div>
             <div><dt>@Texts.Get("admin.users.col.lastSignIn")</dt><dd>@(user.LastSignInAt is { } at ? CrmLabels.Time(at) : "—")</dd></div>
             <div><dt>@Texts.Get("admin.userDetail.created")</dt><dd>@CrmLabels.Time(user.CreatedAt)</dd></div>
             @if (user.InvitedAt is { } invitedAt)
@@ -318,6 +369,7 @@
             </div>
         </div>
 
+        <ChangeManagerDialog Open="managerOpen" User="user" OnClose="() => managerOpen = false" Done="ManagerChangedAsync" />
         <MakeAdministratorDialog Open="makeAdminOpen" User="user" OnClose="() => makeAdminOpen = false" Done="AdministratorMadeAsync" />
 
         <PickDialog TKey="Guid" Open="@(dialog == RolesDialog)" Title="@Texts.Get("admin.userDetail.assignRoles")" Subtitle="@user.DisplayName"
@@ -457,6 +509,38 @@
     private int accessVersion;
 
     private bool makeAdminOpen;
+    private bool managerOpen;
+    private bool reportsOpen;
+    private bool hierarchyOff;
+    private List<ManagerReportDto> reports = [];
+
+    private async Task ManagerChangedAsync()
+    {
+        managerOpen = false;
+        Toasts.Success(Texts.Get("admin.users.manager.done", user?.DisplayName));
+        await LoadAsync();
+    }
+
+    private async Task RemoveManagerAsync()
+    {
+        busy = true;
+        var result = await Api.PutAsync<bool>($"/api/users/{MembershipId}/manager", new SetManagerRequest(null));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            message = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+            return;
+        }
+
+        await ManagerChangedAsync();
+    }
+
+    private async Task LoadHierarchyAsync()
+    {
+        reports = (await Api.GetAsync<List<ManagerReportDto>>($"/api/users/{MembershipId}/reports")).Value ?? [];
+        var settings = await Api.GetAsync<SettingsResponse>("/api/settings");
+        hierarchyOff = settings.Value?.Settings.FirstOrDefault(x => x.Key == "core.hierarchy.mode") is { } mode && mode.Value == "off";
+    }
 
     private bool CanMakeAdministrator => Session.IsAdministrator && user is { Status: UserStatus.Active, IsAdministrator: false };
 
@@ -502,6 +586,10 @@
         var result = await Api.GetAsync<UserDto>($"/api/users/{MembershipId}");
         user = result.Value;
         message = result.Error;
+        if (user is not null)
+        {
+            await LoadHierarchyAsync();
+        }
 
         // Devre dışı kişinin üzerinde kalan kayıtlar sonradan da devredilebilir.
         owned = user?.Status == UserStatus.Disabled ? await LoadOwnedAsync() : null;
