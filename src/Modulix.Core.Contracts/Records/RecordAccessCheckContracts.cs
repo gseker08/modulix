@@ -25,6 +25,9 @@ public enum RecordAccessReason
 
     /// <summary>Modül lisansı salt okunur; yazma hakları kapalı (ADR-0028).</summary>
     LicenseReadOnly = 7,
+
+    /// <summary>Kayıt sahibi kullanıcının yönetici hiyerarşisindeki astı (ADR-0070); yalnızca okuma hakkı için.</summary>
+    Hierarchy = 8,
 }
 
 /// <summary>Tek hakkın kararı. <see cref="TeamName"/> yalnızca <see cref="RecordAccessReason.ShareTeam"/> için dolu.</summary>

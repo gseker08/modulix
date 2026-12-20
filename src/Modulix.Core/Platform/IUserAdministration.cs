@@ -29,6 +29,12 @@ public sealed record TenantUser(
     /// <summary>Kullanıcının departmanı (ADR-0026); her üyelik bir departmandadır.</summary>
     public string? BusinessUnitName { get; init; }
 
+    /// <summary>Doğrudan yöneticinin üyelik kimliği (ADR-0070); yoksa boş.</summary>
+    public Guid? ManagerMembershipId { get; init; }
+
+    /// <summary>Doğrudan yöneticinin görünen adı.</summary>
+    public string? ManagerName { get; init; }
+
     /// <summary>İki adımlı doğrulama açık mı (Y7b); hesaba aittir, firmaya değil.</summary>
     public bool TwoFactorEnabled { get; init; }
 }

@@ -240,6 +240,7 @@ public static class PersistenceSetup
         // Kullanıcı yönetimi (Y2); UserManager'ı host kaydeder (AddModulixAuth).
         services.AddScoped<UserAdministration>();
         services.AddScoped<IUserAdministration>(sp => sp.GetRequiredService<UserAdministration>());
+        services.AddScoped<IManagerAssignmentService, ManagerAssignmentService>();
         services.AddScoped<AccountLinks>();
         services.AddScoped<AccountAudit>();
         services.AddScoped<UserSessions>();

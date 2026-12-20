@@ -77,6 +77,7 @@ internal static class RecordShareEndpoints
         RecordAccessReason.PermissionMissing => RecordAccessReasonDto.PermissionMissing,
         RecordAccessReason.CompanyScope => RecordAccessReasonDto.CompanyScope,
         RecordAccessReason.LicenseReadOnly => RecordAccessReasonDto.LicenseReadOnly,
+        RecordAccessReason.Hierarchy => RecordAccessReasonDto.Hierarchy,
         _ => RecordAccessReasonDto.OutOfScope,
     };
 

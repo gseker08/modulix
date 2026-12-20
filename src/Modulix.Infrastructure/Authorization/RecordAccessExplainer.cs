@@ -24,6 +24,7 @@ internal sealed class RecordAccessExplainer(
     IRecordPipeline pipeline,
     IRecordStoreRegistry stores,
     IDataScopeService dataScope,
+    ManagerHierarchyScope hierarchy,
     IRecordShareResolver resolver,
     ICurrentAccess currentAccess,
     MembershipPermissions membershipPermissions,
@@ -180,10 +181,20 @@ internal sealed class RecordAccessExplainer(
         TenantContext target, IRecordStore store, RecordData record, RecordShareRights right, RecordScopeOperation scope,
         RecordShareRights shareMask, CancellationToken cancellationToken)
     {
-        if (await dataScope.GetOwnersAsync(target, store.ScopeEntityKey, scope, cancellationToken) is not { } owners
-            || await store.IsInOwnerScopeAsync(record, owners, cancellationToken))
+        if (await dataScope.GetOwnersAsync(target, store.ScopeEntityKey, scope, cancellationToken) is not { } owners)
         {
             return new RecordRightDecision(right, true, RecordAccessReason.OwnerScope, null);
+        }
+
+        if (await store.IsInOwnerScopeAsync(record, owners, cancellationToken))
+        {
+            // Yalnızca okumada: sahip temel kümede değil de hiyerarşi (astlar) kümesindeyse neden "hiyerarşiden" (ADR-0070).
+            bool viaHierarchy = right == RecordShareRights.Read
+                && dataScope is MembershipDataScope concrete
+                && (await hierarchy.SubordinateUsersAsync(target, cancellationToken)).Count > 0
+                && await concrete.GetBaseReadOwnersAsync(target, store.ScopeEntityKey, cancellationToken) is { } baseOwners
+                && !await store.IsInOwnerScopeAsync(record, baseOwners, cancellationToken);
+            return new RecordRightDecision(right, true, viaHierarchy ? RecordAccessReason.Hierarchy : RecordAccessReason.OwnerScope, null);
         }
 
         RecordShareRights required = right == RecordShareRights.Read ? RecordShareRights.Read : shareMask;

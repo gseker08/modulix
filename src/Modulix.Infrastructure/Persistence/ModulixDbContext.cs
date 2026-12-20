@@ -194,6 +194,7 @@ public class ModulixDbContext(
     public DbSet<TenantScopeLimit> TenantScopeLimits => Set<TenantScopeLimit>();
 
     public DbSet<MembershipCompany> MembershipCompanies => Set<MembershipCompany>();
+    public DbSet<MembershipManager> MembershipManagers => Set<MembershipManager>();
 
     public DbSet<CustomField> CustomFields => Set<CustomField>();
 

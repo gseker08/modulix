@@ -60,6 +60,9 @@ public static class RecordAccessReasonDto
 
     /// <summary>Lisans salt okunur; yazma kapalı.</summary>
     public const string LicenseReadOnly = "license-read-only";
+
+    /// <summary>Kayıt sahibi kullanıcının yönetici hiyerarşisindeki astı (yalnızca okuma).</summary>
+    public const string Hierarchy = "hierarchy";
 }
 
 /// <summary>Tek hakkın kararı; <c>Right</c> <see cref="RecordShareRightsDto"/> değerlerinden biridir.</summary>

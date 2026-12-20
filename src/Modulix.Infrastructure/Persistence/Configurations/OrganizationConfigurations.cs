@@ -93,3 +93,36 @@ internal sealed class MembershipCompanyConfiguration : IEntityTypeConfiguration<
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class MembershipManagerConfiguration : IEntityTypeConfiguration<MembershipManager>
+{
+    public void Configure(EntityTypeBuilder<MembershipManager> builder)
+    {
+        // Üyeliğin doğrudan yöneticisi (ADR-0070): tenant verisidir; Row-Level Security ile korunur (migration: TenantIsolationSql).
+        builder.ToTable("MembershipManagers", DatabaseSchemas.Core, table =>
+            table.HasCheckConstraint("CK_MembershipManagers_NotSelf", "[MembershipId] <> [ManagerMembershipId]"));
+        builder.HasKey(mm => mm.Id);
+        builder.Property(mm => mm.Id).ValueGeneratedNever();
+        builder.Property(mm => mm.TenantId).IsRequired();
+        builder.Property(mm => mm.MembershipId).IsRequired();
+        builder.Property(mm => mm.ManagerMembershipId).IsRequired();
+        builder.Property(mm => mm.CreatedAt).IsRequired();
+
+        // Üyelik başına tek yönetici; yöneticinin astlarını bulan sorgu için ikinci dizin.
+        builder.HasIndex(mm => new { mm.TenantId, mm.MembershipId }).IsUnique();
+        builder.HasIndex(mm => new { mm.TenantId, mm.ManagerMembershipId });
+
+        // Bileşik yabancı anahtarlar (aynı tenant). Ast tarafı Cascade (üyelik silinince satır gider); yönetici tarafı Restrict
+        // (SQL Server aynı tabloya birden çok basamaklı yol kabul etmez; yönetici silinmeden önce satırlar kaldırılır).
+        builder.HasOne<Membership>()
+            .WithMany()
+            .HasForeignKey(mm => new { mm.TenantId, mm.MembershipId })
+            .HasPrincipalKey(m => new { m.TenantId, m.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Membership>()
+            .WithMany()
+            .HasForeignKey(mm => new { mm.TenantId, mm.ManagerMembershipId })
+            .HasPrincipalKey(m => new { m.TenantId, m.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

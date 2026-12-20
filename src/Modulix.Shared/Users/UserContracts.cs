@@ -35,10 +35,18 @@ public sealed record UserDto(
     bool IsLockedOut,
     bool IsCurrentUser,
     bool TwoFactorEnabled = false,
-    string? BusinessUnitName = null)
+    string? BusinessUnitName = null,
+    Guid? ManagerMembershipId = null,
+    string? ManagerName = null)
 {
     public bool IsAdministrator => Roles.Any(r => r.IsSystem);
 }
+
+/// <summary>Yönetici ataması (ADR-0070); boş değer yöneticiyi kaldırır.</summary>
+public sealed record SetManagerRequest(Guid? ManagerMembershipId);
+
+/// <summary>Doğrudan ast (ADR-0070).</summary>
+public sealed record ManagerReportDto(Guid MembershipId, string DisplayName, string Email, UserStatus Status);
 
 public sealed record UserPageResponse(IReadOnlyList<UserDto> Items, int Page, int PageSize, int TotalCount);
 

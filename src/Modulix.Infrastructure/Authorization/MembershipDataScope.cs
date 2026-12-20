@@ -13,9 +13,13 @@ namespace Modulix.Infrastructure.Authorization;
 /// (scoped); rol veya ekip değişikliği bir sonraki istekte geçerli olur. Olay abonesinin kapsamı tenant genelidir (ADR-0007).
 /// </summary>
 internal sealed class MembershipDataScope(
-    ModulixDbContext db, MembershipPermissions permissions, ScopeLimits limits, EventHandlingScope handling) : IDataScopeService
+    ModulixDbContext db, MembershipPermissions permissions, ScopeLimits limits, EventHandlingScope handling, ManagerHierarchyScope hierarchy)
+    : IDataScopeService
 {
     private readonly Dictionary<(Guid MembershipId, string EntityKey, RecordScopeOperation Operation), IReadOnlySet<Guid>?> cached = [];
+
+    // Hiyerarşisiz "temel" okuma (rol kapsamı + platform tavanı); yazma kesişimi ve açıklama bunu kullanır. HierarchyAllowed: tavan Own değil.
+    private readonly Dictionary<(Guid MembershipId, string EntityKey, RecordScopeOperation Operation), (IReadOnlySet<Guid>? Owners, bool HierarchyAllowed)> baseCached = [];
 
     /// <summary>
     /// Kapsam kayıt türüne göre çözülür (ADR-0030): rolün türe özel istisnası varsa o, yoksa varsayılan kapsamı; sonra platformun
@@ -36,15 +40,45 @@ internal sealed class MembershipDataScope(
             return hit;
         }
 
-        var owners = await OwnersAsync(tenant, entityKey, operation, cancellationToken);
-        if (operation != RecordScopeOperation.Read)
+        IReadOnlySet<Guid>? owners;
+        if (operation == RecordScopeOperation.Read)
         {
-            // Yazma, silme ve atama okumayı aşamaz: sahip kümesi okuma kümesiyle kesilir (null = tenant geneli, kesişimde etkisiz).
-            owners = Intersect(await GetOwnersAsync(tenant, entityKey, RecordScopeOperation.Read, cancellationToken), owners);
+            // Okuma = temel ∪ yönetici hiyerarşisi (ADR-0070); temel tenant geneliyse (null) hiyerarşi etkisizdir.
+            var (baseOwners, hierarchyAllowed) = await BaseOwnersAsync(tenant, entityKey, operation, cancellationToken);
+            owners = baseOwners is not null && hierarchyAllowed
+                ? baseOwners.Union(await hierarchy.SubordinateUsersAsync(tenant, cancellationToken)).ToHashSet()
+                : baseOwners;
+        }
+        else
+        {
+            // Yazma, silme ve atama okumayı aşamaz: sahip kümesi TEMEL okuma kümesiyle kesilir. Hiyerarşi yazmaya sızmaz
+            // (aksi halde okuma=Ekip, yazma=Tümü rolünde Intersect(okuma, null) hiyerarşiyi yazma kümesine taşırdı).
+            var (baseRead, _) = await BaseOwnersAsync(tenant, entityKey, RecordScopeOperation.Read, cancellationToken);
+            var (operationOwners, _) = await BaseOwnersAsync(tenant, entityKey, operation, cancellationToken);
+            owners = Intersect(baseRead, operationOwners);
         }
 
         cached[(tenant.MembershipId, entityKey, operation)] = owners;
         return owners;
+    }
+
+    /// <summary>Hiyerarşisiz temel okuma kümesi (Erişimi denetle açıklaması için); <c>null</c> tenant geneli.</summary>
+    internal async Task<IReadOnlySet<Guid>?> GetBaseReadOwnersAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken) =>
+        (await BaseOwnersAsync(tenant, entityKey, RecordScopeOperation.Read, cancellationToken)).Owners;
+
+    /// <summary>Temel kapsam (hiyerarşisiz) önbellekli; platform tavanı Own ise hiyerarşi eklenemez bayrağı da döner.</summary>
+    private async Task<(IReadOnlySet<Guid>? Owners, bool HierarchyAllowed)> BaseOwnersAsync(
+        TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken)
+    {
+        var key = (tenant.MembershipId, entityKey, operation);
+        if (baseCached.TryGetValue(key, out var hit))
+        {
+            return hit;
+        }
+
+        var result = await OwnersAsync(tenant, entityKey, operation, cancellationToken);
+        baseCached[key] = result;
+        return result;
     }
 
     /// <summary>Olay işleyicisi tenant genelini görür (<c>GetOwnersAsync</c> ile aynı kural); kullanıcı isteğinde rollerin ayarına bakılır.</summary>
@@ -56,21 +90,23 @@ internal sealed class MembershipDataScope(
     /// birleşimidir (ADR-0026 K5). Herhangi biri "tümü" ise süzgeç yoktur (<c>null</c>). Her kapsam kişinin kendi kayıtlarını
     /// kapsar. "Departman ve altı" kök departmanda tüm firmadır ve "tümü"ne indirgenir (sahipsiz kayıtlar dahil).
     /// </summary>
-    private async Task<IReadOnlySet<Guid>?> OwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken)
+    private async Task<(IReadOnlySet<Guid>? Owners, bool HierarchyAllowed)> OwnersAsync(TenantContext tenant, string entityKey, RecordScopeOperation operation, CancellationToken cancellationToken)
     {
         var (isAdministrator, byType) = await permissions.GetScopesForTypesAsync(tenant.MembershipId, [entityKey], operation, cancellationToken);
         var scopes = byType[entityKey];
+        bool hierarchyAllowed = true;
 
         // Platform tavanı (ADR-0030 K5/2, K6): tavan olan türde kapsam tavana indirilir; yönetici yalnızca tavan onu da bağlıyorsa.
         if ((await limits.GetAsync(tenant.TenantId, cancellationToken)).TryGetValue(entityKey, out var limit)
             && (!isAdministrator || limit.AppliesToAdministrators))
         {
             scopes = [.. scopes.Select(s => RecordScopeRules.Clamp(s, limit.MaxScope)).Distinct()];
+            hierarchyAllowed = limit.MaxScope != RecordScope.Own;
         }
 
         if (scopes.Contains(RecordScope.All))
         {
-            return null;
+            return (null, hierarchyAllowed);
         }
 
         var owners = new HashSet<Guid> { tenant.UserId };
@@ -91,7 +127,7 @@ internal sealed class MembershipDataScope(
                     var includeBelow = scope == RecordScope.UnitAndBelow;
                     if (includeBelow && unit.Path.Count(c => c == '/') == 2)
                     {
-                        return null;
+                        return (null, hierarchyAllowed);
                     }
 
                     owners.UnionWith(await UnitOwnersAsync(unit, includeBelow, cancellationToken));
@@ -99,7 +135,7 @@ internal sealed class MembershipDataScope(
             }
         }
 
-        return owners;
+        return (owners, hierarchyAllowed);
     }
 
     /// <summary>İki sahip kümesinin kesişimi; <c>null</c> tenant geneli demektir (diğer küme olduğu gibi kalır).</summary>

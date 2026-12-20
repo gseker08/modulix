@@ -45,6 +45,8 @@ public static class UserEndpoints
             Run(() => admin.SendPasswordResetAsync(membershipId, PublicUrl.Resolve(http), ct)));
         users.MapPost("/{membershipId:guid}/close-sessions", (Guid membershipId, IUserAdministration admin, CancellationToken ct) =>
             Run(() => admin.CloseSessionsAsync(membershipId, ct)));
+        users.MapPut("/{membershipId:guid}/manager", SetManagerAsync);
+        users.MapGet("/{membershipId:guid}/reports", GetReportsAsync);
         users.MapPost("/{membershipId:guid}/unlock", (Guid membershipId, IUserAdministration admin, CancellationToken ct) =>
             Run(() => admin.UnlockAsync(membershipId, ct)));
 
@@ -179,6 +181,41 @@ public static class UserEndpoints
             return problem;
         }
     }
+
+    /// <summary>Doğrudan yöneticiyi atar ya da kaldırır (ADR-0070); doğrulama hataları 422, başka tenant'ın üyeliği 404 döner.</summary>
+    private static async Task<IResult> SetManagerAsync(
+        Guid membershipId, SetManagerRequest request, IManagerAssignmentService managers, CancellationToken ct)
+    {
+        try
+        {
+            ManagerAssignmentResult result = await managers.SetAsync(membershipId, request.ManagerMembershipId, ct);
+            const string field = "managerMembershipId";
+            return result switch
+            {
+                ManagerAssignmentResult.Ok => Results.NoContent(),
+                ManagerAssignmentResult.MembershipNotFound => NotFound(),
+                ManagerAssignmentResult.ManagerNotFound => Unprocessable(field, HostMessages.User.ManagerNotFound),
+                ManagerAssignmentResult.Self => Unprocessable(field, HostMessages.User.ManagerSelf),
+                ManagerAssignmentResult.Cycle => Unprocessable(field, HostMessages.User.ManagerCycle),
+                ManagerAssignmentResult.ManagerInactive => Unprocessable(field, HostMessages.User.ManagerInactive),
+                ManagerAssignmentResult.ElevationDenied => LocalizedProblems.Problem(StatusCodes.Status403Forbidden, HostMessages.User.ManagerElevation),
+                ManagerAssignmentResult.Conflict => LocalizedProblems.Problem(StatusCodes.Status409Conflict, HostMessages.User.ManagerConflict),
+                _ => Unprocessable(field, HostMessages.User.ManagerSubjectInactive),
+            };
+        }
+        catch (Exception ex) when (ToProblem(ex) is { } problem)
+        {
+            return problem;
+        }
+    }
+
+    private static async Task<IResult> GetReportsAsync(Guid membershipId, IManagerAssignmentService managers, CancellationToken ct) =>
+        await managers.GetReportsAsync(membershipId, ct) is { } reports
+            ? Results.Ok(reports.Select(r => new ManagerReportDto(r.MembershipId, r.DisplayName, r.Email, (UserStatus)r.Status)).ToList())
+            : NotFound();
+
+    private static IResult Unprocessable(string field, ServerMessage message) =>
+        LocalizedProblems.ValidationProblem(field, message, StatusCodes.Status422UnprocessableEntity);
 
     private static async Task<IResult> GetAsync(Guid membershipId, IUserAdministration admin, CancellationToken ct) =>
         await admin.GetAsync(membershipId, ct) is { } user ? Results.Ok(ToDto(user)) : NotFound();
@@ -320,7 +357,9 @@ public static class UserEndpoints
         user.IsLockedOut,
         user.IsCurrentUser,
         user.TwoFactorEnabled,
-        user.BusinessUnitName);
+        user.BusinessUnitName,
+        user.ManagerMembershipId,
+        user.ManagerName);
 
     // ArgumentException.Message sonuna " (Parameter 'x')" ekler; kullanıcıya yalnızca asıl mesaj gösterilir.
     private static string FieldMessage(ArgumentException ex) =>

@@ -136,8 +136,14 @@ internal sealed class UserAdministration(
 
         var rolesByMembership = await LoadRolesAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
         var unitNames = await LoadBusinessUnitNamesAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
+        var managers = await LoadManagersAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
         var items = rows
-            .Select(r => ToUser(r.Membership, r.User, rolesByMembership, tenant) with { BusinessUnitName = unitNames.GetValueOrDefault(r.Membership.Id) })
+            .Select(r => ToUser(r.Membership, r.User, rolesByMembership, tenant) with
+            {
+                BusinessUnitName = unitNames.GetValueOrDefault(r.Membership.Id),
+                ManagerMembershipId = managers.GetValueOrDefault(r.Membership.Id).Id,
+                ManagerName = managers.GetValueOrDefault(r.Membership.Id).Name,
+            })
             .ToList();
         return new UserPage(items, page, pageSize, total);
     }
@@ -159,7 +165,13 @@ internal sealed class UserAdministration(
 
         var rolesByMembership = await LoadRolesAsync([membershipId], cancellationToken);
         var unitNames = await LoadBusinessUnitNamesAsync([membershipId], cancellationToken);
-        return ToUser(row.Membership, row.User, rolesByMembership, tenant) with { BusinessUnitName = unitNames.GetValueOrDefault(membershipId) };
+        var managers = await LoadManagersAsync([membershipId], cancellationToken);
+        return ToUser(row.Membership, row.User, rolesByMembership, tenant) with
+        {
+            BusinessUnitName = unitNames.GetValueOrDefault(membershipId),
+            ManagerMembershipId = managers.GetValueOrDefault(membershipId).Id,
+            ManagerName = managers.GetValueOrDefault(membershipId).Name,
+        };
     }
 
     public Task<InvitationResult> InviteAsync(UserInvitation invitation, CancellationToken cancellationToken) =>
@@ -918,6 +930,19 @@ internal sealed class UserAdministration(
     /// Kullanıcıların departman adları. Yönetici olmayan işlemi yapan başka bayinin departman adını göremez (ADR-0026): o
     /// kullanıcılar için ad boş döner.
     /// </summary>
+    // Doğrudan yönetici (ADR-0070): üyelik -> (yönetici üyeliği, görünen ad).
+    private async Task<Dictionary<Guid, (Guid? Id, string? Name)>> LoadManagersAsync(IReadOnlyCollection<Guid> membershipIds, CancellationToken cancellationToken)
+    {
+        var rows = await (
+            from link in db.MembershipManagers.AsNoTracking()
+            join manager in db.Memberships.AsNoTracking() on new { link.TenantId, Id = link.ManagerMembershipId } equals new { manager.TenantId, manager.Id }
+            join user in db.Users.AsNoTracking() on manager.UserId equals user.Id
+            where membershipIds.Contains(link.MembershipId)
+            select new { link.MembershipId, ManagerId = link.ManagerMembershipId, user.DisplayName })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.MembershipId, r => ((Guid?)r.ManagerId, (string?)r.DisplayName));
+    }
+
     private async Task<Dictionary<Guid, string>> LoadBusinessUnitNamesAsync(IReadOnlyCollection<Guid> membershipIds, CancellationToken cancellationToken)
     {
         var visible = await membershipPermissions.GetVisibleUnitIdsAsync(RequireTenant().MembershipId, cancellationToken);
