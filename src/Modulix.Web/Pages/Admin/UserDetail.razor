@@ -565,8 +565,18 @@
 
     private int OwnedTotal => owned?.Sum(o => o.Count ?? 0) ?? 0;
 
-    protected override async Task OnInitializedAsync()
+    private Guid loadedMembershipId;
+
+    // Yönetici ve doğrudan bağlı kişi bağlantıları aynı sayfaya gider: Blazor bileşeni yeniden kullanır, bu yüzden kimlik değişince yeniden yüklenir.
+    protected override async Task OnParametersSetAsync()
     {
+        if (loadedMembershipId == MembershipId)
+        {
+            return;
+        }
+
+        loadedMembershipId = MembershipId;
+        (user, owned, reports, reportsOpen, managerOpen, message) = (null, null, [], false, false, null);
         await Session.EnsureLoadedAsync();
         if (Session.Can(CoreAccess.ManageUsers))
         {

@@ -28,6 +28,7 @@
     {
         if (Open && !wasOpen && User is not null)
         {
+            wasOpen = true;
             error = null;
             selected = User.ManagerMembershipId is { } current ? [current] : [];
             var page = await Api.GetAsync<UserPageResponse>("/api/users?status=Active&pageSize=100");
