@@ -51,3 +51,20 @@ public sealed record CustomerProfitRowDto(
     int UnallocatedTripCount);
 
 public sealed record CustomerProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<CustomerProfitRowDto> Items);
+
+/// <summary>Güzergâh (alış/teslim şehir + ülke) x para birimi satırı; maliyet ve marj yalnız tek güzergâhlı seferlerden (doğrudan) gelir.</summary>
+public sealed record RouteProfitRowDto(
+    string OriginCity,
+    string OriginCountry,
+    string DestinationCity,
+    string DestinationCountry,
+    string Currency,
+    int ShipmentCount,
+    decimal Freight,
+    int DirectTripCount,
+    decimal? DirectCost,
+    decimal? DirectMargin,
+    decimal? DirectMarginPercent,
+    int UnallocatedTripCount);
+
+public sealed record RouteProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<RouteProfitRowDto> Items);
