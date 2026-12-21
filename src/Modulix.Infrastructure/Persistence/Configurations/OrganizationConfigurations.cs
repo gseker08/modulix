@@ -126,3 +126,62 @@ internal sealed class MembershipManagerConfiguration : IEntityTypeConfiguration<
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
+{
+    public void Configure(EntityTypeBuilder<Position> builder)
+    {
+        // Pozisyon ağacı (ADR-0071): tenant verisidir; Row-Level Security ile korunur (migration: TenantIsolationSql).
+        builder.ToTable("Positions", DatabaseSchemas.Core, table =>
+            table.HasCheckConstraint("CK_Positions_NotSelfParent", "[ParentPositionId] <> [Id]"));
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).ValueGeneratedNever();
+        builder.Property(p => p.TenantId).IsRequired();
+        builder.Property(p => p.Name).IsRequired().HasMaxLength(200);
+        builder.Property(p => p.IsActive).IsRequired();
+        builder.Property(p => p.Version).IsRequired().IsConcurrencyToken();
+        builder.Property(p => p.CreatedAt).IsRequired();
+
+        builder.HasAlternateKey(p => new { p.TenantId, p.Id });
+
+        // Aynı üst altında ad benzersiz; süzgeçsiz, bu yüzden kökler (ParentPositionId NULL) de dahildir.
+        builder.HasIndex(p => new { p.TenantId, p.ParentPositionId, p.Name }).IsUnique().HasFilter(null);
+
+        // Üst pozisyon: bileşik yabancı anahtar (aynı tenant); silmede önce alt pozisyonlar kaldırılır.
+        builder.HasOne<Position>()
+            .WithMany()
+            .HasForeignKey(p => new { p.TenantId, p.ParentPositionId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class MembershipPositionConfiguration : IEntityTypeConfiguration<MembershipPosition>
+{
+    public void Configure(EntityTypeBuilder<MembershipPosition> builder)
+    {
+        // Üyeliğin pozisyonu (ADR-0071): tenant verisidir; Row-Level Security ile korunur (migration: TenantIsolationSql).
+        builder.ToTable("MembershipPositions", DatabaseSchemas.Core);
+        builder.HasKey(mp => mp.Id);
+        builder.Property(mp => mp.Id).ValueGeneratedNever();
+        builder.Property(mp => mp.TenantId).IsRequired();
+        builder.Property(mp => mp.MembershipId).IsRequired();
+        builder.Property(mp => mp.PositionId).IsRequired();
+        builder.Property(mp => mp.CreatedAt).IsRequired();
+
+        // Üyelik başına tek pozisyon; pozisyonun üyelerini bulan sorgu için ikinci dizin.
+        builder.HasIndex(mp => new { mp.TenantId, mp.MembershipId }).IsUnique();
+        builder.HasIndex(mp => new { mp.TenantId, mp.PositionId });
+
+        builder.HasOne<Membership>()
+            .WithMany()
+            .HasForeignKey(mp => new { mp.TenantId, mp.MembershipId })
+            .HasPrincipalKey(m => new { m.TenantId, m.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Position>()
+            .WithMany()
+            .HasForeignKey(mp => new { mp.TenantId, mp.PositionId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

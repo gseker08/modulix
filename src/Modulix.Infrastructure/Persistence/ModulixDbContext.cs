@@ -195,6 +195,8 @@ public class ModulixDbContext(
 
     public DbSet<MembershipCompany> MembershipCompanies => Set<MembershipCompany>();
     public DbSet<MembershipManager> MembershipManagers => Set<MembershipManager>();
+    public DbSet<Position> Positions => Set<Position>();
+    public DbSet<MembershipPosition> MembershipPositions => Set<MembershipPosition>();
 
     public DbSet<CustomField> CustomFields => Set<CustomField>();
 
