@@ -12329,7 +12329,7 @@
   "meta.setting.core.ai.enabled.option.true": "Evet",
   "meta.setting.core.hierarchy.mode": "Yönetici hiyerarşisi",
   "meta.setting.core.hierarchy.mode.group": "Yönetici hiyerarşisi",
-  "meta.setting.core.hierarchy.mode.description": "Yönetici seçeneğinde bir yönetici, astlarının (kullanıcıya atanan yöneticiler üzerinden) kayıtlarını okuyabilir. Yalnızca okuma genişler; yazma ve silme yetkisi değişmez. Kapalıyken yönetici ilişkisi saklanır ama kapsamı etkilemez.",
+  "meta.setting.core.hierarchy.mode.description": "Yönetici seçeneğinde bir yönetici, astlarının (kullanıcıya atanan yöneticiler üzerinden) kayıtlarını okuyabilir; Pozisyon seçeneğinde üst pozisyondaki üye, alt pozisyonların üyelerinin kayıtlarını okuyabilir. Yalnızca okuma genişler; yazma ve silme yetkisi değişmez. Aynı anda tek kip geçerlidir; kapalıyken ya da kip değişince yönetici ve pozisyon ilişkileri saklanır ama kapsamı etkilemez.",
   "meta.setting.core.hierarchy.mode.option.off": "Kapalı",
   "meta.setting.core.hierarchy.mode.option.manager": "Yönetici",
   "meta.setting.core.hierarchy.mode.option.position": "Pozisyon",

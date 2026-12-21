@@ -532,8 +532,10 @@ public sealed class CoreModule : IModule
         // ADR-0070: yönetici hiyerarşisi; varsayılan kapalı. Yönetici, astlarının kayıtlarını yalnızca okur (yazma genişlemez).
         new(SettingKeys.HierarchyMode, "Yönetici hiyerarşisi", HierarchyGroup, SettingType.Choice, HierarchyModes.Off)
         {
-            Description = "Yönetici seçeneğinde bir yönetici, astlarının (kullanıcıya atanan yöneticiler üzerinden) kayıtlarını okuyabilir. "
-                + "Yalnızca okuma genişler; yazma ve silme yetkisi değişmez. Kapalıyken yönetici ilişkisi saklanır ama kapsamı etkilemez.",
+            Description = "Yönetici seçeneğinde bir yönetici, astlarının (kullanıcıya atanan yöneticiler üzerinden) kayıtlarını okuyabilir; "
+                + "Pozisyon seçeneğinde üst pozisyondaki üye, alt pozisyonların üyelerinin kayıtlarını okuyabilir. "
+                + "Yalnızca okuma genişler; yazma ve silme yetkisi değişmez. Aynı anda tek kip geçerlidir; kapalıyken ya da kip değişince "
+                + "yönetici ve pozisyon ilişkileri saklanır ama kapsamı etkilemez.",
             Options = [new(HierarchyModes.Off, "Kapalı"), new(HierarchyModes.Manager, "Yönetici"), new(HierarchyModes.Position, "Pozisyon")],
         },
         new(SettingKeys.HierarchyDepth, "Hiyerarşi derinliği", HierarchyGroup, SettingType.Text, HierarchyModes.DefaultDepth.ToString(System.Globalization.CultureInfo.InvariantCulture))

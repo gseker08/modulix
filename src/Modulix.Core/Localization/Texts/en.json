@@ -12329,7 +12329,7 @@
   "meta.setting.core.ai.enabled.option.true": "Yes",
   "meta.setting.core.hierarchy.mode": "Manager hierarchy",
   "meta.setting.core.hierarchy.mode.group": "Manager hierarchy",
-  "meta.setting.core.hierarchy.mode.description": "With Manager selected, a manager can read the records of their reports (through the managers assigned to users). Only read access expands; write and delete permissions do not change. While off, manager links are kept but do not affect scope.",
+  "meta.setting.core.hierarchy.mode.description": "With Manager selected, a manager can read the records of their reports (through the managers assigned to users); with Position selected, a member in an upper position can read the records of members in lower positions. Only read access expands; write and delete permissions do not change. Only one mode applies at a time; while off or after a mode change, manager and position links are kept but do not affect scope.",
   "meta.setting.core.hierarchy.mode.option.off": "Off",
   "meta.setting.core.hierarchy.mode.option.manager": "Manager",
   "meta.setting.core.hierarchy.mode.option.position": "Position",

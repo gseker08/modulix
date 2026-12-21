@@ -106,6 +106,7 @@ internal sealed class ManagerHierarchyScope(ModulixDbContext db, IServiceProvide
         var edges = await db.Positions.AsNoTracking()
             .Where(p => p.TenantId == tenant.TenantId && p.ParentPositionId != null)
             .Select(p => new { p.Id, Parent = p.ParentPositionId!.Value })
+            .OrderBy(p => p.Id)
             .Take(MaxPositionEdges)
             .ToListAsync(cancellationToken);
         if (edges.Count == 0)

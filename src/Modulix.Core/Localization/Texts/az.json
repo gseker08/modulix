@@ -12329,7 +12329,7 @@
   "meta.setting.core.ai.enabled.option.true": "Bəli",
   "meta.setting.core.hierarchy.mode": "Menecer iyerarxiyası",
   "meta.setting.core.hierarchy.mode.group": "Menecer iyerarxiyası",
-  "meta.setting.core.hierarchy.mode.description": "Menecer seçildikdə menecer tabeliyində olanların qeydlərini (istifadəçiyə təyin olunan menecerlər üzrə) oxuya bilər. Yalnız oxuma genişlənir; yazma və silmə icazəsi dəyişmir. Söndürülüdükdə menecer əlaqəsi saxlanılır, amma əhatəyə təsir etmir.",
+  "meta.setting.core.hierarchy.mode.description": "Menecer seçildikdə menecer tabeliyində olanların qeydlərini (istifadəçiyə təyin olunan menecerlər üzrə) oxuya bilər; Mövqe seçildikdə yuxarı mövqedəki üzv aşağı mövqelərin üzvlərinin qeydlərini oxuya bilər. Yalnız oxuma genişlənir; yazma və silmə icazəsi dəyişmir. Eyni anda yalnız bir rejim keçərlidir; söndürülüdükdə və ya rejim dəyişdikdə menecer və mövqe əlaqələri saxlanılır, amma əhatəyə təsir etmir.",
   "meta.setting.core.hierarchy.mode.option.off": "Söndürülüb",
   "meta.setting.core.hierarchy.mode.option.manager": "Menecer",
   "meta.setting.core.hierarchy.mode.option.position": "Mövqe",
