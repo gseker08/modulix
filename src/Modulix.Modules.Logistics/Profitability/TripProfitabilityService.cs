@@ -23,6 +23,9 @@ public interface ITripProfitability
     /// <summary>Müşteri x para birimi kırılımı.</summary>
     Task<RecordResult<CustomerProfitabilityDto>> CustomersAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
+    /// <summary>Güzergâh (alış/teslim şehir + ülke) x para birimi kırılımı.</summary>
+    Task<RecordResult<RouteProfitabilityDto>> RoutesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
     /// <summary>Sefer tablosunun CSV'si; denetim kaydı (süzgeç + satır sayısı, tutar yok) yazılır.</summary>
     Task<RecordResult<string>> ExportAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 }
@@ -42,6 +45,9 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
     public const int TripLimit = 5000;
 
     private sealed record TripHead(Guid Id, string Number, DateOnly PlannedStart, Guid? CarrierPartyId, decimal? SettlementAmount, string? SettlementCurrency);
+
+    private sealed record ShipmentGroup(
+        Guid TripId, Guid CustomerPartyId, string? FreightCurrency, string? PickupCity, string? PickupCountry, string? DeliveryCity, string? DeliveryCountry, decimal Amount, int Count);
 
     private sealed record Report(
         IReadOnlyList<TripHead> Heads, IReadOnlyList<TripFinancialInput> Inputs, IReadOnlyList<TripProfit> Profits);
@@ -86,6 +92,23 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             .OrderBy(r => r.Currency, StringComparer.Ordinal).ThenBy(r => r.Name ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.CustomerPartyId)];
 
         return RecordResult<CustomerProfitabilityDto>.Ok(new CustomerProfitabilityDto(from, to, items));
+    }
+
+    public async Task<RecordResult<RouteProfitabilityDto>> RoutesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var loaded = await LoadAsync<RouteProfitabilityDto>(from, to, cancellationToken);
+        if (loaded.Error is not null)
+        {
+            return RecordResult<RouteProfitabilityDto>.Fail(loaded.Error);
+        }
+
+        // ByRoute sıralaması belirleyicidir (para birimi, navlun azalan, anahtarlar); DTO eşlemesi sırayı korur.
+        List<RouteProfitRowDto> items = [.. TripProfitability.ByRoute(loaded.Report!.Inputs, loaded.Report.Profits)
+            .Select(r => new RouteProfitRowDto(
+                r.OriginCity, r.Route.OriginCountry, r.DestinationCity, r.Route.DestinationCountry, r.Currency, r.ShipmentCount, r.Freight,
+                r.DirectTripCount, r.DirectCost, r.DirectMargin, r.DirectMarginPercent, r.UnallocatedTripCount))];
+
+        return RecordResult<RouteProfitabilityDto>.Ok(new RouteProfitabilityDto(from, to, items));
     }
 
     public async Task<RecordResult<string>> ExportAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
@@ -180,8 +203,8 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
         var shipmentGroups = await (
             from s in shipments.Where(s => s.FreightAmount != null)
             join t in trips on s.TripId equals (Guid?)t.Id
-            group s by new { t.Id, s.CustomerPartyId, s.FreightCurrency } into g
-            select new { TripId = g.Key.Id, g.Key.CustomerPartyId, g.Key.FreightCurrency, Amount = g.Sum(x => x.FreightAmount ?? 0m), Count = g.Count() })
+            group s by new { t.Id, s.CustomerPartyId, s.FreightCurrency, s.PickupCity, s.PickupCountry, s.DeliveryCity, s.DeliveryCountry } into g
+            select new ShipmentGroup(g.Key.Id, g.Key.CustomerPartyId, g.Key.FreightCurrency, g.Key.PickupCity, g.Key.PickupCountry, g.Key.DeliveryCity, g.Key.DeliveryCountry, g.Sum(x => x.FreightAmount ?? 0m), g.Count()))
             .ToListAsync(cancellationToken);
         var unpriced = await (
             from s in shipments.Where(s => s.FreightAmount == null)
@@ -213,13 +236,24 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             h.Id,
             h.SettlementAmount,
             h.SettlementCurrency,
-            [.. shipmentsByTrip[h.Id].Select(g => new ShipmentFreight(g.CustomerPartyId, g.Amount, g.FreightCurrency ?? string.Empty, g.Count))],
+            [.. shipmentsByTrip[h.Id].Select(ToFreight)],
             [.. approvedByTrip[h.Id].Select(g => new CurrencyAmount(g.Currency, g.Amount))],
             pendingByTrip.GetValueOrDefault(h.Id),
             unpricedByTrip.GetValueOrDefault(h.Id)))];
         List<TripProfit> profits = [.. inputs.Select(TripProfitability.Compute)];
 
         return (new Report(heads, inputs, profits), null);
+    }
+
+    // Güzergâh anahtarı bellekte üretilir (Türkçe küçük harf SQL'e çevrilemez); boş şehir sevkiyatı düşürmez, boş anahtarlı güzergâh olur.
+    private static ShipmentFreight ToFreight(ShipmentGroup g)
+    {
+        string originCity = LaneNormalizer.Normalize(g.PickupCity);
+        string destinationCity = LaneNormalizer.Normalize(g.DeliveryCity);
+        var route = new RouteKey(
+            LaneNormalizer.Key(g.PickupCity), LaneNormalizer.Normalize(g.PickupCountry).ToUpperInvariant(),
+            LaneNormalizer.Key(g.DeliveryCity), LaneNormalizer.Normalize(g.DeliveryCountry).ToUpperInvariant());
+        return new ShipmentFreight(g.CustomerPartyId, g.Amount, g.FreightCurrency ?? string.Empty, g.Count, route, originCity, destinationCity);
     }
 
     private static TripProfitRowDto ToRow(Report report, int index, IReadOnlyDictionary<Guid, string> names)

@@ -1,7 +1,14 @@
 namespace Modulix.Modules.Logistics.Domain;
 
-/// <summary>Bir müşterinin bir para biriminde navlunu (gruplanmış; <paramref name="Count"/> sevkiyat adedi).</summary>
-public readonly record struct ShipmentFreight(Guid CustomerPartyId, decimal Amount, string Currency, int Count = 1);
+/// <summary>Güzergâh anahtarı: şehirler <see cref="LaneNormalizer.Key"/>, ülkeler normalize edilmiş büyük harf (aksan katlama yok).</summary>
+public readonly record struct RouteKey(string OriginKey, string OriginCountry, string DestinationKey, string DestinationCountry);
+
+/// <summary>
+/// Bir müşterinin bir para biriminde navlunu (gruplanmış; <paramref name="Count"/> sevkiyat adedi). Sondaki isteğe bağlı alanlar güzergâh içindir:
+/// <paramref name="Route"/> boşsa sevkiyat güzergâh kırılımına girmez; şehir metinleri normalize edilmiş (görünen ad adayı) metinlerdir.
+/// </summary>
+public readonly record struct ShipmentFreight(
+    Guid CustomerPartyId, decimal Amount, string Currency, int Count = 1, RouteKey? Route = null, string OriginCity = "", string DestinationCity = "");
 
 public readonly record struct CurrencyAmount(string Currency, decimal Amount);
 
@@ -30,6 +37,20 @@ public sealed record CurrencyTotal(string Currency, int TripCount, decimal Freig
 
 public sealed record CustomerProfit(
     Guid CustomerPartyId,
+    string Currency,
+    int ShipmentCount,
+    decimal Freight,
+    int DirectTripCount,
+    decimal? DirectCost,
+    decimal? DirectMargin,
+    decimal? DirectMarginPercent,
+    int UnallocatedTripCount);
+
+/// <summary>Güzergâh x para birimi satırı (şehir alanları görünen addır; anahtar alanları <see cref="RouteKey"/> ile aynıdır).</summary>
+public sealed record RouteProfit(
+    RouteKey Route,
+    string OriginCity,
+    string DestinationCity,
     string Currency,
     int ShipmentCount,
     decimal Freight,
@@ -144,6 +165,74 @@ public static class TripProfitability
                 decimal? margin = hasDirect ? Round(r.DirectFreight - r.DirectCost) : null;
                 return new CustomerProfit(
                     p.Key.Item1, p.Key.Item2, r.Shipments, Round(r.Freight), r.Direct,
+                    hasDirect ? Round(r.DirectCost) : null, margin, hasDirect ? Percent(margin!.Value, r.DirectFreight) : null, r.Unallocated);
+            })];
+    }
+
+    /// <summary>
+    /// Güzergâh x para birimi kırılımı (<see cref="ByCustomer"/> ile aynı kural): tek güzergâhlı ve tek para birimli seferin maliyeti o güzergâha doğrudan yazılır;
+    /// çok güzergâhlı seferin maliyeti dağıtılmaz, "dağıtılmayan sefer" sayılır. Güzergâhı olmayan (<c>Route</c> boş) sevkiyatlar sayılmaz.
+    /// Görünen ad, anahtar başına şehir metinlerinin ordinal en küçüğüdür (girdi sırasından bağımsız).
+    /// </summary>
+    public static List<RouteProfit> ByRoute(IReadOnlyList<TripFinancialInput> inputs, IReadOnlyList<TripProfit> profits)
+    {
+        Dictionary<Guid, TripProfit> byTrip = profits.ToDictionary(p => p.TripId);
+        Dictionary<(RouteKey, string), (int Shipments, decimal Freight, int Direct, decimal DirectFreight, decimal DirectCost, int Unallocated)> rows = [];
+        Dictionary<string, string> originNames = new(StringComparer.Ordinal);
+        Dictionary<string, string> destinationNames = new(StringComparer.Ordinal);
+
+        void Update(RouteKey route, string currency, Func<(int Shipments, decimal Freight, int Direct, decimal DirectFreight, decimal DirectCost, int Unallocated), (int, decimal, int, decimal, decimal, int)> change)
+        {
+            var key = (route, currency);
+            rows[key] = change(rows.GetValueOrDefault(key));
+        }
+
+        static void KeepMinimum(Dictionary<string, string> names, string key, string text)
+        {
+            if (!names.TryGetValue(key, out string? current) || string.CompareOrdinal(text, current) < 0)
+            {
+                names[key] = text;
+            }
+        }
+
+        foreach (TripFinancialInput input in inputs)
+        {
+            List<ShipmentFreight> routed = [.. input.Shipments.Where(s => s.Route is not null)];
+            foreach (ShipmentFreight s in routed)
+            {
+                RouteKey route = s.Route!.Value;
+                KeepMinimum(originNames, route.OriginKey, s.OriginCity);
+                KeepMinimum(destinationNames, route.DestinationKey, s.DestinationCity);
+                Update(route, s.Currency, r => (r.Shipments + s.Count, r.Freight + s.Amount, r.Direct, r.DirectFreight, r.DirectCost, r.Unallocated));
+            }
+
+            List<RouteKey> routes = [.. routed.Select(s => s.Route!.Value).Distinct()];
+            if (routes.Count > 1)
+            {
+                foreach ((RouteKey route, string currency) in routed.Select(s => (s.Route!.Value, s.Currency)).Distinct())
+                {
+                    Update(route, currency, r => (r.Shipments, r.Freight, r.Direct, r.DirectFreight, r.DirectCost, r.Unallocated + 1));
+                }
+            }
+            else if (routes.Count == 1 && byTrip.TryGetValue(input.TripId, out TripProfit? profit) && profit.Currency is string tripCurrency && !profit.IsMixed)
+            {
+                Update(routes[0], tripCurrency, r => (r.Shipments, r.Freight, r.Direct + 1, r.DirectFreight + (profit.Freight ?? 0m), r.DirectCost + (profit.Cost ?? 0m), r.Unallocated));
+            }
+        }
+
+        return [.. rows
+            .OrderBy(p => p.Key.Item2, StringComparer.Ordinal)
+            .ThenByDescending(p => p.Value.Freight)
+            .ThenBy(p => p.Key.Item1.OriginKey, StringComparer.Ordinal).ThenBy(p => p.Key.Item1.OriginCountry, StringComparer.Ordinal)
+            .ThenBy(p => p.Key.Item1.DestinationKey, StringComparer.Ordinal).ThenBy(p => p.Key.Item1.DestinationCountry, StringComparer.Ordinal)
+            .Select(p =>
+            {
+                var r = p.Value;
+                RouteKey route = p.Key.Item1;
+                bool hasDirect = r.Direct > 0;
+                decimal? margin = hasDirect ? Round(r.DirectFreight - r.DirectCost) : null;
+                return new RouteProfit(
+                    route, originNames[route.OriginKey], destinationNames[route.DestinationKey], p.Key.Item2, r.Shipments, Round(r.Freight), r.Direct,
                     hasDirect ? Round(r.DirectCost) : null, margin, hasDirect ? Percent(margin!.Value, r.DirectFreight) : null, r.Unallocated);
             })];
     }

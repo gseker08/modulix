@@ -119,4 +119,113 @@ public sealed class TripProfitabilityTests
         Assert.Null(b.DirectMargin);
         Assert.Equal(1, b.UnallocatedTripCount);
     }
+
+    private static RouteKey Key(string origin, string destination, string originCountry = "TR", string destinationCountry = "TR") =>
+        new(LaneNormalizer.Key(origin), originCountry, LaneNormalizer.Key(destination), destinationCountry);
+
+    private static ShipmentFreight Routed(RouteKey route, decimal amount, string currency, string originCity, string destinationCity, int count = 1) =>
+        new(CustomerA, amount, currency, count, route, LaneNormalizer.Normalize(originCity), LaneNormalizer.Normalize(destinationCity));
+
+    private static List<RouteProfit> Routes(params TripFinancialInput[] inputs) =>
+        TripProfitability.ByRoute(inputs, [.. inputs.Select(TripProfitability.Compute)]);
+
+    [Fact]
+    public void ByRoute_SingleRouteTrip_CostIsDirect()
+    {
+        RouteKey route = Key("Ankara", "İzmir");
+        List<RouteProfit> rows = Routes(Input([Routed(route, 1000m, "TRY", "Ankara", "İzmir", 2)], expenses: [new CurrencyAmount("TRY", 400m)]));
+
+        RouteProfit row = Assert.Single(rows);
+        Assert.Equal(2, row.ShipmentCount);
+        Assert.Equal(1000m, row.Freight);
+        Assert.Equal(1, row.DirectTripCount);
+        Assert.Equal(400m, row.DirectCost);
+        Assert.Equal(600m, row.DirectMargin);
+        Assert.Equal(60m, row.DirectMarginPercent);
+        Assert.Equal(0, row.UnallocatedTripCount);
+    }
+
+    [Fact]
+    public void ByRoute_TwoRouteTrip_IsUnallocatedAndFreightStillCounted()
+    {
+        RouteKey ab = Key("Ankara", "İzmir");
+        RouteKey ac = Key("Ankara", "Bursa");
+        List<RouteProfit> rows = Routes(Input([Routed(ab, 500m, "TRY", "Ankara", "İzmir"), Routed(ac, 700m, "TRY", "Ankara", "Bursa")], expenses: [new CurrencyAmount("TRY", 300m)]));
+
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r =>
+        {
+            Assert.Equal(0, r.DirectTripCount);
+            Assert.Null(r.DirectCost);
+            Assert.Null(r.DirectMargin);
+            Assert.Equal(1, r.UnallocatedTripCount);
+        });
+        Assert.Equal(700m, rows[0].Freight);
+    }
+
+    [Fact]
+    public void ByRoute_MixedCurrencyTrip_AddsNoDirectCost()
+    {
+        RouteKey route = Key("Ankara", "İzmir");
+        List<RouteProfit> rows = Routes(Input([Routed(route, 1000m, "TRY", "Ankara", "İzmir")], expenses: [new CurrencyAmount("EUR", 50m)]));
+
+        RouteProfit row = Assert.Single(rows);
+        Assert.Equal(1000m, row.Freight);
+        Assert.Equal(0, row.DirectTripCount);
+        Assert.Null(row.DirectCost);
+    }
+
+    [Fact]
+    public void ByRoute_TurkishCaseAndSpacing_MergeIntoOneRoute()
+    {
+        TripFinancialInput t1 = Input([Routed(Key("Isparta", "İzmir"), 100m, "TRY", "Isparta", "İzmir")]);
+        TripFinancialInput t2 = Input([Routed(Key("ısparta", "izmir"), 200m, "TRY", "ısparta", "izmir")]);
+        TripFinancialInput t3 = Input([Routed(Key("ANKARA ", "İzmir"), 50m, "TRY", "ANKARA ", "İzmir"), Routed(Key(" ankara", "İzmir"), 25m, "TRY", " ankara", "İzmir")]);
+
+        List<RouteProfit> rows = Routes(t1, t2, t3);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(300m, rows.Single(r => r.Route.OriginKey == "ısparta").Freight);
+        Assert.Equal(75m, rows.Single(r => r.Route.OriginKey == "ankara").Freight);
+    }
+
+    [Fact]
+    public void ByRoute_DifferentCountry_IsDifferentRoute()
+    {
+        List<RouteProfit> rows = Routes(Input(
+        [
+            Routed(Key("Ankara", "Berlin", "TR", "DE"), 100m, "TRY", "Ankara", "Berlin"),
+            Routed(Key("Ankara", "Berlin", "TR", "AT"), 100m, "TRY", "Ankara", "Berlin"),
+        ]));
+
+        Assert.Equal(2, rows.Count);
+    }
+
+    [Fact]
+    public void ByRoute_EmptyCity_KeepsShipmentWithEmptyKey()
+    {
+        List<RouteProfit> rows = Routes(Input([Routed(Key("", "İzmir"), 100m, "TRY", "", "İzmir")]));
+
+        RouteProfit row = Assert.Single(rows);
+        Assert.Equal(string.Empty, row.Route.OriginKey);
+        Assert.Equal(string.Empty, row.OriginCity);
+        Assert.Equal(100m, row.Freight);
+    }
+
+    [Fact]
+    public void ByRoute_ShipmentWithoutRoute_IsIgnored()
+    {
+        Assert.Empty(Routes(Input([new ShipmentFreight(CustomerA, 100m, "TRY")])));
+    }
+
+    [Fact]
+    public void ByRoute_DisplayName_IsOrdinalMinimumRegardlessOfOrder()
+    {
+        RouteKey route = Key("ankara", "İzmir");
+        TripFinancialInput a = Input([Routed(route, 10m, "TRY", "ankara", "İzmir")]);
+        TripFinancialInput b = Input([Routed(route, 10m, "TRY", "ANKARA", "İzmir")]);
+
+        Assert.Equal("ANKARA", Routes(a, b).Single().OriginCity);
+        Assert.Equal("ANKARA", Routes(b, a).Single().OriginCity);
+    }
 }

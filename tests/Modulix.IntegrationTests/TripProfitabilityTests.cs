@@ -255,6 +255,71 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.DoesNotContain("5000", entry.Changes, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Routes_happy_path_splits_freight_and_direct_cost_per_route()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var reader = await LoginAsync(s.Reader);
+        await CompletedTripAsync(s, manager, [10_000m, 5_000m], 9_000m, [(1_000m, "TRY", "approved")]);
+        await CompletedTripAsync(s, manager, [4_000m], 2_000m, [], "Ankara", "Bursa");
+
+        var report = await GetOkAsync<RouteProfitabilityDto>(reader, $"/api/logistics/profitability/routes?{Range}");
+        Assert.Equal(2, report.Items.Count);
+        var izmir = report.Items[0];
+        Assert.Equal(("Ankara", "TR", "İzmir", "TR", "TRY", 2, 15_000m), (izmir.OriginCity, izmir.OriginCountry, izmir.DestinationCity, izmir.DestinationCountry, izmir.Currency, izmir.ShipmentCount, izmir.Freight));
+        Assert.Equal((1, 10_000m, 5_000m, 33.33m, 0), (izmir.DirectTripCount, izmir.DirectCost, izmir.DirectMargin, izmir.DirectMarginPercent, izmir.UnallocatedTripCount));
+        var bursa = report.Items[1];
+        Assert.Equal(("Bursa", 1, 4_000m), (bursa.DestinationCity, bursa.ShipmentCount, bursa.Freight));
+        Assert.Equal((1, 2_000m, 2_000m, 50m, 0), (bursa.DirectTripCount, bursa.DirectCost, bursa.DirectMargin, bursa.DirectMarginPercent, bursa.UnallocatedTripCount));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("from=2026-01-01")]
+    [InlineData("to=2026-01-31")]
+    [InlineData("from=2026-02-01&to=2026-01-01")]
+    [InlineData("from=2025-01-01&to=2026-01-02")]
+    public async Task Routes_invalid_range_returns_400(string query)
+    {
+        var s = await SetUpAsync();
+        using var reader = await LoginAsync(s.Reader);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await reader.GetAsync($"/api/logistics/profitability/routes?{query}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Routes_of_another_tenant_are_never_visible()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var managerA = await LoginAsync(a.Manager);
+        using var readerA = await LoginAsync(a.Reader);
+        using var readerB = await LoginAsync(b.Reader);
+        await CompletedTripAsync(a, managerA, [10_000m], 4_000m, [], "Konya", "Mersin");
+
+        Assert.Single((await GetOkAsync<RouteProfitabilityDto>(readerA, $"/api/logistics/profitability/routes?{Range}")).Items);
+        Assert.Empty((await GetOkAsync<RouteProfitabilityDto>(readerB, $"/api/logistics/profitability/routes?{Range}")).Items);
+    }
+
+    [Fact]
+    public async Task Routes_require_all_three_permissions_and_leak_no_data()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        await CompletedTripAsync(s, manager, [10_000m], 4_000m, [], "Konya", "Mersin");
+
+        foreach (var user in new[] { s.NoFreight, s.NoTrips, s.NoExpenses })
+        {
+            using var client = await LoginAsync(user);
+            var response = await client.GetAsync($"/api/logistics/profitability/routes?{Range}");
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("10000", body);
+            Assert.DoesNotContain("Konya", body);
+        }
+    }
+
     // --- yardımcılar ---
 
     private async Task<List<Modulix.Infrastructure.Records.AuditLogEntry>> ExportEntriesAsync(Guid tenantId)
@@ -295,13 +360,13 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
 
     private Guid currentTenant;
 
-    private async Task<Guid> AddShipmentAsync(Setup s, HttpClient manager, Guid tripId)
+    private async Task<Guid> AddShipmentAsync(Setup s, HttpClient manager, Guid tripId, string pickupCity = "Ankara", string deliveryCity = "İzmir")
     {
         var request = await PostAsync(manager, Requests, new JsonObject
         {
             ["customerPartyId"] = s.CustomerId.ToString(),
-            ["pickupCity"] = "Ankara",
-            ["deliveryCity"] = "İzmir",
+            ["pickupCity"] = pickupCity,
+            ["deliveryCity"] = deliveryCity,
             ["pickupDate"] = Iso(Today.AddDays(1)),
             ["cargoDescription"] = "24 palet gıda",
             ["weightKg"] = 12_000,
@@ -315,13 +380,13 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
     }
 
     /// <summary>Tamamlanmış sefer kurar: sevkiyatlar atanır, navlunlar ve hakediş SQL ile yazılır, masraflar onay durumuyla eklenir.</summary>
-    private async Task<RecordResponse> CompletedTripAsync(Setup s, HttpClient manager, decimal[] freights, decimal? settlement, (decimal Amount, string Currency, string Status)[] expenses)
+    private async Task<RecordResponse> CompletedTripAsync(Setup s, HttpClient manager, decimal[] freights, decimal? settlement, (decimal Amount, string Currency, string Status)[] expenses, string pickupCity = "Ankara", string deliveryCity = "İzmir")
     {
         currentTenant = s.TenantId;
         var trip = await PostAsync(manager, Trips, new JsonObject { ["plannedStart"] = Iso(Today.AddDays(1)) });
         foreach (decimal freight in freights)
         {
-            Guid shipmentId = await AddShipmentAsync(s, manager, trip.Id);
+            Guid shipmentId = await AddShipmentAsync(s, manager, trip.Id, pickupCity, deliveryCity);
             await SetShipmentAsync(s.TenantId, shipmentId, freight, "TRY", "delivered");
         }
 
