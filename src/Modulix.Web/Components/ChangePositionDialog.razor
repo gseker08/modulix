@@ -1,0 +1,75 @@
+@* "Pozisyonu değiştir" penceresi (kullanıcı kartı): etkin pozisyonlar arasından tek seçim.
+   Kaydet PUT /api/users/{membershipId}/position çağırır; seçimi boş bırakıp kaydetmek pozisyonu kaldırır. Sunucu hataları
+   (403 yükseltme koruması, 409 çakışma, 422 kapalı pozisyon / destek üyeliği / pasif üye) pencerede gösterilir. *@
+@inject ApiClient Api
+
+<PickDialog TKey="Guid" Open="Open && loaded" Title="@Texts.Get("admin.users.position.change")" Subtitle="@User?.DisplayName"
+            SearchPlaceholder="@Texts.Get("admin.users.position.search")" Items="items" Selected="selected" Single="true" Icon="layers"
+            SaveLabel="@Texts.Get("common.save")" Busy="busy" Error="@error" OnSave="SaveAsync" OnClose="CloseAsync" />
+
+@code {
+    private IReadOnlyList<PickItem<Guid>> items = [];
+    private IReadOnlyList<Guid> selected = [];
+    private string? error;
+    private bool busy;
+    private bool wasOpen;
+    private bool loaded;
+
+    [Parameter] public bool Open { get; set; }
+
+    [Parameter] public UserDto? User { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Pozisyon kaydedildi (ya da kaldırıldı).</summary>
+    [Parameter] public EventCallback Done { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Open && !wasOpen && User is not null)
+        {
+            wasOpen = true;
+            error = null;
+            selected = User.PositionId is { } current ? [current] : [];
+            var result = await Api.GetAsync<List<PositionDto>>("/api/positions");
+            items = result.Value?
+                .Where(p => p.IsActive)
+                .OrderBy(p => p.Name)
+                .Select(p => new PickItem<Guid>(p.Id, p.Name, null))
+                .ToList() ?? [];
+            error = result.Value is null ? result.Error : null;
+            // PickDialog açılırken Items'ı anlık alır; liste gelmeden açılmasın.
+            loaded = true;
+        }
+
+        if (!Open)
+        {
+            loaded = false;
+        }
+
+        wasOpen = Open;
+    }
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private async Task SaveAsync(IReadOnlyList<Guid> keys)
+    {
+        if (User is null)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        Guid? positionId = keys.Count > 0 ? keys[0] : null;
+        var result = await Api.PutAsync<bool>($"/api/users/{User.MembershipId}/position", new SetPositionRequest(positionId));
+        busy = false;
+        if (result.Error is not null || result.FieldErrors.Count > 0)
+        {
+            error = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+            return;
+        }
+
+        await Done.InvokeAsync();
+    }
+}
