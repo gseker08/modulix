@@ -37,13 +37,27 @@ public sealed record UserDto(
     bool TwoFactorEnabled = false,
     string? BusinessUnitName = null,
     Guid? ManagerMembershipId = null,
-    string? ManagerName = null)
+    string? ManagerName = null,
+    Guid? PositionId = null,
+    string? PositionName = null)
 {
     public bool IsAdministrator => Roles.Any(r => r.IsSystem);
 }
 
 /// <summary>Yönetici ataması (ADR-0070); boş değer yöneticiyi kaldırır.</summary>
 public sealed record SetManagerRequest(Guid? ManagerMembershipId);
+
+/// <summary>Pozisyon ataması (ADR-0071); boş değer pozisyonu kaldırır.</summary>
+public sealed record SetPositionRequest(Guid? PositionId);
+
+/// <summary>Pozisyon ağacının bir düğümü (ADR-0071); <c>MemberCount</c> destek erişimi hariçtir.</summary>
+public sealed record PositionDto(Guid Id, Guid? ParentPositionId, string Name, bool IsActive, int MemberCount, long Version);
+
+/// <summary>Pozisyon oluşturma/güncelleme isteği; güncellemede <c>Version</c> zorunludur.</summary>
+public sealed record SavePositionRequest(string Name, Guid? ParentPositionId, bool IsActive, long Version);
+
+/// <summary>Pozisyondaki üye.</summary>
+public sealed record PositionMemberDto(Guid MembershipId, string DisplayName, string Email, UserStatus Status);
 
 /// <summary>Doğrudan ast (ADR-0070).</summary>
 public sealed record ManagerReportDto(Guid MembershipId, string DisplayName, string Email, UserStatus Status);

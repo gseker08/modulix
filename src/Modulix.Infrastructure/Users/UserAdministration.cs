@@ -137,12 +137,15 @@ internal sealed class UserAdministration(
         var rolesByMembership = await LoadRolesAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
         var unitNames = await LoadBusinessUnitNamesAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
         var managers = await LoadManagersAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
+        var positions = await LoadPositionsAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
         var items = rows
             .Select(r => ToUser(r.Membership, r.User, rolesByMembership, tenant) with
             {
                 BusinessUnitName = unitNames.GetValueOrDefault(r.Membership.Id),
                 ManagerMembershipId = managers.GetValueOrDefault(r.Membership.Id).Id,
                 ManagerName = managers.GetValueOrDefault(r.Membership.Id).Name,
+                PositionId = positions.GetValueOrDefault(r.Membership.Id).Id,
+                PositionName = positions.GetValueOrDefault(r.Membership.Id).Name,
             })
             .ToList();
         return new UserPage(items, page, pageSize, total);
@@ -166,11 +169,14 @@ internal sealed class UserAdministration(
         var rolesByMembership = await LoadRolesAsync([membershipId], cancellationToken);
         var unitNames = await LoadBusinessUnitNamesAsync([membershipId], cancellationToken);
         var managers = await LoadManagersAsync([membershipId], cancellationToken);
+        var positions = await LoadPositionsAsync([membershipId], cancellationToken);
         return ToUser(row.Membership, row.User, rolesByMembership, tenant) with
         {
             BusinessUnitName = unitNames.GetValueOrDefault(membershipId),
             ManagerMembershipId = managers.GetValueOrDefault(membershipId).Id,
             ManagerName = managers.GetValueOrDefault(membershipId).Name,
+            PositionId = positions.GetValueOrDefault(membershipId).Id,
+            PositionName = positions.GetValueOrDefault(membershipId).Name,
         };
     }
 
@@ -941,6 +947,17 @@ internal sealed class UserAdministration(
             select new { link.MembershipId, ManagerId = link.ManagerMembershipId, user.DisplayName })
             .ToListAsync(cancellationToken);
         return rows.ToDictionary(r => r.MembershipId, r => ((Guid?)r.ManagerId, (string?)r.DisplayName));
+    }
+
+    private async Task<Dictionary<Guid, (Guid? Id, string? Name)>> LoadPositionsAsync(IReadOnlyCollection<Guid> membershipIds, CancellationToken cancellationToken)
+    {
+        var rows = await (
+            from link in db.MembershipPositions.AsNoTracking()
+            join position in db.Positions.AsNoTracking() on new { link.TenantId, Id = link.PositionId } equals new { position.TenantId, position.Id }
+            where membershipIds.Contains(link.MembershipId)
+            select new { link.MembershipId, PositionId = position.Id, position.Name })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.MembershipId, r => ((Guid?)r.PositionId, (string?)r.Name));
     }
 
     private async Task<Dictionary<Guid, string>> LoadBusinessUnitNamesAsync(IReadOnlyCollection<Guid> membershipIds, CancellationToken cancellationToken)
