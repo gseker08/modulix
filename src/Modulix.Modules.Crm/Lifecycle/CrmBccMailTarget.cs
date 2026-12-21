@@ -84,6 +84,12 @@ internal sealed class CrmBccMailTarget(
             return new InboundMailResult(InboundMailOutcome.Skipped, "AuthFailed");
         }
 
+        // Message-ID yoksa tüm iletiler tek yinelenme anahtarına düşerdi; kimliksiz ileti kaydedilmez.
+        if (string.IsNullOrWhiteSpace(item.MessageId))
+        {
+            return new InboundMailResult(InboundMailOutcome.Skipped, "NoMessageId");
+        }
+
         string messageId = Cut(item.MessageId, EmailBccMessage.MessageIdMaxLength);
         if (await context.Data.Set<EmailBccMessage>().AsNoTracking().AnyAsync(m => m.UserId == address.UserId && m.MessageId == messageId, cancellationToken))
         {

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +17,7 @@ using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Records;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
 namespace Modulix.IntegrationTests;
@@ -161,6 +164,42 @@ public sealed class InboundMailBccTargetTests(ModulixApiFactory factory) : IClas
         ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
         Assert.Equal(EmailBccStatus.Unmatched, (await db.Set<EmailBccMessage>().AsNoTracking().SingleAsync()).Status);
         Assert.Empty(await db.Set<EmailBccLink>().AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Message_store_is_visible_only_to_the_owner_read_only_and_without_the_body()
+    {
+        // Genel kayıt uçları: yalnız sahibi kendi iletisini görür, gövde/alıcı/Message-ID dönmez, yazma uçları 409 verir.
+        Env env = await NewEnvAsync(enabled: true, Scope.All);
+        await AddAsync(env, 1, Mail(env, "g-1", env.Owner.Email!, ["a@x.example"]));
+        await RunAsync(env.TenantId);
+        const string Messages = "/api/records/crm.email-bcc-message";
+
+        HttpClient owner = factory.CreateBrowserClient();
+        Assert.True((await owner.PostAsJsonAsync("/api/auth/login", new LoginRequest(env.Owner.Email!, ModulixApiFactory.Password))).IsSuccessStatusCode);
+        string listRaw = await (await owner.GetAsync(Messages)).Content.ReadAsStringAsync();
+        JsonNode list = JsonNode.Parse(listRaw)!;
+        Assert.Single(list["items"]!.AsArray());
+        string id = list["items"]![0]!["id"]!.GetValue<string>();
+        Assert.DoesNotContain("Merhaba, görüşme notu.", listRaw, StringComparison.Ordinal);
+        Assert.DoesNotContain("g-1", listRaw, StringComparison.Ordinal);
+        Assert.DoesNotContain("a@x.example", listRaw, StringComparison.Ordinal);
+
+        long version = list["items"]![0]!["version"]!.GetValue<long>();
+        Assert.False((await owner.PostAsJsonAsync(Messages, new RecordWriteRequest(new JsonObject { ["subject"] = "x" }, null))).IsSuccessStatusCode);
+        Assert.False((await owner.PutAsJsonAsync($"{Messages}/{id}", new RecordWriteRequest(new JsonObject { ["subject"] = "x" }, version))).IsSuccessStatusCode);
+        Assert.False((await owner.DeleteAsync($"{Messages}/{id}")).IsSuccessStatusCode);
+
+        Assert.Equal(1, await CountAsync(env.TenantId, "crm.EmailBccMessages"));
+
+        // Aynı firmada başka bir kullanıcı (yönetici dahil) liste göremez, kimlikle de bulamaz.
+        ModulixUser admin = await factory.CreateUserAsync(await TenantAsync(env.TenantId));
+        await factory.MakeAdministratorAsync(env.TenantId, admin);
+        HttpClient other = factory.CreateBrowserClient();
+        Assert.True((await other.PostAsJsonAsync("/api/auth/login", new LoginRequest(admin.Email!, ModulixApiFactory.Password))).IsSuccessStatusCode);
+        JsonNode otherList = JsonNode.Parse(await (await other.GetAsync(Messages)).Content.ReadAsStringAsync())!;
+        Assert.Empty(otherList["items"]!.AsArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Messages}/{id}")).StatusCode);
     }
 
     // ---------- yardımcılar ----------
