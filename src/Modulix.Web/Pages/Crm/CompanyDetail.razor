@@ -41,7 +41,7 @@
                 </div>
             </div>
             <div class="header-actions">
-                @if (Session.Can(CrmAccess.CompaniesShare) || Session.Can(CoreAccess.CheckAccess))
+                @if (Session.Can(CrmAccess.CompaniesShare))
                 {
                     <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
                 }

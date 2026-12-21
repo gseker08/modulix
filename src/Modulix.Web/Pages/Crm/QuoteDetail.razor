@@ -42,7 +42,7 @@
             <div class="header-actions">
                 @if (quote is not null)
                 {
-                    @if (Session.Can(CrmAccess.QuotesRecordShare) || Session.Can(CoreAccess.CheckAccess))
+                    @if (Session.Can(CrmAccess.QuotesRecordShare))
                     {
                         <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
                     }
