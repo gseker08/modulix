@@ -239,6 +239,7 @@ app.MapAccountEndpoints();
 app.MapTenantEndpoints();
 app.MapAccessEndpoints();
 app.MapUserEndpoints();
+app.MapPositionEndpoints();
 app.MapCompanyEndpoints();
 app.MapTeamEndpoints();
 app.MapBusinessUnitEndpoints();

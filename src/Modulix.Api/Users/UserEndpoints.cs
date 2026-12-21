@@ -46,6 +46,7 @@ public static class UserEndpoints
         users.MapPost("/{membershipId:guid}/close-sessions", (Guid membershipId, IUserAdministration admin, CancellationToken ct) =>
             Run(() => admin.CloseSessionsAsync(membershipId, ct)));
         users.MapPut("/{membershipId:guid}/manager", SetManagerAsync);
+        users.MapPut("/{membershipId:guid}/position", SetPositionAsync);
         users.MapGet("/{membershipId:guid}/reports", GetReportsAsync);
         users.MapPost("/{membershipId:guid}/unlock", (Guid membershipId, IUserAdministration admin, CancellationToken ct) =>
             Run(() => admin.UnlockAsync(membershipId, ct)));
@@ -209,6 +210,21 @@ public static class UserEndpoints
         }
     }
 
+    /// <summary>Pozisyonu atar ya da kaldırır (ADR-0071); eşleşme <see cref="PositionEndpoints.ToProblem"/>'dadır.</summary>
+    private static async Task<IResult> SetPositionAsync(
+        Guid membershipId, SetPositionRequest request, IPositionAssignmentService positions, CancellationToken ct)
+    {
+        try
+        {
+            PositionAssignmentResult result = await positions.SetAsync(membershipId, request.PositionId, ct);
+            return result == PositionAssignmentResult.Ok ? Results.NoContent() : PositionEndpoints.ToProblem(result);
+        }
+        catch (Exception ex) when (ToProblem(ex) is { } problem)
+        {
+            return problem;
+        }
+    }
+
     private static async Task<IResult> GetReportsAsync(Guid membershipId, IManagerAssignmentService managers, CancellationToken ct) =>
         await managers.GetReportsAsync(membershipId, ct) is { } reports
             ? Results.Ok(reports.Select(r => new ManagerReportDto(r.MembershipId, r.DisplayName, r.Email, (UserStatus)r.Status)).ToList())
@@ -359,7 +375,9 @@ public static class UserEndpoints
         user.TwoFactorEnabled,
         user.BusinessUnitName,
         user.ManagerMembershipId,
-        user.ManagerName);
+        user.ManagerName,
+        user.PositionId,
+        user.PositionName);
 
     // ArgumentException.Message sonuna " (Parameter 'x')" ekler; kullanıcıya yalnızca asıl mesaj gösterilir.
     private static string FieldMessage(ArgumentException ex) =>
