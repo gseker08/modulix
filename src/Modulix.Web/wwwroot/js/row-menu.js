@@ -14,7 +14,7 @@
         const anchor = button.getBoundingClientRect();
         menu.style.position = 'fixed';
         menu.style.left = 'auto';
-        menu.style.right = Math.max(8, window.innerWidth - anchor.right) + 'px';
+        menu.style.right = Math.max(8, document.documentElement.clientWidth - anchor.right) + 'px';
         menu.style.top = (anchor.bottom + 6) + 'px';
         menu.dataset.fixed = 'true';
 
