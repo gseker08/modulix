@@ -39,6 +39,7 @@ public class RecordShareCoverageTests
         ["src/Modulix.Modules.Crm/Records/QuickCampaignRecordStores.cs"] = "Yalnızca okuyanın aktivite kapsamının sınırlı olup olmadığına bakar; kampanya sahipsizdir, paylaşılmaz.",
         ["src/Modulix.Modules.Crm/Reporting/SalesAnalytics.cs"] = "Toplu satış analizi sahip kapsamıyla sınırlı kalır.",
         ["src/Modulix.Modules.Crm/Reporting/SalesOverview.cs"] = "Toplu özet sahip kapsamıyla sınırlı kalır.",
+        ["src/Modulix.Modules.Crm/Reporting/SalesTargetTreeService.cs"] = "Yalnızca \"kapsamınız kısıtlı\" uyarısı için sahip kümesinin var olup olmadığına bakar; gerçekleşen kayıt boru hattından (paylaşım dahil) gelir.",
         ["src/Modulix.Modules.Crm/Reporting/ForecastWorkflow.cs"] = "Tahmin akışı sahip kapsamıyla sınırlı kalır.",
         ["src/Modulix.Infrastructure/Lookups/LookupService.cs"] = "Atanabilir üye listesi (Assign kapsamı) kayıt aramaz; paylaşım kaydı görünür kılar, üye listesini değil.",
         ["src/Modulix.Api/Tenancy/Tenancy.cs"] = "Atanabilir üye listesi sahip kapsamıyla belirlenir.",

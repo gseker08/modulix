@@ -57,6 +57,7 @@ internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecor
         Field.Choice<SalesTarget>("metric", TargetMetric.All, t => t.Metric, (t, v) => t.Metric = v),
         Field.Choice<SalesTarget>("scopeType", TargetScope.All, t => t.ScopeType, (t, v) => t.ScopeType = v),
         Field.Owner<SalesTarget>("scopeUserId", t => t.ScopeUserId, (t, v) => t.ScopeUserId = v),
+        Field.Id<SalesTarget>("scopeTeamId", t => t.ScopeTeamId, (t, v) => t.ScopeTeamId = v),
         Field.OptionalCurrency<SalesTarget>("currency", t => t.Currency, (t, v) => t.Currency = v),
         Field.Date<SalesTarget>("periodStart", t => t.PeriodStart == default ? null : t.PeriodStart, (t, v) => { if (v is { } day) { t.PeriodStart = day; } }),
         Field.Date<SalesTarget>("periodEnd", t => t.PeriodEnd == default ? null : t.PeriodEnd, (t, v) => { if (v is { } day) { t.PeriodEnd = day; } }),
@@ -72,6 +73,7 @@ internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecor
             ["metric"] = (q, v, _) => TargetMetric.All.Contains(v) ? q.Where(t => t.Metric == v) : null,
             ["scopeType"] = (q, v, _) => TargetScope.All.Contains(v) ? q.Where(t => t.ScopeType == v) : null,
             ["scopeUserId"] = (q, v, c) => FilterValue.User(v, c) is { } id ? q.Where(t => t.ScopeUserId == id) : null,
+            ["scopeTeamId"] = (q, v, _) => Guid.TryParse(v, out var teamId) ? q.Where(t => t.ScopeTeamId == teamId) : null,
             // Dönemle kesişen hedefler: [from, to] aralığıyla çakışır.
             ["from"] = (q, v, _) => FilterValue.Date(v) is { } day ? q.Where(t => t.PeriodEnd >= day) : null,
             ["to"] = (q, v, _) => FilterValue.Date(v) is { } day ? q.Where(t => t.PeriodStart <= day) : null,
@@ -110,6 +112,11 @@ internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecor
         if (original is null)
         {
             ValidateIdentity(entity, errors);
+            if (errors.Count == 0 && entity.ScopeType == TargetScope.Team && entity.ScopeTeamId is { } teamId
+                && !await Context.TeamExistsAsync(teamId, cancellationToken))
+            {
+                errors.Add(new RecordFieldError("scopeTeamId", CrmMessages.Planning.TeamTargetUnknownTeam));
+            }
         }
         else
         {
@@ -120,7 +127,7 @@ internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecor
         {
             errors.Add(new RecordFieldError("value", CrmMessages.Planning.TargetPositive));
         }
-        else if (entity.Metric == TargetMetric.WonCount && entity.Value != decimal.Truncate(entity.Value))
+        else if (!TargetMetric.IsAmount(entity.Metric) && entity.Value != decimal.Truncate(entity.Value))
         {
             errors.Add(new RecordFieldError("value", CrmMessages.Planning.CountWhole));
         }
@@ -128,7 +135,7 @@ internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecor
         if (errors.Count == 0 && original is null)
         {
             var overlapping = await Context.Data.Set<SalesTarget>().AsNoTracking()
-                .Where(o => o.Metric == entity.Metric && o.ScopeType == entity.ScopeType && o.ScopeUserId == entity.ScopeUserId && o.Currency == entity.Currency)
+                .Where(o => o.Metric == entity.Metric && o.ScopeType == entity.ScopeType && o.ScopeUserId == entity.ScopeUserId && o.ScopeTeamId == entity.ScopeTeamId && o.Currency == entity.Currency)
                 .Select(o => new { o.PeriodStart, o.PeriodEnd }).ToListAsync(cancellationToken);
             if (overlapping.Any(o => TargetRules.Overlaps(o.PeriodStart, o.PeriodEnd.AddDays(1), entity.PeriodStart, entity.PeriodEnd.AddDays(1))))
             {
@@ -187,12 +194,25 @@ internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecor
         {
             errors.Add(new RecordFieldError("scopeUserId", CrmMessages.Planning.TenantTargetNoUser));
         }
+        else if (entity.ScopeType == TargetScope.Team && entity.ScopeUserId is not null)
+        {
+            errors.Add(new RecordFieldError("scopeUserId", CrmMessages.Planning.TeamTargetNoUser));
+        }
 
-        if (entity.Metric == TargetMetric.WonAmount && string.IsNullOrEmpty(entity.Currency))
+        if (entity.ScopeType == TargetScope.Team && entity.ScopeTeamId is null)
+        {
+            errors.Add(new RecordFieldError("scopeTeamId", CrmMessages.Planning.TeamTargetTeam));
+        }
+        else if (entity.ScopeType != TargetScope.Team && entity.ScopeTeamId is not null)
+        {
+            errors.Add(new RecordFieldError("scopeTeamId", CrmMessages.Planning.TeamIdOnlyForTeam));
+        }
+
+        if (TargetMetric.IsAmount(entity.Metric) && string.IsNullOrEmpty(entity.Currency))
         {
             errors.Add(new RecordFieldError("currency", CrmMessages.Planning.AmountCurrency));
         }
-        else if (entity.Metric == TargetMetric.WonCount && entity.Currency is not null)
+        else if (!TargetMetric.IsAmount(entity.Metric) && entity.Currency is not null)
         {
             errors.Add(new RecordFieldError("currency", CrmMessages.Planning.CountNoCurrency));
         }
@@ -206,7 +226,7 @@ internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecor
             errors.Add(new RecordFieldError("metric", message));
         }
 
-        if (entity.ScopeType != original.ScopeType || entity.ScopeUserId != original.ScopeUserId)
+        if (entity.ScopeType != original.ScopeType || entity.ScopeUserId != original.ScopeUserId || entity.ScopeTeamId != original.ScopeTeamId)
         {
             errors.Add(new RecordFieldError("scopeType", message));
         }
@@ -253,7 +273,7 @@ internal sealed class ForecastSubmissionRecordStore(CrmStoreContext context, For
         Field.Choice<ForecastSubmission>("periodKind", Enum.GetNames<PeriodKind>(), s => s.PeriodKind, (s, v) => s.PeriodKind = v).AsSystem(),
         Field.Date<ForecastSubmission>("periodStart", s => s.PeriodStart == default ? null : s.PeriodStart, (s, v) => { if (v is { } d) { s.PeriodStart = d; } }).AsSystem(),
         Field.Date<ForecastSubmission>("periodEnd", s => s.PeriodEnd == default ? null : s.PeriodEnd, (s, v) => { if (v is { } d) { s.PeriodEnd = d; } }).AsSystem(),
-        Field.Choice<ForecastSubmission>("scopeType", TargetScope.All, s => s.ScopeType, (s, v) => s.ScopeType = v).AsSystem(),
+        Field.Choice<ForecastSubmission>("scopeType", TargetScope.ForecastScopes, s => s.ScopeType, (s, v) => s.ScopeType = v).AsSystem(),
         Field.Id<ForecastSubmission>("scopeUserId", s => s.ScopeUserId, (s, v) => s.ScopeUserId = v).AsSystem(),
         Field.Currency<ForecastSubmission>("reportingCurrency", s => s.ReportingCurrency, (s, v) => s.ReportingCurrency = v).AsSystem(),
         Field.Count<ForecastSubmission>("versionNo", s => s.VersionNo, (s, v) => s.VersionNo = v).AsSystem(),

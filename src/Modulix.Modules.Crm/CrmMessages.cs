@@ -1078,6 +1078,14 @@ internal static class CrmMessages
 
         public static ServerMessage TenantTargetNoUser => ServerMessage.Of("crm.server.planning.tenant-target-no-user", "Tenant hedefinde kullanıcı verilmez.");
 
+        public static ServerMessage TeamTargetTeam => ServerMessage.Of("crm.server.planning.team-target-team", "Ekip hedefinde ekip zorunludur.");
+
+        public static ServerMessage TeamTargetNoUser => ServerMessage.Of("crm.server.planning.team-target-no-user", "Ekip hedefinde kullanıcı verilmez.");
+
+        public static ServerMessage TeamIdOnlyForTeam => ServerMessage.Of("crm.server.planning.team-id-only-for-team", "Ekip yalnızca ekip hedefinde verilir.");
+
+        public static ServerMessage TeamTargetUnknownTeam => ServerMessage.Of("crm.server.planning.team-target-unknown-team", "Ekip bu firmada bulunamadı.");
+
         public static ServerMessage AmountCurrency => ServerMessage.Of("crm.server.planning.amount-currency", "Tutar hedefinde para birimi zorunludur.");
 
         public static ServerMessage CountNoCurrency => ServerMessage.Of("crm.server.planning.count-no-currency", "Adet hedefinde para birimi olmaz.");

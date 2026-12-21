@@ -22,7 +22,10 @@ public sealed class SalesTarget : CrmEntity
     /// <summary>Kullanıcı hedefinde hedefin sahibi (etkin üye); tenant hedefinde null.</summary>
     public Guid? ScopeUserId { get; internal set; }
 
-    /// <summary>Tutar hedefinde ISO 4217 kodu; adet hedefinde null.</summary>
+    /// <summary>Ekip hedefinde ekibin kimliği (ekip Core'a aittir, yabancı anahtar yoktur; kayıt anında doğrulanır); diğer kapsamlarda null.</summary>
+    public Guid? ScopeTeamId { get; internal set; }
+
+    /// <summary>Tutar ölçütünde ISO 4217 kodu; adet hedefinde null.</summary>
     public string? Currency { get; internal set; }
 
     public DateOnly PeriodStart { get; internal set; }

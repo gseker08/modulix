@@ -77,7 +77,7 @@
     /// <summary>Dolu ise blok yerine bu açıklama gösterilir (ör. tutar izni yok).</summary>
     [Parameter] public string? Hidden { get; set; }
 
-    private bool IsAmount => Block?.Metric == SalesTargetMetrics.WonAmount;
+    private bool IsAmount => Block is { } block && SalesTargetMetrics.IsAmount(block.Metric);
 
     private string Number(decimal value) => IsAmount && Block?.Currency is { } currency
         ? CrmLabels.Amount(value, currency)

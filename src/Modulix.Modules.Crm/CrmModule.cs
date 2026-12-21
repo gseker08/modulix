@@ -1368,7 +1368,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(Entities.SalesTarget, "Satış hedefi (CRM)", Permissions.SalesTargetsRead, new Dictionary<string, string>
         {
-            ["metric"] = "Metrik", ["scopeType"] = "Kapsam", ["scopeUserId"] = "Kullanıcı", ["currency"] = "Para birimi", ["periodStart"] = "Dönem başı",
+            ["metric"] = "Metrik", ["scopeType"] = "Kapsam", ["scopeUserId"] = "Kullanıcı", ["scopeTeamId"] = "Ekip", ["currency"] = "Para birimi", ["periodStart"] = "Dönem başı",
             ["periodEnd"] = "Dönem sonu", ["value"] = "Hedef", ["revisionNo"] = "Sürüm", ["note"] = "Not",
         }, "metric")
         {
@@ -1683,6 +1683,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<ISalesOverview, SalesOverview>();
         services.AddScoped<IMyDay, MyDay>();
         services.AddScoped<ISalesAnalytics, SalesAnalytics>();
+        services.AddScoped<ISalesTargetTree, SalesTargetTreeService>();
         services.AddScoped<IForecastWorkflow, ForecastWorkflow>();
         services.AddScoped<IRecordStore, OpportunityContactRecordStore>();
         services.AddScoped<IRecordStore, OpportunityCompetitorRecordStore>();

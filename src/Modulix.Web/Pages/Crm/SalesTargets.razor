@@ -1,6 +1,7 @@
 @page "/crm/satis-hedefleri"
 @using System.Globalization
 @using System.Net
+@using Modulix.Shared.Users
 @inject ApiClient Api
 @inject SessionState Session
 @inject CrmLookups Lookups
@@ -21,6 +22,8 @@
             <div class="header-actions"><button type="button" class="btn btn-primary" @onclick="StartCreate">@Texts.Get("crm.salesTargets.new")</button></div>
         }
     </div>
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("crm.salesTargets.views")" />
 
     <Notice Text="@success" />
     <Notice Text="@pageNotice" Failed="true" />
@@ -75,7 +78,22 @@
                     </select>
                     <FieldError Field="scopeType" Errors="errors" />
                 </div>
-                @if (form.Scope == SalesTargetScopes.User)
+                @if (SalesTargetTreeRows.NeedsTeam(form.Scope))
+                {
+                    <div class="span-3">
+                        <label class="form-label required" for="st-team">@Texts.Get("crm.salesTargets.team")</label>
+                        <select id="st-team" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.TeamId">
+                            <option value="">@Texts.Get("common.choose")</option>
+                            @foreach (var team in teams) { <option value="@team.Id">@team.Name</option> }
+                        </select>
+                        @if (teamsFailed)
+                        {
+                            <div class="form-text" role="status">@Texts.Get("crm.salesTargets.teamsFailed")</div>
+                        }
+                        <FieldError Field="scopeTeamId" Errors="errors" />
+                    </div>
+                }
+                @if (SalesTargetTreeRows.NeedsUser(form.Scope))
                 {
                     <div class="span-3">
                         <label class="form-label required" for="st-user">@Texts.Get("crm.sales-scope.user")</label>
@@ -86,7 +104,7 @@
                         <FieldError Field="scopeUserId" Errors="errors" />
                     </div>
                 }
-                @if (form.Metric == SalesTargetMetrics.WonAmount)
+                @if (SalesTargetMetrics.IsAmount(form.Metric))
                 {
                     <div class="span-3">
                         <label class="form-label required" for="st-currency">@Texts.Get("crm.sales.currency")</label>
@@ -105,8 +123,8 @@
                     <FieldError Field="periodEnd" Errors="errors" />
                 </div>
                 <div class="span-3">
-                    <label class="form-label required" for="st-value">@(form.Metric == SalesTargetMetrics.WonAmount ? Texts.Get("crm.salesTargets.valueAmount") : Texts.Get("crm.salesTargets.valueCount"))</label>
-                    <input id="st-value" class="form-control" type="number" min="0" step="@(form.Metric == SalesTargetMetrics.WonCount ? "1" : "any")" inputmode="decimal"
+                    <label class="form-label required" for="st-value">@(SalesTargetMetrics.IsAmount(form.Metric) ? Texts.Get("crm.salesTargets.valueAmount") : Texts.Get("crm.salesTargets.valueCount"))</label>
+                    <input id="st-value" class="form-control" type="number" min="0" step="@(SalesTargetMetrics.IsAmount(form.Metric) ? "any" : "1")" inputmode="@(SalesTargetMetrics.IsAmount(form.Metric) ? "decimal" : "numeric")"
                            required aria-required="true" @bind="form.Value" />
                     <FieldError Field="value" Errors="errors" />
                 </div>
@@ -149,6 +167,127 @@
         </form>
     }
 
+    @if (view == ViewTree)
+    {
+        <section class="detail-section" aria-label="@Texts.Get("crm.salesTargets.view.tree")">
+            <div class="list-toolbar">
+                    <select class="form-select w-auto" aria-label="@Texts.Get("crm.salesTargets.tree.periodKind")" @bind="treeKind" @bind:after="LoadTreeAsync">
+                        @foreach (var (key, label) in SalesLabels.PeriodKinds) { <option value="@key">@label</option> }
+                    </select>
+                    <IconAction Icon="chevron-left" Label="@Texts.Get("crm.salesTargets.tree.prev")" Disabled="@treeLoading" OnClick="() => ShiftPeriodAsync(-1)" />
+                    <input class="form-control w-auto" type="date" aria-label="@Texts.Get("crm.salesTargets.tree.anchor")" @bind="treeDate" @bind:after="LoadTreeAsync" />
+                    <IconAction Icon="chevron-right" Label="@Texts.Get("crm.salesTargets.tree.next")" Disabled="@treeLoading" OnClick="() => ShiftPeriodAsync(1)" />
+                    <select class="form-select w-auto" aria-label="@Texts.Get("crm.salesTargets.tree.metric")" @bind="treeMetric">
+                        @foreach (var metric in SalesTargetMetrics.All) { <option value="@metric">@SalesTargetTreeRows.MetricOption(metric, treeCurrency)</option> }
+                    </select>
+                    @if (tree is not null)
+                    {
+                        <span class="text-muted">@SalesLabels.Period(tree.PeriodStart, tree.PeriodEnd) · @tree.PeriodLabel</span>
+                    }
+                <span class="list-toolbar-spacer"></span>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@treeLoading" aria-busy="@(treeLoading ? "true" : "false")" @onclick="LoadTreeAsync">@Texts.Get("crm.salesTargets.tree.recalc")</button>
+            </div>
+
+            @if (treeError is not null)
+            {
+                <div class="alert alert-danger" role="alert">
+                    @treeError
+                    <button type="button" class="btn btn-outline-secondary btn-sm ms-2" disabled="@treeLoading" @onclick="LoadTreeAsync">@Texts.Get("crm.sales.retry")</button>
+                </div>
+            }
+
+            @if (treeLoading && tree is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else if (tree is not null)
+            {
+                @foreach (var warning in tree.Warnings)
+                {
+                    @if (SalesTargetTreeRows.TreeWarningKey(warning) is { } warningKey)
+                    {
+                        <div class="alert alert-warning" role="status">@Texts.Get(warningKey)</div>
+                    }
+                }
+                @if (tree.UnavailableMetrics.Contains(treeMetric))
+                {
+                    <div class="alert alert-warning" role="status">@Texts.Get("crm.sales-tree.unavailable")</div>
+                }
+
+                @if (treeRows.All(r => SalesTargetTreeRows.MetricOf(r.Node, treeMetric)?.Target is null))
+                {
+                    <EmptyState Title="@Texts.Get("crm.salesTargets.tree.empty")" Text="@(CanManage ? Texts.Get("crm.salesTargets.tree.emptyHelp") : null)" />
+                }
+                else
+                {
+                    <table class="table record-table" aria-busy="@(treeLoading ? "true" : "false")">
+                        <caption class="visually-hidden">@Texts.Get("crm.salesTargets.view.tree")</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.name")</th>
+                                <th scope="col">@Texts.Get("crm.salesForecasts.scope")</th>
+                                <th scope="col">@Texts.Get("crm.salesTarget.target")</th>
+                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.children")</th>
+                                <th scope="col">@Texts.Get("crm.sales-card.realized")</th>
+                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.expected")</th>
+                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.progress")</th>
+                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.warnings")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in treeRows)
+                            {
+                                var metric = SalesTargetTreeRows.MetricOf(row.Node, treeMetric);
+                                var name = SalesTargetTreeRows.NodeName(row.Node);
+                                var attainment = SalesTargetTreeRows.Attainment(metric);
+                                <tr>
+                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.name")" class="primary">
+                                        <span class="d-inline-flex align-items-center ms-@(Math.Min(row.Depth * 2, 5))">
+                                            @if (row.HasChildren)
+                                            {
+                                                <IconAction Icon="@(row.Expanded ? "chevron-down" : "chevron-right")" Label="@Texts.Get(row.Expanded ? "crm.salesTargets.tree.collapse" : "crm.salesTargets.tree.expand", name)"
+                                                            OnClick="() => Toggle(row.Key)" aria-expanded="@(row.Expanded ? "true" : "false")" />
+                                            }
+                                            else
+                                            {
+                                                <span class="btn btn-icon invisible" aria-hidden="true"></span>
+                                            }
+                                            <strong>@name</strong>
+                                        </span>
+                                    </td>
+                                    <td data-label="@Texts.Get("crm.salesForecasts.scope")">@SalesTargetTreeRows.ScopeText(row.Node.Kind)</td>
+                                    <td data-label="@Texts.Get("crm.salesTarget.target")">@(metric?.Target is null ? Texts.Get("crm.salesTargets.tree.noTarget") : SalesTargetTreeRows.ValueText(treeMetric, metric.Target, metric.Currency))</td>
+                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.children")">@(metric?.ChildrenMixedCurrency == true ? "—" : SalesTargetTreeRows.ValueText(treeMetric, metric?.ChildTotal, metric?.Currency))</td>
+                                    <td data-label="@Texts.Get("crm.sales-card.realized")">@SalesTargetTreeRows.ValueText(treeMetric, metric?.Actual, metric?.Currency)</td>
+                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.expected")">@SalesTargetTreeRows.ValueText(treeMetric, metric?.ExpectedOpen, metric?.Currency)</td>
+                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.progress")">
+                                        @if (attainment is { } value)
+                                        {
+                                            <GoalMeter OnSurface="true" Realized="value" Weighted="@(SalesTargetTreeRows.ExpectedShare(metric) ?? 0m)" Label="@Texts.Get("crm.salesTarget.attainmentOf", name)" />
+                                            <span>@SalesLabels.Percent(Math.Round(value, 0))</span>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
+                                    </td>
+                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.warnings")">
+                                        @foreach (var badge in SalesTargetTreeRows.RowBadges(metric))
+                                        {
+                                            <span class="badge stage-onhold" title="@BadgeHint(badge)">@Texts.Get($"crm.salesTargets.tree.badge.{badge}")</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <p class="form-text">@Texts.Get("crm.salesTargets.tree.legend")</p>
+                }
+            }
+        </section>
+    }
+    else
+    {
     <form class="form-grid mb-3" @onsubmit="ApplyFiltersAsync" @onsubmit:preventDefault aria-label="@Texts.Get("crm.salesTargets.filters")">
         <div class="span-3">
             <label class="form-label" for="stf-from">@Texts.Get("crm.salesForecasts.filterFrom")</label>
@@ -223,7 +362,7 @@
                         <tr>
                             <td data-label="@Texts.Get("crm.salesOverview.col.period")" class="primary">@SalesLabels.Period(target.PeriodStart, target.PeriodEnd)</td>
                             <td data-label="@Texts.Get("crm.salesTargets.metric")">@SalesLabels.Metric(target.Metric)</td>
-                            <td data-label="@Texts.Get("crm.salesForecasts.scope")">@(target.ScopeType == SalesTargetScopes.User ? Texts.Get("crm.salesForecasts.userScope", Lookups.MemberName(target.ScopeUserId)) : Texts.Get("crm.sales-scope.tenant"))</td>
+                            <td data-label="@Texts.Get("crm.salesForecasts.scope")">@ScopeText(target)</td>
                             <td data-label="@Texts.Get("crm.salesTarget.target")">@ValueText(target)</td>
                             <td data-label="@Texts.Get("crm.salesTargets.col.revision")">@(target.RevisionNo > 0 ? Texts.Get("crm.salesTargets.revisionNo", target.RevisionNo) : Texts.Get("crm.salesTargets.firstValue"))</td>
                             <td data-label="@Texts.Get("crm.salesTargets.note")">@(target.Note ?? "—")</td>
@@ -237,6 +376,7 @@
             </table>
             <Pager Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
         }
+    }
     }
 </AuthGate>
 
@@ -264,6 +404,31 @@
     private string fillKind = SalesPeriodKinds.Month;
     private DateOnly? fillDate = DateOnly.FromDateTime(Regional.Now.DateTime);
 
+    private const string ViewList = "list";
+    private const string ViewTree = "tree";
+
+    private string view = ViewList;
+    private List<TeamDto> teams = [];
+    private bool teamsLoaded;
+    private bool teamsFailed;
+
+    private SalesTargetTreeDto? tree;
+    private IReadOnlyList<SalesTargetTreeRow> treeRows = [];
+    private readonly HashSet<string> collapsed = [];
+    private bool treeLoading;
+    private string? treeError;
+    private int treeRequestId;
+    private string treeKind = SalesPeriodKinds.Quarter;
+    private DateOnly? treeDate = DateOnly.FromDateTime(Regional.Now.DateTime);
+    private string treeMetric = SalesTargetMetrics.WonAmount;
+    private string treeCurrency = Regional.Currency;
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(ViewList, Texts.Get("crm.salesTargets.view.list"), Icon: "list"),
+        new(ViewTree, Texts.Get("crm.salesTargets.view.tree"), Icon: "users"),
+    ];
+
     private bool CanManage => Session.Can(SalesAccess.TargetsManage);
 
     private bool ValueEdited => form is { OriginalValue: { } original } && form.Value != original;
@@ -277,8 +442,101 @@
             from = new DateOnly(year, 1, 1);
             to = new DateOnly(year, 12, 31);
             await Lookups.LoadAsync();
+            await EnsureTeamsAsync();
             await LoadAsync(1);
         }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        if (key == ViewTree && tree is null)
+        {
+            await LoadTreeAsync();
+        }
+    }
+
+    private Task ShiftPeriodAsync(int direction)
+    {
+        var day = treeDate ?? DateOnly.FromDateTime(Regional.Now.DateTime);
+        treeDate = treeKind switch
+        {
+            SalesPeriodKinds.Year => day.AddYears(direction),
+            SalesPeriodKinds.Quarter => day.AddMonths(3 * direction),
+            _ => day.AddMonths(direction),
+        };
+        return LoadTreeAsync();
+    }
+
+    private void Toggle(string key)
+    {
+        if (!collapsed.Remove(key))
+        {
+            collapsed.Add(key);
+        }
+
+        if (tree is not null)
+        {
+            treeRows = SalesTargetTreeRows.Flatten(tree.Root, collapsed);
+        }
+    }
+
+    private async Task LoadTreeAsync()
+    {
+        var id = ++treeRequestId;
+        treeLoading = true;
+        treeError = null;
+
+        var day = treeDate ?? DateOnly.FromDateTime(Regional.Now.DateTime);
+        var result = await Api.GetAsync<SalesTargetTreeDto>($"{Url}/tree?kind={treeKind}&date={Iso(day)}&currency={Uri.EscapeDataString(treeCurrency)}");
+        if (id != treeRequestId)
+        {
+            return;
+        }
+
+        treeLoading = false;
+        if (result.IsSuccess && result.Value is { } loaded)
+        {
+            tree = loaded;
+            treeCurrency = loaded.Currency;
+            collapsed.Clear();
+            treeRows = SalesTargetTreeRows.Flatten(loaded.Root, collapsed);
+        }
+        else
+        {
+            treeError = result.Error;
+        }
+    }
+
+    private static string BadgeHint(string badge) => badge switch
+    {
+        "exceed" => Texts.Get("crm.sales-tree.warn.children-exceed"),
+        "short" => Texts.Get("crm.sales-tree.warn.children-short"),
+        _ => Texts.Get("crm.sales-tree.warn.mixed-currency"),
+    };
+
+    private string ScopeText(SalesTargetDto target) => target.ScopeType switch
+    {
+        SalesTargetScopes.User => Texts.Get("crm.salesForecasts.userScope", Lookups.MemberName(target.ScopeUserId)),
+        SalesTargetScopes.Team => TeamName(target.ScopeTeamId),
+        _ => Texts.Get("crm.sales-scope.tenant"),
+    };
+
+    private string TeamName(Guid? id) =>
+        id is { } teamId && teams.FirstOrDefault(t => t.Id == teamId) is { } team ? $"{Texts.Get("crm.sales-scope.team")}: {team.Name}" : Texts.Get("crm.sales-scope.team");
+
+    private async Task EnsureTeamsAsync()
+    {
+        if (teamsLoaded)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<List<TeamDto>>("/api/teams");
+        teamsLoaded = true;
+        teamsFailed = result.Value is null;
+        // Departmanın otomatik varsayılan ekibi hedef kapsamı olamaz (sunucu yalnız elle kurulan ekipleri kabul eder).
+        teams = [.. (result.Value ?? []).Where(t => !t.IsDepartmentDefault)];
     }
 
     private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -327,7 +585,7 @@
     }
 
     private static string ValueText(SalesTargetDto target) =>
-        target.Metric == SalesTargetMetrics.WonAmount && target.Currency is { } currency
+        SalesTargetMetrics.IsAmount(target.Metric) && target.Currency is { } currency
             ? CrmLabels.Amount(target.Value, currency)
             : target.Value.ToString("N0", Regional.Numbers);
 
@@ -346,6 +604,7 @@
             Metric = target.Metric,
             Scope = target.ScopeType,
             UserId = target.ScopeUserId?.ToString() ?? string.Empty,
+            TeamId = target.ScopeTeamId?.ToString() ?? string.Empty,
             Currency = target.Currency ?? string.Empty,
             PeriodStart = target.PeriodStart,
             PeriodEnd = target.PeriodEnd,
@@ -375,15 +634,29 @@
     {
         if (form is { Id: null })
         {
-            form.Currency = form.Metric == SalesTargetMetrics.WonAmount ? Regional.Currency : string.Empty;
+            form.Currency = SalesTargetMetrics.IsAmount(form.Metric) ? Regional.Currency : string.Empty;
         }
     }
 
-    private void ScopeChanged()
+    private async Task ScopeChanged()
     {
-        if (form is { Scope: SalesTargetScopes.Tenant })
+        if (form is null)
+        {
+            return;
+        }
+
+        if (!SalesTargetTreeRows.NeedsUser(form.Scope))
         {
             form.UserId = string.Empty;
+        }
+
+        if (!SalesTargetTreeRows.NeedsTeam(form.Scope))
+        {
+            form.TeamId = string.Empty;
+        }
+        else
+        {
+            await EnsureTeamsAsync();
         }
     }
 
@@ -422,18 +695,19 @@
 
         busy = true;
         formMessage = null;
-        var isAmount = form.Metric == SalesTargetMetrics.WonAmount;
+        var isAmount = SalesTargetMetrics.IsAmount(form.Metric);
         var request = new SaveSalesTargetRequest(
             form.Metric,
             form.Scope,
-            form.Scope == SalesTargetScopes.User && Guid.TryParse(form.UserId, out var userId) ? userId : null,
+            SalesTargetTreeRows.NeedsUser(form.Scope) && Guid.TryParse(form.UserId, out var userId) ? userId : null,
             isAmount ? form.Currency.Trim().ToUpperInvariant() : null,
             form.PeriodStart ?? default,
             form.PeriodEnd ?? default,
             form.Value ?? 0m,
             string.IsNullOrWhiteSpace(form.Note) ? null : form.Note.Trim(),
             ValueEdited ? form.Reason.Trim() : null,
-            form.Version);
+            form.Version,
+            SalesTargetTreeRows.NeedsTeam(form.Scope) && Guid.TryParse(form.TeamId, out var teamId) ? teamId : null);
 
         var result = form.Id is { } id
             ? await Api.PutAsync<SalesTargetDto>($"{Url}/{id}", request)
@@ -447,6 +721,11 @@
             ResetFormState();
             success = created ? Texts.Get("crm.salesTargets.added") : Texts.Get("crm.salesTargets.updated");
             await LoadAsync(created ? 1 : page?.Page ?? 1);
+            if (tree is not null)
+            {
+                await LoadTreeAsync();
+            }
+
             return;
         }
 
@@ -481,6 +760,11 @@
             ResetFormState();
             success = Texts.Get("crm.salesTargets.deleted");
             await LoadAsync(1);
+            if (tree is not null)
+            {
+                await LoadTreeAsync();
+            }
+
             return;
         }
 
@@ -499,6 +783,8 @@
         public string Scope { get; set; } = SalesTargetScopes.Tenant;
 
         public string UserId { get; set; } = string.Empty;
+
+        public string TeamId { get; set; } = string.Empty;
 
         public string Currency { get; set; } = string.Empty;
 
