@@ -12332,6 +12332,7 @@
   "meta.setting.core.hierarchy.mode.description": "Menecer seçildikdə menecer tabeliyində olanların qeydlərini (istifadəçiyə təyin olunan menecerlər üzrə) oxuya bilər. Yalnız oxuma genişlənir; yazma və silmə icazəsi dəyişmir. Söndürülüdükdə menecer əlaqəsi saxlanılır, amma əhatəyə təsir etmir.",
   "meta.setting.core.hierarchy.mode.option.off": "Söndürülüb",
   "meta.setting.core.hierarchy.mode.option.manager": "Menecer",
+  "meta.setting.core.hierarchy.mode.option.position": "Mövqe",
   "meta.setting.core.hierarchy.depth": "İyerarxiya dərinliyi",
   "meta.setting.core.hierarchy.depth.group": "Menecer iyerarxiyası",
   "meta.setting.core.hierarchy.depth.description": "Menecerin neçə səviyyə aşağıdakı tabeliyində olanların qeydlərini görə biləcəyi (1-100). 1 yalnız birbaşa tabeliyində olanlardır.",
@@ -18350,5 +18351,6 @@
   "crm.share.reason.company-scope": "Qeydin şirkəti istifadəçinin çatdığı şirkətlərdən kənardadır",
   "crm.share.reason.license-read-only": "Lisenziya yalnız oxunur; yazma bağlıdır",
   "crm.share.reason.hierarchy": "Qeyd sahibi istifadəçinin rəhbər iyerarxiyasındadır",
+  "crm.share.reason.position-hierarchy": "Mövqe iyerarxiyası: qeyd sahibi istifadəçinin altındakı mövqedədir",
   "crm.share.reason.unknown": "Səbəb göstərilməyib"
 }

@@ -52,6 +52,7 @@ public static class RecordAccessText
         RecordAccessReasonDto.CompanyScope => "crm.share.reason.company-scope",
         RecordAccessReasonDto.LicenseReadOnly => "crm.share.reason.license-read-only",
         RecordAccessReasonDto.Hierarchy => "crm.share.reason.hierarchy",
+        RecordAccessReasonDto.PositionHierarchy => "crm.share.reason.position-hierarchy",
         _ => "crm.share.reason.unknown",
     };
 

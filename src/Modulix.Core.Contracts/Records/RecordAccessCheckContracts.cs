@@ -28,6 +28,9 @@ public enum RecordAccessReason
 
     /// <summary>Kayıt sahibi kullanıcının yönetici hiyerarşisindeki astı (ADR-0070); yalnızca okuma hakkı için.</summary>
     Hierarchy = 8,
+
+    /// <summary>Kayıt sahibi kullanıcının pozisyon hiyerarşisinde alt pozisyonda olması (ADR-0071); yalnızca okuma hakkı için.</summary>
+    PositionHierarchy = 9,
 }
 
 /// <summary>Tek hakkın kararı. <see cref="TeamName"/> yalnızca <see cref="RecordAccessReason.ShareTeam"/> için dolu.</summary>

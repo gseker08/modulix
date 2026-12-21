@@ -46,7 +46,7 @@ internal sealed class MembershipDataScope(
             // Okuma = temel ∪ yönetici hiyerarşisi (ADR-0070); temel tenant geneliyse (null) hiyerarşi etkisizdir.
             var (baseOwners, hierarchyAllowed) = await BaseOwnersAsync(tenant, entityKey, operation, cancellationToken);
             owners = baseOwners is not null && hierarchyAllowed
-                ? baseOwners.Union(await hierarchy.SubordinateUsersAsync(tenant, cancellationToken)).ToHashSet()
+                ? baseOwners.Union((await hierarchy.ReachAsync(tenant, cancellationToken)).Users).ToHashSet()
                 : baseOwners;
         }
         else

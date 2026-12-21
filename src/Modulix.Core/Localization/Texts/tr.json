@@ -12332,6 +12332,7 @@
   "meta.setting.core.hierarchy.mode.description": "Yönetici seçeneğinde bir yönetici, astlarının (kullanıcıya atanan yöneticiler üzerinden) kayıtlarını okuyabilir. Yalnızca okuma genişler; yazma ve silme yetkisi değişmez. Kapalıyken yönetici ilişkisi saklanır ama kapsamı etkilemez.",
   "meta.setting.core.hierarchy.mode.option.off": "Kapalı",
   "meta.setting.core.hierarchy.mode.option.manager": "Yönetici",
+  "meta.setting.core.hierarchy.mode.option.position": "Pozisyon",
   "meta.setting.core.hierarchy.depth": "Hiyerarşi derinliği",
   "meta.setting.core.hierarchy.depth.group": "Yönetici hiyerarşisi",
   "meta.setting.core.hierarchy.depth.description": "Yöneticinin kaç seviye aşağıdaki astların kayıtlarını görebileceği (1-100). 1 yalnızca doğrudan astlardır.",
@@ -18350,5 +18351,6 @@
   "crm.share.reason.company-scope": "Kaydın şirketi erişebildiği şirketler dışında",
   "crm.share.reason.license-read-only": "Lisans salt okunur; yazma kapalı",
   "crm.share.reason.hierarchy": "Kayıt sahibi kullanıcının yönetici hiyerarşisinde",
+  "crm.share.reason.position-hierarchy": "Pozisyon hiyerarşisi: kayıt sahibi, kullanıcının altındaki bir pozisyonda",
   "crm.share.reason.unknown": "Neden belirtilmedi"
 }

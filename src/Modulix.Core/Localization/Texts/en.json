@@ -12332,6 +12332,7 @@
   "meta.setting.core.hierarchy.mode.description": "With Manager selected, a manager can read the records of their reports (through the managers assigned to users). Only read access expands; write and delete permissions do not change. While off, manager links are kept but do not affect scope.",
   "meta.setting.core.hierarchy.mode.option.off": "Off",
   "meta.setting.core.hierarchy.mode.option.manager": "Manager",
+  "meta.setting.core.hierarchy.mode.option.position": "Position",
   "meta.setting.core.hierarchy.depth": "Hierarchy depth",
   "meta.setting.core.hierarchy.depth.group": "Manager hierarchy",
   "meta.setting.core.hierarchy.depth.description": "How many levels down a manager can see the records of reports (1-100). 1 means direct reports only.",
@@ -18350,5 +18351,6 @@
   "crm.share.reason.company-scope": "The record's company is outside the user's companies",
   "crm.share.reason.license-read-only": "License is read-only; writing is disabled",
   "crm.share.reason.hierarchy": "Record owner is in the user's manager hierarchy",
+  "crm.share.reason.position-hierarchy": "Position hierarchy: record owner is in a position below the user",
   "crm.share.reason.unknown": "No reason given"
 }

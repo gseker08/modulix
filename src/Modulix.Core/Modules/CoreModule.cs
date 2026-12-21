@@ -395,6 +395,7 @@ public sealed class CoreModule : IModule
     {
         public const string Off = "off";
         public const string Manager = "manager";
+        public const string Position = "position";
 
         public const int DefaultDepth = 3;
         public const int MinDepth = 1;
@@ -533,7 +534,7 @@ public sealed class CoreModule : IModule
         {
             Description = "Yönetici seçeneğinde bir yönetici, astlarının (kullanıcıya atanan yöneticiler üzerinden) kayıtlarını okuyabilir. "
                 + "Yalnızca okuma genişler; yazma ve silme yetkisi değişmez. Kapalıyken yönetici ilişkisi saklanır ama kapsamı etkilemez.",
-            Options = [new(HierarchyModes.Off, "Kapalı"), new(HierarchyModes.Manager, "Yönetici")],
+            Options = [new(HierarchyModes.Off, "Kapalı"), new(HierarchyModes.Manager, "Yönetici"), new(HierarchyModes.Position, "Pozisyon")],
         },
         new(SettingKeys.HierarchyDepth, "Hiyerarşi derinliği", HierarchyGroup, SettingType.Text, HierarchyModes.DefaultDepth.ToString(System.Globalization.CultureInfo.InvariantCulture))
         {
