@@ -157,6 +157,7 @@ internal sealed class DuplicateScanService(
             .ToListAsync(token);
         if (surplus.Count > 0)
         {
+            // Saklama sınırı: fazla taramalar (başka kullanıcılarınki dahil) kayıt boru hattı ve denetim kaydı olmadan silinir; sonuçlar türetilmiş veridir, kayıt değildir.
             await data.Set<DuplicateScan>().Where(s => surplus.Contains(s.Id)).ExecuteDeleteAsync(token);
         }
 
