@@ -115,7 +115,9 @@ public class LogisticsLaneRateTests(ModulixApiFactory factory) : IClassFixture<M
         var body = await overlap.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.UnprocessableEntity, overlap.StatusCode);
         Assert.Contains("2030-01-01", body);
-        Assert.DoesNotContain("7431", body);
+        // Tam tutar aranır: yanıttaki rastgele izleme kimliğinde "7431" tesadüfen geçebilir.
+        Assert.DoesNotContain("7431.29", body);
+        Assert.DoesNotContain("7431,29", body);
 
         // Pasif tarife çakışmaz; pasifi etkine almak çakışırsa reddedilir.
         var passive = await RateAsync(admin, customerLane, "2030-03-01", "2030-04-30", 20m, active: false);
@@ -221,7 +223,8 @@ public class LogisticsLaneRateTests(ModulixApiFactory factory) : IClassFixture<M
 
         // Denetim kaydı: freight.read'siz kullanıcı geçmişte tutarı görmez.
         var history = await (await rateReader.GetAsync($"{Rates}/{rate.Id}/history")).Content.ReadAsStringAsync();
-        Assert.DoesNotContain("7431", history);
+        Assert.DoesNotContain("7431.29", history);
+        Assert.DoesNotContain("7431,29", history);
         var adminHistory = (await admin.GetFromJsonAsync<Modulix.Shared.Audit.AuditPageResponse>($"{Rates}/{rate.Id}/history"))!;
         Assert.NotEmpty(adminHistory.Items);
     }
