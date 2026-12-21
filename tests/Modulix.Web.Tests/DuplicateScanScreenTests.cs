@@ -86,4 +86,12 @@ public class DuplicateScanScreenTests
         Assert.True(DuplicateScanText.CanExport(true));
         Assert.False(DuplicateScanText.CanExport(false));
     }
+
+    [Fact]
+    public void PageAccess_TaramaIzniOlanKullaniciSayfayiAcar()
+    {
+        Assert.Contains(Modulix.Shared.Crm.CrmAccess.DuplicateScansRun, DuplicateScanText.PageAccess);
+        Assert.Contains(Modulix.Shared.Crm.CrmAccess.DuplicateScansRead, DuplicateScanText.PageAccess);
+        Assert.Contains(Modulix.Shared.Crm.CrmAccess.DuplicateRulesRead, DuplicateScanText.PageAccess);
+    }
 }

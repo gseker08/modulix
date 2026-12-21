@@ -87,4 +87,7 @@ public static class DuplicateScanText
 
     /// <summary>Ekran en az bir izinle açılır: çalıştırma ya da okuma.</summary>
     public static bool CanView(bool canRun, bool canRead) => canRun || canRead;
+
+    /// <summary>Veri yönetimi sayfasını açan izinler: kural okuma ya da tarama çalıştırma/okuma (tarama izni yalnız tarama sekmesini açar).</summary>
+    public static IReadOnlyList<string> PageAccess { get; } = [CrmAccess.DuplicateRulesRead, CrmAccess.DuplicateScansRun, CrmAccess.DuplicateScansRead];
 }

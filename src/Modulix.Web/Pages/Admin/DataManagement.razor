@@ -434,8 +434,8 @@
     private const string OnSaveKey = "crm.duplicate-detection.on-save";
     private const string OnConvertKey = "crm.duplicate-detection.on-lead-convert";
 
-    // Sunucuda GET uçları crm.duplicate-rules.read ister; yönetme izni tek başına ekranı açmaz.
-    private static readonly IReadOnlyList<string> AllowedPermissions = [CrmAccess.DuplicateRulesRead];
+    // Sunucuda kural GET uçları crm.duplicate-rules.read ister; yönetme izni tek başına ekranı açmaz. Tarama izinleri (run/read) yalnız tarama sekmesini açar.
+    private static readonly IReadOnlyList<string> AllowedPermissions = DuplicateScanText.PageAccess;
 
     private sealed class ConditionRow
     {
@@ -446,9 +446,10 @@
         public int? Length { get; set; }
     }
 
-    private static IReadOnlyList<ViewOption> Tabs =>
+    // Kural okuma izni olmayan (yalnız tarama izni olan) kullanıcıya kurallar sekmesi gösterilmez.
+    private IReadOnlyList<ViewOption> Tabs =>
     [
-        new(rulesTab, Texts.Get("dedup.tab.rules"), Icon: "layers"),
+        .. CanReadRules ? [new ViewOption(rulesTab, Texts.Get("dedup.tab.rules"), Icon: "layers")] : Array.Empty<ViewOption>(),
         new(scanTab, Texts.Get("dedup.tab.scan"), Icon: "search"),
         new(deleteTab, Texts.Get("dedup.tab.delete"), Icon: "trash"),
         new(importTab, Texts.Get("dedup.tab.import"), Icon: "inbox"),
@@ -491,9 +492,15 @@
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
-        if (Session.Can(CrmAccess.DuplicateRulesRead))
+        if (CanReadRules)
         {
             await LoadAsync();
+        }
+        else if (DuplicateScanText.CanView(CanRunScan, CanReadScan))
+        {
+            // Kural okuma izni yok: yalnız tarama sekmesi açılır.
+            tab = scanTab;
+            await LoadScansAsync();
         }
 
         loading = false;
@@ -811,11 +818,14 @@
     private bool scanRunning;
     private bool showDismissals;
 
+    private bool CanReadRules => Session.Can(CrmAccess.DuplicateRulesRead);
+
     private bool CanRunScan => Session.Can(CrmAccess.DuplicateScansRun);
 
     private bool CanReadScan => Session.Can(CrmAccess.DuplicateScansRead);
 
-    private bool HasPublishedRule => rules.Any(r => r.EntityType == scanType && r.Status == DuplicateRuleText.Published);
+    // Kural listesi okunamıyorsa (yalnız tarama izni) yayın durumunu sunucu denetler (422).
+    private bool HasPublishedRule => !CanReadRules || rules.Any(r => r.EntityType == scanType && r.Status == DuplicateRuleText.Published);
 
     private bool CanMerge(string type) => DuplicateScanText.MergePermission(type) is { } permission && Session.Can(permission);
 
@@ -945,6 +955,12 @@
         {
             Toasts.Success(Texts.Get("dedup.scan.dismissed"));
             await OpenScanAsync(scanId, detail?.Page ?? 1);
+            if (detail is { Groups.Count: 0, TotalGroups: > 0 } emptyPage)
+            {
+                // Son sayfadaki son grup işaretlendi: son dolu sayfaya dön.
+                await OpenScanAsync(scanId, (emptyPage.TotalGroups + emptyPage.PageSize - 1) / emptyPage.PageSize);
+            }
+
             await LoadScansAsync();
         }
         else
