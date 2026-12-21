@@ -196,6 +196,17 @@ internal static class LogisticsEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         });
 
+        group.MapGet("/profitability/routes", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
+        {
+            if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
+            {
+                return problem;
+            }
+
+            var result = await profitability.RoutesAsync(start, end, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        });
+
         group.MapGet("/profitability/trips/export", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
         {
             if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)

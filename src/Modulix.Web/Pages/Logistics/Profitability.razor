@@ -152,6 +152,48 @@
 
         <p class="text-muted">@Texts.Get("logistics.profitability.note")</p>
     }
+    else if (view == "routes" && routes is not null)
+    {
+        @if (routes.Items.Count == 0)
+        {
+            <EmptyState Title="@Texts.Get("logistics.profitability.empty")" Icon="trending-up" />
+        }
+        else
+        {
+            <table class="record-table">
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.route")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.currency")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.shipments")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.freight")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.direct-trips")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.direct-cost")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.direct-margin")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.unallocated")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (RouteProfitRowDto row in routes.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("logistics.profitability.col.route")"><strong>@RouteText(row)</strong></td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.currency")">@row.Currency</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.shipments")">@row.ShipmentCount.ToString("N0", Regional.Numbers)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.freight")">@Money(row.Freight, row.Currency)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.direct-trips")">@row.DirectTripCount.ToString("N0", Regional.Numbers)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.direct-cost")">@Money(row.DirectCost, row.Currency)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.direct-margin")" class="@MarginClass(row.DirectMargin)">@Money(row.DirectMargin, row.Currency)@Percent(row.DirectMarginPercent)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.unallocated")">@row.UnallocatedTripCount.ToString("N0", Regional.Numbers)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <p class="text-muted">@Texts.Get("logistics.profitability.note")</p>
+        <p class="text-muted">@Texts.Get("logistics.profitability.route.note")</p>
+    }
 </AuthGate>
 </AuthGate>
 </AuthGate>
@@ -165,6 +207,7 @@
     private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
     private TripProfitabilityDto? trips;
     private CustomerProfitabilityDto? customers;
+    private RouteProfitabilityDto? routes;
     private string? message;
     private bool loading = true;
 
@@ -172,6 +215,7 @@
     [
         new ViewOption("trips", Texts.Get("logistics.profitability.view.trips"), Icon: "map-pin"),
         new ViewOption("customers", Texts.Get("logistics.profitability.view.customers"), Icon: "users"),
+        new ViewOption("routes", Texts.Get("logistics.profitability.view.routes"), Icon: "route"),
     ];
 
     private string Range => $"from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
@@ -194,6 +238,13 @@
             message = result.Error;
         }
 
+        if (message is null)
+        {
+            var result = await Api.GetAsync<RouteProfitabilityDto>($"/api/logistics/profitability/routes?{Range}");
+            routes = result.Value;
+            message = result.Error;
+        }
+
         loading = false;
     }
 
@@ -202,6 +253,15 @@
         var result = await Api.GetAsync<TripProfitabilityDto>($"/api/logistics/profitability/trips?{Range}&page={pageNumber}&pageSize={ListPaging.Size}");
         trips = result.Value;
         message = result.Error;
+    }
+
+    // Güzergâh "Çıkış → Varış" yazılır; şehri boş sevkiyat "Belirtilmemiş" görünür.
+    private static string RouteText(RouteProfitRowDto row) => $"{Place(row.OriginCity, row.OriginCountry)} → {Place(row.DestinationCity, row.DestinationCountry)}";
+
+    private static string Place(string city, string country)
+    {
+        string name = string.IsNullOrWhiteSpace(city) ? Texts.Get("logistics.profitability.route.unspecified") : city;
+        return string.IsNullOrWhiteSpace(country) ? name : $"{name}, {country}";
     }
 
     private static string MarginClass(decimal? margin) => margin < 0 ? "text-danger" : string.Empty;
