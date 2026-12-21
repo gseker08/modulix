@@ -112,6 +112,9 @@ internal sealed class CrmStoreContext(
 
     /// <summary>İsteği yapan kullanıcı; aktif tenant yoksa null.</summary>
     public Guid? CurrentUserId => tenant.Current?.UserId;
+
+    /// <summary>İsteği yapan kullanıcının aktif tenant'taki üyeliği; aktif tenant yoksa null (toplu mükerrer taramasının sahiplik denetimi).</summary>
+    public Guid? CurrentMembershipId => tenant.Current?.MembershipId;
 }
 
 /// <summary>

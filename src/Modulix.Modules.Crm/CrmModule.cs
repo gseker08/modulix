@@ -201,6 +201,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string LeadAssignmentRuleMember = "crm.lead-assignment-rule-member";
         public const string DuplicateRule = "crm.duplicate-rule";
         public const string DuplicateRuleCondition = "crm.duplicate-rule-condition";
+        public const string DuplicateScan = "crm.duplicate-scan";
+        public const string DuplicateDismissal = "crm.duplicate-dismissal";
         public const string QuickCampaign = "crm.quick-campaign";
         public const string QuickCampaignTarget = "crm.quick-campaign-target";
         public const string Activity = "crm.activity";
@@ -1117,6 +1119,15 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             References = new Dictionary<string, string> { ["ruleId"] = Entities.DuplicateRule },
         },
+        new(Entities.DuplicateScan, "Toplu mükerrer taraması (CRM)", Permissions.DuplicateScansRead, new Dictionary<string, string>
+        {
+            ["entityType"] = "Kayıt türü", ["status"] = "Durum", ["startedBy"] = "Başlatan", ["startedAt"] = "Başlangıç", ["finishedAt"] = "Bitiş",
+            ["readCount"] = "Okunan kayıt", ["groupCount"] = "Grup sayısı", ["isPartial"] = "Kısmi", ["partialReason"] = "Kısmi nedeni",
+        }),
+        new(Entities.DuplicateDismissal, "Mükerrer değil işareti (CRM)", Permissions.DuplicateScansRead, new Dictionary<string, string>
+        {
+            ["entityType"] = "Kayıt türü", ["lowId"] = "Kayıt 1", ["highId"] = "Kayıt 2", ["dismissedBy"] = "İşaretleyen", ["createdAt"] = "Tarih",
+        }),
         new(Entities.QuickCampaign, "Hızlı kampanya (CRM)", Permissions.QuickCampaignsRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["activityType"] = "Aktivite türü", ["ownerMode"] = "Sorumlu kipi", ["ownerUserId"] = "Sorumlu", ["subject"] = "Konu",
@@ -1667,6 +1678,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, DuplicateRuleRecordStore>();
         services.AddScoped<IRecordStore, DuplicateRuleConditionRecordStore>();
         services.AddScoped<DuplicateRuleEngine>();
+        services.AddScoped<DuplicateScanGate>();
+        services.AddScoped<IRecordStore, DuplicateScanRecordStore>();
+        services.AddScoped<IRecordStore, DuplicateDismissalRecordStore>();
+        services.AddScoped<DuplicateRecordDirectory>();
+        services.AddScoped<DuplicateScanService>();
         services.AddScoped<QuickCampaignGate>();
         services.AddScoped<IRecordStore, QuickCampaignRecordStore>();
         services.AddScoped<IRecordStore, QuickCampaignTargetRecordStore>();
