@@ -1,0 +1,749 @@
+@page "/yonetim/pozisyonlar"
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.admin.positions") · Modulix</PageTitle>
+
+@* Pozisyon ağacı (ADR-0071). Üstte hiyerarşi kipi ve derinliği, solda ağaç, sağda seçili pozisyonun kimlik kartı, komutları ve sekmeleri. Seçim ?id= ile adreste durur. *@
+<AuthGate Permission="@CoreAccess.ManageUsers">
+    <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
+
+    <div class="page-header">
+        <h1>@Texts.Get("nav.app.admin.positions")</h1>
+    </div>
+
+    <p class="text-muted">@Texts.Get("admin.positions.intro")</p>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (settingsLoaded)
+    {
+        <form class="record-form settings-group" novalidate @onsubmit="SaveHierarchyAsync" @onsubmit:preventDefault>
+            <div class="form-grid">
+                <div>
+                    <label class="form-label" for="pos-mode">@Texts.Get("admin.positions.hierarchy.mode")</label>
+                    <select id="pos-mode" class="form-select" @bind="mode" disabled="@(!canWriteSettings || hierarchyBusy)">
+                        <option value="off">@Texts.Get("admin.positions.mode.off")</option>
+                        <option value="manager">@Texts.Get("admin.positions.mode.manager")</option>
+                        <option value="position">@Texts.Get("admin.positions.mode.position")</option>
+                    </select>
+                    <FieldError Field="@SettingKeys.HierarchyMode" Errors="hierarchyErrors" />
+                </div>
+                <div>
+                    <label class="form-label" for="pos-depth">@Texts.Get("admin.positions.hierarchy.depth")</label>
+                    <input id="pos-depth" class="form-control" type="number" min="1" max="100" @bind="depth" @bind:event="oninput" disabled="@(!canWriteSettings || hierarchyBusy)" />
+                    <FieldError Field="@SettingKeys.HierarchyDepth" Errors="hierarchyErrors" />
+                </div>
+            </div>
+            <p class="text-muted small">@Texts.Get(canWriteSettings ? "admin.positions.hierarchy.help" : "admin.positions.hierarchy.readonly")</p>
+            @if (canWriteSettings)
+            {
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-tonal" disabled="@hierarchyBusy" aria-busy="@(hierarchyBusy ? "true" : "false")">@Texts.Get("admin.positions.hierarchy.save")</button>
+                </div>
+            }
+        </form>
+    }
+
+    @if (positions is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+    }
+    else
+    {
+        <div class="unit-split">
+            <div class="unit-pane">
+                <div class="list-toolbar">
+                    <button type="button" class="btn btn-primary" @onclick="() => OpenAdd(null)">
+                        <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.positions.new")
+                    </button>
+                </div>
+                <PositionTree Positions="positions" SelectedId="selectedId" OnSelect="SelectAsync" />
+            </div>
+            <div class="unit-detail">
+                @if (selected is null)
+                {
+                    @if (positions.Count == 0)
+                    {
+                        <EmptyState Compact="true" Title="@Texts.Get("admin.positions.empty")" />
+                    }
+                    else
+                    {
+                        <LoadingState />
+                    }
+                }
+                else
+                {
+                    var position = selected;
+                    <div class="identity-card">
+                        <div class="identity-main">
+                            <h1>@position.Name</h1>
+                            <span class="identity-sub"><AppIcon Name="layers" Size="16" /> @PathOf(position)</span>
+                        </div>
+                        <div class="header-meta">
+                            <span class="badge @(position.IsActive ? "text-bg-success" : "text-bg-secondary")">@(position.IsActive ? Texts.Get("admin.positions.active") : Texts.Get("admin.positions.closed"))</span>
+                            <span class="badge tag">@Texts.Get("admin.positions.level", DepthOf(position) + 1)</span>
+                        </div>
+                    </div>
+
+                    <div class="unit-cmd-bar list-toolbar" role="toolbar" aria-label="@Texts.Get("admin.positions.commands")">
+                        <button type="button" class="btn btn-tonal" disabled="@(!position.IsActive)" @onclick="() => OpenAdd(position.Id)">
+                            <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.positions.cmd.addChild")
+                        </button>
+                        <button type="button" class="btn btn-tonal" disabled="@(!position.IsActive)" @onclick="OpenMove">
+                            <AppIcon Name="arrow-left-right" Size="16" /> @Texts.Get("admin.positions.cmd.changeParent")
+                        </button>
+                        <button type="button" class="btn btn-tonal" disabled="@(!position.IsActive)" @onclick="OpenAssign">
+                            <AppIcon Name="users" Size="16" /> @Texts.Get("admin.positions.cmd.assign")
+                        </button>
+                        @if (position.IsActive)
+                        {
+                            <ConfirmAction Class="btn btn-tonal" AriaLabel="@Texts.Get("admin.positions.cmd.close")"
+                                           Question="@Texts.Get("admin.positions.closeQuestion", position.Name)" OnConfirm="ToggleActiveAsync">
+                                @Texts.Get("admin.positions.cmd.close")
+                            </ConfirmAction>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="ToggleActiveAsync">@Texts.Get("admin.positions.cmd.reopen")</button>
+                        }
+                        <CopyLinkButton Url="@PositionLink(position.Id)" />
+                        <span class="list-toolbar-spacer"></span>
+                        <ConfirmAction Class="btn btn-outline-danger" Icon="trash" AriaLabel="@Texts.Get("admin.positions.cmd.delete")"
+                                       Question="@Texts.Get("admin.positions.deleteQuestion", position.Name)" OnConfirm="DeleteAsync">
+                            @Texts.Get("admin.positions.cmd.delete")
+                        </ConfirmAction>
+                    </div>
+
+                    <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("admin.positions.tabs")" />
+
+                    <TabPanel State="tabs" Key="genel">
+                        <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                            <h2>@Texts.Get("admin.positions.section")</h2>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="pos-name">@Texts.Get("admin.positions.name")</label>
+                                    <input id="pos-name" class="form-control" maxlength="200" @bind="name" @bind:event="oninput" />
+                                    <FieldError Field="name" Errors="errors" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                            </div>
+                        </form>
+                    </TabPanel>
+
+                    <TabPanel State="tabs" Key="kullanicilar">
+                        @if (members is null)
+                        {
+                            <LoadingState />
+                        }
+                        else if (members.Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("admin.positions.members.empty")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <thead><tr><th>@Texts.Get("admin.userDetail.user")</th><th>@Texts.Get("common.field.email")</th><th></th></tr></thead>
+                                <tbody>
+                                    @foreach (var member in members)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("admin.userDetail.user")" class="primary"><a href="yonetim/kullanicilar/@member.MembershipId">@member.DisplayName</a></td>
+                                            <td data-label="@Texts.Get("common.field.email")">@member.Email</td>
+                                            <td class="actions">
+                                                <ConfirmAction Class="btn btn-outline-danger btn-sm" Icon="x" AriaLabel="@Texts.Get("admin.positions.members.remove")"
+                                                               Question="@Texts.Get("admin.positions.members.removeQuestion", member.DisplayName)"
+                                                               OnConfirm="() => RemoveMemberAsync(member.MembershipId)">
+                                                    @Texts.Get("admin.positions.members.remove")
+                                                </ConfirmAction>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </TabPanel>
+
+                    <TabPanel State="tabs" Key="alt">
+                        @if (Children().Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("admin.positions.noChildren")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <thead>
+                                    <tr><th>@Texts.Get("admin.positions.name")</th><th>@Texts.Get("admin.positions.col.users")</th><th>@Texts.Get("common.field.status")</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var child in Children())
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("admin.positions.name")" class="primary"><button type="button" class="btn btn-link" @onclick="() => SelectAsync(child.Id)">@child.Name</button></td>
+                                            <td data-label="@Texts.Get("admin.positions.col.users")">@child.MemberCount</td>
+                                            <td data-label="@Texts.Get("common.field.status")">@(child.IsActive ? Texts.Get("admin.positions.active") : Texts.Get("admin.positions.closed"))</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </TabPanel>
+
+                    <Modal Open="moveOpen" Title="@Texts.Get("admin.positions.cmd.changeParent")" Subtitle="@position.Name" OnClose="CloseMove">
+                        <ChildContent>
+                            @if (moveError is not null)
+                            {
+                                <div class="alert alert-danger" role="alert">@moveError</div>
+                            }
+                            <div class="unit-move-pair">
+                                <div>
+                                    <label class="form-label" for="pos-move-current">@Texts.Get("admin.positions.move.current")</label>
+                                    <input id="pos-move-current" class="form-control" value="@ParentPath(position)" disabled />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="pos-move-new">@Texts.Get("admin.positions.move.new")</label>
+                                    <select id="pos-move-new" class="form-select" @bind="newParent">
+                                        <option value="">@Texts.Get("admin.positions.parentNone")</option>
+                                        @foreach (var candidate in ParentCandidates(position))
+                                        {
+                                            <option value="@candidate.Id">@PathOf(candidate)</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="parentPositionId" Errors="moveErrors" />
+                                </div>
+                            </div>
+                        </ChildContent>
+                        <Footer>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CloseMove">@Texts.Get("common.cancel")</button>
+                            <button type="button" class="btn btn-primary" disabled="@moveBusy" aria-busy="@(moveBusy ? "true" : "false")" @onclick="MoveAsync">@Texts.Get("admin.positions.move.submit")</button>
+                        </Footer>
+                    </Modal>
+
+                    <PickDialog TKey="Guid" Open="assignOpen && assignLoaded" Title="@Texts.Get("admin.positions.cmd.assign")" Subtitle="@position.Name"
+                                SearchPlaceholder="@Texts.Get("admin.positions.assign.search")" Items="assignItems" Selected="assignSelected" Icon="user"
+                                SaveLabel="@Texts.Get("common.save")" Busy="assignBusy" Error="@assignError" OnSave="AssignAsync" OnClose="CloseAssign" />
+                }
+            </div>
+        </div>
+
+        <Modal Open="addOpen" Title="@Texts.Get("admin.positions.add.title")" OnClose="CloseAdd">
+            <ChildContent>
+                @if (addError is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@addError</div>
+                }
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="pos-add-name">@Texts.Get("admin.positions.name")</label>
+                        <input id="pos-add-name" class="form-control" maxlength="200" placeholder="@Texts.Get("admin.positions.namePlaceholder")" @bind="addName" @bind:event="oninput" />
+                        <FieldError Field="name" Errors="addErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="pos-add-parent">@Texts.Get("admin.positions.parent")</label>
+                        <select id="pos-add-parent" class="form-select" @bind="addParent">
+                            <option value="">@Texts.Get("admin.positions.parentNone")</option>
+                            @foreach (var candidate in positions.Where(p => p.IsActive).OrderBy(p => PathOf(p), StringComparer.CurrentCulture))
+                            {
+                                <option value="@candidate.Id">@PathOf(candidate)</option>
+                            }
+                        </select>
+                        <FieldError Field="parentPositionId" Errors="addErrors" />
+                    </div>
+                </div>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseAdd">@Texts.Get("common.cancel")</button>
+                <button type="button" class="btn btn-primary" disabled="@(addBusy || string.IsNullOrWhiteSpace(addName))" aria-busy="@(addBusy ? "true" : "false")" @onclick="AddAsync">@Texts.Get("admin.positions.add.submit")</button>
+            </Footer>
+        </Modal>
+    }
+</AuthGate>
+
+@code {
+    [SupplyParameterFromQuery(Name = "id")] public Guid? Id { get; set; }
+
+    private readonly TabState tabs = new("genel");
+    private List<PositionDto>? positions;
+    private PositionDto? selected;
+    private Guid? selectedId;
+    private List<PositionMemberDto>? members;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool busy;
+
+    // Hiyerarşi kartı.
+    private bool settingsLoaded;
+    private bool canWriteSettings;
+    private bool hierarchyBusy;
+    private string mode = "off";
+    private int depth = 3;
+    private SettingDto? modeSetting;
+    private SettingDto? depthSetting;
+    private IReadOnlyDictionary<string, string[]>? hierarchyErrors;
+
+    // Genel sekmesi.
+    private string name = string.Empty;
+
+    // Ekleme penceresi.
+    private bool addOpen;
+    private bool addBusy;
+    private string addName = string.Empty;
+    private string addParent = string.Empty;
+    private string? addError;
+    private IReadOnlyDictionary<string, string[]>? addErrors;
+
+    // Üst pozisyonu değiştirme penceresi.
+    private bool moveOpen;
+    private bool moveBusy;
+    private string newParent = string.Empty;
+    private string? moveError;
+    private IReadOnlyDictionary<string, string[]>? moveErrors;
+
+    // Kullanıcı atama penceresi.
+    private bool assignOpen;
+    private bool assignLoaded;
+    private bool assignBusy;
+    private string? assignError;
+    private IReadOnlyList<PickItem<Guid>> assignItems = [];
+    private IReadOnlyList<Guid> assignSelected = [];
+
+    private IReadOnlyList<TabItem> TabItems =>
+    [
+        new("genel", Texts.Get("admin.positions.tab.general")),
+        new("kullanicilar", Texts.Get("admin.positions.tab.users"), members?.Count ?? selected?.MemberCount),
+        new("alt", Texts.Get("admin.positions.tab.children"), Children().Count),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CoreAccess.ManageUsers))
+        {
+            canWriteSettings = Session.Can(CoreAccess.ManageSettings);
+            await LoadHierarchyAsync();
+            await LoadPositionsAsync();
+        }
+    }
+
+    // Seçim adresteki ?id= değerinden gelir (yoksa ya da geçersizse ilk kök); yenilemede ve derin bağlantıda aynı pozisyon açılır.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (positions is null)
+        {
+            return;
+        }
+
+        Guid? target = Id is { } id && positions.Any(p => p.Id == id)
+            ? id
+            : positions.Where(p => p.ParentPositionId is null).OrderBy(p => p.Name, StringComparer.CurrentCulture).FirstOrDefault()?.Id;
+        if (target != selectedId)
+        {
+            selectedId = target;
+            await LoadSelectedAsync();
+        }
+    }
+
+    private async Task LoadHierarchyAsync()
+    {
+        var result = await Api.GetAsync<SettingsResponse>("/api/settings");
+        if (result.Value is not { } response)
+        {
+            return;
+        }
+
+        modeSetting = response.Settings.FirstOrDefault(s => s.Key == SettingKeys.HierarchyMode);
+        depthSetting = response.Settings.FirstOrDefault(s => s.Key == SettingKeys.HierarchyDepth);
+        if (modeSetting is null || depthSetting is null)
+        {
+            return;
+        }
+
+        mode = modeSetting.Value;
+        depth = int.TryParse(depthSetting.Value, out var parsed) ? parsed : 3;
+        settingsLoaded = true;
+    }
+
+    private async Task SaveHierarchyAsync()
+    {
+        if (modeSetting is null || depthSetting is null)
+        {
+            return;
+        }
+
+        hierarchyBusy = true;
+        var values = new Dictionary<string, SettingWriteDto>
+        {
+            [SettingKeys.HierarchyMode] = new(mode, modeSetting.Version),
+            [SettingKeys.HierarchyDepth] = new(depth.ToString(System.Globalization.CultureInfo.InvariantCulture), depthSetting.Version),
+        };
+        var result = await Api.PutAsync<SettingsResponse>("/api/settings", new SaveSettingsRequest(values));
+        hierarchyBusy = false;
+        hierarchyErrors = result.FieldErrors;
+        if (result.Value is not null)
+        {
+            message = null;
+            await LoadHierarchyAsync();
+            Toasts.Success(Texts.Get("admin.positions.hierarchy.saved"));
+            return;
+        }
+
+        message = result.FieldErrors.Count > 0 ? null : result.Error;
+    }
+
+    private async Task LoadPositionsAsync()
+    {
+        var result = await Api.GetAsync<List<PositionDto>>("/api/positions");
+        positions = result.Value;
+        message = result.Error;
+        if (selectedId is { } id)
+        {
+            selected = positions?.FirstOrDefault(p => p.Id == id);
+            name = selected?.Name ?? string.Empty;
+        }
+    }
+
+    private async Task LoadSelectedAsync()
+    {
+        selected = null;
+        members = null;
+        errors = null;
+        if (selectedId is not { } id)
+        {
+            return;
+        }
+
+        selected = positions?.FirstOrDefault(p => p.Id == id);
+        name = selected?.Name ?? string.Empty;
+        await LoadMembersAsync();
+    }
+
+    private async Task LoadMembersAsync()
+    {
+        if (selectedId is not { } id)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<List<PositionMemberDto>>($"/api/positions/{id}/members");
+        if (selectedId != id)
+        {
+            return;
+        }
+
+        members = result.Value ?? [];
+        if (result.Error is not null)
+        {
+            message = result.Error;
+        }
+    }
+
+    private Task SelectAsync(Guid id)
+    {
+        Navigation.NavigateTo($"yonetim/pozisyonlar?id={id}");
+        return Task.CompletedTask;
+    }
+
+    private string PositionLink(Guid id) => Navigation.ToAbsoluteUri($"yonetim/pozisyonlar?id={id}").ToString();
+
+    private List<PositionDto> Children() =>
+        positions is null || selectedId is not { } id
+            ? []
+            : positions.Where(p => p.ParentPositionId == id).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList();
+
+    private IEnumerable<PositionDto> Ancestry(PositionDto position)
+    {
+        var byId = (positions ?? []).ToDictionary(p => p.Id);
+        var chain = new List<PositionDto> { position };
+        var current = position.ParentPositionId;
+        while (current is { } id && byId.TryGetValue(id, out var parent) && chain.Count <= byId.Count)
+        {
+            chain.Insert(0, parent);
+            current = parent.ParentPositionId;
+        }
+
+        return chain;
+    }
+
+    private string PathOf(PositionDto position) => string.Join(" › ", Ancestry(position).Select(p => p.Name));
+
+    private int DepthOf(PositionDto position) => Ancestry(position).Count() - 1;
+
+    private string ParentPath(PositionDto position) =>
+        positions?.FirstOrDefault(p => p.Id == position.ParentPositionId) is { } parent ? PathOf(parent) : Texts.Get("admin.positions.parentNone");
+
+    /// <summary>Başarısız yazmadan sonra liste yeniden yüklenir: sürüm çakışmasında (409) güncel sürüm alınır.</summary>
+    private async Task ReloadAfterFailureAsync()
+    {
+        await LoadPositionsAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PutAsync<PositionDto>($"/api/positions/{selected.Id}",
+            new SavePositionRequest(name.Trim(), selected.ParentPositionId, selected.IsActive, selected.Version));
+        busy = false;
+        errors = result.FieldErrors;
+        if (result.Value is not null)
+        {
+            message = null;
+            await LoadPositionsAsync();
+            Toasts.Success(Texts.Get("admin.positions.saved"));
+            return;
+        }
+
+        message = result.FieldErrors.Count > 0 ? null : result.Error;
+        if (result.FieldErrors.Count == 0)
+        {
+            message = $"{result.Error} {Texts.Get("admin.positions.reloaded")}";
+            await ReloadAfterFailureAsync();
+        }
+    }
+
+    private async Task ToggleActiveAsync()
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var open = selected.IsActive;
+        var result = await Api.PutAsync<PositionDto>($"/api/positions/{selected.Id}",
+            new SavePositionRequest(selected.Name, selected.ParentPositionId, !open, selected.Version));
+        busy = false;
+        if (result.Value is not null)
+        {
+            message = null;
+            await LoadPositionsAsync();
+            Toasts.Success(open ? Texts.Get("admin.positions.closedDone") : Texts.Get("admin.positions.reopenedDone"));
+            return;
+        }
+
+        message = $"{result.Error} {Texts.Get("admin.positions.reloaded")}";
+        await ReloadAfterFailureAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        Guid? parentId = selected.ParentPositionId;
+        busy = true;
+        var result = await Api.DeleteAsync($"/api/positions/{selected.Id}");
+        busy = false;
+        if (result.Error is { } error)
+        {
+            message = error;
+            return;
+        }
+
+        message = null;
+        Toasts.Success(Texts.Get("admin.positions.deleted"));
+        selectedId = null;
+        await LoadPositionsAsync();
+        if (parentId is { } parent && positions!.Any(p => p.Id == parent))
+        {
+            await SelectAsync(parent);
+        }
+        else
+        {
+            Navigation.NavigateTo("yonetim/pozisyonlar");
+            selectedId = null;
+            await OnParametersSetAsync();
+        }
+    }
+
+    // ---- Ekle ----
+
+    private void OpenAdd(Guid? parentId)
+    {
+        (addName, addParent, addError, addErrors) = (string.Empty, parentId?.ToString() ?? string.Empty, null, null);
+        addOpen = true;
+    }
+
+    private void CloseAdd() => addOpen = false;
+
+    private async Task AddAsync()
+    {
+        addBusy = true;
+        Guid? parentId = Guid.TryParse(addParent, out var parsed) ? parsed : null;
+        var result = await Api.PostAsync<PositionDto>("/api/positions", new SavePositionRequest(addName.Trim(), parentId, true, 0));
+        addBusy = false;
+        addErrors = result.FieldErrors;
+        if (result.Value is { } created)
+        {
+            addOpen = false;
+            message = null;
+            await LoadPositionsAsync();
+            Toasts.Success(Texts.Get("admin.positions.created"));
+            await SelectAsync(created.Id);
+            return;
+        }
+
+        addError = result.FieldErrors.Count > 0 ? null : result.Error;
+    }
+
+    // ---- Üst pozisyonu değiştir ----
+
+    /// <summary>Taşınan pozisyon ile alt ağacı üst olamaz; kapalılar ve mevcut üst listede yoktur.</summary>
+    private IReadOnlyList<PositionDto> ParentCandidates(PositionDto position)
+    {
+        var all = positions ?? [];
+        var subtree = new HashSet<Guid> { position.Id };
+        var queue = new Queue<Guid>([position.Id]);
+        while (queue.Count > 0)
+        {
+            var parent = queue.Dequeue();
+            foreach (var child in all.Where(p => p.ParentPositionId == parent && subtree.Add(p.Id)))
+            {
+                queue.Enqueue(child.Id);
+            }
+        }
+
+        return all
+            .Where(p => p.IsActive && !subtree.Contains(p.Id))
+            .OrderBy(p => PathOf(p), StringComparer.CurrentCulture)
+            .ToList();
+    }
+
+    private void OpenMove()
+    {
+        (newParent, moveError, moveErrors) = (selected?.ParentPositionId?.ToString() ?? string.Empty, null, null);
+        moveOpen = true;
+    }
+
+    private void CloseMove() => moveOpen = false;
+
+    private async Task MoveAsync()
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        moveBusy = true;
+        Guid? parentId = Guid.TryParse(newParent, out var parsed) ? parsed : null;
+        var result = await Api.PutAsync<PositionDto>($"/api/positions/{selected.Id}",
+            new SavePositionRequest(selected.Name, parentId, selected.IsActive, selected.Version));
+        moveBusy = false;
+        moveErrors = result.FieldErrors;
+        if (result.Value is not null)
+        {
+            moveOpen = false;
+            message = null;
+            await LoadPositionsAsync();
+            Toasts.Success(Texts.Get("admin.positions.moved"));
+            return;
+        }
+
+        moveError = result.FieldErrors.Count > 0 ? null : $"{result.Error} {Texts.Get("admin.positions.reloaded")}";
+        if (result.FieldErrors.Count == 0)
+        {
+            await ReloadAfterFailureAsync();
+        }
+    }
+
+    // ---- Kullanıcılar ----
+
+    private async Task OpenAssign()
+    {
+        assignError = null;
+        assignOpen = true;
+        assignSelected = (members ?? []).Select(m => m.MembershipId).ToList();
+        var page = await Api.GetAsync<UserPageResponse>("/api/users?status=Active&pageSize=100");
+        assignItems = page.Value?.Items
+            .Where(u => u.Status == UserStatus.Active)
+            .Select(u => new PickItem<Guid>(u.MembershipId, u.DisplayName, u.Email))
+            .ToList() ?? [];
+        assignError = page.Value is null ? page.Error : null;
+        // PickDialog açılırken Items'ı anlık alır; liste gelmeden açılmasın.
+        assignLoaded = true;
+    }
+
+    private void CloseAssign()
+    {
+        if (!assignBusy)
+        {
+            assignOpen = false;
+            assignLoaded = false;
+        }
+    }
+
+    private async Task AssignAsync(IReadOnlyList<Guid> keys)
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        assignBusy = true;
+        assignError = null;
+        var current = (members ?? []).Select(m => m.MembershipId).ToHashSet();
+        foreach (Guid added in keys.Where(k => !current.Contains(k)))
+        {
+            var result = await Api.PutAsync<bool>($"/api/users/{added}/position", new SetPositionRequest(selected.Id));
+            if (!result.IsSuccess)
+            {
+                assignError = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+                break;
+            }
+        }
+
+        if (assignError is null)
+        {
+            foreach (Guid removed in current.Where(c => !keys.Contains(c)))
+            {
+                var result = await Api.PutAsync<bool>($"/api/users/{removed}/position", new SetPositionRequest(null));
+                if (!result.IsSuccess)
+                {
+                    assignError = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+                    break;
+                }
+            }
+        }
+
+        assignBusy = false;
+        await LoadPositionsAsync();
+        await LoadMembersAsync();
+        if (assignError is null)
+        {
+            assignOpen = false;
+            assignLoaded = false;
+            Toasts.Success(Texts.Get("admin.positions.assigned"));
+        }
+    }
+
+    private async Task RemoveMemberAsync(Guid membershipId)
+    {
+        var result = await Api.PutAsync<bool>($"/api/users/{membershipId}/position", new SetPositionRequest(null));
+        if (!result.IsSuccess)
+        {
+            message = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+            return;
+        }
+
+        message = null;
+        await LoadPositionsAsync();
+        await LoadMembersAsync();
+        Toasts.Success(Texts.Get("admin.positions.members.removed"));
+    }
+}
