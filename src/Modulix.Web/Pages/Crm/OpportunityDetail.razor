@@ -77,7 +77,10 @@
                 </div>
             </div>
             <div class="header-actions">
-                <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                @if (Session.Can(CrmAccess.OpportunitiesShare))
+                {
+                    <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                }
                 @if (Session.Can(CrmAccess.QuotesWrite) && opportunity.Status == OpportunityStatus.Open)
                 {
                     <a class="btn btn-primary" href="crm/teklifler/yeni?opportunityId=@Id&companyId=@opportunity.CompanyId"><span aria-hidden="true">+</span> @Texts.Get("crm.opp.newQuote")</a>

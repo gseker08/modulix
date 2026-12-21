@@ -6023,6 +6023,7 @@
   "admin.users.twoFactorOff": "Two-step off",
   "admin.users.empty": "No users.",
   "admin.users.col.twoFactor": "Two-step",
+  "admin.users.col.manager": "Manager",
   "admin.users.col.lastSignIn": "Last sign-in",
   "admin.users.all": "All users",
   "admin.users.existingAdded": "{0} was already using Modulix; they have been added to your organization and notified.",
