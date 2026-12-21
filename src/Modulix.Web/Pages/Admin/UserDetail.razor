@@ -78,61 +78,101 @@
             <SideTabs Tabs="Sections" State="tabs" Label="@Texts.Get("admin.userDetail.sections")" />
             <div class="side-content">
         <TabPanel State="tabs" Key="genel">
-        <dl class="detail-grid">
-            <div><dt>@Texts.Get("common.field.email")</dt><dd>@user.Email</dd></div>
-            <div><dt>@Texts.Get("admin.unit")</dt><dd>@(currentUnit?.PathNames ?? user.BusinessUnitName ?? "—")</dd></div>
+        <div class="detail-columns">
             <div>
-                <dt>@Texts.Get("admin.users.manager")</dt>
-                <dd>
-                    @if (user.ManagerMembershipId is { } managerId)
-                    {
-                        <a href="/yonetim/kullanicilar/@managerId">@(user.ManagerName ?? "—")</a>
-                    }
-                    else
-                    {
-                        @("—")
-                    }
-                    @if (hierarchyOff)
-                    {
-                        <div class="text-muted small">@Texts.Get("admin.users.manager.hierarchyOff")</div>
-                    }
-                </dd>
-            </div>
-            <div>
-                <dt>@Texts.Get("admin.users.manager.reports")</dt>
-                <dd>
-                    @if (reports.Count == 0)
-                    {
-                        @Texts.Get("admin.users.manager.reportsCount", 0)
-                    }
-                    else
-                    {
-                        <button type="button" class="btn btn-link p-0" aria-expanded="@(reportsOpen ? "true" : "false")" @onclick="() => reportsOpen = !reportsOpen">
-                            @Texts.Get("admin.users.manager.reportsCount", reports.Count)
-                        </button>
-                        @if (reportsOpen)
+                <FormSection Title="@Texts.Get("admin.userDetail.account")" Icon="user">
+                    <dl class="detail-grid">
+                        <div><dt>@Texts.Get("common.field.email")</dt><dd>@user.Email</dd></div>
+                        <div><dt>@Texts.Get("admin.users.col.lastSignIn")</dt><dd>@(user.LastSignInAt is { } at ? CrmLabels.Time(at) : "—")</dd></div>
+                        <div><dt>@Texts.Get("admin.userDetail.created")</dt><dd>@CrmLabels.Time(user.CreatedAt)</dd></div>
+                        @if (user.InvitedAt is { } invitedAt)
                         {
-                            <ul class="list-unstyled mb-0 mt-1">
-                                @foreach (ManagerReportDto report in reports)
-                                {
-                                    <li><a href="/yonetim/kullanicilar/@report.MembershipId">@report.DisplayName</a> <span class="text-muted small">@report.Email</span></li>
-                                }
-                            </ul>
+                            <div><dt>@Texts.Get("admin.userDetail.lastInvite")</dt><dd>@CrmLabels.Time(invitedAt)</dd></div>
                         }
-                    }
-                </dd>
+                    </dl>
+                </FormSection>
+                <FormSection Title="@Texts.Get("admin.userDetail.orgInfo")" Icon="landmark">
+                    <dl class="detail-grid">
+                        <div><dt>@Texts.Get("admin.unit")</dt><dd>@(currentUnit?.PathNames ?? user.BusinessUnitName ?? "—")</dd></div>
+                        <div>
+                            <dt>@Texts.Get("admin.users.manager")</dt>
+                            <dd>
+                                @if (user.ManagerMembershipId is { } managerId)
+                                {
+                                    <a href="/yonetim/kullanicilar/@managerId">@(user.ManagerName ?? "—")</a>
+                                }
+                                else
+                                {
+                                    @("—")
+                                }
+                                @if (hierarchyOff)
+                                {
+                                    <div class="text-muted small">@Texts.Get("admin.users.manager.hierarchyOff")</div>
+                                }
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>@Texts.Get("admin.users.manager.reports")</dt>
+                            <dd>
+                                @if (reports.Count == 0)
+                                {
+                                    @Texts.Get("admin.users.manager.reportsCount", 0)
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-link p-0" aria-expanded="@(reportsOpen ? "true" : "false")" @onclick="() => reportsOpen = !reportsOpen">
+                                        @Texts.Get("admin.users.manager.reportsCount", reports.Count)
+                                    </button>
+                                    @if (reportsOpen)
+                                    {
+                                        <ul class="list-unstyled mb-0 mt-1">
+                                            @foreach (ManagerReportDto report in reports)
+                                            {
+                                                <li><a href="/yonetim/kullanicilar/@report.MembershipId">@report.DisplayName</a> <span class="text-muted small">@report.Email</span></li>
+                                            }
+                                        </ul>
+                                    }
+                                }
+                            </dd>
+                        </div>
+                    </dl>
+                </FormSection>
             </div>
-            <div><dt>@Texts.Get("admin.users.col.lastSignIn")</dt><dd>@(user.LastSignInAt is { } at ? CrmLabels.Time(at) : "—")</dd></div>
-            <div><dt>@Texts.Get("admin.userDetail.created")</dt><dd>@CrmLabels.Time(user.CreatedAt)</dd></div>
-            @if (user.InvitedAt is { } invitedAt)
-            {
-                <div><dt>@Texts.Get("admin.userDetail.lastInvite")</dt><dd>@CrmLabels.Time(invitedAt)</dd></div>
-            }
-        </dl>
+            <div>
+                @* Etkin erişim özeti: yalnızca sayfada zaten yüklü rol verisinden; ayrıntı "Erişim ve yetkiler" sekmesindedir. *@
+                <FormSection Title="@Texts.Get("admin.userDetail.effectiveAccess")" Icon="shield">
+                    @if (user.Roles.Count == 0)
+                    {
+                        <EmptyState Compact="true" Title="@Texts.Get("admin.userDetail.noRoles")" />
+                    }
+                    else
+                    {
+                        <p class="mb-1"><strong>@Texts.Get("admin.userDetail.roleCount", user.Roles.Count)</strong></p>
+                        <div class="assigned-tags">
+                            @foreach (var role in user.Roles)
+                            {
+                                <span class="badge tag">@role.Name@(role.ViaBusinessUnit is { } via ? " · " + Texts.Get("admin.access.viaUnit", via) : null)</span>
+                            }
+                        </div>
+                    }
+                    <button type="button" class="btn btn-link p-0 mt-2" @onclick="ShowAccess">@Texts.Get("admin.userDetail.tab.access") →</button>
+                </FormSection>
+                @if (savedTeams.Count > 0)
+                {
+                    <FormSection Title="@Texts.Get("nav.app.admin.teams")" Icon="users">
+                        <div class="assigned-tags">
+                            @foreach (var team in teams.Where(t => savedTeams.Contains(t.Id)))
+                            {
+                                <span class="badge tag">@team.Name · @Texts.Get("admin.userDetail.memberCount", team.MemberCount)</span>
+                            }
+                        </div>
+                    </FormSection>
+                }
+            </div>
+        </div>
 
         @* Departman (ADR-0026): kullanıcı tam bir departmandadır. Departman değişince kullanıcının sorumlu olduğu kayıtlar da yeni departmanla görünür. *@
-        <section class="detail-section">
-            <div class="section-header"><h2>@Texts.Get("admin.unit")</h2></div>
+        <FormSection Title="@Texts.Get("admin.unit")" Icon="landmark" Collapsible="true" ForceOpen="@(unitPreview is not null)">
             @if (units.Count == 0)
             {
                 <p class="text-muted">@Texts.Get("admin.userDetail.unitLoadFailed")</p>
@@ -222,11 +262,9 @@
                     </div>
                 }
             }
-        </section>
+        </FormSection>
 
-        <section class="detail-section">
-            <div class="section-header"><h2>@Texts.Get("admin.userDetail.account")</h2></div>
-
+        <FormSection Title="@Texts.Get("admin.userDetail.accountActions")" Icon="settings" Collapsible="true" InitiallyCollapsed="true" ForceOpen="@(confirming is not null)">
             @if (confirming is { } pending)
             {
                 <div class="alert alert-warning confirm" role="alertdialog">
@@ -253,7 +291,7 @@
                     }
                 </div>
             }
-        </section>
+        </FormSection>
         </TabPanel>
         <TabPanel State="tabs" Key="roller">
         @* Atamalar (roller, ekipler, şirketler) sayfada özet olarak durur; düzenleme atama penceresinde (PickDialog) yapılır. *@
@@ -541,6 +579,8 @@
         var settings = await Api.GetAsync<SettingsResponse>("/api/settings");
         hierarchyOff = settings.Value?.Settings.FirstOrDefault(x => x.Key == "core.hierarchy.mode") is { } mode && mode.Value == "off";
     }
+
+    private void ShowAccess() => tabs.Select("erisim");
 
     private bool CanMakeAdministrator => Session.IsAdministrator && user is { Status: UserStatus.Active, IsAdministrator: false };
 
