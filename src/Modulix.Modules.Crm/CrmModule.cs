@@ -73,6 +73,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string CompetitorsWrite = "crm.competitors.write";
         public const string CompetitorsDelete = "crm.competitors.delete";
 
+        // Satış belgeleri (Dynamics "Sales literature"): belge ve ürün/rakip bağları. Kalıcı silme yoktur (arşivlenir), silme izni de yoktur.
+        public const string SalesDocumentsRead = "crm.sales-documents.read";
+        public const string SalesDocumentsWrite = "crm.sales-documents.write";
+
         // Satış sıraları: tanım okuma/yönetme. Kayda bağlama, çıkarma ve ilerletme kaydın kendi yazma iznine ve veri kapsamına bağlıdır.
         public const string SequencesRead = "crm.sequences.read";
         public const string SequencesManage = "crm.sequences.manage";
@@ -194,6 +198,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string OpportunityCompetitor = "crm.opportunity-competitor";
         public const string OpportunityLine = "crm.opportunity-line";
         public const string Competitor = "crm.competitor";
+        public const string SalesDocument = "crm.sales-document";
+        public const string SalesDocumentLink = "crm.sales-document-link";
         public const string SalesSequence = "crm.sales-sequence";
         public const string SalesSequenceStep = "crm.sales-sequence-step";
         public const string SalesSequenceEnrollment = "crm.sales-sequence-enrollment";
@@ -338,6 +344,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.CompetitorsRead, "Rakipleri görüntüler", "Rakipler"),
         new(Permissions.CompetitorsWrite, "Rakip ekler ve düzenler, pasifleştirir", "Rakipler"),
         new(Permissions.CompetitorsDelete, "Fırsata bağlı olmayan rakibi siler", "Rakipler"),
+        new(Permissions.SalesDocumentsRead, "Satış belgelerini görüntüler", "Satış belgeleri"),
+        new(Permissions.SalesDocumentsWrite, "Satış belgesi ekler, düzenler, arşivler ve ürün ya da rakibe bağlar", "Satış belgeleri"),
         new(Permissions.SequencesRead, "Satış sıralarını ve bağlı kayıtlarını görüntüler", "Satış sıraları"),
         new(Permissions.SequencesManage, "Satış sırası tanımlar, adımlarını düzenler", "Satış sıraları"),
         new(Permissions.AssignmentRulesRead, "Müşteri adayı atama kurallarını görüntüler", "Atama kuralları"),
@@ -423,6 +431,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.ContactsRead, Permissions.ContactsWrite,
                 Permissions.OpportunitiesRead, Permissions.OpportunitiesWrite, Permissions.OpportunityAmountsRead,
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite,
+                Permissions.SalesDocumentsRead, Permissions.SalesDocumentsWrite,
                 Permissions.SequencesRead, Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
                 Permissions.ProductsRead, Permissions.PricesRead, Permissions.QuotesRead, Permissions.QuotesWrite,
                 Permissions.OpportunitiesChangeStage, Permissions.OpportunitiesClose,
@@ -443,6 +452,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.CompaniesRead, Permissions.ContactsRead,
                 Permissions.OpportunitiesRead, Permissions.OpportunityAmountsRead, Permissions.QuotesRead,
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
+                Permissions.SalesDocumentsRead, Permissions.SalesDocumentsWrite,
                 Permissions.SequencesRead, Permissions.SequencesManage,
                 Permissions.AssignmentRulesRead, Permissions.AssignmentRulesManage,
                 Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
@@ -1137,6 +1147,18 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["strengths"] = "Güçlü yönler", ["weaknesses"] = "Zayıf yönler", ["opportunities"] = "Fırsatlar", ["threats"] = "Tehditler",
             ["notes"] = "Notlar", ["isActive"] = "Aktif",
         }, "name"),
+        new(Entities.SalesDocument, "Satış belgesi (CRM)", Permissions.SalesDocumentsRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["documentType"] = "Tür", ["subject"] = "Konu", ["description"] = "Açıklama",
+            ["validFrom"] = "Geçerlilik başlangıcı", ["validTo"] = "Geçerlilik bitişi", ["status"] = "Durum",
+        }, "name"),
+        new(Entities.SalesDocumentLink, "Satış belgesi bağı (CRM)", Permissions.SalesDocumentsRead, new Dictionary<string, string>
+        {
+            ["salesDocumentId"] = "Satış belgesi", ["linkType"] = "Bağ türü", ["targetId"] = "Hedef",
+        })
+        {
+            References = new Dictionary<string, string> { ["salesDocumentId"] = Entities.SalesDocument },
+        },
         new(Entities.Activity, "Aktivite (CRM)", Permissions.ActivitiesRead, new Dictionary<string, string>
         {
             ["type"] = "Tür", ["subject"] = "Konu", ["dueAt"] = "Son tarih", ["completedAt"] = "Tamamlanma", ["companyId"] = "Firma",
@@ -1655,6 +1677,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, OpportunityCompetitorRecordStore>();
         services.AddScoped<IRecordStore, OpportunityLineRecordStore>();
         services.AddScoped<IRecordStore, CompetitorRecordStore>();
+        services.AddScoped<IRecordStore, SalesDocumentRecordStore>();
+        services.AddScoped<IRecordStore, SalesDocumentLinkRecordStore>();
         services.AddScoped<SequenceWorkflowGate>();
         services.AddScoped<SequenceProgress>();
         services.AddScoped<ISequenceWorkflow, SequenceWorkflow>();

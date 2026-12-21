@@ -733,6 +733,34 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.quote.report-permission", "Bu rapor için '{0}' izni gerekir.", permission);
     }
 
+    /// <summary>Satış belgesi ve belge bağlantısı iletileri.</summary>
+    public static class SalesDocuments
+    {
+        public static ServerMessage Archived =>
+            ServerMessage.Of("crm.server.sales-document.archived", "Arşivlenmiş satış belgesi değiştirilemez; önce arşivden çıkarın.");
+
+        public static ServerMessage DeleteNotAllowed =>
+            ServerMessage.Of("crm.server.sales-document.delete-not-allowed", "Satış belgesi silinemez; arşivleyin.");
+
+        public static ServerMessage DateRange =>
+            ServerMessage.Of("crm.server.sales-document.date-range", "Geçerlilik bitişi başlangıçtan önce olamaz.");
+
+        public static ServerMessage DocumentNotFound =>
+            ServerMessage.Of("crm.server.sales-document.not-found", "Satış belgesi bulunamadı.");
+
+        public static ServerMessage TargetNotFound =>
+            ServerMessage.Of("crm.server.sales-document.target-not-found", "Bağlanacak ürün ya da rakip bulunamadı.");
+
+        public static ServerMessage LinkExists =>
+            ServerMessage.Of("crm.server.sales-document.link-exists", "Bu belge zaten bu kayda bağlı.");
+
+        public static ServerMessage CompetitorHasDocuments =>
+            ServerMessage.Of("crm.server.sales-document.competitor-has-documents", "Bağlı satış belgesi olan rakip silinemez; önce belge bağlarını kaldırın.");
+
+        public static ServerMessage ProductHasDocuments =>
+            ServerMessage.Of("crm.server.sales-document.product-has-documents", "Bağlı satış belgesi olan ürün silinemez; önce belge bağlarını kaldırın.");
+    }
+
     /// <summary>Ürün kataloğu, birim, vergi, kur, fiyat listesi, paket ve indirim politikası iletileri.</summary>
     public static class Pricing
     {

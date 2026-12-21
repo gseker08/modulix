@@ -165,6 +165,24 @@ public static class CrmForms
             new("notes", "Notlar", "not", 12),
         ]),
 
+        // Satış belgesi: Bağlantılar ve Dosyalar sekmeleri kendi bileşenleriyle çizilir; metadata formu yalnızca Genel sekmesini taşır.
+        new(CrmModule.Entities.SalesDocument, "Satış belgesi",
+        [new(General, "Genel bilgiler"), new("gecerlilik", "Geçerlilik ve ek bilgiler")],
+        [
+            new("kimlik", "Belge bilgileri", "file-text"),
+            new("tarih", "Geçerlilik", "calendar", Tab: "gecerlilik"),
+            new(Extras, "Ek bilgiler", "square-pen", Tab: "gecerlilik"),
+        ],
+        [
+            new("name", "Belge adı", "kimlik", 6, Required: true, Fixed: true),
+            new("documentType", "Tür", "kimlik", 3, Fixed: true),
+            new("status", "Durum", "kimlik", 3, Fixed: true),
+            new("subject", "Konu", "kimlik", 12),
+            new("description", "Açıklama", "kimlik", 12),
+            new("validFrom", "Geçerlilik başlangıcı", "tarih", 6),
+            new("validTo", "Geçerlilik bitişi", "tarih", 6),
+        ]),
+
         new(CrmModule.Entities.Activity, "Aktivite",
         [new(General, "Aktivite ve zaman"), new("iliskili", "İlişkili kayıtlar"), new("yer", "Yer ve ayrıntılar")],
         [

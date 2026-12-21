@@ -1,0 +1,200 @@
+@page "/crm/satis-belgeleri"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("crm.salesDocs.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.SalesDocumentsRead">
+    <PageHeader Title="@Texts.Get("crm.salesDocs.title")" Icon="file-text" Subtitle="@(page is null ? Texts.Get("crm.salesDocs.subtitle") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("crm.salesDocs.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("crm.salesDocs.search.aria")" placeholder="@Texts.Get("crm.salesDocs.search.placeholder")" @bind="search" />
+        </form>
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(CrmAccess.SalesDocumentsWrite))
+        {
+            <a class="btn btn-primary" href="crm/satis-belgeleri/yeni"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.salesDocs.new")</a>
+        }
+    </div>
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState />
+    }
+    else
+    {
+        <table class="table record-table">
+            <thead>
+                <tr>
+                    @foreach (var column in grid.VisibleColumns)
+                    {
+                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                    }
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var document in page.Items)
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            @Cell(column, document)
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", document.Name)">
+                                <a class="view-menu-item" role="menuitem" href="crm/satis-belgeleri/@document.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                @if (Session.Can(CrmAccess.SalesDocumentsWrite) && document.Status != "Archived")
+                                {
+                                    <RowMenuDelete Label="@Texts.Get("crm.salesDocs.archive")" Question="@Texts.Get("crm.salesDocs.archiveQuestion", document.Name)" OnConfirm="() => ArchiveAsync(document)" />
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private const string Url = "/api/crm/sales-documents";
+    private const string AllView = "all";
+    private const string ArchivedView = "archived";
+
+    private static GridColumnDef[] Columns =>
+    [
+        new("name", Texts.Get("crm.salesDocs.col.document"), "type", "name", "-name", Locked: true),
+        new("type", Texts.Get("crm.salesDocs.col.type"), "tag", "type", "-type"),
+        new("subject", Texts.Get("crm.salesDocs.col.subject"), "type", "subject", "-subject"),
+        new("links", Texts.Get("crm.salesDocs.col.links"), "link"),
+        new("validity", Texts.Get("crm.salesDocs.col.validity"), "calendar", "validTo", "-validTo"),
+        new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+    ];
+
+    private readonly GridViewState grid = new("crm.salesDocuments", "name");
+    private readonly Dictionary<Guid, int> linkCounts = [];
+    private CrmPage<SalesDocumentDto>? page;
+    private string? message;
+    private string? search;
+    private string view = AllView;
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllView, Texts.Get("crm.salesDocs.view.all"), Icon: "list"),
+        new("Brochure", Texts.Get("crm.salesDocs.type.Brochure"), Icon: "file-text"),
+        new("PriceSheet", Texts.Get("crm.salesDocs.type.PriceSheet"), Icon: "tag"),
+        new("Presentation", Texts.Get("crm.salesDocs.type.Presentation"), Icon: "clipboard-list"),
+        new("CompetitorComparison", Texts.Get("crm.salesDocs.type.CompetitorComparison"), Icon: "shield"),
+        new(ArchivedView, Texts.Get("crm.salesDocs.view.archived"), Icon: "inbox"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        grid.Define(Columns);
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CrmAccess.SalesDocumentsRead))
+        {
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var status = view == ArchivedView ? "archived" : "active";
+        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&status={status}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (view is not (AllView or ArchivedView))
+        {
+            url += $"&type={Uri.EscapeDataString(view)}";
+        }
+
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        var result = await Api.GetAsync<CrmPage<SalesDocumentDto>>(url);
+        page = result.Value;
+        message = result.Error;
+        if (page is not null)
+        {
+            await LoadLinkCountsAsync(page.Items);
+        }
+    }
+
+    // Bağ sayısı liste ucunda gelmez; sayfadaki belgeler için bağ listesinin toplamı sorulur (pageSize=1).
+    private async Task LoadLinkCountsAsync(IReadOnlyList<SalesDocumentDto> items)
+    {
+        var results = await Task.WhenAll(items.Select(async d =>
+        {
+            var r = await Api.GetAsync<CrmPage<SalesDocumentLinkDto>>($"/api/crm/sales-document-links?salesDocumentId={d.Id}&page=1&pageSize=1");
+            return (d.Id, Count: r.Value?.TotalCount ?? 0);
+        }));
+        linkCounts.Clear();
+        foreach (var (id, count) in results)
+        {
+            linkCounts[id] = count;
+        }
+    }
+
+    private async Task ArchiveAsync(SalesDocumentDto document)
+    {
+        var request = new SaveSalesDocumentRequest(document.Name, document.DocumentType, document.Subject, document.Description, document.ValidFrom, document.ValidTo, "Archived", document.Version);
+        var result = await Api.PutAsync<SalesDocumentDto>($"{Url}/{document.Id}", request);
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.salesDocs.archived"));
+            await LoadAsync(page?.Page ?? 1);
+            return;
+        }
+
+        message = result.Error;
+    }
+
+    private RenderFragment Cell(GridColumnDef column, SalesDocumentDto document) => @<td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, document)</td>;
+
+    private RenderFragment CellContent(string key, SalesDocumentDto document) => key switch
+    {
+        "name" => @<a href="crm/satis-belgeleri/@document.Id">@document.Name</a>,
+        "type" => @<span class="badge tag">@Texts.Get(SalesDocumentRules.TypeTextKey(document.DocumentType))</span>,
+        "subject" => @<text>@document.Subject</text>,
+        "links" => @<text>@Texts.Get("crm.salesDocs.links.count", linkCounts.GetValueOrDefault(document.Id))</text>,
+        "validity" => @<text>@(document.ValidTo is { } to ? CrmLabels.Date(to) : "—")</text>,
+        "status" => StatusBadge(document),
+        _ => @<text></text>,
+    };
+
+    private RenderFragment StatusBadge(SalesDocumentDto document)
+    {
+        var state = SalesDocumentRules.DisplayStatus(document, DateOnly.FromDateTime(DateTime.Today));
+        return @<span class="badge @SalesDocumentRules.BadgeClass(state)">@Texts.Get(SalesDocumentRules.StatusTextKey(state))</span>;
+    }
+}

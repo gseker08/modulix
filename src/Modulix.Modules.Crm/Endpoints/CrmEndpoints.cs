@@ -58,6 +58,7 @@ internal static class CrmEndpoints
         ResourceEndpoints.MapResource<ProductDto, SaveProductRequest>(crm, "/api/crm", "products", CrmModule.Entities.Product,
             CrmModule.Permissions.ProductsRead, CrmModule.Permissions.ProductsWrite);
         CompetitorEndpoints.Map(crm);
+        SalesDocumentEndpoints.Map(crm);
         SalesSequenceEndpoints.Map(crm);
         LeadAssignmentRuleEndpoints.Map(crm);
         DuplicateRuleEndpoints.Map(crm);
