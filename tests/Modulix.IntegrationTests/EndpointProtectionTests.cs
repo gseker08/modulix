@@ -239,6 +239,7 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
         var url = RouteParameter().Replace(endpoint.Route, m => m.Groups["name"].Value switch
         {
             "entityKey" => CrmModule.Entities.Company,
+            _ when m.Value.Contains(":int", StringComparison.Ordinal) => "1",
             var name when m.Value.Contains(":guid", StringComparison.Ordinal) || name.EndsWith("Id", StringComparison.Ordinal) || name == "id" =>
                 Guid.NewGuid().ToString(),
             _ => "x",

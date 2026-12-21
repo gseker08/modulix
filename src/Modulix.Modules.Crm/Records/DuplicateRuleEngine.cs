@@ -31,6 +31,11 @@ internal sealed class DuplicateRuleEngine(IModuleData data, IRecordPipeline pipe
     public async Task<bool> HasPublishedAsync(string entityType, CancellationToken cancellationToken) =>
         (await LoadAsync(entityType, cancellationToken)).Count > 0;
 
+    /// <summary>Toplu tarama için yayınlı kurallar (kural adı, boş değer bayrağı, koşullar); aday arama kuralıyla aynı yükleme ve geçerlilik süzgecinden geçer.</summary>
+    public async Task<IReadOnlyList<ScanRule>> LoadScanRulesAsync(string entityType, CancellationToken cancellationToken) =>
+        [.. (await LoadAsync(entityType, cancellationToken))
+            .Select(r => new ScanRule(r.Name, r.IgnoreEmpty, [.. r.Conditions.Select(c => new ScanCondition(c.Field, c.Mode, c.Length))]))];
+
     /// <summary>Yayınlı kuralları çalıştırır. <paramref name="input"/> alan anahtarı → girilen değerdir.</summary>
     public async Task<DuplicateRuleOutcome> FindAsync(
         string entityType, IReadOnlyDictionary<string, string?> input, Guid? excludeId, CancellationToken cancellationToken)

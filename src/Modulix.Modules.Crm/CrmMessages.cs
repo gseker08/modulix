@@ -1268,6 +1268,31 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.duplicate-rule.publish-limit", "Bir kayıt türünde en çok {0} yayında kural olabilir.", max);
     }
 
+    /// <summary>Toplu mükerrer taraması (ADR-0013 eki): başlatma, sonuç ve "mükerrer değil" işaretleri.</summary>
+    public static class DuplicateScans
+    {
+        public static ServerMessage InvalidType =>
+            ServerMessage.Of("crm.server.duplicate-scan.invalid-type", "Geçersiz kayıt türü.");
+
+        public static ServerMessage NoPublishedRule =>
+            ServerMessage.Of("crm.server.duplicate-scan.no-published-rule", "Bu kayıt türü için yayında mükerrer kuralı yok; taramadan önce bir kural yayınlayın.");
+
+        public static ServerMessage AlreadyRunning =>
+            ServerMessage.Of("crm.server.duplicate-scan.already-running", "Bu kayıt türü için bir tarama zaten çalışıyor.");
+
+        public static ServerMessage NotFound =>
+            ServerMessage.Of("crm.server.duplicate-scan.not-found", "Tarama bulunamadı.");
+
+        public static ServerMessage GroupNotFound =>
+            ServerMessage.Of("crm.server.duplicate-scan.group-not-found", "Mükerrer grubu bulunamadı.");
+
+        public static ServerMessage DismissalNotFound =>
+            ServerMessage.Of("crm.server.duplicate-scan.dismissal-not-found", "Mükerrer değil işareti bulunamadı.");
+
+        public static ServerMessage Failed =>
+            ServerMessage.Of("crm.server.duplicate-scan.failed", "Tarama tamamlanamadı.");
+    }
+
     /// <summary>Müşteri adayı atama kuralları: tanım ve havuz kuralları.</summary>
     public static class AssignmentRule
     {
