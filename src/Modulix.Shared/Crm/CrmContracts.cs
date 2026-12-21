@@ -33,6 +33,8 @@ public static class CrmAccess
     public const string CompetitorsRead = "crm.competitors.read";
     public const string CompetitorsWrite = "crm.competitors.write";
     public const string CompetitorsDelete = "crm.competitors.delete";
+    public const string SalesDocumentsRead = "crm.sales-documents.read";
+    public const string SalesDocumentsWrite = "crm.sales-documents.write";
     public const string OpportunitiesChangeStage = "crm.opportunities.change-stage";
     public const string OpportunitiesClose = "crm.opportunities.close";
     public const string OpportunitiesReopen = "crm.opportunities.reopen";
@@ -110,6 +112,8 @@ public static class CrmEntityKeys
     public const string OpportunityCompetitor = "crm.opportunity-competitor";
     public const string OpportunityLine = "crm.opportunity-line";
     public const string Competitor = "crm.competitor";
+    public const string SalesDocument = "crm.sales-document";
+    public const string SalesDocumentLink = "crm.sales-document-link";
     public const string Activity = "crm.activity";
     public const string Lead = "crm.lead";
     public const string Quote = "crm.quote";

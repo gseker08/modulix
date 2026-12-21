@@ -773,5 +773,11 @@ internal sealed class ProductRecordStore(CrmStoreContext context) : CrmRecordSto
         {
             throw new RecordConflictException(CrmMessages.Pricing.ProductLinked);
         }
+
+        if (await Context.Data.Set<SalesDocumentLink>().AnyAsync(
+                l => l.LinkType == SalesDocumentLinkType.Product && l.TargetId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.SalesDocuments.ProductHasDocuments);
+        }
     }
 }

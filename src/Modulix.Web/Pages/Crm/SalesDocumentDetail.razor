@@ -1,0 +1,474 @@
+@page "/crm/satis-belgeleri/{Id:guid}"
+@page "/crm/satis-belgeleri/yeni"
+@inject ApiClient Api
+@inject SessionState Session
+@inject FormLayouts Layouts
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@(document?.Name ?? Texts.Get("crm.salesDocs.single")) · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.SalesDocumentsRead">
+    <a class="back-link" href="crm/satis-belgeleri">← @Texts.Get("crm.salesDocs.title")</a>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+    @if (layoutError is not null)
+    {
+        <div class="alert alert-danger" role="alert">@layoutError</div>
+    }
+
+    @if (Id is not null && document is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState />
+        }
+    }
+    else
+    {
+        <div class="page-header">
+            <div class="page-heading">
+                <span class="page-icon" aria-hidden="true"><AppIcon Name="file-text" Size="24" /></span>
+                <div>
+                    <h1>@(document?.Name ?? Texts.Get("crm.salesDocs.newTitle"))</h1>
+                    @if (document is not null)
+                    {
+                        <div class="header-meta">
+                            <span class="badge tag">@Texts.Get(SalesDocumentRules.TypeTextKey(document.DocumentType))</span>
+                            <span class="badge @SalesDocumentRules.BadgeClass(DisplayState)">@Texts.Get(SalesDocumentRules.StatusTextKey(DisplayState))</span>
+                        </div>
+                    }
+                </div>
+            </div>
+            @if (document is not null && Session.Can(CrmAccess.SalesDocumentsWrite))
+            {
+                <div class="header-actions">
+                    <ConfirmAction Class="btn btn-outline-secondary" Disabled="@busy" Question="@Texts.Get(IsArchived ? "crm.salesDocs.unarchiveQuestion" : "crm.salesDocs.archiveQuestion", document.Name)" OnConfirm="ToggleArchiveAsync">@Texts.Get(IsArchived ? "crm.salesDocs.unarchive" : "crm.salesDocs.archive")</ConfirmAction>
+                </div>
+            }
+        </div>
+
+        @if (document is not null)
+        {
+            <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.salesDocs.tabs.aria")" Changed="_ => { }" />
+        }
+
+        <div role="@(document is not null ? "tabpanel" : null)" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="@(document is not null ? "record-tabpanel" : null)" hidden="@(document is not null && tabs.Hidden(TabGeneral))">
+            <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+                <div class="record-main">
+                    <LayoutForm Layout="layout" Errors="errors" TabsLabel="@Texts.Get("crm.salesDocs.form.sections")">
+                        <Field Context="f">
+                            @switch (f.Key)
+                            {
+                                case "name":
+                                    <label class="@f.LabelClass()" for="sd-name">@f.Label</label>
+                                    <input id="sd-name" class="form-control" maxlength="200" required aria-required="true" disabled="@(!CanEdit)" value="@Get("name")" @oninput="@(e => Set("name", e))" />
+                                    <FieldError Field="name" Errors="errors" />
+                                    break;
+                                case "documentType":
+                                    <label class="@f.LabelClass()" for="sd-type">@f.Label</label>
+                                    <select id="sd-type" class="form-select" disabled="@(!CanEdit)" @onchange="e => { documentType = e.Value?.ToString() ?? OtherType; dirty = true; }">
+                                        @foreach (var type in DocumentTypes)
+                                        {
+                                            <option value="@type" selected="@(type == documentType)">@Texts.Get(SalesDocumentRules.TypeTextKey(type))</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="documentType" Errors="errors" />
+                                    break;
+                                case "status":
+                                    <label class="@f.LabelClass()" for="sd-status">@f.Label</label>
+                                    <input id="sd-status" class="form-control" disabled value="@Texts.Get(SalesDocumentRules.StatusTextKey(document is null ? SalesDocumentRules.Active : DisplayState))" />
+                                    break;
+                                case "validFrom":
+                                case "validTo":
+                                    <label class="@f.LabelClass()" for="sd-@f.Key">@f.Label</label>
+                                    <input id="sd-@f.Key" class="form-control" type="date" disabled="@(!CanEdit)" value="@(DateText(FieldDate(f.Key)))" @onchange="e => SetDate(f.Key, e)" />
+                                    <FieldError Field="@f.Key" Errors="errors" />
+                                    break;
+                                case "subject":
+                                    <label class="@f.LabelClass()" for="sd-subject">@f.Label</label>
+                                    <input id="sd-subject" class="form-control" maxlength="200" disabled="@(!CanEdit)" value="@Get("subject")" @oninput="@(e => Set("subject", e))" />
+                                    <FieldError Field="subject" Errors="errors" />
+                                    break;
+                                default:
+                                    <label class="@f.LabelClass()" for="sd-@f.Key">@f.Label</label>
+                                    <textarea id="sd-@f.Key" class="form-control" rows="4" maxlength="2000" disabled="@(!CanEdit)" value="@Get(f.Key)" @oninput="e => Set(f.Key, e)"></textarea>
+                                    <FieldError Field="@f.Key" Errors="errors" />
+                                    break;
+                            }
+                        </Field>
+                    </LayoutForm>
+
+                    @if (CanEdit)
+                    {
+                        <div class="form-actions">
+                            <UnsavedChanges IsDirty="() => dirty" />
+                            <a class="btn btn-outline-secondary ms-auto" href="@(document is null ? "crm/satis-belgeleri" : $"crm/satis-belgeleri/{document.Id}")">@Texts.Get("common.cancel")</a>
+                            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                        </div>
+                    }
+                </div>
+            </form>
+        </div>
+
+        @if (document is not null && tabs.Rendered(TabLinks))
+        {
+            <div role="tabpanel" id="tabpanel-@TabLinks" aria-labelledby="tab-@TabLinks" class="record-tabpanel" hidden="@tabs.Hidden(TabLinks)">
+                <FormSection Title="@Texts.Get("crm.salesDocs.tab.links")" Icon="link">
+                    @if (IsArchived)
+                    {
+                        <p class="text-muted" role="status">@Texts.Get("crm.salesDocs.links.readOnly")</p>
+                    }
+                    @if (links.Count == 0)
+                    {
+                        <EmptyState />
+                    }
+                    else
+                    {
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.salesDocs.links.type")</th>
+                                    <th scope="col">@Texts.Get("crm.salesDocs.links.target")</th>
+                                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var link in links)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.salesDocs.links.type")"><span class="badge tag">@Texts.Get(link.LinkType == ProductType ? "crm.salesDocs.links.product" : "crm.salesDocs.links.competitor")</span></td>
+                                        <td data-label="@Texts.Get("crm.salesDocs.links.target")" class="primary">
+                                            <a href="@LinkHref(link)">@TargetName(link)</a>
+                                        </td>
+                                        <td class="row-menu-cell actions">
+                                            @if (CanEdit)
+                                            {
+                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Question="@Texts.Get("crm.salesDocs.links.removeQuestion", TargetName(link))" OnConfirm="() => RemoveLinkAsync(link)">@Texts.Get("common.delete")</ConfirmAction>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    @if (CanEdit)
+                    {
+                        <div class="list-toolbar">
+                            <select class="form-select" aria-label="@Texts.Get("crm.salesDocs.links.type")" @onchange="ChooseLinkTypeAsync">
+                                <option value="@ProductType" selected="@(newLinkType == ProductType)">@Texts.Get("crm.salesDocs.links.product")</option>
+                                <option value="@CompetitorType" selected="@(newLinkType == CompetitorType)">@Texts.Get("crm.salesDocs.links.competitor")</option>
+                            </select>
+                            <select class="form-select" aria-label="@Texts.Get("crm.salesDocs.links.target")" @onchange="ChooseTarget">
+                                <option value="">@Texts.Get("crm.salesDocs.links.choose")</option>
+                                @foreach (var option in TargetOptions)
+                                {
+                                    <option value="@option.Key" selected="@(newTarget == option.Key)">@option.Value</option>
+                                }
+                            </select>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@(busy || newTarget is null)" aria-busy="@(busy ? "true" : "false")" @onclick="AddLinkAsync">@Texts.Get("common.add")</button>
+                        </div>
+                    }
+                </FormSection>
+            </div>
+        }
+
+        @if (document is not null && tabs.Rendered(TabFiles))
+        {
+            <div role="tabpanel" id="tabpanel-@TabFiles" aria-labelledby="tab-@TabFiles" class="record-tabpanel" hidden="@tabs.Hidden(TabFiles)">
+                <AttachmentPanel EntityKey="@CrmEntityKeys.SalesDocument" RecordId="document.Id" CanWrite="@CanEdit" Title="@Texts.Get("crm.salesDocs.files.title")" EmptyText="@Texts.Get("crm.salesDocs.files.empty")" />
+            </div>
+        }
+
+        @if (document is not null)
+        {
+            <RecordHistory EntityKey="@CrmEntityKeys.SalesDocument" RecordId="document.Id" Version="document.Version" />
+        }
+    }
+</AuthGate>
+
+@code {
+    private const string TabGeneral = "genel";
+    private const string TabLinks = "baglantilar";
+    private const string TabFiles = "dosyalar";
+    private const string Url = "/api/crm/sales-documents";
+    private const string LinksUrl = "/api/crm/sales-document-links";
+    private const string ProductType = "Product";
+    private const string CompetitorType = "Competitor";
+    private const string OtherType = "Other";
+    private static readonly string[] DocumentTypes = ["Brochure", "PriceSheet", "Presentation", "CompetitorComparison", "Other"];
+
+    private readonly TabState tabs = new(TabGeneral);
+    private readonly Dictionary<string, string?> texts = [];
+    private readonly List<SalesDocumentLinkDto> links = [];
+    private readonly Dictionary<Guid, string> products = [];
+    private readonly Dictionary<Guid, string> competitors = [];
+    private SalesDocumentDto? document;
+    private FormLayoutDto? layout;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string? layoutError;
+    private string documentType = OtherType;
+    private DateOnly? validFrom;
+    private DateOnly? validTo;
+    private string newLinkType = ProductType;
+    private Guid? newTarget;
+    private bool dirty;
+    private bool busy;
+    private Guid? loadedId;
+    private bool initialized;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private bool IsArchived => document?.Status == "Archived";
+
+    private bool CanEdit => Session.Can(CrmAccess.SalesDocumentsWrite) && !IsArchived;
+
+    private string DisplayState => document is null ? SalesDocumentRules.Active : SalesDocumentRules.DisplayStatus(document, DateOnly.FromDateTime(DateTime.Today));
+
+    private IReadOnlyList<TabItem> DetailTabs =>
+    [
+        new(TabGeneral, Texts.Get("crm.salesDocs.tab.general")),
+        new(TabLinks, Texts.Get("crm.salesDocs.tab.links"), links.Count),
+        new(TabFiles, Texts.Get("crm.salesDocs.tab.files")),
+    ];
+
+    private IEnumerable<KeyValuePair<Guid, string>> TargetOptions
+    {
+        get
+        {
+            var source = newLinkType == ProductType ? products : competitors;
+            var taken = links.Where(l => l.LinkType == newLinkType).Select(l => l.TargetId).ToHashSet();
+            return source.Where(p => !taken.Contains(p.Key)).OrderBy(p => p.Value, StringComparer.CurrentCultureIgnoreCase);
+        }
+    }
+
+    private string Get(string key) => texts.GetValueOrDefault(key) ?? string.Empty;
+
+    private void Set(string key, ChangeEventArgs e) => texts[key] = e.Value?.ToString();
+
+    private DateOnly? FieldDate(string key) => key == "validFrom" ? validFrom : validTo;
+
+    private static string DateText(DateOnly? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+
+    private void SetDate(string key, ChangeEventArgs e)
+    {
+        DateOnly? parsed = null;
+        if (DateOnly.TryParse(e.Value?.ToString(), out DateOnly date))
+        {
+            parsed = date;
+        }
+
+        if (key == "validFrom")
+        {
+            validFrom = parsed;
+        }
+        else
+        {
+            validTo = parsed;
+        }
+
+        dirty = true;
+    }
+
+    private static string LinkHref(SalesDocumentLinkDto link) => link.LinkType == ProductType ? "crm/urunler" : "crm/rakipler/" + link.TargetId;
+
+    private string TargetName(SalesDocumentLinkDto link)
+    {
+        var map = link.LinkType == ProductType ? products : competitors;
+        return map.TryGetValue(link.TargetId, out var name) ? name : link.TargetId.ToString()[..8];
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        layout = await Layouts.ForAsync(CrmEntityKeys.SalesDocument);
+        layoutError = layout is null ? Texts.Get("common.form.loadFailed") : null;
+        initialized = true;
+        await LoadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized && loadedId != Id)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        loadedId = Id;
+        message = null;
+        errors = null;
+        links.Clear();
+        if (Id is not { } id)
+        {
+            document = null;
+            texts.Clear();
+            documentType = OtherType;
+            validFrom = null;
+            validTo = null;
+            dirty = false;
+            return;
+        }
+
+        var result = await Api.GetAsync<SalesDocumentDto>($"{Url}/{id}");
+        if (!result.IsSuccess)
+        {
+            document = null;
+            message = result.Error;
+            return;
+        }
+
+        Apply(result.Value!);
+        await LoadLinksAsync(id);
+        await LoadTargetsAsync();
+    }
+
+    private async Task LoadLinksAsync(Guid id)
+    {
+        var result = await Api.GetAsync<CrmPage<SalesDocumentLinkDto>>($"{LinksUrl}?salesDocumentId={id}&page=1&pageSize=100");
+        links.Clear();
+        links.AddRange(result.Value?.Items ?? []);
+    }
+
+    // Ürün ve rakip adları yalnızca ilgili okuma izni varsa yüklenir; yoksa bağ kimliğin kısası ile gösterilir.
+    private async Task LoadTargetsAsync()
+    {
+        products.Clear();
+        competitors.Clear();
+        if (Session.Can(CrmAccess.ProductsRead))
+        {
+            var result = await Api.GetAsync<CrmPage<ProductDto>>("/api/crm/products?page=1&pageSize=100");
+            foreach (var product in result.Value?.Items ?? [])
+            {
+                products[product.Id] = $"{product.Code} · {product.Name}";
+            }
+        }
+
+        if (Session.Can(CrmAccess.CompetitorsRead))
+        {
+            var result = await Api.GetAsync<CrmPage<CompetitorDto>>("/api/crm/competitors?page=1&pageSize=100&view=all");
+            foreach (var competitor in result.Value?.Items ?? [])
+            {
+                competitors[competitor.Id] = competitor.Name;
+            }
+        }
+    }
+
+    private void Apply(SalesDocumentDto dto)
+    {
+        document = dto;
+        texts["name"] = dto.Name;
+        texts["subject"] = dto.Subject;
+        texts["description"] = dto.Description;
+        documentType = dto.DocumentType;
+        validFrom = dto.ValidFrom;
+        validTo = dto.ValidTo;
+        dirty = false;
+    }
+
+    private string? Clean(string key) => string.IsNullOrWhiteSpace(Get(key)) ? null : Get(key).Trim();
+
+    private async Task SaveAsync()
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        var request = new SaveSalesDocumentRequest(Get("name").Trim(), documentType, Clean("subject"), Clean("description"), validFrom, validTo, document?.Status ?? "Active", document?.Version);
+        await SendAsync(request, created: document is null);
+    }
+
+    private async Task ToggleArchiveAsync()
+    {
+        if (document is not { } d)
+        {
+            return;
+        }
+
+        // Kaydedilmemiş form değişikliği taşınmaz: yalnızca kayıtlı değerler ve durum değişir.
+        var request = new SaveSalesDocumentRequest(d.Name, d.DocumentType, d.Subject, d.Description, d.ValidFrom, d.ValidTo, IsArchived ? "Active" : "Archived", d.Version);
+        await SendAsync(request, created: false);
+    }
+
+    private async Task SendAsync(SaveSalesDocumentRequest request, bool created)
+    {
+        busy = true;
+        message = null;
+        errors = null;
+        var result = created
+            ? await Api.PostAsync<SalesDocumentDto>(Url, request)
+            : await Api.PutAsync<SalesDocumentDto>($"{Url}/{document!.Id}", request);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        dirty = false;
+        Toasts.Success(Texts.Get("common.saved"));
+        if (created)
+        {
+            Navigation.NavigateTo($"crm/satis-belgeleri/{result.Value!.Id}");
+            return;
+        }
+
+        Apply(result.Value!);
+    }
+
+    private void ChooseTarget(ChangeEventArgs e) => newTarget = Guid.TryParse(e.Value?.ToString(), out Guid parsed) ? parsed : null;
+
+    private async Task ChooseLinkTypeAsync(ChangeEventArgs e)
+    {
+        newLinkType = e.Value?.ToString() == CompetitorType ? CompetitorType : ProductType;
+        newTarget = null;
+        await Task.CompletedTask;
+    }
+
+    private async Task AddLinkAsync()
+    {
+        if (document is not { } d || newTarget is not { } target)
+        {
+            return;
+        }
+
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<SalesDocumentLinkDto>(LinksUrl, new SaveSalesDocumentLinkRequest(d.Id, newLinkType, target));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        newTarget = null;
+        Toasts.Success(Texts.Get("crm.salesDocs.links.added"));
+        await LoadLinksAsync(d.Id);
+    }
+
+    private async Task RemoveLinkAsync(SalesDocumentLinkDto link)
+    {
+        var result = await Api.DeleteAsync($"{LinksUrl}/{link.Id}?version={link.Version}");
+        if (!result.IsSuccess)
+        {
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("crm.salesDocs.links.removed"));
+        if (document is { } d)
+        {
+            await LoadLinksAsync(d.Id);
+        }
+    }
+}

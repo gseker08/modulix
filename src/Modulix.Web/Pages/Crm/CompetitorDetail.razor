@@ -80,12 +80,12 @@
             </div>
         }
 
-        @if (ShowOpportunitiesTab)
+        @if (ShowTabs)
         {
             <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.competitors.tabs.aria")" Changed="_ => { }" />
         }
 
-        <div role="@(ShowOpportunitiesTab ? "tabpanel" : null)" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="@(ShowOpportunitiesTab ? "record-tabpanel" : null)" hidden="@(ShowOpportunitiesTab && tabs.Hidden(TabGeneral))">
+        <div role="@(ShowTabs ? "tabpanel" : null)" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="@(ShowTabs ? "record-tabpanel" : null)" hidden="@(ShowTabs && tabs.Hidden(TabGeneral))">
             <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
                 <div class="record-layout">
                     @if (competitor is not null)
@@ -201,6 +201,42 @@
             </div>
         }
 
+        @if (ShowDocumentsTab && tabs.Rendered(TabDocuments))
+        {
+            <div role="tabpanel" id="tabpanel-@TabDocuments" aria-labelledby="tab-@TabDocuments" class="record-tabpanel" hidden="@tabs.Hidden(TabDocuments)">
+                <FormSection Title="@Texts.Get("crm.competitors.documents.title")" Icon="file-text">
+                    @if (documents.Count == 0)
+                    {
+                        <EmptyState />
+                    }
+                    else
+                    {
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.salesDocs.col.document")</th>
+                                    <th scope="col">@Texts.Get("crm.salesDocs.col.type")</th>
+                                    <th scope="col">@Texts.Get("common.field.status")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in documents)
+                                {
+                                    var state = SalesDocumentRules.DisplayStatus(item, DateOnly.FromDateTime(DateTime.Today));
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.salesDocs.col.document")" class="primary"><a href="crm/satis-belgeleri/@item.Id">@item.Name</a></td>
+                                        <td data-label="@Texts.Get("crm.salesDocs.col.type")"><span class="badge tag">@Texts.Get(SalesDocumentRules.TypeTextKey(item.DocumentType))</span></td>
+                                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @SalesDocumentRules.BadgeClass(state)">@Texts.Get(SalesDocumentRules.StatusTextKey(state))</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    <p><a href="crm/satis-belgeleri">@Texts.Get("crm.competitors.documents.goto")</a></p>
+                </FormSection>
+            </div>
+        }
+
         @if (competitor is not null)
         {
             <RecordHistory EntityKey="@CrmEntityKeys.Competitor" RecordId="competitor.Id" Version="competitor.Version" />
@@ -211,6 +247,7 @@
 @code {
     private const string TabGeneral = "genel";
     private const string TabOpportunities = "firsatlar";
+    private const string TabDocuments = "belgeler";
     private const string Url = "/api/crm/competitors";
     private static readonly string[] TextKeys = ["name", "website", "city", "country", "description", "strengths", "weaknesses", "opportunities", "threats", "notes"];
 
@@ -218,6 +255,7 @@
     private readonly Dictionary<string, string?> texts = [];
     private CompetitorDto? competitor;
     private CompetitorSummaryDto? summary;
+    private List<SalesDocumentDto>? documentList;
     private FormLayoutDto? layout;
     private IReadOnlyDictionary<string, string[]>? errors;
     private string? message;
@@ -235,13 +273,36 @@
     // Özet null ise (fırsat okuma izni yok) şerit ve Fırsatlar sekmesi hiç çizilmez.
     private bool ShowOpportunitiesTab => competitor is not null && summary is { Opportunities: not null };
 
+    private IReadOnlyList<SalesDocumentDto> documents => documentList ?? [];
+
+    // Belge okuma izni yoksa liste yüklenmez ve sekme çizilmez.
+    private bool ShowDocumentsTab => competitor is not null && documentList is not null;
+
+    private bool ShowTabs => ShowOpportunitiesTab || ShowDocumentsTab;
+
     private bool ShowAmountColumn => summary?.Opportunities?.Any(o => o.Amount is not null) == true;
 
     private string WinRateText =>
         summary is { Encountered: > 0, Lost: { } lost } ? $"%{Math.Round(100.0 * lost / summary.Encountered.Value):0}" : "—";
 
-    private IReadOnlyList<TabItem> DetailTabs =>
-        [new(TabGeneral, Texts.Get("crm.competitors.single")), new(TabOpportunities, Texts.Get("crm.opportunities.title"), summary?.Encountered)];
+    private IReadOnlyList<TabItem> DetailTabs
+    {
+        get
+        {
+            var items = new List<TabItem> { new(TabGeneral, Texts.Get("crm.competitors.single")) };
+            if (ShowOpportunitiesTab)
+            {
+                items.Add(new(TabOpportunities, Texts.Get("crm.opportunities.title"), summary?.Encountered));
+            }
+
+            if (ShowDocumentsTab)
+            {
+                items.Add(new(TabDocuments, Texts.Get("crm.competitors.documents.title"), documents.Count));
+            }
+
+            return items;
+        }
+    }
 
     private string Get(string key) => texts.GetValueOrDefault(key) ?? string.Empty;
 
@@ -271,6 +332,7 @@
         message = null;
         errors = null;
         summary = null;
+        documentList = null;
         if (Id is not { } id)
         {
             competitor = null;
@@ -291,6 +353,11 @@
         Apply(result.Value!);
         var summaryResult = await Api.GetAsync<CompetitorSummaryDto>($"{Url}/{id}/summary");
         summary = summaryResult.Value;
+        if (Session.Can(CrmAccess.SalesDocumentsRead))
+        {
+            var documentResult = await Api.GetAsync<CrmPage<SalesDocumentDto>>($"/api/crm/sales-documents?competitorId={id}&status=all&page=1&pageSize=100");
+            documentList = documentResult.Value?.Items.ToList();
+        }
     }
 
     private void Apply(CompetitorDto dto)
