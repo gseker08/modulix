@@ -20,6 +20,7 @@
 
 ## Sonuçlar
 
+- Ağaç yönetim yetkisi `core.users.manage`dir: yönetici olmayan bir yetkili, kendi okuma kapsamını büyütmediği sürece başka pozisyon alt ağaçlarını taşıyabilir; bu, yönetici hiyerarşisindeki üçüncü kişi ataması riskiyle aynıdır ve kabul edilmiştir.
 - Görünürlük kişiden kadroya taşınabilir; kişi değişince yalnızca atama güncellenir.
 - Erişimi denetle ekranı yeni nedeni `position-hierarchy` (`RecordAccessReason.PositionHierarchy` = 9) ile gösterir; `Hierarchy` = 8 yönetici kipinde kalır.
 - Erişim önbelleği pozisyon ve atama değişiminde geçersiz kılınır (`AccessCacheInvalidator`).
