@@ -129,41 +129,43 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    @if (Session.Can(CrmAccess.QuickCampaignsRun))
-                    {
-                        <th scope="col"><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.all")" checked="@AllPicked" @onchange="e => PickAll((bool)(e.Value ?? false))" /></th>
-                    }
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var lead in page.Items)
-                {
+        <div class="table-responsive">
+            <table class="table record-table">
+                <thead>
                     <tr>
                         @if (Session.Can(CrmAccess.QuickCampaignsRun))
                         {
-                            <td><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.row", lead.Subject)" checked="@picked.Contains(lead.Id)" @onchange="e => Pick(lead.Id, (bool)(e.Value ?? false))" /></td>
+                            <th scope="col"><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.all")" checked="@AllPicked" @onchange="e => PickAll((bool)(e.Value ?? false))" /></th>
                         }
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, lead)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", lead.LeadNumber)">
-                                <a class="view-menu-item" role="menuitem" href="crm/leadler/@lead.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var lead in page.Items)
+                    {
+                        <tr>
+                            @if (Session.Can(CrmAccess.QuickCampaignsRun))
+                            {
+                                <td><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.row", lead.Subject)" checked="@picked.Contains(lead.Id)" @onchange="e => Pick(lead.Id, (bool)(e.Value ?? false))" /></td>
+                            }
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, lead)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", lead.LeadNumber)">
+                                    <a class="view-menu-item" role="menuitem" href="crm/leadler/@lead.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>
