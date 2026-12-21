@@ -1234,6 +1234,13 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.calendar-feed.conflict", "Takvim aboneliği aynı anda başka bir istekle değiştirildi; yeniden deneyin.");
     }
 
+    /// <summary>E-posta eşitleme (BCC).</summary>
+    public static class EmailBcc
+    {
+        public static ServerMessage ViaService =>
+            ServerMessage.Of("crm.server.email-bcc.via-service", "BCC e-postaları yalnızca e-posta eşitleme akışıyla yazılır; genel kayıt uçlarından değiştirilemez.");
+    }
+
     /// <summary>Mükerrer algılama kuralları: tanım, koşul ve yayın kuralları (ADR-0013 eki).</summary>
     public static class DuplicateRules
     {

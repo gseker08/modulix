@@ -186,6 +186,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     {
         public const string Company = "crm.company";
         public const string CalendarFeed = "crm.calendar-feed";
+        public const string EmailBccMessage = "crm.email-bcc-message";
         public const string Contact = "crm.contact";
         public const string CompanyContact = "crm.company-contact";
         public const string Location = "crm.location";
@@ -801,6 +802,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Description = "Evet seçilirse kullanıcılar aktivitelerini harici takvim uygulamalarına abone olarak ekleyebilir. Hayır seçilirse yeni bağlantı üretilemez ve mevcut bağlantılar çalışmaz (bağlantılar silinmez, ayar açılınca yeniden çalışır).",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
+        new(SettingKeys.EmailBccEnabled, "BCC ile e-posta kaydı", "CRM E-posta", SettingType.Choice, "false")
+        {
+            Description = "Evet seçilirse kullanıcılar kişisel BCC adresine gönderdikleri e-postaların eşleşen firma ve kişi çizelgesine düşmesini sağlayabilir. Varsayılan hayırdır; kapalıyken adresler ileti kabul etmez.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
         new(SettingKeys.LeadFirstContactTargetHours, "İlk temas hedefi (takvim saati)", "CRM Müşteri adayı", SettingType.Text, "24")
         {
             Description = "Müşteri adayının ilk temasının hedeflenen en uzun süresi, takvim saati olarak (iş saati değildir). Boş bırakılırsa hedef uygulanmaz.",
@@ -1344,6 +1350,14 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["name"] = "Ad", ["description"] = "Açıklama", ["priority"] = "Öncelik", ["isActive"] = "Etkin", ["currency"] = "Para birimi",
             ["minDiscountPercent"] = "İndirim eşiği %", ["minGrossTotal"] = "Genel toplam eşiği", ["approverId"] = "Onaylayan", ["step"] = "Onay adımı",
         }, "name"),
+        new(Entities.EmailBccMessage, "BCC e-postası (CRM)", Permissions.CompaniesRead, new Dictionary<string, string>
+        {
+            ["userId"] = "Kullanıcı", ["subject"] = "Konu", ["fromAddress"] = "Gönderen", ["receivedAt"] = "Alınma zamanı", ["status"] = "Durum",
+            ["authState"] = "Doğrulama", ["expiresAt"] = "Saklama sonu",
+        }, "subject")
+        {
+            UserFields = ["userId"],
+        },
         new(Entities.CalendarFeed, "Takvim aboneliği (CRM)", Permissions.ActivitiesRead, new Dictionary<string, string>
         {
             ["userId"] = "Kullanıcı", ["expiresAt"] = "Geçerlilik sonu", ["revokedAt"] = "İptal zamanı",
@@ -1481,6 +1495,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.Quote],
             [Permissions.QuotesRead, Permissions.QuotesRecordDecision]),
+        // BCC ile e-posta eşitleme (ADR-0067 hedefi): ileti sahibinin kapsamındaki firma ve kişileri okur, iletiyi ve bağlarını yazar. Gerçek
+        // görünürlük denetimi sahibin kendi kimliğiyle ayrıca yapılır (INotificationRecipients.ReadRecordAsync); dilim 2b'de izinler use/manage olur.
+        EventSubscription.For<CrmInboundBccAnchor>(
+            CrmBccMailTarget.SubscriptionKey,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.EmailBccMessage],
+            [Permissions.CompaniesRead, Permissions.ContactsRead]),
         // Herkese açık takvim aboneliği (ICS) sistem kimliği: yalnızca aktivite okur.
         EventSubscription.For<CalendarFeedAnchor>(
             "crm.calendar-feed",
@@ -1559,6 +1580,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
 
         /// <summary>Takvim aboneliği (ICS) açık mı (varsayılan evet); kapalıyken üretme 409, herkese açık uç 404 döner.</summary>
         public const string CalendarFeedEnabled = "crm.calendar-feed.enabled";
+
+        /// <summary>BCC ile e-posta eşitleme açık mı (varsayılan hayır, dilim 2b ayar tanımını ekler); kapalıyken gelen BCC iletisi sessizce yok sayılır.</summary>
+        public const string EmailBccEnabled = "crm.email-bcc.enabled";
         public const string LeadFirstContactTargetHours = "crm.lead.first-contact-target-hours";
         public const string DuplicateDetectionOnSave = "crm.duplicate-detection.on-save";
         public const string DuplicateDetectionOnLeadConvert = "crm.duplicate-detection.on-lead-convert";
@@ -1749,6 +1773,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, LeadScoreRuleRecordStore>();
         services.AddScoped<ILeadIntake, LeadIntake>();
         services.AddScoped<IInboundMailTarget, CrmMailTarget>();
+        services.AddScoped<IInboundMailTarget, CrmBccMailTarget>();
+        services.AddScoped<CrmInboundBccAnchor>();
+        services.AddScoped<EmailBccWriteSlot>();
+        services.AddScoped<IRecordStore, EmailBccMessageRecordStore>();
         services.AddScoped<CrmInboundMailAnchor>();
         services.AddScoped<ILeadFormAdmin, LeadFormAdmin>();
         services.AddScoped<LeadIntakeAnchor>();
