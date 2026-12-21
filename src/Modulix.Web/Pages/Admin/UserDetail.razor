@@ -127,7 +127,7 @@
                             <dd>
                                 @if (user.PositionId is not null)
                                 {
-                                    <a href="/yonetim/pozisyonlar">@(user.PositionName ?? "—")</a>
+                                    <a href="/yonetim/pozisyonlar?id=@user.PositionId">@(user.PositionName ?? "—")</a>
                                 }
                                 else
                                 {

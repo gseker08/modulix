@@ -397,7 +397,12 @@
             return;
         }
 
-        message = result.FieldErrors.Count > 0 ? null : result.Error;
+        message = result.FieldErrors.Count > 0 ? null : $"{result.Error} {Texts.Get("admin.positions.reloaded")}";
+        if (result.FieldErrors.Count == 0)
+        {
+            // Sürüm çakışmasında bayat sürümle tekrar denemek aynı hatayı verir: ayarları yeniden oku.
+            await LoadHierarchyAsync();
+        }
     }
 
     private async Task LoadPositionsAsync()
