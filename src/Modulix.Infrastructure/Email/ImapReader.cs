@@ -72,6 +72,9 @@ internal sealed class MailKitImapReader(IOptions<EmailOptions> options) : IImapR
     private const int MaxAddresses = 50;
     private const int MaxHeaderChars = 1000;
 
+    /// <summary>Başlık kaynaklı ipuçları için ayrılan yer; sahte başlık seli To/Cc adreslerini ya da kutu MTA'sının (en üstteki) başlıklarını dışarı itemez.</summary>
+    private const int MaxHeaderHints = 10;
+
     public async Task<ImapFetchResult> FetchAsync(
         ImapConnection connection, string mailboxAddress, long? knownUidValidity, long? lastUid, int maxMessages, CancellationToken cancellationToken)
     {
@@ -213,7 +216,7 @@ internal sealed class MailKitImapReader(IOptions<EmailOptions> options) : IImapR
                 value = value[..MaxHeaderChars];
             }
 
-            if (value.Length > 0 && !result.Contains(value) && result.Count < MaxAddresses)
+            if (value.Length > 0 && !result.Contains(value) && result.Count < MaxHeaderHints)
             {
                 result.Add(value);
             }

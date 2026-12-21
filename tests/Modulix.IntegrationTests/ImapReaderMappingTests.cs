@@ -80,6 +80,18 @@ public sealed class ImapReaderMappingTests
     }
 
     [Fact]
+    public void Sahte_baslik_seli_To_ve_Cc_adreslerini_ve_ilk_basliklari_disari_itmez()
+    {
+        string flood = string.Join("\n", Enumerable.Range(0, 80).Select(i => $"X-Original-To: sahte{i}@x.test"));
+        InboundMailItem item = Map(Parse($"Delivered-To: gercek+jeton@firma.test\n{flood}\nTo: alici@musteri.test\n" + Base));
+
+        Assert.Contains("gercek+jeton@firma.test", item.RecipientHints!);
+        Assert.Contains("alici@musteri.test", item.RecipientHints!);
+        Assert.True(item.RecipientHints!.Count <= 50);
+        Assert.Equal(10, item.RecipientHints!.Count(h => h.StartsWith("sahte", StringComparison.Ordinal) || h.StartsWith("gercek", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void Eski_cagrilar_yeni_alanlar_olmadan_derlenir()
     {
         InboundMailItem item = new("id", "a@x.test", null, "k@x.test", "s", "g", null, [], DateTimeOffset.UtcNow, null, null, false, false);
