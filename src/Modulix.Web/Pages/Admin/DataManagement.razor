@@ -1,17 +1,19 @@
 @page "/yonetim/veri"
+@using System.Globalization
 @using System.Net
 @inject ApiClient Api
 @inject SessionState Session
 @inject ToastService Toasts
+@inject IJSRuntime Js
 
 <PageTitle>@Texts.Get("dedup.title") · Modulix</PageTitle>
 
 @* Veri yönetimi (ADR-0013 eki): CRM mükerrer algılama kuralları. Okuma crm.duplicate-rules.read, yazma crm.duplicate-rules.manage ister (sunucuda denetlenir).
-   Kural düzenleme durumu sayfada tutulur; sekmeler arasında geçmek girilenleri silmez. Tarama, toplu silme ve içe aktarma sonraki dilimlerdedir. *@
+   Kural düzenleme durumu sayfada tutulur; sekmeler arasında geçmek girilenleri silmez. Mükerrer taraması sekmesi crm.duplicate-scans.run/.read ister (sunucuda denetlenir); toplu silme sonraki dilimdedir. *@
 <AuthGate Module="@CrmAccess.ModuleKey" AnyPermission="@AllowedPermissions">
     <PageHeader Title="@Texts.Get("dedup.title")" Icon="layers" Subtitle="@Texts.Get("dedup.subtitle")" />
 
-    <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTab" Label="@Texts.Get("dedup.views")" />
+    <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTabAsync" Label="@Texts.Get("dedup.views")" />
 
     @if (tab == rulesTab)
     {
@@ -213,6 +215,205 @@
             <p class="text-muted">@Texts.Get("dedup.note", DuplicateRuleText.MaxPublished)</p>
         }
     }
+    else if (tab == scanTab)
+    {
+        @if (!DuplicateScanText.CanView(CanRunScan, CanReadScan))
+        {
+            <EmptyState Icon="shield" Title="@Texts.Get("dedup.scan.noaccess.title")" Text="@Texts.Get("dedup.scan.noaccess.text")" />
+        }
+        else
+        {
+            <ViewTabs Items="TypeViews" Value="@scanType" ValueChanged="ChooseScanTypeAsync" Label="@Texts.Get("dedup.type.label")" />
+            <Notice Text="@scanMessage" Failed="true" />
+
+            <div class="list-toolbar">
+                <button type="button" class="btn btn-tonal" aria-pressed="@(showDismissals ? "true" : "false")" disabled="@scanBusy" @onclick="ToggleDismissalsAsync">@Texts.Get(showDismissals ? "dedup.scan.dismissals.hide" : "dedup.scan.dismissals.show")</button>
+                <span class="list-toolbar-spacer"></span>
+                @if (CanRunScan)
+                {
+                    <button type="button" class="btn btn-primary" disabled="@(!DuplicateScanText.CanStart(CanRunScan, HasPublishedRule, scanBusy))" aria-busy="@(scanRunning ? "true" : "false")" @onclick="StartScanAsync">@Texts.Get(scanRunning ? "dedup.scan.running" : "dedup.scan.start")</button>
+                }
+            </div>
+            @if (CanRunScan && !HasPublishedRule)
+            {
+                <p class="text-muted">@Texts.Get("dedup.scan.noRule", DuplicateRuleText.TypeLabel(scanType))</p>
+            }
+
+            @if (scansLoading)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else if (scans.Count == 0)
+            {
+                <EmptyState Icon="search" Title="@Texts.Get("dedup.scan.empty.title")" Text="@Texts.Get("dedup.scan.empty.text")" />
+            }
+            else
+            {
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("dedup.scan.list")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("dedup.scan.col.started")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
+                            <th scope="col">@Texts.Get("dedup.scan.col.read")</th>
+                            <th scope="col">@Texts.Get("dedup.scan.col.groups")</th>
+                            <th scope="col">@Texts.Get("dedup.scan.col.rules")</th>
+                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (DuplicateScanDto scan in scans)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("dedup.scan.col.started")" class="primary"><strong>@scan.StartedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</strong></td>
+                                <td data-label="@Texts.Get("common.field.status")">
+                                    <span class="badge @DuplicateScanText.StatusBadge(scan.Status)">@DuplicateScanText.StatusLabel(scan.Status)</span>
+                                    @if (scan.IsPartial && scan.PartialReasons.Count > 0)
+                                    {
+                                        <small class="text-muted d-block">@Texts.Get("dedup.scan.partial", DuplicateScanText.ReasonsText(scan.PartialReasons))</small>
+                                    }
+                                </td>
+                                <td data-label="@Texts.Get("dedup.scan.col.read")">@scan.ReadCount</td>
+                                <td data-label="@Texts.Get("dedup.scan.col.groups")">@Texts.Get("dedup.scan.groupCount", scan.GroupCount)</td>
+                                <td data-label="@Texts.Get("dedup.scan.col.rules")">@string.Join(", ", scan.RuleNames)</td>
+                                <td class="actions">
+                                    @if (DuplicateScanText.HasGroups(scan.Status))
+                                    {
+                                        <IconAction Icon="eye" Label="@Texts.Get("dedup.scan.open")" Disabled="@scanBusy" OnClick="() => OpenScanAsync(scan.Id, 1)" />
+                                    }
+                                    @if (CanRunScan && scan.StartedByMe)
+                                    {
+                                        <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("dedup.scan.delete")" Disabled="@scanBusy" OnConfirm="() => DeleteScanAsync(scan)">@Texts.Get("common.delete")</ConfirmAction>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            @if (detail is { } open)
+            {
+                <section class="section-card" aria-labelledby="dedup-scan-groups-title">
+                    <div class="section-card-head">
+                        <div class="section-card-heading">
+                            <h2 id="dedup-scan-groups-title" class="section-card-title">@Texts.Get("dedup.scan.groups.title", open.Scan.StartedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), open.TotalGroups)</h2>
+                            <p class="section-card-description">@Texts.Get("dedup.scan.groups.help")</p>
+                        </div>
+                        @if (DuplicateScanText.CanExport(CanReadScan))
+                        {
+                            <button type="button" class="btn btn-outline-secondary" disabled="@scanBusy" @onclick="ExportAsync">@Texts.Get("dedup.scan.export")</button>
+                        }
+                    </div>
+                    <div class="section-card-body">
+                        @if (groupsLoading)
+                        {
+                            <LoadingState Kind="LoadingKind.Table" />
+                        }
+                        else if (open.Groups.Count == 0)
+                        {
+                            <EmptyState Icon="check-circle" Title="@Texts.Get("dedup.scan.groups.empty.title")" Text="@Texts.Get("dedup.scan.groups.empty.text")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("dedup.scan.groups")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@Texts.Get("dedup.scan.col.group")</th>
+                                        <th scope="col">@Texts.Get("dedup.scan.col.members")</th>
+                                        <th scope="col">@Texts.Get("dedup.scan.col.matchedRules")</th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (DuplicateScanGroupDto group in open.Groups)
+                                    {
+                                        string? mergeHref = CanMerge(open.Scan.EntityType) ? DuplicateScanText.MergeHref(open.Scan.EntityType, group.Members) : null;
+                                        <tr>
+                                            <td data-label="@Texts.Get("dedup.scan.col.group")" class="primary">@group.Position</td>
+                                            <td data-label="@Texts.Get("dedup.scan.col.members")">
+                                                @foreach (DuplicateScanMemberDto member in group.Members)
+                                                {
+                                                    <div><a href="@DuplicateScanText.RecordHref(open.Scan.EntityType, member.Id)">@member.Name</a></div>
+                                                }
+                                            </td>
+                                            <td data-label="@Texts.Get("dedup.scan.col.matchedRules")">
+                                                @string.Join(", ", group.RuleNames)
+                                                <span class="badge @DuplicateScanText.StrengthBadge(group.Strength)">@DuplicateScanText.StrengthLabel(group.Strength)</span>
+                                            </td>
+                                            <td class="actions">
+                                                @if (mergeHref is not null)
+                                                {
+                                                    <a class="btn btn-tonal btn-sm" href="@mergeHref">@Texts.Get("dedup.scan.merge")</a>
+                                                }
+                                                @if (CanRunScan)
+                                                {
+                                                    <IconAction Icon="x" Label="@Texts.Get("dedup.scan.dismiss", group.Position)" Disabled="@scanBusy" OnClick="() => DismissAsync(open.Scan.Id, group)" />
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                            <Pager Page="open.Page" PageSize="open.PageSize" TotalCount="open.TotalGroups" PageChanged="p => OpenScanAsync(open.Scan.Id, p)" />
+                        }
+                        <p class="text-muted">@Texts.Get("dedup.scan.note")</p>
+                    </div>
+                </section>
+            }
+
+            @if (showDismissals)
+            {
+                <section class="section-card" aria-labelledby="dedup-dismissals-title">
+                    <div class="section-card-head">
+                        <div class="section-card-heading">
+                            <h2 id="dedup-dismissals-title" class="section-card-title">@Texts.Get("dedup.scan.dismissals.title")</h2>
+                            <p class="section-card-description">@Texts.Get("dedup.scan.dismissals.help")</p>
+                        </div>
+                    </div>
+                    <div class="section-card-body">
+                        @if (dismissals.Count == 0)
+                        {
+                            <EmptyState Icon="check-circle" Title="@Texts.Get("dedup.scan.dismissals.empty.title")" Text="@Texts.Get("dedup.scan.dismissals.empty.text")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("dedup.scan.dismissals.title")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@Texts.Get("dedup.scan.col.pair")</th>
+                                        <th scope="col">@Texts.Get("dedup.scan.col.dismissedAt")</th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (DuplicateDismissalDto item in dismissals)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("dedup.scan.col.pair")" class="primary">
+                                                <a href="@DuplicateScanText.RecordHref(item.EntityType, item.LowId)">@item.LowName</a>
+                                                <span class="text-muted"> · </span>
+                                                <a href="@DuplicateScanText.RecordHref(item.EntityType, item.HighId)">@item.HighName</a>
+                                            </td>
+                                            <td data-label="@Texts.Get("dedup.scan.col.dismissedAt")">@item.DismissedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</td>
+                                            <td class="actions">
+                                                @if (CanRunScan)
+                                                {
+                                                    <IconAction Icon="repeat" Label="@Texts.Get("dedup.scan.undo", item.LowName, item.HighName)" Disabled="@scanBusy" OnClick="() => UndoAsync(item)" />
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </div>
+                </section>
+            }
+        }
+    }
     else if (tab == importTab)
     {
         <EmptyState Icon="inbox" Title="@Texts.Get("dedup.import.title")" Text="@Texts.Get("dedup.import.text")">
@@ -298,7 +499,6 @@
         loading = false;
     }
 
-    private void SelectTab(string key) => tab = key;
 
     private void ChooseType(string key) => typeFilter = key;
 
@@ -597,5 +797,212 @@
         await LoadAsync();
         message ??= failure;
         busy = false;
+    }
+
+    // --- Mükerrer taraması sekmesi ---
+    private List<DuplicateScanDto> scans = [];
+    private List<DuplicateDismissalDto> dismissals = [];
+    private DuplicateScanDetailDto? detail;
+    private string scanType = DuplicateRuleText.Company;
+    private string? scanMessage;
+    private bool scansLoading;
+    private bool groupsLoading;
+    private bool scanBusy;
+    private bool scanRunning;
+    private bool showDismissals;
+
+    private bool CanRunScan => Session.Can(CrmAccess.DuplicateScansRun);
+
+    private bool CanReadScan => Session.Can(CrmAccess.DuplicateScansRead);
+
+    private bool HasPublishedRule => rules.Any(r => r.EntityType == scanType && r.Status == DuplicateRuleText.Published);
+
+    private bool CanMerge(string type) => DuplicateScanText.MergePermission(type) is { } permission && Session.Can(permission);
+
+    private async Task SelectTabAsync(string key)
+    {
+        tab = key;
+        if (key == scanTab && DuplicateScanText.CanView(CanRunScan, CanReadScan) && scans.Count == 0 && !scansLoading)
+        {
+            await LoadScansAsync();
+        }
+    }
+
+    private async Task ChooseScanTypeAsync(string key)
+    {
+        scanType = key;
+        detail = null;
+        scanMessage = null;
+        await LoadScansAsync();
+    }
+
+    private async Task LoadScansAsync()
+    {
+        scansLoading = true;
+        var result = await Api.GetAsync<List<DuplicateScanDto>>($"/api/crm/duplicate-scans?entityType={scanType}");
+        scans = result.Value ?? [];
+        scanMessage = result.Error ?? scanMessage;
+        if (showDismissals)
+        {
+            await LoadDismissalsAsync();
+        }
+
+        scansLoading = false;
+    }
+
+    private async Task LoadDismissalsAsync()
+    {
+        var result = await Api.GetAsync<List<DuplicateDismissalDto>>($"/api/crm/duplicate-dismissals?entityType={scanType}");
+        dismissals = result.Value ?? [];
+        scanMessage = result.Error ?? scanMessage;
+    }
+
+    private async Task ToggleDismissalsAsync()
+    {
+        showDismissals = !showDismissals;
+        if (showDismissals)
+        {
+            await LoadDismissalsAsync();
+        }
+    }
+
+    private async Task StartScanAsync()
+    {
+        scanBusy = true;
+        scanRunning = true;
+        scanMessage = null;
+        detail = null;
+        var result = await Api.PostAsync<DuplicateScanDto>("/api/crm/duplicate-scans", new RunDuplicateScanRequest(scanType));
+        scanRunning = false;
+        if (result.Value is { } scan)
+        {
+            Toasts.Success(Texts.Get("dedup.scan.finished"));
+            await LoadScansAsync();
+            if (DuplicateScanText.HasGroups(scan.Status))
+            {
+                await OpenScanAsync(scan.Id, 1);
+            }
+        }
+        else
+        {
+            // 409: aynı türde tarama sürüyor; 422: yayınlı kural yok. Sunucu metni yoksa sabit metin gösterilir.
+            scanMessage = result.Status == HttpStatusCode.Conflict
+                ? Texts.Get("dedup.scan.conflict")
+                : result.Error ?? Texts.Get("dedup.scan.noRule", DuplicateRuleText.TypeLabel(scanType));
+            await LoadScansAsync();
+        }
+
+        scanBusy = false;
+    }
+
+    private async Task OpenScanAsync(Guid id, int page)
+    {
+        groupsLoading = true;
+        scanMessage = null;
+        var result = await Api.GetAsync<DuplicateScanDetailDto>($"/api/crm/duplicate-scans/{id}?page={page}&pageSize={DuplicateScanText.GroupPageSize}");
+        if (result.Value is { } found)
+        {
+            detail = found;
+        }
+        else
+        {
+            scanMessage = result.Error;
+        }
+
+        groupsLoading = false;
+    }
+
+    private async Task DeleteScanAsync(DuplicateScanDto scan)
+    {
+        scanBusy = true;
+        scanMessage = null;
+        var result = await Api.DeleteAsync($"/api/crm/duplicate-scans/{scan.Id}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("dedup.scan.deleted"));
+            if (detail?.Scan.Id == scan.Id)
+            {
+                detail = null;
+            }
+        }
+        else
+        {
+            scanMessage = result.Error;
+        }
+
+        string? failure = scanMessage;
+        await LoadScansAsync();
+        scanMessage ??= failure;
+        scanBusy = false;
+    }
+
+    private async Task DismissAsync(Guid scanId, DuplicateScanGroupDto group)
+    {
+        scanBusy = true;
+        scanMessage = null;
+        var result = await Api.PostAsync<DuplicateDismissResultDto>($"/api/crm/duplicate-scans/{scanId}/groups/{group.Position}/dismiss", new { });
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("dedup.scan.dismissed"));
+            await OpenScanAsync(scanId, detail?.Page ?? 1);
+            await LoadScansAsync();
+        }
+        else
+        {
+            scanMessage = result.Error;
+        }
+
+        scanBusy = false;
+    }
+
+    private async Task UndoAsync(DuplicateDismissalDto item)
+    {
+        scanBusy = true;
+        scanMessage = null;
+        var result = await Api.DeleteAsync($"/api/crm/duplicate-dismissals/{item.Id}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("dedup.scan.undone"));
+            await LoadDismissalsAsync();
+            if (detail is { } open)
+            {
+                await OpenScanAsync(open.Scan.Id, open.Page);
+            }
+        }
+        else
+        {
+            scanMessage = result.Error;
+        }
+
+        scanBusy = false;
+    }
+
+    private async Task ExportAsync()
+    {
+        if (detail is not { } open)
+        {
+            return;
+        }
+
+        scanBusy = true;
+        scanMessage = null;
+        var result = await Api.GetAsync<byte[]>($"/api/crm/duplicate-scans/{open.Scan.Id}/export.csv");
+        if (result.Value is { } bytes && result.IsSuccess)
+        {
+            try
+            {
+                await Js.InvokeVoidAsync("modulixDownload", $"mukerrer-{open.Scan.EntityType}.csv", "text/csv", Convert.ToBase64String(bytes));
+            }
+            catch (JSException)
+            {
+                scanMessage = Texts.Get("reports.download.browserFailed");
+            }
+        }
+        else
+        {
+            scanMessage = result.Error;
+        }
+
+        scanBusy = false;
     }
 }
