@@ -31,42 +31,44 @@
     else
     {
         <p class="small text-muted">@(report.Truncated ? Texts.Get("marketing.campaignReport.generatedTruncated", CrmLabels.Time(report.GeneratedAt)) : Texts.Get("marketing.campaignReport.generated", CrmLabels.Time(report.GeneratedAt)))</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.marketing.report")</caption>
-            <thead>
-                <tr>
-                    <th scope="col">@Texts.Get("marketing.campaigns.col.name")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.sent")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.failed")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.skipped")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.responses")</th>
-                    <th scope="col">@Texts.Get("marketing.campaignReport.col.interest")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.optOut")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.leads")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.firstTouch")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.lastTouch")</th>
-                    @if (Session.Can(MarketingAccess.FinancialsRead))
-                    {
-                        <th scope="col">@Texts.Get("marketing.campaignReport.col.cost")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.perResponse")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.perLead")</th>
-                    }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var r in report.Rows)
-                {
+        <div class="table-responsive">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.marketing.report")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("marketing.campaigns.col.name")" class="primary"><a href="pazarlama/kampanyalar/@r.CampaignId">@r.Name</a> <small class="text-muted">@r.Code</small></td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.sent")">@r.Sent.ToString("N0")@(r.Unknown > 0 ? $" ({Texts.Get("marketing.campaignReport.unknown", r.Unknown)})" : null)</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.failed")">@r.Failed.ToString("N0")</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.skipped")">@r.Skipped.ToString("N0")</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.responses")">@r.Responses.ToString("N0")</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.interest")">@r.Interested.ToString("N0")</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.optOut")">@r.OptOuts.ToString("N0")</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.leads")">@r.Leads.ToString("N0")</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.firstTouch")">@r.FirstTouchLeads.ToString("N0")</td>
-                        <td data-label="@Texts.Get("marketing.campaignReport.col.lastTouch")">@r.LastTouchLeads.ToString("N0")</td>
+                        <th scope="col">@Texts.Get("marketing.campaigns.col.name")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.sent")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.failed")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.skipped")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.responses")</th>
+                        <th scope="col">@Texts.Get("marketing.campaignReport.col.interest")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.optOut")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.leads")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.firstTouch")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.lastTouch")</th>
                         @if (Session.Can(MarketingAccess.FinancialsRead))
                         {
-                            <td data-label="@Texts.Get("marketing.campaignReport.col.cost")">@Money(r.ActualCost, r.Currency)</td>
-                            <td data-label="@Texts.Get("marketing.campaignReport.col.perResponse")">@Money(r.CostPerResponse, r.Currency)</td>
-                            <td data-label="@Texts.Get("marketing.campaignReport.col.perLead")">@Money(r.CostPerLead, r.Currency)</td>
+                            <th scope="col">@Texts.Get("marketing.campaignReport.col.cost")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.perResponse")</th><th scope="col">@Texts.Get("marketing.campaignReport.col.perLead")</th>
                         }
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var r in report.Rows)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("marketing.campaigns.col.name")" class="primary"><a href="pazarlama/kampanyalar/@r.CampaignId">@r.Name</a> <small class="text-muted">@r.Code</small></td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.sent")">@r.Sent.ToString("N0")@(r.Unknown > 0 ? $" ({Texts.Get("marketing.campaignReport.unknown", r.Unknown)})" : null)</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.failed")">@r.Failed.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.skipped")">@r.Skipped.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.responses")">@r.Responses.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.interest")">@r.Interested.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.optOut")">@r.OptOuts.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.leads")">@r.Leads.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.firstTouch")">@r.FirstTouchLeads.ToString("N0")</td>
+                            <td data-label="@Texts.Get("marketing.campaignReport.col.lastTouch")">@r.LastTouchLeads.ToString("N0")</td>
+                            @if (Session.Can(MarketingAccess.FinancialsRead))
+                            {
+                                <td data-label="@Texts.Get("marketing.campaignReport.col.cost")">@Money(r.ActualCost, r.Currency)</td>
+                                <td data-label="@Texts.Get("marketing.campaignReport.col.perResponse")">@Money(r.CostPerResponse, r.Currency)</td>
+                                <td data-label="@Texts.Get("marketing.campaignReport.col.perLead")">@Money(r.CostPerLead, r.Currency)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 </AuthGate>
 

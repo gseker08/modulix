@@ -131,44 +131,46 @@
                 }
             </section>
         }
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("support.tickets.caption")</caption>
-            <thead>
-                <tr>
-                    @if (CanBulk)
-                    {
-                        <th scope="col"><span class="visually-hidden">@Texts.Get("crm.act.select")</span></th>
-                    }
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var t in page.Items)
-                {
+        <div class="table-responsive">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("support.tickets.caption")</caption>
+                <thead>
                     <tr>
                         @if (CanBulk)
                         {
-                            <td data-label="@Texts.Get("crm.act.select")">
-                                <input type="checkbox" class="form-check-input" aria-label="@Texts.Get("support.tickets.selectRow", t.Number)" checked="@selected.Contains(t.Id)" @onchange="e => Toggle(t.Id, (bool)e.Value!)" />
-                            </td>
+                            <th scope="col"><span class="visually-hidden">@Texts.Get("crm.act.select")</span></th>
                         }
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, t)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", t.Number)">
-                                <a class="view-menu-item" role="menuitem" href="destek/talepler/@t.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var t in page.Items)
+                    {
+                        <tr>
+                            @if (CanBulk)
+                            {
+                                <td data-label="@Texts.Get("crm.act.select")">
+                                    <input type="checkbox" class="form-check-input" aria-label="@Texts.Get("support.tickets.selectRow", t.Number)" checked="@selected.Contains(t.Id)" @onchange="e => Toggle(t.Id, (bool)e.Value!)" />
+                                </td>
+                            }
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, t)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", t.Number)">
+                                    <a class="view-menu-item" role="menuitem" href="destek/talepler/@t.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>
