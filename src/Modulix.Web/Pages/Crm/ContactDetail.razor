@@ -43,7 +43,10 @@
                 </div>
             </div>
             <div class="header-actions">
-                <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                @if (Session.Can(CrmAccess.ContactsShare) || Session.Can(CoreAccess.CheckAccess))
+                {
+                    <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                }
                 @if (Session.Can(CrmAccess.ContactsMerge))
                 {
                     <a class="btn btn-outline-secondary" href="@($"crm/kisiler/{Id}/birlestir")">@Texts.Get("crm.contact.merge")</a>

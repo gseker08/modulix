@@ -42,7 +42,10 @@
             <div class="header-actions">
                 @if (quote is not null)
                 {
-                    <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                    @if (Session.Can(CrmAccess.QuotesRecordShare) || Session.Can(CoreAccess.CheckAccess))
+                    {
+                        <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                    }
                 }
                 <a class="btn btn-outline-secondary" href="crm/teklifler">@Texts.Get("crm.quoteDetail.backToList")</a>
             </div>

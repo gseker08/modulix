@@ -49,7 +49,10 @@
                 </div>
             </div>
             <div class="header-actions">
-                <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                @if (Session.Can(CrmAccess.LeadsShare) || Session.Can(CoreAccess.CheckAccess))
+                {
+                    <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
+                }
             </div>
         </div>
 

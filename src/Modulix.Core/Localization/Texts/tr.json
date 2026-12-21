@@ -6023,6 +6023,7 @@
   "admin.users.twoFactorOff": "İki adımlı kapalı",
   "admin.users.empty": "Kullanıcı yok.",
   "admin.users.col.twoFactor": "İki adımlı",
+  "admin.users.col.manager": "Yönetici",
   "admin.users.col.lastSignIn": "Son giriş",
   "admin.users.all": "Tüm kullanıcılar",
   "admin.users.existingAdded": "{0} zaten Modulix kullanıyordu; kuruluşunuza eklendi ve bilgilendirildi.",
