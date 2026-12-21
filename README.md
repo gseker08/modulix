@@ -301,8 +301,16 @@ Doğrulama uygulamasıyla (TOTP: Google/Microsoft Authenticator vb.) çalışır
 
 Üyeliğe doğrudan yönetici atanır; yönetici, altındaki (doğrudan ve dolaylı) üyelerin kayıtlarını **yalnızca okuyabilir** (yazma, silme, atama ve paylaşım genişlemez).
 
-- **Ayarlar** (Yönetim → Ayarlar): `core.hierarchy.mode` (`off` varsayılan, `manager`) ve `core.hierarchy.depth` (varsayılan 3, 1-100; dışı reddedilir). Platform kapsam tavanı Own ise hiyerarşi eklenmez. Destek üyeliği ast sayılmaz.
+- **Ayarlar** (Yönetim → Ayarlar): `core.hierarchy.mode` (`off` varsayılan, `manager`, `position`; aynı anda tek kip) ve `core.hierarchy.depth` (varsayılan 3, 1-100; dışı reddedilir). Platform kapsam tavanı Own ise hiyerarşi eklenmez. Destek üyeliği ast sayılmaz.
 - **Uçlar** (`core.users.manage`): `PUT /api/users/{id}/manager` gövde `{ managerMembershipId }` (null kaldırır; 204, kendisi/döngü/destek/etkin olmayan üyelik 422, başka tenant'ın üyeliği 404, yönetici olmayanın kendini ya da altındaki zinciri yönetici yapması 403, eşzamanlı çakışma 409); `GET /api/users/{id}/reports` doğrudan astları döner. Kullanıcı satırında `managerMembershipId` ve `managerName` bulunur. Her değişiklik denetim kaydına yazılır.
+
+### Pozisyon hiyerarşisi ([ADR-0071](docs/adr/0071-pozisyon-hiyerarsisi.md))
+
+Pozisyon ağacı (kadro) ile okuma görünürlüğü: üst pozisyondaki üye, alt pozisyonların üyelerinin kayıtlarını **yalnızca okuyabilir** (yazma, silme, atama ve paylaşım genişlemez).
+
+- **Ayar** (Yönetim → Ayarlar): `core.hierarchy.mode` = `position` (kip tektir: `off|manager|position`); derinlik `core.hierarchy.depth` ile ortaktır (pozisyon seviyesi; boş ara pozisyon da sayılır). Platform kapsam tavanı Own ise eklenmez; akran, aynı pozisyondakiler ve üst pozisyonlar görünmez; pozisyonsuz üye yalnızca temel kapsamını görür. Moddan çıkınca pozisyonlar ve atamalar korunur.
+- **Uçlar** (`core.users.manage`): `GET/POST /api/positions`, `PUT/DELETE /api/positions/{id}`, `GET /api/positions/{id}/members`, `PUT /api/users/{id}/position` gövde `{ positionId }` (null kaldırır; 204). Kendisi/döngü, destek ve etkin olmayan üyelik, kapalı pozisyona atama, boş ad ve 2000 sınırı 422; başka tenant'ın kaydı 404; sürüm, ad ve eşzamanlı çakışma, dolu pozisyonu silme 409; yönetici olmayanın yükseltme girişimi 403.
+- **Kurallar:** aynı üst altında ad benzersizdir (kökler dahil); üyelik başına tek pozisyon; kapalı pozisyona yeni atama yapılmaz ama ağaçta köprü kalır; alt pozisyonu ya da üyesi olan pozisyon silinemez; firma başına en çok 2000 pozisyon; destek üyeliği atanamaz ve görünürlük kazanmaz. Her değişiklik denetim kaydına yazılır; `core.Positions` ve `core.MembershipPositions` tenant-export ve tenant-delete kapsamındadır. Erişimi denetle nedeni `position-hierarchy`dir.
 
 ### Ekipler ve kayıt kapsamı (Y8a)
 

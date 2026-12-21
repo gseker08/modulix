@@ -63,6 +63,9 @@ public static class RecordAccessReasonDto
 
     /// <summary>Kayıt sahibi kullanıcının yönetici hiyerarşisindeki astı (yalnızca okuma).</summary>
     public const string Hierarchy = "hierarchy";
+
+    /// <summary>Kayıt sahibi kullanıcının pozisyon hiyerarşisinde alt pozisyonda olması (yalnızca okuma).</summary>
+    public const string PositionHierarchy = "position-hierarchy";
 }
 
 /// <summary>Tek hakkın kararı; <c>Right</c> <see cref="RecordShareRightsDto"/> değerlerinden biridir.</summary>
