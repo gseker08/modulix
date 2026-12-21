@@ -21,7 +21,13 @@ public enum InboundMailOutcome
 
 public sealed record InboundMailResult(InboundMailOutcome Outcome, string? Reference = null);
 
-/// <summary>Hedefe verilen, protokolden bağımsız ileti (ek yok; gövde düz metindir).</summary>
+/// <summary>
+/// Hedefe verilen, protokolden bağımsız ileti (ek yok; gövde düz metindir). Sondaki isteğe bağlı alanlar eski çağıranları bozmaz:
+/// <paramref name="RecipientHints"/> küçük harfli Delivered-To / X-Original-To / Envelope-To başlık değerleri ile bütün To/Cc adresleridir
+/// (BCC ile gelen iletide gerçek alıcı yalnızca başlıklarda görünür); <paramref name="ToAddresses"/> ve <paramref name="CcAddresses"/> küçük harfli
+/// başlık adresleridir; <paramref name="AuthenticationResults"/> en üstteki Authentication-Results başlığının metnidir ve yalnızca
+/// kutunun MTA'sı eklediyse güvenilirdir (okuyucu SPF/DKIM doğrulamaz).
+/// </summary>
 public sealed record InboundMailItem(
     string MessageId,
     string FromAddress,
@@ -35,7 +41,11 @@ public sealed record InboundMailItem(
     string? AutoSubmitted,
     string? Precedence,
     bool SuppressAutoResponse,
-    bool NullReturnPath);
+    bool NullReturnPath,
+    IReadOnlyList<string>? RecipientHints = null,
+    IReadOnlyList<string>? ToAddresses = null,
+    IReadOnlyList<string>? CcAddresses = null,
+    string? AuthenticationResults = null);
 
 /// <summary>
 /// Teslimin yapıldığı kutu ve tenant; <see cref="Options"/> kutunun hedef seçenekleridir (JSON metni). Sorumlu üye hem üyelik hem kullanıcı

@@ -69,6 +69,11 @@ internal sealed class MailKitImapReader(IOptions<EmailOptions> options) : IImapR
     public const int MaxMessageBytes = 10 * 1024 * 1024;
 
     private const int BodyMaxChars = 100_000;
+    private const int MaxAddresses = 50;
+    private const int MaxHeaderChars = 1000;
+
+    /// <summary>Başlık kaynaklı ipuçları için ayrılan yer; sahte başlık seli To/Cc adreslerini ya da kutu MTA'sının (en üstteki) başlıklarını dışarı itemez.</summary>
+    private const int MaxHeaderHints = 10;
 
     public async Task<ImapFetchResult> FetchAsync(
         ImapConnection connection, string mailboxAddress, long? knownUidValidity, long? lastUid, int maxMessages, CancellationToken cancellationToken)
@@ -171,6 +176,73 @@ internal sealed class MailKitImapReader(IOptions<EmailOptions> options) : IImapR
             message.Headers["Auto-Submitted"],
             message.Headers["Precedence"],
             message.Headers["X-Auto-Response-Suppress"] is { Length: > 0 },
-            returnPath is not null && returnPath.Replace(" ", string.Empty) == "<>");
+            returnPath is not null && returnPath.Replace(" ", string.Empty) == "<>",
+            RecipientHints(message),
+            Addresses(message.To),
+            Addresses(message.Cc),
+            AuthenticationResultsOf(message));
+    }
+
+    /// <summary>Başlıktaki adreslerin küçük harfli, tekrarsız listesi (en çok <see cref="MaxAddresses"/>).</summary>
+    private static List<string> Addresses(InternetAddressList list)
+    {
+        List<string> result = [];
+        foreach (MailboxAddress mailbox in list.Mailboxes)
+        {
+            string address = mailbox.Address.Trim().ToLowerInvariant();
+            if (address.Length > 0 && !result.Contains(address))
+            {
+                result.Add(address);
+                if (result.Count >= MaxAddresses)
+                {
+                    break;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Delivered-To / X-Original-To / Envelope-To değerleri (küçük harf) ile To/Cc adresleri; BCC alıcısı yalnızca başlıklarda görünür.</summary>
+    private static List<string> RecipientHints(MimeMessage message)
+    {
+        List<string> result = [];
+        string[] names = ["Delivered-To", "X-Original-To", "Envelope-To"];
+        foreach (Header header in message.Headers.Where(h => names.Contains(h.Field, StringComparer.OrdinalIgnoreCase)))
+        {
+            string value = header.Value.Trim().ToLowerInvariant();
+            if (value.Length > MaxHeaderChars)
+            {
+                value = value[..MaxHeaderChars];
+            }
+
+            if (value.Length > 0 && !result.Contains(value) && result.Count < MaxHeaderHints)
+            {
+                result.Add(value);
+            }
+        }
+
+        foreach (string address in Addresses(message.To).Concat(Addresses(message.Cc)))
+        {
+            if (!result.Contains(address) && result.Count < MaxAddresses)
+            {
+                result.Add(address);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>En üstteki Authentication-Results başlığı (kutunun MTA'sı en üste ekler); yoksa null.</summary>
+    private static string? AuthenticationResultsOf(MimeMessage message)
+    {
+        Header? header = message.Headers.FirstOrDefault(h => h.Id == HeaderId.AuthenticationResults);
+        string? value = header?.Value.Trim();
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        return value.Length > MaxHeaderChars ? value[..MaxHeaderChars] : value;
     }
 }
