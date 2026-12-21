@@ -1,3 +1,5 @@
+using Modulix.Core.Contracts.Persistence;
+
 namespace Modulix.Modules.Crm.Domain;
 
 /// <summary>Toplu mükerrer taramasının durumu: Running → Completed | Partial | Failed (ADR-0013 eki, toplu tarama).</summary>
@@ -49,6 +51,7 @@ public sealed class DuplicateScan : CrmEntity
     public const int EntityTypeMaxLength = 20;
     public const int StatusMaxLength = 20;
     public const int PartialReasonMaxLength = 200;
+    public const int RuleSnapshotMaxLength = 4000;
 
     public string EntityType { get; internal set; } = DuplicateRuleTypes.Company;
 
@@ -74,8 +77,11 @@ public sealed class DuplicateScan : CrmEntity
     public string? PartialReason { get; internal set; }
 }
 
-/// <summary>Taramada bulunan bir mükerrer grubu: yalnızca kimlikler saklanır, adlar okurken çağıranın kapsamıyla çözülür.</summary>
-public sealed class DuplicateScanGroup : CrmEntity
+/// <summary>
+/// Taramada bulunan bir mükerrer grubu: yalnızca kimlikler saklanır, adlar okurken çağıranın kapsamıyla çözülür. Günlük satırıdır (<see cref="IJournalEntity"/>):
+/// grup başına denetim kaydı yazılmaz, taramanın kendisi (tür ve sayılar) denetlenir.
+/// </summary>
+public sealed class DuplicateScanGroup : CrmEntity, IJournalEntity
 {
     public const int StrengthMaxLength = 20;
 
