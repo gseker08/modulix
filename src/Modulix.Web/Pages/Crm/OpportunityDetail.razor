@@ -81,6 +81,8 @@
                 {
                     <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
                 }
+                <DocumentGenerateDialog EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" RecordName="@opportunity.Title"
+                                        CanAttach="Session.Can(CrmAccess.OpportunitiesWrite)" OnAttached="() => filesVersion++" />
                 @if (Session.Can(CrmAccess.QuotesWrite) && opportunity.Status == OpportunityStatus.Open)
                 {
                     <a class="btn btn-primary" href="crm/teklifler/yeni?opportunityId=@Id&companyId=@opportunity.CompanyId"><span aria-hidden="true">+</span> @Texts.Get("crm.opp.newQuote")</a>
@@ -876,6 +878,7 @@
                 }
             </FormSection>
 
+            <AttachmentPanel @key="(Id, filesVersion)" EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" />
             @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
             <NotesPanel ParentEntityKey="@CrmEntityKeys.Opportunity" ParentId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" />
             <RecordHistory EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" Version="opportunity.Version" />
@@ -973,6 +976,7 @@
     private bool accessOpen;
 
     private OpportunityDto? opportunity;
+    private int filesVersion;
     private IReadOnlyList<OpportunityContactDto>? contacts;
     private IReadOnlyList<OpportunityCompetitorDto>? competitors;
     private IReadOnlyList<OpportunityLineDto>? oppLines;

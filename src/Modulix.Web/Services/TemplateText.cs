@@ -182,6 +182,16 @@ public static class TemplateText
         scope == Team && Guid.TryParse(teamId, out Guid team) ? team : null, status,
         [.. rows.Where(r => !r.IsEmpty).Select(r => r.ToDto())], marginMm, showLogo, showPageNumber, version);
 
+    /// <summary>"Belge oluştur" hem üretme hem şablon okuma iznini ister (sunucu ikisini de denetler).</summary>
+    public static bool CanOfferGenerate(bool canGenerate, bool canRead) => canGenerate && canRead;
+
+    /// <summary>İndirilen ve eklenen PDF'in adı: yazılan ad, boşsa sunucunun önerdiği; uzantı her zaman .pdf.</summary>
+    public static string PdfFileName(string? typed, string suggested)
+    {
+        string name = string.IsNullOrWhiteSpace(typed) ? suggested : typed.Trim();
+        return name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? name : name + ".pdf";
+    }
+
     /// <summary>Örnek PDF yalnız kayıtlı şablondan üretilir; taslak da olabilir.</summary>
     public static string SamplePdfUrl(Guid id, string? language) =>
         $"/api/templates/documents/{id}/sample-pdf" + (string.IsNullOrEmpty(language) ? string.Empty : "?language=" + Uri.EscapeDataString(language));

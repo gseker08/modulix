@@ -16,6 +16,21 @@ public class DocumentTemplateScreenTests
         Template("Fiyat teyidi", "crm.opportunity", "Draft", day: 1),
     ];
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void CanOfferGenerate_IkiIzniDeIster(bool canGenerate, bool canRead, bool expected) =>
+        Assert.Equal(expected, TemplateText.CanOfferGenerate(canGenerate, canRead));
+
+    [Theory]
+    [InlineData(null, "Teklif.pdf")]
+    [InlineData("  ", "Teklif.pdf")]
+    [InlineData(" Üst yazı ", "Üst yazı.pdf")]
+    [InlineData("mektup.PDF", "mektup.PDF")]
+    public void PdfFileName_BosAdiVeUzantiyiTamamlar(string? typed, string expected) =>
+        Assert.Equal(expected, TemplateText.PdfFileName(typed, "Teklif.pdf"));
+
     [Fact]
     public void FilterDocuments_AramaVeSuzgecleriUygular()
     {
