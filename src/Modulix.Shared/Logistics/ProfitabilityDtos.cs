@@ -37,7 +37,10 @@ public sealed record TripProfitabilityDto(
     IReadOnlyList<TripProfitRowDto> Items,
     IReadOnlyList<ProfitTotalDto> Totals);
 
-/// <summary>Müşteri x para birimi satırı: tüm navlun ve doğrudan (tek müşterili seferlerden) maliyet ve marj ayrı alanlardır.</summary>
+/// <summary>
+/// Müşteri x para birimi satırı: tüm navlun, doğrudan (tek müşterili seferlerden) maliyet ve marj, ortak seferlerden dağıtılan navlun ve maliyet ile
+/// toplam marj ayrı alanlardır.
+/// </summary>
 public sealed record CustomerProfitRowDto(
     Guid CustomerPartyId,
     string? Name,
@@ -48,9 +51,15 @@ public sealed record CustomerProfitRowDto(
     decimal? DirectCost,
     decimal? DirectMargin,
     decimal? DirectMarginPercent,
-    int UnallocatedTripCount);
+    int UnallocatedTripCount,
+    int AllocatedTripCount,
+    decimal? AllocatedFreight,
+    decimal? AllocatedCost,
+    decimal? TotalMargin,
+    decimal? TotalMarginPercent);
 
-public sealed record CustomerProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<CustomerProfitRowDto> Items);
+/// <summary><see cref="Allocation"/> kullanılan dağıtım tipidir (none, freight, weight, equal).</summary>
+public sealed record CustomerProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<CustomerProfitRowDto> Items, string Allocation);
 
 /// <summary>
 /// Güzergâh (alış/teslim şehir + ülke) x para birimi satırı; maliyet ve marj yalnız tek güzergâhlı seferlerden (doğrudan) gelir.
@@ -70,6 +79,11 @@ public sealed record RouteProfitRowDto(
     decimal? DirectMarginPercent,
     int UnallocatedTripCount,
     Guid? LaneId,
-    int LaneCount);
+    int LaneCount,
+    int AllocatedTripCount,
+    decimal? AllocatedFreight,
+    decimal? AllocatedCost,
+    decimal? TotalMargin,
+    decimal? TotalMarginPercent);
 
-public sealed record RouteProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<RouteProfitRowDto> Items);
+public sealed record RouteProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<RouteProfitRowDto> Items, string Allocation);

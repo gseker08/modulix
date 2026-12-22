@@ -11,6 +11,7 @@ using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Logistics;
 using Modulix.Shared.Records;
+using Modulix.Shared.Settings;
 using static Modulix.Modules.Logistics.LogisticsModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -400,13 +401,15 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         var lines = (await response.Content.ReadAsStringAsync()).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(2, lines.Length);
         Assert.StartsWith("originCity,originCountry,destinationCity,destinationCountry,currency,", lines[0], StringComparison.Ordinal);
-        Assert.Equal("Konya,TR,Mersin,TR,TRY,2,15000.00,1,10000.00,5000.00,33.33,0,0", lines[1]);
+        Assert.EndsWith(",laneCount,allocatedTripCount,allocatedFreight,allocatedCost,totalMargin,totalMarginPercent", lines[0], StringComparison.Ordinal);
+        Assert.Equal("Konya,TR,Mersin,TR,TRY,2,15000.00,1,10000.00,5000.00,33.33,0,0,0,,,5000.00,33.33", lines[1]);
 
         var entry = Assert.Single(await ExportEntriesAsync(s.TenantId, RoutesAuditKey));
         Assert.Equal(s.Reader.Id, entry.UserId);
         var changes = JsonNode.Parse(entry.Changes)!;
         Assert.Equal(1, changes["count"]!.GetValue<int>());
         Assert.Contains("from=" + Iso(Today), changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("allocation=none", changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.DoesNotContain("15000", entry.Changes, StringComparison.Ordinal);
     }
 
@@ -426,7 +429,106 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Single(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    [Fact]
+    public async Task Allocation_parameter_wins_over_the_tenant_setting_and_splits_shared_cost()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var admin = await LoginAsync(s.Admin);
+        using var reader = await LoginAsync(s.Reader);
+        await SharedTripAsync(s, manager, admin);
+
+        var none = await CustomersAsync(reader);
+        Assert.Equal("none", none.Allocation);
+        Assert.All(none.Items, r => Assert.Equal((0, 1, (decimal?)null), (r.AllocatedTripCount, r.UnallocatedTripCount, r.TotalMargin)));
+
+        await SetSettingAsync(admin, AllocationSetting, "freight");
+        var configured = await CustomersAsync(reader, "&allocation=");
+        Assert.Equal("freight", configured.Allocation);
+        Assert.Equal([3_000m, 6_000m], configured.Items.Select(r => r.AllocatedCost!.Value).Order());
+        Assert.All(configured.Items, r => Assert.Equal((1, 0), (r.AllocatedTripCount, r.UnallocatedTripCount)));
+
+        var equal = await CustomersAsync(reader, "&allocation=equal");
+        Assert.Equal("equal", equal.Allocation);
+        Assert.Equal([4_500m, 4_500m], equal.Items.Select(r => r.AllocatedCost!.Value));
+        Assert.Equal("none", (await CustomersAsync(reader, "&allocation=none")).Allocation);
+
+        // Sevkiyatların ağırlığı aynı (12.000 kg): ağırlık payı yarı yarıyadır.
+        var weight = await GetOkAsync<RouteProfitabilityDto>(reader, $"/api/logistics/profitability/routes?{Range}&allocation=weight");
+        Assert.Equal("weight", weight.Allocation);
+        Assert.Equal([4_500m, 4_500m], weight.Items.Select(r => r.AllocatedCost!.Value));
+
+        var csv = await reader.GetAsync($"/api/logistics/profitability/routes/export?{Range}&allocation=equal");
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        var entry = Assert.Single(await ExportEntriesAsync(s.TenantId, RoutesAuditKey));
+        Assert.Contains("allocation=equal", JsonNode.Parse(entry.Changes)!["filters"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("customers")]
+    [InlineData("routes")]
+    [InlineData("routes/export")]
+    public async Task Invalid_allocation_returns_400_but_403_without_all_permissions(string path)
+    {
+        var s = await SetUpAsync();
+        using var reader = await LoginAsync(s.Reader);
+        var url = $"/api/logistics/profitability/{path}?{Range}&allocation=volume";
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await reader.GetAsync(url)).StatusCode);
+        foreach (var user in new[] { s.NoFreight, s.NoTrips, s.NoExpenses })
+        {
+            using var client = await LoginAsync(user);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(url)).StatusCode);
+        }
+
+        Assert.Empty(await ExportEntriesAsync(s.TenantId, RoutesAuditKey));
+    }
+
+    [Fact]
+    public async Task Allocation_setting_of_one_tenant_does_not_affect_another()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var managerB = await LoginAsync(b.Manager);
+        using var adminA = await LoginAsync(a.Admin);
+        using var adminB = await LoginAsync(b.Admin);
+        using var readerB = await LoginAsync(b.Reader);
+        await SharedTripAsync(b, managerB, adminB);
+
+        await SetSettingAsync(adminA, AllocationSetting, "equal");
+
+        var report = await CustomersAsync(readerB);
+        Assert.Equal("none", report.Allocation);
+        Assert.All(report.Items, r => Assert.Null(r.AllocatedCost));
+    }
+
     // --- yardımcılar ---
+
+    private const string AllocationSetting = "logistics.profitability.cost-allocation";
+
+    private static Task<CustomerProfitabilityDto> CustomersAsync(HttpClient client, string extra = "") =>
+        GetOkAsync<CustomerProfitabilityDto>(client, $"/api/logistics/profitability/customers?{Range}{extra}");
+
+    private static async Task SetSettingAsync(HttpClient client, string key, string value)
+    {
+        SettingDto setting = (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(x => x.Key == key);
+        var response = await client.PutAsJsonAsync("/api/settings", new SaveSettingsRequest(
+            new Dictionary<string, SettingWriteDto> { [key] = new(value, setting.Version) }));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    // İki müşterili ve iki güzergâhlı tamamlanmış sefer: navlun 10.000 ve 5.000, maliyet 9.000.
+    private async Task SharedTripAsync(Setup s, HttpClient manager, HttpClient admin)
+    {
+        currentTenant = s.TenantId;
+        var other = await PostAsync(admin, Parties, new JsonObject { ["name"] = "İkinci müşteri", ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] });
+        var trip = await PostAsync(manager, Trips, new JsonObject { ["plannedStart"] = Iso(Today.AddDays(1)) });
+        Guid first = await AddShipmentAsync(s, manager, trip.Id);
+        await SetShipmentAsync(s.TenantId, first, 10_000m, "TRY", "delivered");
+        Guid second = await AddShipmentAsync(s with { CustomerId = other.Id }, manager, trip.Id, deliveryCity: "Bursa");
+        await SetShipmentAsync(s.TenantId, second, 5_000m, "TRY", "delivered");
+        await SetTripAsync(s.TenantId, trip.Id, "completed", 9_000m, "TRY");
+    }
 
     private static Task<RecordResponse> AddLaneAsync(HttpClient client, Guid partyId, string originCity, string destinationCity, bool isActive = true) =>
         PostAsync(client, Lanes, new JsonObject

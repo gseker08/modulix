@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Logistics.Domain;
@@ -20,17 +21,19 @@ public interface ITripProfitability
     /// <summary>Aralıktaki sefer satırları (sayfalı) ve para birimi başına toplamlar. Toplamlar sayfadan bağımsızdır.</summary>
     Task<RecordResult<TripProfitabilityDto>> TripsAsync(DateOnly from, DateOnly to, int page, int pageSize, CancellationToken cancellationToken);
 
-    /// <summary>Müşteri x para birimi kırılımı.</summary>
-    Task<RecordResult<CustomerProfitabilityDto>> CustomersAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+    /// <summary>
+    /// Müşteri x para birimi kırılımı. <paramref name="allocation"/> ortak sefer maliyetinin dağıtım tipidir; boşsa firma ayarı, o da yoksa dağıtım yok.
+    /// </summary>
+    Task<RecordResult<CustomerProfitabilityDto>> CustomersAsync(DateOnly from, DateOnly to, string? allocation, CancellationToken cancellationToken);
 
     /// <summary>Güzergâh (alış/teslim şehir + ülke) x para birimi kırılımı.</summary>
-    Task<RecordResult<RouteProfitabilityDto>> RoutesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+    Task<RecordResult<RouteProfitabilityDto>> RoutesAsync(DateOnly from, DateOnly to, string? allocation, CancellationToken cancellationToken);
 
     /// <summary>Sefer tablosunun CSV'si; denetim kaydı (süzgeç + satır sayısı, tutar yok) yazılır.</summary>
     Task<RecordResult<string>> ExportAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
     /// <summary>Güzergâh kırılımının CSV'si; denetim kaydı (süzgeç + satır sayısı, tutar yok) yazılır.</summary>
-    Task<RecordResult<string>> ExportRoutesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+    Task<RecordResult<string>> ExportRoutesAsync(DateOnly from, DateOnly to, string? allocation, CancellationToken cancellationToken);
 }
 
 /// <summary>Rapor aralığı kuralları (uç ve servis aynı sınırı kullanır).</summary>
@@ -42,7 +45,8 @@ public static class ProfitabilityRange
     public static bool IsValid(DateOnly from, DateOnly to) => to >= from && to.DayNumber - from.DayNumber + 1 <= MaxDays;
 }
 
-internal sealed class TripProfitabilityService(LogisticsStoreContext context, ICurrentAccess access, IRecordExportAudit exportAudit) : ITripProfitability
+internal sealed class TripProfitabilityService(
+    LogisticsStoreContext context, ICurrentAccess access, IRecordExportAudit exportAudit, ITenantSettingReader settings) : ITripProfitability
 {
     /// <summary>Aralıkta işlenecek en çok tamamlanmış sefer; aşılırsa kısmi veri verilmez.</summary>
     public const int TripLimit = 5000;
@@ -50,7 +54,8 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
     private sealed record TripHead(Guid Id, string Number, DateOnly PlannedStart, Guid? CarrierPartyId, decimal? SettlementAmount, string? SettlementCurrency);
 
     private sealed record ShipmentGroup(
-        Guid TripId, Guid CustomerPartyId, string? FreightCurrency, string? PickupCity, string? PickupCountry, string? DeliveryCity, string? DeliveryCountry, decimal Amount, int Count);
+        Guid TripId, Guid CustomerPartyId, string? FreightCurrency, string? PickupCity, string? PickupCountry, string? DeliveryCity, string? DeliveryCountry, decimal Amount, int Count,
+        decimal Weight, int MissingWeightCount);
 
     private sealed record Report(
         IReadOnlyList<TripHead> Heads, IReadOnlyList<TripFinancialInput> Inputs, IReadOnlyList<TripProfit> Profits);
@@ -78,7 +83,7 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             items, totals));
     }
 
-    public async Task<RecordResult<CustomerProfitabilityDto>> CustomersAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    public async Task<RecordResult<CustomerProfitabilityDto>> CustomersAsync(DateOnly from, DateOnly to, string? allocation, CancellationToken cancellationToken)
     {
         var loaded = await LoadAsync<CustomerProfitabilityDto>(from, to, cancellationToken);
         if (loaded.Error is not null)
@@ -86,18 +91,26 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             return RecordResult<CustomerProfitabilityDto>.Fail(loaded.Error);
         }
 
-        List<CustomerProfit> rows = TripProfitability.ByCustomer(loaded.Report!.Inputs, loaded.Report.Profits);
+        // İzin denetimi (LoadAsync) her zaman önce gelir: yetkisiz istek geçersiz parametreyle de 403 alır.
+        var resolved = await AllocationAsync(allocation, cancellationToken);
+        if (resolved.Error is not null)
+        {
+            return RecordResult<CustomerProfitabilityDto>.Fail(resolved.Error);
+        }
+
+        List<CustomerProfit> rows = TripProfitability.ByCustomer(loaded.Report!.Inputs, loaded.Report.Profits, resolved.Allocation);
         var names = await NamesAsync(rows.Select(r => r.CustomerPartyId), cancellationToken);
         List<CustomerProfitRowDto> items = [.. rows
             .Select(r => new CustomerProfitRowDto(
                 r.CustomerPartyId, names.GetValueOrDefault(r.CustomerPartyId), r.Currency, r.ShipmentCount, r.Freight, r.DirectTripCount,
-                r.DirectCost, r.DirectMargin, r.DirectMarginPercent, r.UnallocatedTripCount))
+                r.DirectCost, r.DirectMargin, r.DirectMarginPercent, r.UnallocatedTripCount,
+                r.AllocatedTripCount, r.AllocatedFreight, r.AllocatedCost, r.TotalMargin, r.TotalMarginPercent))
             .OrderBy(r => r.Currency, StringComparer.Ordinal).ThenBy(r => r.Name ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.CustomerPartyId)];
 
-        return RecordResult<CustomerProfitabilityDto>.Ok(new CustomerProfitabilityDto(from, to, items));
+        return RecordResult<CustomerProfitabilityDto>.Ok(new CustomerProfitabilityDto(from, to, items, CostAllocations.Key(resolved.Allocation)));
     }
 
-    public async Task<RecordResult<RouteProfitabilityDto>> RoutesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    public async Task<RecordResult<RouteProfitabilityDto>> RoutesAsync(DateOnly from, DateOnly to, string? allocation, CancellationToken cancellationToken)
     {
         var loaded = await LoadAsync<RouteProfitabilityDto>(from, to, cancellationToken);
         if (loaded.Error is not null)
@@ -105,11 +118,17 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             return RecordResult<RouteProfitabilityDto>.Fail(loaded.Error);
         }
 
-        List<RouteProfitRowDto> items = await RouteRowsAsync(loaded.Report!, cancellationToken);
-        return RecordResult<RouteProfitabilityDto>.Ok(new RouteProfitabilityDto(from, to, items));
+        var resolved = await AllocationAsync(allocation, cancellationToken);
+        if (resolved.Error is not null)
+        {
+            return RecordResult<RouteProfitabilityDto>.Fail(resolved.Error);
+        }
+
+        List<RouteProfitRowDto> items = await RouteRowsAsync(loaded.Report!, resolved.Allocation, cancellationToken);
+        return RecordResult<RouteProfitabilityDto>.Ok(new RouteProfitabilityDto(from, to, items, CostAllocations.Key(resolved.Allocation)));
     }
 
-    public async Task<RecordResult<string>> ExportRoutesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    public async Task<RecordResult<string>> ExportRoutesAsync(DateOnly from, DateOnly to, string? allocation, CancellationToken cancellationToken)
     {
         var loaded = await LoadAsync<string>(from, to, cancellationToken);
         if (loaded.Error is not null)
@@ -117,11 +136,18 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             return RecordResult<string>.Fail(loaded.Error);
         }
 
-        List<RouteProfitRowDto> rows = await RouteRowsAsync(loaded.Report!, cancellationToken);
+        var resolved = await AllocationAsync(allocation, cancellationToken);
+        if (resolved.Error is not null)
+        {
+            return RecordResult<string>.Fail(resolved.Error);
+        }
+
+        List<RouteProfitRowDto> rows = await RouteRowsAsync(loaded.Report!, resolved.Allocation, cancellationToken);
         string[] columns =
         [
             "originCity", "originCountry", "destinationCity", "destinationCountry", "currency", "shipmentCount", "freight", "directTripCount", "directCost",
-            "directMargin", "directMarginPercent", "unallocatedTripCount", "laneCount",
+            "directMargin", "directMarginPercent", "unallocatedTripCount", "laneCount", "allocatedTripCount", "allocatedFreight", "allocatedCost",
+            "totalMargin", "totalMarginPercent",
         ];
         var csv = new StringBuilder();
         csv.AppendLine(string.Join(',', columns));
@@ -142,11 +168,16 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
                 Money(row.DirectMarginPercent),
                 row.UnallocatedTripCount.ToString(CultureInfo.InvariantCulture),
                 row.LaneCount.ToString(CultureInfo.InvariantCulture),
+                row.AllocatedTripCount.ToString(CultureInfo.InvariantCulture),
+                Money(row.AllocatedFreight),
+                Money(row.AllocatedCost),
+                Money(row.TotalMargin),
+                Money(row.TotalMarginPercent),
             ];
             csv.AppendLine(string.Join(',', cells.Select(CsvText.Escape)));
         }
 
-        await RecordExportAsync("logistics.profitability.routes", rows.Count, from, to, cancellationToken);
+        await RecordExportAsync("logistics.profitability.routes", rows.Count, from, to, cancellationToken, CostAllocations.Key(resolved.Allocation));
         return RecordResult<string>.Ok(csv.ToString());
     }
 
@@ -193,29 +224,54 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
     }
 
     // Denetim kaydı yalnız süzgeç ve satır sayısını taşır; tutar yazılmaz.
-    private Task RecordExportAsync(string key, int count, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
-        exportAudit.RecordAsync(
-            key,
-            count,
-            new Dictionary<string, string>
-            {
-                ["from"] = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                ["to"] = to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            },
-            null,
-            cancellationToken);
+    private Task RecordExportAsync(string key, int count, DateOnly from, DateOnly to, CancellationToken cancellationToken, string? allocation = null)
+    {
+        Dictionary<string, string> filters = new()
+        {
+            ["from"] = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["to"] = to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        };
+        if (allocation is not null)
+        {
+            filters["allocation"] = allocation;
+        }
+
+        return exportAudit.RecordAsync(key, count, filters, null, cancellationToken);
+    }
+
+    // İstek parametresi > firma ayarı > dağıtım yok. Bilinmeyen parametre hatadır; bilinmeyen kayıtlı ayar "none" sayılır.
+    private async Task<(CostAllocation Allocation, RecordError? Error)> AllocationAsync(string? requested, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+        {
+            string? configured = await settings.GetValueAsync(LogisticsModule.SettingKeys.CostAllocation, cancellationToken);
+            _ = CostAllocations.TryParse(configured, out CostAllocation fallback);
+            return (fallback, null);
+        }
+
+        if (CostAllocations.TryParse(requested, out CostAllocation allocation))
+        {
+            return (allocation, null);
+        }
+
+        return (CostAllocation.None, new RecordError(
+            RecordErrorCode.ValidationFailed,
+            LogisticsMessages.Profitability.InvalidAllocation,
+            [new RecordFieldError("allocation", LogisticsMessages.Profitability.InvalidAllocation.Text)]));
+    }
 
     // ByRoute sıralaması belirleyicidir (para birimi, navlun azalan, anahtarlar); DTO eşlemesi sırayı korur.
-    private async Task<List<RouteProfitRowDto>> RouteRowsAsync(Report report, CancellationToken cancellationToken)
+    private async Task<List<RouteProfitRowDto>> RouteRowsAsync(Report report, CostAllocation allocation, CancellationToken cancellationToken)
     {
-        List<RouteProfit> routes = TripProfitability.ByRoute(report.Inputs, report.Profits);
+        List<RouteProfit> routes = TripProfitability.ByRoute(report.Inputs, report.Profits, allocation);
         Dictionary<RouteKey, RouteLanes> lanes = await RouteLanesAsync(routes, cancellationToken);
         return [.. routes.Select(r =>
         {
             RouteLanes match = lanes.GetValueOrDefault(r.Route);
             return new RouteProfitRowDto(
                 r.OriginCity, r.Route.OriginCountry, r.DestinationCity, r.Route.DestinationCountry, r.Currency, r.ShipmentCount, r.Freight,
-                r.DirectTripCount, r.DirectCost, r.DirectMargin, r.DirectMarginPercent, r.UnallocatedTripCount, match.LaneId, match.Count);
+                r.DirectTripCount, r.DirectCost, r.DirectMargin, r.DirectMarginPercent, r.UnallocatedTripCount, match.LaneId, match.Count,
+                r.AllocatedTripCount, r.AllocatedFreight, r.AllocatedCost, r.TotalMargin, r.TotalMarginPercent);
         })];
     }
 
@@ -279,7 +335,8 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             from s in shipments.Where(s => s.FreightAmount != null)
             join t in trips on s.TripId equals (Guid?)t.Id
             group s by new { t.Id, s.CustomerPartyId, s.FreightCurrency, s.PickupCity, s.PickupCountry, s.DeliveryCity, s.DeliveryCountry } into g
-            select new ShipmentGroup(g.Key.Id, g.Key.CustomerPartyId, g.Key.FreightCurrency, g.Key.PickupCity, g.Key.PickupCountry, g.Key.DeliveryCity, g.Key.DeliveryCountry, g.Sum(x => x.FreightAmount ?? 0m), g.Count()))
+            select new ShipmentGroup(g.Key.Id, g.Key.CustomerPartyId, g.Key.FreightCurrency, g.Key.PickupCity, g.Key.PickupCountry, g.Key.DeliveryCity, g.Key.DeliveryCountry, g.Sum(x => x.FreightAmount ?? 0m), g.Count(),
+                g.Sum(x => x.WeightKg ?? 0m), g.Sum(x => x.WeightKg == null || x.WeightKg <= 0m ? 1 : 0)))
             .ToListAsync(cancellationToken);
         var unpriced = await (
             from s in shipments.Where(s => s.FreightAmount == null)
@@ -328,7 +385,7 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
         var route = new RouteKey(
             LaneNormalizer.Key(g.PickupCity), LaneNormalizer.Normalize(g.PickupCountry).ToUpperInvariant(),
             LaneNormalizer.Key(g.DeliveryCity), LaneNormalizer.Normalize(g.DeliveryCountry).ToUpperInvariant());
-        return new ShipmentFreight(g.CustomerPartyId, g.Amount, g.FreightCurrency ?? string.Empty, g.Count, route, originCity, destinationCity);
+        return new ShipmentFreight(g.CustomerPartyId, g.Amount, g.FreightCurrency ?? string.Empty, g.Count, route, originCity, destinationCity, g.Weight, g.MissingWeightCount > 0);
     }
 
     private static TripProfitRowDto ToRow(Report report, int index, IReadOnlyDictionary<Guid, string> names)

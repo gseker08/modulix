@@ -519,6 +519,9 @@ internal static class LogisticsMessages
 
         public static ServerMessage TooManyTrips(string limit) =>
             ServerMessage.Of("logistics.server.profitability.too-many-trips", "Aralıkta {0} seferden fazla tamamlanmış sefer var; aralığı daraltın.", limit);
+
+        public static ServerMessage InvalidAllocation =>
+            ServerMessage.Of("logistics.server.profitability.invalid-allocation", "Dağıtım tipi none, freight, weight ya da equal olmalıdır.");
     }
     /// <summary>Müşteri takip bağlantısı.</summary>
     public static class Tracking
