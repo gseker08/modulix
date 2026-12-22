@@ -121,14 +121,16 @@ jobs:
             echo "::error title=$(basename "$f")::${body:0:60000}"
           done
 
-  # Entegrasyon testleri test SINIFI duzeyinde parcalara bolunur (scripts/ci-test-shard.sh; sinif basina test sayisina gore dengeli).
+  # Entegrasyon testleri test SINIFI duzeyinde parcalara bolunur (scripts/ci-test-shard.sh; olculen sinif surelerine gore dengeli,
+  # sureler scripts/ci-test-timings.tsv dosyasinda; cok yavas sinif yontem duzeyinde dilimlenip parcalara dagitilir).
   # Her parca kendi SQL Server + Mailpit'ini kurar, bu yuzden parcalar birbirinin verisini etkilemez. Parca sayisini artirmak icin
   # matrix.shard listesine numara eklemek yeter (parca sayisi strategy.job-total'dan okunur).
   integration-tests:
     name: integration-tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     # Test sayisi buyudukce parca suresi uzar (13 Ara 2026: 4 parcada en yavasi 45 dk sinirina takildi, toplam ~105 dk).
-    # 6 parcada ortalama ~18 dk, en yavas parca ~30 dk beklenir; sinira yaklasinca once parca sayisini artir.
+    # 6 parcada sayiya gore dengeliyken en yavas parca ~30 dk suruyordu (tek sinif ~26 dk); sureye gore dengeyle parcalarin
+    # birbirine yakin bitmesi beklenir. Parcalar ayrisirsa once scripts/ci-test-timings.tsv'yi yenile, sonra parca sayisini artir.
     timeout-minutes: 60
     strategy:
       fail-fast: false  # bir parca kirmizi olsa da digerleri biter; tum hatalar tek seferde gorunur
@@ -224,6 +226,7 @@ jobs:
           done
 
       # En yavas siniflar: parca dengesini veriyle ayarlamak icin (job ozetinde ve job kaydinda gorunur).
+      # Butun siniflarin suresi "#sure" satirlariyla job kaydina da yazilir; scripts/ci-test-timings-update.sh bunlari okur.
       - name: En yavas siniflar
         if: always()
         run: |
@@ -231,6 +234,9 @@ jobs:
             echo "### Parca ${{ matrix.shard }}/$INTEGRATION_SHARDS: en yavas test siniflari"
             bash scripts/ci-slow-classes.sh "$RUNNER_TEMP/trx/integration.trx"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::group::Butun siniflarin suresi"
+          bash scripts/ci-slow-classes.sh "$RUNNER_TEMP/trx/integration.trx" --tumu
+          echo "::endgroup::"
 
       # Hata ayrintisi GitHub annotation olarak yazilir (kayit dosyasina erisemeyen araclar icin).
       - name: Hata ozeti
