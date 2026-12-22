@@ -13,6 +13,7 @@ using Modulix.Api.Auth;
 using Modulix.Api.Communication;
 using Modulix.Api.Customization;
 using Modulix.Api.Files;
+using Modulix.Api.Usage;
 using Modulix.Api.Views;
 using Modulix.Api.Development;
 using Modulix.Api.Email;
@@ -283,6 +284,7 @@ app.MapWebhookEndpoints();
 app.MapTemplateEndpoints();
 app.MapEmailAdminEndpoints();
 app.MapSystemJobsEndpoints();
+app.MapUsageEndpoints();
 app.MapTextEndpoints();
 
 // Bilinmeyen API adresi 404 döner; diğer adresler arayüzün sayfalarıdır.

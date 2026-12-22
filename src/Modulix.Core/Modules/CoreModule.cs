@@ -839,6 +839,7 @@ public sealed class CoreModule : IModule
         new(AuditedEntityKeys.NumberSeries, "Belge serisi", null, new Dictionary<string, string>
         {
             ["series"] = "Seri", ["prefix"] = "Önek", ["digits"] = "Basamak", ["reset"] = "Sıfırlama", ["nextNumber"] = "Sıradaki numara",
+            ["company"] = "Şirket",
         }, "series")
         {
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>>

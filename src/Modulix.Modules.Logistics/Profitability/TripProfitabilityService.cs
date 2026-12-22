@@ -28,6 +28,9 @@ public interface ITripProfitability
 
     /// <summary>Sefer tablosunun CSV'si; denetim kaydı (süzgeç + satır sayısı, tutar yok) yazılır.</summary>
     Task<RecordResult<string>> ExportAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>Güzergâh kırılımının CSV'si; denetim kaydı (süzgeç + satır sayısı, tutar yok) yazılır.</summary>
+    Task<RecordResult<string>> ExportRoutesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 }
 
 /// <summary>Rapor aralığı kuralları (uç ve servis aynı sınırı kullanır).</summary>
@@ -102,13 +105,49 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             return RecordResult<RouteProfitabilityDto>.Fail(loaded.Error);
         }
 
-        // ByRoute sıralaması belirleyicidir (para birimi, navlun azalan, anahtarlar); DTO eşlemesi sırayı korur.
-        List<RouteProfitRowDto> items = [.. TripProfitability.ByRoute(loaded.Report!.Inputs, loaded.Report.Profits)
-            .Select(r => new RouteProfitRowDto(
-                r.OriginCity, r.Route.OriginCountry, r.DestinationCity, r.Route.DestinationCountry, r.Currency, r.ShipmentCount, r.Freight,
-                r.DirectTripCount, r.DirectCost, r.DirectMargin, r.DirectMarginPercent, r.UnallocatedTripCount))];
-
+        List<RouteProfitRowDto> items = await RouteRowsAsync(loaded.Report!, cancellationToken);
         return RecordResult<RouteProfitabilityDto>.Ok(new RouteProfitabilityDto(from, to, items));
+    }
+
+    public async Task<RecordResult<string>> ExportRoutesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var loaded = await LoadAsync<string>(from, to, cancellationToken);
+        if (loaded.Error is not null)
+        {
+            return RecordResult<string>.Fail(loaded.Error);
+        }
+
+        List<RouteProfitRowDto> rows = await RouteRowsAsync(loaded.Report!, cancellationToken);
+        string[] columns =
+        [
+            "originCity", "originCountry", "destinationCity", "destinationCountry", "currency", "shipmentCount", "freight", "directTripCount", "directCost",
+            "directMargin", "directMarginPercent", "unallocatedTripCount", "laneCount",
+        ];
+        var csv = new StringBuilder();
+        csv.AppendLine(string.Join(',', columns));
+        foreach (RouteProfitRowDto row in rows)
+        {
+            string[] cells =
+            [
+                row.OriginCity,
+                row.OriginCountry,
+                row.DestinationCity,
+                row.DestinationCountry,
+                row.Currency,
+                row.ShipmentCount.ToString(CultureInfo.InvariantCulture),
+                Money(row.Freight),
+                row.DirectTripCount.ToString(CultureInfo.InvariantCulture),
+                Money(row.DirectCost),
+                Money(row.DirectMargin),
+                Money(row.DirectMarginPercent),
+                row.UnallocatedTripCount.ToString(CultureInfo.InvariantCulture),
+                row.LaneCount.ToString(CultureInfo.InvariantCulture),
+            ];
+            csv.AppendLine(string.Join(',', cells.Select(CsvText.Escape)));
+        }
+
+        await RecordExportAsync("logistics.profitability.routes", rows.Count, from, to, cancellationToken);
+        return RecordResult<string>.Ok(csv.ToString());
     }
 
     public async Task<RecordResult<string>> ExportAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
@@ -149,10 +188,15 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             csv.AppendLine(string.Join(',', cells.Select(CsvText.Escape)));
         }
 
-        // Denetim kaydı yalnız süzgeç ve satır sayısını taşır; tutar yazılmaz.
-        await exportAudit.RecordAsync(
-            "logistics.profitability",
-            report.Heads.Count,
+        await RecordExportAsync("logistics.profitability", report.Heads.Count, from, to, cancellationToken);
+        return RecordResult<string>.Ok(csv.ToString());
+    }
+
+    // Denetim kaydı yalnız süzgeç ve satır sayısını taşır; tutar yazılmaz.
+    private Task RecordExportAsync(string key, int count, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        exportAudit.RecordAsync(
+            key,
+            count,
             new Dictionary<string, string>
             {
                 ["from"] = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -161,7 +205,38 @@ internal sealed class TripProfitabilityService(LogisticsStoreContext context, IC
             null,
             cancellationToken);
 
-        return RecordResult<string>.Ok(csv.ToString());
+    // ByRoute sıralaması belirleyicidir (para birimi, navlun azalan, anahtarlar); DTO eşlemesi sırayı korur.
+    private async Task<List<RouteProfitRowDto>> RouteRowsAsync(Report report, CancellationToken cancellationToken)
+    {
+        List<RouteProfit> routes = TripProfitability.ByRoute(report.Inputs, report.Profits);
+        Dictionary<RouteKey, RouteLanes> lanes = await RouteLanesAsync(routes, cancellationToken);
+        return [.. routes.Select(r =>
+        {
+            RouteLanes match = lanes.GetValueOrDefault(r.Route);
+            return new RouteProfitRowDto(
+                r.OriginCity, r.Route.OriginCountry, r.DestinationCity, r.Route.DestinationCountry, r.Currency, r.ShipmentCount, r.Freight,
+                r.DirectTripCount, r.DirectCost, r.DirectMargin, r.DirectMarginPercent, r.UnallocatedTripCount, match.LaneId, match.Count);
+        })];
+    }
+
+    // Güzergâh okuma izni yoksa güzergâh tablosu hiç sorgulanmaz. Tek sorgu; tenant süzgeci kayıt deposu bağlamı üzerinden uygulanır. SQL süzgeci aday kümesini
+    // daraltır (veritabanı harmanlaması daha gevşek olabilir), birebir eşitlik bellekte rota anahtarıyla kurulur.
+    private async Task<Dictionary<RouteKey, RouteLanes>> RouteLanesAsync(IReadOnlyList<RouteProfit> routes, CancellationToken cancellationToken)
+    {
+        var granted = await access.GetPermissionsAsync(cancellationToken);
+        if (routes.Count == 0 || !granted.Contains(LogisticsModule.Permissions.LanesRead))
+        {
+            return [];
+        }
+
+        List<string> origins = [.. routes.Select(r => r.Route.OriginKey).Distinct(StringComparer.Ordinal)];
+        List<string> destinations = [.. routes.Select(r => r.Route.DestinationKey).Distinct(StringComparer.Ordinal)];
+        var lanes = await context.Data.Set<Lane>().AsNoTracking()
+            .Where(l => l.IsActive && origins.Contains(l.OriginKey) && destinations.Contains(l.DestinationKey))
+            .Select(l => new { l.Id, l.OriginKey, l.OriginCountry, l.DestinationKey, l.DestinationCountry })
+            .ToListAsync(cancellationToken);
+
+        return LaneMatch.ByRoute(lanes.Select(l => (l.Id, new RouteKey(l.OriginKey, l.OriginCountry, l.DestinationKey, l.DestinationCountry))));
     }
 
     private async Task<(Report? Report, RecordError? Error)> LoadAsync<T>(DateOnly from, DateOnly to, CancellationToken cancellationToken)

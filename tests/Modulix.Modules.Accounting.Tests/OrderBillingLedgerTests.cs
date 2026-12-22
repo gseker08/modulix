@@ -47,4 +47,28 @@ public class OrderBillingLedgerTests
         Assert.Equal(-3m, deltas[removed]);
         Assert.False(deltas.ContainsKey(kept));
     }
+
+    [Fact]
+    public void Final_slice_closes_the_rounding_difference()
+    {
+        Assert.Equal((33.34m, 33.34m), BillingMath.FinalSlice(100m, 3m, 1m, [(1m, 33.33m), (1m, 33.33m)]));
+        Assert.Equal((33.335m, 66.67m), BillingMath.FinalSlice(100m, 3m, 2m, [(1m, 33.33m)]));
+    }
+
+    [Fact]
+    public void Final_slice_picks_the_closest_price_when_four_decimals_cannot_match_the_target()
+    {
+        // 3000 adette 4 ondalıklı birim fiyatın adımı 0,30; 0,01'lik hedefe en yakın değer kullanılır.
+        (decimal unitPrice, decimal net) = BillingMath.FinalSlice(1000m, 3001m, 3000m, [(1m, 0.33m)])!.Value;
+        Assert.Equal((0.3332m, 999.67m), (unitPrice, net));
+    }
+
+    [Fact]
+    public void Final_slice_is_not_applied_to_partial_first_or_manually_repriced_billing()
+    {
+        Assert.Null(BillingMath.FinalSlice(100m, 3m, 3m, []));
+        Assert.Null(BillingMath.FinalSlice(100m, 3m, 1m, [(1m, 33.33m)]));
+        Assert.Null(BillingMath.FinalSlice(100m, 3m, 1m, [(1m, 10m), (1m, 33.33m)]));
+        Assert.Null(BillingMath.FinalSlice(100m, 3m, 1m, [(2m, 150m)]));
+    }
 }

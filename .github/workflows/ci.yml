@@ -121,14 +121,16 @@ jobs:
             echo "::error title=$(basename "$f")::${body:0:60000}"
           done
 
-  # Entegrasyon testleri test SINIFI duzeyinde parcalara bolunur (scripts/ci-test-shard.sh; sinif basina test sayisina gore dengeli).
+  # Entegrasyon testleri test SINIFI duzeyinde parcalara bolunur (scripts/ci-test-shard.sh; olculen sinif surelerine gore dengeli,
+  # sureler scripts/ci-test-timings.tsv dosyasinda; cok yavas sinif yontem duzeyinde dilimlenip parcalara dagitilir).
   # Her parca kendi SQL Server + Mailpit'ini kurar, bu yuzden parcalar birbirinin verisini etkilemez. Parca sayisini artirmak icin
   # matrix.shard listesine numara eklemek yeter (parca sayisi strategy.job-total'dan okunur).
   integration-tests:
     name: integration-tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     # Test sayisi buyudukce parca suresi uzar (13 Ara 2026: 4 parcada en yavasi 45 dk sinirina takildi, toplam ~105 dk).
-    # 6 parcada ortalama ~18 dk, en yavas parca ~30 dk beklenir; sinira yaklasinca once parca sayisini artir.
+    # 6 parcada sayiya gore dengeliyken en yavas parca ~30 dk suruyordu (tek sinif ~26 dk); sureye gore dengeyle parcalarin
+    # birbirine yakin bitmesi beklenir. Parcalar ayrisirsa once scripts/ci-test-timings.tsv'yi yenile, sonra parca sayisini artir.
     timeout-minutes: 60
     strategy:
       fail-fast: false  # bir parca kirmizi olsa da digerleri biter; tum hatalar tek seferde gorunur
@@ -187,7 +189,7 @@ jobs:
         run: |
           set -o pipefail
           dotnet test tests/Modulix.IntegrationTests/Modulix.IntegrationTests.csproj --configuration Release --no-build --list-tests > "$RUNNER_TEMP/integration-list.txt"
-          filter=$(bash scripts/ci-test-shard.sh "${{ matrix.shard }}" "$INTEGRATION_SHARDS" < "$RUNNER_TEMP/integration-list.txt")
+          filter=$(CI_SHARD_EXPECTED_FILE="$RUNNER_TEMP/integration-expected.txt" bash scripts/ci-test-shard.sh "${{ matrix.shard }}" "$INTEGRATION_SHARDS" < "$RUNNER_TEMP/integration-list.txt")
           echo "INTEGRATION_FILTER=$filter" >> "$GITHUB_ENV"
           echo "Parca ${{ matrix.shard }}/$INTEGRATION_SHARDS filtresi:"
           echo "$filter" | tr '|' '\n'
@@ -199,6 +201,18 @@ jobs:
             --filter "$INTEGRATION_FILTER" \
             --results-directory "$RUNNER_TEMP/trx" --logger "trx;LogFileName=integration.trx" \
             2>&1 | tee "$RUNNER_TEMP/steplogs/integration-tests.log"
+
+      # Filtre bu parcaya dusen testlerin hepsiyle eslesmeli: eksik eslesme sessizce test atlar (dotnet test yine yesil biter).
+      # Beklenen sayi liste satiridir; listede tek satir gorunen [Theory] birden cok sonuc verebildigi icin fazlasi hata degildir.
+      - name: Kosan test sayisini denetle
+        run: |
+          expected=$(cat "$RUNNER_TEMP/integration-expected.txt")
+          actual=$(grep -o '<UnitTestResult ' "$RUNNER_TEMP/trx/integration.trx" | wc -l)
+          echo "Beklenen en az $expected test, kosan $actual."
+          if [ "$actual" -lt "$expected" ]; then
+            echo "::error title=integration-${{ matrix.shard }}::Parca filtresi eksik eslesti: beklenen $expected test, kosan $actual (scripts/ci-test-shard.sh)."
+            exit 1
+          fi
 
       - name: Hata durumunda SQL Server kayitlari
         if: failure()
@@ -224,6 +238,7 @@ jobs:
           done
 
       # En yavas siniflar: parca dengesini veriyle ayarlamak icin (job ozetinde ve job kaydinda gorunur).
+      # Butun siniflarin suresi "#sure" satirlariyla job kaydina da yazilir; scripts/ci-test-timings-update.sh bunlari okur.
       - name: En yavas siniflar
         if: always()
         run: |
@@ -231,6 +246,9 @@ jobs:
             echo "### Parca ${{ matrix.shard }}/$INTEGRATION_SHARDS: en yavas test siniflari"
             bash scripts/ci-slow-classes.sh "$RUNNER_TEMP/trx/integration.trx"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::group::Butun siniflarin suresi"
+          bash scripts/ci-slow-classes.sh "$RUNNER_TEMP/trx/integration.trx" --tumu
+          echo "::endgroup::"
 
       # Hata ayrintisi GitHub annotation olarak yazilir (kayit dosyasina erisemeyen araclar icin).
       - name: Hata ozeti
