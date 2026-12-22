@@ -92,7 +92,7 @@ public partial class PlatformAdministrationTests
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var record = (await created.Content.ReadFromJsonAsync<RecordResponse>())!;
 
-        // Salt okunur: /api/records RequireModule süzgecinden geçmez; yazmayı kayıt boru hattı reddeder (her yöntem 403), okuma sürer.
+        // Salt okunur: /api/records RequireModule süzgecinden geçmez; yazmayı ucun kendi süzgeci reddeder (her yöntem 403), okuma sürer.
         await factory.SetEntitlementEndAsync(tenant.Id, CrmModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-20));
         var blocked = await client.PostAsJsonAsync(url, new RecordWriteRequest(new JsonObject { ["name"] = "Reddedilecek Ltd." }));
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
