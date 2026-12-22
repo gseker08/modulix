@@ -291,6 +291,12 @@ public static class CoreAccess
     /// <summary>E-posta gönderen adı, yanıt adresi ve yeniden gönderme.</summary>
     public const string ManageEmail = "core.email.manage";
 
+    /// <summary>Zamanlı işleri, çalışma geçmişini ve bekleyen işleri görme. Yönetim izni değildir.</summary>
+    public const string ReadJobs = "core.jobs.read";
+
+    /// <summary>Zamanlı işi duraklatma, sürdürme ve şimdi çalıştırma; okumayı da kapsar.</summary>
+    public const string ManageJobs = "core.jobs.manage";
+
     public const string ReadAudit = "core.audit.read";
 
     /// <summary>Başkasının bir kayıttaki erişimini nedenleriyle sorgular ("Erişimi denetle", ADR-0069). Yönetim izni değildir.</summary>
@@ -343,7 +349,7 @@ public static class CoreAccess
     public static IReadOnlyList<string> AdministrationPermissions { get; } =
         [ManageUsers, ManageRoles, ManageSettings, ReadAudit, ManageCustomization, ManageCompanies, ReadCommunication, ManageCommunication, SuppressCommunication,
          ReadAutomation, ManageAutomation, PublishAutomation, RunAutomation, ReadAutomationLogs, ApproveAutomation, ManageApprovals,
-         RunImports, ReadImports, RollbackImports, ImportPeople, ManageHolidays, ManageExchangeRates, ManageNumbering, ManageWebhooks, ManageTemplates, ManageSignatures, ManageEmail];
+         RunImports, ReadImports, RollbackImports, ImportPeople, ManageHolidays, ManageExchangeRates, ManageNumbering, ManageWebhooks, ManageTemplates, ManageSignatures, ManageEmail, ManageJobs];
 }
 
 /// <summary>Bir rolün menü düzeninde bir satır (E8): öğe anahtarı (arayüz katalog kimliği), sıra (boşsa katalog sırası) ve gizli olup olmadığı.</summary>

@@ -26,6 +26,7 @@ using Modulix.Core.Settings;
 using Modulix.Infrastructure.Email;
 using Modulix.Infrastructure.Events;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Jobs;
 using Modulix.Infrastructure.Records;
 
 namespace Modulix.Infrastructure.Persistence;
@@ -91,6 +92,10 @@ public class ModulixDbContext(
 
     /// <summary>Firmanın gelen posta kutuları (IMAP); tenant tablosu, RLS'li.</summary>
     public DbSet<InboundMailbox> InboundMailboxes => Set<InboundMailbox>();
+
+    public DbSet<JobRun> JobRuns => Set<JobRun>();
+
+    public DbSet<JobState> JobStates => Set<JobState>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 

@@ -52,6 +52,12 @@ public sealed class CoreModule : IModule
         /// <summary>Firmanın e-posta gönderen adını ve yanıt adresini yönetir, başarısız e-postayı yeniden gönderir (ADR-0067 d1).</summary>
         public const string ManageEmail = "core.email.manage";
 
+        /// <summary>Firmanın zamanlı işlerini, çalışma geçmişini ve bekleyen işleri görür (sistem işleri).</summary>
+        public const string ReadJobs = "core.jobs.read";
+
+        /// <summary>Firmanın zamanlı işlerini duraklatır, sürdürür ve şimdi çalıştırır; okumayı da kapsar (sistem işleri).</summary>
+        public const string ManageJobs = "core.jobs.manage";
+
         public const string ReadAudit = "core.audit.read";
 
         /// <summary>Başkasının bir kayıttaki erişimini ("Erişimi denetle", ADR-0069) sorgular; kendi erişimini sormak için gerekmez. Veri erişimi vermez.</summary>
@@ -148,6 +154,8 @@ public sealed class CoreModule : IModule
         new(Permissions.ManageSignatures, "Kuruluş e-posta imzasını yazar ve kullanıcıların kendi imzasını tanımlama ayarını yönetir", "E-posta şablonları"),
         new(Permissions.ReadEmail, "Firmanın e-posta teslim durumunu ve gönderim kayıtlarını görür", "E-posta"),
         new(Permissions.ManageEmail, "Firmanın e-posta gönderen adını ve yanıt adresini yönetir, başarısız e-postayı yeniden gönderir", "E-posta"),
+        new(Permissions.ReadJobs, "Firmanın zamanlı işlerini, çalışma geçmişini ve bekleyen işleri görür", "Sistem işleri"),
+        new(Permissions.ManageJobs, "Firmanın zamanlı işlerini duraklatır, sürdürür ve şimdi çalıştırır; işleri görmeyi de kapsar", "Sistem işleri"),
         new(Permissions.ReadAudit, "Denetim kaydını görüntüler", "Denetim kaydı"),
         new(Permissions.CheckAccess, "Başkasının bir kayıttaki erişimini nedenleriyle sorgular", "Erişim denetimi"),
         new(Permissions.ManageCustomization, "Özel alanları ve listeleri düzenler", "Özelleştirme"),
