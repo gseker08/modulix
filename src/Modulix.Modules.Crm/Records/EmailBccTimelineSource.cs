@@ -26,7 +26,8 @@ internal sealed class EmailBccTimelineSource(
     {
         if (!await IsAvailableAsync(cancellationToken))
         {
-            return new CustomerTimelineSlice([], false);
+            // Özellik kapalıysa (ayar ya da lisans) kaynak çizelgede hiç görünmez.
+            return null;
         }
 
         var filters = new Dictionary<string, string>();

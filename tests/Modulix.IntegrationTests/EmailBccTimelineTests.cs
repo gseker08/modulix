@@ -99,6 +99,7 @@ public sealed class EmailBccTimelineTests(ModulixApiFactory factory) : IClassFix
 
         CustomerTimelineDto timeline = (await env.Client.GetFromJsonAsync<CustomerTimelineDto>($"/api/crm/companies/{company.Id}/timeline"))!;
         Assert.DoesNotContain(timeline.Items, i => i.EntityKey == "crm.email-bcc-message");
+        Assert.DoesNotContain(Source, timeline.Sources);
     }
 
     private async Task<Env> NewEnvAsync(bool enabled = true)
