@@ -254,7 +254,7 @@ public sealed class InboundMailBccTargetTests(ModulixApiFactory factory) : IClas
         var tenant = await factory.CreateTenantAsync();
         await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
         ModulixUser owner = await factory.CreateUserAsync(tenant);
-        await factory.CreateRoleAsync(tenant.Id, ["crm.companies.read", "crm.contacts.read"], scope, owner);
+        await factory.CreateRoleAsync(tenant.Id, ["crm.companies.read", "crm.contacts.read", "crm.email-bcc.use"], scope, owner);
         Guid membershipId = await factory.GetMembershipIdAsync(owner.Id, tenant.Id);
         string token = EmailBccRules.NewToken();
         string imapHost = $"imap-{Guid.NewGuid():N}.kutu.example";
