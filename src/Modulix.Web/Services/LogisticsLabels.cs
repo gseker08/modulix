@@ -12,6 +12,11 @@ public static class LogisticsLabels
     public const string Shipments = "shipments";
     public const string Trips = "trips";
 
+    /// <summary>Kârlılıkta ortak sefer maliyetinin dağıtım tipleri (sefer alanı ve rapor seçicisi aynı listeyi kullanır).</summary>
+    public static readonly IReadOnlyList<string> CostAllocationOptions = ["freight", "weight", "equal", "none"];
+
+    public static string CostAllocation(string key) => Texts.Get($"logistics.profitability.allocation.{key}");
+
     /// <summary>Seçenek tabloları her okunuşta etkin dile göre kurulur (Türkçe kaynak metin sözlükte yoksa yedek kalır).</summary>
     public static IReadOnlyList<(string Key, string Label)> TripStatuses => WarehouseLabels.Translate("logistics.trip-status", LogisticsAccess.TripStatuses);
 

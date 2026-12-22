@@ -22,14 +22,16 @@
     <div class="list-toolbar">
         <input class="form-control w-auto" type="date" aria-label="@Texts.Get("logistics.profitability.from")" @bind="from" @bind:after="ReloadAsync" />
         <input class="form-control w-auto" type="date" aria-label="@Texts.Get("logistics.profitability.to")" @bind="to" @bind:after="ReloadAsync" />
-        @if (view != "trips" && SelectedAllocation is { } selected)
+        @if (view != "trips" && DefaultAllocation is { } fallback)
         {
-            <select class="form-select w-auto" aria-label="@Texts.Get("logistics.profitability.allocation")" value="@selected" @onchange="ChooseAllocationAsync">
-                @foreach (string option in AllocationOptions)
+            <select class="form-select w-auto" aria-label="@Texts.Get("logistics.profitability.allocation")" value="@(allocation ?? string.Empty)" @onchange="ChooseAllocationAsync">
+                <option value="">@Texts.Get("logistics.profitability.allocation.trip")</option>
+                @foreach (string option in LogisticsLabels.CostAllocationOptions)
                 {
-                    <option value="@option">@Texts.Get($"logistics.profitability.allocation.{option}")</option>
+                    <option value="@option">@LogisticsLabels.CostAllocation(option)</option>
                 }
             </select>
+            <small class="text-muted">@Texts.Get("logistics.profitability.allocation.default", LogisticsLabels.CostAllocation(fallback))</small>
         }
         <span class="list-toolbar-spacer"></span>
         <a class="btn btn-ghost" href="@ExportUrl" download="kar-lilik.csv"><AppIcon Name="arrow-down" Size="16" /> @Texts.Get("logistics.profitability.csv")</a>
@@ -254,12 +256,10 @@
     private RouteProfitabilityDto? routes;
     private string? message;
     private bool loading = true;
-    // Boşsa parametre gönderilmez; sunucu firma ayarını uygular. Seçim ayarı değiştirmez.
+    // Boşsa parametre gönderilmez; sunucu her seferi kendi tipiyle, tipi boş olanı firma ayarıyla dağıtır. Seçim ayarı değiştirmez.
     private string? allocation;
 
-    private static readonly string[] AllocationOptions = ["freight", "weight", "equal", "none"];
-
-    private string? SelectedAllocation => allocation ?? customers?.DefaultAllocation ?? routes?.DefaultAllocation;
+    private string? DefaultAllocation => customers?.DefaultAllocation ?? routes?.DefaultAllocation;
 
     private string AllocationQuery => allocation is null ? string.Empty : $"&allocation={allocation}";
 
@@ -295,7 +295,7 @@
 
     private async Task ChooseAllocationAsync(ChangeEventArgs args)
     {
-        allocation = args.Value?.ToString();
+        allocation = args.Value?.ToString() is { Length: > 0 } chosen ? chosen : null;
         loading = true;
         message = null;
         await LoadBreakdownsAsync();
