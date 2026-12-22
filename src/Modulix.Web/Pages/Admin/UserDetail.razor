@@ -64,6 +64,13 @@
                         <AppIcon Name="x" Size="16" /> @Texts.Get("admin.users.manager.remove")
                     </ConfirmAction>
                 }
+                <button type="button" class="btn btn-ghost" disabled="@(busy || Locked)" @onclick="() => positionOpen = true"><AppIcon Name="layers" Size="16" /> @Texts.Get("admin.users.position.change")</button>
+                @if (user.PositionId is not null)
+                {
+                    <ConfirmAction Class="btn btn-ghost" Disabled="@(busy || Locked)" Question="@Texts.Get("admin.users.position.removeQuestion")" OnConfirm="RemovePositionAsync">
+                        <AppIcon Name="x" Size="16" /> @Texts.Get("admin.users.position.remove")
+                    </ConfirmAction>
+                }
             }
             <CopyLinkButton />
             <span class="list-toolbar-spacer"></span>
@@ -105,9 +112,30 @@
                                 {
                                     @("—")
                                 }
-                                @if (hierarchyOff)
+                                @if (hierarchyMode == "off")
                                 {
                                     <div class="text-muted small">@Texts.Get("admin.users.manager.hierarchyOff")</div>
+                                }
+                                else if (hierarchyMode == "position")
+                                {
+                                    <div class="text-muted small">@Texts.Get("admin.users.manager.modeInactive")</div>
+                                }
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>@Texts.Get("admin.users.position")</dt>
+                            <dd>
+                                @if (user.PositionId is not null)
+                                {
+                                    <a href="/yonetim/pozisyonlar?id=@user.PositionId">@(user.PositionName ?? "—")</a>
+                                }
+                                else
+                                {
+                                    @("—")
+                                }
+                                @if (hierarchyMode != "position")
+                                {
+                                    <div class="text-muted small">@Texts.Get("admin.users.position.modeInactive")</div>
                                 }
                             </dd>
                         </div>
@@ -408,6 +436,7 @@
         </div>
 
         <ChangeManagerDialog Open="managerOpen" User="user" OnClose="() => managerOpen = false" Done="ManagerChangedAsync" />
+        <ChangePositionDialog Open="positionOpen" User="user" OnClose="() => positionOpen = false" Done="PositionChangedAsync" />
         <MakeAdministratorDialog Open="makeAdminOpen" User="user" OnClose="() => makeAdminOpen = false" Done="AdministratorMadeAsync" />
 
         <PickDialog TKey="Guid" Open="@(dialog == RolesDialog)" Title="@Texts.Get("admin.userDetail.assignRoles")" Subtitle="@user.DisplayName"
@@ -549,7 +578,8 @@
     private bool makeAdminOpen;
     private bool managerOpen;
     private bool reportsOpen;
-    private bool hierarchyOff;
+    private bool positionOpen;
+    private string hierarchyMode = "off";
     private List<ManagerReportDto> reports = [];
 
     private async Task ManagerChangedAsync()
@@ -573,11 +603,32 @@
         await ManagerChangedAsync();
     }
 
+    private async Task PositionChangedAsync()
+    {
+        positionOpen = false;
+        Toasts.Success(Texts.Get("admin.users.position.done", user?.DisplayName));
+        await LoadAsync();
+    }
+
+    private async Task RemovePositionAsync()
+    {
+        busy = true;
+        var result = await Api.PutAsync<bool>($"/api/users/{MembershipId}/position", new SetPositionRequest(null));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            message = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
+            return;
+        }
+
+        await PositionChangedAsync();
+    }
+
     private async Task LoadHierarchyAsync()
     {
         reports = (await Api.GetAsync<List<ManagerReportDto>>($"/api/users/{MembershipId}/reports")).Value ?? [];
         var settings = await Api.GetAsync<SettingsResponse>("/api/settings");
-        hierarchyOff = settings.Value?.Settings.FirstOrDefault(x => x.Key == "core.hierarchy.mode") is { } mode && mode.Value == "off";
+        hierarchyMode = settings.Value?.Settings.FirstOrDefault(x => x.Key == "core.hierarchy.mode") is { } mode && !string.IsNullOrEmpty(mode.Value) ? mode.Value : "off";
     }
 
     private void ShowAccess() => tabs.Select("erisim");
@@ -616,7 +667,7 @@
         }
 
         loadedMembershipId = MembershipId;
-        (user, owned, reports, reportsOpen, managerOpen, message) = (null, null, [], false, false, null);
+        (user, owned, reports, reportsOpen, managerOpen, positionOpen, message) = (null, null, [], false, false, false, null);
         await Session.EnsureLoadedAsync();
         if (Session.Can(CoreAccess.ManageUsers))
         {
