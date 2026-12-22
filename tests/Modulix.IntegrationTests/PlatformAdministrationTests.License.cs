@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Modulix.Modules.Crm;
 using Modulix.Shared.Access;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Platform;
+using Modulix.Shared.Records;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 
 namespace Modulix.IntegrationTests;
@@ -72,6 +74,41 @@ public partial class PlatformAdministrationTests
         // Uzatılınca yazma hemen geri gelir; veri baştan beri yerindeydi.
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/crm/companies", new SaveCompanyRequest("Yenilenmiş Ltd."))).StatusCode);
         Assert.Equal(3, (await client.GetFromJsonAsync<CrmPage<CompanyDto>>("/api/crm/companies"))!.Items.Count);
+    }
+
+    [Fact]
+    public async Task Generic_record_endpoints_refuse_writes_in_a_read_only_module_and_keep_reading()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, CrmModule.ModuleKey, enabled: true);
+        var user = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, CompanyPermissions, user);
+        using var client = await LoginAsync(user);
+        const string url = "/api/records/crm.company";
+
+        // Ek sürede genel kayıt ucu da yazar.
+        await factory.SetEntitlementEndAsync(tenant.Id, CrmModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-3));
+        var created = await client.PostAsJsonAsync(url, new RecordWriteRequest(new JsonObject { ["name"] = "Ek Süre Ltd." }));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var record = (await created.Content.ReadFromJsonAsync<RecordResponse>())!;
+
+        // Salt okunur: /api/records RequireModule süzgecinden geçmez; yazmayı kayıt boru hattı reddeder (her yöntem 403), okuma sürer.
+        await factory.SetEntitlementEndAsync(tenant.Id, CrmModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-20));
+        var blocked = await client.PostAsJsonAsync(url, new RecordWriteRequest(new JsonObject { ["name"] = "Reddedilecek Ltd." }));
+        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        Assert.Contains("salt okunur", await blocked.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(
+            $"{url}/{record.Id}", new RecordWriteRequest(new JsonObject { ["name"] = "Yeni Ad" }, record.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"{url}/{record.Id}?version={record.Version}")).StatusCode);
+
+        var page = (await client.GetFromJsonAsync<RecordPageResponse>(url))!;
+        Assert.Equal("Ek Süre Ltd.", Assert.Single(page.Items).Values["name"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{url}/{record.Id}")).StatusCode);
+
+        // Uzatılınca yazma geri gelir.
+        await factory.SetEntitlementEndAsync(tenant.Id, CrmModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(30));
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostAsJsonAsync(url, new RecordWriteRequest(new JsonObject { ["name"] = "Yenilenmiş Ltd." }))).StatusCode);
     }
 
     [Fact]

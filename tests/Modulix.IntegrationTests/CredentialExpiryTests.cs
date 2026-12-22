@@ -3,12 +3,15 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
 using Modulix.Core.Automation;
 using Modulix.Core.Contracts.Automation;
+using Modulix.Core.Platform;
 using Modulix.Infrastructure.Automation;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Automation;
 using Modulix.Shared.Notifications;
@@ -146,6 +149,38 @@ public class CredentialExpiryTests(CrmAutomationFixture fixture) : IClassFixture
     }
 
     // --- yardımcılar ---
+
+    [Fact]
+    public async Task A_platform_support_member_is_not_a_rule_notification_recipient()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var truck = await PostAsync(admin, Vehicles, new JsonObject { ["plate"] = "34DST01", ["kindKey"] = "Truck" });
+        await PostAsync(admin, Credentials, Credential(truck.Id, "Inspection", "MUA-DST", Today.AddDays(30)));
+        var rule = await PublishRuleAsync(admin, Notify(s.FleetManager.Id, "Belge bitiyor"));
+
+        // Alıcı kural yayınlandıktan sonra süresi dolmamış destek erişimine çevrilir: üyelik çözülür ama "etkin üye" değildir (ADR-0028).
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            await db.Memberships.Where(m => m.UserId == s.FleetManager.Id && m.TenantId == s.TenantId)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, MembershipStatus.Support));
+            Guid membershipId = await fixture.Factory.GetMembershipIdAsync(s.FleetManager.Id, s.TenantId);
+            db.SupportAccessGrants.Add(new SupportAccessGrant(s.TenantId, s.FleetManager.Id, membershipId, "Bildirim alıcısı sınaması", DateTimeOffset.UtcNow, 30));
+            await db.SaveChangesAsync();
+        }
+
+        await RunAsync(s.TenantId);
+
+        var run = Assert.Single((await admin.GetFromJsonAsync<AutomationRunPageDto>($"/api/automation/runs?ruleId={rule}"))!.Items);
+        var detail = (await admin.GetFromJsonAsync<AutomationRunDetailDto>($"/api/automation/runs/{run.Id}"))!;
+        Assert.Contains("etkin üyesi değil", Assert.Single(detail.Steps).Summary);
+        using (var scope = fixture.Factory.OpenScope(s.TenantId))
+        {
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            Assert.False(await db.Notifications.IgnoreQueryFilters().AnyAsync(n => n.TenantId == s.TenantId && n.UserId == s.FleetManager.Id));
+        }
+    }
 
     private sealed record Setup(Guid TenantId, ModulixUser Admin, ModulixUser FleetManager, ModulixUser DriverClerk);
 
