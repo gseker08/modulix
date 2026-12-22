@@ -1,0 +1,151 @@
+@using Modulix.Shared.Templates
+@inject IJSRuntime Js
+
+@* Belge şablonu düzenleyicisinin İçerik sekmesi (ADR-0066 dilim d4): dil sekmeleri, üst bilgi, HTML gövde, alt bilgi ve alan listesi.
+   Üst ve alt bilgi düz metindir. Alan düğmesi işareti en son odaklanılan kutuya (yoksa gövdeye) ekler (wwwroot/js/template-editor.js). *@
+<div class="template-editor-layout">
+    <div class="pv-card">
+        <ViewTabs Items="LanguageTabs" Value="@active" ValueChanged="Select" Label="@Texts.Get("templates.content.languages")"
+                  NewView="NewLanguage" NewViewText="@Texts.Get("templates.content.addLanguage")" />
+        <FieldError Field="texts" Errors="Errors" />
+        @if (Current is { } row)
+        {
+            <div class="form-grid" @key="row">
+                <div class="span-12">
+                    <label class="form-label" for="doc-header">@Texts.Get("templates.doc.header")</label>
+                    <input id="doc-header" class="form-control" maxlength="@TemplateText.HeaderFooterMaxLength" disabled="@Disabled" aria-describedby="doc-header-help"
+                           @bind="row.HeaderText" @bind:event="oninput" @onfocus="() => target = HeaderId" />
+                    <small id="doc-header-help" class="text-muted">@Texts.Get("templates.doc.headerHelp")</small>
+                </div>
+                <div class="span-12">
+                    <label class="form-label" for="doc-body">@Texts.Get("templates.content.body")</label>
+                    <textarea id="doc-body" class="form-control" rows="14" disabled="@Disabled" aria-describedby="doc-body-help"
+                              @bind="row.BodyHtml" @bind:event="oninput" @onfocus="() => target = BodyId"></textarea>
+                    <small id="doc-body-help" class="text-muted">@Texts.Get("templates.doc.bodyHelp")</small>
+                </div>
+                <div class="span-12">
+                    <label class="form-label" for="doc-footer">@Texts.Get("templates.doc.footer")</label>
+                    <input id="doc-footer" class="form-control" maxlength="@TemplateText.HeaderFooterMaxLength" disabled="@Disabled" aria-describedby="doc-footer-help"
+                           @bind="row.FooterText" @bind:event="oninput" @onfocus="() => target = FooterId" />
+                    <small id="doc-footer-help" class="text-muted">@Texts.Get("templates.doc.headerHelp")</small>
+                </div>
+            </div>
+            @if (Rows.Count > 1 && !Disabled)
+            {
+                <div class="form-actions">
+                    <button type="button" class="btn btn-ghost" @onclick="RemoveLanguage"><AppIcon Name="x" Size="16" /> @Texts.Get("templates.content.removeLanguage")</button>
+                </div>
+            }
+        }
+    </div>
+    <div class="pv-card">
+        <h2 class="h6">@Texts.Get("templates.content.fields")</h2>
+        <p class="text-muted">@Texts.Get("templates.content.fieldsHelp")</p>
+        @if (Entity is { } entity)
+        {
+            <p class="form-text mb-1">@entity.DisplayName</p>
+            @if (entity.Fields.Count == 0)
+            {
+                <p class="text-muted">@Texts.Get("templates.content.noFields")</p>
+            }
+            <div class="template-field-list">
+                @foreach (var field in entity.Fields)
+                {
+                    <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", field.Label)" @onclick="() => InsertAsync(TemplateText.RecordFieldTag(field.Name))">
+                        @field.Label<code>alan.@field.Name</code>
+                    </button>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="text-muted">@Texts.Get("templates.doc.chooseEntityFirst")</p>
+        }
+        <p class="form-text mt-3 mb-1">@Texts.Get("templates.doc.commonFields")</p>
+        <div class="template-field-list">
+            @foreach (var name in CommonFields)
+            {
+                <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", TemplateText.CommonFieldLabel(name))" @onclick="() => InsertAsync(TemplateText.Tag(name))">
+                    @TemplateText.CommonFieldLabel(name)<code>@name</code>
+                </button>
+            }
+        </div>
+        <p class="form-text mt-3">@Texts.Get("templates.doc.fillNote")</p>
+    </div>
+</div>
+
+@code {
+    private const string HeaderId = "doc-header";
+    private const string BodyId = "doc-body";
+    private const string FooterId = "doc-footer";
+
+    private string active = string.Empty;
+    private string target = BodyId;
+
+    /// <summary>Düzenlenen dil satırları (sahibi sayfadır; dil ekleme/kaldırma bu listeyi değiştirir).</summary>
+    [Parameter, EditorRequired] public List<DocumentTextRow> Rows { get; set; } = [];
+
+    /// <summary>Seçili kayıt türü; seçilmediyse yalnız ortak alanlar gösterilir.</summary>
+    [Parameter] public TemplateEntityDto? Entity { get; set; }
+
+    [Parameter] public IReadOnlyList<string> CommonFields { get; set; } = [];
+
+    [Parameter] public IReadOnlyDictionary<string, string[]>? Errors { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    private DocumentTextRow? Current => Rows.FirstOrDefault(r => r.Language == active) ?? Rows.FirstOrDefault();
+
+    private bool CanAdd => !Disabled && TemplateText.Languages.Any(l => Rows.All(r => r.Language != l));
+
+    private EventCallback NewLanguage => CanAdd ? EventCallback.Factory.Create(this, AddLanguage) : default;
+
+    private IReadOnlyList<ViewOption> LanguageTabs => [.. Rows.Select(r => new ViewOption(r.Language, TemplateText.LanguageLabel(r.Language)))];
+
+    protected override void OnParametersSet()
+    {
+        if (Rows.All(r => r.Language != active))
+        {
+            active = Rows.FirstOrDefault()?.Language ?? string.Empty;
+        }
+    }
+
+    private void Select(string language)
+    {
+        active = language;
+        target = BodyId;
+    }
+
+    private void AddLanguage()
+    {
+        string? next = TemplateText.Languages.FirstOrDefault(l => Rows.All(r => r.Language != l));
+        if (next is not null)
+        {
+            Rows.Add(new DocumentTextRow { Language = next });
+            Select(next);
+        }
+    }
+
+    private void RemoveLanguage()
+    {
+        if (Current is { } row && Rows.Count > 1)
+        {
+            Rows.Remove(row);
+            Select(Rows[0].Language);
+        }
+    }
+
+    private async Task InsertAsync(string tag)
+    {
+        if (Current is not { } row)
+        {
+            return;
+        }
+
+        // Değer input olayıyla @bind'e yazılır; kutu DOM'da yoksa (null) işaret gövdenin sonuna eklenir.
+        if (await Js.InvokeAsync<string?>("modulixTemplateEditor.insertAtCaret", target, tag) is null)
+        {
+            row.BodyHtml += tag;
+        }
+    }
+}
