@@ -31,6 +31,14 @@ public static partial class TemplateRules
     public static string NameKey(string name) =>
         MultiSpace().Replace(name.Trim(), " ").ToUpper(CultureInfo.InvariantCulture).Replace('İ', 'I').Replace('ı', 'I');
 
+    /// <summary>Kapsamın benzersizlik anahtarı: "o" (kuruluş), "t:{ekip}" ya da "p:{sahip}".</summary>
+    public static string ScopeKey(TemplateScope scope, Guid? teamId, Guid ownerUserId) => scope switch
+    {
+        TemplateScope.Team => $"t:{teamId:N}",
+        TemplateScope.Personal => $"p:{ownerUserId:N}",
+        _ => "o",
+    };
+
     public static bool IsKnownLanguage(string? language) => language is not null && Languages.Contains(language, StringComparer.Ordinal);
 
     /// <summary>Metindeki <c>{{anahtar}}</c> alanları, ilk görülme sırasıyla ve tekrarsız.</summary>

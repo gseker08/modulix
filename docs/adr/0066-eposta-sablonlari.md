@@ -74,3 +74,14 @@ PR-D2 (ek yükleme ve gönderim yolları; yeni migration yok):
 - `POST /api/templates/{id}/attachments` (multipart `file` + `version`), `GET` ve `DELETE .../{attachmentId}` (`?version=`). Yazma şablon yazma kuralıdır, indirme görünürlüktür; ek her zaman görünür şablon üzerinden bulunur. Ekleme ve silme sürümü artırır, denetime ad ve boyut yazar. Depo anahtarı hiçbir yanıtta yoktur; indirme `attachment` olarak sunulur.
 - Teklif gönderiminde `attachmentIds`: verilmezse şablonun bütün ekleri, boş listede hiçbiri; o şablonda olmayan kimlik 422 ile reddedilir. Pencerede ekler tek tek çıkarılabilir. Deneme e-postası ve otomasyon eylemi bütün ekleri ekler; Destek yanıtına ek girmez.
 - Kesintisiz dağıtımda PR-D1 öncesi sürümün işleyicisi ekli e-postayı eksiz gönderebilir; bu yüzden D1 yayımlanmadan D2 yayımlanmaz.
+
+## Dilim d4: belge şablonları
+
+Kayıttan PDF belge üretmek için e-posta şablonundan ayrı bir şablon türü eklenir. Konu, imza ve `{{gonderen.*}}` alanı yoktur; kayıt türü zorunludur; üst/alt bilgi metni, sayfa ayarı ve isteğe bağlı "Belge türü" vardır. Ayrı tablo seçilir: alanlar ve doğrulama kuralları farklıdır, e-posta tablosuna boş geçilebilir sütun eklemek mevcut davranışı riske sokar.
+
+PR1 (veri katmanı ve izin; uç nokta ve ekran yok):
+
+- `core.DocumentTemplates` ve `core.DocumentTemplateTexts` (RLS, `ICompanyShared`). Ad, `(TenantId, ScopeKey, NameKey)` ile kapsam içinde benzersizdir; metin `(TenantId, TemplateId, Language)` ile tekildir ve şablonla silinir. Migration yalnız yeni tablo ekler. Tenant dışa aktarma ve silme kapsamındadır.
+- Kapsam kuralları e-posta şablonuyla ortaktır: `ITemplateScoped` ve `TemplateRules.ScopeKey`. E-posta şablonunun davranışı değişmez.
+- İzin `core.templates.generate` (belge üretme). Yönetim izni sayılmaz; sistem rolü kendiliğinden alır, hazır rollere otomatik eklenmez. Şablon yönetimi mevcut `core.templates.read` / `core.templates.manage` izinleriyle olur.
+- Denetim anahtarları `core.document-template` (gövdesiz) ve `core.document-generation` tanımlıdır; yazan yollar sonraki dilimlerdedir.
