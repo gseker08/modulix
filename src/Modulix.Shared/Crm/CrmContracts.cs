@@ -45,6 +45,8 @@ public static class CrmAccess
     public const string ActivitiesReopen = "crm.activities.reopen";
     public const string ActivitiesManageCalendar = "crm.activities.manage-calendar";
     public const string ActivitiesViewPrivate = "crm.activities.view-private";
+    public const string EmailBccUse = "crm.email-bcc.use";
+    public const string EmailBccManage = "crm.email-bcc.manage";
 
     public const string LeadsRead = "crm.leads.read";
     public const string LeadsCreate = "crm.leads.create";

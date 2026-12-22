@@ -1247,6 +1247,33 @@ internal static class CrmMessages
     {
         public static ServerMessage ViaService =>
             ServerMessage.Of("crm.server.email-bcc.via-service", "BCC e-postaları yalnızca e-posta eşitleme akışıyla yazılır; genel kayıt uçlarından değiştirilemez.");
+
+        public static ServerMessage Disabled =>
+            ServerMessage.Of("crm.server.email-bcc.disabled", "BCC ile e-posta kaydı firma ayarlarından kapalı.");
+
+        public static ServerMessage NoMailbox =>
+            ServerMessage.Of("crm.server.email-bcc.no-mailbox", "BCC adresi için gelen posta kutusu tanımlı değil; firma ayarlarında BCC e-posta kutusunu girin.");
+
+        public static ServerMessage NotMember =>
+            ServerMessage.Of("crm.server.email-bcc.not-member", "BCC adresi yalnızca etkin üyelik için üretilir.");
+
+        public static ServerMessage AddressExists =>
+            ServerMessage.Of("crm.server.email-bcc.address-exists", "Zaten etkin bir BCC adresiniz var; yenileyin ya da iptal edin.");
+
+        public static ServerMessage AddressNotFound =>
+            ServerMessage.Of("crm.server.email-bcc.address-not-found", "Etkin bir BCC adresiniz yok.");
+
+        public static ServerMessage AddressConflict =>
+            ServerMessage.Of("crm.server.email-bcc.address-conflict", "BCC adresi aynı anda başka bir istekle değiştirildi; yeniden deneyin.");
+
+        public static ServerMessage MessageNotFound =>
+            ServerMessage.Of("crm.server.email-bcc.message-not-found", "Eşleşmeyen e-posta bulunamadı.");
+
+        public static ServerMessage TargetRequired =>
+            ServerMessage.Of("crm.server.email-bcc.target-required", "Atama için yalnızca bir firma ya da bir kişi seçin.");
+
+        public static ServerMessage TargetNotFound =>
+            ServerMessage.Of("crm.server.email-bcc.target-not-found", "Seçilen firma ya da kişi bulunamadı.");
     }
 
     /// <summary>Mükerrer algılama kuralları: tanım, koşul ve yayın kuralları (ADR-0013 eki).</summary>

@@ -19,22 +19,33 @@ internal sealed class EmailBccWriteSlot
 {
     public EmailBccIncoming? Incoming { get; set; }
 
-    public void Clear() => Incoming = null;
+    /// <summary>Eşleşmeyen iletinin elle atanacağı firma ya da kişi (<see cref="Lifecycle.EmailBccInbox"/>).</summary>
+    public (Guid? CompanyId, Guid? ContactId)? Assign { get; set; }
+
+    /// <summary>Sahibin eşleşmeyen iletiyi silmesine izin verir (<see cref="Lifecycle.EmailBccInbox"/>).</summary>
+    public bool AllowDelete { get; set; }
+
+    public void Clear()
+    {
+        Incoming = null;
+        Assign = null;
+        AllowDelete = false;
+    }
 }
 
 /// <summary>
 /// BCC ileti deposu ("crm.email-bcc-message"). Yazma yalnızca <see cref="Lifecycle.CrmBccMailTarget"/> ile olur (yuva dolu olmadan 409); boru hattı
 /// denetim kaydı ve işlem bütünlüğünü sağlar. İleti yalnız sahibine görünür: yönetici dahil başkası listeleyemez, okuyamaz. İletinin bağları
-/// iletiyle aynı işlemde yazılır. Dilim 2b'ye kadar silme ve düzenleme yoktur.
+/// iletiyle aynı işlemde yazılır. Düzenleme ve silme yalnızca sahibin eşleşmeyen iletisi için servis yuvasıyla yapılır.
 /// </summary>
 internal sealed class EmailBccMessageRecordStore(CrmStoreContext context, EmailBccWriteSlot slot) : CrmRecordStore<EmailBccMessage>(context)
 {
     public override string EntityKey => CrmModule.Entities.EmailBccMessage;
 
-    // Dilim 2b'de crm.email-bcc.use izniyle değişir; o zamana dek yalnızca sahibin kendi iletisini görmesi (RestrictAsync) sınırlar.
-    protected override string ReadPermission => CrmModule.Permissions.CompaniesRead;
+    // Okuma ve yazma izni "use"dur; ayrıca yalnızca sahibin kendi iletisini görmesi (RestrictAsync) sınırlar.
+    protected override string ReadPermission => CrmModule.Permissions.EmailBccUse;
 
-    protected override string WritePermission => CrmModule.Permissions.CompaniesRead;
+    protected override string WritePermission => CrmModule.Permissions.EmailBccUse;
 
     protected override bool DefaultsOwnerToCurrentUser => false;
 
@@ -61,8 +72,17 @@ internal sealed class EmailBccMessageRecordStore(CrmStoreContext context, EmailB
         return Task.FromResult(source.Where(m => m.UserId == me));
     }
 
-    protected override Task BeforeDeleteAsync(EmailBccMessage entity, CancellationToken cancellationToken) =>
-        throw new RecordConflictException(CrmMessages.EmailBcc.ViaService);
+    protected override async Task BeforeDeleteAsync(EmailBccMessage entity, CancellationToken cancellationToken)
+    {
+        // Yalnızca sahibin eşleşmeyen iletiyi silmesi (servis yuvasıyla) mümkündür; bağlar iletiyle birlikte gider.
+        if (!slot.AllowDelete || entity.Status != EmailBccStatus.Unmatched)
+        {
+            throw new RecordConflictException(CrmMessages.EmailBcc.ViaService);
+        }
+
+        List<EmailBccLink> links = await Context.Data.Set<EmailBccLink>().Where(l => l.MessageId == entity.Id).ToListAsync(cancellationToken);
+        Context.Data.Set<EmailBccLink>().RemoveRange(links);
+    }
 
     protected override Task CreatedAsync(EmailBccMessage entity, CancellationToken cancellationToken)
     {
@@ -94,6 +114,16 @@ internal sealed class EmailBccMessageRecordStore(CrmStoreContext context, EmailB
         // Yeni kayıtta alanlar CreatedAsync'te yuvadan dolar; mevcut kaydın düzenlenmesi 2b'ye kadar yoktur.
         if (entity.MessageId.Length == 0)
         {
+            return Task.CompletedTask;
+        }
+
+        // Tek izinli düzenleme: sahibin eşleşmeyen iletiyi elle bir firma ya da kişiye ataması (yuva servis tarafından doldurulur).
+        if (slot.Assign is { } target && entity.Status == EmailBccStatus.Unmatched)
+        {
+            entity.Status = EmailBccStatus.Assigned;
+            entity.ExpiresAt = null;
+            Context.Data.Set<EmailBccLink>().Add(EmailBccLink.For(entity.Id, target.CompanyId, target.ContactId));
+            entity.Touch();
             return Task.CompletedTask;
         }
 
