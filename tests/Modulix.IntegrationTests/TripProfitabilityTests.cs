@@ -28,6 +28,8 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
     private const string Expenses = "/api/records/logistics.trip-expense";
     private const string Parties = "/api/records/core.party";
     private const string AuditKey = "logistics.profitability";
+    private const string RoutesAuditKey = "logistics.profitability.routes";
+    private const string Lanes = "/api/records/logistics.lane";
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -286,6 +288,7 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         using var reader = await LoginAsync(s.Reader);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await reader.GetAsync($"/api/logistics/profitability/routes?{query}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await reader.GetAsync($"/api/logistics/profitability/routes/export?{query}")).StatusCode);
     }
 
     [Fact]
@@ -312,21 +315,133 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         foreach (var user in new[] { s.NoFreight, s.NoTrips, s.NoExpenses })
         {
             using var client = await LoginAsync(user);
-            var response = await client.GetAsync($"/api/logistics/profitability/routes?{Range}");
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-            var body = await response.Content.ReadAsStringAsync();
-            Assert.DoesNotContain("10000", body);
-            Assert.DoesNotContain("Konya", body);
+            foreach (var path in new[] { "routes", "routes/export" })
+            {
+                var response = await client.GetAsync($"/api/logistics/profitability/{path}?{Range}");
+                Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+                var body = await response.Content.ReadAsStringAsync();
+                Assert.DoesNotContain("10000", body);
+                Assert.DoesNotContain("Konya", body);
+            }
         }
+
+        // Reddedilen CSV isteği denetim kaydı yazmaz.
+        Assert.Empty(await ExportEntriesAsync(s.TenantId, RoutesAuditKey));
+    }
+
+    [Fact]
+    public async Task Routes_link_to_the_single_active_lane_and_only_count_multiple_ones()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var admin = await LoginAsync(s.Admin);
+        await factory.CreateRoleAsync(s.TenantId, [FreightRead, TripsRead, ExpensesRead, LanesRead], Scope.All, s.Reader);
+        using var reader = await LoginAsync(s.Reader);
+        await CompletedTripAsync(s, manager, [10_000m], 4_000m, [], "Konya", "Mersin");
+        var lane = await AddLaneAsync(admin, s.CustomerId, "konya", "MERSİN");
+        await AddLaneAsync(admin, s.CustomerId, "Konya", "Mersin", isActive: false);
+        await AddLaneAsync(admin, s.CustomerId, "Mersin", "Konya"); // ters yön eşleşmez
+
+        var single = Assert.Single((await RoutesAsync(reader)).Items);
+        Assert.Equal((lane.Id, 1), (single.LaneId, single.LaneCount));
+
+        var other = await PostAsync(admin, Parties, new JsonObject { ["name"] = "İkinci müşteri", ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] });
+        await AddLaneAsync(admin, other.Id, "Konya", "Mersin");
+
+        var multiple = Assert.Single((await RoutesAsync(reader)).Items);
+        Assert.Equal(((Guid?)null, 2), (multiple.LaneId, multiple.LaneCount));
+    }
+
+    [Fact]
+    public async Task Routes_without_lane_permission_return_no_lane_information()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var admin = await LoginAsync(s.Admin);
+        using var reader = await LoginAsync(s.Reader);
+        await CompletedTripAsync(s, manager, [10_000m], 4_000m, [], "Konya", "Mersin");
+        var lane = await AddLaneAsync(admin, s.CustomerId, "Konya", "Mersin");
+
+        var response = await reader.GetAsync($"/api/logistics/profitability/routes?{Range}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain(lane.Id.ToString(), await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        var row = Assert.Single((await RoutesAsync(reader)).Items);
+        Assert.Equal(((Guid?)null, 0), (row.LaneId, row.LaneCount));
+    }
+
+    [Fact]
+    public async Task Routes_never_link_to_a_lane_of_another_tenant()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var managerA = await LoginAsync(a.Manager);
+        using var adminB = await LoginAsync(b.Admin);
+        await factory.CreateRoleAsync(a.TenantId, [FreightRead, TripsRead, ExpensesRead, LanesRead], Scope.All, a.Reader);
+        using var readerA = await LoginAsync(a.Reader);
+        await CompletedTripAsync(a, managerA, [10_000m], 4_000m, [], "Konya", "Mersin");
+        await AddLaneAsync(adminB, b.CustomerId, "Konya", "Mersin");
+
+        var row = Assert.Single((await RoutesAsync(readerA)).Items);
+        Assert.Equal(((Guid?)null, 0), (row.LaneId, row.LaneCount));
+    }
+
+    [Fact]
+    public async Task Routes_csv_contains_the_route_row_and_writes_an_audit_entry_without_amounts()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var reader = await LoginAsync(s.Reader);
+        await CompletedTripAsync(s, manager, [10_000m, 5_000m], 9_000m, [(1_000m, "TRY", "approved")], "Konya", "Mersin");
+
+        var response = await reader.GetAsync($"/api/logistics/profitability/routes/export?{Range}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.StartsWith("text/csv", response.Content.Headers.ContentType!.ToString(), StringComparison.Ordinal);
+        Assert.Equal($"lojistik-karlilik-guzergah-{Iso(Today)}-{Iso(Today.AddDays(10))}.csv", response.Content.Headers.ContentDisposition!.FileName);
+        var lines = (await response.Content.ReadAsStringAsync()).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("originCity,originCountry,destinationCity,destinationCountry,currency,", lines[0], StringComparison.Ordinal);
+        Assert.Equal("Konya,TR,Mersin,TR,TRY,2,15000.00,1,10000.00,5000.00,33.33,0,0", lines[1]);
+
+        var entry = Assert.Single(await ExportEntriesAsync(s.TenantId, RoutesAuditKey));
+        Assert.Equal(s.Reader.Id, entry.UserId);
+        var changes = JsonNode.Parse(entry.Changes)!;
+        Assert.Equal(1, changes["count"]!.GetValue<int>());
+        Assert.Contains("from=" + Iso(Today), changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain("15000", entry.Changes, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Routes_csv_of_another_tenant_has_no_rows()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var managerA = await LoginAsync(a.Manager);
+        using var readerB = await LoginAsync(b.Reader);
+        await CompletedTripAsync(a, managerA, [10_000m], 4_000m, [], "Konya", "Mersin");
+
+        var response = await readerB.GetAsync($"/api/logistics/profitability/routes/export?{Range}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Konya", text);
+        Assert.Single(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     // --- yardımcılar ---
 
-    private async Task<List<Modulix.Infrastructure.Records.AuditLogEntry>> ExportEntriesAsync(Guid tenantId)
+    private static Task<RecordResponse> AddLaneAsync(HttpClient client, Guid partyId, string originCity, string destinationCity, bool isActive = true) =>
+        PostAsync(client, Lanes, new JsonObject
+        {
+            ["partyId"] = partyId.ToString(), ["role"] = "customer", ["originCity"] = originCity, ["destinationCity"] = destinationCity, ["isActive"] = isActive,
+        });
+
+    private static Task<RouteProfitabilityDto> RoutesAsync(HttpClient client) =>
+        GetOkAsync<RouteProfitabilityDto>(client, $"/api/logistics/profitability/routes?{Range}");
+
+    private async Task<List<Modulix.Infrastructure.Records.AuditLogEntry>> ExportEntriesAsync(Guid tenantId, string entityKey = AuditKey)
     {
         using var scope = factory.OpenScope(tenantId);
         var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
-        return await db.AuditLog.Where(a => a.Action == AuditAction.Exported && a.EntityKey == AuditKey).ToListAsync();
+        return await db.AuditLog.Where(a => a.Action == AuditAction.Exported && a.EntityKey == entityKey).ToListAsync();
     }
 
     private async Task Sql(Guid tenantId, FormattableString sql)
@@ -399,7 +514,7 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         return trip;
     }
 
-    private sealed record Setup(Guid TenantId, Guid CustomerId, string CustomerName, ModulixUser Manager, ModulixUser Reader, ModulixUser NoFreight, ModulixUser NoTrips, ModulixUser NoExpenses);
+    private sealed record Setup(Guid TenantId, Guid CustomerId, string CustomerName, ModulixUser Admin, ModulixUser Manager, ModulixUser Reader, ModulixUser NoFreight, ModulixUser NoTrips, ModulixUser NoExpenses);
 
     private async Task<Setup> SetUpAsync()
     {
@@ -428,7 +543,7 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         using var adminClient = await LoginAsync(admin);
         string name = $"Müşteri {Guid.NewGuid():N}"[..20];
         var customer = await PostAsync(adminClient, Parties, new JsonObject { ["name"] = name, ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] });
-        return new Setup(tenant.Id, customer.Id, name, manager, reader, noFreight, noTrips, noExpenses);
+        return new Setup(tenant.Id, customer.Id, name, admin, manager, reader, noFreight, noTrips, noExpenses);
     }
 
     private static Task<TripProfitabilityDto> TripsAsync(HttpClient client, string query) =>

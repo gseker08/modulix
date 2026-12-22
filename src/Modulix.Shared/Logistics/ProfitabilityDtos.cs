@@ -52,7 +52,10 @@ public sealed record CustomerProfitRowDto(
 
 public sealed record CustomerProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<CustomerProfitRowDto> Items);
 
-/// <summary>Güzergâh (alış/teslim şehir + ülke) x para birimi satırı; maliyet ve marj yalnız tek güzergâhlı seferlerden (doğrudan) gelir.</summary>
+/// <summary>
+/// Güzergâh (alış/teslim şehir + ülke) x para birimi satırı; maliyet ve marj yalnız tek güzergâhlı seferlerden (doğrudan) gelir.
+/// <see cref="LaneCount"/> aynı rotalı etkin güzergâh kaydı sayısıdır; <see cref="LaneId"/> yalnız tek kayıt varsa doludur (güzergâh okuma izni yoksa 0 ve boş).
+/// </summary>
 public sealed record RouteProfitRowDto(
     string OriginCity,
     string OriginCountry,
@@ -65,6 +68,8 @@ public sealed record RouteProfitRowDto(
     decimal? DirectCost,
     decimal? DirectMargin,
     decimal? DirectMarginPercent,
-    int UnallocatedTripCount);
+    int UnallocatedTripCount,
+    Guid? LaneId,
+    int LaneCount);
 
 public sealed record RouteProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<RouteProfitRowDto> Items);

@@ -1,6 +1,7 @@
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Currency;
 using Modulix.Core.Contracts.Customization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Numbering;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Tenancy;
@@ -47,6 +48,11 @@ internal sealed class AccountingStoreContext(
     public EDocumentGate EDocumentDrafts => services.GetRequiredService<EDocumentGate>();
 
     public IEDocumentProviders EDocumentProviders => services.GetRequiredService<IEDocumentProviders>();
+
+    /// <summary>Kullanıcı e-belgeleri görebilir mi (bölüm açık, ADR-0062, ve okuma izni var)? Çağrı anında çözülür.</summary>
+    public async Task<bool> CanSeeEDocumentsAsync(CancellationToken cancellationToken) =>
+        await services.GetRequiredService<IFeatureAccess>().IsEntityOpenAsync(AccountingModule.Entities.EDocument, cancellationToken)
+        && await services.GetRequiredService<ICurrentAccess>().HasPermissionAsync(AccountingModule.Permissions.EDocumentsRead, cancellationToken);
 
     /// <summary>Sipariş kalemi faturalama defteri (dilim 5); çağıranın işleminde yazar.</summary>
     public OrderBillingLedger Billing => new(data);

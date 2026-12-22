@@ -15,6 +15,7 @@ namespace Modulix.Modules.Accounting.Records;
 /// Siparişten satış faturası (dilim 5). Sipariş <see cref="IBillableOrderSource"/> ile okunur (görünürlük, veri kapsamı ve tutar görme izni sipariş
 /// tarafında denetlenir); fatura taslağı kayıt boru hattından geçer ve faturalanan miktar aynı işlemde deftere rezerve edilir. Önizleme yazmaz.
 /// Birim fiyat = vergisiz tutar / etkin miktar (4 ondalık), iskonto 0; kalem listesi verilmezse kalan bütün faturalanabilir kalemler alınır.
+/// Daha önce kısmen faturalanmış kalemin kalanının tamamı faturalanırken birim fiyat kuruş farkını kapatacak biçimde bulunur (<see cref="BillingMath.FinalSlice"/>).
 /// </summary>
 public interface IOrderInvoicing
 {
@@ -25,7 +26,7 @@ public interface IOrderInvoicing
 
 internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess features, InvoiceWorkflowGate gate, AccountingStoreContext context) : IOrderInvoicing
 {
-    private sealed record PlannedLine(BillableOrderLine Source, decimal Billed, decimal Remaining, decimal Quantity, decimal UnitPrice);
+    private sealed record PlannedLine(BillableOrderLine Source, decimal Billed, decimal Remaining, decimal Quantity, decimal UnitPrice, decimal ExpectedNet);
 
     private sealed record Plan(BillableOrder Order, Account Account, string? AccountName, IReadOnlyList<PlannedLine> Lines, InvoiceTotals Totals, IReadOnlyList<string> Warnings);
 
@@ -193,6 +194,7 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
             errors.Add(new RecordFieldError("lines", AccountingMessages.Invoice.TooManyLines(Invoice.MaxLines)));
         }
 
+        ILookup<Guid, (decimal Quantity, decimal Net)> slices = await BilledSlicesAsync(order.Id, billed, cancellationToken);
         List<PlannedLine> planned = [];
         foreach ((BillableOrderLine line, decimal? requestedQuantity) in chosen)
         {
@@ -218,13 +220,19 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
             }
 
             decimal unitPrice = BillingMath.UnitPrice(line.Net, line.Quantity);
+            decimal expectedNet = decimal.Round(line.Net * quantity / line.Quantity, 2, MidpointRounding.AwayFromZero);
+            if (quantity == remaining && BillingMath.FinalSlice(line.Net, line.Quantity, quantity, [.. slices[line.Id]]) is { } final)
+            {
+                (unitPrice, expectedNet) = final;
+            }
+
             if (unitPrice > InvoiceLine.MaxUnitPrice)
             {
                 errors.Add(new RecordFieldError("lines", AccountingMessages.Line.UnitPrice));
                 continue;
             }
 
-            planned.Add(new PlannedLine(line, alreadyBilled, remaining, quantity, unitPrice));
+            planned.Add(new PlannedLine(line, alreadyBilled, remaining, quantity, unitPrice, expectedNet));
         }
 
         if (errors.Count > 0)
@@ -236,8 +244,7 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
         List<string> warnings = [];
         for (int index = 0; index < planned.Count; index++)
         {
-            PlannedLine line = planned[index];
-            if (totals.Lines[index].Net != decimal.Round(line.Source.Net * line.Quantity / line.Source.Quantity, 2, MidpointRounding.AwayFromZero))
+            if (totals.Lines[index].Net != planned[index].ExpectedNet)
             {
                 warnings.Add(AccountingMessages.OrderBilling.PriceRounded.Text);
                 break;
@@ -246,5 +253,23 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
 
         string? name = await context.Data.Set<Party>().AsNoTracking().Where(p => p.Id == account.PartyId).Select(p => p.Name).SingleOrDefaultAsync(cancellationToken);
         return RecordResult<Plan>.Ok(new Plan(order, account, name, planned, totals, warnings));
+    }
+
+    /// <summary>Siparişin iptal edilmemiş satış faturalarındaki (taslak ve kesilmiş) kalemler, sipariş kalemi başına. İade defteri azaltmaz.</summary>
+    private async Task<ILookup<Guid, (decimal Quantity, decimal Net)>> BilledSlicesAsync(
+        Guid orderId, IReadOnlyDictionary<Guid, decimal> billed, CancellationToken cancellationToken)
+    {
+        if (!billed.Values.Any(quantity => quantity > 0m))
+        {
+            return Enumerable.Empty<(Guid Id, decimal Quantity, decimal Net)>().ToLookup(l => l.Id, l => (l.Quantity, l.Net));
+        }
+
+        IQueryable<Guid> invoices = context.Data.Set<Invoice>().AsNoTracking()
+            .Where(i => i.SourceOrderId == orderId && i.Kind == Invoice.Kinds.Sales && i.Status != Invoice.Statuses.Cancelled).Select(i => i.Id);
+        var lines = await context.Data.Set<InvoiceLine>().AsNoTracking()
+            .Where(l => l.SourceOrderLineId != null && invoices.Contains(l.InvoiceId))
+            .Select(l => new { Id = l.SourceOrderLineId!.Value, l.Quantity, l.Net })
+            .ToListAsync(cancellationToken);
+        return lines.ToLookup(l => l.Id, l => (l.Quantity, l.Net));
     }
 }

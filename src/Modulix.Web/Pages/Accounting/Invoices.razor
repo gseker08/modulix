@@ -120,7 +120,12 @@
             new("openAmount", Texts.Get("accounting.invoices.col.open"), "wallet", "openAmount", "-openAmount", DefaultVisible: false),
             new("paymentStatus", Texts.Get("accounting.invoices.col.payment"), "check-circle"),
         }),
+        .. (ShowEDocumentStatus ? new GridColumnDef[] { new("eDocumentStatus", Texts.Get("accounting.invoices.col.e-document"), "badge-check") } : []),
     ];
+
+    // e-belge yalnızca satış faturasında vardır; bölüm kapalıysa ya da okuma izni yoksa sunucu alanı göndermez, sütun da gösterilmez.
+    private bool ShowEDocumentStatus => Kind == InvoiceKind.Sales
+        && Session.IsFeatureOpen(AccountingAccess.EDocumentsFeature) && Session.Can(AccountingAccess.EDocumentsRead);
 
     // İade: asıl fatura bağlantısı.
     private GridColumnDef[] ReturnColumns =>
@@ -227,6 +232,11 @@
         "paymentStatus" => WarehouseLabels.Text(invoice, "paymentStatus") is { Length: > 0 } paid
             ? @<span class="badge @AccountingLabels.InvoicePaymentBadge(paid)">@AccountingLabels.InvoicePaymentStatus(paid)</span>
             : @<text>—</text>,
+        "eDocumentStatus" => WarehouseLabels.Text(invoice, "eDocumentStatus") is { Length: > 0 } eDocument
+            ? @<span class="badge @AccountingLabels.EDocumentBadge(eDocument)">@AccountingLabels.EDocumentStatus(eDocument)</span>
+            : WarehouseLabels.Text(invoice, "status") == AccountingLabels.Issued
+                ? @<span class="badge tag">@AccountingLabels.EDocumentStatus("none")</span>
+                : @<text>—</text>,
         "status" => @<span class="badge @AccountingLabels.InvoiceBadge(WarehouseLabels.Text(invoice, "status"))">@AccountingLabels.InvoiceStatus(WarehouseLabels.Text(invoice, "status"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(Kind.EntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, invoice.Values["custom"] as JsonObject)</text>,

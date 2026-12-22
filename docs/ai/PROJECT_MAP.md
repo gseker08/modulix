@@ -65,7 +65,7 @@ UI pages per module: `src/Modulix.Web/Pages/<Crm|Orders|Support|...>`.
 - Build: `dotnet build` (CI uses Release). Quiet form: `dotnet build --nologo -v q -clp:"ErrorsOnly;Summary"`.
 - No database needed: `tests/Modulix.ArchitectureTests` (fast, rule gate), `Modulix.Core.Tests`, `Modulix.Web.Tests`,
   `Modulix.Modules.<Crm|Contracts|Orders|Support|Marketing|Logistics|Warehouse|Fleet|Hr>.Tests`.
-- Needs SQL Server + Mailpit + S3 (compose): `tests/Modulix.IntegrationTests` (CI runs 4 shards via `scripts/ci-test-shard.sh`).
+- Needs SQL Server + Mailpit + S3 (compose): `tests/Modulix.IntegrationTests` (CI runs 6 duration-balanced shards via `scripts/ci-test-shard.sh` + `scripts/ci-test-timings.tsv`).
 - `tests/Modulix.E2ETests`: project exists, **no test files** (empty).
 - Targeted run: `dotnet test <proj> --nologo -v q --filter "FullyQualifiedName~<Class>"`.
 - CI: `.github/workflows/ci.yml` (gate job `build-and-test`, do not rename), `migration-compat.yml`, `ef-migration.yml`, `docker-image.yml`.
