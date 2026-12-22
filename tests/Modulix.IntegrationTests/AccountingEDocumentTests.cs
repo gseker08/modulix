@@ -153,6 +153,51 @@ public class AccountingEDocumentTests(ModulixApiFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task Sales_invoice_list_shows_the_e_document_status_only_to_those_who_may_see_it()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        await CreateProfileAsync(admin);
+        RecordResponse sent = await IssuedInvoiceAsync(admin, "Liste Müşterisi", ArchivePerson, Line("Ürün", 1m, 10m));
+        RecordResponse none = await IssuedInvoiceAsync(admin, "Belgesiz Müşteri", "12345678903", Line("Ürün", 1m, 10m));
+        RecordResponse document = await SendAsync(admin, sent.Id);
+
+        async Task<Dictionary<Guid, RecordResponse>> ListSalesAsync(HttpClient client) =>
+            (await client.GetFromJsonAsync<RecordPageResponse>(Sales))!.Items.ToDictionary(i => i.Id);
+
+        Dictionary<Guid, RecordResponse> list = await ListSalesAsync(admin);
+        Assert.Equal("queued", Text(list[sent.Id], "eDocumentStatus"));
+        Assert.True(list[none.Id].Values.ContainsKey("eDocumentStatus"));
+        Assert.Null(list[none.Id].Values["eDocumentStatus"]);
+
+        // İptal edilenin yerine yenisi açılınca etkin belgenin durumu görünür.
+        HttpResponseMessage cancel = await admin.PostAsJsonAsync($"{Api}/{document.Id}/cancel", new CancelEDocumentRequest(document.Version, "Vazgeçildi"));
+        Assert.True(cancel.StatusCode == HttpStatusCode.OK, await cancel.Content.ReadAsStringAsync());
+        Assert.Equal("cancelled", Text((await ListSalesAsync(admin))[sent.Id], "eDocumentStatus"));
+        await SendAsync(admin, sent.Id);
+        Assert.Equal("queued", Text((await ListSalesAsync(admin))[sent.Id], "eDocumentStatus"));
+
+        // Alış faturası listesinde alan yoktur.
+        Assert.All((await admin.GetFromJsonAsync<RecordPageResponse>("/api/records/" + AccountingAccess.PurchaseInvoiceEntityKey))!.Items,
+            i => Assert.False(i.Values.ContainsKey("eDocumentStatus")));
+
+        // Yetki: e-belge okuma izni olmayan durumu görmez.
+        using HttpClient reader = await LoginAsync(s.Reader);
+        Assert.Equal("queued", Text((await ListSalesAsync(reader))[sent.Id], "eDocumentStatus"));
+        using HttpClient outsider = await LoginAsync(s.Outsider);
+        Assert.All((await ListSalesAsync(outsider)).Values, i => Assert.False(i.Values.ContainsKey("eDocumentStatus")));
+
+        // Tenant izolasyonu: başka firma ne faturayı ne durumunu görür.
+        Setup b = await SetUpAsync();
+        using HttpClient adminB = await LoginAsync(b.Admin);
+        Assert.Empty((await ListSalesAsync(adminB)));
+
+        // Bölüm kapalıyken alan hiç gelmez.
+        await SetSettingAsync(admin, "accounting.features.disabled", AccountingAccess.EDocumentsFeature);
+        Assert.All((await ListSalesAsync(admin)).Values, i => Assert.False(i.Values.ContainsKey("eDocumentStatus")));
+    }
+
+    [Fact]
     public async Task Invalid_requests_are_rejected_and_the_record_is_read_only()
     {
         Setup s = await SetUpAsync();

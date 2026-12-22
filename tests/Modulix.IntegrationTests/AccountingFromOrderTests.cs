@@ -83,6 +83,31 @@ public class AccountingFromOrderTests(ModulixApiFactory factory) : IClassFixture
         Assert.True((await ValidationProblemAsync(await admin.PostAsJsonAsync(FromOrder, new FromOrderRequest(order.Id, s.CompanyId)))).Errors.ContainsKey("lines"));
     }
 
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(1, 2, 0)]
+    public async Task Slices_of_one_order_line_add_up_to_the_order_line_net(int first, int second, int third)
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+
+        // 3 adet, 100,00 net: birim fiyat 33,3333; dilimler ayrı yuvarlanınca 99,99 kalırdı.
+        OrderDto order = await ApprovedOrderAsync(admin, s, ("Paket", 3m, 33.333333m));
+        await CreateAccountAsync(admin, order.PartyId);
+        Guid line = (await PreviewAsync(admin, new FromOrderRequest(order.Id, s.CompanyId))).Lines[0].OrderLineId;
+
+        List<decimal> nets = [];
+        foreach (int quantity in new[] { first, second, third }.Where(q => q > 0))
+        {
+            FromOrderRequest request = new(order.Id, s.CompanyId, Lines: [new FromOrderLineRequest(line, quantity)]);
+            FromOrderPreviewDto preview = await PreviewAsync(admin, request);
+            Assert.Empty(preview.Warnings);
+            nets.Add((await CreateAsync(admin, request)).Values["netTotal"]!.GetValue<decimal>());
+        }
+
+        Assert.Equal(100m, nets.Sum());
+    }
+
     [Fact]
     public async Task Draft_order_and_missing_account_or_other_company_are_rejected()
     {
@@ -309,20 +334,20 @@ public class AccountingFromOrderTests(ModulixApiFactory factory) : IClassFixture
         return (await response.Content.ReadFromJsonAsync<ValidationProblemDetails>())!;
     }
 
-    private async Task<OrderDto> ApprovedOrderAsync(HttpClient client, Setup s)
+    private async Task<OrderDto> ApprovedOrderAsync(HttpClient client, Setup s, params (string Name, decimal Quantity, decimal Price)[] lines)
     {
-        OrderDto order = await CreateOrderAsync(client, s.CrmCompanyId);
+        OrderDto order = await CreateOrderAsync(client, s.CrmCompanyId, lines);
         await TransitionAsync(client, order.Id, "submit-for-approval");
         using HttpClient approver = await LoginAsync(s.Approver);
         return await TransitionAsync(approver, order.Id, "approve");
     }
 
-    private static async Task<OrderDto> CreateOrderAsync(HttpClient client, Guid crmCompanyId)
+    private static async Task<OrderDto> CreateOrderAsync(HttpClient client, Guid crmCompanyId, params (string Name, decimal Quantity, decimal Price)[] lines)
     {
         HttpResponseMessage create = await client.PostAsJsonAsync("/api/crm/quotes", new SaveQuoteRequest("Cihaz ve kurulum teklifi", crmCompanyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         QuoteDto quote = (await create.Content.ReadFromJsonAsync<QuoteDto>())!;
-        foreach ((string name, decimal quantity, decimal price) in new[] { ("Sunucu", 2m, 1000m), ("Kurulum", 1m, 300m) })
+        foreach ((string name, decimal quantity, decimal price) in lines.Length > 0 ? lines : [("Sunucu", 2m, 1000m), ("Kurulum", 1m, 300m)])
         {
             HttpResponseMessage added = await client.PostAsJsonAsync("/api/crm/quote-lines", new SaveQuoteLineRequest(quote.Id, name, "Free", null, quantity, price, null, "None", 0m, 20m, null, "Standard"));
             Assert.True(added.StatusCode == HttpStatusCode.Created, await added.Content.ReadAsStringAsync());

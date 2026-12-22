@@ -36,7 +36,7 @@ public static class NumberingEndpoints
         }));
 
         group.MapPost("/{key}/advance", (string key, AdvanceNumberSeriesRequest request, INumberSeriesAdmin admin, CancellationToken ct) => RunAsync(async () =>
-            await admin.AdvanceAsync(key, request.NextValue, request.Version, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound()));
+            await admin.AdvanceAsync(key, request.NextValue, request.Version, request.CompanyId, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound()));
 
         return app;
     }
@@ -61,7 +61,9 @@ public static class NumberingEndpoints
     private static ServerMessage RuleMessage(NumberSeriesException ex) => ex.Error switch
     {
         NumberSeriesError.InvalidConfiguration when ex.Args is [int prefix, int min, int max] => HostMessages.Numbering.InvalidConfiguration(prefix, min, max),
-        NumberSeriesError.PerCompanyAdvance => HostMessages.Numbering.PerCompanyAdvance,
+        NumberSeriesError.CompanyRequired => HostMessages.Numbering.CompanyRequired,
+        NumberSeriesError.CompanyNotFound => HostMessages.Numbering.CompanyUnknown,
+        NumberSeriesError.CompanyNotAllowed => HostMessages.Numbering.CompanyNotAllowed,
         NumberSeriesError.NoNumberYet => HostMessages.Numbering.NoNumberYet,
         NumberSeriesError.OnlyForward when ex.Args is [long next] => HostMessages.Numbering.OnlyForward(next),
         _ => new ServerMessage(ex.Message),
@@ -89,5 +91,6 @@ public static class NumberingEndpoints
         view.Declared.Key, view.ModuleKey, view.Declared.DisplayName,
         view.Effective.Prefix, view.Effective.Digits, view.Effective.Reset.ToString(),
         view.Declared.Prefix, view.Declared.Digits, view.Declared.Reset.ToString(),
-        view.IsCustomized, view.Year, view.LastValue, view.NextNumber, view.Version);
+        view.IsCustomized, view.Year, view.LastValue, view.NextNumber, view.Version,
+        view.Companies?.Select(c => new NumberSeriesCompanyDto(c.CompanyId, c.CompanyName, c.LastValue, c.NextNumber)).ToList());
 }

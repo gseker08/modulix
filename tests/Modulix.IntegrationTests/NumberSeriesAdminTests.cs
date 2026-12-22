@@ -1,12 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Numbering;
 using Modulix.Core.Modules;
+using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Logistics;
+using Modulix.Shared.Accounting;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Numbering;
 
@@ -20,6 +23,7 @@ public class NumberSeriesAdminTests(ModulixApiFactory factory) : IClassFixture<M
 {
     private const string Series = "/api/numbering/series";
     private static readonly string Trip = LogisticsModule.TripNumberSeries;
+    private const string Invoice = Modulix.Modules.Accounting.AccountingModule.SalesInvoiceNumberSeries;
 
     [Fact]
     public async Task Company_configures_the_series_and_advances_the_counter()
@@ -128,6 +132,92 @@ public class NumberSeriesAdminTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.DoesNotContain(listed, s => s.Key == quote);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"{Series}/{quote}", new ConfigureNumberSeriesRequest("TKL", 5, "Yearly", 0))).StatusCode);
     }
+
+    [Fact]
+    public async Task Per_company_counter_is_advanced_for_the_chosen_company_only()
+    {
+        var (tenantId, admin, first, second) = await SetUpAccountingAsync();
+        using var client = await LoginAsync(admin);
+        await NextInvoiceAsync(tenantId, first);
+        await NextInvoiceAsync(tenantId, second);
+
+        var listed = await InvoiceSeriesAsync(client);
+        Assert.Equal([first, second], listed.Companies!.Select(c => c.CompanyId));
+        Assert.All(listed.Companies!, c => Assert.Equal(1, c.LastValue));
+
+        var advanced = await ReadAsync<NumberSeriesDto>(
+            await client.PostAsJsonAsync($"{Series}/{Invoice}/advance", new AdvanceNumberSeriesRequest(50, listed.Version, second)), HttpStatusCode.OK);
+        Assert.Equal([1L, 49L], advanced.Companies!.Select(c => c.LastValue));
+        Assert.EndsWith("00050", advanced.Companies![1].NextNumber, StringComparison.Ordinal);
+        Assert.EndsWith("00002", await NextInvoiceAsync(tenantId, first), StringComparison.Ordinal);
+        Assert.EndsWith("00050", await NextInvoiceAsync(tenantId, second), StringComparison.Ordinal);
+
+        // Ortak seride şirket listesi yoktur; denetim kaydı şirket adını taşır.
+        Assert.Null((await TripSeriesAsync(client)).Companies);
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        var entry = await db.AuditLog.SingleAsync(a => a.EntityKey == CoreModule.AuditedEntityKeys.NumberSeries);
+        Assert.Equal("İkinci Şirket", JsonNode.Parse(entry.Changes!)!["company"]!["new"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Per_company_advance_needs_a_company_of_this_tenant_and_a_shared_series_accepts_none()
+    {
+        var (tenantId, admin, first, second) = await SetUpAccountingAsync();
+        var (otherTenantId, _, foreign, _) = await SetUpAccountingAsync();
+        using var client = await LoginAsync(admin);
+        await NextInvoiceAsync(tenantId, first);
+        await NextInvoiceAsync(otherTenantId, foreign);
+        var version = (await InvoiceSeriesAsync(client)).Version;
+
+        async Task RejectedAsync(string key, Guid? company, long next = 50) => Assert.Equal(
+            HttpStatusCode.UnprocessableEntity,
+            (await client.PostAsJsonAsync($"{Series}/{key}/advance", new AdvanceNumberSeriesRequest(next, version, company))).StatusCode);
+
+        await RejectedAsync(Invoice, null);
+        await RejectedAsync(Invoice, Guid.NewGuid());
+        await RejectedAsync(Invoice, foreign);
+        await RejectedAsync(Invoice, second); // bu şirkete henüz numara verilmedi
+        await RejectedAsync(Invoice, first, next: 2); // yalnızca ileri
+        await NextAsync(tenantId);
+        await RejectedAsync(Trip, first);
+
+        Assert.DoesNotContain((await InvoiceSeriesAsync(client)).Companies!, c => c.CompanyId == foreign);
+        Assert.EndsWith("00002", await NextInvoiceAsync(otherTenantId, foreign), StringComparison.Ordinal);
+
+        // Yetki: numaralama izni olmayan şirket sayacını ileri alamaz.
+        var user = await factory.CreateUserAsync((await TenantOfAsync(tenantId)));
+        await factory.CreateRoleAsync(tenantId, [CoreModule.Permissions.ManageSettings], user);
+        using var plain = await LoginAsync(user);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await plain.PostAsJsonAsync($"{Series}/{Invoice}/advance", new AdvanceNumberSeriesRequest(50, version, first))).StatusCode);
+    }
+
+    private readonly Dictionary<Guid, Tenant> tenants = [];
+
+    private Task<Tenant> TenantOfAsync(Guid tenantId) => Task.FromResult(tenants[tenantId]);
+
+    private async Task<(Guid TenantId, ModulixUser Admin, Guid First, Guid Second)> SetUpAccountingAsync()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        tenants[tenant.Id] = tenant;
+        await factory.SetModuleAsync(tenant.Id, LogisticsModule.ModuleKey, enabled: true);
+        await factory.SetModuleAsync(tenant.Id, AccountingAccess.ModuleKey, enabled: true);
+        var first = await factory.CreateCompanyAsync(tenant.Id, "Ana Şirket", isDefault: true);
+        var second = await factory.CreateCompanyAsync(tenant.Id, "İkinci Şirket");
+        var admin = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        return (tenant.Id, admin, first.Id, second.Id);
+    }
+
+    private async Task<string> NextInvoiceAsync(Guid tenantId, Guid companyId)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        return await scope.ServiceProvider.GetRequiredService<IDocumentNumbers>().NextAsync(Invoice, companyId: companyId);
+    }
+
+    private static async Task<NumberSeriesDto> InvoiceSeriesAsync(HttpClient client) =>
+        Assert.Single(await ReadAsync<List<NumberSeriesDto>>(await client.GetAsync(Series), HttpStatusCode.OK), s => s.Key == Invoice);
 
     private async Task<(Guid TenantId, ModulixUser Admin)> SetUpAsync()
     {

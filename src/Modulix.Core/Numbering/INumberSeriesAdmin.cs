@@ -6,9 +6,11 @@ namespace Modulix.Core.Numbering;
 public enum NumberSeriesError
 {
     InvalidConfiguration,
-    PerCompanyAdvance,
+    CompanyRequired,
     NoNumberYet,
     OnlyForward,
+    CompanyNotFound,
+    CompanyNotAllowed,
 }
 
 /// <summary>İş kuralı ihlali (422). <see cref="Exception.Message"/> Türkçe kaynak metindir; <see cref="Args"/> iletinin yer tutucu değerleridir.</summary>
@@ -24,10 +26,14 @@ public sealed class NumberSeriesConflictException(string message) : Exception(me
 
 /// <summary>
 /// Firmanın gördüğü haliyle bir seri: beyan edilen varsayılan, uygulanan yapılandırma, içinde bulunulan dönemin son sırası ve sıradaki numara.
-/// <see cref="Version"/> 0 ise firma seriye henüz dokunmamıştır.
+/// <see cref="Version"/> 0 ise firma seriye henüz dokunmamıştır. <see cref="Companies"/> yalnızca şirket başına seride doludur.
 /// </summary>
 public sealed record NumberSeriesView(
-    string ModuleKey, NumberSeriesDefinition Declared, NumberSeriesDefinition Effective, bool IsCustomized, int Year, long LastValue, string NextNumber, long Version);
+    string ModuleKey, NumberSeriesDefinition Declared, NumberSeriesDefinition Effective, bool IsCustomized, int Year, long LastValue, string NextNumber, long Version,
+    IReadOnlyList<NumberSeriesCompanyView>? Companies = null);
+
+/// <summary>Şirket başına seride bir şirketin bu dönemdeki sayacı (numara verilmediyse <see cref="LastValue"/> 0).</summary>
+public sealed record NumberSeriesCompanyView(Guid CompanyId, string CompanyName, long LastValue, string NextNumber);
 
 /// <summary>
 /// Belge serilerinin firma yönetimi (ADR-0049 dilim 2a): listeleme, önek/basamak/sıfırlama yapılandırması ve sayacı ileri alma. Yetki uç noktadadır
@@ -45,6 +51,7 @@ public interface INumberSeriesAdmin
     /// Bu dönemde verilecek sıradaki sıra numarasını ileri alır (yalnızca ileri; geri almak verilmiş numarayı yineler). Sayaç bu dönemde henüz
     /// açılmamışsa reddedilir: modülün eski numaralarından devam eden tohum ilk numarada sorulur, ondan önce ileri almak çakışma doğurabilir.
     /// </summary>
+    /// <param name="companyId">Şirket başına seride zorunlu (tenant'ın şirketi), ortak seride boş olmalıdır.</param>
     /// <returns>Seri beyan edilmemişse null.</returns>
-    Task<NumberSeriesView?> AdvanceAsync(string seriesKey, long nextValue, long expectedVersion, CancellationToken cancellationToken);
+    Task<NumberSeriesView?> AdvanceAsync(string seriesKey, long nextValue, long expectedVersion, Guid? companyId, CancellationToken cancellationToken);
 }

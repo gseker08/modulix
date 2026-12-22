@@ -139,7 +139,9 @@ internal abstract class AccountingRecordStore<TEntity>(AccountingStoreContext co
         int total = await source.CountAsync(cancellationToken);
         List<TEntity> items = await Load(Order(source, sort).ThenBy(e => e.Id)).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToListAsync(cancellationToken);
         await DecorateAsync(items, cancellationToken);
-        return new RecordPage([.. items.Select(ToData)], query.Page, query.PageSize, total);
+        List<RecordData> records = [.. items.Select(ToData)];
+        await ExtendPageAsync(records, cancellationToken);
+        return new RecordPage(records, query.Page, query.PageSize, total);
     }
 
     public async Task<RecordData> CreateAsync(JsonObject values, CancellationToken cancellationToken)
@@ -195,6 +197,12 @@ internal abstract class AccountingRecordStore<TEntity>(AccountingStoreContext co
 
     /// <summary>Okunan kayıtlara saklanmayan görüntü bilgisini ekler (ör. carinin firma ünvanı); toplu çalışır.</summary>
     protected virtual Task DecorateAsync(IReadOnlyList<TEntity> entities, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Yalnızca listede gösterilen, türetilmiş değerleri sayfanın kayıtlarına ekler (toplu çalışır). Tekil okuma ve yazmada çağrılmaz:
+    /// bu değerler denetim kaydına ve olay içeriğine girmez.
+    /// </summary>
+    protected virtual Task ExtendPageAsync(IReadOnlyList<RecordData> records, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Kayıt silinmeden önce (silme kuralını denetlemek için).</summary>
     protected virtual Task BeforeDeleteAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;

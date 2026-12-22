@@ -365,8 +365,13 @@ public static class HostMessages
                 "host.server.numbering.invalid-configuration", "Önek 1-{0} büyük harf ya da rakam, basamak sayısı {1}-{2} olmalı.",
                 prefixMaxLength, minDigits, maxDigits);
 
-        public static ServerMessage PerCompanyAdvance =>
-            ServerMessage.Of("host.server.numbering.per-company-advance", "Şirket başına seride sayaç bu ekrandan ileri alınamaz.");
+        public static ServerMessage CompanyRequired =>
+            ServerMessage.Of("host.server.numbering.company-required", "Şirket başına seride sayacı ileri alınacak şirket seçilmelidir.");
+
+        public static ServerMessage CompanyUnknown => ServerMessage.Of("host.server.numbering.company-unknown", "Şirket bulunamadı.");
+
+        public static ServerMessage CompanyNotAllowed =>
+            ServerMessage.Of("host.server.numbering.company-not-allowed", "Bu seride sayaç ortaktır; şirket seçilmez.");
 
         public static ServerMessage NoNumberYet =>
             ServerMessage.Of(
