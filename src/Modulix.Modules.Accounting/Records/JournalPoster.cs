@@ -50,18 +50,20 @@ internal static class JournalPoster
     }
 
     /// <summary>
-    /// Ters kayıt: satırları borç/alacak yer değiştirerek yeni bir kesinleşmiş fişe yazar (tarih: bugün) ve asıl fişi "ters kaydı alındı" yapar.
+    /// Ters kayıt: satırları borç/alacak yer değiştirerek yeni bir kesinleşmiş fişe yazar (tarih: <paramref name="entryDate"/>, verilmezse bugün) ve asıl
+    /// fişi "ters kaydı alındı" yapar.
     /// Hesap pasife alınmış olsa da ters kayıt yapılır (asıl kaydı sıfırlamak her zaman mümkün olmalı).
     /// </summary>
-    public static async Task<JournalEntry> ReverseAsync(AccountingStoreContext store, JournalEntry original, string reason, CancellationToken cancellationToken)
+    public static async Task<JournalEntry> ReverseAsync(
+        AccountingStoreContext store, JournalEntry original, string reason, CancellationToken cancellationToken, DateOnly? entryDate = null)
     {
-        DateOnly today = (await store.Clock.GetAsync(cancellationToken)).Today;
+        DateOnly date = entryDate ?? (await store.Clock.GetAsync(cancellationToken)).Today;
         JournalEntry reversal = new()
         {
             CompanyId = original.CompanyId,
             CreatedBy = store.CurrentUserId,
             UpdatedBy = store.CurrentUserId,
-            EntryDate = today,
+            EntryDate = date,
             Description = original.Description,
             Source = JournalEntry.Sources.Reversal,
             SourceId = original.SourceId,

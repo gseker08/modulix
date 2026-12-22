@@ -301,6 +301,31 @@ internal static class AccountingMessages
     }
 
     /// <summary>Yevmiye fişleri (dilim 3).</summary>
+    /// <summary>Dönem sonu kur değerlemesi.</summary>
+    public static class FxRevaluation
+    {
+        public static ServerMessage DateNotPast =>
+            ServerMessage.Of("accounting.server.fx-revaluation.date-not-past", "Değerleme tarihi zorunludur ve bugünden önce olmalı.");
+
+        public static ServerMessage RateRequired(string currency) =>
+            ServerMessage.Of("accounting.server.fx-revaluation.rate-required", "{0} için sıfırdan büyük bir kur girin (en çok 8 ondalık).", currency);
+
+        public static ServerMessage AccountMissing(string codes) =>
+            ServerMessage.Of("accounting.server.fx-revaluation.account-missing", "Değerleme için {0} kodlu hesap şirketin hesap planında yok, pasif ya da grup hesabı. Hesabı açın ya da hesap eşlemesini değiştirin.", codes);
+
+        public static ServerMessage NoDifference =>
+            ServerMessage.Of("accounting.server.fx-revaluation.no-difference", "Değerlenecek kur farkı yok; fiş yazılmadı.");
+
+        public static ServerMessage AlreadyExists =>
+            ServerMessage.Of("accounting.server.fx-revaluation.already-exists", "Bu tarih için etkin bir kur değerlemesi var; önce iptal edin.");
+
+        public static ServerMessage AlreadyCancelled =>
+            ServerMessage.Of("accounting.server.fx-revaluation.already-cancelled", "Kur değerlemesi zaten iptal edilmiş.");
+
+        public static ServerMessage ManualReverse =>
+            ServerMessage.Of("accounting.server.fx-revaluation.manual-reverse", "Kur değerlemesi fişinin ters kaydı elle alınmaz; değerlemeyi iptal edin.");
+    }
+
     public static class Journal
     {
         public static ServerMessage NotDraft =>

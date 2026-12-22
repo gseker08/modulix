@@ -361,6 +361,7 @@ public static class AppCatalog
         new("accounting.journal", Accounting, "Yevmiye fişleri", "clipboard-list", "muhasebe/yevmiye", 70, AccountingAccess.ModuleKey, AccountingAccess.JournalRead, Tone: AppTone.Indigo),
         new("accounting.e-document-settings", Accounting, "e-Belge ayarları", "badge-check", "muhasebe/e-belge-ayarlari", 90, AccountingAccess.ModuleKey, AccountingAccess.EDocumentsRead, Tone: AppTone.Indigo),
         new("accounting.trial-balance", Accounting, "Mizan", "chart-column", "muhasebe/mizan", 80, AccountingAccess.ModuleKey, AccountingAccess.JournalRead, Tone: AppTone.Teal),
+        new("accounting.fx-revaluation", Accounting, "Kur değerlemesi", "coins", "muhasebe/kur-degerlemesi", 85, AccountingAccess.ModuleKey, AccountingAccess.JournalPost, Tone: AppTone.Indigo),
 
         // Rapor merkezi çekirdeğe aittir (modül anahtarı yok; yönetim girdileri gibi yalnızca izne bağlıdır). Tek ekranlı olduğu için alt uygulaması yoktur,
         // kendi route'u vardır; /raporlar altındaki oluşturucu ve çalıştırma ekranları da bu uygulamanın bağlamında kalır.

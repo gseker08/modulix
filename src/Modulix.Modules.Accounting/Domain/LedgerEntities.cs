@@ -75,7 +75,14 @@ public sealed class JournalEntry : AccountingEntity
         public const string Payroll = "payroll";
         public const string Reversal = "reversal";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, SalesRefund, PurchaseRefund, Payroll, Reversal];
+        /// <summary>Dönem sonu kur değerlemesi fişi ve ertesi günkü otomatik tersi (<c>SourceId</c> = değerleme kimliği, <c>SourceNumber</c> = değerleme tarihi).</summary>
+        public const string FxRevaluation = "fx-revaluation";
+        public const string FxRevaluationReversal = "fx-revaluation-reversal";
+
+        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, SalesRefund, PurchaseRefund, Payroll, Reversal, FxRevaluation, FxRevaluationReversal];
+
+        /// <summary>Kur değerlemesi fişi mi? Ters kaydı elle alınmaz; değerleme iptal edilir.</summary>
+        public static bool IsFxRevaluation(string source) => source is FxRevaluation or FxRevaluationReversal;
 
         /// <summary>Tahsilat/ödeme/para iadesi türünün fiş kaynağı; bilinmeyen tür açık hatadır.</summary>
         public static string OfPayment(string kind) => kind switch

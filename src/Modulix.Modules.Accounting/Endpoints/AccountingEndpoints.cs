@@ -102,6 +102,23 @@ internal static class AccountingEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalRead);
 
+        // Dönem sonu kur değerlemesi: önizleme yazmaz (yolu /preview ile biter); onay değerleme fişini ve ertesi günkü tersini birlikte yazar.
+        routes.MapPost("/fx-revaluations/preview", async (FxRevaluationRequest request, IFxRevaluation service, CancellationToken ct) =>
+        {
+            RecordResult<FxRevaluationPreviewDto> result = await service.PreviewAsync(request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalPost);
+        routes.MapPost("/fx-revaluations", async (FxRevaluationRequest request, IFxRevaluation service, CancellationToken ct) =>
+        {
+            RecordResult<FxRevaluationResultDto> result = await service.ConfirmAsync(request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalPost);
+        routes.MapPost("/fx-revaluations/{id:guid}/cancel", async (Guid id, CancelFxRevaluationRequest request, IFxRevaluation service, CancellationToken ct) =>
+        {
+            RecordResult<FxRevaluationResultDto> result = await service.CancelAsync(id, request.Reason, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalReverse);
+
         // Toplam önizlemesi: kalem tutarlarını sunucunun hesabıyla verir, hiçbir şey yazmaz (salt okunur lisansta da çalışır).
         routes.MapPost("/invoices/preview", (InvoicePreviewRequest request) =>
         {

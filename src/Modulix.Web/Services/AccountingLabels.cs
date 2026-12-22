@@ -135,7 +135,12 @@ public static class AccountingLabels
         ("disbursement", Texts.Get("accounting.journal.source.disbursement")),
         ("sales-refund", Texts.Get("accounting.journal.source.sales-refund")),
         ("purchase-refund", Texts.Get("accounting.journal.source.purchase-refund")),
+        ("sales-return", Texts.Get("accounting.journal.source.sales-return")),
+        ("purchase-return", Texts.Get("accounting.journal.source.purchase-return")),
+        ("payroll", Texts.Get("accounting.journal.source.payroll")),
         ("reversal", Texts.Get("accounting.journal.source.reversal")),
+        ("fx-revaluation", Texts.Get("accounting.journal.source.fx-revaluation")),
+        ("fx-revaluation-reversal", Texts.Get("accounting.journal.source.fx-revaluation-reversal")),
     ];
 
     public static string JournalStatus(string? key) => JournalStatuses.FirstOrDefault(s => s.Key == key).Label ?? key ?? string.Empty;

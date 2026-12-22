@@ -612,6 +612,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, JournalEntryRecordStore>();
         services.AddScoped<IJournalWorkflow, JournalWorkflow>();
         services.AddScoped<ITrialBalance, TrialBalance>();
+        services.AddScoped<IFxRevaluation, FxRevaluation>();
         services.AddScoped<ILedgerTemplateLoader, LedgerTemplateLoader>();
         services.AddScoped<AutoJournal>();
         services.AddScoped<Modulix.Modules.Accounting.Contracts.IPayrollJournalPoster, PayrollJournalPoster>();
