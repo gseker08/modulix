@@ -22,13 +22,17 @@ public sealed record BulkDeletePreviewDto(
 /// <summary>
 /// Toplu silme işi oluşturma isteği. <paramref name="ConfirmedCount"/> kullanıcının yazarak onayladığı kayıt sayısıdır ve sunucunun yeniden saydığı sayıya
 /// eşit olmalıdır; <paramref name="CriteriaHash"/> önizlemedeki değerdir. <paramref name="MaxPerRun"/> 1-5000.
+/// <paramref name="Mode"/> Now (varsayılan; iş taslak açılır, elle çalıştırılır) ya da Scheduled (zamanlı; <paramref name="FirstRunAt"/> zorunlu ve
+/// oluşturmadan en az 5 dakika sonra). <paramref name="Recurrence"/> yalnızca zamanlı işte None/Daily/Weekly/Monthly. Zamanlı ve yinelenen işte kayıt
+/// sayısı her çalışmada değiştiği için <paramref name="ConfirmedCount"/> <paramref name="MaxPerRun"/> değerine eşit olmalıdır (üst sınırı yazarak onay).
 /// </summary>
 public sealed record CreateBulkDeleteRequest(
-    string Name, string EntityType, string? Criteria, int? AgeMonths, int MaxPerRun, int ConfirmedCount, string CriteriaHash, bool NotifyOwner = true);
+    string Name, string EntityType, string? Criteria, int? AgeMonths, int MaxPerRun, int ConfirmedCount, string CriteriaHash, bool NotifyOwner = true,
+    string? Mode = null, string? Recurrence = null, DateTimeOffset? FirstRunAt = null);
 
 /// <summary>
 /// Toplu silme işi. <paramref name="Status"/>: Draft, Scheduled, Running, Completed, Stopped, Cancelled, Failed. <paramref name="StopReason"/> kararlı kod
-/// (user, criteria-grew, error, cancelled). <paramref name="IsMine"/> işin sahibi çağıranmış.
+/// (user, criteria-grew, error, cancelled, stale, owner-not-active-member, tenant-not-operational, module-not-writable, permission-lost, invalid-criteria). <paramref name="IsMine"/> işin sahibi çağıranmış.
 /// </summary>
 public sealed record BulkDeleteJobDto(
     Guid Id, string Name, string EntityType, string Criteria, int? AgeMonths, string Mode, string Recurrence, DateTimeOffset? NextRunAt, string Status,

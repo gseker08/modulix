@@ -1508,6 +1508,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         ModuleJobDefinition.For<LeadScoreJob>(LeadScoreJob.JobKey, TimeSpan.FromMinutes(5), LeadScoreJob.Identity),
         ModuleJobDefinition.For<DuplicateScanCleanupJob>(DuplicateScanCleanupJob.JobKey, TimeSpan.FromHours(24), DuplicateScanCleanupJob.Identity),
         ModuleJobDefinition.For<EmailBccCleanupJob>(EmailBccCleanupJob.JobKey, TimeSpan.FromHours(1), EmailBccCleanupJob.Identity),
+        // Zamanlı ve yinelenen toplu silme (ADR-0072): sahibin yetkisiyle çalışır. Salt okunur lisansta da çağrılır (RequiresWritableModule kapalı): iş
+        // sahip yetkisi çağrısında "module-not-writable" ile durdurulur ve sahibe haber verilir; sessizce takılı kalmaz.
+        ModuleJobDefinition.For<BulkDeleteScheduledJob>(BulkDeleteScheduledJob.JobKey, TimeSpan.FromSeconds(60), BulkDeleteScheduledJob.Identity, requiresWritableModule: false)
+            with { BusyInterval = TimeSpan.FromSeconds(5), AllowsOwnerAuthority = true },
+        ModuleJobDefinition.For<BulkDeleteHistoryCleanupJob>(BulkDeleteHistoryCleanupJob.JobKey, TimeSpan.FromHours(24), BulkDeleteHistoryCleanupJob.Identity),
     ];
 
     IReadOnlyList<EventSubscription> IModule.EventSubscriptions { get; } =
@@ -1600,6 +1605,19 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.DuplicateRule],
             [Permissions.DuplicateScansRun]),
+        // Zamanlı toplu silme işinin sistem kimliği (ADR-0072): olay işlemez. Yalnızca toplu silme işi ve çalışma satırlarını yönetir (bayat devralma,
+        // durdurma, durum güncelleme); kayıtları SİLMEZ: silme sahibin yetkisiyle sahip kapsamında yapılır, bu yüzden kayıt izni yoktur.
+        EventSubscription.For<BulkDeleteJobAnchor>(
+            BulkDeleteScheduledJob.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.BulkDelete],
+            [Permissions.BulkDeletesRun, Permissions.BulkDeletesRead]),
+        // Toplu silme geçmişi temizlik işinin sistem kimliği: olay işlemez; salt sistem tablolarını temizler.
+        EventSubscription.For<BulkDeleteHistoryCleanupAnchor>(
+            BulkDeleteHistoryCleanupJob.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.BulkDelete],
+            [Permissions.BulkDeletesRun]),
         // BCC temizlik işinin sistem kimliği: olay işlemez. Süresi dolan eşleşmeyen iletileri ve eski iptal adresleri toplu siler, etkin olmayan
         // üyenin adresini kapatır; kayıt boru hattına girmediği için çapa yalnızca kimliği tanımlar.
         EventSubscription.For<EmailBccCleanupJobAnchor>(
@@ -1782,6 +1800,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<BulkDeleteGate>();
         services.AddScoped<IRecordStore, BulkDeleteJobRecordStore>();
         services.AddScoped<BulkDeleteService>();
+        services.AddScoped<BulkDeleteMail>();
+        services.AddScoped<BulkDeleteScheduler>();
+        services.AddScoped<BulkDeleteScheduledJob>();
+        services.AddScoped<BulkDeleteJobAnchor>();
+        services.AddScoped<BulkDeleteHistoryCleaner>();
+        services.AddScoped<BulkDeleteHistoryCleanupJob>();
+        services.AddScoped<BulkDeleteHistoryCleanupAnchor>();
         services.AddScoped<QuickCampaignGate>();
         services.AddScoped<IRecordStore, QuickCampaignRecordStore>();
         services.AddScoped<IRecordStore, QuickCampaignTargetRecordStore>();

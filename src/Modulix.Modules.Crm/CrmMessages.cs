@@ -1403,6 +1403,30 @@ internal static class CrmMessages
 
         public static ServerMessage OwnerOnly =>
             ServerMessage.Of("crm.server.bulk-delete.owner-only", "İşi yalnızca sahibi çalıştırabilir.");
+
+        public static ServerMessage InvalidMode =>
+            ServerMessage.Of("crm.server.bulk-delete.invalid-mode", "Kip Now ya da Scheduled olmalıdır.");
+
+        public static ServerMessage InvalidRecurrence =>
+            ServerMessage.Of("crm.server.bulk-delete.invalid-recurrence", "Yineleme None, Daily, Weekly ya da Monthly olmalıdır.");
+
+        public static ServerMessage RecurrenceNeedsSchedule =>
+            ServerMessage.Of("crm.server.bulk-delete.recurrence-needs-schedule", "Yineleme yalnızca zamanlı işte kullanılabilir.");
+
+        public static ServerMessage FirstRunRequired =>
+            ServerMessage.Of("crm.server.bulk-delete.first-run-required", "Zamanlı işte ilk çalışma zamanı verilmelidir.");
+
+        public static ServerMessage FirstRunNotAllowed =>
+            ServerMessage.Of("crm.server.bulk-delete.first-run-not-allowed", "İlk çalışma zamanı yalnızca zamanlı işte verilir.");
+
+        public static ServerMessage FirstRunTooSoon(int minutes) =>
+            ServerMessage.Of("crm.server.bulk-delete.first-run-too-soon", "İlk çalışma en az {0} dakika sonra olmalıdır (iş durdurulabilsin).", minutes);
+
+        public static ServerMessage FirstRunTooFar(int days) =>
+            ServerMessage.Of("crm.server.bulk-delete.first-run-too-far", "İlk çalışma en çok {0} gün sonra olabilir.", days);
+
+        public static ServerMessage CapMismatch(int cap) =>
+            ServerMessage.Of("crm.server.bulk-delete.cap-mismatch", "Zamanlı ve yinelenen işte çalışma başına sınırı ({0}) yazarak onaylayın.", cap);
     }
 
     /// <summary>Müşteri adayı atama kuralları: tanım ve havuz kuralları.</summary>

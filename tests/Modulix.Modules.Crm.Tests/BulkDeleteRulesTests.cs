@@ -132,4 +132,69 @@ public class BulkDeleteRulesTests
         Assert.Equal(CrmModule.Permissions.ActivitiesWrite, Valid("activity", "status=Open;").Type.DeletePermission);
         Assert.Equal(CrmModule.Permissions.LeadsDelete, Valid("lead", "status=New;").Type.DeletePermission);
     }
+
+    private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
+
+    [Fact]
+    public void Daily_and_weekly_recurrence_step_past_now_and_skip_missed_slots()
+    {
+        DateTimeOffset slot = new(2027, 1, 10, 2, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(slot.AddDays(1), BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Daily, slot, slot.AddMinutes(5), Utc));
+        Assert.Equal(slot.AddDays(7), BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Weekly, slot, slot.AddMinutes(5), Utc));
+
+        // Sistem günlerce kapalıydı: kaçırılan yuvalar geriye dönük çalışmaz, ilk gelecek yuva döner.
+        Assert.Equal(slot.AddDays(5), BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Daily, slot, slot.AddDays(4).AddHours(3), Utc));
+    }
+
+    [Fact]
+    public void Monthly_end_of_month_anchor_does_not_drift_after_a_short_month()
+    {
+        DateTimeOffset feb28 = new(2027, 2, 28, 2, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(new DateTimeOffset(2027, 3, 31, 2, 0, 0, TimeSpan.Zero),
+            BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Monthly, feb28, feb28.AddHours(1), Utc));
+        // Ayın 15'inde planlanan iş kısa aydan etkilenmez.
+        DateTimeOffset jan15 = new(2027, 1, 15, 2, 0, 0, TimeSpan.Zero);
+        Assert.Equal(new DateTimeOffset(2027, 2, 15, 2, 0, 0, TimeSpan.Zero),
+            BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Monthly, jan15, jan15.AddHours(1), Utc));
+    }
+
+    [Fact]
+    public void Monthly_recurrence_uses_the_last_day_when_the_day_does_not_exist()
+    {
+        DateTimeOffset jan31 = new(2027, 1, 31, 2, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(new DateTimeOffset(2027, 2, 28, 2, 0, 0, TimeSpan.Zero),
+            BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Monthly, jan31, jan31.AddHours(1), Utc));
+        // Artık yıl.
+        Assert.Equal(new DateTimeOffset(2028, 2, 29, 2, 0, 0, TimeSpan.Zero),
+            BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Monthly, new DateTimeOffset(2028, 1, 31, 2, 0, 0, TimeSpan.Zero), new DateTimeOffset(2028, 1, 31, 3, 0, 0, TimeSpan.Zero), Utc));
+        // 30'u olmayan aydan sonra 31'li aya geçiş (yuva tabanından): ocak 31 → mart 31 (şubat atlanırsa).
+        Assert.Equal(new DateTimeOffset(2027, 3, 31, 2, 0, 0, TimeSpan.Zero),
+            BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Monthly, jan31, new DateTimeOffset(2027, 3, 1, 0, 0, 0, TimeSpan.Zero), Utc));
+        Assert.Equal(new DateTimeOffset(2027, 4, 30, 2, 0, 0, TimeSpan.Zero),
+            BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Monthly, new DateTimeOffset(2027, 3, 31, 2, 0, 0, TimeSpan.Zero), new DateTimeOffset(2027, 3, 31, 3, 0, 0, TimeSpan.Zero), Utc));
+    }
+
+    [Fact]
+    public void Recurrence_keeps_the_local_time_of_day_in_the_tenant_zone_and_a_future_slot_is_kept()
+    {
+        TimeZoneInfo istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+        DateTimeOffset slot = new(2027, 1, 10, 2, 0, 0, TimeSpan.FromHours(3));
+
+        Assert.Equal(slot.AddDays(1), BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Daily, slot, slot.AddMinutes(1), istanbul));
+
+        // Elle çalıştırma: planlanan yuva henüz gelmediyse korunur; yineleme yoksa sonraki yuva yoktur.
+        Assert.Equal(slot, BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Weekly, slot, slot.AddDays(-2), istanbul));
+        Assert.Null(BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.None, slot, slot.AddDays(1), istanbul));
+    }
+
+    [Fact]
+    public void Owner_stop_reasons_map_to_stable_codes()
+    {
+        Assert.Equal("owner-not-active-member", BulkDeleteRules.StopReasons.Of(Core.Contracts.Modules.OwnerRunStopReason.OwnerNotActiveMember));
+        Assert.Equal("tenant-not-operational", BulkDeleteRules.StopReasons.Of(Core.Contracts.Modules.OwnerRunStopReason.TenantNotOperational));
+        Assert.Equal("module-not-writable", BulkDeleteRules.StopReasons.Of(Core.Contracts.Modules.OwnerRunStopReason.ModuleNotWritable));
+    }
 }
