@@ -283,6 +283,13 @@ public sealed class TripProfitabilityTests
     }
 
     [Fact]
+    public void Allocate_NegativeCostOrWeightIsNotAllocated()
+    {
+        Assert.Null(TripProfitability.Allocate(-10m, [1m, 1m]));
+        Assert.Null(TripProfitability.Allocate(10m, [3m, -1m]));
+    }
+
+    [Fact]
     public void Allocate_RemainderGoesToLargestShareThenFirst()
     {
         Assert.Equal([33.34m, 33.33m, 33.33m], TripProfitability.Allocate(100m, [1m, 1m, 1m]));

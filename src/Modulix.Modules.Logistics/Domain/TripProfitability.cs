@@ -173,12 +173,13 @@ public static class TripProfitability
 
     /// <summary>
     /// Maliyeti ağırlıklarla orantılı böler: paylar kuruşa aşağı kesilir, kalan en büyük paya (eşitlikte listede önce gelene) eklenir; hiçbir pay negatif
-    /// olmaz ve toplam maliyete eşittir. Liste sabit anahtar sırasında verilmelidir. Ağırlık toplamı sıfırsa dağıtılamaz (<c>null</c>).
+    /// olmaz ve toplam maliyete eşittir. Liste sabit anahtar sırasında verilmelidir. Ağırlık toplamı sıfırsa, maliyet ya da bir ağırlık negatifse dağıtılamaz (<c>null</c>).
     /// </summary>
     public static List<decimal>? Allocate(decimal cost, IReadOnlyList<decimal> weights)
     {
+        // Negatif maliyet ya da negatif ağırlık negatif pay üretir; böyle sefer dağıtılmaz.
         decimal total = weights.Sum();
-        if (total <= 0m)
+        if (total <= 0m || cost < 0m || weights.Any(w => w < 0m))
         {
             return null;
         }
