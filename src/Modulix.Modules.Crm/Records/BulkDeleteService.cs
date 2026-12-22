@@ -612,6 +612,7 @@ internal sealed class BulkDeleteService(
 
     // ---------------------------------------------------------------- Durdurma ve silme
 
+    // Durdurma ve geçmiş silme sahiplik istemez, bilinçlidir: işi görebilen herkes (run yalnız kendi işini, read hepsini görür) durdurabilir; kaçak bir işi yönetici de durdurabilsin.
     public async Task<RecordResult<BulkDeleteJobDto>> StopAsync(Guid id, CancellationToken cancellationToken)
     {
         if (tenant.Current is not { } me)
@@ -632,7 +633,7 @@ internal sealed class BulkDeleteService(
             DateTimeOffset now = time.GetUtcNow();
             DateTimeOffset cutoff = now - StaleAfter;
             await data.Set<BulkDeleteRun>().Where(r => r.JobId == id && r.Status == BulkDeleteRunStatus.Running)
-                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, BulkDeleteRunStatus.Stopped).SetProperty(r => r.StopReason, BulkDeleteRules.StopReasons.User), cancellationToken);
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, BulkDeleteRunStatus.Stopped).SetProperty(r => r.StopReason, BulkDeleteRules.StopReasons.User).SetProperty(r => r.FinishedAt, now), cancellationToken);
             bool stale = !await data.Set<BulkDeleteRun>().AsNoTracking().AnyAsync(r => r.JobId == id && r.LastHeartbeatAt >= cutoff, cancellationToken);
             if (!stale)
             {
