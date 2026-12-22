@@ -11,7 +11,7 @@ namespace Modulix.Api.Jobs;
 
 /// <summary>
 /// Çalışan zamanlanmış işin işareti (kapsam başına). Yalnızca <see cref="ModuleJobRunner"/> doldurur; <see cref="OwnerAuthorityScopes"/>
-/// sahip yetkisine izni buradan okur (ADR-0071). Olay abonelikleri ve uç noktalar bunu dolduramaz.
+/// sahip yetkisine izni buradan okur (ADR-0072). Olay abonelikleri ve uç noktalar bunu dolduramaz.
 /// </summary>
 public sealed class ActiveModuleJob
 {
@@ -27,7 +27,7 @@ public sealed class ActiveModuleJob
 }
 
 /// <summary>
-/// Sahip yetkisiyle çalıştırma (ADR-0071). Tenant yalnızca çalışan işin ortam bağlamından gelir. Her çağrıda: işin bayrağı ve modülü,
+/// Sahip yetkisiyle çalıştırma (ADR-0072). Tenant yalnızca çalışan işin ortam bağlamından gelir. Her çağrıda: işin bayrağı ve modülü,
 /// tenant erişimi (<see cref="TenantStatusRules.Operational"/>), modül lisansı (yazılabilir) ve sahibin etkin (<see cref="MembershipStatus.Active"/>;
 /// destek üyeliği değil) üyeliği yeniden denetlenir; sonra sahibin bağlamıyla taze bir kapsam açılır.
 /// </summary>

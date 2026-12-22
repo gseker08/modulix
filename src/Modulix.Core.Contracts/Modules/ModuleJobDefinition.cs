@@ -29,7 +29,7 @@ public sealed record ModuleJobDefinition(string Key, TimeSpan DefaultInterval, T
     public TimeSpan? BusyInterval { get; init; }
 
     /// <summary>
-    /// Açıksa iş, <see cref="IOwnerAuthorityScopes"/> ile sahibi olan bir kullanıcının yetkisiyle iş yapabilir (ADR-0071). Varsayılan kapalıdır;
+    /// Açıksa iş, <see cref="IOwnerAuthorityScopes"/> ile sahibi olan bir kullanıcının yetkisiyle iş yapabilir (ADR-0072). Varsayılan kapalıdır;
     /// bayrak yalnızca işin kodu ve katalog tanımıyla verilir, istemciden gelmez.
     /// </summary>
     public bool AllowsOwnerAuthority { get; init; }

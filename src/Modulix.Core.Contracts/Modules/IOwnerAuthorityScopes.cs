@@ -1,6 +1,6 @@
 namespace Modulix.Core.Contracts.Modules;
 
-/// <summary>Sahip yetkisiyle çalıştırma durdurulduysa nedeni (yalnızca kod; ayrıntı ve kayıt verisi taşımaz, ADR-0071).</summary>
+/// <summary>Sahip yetkisiyle çalıştırma durdurulduysa nedeni (yalnızca kod; ayrıntı ve kayıt verisi taşımaz, ADR-0072).</summary>
 public enum OwnerRunStopReason
 {
     /// <summary>Tenant erişime açık değil (askıda, kapalı vb., ADR-0028).</summary>
@@ -24,7 +24,7 @@ public sealed record OwnerRunResult<T>(T? Value, OwnerRunStopReason? Stopped)
 }
 
 /// <summary>
-/// Zamanlanmış işin, iş sahibi kullanıcının yetkisiyle iş yapabilmesi için host uzantısı (ADR-0071). Yalnızca
+/// Zamanlanmış işin, iş sahibi kullanıcının yetkisiyle iş yapabilmesi için host uzantısı (ADR-0072). Yalnızca
 /// <see cref="ModuleJobDefinition.AllowsOwnerAuthority"/> açık bir işin çalışması sırasında çağrılabilir; uç noktalardan ve arayüzden kullanılmaz.
 /// Tenant çağrıdan değil çalışan işin bağlamından gelir. Her çağrıda tenant erişimi, modül lisansı (yazılabilir) ve sahibin etkin üyeliği yeniden
 /// denetlenir; iş, sahibin bağlamıyla kurulan TAZE bir kapsamda çalışır (kayıt boru hattı sahibin izin ve kapsamıyla işler) ve kapsam kaydı

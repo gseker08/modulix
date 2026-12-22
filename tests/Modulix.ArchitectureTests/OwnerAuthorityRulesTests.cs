@@ -1,7 +1,7 @@
 namespace Modulix.ArchitectureTests;
 
 /// <summary>
-/// ADR-0071: <c>IOwnerAuthorityScopes</c> yalnızca zamanlanmış iş kodundan kullanılır. Uç nokta klasörleri ve arayüz projeleri
+/// ADR-0072: <c>IOwnerAuthorityScopes</c> yalnızca zamanlanmış iş kodundan kullanılır. Uç nokta klasörleri ve arayüz projeleri
 /// (<c>Modulix.Web</c>, <c>Modulix.Shared</c>) ona hiç başvuramaz; böylece HTTP yolundan sahip yetkisine ulaşılmaz.
 /// </summary>
 public class OwnerAuthorityRulesTests
@@ -26,7 +26,7 @@ public class OwnerAuthorityRulesTests
                 bool endpoint = relative.Split(Path.DirectorySeparatorChar).Contains("Endpoints");
                 if ((uiProject || endpoint) && File.ReadAllText(file.FullName).Contains(Marker, StringComparison.Ordinal))
                 {
-                    problems.Add($"{name}/{relative}: {Marker} uç noktadan ya da arayüzden kullanılamaz (ADR-0071).");
+                    problems.Add($"{name}/{relative}: {Marker} uç noktadan ya da arayüzden kullanılamaz (ADR-0072).");
                 }
             }
         }

@@ -1,4 +1,4 @@
-# ADR-0071: Sahibin yetkisiyle çalışan modül işi
+# ADR-0072: Sahibin yetkisiyle çalışan modül işi
 
 - **Durum:** Kabul edildi, 22 Aralık 2026.
 - **Bağlam:** Zamanlanmış modül işi (ADR-0046) oturumsuz, aboneliğin bildirdiği izinlerle ve sistem kimliğiyle çalışır. Toplu silme gibi kullanıcının kurduğu zamanlı ve yinelenen işler ise kurucunun yetkisiyle çalışmalı: kayıt boru hattı (izin, kapsam, hassas alan, denetim, outbox) kurucunun rolü ve kapsamıyla işlemeli, kurucunun yetkisi sonradan alınırsa iş durmalıdır. Raporlama zamanlayıcısı (`ReportScheduleRunner`) bunu kendi koduyla yapar; modül bu yolu yazamaz (Infrastructure'a başvuramaz, kendi `BackgroundService`'ini yazamaz).

@@ -15,7 +15,7 @@ using System.Text.Json.Nodes;
 namespace Modulix.IntegrationTests;
 
 /// <summary>
-/// ADR-0071: sahip yetkisiyle çalıştırma. Zamanlayıcı çalıştırılmaz; işin kapsamı (tenant bağlamı + olay kapsamı + etkin iş işareti)
+/// ADR-0072: sahip yetkisiyle çalıştırma. Zamanlayıcı çalıştırılmaz; işin kapsamı (tenant bağlamı + olay kapsamı + etkin iş işareti)
 /// <see cref="ModuleJobRunner"/> ile aynı kalıpta elle kurulur. Tenant her zaman ortam bağlamından gelir.
 /// </summary>
 public class OwnerAuthorityScopesTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>

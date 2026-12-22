@@ -43,7 +43,7 @@ marked "only shrinks" may be shortened).
 19. Support membership is not an active member: member counts/owner pickers/notifications use `Status == Active`.
 20. License read-only phase: POST/PUT/DELETE under `RequireModule` return 403; non-writing POST ends with `/preview`.
     Background/public paths use `IModuleLicense.AllowsAsync`/`IsWritableAsync`.
-21. Module jobs: `IModuleJob` via `IModule.Jobs`; no own `BackgroundService`, job does not call `SaveChanges`. Work under a job owner's authority only via `IOwnerAuthorityScopes` + `ModuleJobDefinition.AllowsOwnerAuthority` (ADR-0071); never from endpoints/UI.
+21. Module jobs: `IModuleJob` via `IModule.Jobs`; no own `BackgroundService`, job does not call `SaveChanges`. Work under a job owner's authority only via `IOwnerAuthorityScopes` + `ModuleJobDefinition.AllowsOwnerAuthority` (ADR-0072); never from endpoints/UI.
 22. Event subscribers follow `EventSubscriberRulesTests`.
 23. Admin/important writes and every AI action are written to the audit log.
 24. Email via `IEmailQueue.Enqueue`; user input in HTML via `WebUtility.HtmlEncode`.
