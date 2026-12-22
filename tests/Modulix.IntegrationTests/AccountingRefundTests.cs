@@ -7,9 +7,11 @@ using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Currency;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Accounting;
+using Modulix.Shared.Audit;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Records;
 using Modulix.Shared.Settings;
+using Xunit.Abstractions;
 using static Modulix.Modules.Accounting.AccountingModule.Permissions;
 
 namespace Modulix.IntegrationTests;
@@ -19,7 +21,7 @@ namespace Modulix.IntegrationTests;
 /// doğrulama (sınır, ödenmemiş fatura, bağlama, tür/cari/şirket/tarih, 409 engelleri, numara harcanmaz), tenant izolasyonu ve yetki (izin,
 /// kapalı bölüm, veri kapsamı, salt okunur lisans, para iadesi izni olmayan rolün bakiyesi).
 /// </summary>
-public class AccountingRefundTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
+public class AccountingRefundTests(ModulixApiFactory factory, ITestOutputHelper output) : IClassFixture<ModulixApiFactory>
 {
     private const string Parties = "/api/records/core.party";
     private const string Accounts = "/api/records/" + AccountingAccess.AccountEntityKey;
@@ -300,6 +302,143 @@ public class AccountingRefundTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(HttpStatusCode.OK, (await expired.GetAsync($"{SalesRefunds}/{refund.Id}")).StatusCode);
     }
 
+    [Fact]
+    public async Task Parallel_refunds_on_the_same_return_or_sibling_returns_never_exceed_the_surplus()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        await PrepareLedgerAsync(admin);
+
+        // Aynı iade: geri ödenebilir 300, iki eşzamanlı 200.
+        RecordResponse account = await CreateAccountAsync(admin, "Yarış Müşterisi");
+        Sold sold = await SellAndReturnAsync(admin, account.Id, paid: 1200m, returnedUnits: 1);
+        await RaceAsync(account.Id, sold.Return.Id, sold.Return.Id, 200m);
+        Assert.Equal((200m, 100m), await RefundStateAsync(admin, SalesReturns, sold.Return.Id));
+        Assert.Equal(-100m, await BalanceAsync(admin, account.Id));
+
+        // Kardeş iadeler: 1000 ödendi, iki 300'lük iade, ortak fazla ödeme 400; iki eşzamanlı 300.
+        RecordResponse other = await CreateAccountAsync(admin, "Kardeş Yarışı");
+        Sold shared = await SellAndReturnAsync(admin, other.Id, paid: 1000m, returnedUnits: 1, documentNo: "MIA-Y1");
+        RecordResponse sibling = await ReturnAsync(admin, "sales-returns", SalesReturns, shared.Original.Id, 1, "MIA-Y2");
+        await RaceAsync(other.Id, shared.Return.Id, sibling.Id, 300m);
+        Assert.Equal(300m, (await RefundStateAsync(admin, SalesReturns, shared.Return.Id)).Refunded
+            + (await RefundStateAsync(admin, SalesReturns, sibling.Id)).Refunded);
+        Assert.Equal(-100m, await BalanceAsync(admin, other.Id));
+
+        // Yarıştan sonraki numara: 00003 değilse kaybeden kayıt numara harcamıştır (bilinen Core sınırı, doğrulanmaz).
+        Guid open = (await RefundStateAsync(admin, SalesReturns, shared.Return.Id)).Refunded == 0m ? shared.Return.Id : sibling.Id;
+        RecordResponse next = await PostAsync(admin, SalesRefunds, RefundValues(other.Id, 100m, (open, 100m)));
+        output.WriteLine($"yarışlardan sonraki numara: {next.Values["number"]!.GetValue<string>()}");
+
+        async Task RaceAsync(Guid accountId, Guid firstReturn, Guid secondReturn, decimal amount)
+        {
+            int before = (await admin.GetFromJsonAsync<RecordPageResponse>(SalesRefunds))!.Items.Count;
+            HttpResponseMessage[] race = await Task.WhenAll(
+                admin.PostAsJsonAsync(SalesRefunds, new RecordWriteRequest(RefundValues(accountId, amount, (firstReturn, amount)))),
+                admin.PostAsJsonAsync(SalesRefunds, new RecordWriteRequest(RefundValues(accountId, amount, (secondReturn, amount)))));
+            string statuses = string.Join(", ", race.Select(r => (int)r.StatusCode));
+            HttpResponseMessage winner = Assert.Single(race, r => r.StatusCode == HttpStatusCode.Created);
+            Assert.Single(race, r => r.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity);
+
+            // Kaybeden kayıt ve fiş bırakmaz.
+            Assert.Equal(before + 1, (await admin.GetFromJsonAsync<RecordPageResponse>(SalesRefunds))!.Items.Count);
+            RecordResponse created = (await winner.Content.ReadFromJsonAsync<RecordResponse>())!;
+            Assert.Single((await admin.GetFromJsonAsync<RecordPageResponse>($"{Journal}?sourceId={created.Id}"))!.Items);
+
+            // Numara boşluğu bilinen Core sınırıdır: doğrulanmaz, yalnızca kaydedilir.
+            string numbers = string.Join(", ", (await admin.GetFromJsonAsync<RecordPageResponse>(SalesRefunds))!.Items
+                .Select(i => i.Values["number"]!.GetValue<string>()).Order());
+            output.WriteLine($"yarış durumları: {statuses}; numaralar: {numbers}");
+        }
+    }
+
+    [Fact]
+    public async Task A_return_in_another_currency_than_the_account_cannot_be_refunded()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        RecordResponse account = await CreateAccountAsync(admin, "Para Birimi Müşterisi");
+        Sold sold = await SellAndReturnAsync(admin, account.Id, paid: 1200m, returnedUnits: 1);
+
+        // Carinin para birimi belge varken kilitlidir; uyuşmazlık API'den kurulamadığı için iade doğrudan veride değiştirilir.
+        Assert.Equal(1, await factory.ScalarAsync<int>(s.TenantId,
+            "UPDATE accounting.Invoices SET Currency = 'USD' WHERE Id = @id; SELECT @@ROWCOUNT;", ("@id", sold.Return.Id)));
+
+        ValidationProblemDetails problem = await ValidationProblemAsync(await admin.PostAsJsonAsync(SalesRefunds,
+            new RecordWriteRequest(RefundValues(account.Id, 100m, (sold.Return.Id, 100m)))));
+        Assert.Contains("para birimi", Assert.Single(problem.Errors["allocations"]), StringComparison.Ordinal);
+        Assert.Empty((await admin.GetFromJsonAsync<RecordPageResponse>(SalesRefunds))!.Items);
+    }
+
+    [Fact]
+    public async Task Purchase_refunds_are_limited_to_the_surplus_and_need_cancel_permission_section_and_a_writable_licence()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        RecordResponse supplier = await CreateAccountAsync(admin, "Kısmi Ödenen Tedarikçi", customer: false, supplier: true);
+        RecordResponse unpaidSupplier = await CreateAccountAsync(admin, "Ödenmemiş Tedarikçi", customer: false, supplier: true);
+        Sold bought = await BuyAndReturnAsync(admin, supplier.Id, paid: 1000m, returnedUnits: 1);
+        Sold unpaid = await BuyAndReturnAsync(admin, unpaidSupplier.Id, paid: 0m, returnedUnits: 1);
+        JsonObject Values(decimal amount = 50m) => RefundValues(supplier.Id, amount, (bought.Return.Id, amount));
+
+        // Sınır: 1000 ödenen 1200'lük faturanın 300'lük iadesinden 100; ödenmemişten hiç.
+        Assert.Equal((0m, 100m), await RefundStateAsync(admin, PurchaseReturns, bought.Return.Id));
+        Assert.True((await ValidationProblemAsync(await admin.PostAsJsonAsync(PurchaseRefunds,
+            new RecordWriteRequest(Values(101m))))).Errors.ContainsKey("allocations"));
+        Assert.Equal((0m, 0m), await RefundStateAsync(admin, PurchaseReturns, unpaid.Return.Id));
+        Assert.True((await ValidationProblemAsync(await admin.PostAsJsonAsync(PurchaseRefunds,
+            new RecordWriteRequest(RefundValues(unpaidSupplier.Id, 1m, (unpaid.Return.Id, 1m)))))).Errors.ContainsKey("allocations"));
+
+        // Kaydeden iptal edemez.
+        using HttpClient clerk = await LoginAsync(s.Clerk);
+        RecordResponse refund = await PostAsync(clerk, PurchaseRefunds, Values());
+        string cancel = $"/api/accounting/purchase-refunds/{refund.Id}/cancel";
+        Assert.Equal(HttpStatusCode.Forbidden, (await clerk.PostAsJsonAsync(cancel, new CancelPaymentRequest(refund.Version, "Yetkisiz"))).StatusCode);
+        Assert.Equal("recorded", (await GetAsync(admin, $"{PurchaseRefunds}/{refund.Id}")).Values["status"]!.GetValue<string>());
+
+        // Bölüm kapalıyken 403.
+        await SetSettingAsync(admin, "accounting.features.disabled", "accounting.purchase-returns");
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync(PurchaseRefunds)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync(PurchaseRefunds, new RecordWriteRequest(Values()))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync(cancel, new CancelPaymentRequest(refund.Version, "Kapalı"))).StatusCode);
+        await SetSettingAsync(admin, "accounting.features.disabled", string.Empty);
+
+        // Salt okunur lisansta yazma 403, okuma açık.
+        await factory.SetEntitlementEndAsync(s.TenantId, AccountingAccess.ModuleKey, DateTimeOffset.UtcNow.AddDays(-90));
+        using HttpClient expired = await LoginAsync(s.Admin);
+        Assert.Equal(HttpStatusCode.Forbidden, (await expired.PostAsJsonAsync(PurchaseRefunds, new RecordWriteRequest(Values()))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await expired.PostAsJsonAsync(cancel, new CancelPaymentRequest(refund.Version, "Salt okunur"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await expired.GetAsync($"{PurchaseRefunds}/{refund.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Creating_and_cancelling_a_refund_is_audited()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        RecordResponse customer = await CreateAccountAsync(admin, "Denetim Müşterisi");
+        RecordResponse supplier = await CreateAccountAsync(admin, "Denetim Tedarikçisi", customer: false, supplier: true);
+        Sold sold = await SellAndReturnAsync(admin, customer.Id, paid: 1200m, returnedUnits: 1);
+        Sold bought = await BuyAndReturnAsync(admin, supplier.Id, paid: 1200m, returnedUnits: 1);
+
+        foreach ((string url, string action, string entityKey, Guid accountId, Guid returnId) in new[]
+        {
+            (SalesRefunds, "sales-refunds", AccountingAccess.SalesRefundEntityKey, customer.Id, sold.Return.Id),
+            (PurchaseRefunds, "purchase-refunds", AccountingAccess.PurchaseRefundEntityKey, supplier.Id, bought.Return.Id),
+        })
+        {
+            RecordResponse refund = await PostAsync(admin, url, RefundValues(accountId, 100m, (returnId, 100m)));
+            AuditEntryDto created = Assert.Single(await AuditAsync(entityKey), e => e.RecordId == refund.Id);
+            Assert.Equal(HttpStatusCode.OK, await CancelPaymentAsync(admin, action, url, refund.Id));
+            List<AuditEntryDto> entries = [.. (await AuditAsync(entityKey)).Where(e => e.RecordId == refund.Id)];
+            Assert.Equal(2, entries.Count);
+            Assert.Contains(entries, e => e.Id != created.Id && e.Changes.Any(c => c.Field == "status"));
+        }
+
+        async Task<IReadOnlyList<AuditEntryDto>> AuditAsync(string entityKey) =>
+            (await admin.GetFromJsonAsync<AuditPageResponse>($"/api/audit?entityKey={entityKey}"))!.Items;
+    }
+
     private sealed record Setup(Guid TenantId, ModulixUser Admin, ModulixUser Legacy, ModulixUser Clerk, ModulixUser OwnScope, ModulixUser SecondCompanyUser);
 
     private sealed record Sold(RecordResponse Original, RecordResponse Return, RecordResponse? Payment);
@@ -327,7 +466,7 @@ public class AccountingRefundTests(ModulixApiFactory factory) : IClassFixture<Mo
             AccountsRead, SalesInvoicesRead, PurchaseInvoicesRead, ReceiptsRead, DisbursementsRead, SalesReturnsRead, PurchaseReturnsRead,
         ];
         await factory.CreateRoleAsync(tenant.Id, beforeRefunds, legacy);
-        await factory.CreateRoleAsync(tenant.Id, [.. beforeRefunds, SalesRefundsRead, SalesRefundsWrite], clerk);
+        await factory.CreateRoleAsync(tenant.Id, [.. beforeRefunds, SalesRefundsRead, SalesRefundsWrite, PurchaseRefundsRead, PurchaseRefundsWrite], clerk);
         await factory.CreateRoleAsync(tenant.Id, [AccountsRead, SalesReturnsRead, SalesRefundsRead, SalesRefundsWrite], RecordScope.Own, own);
         await factory.CreateRoleAsync(tenant.Id, [AccountsRead, AccountsWrite, SalesReturnsRead, SalesRefundsRead, SalesRefundsWrite], branch);
         return new Setup(tenant.Id, admin, legacy, clerk, own, branch);
