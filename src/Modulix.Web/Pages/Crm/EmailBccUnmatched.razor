@@ -1,0 +1,141 @@
+@page "/crm/eslesmeyen-epostalar"
+@using Modulix.Shared.Crm
+@inject ApiClient Api
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("crm.email-bcc.unmatched.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.EmailBccUse">
+    <div class="page-header">
+        <h1>@Texts.Get("crm.email-bcc.unmatched.title")</h1>
+    </div>
+
+    <p class="text-muted">@Texts.Get("crm.email-bcc.unmatched.intro")</p>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (items is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (items.Count == 0)
+    {
+        <EmptyState Icon="mail" Title="@Texts.Get("crm.email-bcc.unmatched.empty.title")" Text="@Texts.Get("crm.email-bcc.unmatched.empty.text")" />
+    }
+    else
+    {
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("crm.email-bcc.unmatched.caption")</caption>
+            <thead>
+                <tr>
+                    <th scope="col"><AppIcon Name="mail" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.subject")</th>
+                    <th scope="col"><AppIcon Name="user" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.from")</th>
+                    <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.received")</th>
+                    <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.expires")</th>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (EmailBccUnmatchedDto item in items)
+                {
+                    <tr>
+                        <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.subject")" class="primary">@EmailBccLabels.Subject(item.Subject)</td>
+                        <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.from")">@item.FromAddress</td>
+                        <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.received")">@CrmLabels.Time(item.ReceivedAt)</td>
+                        <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.expires")">@(item.ExpiresAt is { } expires ? CrmLabels.Time(expires) : "—")</td>
+                        <td class="row-menu-cell">
+                            <RowMenu>
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => StartAssign(item, true)">
+                                    <AppIcon Name="building" Size="16" /> <span>@Texts.Get("crm.email-bcc.unmatched.assign-company")</span>
+                                </button>
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => StartAssign(item, false)">
+                                    <AppIcon Name="user" Size="16" /> <span>@Texts.Get("crm.email-bcc.unmatched.assign-contact")</span>
+                                </button>
+                                <RowMenuDelete Question="@Texts.Get("crm.email-bcc.unmatched.delete-question")" OnConfirm="() => DeleteAsync(item)" />
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <Modal Open="target is not null" Title="@Texts.Get(toCompany ? "crm.email-bcc.unmatched.pick-company" : "crm.email-bcc.unmatched.pick-contact")" Subtitle="@(target is null ? null : EmailBccLabels.Subject(target.Subject))" OnClose="CancelAssign">
+        <ChildContent>
+        <RecordPicker Id="bcc-assign-record" EntityKey="@(toCompany ? "crm.company" : "crm.contact")" @bind-Value="pickedId"
+                      AccessibleName="@Texts.Get(toCompany ? "crm.email-bcc.unmatched.pick-company" : "crm.email-bcc.unmatched.pick-contact")" />
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" @onclick="CancelAssign">@Texts.Get("common.dismiss")</button>
+            <button type="button" class="btn btn-primary" disabled="@(pickedId is null || busy)" aria-busy="@(busy ? "true" : "false")" @onclick="AssignAsync">@Texts.Get("crm.email-bcc.unmatched.assign")</button>
+        </Footer>
+    </Modal>
+</AuthGate>
+
+@code {
+    private const string Url = "/api/crm/email-bcc/unmatched";
+
+    private List<EmailBccUnmatchedDto>? items;
+    private string? message;
+    private EmailBccUnmatchedDto? target;
+    private bool toCompany;
+    private Guid? pickedId;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        ApiResult<List<EmailBccUnmatchedDto>> result = await Api.GetAsync<List<EmailBccUnmatchedDto>>(Url);
+        items = result.Value ?? (result.Error is null ? [] : null);
+        message = result.Error;
+        if (items is null) { items = []; }
+    }
+
+    private void StartAssign(EmailBccUnmatchedDto item, bool company)
+    {
+        target = item;
+        toCompany = company;
+        pickedId = null;
+    }
+
+    private void CancelAssign()
+    {
+        target = null;
+        pickedId = null;
+    }
+
+    private async Task AssignAsync()
+    {
+        if (busy || target is null || pickedId is null) { return; }
+        busy = true;
+        var request = new EmailBccAssignRequest(toCompany ? pickedId : null, toCompany ? null : pickedId);
+        ApiResult<bool> result = await Api.PostAsync<bool>($"{Url}/{target.Id}/assign", request);
+        busy = false;
+        if (result.IsSuccess)
+        {
+            CancelAssign();
+            Toasts.Success(Texts.Get("crm.email-bcc.unmatched.assigned"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    private async Task DeleteAsync(EmailBccUnmatchedDto item)
+    {
+        ApiResult<bool> result = await Api.DeleteAsync($"{Url}/{item.Id}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.email-bcc.unmatched.deleted"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+}
