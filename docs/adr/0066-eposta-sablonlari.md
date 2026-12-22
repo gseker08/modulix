@@ -60,3 +60,11 @@ PR-C (otomasyon eylemi "Şablonla e-posta gönder"; migration, yeni izin ve `Cor
 - Aynı yayın sürümü, adım, kayıt ve alıcı için bir kez gönderilir (kuyruk satırının `Reference` özeti). Firma başına saatte 500 kural e-postası; aşılırsa adım 15 dakika bekler.
 - `support.ticket` otomasyon kataloğuna beyan edildi (olaylar: açıldı, güncellendi; alanlar: numara, konu, durum, öncelik, sorumlu, müşteri adı, başvuran, çözüm hedefi). Açıklama, iç not, mesaj, e-posta ve telefon beyan edilmez. Beyan "Bildirim gönder", onay ve akış adımlarını da talebe açar. Destek yanıtında talebe bağlı şablonlar da listelenir ve kayıtla doldurulur.
 - Yayın denetimi iletileri diğer adım denetimleri gibi Türkçedir.
+
+PR-D1 (ek dosya altyapısı; migration yalnız ekleme yapar, ek yükleyen kullanıcı yolu henüz yok):
+
+- `core.EmailTemplateAttachments` (RLS) şablonun ek üst verisidir; içerik dosya deposunda değişmez bir anahtarla durur (`StoredFiles` kullanılmaz). Şablon başına en çok 5 ek ve toplam 10 MB.
+- `platform.EmailAttachments` kuyruk satırının ekidir (kuyruk gibi RLS dışı; her sorguda açık `TenantId`). İçerik kopyalanmaz, anahtar paylaşılır. Çağıran yalnız `EmailMessage.AttachmentIds` verir; kuyruk kimlikleri tenant süzgecinde çözer, bulunamayanı reddeder.
+- Gönderimde içerik depoda yoksa e-posta kalıcı başarısız olur, depoya erişilemezse yeniden denenir; hiçbir durumda eksiz gönderilmez. Ekli iletide firma SMTP zaman aşımı 120 saniyedir.
+- Yetim içerik temizliği şablon eklerini ve gönderilmemiş (bekleyen ya da başarısız) e-postaların eklerini korur. Başarısız e-postanın içeriği tutulmaya devam eder (yeniden gönderilebilsin diye; bilinçli kabul). Dar bir yarış kalır: ek şablondan silindikten sonra, temizlik turu ile aynı anda kuyruğa yazılan e-postanın içeriği silinmiş olabilir; bu durumda e-posta eksiz gönderilmez, kalıcı başarısız olur. Deponun ham hata iletisi kuyruk satırına yazılmaz (sabit ileti; ayrıntı günlükte).
+- Ertelenen: zararlı içerik taraması (tarayıcı yok; tarama durumu alanı açılmadı).

@@ -209,6 +209,10 @@ Yerelden S3'e geçişte mevcut içerik `{kök}/{tenantId}/…` dizininden aynı 
 `tenant-export` içeriği `<dizin>/files/` altına depolama anahtarı adıyla kopyalar (anahtar ↔ dosya adı eşlemesi `core.StoredFiles.json`'dadır);
 `tenant-delete` veritabanı işlemi kesinleştikten sonra tenant'ın içerik dizinini de siler. İçerik silinemezse komut hata verir ve tekrar çalıştırılmalıdır.
 
+**E-posta ekleri (ADR-0066):** şablon eklerinin üst verisi `core.EmailTemplateAttachments`, kuyruktaki e-postaların ekleri
+`platform.EmailAttachments` tablosundadır; içerik aynı depodadır ve ikisi de `TenantId` ile dışa aktarma ve silme kapsamındadır.
+Gönderilmemiş (bekleyen ya da başarısız) e-postanın eki, şablon silinse de depoda korunur.
+
 **Sözleşme verisi (dilim 9):** kullanıcıların kaydettiği liste görünümleri ortak `core.GridViews` tablosundadır (ADR-0036; eski `contracts.ContractSavedViews` tablosu `ContractSavedViewsToGridViews` migration'ıyla taşınıp kaldırıldı), `TenantId` taşır; tenant dışa aktarma ve silme kapsamındadır. Sözleşme listesi CSV çıkışı (`contracts.contracts.export` izni) uygulama içinden yapılır ve her çıkış denetim kaydına (`Exported`: kim, kaç satır, hangi süzgeç) yazılır; tenant verisinin bütünüyle alınması için `tenant-export` kullanılır.
 
 **Denetim kaydı arşivi (`audit-archive`, ADR-0052):** `core.AuditLog` aylık bölümlüdür. Komut ayda bir zamanlanmış görev olarak çalıştırılır (ör. her ayın 2'si gece). Migrator bağlantısıyla çalışır ve şu işleri yapar:
