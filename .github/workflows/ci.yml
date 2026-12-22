@@ -189,7 +189,7 @@ jobs:
         run: |
           set -o pipefail
           dotnet test tests/Modulix.IntegrationTests/Modulix.IntegrationTests.csproj --configuration Release --no-build --list-tests > "$RUNNER_TEMP/integration-list.txt"
-          filter=$(bash scripts/ci-test-shard.sh "${{ matrix.shard }}" "$INTEGRATION_SHARDS" < "$RUNNER_TEMP/integration-list.txt")
+          filter=$(CI_SHARD_EXPECTED_FILE="$RUNNER_TEMP/integration-expected.txt" bash scripts/ci-test-shard.sh "${{ matrix.shard }}" "$INTEGRATION_SHARDS" < "$RUNNER_TEMP/integration-list.txt")
           echo "INTEGRATION_FILTER=$filter" >> "$GITHUB_ENV"
           echo "Parca ${{ matrix.shard }}/$INTEGRATION_SHARDS filtresi:"
           echo "$filter" | tr '|' '\n'
@@ -201,6 +201,18 @@ jobs:
             --filter "$INTEGRATION_FILTER" \
             --results-directory "$RUNNER_TEMP/trx" --logger "trx;LogFileName=integration.trx" \
             2>&1 | tee "$RUNNER_TEMP/steplogs/integration-tests.log"
+
+      # Filtre bu parcaya dusen testlerin hepsiyle eslesmeli: eksik eslesme sessizce test atlar (dotnet test yine yesil biter).
+      # Beklenen sayi liste satiridir; listede tek satir gorunen [Theory] birden cok sonuc verebildigi icin fazlasi hata degildir.
+      - name: Kosan test sayisini denetle
+        run: |
+          expected=$(cat "$RUNNER_TEMP/integration-expected.txt")
+          actual=$(grep -o '<UnitTestResult ' "$RUNNER_TEMP/trx/integration.trx" | wc -l)
+          echo "Beklenen en az $expected test, kosan $actual."
+          if [ "$actual" -lt "$expected" ]; then
+            echo "::error title=integration-${{ matrix.shard }}::Parca filtresi eksik eslesti: beklenen $expected test, kosan $actual (scripts/ci-test-shard.sh)."
+            exit 1
+          fi
 
       - name: Hata durumunda SQL Server kayitlari
         if: failure()

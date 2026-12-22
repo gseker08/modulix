@@ -17,6 +17,9 @@
 # - Filtre sinif icin `FullyQualifiedName~<Sinif>.` bicimindedir (sondaki nokta onemli: `Foo.` filtresi `FooBar`
 #   sinifini yakalamaz), dilim icin `FullyQualifiedName=<Sinif>.<Yontem>` (tam eslesme; [Theory] satirlari birlikte kalir).
 # - Parca bos kalirsa (birim sayisi parcadan azsa) hicbir testle eslesmeyen bir ifade yazilir.
+# - Sessiz atlamaya karsi: listede `Modulix.IntegrationTests.` ile baslamayan test adi varsa (ozel DisplayName) betik
+#   hata verir. CI_SHARD_EXPECTED_FILE verilirse parcanin beklenen test sayisi (liste satiri) o dosyaya yazilir;
+#   ci.yml kosudan sonra TRX'teki sonuc sayisini bununla karsilastirir (filtre eksik eslesirse job kirmizi olur).
 set -euo pipefail
 
 shard="${1:?parca numarasi gerekli (1..N)}"
@@ -35,10 +38,30 @@ if ! [[ "$limit" =~ ^[0-9]+$ ]] || ((limit < 1)); then
   exit 2
 fi
 
-# Birimler: "<sure>\t<ad>\t<filtre>" satirlari. Test adinin ilk uc parcasi sinif adidir
+if [ ! -r "$timings" ]; then
+  echo "uyari: sure dosyasi okunamadi ($timings); butun sinif sureleri test sayisindan tahmin edilecek" >&2
+fi
+
+list=$(cat)
+tests=$(echo "$list" | grep -E '^[[:space:]]+Modulix\.IntegrationTests\.' || true)
+
+if [ -z "$tests" ]; then
+  echo "test listesi bos; --list-tests ciktisi okunamadi" >&2
+  exit 3
+fi
+
+# Girintili (test) satirlarin hepsi beklenen onekle baslamali; yoksa o testler hicbir parcaya girmez.
+unknown=$(echo "$list" | grep -E '^[[:space:]]+[^[:space:]]' | grep -vE '^[[:space:]]+Modulix\.IntegrationTests\.' || true)
+if [ -n "$unknown" ]; then
+  echo "test listesinde taninmayan ad var (ozel DisplayName?); bu testler hicbir parcada kosmazdi:" >&2
+  echo "$unknown" | head -n 20 >&2
+  exit 3
+fi
+
+# Birimler: "<sure>\t<ad>\t<filtre>\t<liste satiri sayisi>" satirlari. Test adinin ilk uc parcasi sinif adidir
 # (Modulix.IntegrationTests.<Sinif>.<Yontem>(...)); [Theory] satirlari parantezden kesilip tek yonteme iner.
 units=$(
-  grep -E '^[[:space:]]+Modulix\.IntegrationTests\.' \
+  echo "$tests" \
     | sed -E 's/^[[:space:]]+//; s/\(.*$//' \
     | LC_ALL=C sort \
     | awk -F. -v timings="$timings" -v limit="$limit" '
@@ -54,6 +77,7 @@ units=$(
           if (!(cls in tests)) { order[++n] = cls; short[cls] = $3 }
           tests[cls]++
           if ($0 != last) { method[cls, ++methods[cls]] = $0; last = $0 }
+          rows[cls, methods[cls]]++
         }
         END {
           for (c = 1; c <= n; c++) {
@@ -67,41 +91,38 @@ units=$(
               if (pieces > methods[cls]) pieces = methods[cls]
             }
             if (pieces < 2) {
-              printf "%.1f\t%s\tFullyQualifiedName~%s.\n", weight, cls, cls
+              printf "%.1f\t%s\tFullyQualifiedName~%s.\t%d\n", weight, cls, cls, tests[cls]
               continue
             }
 
             # Yontemler ada gore sirali; sirayla dilimlere dagitilir.
-            for (p = 0; p < pieces; p++) { filter[p] = ""; size[p] = 0 }
+            for (p = 0; p < pieces; p++) { filter[p] = ""; size[p] = 0; listed[p] = 0 }
             for (m = 1; m <= methods[cls]; m++) {
               p = (m - 1) % pieces
               filter[p] = filter[p] (size[p] > 0 ? "|" : "") "FullyQualifiedName=" method[cls, m]
               size[p]++
+              listed[p] += rows[cls, m]
             }
             for (p = 0; p < pieces; p++)
-              printf "%.1f\t%s#%d/%d\t%s\n", weight * size[p] / methods[cls], cls, p + 1, pieces, filter[p]
+              printf "%.1f\t%s#%d/%d\t%s\t%d\n", weight * size[p] / methods[cls], cls, p + 1, pieces, filter[p], listed[p]
           }
         }' \
     | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2
 )
 
-if [ -z "$units" ]; then
-  echo "test listesi bos; --list-tests ciktisi okunamadi" >&2
-  exit 3
-fi
-
 selected=$(
-  echo "$units" | awk -F'\t' -v shard="$shard" -v count="$count" '
+  echo "$units" | awk -F'\t' -v shard="$shard" -v count="$count" -v expected="${CI_SHARD_EXPECTED_FILE:-}" '
     {
       # En az yuklu parcayi bul (esitlikte en kucuk numara).
       best = 1
       for (i = 2; i <= count; i++) if (load[i] + 0 < load[best] + 0) best = i
       load[best] += $1
-      if (best == shard) picked[++n] = $3
+      if (best == shard) { picked[++n] = $3; total += $4 }
     }
     END {
       for (i = 1; i <= n; i++) print picked[i]
-      printf "#yuk %.0f sn (tahmini toplam test suresi)\n", load[shard] > "/dev/stderr"
+      printf "#yuk %.0f sn (tahmini toplam test suresi), %d test\n", load[shard], total > "/dev/stderr"
+      if (expected != "") printf "%d\n", total > expected
     }'
 )
 
