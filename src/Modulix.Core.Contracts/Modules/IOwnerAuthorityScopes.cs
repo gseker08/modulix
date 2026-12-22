@@ -11,9 +11,6 @@ public enum OwnerRunStopReason
 
     /// <summary>Sahibin tenant'ta etkin üyeliği yok (pasif, destek ya da başka tenant).</summary>
     OwnerNotActiveMember = 3,
-
-    /// <summary>Çağrı, sahip yetkisine izinli bir zamanlanmış işin içinden yapılmadı.</summary>
-    NotInJobContext = 4,
 }
 
 /// <summary>Sahip yetkisiyle çalışmanın sonucu: iş çalıştı (<see cref="Value"/>) ya da çalışmadan durduruldu (<see cref="Stopped"/>).</summary>
