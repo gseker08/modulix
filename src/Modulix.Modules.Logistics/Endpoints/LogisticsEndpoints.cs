@@ -220,6 +220,19 @@ internal static class LogisticsEndpoints
                 : RecordProblems.ToProblem(result.Error!);
         });
 
+        group.MapGet("/profitability/routes/export", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
+        {
+            if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
+            {
+                return problem;
+            }
+
+            var result = await profitability.ExportRoutesAsync(start, end, ct);
+            return result.IsSuccess
+                ? Results.File(System.Text.Encoding.UTF8.GetBytes(result.Value!), "text/csv; charset=utf-8", $"lojistik-karlilik-guzergah-{from}-{to}.csv")
+                : RecordProblems.ToProblem(result.Error!);
+        });
+
         group.MapGet("/trips/{id:guid}/check", async (Guid id, ITripPlanner planner, CancellationToken ct) =>
         {
             var result = await planner.CheckAsync(id, ct);

@@ -12857,6 +12857,7 @@
   "logistics.profitability.col.route": "Route",
   "logistics.profitability.route.unspecified": "Not specified",
   "logistics.profitability.route.note": "Route = the pickup and delivery city and country of the shipment. The cost of a single-route trip is written directly to that route; the cost of a multi-route trip is not allocated and is counted as an \"unallocated trip\". Unpriced shipments do not appear in route rows.",
+  "logistics.profitability.route.lanes": "{0} saved lanes",
   "logistics.expenses.subtitle": "Decide on trip expenses awaiting approval.",
   "logistics.expenses.count": "{0} {0:plural:expense|expenses}",
   "logistics.expenses.section": "Expense",

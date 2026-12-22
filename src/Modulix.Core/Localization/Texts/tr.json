@@ -12857,6 +12857,7 @@
   "logistics.profitability.col.route": "Güzergâh",
   "logistics.profitability.route.unspecified": "Belirtilmemiş",
   "logistics.profitability.route.note": "Güzergâh = sevkiyatın alış ve teslim şehri ile ülkesi. Tek güzergâhlı seferin maliyeti o güzergâha doğrudan yazılır; birden çok güzergâhlı seferin maliyeti dağıtılmaz ve \"dağıtılmayan sefer\" olarak sayılır. Navlunsuz sevkiyatlar güzergâh satırında yer almaz.",
+  "logistics.profitability.route.lanes": "{0} kayıtlı güzergâh",
   "logistics.expenses.subtitle": "Onay bekleyen sefer masraflarını karara bağlayın.",
   "logistics.expenses.count": "{0} masraf",
   "logistics.expenses.section": "Masraf",
