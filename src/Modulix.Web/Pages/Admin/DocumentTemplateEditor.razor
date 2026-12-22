@@ -131,10 +131,11 @@
                         </div>
                     </div>
                 </TabPanel>
-                <TabPanel State="tabs" Key="icerik">
-                    <DocumentTemplateContentTab Rows="rows" Entity="SelectedEntity" CommonFields="catalog?.CommonFields ?? []" Errors="errors" Disabled="@(busy || ReadOnly)" />
-                </TabPanel>
             </fieldset>
+            @* İçerik fieldset dışındadır: salt okunurda da dil sekmeleri gezilebilmeli; alanlar Disabled ile kapanır. *@
+            <TabPanel State="tabs" Key="icerik">
+                <DocumentTemplateContentTab Rows="rows" Entity="SelectedEntity" CommonFields="catalog?.CommonFields ?? []" Errors="errors" Disabled="@(busy || ReadOnly)" />
+            </TabPanel>
             @* Önizleme salt okunurda da kullanılabilmeli; bu yüzden fieldset dışındadır. *@
             <TabPanel State="tabs" Key="onizleme">
                 @if (Id is null)
@@ -248,6 +249,9 @@
 
         loadedOnce = true;
         loadedId = Id;
+        conflict = false;
+        message = null;
+        errors = null;
         await Session.EnsureLoadedAsync();
         if (!Session.Can(CoreAccess.ReadTemplates))
         {
@@ -356,8 +360,9 @@
 
         if (result.Status == HttpStatusCode.Conflict && Id is not null)
         {
+            // 409 hem sürüm çakışmasında hem ad tekrarında döner; sunucunun iletisi gerçek nedeni söyler.
             conflict = true;
-            message = Texts.Get("templates.conflict");
+            message = string.IsNullOrEmpty(result.Error) ? Texts.Get("templates.conflict") : result.Error;
             return;
         }
 
