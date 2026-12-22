@@ -20,7 +20,7 @@ public sealed record ImportRollbackOutcome(ImportRun Run, int Removed, int Alrea
 /// kayda bağlı ya da yetkinin yetmediği kayıt da silinmez; hepsi nedeniyle raporlanır. İşlem hepsi-ya-da-hiç değildir: silinebilen silinir.
 /// </summary>
 public sealed class ImportRollback(
-    ModulixDbContext db, IRecordPipeline pipeline, ICurrentAccess access, ITenantContextAccessor tenant)
+    ModulixDbContext db, IRecordPipeline pipeline, ICurrentAccess access, ITenantContextAccessor tenant, IModuleLicense license)
 {
     public const int ReasonMaxLength = 300;
 
@@ -43,6 +43,14 @@ public sealed class ImportRollback(
         if (run is null || (!seesAll && run.UserId != current.UserId))
         {
             return RecordResult<ImportRollbackOutcome>.Fail(RecordErrorCode.NotFound, ServerMessages.Import.RunNotFound);
+        }
+
+        // Geri alma kayıt siler: lisans süresi ve ek süresi biten modül salt okunurdur (ADR-0028), bu uç RequireModule süzgecinden geçmez.
+        string moduleKey = AccessKeys.ModuleOf(run.EntityKey);
+        if ((await license.GetAsync(current.TenantId, cancellationToken)).TryGetValue(moduleKey, out ModuleLicenseInfo? info)
+            && info.Phase == EntitlementPhase.ReadOnly)
+        {
+            return RecordResult<ImportRollbackOutcome>.Fail(RecordErrorCode.PermissionDenied, ServerMessages.Access.ModuleReadOnly(moduleKey));
         }
 
         if (!run.CanRollBack || run.CorrelationId is not { } correlation)
