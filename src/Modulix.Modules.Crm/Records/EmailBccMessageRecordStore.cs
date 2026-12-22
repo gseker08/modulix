@@ -60,6 +60,18 @@ internal sealed class EmailBccMessageRecordStore(CrmStoreContext context, EmailB
         Field.ReadOnly<EmailBccMessage>("expiresAt", m => m.ExpiresAt?.ToString("O", CultureInfo.InvariantCulture)),
     ];
 
+    // Çizelge kaynağı (EmailBccTimelineSource) süzgeçleri: yalnız firma/kişiye bağlı (eşleşen ya da atanan) iletiler; sahip süzgeci RestrictAsync'tedir.
+    protected override IReadOnlyDictionary<string, RecordFilter<EmailBccMessage>> Filters { get; } = new Dictionary<string, RecordFilter<EmailBccMessage>>
+    {
+        ["linkedCompanyId"] = (q, v, ctx) => FilterValue.Id(v) is { } id
+            ? q.Where(m => m.Status != EmailBccStatus.Unmatched && ctx.Data.Set<EmailBccLink>().Any(l => l.MessageId == m.Id && l.CompanyId == id))
+            : null,
+        ["linkedContactId"] = (q, v, ctx) => FilterValue.Id(v) is { } id
+            ? q.Where(m => m.Status != EmailBccStatus.Unmatched && ctx.Data.Set<EmailBccLink>().Any(l => l.MessageId == m.Id && l.ContactId == id))
+            : null,
+        ["receivedBefore"] = (q, v, _) => FilterValue.Time(v) is { } time ? q.Where(m => m.ReceivedAt < time) : null,
+    };
+
     protected override IOrderedQueryable<EmailBccMessage> Order(IQueryable<EmailBccMessage> source) => source.OrderByDescending(m => m.ReceivedAt);
 
     protected override IQueryable<EmailBccMessage> Search(IQueryable<EmailBccMessage> source, string term) =>
