@@ -25,7 +25,7 @@ namespace Modulix.IntegrationTests;
 /// ADR-0024 dilim 4: mesaj ekleri (tür/imza doğrulaması, iç not görünürlüğü), gelen kanal girişi (tekrar, eşleştirme, otomatik yanıt, gönderen doğrulaması, sel sınırı),
 /// memnuniyet anketi (süreli tek kullanımlık bağlantı, düşük puan, yeni döngü), CSV dışa aktarma ve toplu işlem. Her özellik mutlu yol, doğrulama, yetki ve tenant izolasyonuyla sınanır.
 /// </summary>
-public class SupportChannelTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public class SupportChannelTests : IClassFixture<ModulixApiFactory>
 {
     private static readonly string[] AgentPermissions = [TicketsRead, TicketsCreate, TicketsWrite, TicketsTake, TicketsResolve, MessagesReply, NotesWrite, InternalRead];
     private static readonly string[] LeadPermissions = [.. AgentPermissions, TicketsAssign, TicketsClose, TicketsReopen, TicketsCancel, PriorityOverride, SlaRecalculate, TicketsMerge];
@@ -39,12 +39,8 @@ public class SupportChannelTests : IClassFixture<ModulixApiFactory>, IAsyncLifet
     {
         this.factory = factory;
         // Anket bağlantısı genel adresle kurulur; testte adres ayarlıdır.
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("public-url", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     private sealed record Setup(Tenant Tenant, Guid PartyId, ModulixUser Manager, ModulixUser Lead, ModulixUser Agent, ModulixUser Agent2, ModulixUser Viewer, ModulixUser Integration, ModulixUser Writer);
 

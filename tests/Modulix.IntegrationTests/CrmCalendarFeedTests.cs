@@ -21,7 +21,7 @@ namespace Modulix.IntegrationTests;
 /// Takvim aboneliği (ICS): oturumlu bağlantı yönetimi ve herkese açık akış. Mutlu yol, kapsam (yalnız sorumlu olunan, iptal edilmemiş),
 /// özel aktivite gizliliği, tek tip 404, yenileme/iptal, süre, pasif üye, ayar, tenant izolasyonu, yetki, özet saklama, hız sınırı ve lisans.
 /// </summary>
-public sealed class CrmCalendarFeedTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public sealed class CrmCalendarFeedTests : IClassFixture<ModulixApiFactory>
 {
     private const string Feed = "/api/crm/calendar-feed";
     private const string FeedRecords = "/api/records/crm.calendar-feed";
@@ -35,12 +35,8 @@ public sealed class CrmCalendarFeedTests : IClassFixture<ModulixApiFactory>, IAs
     public CrmCalendarFeedTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("public-url", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     // ---- 1, 4. Mutlu yol, kapsam, gizlilik, iptal ----
 
