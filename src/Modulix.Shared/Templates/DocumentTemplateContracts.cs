@@ -16,3 +16,12 @@ public sealed record SaveDocumentTemplateRequest(
 
 /// <summary>Kullanılabilir kayıt türleri, alanları ve kayıt türünden bağımsız alanlar.</summary>
 public sealed record DocumentTemplateCatalogDto(IReadOnlyList<TemplateEntityDto> Entities, IReadOnlyList<string> CommonFields);
+
+/// <summary>Kayıttan oluşturulabilecek (görünen ve etkin) şablon ve dolu dilleri.</summary>
+public sealed record DocumentTemplateChoiceDto(Guid Id, string Name, string? DocumentKind, IReadOnlyList<string> Languages);
+
+/// <summary>Kayıttan belge oluşturma ve önizleme isteği. <see cref="Attach"/>: PDF kaydın dosyalarına da eklenir.</summary>
+public sealed record GenerateDocumentRequest(Guid RecordId, string? EntityKey = null, string? Language = null, string? FileName = null, bool Attach = false);
+
+/// <summary>Doldurulmuş önizleme; gövde temizlenmiş HTML'dir, üst/alt bilgi düz metindir.</summary>
+public sealed record DocumentPreviewDto(string Language, string FileName, string BodyHtml, string HeaderText, string FooterText);

@@ -17912,6 +17912,8 @@
   "templates.server.document-too-many-pages": "A document can have at most {0} pages.",
   "templates.server.document-render-failed": "The document could not be created: the content does not fit on the page or contains a character the font does not have (for example an emoji).",
   "templates.server.document-renderer-busy": "Many documents are being created right now; please try again shortly.",
+  "templates.server.document-entity-mismatch": "The template is not defined for this record type.",
+  "templates.server.document-read-required": "Creating a document also requires permission to view templates.",
   "templates.document.sample": "SAMPLE",
   "templates.document.page-number": "Page {0} / {1}",
   "templates.server.attachment-selection": "One of the selected attachments is not on this template.",

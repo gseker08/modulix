@@ -113,6 +113,12 @@ public static class TemplateMessages
     public static ServerMessage DocumentEntityRequired =>
         ServerMessage.Of("templates.server.entity-required", "Kayıt türü seçilmeli.");
 
+    public static ServerMessage DocumentEntityMismatch =>
+        ServerMessage.Of("templates.server.document-entity-mismatch", "Şablon bu kayıt türü için tanımlanmamış.");
+
+    public static ServerMessage DocumentReadRequired =>
+        ServerMessage.Of("templates.server.document-read-required", "Belge oluşturmak için şablonları görme izni de gerekir.");
+
     public static ServerMessage DocumentTextsRequired =>
         ServerMessage.Of("templates.server.document-texts-required", "En az bir dilde gövde girilmeli.");
 

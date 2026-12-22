@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
@@ -22,10 +24,11 @@ namespace Modulix.Infrastructure.Templates;
 /// Metin satırlarının yabancı anahtarı tenant taşımadığı için metinler yalnızca görünürlük kuralıyla yüklenen şablon üzerinden okunur ve yazılır;
 /// şablon kimliği istemci gövdesinden alınmaz. Denetim kaydı içerik taşımaz (yalnızca diller ve uzunluk özeti).
 /// </summary>
-internal sealed class DocumentTemplateAdministration(
+internal sealed partial class DocumentTemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, IAuditWriter audit, TimeProvider time,
     TemplateGuard guard, IDocumentRenderer renderer, ITenantLogo logos, ITenantSettings settings, INotificationRecipients recipients,
-    ITextCatalog catalog) : IDocumentTemplateAdministration
+    ITextCatalog catalog, ICurrentAccess access, IModuleLicense license, IRecipientLanguage languages, ILookupLabels lookups, IFileStore files,
+    IEnumerable<IRecordCorrespondent> correspondents, IRecordAccess recordAccess) : IDocumentTemplateAdministration
 {
     public async Task<IReadOnlyList<DocumentTemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -92,8 +95,7 @@ internal sealed class DocumentTemplateAdministration(
         TimeZoneInfo zone = RegionalTime.Find(await settings.GetValueAsync(CoreModule.SettingKeys.TimeZone, cancellationToken));
         string today = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         string preparedBy = (await recipients.FindAsync(tenant.UserId, cancellationToken))?.DisplayName ?? string.Empty;
-        string company = await db.Companies.AsNoTracking().OrderByDescending(c => c.IsDefault).ThenBy(c => c.Name)
-            .Select(c => c.Name).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+        string company = await DefaultCompanyNameAsync(cancellationToken);
         Dictionary<string, string> labels = modules.AutomationFieldsOf(template.EntityKey)
             .ToDictionary(f => TemplateRules.FieldPrefix + f.Name, f => $"[{f.Label}]", StringComparer.Ordinal);
 

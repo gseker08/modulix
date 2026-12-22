@@ -17912,6 +17912,8 @@
   "templates.server.document-too-many-pages": "Belge en çok {0} sayfa olabilir.",
   "templates.server.document-render-failed": "Belge oluşturulamadı: içerik sayfaya sığmıyor ya da yazı tipinde olmayan bir karakter (ör. emoji) var.",
   "templates.server.document-renderer-busy": "Şu anda çok sayıda belge oluşturuluyor; biraz sonra yeniden deneyin.",
+  "templates.server.document-entity-mismatch": "Şablon bu kayıt türü için tanımlanmamış.",
+  "templates.server.document-read-required": "Belge oluşturmak için şablonları görme izni de gerekir.",
   "templates.document.sample": "ÖRNEK",
   "templates.document.page-number": "Sayfa {0} / {1}",
   "templates.server.attachment-selection": "Seçilen eklerden biri bu şablonda yok.",

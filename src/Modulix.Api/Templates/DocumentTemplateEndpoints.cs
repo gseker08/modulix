@@ -36,6 +36,37 @@ internal static class DocumentTemplateEndpoints
                     : NotFound()))
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
+        group.MapGet("/available", (string? entityKey, IDocumentTemplateAdministration admin, CancellationToken ct) =>
+            TemplateEndpoints.RunAsync(async () => Results.Ok((await admin.AvailableAsync(entityKey, ct))
+                .Select(t => new DocumentTemplateChoiceDto(t.Id, t.Name, t.DocumentKind, t.Languages)).ToList())))
+            .RequirePermission(CoreModule.Permissions.GenerateDocuments);
+
+        group.MapPost("/{id:guid}/generate/preview", (Guid id, GenerateDocumentRequest request, IDocumentTemplateAdministration admin, CancellationToken ct) =>
+            TemplateEndpoints.RunAsync(async () =>
+                await admin.PreviewGenerationAsync(id, ToInput(request), ct) is { } preview
+                    ? Results.Ok(new DocumentPreviewDto(preview.Language, preview.FileName, preview.BodyHtml, preview.HeaderText, preview.FooterText))
+                    : NotFound()))
+            .RequirePermission(CoreModule.Permissions.GenerateDocuments);
+
+        group.MapPost("/{id:guid}/generate", (
+            Guid id, GenerateDocumentRequest request, IDocumentTemplateAdministration admin, HttpContext http, CancellationToken ct) =>
+            TemplateEndpoints.RunAsync(async () =>
+            {
+                if (await admin.GenerateAsync(id, ToInput(request), ct) is not { } result)
+                {
+                    return NotFound();
+                }
+
+                if (result.Error is { } error)
+                {
+                    return RecordProblems.ToProblem(error);
+                }
+
+                http.Response.Headers.ContentLanguage = result.Language;
+                return Results.File(result.File!.Content, "application/pdf", result.File.FileName);
+            }))
+            .RequirePermission(CoreModule.Permissions.GenerateDocuments);
+
         group.MapPost("/", (SaveDocumentTemplateRequest request, IDocumentTemplateAdministration admin, CancellationToken ct) =>
             TemplateEndpoints.RunAsync(async () =>
             {
@@ -84,6 +115,9 @@ internal static class DocumentTemplateEndpoints
     private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, TemplateMessages.NotFound);
 
     private static IResult Created(DocumentTemplateView view) => Results.Created($"/api/templates/documents/{view.Id}", ToDto(view));
+
+    private static DocumentGenerateInput ToInput(GenerateDocumentRequest request) =>
+        new(request.RecordId, request.EntityKey, request.Language, request.FileName, request.Attach);
 
     private static DocumentTemplateInput ToInput(SaveDocumentTemplateRequest request)
     {

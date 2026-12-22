@@ -17912,6 +17912,8 @@
   "templates.server.document-too-many-pages": "Sənəd ən çox {0} səhifə ola bilər.",
   "templates.server.document-render-failed": "Sənəd yaradıla bilmədi: məzmun səhifəyə sığmır və ya şriftdə olmayan bir simvol (məs. emoji) var.",
   "templates.server.document-renderer-busy": "Hazırda çoxlu sənəd yaradılır; bir az sonra yenidən cəhd edin.",
+  "templates.server.document-entity-mismatch": "Şablon bu qeyd növü üçün təyin edilməyib.",
+  "templates.server.document-read-required": "Sənəd yaratmaq üçün şablonlara baxmaq icazəsi də lazımdır.",
   "templates.document.sample": "NÜMUNƏ",
   "templates.document.page-number": "Səhifə {0} / {1}",
   "templates.server.attachment-selection": "Seçilmiş qoşmalardan biri bu şablonda yoxdur.",
