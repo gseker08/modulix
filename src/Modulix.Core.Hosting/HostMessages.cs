@@ -238,6 +238,57 @@ public static class HostMessages
         public static ServerMessage InvalidCredentials => ServerMessage.Of("host.server.auth.invalid-credentials", "E-posta veya şifre hatalı.");
     }
 
+    /// <summary>Sistem duyurusu uçları (ADR-0073).</summary>
+    public static class SystemAnnouncements
+    {
+        public static ServerMessage NotFound => ServerMessage.Of("host.server.system-announcement.not-found", "Sistem duyurusu bulunamadı.");
+
+        public static ServerMessage VersionConflict =>
+            ServerMessage.Of("host.server.system-announcement.version-conflict", "Duyuru başka biri tarafından değiştirildi; sayfayı yenileyip yeniden deneyin.");
+
+        public static ServerMessage NotDraft =>
+            ServerMessage.Of("host.server.system-announcement.not-draft", "Bu işlem yalnızca taslak duyuruda yapılabilir.");
+
+        public static ServerMessage NotPublished =>
+            ServerMessage.Of("host.server.system-announcement.not-published", "Yalnızca yayındaki duyuru geri çekilebilir.");
+
+        public static ServerMessage Withdrawn => ServerMessage.Of("host.server.system-announcement.withdrawn", "Geri çekilen duyuru düzenlenemez.");
+
+        public static ServerMessage NotDismissible => ServerMessage.Of("host.server.system-announcement.not-dismissible", "Bu duyuru kapatılamaz.");
+
+        public static ServerMessage TitleRequired => ServerMessage.Of("host.server.system-announcement.title-required", "Başlık zorunludur.");
+
+        public static ServerMessage TitleTooLong => ServerMessage.Of("host.server.system-announcement.title-too-long", "Başlık en çok 200 karakter olabilir.");
+
+        public static ServerMessage TitleInvalid => ServerMessage.Of("host.server.system-announcement.title-invalid", "Başlık satır sonu gibi denetim karakteri içeremez.");
+
+        public static ServerMessage BodyRequired => ServerMessage.Of("host.server.system-announcement.body-required", "Duyuru metni zorunludur.");
+
+        public static ServerMessage BodyTooLong => ServerMessage.Of("host.server.system-announcement.body-too-long", "Duyuru metni en çok 4000 karakter olabilir.");
+
+        public static ServerMessage KindInvalid => ServerMessage.Of("host.server.system-announcement.kind-invalid", "Geçerli bir duyuru türü seçin.");
+
+        public static ServerMessage TargetKindInvalid => ServerMessage.Of("host.server.system-announcement.target-kind-invalid", "Geçerli bir hedef seçin.");
+
+        public static ServerMessage AudienceInvalid => ServerMessage.Of("host.server.system-announcement.audience-invalid", "Bandı kimin göreceğini seçin.");
+
+        public static ServerMessage ModuleRequired => ServerMessage.Of("host.server.system-announcement.module-required", "Hedef modülü seçin.");
+
+        public static ServerMessage ModuleUnknown => ServerMessage.Of("host.server.system-announcement.module-unknown", "Bu modül hedef olarak seçilemez.");
+
+        public static ServerMessage TargetsRequired => ServerMessage.Of("host.server.system-announcement.targets-required", "En az bir firma seçin.");
+
+        public static ServerMessage TargetsUnknown => ServerMessage.Of("host.server.system-announcement.targets-unknown", "Seçilen firmalardan bazıları bulunamadı.");
+
+        public static ServerMessage EndsBeforeStart => ServerMessage.Of("host.server.system-announcement.ends-before-start", "Bitiş, başlangıçtan sonra olmalıdır.");
+
+        public static ServerMessage EndsInPast => ServerMessage.Of("host.server.system-announcement.ends-in-past", "Bitişi geçmiş duyuru yayınlanamaz.");
+
+        public static ServerMessage Locked => ServerMessage.Of("host.server.system-announcement.locked", "Yayınlanan duyuruda bu alan değiştirilemez.");
+
+        public static ServerMessage VersionRequired => ServerMessage.Of("host.server.system-announcement.version-required", "Sürüm bilgisi zorunludur.");
+    }
+
     /// <summary>Platform uçları.</summary>
     public static class Platform
     {

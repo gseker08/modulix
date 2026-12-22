@@ -256,6 +256,9 @@ public static class PersistenceSetup
 
         // Platform yönetimi (Y4); ITenantScopeFactory'yi host kaydeder (tenant bağlamını o kurar).
         services.AddScoped<IPlatformAdministration, PlatformAdministration>();
+        services.AddScoped<Modulix.Infrastructure.Announcements.SystemAnnouncementVisibility>();
+        services.AddScoped<Modulix.Core.Announcements.ISystemAnnouncementAdministration, Modulix.Infrastructure.Announcements.SystemAnnouncementAdministration>();
+        services.AddScoped<Modulix.Core.Announcements.ISystemAnnouncementInbox, Modulix.Infrastructure.Announcements.SystemAnnouncementInbox>();
 
         // Denetim kaydı okuma (Y5).
         services.AddScoped<IAuditLog, AuditLog>();

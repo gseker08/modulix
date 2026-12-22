@@ -88,6 +88,12 @@ public static class PlatformAccessRules
         ["POST /api/platform/tenants/{tenantId}/billing"] = Fin,
         ["POST /api/platform/billing/{id}/paid"] = Fin,
         ["POST /api/platform/billing/{id}/cancel"] = Fin,
+        // Sistem duyuruları (ADR-0073): taslak, yayın, geri çekme; Operasyon yönetir.
+        ["POST /api/platform/system-announcements"] = Ops,
+        ["PUT /api/platform/system-announcements/{id}"] = Ops,
+        ["DELETE /api/platform/system-announcements/{id}"] = Ops,
+        ["POST /api/platform/system-announcements/{id}/publish"] = Ops,
+        ["POST /api/platform/system-announcements/{id}/withdraw"] = Ops,
         ["POST /api/platform/team"] = PlatformRole.Owner,
         ["PUT /api/platform/team/{userId}"] = PlatformRole.Owner,
     };
