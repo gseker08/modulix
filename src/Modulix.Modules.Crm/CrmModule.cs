@@ -95,6 +95,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string DuplicateScansRun = "crm.duplicate-scans.run";
         public const string DuplicateScansRead = "crm.duplicate-scans.read";
 
+        // Toplu silme (veri katmanı): iş tanımlama/çalıştırma/durdurma ve iş ile çalışma sonuçlarını görüntüleme.
+        public const string BulkDeletesRun = "crm.bulk-deletes.run";
+        public const string BulkDeletesRead = "crm.bulk-deletes.read";
+
         // Fırsat yaşam döngüsü (ADR-0017). Aşama değiştirme/bekletme ve kapatma (kazan/kaybet/iptal), mevcut rollerin davranışı
         // bozulmasın diye yazma izniyle de yapılabilir; yeniden açma ve dışa aktarma kesinlikle ayrı izindir ve hiçbir hazır rolde yoktur.
         public const string OpportunitiesChangeStage = "crm.opportunities.change-stage";
@@ -364,6 +368,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.DuplicateRulesManage, "Mükerrer algılama kuralı tanımlar, yayınlar ve yayından kaldırır", "Mükerrer kuralları"),
         new(Permissions.DuplicateScansRun, "Toplu mükerrer taraması başlatır, siler ve mükerrer değil olarak işaretler", "Mükerrer taraması"),
         new(Permissions.DuplicateScansRead, "Toplu mükerrer taraması sonuçlarını görüntüler ve dışa aktarır", "Mükerrer taraması"),
+        new(Permissions.BulkDeletesRun, "Toplu silme işi tanımlar, çalıştırır ve durdurur", "Toplu silme"),
+        new(Permissions.BulkDeletesRead, "Toplu silme işlerini ve çalışma sonuçlarını görüntüler", "Toplu silme"),
         new(Permissions.QuickCampaignsRead, "Hızlı kampanyaları ve sonuçlarını görüntüler", "Hızlı kampanyalar"),
         new(Permissions.QuickCampaignsRun, "Seçili kayıtlar için hızlı kampanya çalıştırır", "Hızlı kampanyalar"),
         new(Permissions.ActivitiesRead, "Aktiviteleri görüntüler", "Aktiviteler"),
