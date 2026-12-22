@@ -1,3 +1,5 @@
+using Modulix.Core.Contracts.Persistence;
+
 namespace Modulix.Modules.Crm.Domain;
 
 /// <summary>Toplu silme işinin kayıt türü.</summary>
@@ -84,7 +86,7 @@ public static class BulkDeleteLimits
 }
 
 /// <summary>
-/// Toplu silme işi (ADR-0072 uzantısı): ölçüt, yaş, çalışma kipi ve sahibin kimliği. Kayıt boru hattına girmeyen sistem tablosudur;
+/// Toplu silme işi (ADR-0072 uzantısı): ölçüt, yaş, çalışma kipi ve sahibin kimliği. Kayıt boru hattından geçen bir kayıttır ("crm.bulk-delete"; yazma yalnızca toplu silme servisinin açtığı kapıyla, denetim ve olay dahil);
 /// <see cref="OwnerMembershipId"/> modülden <c>platform.Memberships</c>'e yabancı anahtar kurulamadığı için (Core iç türü) yalnızca değer olarak tutulur.
 /// </summary>
 public sealed class BulkDeleteJob : CrmEntity
@@ -142,8 +144,8 @@ public sealed class BulkDeleteJob : CrmEntity
     public DateTimeOffset? LastRunAt { get; internal set; }
 }
 
-/// <summary>Bir işin tek çalışması. Tenant başına aynı anda en çok bir çalışma Running olabilir (filtreli benzersiz dizin).</summary>
-public sealed class BulkDeleteRun : CrmEntity
+/// <summary>Bir işin tek çalışması (günlük satırı: <see cref="IJournalWriter"/> ile yazılır; sayaçları <c>ExecuteUpdate</c> günceller). Tenant başına aynı anda en çok bir çalışma Running olabilir (filtreli benzersiz dizin).</summary>
+public sealed class BulkDeleteRun : CrmEntity, IJournalEntity
 {
     public const int StatusMaxLength = 20;
     public const int StopReasonMaxLength = 50;
@@ -178,8 +180,8 @@ public sealed class BulkDeleteRun : CrmEntity
     public string Mode { get; internal set; } = BulkDeleteRunMode.Api;
 }
 
-/// <summary>Çalışmadaki tek kaydın sonucu: yalnızca kimlik ve kod saklanır, kayıt verisi saklanmaz.</summary>
-public sealed class BulkDeleteRunItem : CrmEntity
+/// <summary>Çalışmadaki tek kaydın sonucu (günlük satırı): yalnızca kimlik ve kod saklanır, kayıt verisi saklanmaz.</summary>
+public sealed class BulkDeleteRunItem : CrmEntity, IJournalEntity
 {
     public const int OutcomeMaxLength = 20;
     public const int ReasonCodeMaxLength = 50;

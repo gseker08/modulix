@@ -220,6 +220,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string DuplicateRule = "crm.duplicate-rule";
         public const string DuplicateRuleCondition = "crm.duplicate-rule-condition";
         public const string DuplicateScan = "crm.duplicate-scan";
+        public const string BulkDelete = "crm.bulk-delete";
         public const string DuplicateDismissal = "crm.duplicate-dismissal";
         public const string QuickCampaign = "crm.quick-campaign";
         public const string QuickCampaignTarget = "crm.quick-campaign-target";
@@ -1165,6 +1166,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             ["entityType"] = "Kayıt türü", ["lowId"] = "Kayıt 1", ["highId"] = "Kayıt 2", ["dismissedBy"] = "İşaretleyen", ["createdAt"] = "Tarih",
         }),
+        new(Entities.BulkDelete, "Toplu silme işi (CRM)", Permissions.BulkDeletesRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["entityType"] = "Kayıt türü", ["criteria"] = "Ölçüt", ["ageMonths"] = "Yaş (ay)", ["mode"] = "Kip", ["recurrence"] = "Yineleme",
+            ["nextRunAt"] = "Sonraki çalışma", ["status"] = "Durum", ["stopReason"] = "Durma nedeni", ["ownerUserId"] = "Sahip", ["maxPerRun"] = "Çalışma başına sınır",
+            ["confirmedCount"] = "Onaylanan sayı", ["notifyOwner"] = "Sahibe bildir", ["totalDeleted"] = "Silinen", ["totalSkipped"] = "Atlanan",
+            ["totalFailed"] = "Başarısız", ["lastRunAt"] = "Son çalışma",
+        }, "name"),
         new(Entities.QuickCampaign, "Hızlı kampanya (CRM)", Permissions.QuickCampaignsRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["activityType"] = "Aktivite türü", ["ownerMode"] = "Sorumlu kipi", ["ownerUserId"] = "Sorumlu", ["subject"] = "Konu",
@@ -1771,6 +1779,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, DuplicateDismissalRecordStore>();
         services.AddScoped<DuplicateRecordDirectory>();
         services.AddScoped<DuplicateScanService>();
+        services.AddScoped<BulkDeleteGate>();
+        services.AddScoped<IRecordStore, BulkDeleteJobRecordStore>();
+        services.AddScoped<BulkDeleteService>();
         services.AddScoped<QuickCampaignGate>();
         services.AddScoped<IRecordStore, QuickCampaignRecordStore>();
         services.AddScoped<IRecordStore, QuickCampaignTargetRecordStore>();
