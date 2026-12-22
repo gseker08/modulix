@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Modules;
+using Modulix.Core.Platform;
 using Modulix.Core.Templates;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
@@ -304,7 +305,128 @@ public sealed class EmailTemplateTests(ModulixApiFactory factory) : IClassFixtur
         });
     }
 
+    // ---------- (h) listeden etkinleştirme ve sahip değiştirme (d2) ----------
+
+    [Fact]
+    public async Task Deactivate_and_activate_change_only_the_status_and_repeating_is_a_no_op()
+    {
+        Setup setup = await SetUpAsync();
+        TemplateDto created = await CreateAsync(setup.Client, "Aç kapa", null);
+
+        TemplateDto off = await SetStatusAsync(setup.Client, created.Id, "deactivate", created.Version, HttpStatusCode.OK);
+        Assert.Equal(("Draft", created.Version + 1), (off.Status, off.Version));
+        Assert.Equal(created.Texts, off.Texts);
+
+        // Zaten o durumdaysa eski sürümle de 200; sürüm ve denetim değişmez.
+        TemplateDto again = await SetStatusAsync(setup.Client, created.Id, "deactivate", created.Version, HttpStatusCode.OK);
+        Assert.Equal(off.Version, again.Version);
+        Assert.Equal(2, (await AuditChangesAsync(setup.TenantId, created.Id)).Count);
+
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await setup.Client.PostAsJsonAsync($"{Api}/{created.Id}/activate", new SetTemplateStatusRequest(created.Version))).StatusCode);
+        TemplateDto on = await SetStatusAsync(setup.Client, created.Id, "activate", off.Version, HttpStatusCode.OK);
+        Assert.Equal("Active", on.Status);
+    }
+
+    [Fact]
+    public async Task Personal_template_handover_moves_visibility_to_the_new_owner_and_is_audited()
+    {
+        Setup setup = await SetUpAsync();
+        (ModulixUser _, HttpClient first) = await AddMemberAsync(setup.TenantId, [CoreModule.Permissions.ReadTemplates]);
+        (ModulixUser second, HttpClient secondClient) = await AddMemberAsync(setup.TenantId, [CoreModule.Permissions.ReadTemplates]);
+        TemplateDto personal = await ReadAsync<TemplateDto>(await first.PostAsJsonAsync(Api, Request("Devir", null) with { Scope = "Personal" }), HttpStatusCode.Created);
+
+        HttpResponseMessage response = await first.PutAsJsonAsync($"{Api}/{personal.Id}/owner", new ChangeTemplateOwnerRequest(second.Id, personal.Version));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await first.GetAsync($"{Api}/{personal.Id}")).StatusCode);
+        TemplateDto moved = await ReadAsync<TemplateDto>(await secondClient.GetAsync($"{Api}/{personal.Id}"), HttpStatusCode.OK);
+        Assert.Equal((second.Id, personal.Version + 1), (moved.OwnerUserId, moved.Version));
+        Assert.Contains(await AuditChangesAsync(setup.TenantId, personal.Id), c => c.Contains("ownerUserId") && c.Contains(second.Id.ToString()));
+    }
+
+    [Fact]
+    public async Task Owner_change_rejects_stale_version_invalid_target_and_name_clash()
+    {
+        Setup setup = await SetUpAsync();
+        Setup other = await SetUpAsync();
+        (ModulixUser target, HttpClient targetClient) = await AddMemberAsync(setup.TenantId, [CoreModule.Permissions.ReadTemplates]);
+        (ModulixUser noRead, _) = await AddMemberAsync(setup.TenantId, []);
+        (ModulixUser passive, _) = await AddMemberAsync(setup.TenantId, [CoreModule.Permissions.ReadTemplates]);
+        (ModulixUser support, _) = await AddMemberAsync(setup.TenantId, [CoreModule.Permissions.ReadTemplates]);
+        await SetMembershipStatusAsync(setup.TenantId, passive.Id, MembershipStatus.Disabled);
+        await SetMembershipStatusAsync(setup.TenantId, support.Id, MembershipStatus.Support);
+        TemplateDto personal = await ReadAsync<TemplateDto>(
+            await setup.Client.PostAsJsonAsync(Api, Request("Çakışan", null) with { Scope = "Personal" }), HttpStatusCode.Created);
+        TemplateDto organization = await CreateAsync(setup.Client, "Kuruluş devri", null);
+
+        // Boş, üye olmayan, pasif, destek üyesi, başka firmanın kullanıcısı ve (kişiselde) okuma izni olmayan hedef.
+        foreach (Guid? owner in new Guid?[] { null, Guid.Empty, Guid.NewGuid(), passive.Id, support.Id, other.Admin.Id, noRead.Id })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await ChangeOwnerAsync(setup.Client, personal.Id, owner, personal.Version)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Conflict, (await ChangeOwnerAsync(setup.Client, personal.Id, target.Id, personal.Version + 5)).StatusCode);
+        await ReadAsync<TemplateDto>(await targetClient.PostAsJsonAsync(Api, Request("Çakışan", null) with { Scope = "Personal" }), HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.Conflict, (await ChangeOwnerAsync(setup.Client, personal.Id, target.Id, personal.Version)).StatusCode);
+
+        // Kuruluş şablonunda sahiplik bilgi amaçlıdır: okuma izni aranmaz.
+        TemplateDto changed = await ReadAsync<TemplateDto>(await ChangeOwnerAsync(setup.Client, organization.Id, noRead.Id, organization.Version), HttpStatusCode.OK);
+        Assert.Equal(noRead.Id, changed.OwnerUserId);
+    }
+
+    [Fact]
+    public async Task Status_and_owner_changes_are_isolated_by_tenant_and_permission()
+    {
+        Setup a = await SetUpAsync();
+        Setup b = await SetUpAsync();
+        TemplateDto organization = await CreateAsync(a.Client, "A kuruluş", null);
+        (ModulixUser reader, HttpClient readerClient) = await AddMemberAsync(a.TenantId, [CoreModule.Permissions.ReadTemplates]);
+        TemplateDto personal = await ReadAsync<TemplateDto>(
+            await readerClient.PostAsJsonAsync(Api, Request("A kişisel", null) with { Scope = "Personal" }), HttpStatusCode.Created);
+
+        // Başka firma ve (kişiselde) yönetici dahil başkası: 404.
+        foreach ((HttpClient client, TemplateDto template) in new[] { (b.Client, organization), (b.Client, personal), (a.Client, personal) })
+        {
+            Assert.Equal(HttpStatusCode.NotFound,
+                (await client.PostAsJsonAsync($"{Api}/{template.Id}/deactivate", new SetTemplateStatusRequest(template.Version))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await ChangeOwnerAsync(client, template.Id, b.Admin.Id, template.Version)).StatusCode);
+        }
+
+        // Yönetim izni olmadan kuruluş şablonu: 403.
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await readerClient.PostAsJsonAsync($"{Api}/{organization.Id}/deactivate", new SetTemplateStatusRequest(organization.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ChangeOwnerAsync(readerClient, organization.Id, reader.Id, organization.Version)).StatusCode);
+
+        // Destek erişimi yazamaz.
+        await SetMembershipStatusAsync(a.TenantId, a.Admin.Id, MembershipStatus.Support);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await a.Client.PostAsJsonAsync($"{Api}/{organization.Id}/deactivate", new SetTemplateStatusRequest(organization.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ChangeOwnerAsync(a.Client, organization.Id, reader.Id, organization.Version)).StatusCode);
+    }
+
     // ---------- yardımcılar ----------
+
+    private static async Task<TemplateDto> SetStatusAsync(HttpClient client, Guid id, string action, long version, HttpStatusCode expected) =>
+        await ReadAsync<TemplateDto>(await client.PostAsJsonAsync($"{Api}/{id}/{action}", new SetTemplateStatusRequest(version)), expected);
+
+    private static Task<HttpResponseMessage> ChangeOwnerAsync(HttpClient client, Guid id, Guid? ownerUserId, long version) =>
+        client.PutAsJsonAsync($"{Api}/{id}/owner", new ChangeTemplateOwnerRequest(ownerUserId, version));
+
+    private async Task SetMembershipStatusAsync(Guid tenantId, Guid userId, MembershipStatus status)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        await db.Memberships.Where(m => m.UserId == userId && m.TenantId == tenantId)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, status));
+    }
+
+    private async Task<List<string>> AuditChangesAsync(Guid tenantId, Guid templateId)
+    {
+        using IServiceScope scope = TenantScope(tenantId);
+        ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        return await db.AuditLog.Where(a => a.EntityKey == CoreModule.AuditedEntityKeys.EmailTemplate && a.RecordId == templateId)
+            .Select(a => a.Changes).ToListAsync();
+    }
 
     private static SaveTemplateRequest Request(
         string name, string? entityKey, IReadOnlyList<TemplateTextDto>? texts = null, long version = 0) =>

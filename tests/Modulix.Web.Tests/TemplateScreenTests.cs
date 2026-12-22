@@ -130,6 +130,13 @@ public class TemplateScreenTests
     public void CanDelete_KisiseliOkuyanKurulusuYoneten(string scope, bool canManage, bool canRead, bool expected) =>
         Assert.Equal(expected, TemplateText.CanDelete(scope, canManage, canRead));
 
+    [Theory]
+    [InlineData("Personal", true)]
+    [InlineData("Organization", false)]
+    [InlineData("Team", false)]
+    public void NeedsHandoverConfirm_YalnizKisiselDevirde(string scope, bool expected) =>
+        Assert.Equal(expected, TemplateText.NeedsHandoverConfirm(scope));
+
     [Fact]
     public void CanCopy_VeCopyScope_IzneBaglidir()
     {

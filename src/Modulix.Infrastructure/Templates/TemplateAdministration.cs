@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Settings;
@@ -10,6 +11,7 @@ using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
 using Modulix.Core.Templates;
+using Modulix.Infrastructure.Authorization;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Templates;
@@ -21,7 +23,8 @@ namespace Modulix.Infrastructure.Templates;
 /// </summary>
 internal sealed class TemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ICurrentAccess access, IAuditWriter audit, TimeProvider time,
-    INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler) : ITemplateAdministration
+    INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
+    MembershipPermissions membershipPermissions, IModuleEntitlements entitlements) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -142,6 +145,85 @@ internal sealed class TemplateAdministration(
         AddAudit(tenant, id, AuditAction.Deleted, Snapshot(template, texts), null);
         await SaveAsync(cancellationToken);
         return true;
+    }
+
+    public async Task<TemplateView?> SetStatusAsync(Guid id, TemplateStatus status, long expectedVersion, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        if (await (await VisibleAsync(tenant, cancellationToken, tracking: true)).SingleOrDefaultAsync(t => t.Id == id, cancellationToken) is not { } template)
+        {
+            return null;
+        }
+
+        await EnsureActiveMemberAsync(tenant, cancellationToken);
+        await EnsureCanWriteScopeAsync(template.Scope, cancellationToken);
+        List<EmailTemplateText> texts = await db.EmailTemplateTexts.AsNoTracking().Where(t => t.TemplateId == id).ToListAsync(cancellationToken);
+        if (template.Status == status)
+        {
+            return ToView(template, texts);
+        }
+
+        EnsureVersion(template, expectedVersion);
+        JsonObject before = Snapshot(template, texts);
+        template.SetStatus(status, tenant.UserId, time.GetUtcNow());
+        AddAudit(tenant, id, AuditAction.Updated, before, Snapshot(template, texts));
+        await SaveAsync(cancellationToken);
+        return ToView(template, texts);
+    }
+
+    public async Task<TemplateOwnerResult?> ChangeOwnerAsync(Guid id, Guid? ownerUserId, long expectedVersion, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        if (await (await VisibleAsync(tenant, cancellationToken, tracking: true)).SingleOrDefaultAsync(t => t.Id == id, cancellationToken) is not { } template)
+        {
+            return null;
+        }
+
+        await EnsureActiveMemberAsync(tenant, cancellationToken);
+        await EnsureCanWriteScopeAsync(template.Scope, cancellationToken);
+        List<EmailTemplateText> texts = await db.EmailTemplateTexts.AsNoTracking().Where(t => t.TemplateId == id).ToListAsync(cancellationToken);
+        if (ownerUserId == template.OwnerUserId)
+        {
+            return new TemplateOwnerResult(ToView(template, texts));
+        }
+
+        EnsureVersion(template, expectedVersion);
+        Guid owner = await ValidateOwnerAsync(tenant, ownerUserId, template.Scope, cancellationToken);
+        JsonObject before = Snapshot(template, texts);
+        template.ChangeOwner(owner, tenant.UserId, time.GetUtcNow());
+        await EnsureNameFreeAsync(template, cancellationToken);
+        AddAudit(tenant, id, AuditAction.Updated, before, Snapshot(template, texts));
+        await SaveAsync(cancellationToken);
+
+        // Kişisel şablonu devreden kişi artık göremez.
+        return new TemplateOwnerResult(template.Scope == TemplateScope.Personal ? null : ToView(template, texts));
+    }
+
+    private async Task<Guid> ValidateOwnerAsync(TenantContext tenant, Guid? ownerUserId, TemplateScope scope, CancellationToken cancellationToken)
+    {
+        // Memberships platform tablosudur (RLS dışı): tenant süzgeci açık yazılır. Destek üyeliği etkin üye sayılmaz (ADR-0028).
+        Guid membershipId = ownerUserId is { } userId
+            ? await db.Memberships.AsNoTracking()
+                .Where(m => m.TenantId == tenant.TenantId && m.UserId == userId && m.Status == MembershipStatus.Active)
+                .Select(m => m.Id)
+                .SingleOrDefaultAsync(cancellationToken)
+            : Guid.Empty;
+        if (membershipId == Guid.Empty)
+        {
+            throw new TemplateValidationException(TemplateMessages.OwnerInvalid, "ownerUserId");
+        }
+
+        if (scope == TemplateScope.Personal)
+        {
+            IReadOnlySet<string> enabled = await entitlements.GetEnabledAsync(tenant.TenantId, cancellationToken);
+            MembershipAccess target = await membershipPermissions.GetAsync(membershipId, enabled, cancellationToken);
+            if (!target.Permissions.Contains(CoreModule.Permissions.ReadTemplates))
+            {
+                throw new TemplateValidationException(TemplateMessages.OwnerPermissionRequired, "ownerUserId");
+            }
+        }
+
+        return ownerUserId!.Value;
     }
 
     public async Task<TemplateFillResult?> PreviewAsync(Guid id, TemplateFillRequest request, CancellationToken cancellationToken)
@@ -451,6 +533,7 @@ internal sealed class TemplateAdministration(
             ["scope"] = t.Scope.ToString(),
             ["teamId"] = t.TeamId?.ToString(),
             ["status"] = t.Status.ToString(),
+            ["ownerUserId"] = t.OwnerUserId.ToString(),
             ["languages"] = string.Join(", ", ordered.Select(x => x.Language)),
             ["content"] = string.Join("; ", ordered.Select(x => $"{x.Language}: konu {x.Subject.Length}, gövde {x.BodyHtml.Length} karakter, {System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(x.Subject + "\n" + x.BodyHtml)).Take(4).Aggregate(string.Empty, (s, b) => s + b.ToString("x2"))}")),
         };

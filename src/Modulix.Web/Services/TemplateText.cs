@@ -43,6 +43,9 @@ public static class TemplateText
     /// <summary>Silme: kişisel şablonu okuma izni olan, kuruluş/ekip şablonunu yönetim izni olan siler.</summary>
     public static bool CanDelete(string scope, bool canManage, bool canRead) => scope == Personal ? canRead : canManage;
 
+    /// <summary>Devreden kişi kişisel şablonu artık göremez; devir ayrıca onaylanır.</summary>
+    public static bool NeedsHandoverConfirm(string scope) => scope == Personal;
+
     /// <summary>Kopyalama okuma iznine bağlıdır (yönetim izni yoksa kopya kişisel olur).</summary>
     public static bool CanCopy(bool canRead) => canRead;
 

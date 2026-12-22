@@ -68,6 +68,12 @@ public static class TemplateMessages
     public static ServerMessage ActiveMemberRequired =>
         ServerMessage.Of("templates.server.active-member-required", "Bu işlem için etkin üyelik ve yazma erişimi gerekir.");
 
+    public static ServerMessage OwnerInvalid =>
+        ServerMessage.Of("templates.server.owner-invalid", "Yeni sahip bu firmanın etkin bir üyesi olmalıdır.");
+
+    public static ServerMessage OwnerPermissionRequired =>
+        ServerMessage.Of("templates.server.owner-permission", "Yeni sahibin şablon görme izni olmalıdır.");
+
     public static ServerMessage TestRateLimited(int perHour) =>
         ServerMessage.Of("templates.server.test-rate-limited", "Deneme e-postası saatte en çok {0} kez gönderilebilir.", perHour);
 

@@ -33,3 +33,12 @@
 ## Testler
 
 `tests/Modulix.Core.Tests/Templates` (kurallar, temizleyici, doldurucu) ve `tests/Modulix.IntegrationTests/EmailTemplateTests.cs` (CRUD, doğrulama, 409, tenant izolasyonu, kapsam, yetki, kaydı göremeyen kullanıcı, deneme e-postası kuyruğu, gövdesiz denetim).
+
+## Dilim d2: kullanım
+
+PR-A (listeden etkinleştirme ve sahip değiştirme; migration ve yeni izin yok):
+
+- `POST /{id}/activate` ve `/{id}/deactivate` yalnızca durumu değiştirir; devre dışı şablon Taslak'tır. Zaten istenen durumdaysa sürüm denetlenmeden 200 döner, sürüm ve denetim kaydı değişmez.
+- `PUT /{id}/owner` sahibi firmanın etkin üyesine devreder (pasif, destek ve başka firmanın üyesi 400). Yazma kuralı şablonun yazma kuralıdır: kuruluş ve ekip `core.templates.manage` (sahiplik bilgi amaçlıdır), kişisel yalnızca sahibi; destek erişimi 403.
+- Kişisel devirde yeni sahibin `core.templates.read` izni şarttır ve adı yeni sahipte boş olmalıdır (409). Devreden artık göremediği için yanıt 204'tür; yönetici başkasının kişisel şablonunu göremez ve atayamaz.
+- Denetim özetine `ownerUserId` eklendi.

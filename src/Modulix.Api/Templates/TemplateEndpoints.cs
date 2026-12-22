@@ -57,6 +57,25 @@ public static class TemplateEndpoints
             .RequirePermission(CoreModule.Permissions.ReadTemplates)
             .PermissionCheckedInService();
 
+        // Listeden tek adımlı durum ve sahip değişikliği; kapsama göre izin serviste denetlenir.
+        group.MapPost("/{id:guid}/activate", (Guid id, SetTemplateStatusRequest? request, ITemplateAdministration admin, CancellationToken ct) =>
+            SetStatusAsync(id, TemplateStatus.Active, request, admin, ct))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService();
+
+        group.MapPost("/{id:guid}/deactivate", (Guid id, SetTemplateStatusRequest? request, ITemplateAdministration admin, CancellationToken ct) =>
+            SetStatusAsync(id, TemplateStatus.Draft, request, admin, ct))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService();
+
+        // Kişisel şablonu devreden artık göremediği için yanıt 204'tür.
+        group.MapPut("/{id:guid}/owner", (Guid id, ChangeTemplateOwnerRequest request, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.ChangeOwnerAsync(id, request.OwnerUserId, request.Version, ct) is { } result
+                ? result.View is { } view ? Results.Ok(ToDto(view)) : Results.NoContent()
+                : NotFound()))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService();
+
         // Yazmayan POST: yolu /preview ile biter (salt okunur lisansta da çalışır).
         group.MapPost("/{id:guid}/preview", (Guid id, FillTemplateRequest? request, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
             await admin.PreviewAsync(id, ToFill(request), ct) is { } filled ? Results.Ok(ToDto(filled)) : NotFound()))
@@ -116,6 +135,10 @@ public static class TemplateEndpoints
             await admin.SetDefaultAsync(id, ct) is { } view ? Results.Ok(ToDto(view)) : SignatureNotFound()))
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
     }
+
+    private static Task<IResult> SetStatusAsync(
+        Guid id, TemplateStatus status, SetTemplateStatusRequest? request, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.SetStatusAsync(id, status, request?.Version ?? 0, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound());
 
     private static IResult SignatureNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, SignatureMessages.NotFound);
 

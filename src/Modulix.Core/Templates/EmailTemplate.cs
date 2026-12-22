@@ -101,6 +101,32 @@ public sealed class EmailTemplate : ITenantEntity, ICompanyShared
         Version++;
     }
 
+    /// <summary>Yalnızca durumu değiştirir (listeden etkinleştir / devre dışı bırak).</summary>
+    public void SetStatus(TemplateStatus status, Guid userId, DateTimeOffset now)
+    {
+        Status = status;
+        UpdatedAt = now;
+        UpdatedBy = userId;
+        Version++;
+    }
+
+    /// <summary>Sahibi devreder; kişisel şablonda benzersizlik anahtarı yeni sahibe göre güncellenir.</summary>
+    public void ChangeOwner(Guid ownerUserId, Guid userId, DateTimeOffset now)
+    {
+        OwnerUserId = ownerUserId;
+        ScopeKey = ScopeKeyFor(Scope);
+        UpdatedAt = now;
+        UpdatedBy = userId;
+        Version++;
+    }
+
+    private string ScopeKeyFor(TemplateScope scope) => scope switch
+    {
+        TemplateScope.Team => $"t:{TeamId:N}",
+        TemplateScope.Personal => $"p:{OwnerUserId:N}",
+        _ => "o",
+    };
+
     private void Apply(
         string name, string? entityKey, string? usageLabel, TemplateScope scope, Guid? teamId, TemplateStatus status, Guid userId, DateTimeOffset now)
     {
@@ -111,12 +137,7 @@ public sealed class EmailTemplate : ITenantEntity, ICompanyShared
         Scope = scope;
         TeamId = scope == TemplateScope.Team ? teamId : null;
         Status = status;
-        ScopeKey = scope switch
-        {
-            TemplateScope.Team => $"t:{TeamId:N}",
-            TemplateScope.Personal => $"p:{OwnerUserId:N}",
-            _ => "o",
-        };
+        ScopeKey = ScopeKeyFor(scope);
         UpdatedAt = now;
         UpdatedBy = userId;
     }

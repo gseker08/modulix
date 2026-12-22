@@ -12,6 +12,12 @@ public sealed record TemplateDto(
 public sealed record SaveTemplateRequest(
     string? Name, string? EntityKey, string? UsageLabel, string? Scope, Guid? TeamId, string? Status, IReadOnlyList<TemplateTextDto>? Texts, long Version = 0);
 
+/// <summary>Etkinleştirme / devre dışı bırakma isteği; <see cref="Version"/> okunan sürümdür.</summary>
+public sealed record SetTemplateStatusRequest(long Version = 0);
+
+/// <summary>Sahip değiştirme isteği: yeni sahip firmanın etkin üyesidir.</summary>
+public sealed record ChangeTemplateOwnerRequest(Guid? OwnerUserId, long Version = 0);
+
 /// <summary>Önizleme ve deneme e-postası isteği: dil (boşsa firma varsayılanı) ve alanları dolduracak kayıt.</summary>
 public sealed record FillTemplateRequest(string? Language = null, Guid? RecordId = null);
 
