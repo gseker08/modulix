@@ -133,6 +133,8 @@ public static class AccountingLabels
         ("purchase-invoice", Texts.Get("accounting.journal.source.purchase-invoice")),
         ("receipt", Texts.Get("accounting.journal.source.receipt")),
         ("disbursement", Texts.Get("accounting.journal.source.disbursement")),
+        ("sales-refund", Texts.Get("accounting.journal.source.sales-refund")),
+        ("purchase-refund", Texts.Get("accounting.journal.source.purchase-refund")),
         ("reversal", Texts.Get("accounting.journal.source.reversal")),
     ];
 
@@ -162,6 +164,8 @@ public static class AccountingLabels
             "purchase-invoice" => "muhasebe/alis-faturalari",
             "receipt" => "muhasebe/tahsilatlar",
             "disbursement" => "muhasebe/odemeler",
+            "sales-refund" => "muhasebe/satis-para-iadeleri",
+            "purchase-refund" => "muhasebe/alis-para-iadeleri",
             _ => null,
         };
         return id is null || route is null ? null : $"{route}/{id}";
@@ -250,20 +254,46 @@ public sealed record InvoiceKind(
     public string Text(string name, params object?[] args) => Texts.Get($"{TextPrefix}.{name}", args);
 }
 
-/// <summary>Tahsilat (müşteriden) ve ödemenin (tedarikçiye) arayüz bilgileri: kayıt türü, adres, izinler, eşlenen fatura türü ve metin anahtarları.</summary>
+/// <summary>
+/// Tahsilat (müşteriden), ödeme (tedarikçiye) ve iadeden doğan para iadelerinin arayüz bilgileri: kayıt türü, adres, izinler, bağlanan belge
+/// türü (faturada tahsilat/ödeme, iade faturasında para iadesi) ve metin anahtarları.
+/// </summary>
 public sealed record PaymentKind(
-    bool IsDisbursement, string EntityKey, string Route, string ActionSegment, string Read, string Write, string Cancel,
+    bool IsSupplierSide, bool IsRefund, string EntityKey, string Route, string ActionSegment, string Read, string Write, string Cancel,
     string AccountLookup, string OwnerLookup, string InvoiceEntityKey, string InvoiceRoute, string TextPrefix)
 {
     public static PaymentKind Receipt { get; } = new(
-        false, AccountingAccess.ReceiptEntityKey, "muhasebe/tahsilatlar", "receipts", AccountingAccess.ReceiptsRead, AccountingAccess.ReceiptsWrite,
+        false, false, AccountingAccess.ReceiptEntityKey, "muhasebe/tahsilatlar", "receipts", AccountingAccess.ReceiptsRead, AccountingAccess.ReceiptsWrite,
         AccountingAccess.ReceiptsCancel, AccountingAccess.ReceiptAccountLookup, AccountingAccess.ReceiptOwnerLookup, AccountingAccess.SalesInvoiceEntityKey,
         "muhasebe/satis-faturalari", "accounting.receipts");
 
     public static PaymentKind Disbursement { get; } = new(
-        true, AccountingAccess.DisbursementEntityKey, "muhasebe/odemeler", "disbursements", AccountingAccess.DisbursementsRead,
+        true, false, AccountingAccess.DisbursementEntityKey, "muhasebe/odemeler", "disbursements", AccountingAccess.DisbursementsRead,
         AccountingAccess.DisbursementsWrite, AccountingAccess.DisbursementsCancel, AccountingAccess.DisbursementAccountLookup,
         AccountingAccess.DisbursementOwnerLookup, AccountingAccess.PurchaseInvoiceEntityKey, "muhasebe/alis-faturalari", "accounting.disbursements");
+
+    public static PaymentKind SalesRefund { get; } = new(
+        false, true, AccountingAccess.SalesRefundEntityKey, "muhasebe/satis-para-iadeleri", "sales-refunds", AccountingAccess.SalesRefundsRead,
+        AccountingAccess.SalesRefundsWrite, AccountingAccess.SalesRefundsCancel, AccountingAccess.SalesRefundAccountLookup,
+        AccountingAccess.SalesRefundOwnerLookup, AccountingAccess.SalesReturnEntityKey, "muhasebe/satis-iadeleri", "accounting.sales-refunds");
+
+    public static PaymentKind PurchaseRefund { get; } = new(
+        true, true, AccountingAccess.PurchaseRefundEntityKey, "muhasebe/alis-para-iadeleri", "purchase-refunds", AccountingAccess.PurchaseRefundsRead,
+        AccountingAccess.PurchaseRefundsWrite, AccountingAccess.PurchaseRefundsCancel, AccountingAccess.PurchaseRefundAccountLookup,
+        AccountingAccess.PurchaseRefundOwnerLookup, AccountingAccess.PurchaseReturnEntityKey, "muhasebe/alis-iadeleri", "accounting.purchase-refunds");
+
+    /// <summary>Adresten türü bulur.</summary>
+    public static PaymentKind FromUri(string uri) =>
+        uri.Contains("/satis-para-iadeleri", StringComparison.Ordinal) ? SalesRefund
+        : uri.Contains("/alis-para-iadeleri", StringComparison.Ordinal) ? PurchaseRefund
+        : uri.Contains("/odemeler", StringComparison.Ordinal) ? Disbursement
+        : Receipt;
+
+    /// <summary>
+    /// Bağlanan belgenin numara alanı: karşı tarafın belge no (alış faturası, satıştan iade) ya da bizim seri numaramız (satış faturası,
+    /// alıştan iade).
+    /// </summary>
+    public string DocumentNumberField => IsSupplierSide != IsRefund ? "supplierDocumentNo" : "number";
 
     /// <summary>Türün metni (ör. <c>accounting.receipts.title</c>).</summary>
     public string Text(string name, params object?[] args) => Texts.Get($"{TextPrefix}.{name}", args);

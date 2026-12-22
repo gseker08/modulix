@@ -2,9 +2,15 @@
 @page "/muhasebe/tahsilatlar/{Id:guid}"
 @page "/muhasebe/odemeler/yeni"
 @page "/muhasebe/odemeler/{Id:guid}"
+@page "/muhasebe/satis-para-iadeleri/yeni"
+@page "/muhasebe/satis-para-iadeleri/{Id:guid}"
+@page "/muhasebe/alis-para-iadeleri/yeni"
+@page "/muhasebe/alis-para-iadeleri/{Id:guid}"
 @* Tahsilat/ödeme ekranı (dilim 2). Yeni kayıtta cari, tarih, tutar, yöntem ve eşleme seçilir (firmanın form düzeninden); eşleme otomatik
    (vadesi en eski faturadan) ya da açık faturalardan elle yapılır, kalan tutar avanstır. Kaydedilen kayıt değişmez: yalnızca referans, not
-   ve sorumlu düzeltilir; yanlış kayıt gerekçeyle iptal edilir. Numara, para birimi ve eşleme sonucu sunucuda belirlenir. *@
+   ve sorumlu düzeltilir; yanlış kayıt gerekçeyle iptal edilir. Numara, para birimi ve eşleme sonucu sunucuda belirlenir.
+   Para iadesi (müşteriye ya da tedarikçiden) aynı ekrandır: carinin geri ödenebilir tutarı olan iade faturaları elle bağlanır, toplam tutara
+   eşit olmalıdır. İade ekranından "Para iadesi" ile gelinirse (?iade=) cari, tutar ve bağlama hazır gelir. *@
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 @inject SessionState Session
@@ -90,7 +96,10 @@
                         <dl class="summary-facts">
                             <div><dt>@Texts.Get("accounting.payments.col.amount")</dt><dd><strong>@AccountingLabels.Money(payment is null ? form.Amount : Amount("amount"), Currency)</strong></dd></div>
                             <div><dt>@Texts.Get("accounting.payment.allocated")</dt><dd>@AccountingLabels.Money(payment is null ? PlannedAllocation : Amount("allocatedAmount"), Currency)</dd></div>
-                            <div><dt>@Texts.Get("accounting.payment.unallocated")</dt><dd>@AccountingLabels.Money(payment is null ? PlannedAdvance : Amount("unallocatedAmount"), Currency)</dd></div>
+                            @if (!Kind.IsRefund)
+                            {
+                                <div><dt>@Texts.Get("accounting.payment.unallocated")</dt><dd>@AccountingLabels.Money(payment is null ? PlannedAdvance : Amount("unallocatedAmount"), Currency)</dd></div>
+                            }
                             @if (Amount("exchangeRate") is { } settlementRate)
                             {
                                 <div><dt>@Texts.Get("accounting.payment.rate")</dt><dd>@settlementRate.ToString("N4", Regional.Numbers) (@AccountingLabels.Date(Value("exchangeRateDate")))</dd></div>
@@ -133,7 +142,7 @@
                                         <label class="@f.LabelClass()" for="payment-amount">@f.Label</label>
                                         <input id="payment-amount" class="form-control" type="number" min="0.01" step="0.01" inputmode="decimal" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Amount" @bind:event="oninput" />
                                         <FieldError Field="amount" Errors="errors" />
-                                        <small class="text-muted">@Texts.Get("accounting.payment.amount-hint")</small>
+                                        <small class="text-muted">@Texts.Get(Kind.IsRefund ? "accounting.refund.amount-hint" : "accounting.payment.amount-hint")</small>
                                         break;
                                     case "method":
                                         <label class="@f.LabelClass()" for="payment-method">@f.Label</label>
@@ -164,15 +173,18 @@
                             </Field>
                         </LayoutForm>
 
-                        <FormSection Title="@Texts.Get("accounting.payment.allocation")" Icon="file-text">
-                            <div class="form-check">
-                                <input id="allocation-auto" class="form-check-input" type="radio" name="allocation-mode" checked="@(!manual)" @onchange="() => manual = false" />
-                                <label class="form-check-label" for="allocation-auto">@Texts.Get("accounting.payment.allocation.auto")</label>
-                            </div>
-                            <div class="form-check">
-                                <input id="allocation-manual" class="form-check-input" type="radio" name="allocation-mode" checked="@manual" @onchange="() => manual = true" />
-                                <label class="form-check-label" for="allocation-manual">@Texts.Get("accounting.payment.allocation.manual")</label>
-                            </div>
+                        <FormSection Title="@Texts.Get(Kind.IsRefund ? "accounting.refund.allocation" : "accounting.payment.allocation")" Icon="file-text">
+                            @if (!Kind.IsRefund)
+                            {
+                                <div class="form-check">
+                                    <input id="allocation-auto" class="form-check-input" type="radio" name="allocation-mode" checked="@(!manual)" @onchange="() => manual = false" />
+                                    <label class="form-check-label" for="allocation-auto">@Texts.Get("accounting.payment.allocation.auto")</label>
+                                </div>
+                                <div class="form-check">
+                                    <input id="allocation-manual" class="form-check-input" type="radio" name="allocation-mode" checked="@manual" @onchange="() => manual = true" />
+                                    <label class="form-check-label" for="allocation-manual">@Texts.Get("accounting.payment.allocation.manual")</label>
+                                </div>
+                            }
                             <FieldError Field="allocations" Errors="errors" />
 
                             @if (form.AccountId is null)
@@ -185,18 +197,21 @@
                             }
                             else if (openInvoices.Count == 0)
                             {
-                                <EmptyState Compact="true" Title="@Texts.Get("accounting.payment.no-open-invoices")" />
+                                <EmptyState Compact="true" Title="@Texts.Get(Kind.IsRefund ? "accounting.refund.no-returns" : "accounting.payment.no-open-invoices")" />
                             }
                             else
                             {
                                 <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("accounting.payment.open-invoices")</caption>
+                                    <caption class="visually-hidden">@Texts.Get(Kind.IsRefund ? "accounting.refund.returns" : "accounting.payment.open-invoices")</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.invoices.col.number")</th>
                                             <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("accounting.invoices.col.date")</th>
-                                            <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("accounting.invoices.col.due")</th>
-                                            <th scope="col"><AppIcon Name="wallet" Size="14" /> @Texts.Get("accounting.invoices.col.open")</th>
+                                            @if (!Kind.IsRefund)
+                                            {
+                                                <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("accounting.invoices.col.due")</th>
+                                            }
+                                            <th scope="col"><AppIcon Name="wallet" Size="14" /> @OpenLabel</th>
                                             <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.payment.allocate")</th>
                                         </tr>
                                     </thead>
@@ -206,10 +221,13 @@
                                             <tr>
                                                 <td data-label="@Texts.Get("accounting.invoices.col.number")" class="primary">@row.Number</td>
                                                 <td data-label="@Texts.Get("accounting.invoices.col.date")">@AccountingLabels.Date(row.Date)</td>
-                                                <td data-label="@Texts.Get("accounting.invoices.col.due")">@AccountingLabels.Date(row.DueDate)</td>
-                                                <td data-label="@Texts.Get("accounting.invoices.col.open")">@AccountingLabels.Money(row.Open, Currency)</td>
+                                                @if (!Kind.IsRefund)
+                                                {
+                                                    <td data-label="@Texts.Get("accounting.invoices.col.due")">@AccountingLabels.Date(row.DueDate)</td>
+                                                }
+                                                <td data-label="@OpenLabel">@AccountingLabels.Money(row.Open, Currency)</td>
                                                 <td data-label="@Texts.Get("accounting.payment.allocate")">
-                                                    @if (manual)
+                                                    @if (Manual)
                                                     {
                                                         <label class="visually-hidden" for="@($"allocate-{row.Id}")">@Texts.Get("accounting.payment.allocate-to", row.Number)</label>
                                                         <input id="@($"allocate-{row.Id}")" class="form-control" type="number" min="0" max="@row.Open" step="0.01" inputmode="decimal" @bind="row.Amount" @bind:event="oninput" />
@@ -223,7 +241,11 @@
                                         }
                                     </tbody>
                                 </table>
-                                <p class="text-muted">@Texts.Get("accounting.payment.advance-hint", AccountingLabels.Money(PlannedAdvance, Currency))</p>
+                                <p class="text-muted">
+                                    @(Kind.IsRefund
+                                        ? Texts.Get("accounting.refund.total-hint", AccountingLabels.Money(PlannedAllocation, Currency))
+                                        : Texts.Get("accounting.payment.advance-hint", AccountingLabels.Money(PlannedAdvance, Currency)))
+                                </p>
                             }
                         </FormSection>
                     }
@@ -257,7 +279,7 @@
                             </div>
                         </FormSection>
 
-                        <FormSection Title="@Texts.Get("accounting.payment.allocated-invoices")" Icon="file-text">
+                        <FormSection Title="@AllocatedTitle" Icon="file-text">
                             @if (Allocations.Count == 0)
                             {
                                 <EmptyState Compact="true" Title="@Texts.Get("accounting.payment.no-allocations")" />
@@ -265,7 +287,7 @@
                             else
                             {
                                 <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("accounting.payment.allocated-invoices")</caption>
+                                    <caption class="visually-hidden">@AllocatedTitle</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.invoices.col.number")</th>
@@ -324,6 +346,9 @@
     /// <summary>Faturadan "Tahsilat gir" ile gelinirse carisi hazır gelir.</summary>
     [SupplyParameterFromQuery(Name = "cari")] public Guid? PresetAccountId { get; set; }
 
+    /// <summary>İade ekranından "Para iadesi" ile gelinirse cari, tutar ve bağlama hazır gelir.</summary>
+    [SupplyParameterFromQuery(Name = "iade")] public Guid? PresetReturnId { get; set; }
+
     private PaymentKind Kind = PaymentKind.Receipt;
     private RecordResponse? payment;
     private FormLayoutDto? layout;
@@ -380,7 +405,14 @@
         }
     }
 
-    private decimal PlannedAllocation => manual ? (openInvoices ?? []).Sum(r => r.Amount ?? 0m) : AutoPlan.Values.Sum();
+    // Para iadesinde bağlama her zaman elledir.
+    private bool Manual => manual || Kind.IsRefund;
+
+    private string OpenLabel => Texts.Get(Kind.IsRefund ? "accounting.refund.refundable" : "accounting.invoices.col.open");
+
+    private string AllocatedTitle => Texts.Get(Kind.IsRefund ? "accounting.refund.allocated-returns" : "accounting.payment.allocated-invoices");
+
+    private decimal PlannedAllocation => Manual ? (openInvoices ?? []).Sum(r => r.Amount ?? 0m) : AutoPlan.Values.Sum();
 
     private decimal PlannedAdvance => Math.Max(0m, (form.Amount ?? 0m) - PlannedAllocation);
 
@@ -402,7 +434,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        Kind = Navigation.Uri.Contains("/odemeler", StringComparison.Ordinal) ? PaymentKind.Disbursement : PaymentKind.Receipt;
+        Kind = PaymentKind.FromUri(Navigation.Uri);
         loading = true;
         await Session.EnsureLoadedAsync();
         if (!Session.Can(Kind.Read))
@@ -422,11 +454,44 @@
         }
 
         Fill();
+        RecordResponse? preset = null;
+        if (payment is null && Kind.IsRefund && PresetReturnId is { } returnId)
+        {
+            preset = (await Api.GetAsync<RecordResponse>($"/api/records/{Kind.InvoiceEntityKey}/{returnId}")).Value;
+            if (preset is not null)
+            {
+                form.AccountId = WarehouseLabels.Id(preset, "accountId");
+                form.Amount = AccountingLabels.Amount(preset, "refundableAmount") is > 0m and var refundable ? refundable : null;
+            }
+        }
+
         loading = false;
         if (payment is null && form.AccountId is not null)
         {
             await LoadOpenInvoicesAsync();
+            if (preset is not null)
+            {
+                Preselect(preset);
+            }
         }
+    }
+
+    // Hazır gelen iade listede yoksa (eski kayıt, ilk sayfanın dışında) eklenir; tutarı bağlanmış gelir.
+    private void Preselect(RecordResponse preset)
+    {
+        if (openInvoices is null || AccountingLabels.Amount(preset, "refundableAmount") is not (> 0m and var refundable))
+        {
+            return;
+        }
+
+        OpenInvoice? row = openInvoices.FirstOrDefault(r => r.Id == preset.Id);
+        if (row is null)
+        {
+            row = ToRow(preset);
+            openInvoices.Insert(0, row);
+        }
+
+        row.Amount = refundable;
     }
 
     private void Fill()
@@ -455,22 +520,24 @@
 
         var account = await Api.GetAsync<RecordResponse>($"/api/records/{AccountingAccess.AccountEntityKey}/{accountId}");
         currency = account.Value is { } a ? WarehouseLabels.Text(a, "currency") : null;
-        var result = await Api.GetAsync<RecordPageResponse>(
-            $"/api/records/{Kind.InvoiceEntityKey}?accountId={accountId}&paymentStatus=open&sort=dueDate&pageSize=100");
+        string query = Kind.IsRefund ? "status=issued&sort=-invoiceDate" : "paymentStatus=open&sort=dueDate";
+        var result = await Api.GetAsync<RecordPageResponse>($"/api/records/{Kind.InvoiceEntityKey}?accountId={accountId}&{query}&pageSize=100");
         openInvoices = result.Value is { } page
-            ? [.. page.Items.Where(i => currency is null || WarehouseLabels.Text(i, "currency") == currency).Select(i => new OpenInvoice
-            {
-                Id = i.Id,
-                Number = WarehouseLabels.Text(i, Kind.IsDisbursement ? "supplierDocumentNo" : "number"),
-                Date = WarehouseLabels.Text(i, "invoiceDate"),
-                DueDate = WarehouseLabels.Text(i, "dueDate"),
-                Open = AccountingLabels.Amount(i, "openAmount") ?? 0m,
-            })]
+            ? [.. page.Items.Where(i => currency is null || WarehouseLabels.Text(i, "currency") == currency).Select(ToRow).Where(r => r.Open > 0m)]
             : [];
 
         // Sunucu sırası: vade (yoksa fatura tarihi), sonra fatura tarihi.
         openInvoices = [.. openInvoices.OrderBy(i => string.IsNullOrEmpty(i.DueDate) ? i.Date : i.DueDate, StringComparer.Ordinal).ThenBy(i => i.Date, StringComparer.Ordinal)];
     }
+
+    private OpenInvoice ToRow(RecordResponse document) => new()
+    {
+        Id = document.Id,
+        Number = WarehouseLabels.Text(document, Kind.DocumentNumberField),
+        Date = WarehouseLabels.Text(document, "invoiceDate"),
+        DueDate = Kind.IsRefund ? string.Empty : WarehouseLabels.Text(document, "dueDate"),
+        Open = AccountingLabels.Amount(document, Kind.IsRefund ? "refundableAmount" : "openAmount") ?? 0m,
+    };
 
     private async Task SaveAsync()
     {
@@ -491,7 +558,7 @@
             };
 
             // Elle eşlemede yalnızca tutar girilen faturalar gönderilir; otomatikte alan hiç gönderilmez (sunucu en eski vadeden eşler).
-            if (manual)
+            if (Manual)
             {
                 values["allocations"] = new JsonArray([.. (openInvoices ?? []).Where(r => r.Amount > 0m)
                     .Select(r => (JsonNode)new JsonObject { ["invoiceId"] = r.Id.ToString(), ["amount"] = r.Amount })]);

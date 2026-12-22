@@ -1,5 +1,7 @@
 @page "/muhasebe/tahsilatlar"
 @page "/muhasebe/odemeler"
+@page "/muhasebe/satis-para-iadeleri"
+@page "/muhasebe/alis-para-iadeleri"
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 @inject SessionState Session
@@ -116,29 +118,33 @@
         new("paymentDate", Texts.Get("accounting.payment.date"), "calendar", "paymentDate", "-paymentDate"),
         new("method", Texts.Get("accounting.payment.method"), "tag", "method", "-method"),
         new("amount", Texts.Get("accounting.payments.col.amount"), "coins", "amount", "-amount"),
-        new("unallocatedAmount", Texts.Get("accounting.payment.unallocated"), "wallet"),
         new("reference", Texts.Get("accounting.payment.reference"), "hash", DefaultVisible: false),
         new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
     ];
 
+    // Para iadesinde avans yoktur (tutarın tamamı iadelere bağlanır).
+    private GridColumnDef[] ColumnsFor(PaymentKind kind) => kind.IsRefund
+        ? BaseColumns
+        : [.. BaseColumns[..5], new("unallocatedAmount", Texts.Get("accounting.payment.unallocated"), "wallet"), .. BaseColumns[5..]];
+
     protected override async Task OnParametersSetAsync()
     {
-        PaymentKind kind = Navigation.Uri.Contains("/odemeler", StringComparison.Ordinal) ? PaymentKind.Disbursement : PaymentKind.Receipt;
+        PaymentKind kind = PaymentKind.FromUri(Navigation.Uri);
         if (page is not null && kind == Kind)
         {
             return;
         }
 
-        // Aynı bileşen iki türü gösterir; tür değişince durum sıfırlanır.
+        // Aynı bileşen dört türü gösterir; tür değişince durum sıfırlanır.
         Kind = kind;
-        grid = new GridViewState(kind.IsDisbursement ? "accounting.disbursements" : "accounting.receipts", "-paymentDate");
+        grid = new GridViewState($"accounting.{kind.ActionSegment}", "-paymentDate");
         page = null;
         view = AllView;
         await Session.EnsureLoadedAsync();
         if (Session.Can(Kind.Read))
         {
             await Lookups.LoadAsync();
-            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(Kind.EntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            grid.Define([.. ColumnsFor(kind), .. Lookups.FieldsOf(Kind.EntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
             await LoadAsync(1);
         }
     }

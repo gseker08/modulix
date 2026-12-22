@@ -170,6 +170,12 @@ internal static class AccountingMessages
         public static ServerMessage ReturnQuantityExceeds(decimal remaining) =>
             ServerMessage.Of("accounting.server.invoice.return-quantity-exceeds", "İade miktarı kalem için iade edilebilir kalan miktarı ({0}) aşıyor.", remaining);
 
+        public static ServerMessage ReturnHasRefunds =>
+            ServerMessage.Of("accounting.server.invoice.return-has-refunds", "Para iadesi yapılmış iade faturası iptal edilemez; önce para iadesini iptal edin.");
+
+        public static ServerMessage ReturnSiblingRefunded =>
+            ServerMessage.Of("accounting.server.invoice.return-sibling-refunded", "Aynı faturanın diğer iadelerinden yapılan para iadesi bu iadeye dayanıyor; önce para iadesini iptal edin.");
+
         public static ServerMessage ReturnExceedsOriginal =>
             ServerMessage.Of("accounting.server.invoice.return-exceeds-original", "Kesilmiş iadelerin toplamı asıl faturanın genel toplamını aşıyor.");
 
@@ -261,6 +267,24 @@ internal static class AccountingMessages
 
         public static ServerMessage AllocationExceedsAmount =>
             ServerMessage.Of("accounting.server.payment.allocation-exceeds-amount", "Eşlenen tutarların toplamı kaydın tutarını aşıyor.");
+
+        public static ServerMessage RefundAllocationRequired =>
+            ServerMessage.Of("accounting.server.payment.refund-allocation-required", "Para iadesi en az bir iade faturasına bağlanmalı.");
+
+        public static ServerMessage RefundAllocationMismatch =>
+            ServerMessage.Of("accounting.server.payment.refund-allocation-mismatch", "İadelere bağlanan tutarların toplamı para iadesi tutarına eşit olmalı.");
+
+        public static ServerMessage RefundReturnInvalid =>
+            ServerMessage.Of("accounting.server.payment.refund-return-invalid", "Bağlanan iade bulunamadı ya da bu cariye ait kesilmiş, uygun türde bir iade faturası değil.");
+
+        public static ServerMessage RefundExceeds =>
+            ServerMessage.Of("accounting.server.payment.refund-exceeds", "Tutar bu iadeden geri ödenebilecek tutarı aşıyor.");
+
+        public static ServerMessage RefundBeforeReturn =>
+            ServerMessage.Of("accounting.server.payment.refund-before-return", "Para iadesinin tarihi iade faturasının tarihinden önce olamaz.");
+
+        public static ServerMessage RefundDependsOnPayment =>
+            ServerMessage.Of("accounting.server.payment.refund-depends-on-payment", "Bu kayda dayanan para iadesi var; önce para iadesini iptal edin.");
     }
 
     /// <summary>Hesap planı (dilim 3).</summary>

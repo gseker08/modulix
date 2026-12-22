@@ -22,6 +22,10 @@ public static class AccountingLookupDefinitions
     public const string ReceiptOwner = "accounting.receipt.owner";
     public const string DisbursementAccount = "accounting.disbursement.account";
     public const string DisbursementOwner = "accounting.disbursement.owner";
+    public const string SalesRefundAccount = "accounting.sales-refund.account";
+    public const string SalesRefundOwner = "accounting.sales-refund.owner";
+    public const string PurchaseRefundAccount = "accounting.purchase-refund.account";
+    public const string PurchaseRefundOwner = "accounting.purchase-refund.owner";
 
     private static readonly string[] PartyLabel = ["name"];
     private static readonly string[] PartySecondary = ["city", "taxNumber"];
@@ -101,6 +105,30 @@ public static class AccountingLookupDefinitions
             FixedFilterValue = "supplier",
         },
         new(DisbursementOwner, AccountingModule.Entities.Disbursement, "ownerId", "Sorumlu", LookupTargetKind.Member)
+        {
+            SearchDescription = "Üyenin görünen adı",
+        },
+        new(SalesRefundAccount, AccountingModule.Entities.SalesRefund, "accountId", "Cari hesap", LookupTargetKind.Record, AccountingModule.Entities.Account)
+        {
+            LabelFields = AccountLabel,
+            SecondaryFields = AccountSecondary,
+            SearchDescription = "Firma ünvanı, vergi numarası ve cari kodu (yalnızca müşteri cariler)",
+            FixedFilterName = "role",
+            FixedFilterValue = "customer",
+        },
+        new(SalesRefundOwner, AccountingModule.Entities.SalesRefund, "ownerId", "Sorumlu", LookupTargetKind.Member)
+        {
+            SearchDescription = "Üyenin görünen adı",
+        },
+        new(PurchaseRefundAccount, AccountingModule.Entities.PurchaseRefund, "accountId", "Cari hesap", LookupTargetKind.Record, AccountingModule.Entities.Account)
+        {
+            LabelFields = AccountLabel,
+            SecondaryFields = AccountSecondary,
+            SearchDescription = "Firma ünvanı, vergi numarası ve cari kodu (yalnızca tedarikçi cariler)",
+            FixedFilterName = "role",
+            FixedFilterValue = "supplier",
+        },
+        new(PurchaseRefundOwner, AccountingModule.Entities.PurchaseRefund, "ownerId", "Sorumlu", LookupTargetKind.Member)
         {
             SearchDescription = "Üyenin görünen adı",
         },

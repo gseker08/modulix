@@ -8,8 +8,8 @@ using Modulix.Modules.Accounting.Domain;
 namespace Modulix.Modules.Accounting.Records;
 
 /// <summary>
-/// Tahsilat/ödeme iptali (dilim 2). Tek yazma yolu kayıt boru hattıdır: kapı iptal izniyle açılır; kapsam, şirket, bölüm, audit, olay ve sürüm
-/// denetimi (409) boru hattında uygulanır. İptal eşlenen faturaların ödenen tutarını geri alır (fatura sürümleri de artar) ve numarayı korur;
+/// Tahsilat/ödeme ve para iadesi iptali (dilim 2). Tek yazma yolu kayıt boru hattıdır: kapı iptal izniyle açılır; kapsam, şirket, bölüm, audit, olay ve sürüm
+/// denetimi (409) boru hattında uygulanır. İptal eşlenen faturaların (para iadesinde iadelerin) ödenen tutarını geri alır (fatura sürümleri de artar) ve numarayı korur;
 /// eşleme satırları geçmiş için kalır.
 /// </summary>
 public interface IPaymentWorkflow
@@ -25,6 +25,8 @@ internal sealed class PaymentWorkflow(IRecordPipeline pipeline, ICurrentAccess a
         {
             AccountingModule.Entities.Receipt => AccountingModule.Permissions.ReceiptsCancel,
             AccountingModule.Entities.Disbursement => AccountingModule.Permissions.DisbursementsCancel,
+            AccountingModule.Entities.SalesRefund => AccountingModule.Permissions.SalesRefundsCancel,
+            AccountingModule.Entities.PurchaseRefund => AccountingModule.Permissions.PurchaseRefundsCancel,
             _ => null,
         };
         if (permission is null)
@@ -71,14 +73,23 @@ internal sealed class PaymentWorkflow(IRecordPipeline pipeline, ICurrentAccess a
                 }
             }
 
+            // Tahsilat/ödeme iptali, asıl faturanın iadelerinden zaten geri ödenen tutarı karşılıksız bırakamaz.
+            if (!Payment.Kinds.IsRefund(payment.Kind) && invoices.Count > 0)
+            {
+                Dictionary<Guid, decimal> refunded = await ReturnCalculation.RefundedPerOriginalAsync(store.Data, invoices.Keys, Guid.Empty, ct);
+                if (refunded.Any(r => r.Value > RefundRules.Surplus(invoices[r.Key].GrossTotal, invoices[r.Key].PaidAmount, invoices[r.Key].ReturnedAmount)))
+                {
+                    throw new RecordConflictException(AccountingMessages.Payment.RefundDependsOnPayment);
+                }
+            }
+
             payment.Status = Payment.Statuses.Cancelled;
             payment.CancelledAt = DateTimeOffset.UtcNow;
             payment.CancelledBy = store.CurrentUserId;
             payment.CancelReason = text;
 
             // Kaydın otomatik fişi varsa ters kayıtla sıfırlanır.
-            string source = payment.Kind == Payment.Kinds.Disbursement ? JournalEntry.Sources.Disbursement : JournalEntry.Sources.Receipt;
-            await store.AutoJournal.SourceCancelledAsync(store, source, payment.Id, text!, ct);
+            await store.AutoJournal.SourceCancelledAsync(store, JournalEntry.Sources.OfPayment(payment.Kind), payment.Id, text!, ct);
         }
 
         using (gate.Open<Payment>([permission], CancelEffectAsync))

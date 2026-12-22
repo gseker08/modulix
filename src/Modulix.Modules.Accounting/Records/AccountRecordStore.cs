@@ -113,12 +113,19 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
             .Select(g => new BalanceRow(g.Key.AccountId, g.Key.Kind, g.Sum(i => i.GrossTotal)))
             .ToListAsync(cancellationToken);
         List<BalanceRow> payments = await Context.Data.Set<Payment>().AsNoTracking()
-            .Where(p => ids.Contains(p.AccountId) && p.Status == Payment.Statuses.Recorded)
+            .Where(p => ids.Contains(p.AccountId) && p.Status == Payment.Statuses.Recorded && !hiddenKinds.Contains(p.Kind))
             .GroupBy(p => new { p.AccountId, p.Kind })
             .Select(g => new BalanceRow(g.Key.AccountId, g.Key.Kind, g.Sum(p => p.Amount)))
             .ToListAsync(cancellationToken);
+        // Para iadesi okuma izni yalnızca carinin o türde kaydı varsa aranır: yoksa bakiye eksiksizdir.
+        IReadOnlyList<string> unreadable = await Context.Balances.UnreadableRefundKindsAsync(cancellationToken);
         foreach (Account account in entities)
         {
+            if (payments.Any(r => r.AccountId == account.Id && unreadable.Contains(r.Kind)))
+            {
+                continue;
+            }
+
             decimal balance = 0m;
             foreach (BalanceRow row in invoices.Where(r => r.AccountId == account.Id))
             {
@@ -128,7 +135,7 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
 
             foreach (BalanceRow row in payments.Where(r => r.AccountId == account.Id))
             {
-                balance += row.Kind == Payment.Kinds.Disbursement ? row.Total : -row.Total;
+                balance += Payment.Kinds.IsMoneyOut(row.Kind) ? row.Total : -row.Total;
             }
 
             account.Balance = balance;

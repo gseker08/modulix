@@ -68,11 +68,24 @@ public sealed class JournalEntry : AccountingEntity
         public const string Receipt = "receipt";
         public const string Disbursement = "disbursement";
 
+        public const string SalesRefund = "sales-refund";
+        public const string PurchaseRefund = "purchase-refund";
+
         /// <summary>Bordro dönemi tahakkuk fişi (İK; <c>SourceId</c> = dönem kimliği).</summary>
         public const string Payroll = "payroll";
         public const string Reversal = "reversal";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, Payroll, Reversal];
+        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, SalesRefund, PurchaseRefund, Payroll, Reversal];
+
+        /// <summary>Tahsilat/ödeme/para iadesi türünün fiş kaynağı; bilinmeyen tür açık hatadır.</summary>
+        public static string OfPayment(string kind) => kind switch
+        {
+            Payment.Kinds.Receipt => Receipt,
+            Payment.Kinds.Disbursement => Disbursement,
+            Payment.Kinds.SalesRefund => SalesRefund,
+            Payment.Kinds.PurchaseRefund => PurchaseRefund,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Bilinmeyen tahsilat/ödeme türü."),
+        };
     }
 
     /// <summary>Kesinleştirmede verilir; taslakta boştur.</summary>
