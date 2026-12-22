@@ -87,3 +87,9 @@ PR1 (veri katmanı ve izin; uç nokta ve ekran yok):
 - Denetim anahtarları `core.document-template` (gövdesiz) ve `core.document-generation` tanımlıdır; yazan yollar sonraki dilimlerdedir.
 
 PR2 (yönetim API'si): `/api/templates/documents` (liste, katalog, okuma, oluşturma, güncelleme, silme, kopyalama, etkinleştirme). Görünürlük ve yazma kuralları `TemplateGuard`'da e-posta şablonuyla ortaktır. `DocumentTemplateText.TemplateId` istemciden alınmaz (yabancı anahtar tenant taşımaz); metinler yalnız görünürlük kuralıyla yüklenen şablon üzerinden yazılır. Gövde `HtmlSanitizer`'dan geçer ve `img` silinir. Üst/alt bilgi düz metindir: olduğu gibi saklanır (satır sonları ve kontrol karakterleri boşluğa çevrilir); PDF üreticisi ve arayüz HTML olarak yorumlamaz, kodlayarak basar. Kopya kaynağın kapsamını korur.
+
+PR3 (örnek PDF): `GET /api/templates/documents/{id}/sample-pdf?language=` A4 dikey PDF üretir (QuestPDF, gömülü Lato; dış kaynak indirilmez).
+
+- Desteklenen etiketler: `p`, `div`, `br`, `hr`, `h1`-`h4`, `b`/`strong`, `i`/`em`, `u`, `ul`/`ol`/`li`, `table`/`tr`/`th`/`td` (`colspan`, `rowspan`). Hizalama `align` özniteliğiyle verilir; `style` yok sayılır. Üst ve alt bilgi düz metindir.
+- Sınırlar: 20 sayfa, 500 satır, 12 sütun, derinlik 8. Sayfa sayısı ancak yerleşimden sonra bilindiği için çizimden önce ön sınır uygulanır: gövde en çok 200.000 karakter, blok + hücre + satır sonu en çok 25.000. Aynı anda iki çizim; 30 saniyede sıra gelmezse 503.
+- Lato'da olmayan karakter (ör. ₼, emoji) belgeyi 400 ile reddettirir.

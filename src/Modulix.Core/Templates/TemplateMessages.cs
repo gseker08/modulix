@@ -122,6 +122,18 @@ public static class TemplateMessages
     public static ServerMessage MarginInvalid(int min, int max) =>
         ServerMessage.Of("templates.server.margin-invalid", "Kenar boşluğu {0} ile {1} mm arasında olmalı.", min, max);
 
+    public static ServerMessage DocumentTooComplex(int rows, int columns, int depth) =>
+        ServerMessage.Of("templates.server.document-too-complex", "Belge içeriği çok karmaşık: tablo en çok {0} satır ve {1} sütun, iç içelik en çok {2} düzey olabilir.", rows, columns, depth);
+
+    public static ServerMessage DocumentTooManyPages(int max) =>
+        ServerMessage.Of("templates.server.document-too-many-pages", "Belge en çok {0} sayfa olabilir.", max);
+
+    public static ServerMessage DocumentRenderFailed =>
+        ServerMessage.Of("templates.server.document-render-failed", "Belge oluşturulamadı: içerik sayfaya sığmıyor ya da yazı tipinde olmayan bir karakter (ör. emoji) var.");
+
+    public static ServerMessage DocumentRendererBusy =>
+        ServerMessage.Of("templates.server.document-renderer-busy", "Şu anda çok sayıda belge oluşturuluyor; biraz sonra yeniden deneyin.");
+
     public static ServerMessage HeaderFooterTooLong(string language, int maxLength) =>
         ServerMessage.Of("templates.server.header-footer-too-long", "{0} dilinde üst ve alt bilgi en çok {1} karakter olabilir.", language, maxLength);
 }

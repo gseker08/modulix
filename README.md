@@ -1030,11 +1030,15 @@ Firma, kayıt alanlarıyla doldurulan çok dilli (tr, en, az) e-posta şablonlar
 
 ### Belge şablonları — dilim d4 (yönetim uçları)
 
-Kayıttan PDF belge üretmek için ayrı şablon türü (e-posta şablonundan bağımsız). Şablon: ad, zorunlu kayıt türü, isteğe bağlı belge türü, kapsam, durum, kenar boşluğu (10-40 mm, varsayılan 20), logo ve sayfa numarası seçimi ve dil başına HTML gövde + üst/alt bilgi (en çok 500'er karakter). PDF üretimi ve ekran sonraki dilimlerdedir.
+Kayıttan PDF belge üretmek için ayrı şablon türü (e-posta şablonundan bağımsız). Şablon: ad, zorunlu kayıt türü, isteğe bağlı belge türü, kapsam, durum, kenar boşluğu (10-40 mm, varsayılan 20), logo ve sayfa numarası seçimi ve dil başına HTML gövde + üst/alt bilgi (en çok 500'er karakter). Örnek PDF üretilir (aşağıda); kayıttan belge üretme ve ekran sonraki dilimlerdedir.
 
 - **Uçlar** (`/api/templates/documents`): `GET /`, `GET /catalog` (kayıt türleri, alanları ve `belge.tarih`, `belge.hazirlayan`, `sirket.ad`), `GET /{id}`, `POST /` (201), `PUT /{id}` (gövdede `version`), `DELETE /{id}?version=`, `POST /{id}/copy` (yeni taslak, "(kopya)" ekli ad, sahibi kopyalayan), `POST /{id}/activate` ve `/{id}/deactivate` (`{ version }`).
 - **Kurallar:** en az bir dilde gövde; bilinmeyen `{{alan}}` (üst/alt bilgi dahil) 400; gövde temizlenir ve görseller silinir; üst/alt bilgi düz metindir (satır sonları boşluğa çevrilir), PDF üreticisi ve arayüz HTML olarak yorumlamaz, kodlayarak basar; kapsam, ad benzersizliği, 409 ve 404 davranışı e-posta şablonuyla aynıdır; firma başına 500 belge şablonu.
 - **İzinler:** okuma ve kendi kişisel şablonu `core.templates.read`; kuruluş ve ekip şablonu `core.templates.manage`. Yazmalar denetim kaydına içeriksiz yazılır.
+- **Örnek PDF:** `GET /api/templates/documents/{id}/sample-pdf?language=` (`core.templates.read`; görünmeyen şablon 404). A4 dikey PDF döner.
+- **Gövde biçimi:** `p`, `div`, `br`, `hr`, `h1`-`h4` (`h4`, `h3` gibi çizilir), `b`/`strong`, `i`/`em`, `u`, `ul`/`ol`/`li`, `table`/`tr`/`th`/`td` (`colspan`, `rowspan`). Hizalama `align` özniteliğiyle verilir (`left`, `center`, `right`, `justify`); `style` yok sayılır. Diğer etiketlerin yalnızca metni kalır. Üst ve alt bilgi düz metindir.
+- **Sınırlar:** en çok 20 sayfa, tablo başına 500 satır ve 12 sütun, iç içelik derinliği 8. Çizimden önce doldurulmuş gövde 200.000 karakteri ya da blok + tablo hücresi + satır sonu toplamı 25.000'i aşarsa "belge çok uzun" 400 döner. Aynı anda en çok iki belge çizilir; sıra 30 saniyede gelmezse 503 döner.
+- **Yazı tipi:** gömülü Lato. Yazı tipinde olmayan karakter (ör. ₼, emoji) 400 verir.
 
 ### E-posta imzaları — dilim d1b (sunucu)
 

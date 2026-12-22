@@ -29,6 +29,13 @@ internal static class DocumentTemplateEndpoints
             await admin.GetAsync(id, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound())
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
+        group.MapGet("/{id:guid}/sample-pdf", (Guid id, string? language, IDocumentTemplateAdministration admin, CancellationToken ct) =>
+            TemplateEndpoints.RunAsync(async () =>
+                await admin.RenderSampleAsync(id, language, ct) is { } file
+                    ? Results.File(file.Content, "application/pdf", file.FileName)
+                    : NotFound()))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates);
+
         group.MapPost("/", (SaveDocumentTemplateRequest request, IDocumentTemplateAdministration admin, CancellationToken ct) =>
             TemplateEndpoints.RunAsync(async () =>
             {

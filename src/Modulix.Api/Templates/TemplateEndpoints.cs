@@ -3,6 +3,7 @@ using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Hosting;
 using Modulix.Core.Modules;
 using Modulix.Core.Templates;
+using Modulix.Core.Templates.Documents;
 using Modulix.Shared.Templates;
 
 namespace Modulix.Api.Templates;
@@ -237,6 +238,10 @@ public static class TemplateEndpoints
         catch (TemplateRateLimitException ex)
         {
             return LocalizedProblems.Problem(StatusCodes.Status429TooManyRequests, ex.Localized);
+        }
+        catch (DocumentRendererBusyException)
+        {
+            return LocalizedProblems.Problem(StatusCodes.Status503ServiceUnavailable, TemplateMessages.DocumentRendererBusy);
         }
         catch (TemplateValidationException ex)
         {

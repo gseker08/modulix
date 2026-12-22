@@ -1,12 +1,16 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
+using Modulix.Core.Settings;
+using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Templates;
 using Modulix.Core.Templates.Documents;
 using Modulix.Infrastructure.Persistence;
@@ -20,7 +24,8 @@ namespace Modulix.Infrastructure.Templates;
 /// </summary>
 internal sealed class DocumentTemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, IAuditWriter audit, TimeProvider time,
-    TemplateGuard guard) : IDocumentTemplateAdministration
+    TemplateGuard guard, IDocumentRenderer renderer, ITenantLogo logos, ITenantSettings settings, INotificationRecipients recipients,
+    ITextCatalog catalog) : IDocumentTemplateAdministration
 {
     public async Task<IReadOnlyList<DocumentTemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -59,6 +64,62 @@ internal sealed class DocumentTemplateAdministration(
         }
 
         return ToView(template, await db.DocumentTemplateTexts.AsNoTracking().Where(t => t.TemplateId == template.Id).ToListAsync(cancellationToken));
+    }
+
+    public async Task<DocumentFile?> RenderSampleAsync(Guid id, string? language, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        if (await (await VisibleAsync(tenant, cancellationToken)).SingleOrDefaultAsync(t => t.Id == id, cancellationToken) is not { } template)
+        {
+            return null;
+        }
+
+        string? requested = string.IsNullOrWhiteSpace(language) ? null : language.Trim();
+        if (requested is not null && !TemplateRules.IsKnownLanguage(requested))
+        {
+            throw new TemplateValidationException(TemplateMessages.LanguageInvalid(requested), "language");
+        }
+
+        List<DocumentTemplateText> texts = await db.DocumentTemplateTexts.AsNoTracking().Where(t => t.TemplateId == template.Id).ToListAsync(cancellationToken);
+        string tenantDefault = await settings.GetValueAsync(CoreModule.SettingKeys.Language, cancellationToken);
+        string? chosen = TemplateRules.ChooseLanguage(requested, tenantDefault, [.. texts.Select(t => t.Language)]);
+        if (chosen is null || texts.SingleOrDefault(t => t.Language == chosen) is not { } text)
+        {
+            throw new TemplateValidationException(TemplateMessages.DocumentTextsRequired);
+        }
+
+        // Ortak alanlar kayda bağlı değildir: firma saatine göre bugün, hazırlayan çağıran, şirket varsayılan şirket (tenant süzgeçli).
+        TimeZoneInfo zone = RegionalTime.Find(await settings.GetValueAsync(CoreModule.SettingKeys.TimeZone, cancellationToken));
+        string today = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        string preparedBy = (await recipients.FindAsync(tenant.UserId, cancellationToken))?.DisplayName ?? string.Empty;
+        string company = await db.Companies.AsNoTracking().OrderByDescending(c => c.IsDefault).ThenBy(c => c.Name)
+            .Select(c => c.Name).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+        Dictionary<string, string> labels = modules.AutomationFieldsOf(template.EntityKey)
+            .ToDictionary(f => TemplateRules.FieldPrefix + f.Name, f => $"[{f.Label}]", StringComparer.Ordinal);
+
+        string? Resolve(string key) => key switch
+        {
+            DocumentTemplateRules.DocumentDate => today,
+            DocumentTemplateRules.DocumentPreparedBy => preparedBy,
+            DocumentTemplateRules.CompanyName => company,
+            _ => labels.GetValueOrDefault(key, $"[{key}]"),
+        };
+
+        byte[]? logo = template.ShowLogo ? (await logos.GetAsync(cancellationToken))?.Data : null;
+        byte[] content = await renderer.RenderAsync(
+            new DocumentRenderModel(
+                template.Name,
+                DocumentRenderModel.Fill(text.BodyHtml, Resolve, html: true),
+                DocumentRenderModel.Fill(text.HeaderText, Resolve, html: false),
+                DocumentRenderModel.Fill(text.FooterText, Resolve, html: false),
+                template.MarginMm,
+                logo,
+                template.ShowPageNumber ? catalog.Get(chosen, "templates.document.page-number", "{0}", "{1}") : null,
+                catalog.Get(chosen, "templates.document.sample")),
+            cancellationToken);
+
+        string fileName = string.Concat(template.Name.Select(c => c is '/' or '\\' || char.IsControl(c) ? '-' : c));
+        return new DocumentFile(content, fileName + ".pdf");
     }
 
     public async Task<DocumentTemplateView> CreateAsync(DocumentTemplateInput input, CancellationToken cancellationToken)

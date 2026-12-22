@@ -24,6 +24,11 @@ public interface IDocumentTemplateAdministration
 
     Task<DocumentTemplateView?> GetAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Kayıtlı sürümden örnek PDF: kayıt okunmaz, kayıt alanları [Alan adı] biçiminde basılır, "ÖRNEK" ibaresi taşır; denetime yazılmaz.
+    /// </summary>
+    Task<DocumentFile?> RenderSampleAsync(Guid id, string? language, CancellationToken cancellationToken);
+
     Task<DocumentTemplateView> CreateAsync(DocumentTemplateInput input, CancellationToken cancellationToken);
 
     Task<DocumentTemplateView?> UpdateAsync(Guid id, DocumentTemplateInput input, long expectedVersion, CancellationToken cancellationToken);
