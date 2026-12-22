@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Files;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Automation;
 using Modulix.Core.Contracts.Localization;
@@ -27,7 +28,7 @@ internal sealed partial class TemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ICurrentAccess access, IAuditWriter audit, TimeProvider time,
     INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
     MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider,
-    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo) : ITemplateAdministration
+    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -63,7 +64,10 @@ internal sealed partial class TemplateAdministration(
             return null;
         }
 
-        return ToView(template, await db.EmailTemplateTexts.AsNoTracking().Where(t => t.TemplateId == id).ToListAsync(cancellationToken));
+        return ToView(template, await db.EmailTemplateTexts.AsNoTracking().Where(t => t.TemplateId == id).ToListAsync(cancellationToken)) with
+        {
+            Attachments = await LoadAttachmentsAsync(id, cancellationToken),
+        };
     }
 
     public async Task<TemplateView> CreateAsync(TemplateInput input, CancellationToken cancellationToken)
@@ -263,6 +267,7 @@ internal sealed partial class TemplateAdministration(
 
         emailQueue.Enqueue(new EmailMessage(self.Email, TemplateRules.TestSubjectPrefix + filled.Subject, filled.BodyHtml)
         {
+            AttachmentIds = [.. (await LoadAttachmentsAsync(id, cancellationToken)).Select(a => a.Id)],
             ToName = self.DisplayName,
             Reference = referencePrefix + id.ToString("N"),
             Language = filled.Language,

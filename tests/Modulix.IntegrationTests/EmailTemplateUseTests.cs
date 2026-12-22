@@ -18,7 +18,7 @@ using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 namespace Modulix.IntegrationTests;
 
 /// <summary>ADR-0066 dilim d2: teklif e-postasını şablonla gönderme. Mailpit gerekmez: kuyruk satırı veritabanından okunur.</summary>
-public sealed class EmailTemplateUseTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
+public sealed partial class EmailTemplateUseTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
     private const string Api = "/api/templates";
 

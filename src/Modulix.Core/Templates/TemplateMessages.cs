@@ -92,6 +92,21 @@ public static class TemplateMessages
     public static ServerMessage ComposeBodyInvalid(int maxLength) =>
         ServerMessage.Of("templates.server.compose-body-invalid", "İleti zorunludur ve en çok {0} karakter olabilir.", maxLength);
 
+    public static ServerMessage TooManyAttachments(int max) =>
+        ServerMessage.Of("templates.server.attachment-count", "Bir şablona en çok {0} ek dosya eklenebilir.", max);
+
+    public static ServerMessage AttachmentsTooLarge(int maxMegabytes) =>
+        ServerMessage.Of("templates.server.attachment-total", "Ek dosyaların toplam boyutu en çok {0} MB olabilir.", maxMegabytes);
+
+    public static ServerMessage AttachmentNotFound =>
+        ServerMessage.Of("templates.server.attachment-not-found", "Ek dosya bulunamadı.");
+
+    public static ServerMessage AttachmentVersionRequired =>
+        ServerMessage.Of("templates.server.attachment-version", "Ek işlemi için şablon sürümü gerekir.");
+
+    public static ServerMessage AttachmentSelectionInvalid =>
+        ServerMessage.Of("templates.server.attachment-selection", "Seçilen eklerden biri bu şablonda yok.");
+
     public static ServerMessage ComposeUnfilled =>
         ServerMessage.Of("templates.server.compose-unfilled", "Konu ya da iletide doldurulmamış bir alan işareti kaldı.");
 }

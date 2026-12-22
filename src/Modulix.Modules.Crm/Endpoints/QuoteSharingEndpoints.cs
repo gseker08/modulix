@@ -127,7 +127,7 @@ internal static class QuoteSharingEndpoints
                 return Invalid("templateId", CrmMessages.Quote.TemplateNeedsEmail);
             }
 
-            if (request.TemplateId is null && (request.Subject is not null || request.BodyHtml is not null))
+            if (request.TemplateId is null && (request.Subject is not null || request.BodyHtml is not null || request.AttachmentIds is not null))
             {
                 return Invalid("templateId", CrmMessages.Quote.ContentNeedsTemplate);
             }
@@ -138,7 +138,7 @@ internal static class QuoteSharingEndpoints
             {
                 var language = request.Language ?? (await sharing.CustomerTextsAsync(id, ct)).Language;
                 var content = await composer.ComposeAsync(
-                    new ComposedEmailInput(templateId, CrmModule.Entities.Quote, request.Subject, request.BodyHtml, language), ct);
+                    new ComposedEmailInput(templateId, CrmModule.Entities.Quote, request.Subject, request.BodyHtml, language, request.AttachmentIds), ct);
                 if (!content.IsSuccess)
                 {
                     return RecordProblems.ToProblem(content.Error!);

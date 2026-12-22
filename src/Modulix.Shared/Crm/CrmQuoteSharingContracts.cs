@@ -25,7 +25,8 @@ public sealed record QuoteShareLinkCreatedDto(QuoteShareLinkDto Link, string Tok
 /// </summary>
 public sealed record CreateQuoteShareLinkRequest(
     Guid? DocumentId = null, int? ValidDays = null, string? RecipientName = null, string? RecipientEmail = null, bool SendEmail = false,
-    Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null);
+    Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null,
+    IReadOnlyList<Guid>? AttachmentIds = null);
 
 /// <summary>Teklif müşterisinin yazışma dili (gönderim penceresinin varsayılanı).</summary>
 public sealed record QuoteEmailLanguageDto(string Language);

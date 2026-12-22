@@ -3,7 +3,8 @@ using Modulix.Shared.Templates;
 namespace Modulix.Web.Services;
 
 /// <summary>Gönderim penceresinin sonucu; şablon seçilmediyse yalnız alıcı doludur.</summary>
-public sealed record QuoteSendChoice(string RecipientEmail, Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null);
+public sealed record QuoteSendChoice(string RecipientEmail, Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null,
+    IReadOnlyList<Guid>? AttachmentIds = null);
 
 /// <summary>Şablon ekranlarının etiketleri ve istemci tarafı liste mantığı (ADR-0066): liste uç noktası hepsini döndürür, süzme ve sıralama burada yapılır.</summary>
 public static class TemplateText

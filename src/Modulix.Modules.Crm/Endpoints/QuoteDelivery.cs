@@ -133,6 +133,7 @@ internal static class QuoteEmails
             ToName = string.IsNullOrWhiteSpace(recipientName) ? null : recipientName.Trim(),
             TextBody = string.Join("\n\n", blocks.OfType<string>()),
             Language = t.Language,
+            AttachmentIds = composed.AttachmentIds,
         };
     }
 

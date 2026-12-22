@@ -110,6 +110,14 @@ public sealed class EmailTemplate : ITenantEntity, ICompanyShared
         Version++;
     }
 
+    /// <summary>İçeriğe bağlı ama bu satırda olmayan değişiklik (ek dosya): sürüm artar.</summary>
+    public void Touch(Guid userId, DateTimeOffset now)
+    {
+        UpdatedAt = now;
+        UpdatedBy = userId;
+        Version++;
+    }
+
     /// <summary>Sahibi devreder; kişisel şablonda benzersizlik anahtarı yeni sahibe göre güncellenir.</summary>
     public void ChangeOwner(Guid ownerUserId, Guid userId, DateTimeOffset now)
     {

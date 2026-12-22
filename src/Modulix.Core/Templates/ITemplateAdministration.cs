@@ -38,7 +38,16 @@ public sealed record TemplateTextView(string Language, string Subject, string Bo
 
 public sealed record TemplateView(
     Guid Id, string Name, string? EntityKey, string? UsageLabel, TemplateScope Scope, Guid? TeamId, Guid OwnerUserId, TemplateStatus Status,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version, IReadOnlyList<TemplateTextView> Texts);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version, IReadOnlyList<TemplateTextView> Texts)
+{
+    /// <summary>Ek dosyalar; yalnızca tekil okumada ve ek ekleme/silme sonucunda doldurulur.</summary>
+    public IReadOnlyList<TemplateAttachmentView> Attachments { get; init; } = [];
+}
+
+/// <summary>Şablon ekinin dışarı verilen bilgisi; depo anahtarı taşımaz.</summary>
+public sealed record TemplateAttachmentView(Guid Id, string FileName, string ContentType, long SizeBytes, DateTimeOffset CreatedAt);
+
+public sealed record TemplateAttachmentContent(Stream Content, string FileName, string ContentType);
 
 public sealed record TemplateTextInput(string? Language, string? Subject, string? BodyHtml);
 
@@ -96,4 +105,16 @@ public interface ITemplateAdministration
     /// <summary>Doldurulmuş e-postayı yalnızca çağıranın kendi adresine "[Deneme]" önekiyle kuyruğa yazar (otomatik üretilmiş sayılır; saatlik sınır vardır).</summary>
     /// <returns>Şablon ya da kayıt yoksa null.</returns>
     Task<TemplateFillResult?> SendTestAsync(Guid id, TemplateFillRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Şablona ek dosya yükler (şablon yazma kuralı; sürüm artar).</summary>
+    /// <returns>Şablon yoksa ya da görünmüyorsa null.</returns>
+    Task<TemplateView?> AddAttachmentAsync(Guid id, string? fileName, byte[] content, long expectedVersion, CancellationToken cancellationToken);
+
+    /// <summary>Eki indirmek için açar; şablonu görebilen indirir.</summary>
+    /// <returns>Şablon ya da ek yoksa / görünmüyorsa null.</returns>
+    Task<TemplateAttachmentContent?> OpenAttachmentAsync(Guid id, Guid attachmentId, CancellationToken cancellationToken);
+
+    /// <summary>Eki şablondan kaldırır; içerik, kuyrukta bekleyen e-posta kalmayınca yetim temizliğinde silinir.</summary>
+    /// <returns>Şablon ya da ek yoksa / görünmüyorsa null.</returns>
+    Task<TemplateView?> DeleteAttachmentAsync(Guid id, Guid attachmentId, long expectedVersion, CancellationToken cancellationToken);
 }

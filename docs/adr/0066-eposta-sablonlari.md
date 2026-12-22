@@ -68,3 +68,9 @@ PR-D1 (ek dosya altyapısı; migration yalnız ekleme yapar, ek yükleyen kullan
 - Gönderimde içerik depoda yoksa e-posta kalıcı başarısız olur, depoya erişilemezse yeniden denenir; hiçbir durumda eksiz gönderilmez. Ekli iletide firma SMTP zaman aşımı 120 saniyedir.
 - Yetim içerik temizliği şablon eklerini ve gönderilmemiş (bekleyen ya da başarısız) e-postaların eklerini korur. Başarısız e-postanın içeriği tutulmaya devam eder (yeniden gönderilebilsin diye; bilinçli kabul). Dar bir yarış kalır: ek şablondan silindikten sonra, temizlik turu ile aynı anda kuyruğa yazılan e-postanın içeriği silinmiş olabilir; bu durumda e-posta eksiz gönderilmez, kalıcı başarısız olur. Deponun ham hata iletisi kuyruk satırına yazılmaz (sabit ileti; ayrıntı günlükte).
 - Ertelenen: zararlı içerik taraması (tarayıcı yok; tarama durumu alanı açılmadı).
+
+PR-D2 (ek yükleme ve gönderim yolları; yeni migration yok):
+
+- `POST /api/templates/{id}/attachments` (multipart `file` + `version`), `GET` ve `DELETE .../{attachmentId}` (`?version=`). Yazma şablon yazma kuralıdır, indirme görünürlüktür; ek her zaman görünür şablon üzerinden bulunur. Ekleme ve silme sürümü artırır, denetime ad ve boyut yazar. Depo anahtarı hiçbir yanıtta yoktur; indirme `attachment` olarak sunulur.
+- Teklif gönderiminde `attachmentIds`: verilmezse şablonun bütün ekleri, boş listede hiçbiri; o şablonda olmayan kimlik 422 ile reddedilir. Pencerede ekler tek tek çıkarılabilir. Deneme e-postası ve otomasyon eylemi bütün ekleri ekler; Destek yanıtına ek girmez.
+- Kesintisiz dağıtımda PR-D1 öncesi sürümün işleyicisi ekli e-postayı eksiz gönderebilir; bu yüzden D1 yayımlanmadan D2 yayımlanmaz.
