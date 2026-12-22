@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Automation;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
@@ -25,7 +26,8 @@ namespace Modulix.Infrastructure.Templates;
 internal sealed partial class TemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ICurrentAccess access, IAuditWriter audit, TimeProvider time,
     INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
-    MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider) : ITemplateAdministration
+    MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider,
+    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -343,16 +345,23 @@ internal sealed partial class TemplateAdministration(
                 ?? throw new TemplateNotFoundException(SignatureMessages.NotFound));
         }
 
-        // Tarih alanı kayıtta ISO biçimindedir; e-postada gün.ay.yıl yazılır.
-        // Tarih-saat alanında saat korunur (true); yalnız tarih alanında gün yazılır.
-        Dictionary<string, bool> dateFields = template.EntityKey is null
+        return await filler.FillAsync(
+            language, text.Subject, text.BodyHtml, FieldValues(template.EntityKey, record, language), new TemplateSender(sender.UserId, sender.DisplayName, sender.Email), cancellationToken,
+            selection);
+    }
+
+    /// <summary>
+    /// Kayıt alanı değerleri. Kayıt çağıranın (otomasyonda alıcının) yetkisiyle okunmuştur; göremediği alan kayıtta yoktur ve boş kalır. Tarih alanı
+    /// kayıtta ISO biçimindedir; e-postada gün.ay.yıl, tarih-saat alanında saatiyle yazılır.
+    /// </summary>
+    private Func<string, string?> FieldValues(string? entityKey, RecordData? record, string language)
+    {
+        Dictionary<string, bool> dateFields = entityKey is null
             ? []
-            : modules.AutomationFieldsOf(template.EntityKey)
+            : modules.AutomationFieldsOf(entityKey)
                 .Where(f => f.Type is AutomationFieldType.Date or AutomationFieldType.DateTime)
                 .ToDictionary(f => f.Name, f => f.Type is AutomationFieldType.DateTime);
-
-        // Kayıt göndericinin yetkisiyle okunmuştur; göremediği alan kayıtta yoktur ve boş kalır.
-        Func<string, string?> fieldValue = name =>
+        return name =>
         {
             if (record is null)
             {
@@ -362,9 +371,6 @@ internal sealed partial class TemplateAdministration(
             string? value = TemplateFiller.Format(Navigate(record.Values, name), language);
             return value is not null && dateFields.TryGetValue(name, out bool withTime) ? TemplateFiller.FormatDate(value, withTime) : value;
         };
-        return await filler.FillAsync(
-            language, text.Subject, text.BodyHtml, fieldValue, new TemplateSender(sender.UserId, sender.DisplayName, sender.Email), cancellationToken,
-            selection);
     }
 
     private static JsonNode? Navigate(JsonObject values, string path)

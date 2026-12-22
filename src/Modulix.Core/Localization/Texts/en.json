@@ -6652,6 +6652,8 @@
   "admin.automationEditor.fromRecord": "From the record: {0}",
   "admin.automationEditor.toFixedValue": "Switch to a fixed value",
   "admin.automationEditor.processNotLinked": "{0} (inactive or not linked to this record type)",
+  "admin.automationEditor.templateNotAvailable": "{0} (unavailable: not an active organization template or not suited to this record type)",
+  "admin.automationEditor.templateEmpty": "There is no active organization template to choose for this record type.",
   "admin.automationEditor.addVariableLabel": "{0}: insert variable",
   "admin.automationEditor.addVariable": "Insert record variable…",
   "admin.automationEditor.stepCondition": "Step {0} condition",

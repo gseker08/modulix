@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Automation;
 using Modulix.Core.Contracts.Communication;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Modules;
@@ -400,6 +401,60 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
     ];
 
     IReadOnlyList<LookupDefinition> IModule.Lookups => SupportLookupDefinitions.All;
+
+    /// <summary>
+    /// Kural altyapısı (ADR-0027, ADR-0066 dilim d2): talep olayları ve kuralda (e-posta şablonunda) okunabilen alanlar. Açıklama, iç not, mesaj gövdesi,
+    /// e-posta ve telefon beyan edilmez.
+    /// </summary>
+    AutomationCapabilities IModule.Automation { get; } = new()
+    {
+        Entities = [new(Entities.Ticket, "Destek talebi", Permissions.TicketsRead) { LabelField = "subject", OwnerField = "ownerId" }],
+        Events =
+        [
+            new("support.ticket.created", Entities.Ticket, DomainEventTypes.RecordCreated, "Destek talebi açıldı"),
+            new("support.ticket.updated", Entities.Ticket, DomainEventTypes.RecordUpdated, "Destek talebi güncellendi"),
+        ],
+        Fields =
+        [
+            new(Entities.Ticket, "number", "Numara", AutomationFieldType.Text),
+            new(Entities.Ticket, "subject", "Konu", AutomationFieldType.Text),
+            new(Entities.Ticket, "status", "Durum", AutomationFieldType.Choice)
+            {
+                Options = [.. TicketStatus.All.Select(s => new AutomationOption(s, TicketStatusLabels[s]))],
+            },
+            new(Entities.Ticket, "priority", "Öncelik", AutomationFieldType.Choice)
+            {
+                Options = [.. TicketPriority.All.Select(p => new AutomationOption(p, TicketPriorityLabels[p]))],
+            },
+            new(Entities.Ticket, "ownerId", "Sorumlu", AutomationFieldType.Lookup) { LookupKey = SupportLookupDefinitions.TicketOwner },
+            new(Entities.Ticket, "customerName", "Müşteri adı", AutomationFieldType.Text),
+            new(Entities.Ticket, "reporterName", "Başvuran", AutomationFieldType.Text),
+            new(Entities.Ticket, "resolutionDueAt", "Çözüm hedefi", AutomationFieldType.DateTime),
+        ],
+    };
+
+    private static IReadOnlyDictionary<string, string> TicketStatusLabels { get; } = new Dictionary<string, string>
+    {
+        [TicketStatus.New] = "Yeni",
+        [TicketStatus.Triage] = "Sınıflandırmada",
+        [TicketStatus.Assigned] = "Atandı",
+        [TicketStatus.InProgress] = "İşlemde",
+        [TicketStatus.WaitingCustomer] = "Müşteriden bilgi bekleniyor",
+        [TicketStatus.WaitingInternal] = "İç ekip bekleniyor",
+        [TicketStatus.Resolved] = "Çözüldü",
+        [TicketStatus.Closed] = "Kapandı",
+        [TicketStatus.Reopened] = "Yeniden açıldı",
+        [TicketStatus.Cancelled] = "İptal edildi",
+        [TicketStatus.Merged] = "Birleştirildi",
+    };
+
+    private static IReadOnlyDictionary<string, string> TicketPriorityLabels { get; } = new Dictionary<string, string>
+    {
+        [TicketPriority.Low] = "Düşük",
+        [TicketPriority.Normal] = "Normal",
+        [TicketPriority.High] = "Yüksek",
+        [TicketPriority.Critical] = "Kritik",
+    };
 
     /// <summary>Rapor merkezine katkı (ADR-0054, dilim 4b): destek talepleri veri kümesi ve Destek raporları bağlantısı.</summary>
     ModuleReporting IModule.Reports => SupportReportDatasets.Reporting;

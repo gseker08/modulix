@@ -13,6 +13,8 @@ public sealed class TemplateFillerTests
 
         public Task<string?> GetSelectedSignatureHtmlAsync(Guid userId, Guid signatureId, CancellationToken cancellationToken) =>
             Task.FromResult<string?>(html);
+
+        public Task<string?> GetOrganizationSignatureHtmlAsync(string senderName, CancellationToken cancellationToken) => Task.FromResult<string?>(html);
     }
 
     [Fact]

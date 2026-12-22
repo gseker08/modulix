@@ -50,4 +50,13 @@ PR-B (teklif gönderimi ve destek yanıtında kullanım; migration ve yeni izin 
 - Teklif: şablon alanları isteğe bağlıdır; verilmezse standart e-posta değişmez. Şablonlu gönderimde içerik bağlantıdan önce denetlenir (reddedilirse belge ve bağlantı oluşmaz); sunucu gövdenin sonuna seçilen dilde bağlantı, geçerlilik ve alt bilgiyi ekler. Paylaşım belirteci önizlemeye ve tarihçeye girmez. Teklif tarihçe notuna (`ShareLinkCreated`) şablon kimliği ve dil yazılır; konu ve gövde yazılmaz.
 - `crm.quote` alan kataloğuna teklif no, müşteri adı (sunumda sabitlenen) ve geçerlilik tarihi eklendi. Teklifin zamanlanmış tarama kaynağı olmadığı için tarihe bağlı tetikleyici açılmaz.
 - Tarih alanları bütün şablonlarda (önizleme ve deneme e-postası dahil) okunur yazılır: tarih alanı `gg.aa.yyyy`, tarih-saat alanı `gg.aa.yyyy ss:dd` (değerin kendi ofsetiyle, saat dilimi çevrilmez). Önceden ham ISO metni basılıyordu.
-- Destek yanıtı: sunucu değişmez; arayüz yalnız genel şablonları listeler, doldurulmuş düz metni (imza dahil, konu olmadan) yanıtın sonuna ekler. Mesaj bugünkü yoldan gider.
+- Destek yanıtı: sunucu değişmez; arayüz yalnız genel şablonları listeler (PR-C ile talebe bağlı olanlar da), doldurulmuş düz metni (imza dahil, konu olmadan) yanıtın sonuna ekler. Mesaj bugünkü yoldan gider.
+
+PR-C (otomasyon eylemi "Şablonla e-posta gönder"; migration, yeni izin ve `Core.Contracts` değişikliği yok):
+
+- Eylem `core.email-template.send` (`core.templates.read`, dry-run destekli): şablon, isteğe bağlı alıcı ve dil. Alıcı yalnız firmanın etkin üyesidir; boşsa kaydın sorumlusudur. Kayıt alıcının yetkisiyle okunur; göremiyorsa adım atlanır. Kural e-postası yalnız üyeliği Active olana yazılır (destek üyeliği seçilse ya da kaydın sorumlusu olsa da adım başarısız olur). Not: `core.notify` aynı açığı taşıyor (`INotificationRecipients` süresi dolmamış destek üyeliğini de döndürür), ayrı iş.
+- Sistem yolu yalnız kuruluş kapsamlı etkin şablonu okur (kayıt türü boş ya da kuralınki); kişisel ve ekip şablonu hiç sorgulanmaz. Gönderen adı firma adı, e-postası boş, imza kuruluş imzasıdır. Dil: kuraldaki, yoksa alıcının dili.
+- Yayında şablon denetlenir; sonradan silinen ya da taslağa dönen şablonda adım başarısız olur ve tekrar denenmez. Kayıt türünün modülü salt okunursa gönderilmez.
+- Aynı yayın sürümü, adım, kayıt ve alıcı için bir kez gönderilir (kuyruk satırının `Reference` özeti). Firma başına saatte 500 kural e-postası; aşılırsa adım 15 dakika bekler.
+- `support.ticket` otomasyon kataloğuna beyan edildi (olaylar: açıldı, güncellendi; alanlar: numara, konu, durum, öncelik, sorumlu, müşteri adı, başvuran, çözüm hedefi). Açıklama, iç not, mesaj, e-posta ve telefon beyan edilmez. Beyan "Bildirim gönder", onay ve akış adımlarını da talebe açar. Destek yanıtında talebe bağlı şablonlar da listelenir ve kayıtla doldurulur.
+- Yayın denetimi iletileri diğer adım denetimleri gibi Türkçedir.

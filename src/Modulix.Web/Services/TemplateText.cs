@@ -59,6 +59,10 @@ public static class TemplateText
     public static IReadOnlyList<TemplateDto> ForUse(IEnumerable<TemplateDto> templates, string? entityKey) =>
         [.. templates.Where(t => t.Status == Active && (string.IsNullOrEmpty(t.EntityKey) || t.EntityKey == entityKey))];
 
+    /// <summary>Otomasyon eyleminde seçilebilenler: etkin, kuruluş kapsamlı, genel ya da kuralın kayıt türüne bağlı şablonlar.</summary>
+    public static IReadOnlyList<TemplateDto> ForAutomation(IEnumerable<TemplateDto> templates, string? entityKey) =>
+        [.. ForUse(templates, entityKey).Where(t => t.Scope == Organization)];
+
     /// <summary>Seçilebilen imzalar: açıksa kendi imzalarım (varsayılan başta), ardından kuruluş imzası.</summary>
     public static IReadOnlyList<SignatureDto> SignatureChoices(IEnumerable<SignatureDto> mine, SignatureDto? organization, bool userSignaturesEnabled)
     {

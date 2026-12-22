@@ -45,6 +45,38 @@ public class TemplateScreenTests
     }
 
     [Fact]
+    public void ForAutomation_YalnizEtkinKurulusVeUyumluTurSablonlariniVerir()
+    {
+        TemplateDto[] items =
+        [
+            Template("Genel", null, "Organization", "Active"),
+            Template("Teklif", "crm.quote", "Organization", "Active"),
+            Template("Kişisel", "crm.quote", "Personal", "Active"),
+            Template("Ekip", "crm.quote", "Team", "Active"),
+            Template("Taslak", "crm.quote", "Organization", "Draft"),
+            Template("Talep", "support.ticket", "Organization", "Active"),
+        ];
+
+        Assert.Equal(["Genel", "Teklif"], TemplateText.ForAutomation(items, "crm.quote").Select(t => t.Name));
+        Assert.Equal(["Genel"], TemplateText.ForAutomation(items, null).Select(t => t.Name));
+    }
+
+    [Fact]
+    public void Akis_SablonKimligiYerineAdiniGosterir()
+    {
+        string id = Guid.NewGuid().ToString();
+        System.Text.Json.JsonElement definition = System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            trigger = new { type = "manual" },
+            actions = new[] { new { id = "eposta", action = "core.email-template.send", parameters = new { templateId = id } } },
+        });
+
+        FlowNode named = AutomationFlow.Build(definition, null, [], new Dictionary<string, string> { [id] = "Teklif gönderimi" })[^1];
+        Assert.Equal(["templateId: Teklif gönderimi"], named.Lines);
+        Assert.Equal([$"templateId: {id}"], AutomationFlow.Build(definition, null, [])[^1].Lines);
+    }
+
+    [Fact]
     public void Imza_SecenekleriVeVarsayilani()
     {
         SignatureDto Signature(string kind, bool isDefault) =>

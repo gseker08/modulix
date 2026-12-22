@@ -1,4 +1,4 @@
-@* Yanıt kutusuna şablon ekleme (ADR-0066 dilim d2): etkin genel şablonlardan biri sunucuda çağıranın imzasıyla doldurulur ve düz metni
+@* Yanıt kutusuna şablon ekleme (ADR-0066 dilim d2): etkin genel ya da kayıt türüne bağlı şablonlardan biri sunucuda kayıtla ve çağıranın imzasıyla doldurulur, düz metni
    üst bileşene verilir. Konu uygulanmaz; hiçbir şey gönderilmez ya da kaydedilmez. İzin yoksa ya da şablon yoksa hiçbir şey çizilmez. *@
 @using Modulix.Shared.Templates
 @inject ApiClient Api
@@ -27,11 +27,16 @@
 
     [Parameter] public EventCallback<string> OnInsert { get; set; }
 
+    /// <summary>Kaydın türü ve kimliği: o türe bağlı şablonlar da listelenir ve alanları bu kayıttan doldurulur.</summary>
+    [Parameter] public string? EntityKey { get; set; }
+
+    [Parameter] public Guid? RecordId { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         if (Session.Can(CoreAccess.ReadTemplates))
         {
-            templates = TemplateText.ForUse((await Api.GetAsync<List<TemplateDto>>("/api/templates")).Value ?? [], null);
+            templates = TemplateText.ForUse((await Api.GetAsync<List<TemplateDto>>("/api/templates")).Value ?? [], EntityKey);
         }
     }
 
@@ -44,7 +49,9 @@
 
         busy = true;
         error = null;
-        var result = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{id}/preview", new FillTemplateRequest());
+        // Genel şablonda kayıt gönderilmez.
+        var recordId = templates.FirstOrDefault(t => t.Id == id)?.EntityKey is { Length: > 0 } ? RecordId : null;
+        var result = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{id}/preview", new FillTemplateRequest(RecordId: recordId));
         busy = false;
         // Aynı şablon yeniden seçilebilsin diye liste başa döner.
         revision++;

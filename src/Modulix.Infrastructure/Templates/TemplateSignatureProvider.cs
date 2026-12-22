@@ -38,6 +38,13 @@ internal sealed class TemplateSignatureProvider(ModulixDbContext db, ITenantSett
         return body is null ? null : await FillAsync(body, userId, cancellationToken);
     }
 
+    public async Task<string?> GetOrganizationSignatureHtmlAsync(string senderName, CancellationToken cancellationToken)
+    {
+        string? body = await db.EmailSignatures.AsNoTracking()
+            .Where(s => s.Kind == SignatureKind.Organization).Select(s => s.BodyHtml).FirstOrDefaultAsync(cancellationToken);
+        return body is null ? null : SignatureRules.Fill(body, senderName, string.Empty);
+    }
+
     private async Task<string> FillAsync(string body, Guid userId, CancellationToken cancellationToken)
     {
         NotificationRecipient? sender = await recipients.FindAsync(userId, cancellationToken);

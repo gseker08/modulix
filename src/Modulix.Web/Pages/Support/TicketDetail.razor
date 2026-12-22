@@ -105,7 +105,7 @@
                                 }
                                 @if (kind == "reply" && Session.Can(SupportAccess.MessagesReply))
                                 {
-                                    <TemplateInsert OnInsert="InsertTemplate" />
+                                    <TemplateInsert EntityKey="support.ticket" RecordId="Id" OnInsert="InsertTemplate" />
                                 }
                                 <label class="form-label visually-hidden" for="msg-body">@Texts.Get("support.detail.messageBody")</label>
                                 <textarea id="msg-body" class="form-control" rows="3" maxlength="8000" @bind="body" aria-invalid="@(Has("body") ? "true" : null)"></textarea>

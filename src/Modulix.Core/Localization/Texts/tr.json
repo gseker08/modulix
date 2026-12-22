@@ -6652,6 +6652,8 @@
   "admin.automationEditor.fromRecord": "Kayıttan: {0}",
   "admin.automationEditor.toFixedValue": "Sabit değere çevir",
   "admin.automationEditor.processNotLinked": "{0} (etkin değil ya da bu kayıt türüne bağlı değil)",
+  "admin.automationEditor.templateNotAvailable": "{0} (kullanılamıyor: etkin kuruluş şablonu değil ya da bu kayıt türüne uygun değil)",
+  "admin.automationEditor.templateEmpty": "Bu kayıt türünde seçilebilecek etkin kuruluş şablonu yok.",
   "admin.automationEditor.addVariableLabel": "{0}: değişken ekle",
   "admin.automationEditor.addVariable": "Kayıt değişkeni ekle…",
   "admin.automationEditor.stepCondition": "Adım {0} koşulu",

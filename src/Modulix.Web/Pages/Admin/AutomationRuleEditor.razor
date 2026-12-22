@@ -2,6 +2,7 @@
 @page "/yonetim/otomasyon/{RuleId:guid}/duzenle"
 @using System.Text.Json
 @using Modulix.Shared.Approvals
+@using Modulix.Shared.Templates
 @inject ApiClient Api
 @inject SessionState Session
 @inject NavigationManager Navigation
@@ -346,6 +347,27 @@
                                                         }
                                                     </select>
                                                 }
+                                                else if (step.Action == SendTemplateAction && p.Name == "templateId" && templates is not null)
+                                                {
+                                                    @* Şablonla e-posta: etkin kuruluş şablonlarından kuralın kayıt türüne bağlı olanlar ve genel olanlar; yayında sunucu yine denetler. *@
+                                                    var choices = TemplateText.ForAutomation(templates, entityKey);
+                                                    <select class="form-select" aria-label="@p.Label" value="@step.ValueText(p.Name)" @onchange="e => step.SetValue(p.Name, p.Type, e.Value?.ToString())">
+                                                        <option value="">@Texts.Get("common.choose")</option>
+                                                        @if (!string.IsNullOrEmpty(step.ValueText(p.Name)) && choices.All(t => t.Id.ToString() != step.ValueText(p.Name)))
+                                                        {
+                                                            <option value="@step.ValueText(p.Name)">@Texts.Get("admin.automationEditor.templateNotAvailable", TemplateName(step.ValueText(p.Name)))</option>
+                                                        }
+
+                                                        @foreach (var choice in choices)
+                                                        {
+                                                            <option value="@choice.Id">@choice.Name</option>
+                                                        }
+                                                    </select>
+                                                    @if (choices.Count == 0)
+                                                    {
+                                                        <small class="text-muted d-block">@Texts.Get("admin.automationEditor.templateEmpty")</small>
+                                                    }
+                                                }
                                                 else if (p.Options.Count > 0)
                                                 {
                                                     <select class="form-select" aria-label="@p.Label" value="@step.ValueText(p.Name)" @onchange="e => step.SetValue(p.Name, p.Type, e.Value?.ToString())">
@@ -604,6 +626,9 @@
 
         // "Onaya gönder" aksiyonunun süreç seçicisi için etkin süreçler; kuralın kayıt türüne bağlı olanlar listelenir (en iyi çaba: izin yoksa ya da alınamazsa metin girişi kalır).
         processes = (await Api.GetAsync<List<ApprovalDefinitionDto>>("/api/approvals/definitions?activeOnly=true")).Value;
+
+        // "Şablonla e-posta gönder" aksiyonunun şablon seçicisi (en iyi çaba: izin yoksa ya da alınamazsa metin girişi kalır).
+        templates = (await Api.GetAsync<List<TemplateDto>>("/api/templates")).Value;
 
         catalog = catalogResult.Value;
     }
@@ -890,9 +915,16 @@
 
     // Tuval, formun o anki (kaydedilmemiş) halini çizer: taslağı sunucuya göndermeden yerel olarak okunur.
     private IReadOnlyList<FlowNode> LiveFlow() =>
-        AutomationFlow.Build(JsonSerializer.SerializeToElement(definition.Build()), entity, catalog?.Actions ?? []);
+        AutomationFlow.Build(JsonSerializer.SerializeToElement(definition.Build()), entity, catalog?.Actions ?? [],
+            templates?.ToDictionary(t => t.Id.ToString(), t => t.Name, StringComparer.OrdinalIgnoreCase));
 
     private const string ApprovalRequestAction = "core.approval.request";
+
+    private const string SendTemplateAction = "core.email-template.send";
+
+    private List<TemplateDto>? templates;
+
+    private string TemplateName(string id) => templates?.FirstOrDefault(t => t.Id.ToString() == id)?.Name ?? id;
 
     private List<ApprovalDefinitionDto>? processes;
 

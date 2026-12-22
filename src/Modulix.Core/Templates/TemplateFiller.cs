@@ -17,6 +17,9 @@ public interface ITemplateSignatureProvider
     /// Kullanıcının elle seçtiği imza: yalnız kendi imzası (kullanıcı imzaları açıksa) ya da kuruluş imzası. Başkasının ya da olmayan imzada null.
     /// </summary>
     Task<string?> GetSelectedSignatureHtmlAsync(Guid userId, Guid signatureId, CancellationToken cancellationToken);
+
+    /// <summary>Gönderensiz (otomasyon) yol için kuruluş imzası; <c>{{gonderen.ad}}</c> verilen ad, e-posta boş. İmza yoksa null.</summary>
+    Task<string?> GetOrganizationSignatureHtmlAsync(string senderName, CancellationToken cancellationToken);
 }
 
 /// <summary>Varsayılan imzanın yerine geçen seçim; <see cref="Html"/> null ise e-postaya imza eklenmez.</summary>
