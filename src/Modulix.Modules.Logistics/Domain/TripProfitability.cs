@@ -29,6 +29,12 @@ public static class CostAllocations
     public const string Weight = "weight";
     public const string Equal = "equal";
 
+    /// <summary>Rapor yanıtında: tip istenmedi, her sefer kendi tipiyle (boşsa firma ayarıyla) dağıtıldı. Sefere ya da ayara yazılmaz.</summary>
+    public const string Trip = "trip";
+
+    /// <summary>Sefere ve firma ayarına yazılabilen değerler.</summary>
+    public static IReadOnlyList<string> All { get; } = [None, Freight, Weight, Equal];
+
     public static bool TryParse(string? key, out CostAllocation allocation)
     {
         (bool known, allocation) = key switch
@@ -61,7 +67,8 @@ public sealed record TripFinancialInput(
     IReadOnlyList<ShipmentFreight> Shipments,
     IReadOnlyList<CurrencyAmount> ApprovedExpenses,
     int PendingExpenseCount,
-    int UnpricedShipmentCount);
+    int UnpricedShipmentCount,
+    CostAllocation? Allocation = null);
 
 public sealed record TripProfit(
     Guid TripId,
@@ -192,9 +199,12 @@ public static class TripProfitability
     /// <summary>
     /// Müşteri x para birimi kırılımı. Tek müşterili ve tek para birimli seferin maliyeti o müşteriye yazılır (doğrudan); çok müşterili seferin maliyeti
     /// <paramref name="allocation"/> tipine göre dağıtılır; dağıtılamıyorsa yalnız "dağıtılmayan sefer" olarak sayılır.
+    /// <paramref name="useTripAllocation"/> açıksa seferin kendi tipi (<see cref="TripFinancialInput.Allocation"/>) önceliklidir ve
+    /// <paramref name="allocation"/> yalnız tipi boş seferlere uygulanır.
     /// </summary>
     public static List<CustomerProfit> ByCustomer(
-        IReadOnlyList<TripFinancialInput> inputs, IReadOnlyList<TripProfit> profits, CostAllocation allocation = CostAllocation.None)
+        IReadOnlyList<TripFinancialInput> inputs, IReadOnlyList<TripProfit> profits, CostAllocation allocation = CostAllocation.None,
+        bool useTripAllocation = false)
     {
         Dictionary<Guid, TripProfit> byTrip = profits.ToDictionary(p => p.TripId);
         Dictionary<(Guid, string), Sums> rows = [];
@@ -216,7 +226,7 @@ public static class TripProfitability
             if (customers.Count > 1)
             {
                 List<IGrouping<Guid, ShipmentFreight>> recipients = [.. input.Shipments.GroupBy(s => s.CustomerPartyId).OrderBy(g => g.Key)];
-                if (byTrip.TryGetValue(input.TripId, out TripProfit? shared) && AllocateTrip(input, shared, recipients, allocation) is { } allocated)
+                if (byTrip.TryGetValue(input.TripId, out TripProfit? shared) && AllocateTrip(input, shared, recipients, Effective(input, allocation, useTripAllocation)) is { } allocated)
                 {
                     foreach ((Guid customer, decimal freight, decimal cost) in allocated)
                     {
@@ -258,7 +268,8 @@ public static class TripProfitability
     /// Görünen ad, anahtar başına şehir metinlerinin ordinal en küçüğüdür (girdi sırasından bağımsız).
     /// </summary>
     public static List<RouteProfit> ByRoute(
-        IReadOnlyList<TripFinancialInput> inputs, IReadOnlyList<TripProfit> profits, CostAllocation allocation = CostAllocation.None)
+        IReadOnlyList<TripFinancialInput> inputs, IReadOnlyList<TripProfit> profits, CostAllocation allocation = CostAllocation.None,
+        bool useTripAllocation = false)
     {
         Dictionary<Guid, TripProfit> byTrip = profits.ToDictionary(p => p.TripId);
         Dictionary<(RouteKey, string), Sums> rows = [];
@@ -296,7 +307,7 @@ public static class TripProfitability
                 List<IGrouping<RouteKey, ShipmentFreight>> recipients = [.. routed.GroupBy(s => s.Route!.Value)
                     .OrderBy(g => g.Key.OriginKey, StringComparer.Ordinal).ThenBy(g => g.Key.OriginCountry, StringComparer.Ordinal)
                     .ThenBy(g => g.Key.DestinationKey, StringComparer.Ordinal).ThenBy(g => g.Key.DestinationCountry, StringComparer.Ordinal)];
-                if (byTrip.TryGetValue(input.TripId, out TripProfit? shared) && AllocateTrip(input, shared, recipients, allocation) is { } allocated)
+                if (byTrip.TryGetValue(input.TripId, out TripProfit? shared) && AllocateTrip(input, shared, recipients, Effective(input, allocation, useTripAllocation)) is { } allocated)
                 {
                     foreach ((RouteKey route, decimal freight, decimal cost) in allocated)
                     {
@@ -335,6 +346,9 @@ public static class TripProfitability
                     r.Allocated, r.Allocated > 0 ? Round(r.AllocatedFreight) : null, r.Allocated > 0 ? Round(r.AllocatedCost) : null, totalMargin, totalPercent);
             })];
     }
+
+    private static CostAllocation Effective(TripFinancialInput input, CostAllocation allocation, bool useTripAllocation) =>
+        useTripAllocation ? input.Allocation ?? allocation : allocation;
 
     // Ortak seferin alıcı başına kendi navlunu ve maliyet payı; dağıtılamıyorsa null. Alıcılar sabit anahtar sırasında gelir.
     private static List<(TKey Key, decimal Freight, decimal Cost)>? AllocateTrip<TKey>(

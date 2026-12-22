@@ -102,6 +102,11 @@ internal static class LogisticsEndpoints
         group.MapPost("/expenses/{id:guid}/transfer", async (Guid id, TransferExpenseRequest request, ILogisticsWorkflow workflow, CancellationToken ct) =>
             ToResponse(await workflow.TransferExpenseAsync(id, request.TripId, request.Version, request.Reason, ct)));
 
+        // Kârlılık dağıtım tipi: iptal edilen sefer dışında her durumda (tamamlanmış sefer dahil) yalnız bu alan yazılır.
+        group.MapPut("/trips/{id:guid}/cost-allocation", async (Guid id, SetTripCostAllocationRequest request, ILogisticsWorkflow workflow, CancellationToken ct) =>
+            ToResponse(await workflow.SetTripCostAllocationAsync(id, request.CostAllocation, request.Version, ct)))
+            .RequirePermission(LogisticsModule.Permissions.TripsWrite);
+
         // Teslim (dilim 6): yoldaki sevkiyat teslim edilir, kısmen teslim edilir ya da teslim edilemez. Değişmez teslim kanıtı, durum ve iş olayı tek işlemde
         // yazılır. Yazan POST salt okunur lisans evresinde 403'tür; sunucu zamanı verir, istemci zamanı yok sayılır.
         group.MapPost("/shipments/{id:guid}/delivery", async (Guid id, RecordDeliveryRequest request, IShipmentDelivery delivery, CancellationToken ct) =>

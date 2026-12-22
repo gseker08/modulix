@@ -35,6 +35,12 @@ public interface ILogisticsWorkflow
     /// gerekçe zorunlu (422); masraf beklemede değilse ya da seferi iptal edilmemişse 409; hedef sefer yoksa ya da iptal edilmişse 422.
     /// </summary>
     Task<RecordResult<RecordData>> TransferExpenseAsync(Guid id, Guid tripId, long version, string? reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Seferin kârlılık dağıtım tipini yazar ya da (boşsa) temizler. Rapor tamamlanmış seferleri okuduğu için genel güncellemenin "yalnız planlanan
+    /// sefer" kuralı burada uygulanmaz. Sefer görünmüyorsa 404; sefer yazma izni yoksa 403; sefer iptal edilmişse 409; geçersiz değer 422.
+    /// </summary>
+    Task<RecordResult<RecordData>> SetTripCostAllocationAsync(Guid id, string? costAllocation, long version, CancellationToken cancellationToken);
 }
 
 /// <summary>Eylem anahtarları (API ve arayüz bunları kullanır).</summary>
@@ -207,6 +213,32 @@ internal sealed class LogisticsWorkflow(
         using (gate.Open(LogisticsModule.Permissions.ExpensesWrite, status: null, trimmed, tripId))
         {
             return await pipeline.UpdateAsync(new RecordCommand(LogisticsModule.Entities.TripExpense, id, new JsonObject(), version), cancellationToken);
+        }
+    }
+
+    public async Task<RecordResult<RecordData>> SetTripCostAllocationAsync(Guid id, string? costAllocation, long version, CancellationToken cancellationToken)
+    {
+        var record = await pipeline.GetAsync(new RecordRef(LogisticsModule.Entities.Trip, id), cancellationToken);
+        if (!record.IsSuccess)
+        {
+            return record;
+        }
+
+        if (!await access.HasPermissionAsync(LogisticsModule.Permissions.TripsWrite, cancellationToken))
+        {
+            return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Workflow.NotAllowed);
+        }
+
+        if (record.Value!.Values["status"]?.GetValue<string>() == Trip.Statuses.Cancelled)
+        {
+            return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, LogisticsMessages.Trip.CostAllocationCancelled);
+        }
+
+        // Kapı durum yazmadan açılır: yalnız bu alan gönderilir; kapsam, sürüm denetimi ve audit boru hattında.
+        using (gate.Open(LogisticsModule.Permissions.TripsWrite, status: null, reason: null))
+        {
+            return await pipeline.UpdateAsync(
+                new RecordCommand(LogisticsModule.Entities.Trip, id, new JsonObject { ["costAllocation"] = costAllocation }, version), cancellationToken);
         }
     }
 

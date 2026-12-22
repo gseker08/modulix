@@ -278,6 +278,9 @@ internal static class LogisticsMessages
         public static ServerMessage PlannedOnlyEdit =>
             ServerMessage.Of("logistics.server.trip.planned-only-edit", "Yalnızca planlanan sefer düzenlenir; hazır seferi önce planlamaya geri alın.");
 
+        public static ServerMessage CostAllocationCancelled =>
+            ServerMessage.Of("logistics.server.trip.cost-allocation-cancelled", "İptal edilen seferin maliyet dağıtım tipi değiştirilemez.");
+
         public static ServerMessage PlannedEndBeforeStart =>
             ServerMessage.Of("logistics.server.trip.planned-end-before-start", "Bitiş günü başlangıç gününden önce olamaz.");
 

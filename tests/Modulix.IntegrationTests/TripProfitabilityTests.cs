@@ -409,7 +409,7 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         var changes = JsonNode.Parse(entry.Changes)!;
         Assert.Equal(1, changes["count"]!.GetValue<int>());
         Assert.Contains("from=" + Iso(Today), changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Contains("allocation=freight", changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("allocation=trip", changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.DoesNotContain("15000", entry.Changes, StringComparison.Ordinal);
     }
 
@@ -440,17 +440,17 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
 
         // Parametre ve kayıtlı ayar yokken navlun payı.
         var unset = await CustomersAsync(reader);
-        Assert.Equal("freight", unset.Allocation);
+        Assert.Equal(("trip", "freight"), (unset.Allocation, unset.DefaultAllocation));
         Assert.Equal([3_000m, 6_000m], unset.Items.Select(r => r.AllocatedCost!.Value).Order());
 
         await SetSettingAsync(admin, AllocationSetting, "none");
         var none = await CustomersAsync(reader);
-        Assert.Equal("none", none.Allocation);
+        Assert.Equal(("trip", "none"), (none.Allocation, none.DefaultAllocation));
         Assert.All(none.Items, r => Assert.Equal((0, 1, (decimal?)null), (r.AllocatedTripCount, r.UnallocatedTripCount, r.TotalMargin)));
 
         await SetSettingAsync(admin, AllocationSetting, "freight");
         var configured = await CustomersAsync(reader, "&allocation=");
-        Assert.Equal("freight", configured.Allocation);
+        Assert.Equal(("trip", "freight"), (configured.Allocation, configured.DefaultAllocation));
         Assert.Equal([3_000m, 6_000m], configured.Items.Select(r => r.AllocatedCost!.Value).Order());
         Assert.All(configured.Items, r => Assert.Equal((1, 0), (r.AllocatedTripCount, r.UnallocatedTripCount)));
 
@@ -504,11 +504,104 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         await SetSettingAsync(adminA, AllocationSetting, "equal");
 
         var report = await CustomersAsync(readerB);
-        Assert.Equal("freight", report.Allocation);
+        Assert.Equal(("trip", "freight"), (report.Allocation, report.DefaultAllocation));
         Assert.Equal([3_000m, 6_000m], report.Items.Select(r => r.AllocatedCost!.Value).Order());
     }
 
+    [Fact]
+    public async Task Trip_allocation_is_set_on_a_completed_trip_audited_and_wins_over_the_setting()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var admin = await LoginAsync(s.Admin);
+        using var reader = await LoginAsync(s.Reader);
+        await SharedTripAsync(s, manager, admin);
+        RecordResponse trip = await SingleTripAsync(manager);
+
+        // Yardımcı hakedişi SQL ile yazar; kayıt kuralı hakedişte taşıyıcı ister, bu yüzden taşıyıcı da aynı yolla verilir.
+        await Sql(s.TenantId, $"UPDATE [logistics].[Trips] SET [CarrierPartyId] = {s.CustomerId} WHERE [Id] = {trip.Id} AND [TenantId] = {s.TenantId}");
+        trip = await SingleTripAsync(manager);
+
+        // Genel güncelleme tamamlanmış seferde hâlâ reddedilir.
+        var generic = await manager.PutAsJsonAsync($"{Trips}/{trip.Id}", new RecordWriteRequest(new JsonObject { ["costAllocation"] = "equal" }, trip.Version));
+        Assert.Equal(HttpStatusCode.Conflict, generic.StatusCode);
+
+        var response = await SetAllocationAsync(manager, trip.Id, "equal", trip.Version);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var updated = (await response.Content.ReadFromJsonAsync<RecordResponse>())!;
+        Assert.Equal("equal", updated.Values["costAllocation"]!.GetValue<string>());
+        Assert.Equal("completed", updated.Values["status"]!.GetValue<string>());
+
+        using (var scope = factory.OpenScope(s.TenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            var entries = await db.AuditLog.Where(a => a.Action == AuditAction.Updated && a.EntityKey == "logistics.trip" && a.RecordId == trip.Id).ToListAsync();
+            Assert.Contains(entries, e => e.Changes.Contains("costAllocation", StringComparison.Ordinal));
+        }
+
+        // Seferin tipi firma ayarını (navlun payı) ezer; istek parametresi seferi ezer.
+        var own = await CustomersAsync(reader);
+        Assert.Equal(("trip", "freight"), (own.Allocation, own.DefaultAllocation));
+        Assert.Equal([4_500m, 4_500m], own.Items.Select(r => r.AllocatedCost!.Value));
+        var forced = await CustomersAsync(reader, "&allocation=freight");
+        Assert.Equal(("freight", "freight"), (forced.Allocation, forced.DefaultAllocation));
+        Assert.Equal([3_000m, 6_000m], forced.Items.Select(r => r.AllocatedCost!.Value).Order());
+
+        // Boş değer seferin tipini temizler: firma ayarına döner.
+        var cleared = await SetAllocationAsync(manager, trip.Id, "", updated.Version);
+        Assert.True(cleared.StatusCode == HttpStatusCode.OK, await cleared.Content.ReadAsStringAsync());
+        Assert.Null((await cleared.Content.ReadFromJsonAsync<RecordResponse>())!.Values["costAllocation"]);
+        Assert.Equal([3_000m, 6_000m], (await CustomersAsync(reader)).Items.Select(r => r.AllocatedCost!.Value).Order());
+    }
+
+    [Fact]
+    public async Task Trip_allocation_rejects_invalid_value_stale_version_and_cancelled_trip()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        var trip = await CompletedTripAsync(s, manager, [1_000m], null, []);
+        trip = await SingleTripAsync(manager);
+
+        var invalid = await SetAllocationAsync(manager, trip.Id, "volume", trip.Version);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        Assert.Contains("costAllocation", await invalid.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.OK, (await SetAllocationAsync(manager, trip.Id, "weight", trip.Version)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await SetAllocationAsync(manager, trip.Id, "equal", trip.Version)).StatusCode);
+
+        await SetTripAsync(s.TenantId, trip.Id, "cancelled", null, null);
+        var current = await SingleTripAsync(manager);
+        Assert.Equal(HttpStatusCode.Conflict, (await SetAllocationAsync(manager, trip.Id, "equal", current.Version)).StatusCode);
+        Assert.Equal("weight", (await SingleTripAsync(manager)).Values["costAllocation"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Trip_allocation_of_another_tenant_is_not_found_and_requires_trip_write_permission()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var managerA = await LoginAsync(a.Manager);
+        using var managerB = await LoginAsync(b.Manager);
+        using var readerA = await LoginAsync(a.Reader);
+        await CompletedTripAsync(a, managerA, [1_000m], null, []);
+        var trip = await SingleTripAsync(managerA);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SetAllocationAsync(managerB, trip.Id, "equal", trip.Version)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SetAllocationAsync(readerA, trip.Id, "equal", trip.Version)).StatusCode);
+        Assert.Null((await SingleTripAsync(managerA)).Values["costAllocation"]);
+    }
+
     // --- yardımcılar ---
+
+    private static Task<HttpResponseMessage> SetAllocationAsync(HttpClient client, Guid tripId, string? value, long version) =>
+        client.PutAsJsonAsync($"/api/logistics/trips/{tripId}/cost-allocation", new SetTripCostAllocationRequest(value, version));
+
+    private static async Task<RecordResponse> SingleTripAsync(HttpClient client)
+    {
+        var page = await GetOkAsync<JsonObject>(client, Trips);
+        Guid id = Guid.Parse(Assert.Single(page["items"]!.AsArray())!["id"]!.GetValue<string>());
+        return await GetOkAsync<RecordResponse>(client, $"{Trips}/{id}");
+    }
 
     private const string AllocationSetting = "logistics.profitability.cost-allocation";
 

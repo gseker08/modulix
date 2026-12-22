@@ -58,8 +58,11 @@ public sealed record CustomerProfitRowDto(
     decimal? TotalMargin,
     decimal? TotalMarginPercent);
 
-/// <summary><see cref="Allocation"/> kullanılan dağıtım tipidir (none, freight, weight, equal).</summary>
-public sealed record CustomerProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<CustomerProfitRowDto> Items, string Allocation);
+/// <summary>
+/// <see cref="Allocation"/> istekte açıkça verilen dağıtım tipidir (none, freight, weight, equal); verilmediyse <c>trip</c>: her sefer kendi tipiyle,
+/// tipi olmayan sefer <see cref="DefaultAllocation"/> (firma ayarı) ile dağıtılmıştır.
+/// </summary>
+public sealed record CustomerProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<CustomerProfitRowDto> Items, string Allocation, string DefaultAllocation);
 
 /// <summary>
 /// Güzergâh (alış/teslim şehir + ülke) x para birimi satırı; maliyet ve marj yalnız tek güzergâhlı seferlerden (doğrudan) gelir.
@@ -86,4 +89,4 @@ public sealed record RouteProfitRowDto(
     decimal? TotalMargin,
     decimal? TotalMarginPercent);
 
-public sealed record RouteProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<RouteProfitRowDto> Items, string Allocation);
+public sealed record RouteProfitabilityDto(DateOnly From, DateOnly To, IReadOnlyList<RouteProfitRowDto> Items, string Allocation, string DefaultAllocation);

@@ -91,6 +91,7 @@ public static class LogisticsForms
         [
             new("plannedStart", "Planlanan başlangıç", "plan", 6, Required: true, Fixed: true),
             new("plannedEnd", "Planlanan bitiş", "plan", 6),
+            new("costAllocation", "Maliyet dağıtım tipi", "plan", 6),
             new("vehicleId", "Araç (çekici / kamyon)", "arac", 6, Fixed: true),
             new("trailerId", "Dorse", "arac", 6),
             new("driverId", "Sürücü", "surucu", 6, Fixed: true),

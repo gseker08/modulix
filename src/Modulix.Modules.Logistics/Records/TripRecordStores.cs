@@ -37,6 +37,7 @@ internal sealed class TripRecordStore(LogisticsStoreContext context) : Logistics
         Field.PartyRef<Trip>("carrierPartyId", LogisticsMessages.NotFound.Carrier, t => t.CarrierPartyId, (t, v) => t.CarrierPartyId = v),
         MoneyRules.Amount<Trip>("settlementAmount", t => t.SettlementAmount, (t, v) => t.SettlementAmount = v),
         MoneyRules.Currency<Trip>("settlementCurrency", t => t.SettlementCurrency, (t, v) => t.SettlementCurrency = v),
+        Field.OptionalChoice<Trip>("costAllocation", CostAllocations.All, t => t.CostAllocation, (t, v) => t.CostAllocation = v),
         Field.Text<Trip>("notes", Trip.TextMaxLength, t => t.Notes, (t, v) => t.Notes = v),
         Field.Computed<Trip>("status", t => t.Status),
         Field.Computed<Trip>("statusReason", t => t.StatusReason),

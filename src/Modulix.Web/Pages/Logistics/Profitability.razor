@@ -259,7 +259,7 @@
 
     private static readonly string[] AllocationOptions = ["freight", "weight", "equal", "none"];
 
-    private string? SelectedAllocation => allocation ?? customers?.Allocation ?? routes?.Allocation;
+    private string? SelectedAllocation => allocation ?? customers?.DefaultAllocation ?? routes?.DefaultAllocation;
 
     private string AllocationQuery => allocation is null ? string.Empty : $"&allocation={allocation}";
 

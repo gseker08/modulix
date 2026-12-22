@@ -245,6 +245,31 @@ public sealed class TripProfitabilityTests
     }
     private static TripFinancialInput Shared(params ShipmentFreight[] shipments) => Input(shipments, 900m, "TRY");
 
+    [Fact]
+    public void Allocation_TripTypeWinsOverDefault_EmptyTripUsesDefault_ForcedTypeWinsOverTrip()
+    {
+        ShipmentFreight[] shipments =
+        [
+            new ShipmentFreight(CustomerA, 600m, "TRY", 1, Key("Ankara", "İzmir"), "Ankara", "İzmir", 100m),
+            new ShipmentFreight(CustomerB, 300m, "TRY", 3, Key("Ankara", "Bursa"), "Ankara", "Bursa", 800m),
+        ];
+        TripFinancialInput own = Shared(shipments) with { Allocation = CostAllocation.Equal };
+        TripFinancialInput empty = Shared(shipments);
+        List<TripProfit> ownProfit = [TripProfitability.Compute(own)];
+        List<TripProfit> emptyProfit = [TripProfitability.Compute(empty)];
+        static decimal[] Costs(List<CustomerProfit> rows) => [.. rows.Select(r => r.AllocatedCost!.Value).Order()];
+
+        Assert.Equal([225m, 675m], Costs(TripProfitability.ByCustomer([own], ownProfit, CostAllocation.Freight, useTripAllocation: true)));
+        Assert.Equal([300m, 600m], Costs(TripProfitability.ByCustomer([empty], emptyProfit, CostAllocation.Freight, useTripAllocation: true)));
+        Assert.Equal([300m, 600m], Costs(TripProfitability.ByCustomer([own], ownProfit, CostAllocation.Freight)));
+        Assert.Equal(
+            [225m, 675m],
+            TripProfitability.ByRoute([own], ownProfit, CostAllocation.Freight, useTripAllocation: true).Select(r => r.AllocatedCost!.Value).Order());
+        Assert.Equal(
+            [300m, 600m],
+            TripProfitability.ByRoute([own], ownProfit, CostAllocation.Freight).Select(r => r.AllocatedCost!.Value).Order());
+    }
+
     private static List<CustomerProfit> Customers(CostAllocation allocation, params TripFinancialInput[] inputs) =>
         TripProfitability.ByCustomer(inputs, [.. inputs.Select(TripProfitability.Compute)], allocation);
 
