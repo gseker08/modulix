@@ -1039,6 +1039,20 @@ Firma iletilerini kendi SMTP sunucusundan gönderebilir; varsayılan Modülix su
 - **Arıza:** platform sunucusuna geri düşme yoktur. 3 ardışık gönderim hatasında ya da kimlik doğrulama hatasında durum `Hata` olur, yöneticilere bir kez bildirim ve e-posta gider; iletiler kuyrukta bekler, ayar düzeltilip yeniden sınanınca gönderilir. Platform e-postaları (parola sıfırlama vb.) her zaman platform sunucusundan gider.
 - **Ekran:** `/yonetim/eposta` → "Gönderim ayarları" → "Gönderim sunucusu" kartı (`Components/EmailSmtpPanel.razor`): sunucu seçimi, bağlantı alanları, durum rozeti, "Bağlantıyı sına", Kaydet, Etkinleştir, onaylı Devre dışı bırak.
 
+## BCC ile e-posta (CRM)
+
+Kullanıcı, müşteriye yazdığı e-postayı kişisel BCC adresine de göndererek iletinin ilgili firma ve kişinin zaman çizelgesine düşmesini sağlar.
+
+- **Nasıl çalışır:** her kullanıcı kendine ait tek bir adres alır (`eposta+jeton@firma.com` biçimi, rastgele jeton). Adres yalnız üretildiği anda bir kez gösterilir (tam jeton saklanmaz, yalnız özeti tutulur); kullanıcı adresi yenileyebilir ya da iptal edebilir. Adres iptal edilince eski jeton ileti kabul etmez. Geçersiz jetonlu iletiler sessizce düşer.
+- **Firma ayarları:** `crm.email-bcc.enabled` (varsayılan **kapalı**; kapalıyken adresler ileti kabul etmez ve çizelge kaynağı boştur) ve `crm.email-bcc.mailbox` (adreslerin üretildiği, e-posta eşitleme hedefine bağlı gelen posta kutusu, ör. `eposta@firma.com`; boşsa adres üretilemez).
+- **İzinler:** `crm.email-bcc.use` (kendi adresini yönetir, kendi iletilerini ve eşleşmeyenleri görür/atar), `crm.email-bcc.manage` (yalnızca durum: ayar, kutu, etkin adres sayısı; iletileri görmez).
+- **Kabul kuralları:** yalnız gönderen adresi adres sahibinin hesap e-postasıyla aynıysa kabul edilir. Dış alıcılar CRM kişi/firma e-postalarıyla **yalnız tam e-posta** eşleşmesiyle bağlanır (alan adı eşleşmesi yoktur). Otomatik yanıt ve geri dönen (bounce) iletiler yok sayılır; aynı (kullanıcı, Message-ID) bir kez kaydedilir. Kullanıcı başına saatte en çok 30 ileti kabul edilir. Ek ve HTML yoktur; yalnız düz metin saklanır (en çok 20.000 karakter).
+- **Eşleşmeyenler kutusu:** hiçbir kayıtla eşleşmeyen ileti 30 gün saklanır; sahibi elle bir firma ya da kişiye atayabilir ya da silebilir, süre dolunca silinir. Saatlik temizlik işi (`crm.email-bcc-cleanup`) süresi dolan eşleşmeyenleri ve 90 günden eski iptal adresleri siler.
+- **Görünürlük:** ileti yalnız sahibine görünür; yönetici dahil başkası ne listede ne çizelgede görür. Firma/kişi zaman çizelgesindeki `crm.email-bcc` kaynağı yalnız çağıranın kendi iletilerini (konu, gönderen, alınma zamanı; gövde yok) ve yalnız hedef firma/kişiyi okuyabiliyorsa gösterir; `use` izni yoksa kaynak yoktur; ayar kapalıysa ya da CRM yazılabilir değilse (lisans yok/salt okunur) boştur.
+- **Doğrulama sınırı (dürüstlük notu):** IMAP okuyucu SPF/DKIM doğrulayamaz; yalnız posta kutusunun kendi MTA'sının eklediği `Authentication-Results` başlığını okur. Başlıkta açık başarısızlık varsa ileti atlanır; başlık yoksa ileti kabul edilir ve "doğrulanmadı" olarak saklanır. Arayüz ya da kayıt "SPF/DKIM geçti" iddiasında bulunmaz; başlıklar taklit edilebilir, bu yüzden gönderen denetimi tek başına güvenlik sınırı sayılmamalıdır.
+- **Uçlar** (`/api/crm/email-bcc`): `GET|POST|DELETE /address` (durum, üret, iptal), `POST /address/rotate`, `GET /unmatched`, `POST /unmatched/{id}/assign`, `DELETE /unmatched/{id}`, `GET /status` (manage).
+- **tenant-export/delete:** BCC adres, ileti ve bağ tabloları `TenantId` ile kapsanır.
+
 ## Loglar ve izleme (gözlemlenebilirlik, A2)
 
 - **Log biçimi:** konsol logu varsayılan olarak JSON'dur (`Logging:Console:FormatterName=json`, UTC zaman damgası, kapsamlar dahil); geliştirmede tek satırlık düz metindir (`appsettings.Development.json`). Biçim yapılandırmayla değişir, kod değişmez.

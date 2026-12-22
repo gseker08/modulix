@@ -1,0 +1,135 @@
+@* Kişisel BCC e-posta adresi: durum sorgulanır, adres üretilir, yenilenir ya da iptal edilir. Ham adres yalnız üretildiği
+   yanıtta görünür; sonra gösterilemez. Kurallar sunucudadır (/api/crm/email-bcc). *@
+@using Modulix.Shared.Crm
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject IJSRuntime Js
+
+@if (Session.Can(CrmAccess.EmailBccUse))
+{
+    <section class="settings-group" aria-label="@Texts.Get("crm.email-bcc.title")">
+        <h2>@Texts.Get("crm.email-bcc.title")</h2>
+
+        @if (loading)
+        {
+            <LoadingState />
+        }
+        else if (status is null)
+        {
+            <div class="alert alert-danger" role="alert">@loadError</div>
+        }
+        else if (EmailBccLabels.State(status) == "disabled")
+        {
+            <EmptyState Title="@Texts.Get("crm.email-bcc.disabled")" />
+        }
+        else if (EmailBccLabels.State(status) == "no-mailbox")
+        {
+            <EmptyState Title="@Texts.Get("crm.email-bcc.no-mailbox")" />
+        }
+        else
+        {
+            @if (issuedAddress is not null)
+            {
+                <label class="form-label" for="email-bcc-address">@Texts.Get("crm.email-bcc.address")</label>
+                <div class="d-flex gap-2 align-items-center">
+                    <input id="email-bcc-address" class="form-control" readonly value="@issuedAddress" />
+                    <IconAction Icon="clipboard-list" Label="@Texts.Get("crm.email-bcc.copy")" OnClick="CopyAsync" />
+                </div>
+                <p class="small text-muted mt-2">@Texts.Get("crm.email-bcc.once")</p>
+            }
+
+            @if (status.HasAddress)
+            {
+                <p>@Texts.Get("crm.email-bcc.active", status.Hint ?? "—", status.CreatedAt is { } createdAt ? CrmLabels.Time(createdAt) : "—")</p>
+                <div class="d-flex gap-2 flex-wrap">
+                    <ConfirmAction Class="btn btn-tonal" Question="@Texts.Get("crm.email-bcc.rotate-warning")" Disabled="saving" OnConfirm="RotateAsync">@Texts.Get("crm.email-bcc.rotate")</ConfirmAction>
+                    <ConfirmAction Class="btn btn-outline-danger" Question="@Texts.Get("crm.email-bcc.revoke-warning")" Disabled="saving" OnConfirm="RevokeAsync">@Texts.Get("crm.email-bcc.revoke")</ConfirmAction>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted">@Texts.Get("crm.email-bcc.none")</p>
+                <button type="button" class="btn btn-primary" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="IssueAsync">@Texts.Get("crm.email-bcc.issue")</button>
+            }
+
+            <div class="form-text mt-3">@Texts.Get("crm.email-bcc.howto")</div>
+            <div class="form-text mt-2"><a href="/crm/eslesmeyen-epostalar">@Texts.Get("crm.email-bcc.unmatched-link")</a></div>
+        }
+    </section>
+}
+
+@code {
+    private const string Url = "/api/crm/email-bcc/address";
+
+    private EmailBccAddressStatusDto? status;
+    private string? loadError;
+    private string? issuedAddress;
+    private bool loading = true;
+    private bool saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.Can(CrmAccess.EmailBccUse))
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        ApiResult<EmailBccAddressStatusDto> result = await Api.GetAsync<EmailBccAddressStatusDto>(Url);
+        status = result.Value;
+        loadError = result.Error;
+        loading = false;
+    }
+
+    private Task IssueAsync() => IssueCoreAsync(Url);
+
+    private Task RotateAsync() => IssueCoreAsync(Url + "/rotate");
+
+    private async Task IssueCoreAsync(string url)
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<EmailBccAddressIssuedDto> result = await Api.PostAsync<EmailBccAddressIssuedDto>(url, new { });
+        saving = false;
+        if (result.Value is { } issued)
+        {
+            issuedAddress = issued.Address;
+            Toasts.Success(Texts.Get("crm.email-bcc.issued"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    private async Task RevokeAsync()
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<bool> result = await Api.DeleteAsync(Url);
+        saving = false;
+        if (result.IsSuccess)
+        {
+            issuedAddress = null;
+            Toasts.Success(Texts.Get("crm.email-bcc.revoked"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    private async Task CopyAsync()
+    {
+        if (issuedAddress is null) { return; }
+        await Js.InvokeVoidAsync("navigator.clipboard.writeText", issuedAddress);
+        Toasts.Success(Texts.Get("crm.email-bcc.copied"));
+    }
+}

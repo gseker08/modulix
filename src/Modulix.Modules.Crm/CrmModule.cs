@@ -122,6 +122,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// <summary>Özel aktivitelerin ayrıntısını (başlık, açıklama, ilişkiler) kapsamındaysa görür. Hiçbir hazır role verilmez.</summary>
         public const string ActivitiesViewPrivate = "crm.activities.view-private";
 
+        /// <summary>Kendi BCC adresini yönetir, eşleşmeyen e-postalarını görür ve atar (yalnız kendi iletileri).</summary>
+        public const string EmailBccUse = "crm.email-bcc.use";
+
+        /// <summary>E-posta eşitleme durumunu (ayar, kutu, etkin adres sayısı) görür; kişi adresi ya da ileti görmez.</summary>
+        public const string EmailBccManage = "crm.email-bcc.manage";
+
         // Lead yönetimi. Atama, nitelendirme, eleme, dönüşüm ve dışa aktarma ayrı izinlerdir; alan düzenleme izninden bağımsızdır.
         public const string LeadsRead = "crm.leads.read";
         public const string LeadsCreate = "crm.leads.create";
@@ -187,6 +193,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string Company = "crm.company";
         public const string CalendarFeed = "crm.calendar-feed";
         public const string EmailBccMessage = "crm.email-bcc-message";
+        public const string EmailBccAddress = "crm.email-bcc-address";
         public const string Contact = "crm.contact";
         public const string CompanyContact = "crm.company-contact";
         public const string Location = "crm.location";
@@ -365,6 +372,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.ActivitiesReopen, "Kapanmış aktiviteyi yeniden açar", "Aktiviteler"),
         new(Permissions.ActivitiesManageCalendar, "Ekip takvimini ve başkalarının meşguliyetini görür", "Aktiviteler"),
         new(Permissions.ActivitiesViewPrivate, "Özel aktivitelerin ayrıntısını görür", "Aktiviteler"),
+        new(Permissions.EmailBccUse, "Kişisel BCC adresini yönetir, eşleşmeyen e-postalarını görür ve kayıtlara atar", "E-posta eşitleme"),
+        new(Permissions.EmailBccManage, "E-posta eşitleme durumunu görüntüler (ayar, kutu, etkin adres sayısı)", "E-posta eşitleme"),
         new(Permissions.LeadsRead, "Müşteri adaylarını görüntüler", "Müşteri adayları"),
         new(Permissions.LeadsCreate, "Müşteri adayı oluşturur", "Müşteri adayları"),
         new(Permissions.LeadsUpdate, "Müşteri adayı alanlarını düzenler", "Müşteri adayları"),
@@ -441,6 +450,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.ActivitiesRead, Permissions.ActivitiesWrite, Permissions.ActivitiesReopen,
                 Permissions.LeadsRead, Permissions.LeadsCreate, Permissions.LeadsUpdate,
                 Permissions.LeadsQualify, Permissions.LeadsDisqualify, Permissions.LeadsConvert,
+                Permissions.EmailBccUse,
             ])
         {
             // Y8: temsilci yalnızca sorumlusu olduğu kayıtları görür; ekip lideri için kapsam rolde genişletilir.
@@ -459,7 +469,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.SequencesRead, Permissions.SequencesManage,
                 Permissions.AssignmentRulesRead, Permissions.AssignmentRulesManage,
                 Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
-                Permissions.ActivitiesRead, Permissions.ActivitiesManageCalendar,
+                Permissions.ActivitiesRead, Permissions.ActivitiesManageCalendar, Permissions.EmailBccUse,
                 Permissions.SalesReportsRead, Permissions.SalesTargetsRead, Permissions.SalesTargetsManage,
                 Permissions.ForecastsRead, Permissions.ForecastsWrite, Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
             ])
@@ -806,6 +816,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             Description = "Evet seçilirse kullanıcılar kişisel BCC adresine gönderdikleri e-postaların eşleşen firma ve kişi çizelgesine düşmesini sağlayabilir. Varsayılan hayırdır; kapalıyken adresler ileti kabul etmez.",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
+        new(SettingKeys.EmailBccMailbox, "BCC e-posta kutusu", "CRM E-posta", SettingType.Text)
+        {
+            Description = "BCC adreslerinin üretildiği, e-posta eşitleme hedefine bağlı gelen posta kutusunun adresi (ör. eposta@firma.com). Adresler eposta+jeton@firma.com biçiminde üretilir; boşsa adres üretilemez.",
+            MaxLength = 200,
         },
         new(SettingKeys.LeadFirstContactTargetHours, "İlk temas hedefi (takvim saati)", "CRM Müşteri adayı", SettingType.Text, "24")
         {
@@ -1350,11 +1365,18 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["name"] = "Ad", ["description"] = "Açıklama", ["priority"] = "Öncelik", ["isActive"] = "Etkin", ["currency"] = "Para birimi",
             ["minDiscountPercent"] = "İndirim eşiği %", ["minGrossTotal"] = "Genel toplam eşiği", ["approverId"] = "Onaylayan", ["step"] = "Onay adımı",
         }, "name"),
-        new(Entities.EmailBccMessage, "BCC e-postası (CRM)", Permissions.CompaniesRead, new Dictionary<string, string>
+        new(Entities.EmailBccMessage, "BCC e-postası (CRM)", Permissions.EmailBccUse, new Dictionary<string, string>
         {
             ["userId"] = "Kullanıcı", ["subject"] = "Konu", ["fromAddress"] = "Gönderen", ["receivedAt"] = "Alınma zamanı", ["status"] = "Durum",
             ["authState"] = "Doğrulama", ["expiresAt"] = "Saklama sonu",
         }, "subject")
+        {
+            UserFields = ["userId"],
+        },
+        new(Entities.EmailBccAddress, "BCC adresi (CRM)", Permissions.EmailBccUse, new Dictionary<string, string>
+        {
+            ["userId"] = "Kullanıcı", ["tokenHint"] = "Adres sonu", ["expiresAt"] = "Geçerlilik sonu", ["revokedAt"] = "İptal zamanı",
+        }, "tokenHint")
         {
             UserFields = ["userId"],
         },
@@ -1471,6 +1493,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         ModuleJobDefinition.For<QuoteExpiryJob>(QuoteExpiryJob.JobKey, TimeSpan.FromSeconds(300), QuoteExpiryJob.Identity) with { LegacySection = "QuoteExpiry" },
         ModuleJobDefinition.For<LeadScoreJob>(LeadScoreJob.JobKey, TimeSpan.FromMinutes(5), LeadScoreJob.Identity),
         ModuleJobDefinition.For<DuplicateScanCleanupJob>(DuplicateScanCleanupJob.JobKey, TimeSpan.FromHours(24), DuplicateScanCleanupJob.Identity),
+        ModuleJobDefinition.For<EmailBccCleanupJob>(EmailBccCleanupJob.JobKey, TimeSpan.FromHours(1), EmailBccCleanupJob.Identity),
     ];
 
     IReadOnlyList<EventSubscription> IModule.EventSubscriptions { get; } =
@@ -1501,7 +1524,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             CrmBccMailTarget.SubscriptionKey,
             [DomainEventTypes.RecordDeleted],
             [Entities.EmailBccMessage],
-            [Permissions.CompaniesRead, Permissions.ContactsRead]),
+            [Permissions.CompaniesRead, Permissions.ContactsRead, Permissions.EmailBccUse]),
         // Herkese açık takvim aboneliği (ICS) sistem kimliği: yalnızca aktivite okur.
         EventSubscription.For<CalendarFeedAnchor>(
             "crm.calendar-feed",
@@ -1563,6 +1586,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.DuplicateRule],
             [Permissions.DuplicateScansRun]),
+        // BCC temizlik işinin sistem kimliği: olay işlemez. Süresi dolan eşleşmeyen iletileri ve eski iptal adresleri toplu siler, etkin olmayan
+        // üyenin adresini kapatır; kayıt boru hattına girmediği için çapa yalnızca kimliği tanımlar.
+        EventSubscription.For<EmailBccCleanupJobAnchor>(
+            EmailBccCleanupJob.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.EmailBccAddress],
+            [Permissions.EmailBccManage]),
         // Davranış puanı (ADR-0050 dilim 2): adaya bağlı aktivite değişince adayın puanını hemen yeniden hesaplar; yalnızca puan değişecekse
         // boş değerli güncelleme yazar. İzinler toplu işle aynıdır (havuzdaki aday için atama izni).
         EventSubscription.For<LeadBehaviorScoreSubscriber>(
@@ -1583,6 +1613,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
 
         /// <summary>BCC ile e-posta eşitleme açık mı (varsayılan hayır, dilim 2b ayar tanımını ekler); kapalıyken gelen BCC iletisi sessizce yok sayılır.</summary>
         public const string EmailBccEnabled = "crm.email-bcc.enabled";
+
+        /// <summary>BCC adreslerinin üretildiği gelen posta kutusunun adresi (ör. eposta@firma.com); boşsa adres üretilemez.</summary>
+        public const string EmailBccMailbox = "crm.email-bcc.mailbox";
         public const string LeadFirstContactTargetHours = "crm.lead.first-contact-target-hours";
         public const string DuplicateDetectionOnSave = "crm.duplicate-detection.on-save";
         public const string DuplicateDetectionOnLeadConvert = "crm.duplicate-detection.on-lead-convert";
@@ -1761,6 +1794,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, OpportunityTimelineSource>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, QuoteTimelineSource>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, LeadTimelineSource>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, EmailBccTimelineSource>();
         services.AddScoped<CrmFollowUpAnchor>();
         services.AddScoped<CrmFollowUpActivities>();
         services.AddScoped<CrmAutomationRecordSource>();
@@ -1778,6 +1812,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<CrmInboundBccAnchor>();
         services.AddScoped<EmailBccWriteSlot>();
         services.AddScoped<IRecordStore, EmailBccMessageRecordStore>();
+        services.AddScoped<EmailBccAddressWriteSlot>();
+        services.AddScoped<IRecordStore, EmailBccAddressRecordStore>();
+        services.AddScoped<Lifecycle.IEmailBccAddresses, Lifecycle.EmailBccAddresses>();
+        services.AddScoped<Lifecycle.IEmailBccInbox, Lifecycle.EmailBccInbox>();
+        services.AddScoped<EmailBccCleaner>();
+        services.AddScoped<EmailBccCleanupJob>();
+        services.AddScoped<EmailBccCleanupJobAnchor>();
         services.AddScoped<CrmInboundMailAnchor>();
         services.AddScoped<ILeadFormAdmin, LeadFormAdmin>();
         services.AddScoped<LeadIntakeAnchor>();
