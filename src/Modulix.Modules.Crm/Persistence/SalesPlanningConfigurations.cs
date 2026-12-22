@@ -19,14 +19,17 @@ internal sealed class SalesTargetConfiguration : IEntityTypeConfiguration<SalesT
         builder.Property(t => t.Value).HasPrecision(18, 2);
         builder.Property(t => t.Note).HasMaxLength(SalesTarget.NoteMaxLength);
 
-        builder.HasIndex(t => new { t.TenantId, t.Metric, t.ScopeType, t.ScopeUserId, t.Currency, t.PeriodStart }).IsUnique().HasDatabaseName("UX_SalesTargets_Slot");
+        builder.HasIndex(t => new { t.TenantId, t.Metric, t.ScopeType, t.ScopeUserId, t.ScopeTeamId, t.Currency, t.PeriodStart })
+            .IsUnique().HasFilter("[ScopeType] <> 'Tenant'").HasDatabaseName("UX_SalesTargets_Slot");
         builder.HasIndex(t => new { t.TenantId, t.PeriodStart, t.PeriodEnd });
-        builder.ToTable(t => t.HasCheckConstraint("CK_SalesTargets_Metric", "[Metric] IN ('WonAmount','WonCount')"));
+        builder.ToTable(t => t.HasCheckConstraint("CK_SalesTargets_Metric", "[Metric] IN ('WonAmount','WonCount','OpenPipelineAmount','CreatedLeadCount','ConvertedLeadCount','ActivityCount')"));
         builder.ToTable(t => t.HasCheckConstraint("CK_SalesTargets_Scope",
-            "([ScopeType] = 'Tenant' AND [ScopeUserId] IS NULL) OR ([ScopeType] = 'User' AND [ScopeUserId] IS NOT NULL)"));
-        // Tutar hedefi para birimi ister; adet hedefinin para birimi olmaz.
+            "([ScopeType] = 'Tenant' AND [ScopeUserId] IS NULL AND [ScopeTeamId] IS NULL) OR ([ScopeType] = 'User' AND [ScopeUserId] IS NOT NULL AND [ScopeTeamId] IS NULL) "
+            + "OR ([ScopeType] = 'Team' AND [ScopeTeamId] IS NOT NULL AND [ScopeUserId] IS NULL)"));
+        // Tutar ölçütü para birimi ister; adet ölçütünün para birimi olmaz.
         builder.ToTable(t => t.HasCheckConstraint("CK_SalesTargets_Currency",
-            "([Metric] = 'WonAmount' AND [Currency] IS NOT NULL) OR ([Metric] = 'WonCount' AND [Currency] IS NULL)"));
+            "([Metric] IN ('WonAmount','OpenPipelineAmount') AND [Currency] IS NOT NULL) "
+            + "OR ([Metric] IN ('WonCount','CreatedLeadCount','ConvertedLeadCount','ActivityCount') AND [Currency] IS NULL)"));
         builder.ToTable(t => t.HasCheckConstraint("CK_SalesTargets_Period", "[PeriodEnd] >= [PeriodStart]"));
         builder.ToTable(t => t.HasCheckConstraint("CK_SalesTargets_Value", "[Value] > 0"));
     }

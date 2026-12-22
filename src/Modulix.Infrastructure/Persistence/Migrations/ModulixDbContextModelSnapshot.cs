@@ -13137,6 +13137,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<int>("RevisionNo")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("ScopeTeamId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ScopeType")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -13163,20 +13166,20 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "PeriodStart", "PeriodEnd");
 
-                    b.HasIndex("TenantId", "Metric", "ScopeType", "ScopeUserId", "Currency", "PeriodStart")
+                    b.HasIndex("TenantId", "Metric", "ScopeType", "ScopeUserId", "ScopeTeamId", "Currency", "PeriodStart")
                         .IsUnique()
                         .HasDatabaseName("UX_SalesTargets_Slot")
-                        .HasFilter("[ScopeUserId] IS NOT NULL AND [Currency] IS NOT NULL");
+                        .HasFilter("[ScopeType] <> 'Tenant'");
 
                     b.ToTable("SalesTargets", "crm", t =>
                         {
-                            t.HasCheckConstraint("CK_SalesTargets_Currency", "([Metric] = 'WonAmount' AND [Currency] IS NOT NULL) OR ([Metric] = 'WonCount' AND [Currency] IS NULL)");
+                            t.HasCheckConstraint("CK_SalesTargets_Currency", "([Metric] IN ('WonAmount','OpenPipelineAmount') AND [Currency] IS NOT NULL) OR ([Metric] IN ('WonCount','CreatedLeadCount','ConvertedLeadCount','ActivityCount') AND [Currency] IS NULL)");
 
-                            t.HasCheckConstraint("CK_SalesTargets_Metric", "[Metric] IN ('WonAmount','WonCount')");
+                            t.HasCheckConstraint("CK_SalesTargets_Metric", "[Metric] IN ('WonAmount','WonCount','OpenPipelineAmount','CreatedLeadCount','ConvertedLeadCount','ActivityCount')");
 
                             t.HasCheckConstraint("CK_SalesTargets_Period", "[PeriodEnd] >= [PeriodStart]");
 
-                            t.HasCheckConstraint("CK_SalesTargets_Scope", "([ScopeType] = 'Tenant' AND [ScopeUserId] IS NULL) OR ([ScopeType] = 'User' AND [ScopeUserId] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_SalesTargets_Scope", "([ScopeType] = 'Tenant' AND [ScopeUserId] IS NULL AND [ScopeTeamId] IS NULL) OR ([ScopeType] = 'User' AND [ScopeUserId] IS NOT NULL AND [ScopeTeamId] IS NULL) OR ([ScopeType] = 'Team' AND [ScopeTeamId] IS NOT NULL AND [ScopeUserId] IS NULL)");
 
                             t.HasCheckConstraint("CK_SalesTargets_Value", "[Value] > 0");
                         });

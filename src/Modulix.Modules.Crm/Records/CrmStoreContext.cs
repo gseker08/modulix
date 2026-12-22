@@ -67,6 +67,14 @@ internal sealed class CrmStoreContext(
     public async Task<bool> IsFeatureOpenAsync(string featureKey, CancellationToken cancellationToken) =>
         services?.GetService(typeof(IFeatureAccess)) is not IFeatureAccess features || await features.IsFeatureOpenAsync(featureKey, cancellationToken);
 
+    /// <summary>
+    /// Ekip bu firmada var mı (hedef kapsamı doğrulaması)? Ekip Core'a aittir; <see cref="ITeamDirectory"/> aktif tenant'ın ekiplerini verir, başka firmanın
+    /// ekibi görünmez. Servis sağlayıcı yoksa (birim testi) denetim atlanır.
+    /// </summary>
+    public async Task<bool> TeamExistsAsync(Guid teamId, CancellationToken cancellationToken) =>
+        services?.GetService(typeof(ITeamDirectory)) is not ITeamDirectory teams
+        || (await teams.ListAsync(cancellationToken)).Any(t => t.Id == teamId);
+
     /// <summary>Sektör kataloğunu okuma sınırı (ADR-0043); yoksa (ör. birim testi) sektör kodu denetimi atlanır.</summary>
     public IIndustryCatalog? Industries { get; } = industries;
 

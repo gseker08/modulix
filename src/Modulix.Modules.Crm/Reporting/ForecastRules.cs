@@ -39,15 +39,34 @@ public static class TargetMetric
     /// <summary>Kazanılan fırsat adedi. Tutar hedefiyle karıştırılmaz.</summary>
     public const string WonCount = "WonCount";
 
-    public static IReadOnlyList<string> All { get; } = [WonAmount, WonCount];
+    /// <summary>Açık fırsat hattı tutarı (para birimli).</summary>
+    public const string OpenPipelineAmount = "OpenPipelineAmount";
+
+    /// <summary>Dönemde oluşturulan müşteri adayı adedi.</summary>
+    public const string CreatedLeadCount = "CreatedLeadCount";
+
+    /// <summary>Dönemde dönüştürülen müşteri adayı adedi.</summary>
+    public const string ConvertedLeadCount = "ConvertedLeadCount";
+
+    /// <summary>Dönemde tamamlanan aktivite adedi.</summary>
+    public const string ActivityCount = "ActivityCount";
+
+    public static IReadOnlyList<string> All { get; } = [WonAmount, WonCount, OpenPipelineAmount, CreatedLeadCount, ConvertedLeadCount, ActivityCount];
+
+    /// <summary>Tutar ölçütü mü? Tutar ölçütü para birimi ister; diğerleri tam sayı adettir ve para birimi taşımaz.</summary>
+    public static bool IsAmount(string metric) => metric is WonAmount or OpenPipelineAmount;
 }
 
 public static class TargetScope
 {
     public const string Tenant = "Tenant";
+    public const string Team = "Team";
     public const string User = "User";
 
-    public static IReadOnlyList<string> All { get; } = [Tenant, User];
+    public static IReadOnlyList<string> All { get; } = [Tenant, Team, User];
+
+    /// <summary>Tahminin (ForecastSubmission) kapsamları: ekip kapsamı tahmine açılmaz.</summary>
+    public static IReadOnlyList<string> ForecastScopes { get; } = [Tenant, User];
 }
 
 /// <summary>Kategori eşikleri (tenant ayarı): olasılık bu eşiklerden büyük ya da eşitse kategori varsayılanı Taahhüt / En İyi Durum olur.</summary>

@@ -16,11 +16,21 @@ public static class SalesTargetMetrics
 {
     public const string WonAmount = "WonAmount";
     public const string WonCount = "WonCount";
+    public const string OpenPipelineAmount = "OpenPipelineAmount";
+    public const string CreatedLeadCount = "CreatedLeadCount";
+    public const string ConvertedLeadCount = "ConvertedLeadCount";
+    public const string ActivityCount = "ActivityCount";
+
+    public static IReadOnlyList<string> All { get; } = [WonAmount, WonCount, OpenPipelineAmount, CreatedLeadCount, ConvertedLeadCount, ActivityCount];
+
+    /// <summary>Tutar ölçütü para birimi ister; diğerleri tam sayı adettir.</summary>
+    public static bool IsAmount(string metric) => metric is WonAmount or OpenPipelineAmount;
 }
 
 public static class SalesTargetScopes
 {
     public const string Tenant = "Tenant";
+    public const string Team = "Team";
     public const string User = "User";
 }
 
@@ -63,11 +73,11 @@ public static class SalesCards
 
 public sealed record SalesTargetDto(
     Guid Id, long Version, string Metric, string ScopeType, Guid? ScopeUserId, string? Currency, DateOnly PeriodStart, DateOnly PeriodEnd,
-    decimal Value, int RevisionNo, string? Note);
+    decimal Value, int RevisionNo, string? Note, Guid? ScopeTeamId = null);
 
 public sealed record SaveSalesTargetRequest(
     string Metric, string ScopeType, Guid? ScopeUserId, string? Currency, DateOnly PeriodStart, DateOnly PeriodEnd, decimal Value,
-    string? Note = null, string? ChangeReason = null, long? Version = null);
+    string? Note = null, string? ChangeReason = null, long? Version = null, Guid? ScopeTeamId = null);
 
 // ---- Satış genel görünümü
 
@@ -219,3 +229,37 @@ public sealed record MyDayDto(
     int StaleDays,
     IReadOnlyList<MyDaySuggestionDto> Suggestions,
     IReadOnlyList<MyDayClosingDto> ClosingThisMonth);
+
+// ---- Hedef hiyerarşisi (firma > ekipler > kullanıcılar)
+
+/// <summary>Ağaç düğüm türleri: Ekipsiz = birincil ekibi olmayan kullanıcıların düğümü, DeletedTeam = hedefi olup artık var olmayan ekip.</summary>
+public static class SalesTargetTreeNodeKinds
+{
+    public const string Tenant = "Tenant";
+    public const string Team = "Team";
+    public const string User = "User";
+    public const string Unteamed = "Unteamed";
+    public const string DeletedTeam = "DeletedTeam";
+}
+
+/// <summary>Düğüm ölçüt satırı uyarıları: alt hedeflerin toplamı üst hedefi aşıyor ya da altında kalıyor (kayıt engellenmez).</summary>
+public static class SalesTargetTreeWarnings
+{
+    public const string ChildrenExceed = "ChildrenExceed";
+    public const string ChildrenShort = "ChildrenShort";
+}
+
+/// <summary>Düğümün bir ölçüt satırı. Hedef düğümün kendi değeridir; <c>ChildTotal</c> yalnız gösterilir. <c>Actual</c> boşsa hesaplanamamıştır. <c>ExpectedOpen</c> (devam eden) yalnız kazanılan tutar/adet ölçütünde dolar.</summary>
+public sealed record SalesTargetTreeMetricDto(
+    string Metric, string? Currency, decimal? Target, string? Problem, decimal? Actual, decimal? ChildTotal, bool ChildrenMixedCurrency, string? Warning, decimal? Difference,
+    decimal? ExpectedOpen = null);
+
+public sealed record SalesTargetTreeNodeDto(
+    string Kind, Guid? Id, string? Name, IReadOnlyList<SalesTargetTreeMetricDto> Metrics, IReadOnlyList<SalesTargetTreeNodeDto> Children);
+
+/// <param name="PartialScope">Veri kapsamınız kısıtlı: gerçekleşenler yalnız yetkili olduğunuz kayıtlardan hesaplandı.</param>
+/// <param name="UnavailableMetrics">Gerçekleşeni hesaplanamayan ölçütler (izin yok vb.).</param>
+/// <param name="Warnings">Uyarı kodları: PartialScope, Truncated, IncompleteAmounts.</param>
+public sealed record SalesTargetTreeDto(
+    string PeriodKind, string PeriodLabel, DateOnly PeriodStart, DateOnly PeriodEnd, string Currency, bool AmountsVisible, bool PartialScope, bool Truncated,
+    SalesTargetTreeNodeDto Root, IReadOnlyList<string> UnavailableMetrics, IReadOnlyList<string> Warnings);
