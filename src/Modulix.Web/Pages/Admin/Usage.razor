@@ -1,0 +1,238 @@
+@page "/yonetim/kullanim"
+@using Modulix.Shared.Usage
+@inject ApiClient Api
+@inject SessionState Session
+
+<PageTitle>@Texts.Get("usage.title") · Modulix</PageTitle>
+
+@* Firma yöneticisine salt okunur kullanım ve plan ekranı: core.settings.manage ister (sunucuda denetlenir). Her sekmenin verisi
+   sekme ilk açıldığında okunur. Yazma eylemi yoktur. *@
+<AuthGate AnyPermission="@AllowedPermissions">
+    <PageHeader Title="@Texts.Get("usage.title")" Icon="dashboard" Subtitle="@Texts.Get("usage.subtitle")" />
+
+    <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTabAsync" Label="@Texts.Get("usage.views")" />
+
+    <Notice Text="@message" Failed="true" />
+
+    @if (tab == usageTab)
+    {
+        @if (summary is null)
+        {
+            @if (message is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+        }
+        else
+        {
+            <section class="section-card" aria-labelledby="usage-plan-title">
+                <div class="section-card-head">
+                    <div class="section-card-heading">
+                        <h2 id="usage-plan-title" class="section-card-title">@Texts.Get("usage.plan.title")</h2>
+                        <p class="section-card-description">@Texts.Get("usage.plan.contact")</p>
+                    </div>
+                </div>
+                <div class="section-card-body">
+                    <dl class="mb-0">
+                        <dt>@Texts.Get("usage.plan.name")</dt>
+                        <dd>@(summary.Plan?.Name ?? Texts.Get("usage.plan.none"))</dd>
+                        @if (summary.Plan is { } plan)
+                        {
+                            <dt>@Texts.Get("usage.plan.startsAt")</dt>
+                            <dd>@Day(plan.StartsAt)</dd>
+                            <dt>@Texts.Get("usage.plan.validUntil")</dt>
+                            <dd>@(plan.ValidUntil is { } until ? Day(until) : Texts.Get("usage.plan.noEnd"))</dd>
+                        }
+                        <dt>@Texts.Get("usage.plan.modules")</dt>
+                        <dd>@summary.ModuleCount</dd>
+                    </dl>
+                </div>
+            </section>
+
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("usage.tab.usage")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("usage.col.metric")</th>
+                        <th scope="col">@Texts.Get("usage.col.usage")</th>
+                        <th scope="col">@Texts.Get("usage.col.limit")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (UsageMetricDto metric in summary.Metrics)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("usage.col.metric")" class="primary"><strong>@UsageText.MetricLabel(metric.Key)</strong></td>
+                            <td data-label="@Texts.Get("usage.col.usage")">
+                                @UsageText.Value(metric.Key, metric.Value)
+                                @if (metric.Limit is { } limit)
+                                {
+                                    <div class="dash-meter" aria-hidden="true">
+                                        <i class="chart-fill-0" style="width:@(UsageText.Percent(metric.Value, limit))%"></i>
+                                    </div>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("usage.col.limit")">@UsageText.Limit(metric.Key, metric.Limit)</td>
+                            <td data-label="@Texts.Get("common.field.status")">
+                                @if (metric.Limit is null)
+                                {
+                                    <span>—</span>
+                                }
+                                else
+                                {
+                                    <span class="badge @UsageText.LevelBadge(metric.Level)">@UsageText.LevelLabel(metric.Level)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="text-muted">@Texts.Get("usage.note.usage")</p>
+        }
+    }
+    else if (tab == modulesTab)
+    {
+        @if (modules is null)
+        {
+            @if (message is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+        }
+        else if (modules.Count == 0)
+        {
+            <EmptyState Icon="package" Title="@Texts.Get("usage.modules.empty.title")" Text="@Texts.Get("usage.plan.contact")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("usage.tab.modules")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("usage.col.module")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col">@Texts.Get("usage.col.validUntil")</th>
+                        <th scope="col">@Texts.Get("usage.col.source")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (UsageModuleDto module in modules)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("usage.col.module")" class="primary"><strong>@module.Name</strong></td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @UsageText.StatusBadge(module.Status)">@UsageText.StatusLabel(module.Status, module.DaysLeft)</span></td>
+                            <td data-label="@Texts.Get("usage.col.validUntil")">@(module.ValidUntil is { } until ? Day(until) : Texts.Get("usage.plan.noEnd"))</td>
+                            <td data-label="@Texts.Get("usage.col.source")">@UsageText.SourceLabel(module.Source)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else
+    {
+        <p class="text-muted">@Texts.Get("usage.note.records")</p>
+        @if (records is null)
+        {
+            @if (message is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+        }
+        else if (records.Count == 0)
+        {
+            <EmptyState Icon="list" Title="@Texts.Get("usage.records.empty.title")" Text="@Texts.Get("usage.records.empty.text")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("usage.tab.records")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("usage.col.recordType")</th>
+                        <th scope="col">@Texts.Get("usage.col.module")</th>
+                        <th scope="col">@Texts.Get("usage.col.count")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (UsageRecordCountDto record in records)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("usage.col.recordType")" class="primary"><strong>@record.Label</strong></td>
+                            <td data-label="@Texts.Get("usage.col.module")">@record.ModuleName</td>
+                            <td data-label="@Texts.Get("usage.col.count")">@UsageText.Count(record.Count)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</AuthGate>
+
+@code {
+    private const string usageTab = "usage";
+    private const string modulesTab = "modules";
+    private const string recordsTab = "records";
+
+    private static readonly IReadOnlyList<string> AllowedPermissions = [CoreAccess.ManageSettings];
+
+    private static IReadOnlyList<ViewOption> Tabs =>
+    [
+        new(usageTab, Texts.Get("usage.tab.usage"), Icon: "dashboard"),
+        new(modulesTab, Texts.Get("usage.tab.modules"), Icon: "package"),
+        new(recordsTab, Texts.Get("usage.tab.records"), Icon: "list"),
+    ];
+
+    private string tab = usageTab;
+    private TenantUsageSummaryDto? summary;
+    private List<UsageModuleDto>? modules;
+    private List<UsageRecordCountDto>? records;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CoreAccess.ManageSettings))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private Task SelectTabAsync(string key)
+    {
+        tab = key;
+        return LoadAsync();
+    }
+
+    // Etkin sekmenin verisi yalnızca ilk açılışta (ya da önceki deneme başarısızsa) okunur.
+    private async Task LoadAsync()
+    {
+        message = null;
+        string requested = tab;
+        string? error = null;
+        if (requested == usageTab && summary is null)
+        {
+            var result = await Api.GetAsync<TenantUsageSummaryDto>("/api/usage/summary");
+            (summary, error) = (result.Value, result.Error);
+        }
+        else if (requested == modulesTab && modules is null)
+        {
+            var result = await Api.GetAsync<List<UsageModuleDto>>("/api/usage/modules");
+            (modules, error) = (result.Value, result.Error);
+        }
+        else if (requested == recordsTab && records is null)
+        {
+            var result = await Api.GetAsync<List<UsageRecordCountDto>>("/api/usage/records");
+            (records, error) = (result.Value, result.Error);
+        }
+
+        // Geç gelen yanıtın hatası başka sekmede gösterilmez.
+        if (requested == tab)
+        {
+            message = error;
+        }
+    }
+
+    private static string Day(DateTimeOffset time) => CrmLabels.Date(DateOnly.FromDateTime(Regional.ToTenant(time).DateTime));
+}
