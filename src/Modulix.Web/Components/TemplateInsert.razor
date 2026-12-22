@@ -1,0 +1,59 @@
+@* Yanıt kutusuna şablon ekleme (ADR-0066 dilim d2): etkin genel şablonlardan biri sunucuda çağıranın imzasıyla doldurulur ve düz metni
+   üst bileşene verilir. Konu uygulanmaz; hiçbir şey gönderilmez ya da kaydedilmez. İzin yoksa ya da şablon yoksa hiçbir şey çizilmez. *@
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+@inject SessionState Session
+
+@if (templates.Count > 0)
+{
+    <div>
+        <label class="form-label visually-hidden" for="tpl-insert">@Texts.Get("templates.use.insert")</label>
+        <select @key="revision" id="tpl-insert" class="form-select" disabled="@busy" @onchange="InsertAsync">
+            <option value="">@Texts.Get("templates.use.insert")</option>
+            @foreach (var template in templates)
+            {
+                <option value="@template.Id">@template.Name</option>
+            }
+        </select>
+    </div>
+}
+<Notice Text="@error" Failed="true" />
+
+@code {
+    private IReadOnlyList<TemplateDto> templates = [];
+    private string? error;
+    private bool busy;
+    private int revision;
+
+    [Parameter] public EventCallback<string> OnInsert { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.Can(CoreAccess.ReadTemplates))
+        {
+            templates = TemplateText.ForUse((await Api.GetAsync<List<TemplateDto>>("/api/templates")).Value ?? [], null);
+        }
+    }
+
+    private async Task InsertAsync(ChangeEventArgs e)
+    {
+        if (busy || !Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        var result = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{id}/preview", new FillTemplateRequest());
+        busy = false;
+        // Aynı şablon yeniden seçilebilsin diye liste başa döner.
+        revision++;
+        if (!result.IsSuccess)
+        {
+            error = result.Error;
+            return;
+        }
+
+        await OnInsert.InvokeAsync(result.Value!.BodyText);
+    }
+}

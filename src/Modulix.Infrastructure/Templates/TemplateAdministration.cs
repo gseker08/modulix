@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Automation;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
@@ -21,10 +22,10 @@ namespace Modulix.Infrastructure.Templates;
 /// kişisel şablonu yalnızca sahibi görür; görünmeyen şablon "yok" sayılır. Yazma yalnızca etkin üyelikle yapılır (destek erişimi şablon tanımlamaz).
 /// Gövde HTML'i yazarken temizlenir; denetim kaydı gövde içeriği taşımaz (yalnızca diller ve uzunluk özeti).
 /// </summary>
-internal sealed class TemplateAdministration(
+internal sealed partial class TemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ICurrentAccess access, IAuditWriter audit, TimeProvider time,
     INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
-    MembershipPermissions membershipPermissions, IModuleEntitlements entitlements) : ITemplateAdministration
+    MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -330,10 +331,40 @@ internal sealed class TemplateAdministration(
             throw new TemplateValidationException(TemplateMessages.TextsRequired);
         }
 
+        SignatureOverride? selection = null;
+        if (request.WithoutSignature)
+        {
+            selection = new SignatureOverride(null);
+        }
+        else if (request.SignatureId is { } signatureId)
+        {
+            selection = new SignatureOverride(
+                await signatureProvider.GetSelectedSignatureHtmlAsync(tenant.UserId, signatureId, cancellationToken)
+                ?? throw new TemplateNotFoundException(SignatureMessages.NotFound));
+        }
+
+        // Tarih alanı kayıtta ISO biçimindedir; e-postada gün.ay.yıl yazılır.
+        // Tarih-saat alanında saat korunur (true); yalnız tarih alanında gün yazılır.
+        Dictionary<string, bool> dateFields = template.EntityKey is null
+            ? []
+            : modules.AutomationFieldsOf(template.EntityKey)
+                .Where(f => f.Type is AutomationFieldType.Date or AutomationFieldType.DateTime)
+                .ToDictionary(f => f.Name, f => f.Type is AutomationFieldType.DateTime);
+
         // Kayıt göndericinin yetkisiyle okunmuştur; göremediği alan kayıtta yoktur ve boş kalır.
-        Func<string, string?> fieldValue = name => record is null ? null : TemplateFiller.Format(Navigate(record.Values, name), language);
+        Func<string, string?> fieldValue = name =>
+        {
+            if (record is null)
+            {
+                return null;
+            }
+
+            string? value = TemplateFiller.Format(Navigate(record.Values, name), language);
+            return value is not null && dateFields.TryGetValue(name, out bool withTime) ? TemplateFiller.FormatDate(value, withTime) : value;
+        };
         return await filler.FillAsync(
-            language, text.Subject, text.BodyHtml, fieldValue, new TemplateSender(sender.UserId, sender.DisplayName, sender.Email), cancellationToken);
+            language, text.Subject, text.BodyHtml, fieldValue, new TemplateSender(sender.UserId, sender.DisplayName, sender.Email), cancellationToken,
+            selection);
     }
 
     private static JsonNode? Navigate(JsonObject values, string path)

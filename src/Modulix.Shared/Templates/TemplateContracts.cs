@@ -18,11 +18,14 @@ public sealed record SetTemplateStatusRequest(long Version = 0);
 /// <summary>Sahip değiştirme isteği: yeni sahip firmanın etkin üyesidir.</summary>
 public sealed record ChangeTemplateOwnerRequest(Guid? OwnerUserId, long Version = 0);
 
-/// <summary>Önizleme ve deneme e-postası isteği: dil (boşsa firma varsayılanı) ve alanları dolduracak kayıt.</summary>
-public sealed record FillTemplateRequest(string? Language = null, Guid? RecordId = null);
+/// <summary>
+/// Önizleme ve deneme e-postası isteği: dil (boşsa firma varsayılanı), alanları dolduracak kayıt ve imza seçimi. İmza verilmezse gönderenin
+/// varsayılanı kullanılır; <see cref="WithoutSignature"/> imzasız doldurur.
+/// </summary>
+public sealed record FillTemplateRequest(string? Language = null, Guid? RecordId = null, Guid? SignatureId = null, bool WithoutSignature = false);
 
-/// <summary>Doldurulmuş e-posta: konu düz metin, gövde temizlenmiş HTML.</summary>
-public sealed record FilledTemplateDto(string Language, string Subject, string BodyHtml);
+/// <summary>Doldurulmuş e-posta: konu düz metin, gövde temizlenmiş HTML; <see cref="BodyText"/> gövdenin düz metin karşılığıdır.</summary>
+public sealed record FilledTemplateDto(string Language, string Subject, string BodyHtml, string BodyText = "");
 
 public sealed record TemplateFieldDto(string Name, string Label, string Type);
 

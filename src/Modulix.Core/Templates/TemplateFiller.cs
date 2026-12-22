@@ -12,7 +12,15 @@ public sealed record TemplateFillResult(string Language, string Subject, string 
 public interface ITemplateSignatureProvider
 {
     Task<string?> GetSignatureHtmlAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Kullanıcının elle seçtiği imza: yalnız kendi imzası (kullanıcı imzaları açıksa) ya da kuruluş imzası. Başkasının ya da olmayan imzada null.
+    /// </summary>
+    Task<string?> GetSelectedSignatureHtmlAsync(Guid userId, Guid signatureId, CancellationToken cancellationToken);
 }
+
+/// <summary>Varsayılan imzanın yerine geçen seçim; <see cref="Html"/> null ise e-postaya imza eklenmez.</summary>
+public sealed record SignatureOverride(string? Html);
 
 /// <summary>Gönderen bilgisi (şablonda <c>{{gonderen.*}}</c>).</summary>
 public sealed record TemplateSender(Guid UserId, string DisplayName, string Email);
@@ -26,9 +34,12 @@ public sealed record TemplateSender(Guid UserId, string DisplayName, string Emai
 public sealed partial class TemplateFiller(ITemplateSignatureProvider? signatures = null)
 {
     public async Task<TemplateFillResult> FillAsync(
-        string language, string subject, string bodyHtml, Func<string, string?> fieldValue, TemplateSender sender, CancellationToken cancellationToken)
+        string language, string subject, string bodyHtml, Func<string, string?> fieldValue, TemplateSender sender, CancellationToken cancellationToken,
+        SignatureOverride? selection = null)
     {
-        string? signature = signatures is null ? null : await signatures.GetSignatureHtmlAsync(sender.UserId, cancellationToken);
+        string? signature = selection is not null ? selection.Html
+            : signatures is null ? null
+            : await signatures.GetSignatureHtmlAsync(sender.UserId, cancellationToken);
 
         // Konunun tamamı tek satıra indirilir: şablon metnindeki satır sonu da başlığa geçmez.
         string filledSubject = OneLine(TemplateRules.PlaceholderPattern().Replace(subject, match =>
@@ -77,6 +88,15 @@ public sealed partial class TemplateFiller(ITemplateSignatureProvider? signature
 
         return value.TryGetValue(out decimal number) ? number.ToString(CultureInfo.InvariantCulture) : node.ToJsonString();
     }
+
+    /// <summary>
+    /// ISO tarih metnini e-postada okunur biçime çevirir: tarih alanı gün.ay.yıl, tarih-saat alanı gün.ay.yıl saat:dakika (değerin kendi
+    /// ofsetiyle; saat dilimi çevrilmez). Çözülemeyen metin olduğu gibi kalır.
+    /// </summary>
+    public static string FormatDate(string value, bool withTime = false) =>
+        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset moment)
+            ? moment.ToString(withTime ? "dd.MM.yyyy HH:mm" : "dd.MM.yyyy", CultureInfo.InvariantCulture)
+            : value;
 
     private static string? Resolve(string key, Func<string, string?> fieldValue, TemplateSender sender) => key switch
     {

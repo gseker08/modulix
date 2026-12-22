@@ -103,6 +103,10 @@
                                 {
                                     <p class="small text-muted mb-1">@Texts.Get("support.detail.replyHelp")</p>
                                 }
+                                @if (kind == "reply" && Session.Can(SupportAccess.MessagesReply))
+                                {
+                                    <TemplateInsert OnInsert="InsertTemplate" />
+                                }
                                 <label class="form-label visually-hidden" for="msg-body">@Texts.Get("support.detail.messageBody")</label>
                                 <textarea id="msg-body" class="form-control" rows="3" maxlength="8000" @bind="body" aria-invalid="@(Has("body") ? "true" : null)"></textarea>
                                 <FieldError Field="body" Errors="sendErrors" />
@@ -257,6 +261,13 @@
         "Inbound" => Texts.Get("support.detail.inbound"),
         _ => Texts.Get("support.message-kind.note"),
     };
+
+    private void InsertTemplate(string text)
+    {
+        var next = TemplateText.AppendToReply(body, text, 8000);
+        sendMessage = next is null ? Texts.Get("templates.use.tooLong", 8000) : null;
+        body = next ?? body;
+    }
 
     private async Task SendAsync()
     {

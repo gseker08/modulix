@@ -155,6 +155,10 @@ public static class TemplateEndpoints
         {
             return LocalizedProblems.Problem(StatusCodes.Status409Conflict, ex.Localized);
         }
+        catch (TemplateNotFoundException ex)
+        {
+            return LocalizedProblems.Problem(StatusCodes.Status404NotFound, ex.Localized);
+        }
         catch (TemplateForbiddenException ex)
         {
             return LocalizedProblems.Problem(StatusCodes.Status403Forbidden, ex.Localized);
@@ -190,7 +194,8 @@ public static class TemplateEndpoints
 
     private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, TemplateMessages.NotFound);
 
-    private static TemplateFillRequest ToFill(FillTemplateRequest? request) => new(request?.Language, request?.RecordId);
+    private static TemplateFillRequest ToFill(FillTemplateRequest? request) => new(
+        request?.Language, request?.RecordId, request?.SignatureId, request?.WithoutSignature ?? false);
 
     private static TemplateInput ToInput(SaveTemplateRequest request)
     {
@@ -208,7 +213,7 @@ public static class TemplateEndpoints
         v.Id, v.Name, v.EntityKey, v.UsageLabel, v.Scope.ToString(), v.TeamId, v.OwnerUserId, v.Status.ToString(), v.CreatedAt, v.UpdatedAt, v.Version,
         [.. v.Texts.Select(t => new TemplateTextDto(t.Language, t.Subject, t.BodyHtml))]);
 
-    private static FilledTemplateDto ToDto(TemplateFillResult r) => new(r.Language, r.Subject, r.BodyHtml);
+    private static FilledTemplateDto ToDto(TemplateFillResult r) => new(r.Language, r.Subject, r.BodyHtml, HtmlText.FromHtml(r.BodyHtml));
 
     private static TemplateCatalogDto ToDto(TemplateCatalogView c) => new(
         [.. c.Entities.Select(e => new TemplateEntityDto(e.EntityKey, e.DisplayName, e.ModuleKey, [.. e.Fields.Select(f => new TemplateFieldDto(f.Name, f.Label, f.Type))]))],

@@ -37,6 +37,38 @@ public class TemplateScreenTests
     }
 
     [Fact]
+    public void ForUse_YalnizEtkinGenelVeKayitTuruSablonlariniVerir()
+    {
+        Assert.Equal(["Teklif gönderimi"], TemplateText.ForUse(Items, "crm.quote").Select(t => t.Name));
+        Assert.Empty(TemplateText.ForUse(Items, null));
+        Assert.Single(TemplateText.ForUse([Template("Genel", null, "Organization", "Active")], null));
+    }
+
+    [Fact]
+    public void Imza_SecenekleriVeVarsayilani()
+    {
+        SignatureDto Signature(string kind, bool isDefault) =>
+            new(Guid.NewGuid(), kind, null, kind, "<p>x</p>", isDefault, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 1);
+
+        var other = Signature("User", false);
+        var preferred = Signature("User", true);
+        var organization = Signature("Organization", false);
+
+        var choices = TemplateText.SignatureChoices([other, preferred], organization, true);
+        Assert.Equal([preferred, other, organization], choices);
+        Assert.Equal(preferred.Id, TemplateText.DefaultSignature(choices));
+        Assert.Equal(organization.Id, TemplateText.DefaultSignature(TemplateText.SignatureChoices([preferred], organization, false)));
+        Assert.Null(TemplateText.DefaultSignature(TemplateText.SignatureChoices([other], null, true)));
+    }
+
+    [Theory]
+    [InlineData("", "şablon", 100, "şablon")]
+    [InlineData("yazı\n", "şablon", 100, "yazı\n\nşablon")]
+    [InlineData("yazı", "şablon", 8, null)]
+    public void AppendToReply_YazilaniSilmez_SiniriAsmaz(string body, string text, int max, string? expected) =>
+        Assert.Equal(expected, TemplateText.AppendToReply(body, text, max));
+
+    [Fact]
     public void Tag_AlanIsaretiniKurar()
     {
         Assert.Equal("{{firma.ad}}", TemplateText.Tag("firma.ad"));

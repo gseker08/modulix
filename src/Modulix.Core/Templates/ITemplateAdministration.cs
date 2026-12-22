@@ -22,6 +22,12 @@ public sealed class TemplateForbiddenException(ServerMessage message) : Exceptio
     public ServerMessage Localized { get; } = message;
 }
 
+/// <summary>İstenen alt kayıt (ör. seçilen imza) yok ya da çağırana görünmüyor (404).</summary>
+public sealed class TemplateNotFoundException(ServerMessage message) : Exception(message.Text)
+{
+    public ServerMessage Localized { get; } = message;
+}
+
 /// <summary>Hız sınırı (429).</summary>
 public sealed class TemplateRateLimitException(ServerMessage message) : Exception(message.Text)
 {
@@ -44,7 +50,7 @@ public sealed record TemplateInput(
 public sealed record TemplateOwnerResult(TemplateView? View);
 
 /// <summary>Önizleme ve deneme e-postası isteği: dil (boşsa firma varsayılanı) ve alanları dolduracak kayıt (kayıt türü olan şablonda).</summary>
-public sealed record TemplateFillRequest(string? Language, Guid? RecordId);
+public sealed record TemplateFillRequest(string? Language, Guid? RecordId, Guid? SignatureId = null, bool WithoutSignature = false);
 
 public sealed record TemplateFieldOption(string Name, string Label, string Type);
 

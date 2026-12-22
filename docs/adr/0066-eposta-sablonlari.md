@@ -42,3 +42,12 @@ PR-A (listeden etkinleştirme ve sahip değiştirme; migration ve yeni izin yok)
 - `PUT /{id}/owner` sahibi firmanın etkin üyesine devreder (pasif, destek ve başka firmanın üyesi 400). Yazma kuralı şablonun yazma kuralıdır: kuruluş ve ekip `core.templates.manage` (sahiplik bilgi amaçlıdır), kişisel yalnızca sahibi; destek erişimi 403.
 - Kişisel devirde yeni sahibin `core.templates.read` izni şarttır ve adı yeni sahipte boş olmalıdır (409). Devreden artık göremediği için yanıt 204'tür; yönetici başkasının kişisel şablonunu göremez ve atayamaz.
 - Denetim özetine `ownerUserId` eklendi.
+
+PR-B (teklif gönderimi ve destek yanıtında kullanım; migration ve yeni izin yok):
+
+- Modüller şablonu `IEmailComposer` (`Modulix.Core.Contracts.Notifications`) ile kullanır. Composer yalnız denetler: `core.templates.read`, görünürlük (görünmeyen 404), Etkin durum, kayıt türü (boş ya da eşleşen), tek satır konu (en çok 300), temizlenmiş ve boş olmayan gövde (en çok 100.000), doldurulmamış `{{...}}` kalmaması. Yeniden doldurmaz ve imza eklemez.
+- Doldurma ve imza seçimi önizlemededir: `POST /{id}/preview` isteğinde `signatureId` (yalnız kendi imzası, ayar açıksa, ya da kuruluş imzası; diğeri 404) ve `withoutSignature`; yanıtta düz metin karşılığı `bodyText`. Tarih alanları e-postaya `gg.aa.yyyy` yazılır.
+- Teklif: şablon alanları isteğe bağlıdır; verilmezse standart e-posta değişmez. Şablonlu gönderimde içerik bağlantıdan önce denetlenir (reddedilirse belge ve bağlantı oluşmaz); sunucu gövdenin sonuna seçilen dilde bağlantı, geçerlilik ve alt bilgiyi ekler. Paylaşım belirteci önizlemeye ve tarihçeye girmez. Teklif tarihçe notuna (`ShareLinkCreated`) şablon kimliği ve dil yazılır; konu ve gövde yazılmaz.
+- `crm.quote` alan kataloğuna teklif no, müşteri adı (sunumda sabitlenen) ve geçerlilik tarihi eklendi. Teklifin zamanlanmış tarama kaynağı olmadığı için tarihe bağlı tetikleyici açılmaz.
+- Tarih alanları bütün şablonlarda (önizleme ve deneme e-postası dahil) okunur yazılır: tarih alanı `gg.aa.yyyy`, tarih-saat alanı `gg.aa.yyyy ss:dd` (değerin kendi ofsetiyle, saat dilimi çevrilmez). Önceden ham ISO metni basılıyordu.
+- Destek yanıtı: sunucu değişmez; arayüz yalnız genel şablonları listeler, doldurulmuş düz metni (imza dahil, konu olmadan) yanıtın sonuna ekler. Mesaj bugünkü yoldan gider.

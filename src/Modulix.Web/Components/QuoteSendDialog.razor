@@ -1,0 +1,222 @@
+@* "Teklifi gönder" penceresi (ADR-0066 dilim d2): şablon, dil, alıcı, imza; şablon seçilince sunucunun doldurduğu konu ve ileti düzenlenebilir.
+   Şablonsuz gönderimde konu ve ileti gösterilmez, standart e-posta gider. Paylaşım bağlantısını, geçerlilik tarihini ve alt bilgiyi sunucu ekler.
+   Gönderimi sayfa yapar. *@
+@using Modulix.Shared.Settings
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+@inject SessionState Session
+@inject IJSRuntime Js
+
+<Modal Open="true" Class="wide" Title="@Texts.Get("templates.use.send")" Subtitle="@Quote.QuoteNumber" OnClose="CloseAsync">
+    <ChildContent>
+        @if (!loaded)
+        {
+            <LoadingState />
+        }
+        else
+        {
+            <div class="form-grid">
+                <div class="span-6">
+                    <label class="form-label" for="send-template">@Texts.Get("templates.use.template")</label>
+                    <select @key="revision" id="send-template" class="form-select" value="@selection.TemplateId" disabled="@Locked"
+                            @onchange="e => ChangeAsync(selection with { TemplateId = Id(e) })">
+                        <option value="">@Texts.Get("templates.use.noTemplate")</option>
+                        @foreach (var template in templates)
+                        {
+                            <option value="@template.Id">@template.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="span-6">
+                    <label class="form-label" for="send-language">@Texts.Get("templates.use.language")</label>
+                    <select @key="revision" id="send-language" class="form-select" value="@selection.Language" disabled="@(Locked || selection.TemplateId is null)"
+                            @onchange="e => ChangeAsync(selection with { Language = e.Value?.ToString() ?? selection.Language })">
+                        @foreach (string l in TemplateText.Languages)
+                        {
+                            <option value="@l">@TemplateText.LanguageLabel(l)</option>
+                        }
+                    </select>
+                </div>
+                <div class="span-6">
+                    <label class="form-label" for="send-to">@Texts.Get("templates.use.to")</label>
+                    <input id="send-to" class="form-control" type="email" maxlength="254" disabled="@Busy" @bind="email" />
+                    <FieldError Errors="@Errors" Field="recipientEmail" />
+                </div>
+                <div class="span-6">
+                    <label class="form-label" for="send-signature">@Texts.Get("templates.use.signature")</label>
+                    <select @key="revision" id="send-signature" class="form-select" value="@selection.SignatureId" disabled="@(Locked || selection.TemplateId is null)"
+                            @onchange="e => ChangeAsync(selection with { SignatureId = Id(e) })">
+                        <option value="">@Texts.Get("templates.use.noSignature")</option>
+                        @foreach (var signature in signatures)
+                        {
+                            <option value="@signature.Id">@TemplateText.SignatureLabel(signature)</option>
+                        }
+                    </select>
+                </div>
+                @if (selection.TemplateId is not null)
+                {
+                    <div class="span-12">
+                        <label class="form-label" for="send-subject">@Texts.Get("templates.use.subject")</label>
+                        <input id="send-subject" class="form-control" maxlength="300" disabled="@Locked" @bind="subject" @bind:event="oninput" />
+                        <FieldError Errors="@Errors" Field="subject" />
+                    </div>
+                    <div class="span-12">
+                        <span id="send-body-label" class="form-label">@Texts.Get("templates.use.message")</span>
+                        <div id="@BodyId" class="form-control" role="textbox" aria-multiline="true" aria-labelledby="send-body-label"
+                             contenteditable="@(Locked ? "false" : "true")"></div>
+                        <FieldError Errors="@Errors" Field="bodyHtml" />
+                        <small class="text-muted">@Texts.Get("templates.use.linkNote")</small>
+                    </div>
+                }
+            </div>
+            @if (selection.TemplateId is not null && filledLanguage is not null && filledLanguage != selection.Language)
+            {
+                <p class="small text-muted">@Texts.Get("templates.use.languageFallback", TemplateText.LanguageLabel(filledLanguage))</p>
+            }
+            @if (pending is { } next)
+            {
+                <ConfirmBox Text="@Texts.Get("templates.use.overwrite")" ConfirmLabel="@Texts.Get("templates.use.overwriteConfirm")"
+                            Confirm="() => ApplyAsync(next)" Cancel="Revert" />
+            }
+        }
+        <Notice Text="@(fillError ?? Error)" Failed="true" />
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="CloseAsync">@Texts.Get("common.confirm.cancel")</button>
+        <button type="button" class="btn btn-primary" disabled="@(!CanSend)" aria-busy="@(Busy ? "true" : "false")" @onclick="SendAsync">@Texts.Get("templates.use.submit")</button>
+    </Footer>
+</Modal>
+
+@code {
+    private const string BodyId = "send-body";
+
+    private IReadOnlyList<TemplateDto> templates = [];
+    private IReadOnlyList<SignatureDto> signatures = [];
+    private Selection selection = new(null, TemplateText.Languages[0], null);
+    private Selection? pending;
+    private string email = string.Empty;
+    private string subject = string.Empty;
+    private string baselineSubject = string.Empty;
+    private string baselineBody = string.Empty;
+    private string? pendingBody;
+    private string? filledLanguage;
+    private string? fillError;
+    private bool loaded;
+    private bool filling;
+    private int revision;
+
+    private sealed record Selection(Guid? TemplateId, string Language, Guid? SignatureId);
+
+    [Parameter, EditorRequired] public QuoteDto Quote { get; set; } = default!;
+
+    [Parameter] public string? RecipientEmail { get; set; }
+
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>Gönderim isteğinin sunucudan dönen iletisi.</summary>
+    [Parameter] public string? Error { get; set; }
+
+    [Parameter] public IReadOnlyDictionary<string, string[]>? Errors { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback<QuoteSendChoice> OnSend { get; set; }
+
+    private bool Locked => Busy || filling || pending is not null;
+
+    private bool CanSend => loaded && !Locked && !string.IsNullOrWhiteSpace(email) && (selection.TemplateId is null || (fillError is null && filledLanguage is not null));
+
+    protected override async Task OnInitializedAsync()
+    {
+        email = RecipientEmail ?? string.Empty;
+        var list = await Api.GetAsync<List<TemplateDto>>("/api/templates");
+        templates = TemplateText.ForUse(list.Value ?? [], "crm.quote");
+        fillError = list.Error;
+        var language = await Api.GetAsync<QuoteEmailLanguageDto>($"/api/crm/quotes/{Quote.Id}/share-links/email-language");
+
+        // Kuruluş imzası yoksa uç 404 verir; liste o zaman yalnız kendi imzalarıdır.
+        var organization = (await Api.GetAsync<SignatureDto>("/api/templates/signatures/organization")).Value;
+        var mine = (await Api.GetAsync<List<SignatureDto>>("/api/templates/signatures/mine")).Value ?? [];
+        var settings = (await Api.GetAsync<SettingsResponse>("/api/settings")).Value;
+        bool userEnabled = settings is null || TemplateText.UserSignaturesEnabled(settings.Settings);
+        signatures = TemplateText.SignatureChoices(mine, organization, userEnabled);
+        selection = new Selection(null, language.Value?.Language ?? TemplateText.Languages[0], TemplateText.DefaultSignature(signatures));
+        loaded = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (pendingBody is { } html && loaded && selection.TemplateId is not null)
+        {
+            pendingBody = null;
+            // Tarayıcı HTML'i kendi biçimine çevirir; değişiklik karşılaştırması bu hâle göre yapılır.
+            baselineBody = await Js.InvokeAsync<string>("modulixTemplateEditor.setHtml", BodyId, html);
+        }
+    }
+
+    private static Guid? Id(ChangeEventArgs e) => Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+
+    private async Task<bool> EditedAsync() =>
+        filledLanguage is not null && selection.TemplateId is not null
+        && (subject != baselineSubject || await Js.InvokeAsync<string>("modulixTemplateEditor.getHtml", BodyId) != baselineBody);
+
+    private async Task ChangeAsync(Selection next)
+    {
+        if (await EditedAsync())
+        {
+            pending = next;
+            return;
+        }
+
+        await ApplyAsync(next);
+    }
+
+    private void Revert()
+    {
+        // Seçim listeleri yeniden kurulur ki ekranda eski değer görünsün; düzenlenen metin yerinde kalır.
+        pending = null;
+        revision++;
+    }
+
+    private async Task ApplyAsync(Selection next)
+    {
+        pending = null;
+        selection = next;
+        filledLanguage = null;
+        fillError = null;
+        if (next.TemplateId is not { } templateId)
+        {
+            return;
+        }
+
+        filling = true;
+        var result = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{templateId}/preview",
+            new FillTemplateRequest(next.Language, Quote.Id, next.SignatureId, next.SignatureId is null));
+        filling = false;
+        if (!result.IsSuccess)
+        {
+            fillError = result.Error;
+            return;
+        }
+
+        var filled = result.Value!;
+        filledLanguage = filled.Language;
+        subject = baselineSubject = filled.Subject;
+        pendingBody = filled.BodyHtml;
+    }
+
+    private async Task SendAsync()
+    {
+        if (!CanSend) { return; }
+        if (selection.TemplateId is not { } templateId)
+        {
+            await OnSend.InvokeAsync(new QuoteSendChoice(email.Trim()));
+            return;
+        }
+
+        var body = await Js.InvokeAsync<string>("modulixTemplateEditor.getHtml", BodyId);
+        await OnSend.InvokeAsync(new QuoteSendChoice(email.Trim(), templateId, filledLanguage, subject, body));
+    }
+
+    private Task CloseAsync() => Busy ? Task.CompletedTask : OnClose.InvokeAsync();
+}

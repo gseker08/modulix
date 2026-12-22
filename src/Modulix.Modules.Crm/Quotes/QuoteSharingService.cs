@@ -258,7 +258,13 @@ internal sealed class QuoteSharing(
             ExpiresAt = now.AddDays(days),
         };
 
-        var result = await Mutate(loaded.Record!, SharePermissions, "ShareLinkCreated", name is null ? null : $"Alıcı: {name}",
+        string?[] note =
+        [
+            name is null ? null : $"Alıcı: {name}",
+            request.TemplateId is { } templateId ? $"Şablon: {templateId}, dil: {request.TemplateLanguage}" : null,
+        ];
+        var reason = string.Join(" · ", note.OfType<string>());
+        var result = await Mutate(loaded.Record!, SharePermissions, "ShareLinkCreated", reason.Length == 0 ? null : reason,
             (context, _, _) =>
             {
                 link.CreatedBy = context.CurrentUserId;

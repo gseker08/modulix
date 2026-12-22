@@ -2,6 +2,9 @@ using Modulix.Shared.Templates;
 
 namespace Modulix.Web.Services;
 
+/// <summary>Gönderim penceresinin sonucu; şablon seçilmediyse yalnız alıcı doludur.</summary>
+public sealed record QuoteSendChoice(string RecipientEmail, Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null);
+
 /// <summary>Şablon ekranlarının etiketleri ve istemci tarafı liste mantığı (ADR-0066): liste uç noktası hepsini döndürür, süzme ve sıralama burada yapılır.</summary>
 public static class TemplateText
 {
@@ -51,6 +54,36 @@ public static class TemplateText
 
     /// <summary>Kopyanın kapsamı: yönetim izni yoksa kişisel.</summary>
     public static string CopyScope(string scope, bool canManage) => canManage ? scope : Personal;
+
+    /// <summary>Gönderimde seçilebilen şablonlar: etkin; genel ya da verilen kayıt türünde (tür verilmezse yalnız genel).</summary>
+    public static IReadOnlyList<TemplateDto> ForUse(IEnumerable<TemplateDto> templates, string? entityKey) =>
+        [.. templates.Where(t => t.Status == Active && (string.IsNullOrEmpty(t.EntityKey) || t.EntityKey == entityKey))];
+
+    /// <summary>Seçilebilen imzalar: açıksa kendi imzalarım (varsayılan başta), ardından kuruluş imzası.</summary>
+    public static IReadOnlyList<SignatureDto> SignatureChoices(IEnumerable<SignatureDto> mine, SignatureDto? organization, bool userSignaturesEnabled)
+    {
+        List<SignatureDto> choices = userSignaturesEnabled ? [.. mine.OrderByDescending(s => s.IsDefault)] : [];
+        if (organization is not null)
+        {
+            choices.Add(organization);
+        }
+
+        return choices;
+    }
+
+    /// <summary>Sunucunun kendiliğinden kullanacağı imza: kendi varsayılanım, yoksa kuruluş imzası, yoksa imzasız (null).</summary>
+    public static Guid? DefaultSignature(IReadOnlyList<SignatureDto> choices) =>
+        (choices.FirstOrDefault(s => s.Kind == "User" && s.IsDefault) ?? choices.FirstOrDefault(s => s.Kind == Organization))?.Id;
+
+    public static string SignatureLabel(SignatureDto signature) =>
+        signature.Kind == Organization ? Texts.Get("templates.use.orgSignature") : signature.Name;
+
+    /// <summary>Şablon metnini yazılanı silmeden yanıtın sonuna ekler; sınır aşılırsa null.</summary>
+    public static string? AppendToReply(string body, string text, int maxLength)
+    {
+        string result = string.IsNullOrWhiteSpace(body) ? text : body.TrimEnd() + "\n\n" + text;
+        return result.Length > maxLength ? null : result;
+    }
 
     /// <summary>Gövdeye eklenen alan işareti: <c>{{anahtar}}</c>.</summary>
     public static string Tag(string fieldName) => "{{" + fieldName + "}}";

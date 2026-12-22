@@ -227,6 +227,7 @@ public static class PersistenceSetup
         services.AddScoped<Modulix.Core.Webhooks.IWebhookOutbox, Modulix.Infrastructure.Webhooks.WebhookOutbox>();
         services.AddScoped<Modulix.Core.Webhooks.IWebhookDispatcher, Modulix.Infrastructure.Webhooks.WebhookDispatcher>();
         services.AddScoped<Modulix.Core.Templates.ITemplateAdministration, Modulix.Infrastructure.Templates.TemplateAdministration>();
+        services.AddScoped<Modulix.Core.Contracts.Notifications.IEmailComposer, Modulix.Infrastructure.Templates.TemplateAdministration>();
         services.AddScoped<Modulix.Core.Templates.ISignatureAdministration, Modulix.Infrastructure.Templates.SignatureAdministration>();
         services.AddScoped<Modulix.Core.Templates.ITemplateSignatureProvider, Modulix.Infrastructure.Templates.TemplateSignatureProvider>();
 

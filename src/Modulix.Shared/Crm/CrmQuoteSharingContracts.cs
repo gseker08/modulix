@@ -19,7 +19,16 @@ public sealed record QuoteShareLinkDto(
 /// </summary>
 public sealed record QuoteShareLinkCreatedDto(QuoteShareLinkDto Link, string Token, string Path);
 
-public sealed record CreateQuoteShareLinkRequest(Guid? DocumentId = null, int? ValidDays = null, string? RecipientName = null, string? RecipientEmail = null, bool SendEmail = false);
+/// <summary>
+/// Bağlantı isteği. <see cref="TemplateId"/> verilirse e-posta şablondan doldurulup kullanıcının düzenlediği konu ve gövdeyle gider (ADR-0066);
+/// verilmezse standart metin gider ve <see cref="Subject"/>/<see cref="BodyHtml"/> verilemez.
+/// </summary>
+public sealed record CreateQuoteShareLinkRequest(
+    Guid? DocumentId = null, int? ValidDays = null, string? RecipientName = null, string? RecipientEmail = null, bool SendEmail = false,
+    Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null);
+
+/// <summary>Teklif müşterisinin yazışma dili (gönderim penceresinin varsayılanı).</summary>
+public sealed record QuoteEmailLanguageDto(string Language);
 
 public sealed record RevokeQuoteShareLinkRequest(string Reason);
 
