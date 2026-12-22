@@ -1028,6 +1028,14 @@ Firma, kayıt alanlarıyla doldurulan çok dilli (tr, en, az) e-posta şablonlar
 - **Kullanım (dilim d2):** teklif paylaşım panelinde "E-posta gönder" işaretliyken `core.templates.read` sahibi için "Teklifi gönder" penceresi açılır (şablon, dil, alıcı, imza, düzenlenebilir konu ve ileti). `POST /api/crm/quotes/{id}/share-links` isteğe bağlı `templateId`, `language`, `subject`, `bodyHtml` alır; verilmezse standart e-posta gider. Şablon Etkin, çağırana görünür ve genel ya da `crm.quote` türünde olmalıdır; bağlantı, geçerlilik tarihi ve alt bilgi sunucuda sona eklenir. Varsayılan dil `GET …/share-links/email-language` (müşterinin yazışma dili). `POST /{id}/preview` `signatureId` / `withoutSignature` alır ve `bodyText` döner. Destek talebinde yanıt kutusuna genel ya da `support.ticket` türünde bir şablon (talep alanlarıyla doldurulmuş) düz metin olarak eklenebilir. Otomasyon için bkz. "Şablonla e-posta gönder".
 - **Kalan:** şablona ek dosya.
 
+### Belge şablonları — dilim d4 (yönetim uçları)
+
+Kayıttan PDF belge üretmek için ayrı şablon türü (e-posta şablonundan bağımsız). Şablon: ad, zorunlu kayıt türü, isteğe bağlı belge türü, kapsam, durum, kenar boşluğu (10-40 mm, varsayılan 20), logo ve sayfa numarası seçimi ve dil başına HTML gövde + üst/alt bilgi (en çok 500'er karakter). PDF üretimi ve ekran sonraki dilimlerdedir.
+
+- **Uçlar** (`/api/templates/documents`): `GET /`, `GET /catalog` (kayıt türleri, alanları ve `belge.tarih`, `belge.hazirlayan`, `sirket.ad`), `GET /{id}`, `POST /` (201), `PUT /{id}` (gövdede `version`), `DELETE /{id}?version=`, `POST /{id}/copy` (yeni taslak, "(kopya)" ekli ad, sahibi kopyalayan), `POST /{id}/activate` ve `/{id}/deactivate` (`{ version }`).
+- **Kurallar:** en az bir dilde gövde; bilinmeyen `{{alan}}` (üst/alt bilgi dahil) 400; gövde temizlenir ve görseller silinir; üst/alt bilgi düz metindir (satır sonları boşluğa çevrilir), PDF üreticisi ve arayüz HTML olarak yorumlamaz, kodlayarak basar; kapsam, ad benzersizliği, 409 ve 404 davranışı e-posta şablonuyla aynıdır; firma başına 500 belge şablonu.
+- **İzinler:** okuma ve kendi kişisel şablonu `core.templates.read`; kuruluş ve ekip şablonu `core.templates.manage`. Yazmalar denetim kaydına içeriksiz yazılır.
+
 ### E-posta imzaları — dilim d1b (sunucu)
 
 - **İmza türleri:** firmada tek **kuruluş imzası** ve kullanıcı başına çok (en çok 10) **kullanıcı imzası**; kullanıcının biri varsayılandır (ilk imza kendiliğinden varsayılan olur). Gövde HTML'i yazarken temizlenir; imzada yalnızca `{{gonderen.ad}}` ve `{{gonderen.eposta}}` kullanılabilir (başka alan 400).

@@ -109,4 +109,19 @@ public static class TemplateMessages
 
     public static ServerMessage ComposeUnfilled =>
         ServerMessage.Of("templates.server.compose-unfilled", "Konu ya da iletide doldurulmamış bir alan işareti kaldı.");
+
+    public static ServerMessage DocumentEntityRequired =>
+        ServerMessage.Of("templates.server.entity-required", "Kayıt türü seçilmeli.");
+
+    public static ServerMessage DocumentTextsRequired =>
+        ServerMessage.Of("templates.server.document-texts-required", "En az bir dilde gövde girilmeli.");
+
+    public static ServerMessage DocumentKindTooLong(int maxLength) =>
+        ServerMessage.Of("templates.server.document-kind-too-long", "Belge türü en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage MarginInvalid(int min, int max) =>
+        ServerMessage.Of("templates.server.margin-invalid", "Kenar boşluğu {0} ile {1} mm arasında olmalı.", min, max);
+
+    public static ServerMessage HeaderFooterTooLong(string language, int maxLength) =>
+        ServerMessage.Of("templates.server.header-footer-too-long", "{0} dilinde üst ve alt bilgi en çok {1} karakter olabilir.", language, maxLength);
 }

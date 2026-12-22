@@ -30,6 +30,7 @@ public static class TemplateEndpoints
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
         MapSignatures(group);
+        DocumentTemplateEndpoints.Map(group);
 
         group.MapGet("/{id:guid}", async (Guid id, ITemplateAdministration admin, CancellationToken ct) =>
             await admin.GetAsync(id, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound())
@@ -215,7 +216,7 @@ public static class TemplateEndpoints
     private static SignatureDto ToDto(SignatureView v) =>
         new(v.Id, v.Kind.ToString(), v.OwnerUserId, v.Name, v.BodyHtml, v.IsDefault, v.CreatedAt, v.UpdatedAt, v.Version);
 
-    private static async Task<IResult> RunAsync(Func<Task<IResult>> action)
+    internal static async Task<IResult> RunAsync(Func<Task<IResult>> action)
     {
         try
         {

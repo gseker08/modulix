@@ -28,7 +28,7 @@ internal sealed partial class TemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ICurrentAccess access, IAuditWriter audit, TimeProvider time,
     INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
     MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider,
-    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs) : ITemplateAdministration
+    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs, TemplateGuard guard) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -392,19 +392,8 @@ internal sealed partial class TemplateAdministration(
         return node;
     }
 
-    /// <summary>Çağıranın gördüğü şablonlar: kuruluş, üyesi olduğu ekipler, kendi kişiselleri (şablon yöneticisi tüm ekip şablonlarını da görür).</summary>
-    private async Task<IQueryable<EmailTemplate>> VisibleAsync(TenantContext tenant, CancellationToken cancellationToken, bool tracking = false)
-    {
-        IQueryable<EmailTemplate> source = tracking ? db.EmailTemplates : db.EmailTemplates.AsNoTracking();
-        Guid userId = tenant.UserId;
-        Guid membershipId = tenant.MembershipId;
-        bool manager = await access.HasPermissionAsync(CoreModule.Permissions.ManageTemplates, cancellationToken);
-        IQueryable<Guid> myTeams = db.TeamMembers.Where(m => m.MembershipId == membershipId).Select(m => m.TeamId);
-        return source.Where(t =>
-            t.Scope == TemplateScope.Organization
-            || (t.Scope == TemplateScope.Team && (manager || (t.TeamId != null && myTeams.Contains(t.TeamId.Value))))
-            || (t.Scope == TemplateScope.Personal && t.OwnerUserId == userId));
-    }
+    private Task<IQueryable<EmailTemplate>> VisibleAsync(TenantContext tenant, CancellationToken cancellationToken, bool tracking = false) =>
+        guard.VisibleAsync(tracking ? db.EmailTemplates : db.EmailTemplates.AsNoTracking(), tenant, cancellationToken);
 
     private async Task<Dictionary<Guid, List<EmailTemplateText>>> LoadTextsAsync(List<Guid> ids, CancellationToken cancellationToken)
     {
@@ -412,29 +401,14 @@ internal sealed partial class TemplateAdministration(
         return rows.GroupBy(t => t.TemplateId).ToDictionary(g => g.Key, g => g.ToList());
     }
 
-    private async Task<bool> CanUseEntityAsync(string moduleKey, string? readPermission, CancellationToken cancellationToken) =>
-        await access.IsModuleEnabledAsync(moduleKey, cancellationToken)
-        && (readPermission is null || await access.HasPermissionAsync(readPermission, cancellationToken));
+    private Task<bool> CanUseEntityAsync(string moduleKey, string? readPermission, CancellationToken cancellationToken) =>
+        guard.CanUseEntityAsync(moduleKey, readPermission, cancellationToken);
 
-    private async Task EnsureActiveMemberAsync(TenantContext tenant, CancellationToken cancellationToken)
-    {
-        // Destek erişimi (ve salt okunur anahtar) şablon tanımlamaz (ADR-0028).
-        bool active = !tenant.ReadOnly
-            && await db.Memberships.AsNoTracking().AnyAsync(m => m.Id == tenant.MembershipId && m.Status == MembershipStatus.Active, cancellationToken);
-        if (!active)
-        {
-            throw new TemplateForbiddenException(TemplateMessages.ActiveMemberRequired);
-        }
-    }
+    private Task EnsureActiveMemberAsync(TenantContext tenant, CancellationToken cancellationToken) =>
+        guard.EnsureActiveMemberAsync(tenant, cancellationToken);
 
-    private async Task EnsureCanWriteScopeAsync(TemplateScope scope, CancellationToken cancellationToken)
-    {
-        // Kişisel şablonu sahibi okuma izniyle yönetir (uç nokta denetler); kuruluş ve ekip şablonu yönetim izni ister.
-        if (scope != TemplateScope.Personal && !await access.HasPermissionAsync(CoreModule.Permissions.ManageTemplates, cancellationToken))
-        {
-            throw new TemplateForbiddenException(TemplateMessages.ManageRequired);
-        }
-    }
+    private Task EnsureCanWriteScopeAsync(TemplateScope scope, CancellationToken cancellationToken) =>
+        guard.EnsureCanWriteScopeAsync(scope, cancellationToken);
 
     private async Task<ValidatedTemplate> ValidateAsync(TemplateInput input, CancellationToken cancellationToken)
     {

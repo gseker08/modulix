@@ -85,3 +85,5 @@ PR1 (veri katmanı ve izin; uç nokta ve ekran yok):
 - Kapsam kuralları e-posta şablonuyla ortaktır: `ITemplateScoped` ve `TemplateRules.ScopeKey`. E-posta şablonunun davranışı değişmez.
 - İzin `core.templates.generate` (belge üretme). Yönetim izni sayılmaz; sistem rolü kendiliğinden alır, hazır rollere otomatik eklenmez. Şablon yönetimi mevcut `core.templates.read` / `core.templates.manage` izinleriyle olur.
 - Denetim anahtarları `core.document-template` (gövdesiz) ve `core.document-generation` tanımlıdır; yazan yollar sonraki dilimlerdedir.
+
+PR2 (yönetim API'si): `/api/templates/documents` (liste, katalog, okuma, oluşturma, güncelleme, silme, kopyalama, etkinleştirme). Görünürlük ve yazma kuralları `TemplateGuard`'da e-posta şablonuyla ortaktır. `DocumentTemplateText.TemplateId` istemciden alınmaz (yabancı anahtar tenant taşımaz); metinler yalnız görünürlük kuralıyla yüklenen şablon üzerinden yazılır. Gövde `HtmlSanitizer`'dan geçer ve `img` silinir. Üst/alt bilgi düz metindir: olduğu gibi saklanır (satır sonları ve kontrol karakterleri boşluğa çevrilir); PDF üreticisi ve arayüz HTML olarak yorumlamaz, kodlayarak basar. Kopya kaynağın kapsamını korur.
