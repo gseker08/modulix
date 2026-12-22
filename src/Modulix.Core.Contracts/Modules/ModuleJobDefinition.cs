@@ -28,6 +28,15 @@ public sealed record ModuleJobDefinition(string Key, TimeSpan DefaultInterval, T
     /// </summary>
     public TimeSpan? BusyInterval { get; init; }
 
+    /// <summary>
+    /// Açıksa iş, <see cref="IOwnerAuthorityScopes"/> ile sahibi olan bir kullanıcının yetkisiyle iş yapabilir (ADR-0072). Varsayılan kapalıdır;
+    /// bayrak yalnızca işin kodu ve katalog tanımıyla verilir, istemciden gelmez.
+    /// </summary>
+    public bool AllowsOwnerAuthority { get; init; }
+
+    /// <summary>İşi sahip yetkisine izinli işaretler (<c>with { AllowsOwnerAuthority = true }</c> ile aynı).</summary>
+    public ModuleJobDefinition WithOwnerAuthority() => this with { AllowsOwnerAuthority = true };
+
     public static ModuleJobDefinition For<TJob>(string key, TimeSpan defaultInterval, string identity, bool requiresWritableModule = true)
         where TJob : class, IModuleJob =>
         new(key, defaultInterval, typeof(TJob), identity, requiresWritableModule);

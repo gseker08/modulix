@@ -136,6 +136,7 @@ public sealed class ModuleJobRunner(IServiceScopeFactory scopes, ModuleCatalog c
                 Guid.NewGuid(), tenantId, identity.EventTypes[0], 1, identity.EntityKeys.Count > 0 ? identity.EntityKeys[0] : string.Empty, Guid.Empty, null, Guid.Empty,
                 ExecutionSource.Import, null, null, 0, new JsonObject(), time.GetUtcNow());
             services.GetRequiredService<EventHandlingScope>().Begin(cause, job.Identity);
+            services.GetRequiredService<ActiveModuleJob>().Begin(moduleKey, job);
             var runner = (IModuleJob)services.GetRequiredService(job.Runner);
             var context = new ModuleJobContext(tenantId) { Settings = ModuleJobSchedule.Settings(configuration, job) };
             var result = await runner.RunAsync(context, cancellationToken);

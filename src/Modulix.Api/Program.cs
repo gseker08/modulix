@@ -122,6 +122,8 @@ builder.Services.Configure<Modulix.Infrastructure.Modules.LicenseOptions>(builde
 
 // Modüllerin zamanlanmış işleri tek zamanlayıcıdan çalışır (ADR-0046); işler modül kaydından (IModule.Jobs) okunur.
 builder.Services.AddSingleton<Modulix.Api.Jobs.ModuleJobRunner>();
+builder.Services.AddScoped<Modulix.Api.Jobs.ActiveModuleJob>();
+builder.Services.AddScoped<Modulix.Core.Contracts.Modules.IOwnerAuthorityScopes, Modulix.Api.Jobs.OwnerAuthorityScopes>();
 builder.Services.AddHostedService<Modulix.Api.Jobs.ModuleJobsWorker>();
 
 // Kullanıcı yönetimi: davet sınırı "Users" bölümünde; e-postadaki bağlantıların kökü App:PublicUrl (üretimde zorunlu).
