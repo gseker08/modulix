@@ -32,7 +32,6 @@ internal sealed class BulkDeleteService(
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(25);
 
-    private sealed record Counters(int Deleted, int Skipped, int Failed);
 
     // ---------------------------------------------------------------- Önizleme
 
@@ -121,6 +120,45 @@ internal sealed class BulkDeleteService(
             errors.Add(new RecordFieldError("maxPerRun", CrmMessages.BulkDeletes.InvalidMaxPerRun(BulkDeleteLimits.MinPerRun, BulkDeleteLimits.MaxPerRun)));
         }
 
+        // Zamanlama: Now (taslak, elle çalıştırılır) ya da Scheduled (ilk çalışma ≥ 5 dk sonra; yineleme yalnız zamanlıda).
+        string mode = string.IsNullOrWhiteSpace(request.Mode) ? BulkDeleteMode.Now : request.Mode.Trim();
+        string recurrence = string.IsNullOrWhiteSpace(request.Recurrence) ? BulkDeleteRecurrence.None : request.Recurrence.Trim();
+        bool scheduled = mode == BulkDeleteMode.Scheduled;
+        if (!BulkDeleteMode.All.Contains(mode))
+        {
+            errors.Add(new RecordFieldError("mode", CrmMessages.BulkDeletes.InvalidMode));
+        }
+
+        if (!BulkDeleteRecurrence.All.Contains(recurrence))
+        {
+            errors.Add(new RecordFieldError("recurrence", CrmMessages.BulkDeletes.InvalidRecurrence));
+        }
+        else if (!scheduled && recurrence != BulkDeleteRecurrence.None && BulkDeleteMode.All.Contains(mode))
+        {
+            errors.Add(new RecordFieldError("recurrence", CrmMessages.BulkDeletes.RecurrenceNeedsSchedule));
+        }
+
+        DateTimeOffset now = time.GetUtcNow();
+        if (scheduled)
+        {
+            if (request.FirstRunAt is not { } firstRun)
+            {
+                errors.Add(new RecordFieldError("firstRunAt", CrmMessages.BulkDeletes.FirstRunRequired));
+            }
+            else if (firstRun < now.AddMinutes(BulkDeleteRules.MinFirstRunMinutes))
+            {
+                errors.Add(new RecordFieldError("firstRunAt", CrmMessages.BulkDeletes.FirstRunTooSoon(BulkDeleteRules.MinFirstRunMinutes)));
+            }
+            else if (firstRun > now.AddDays(BulkDeleteRules.MaxFirstRunDays))
+            {
+                errors.Add(new RecordFieldError("firstRunAt", CrmMessages.BulkDeletes.FirstRunTooFar(BulkDeleteRules.MaxFirstRunDays)));
+            }
+        }
+        else if (request.FirstRunAt is not null && BulkDeleteMode.All.Contains(mode))
+        {
+            errors.Add(new RecordFieldError("firstRunAt", CrmMessages.BulkDeletes.FirstRunNotAllowed));
+        }
+
         (BulkDeletePlan? plan, List<RecordFieldError> planErrors) = BulkDeleteRules.Plan(request.EntityType, request.Criteria, request.AgeMonths);
         errors.AddRange(planErrors);
         if (plan is null || errors.Count > 0)
@@ -146,19 +184,30 @@ internal sealed class BulkDeleteService(
             return RecordResult<BulkDeleteJobDto>.Fail(count.Error!);
         }
 
-        if (count.Value == 0)
+        // Hemen çalışan işte sayı yazılarak onaylanır; zamanlı ve yinelenen işte sayı her çalışmada değiştiği için üst sınır (çalışma başına) yazılır.
+        if (scheduled)
         {
-            return Invalid("criteria", CrmMessages.BulkDeletes.NothingToDelete);
+            if (request.ConfirmedCount != request.MaxPerRun)
+            {
+                return Invalid("confirmedCount", CrmMessages.BulkDeletes.CapMismatch(request.MaxPerRun));
+            }
         }
-
-        if (count.Value > BulkDeleteLimits.MaxPerRun)
+        else
         {
-            return Invalid("criteria", CrmMessages.BulkDeletes.TooManyRecords(BulkDeleteLimits.MaxPerRun));
-        }
+            if (count.Value == 0)
+            {
+                return Invalid("criteria", CrmMessages.BulkDeletes.NothingToDelete);
+            }
 
-        if (request.ConfirmedCount != count.Value)
-        {
-            return Invalid("confirmedCount", CrmMessages.BulkDeletes.CountMismatch(count.Value));
+            if (count.Value > BulkDeleteLimits.MaxPerRun)
+            {
+                return Invalid("criteria", CrmMessages.BulkDeletes.TooManyRecords(BulkDeleteLimits.MaxPerRun));
+            }
+
+            if (request.ConfirmedCount != count.Value)
+            {
+                return Invalid("confirmedCount", CrmMessages.BulkDeletes.CountMismatch(count.Value));
+            }
         }
 
         RecordResult<RecordData> created;
@@ -170,13 +219,14 @@ internal sealed class BulkDeleteService(
                 ["entityType"] = plan.Type.EntityType,
                 ["criteria"] = plan.Criteria,
                 ["ageMonths"] = plan.AgeMonths,
-                ["mode"] = BulkDeleteMode.Now,
-                ["recurrence"] = BulkDeleteRecurrence.None,
-                ["status"] = BulkDeleteJobStatus.Draft,
+                ["mode"] = mode,
+                ["recurrence"] = recurrence,
+                ["status"] = scheduled ? BulkDeleteJobStatus.Scheduled : BulkDeleteJobStatus.Draft,
+                ["nextRunAt"] = scheduled ? request.FirstRunAt!.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : null,
                 ["ownerUserId"] = me.UserId.ToString(),
                 ["ownerMembershipId"] = me.MembershipId.ToString(),
                 ["maxPerRun"] = request.MaxPerRun,
-                ["confirmedCount"] = count.Value,
+                ["confirmedCount"] = scheduled ? request.MaxPerRun : count.Value,
                 ["criteriaHash"] = plan.Hash,
                 ["notifyOwner"] = request.NotifyOwner,
             }), cancellationToken);
@@ -297,35 +347,14 @@ internal sealed class BulkDeleteService(
             return RecordResult<BulkDeleteRunResultDto>.Fail(claimed.Error!);
         }
 
-        return await ExecuteAsync(me, job, plan, run.Id, startedAt, cancellationToken);
+        return await ExecuteAsync(me, job, plan, run.Id, startedAt, new RunOptions(SyncLimit(), ExecutionSource.Api, null), cancellationToken);
     }
 
     // Tenant kilidi altında: bayat Running çalışmaları devralır, çalışan varsa 409, yoksa çalışma satırını ve işin Running durumunu tek işlemde yazar.
     private async Task<RecordResult<bool>> ClaimAsync(TenantContext me, RecordData job, BulkDeleteRun run, CancellationToken token)
     {
         await locks.AcquireAsync(ClaimLockName(me.TenantId), token);
-        DateTimeOffset now = time.GetUtcNow();
-        DateTimeOffset cutoff = now - StaleAfter;
-
-        List<Guid> staleJobs = await data.Set<BulkDeleteRun>().AsNoTracking()
-            .Where(r => r.Status == BulkDeleteRunStatus.Running && r.LastHeartbeatAt < cutoff).Select(r => r.JobId).ToListAsync(token);
-        if (staleJobs.Count > 0)
-        {
-            await data.Set<BulkDeleteRun>()
-                .Where(r => r.Status == BulkDeleteRunStatus.Running && r.LastHeartbeatAt < cutoff)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.Status, BulkDeleteRunStatus.Failed)
-                    .SetProperty(r => r.StopReason, BulkDeleteRules.StopReasons.Stale)
-                    .SetProperty(r => r.FinishedAt, now), token);
-            foreach (Guid jobId in staleJobs.Distinct())
-            {
-                await UpdateJobAsync(jobId, new JsonObject
-                {
-                    ["status"] = BulkDeleteJobStatus.Stopped,
-                    ["stopReason"] = BulkDeleteRules.StopReasons.Stale,
-                }, token);
-            }
-        }
+        await ReapStaleAsync(token);
 
         if (await data.Set<BulkDeleteRun>().AsNoTracking().AnyAsync(r => r.Status == BulkDeleteRunStatus.Running, token))
         {
@@ -367,12 +396,49 @@ internal sealed class BulkDeleteService(
             : RecordResult<bool>.Fail(started.Error);
     }
 
+    // 15 dakikadır canlılık işareti güncellenmeyen çalışmaları Failed yapar, işlerini Stopped("stale") kapatır; işlerin kimliklerini döner.
+    private async Task<List<Guid>> ReapStaleAsync(CancellationToken token)
+    {
+        DateTimeOffset now = time.GetUtcNow();
+        DateTimeOffset cutoff = now - StaleAfter;
+
+        List<Guid> staleJobs = await data.Set<BulkDeleteRun>().AsNoTracking()
+            .Where(r => r.Status == BulkDeleteRunStatus.Running && r.LastHeartbeatAt < cutoff).Select(r => r.JobId).ToListAsync(token);
+        if (staleJobs.Count == 0)
+        {
+            return [];
+        }
+
+        await data.Set<BulkDeleteRun>()
+            .Where(r => r.Status == BulkDeleteRunStatus.Running && r.LastHeartbeatAt < cutoff)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, BulkDeleteRunStatus.Failed)
+                .SetProperty(r => r.StopReason, BulkDeleteRules.StopReasons.Stale)
+                .SetProperty(r => r.FinishedAt, now), token);
+        List<Guid> distinct = [.. staleJobs.Distinct()];
+        foreach (Guid jobId in distinct)
+        {
+            await UpdateJobAsync(jobId, new JsonObject
+            {
+                ["status"] = BulkDeleteJobStatus.Stopped,
+                ["stopReason"] = BulkDeleteRules.StopReasons.Stale,
+                ["nextRunAt"] = null,
+            }, token);
+        }
+
+        return distinct;
+    }
+
     private static string ClaimLockName(Guid tenantId) => $"crm.bulk-delete:{tenantId:N}";
 
     private static string ItemLockName(Guid tenantId) => $"crm.bulk-delete-item:{tenantId:N}";
 
+    /// <summary>Çalışmanın yolu: tek çalışmada en çok silinecek kayıt, silme kaynağı ve (zamanlı çalışmada) planlanan yuva.</summary>
+    private sealed record RunOptions(int Take, ExecutionSource Source, DateTimeOffset? Slot);
+
+    // Silme döngüsü iki yoldan çağrılır: çağıranın kimliğiyle (uç nokta) ve sahibin kimliğiyle (zamanlı iş, taze sahip kapsamı); aynı kod, aynı kayıt başına işlem.
     private async Task<RecordResult<BulkDeleteRunResultDto>> ExecuteAsync(
-        TenantContext me, BulkDeleteJobDto job, BulkDeletePlan plan, Guid runId, DateTimeOffset startedAt, CancellationToken cancellationToken)
+        TenantContext me, BulkDeleteJobDto job, BulkDeletePlan plan, Guid runId, DateTimeOffset startedAt, RunOptions options, CancellationToken cancellationToken)
     {
         Stopwatch watch = Stopwatch.StartNew();
         int matched = 0;
@@ -400,14 +466,15 @@ internal sealed class BulkDeleteService(
             }
 
             // Yeniden sayımda onaylanandan fazla kayıt varsa (ölçüt büyümüş) hiçbir şey silinmez.
-            if (error is null && matched > job.ConfirmedCount - job.TotalDeleted)
+            // Yalnız hemen çalışan işte: onaylanan sayı kesindir. Zamanlı ve yinelenen işte her çalışmanın üst sınırı MaxPerRun'dır.
+            if (error is null && job.Mode == BulkDeleteMode.Now && matched > job.ConfirmedCount - job.TotalDeleted)
             {
                 stopReason = BulkDeleteRules.StopReasons.CriteriaGrew;
                 jobStatus = BulkDeleteJobStatus.Stopped;
             }
             else if (error is null)
             {
-                int take = Math.Min(job.MaxPerRun, SyncLimit());
+                int take = Math.Min(job.MaxPerRun, options.Take);
                 RecordResult<List<Guid>> ids = await CollectAsync(plan, threshold, take, cancellationToken);
                 if (!ids.IsSuccess)
                 {
@@ -422,7 +489,7 @@ internal sealed class BulkDeleteService(
                             break;
                         }
 
-                        (string outcome, string? reason) = await DeleteOneAsync(me, plan.Type.EntityKey, recordId, cancellationToken);
+                        (string outcome, string? reason) = await DeleteOneAsync(me, plan.Type.EntityKey, recordId, options.Source, cancellationToken);
                         attempted++;
                         switch (outcome)
                         {
@@ -486,10 +553,24 @@ internal sealed class BulkDeleteService(
         }
 
         int cumulative = job.TotalDeleted + job.TotalSkipped + job.TotalFailed + attempted;
-        int remaining = runStatus == BulkDeleteRunStatus.Completed ? Math.Max(0, Math.Min(matched - attempted, job.ConfirmedCount - cumulative)) : 0;
+
+        // Hemen çalışan işte kalan, onaylanan sayıyla sınırlıdır. Zamanlı işte atlanan (bağlı kaydı olan) kayıtlar bir sonraki sorguda yine gelir; sonsuz döngüye
+        // girmemek için kalan yalnızca bu çalışma bir şey sildiyse sürer (ilerleme yoksa bu yuva biter, atlananlar sonraki yuvada yeniden denenir).
+        int remaining = runStatus != BulkDeleteRunStatus.Completed ? 0
+            : job.Mode == BulkDeleteMode.Now ? Math.Max(0, Math.Min(matched - attempted, job.ConfirmedCount - cumulative))
+            : deleted > 0 ? Math.Max(0, matched - attempted) : 0;
         DateTimeOffset finishedAt = time.GetUtcNow();
+        DateTimeOffset? nextRunAt = null;
         if (remaining > 0)
         {
+            jobStatus = BulkDeleteJobStatus.Scheduled;
+            nextRunAt = finishedAt;
+        }
+        else if (runStatus == BulkDeleteRunStatus.Completed && job.Recurrence != BulkDeleteRecurrence.None && job.Mode == BulkDeleteMode.Scheduled)
+        {
+            // Yinelenen iş: bir sonraki yuva (planlanan yuvadan, tenant saat diliminde); elle çalıştırmada henüz gelmemiş yuva korunur.
+            TenantDay day = await clock.GetAsync(CancellationToken.None);
+            nextRunAt = BulkDeleteRules.NextOccurrence(job.Recurrence, options.Slot ?? job.NextRunAt ?? startedAt, finishedAt, day.Zone);
             jobStatus = BulkDeleteJobStatus.Scheduled;
         }
 
@@ -519,7 +600,7 @@ internal sealed class BulkDeleteService(
             {
                 ["status"] = jobStatus,
                 ["stopReason"] = stopReason,
-                ["nextRunAt"] = remaining > 0 ? finishedAt.ToString("O", CultureInfo.InvariantCulture) : null,
+                ["nextRunAt"] = nextRunAt?.ToString("O", CultureInfo.InvariantCulture),
                 ["totalDeleted"] = job.TotalDeleted + deleted,
                 ["totalSkipped"] = job.TotalSkipped + skipped,
                 ["totalFailed"] = job.TotalFailed + failed,
@@ -542,14 +623,15 @@ internal sealed class BulkDeleteService(
     }
 
     // Tek kaydı kendi işleminde siler. Kilit izleyiciyi temizler: önceki kaydın başarısız yazımı bu kaydın kaydedilmesine karışmaz.
-    private async Task<(string Outcome, string? Reason)> DeleteOneAsync(TenantContext me, string entityKey, Guid recordId, CancellationToken cancellationToken)
+    private async Task<(string Outcome, string? Reason)> DeleteOneAsync(
+        TenantContext me, string entityKey, Guid recordId, ExecutionSource source, CancellationToken cancellationToken)
     {
         try
         {
             RecordResult<bool> result = await pipeline.RunAtomicAsync(async token =>
             {
                 await locks.AcquireAsync(ItemLockName(me.TenantId), token);
-                return await pipeline.DeleteAsync(new RecordRef(entityKey, recordId), null, token, ExecutionSource.Api);
+                return await pipeline.DeleteAsync(new RecordRef(entityKey, recordId), null, token, source);
             }, cancellationToken);
             if (result.IsSuccess)
             {
@@ -608,6 +690,118 @@ internal sealed class BulkDeleteService(
     {
         using IDisposable open = gate.Open(CrmModule.Permissions.BulkDeletesRun);
         return await pipeline.UpdateAsync(new RecordCommand(CrmModule.Entities.BulkDelete, jobId, values), token);
+    }
+
+    // ---------------------------------------------------------------- Zamanlanmış çalıştırma (zamanlayıcı işi, ADR-0072)
+
+    /// <summary>
+    /// Zamanlanmış işin bir yuvasını SAHİBİN kimliğiyle çalıştırır (<c>IOwnerAuthorityScopes</c> taze sahip kapsamından çağrılır; kayıt boru hattı sahibin izin ve
+    /// kapsamıyla işler, denetim kaydında "kim" sahiptir). Her çalışmada izin yeniden denetlenir: sahip çalıştırma iznini ya da türün silme iznini yitirdiyse
+    /// hiçbir şey silinmez ve <see cref="BulkDeleteTickOutcome.Stopped"/> döner (işi durdurma ve e-posta zamanlayıcı tarafındadır).
+    /// </summary>
+    public async Task<BulkDeleteTickOutcome> RunScheduledAsync(Guid jobId, CancellationToken cancellationToken)
+    {
+        if (tenant.Current is not { } me)
+        {
+            return BulkDeleteTickOutcome.Skip;
+        }
+
+        BulkDeleteJob? row = await data.Set<BulkDeleteJob>().AsNoTracking().SingleOrDefaultAsync(j => j.Id == jobId, cancellationToken);
+        DateTimeOffset now = time.GetUtcNow();
+        if (row is not { Status: BulkDeleteJobStatus.Scheduled, NextRunAt: { } slot } || slot > now || row.OwnerUserId != me.UserId)
+        {
+            return BulkDeleteTickOutcome.Skip;
+        }
+
+        BulkDeletePlan? plan = BulkDeleteRules.PlanOf(row.EntityType, row.Criteria, row.AgeMonths);
+        if (plan is null)
+        {
+            return BulkDeleteTickOutcome.Stopped(BulkDeleteRules.StopReasons.InvalidCriteria);
+        }
+
+        // Her çalışmada yeniden: sahibin çalıştırma izni ve türün silme izni.
+        if (!await access.HasPermissionAsync(CrmModule.Permissions.BulkDeletesRun, cancellationToken) || !await CanDeleteAsync(plan.Type, cancellationToken))
+        {
+            return BulkDeleteTickOutcome.Stopped(BulkDeleteRules.StopReasons.PermissionLost);
+        }
+
+        RecordResult<RecordData> found = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.BulkDelete, jobId), cancellationToken);
+        if (!found.IsSuccess)
+        {
+            return BulkDeleteTickOutcome.Skip;
+        }
+
+        BulkDeleteJobDto job = ToDto(found.Value!, me.MembershipId);
+        BulkDeleteRun run = new()
+        {
+            JobId = jobId,
+            Slot = slot,
+            Status = BulkDeleteRunStatus.Running,
+            StartedAt = now,
+            LastHeartbeatAt = now,
+            Mode = BulkDeleteRunMode.Job,
+        };
+        try
+        {
+            RecordResult<bool> claimed = await pipeline.RunAtomicAsync(token => ClaimAsync(me, found.Value!, run, token), cancellationToken);
+            if (!claimed.IsSuccess)
+            {
+                return BulkDeleteTickOutcome.Skip;
+            }
+        }
+        catch (DbUpdateException)
+        {
+            // Aynı yuva ya da ikinci Running başka bir yerde alınmış: bu tur atlanır.
+            return BulkDeleteTickOutcome.Skip;
+        }
+
+        RecordResult<BulkDeleteRunResultDto> result = await ExecuteAsync(
+            me, job, plan, run.Id, now, new RunOptions(ScheduledBatch(), ExecutionSource.BackgroundJob, slot), cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return BulkDeleteTickOutcome.Failure;
+        }
+
+        BulkDeleteRunDto done = result.Value!.Run;
+        return new BulkDeleteTickOutcome(BulkDeleteTickKind.Ran, result.Value.Job.StopReason, done.Deleted, done.Skipped, done.Failed, done.Remaining);
+    }
+
+    // Zamanlayıcı tarafı (sistem kimliği): bayat çalışmaları kapatır; kapatılan işlerin kimliklerini döner.
+    public async Task<IReadOnlyList<Guid>> ReapStaleRunsAsync(CancellationToken cancellationToken)
+    {
+        if (tenant.Current is not { } me)
+        {
+            return [];
+        }
+
+        RecordResult<List<Guid>> result = await pipeline.RunAtomicAsync(async token =>
+        {
+            await locks.AcquireAsync(ClaimLockName(me.TenantId), token);
+            return RecordResult<List<Guid>>.Ok(await ReapStaleAsync(token));
+        }, cancellationToken);
+        return result.IsSuccess ? result.Value! : [];
+    }
+
+    // Zamanlayıcı tarafı: sahip yetkisiyle çalışılamayan zamanlı işi durdurur (kararlı neden kodu; sonraki çalışma yok). Yalnızca hâlâ Scheduled ise.
+    public async Task<bool> StopScheduledAsync(Guid jobId, string reason, CancellationToken cancellationToken)
+    {
+        RecordResult<bool> result = await pipeline.RunAtomicAsync(async token =>
+        {
+            RecordResult<RecordData> current = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.BulkDelete, jobId), token);
+            if (!current.IsSuccess || Text(current.Value!, "status") != BulkDeleteJobStatus.Scheduled)
+            {
+                return RecordResult<bool>.Ok(false);
+            }
+
+            RecordResult<RecordData> updated = await UpdateJobAsync(jobId, new JsonObject
+            {
+                ["status"] = BulkDeleteJobStatus.Stopped,
+                ["stopReason"] = reason,
+                ["nextRunAt"] = null,
+            }, token);
+            return updated.IsSuccess ? RecordResult<bool>.Ok(true) : RecordResult<bool>.Fail(updated.Error!);
+        }, cancellationToken);
+        return result.IsSuccess && result.Value;
     }
 
     // ---------------------------------------------------------------- Durdurma ve silme
@@ -673,6 +867,9 @@ internal sealed class BulkDeleteService(
     }
 
     // ---------------------------------------------------------------- Sayım ve seçim
+
+    // Zamanlı çalışmada bir turda silinecek en çok kayıt: işin üst sınırı (MaxPerRun); yapılandırma <c>Jobs:crm.bulk-delete:BatchSize</c> daha da kısabilir.
+    private int ScheduledBatch() => Math.Clamp(configuration.GetValue("Jobs:crm.bulk-delete:BatchSize", BulkDeleteLimits.MaxPerRun), 1, BulkDeleteLimits.MaxPerRun);
 
     private int SyncLimit() => Math.Clamp(configuration.GetValue("Crm:BulkDelete:SyncLimit", DefaultSyncLimit), 1, BulkDeleteLimits.MaxPerRun);
 
@@ -766,4 +963,30 @@ internal sealed class BulkDeleteService(
 
     private static BulkDeleteRunDto ToDto(BulkDeleteRun run) => new(
         run.Id, run.JobId, run.Status, run.StartedAt, run.FinishedAt, run.Matched, run.Deleted, run.Skipped, run.Failed, run.Remaining, run.StopReason, run.Mode);
+}
+
+/// <summary>Zamanlanmış bir yuvanın sonucu türü.</summary>
+internal enum BulkDeleteTickKind
+{
+    /// <summary>Yapılacak bir şey yok ya da başka biri aldı (iş olduğu gibi kalır).</summary>
+    Skipped = 0,
+
+    /// <summary>Sahip yetkisi yetmedi; hiçbir şey silinmedi, iş durdurulmalı.</summary>
+    Stopped = 1,
+
+    /// <summary>Silme döngüsü çalıştı (sonuç iş kaydındadır).</summary>
+    Ran = 2,
+
+    /// <summary>Döngü hata ile bitti.</summary>
+    Failed = 3,
+}
+
+/// <summary>Zamanlanmış yuva sonucu: yalnızca sayılar ve kararlı neden kodu (kayıt verisi yok).</summary>
+internal sealed record BulkDeleteTickOutcome(BulkDeleteTickKind Kind, string? StopReason, int Deleted, int Skipped, int Failed, int Remaining)
+{
+    public static BulkDeleteTickOutcome Skip { get; } = new(BulkDeleteTickKind.Skipped, null, 0, 0, 0, 0);
+
+    public static BulkDeleteTickOutcome Failure { get; } = new(BulkDeleteTickKind.Failed, BulkDeleteRules.StopReasons.Error, 0, 0, 0, 0);
+
+    public static BulkDeleteTickOutcome Stopped(string reason) => new(BulkDeleteTickKind.Stopped, reason, 0, 0, 0, 0);
 }

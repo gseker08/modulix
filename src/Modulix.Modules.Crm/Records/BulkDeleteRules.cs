@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Crm.Activities;
@@ -53,6 +54,76 @@ internal static class BulkDeleteRules
         public const string Error = "error";
         public const string Cancelled = "cancelled";
         public const string Stale = "stale";
+
+        // Zamanlanmış çalışmada sahip yetkisi ya da yetki kaybı nedeniyle durma (kararlı kodlar; e-posta metinleri bu kodlardan seçilir).
+        public const string OwnerNotActiveMember = "owner-not-active-member";
+        public const string TenantNotOperational = "tenant-not-operational";
+        public const string ModuleNotWritable = "module-not-writable";
+        public const string PermissionLost = "permission-lost";
+        public const string InvalidCriteria = "invalid-criteria";
+
+        /// <summary>Sahip yetkisiyle çalıştırmanın durma nedeninin iş durma kodu.</summary>
+        public static string Of(OwnerRunStopReason reason) => reason switch
+        {
+            OwnerRunStopReason.TenantNotOperational => TenantNotOperational,
+            OwnerRunStopReason.ModuleNotWritable => ModuleNotWritable,
+            _ => OwnerNotActiveMember,
+        };
+    }
+
+    /// <summary>Zamanlı işin ilk çalışması oluşturmadan en az bu kadar dakika sonra olmalı (durdurulabilsin).</summary>
+    public const int MinFirstRunMinutes = 5;
+
+    /// <summary>Zamanlı işin ilk çalışması en çok bu kadar gün sonra olabilir.</summary>
+    public const int MaxFirstRunDays = 366;
+
+    /// <summary>
+    /// Yinelenen işin bir sonraki yuvası: <paramref name="planned"/> yuvasından başlayıp yineleme adımıyla <paramref name="now"/>'dan sonraki ilk an
+    /// (kaçırılan yuvalar tek çalışmayla geçilir, geriye dönük çalışma yok). Adım tenant saat diliminde yerel saatle atılır (gün saati korunur; saat
+    /// geçişinde olmayan saat ileri kayar). Aylıkta ayın 29-31'i olmayan aylarda ayın son günü kullanılır. <paramref name="planned"/> gelecekteyse
+    /// (elle çalıştırma) yuva korunur. Yineleme yoksa null.
+    /// </summary>
+    public static DateTimeOffset? NextOccurrence(string recurrence, DateTimeOffset planned, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        if (recurrence is not (BulkDeleteRecurrence.Daily or BulkDeleteRecurrence.Weekly or BulkDeleteRecurrence.Monthly))
+        {
+            return null;
+        }
+
+        if (planned > now)
+        {
+            return planned;
+        }
+
+        DateTime local = TimeZoneInfo.ConvertTime(planned, zone).DateTime;
+        for (int step = 1; step <= 20000; step++)
+        {
+            DateTime candidateLocal = recurrence switch
+            {
+                BulkDeleteRecurrence.Daily => local.AddDays(step),
+                BulkDeleteRecurrence.Weekly => local.AddDays(7 * step),
+                _ => local.AddMonths(step),
+            };
+            DateTimeOffset candidate = ToInstant(candidateLocal, zone);
+            if (candidate > now)
+            {
+                return candidate;
+            }
+        }
+
+        return now.AddDays(1);
+    }
+
+    private static DateTimeOffset ToInstant(DateTime local, TimeZoneInfo zone)
+    {
+        local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        while (zone.IsInvalidTime(local))
+        {
+            local = local.AddMinutes(30);
+        }
+
+        TimeSpan offset = zone.IsAmbiguousTime(local) ? zone.GetAmbiguousTimeOffsets(local).Max() : zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset);
     }
 
     private static readonly Func<string, string?> Bool = v => bool.TryParse(v, out bool flag) ? (flag ? "true" : "false") : null;
