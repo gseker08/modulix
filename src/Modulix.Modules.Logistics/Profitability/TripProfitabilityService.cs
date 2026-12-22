@@ -239,7 +239,7 @@ internal sealed class TripProfitabilityService(
         return exportAudit.RecordAsync(key, count, filters, null, cancellationToken);
     }
 
-    // İstek parametresi > firma ayarı > dağıtım yok. Bilinmeyen parametre hatadır; bilinmeyen kayıtlı ayar "none" sayılır.
+    // İstek parametresi > firma ayarı (kaydedilmemişse tanımın varsayılanı: navlun payı). Bilinmeyen parametre hatadır; bilinmeyen kayıtlı ayar "none" sayılır.
     private async Task<(CostAllocation Allocation, RecordError? Error)> AllocationAsync(string? requested, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(requested))

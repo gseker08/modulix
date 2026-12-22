@@ -409,7 +409,7 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         var changes = JsonNode.Parse(entry.Changes)!;
         Assert.Equal(1, changes["count"]!.GetValue<int>());
         Assert.Contains("from=" + Iso(Today), changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Contains("allocation=none", changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("allocation=freight", changes["filters"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.DoesNotContain("15000", entry.Changes, StringComparison.Ordinal);
     }
 
@@ -438,6 +438,12 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         using var reader = await LoginAsync(s.Reader);
         await SharedTripAsync(s, manager, admin);
 
+        // Parametre ve kayıtlı ayar yokken navlun payı.
+        var unset = await CustomersAsync(reader);
+        Assert.Equal("freight", unset.Allocation);
+        Assert.Equal([3_000m, 6_000m], unset.Items.Select(r => r.AllocatedCost!.Value).Order());
+
+        await SetSettingAsync(admin, AllocationSetting, "none");
         var none = await CustomersAsync(reader);
         Assert.Equal("none", none.Allocation);
         Assert.All(none.Items, r => Assert.Equal((0, 1, (decimal?)null), (r.AllocatedTripCount, r.UnallocatedTripCount, r.TotalMargin)));
@@ -498,8 +504,8 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         await SetSettingAsync(adminA, AllocationSetting, "equal");
 
         var report = await CustomersAsync(readerB);
-        Assert.Equal("none", report.Allocation);
-        Assert.All(report.Items, r => Assert.Null(r.AllocatedCost));
+        Assert.Equal("freight", report.Allocation);
+        Assert.Equal([3_000m, 6_000m], report.Items.Select(r => r.AllocatedCost!.Value).Order());
     }
 
     // --- yardımcılar ---
