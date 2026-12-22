@@ -93,5 +93,7 @@ public class DuplicateScanScreenTests
         Assert.Contains(Modulix.Shared.Crm.CrmAccess.DuplicateScansRun, DuplicateScanText.PageAccess);
         Assert.Contains(Modulix.Shared.Crm.CrmAccess.DuplicateScansRead, DuplicateScanText.PageAccess);
         Assert.Contains(Modulix.Shared.Crm.CrmAccess.DuplicateRulesRead, DuplicateScanText.PageAccess);
+        Assert.Contains(Modulix.Shared.Crm.CrmAccess.BulkDeletesRun, DuplicateScanText.PageAccess);
+        Assert.Contains(Modulix.Shared.Crm.CrmAccess.BulkDeletesRead, DuplicateScanText.PageAccess);
     }
 }

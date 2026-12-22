@@ -1,0 +1,923 @@
+@using System.Globalization
+@using System.Net
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject CrmLookups Lookups
+
+@* Toplu silme sekmesi (Yönetim > Veri yönetimi, veri-d3): iş listesi, çalışma geçmişi ve 3 adımlı sihirbaz (ölçüt → önizleme → zamanla ve onayla).
+   Okuma crm.bulk-deletes.run ya da .read, yazma .run ister; türün silme izni, kapsam ve alan yetkisi sunucuda çağıranın yetkisiyle uygulanır.
+   Geri alma yoktur: önizleme zorunlu, onay sayı yazarak verilir (hemen: önizlenen sayı; zamanlı/yinelenen: çalışma başına üst sınır). *@
+@if (!BulkDeleteText.CanView(CanRun, CanRead))
+{
+    <EmptyState Icon="shield" Title="@Texts.Get("dedup.bulk.noaccess.title")" Text="@Texts.Get("dedup.bulk.noaccess.text")" />
+}
+else if (wizardOpen)
+{
+    @if (result is { } done)
+    {
+        <section class="section-card" aria-labelledby="bulk-result-title">
+            <div class="section-card-head">
+                <div class="section-card-heading">
+                    <h2 id="bulk-result-title" class="section-card-title">@Texts.Get("dedup.bulk.result.title")</h2>
+                    <p class="section-card-description">@Texts.Get("dedup.bulk.result.help", done.Job.Name)</p>
+                </div>
+            </div>
+            <div class="section-card-body">
+                <dl class="summary-list">
+                    <div><dt>@Texts.Get("dedup.bulk.col.deleted")</dt><dd>@done.Run.Deleted</dd></div>
+                    <div><dt>@Texts.Get("dedup.bulk.col.skipped")</dt><dd>@done.Run.Skipped</dd></div>
+                    <div><dt>@Texts.Get("dedup.bulk.col.failed")</dt><dd>@done.Run.Failed</dd></div>
+                    @if (done.Run.StopReason is { Length: > 0 } stopReason)
+                    {
+                        <div><dt>@Texts.Get("dedup.bulk.run.reason")</dt><dd>@BulkDeleteText.ReasonLabel(stopReason)</dd></div>
+                    }
+                </dl>
+                @if (BulkDeleteText.HasRemaining(done.Run))
+                {
+                    <p class="text-muted">@Texts.Get("dedup.bulk.result.remaining", done.Run.Remaining)</p>
+                }
+                <p class="text-muted">@Texts.Get("dedup.bulk.result.skippedNote")</p>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-primary" @onclick="CloseWizardAsync">@Texts.Get("common.close")</button>
+                </div>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="section-card" aria-labelledby="bulk-wizard-title">
+            <div class="section-card-head">
+                <div class="section-card-heading">
+                    <h2 id="bulk-wizard-title" class="section-card-title">@Texts.Get("dedup.bulk.wizard.title")</h2>
+                    <p class="section-card-description">@Texts.Get("dedup.bulk.wizard.help")</p>
+                </div>
+            </div>
+            <div class="section-card-body">
+                <ol class="wizard-steps" aria-label="@Texts.Get("dedup.bulk.steps")">
+                    @for (int i = 0; i < StepLabels.Count; i++)
+                    {
+                        int index = i;
+                        <li class="@(index == step ? "current" : index < step ? "done" : null)" aria-current="@(index == step ? "step" : null)">
+                            @if (index < step && createdJob is null)
+                            {
+                                <button type="button" class="btn btn-link" disabled="@saving" @onclick="() => GoBack(index)">@(index + 1). @StepLabels[index]</button>
+                            }
+                            else
+                            {
+                                <span>@(index + 1). @StepLabels[index]</span>
+                            }
+                        </li>
+                    }
+                </ol>
+
+                @if (step == 0)
+                {
+                    <form novalidate @onsubmit="PreviewAsync" @onsubmit:preventDefault>
+                        <ErrorSummary Errors="@errors" />
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="bulk-name">@Texts.Get("dedup.bulk.form.name")</label>
+                                <input id="bulk-name" class="form-control" maxlength="@BulkDeleteText.NameMaxLength" @bind="formName" />
+                                <FieldError Field="name" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="bulk-type">@Texts.Get("dedup.bulk.form.type")</label>
+                                <select id="bulk-type" class="form-select" value="@formType" @onchange="ChangeType">
+                                    @foreach (string type in allowedTypes)
+                                    {
+                                        <option value="@type" selected="@(type == formType)">@BulkDeleteText.TypeLabel(type)</option>
+                                    }
+                                </select>
+                                <FieldError Field="entityType" Errors="errors" />
+                            </div>
+                        </div>
+
+                        <h3 class="section-card-title mt-3">@Texts.Get("dedup.bulk.criteria.title")</h3>
+                        <p class="text-muted">@Texts.Get("dedup.bulk.criteria.help", BulkDeleteText.MaxFilters)</p>
+                        <FieldError Field="criteria" Errors="errors" />
+                        @if (filterRows.Count > 0)
+                        {
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("dedup.bulk.criteria.title")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@Texts.Get("dedup.bulk.criteria.filter")</th>
+                                        <th scope="col">@Texts.Get("dedup.bulk.criteria.value")</th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (int i = 0; i < filterRows.Count; i++)
+                                    {
+                                        int index = i;
+                                        FilterRow row = filterRows[index];
+                                        BulkFilterDef? def = BulkDeleteText.FindFilter(formType, row.Key);
+                                        <tr>
+                                            <td data-label="@Texts.Get("dedup.bulk.criteria.filter")" class="primary">
+                                                <select class="form-select" aria-label="@Texts.Get("dedup.bulk.criteria.filter")" value="@row.Key" @onchange="e => ChangeFilterKey(row, e.Value?.ToString())">
+                                                    @foreach (BulkFilterDef option in AvailableFilters(row.Key))
+                                                    {
+                                                        <option value="@option.Key" selected="@(option.Key == row.Key)">@BulkDeleteText.FilterLabel(option.Key)</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                            <td data-label="@Texts.Get("dedup.bulk.criteria.value")">
+                                                @if (def is not null)
+                                                {
+                                                    @switch (def.Kind)
+                                                    {
+                                                        case BulkFilterKind.Choice:
+                                                            <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
+                                                                <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
+                                                                @foreach (string value in BulkDeleteText.ChoiceValues(formType, row.Key))
+                                                                {
+                                                                    <option value="@value">@BulkDeleteText.ChoiceLabel(formType, row.Key, value)</option>
+                                                                }
+                                                            </select>
+                                                            break;
+                                                        case BulkFilterKind.Bool:
+                                                            <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
+                                                                <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
+                                                                <option value="true">@Texts.Get("common.yes")</option>
+                                                                <option value="false">@Texts.Get("common.no")</option>
+                                                            </select>
+                                                            break;
+                                                        case BulkFilterKind.Date:
+                                                            <input type="date" class="form-control" aria-label="@BulkDeleteText.FilterLabel(row.Key)" value="@row.Value" @onchange="e => row.Value = e.Value?.ToString() ?? string.Empty" />
+                                                            break;
+                                                        case BulkFilterKind.Member:
+                                                            <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
+                                                                <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
+                                                                @foreach (var member in Lookups.Members)
+                                                                {
+                                                                    <option value="@member.UserId">@member.DisplayName</option>
+                                                                }
+                                                            </select>
+                                                            break;
+                                                        default:
+                                                            <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
+                                                                <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
+                                                                @foreach (var value in Lookups.Choices(def.ListKey ?? string.Empty, row.Value))
+                                                                {
+                                                                    <option value="@value.Key">@value.Label</option>
+                                                                }
+                                                            </select>
+                                                            break;
+                                                    }
+                                                }
+                                            </td>
+                                            <td class="actions">
+                                                <IconAction Icon="x" Label="@Texts.Get("dedup.bulk.criteria.remove")" OnClick="() => RemoveFilter(index)" />
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-tonal" disabled="@(!CanAddFilter)" @onclick="AddFilter"><AppIcon Name="plus" Size="16" /> @Texts.Get("dedup.bulk.criteria.add")</button>
+                        </div>
+
+                        <div class="form-grid mt-3">
+                            <div class="span-4">
+                                <label class="form-label" for="bulk-age">@Texts.Get("dedup.bulk.form.age")</label>
+                                <input id="bulk-age" class="form-control" type="number" min="1" max="@BulkDeleteText.MaxAgeMonths" placeholder="@Texts.Get("dedup.bulk.form.agePlaceholder")" @bind="ageMonths" />
+                                <small class="text-muted d-block">@Texts.Get("dedup.bulk.form.age.help", BulkDeleteText.MaxAgeMonths)</small>
+                                <FieldError Field="ageMonths" Errors="errors" />
+                            </div>
+                        </div>
+
+                        <Notice Text="@message" Failed="true" />
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-outline-secondary" disabled="@saving" @onclick="CloseWizardAsync">@Texts.Get("common.cancel")</button>
+                            <button type="submit" class="btn btn-primary" disabled="@previewing" aria-busy="@(previewing ? "true" : "false")">@Texts.Get("dedup.bulk.preview.button")</button>
+                        </div>
+                    </form>
+                }
+                else if (step == 1 && preview is { } shown)
+                {
+                    (int shownCount, int more) = BulkDeleteText.SampleSplit(shown.Samples.Count, shown.Count);
+                    <div class="form-grid">
+                        <div class="span-6">
+                            <h3 class="section-card-title">@Texts.Get("dedup.bulk.preview.criteria")</h3>
+                            <dl class="summary-list">
+                                <div><dt>@Texts.Get("dedup.bulk.form.type")</dt><dd>@BulkDeleteText.TypeLabel(shown.EntityType)</dd></div>
+                                @foreach (var pair in BulkDeleteText.ParseCriteria(shown.Criteria))
+                                {
+                                    <div><dt>@BulkDeleteText.FilterLabel(pair.Key)</dt><dd>@BulkDeleteText.ValueLabel(shown.EntityType, pair.Key, pair.Value, ResolveValue)</dd></div>
+                                }
+                                @if (shown.AgeMonths is { } months)
+                                {
+                                    <div><dt>@Texts.Get("dedup.bulk.preview.created")</dt><dd>@BulkDeleteText.AgeText(months)</dd></div>
+                                }
+                            </dl>
+                            @if (shown.Count > 0)
+                            {
+                                <div class="alert alert-danger" role="status">
+                                    <span class="badge stage-lost">@Texts.Get("dedup.bulk.preview.countBadge", shown.Count)</span>
+                                    @Texts.Get("dedup.bulk.preview.countText")
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="alert alert-warning" role="status">@Texts.Get("dedup.bulk.preview.none")</div>
+                            }
+                            @if (shown.ConvertedSkipCount > 0)
+                            {
+                                <p class="text-muted">@Texts.Get("dedup.bulk.preview.converted", shown.ConvertedSkipCount)</p>
+                            }
+                            <small class="text-muted d-block">@Texts.Get("dedup.bulk.preview.permissionNote")</small>
+                        </div>
+                        <div class="span-6">
+                            <h3 class="section-card-title">@Texts.Get("dedup.bulk.preview.samples", BulkDeleteText.SamplesShown)</h3>
+                            @if (shownCount == 0)
+                            {
+                                <EmptyState Compact="true" Title="@Texts.Get("dedup.bulk.preview.samples.empty")" />
+                            }
+                            else
+                            {
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("dedup.bulk.preview.samples", BulkDeleteText.SamplesShown)</caption>
+                                    <thead><tr><th scope="col">@BulkDeleteText.TypeLabel(shown.EntityType)</th></tr></thead>
+                                    <tbody>
+                                        @foreach (BulkDeleteSampleDto sample in shown.Samples.Take(shownCount))
+                                        {
+                                            <tr><td data-label="@BulkDeleteText.TypeLabel(shown.EntityType)" class="primary">@sample.Name</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                @if (more > 0)
+                                {
+                                    <p class="text-muted">@Texts.Get("dedup.bulk.preview.more", more)</p>
+                                }
+                            }
+                        </div>
+                    </div>
+                    <div class="alert alert-warning" role="note">
+                        <strong>@Texts.Get("dedup.bulk.preview.irreversible")</strong> @Texts.Get("dedup.bulk.preview.exportFirst")
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => GoBack(0)">@Texts.Get("dedup.bulk.back")</button>
+                        <button type="button" class="btn btn-primary" disabled="@(shown.Count == 0)" @onclick="ContinueToConfirm">@Texts.Get("dedup.bulk.next")</button>
+                    </div>
+                }
+                else if (step == 2 && preview is { } plan)
+                {
+                    <form novalidate @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+                        <ErrorSummary Errors="@errors" />
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="bulk-mode">@Texts.Get("dedup.bulk.when")</label>
+                                <select id="bulk-mode" class="form-select" disabled="@(createdJob is not null)" value="@mode" @onchange="ChangeMode">
+                                    <option value="@BulkDeleteText.ModeNow" selected="@(mode == BulkDeleteText.ModeNow)">@Texts.Get("dedup.bulk.when.now")</option>
+                                    <option value="@BulkDeleteText.ModeScheduled" selected="@(mode == BulkDeleteText.ModeScheduled)">@Texts.Get("dedup.bulk.when.scheduled")</option>
+                                </select>
+                                <FieldError Field="mode" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="bulk-recurrence">@Texts.Get("dedup.bulk.recurrence")</label>
+                                <select id="bulk-recurrence" class="form-select" disabled="@(mode != BulkDeleteText.ModeScheduled || createdJob is not null)" @bind="recurrence">
+                                    @foreach (string option in BulkDeleteText.Recurrences)
+                                    {
+                                        <option value="@option">@BulkDeleteText.RecurrenceLabel(option)</option>
+                                    }
+                                </select>
+                                <FieldError Field="recurrence" Errors="errors" />
+                            </div>
+                            @if (mode == BulkDeleteText.ModeScheduled)
+                            {
+                                <div class="span-6">
+                                    <label class="form-label" for="bulk-first">@Texts.Get("dedup.bulk.firstRun")</label>
+                                    <input id="bulk-first" type="datetime-local" class="form-control" min="@MinFirstRunText" disabled="@(createdJob is not null)" @bind="firstRunLocal" />
+                                    <small class="text-muted d-block">@Texts.Get("dedup.bulk.firstRun.help", BulkDeleteText.MinFirstRunMinutes)</small>
+                                    <FieldError Field="firstRunAt" Errors="errors" />
+                                </div>
+                            }
+                            <div class="span-6">
+                                <label class="form-label" for="bulk-max">@Texts.Get("dedup.bulk.maxPerRun")</label>
+                                <input id="bulk-max" type="number" class="form-control" min="@BulkDeleteText.MinPerRun" max="@BulkDeleteText.MaxPerRun" disabled="@(createdJob is not null)" @bind="maxPerRun" />
+                                <small class="text-muted d-block">@Texts.Get("dedup.bulk.maxPerRun.help", BulkDeleteText.MinPerRun, BulkDeleteText.MaxPerRun)</small>
+                                <FieldError Field="maxPerRun" Errors="errors" />
+                            </div>
+                            <div class="span-12">
+                                <label class="form-check">
+                                    <input type="checkbox" class="form-check-input" disabled="@(createdJob is not null)" @bind="notifyOwner" />
+                                    <span>@Texts.Get("dedup.bulk.notify")</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="alert alert-warning" role="note">
+                            <strong>@Texts.Get("dedup.bulk.preview.irreversible")</strong> @Texts.Get("dedup.bulk.preview.exportFirst")
+                            @if (mode == BulkDeleteText.ModeNow && plan.Count > BulkDeleteText.DefaultPerRun)
+                            {
+                                <div>@Texts.Get("dedup.bulk.confirm.syncNote")</div>
+                            }
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="bulk-typed">@Texts.Get("dedup.bulk.confirm.label", BulkDeleteText.ConfirmTarget(mode, plan.Count, maxPerRun))</label>
+                                <input id="bulk-typed" class="form-control" inputmode="numeric" autocomplete="off" aria-describedby="bulk-typed-help" @bind="typed" @bind:event="oninput" />
+                                <small id="bulk-typed-help" class="text-muted d-block">@Texts.Get(mode == BulkDeleteText.ModeNow ? "dedup.bulk.confirm.help.now" : "dedup.bulk.confirm.help.scheduled")</small>
+                                <FieldError Field="confirmedCount" Errors="errors" />
+                            </div>
+                        </div>
+
+                        <Notice Text="@message" Failed="true" />
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-outline-secondary" disabled="@saving" @onclick="() => GoBack(1)">@Texts.Get("dedup.bulk.back")</button>
+                            <button type="submit" class="btn btn-danger" disabled="@(saving || !BulkDeleteText.IsConfirmed(mode, plan.Count, maxPerRun, typed))" aria-busy="@(saving ? "true" : "false")">@BulkDeleteText.FinalButtonText(mode, plan.Count)</button>
+                        </div>
+                    </form>
+                }
+            </div>
+        </section>
+    }
+}
+else
+{
+    <ViewTabs Items="ListTabs" Value="@listTab" ValueChanged="ChooseListTabAsync" Label="@Texts.Get("dedup.bulk.views")" />
+    <Notice Text="@message" Failed="true" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("dedup.bulk.search.aria")" placeholder="@Texts.Get("dedup.bulk.search.placeholder")" @bind="search" />
+        </form>
+        <span class="list-toolbar-spacer"></span>
+        @if (CanRun && allowedTypes.Count > 0)
+        {
+            <button type="button" class="btn btn-primary" disabled="@busy" @onclick="StartWizard"><AppIcon Name="plus" Size="16" /> @Texts.Get("dedup.bulk.new")</button>
+        }
+    </div>
+
+    @if (loading)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (jobs.Count == 0)
+    {
+        <EmptyState Icon="trash" Title="@Texts.Get("dedup.bulk.empty.title")" Text="@Texts.Get("dedup.bulk.empty.text")" />
+    }
+    else
+    {
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("dedup.bulk.list")</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@Texts.Get("dedup.bulk.col.job")</th>
+                    <th scope="col">@Texts.Get("dedup.bulk.col.type")</th>
+                    <th scope="col">@Texts.Get("dedup.bulk.col.criteria")</th>
+                    <th scope="col">@Texts.Get("common.field.status")</th>
+                    <th scope="col">@Texts.Get("dedup.bulk.col.deleted")</th>
+                    <th scope="col">@Texts.Get("dedup.bulk.col.skipped")</th>
+                    <th scope="col">@Texts.Get("dedup.bulk.col.failed")</th>
+                    <th scope="col">@Texts.Get("dedup.bulk.col.next")</th>
+                    <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (BulkDeleteJobDto job in jobs)
+                {
+                    <tr>
+                        <td data-label="@Texts.Get("dedup.bulk.col.job")" class="primary"><strong>@job.Name</strong></td>
+                        <td data-label="@Texts.Get("dedup.bulk.col.type")">@BulkDeleteText.TypeLabel(job.EntityType)</td>
+                        <td data-label="@Texts.Get("dedup.bulk.col.criteria")">@BulkDeleteText.CriteriaSummary(job.EntityType, job.Criteria, job.AgeMonths, ResolveValue)</td>
+                        <td data-label="@Texts.Get("common.field.status")">
+                            <span class="badge @BulkDeleteText.StatusBadge(job.Status)">@BulkDeleteText.StatusLabel(job.Status)</span>
+                            @if (job.StopReason is { Length: > 0 } reason)
+                            {
+                                <small class="text-muted d-block">@BulkDeleteText.ReasonLabel(reason)</small>
+                            }
+                        </td>
+                        <td data-label="@Texts.Get("dedup.bulk.col.deleted")">@job.TotalDeleted.ToString("N0", CultureInfo.CurrentCulture)</td>
+                        <td data-label="@Texts.Get("dedup.bulk.col.skipped")">@job.TotalSkipped.ToString("N0", CultureInfo.CurrentCulture)</td>
+                        <td data-label="@Texts.Get("dedup.bulk.col.failed")">@job.TotalFailed.ToString("N0", CultureInfo.CurrentCulture)</td>
+                        <td data-label="@Texts.Get("dedup.bulk.col.next")">@BulkDeleteText.NextRunText(job.NextRunAt, job.Recurrence)</td>
+                        <td class="actions">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", job.Name)">
+                                @if (BulkDeleteText.CanRunJob(CanRun, job))
+                                {
+                                    <RowMenuDelete Label="@Texts.Get("dedup.bulk.action.run")" Question="@Texts.Get("dedup.bulk.action.run.ask", job.Name)" Disabled="@busy" OnConfirm="() => RunJobAsync(job)" />
+                                }
+                                @if (BulkDeleteText.CanStopJob(CanRun, job))
+                                {
+                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => StopJobAsync(job)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("dedup.bulk.action.stop")</span></button>
+                                }
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ShowRunsAsync(job)"><AppIcon Name="history" Size="16" /> <span>@Texts.Get("dedup.bulk.action.runs")</span></button>
+                                @if (BulkDeleteText.CanDeleteJob(CanRun, job))
+                                {
+                                    <RowMenuDelete Label="@Texts.Get("dedup.bulk.action.delete")" Question="@Texts.Get("dedup.bulk.action.delete.ask", job.Name)" Disabled="@busy" OnConfirm="() => DeleteJobAsync(job)" />
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <Pager Page="page" PageSize="pageSize" TotalCount="total" PageChanged="LoadAsync" />
+    }
+
+    @if (runsJob is { } openJob)
+    {
+        <section class="section-card" aria-labelledby="bulk-runs-title">
+            <div class="section-card-head">
+                <div class="section-card-heading">
+                    <h2 id="bulk-runs-title" class="section-card-title">@Texts.Get("dedup.bulk.runs.title", openJob.Name)</h2>
+                    <p class="section-card-description">@Texts.Get("dedup.bulk.runs.help")</p>
+                </div>
+                <IconAction Icon="x" Label="@Texts.Get("common.close")" OnClick="() => runsJob = null" />
+            </div>
+            <div class="section-card-body">
+                @if (runsLoading)
+                {
+                    <LoadingState Kind="LoadingKind.Table" />
+                }
+                else if (runs.Count == 0)
+                {
+                    <EmptyState Icon="history" Title="@Texts.Get("dedup.bulk.runs.empty.title")" Text="@Texts.Get("dedup.bulk.runs.empty.text")" />
+                }
+                else
+                {
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("dedup.bulk.runs.title", openJob.Name)</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("dedup.bulk.run.started")</th>
+                                <th scope="col">@Texts.Get("common.field.status")</th>
+                                <th scope="col">@Texts.Get("dedup.bulk.run.matched")</th>
+                                <th scope="col">@Texts.Get("dedup.bulk.col.deleted")</th>
+                                <th scope="col">@Texts.Get("dedup.bulk.col.skipped")</th>
+                                <th scope="col">@Texts.Get("dedup.bulk.col.failed")</th>
+                                <th scope="col">@Texts.Get("dedup.bulk.run.remaining")</th>
+                                <th scope="col">@Texts.Get("dedup.bulk.run.mode")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (BulkDeleteRunDto run in runs)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("dedup.bulk.run.started")" class="primary"><strong>@run.StartedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</strong></td>
+                                    <td data-label="@Texts.Get("common.field.status")">
+                                        <span class="badge @BulkDeleteText.StatusBadge(run.Status)">@BulkDeleteText.StatusLabel(run.Status)</span>
+                                        @if (run.StopReason is { Length: > 0 } runReason)
+                                        {
+                                            <small class="text-muted d-block">@BulkDeleteText.ReasonLabel(runReason)</small>
+                                        }
+                                    </td>
+                                    <td data-label="@Texts.Get("dedup.bulk.run.matched")">@run.Matched.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                    <td data-label="@Texts.Get("dedup.bulk.col.deleted")">@run.Deleted.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                    <td data-label="@Texts.Get("dedup.bulk.col.skipped")">@run.Skipped.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                    <td data-label="@Texts.Get("dedup.bulk.col.failed")">@run.Failed.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                    <td data-label="@Texts.Get("dedup.bulk.run.remaining")">@run.Remaining.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                    <td data-label="@Texts.Get("dedup.bulk.run.mode")">@Texts.GetOr("dedup.bulk.runmode." + run.Mode, run.Mode)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </section>
+    }
+
+    <p class="text-muted">@Texts.Get("dedup.bulk.note")</p>
+}
+
+@code {
+    private sealed class FilterRow
+    {
+        public string Key { get; set; } = "";
+        public string Value { get; set; } = "";
+    }
+
+    private readonly List<FilterRow> filterRows = [];
+    private List<BulkDeleteJobDto> jobs = [];
+    private List<BulkDeleteRunDto> runs = [];
+    private IReadOnlyList<string> allowedTypes = [];
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private BulkDeleteJobDto? runsJob;
+    private BulkDeletePreviewDto? preview;
+    private BulkDeleteRunResultDto? result;
+    private BulkDeleteJobDto? createdJob;
+    private string listTab = BulkDeleteText.TabAll;
+    private string? search;
+    private string? message;
+    private int page = 1;
+    private int pageSize = 25;
+    private int total;
+    private int recurringCount;
+    private bool loading = true;
+    private bool busy;
+    private bool runsLoading;
+    private bool initialized;
+
+    // Sihirbaz durumu
+    private bool wizardOpen;
+    private int step;
+    private bool previewing;
+    private bool saving;
+    private string formName = "";
+    private string formType = BulkDeleteText.Activity;
+    private int? ageMonths;
+    private string mode = BulkDeleteText.ModeNow;
+    private string recurrence = BulkDeleteText.RecurNone;
+    private DateTime? firstRunLocal;
+    private int maxPerRun = BulkDeleteText.DefaultPerRun;
+    private bool notifyOwner = true;
+    private string typed = "";
+
+    private bool CanRun => Session.Can(CrmAccess.BulkDeletesRun);
+
+    private bool CanRead => Session.Can(CrmAccess.BulkDeletesRead);
+
+    private string MinFirstRunText => DateTime.Now.AddMinutes(BulkDeleteText.MinFirstRunMinutes).ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+
+    private bool CanAddFilter => filterRows.Count < BulkDeleteText.MaxFilters && AvailableFilters(null).Any();
+
+    private IReadOnlyList<string> StepLabels =>
+    [
+        Texts.Get("dedup.bulk.step.select"),
+        Texts.Get("dedup.bulk.step.preview"),
+        Texts.Get("dedup.bulk.step.confirm"),
+    ];
+
+    // Sayı rozeti ViewTabs'ta yok: yinelenen iş sayısı etiketin yanına yazılır.
+    private IReadOnlyList<ViewOption> ListTabs =>
+    [
+        new(BulkDeleteText.TabAll, Texts.Get("dedup.bulk.tab.all")),
+        new(BulkDeleteText.TabRecurring, recurringCount > 0 ? Texts.Get("dedup.bulk.tab.recurringCount", recurringCount) : Texts.Get("dedup.bulk.tab.recurring")),
+        new(BulkDeleteText.TabCompleted, Texts.Get("dedup.bulk.tab.completed")),
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (initialized)
+        {
+            return;
+        }
+
+        initialized = true;
+        await Session.EnsureLoadedAsync();
+        allowedTypes = BulkDeleteText.AllowedTypes(Session.Can);
+        if (allowedTypes.Count > 0)
+        {
+            formType = allowedTypes[0];
+        }
+
+        if (!BulkDeleteText.CanView(CanRun, CanRead))
+        {
+            loading = false;
+            return;
+        }
+
+        await Task.WhenAll(Lookups.LoadAsync(), LoadAsync(1));
+        await LoadRecurringCountAsync();
+    }
+
+    // Üye ve seçim listesi adları özet ve önizlemede okunur gösterilir.
+    private string? ResolveValue(string key, string value) => key switch
+    {
+        "ownerId" => Lookups.Members.FirstOrDefault(m => m.UserId.ToString() == value)?.DisplayName,
+        "type" => Lookups.Label(CrmLists.ActivityType, value),
+        "source" => Lookups.Label(CrmLeadLists.Source, value),
+        _ => null,
+    };
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        loading = true;
+        page = pageNumber;
+        string url = $"/api/crm/bulk-deletes?tab={listTab}&page={pageNumber}&pageSize={pageSize}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        var response = await Api.GetAsync<BulkDeleteListDto>(url);
+        if (response.Value is { } list)
+        {
+            jobs = [.. list.Items];
+            total = list.TotalCount;
+            message = null;
+        }
+        else
+        {
+            jobs = [];
+            total = 0;
+            message = response.Error;
+        }
+
+        loading = false;
+    }
+
+    private async Task LoadRecurringCountAsync()
+    {
+        var response = await Api.GetAsync<BulkDeleteListDto>($"/api/crm/bulk-deletes?tab={BulkDeleteText.TabRecurring}&page=1&pageSize=1");
+        recurringCount = response.Value?.TotalCount ?? 0;
+    }
+
+    private async Task ChooseListTabAsync(string key)
+    {
+        listTab = key;
+        runsJob = null;
+        await LoadAsync(1);
+    }
+
+    private async Task ShowRunsAsync(BulkDeleteJobDto job)
+    {
+        runsJob = job;
+        runsLoading = true;
+        var response = await Api.GetAsync<List<BulkDeleteRunDto>>($"/api/crm/bulk-deletes/{job.Id}/runs");
+        runs = response.Value ?? [];
+        message = response.Error;
+        runsLoading = false;
+    }
+
+    private async Task RefreshAsync()
+    {
+        string? failure = message;
+        await LoadAsync(page);
+        await LoadRecurringCountAsync();
+        message ??= failure;
+    }
+
+    // 409: başka bir silme çalışıyor ya da iş bu durumda değil; 422/403: sunucu iletisi.
+    private string? Failure<T>(ApiResult<T> response) =>
+        response.Status == HttpStatusCode.Conflict && string.IsNullOrEmpty(response.Error) ? Texts.Get("dedup.bulk.conflict") : response.Error;
+
+    private async Task RunJobAsync(BulkDeleteJobDto job)
+    {
+        busy = true;
+        message = null;
+        var response = await Api.PostAsync<BulkDeleteRunResultDto>($"/api/crm/bulk-deletes/{job.Id}/run", new { });
+        if (response.Value is { } outcome)
+        {
+            Toasts.Success(Texts.Get("dedup.bulk.ran", outcome.Run.Deleted));
+            if (runsJob?.Id == job.Id)
+            {
+                await ShowRunsAsync(outcome.Job);
+            }
+        }
+        else
+        {
+            message = Failure(response);
+        }
+
+        await RefreshAsync();
+        busy = false;
+    }
+
+    private async Task StopJobAsync(BulkDeleteJobDto job)
+    {
+        busy = true;
+        message = null;
+        var response = await Api.PostAsync<BulkDeleteJobDto>($"/api/crm/bulk-deletes/{job.Id}/stop", new { });
+        if (response.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("dedup.bulk.stopped"));
+        }
+        else
+        {
+            message = Failure(response);
+        }
+
+        await RefreshAsync();
+        busy = false;
+    }
+
+    private async Task DeleteJobAsync(BulkDeleteJobDto job)
+    {
+        busy = true;
+        message = null;
+        var response = await Api.DeleteAsync($"/api/crm/bulk-deletes/{job.Id}");
+        if (response.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("dedup.bulk.deleted"));
+            if (runsJob?.Id == job.Id)
+            {
+                runsJob = null;
+            }
+        }
+        else
+        {
+            message = Failure(response);
+        }
+
+        await RefreshAsync();
+        busy = false;
+    }
+
+    // --- Sihirbaz ---
+
+    private void StartWizard()
+    {
+        formName = "";
+        formType = allowedTypes.Count > 0 ? allowedTypes[0] : BulkDeleteText.Activity;
+        filterRows.Clear();
+        ageMonths = null;
+        preview = null;
+        result = null;
+        createdJob = null;
+        errors = null;
+        message = null;
+        mode = BulkDeleteText.ModeNow;
+        recurrence = BulkDeleteText.RecurNone;
+        firstRunLocal = null;
+        maxPerRun = BulkDeleteText.DefaultPerRun;
+        notifyOwner = true;
+        typed = "";
+        step = 0;
+        wizardOpen = true;
+        AddFilter();
+    }
+
+    private async Task CloseWizardAsync()
+    {
+        wizardOpen = false;
+        preview = null;
+        result = null;
+        createdJob = null;
+        errors = null;
+        message = null;
+        await RefreshAsync();
+    }
+
+    private void ChangeType(ChangeEventArgs e)
+    {
+        formType = e.Value?.ToString() ?? formType;
+        filterRows.Clear();
+        AddFilter();
+    }
+
+    private IEnumerable<BulkFilterDef> AvailableFilters(string? current) =>
+        BulkDeleteText.Filters(formType).Where(f => f.Key == current || filterRows.All(r => r.Key != f.Key));
+
+    private void AddFilter()
+    {
+        if (AvailableFilters(null).FirstOrDefault() is { } next && filterRows.Count < BulkDeleteText.MaxFilters)
+        {
+            filterRows.Add(new FilterRow { Key = next.Key });
+        }
+    }
+
+    private void RemoveFilter(int index) => filterRows.RemoveAt(index);
+
+    private void ChangeFilterKey(FilterRow row, string? key)
+    {
+        row.Key = key ?? row.Key;
+        row.Value = "";
+    }
+
+    private void GoBack(int target)
+    {
+        step = target;
+        errors = null;
+        message = null;
+        if (target == 0)
+        {
+            // Ölçüt değişebilir: önizleme ve onay geçersizleşir.
+            preview = null;
+            typed = "";
+        }
+    }
+
+    private void ContinueToConfirm()
+    {
+        errors = null;
+        message = null;
+        typed = "";
+        step = 2;
+    }
+
+    private IReadOnlyList<KeyValuePair<string, string>> Rows =>
+        [.. filterRows.Select(r => new KeyValuePair<string, string>(r.Key, r.Value ?? string.Empty))];
+
+    // İstemci doğrulaması sunucunun aynasıdır (sunucu yine 422 döner); hata alanın yanında kalır.
+    private bool ValidateSelection()
+    {
+        Dictionary<string, string[]> found = [];
+        if (BulkDeleteText.ValidateName(formName) is { } nameKey)
+        {
+            found["name"] = [Texts.Get(nameKey, BulkDeleteText.NameMaxLength)];
+        }
+
+        if (BulkDeleteText.ValidateCriteria(Rows, ageMonths) is { } criteriaKey)
+        {
+            string field = criteriaKey == "dedup.bulk.error.age" ? "ageMonths" : "criteria";
+            found[field] = [Texts.Get(criteriaKey, BulkDeleteText.MaxAgeMonths, BulkDeleteText.MaxFilters)];
+        }
+
+        errors = found.Count == 0 ? null : found;
+        return found.Count == 0;
+    }
+
+    private string CriteriaText => BulkDeleteText.BuildCriteria(Rows);
+
+    private async Task PreviewAsync()
+    {
+        message = null;
+        if (!ValidateSelection())
+        {
+            return;
+        }
+
+        previewing = true;
+        var response = await Api.PostAsync<BulkDeletePreviewDto>("/api/crm/bulk-deletes/preview",
+            new BulkDeletePreviewRequest(formType, CriteriaText, ageMonths));
+        if (response.Value is { } found)
+        {
+            preview = found;
+            step = 1;
+            errors = null;
+        }
+        else
+        {
+            ApplyFailure(response);
+        }
+
+        previewing = false;
+    }
+
+    private void ApplyFailure<T>(ApiResult<T> response)
+    {
+        if (response.FieldErrors.Count > 0)
+        {
+            errors = response.FieldErrors;
+            message = null;
+        }
+        else
+        {
+            errors = null;
+            message = Failure(response);
+        }
+    }
+
+    private DateTimeOffset? FirstRunAt => firstRunLocal is { } local ? new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Local)) : null;
+
+    private bool ValidateSchedule()
+    {
+        Dictionary<string, string[]> found = [];
+        if (BulkDeleteText.ValidateMaxPerRun(maxPerRun) is { } maxKey)
+        {
+            found["maxPerRun"] = [Texts.Get(maxKey, BulkDeleteText.MinPerRun, BulkDeleteText.MaxPerRun)];
+        }
+
+        if (BulkDeleteText.ValidateFirstRun(mode, FirstRunAt, DateTimeOffset.Now) is { } firstKey)
+        {
+            found["firstRunAt"] = [Texts.Get(firstKey, BulkDeleteText.MinFirstRunMinutes)];
+        }
+
+        errors = found.Count == 0 ? null : found;
+        return found.Count == 0;
+    }
+
+    private void ChangeMode(ChangeEventArgs e)
+    {
+        mode = e.Value?.ToString() ?? BulkDeleteText.ModeNow;
+        recurrence = BulkDeleteText.NormalizeRecurrence(mode, recurrence);
+        typed = "";
+    }
+
+    private async Task SubmitAsync()
+    {
+        message = null;
+        if (preview is not { } plan || !ValidateSchedule() || !BulkDeleteText.IsConfirmed(mode, plan.Count, maxPerRun, typed))
+        {
+            return;
+        }
+
+        saving = true;
+        if (createdJob is null)
+        {
+            var request = new CreateBulkDeleteRequest(
+                formName.Trim(), formType, plan.Criteria, plan.AgeMonths, maxPerRun, BulkDeleteText.ConfirmTarget(mode, plan.Count, maxPerRun), plan.CriteriaHash,
+                notifyOwner, mode, BulkDeleteText.NormalizeRecurrence(mode, recurrence), mode == BulkDeleteText.ModeScheduled ? FirstRunAt : null);
+            var created = await Api.PostAsync<BulkDeleteJobDto>("/api/crm/bulk-deletes", request);
+            if (created.Value is not { } job)
+            {
+                ApplyFailure(created);
+                saving = false;
+                return;
+            }
+
+            createdJob = job;
+            if (mode == BulkDeleteText.ModeScheduled)
+            {
+                Toasts.Success(Texts.Get("dedup.bulk.scheduled", job.Name));
+                saving = false;
+                await CloseWizardAsync();
+                return;
+            }
+        }
+
+        // Hemen: oluşturulan taslak çalıştırılır. Çalıştırma 409/422 verirse iş taslak kalır; yeniden denemede aynı iş çalıştırılır (ikinci iş açılmaz).
+        var run = await Api.PostAsync<BulkDeleteRunResultDto>($"/api/crm/bulk-deletes/{createdJob.Id}/run", new { });
+        if (run.Value is { } outcome)
+        {
+            result = outcome;
+            Toasts.Success(Texts.Get("dedup.bulk.ran", outcome.Run.Deleted));
+        }
+        else
+        {
+            message = Texts.Get("dedup.bulk.runFailed", Failure(run) ?? string.Empty);
+        }
+
+        saving = false;
+    }
+}
