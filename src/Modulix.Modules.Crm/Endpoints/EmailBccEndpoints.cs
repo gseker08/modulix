@@ -19,11 +19,17 @@ internal static class EmailBccEndpoints
         crm.MapGet("/email-bcc/address", async (IEmailBccAddresses addresses, CancellationToken ct) =>
             ToResult(await addresses.StatusAsync(ct))).WithTags("CRM").RequirePermission(CrmModule.Permissions.EmailBccUse);
 
-        crm.MapPost("/email-bcc/address", async (IEmailBccAddresses addresses, CancellationToken ct) =>
-            ToResult(await addresses.IssueAsync(ct))).WithTags("CRM").RequirePermission(CrmModule.Permissions.EmailBccUse);
+        crm.MapPost("/email-bcc/address", async (HttpContext http, IEmailBccAddresses addresses, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return ToResult(await addresses.IssueAsync(ct));
+        }).WithTags("CRM").RequirePermission(CrmModule.Permissions.EmailBccUse);
 
-        crm.MapPost("/email-bcc/address/rotate", async (IEmailBccAddresses addresses, CancellationToken ct) =>
-            ToResult(await addresses.RotateAsync(ct))).WithTags("CRM").RequirePermission(CrmModule.Permissions.EmailBccUse);
+        crm.MapPost("/email-bcc/address/rotate", async (HttpContext http, IEmailBccAddresses addresses, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return ToResult(await addresses.RotateAsync(ct));
+        }).WithTags("CRM").RequirePermission(CrmModule.Permissions.EmailBccUse);
 
         crm.MapDelete("/email-bcc/address", async (IEmailBccAddresses addresses, CancellationToken ct) =>
         {

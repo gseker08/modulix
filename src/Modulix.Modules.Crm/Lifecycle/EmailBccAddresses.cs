@@ -157,7 +157,7 @@ internal sealed class EmailBccAddresses(
                     $"{mailbox.Local}+{token}@{mailbox.Domain}", EmailBccRules.Hint(token), now));
             }, cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("UX_EmailBccAddresses", StringComparison.Ordinal) == true)
         {
             // Aynı kullanıcı için eşzamanlı ikinci üretme: kullanıcı başına tek etkin adres dizini.
             return RecordResult<EmailBccAddressIssuedDto>.Fail(RecordErrorCode.Conflict, CrmMessages.EmailBcc.AddressConflict);
@@ -194,6 +194,9 @@ internal sealed class EmailBccAddresses(
     private async Task<(string Local, string Domain)?> MailboxAsync(CancellationToken cancellationToken) =>
         ParseMailbox(await settings.GetValueAsync(CrmModule.SettingKeys.EmailBccMailbox, cancellationToken));
 
+    private static bool IsMailboxChar(char c) =>
+        char.IsAsciiLetterOrDigit(c) || c is '@' or '.' or '-' or '_' or '+';
+
     internal static (string Local, string Domain)? ParseMailbox(string? value)
     {
         string text = (value ?? string.Empty).Trim().ToLowerInvariant();
@@ -206,6 +209,6 @@ internal sealed class EmailBccAddresses(
         string local = EmailBccRules.StripPlus(text);
         local = local[..local.IndexOf('@')];
         string domain = text[(at + 1)..];
-        return local.Length == 0 || !domain.Contains('.') || text.Any(char.IsWhiteSpace) ? null : (local, domain);
+        return local.Length == 0 || !domain.Contains('.') || !text.All(IsMailboxChar) ? null : (local, domain);
     }
 }
