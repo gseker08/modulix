@@ -99,19 +99,54 @@
                     <button type="button" class="btn btn-tonal" disabled="@(busy || IsDefault(item))" @onclick="() => RestoreDefaults(item)">@Texts.Get("admin.numbering.restoreDefaults")</button>
                 </FormSection>
                 <FormSection Title="@Texts.Get("admin.numbering.counter")" Icon="hash">
-                    @if (item.LastValue == 0)
+                    @if (item.Companies is { } companies)
+                    {
+                        <p class="text-muted">@Texts.Get("admin.numbering.perCompanyHelp")</p>
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("admin.numbering.counter")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("admin.numbering.company")</th>
+                                    <th scope="col">@Texts.Get("admin.numbering.lastColumn")</th>
+                                    <th scope="col">@Texts.Get("admin.numbering.next")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var company in companies)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("admin.numbering.company")" class="primary">@company.CompanyName</td>
+                                        <td data-label="@Texts.Get("admin.numbering.lastColumn")">@company.LastValue</td>
+                                        <td data-label="@Texts.Get("admin.numbering.next")"><code>@company.NextNumber</code></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <div class="mb-3">
+                            <label class="form-label" for="series-company">@Texts.Get("admin.numbering.company")</label>
+                            <select id="series-company" class="form-select" @bind="companyId" @bind:after="() => nextValue = null">
+                                <option value="">@Texts.Get("admin.numbering.chooseCompany")</option>
+                                @foreach (var company in companies)
+                                {
+                                    <option value="@company.CompanyId">@company.CompanyName</option>
+                                }
+                            </select>
+                        </div>
+                    }
+
+                    @if ((item.Companies is null || SelectedCompany is not null) && CounterValue(item) == 0)
                     {
                         <p class="text-muted">@Texts.Get("admin.numbering.noCounter")</p>
                     }
-                    else
+                    else if (item.Companies is null || SelectedCompany is not null)
                     {
-                        <p>@Texts.Get("admin.numbering.lastValue", item.LastValue, item.NextNumber)</p>
+                        <p>@Texts.Get("admin.numbering.lastValue", CounterValue(item), SelectedCompany?.NextNumber ?? item.NextNumber)</p>
                         <div class="mb-3">
                             <label class="form-label" for="series-next">@Texts.Get("admin.numbering.nextValue")</label>
-                            <input id="series-next" class="form-control" type="number" min="@(item.LastValue + 2)" @bind="nextValue" />
+                            <input id="series-next" class="form-control" type="number" min="@(CounterValue(item) + 2)" @bind="nextValue" />
                             <small class="text-muted">@Texts.Get("admin.numbering.advanceHelp")</small>
                         </div>
-                        <ConfirmAction Class="btn btn-tonal" Disabled="@(busy || nextValue is null || nextValue <= item.LastValue + 1)"
+                        <ConfirmAction Class="btn btn-tonal" Disabled="@(busy || nextValue is null || nextValue <= CounterValue(item) + 1)"
                                        Question="@Texts.Get("admin.numbering.advanceQuestion", nextValue ?? 0)" OnConfirm="AdvanceAsync">
                             @Texts.Get("admin.numbering.advance")
                         </ConfirmAction>
@@ -136,6 +171,7 @@
     private int digits;
     private string reset = "Yearly";
     private long? nextValue;
+    private string companyId = string.Empty;
     private string? message;
     private string? formError;
     private bool busy;
@@ -148,6 +184,11 @@
         series = result.Value ?? [];
         message = result.Error;
     }
+
+    private NumberSeriesCompanyDto? SelectedCompany => current?.Companies?.FirstOrDefault(c => c.CompanyId.ToString() == companyId);
+
+    // Ortak seride serinin sayacı, şirket başına seride seçilen şirketin sayacı.
+    private long CounterValue(NumberSeriesDto item) => item.Companies is null ? item.LastValue : SelectedCompany?.LastValue ?? 0;
 
     private static string ResetName(string value) => Texts.GetOr("admin.numbering.reset." + value, value);
 
@@ -169,6 +210,7 @@
         digits = item.Digits;
         reset = item.Reset;
         nextValue = null;
+        companyId = item.Companies is [var only] ? only.CompanyId.ToString() : string.Empty;
         formError = null;
     }
 
@@ -204,13 +246,13 @@
         }
 
         var result = await RunAsync(item => Api.PostAsync<NumberSeriesDto>($"{Url}/{Uri.EscapeDataString(item.Key)}/advance",
-            new AdvanceNumberSeriesRequest(value, item.Version)));
+            new AdvanceNumberSeriesRequest(value, item.Version, SelectedCompany?.CompanyId)));
         if (result is not null)
         {
             // Çekmece açık kalır; biçimde kaydedilmemiş değişiklik varsa korunur, sürüm yenisiyle sürer.
             current = result;
             nextValue = null;
-            Toasts.Success(Texts.Get("admin.numbering.advanced", result.NextNumber));
+            Toasts.Success(Texts.Get("admin.numbering.advanced", SelectedCompany?.NextNumber ?? result.NextNumber));
         }
     }
 

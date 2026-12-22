@@ -18,6 +18,28 @@ internal static class BillingMath
     public static decimal UnitPrice(decimal net, decimal effectiveQuantity) =>
         effectiveQuantity <= 0m ? 0m : decimal.Round(net / effectiveQuantity, 4, MidpointRounding.AwayFromZero);
 
+    /// <summary>
+    /// Parçalı faturalanan sipariş kaleminin son diliminin birim fiyatı: dilimin neti, kalem netinden daha önce faturalanan netin düşülmesiyle
+    /// bulunur; böylece dilimlerin toplamı kuruşu kuruşuna kalem netine eşit olur (4 ondalıkla tam karşılanamıyorsa en yakın değer). Yalnızca
+    /// kalanın tamamı faturalanıyorsa ve aradaki fark yuvarlamayla açıklanabiliyorsa değer döner: önceki faturada fiyat elle değiştirilmişse fark
+    /// son faturaya yüklenmez (null; olağan birim fiyat kullanılır). <c>Net</c> dilimin hedef netidir.
+    /// </summary>
+    public static (decimal UnitPrice, decimal Net)? FinalSlice(
+        decimal lineNet, decimal lineQuantity, decimal quantity, IReadOnlyCollection<(decimal Quantity, decimal Net)> billed)
+    {
+        if (billed.Count == 0 || quantity <= 0m || billed.Sum(b => b.Quantity) + quantity != lineQuantity)
+        {
+            return null;
+        }
+
+        decimal target = lineNet - billed.Sum(b => b.Net);
+        decimal expected = decimal.Round(quantity * UnitPrice(lineNet, lineQuantity), 2, MidpointRounding.AwayFromZero);
+
+        // En büyük yuvarlama farkı: dilim başına yarım kuruş ve 4 ondalıklı birim fiyatın toplam miktardaki sapması.
+        decimal tolerance = ((billed.Count + 1) * 0.005m) + (lineQuantity * 0.00005m);
+        return target < 0m || Math.Abs(target - expected) > tolerance ? null : (UnitPrice(target, quantity), target);
+    }
+
     /// <summary>Kalem başına miktar farkı (yeni − eski); sıfır olanlar yer almaz.</summary>
     public static Dictionary<Guid, decimal> Deltas(IReadOnlyDictionary<Guid, decimal> before, IReadOnlyDictionary<Guid, decimal> after)
     {
