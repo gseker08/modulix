@@ -241,6 +241,8 @@ public static class PersistenceSetup
         services.AddScoped<UserAdministration>();
         services.AddScoped<IUserAdministration>(sp => sp.GetRequiredService<UserAdministration>());
         services.AddScoped<IManagerAssignmentService, ManagerAssignmentService>();
+        services.AddScoped<IPositionService, PositionService>();
+        services.AddScoped<IPositionAssignmentService, PositionAssignmentService>();
         services.AddScoped<AccountLinks>();
         services.AddScoped<AccountAudit>();
         services.AddScoped<UserSessions>();

@@ -35,6 +35,12 @@ public sealed record TenantUser(
     /// <summary>Doğrudan yöneticinin görünen adı.</summary>
     public string? ManagerName { get; init; }
 
+    /// <summary>Üyeliğin pozisyonunun kimliği (ADR-0071); yoksa boş.</summary>
+    public Guid? PositionId { get; init; }
+
+    /// <summary>Üyeliğin pozisyonunun adı.</summary>
+    public string? PositionName { get; init; }
+
     /// <summary>İki adımlı doğrulama açık mı (Y7b); hesaba aittir, firmaya değil.</summary>
     public bool TwoFactorEnabled { get; init; }
 }

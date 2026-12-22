@@ -1,6 +1,6 @@
 @using System.Globalization
 @* Hedef göstergesi (dash-hero içinde): yüzdeler hedefe oranladır; toplam %100'ü aşarsa dolgu kırpılır, tempo dikey işarettir. *@
-<div class="goal-meter" role="img" aria-label="@Label">
+<div class="goal-meter@(OnSurface ? " goal-meter-surface" : "")" role="img" aria-label="@Label">
     <span class="goal-meter-fill fill-realized" style="width:@Css(RealizedWidth)%"></span>
     @if (WeightedWidth > 0)
     {
@@ -19,6 +19,9 @@
 
     /// <summary>Dönemin geçen yüzdesi; dönem bugünü içermiyorsa boş.</summary>
     [Parameter] public decimal? Tempo { get; set; }
+
+    /// <summary>Koyu hero bandı dışında (tablo, kart) çizilirken yüzey tokenlarıyla boyar.</summary>
+    [Parameter] public bool OnSurface { get; set; }
 
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
 

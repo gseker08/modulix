@@ -189,12 +189,15 @@ internal sealed class RecordAccessExplainer(
         if (await store.IsInOwnerScopeAsync(record, owners, cancellationToken))
         {
             // Yalnızca okumada: sahip temel kümede değil de hiyerarşi (astlar) kümesindeyse neden "hiyerarşiden" (ADR-0070).
+            HierarchyReach reach = right == RecordShareRights.Read ? await hierarchy.ReachAsync(target, cancellationToken) : default!;
             bool viaHierarchy = right == RecordShareRights.Read
                 && dataScope is MembershipDataScope concrete
-                && (await hierarchy.SubordinateUsersAsync(target, cancellationToken)).Count > 0
+                && reach.Users.Count > 0
                 && await concrete.GetBaseReadOwnersAsync(target, store.ScopeEntityKey, cancellationToken) is { } baseOwners
                 && !await store.IsInOwnerScopeAsync(record, baseOwners, cancellationToken);
-            return new RecordRightDecision(right, true, viaHierarchy ? RecordAccessReason.Hierarchy : RecordAccessReason.OwnerScope, null);
+            return new RecordRightDecision(right, true, viaHierarchy
+                ? (reach.Mode == CoreModule.HierarchyModes.Position ? RecordAccessReason.PositionHierarchy : RecordAccessReason.Hierarchy)
+                : RecordAccessReason.OwnerScope, null);
         }
 
         RecordShareRights required = right == RecordShareRights.Read ? RecordShareRights.Read : shareMask;

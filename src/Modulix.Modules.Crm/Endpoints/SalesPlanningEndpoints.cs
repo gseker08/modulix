@@ -28,6 +28,11 @@ internal static class SalesPlanningEndpoints
         ResourceEndpoints.MapResource<SalesTargetDto, SaveSalesTargetRequest>(crm, "/api/crm", "sales-targets", CrmModule.Entities.SalesTarget,
             CrmModule.Permissions.SalesTargetsRead, CrmModule.Permissions.SalesTargetsManage);
 
+        // Hedef hiyerarşisi: hedefler ve gerçekleşenler birlikte döner; iki izin de gerekir (hedefleri görmek ve satış rakamlarını görmek). Yazmaz; salt okunur lisansta da çalışır.
+        crm.MapGet("/sales-targets/tree", TargetTreeAsync)
+            .RequirePermission(CrmModule.Permissions.SalesTargetsRead)
+            .RequirePermission(CrmModule.Permissions.SalesReportsRead);
+
         var sales = crm.MapGroup("/sales");
         sales.MapGet("/overview", OverviewAsync).RequirePermission(CrmModule.Permissions.SalesReportsRead);
         sales.MapGet("/overview/cards/{card}", CardAsync).RequirePermission(CrmModule.Permissions.SalesReportsRead);
@@ -79,6 +84,18 @@ internal static class SalesPlanningEndpoints
 
         var result = await overview.BuildAsync(new SalesOverviewQuery(periodKind, date, ownerId, currency), ct);
         return result.IsSuccess ? Results.Ok(Map<SalesOverviewDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+    }
+
+    private static async Task<IResult> TargetTreeAsync(string? kind, string? period, DateOnly? date, string? currency, ISalesTargetTree tree, CancellationToken ct)
+    {
+        // "period" dönem türünün diğer adıdır ("kind" öncelikli).
+        if (!TryKind(kind ?? period, out var periodKind))
+        {
+            return InvalidKind();
+        }
+
+        var result = await tree.BuildAsync(new SalesTargetTreeQuery(periodKind, date, currency), ct);
+        return result.IsSuccess ? Results.Ok(Map<SalesTargetTreeDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
     }
 
     private static async Task<IResult> MyDayAsync(IMyDay myDay, CancellationToken ct)

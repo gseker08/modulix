@@ -17,15 +17,26 @@ public static class ManagerHierarchyWalker
         IEnumerable<(Guid MembershipId, Guid ManagerMembershipId)> edges, Guid rootMembershipId, int depth, int maxCount = MaxSubordinates)
     {
         ArgumentNullException.ThrowIfNull(edges);
+        return Descendants(edges.Select(e => (e.MembershipId, e.ManagerMembershipId)), rootMembershipId, depth, maxCount);
+    }
+
+    /// <summary>
+    /// Genel ağaç gezintisi (yönetici ve pozisyon hiyerarşisi ortak): <paramref name="root"/> düğümünün en çok <paramref name="depth"/>
+    /// seviye altındaki düğümler (kök dahil değil). Kenar: (çocuk, ebeveyn). Döngüde ziyaret kümesi gezintiyi sonlandırır.
+    /// </summary>
+    public static IReadOnlySet<Guid> Descendants(
+        IEnumerable<(Guid Child, Guid Parent)> edges, Guid root, int depth, int maxCount = MaxSubordinates)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
         HashSet<Guid> result = [];
         if (depth < 1 || maxCount < 1)
         {
             return result;
         }
 
-        ILookup<Guid, Guid> reports = edges.ToLookup(e => e.ManagerMembershipId, e => e.MembershipId);
-        HashSet<Guid> visited = [rootMembershipId];
-        List<Guid> level = [rootMembershipId];
+        ILookup<Guid, Guid> reports = edges.ToLookup(e => e.Parent, e => e.Child);
+        HashSet<Guid> visited = [root];
+        List<Guid> level = [root];
         for (int d = 0; d < depth && level.Count > 0; d++)
         {
             List<Guid> next = [];

@@ -47,6 +47,38 @@ public static class HostMessages
             ServerMessage.Of("host.server.user.manager-subject-inactive", "Yalnızca etkin bir kullanıcıya yönetici atanabilir.");
     }
 
+    /// <summary>Pozisyon uçları (ADR-0071).</summary>
+    public static class Position
+    {
+        public static ServerMessage NotFound => ServerMessage.Of("host.server.position.not-found", "Pozisyon bulunamadı.");
+
+        public static ServerMessage ParentNotFound => ServerMessage.Of("host.server.position.parent-not-found", "Üst pozisyon bulunamadı.");
+
+        public static ServerMessage SelfParent => ServerMessage.Of("host.server.position.self-parent", "Pozisyon kendi üstü olamaz.");
+
+        public static ServerMessage Cycle => ServerMessage.Of("host.server.position.cycle", "Bu seçim pozisyon ağacında döngü oluşturur.");
+
+        public static ServerMessage InvalidName => ServerMessage.Of("host.server.position.invalid-name", "Pozisyon adı boş olamaz ve en çok 200 karakter olabilir.");
+
+        public static ServerMessage Limit => ServerMessage.Of("host.server.position.limit", "Bir firmada en çok 2000 pozisyon olabilir.");
+
+        public static ServerMessage NameConflict => ServerMessage.Of("host.server.position.name-conflict", "Bu üst pozisyonun altında aynı adlı bir pozisyon var.");
+
+        public static ServerMessage VersionConflict => ServerMessage.Of("host.server.position.version-conflict", "Pozisyon başka biri tarafından değiştirildi; sayfayı yenileyip yeniden deneyin.");
+
+        public static ServerMessage NonEmpty => ServerMessage.Of("host.server.position.non-empty", "Alt pozisyonu ya da üyesi olan pozisyon silinemez.");
+
+        public static ServerMessage Conflict => ServerMessage.Of("host.server.position.conflict", "Pozisyon değişikliği başka bir değişiklikle çakıştı; yeniden deneyin.");
+
+        public static ServerMessage Elevation => ServerMessage.Of("host.server.position.elevation", "Kendinizi ya da altınızdaki zinciri başkasının kayıtlarını okumak için bir pozisyonun altına koyamazsınız.");
+
+        public static ServerMessage SubjectInactive => ServerMessage.Of("host.server.position.subject-inactive", "Yalnızca etkin bir kullanıcıya pozisyon atanabilir.");
+
+        public static ServerMessage SupportMembership => ServerMessage.Of("host.server.position.support-membership", "Destek erişimi üyeliğine pozisyon atanamaz.");
+
+        public static ServerMessage PositionInactive => ServerMessage.Of("host.server.position.position-inactive", "Kapalı pozisyona yeni atama yapılamaz.");
+    }
+
     /// <summary>Şirket ve şube uçları.</summary>
     public static class Organization
     {

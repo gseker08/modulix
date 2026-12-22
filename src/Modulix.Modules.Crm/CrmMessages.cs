@@ -733,6 +733,34 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.quote.report-permission", "Bu rapor için '{0}' izni gerekir.", permission);
     }
 
+    /// <summary>Satış belgesi ve belge bağlantısı iletileri.</summary>
+    public static class SalesDocuments
+    {
+        public static ServerMessage Archived =>
+            ServerMessage.Of("crm.server.sales-document.archived", "Arşivlenmiş satış belgesi değiştirilemez; önce arşivden çıkarın.");
+
+        public static ServerMessage DeleteNotAllowed =>
+            ServerMessage.Of("crm.server.sales-document.delete-not-allowed", "Satış belgesi silinemez; arşivleyin.");
+
+        public static ServerMessage DateRange =>
+            ServerMessage.Of("crm.server.sales-document.date-range", "Geçerlilik bitişi başlangıçtan önce olamaz.");
+
+        public static ServerMessage DocumentNotFound =>
+            ServerMessage.Of("crm.server.sales-document.not-found", "Satış belgesi bulunamadı.");
+
+        public static ServerMessage TargetNotFound =>
+            ServerMessage.Of("crm.server.sales-document.target-not-found", "Bağlanacak ürün ya da rakip bulunamadı.");
+
+        public static ServerMessage LinkExists =>
+            ServerMessage.Of("crm.server.sales-document.link-exists", "Bu belge zaten bu kayda bağlı.");
+
+        public static ServerMessage CompetitorHasDocuments =>
+            ServerMessage.Of("crm.server.sales-document.competitor-has-documents", "Bağlı satış belgesi olan rakip silinemez; önce belge bağlarını kaldırın.");
+
+        public static ServerMessage ProductHasDocuments =>
+            ServerMessage.Of("crm.server.sales-document.product-has-documents", "Bağlı satış belgesi olan ürün silinemez; önce belge bağlarını kaldırın.");
+    }
+
     /// <summary>Ürün kataloğu, birim, vergi, kur, fiyat listesi, paket ve indirim politikası iletileri.</summary>
     public static class Pricing
     {
@@ -1050,6 +1078,14 @@ internal static class CrmMessages
 
         public static ServerMessage TenantTargetNoUser => ServerMessage.Of("crm.server.planning.tenant-target-no-user", "Tenant hedefinde kullanıcı verilmez.");
 
+        public static ServerMessage TeamTargetTeam => ServerMessage.Of("crm.server.planning.team-target-team", "Ekip hedefinde ekip zorunludur.");
+
+        public static ServerMessage TeamTargetNoUser => ServerMessage.Of("crm.server.planning.team-target-no-user", "Ekip hedefinde kullanıcı verilmez.");
+
+        public static ServerMessage TeamIdOnlyForTeam => ServerMessage.Of("crm.server.planning.team-id-only-for-team", "Ekip yalnızca ekip hedefinde verilir.");
+
+        public static ServerMessage TeamTargetUnknownTeam => ServerMessage.Of("crm.server.planning.team-target-unknown-team", "Ekip bu firmada bulunamadı.");
+
         public static ServerMessage AmountCurrency => ServerMessage.Of("crm.server.planning.amount-currency", "Tutar hedefinde para birimi zorunludur.");
 
         public static ServerMessage CountNoCurrency => ServerMessage.Of("crm.server.planning.count-no-currency", "Adet hedefinde para birimi olmaz.");
@@ -1204,6 +1240,13 @@ internal static class CrmMessages
 
         public static ServerMessage Conflict =>
             ServerMessage.Of("crm.server.calendar-feed.conflict", "Takvim aboneliği aynı anda başka bir istekle değiştirildi; yeniden deneyin.");
+    }
+
+    /// <summary>E-posta eşitleme (BCC).</summary>
+    public static class EmailBcc
+    {
+        public static ServerMessage ViaService =>
+            ServerMessage.Of("crm.server.email-bcc.via-service", "BCC e-postaları yalnızca e-posta eşitleme akışıyla yazılır; genel kayıt uçlarından değiştirilemez.");
     }
 
     /// <summary>Mükerrer algılama kuralları: tanım, koşul ve yayın kuralları (ADR-0013 eki).</summary>

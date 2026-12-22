@@ -2872,6 +2872,70 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Modulix.Core.Organization.MembershipPosition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PositionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "MembershipId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "PositionId");
+
+                    b.ToTable("MembershipPositions", "core");
+                });
+
+            modelBuilder.Entity("Modulix.Core.Organization.Position", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("ParentPositionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ParentPositionId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Positions", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_Positions_NotSelfParent", "[ParentPositionId] <> [Id]");
+                        });
+                });
+
             modelBuilder.Entity("Modulix.Core.Platform.BillingRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -9360,6 +9424,192 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("DuplicateScanGroups", "crm");
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.EmailBccAddress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("TokenHint")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(8)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EmailBccAddresses_Token");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EmailBccAddresses_ActiveUser")
+                        .HasFilter("[RevokedAt] IS NULL");
+
+                    b.ToTable("EmailBccAddresses", "crm");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.EmailBccLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ContactId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "CompanyId", "MessageId")
+                        .HasDatabaseName("IX_EmailBccLinks_Company");
+
+                    b.HasIndex("TenantId", "ContactId", "MessageId")
+                        .HasDatabaseName("IX_EmailBccLinks_Contact");
+
+                    b.HasIndex("TenantId", "MessageId", "CompanyId", "ContactId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EmailBccLinks_Target");
+
+                    b.ToTable("EmailBccLinks", "crm");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.EmailBccMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AuthState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("BodyText")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FromAddress")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("MessageId")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecipientsJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "UserId", "MessageId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EmailBccMessages_UserMessage");
+
+                    b.HasIndex("TenantId", "UserId", "Status", "ExpiresAt")
+                        .HasDatabaseName("IX_EmailBccMessages_UserStatus");
+
+                    b.ToTable("EmailBccMessages", "crm");
+                });
+
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.ForecastAdjustment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -12554,6 +12804,112 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("QuoteShareLinks", "crm");
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.SalesDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly?>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ValidTo");
+
+                    b.HasIndex("TenantId", "Status", "DocumentType");
+
+                    b.ToTable("SalesDocuments", "crm");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.SalesDocumentLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("LinkType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<Guid>("SalesDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "LinkType", "TargetId");
+
+                    b.HasIndex("TenantId", "SalesDocumentId", "LinkType", "TargetId")
+                        .IsUnique();
+
+                    b.ToTable("SalesDocumentLinks", "crm");
+                });
+
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.SalesSequence", b =>
                 {
                     b.Property<Guid>("Id")
@@ -12781,6 +13137,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<int>("RevisionNo")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("ScopeTeamId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ScopeType")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -12807,20 +13166,20 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "PeriodStart", "PeriodEnd");
 
-                    b.HasIndex("TenantId", "Metric", "ScopeType", "ScopeUserId", "Currency", "PeriodStart")
+                    b.HasIndex("TenantId", "Metric", "ScopeType", "ScopeUserId", "ScopeTeamId", "Currency", "PeriodStart")
                         .IsUnique()
                         .HasDatabaseName("UX_SalesTargets_Slot")
-                        .HasFilter("[ScopeUserId] IS NOT NULL AND [Currency] IS NOT NULL");
+                        .HasFilter("[ScopeType] <> 'Tenant'");
 
                     b.ToTable("SalesTargets", "crm", t =>
                         {
-                            t.HasCheckConstraint("CK_SalesTargets_Currency", "([Metric] = 'WonAmount' AND [Currency] IS NOT NULL) OR ([Metric] = 'WonCount' AND [Currency] IS NULL)");
+                            t.HasCheckConstraint("CK_SalesTargets_Currency", "([Metric] IN ('WonAmount','OpenPipelineAmount') AND [Currency] IS NOT NULL) OR ([Metric] IN ('WonCount','CreatedLeadCount','ConvertedLeadCount','ActivityCount') AND [Currency] IS NULL)");
 
-                            t.HasCheckConstraint("CK_SalesTargets_Metric", "[Metric] IN ('WonAmount','WonCount')");
+                            t.HasCheckConstraint("CK_SalesTargets_Metric", "[Metric] IN ('WonAmount','WonCount','OpenPipelineAmount','CreatedLeadCount','ConvertedLeadCount','ActivityCount')");
 
                             t.HasCheckConstraint("CK_SalesTargets_Period", "[PeriodEnd] >= [PeriodStart]");
 
-                            t.HasCheckConstraint("CK_SalesTargets_Scope", "([ScopeType] = 'Tenant' AND [ScopeUserId] IS NULL) OR ([ScopeType] = 'User' AND [ScopeUserId] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_SalesTargets_Scope", "([ScopeType] = 'Tenant' AND [ScopeUserId] IS NULL AND [ScopeTeamId] IS NULL) OR ([ScopeType] = 'User' AND [ScopeUserId] IS NOT NULL AND [ScopeTeamId] IS NULL) OR ([ScopeType] = 'Team' AND [ScopeTeamId] IS NOT NULL AND [ScopeUserId] IS NULL)");
 
                             t.HasCheckConstraint("CK_SalesTargets_Value", "[Value] > 0");
                         });
@@ -21526,6 +21885,32 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Modulix.Core.Organization.MembershipPosition", b =>
+                {
+                    b.HasOne("Modulix.Core.Platform.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "MembershipId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Modulix.Core.Organization.Position", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PositionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Modulix.Core.Organization.Position", b =>
+                {
+                    b.HasOne("Modulix.Core.Organization.Position", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ParentPositionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Modulix.Core.Platform.Membership", b =>
                 {
                     b.HasOne("Modulix.Core.Platform.Tenant", null)
@@ -22363,6 +22748,16 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.EmailBccLink", b =>
+                {
+                    b.HasOne("Modulix.Modules.Crm.Domain.EmailBccMessage", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "MessageId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.ForecastAdjustment", b =>
                 {
                     b.HasOne("Modulix.Modules.Crm.Domain.ForecastSubmission", null)
@@ -22838,6 +23233,16 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasOne("Modulix.Modules.Crm.Domain.Quote", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "QuoteId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.SalesDocumentLink", b =>
+                {
+                    b.HasOne("Modulix.Modules.Crm.Domain.SalesDocument", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SalesDocumentId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

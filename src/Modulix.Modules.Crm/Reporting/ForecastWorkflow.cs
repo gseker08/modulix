@@ -153,9 +153,9 @@ internal sealed class ForecastWorkflow(
     {
         var policy = await PolicyAsync(cancellationToken);
         var scopeType = request.ScopeType ?? TargetScope.Tenant;
-        if (!TargetScope.All.Contains(scopeType))
+        if (!TargetScope.ForecastScopes.Contains(scopeType))
         {
-            return Invalid("scopeType", ServerMessages.Validation.OneOf(string.Join(", ", TargetScope.All)));
+            return Invalid("scopeType", ServerMessages.Validation.OneOf(string.Join(", ", TargetScope.ForecastScopes)));
         }
 
         if (scopeType == TargetScope.User && (request.ScopeUserId is not { } user || !await members.IsActiveMemberAsync(user, cancellationToken)))

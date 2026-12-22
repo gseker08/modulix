@@ -52,9 +52,12 @@ internal static class CrmReportDatasets
         new("NotSent", "Gönderilmedi"), new("Pending", "Bekliyor"), new("Processing", "İşleniyor"), new("Succeeded", "Teslim edildi"), new("Failed", "Başarısız"),
     ];
 
-    private static readonly IReadOnlyList<DatasetOption> TargetMetrics = [new("WonAmount", "Kazanılan tutar"), new("WonCount", "Kazanılan adet")];
+    private static readonly IReadOnlyList<DatasetOption> TargetMetrics = [
+        new("WonAmount", "Kazanılan tutar"), new("WonCount", "Kazanılan adet"), new("OpenPipelineAmount", "Açık fırsat tutarı"),
+        new("CreatedLeadCount", "Oluşturulan müşteri adayı"), new("ConvertedLeadCount", "Dönüştürülen müşteri adayı"), new("ActivityCount", "Tamamlanan aktivite"),
+    ];
 
-    private static readonly IReadOnlyList<DatasetOption> TargetScopes = [new("Tenant", "Firma geneli"), new("User", "Kullanıcı")];
+    private static readonly IReadOnlyList<DatasetOption> TargetScopes = [new("Tenant", "Firma geneli"), new("Team", "Ekip"), new("User", "Kullanıcı")];
 
     private static readonly IReadOnlyList<DatasetOption> ForecastStatuses = [new("Draft", "Taslak"), new("Submitted", "Sunuldu"), new("Locked", "Kilitlendi")];
 

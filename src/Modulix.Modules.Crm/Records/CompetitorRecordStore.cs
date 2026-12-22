@@ -102,5 +102,11 @@ internal sealed class CompetitorRecordStore(CrmStoreContext context) : CrmRecord
         {
             throw new RecordConflictException(CrmMessages.Opportunity.CompetitorInUse);
         }
+
+        if (await Context.Data.Set<SalesDocumentLink>().AnyAsync(
+                l => l.LinkType == SalesDocumentLinkType.Competitor && l.TargetId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.SalesDocuments.CompetitorHasDocuments);
+        }
     }
 }

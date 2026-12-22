@@ -73,6 +73,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string CompetitorsWrite = "crm.competitors.write";
         public const string CompetitorsDelete = "crm.competitors.delete";
 
+        // Satış belgeleri (Dynamics "Sales literature"): belge ve ürün/rakip bağları. Kalıcı silme yoktur (arşivlenir), silme izni de yoktur.
+        public const string SalesDocumentsRead = "crm.sales-documents.read";
+        public const string SalesDocumentsWrite = "crm.sales-documents.write";
+
         // Satış sıraları: tanım okuma/yönetme. Kayda bağlama, çıkarma ve ilerletme kaydın kendi yazma iznine ve veri kapsamına bağlıdır.
         public const string SequencesRead = "crm.sequences.read";
         public const string SequencesManage = "crm.sequences.manage";
@@ -182,6 +186,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     {
         public const string Company = "crm.company";
         public const string CalendarFeed = "crm.calendar-feed";
+        public const string EmailBccMessage = "crm.email-bcc-message";
         public const string Contact = "crm.contact";
         public const string CompanyContact = "crm.company-contact";
         public const string Location = "crm.location";
@@ -194,6 +199,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string OpportunityCompetitor = "crm.opportunity-competitor";
         public const string OpportunityLine = "crm.opportunity-line";
         public const string Competitor = "crm.competitor";
+        public const string SalesDocument = "crm.sales-document";
+        public const string SalesDocumentLink = "crm.sales-document-link";
         public const string SalesSequence = "crm.sales-sequence";
         public const string SalesSequenceStep = "crm.sales-sequence-step";
         public const string SalesSequenceEnrollment = "crm.sales-sequence-enrollment";
@@ -340,6 +347,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.CompetitorsRead, "Rakipleri görüntüler", "Rakipler"),
         new(Permissions.CompetitorsWrite, "Rakip ekler ve düzenler, pasifleştirir", "Rakipler"),
         new(Permissions.CompetitorsDelete, "Fırsata bağlı olmayan rakibi siler", "Rakipler"),
+        new(Permissions.SalesDocumentsRead, "Satış belgelerini görüntüler", "Satış belgeleri"),
+        new(Permissions.SalesDocumentsWrite, "Satış belgesi ekler, düzenler, arşivler ve ürün ya da rakibe bağlar", "Satış belgeleri"),
         new(Permissions.SequencesRead, "Satış sıralarını ve bağlı kayıtlarını görüntüler", "Satış sıraları"),
         new(Permissions.SequencesManage, "Satış sırası tanımlar, adımlarını düzenler", "Satış sıraları"),
         new(Permissions.AssignmentRulesRead, "Müşteri adayı atama kurallarını görüntüler", "Atama kuralları"),
@@ -425,6 +434,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.ContactsRead, Permissions.ContactsWrite,
                 Permissions.OpportunitiesRead, Permissions.OpportunitiesWrite, Permissions.OpportunityAmountsRead,
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite,
+                Permissions.SalesDocumentsRead, Permissions.SalesDocumentsWrite,
                 Permissions.SequencesRead, Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
                 Permissions.ProductsRead, Permissions.PricesRead, Permissions.QuotesRead, Permissions.QuotesWrite,
                 Permissions.OpportunitiesChangeStage, Permissions.OpportunitiesClose,
@@ -445,6 +455,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.CompaniesRead, Permissions.ContactsRead,
                 Permissions.OpportunitiesRead, Permissions.OpportunityAmountsRead, Permissions.QuotesRead,
                 Permissions.CompetitorsRead, Permissions.CompetitorsWrite, Permissions.CompetitorsDelete,
+                Permissions.SalesDocumentsRead, Permissions.SalesDocumentsWrite,
                 Permissions.SequencesRead, Permissions.SequencesManage,
                 Permissions.AssignmentRulesRead, Permissions.AssignmentRulesManage,
                 Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
@@ -789,6 +800,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(SettingKeys.CalendarFeedEnabled, "Takvim aboneliği", "CRM Aktivite", SettingType.Choice, "true")
         {
             Description = "Evet seçilirse kullanıcılar aktivitelerini harici takvim uygulamalarına abone olarak ekleyebilir. Hayır seçilirse yeni bağlantı üretilemez ve mevcut bağlantılar çalışmaz (bağlantılar silinmez, ayar açılınca yeniden çalışır).",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
+        new(SettingKeys.EmailBccEnabled, "BCC ile e-posta kaydı", "CRM E-posta", SettingType.Choice, "false")
+        {
+            Description = "Evet seçilirse kullanıcılar kişisel BCC adresine gönderdikleri e-postaların eşleşen firma ve kişi çizelgesine düşmesini sağlayabilir. Varsayılan hayırdır; kapalıyken adresler ileti kabul etmez.",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
         new(SettingKeys.LeadFirstContactTargetHours, "İlk temas hedefi (takvim saati)", "CRM Müşteri adayı", SettingType.Text, "24")
@@ -1148,6 +1164,18 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["strengths"] = "Güçlü yönler", ["weaknesses"] = "Zayıf yönler", ["opportunities"] = "Fırsatlar", ["threats"] = "Tehditler",
             ["notes"] = "Notlar", ["isActive"] = "Aktif",
         }, "name"),
+        new(Entities.SalesDocument, "Satış belgesi (CRM)", Permissions.SalesDocumentsRead, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["documentType"] = "Tür", ["subject"] = "Konu", ["description"] = "Açıklama",
+            ["validFrom"] = "Geçerlilik başlangıcı", ["validTo"] = "Geçerlilik bitişi", ["status"] = "Durum",
+        }, "name"),
+        new(Entities.SalesDocumentLink, "Satış belgesi bağı (CRM)", Permissions.SalesDocumentsRead, new Dictionary<string, string>
+        {
+            ["salesDocumentId"] = "Satış belgesi", ["linkType"] = "Bağ türü", ["targetId"] = "Hedef",
+        })
+        {
+            References = new Dictionary<string, string> { ["salesDocumentId"] = Entities.SalesDocument },
+        },
         new(Entities.Activity, "Aktivite (CRM)", Permissions.ActivitiesRead, new Dictionary<string, string>
         {
             ["type"] = "Tür", ["subject"] = "Konu", ["dueAt"] = "Son tarih", ["completedAt"] = "Tamamlanma", ["companyId"] = "Firma",
@@ -1322,6 +1350,14 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["name"] = "Ad", ["description"] = "Açıklama", ["priority"] = "Öncelik", ["isActive"] = "Etkin", ["currency"] = "Para birimi",
             ["minDiscountPercent"] = "İndirim eşiği %", ["minGrossTotal"] = "Genel toplam eşiği", ["approverId"] = "Onaylayan", ["step"] = "Onay adımı",
         }, "name"),
+        new(Entities.EmailBccMessage, "BCC e-postası (CRM)", Permissions.CompaniesRead, new Dictionary<string, string>
+        {
+            ["userId"] = "Kullanıcı", ["subject"] = "Konu", ["fromAddress"] = "Gönderen", ["receivedAt"] = "Alınma zamanı", ["status"] = "Durum",
+            ["authState"] = "Doğrulama", ["expiresAt"] = "Saklama sonu",
+        }, "subject")
+        {
+            UserFields = ["userId"],
+        },
         new(Entities.CalendarFeed, "Takvim aboneliği (CRM)", Permissions.ActivitiesRead, new Dictionary<string, string>
         {
             ["userId"] = "Kullanıcı", ["expiresAt"] = "Geçerlilik sonu", ["revokedAt"] = "İptal zamanı",
@@ -1346,7 +1382,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(Entities.SalesTarget, "Satış hedefi (CRM)", Permissions.SalesTargetsRead, new Dictionary<string, string>
         {
-            ["metric"] = "Metrik", ["scopeType"] = "Kapsam", ["scopeUserId"] = "Kullanıcı", ["currency"] = "Para birimi", ["periodStart"] = "Dönem başı",
+            ["metric"] = "Metrik", ["scopeType"] = "Kapsam", ["scopeUserId"] = "Kullanıcı", ["scopeTeamId"] = "Ekip", ["currency"] = "Para birimi", ["periodStart"] = "Dönem başı",
             ["periodEnd"] = "Dönem sonu", ["value"] = "Hedef", ["revisionNo"] = "Sürüm", ["note"] = "Not",
         }, "metric")
         {
@@ -1459,6 +1495,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.Quote],
             [Permissions.QuotesRead, Permissions.QuotesRecordDecision]),
+        // BCC ile e-posta eşitleme (ADR-0067 hedefi): ileti sahibinin kapsamındaki firma ve kişileri okur, iletiyi ve bağlarını yazar. Gerçek
+        // görünürlük denetimi sahibin kendi kimliğiyle ayrıca yapılır (INotificationRecipients.ReadRecordAsync); dilim 2b'de izinler use/manage olur.
+        EventSubscription.For<CrmInboundBccAnchor>(
+            CrmBccMailTarget.SubscriptionKey,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.EmailBccMessage],
+            [Permissions.CompaniesRead, Permissions.ContactsRead]),
         // Herkese açık takvim aboneliği (ICS) sistem kimliği: yalnızca aktivite okur.
         EventSubscription.For<CalendarFeedAnchor>(
             "crm.calendar-feed",
@@ -1537,6 +1580,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
 
         /// <summary>Takvim aboneliği (ICS) açık mı (varsayılan evet); kapalıyken üretme 409, herkese açık uç 404 döner.</summary>
         public const string CalendarFeedEnabled = "crm.calendar-feed.enabled";
+
+        /// <summary>BCC ile e-posta eşitleme açık mı (varsayılan hayır, dilim 2b ayar tanımını ekler); kapalıyken gelen BCC iletisi sessizce yok sayılır.</summary>
+        public const string EmailBccEnabled = "crm.email-bcc.enabled";
         public const string LeadFirstContactTargetHours = "crm.lead.first-contact-target-hours";
         public const string DuplicateDetectionOnSave = "crm.duplicate-detection.on-save";
         public const string DuplicateDetectionOnLeadConvert = "crm.duplicate-detection.on-lead-convert";
@@ -1661,11 +1707,14 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<ISalesOverview, SalesOverview>();
         services.AddScoped<IMyDay, MyDay>();
         services.AddScoped<ISalesAnalytics, SalesAnalytics>();
+        services.AddScoped<ISalesTargetTree, SalesTargetTreeService>();
         services.AddScoped<IForecastWorkflow, ForecastWorkflow>();
         services.AddScoped<IRecordStore, OpportunityContactRecordStore>();
         services.AddScoped<IRecordStore, OpportunityCompetitorRecordStore>();
         services.AddScoped<IRecordStore, OpportunityLineRecordStore>();
         services.AddScoped<IRecordStore, CompetitorRecordStore>();
+        services.AddScoped<IRecordStore, SalesDocumentRecordStore>();
+        services.AddScoped<IRecordStore, SalesDocumentLinkRecordStore>();
         services.AddScoped<SequenceWorkflowGate>();
         services.AddScoped<SequenceProgress>();
         services.AddScoped<ISequenceWorkflow, SequenceWorkflow>();
@@ -1725,6 +1774,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, LeadScoreRuleRecordStore>();
         services.AddScoped<ILeadIntake, LeadIntake>();
         services.AddScoped<IInboundMailTarget, CrmMailTarget>();
+        services.AddScoped<IInboundMailTarget, CrmBccMailTarget>();
+        services.AddScoped<CrmInboundBccAnchor>();
+        services.AddScoped<EmailBccWriteSlot>();
+        services.AddScoped<IRecordStore, EmailBccMessageRecordStore>();
         services.AddScoped<CrmInboundMailAnchor>();
         services.AddScoped<ILeadFormAdmin, LeadFormAdmin>();
         services.AddScoped<LeadIntakeAnchor>();

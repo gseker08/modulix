@@ -28,10 +28,12 @@ public static class SalesLabels
         [(SalesPeriodKinds.Month, "Ay"), (SalesPeriodKinds.Quarter, "Çeyrek"), (SalesPeriodKinds.Year, "Yıl")];
 
     private static readonly (string Key, string Label)[] MetricSource =
-        [(SalesTargetMetrics.WonAmount, "Kazanılan tutar"), (SalesTargetMetrics.WonCount, "Kazanılan adet")];
+        [(SalesTargetMetrics.WonAmount, "Kazanılan tutar"), (SalesTargetMetrics.WonCount, "Kazanılan adet"),
+         (SalesTargetMetrics.OpenPipelineAmount, "Açık fırsat tutarı"), (SalesTargetMetrics.CreatedLeadCount, "Oluşturulan müşteri adayı"),
+         (SalesTargetMetrics.ConvertedLeadCount, "Dönüştürülen müşteri adayı"), (SalesTargetMetrics.ActivityCount, "Tamamlanan aktivite")];
 
     private static readonly (string Key, string Label)[] ScopeSource =
-        [(SalesTargetScopes.Tenant, "Tüm firma"), (SalesTargetScopes.User, "Kullanıcı")];
+        [(SalesTargetScopes.Tenant, "Tüm firma"), (SalesTargetScopes.Team, "Ekip"), (SalesTargetScopes.User, "Kullanıcı")];
 
     private static readonly (string Key, string Label)[] CategorySource =
     [
