@@ -3,6 +3,7 @@ using Modulix.Api.Access;
 using Modulix.Api.Account;
 using Modulix.Api.Audit;
 using Modulix.Api.Imports;
+using Modulix.Api.Jobs;
 using Modulix.Api.Approvals;
 using Modulix.Api.Notifications;
 using Modulix.Api.Observability;
@@ -122,6 +123,7 @@ builder.Services.Configure<Modulix.Infrastructure.Modules.LicenseOptions>(builde
 
 // Modüllerin zamanlanmış işleri tek zamanlayıcıdan çalışır (ADR-0046); işler modül kaydından (IModule.Jobs) okunur.
 builder.Services.AddSingleton<Modulix.Api.Jobs.ModuleJobRunner>();
+builder.Services.AddScoped<Modulix.Api.Jobs.SystemJobsService>();
 builder.Services.AddScoped<Modulix.Api.Jobs.ActiveModuleJob>();
 builder.Services.AddScoped<Modulix.Core.Contracts.Modules.IOwnerAuthorityScopes, Modulix.Api.Jobs.OwnerAuthorityScopes>();
 builder.Services.AddHostedService<Modulix.Api.Jobs.ModuleJobsWorker>();
@@ -280,6 +282,7 @@ app.MapNumberingEndpoints();
 app.MapWebhookEndpoints();
 app.MapTemplateEndpoints();
 app.MapEmailAdminEndpoints();
+app.MapSystemJobsEndpoints();
 app.MapTextEndpoints();
 
 // Bilinmeyen API adresi 404 döner; diğer adresler arayüzün sayfalarıdır.
