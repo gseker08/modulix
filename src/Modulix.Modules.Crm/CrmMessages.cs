@@ -1335,6 +1335,76 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.duplicate-scan.failed", "Tarama tamamlanamadı.");
     }
 
+    /// <summary>Toplu silme: ölçüt doğrulaması, onay ve iş durumu iletileri.</summary>
+    public static class BulkDeletes
+    {
+        public static ServerMessage InvalidType =>
+            ServerMessage.Of("crm.server.bulk-delete.invalid-type", "Geçersiz kayıt türü; aktivite ya da müşteri adayı olmalıdır.");
+
+        public static ServerMessage CriteriaEmpty =>
+            ServerMessage.Of("crm.server.bulk-delete.criteria-empty", "Ölçüt boş olamaz; en az bir süzgeç ya da yaş verin.");
+
+        public static ServerMessage CriteriaTooLong(int max) =>
+            ServerMessage.Of("crm.server.bulk-delete.criteria-too-long", "Ölçüt en fazla {0} karakter olabilir.", max);
+
+        public static ServerMessage TooManyFilters(int max) =>
+            ServerMessage.Of("crm.server.bulk-delete.too-many-filters", "En çok {0} süzgeç kullanılabilir.", max);
+
+        public static ServerMessage MalformedCriteria =>
+            ServerMessage.Of("crm.server.bulk-delete.malformed-criteria", "Ölçüt 'anahtar=değer;' biçiminde olmalıdır.");
+
+        public static ServerMessage UnknownFilter(string key) =>
+            ServerMessage.Of("crm.server.bulk-delete.unknown-filter", "Bu kayıt türü için '{0}' süzgeci desteklenmiyor.", key);
+
+        public static ServerMessage DuplicateFilter(string key) =>
+            ServerMessage.Of("crm.server.bulk-delete.duplicate-filter", "'{0}' süzgeci birden fazla verilmiş.", key);
+
+        public static ServerMessage InvalidFilterValue(string key) =>
+            ServerMessage.Of("crm.server.bulk-delete.invalid-filter-value", "'{0}' süzgecinin değeri geçersiz.", key);
+
+        public static ServerMessage InvalidAge(int max) =>
+            ServerMessage.Of("crm.server.bulk-delete.invalid-age", "Yaş 1 ile {0} ay arasında olmalıdır.", max);
+
+        public static ServerMessage AgeConflict(string key) =>
+            ServerMessage.Of("crm.server.bulk-delete.age-conflict", "Yaş verildiğinde '{0}' süzgeci ayrıca kullanılamaz.", key);
+
+        public static ServerMessage InvalidMaxPerRun(int min, int max) =>
+            ServerMessage.Of("crm.server.bulk-delete.invalid-max-per-run", "Çalışma başına kayıt sınırı {0} ile {1} arasında olmalıdır.", min, max);
+
+        public static ServerMessage HashMismatch =>
+            ServerMessage.Of("crm.server.bulk-delete.hash-mismatch", "Ölçüt önizlemeden sonra değişti; önizlemeyi yenileyin.");
+
+        public static ServerMessage CountMismatch(int count) =>
+            ServerMessage.Of("crm.server.bulk-delete.count-mismatch", "Yazdığınız kayıt sayısı silinecek kayıt sayısıyla ({0}) eşleşmiyor.", count);
+
+        public static ServerMessage NothingToDelete =>
+            ServerMessage.Of("crm.server.bulk-delete.nothing-to-delete", "Ölçüte uyan silinebilir kayıt yok.");
+
+        public static ServerMessage Failed =>
+            ServerMessage.Of("crm.server.bulk-delete.failed", "Toplu silme tamamlanamadı.");
+
+        public static ServerMessage TooManyRecords(int max) =>
+            ServerMessage.Of("crm.server.bulk-delete.too-many-records", "Ölçüte uyan kayıt sayısı {0} sınırını aşıyor; ölçütü daraltın.", max);
+
+        public static ServerMessage NotFound =>
+            ServerMessage.Of("crm.server.bulk-delete.not-found", "Toplu silme işi bulunamadı.");
+
+        public static ServerMessage AlreadyRunning =>
+            ServerMessage.Of("crm.server.bulk-delete.already-running", "Bu firmada bir toplu silme zaten çalışıyor.");
+
+        public static ServerMessage NotRunnable =>
+            ServerMessage.Of("crm.server.bulk-delete.not-runnable", "Bu iş şu durumda çalıştırılamaz.");
+
+        public static ServerMessage NotStoppable =>
+            ServerMessage.Of("crm.server.bulk-delete.not-stoppable", "Bu iş şu durumda durdurulamaz.");
+
+        public static ServerMessage RunningCannotDelete =>
+            ServerMessage.Of("crm.server.bulk-delete.running-cannot-delete", "Çalışan iş silinemez; önce durdurun.");
+
+        public static ServerMessage OwnerOnly =>
+            ServerMessage.Of("crm.server.bulk-delete.owner-only", "İşi yalnızca sahibi çalıştırabilir.");
+    }
+
     /// <summary>Müşteri adayı atama kuralları: tanım ve havuz kuralları.</summary>
     public static class AssignmentRule
     {

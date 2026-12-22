@@ -63,6 +63,7 @@ internal static class CrmEndpoints
         LeadAssignmentRuleEndpoints.Map(crm);
         DuplicateRuleEndpoints.Map(crm);
         DuplicateScanEndpoints.Map(crm);
+        BulkDeleteEndpoints.Map(crm);
         QuickCampaignEndpoints.Map(crm);
         ProductStarterPackEndpoints.Map(crm);
         PricingEndpoints.Map(crm);
