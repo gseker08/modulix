@@ -12857,6 +12857,7 @@
   "logistics.profitability.col.route": "Marşrut",
   "logistics.profitability.route.unspecified": "Göstərilməyib",
   "logistics.profitability.route.note": "Marşrut = göndərişin yükləmə və təhvil şəhəri və ölkəsidir. Tək marşrutlu reysin xərci birbaşa həmin marşruta yazılır; çoxmarşrutlu reysin xərci bölüşdürülmür və \"bölüşdürülməyən reys\" sayılır. Yük haqqı olmayan göndərişlər marşrut sətirlərində yer almır.",
+  "logistics.profitability.route.lanes": "{0} qeydə alınmış marşrut",
   "logistics.expenses.subtitle": "Təsdiq gözləyən reys xərcləri barədə qərar verin.",
   "logistics.expenses.count": "{0} xərc",
   "logistics.expenses.section": "Xərc",

@@ -228,4 +228,19 @@ public sealed class TripProfitabilityTests
         Assert.Equal("ANKARA", Routes(a, b).Single().OriginCity);
         Assert.Equal("ANKARA", Routes(b, a).Single().OriginCity);
     }
+
+    [Fact]
+    public void LaneMatch_ByRoute_GivesIdOnlyForSingleLaneAndKeepsDirectionAndCountry()
+    {
+        var single = Guid.NewGuid();
+        var route = new RouteKey("konya", "TR", "mersin", "TR");
+        var shared = new RouteKey("ankara", "TR", "bursa", "TR");
+
+        Dictionary<RouteKey, RouteLanes> result = LaneMatch.ByRoute([(single, route), (Guid.NewGuid(), shared), (Guid.NewGuid(), shared)]);
+
+        Assert.Equal(new RouteLanes(single, 1), result[route]);
+        Assert.Equal(new RouteLanes(null, 2), result[shared]);
+        Assert.False(result.ContainsKey(new RouteKey("mersin", "TR", "konya", "TR")));
+        Assert.False(result.ContainsKey(route with { DestinationCountry = "BG" }));
+    }
 }

@@ -3,6 +3,7 @@
 @* Lojistik › Kârlılık: seferin navlun, maliyet ve marjı ile müşteri bazında özet. Marj = navlun − hakediş − onaylı masraf; muhasebe kârı değildir.
    Ekran üç okuma iznini birlikte ister (iç içe AuthGate); sunucu da üçünü ayrıca denetler. Para birimleri kurla çevrilmez, birbirine karıştırılmaz. *@
 @inject ApiClient Api
+@inject SessionState Session
 
 <PageTitle>@Texts.Get("logistics.profitability.title") · Modulix</PageTitle>
 
@@ -177,7 +178,21 @@
                     @foreach (RouteProfitRowDto row in routes.Items)
                     {
                         <tr>
-                            <td data-label="@Texts.Get("logistics.profitability.col.route")"><strong>@RouteText(row)</strong></td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.route")" class="primary">
+                                @if (CanReadLanes && row.LaneCount == 1 && row.LaneId is { } laneId)
+                                {
+                                    <a href="lojistik/guzergahlar?ac=@laneId">@RouteText(row)</a>
+                                }
+                                else if (CanReadLanes && row.LaneCount > 1)
+                                {
+                                    <a href="@LanesUrl(row)">@RouteText(row)</a>
+                                    <small class="text-muted">@Texts.Get("logistics.profitability.route.lanes", row.LaneCount)</small>
+                                }
+                                else
+                                {
+                                    <strong>@RouteText(row)</strong>
+                                }
+                            </td>
                             <td data-label="@Texts.Get("logistics.profitability.col.currency")">@row.Currency</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.shipments")">@row.ShipmentCount.ToString("N0", Regional.Numbers)</td>
                             <td data-label="@Texts.Get("logistics.profitability.freight")">@Money(row.Freight, row.Currency)</td>
@@ -220,7 +235,13 @@
 
     private string Range => $"from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
 
-    private string ExportUrl => $"api/logistics/profitability/trips/export?{Range}";
+    // Güzergâhlar görünümünde güzergâh kırılımı, diğer görünümlerde sefer tablosu indirilir.
+    private string ExportUrl => $"api/logistics/profitability/{(view == "routes" ? "routes" : "trips")}/export?{Range}";
+
+    private bool CanReadLanes => Session.Can(LogisticsAccess.LanesRead);
+
+    private static string LanesUrl(RouteProfitRowDto row) =>
+        $"lojistik/guzergahlar?originCity={Uri.EscapeDataString(row.OriginCity)}&destinationCity={Uri.EscapeDataString(row.DestinationCity)}";
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
