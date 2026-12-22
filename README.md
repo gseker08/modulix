@@ -147,6 +147,18 @@ Geçerli izin = kullanıcının rollerindeki izinler ∩ tenant için açık mod
 
 Örnek veride her iki firmada da bütün modüller açıktır (Beta, Acme üyelerinin yerine geçen kendi üyeleriyle aynı bölümlerden geçer); örnek kullanıcıların hepsi kendi tenant'larında "Yönetici" (sistem) rolündedir, yalnızca Beta'daki murat@ (Sürücü), esra@ (Muhasebe) ve okan@ (Depo Görevlisi) yönetici değildir ve dar yetkili kendi rollerini taşır.
 
+### Kullanım ve plan
+
+`/yonetim/kullanim` ekranı firma yöneticisine planını, modül lisanslarını ve kullanımını salt okunur gösterir. Üç uç da `core.settings.manage` ister; tenant oturumdan gelir. Plan değişikliği bu ekrandan yapılmaz.
+
+| Uç | Ne verir |
+| --- | --- |
+| `GET /api/usage/summary` | Plan adı ve tarihleri (plan yoksa boş), modül sayısı; koltuk (plan ya da istisna sınırı), kayda bağlı dosyaların toplam boyutu, bu ay (firmanın saat diliminde) gönderilen e-posta, gelen kutusu (sınır 5), webhook (sınır 10), arşivlenmemiş özel alan ve otomasyon kuralı sayısı. Sınırın %80'inde "yakın", sınırda "ulaşıldı" |
+| `GET /api/usage/modules` | Lisanslı modüllerin durumu (etkin, 30 gün ve altı kaldı, ek sürede, salt okunur), bitiş tarihi ve kaynağı (plan, deneme, ek lisans) |
+| `GET /api/usage/records` | Açık modüllerin sorumlulu kayıt türlerinde sayı; bakanın yetkisi ve kayıt kapsamıyla, göremediği türde boş |
+
+Platform iç notları (abonelik ve istisna gerekçesi, modül hakkı notu) yanıtlarda yer almaz.
+
 ### Yönetim izinleri ve "Yönetici" rolü (Y1)
 
 | İzin | Ne verir |
