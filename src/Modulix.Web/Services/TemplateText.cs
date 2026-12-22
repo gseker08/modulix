@@ -2,6 +2,9 @@ using Modulix.Shared.Templates;
 
 namespace Modulix.Web.Services;
 
+/// <summary>Gönderim penceresinin sonucu; şablon seçilmediyse yalnız alıcı doludur.</summary>
+public sealed record QuoteSendChoice(string RecipientEmail, Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null);
+
 /// <summary>Şablon ekranlarının etiketleri ve istemci tarafı liste mantığı (ADR-0066): liste uç noktası hepsini döndürür, süzme ve sıralama burada yapılır.</summary>
 public static class TemplateText
 {
@@ -43,11 +46,48 @@ public static class TemplateText
     /// <summary>Silme: kişisel şablonu okuma izni olan, kuruluş/ekip şablonunu yönetim izni olan siler.</summary>
     public static bool CanDelete(string scope, bool canManage, bool canRead) => scope == Personal ? canRead : canManage;
 
+    /// <summary>Devreden kişi kişisel şablonu artık göremez; devir ayrıca onaylanır.</summary>
+    public static bool NeedsHandoverConfirm(string scope) => scope == Personal;
+
     /// <summary>Kopyalama okuma iznine bağlıdır (yönetim izni yoksa kopya kişisel olur).</summary>
     public static bool CanCopy(bool canRead) => canRead;
 
     /// <summary>Kopyanın kapsamı: yönetim izni yoksa kişisel.</summary>
     public static string CopyScope(string scope, bool canManage) => canManage ? scope : Personal;
+
+    /// <summary>Gönderimde seçilebilen şablonlar: etkin; genel ya da verilen kayıt türünde (tür verilmezse yalnız genel).</summary>
+    public static IReadOnlyList<TemplateDto> ForUse(IEnumerable<TemplateDto> templates, string? entityKey) =>
+        [.. templates.Where(t => t.Status == Active && (string.IsNullOrEmpty(t.EntityKey) || t.EntityKey == entityKey))];
+
+    /// <summary>Otomasyon eyleminde seçilebilenler: etkin, kuruluş kapsamlı, genel ya da kuralın kayıt türüne bağlı şablonlar.</summary>
+    public static IReadOnlyList<TemplateDto> ForAutomation(IEnumerable<TemplateDto> templates, string? entityKey) =>
+        [.. ForUse(templates, entityKey).Where(t => t.Scope == Organization)];
+
+    /// <summary>Seçilebilen imzalar: açıksa kendi imzalarım (varsayılan başta), ardından kuruluş imzası.</summary>
+    public static IReadOnlyList<SignatureDto> SignatureChoices(IEnumerable<SignatureDto> mine, SignatureDto? organization, bool userSignaturesEnabled)
+    {
+        List<SignatureDto> choices = userSignaturesEnabled ? [.. mine.OrderByDescending(s => s.IsDefault)] : [];
+        if (organization is not null)
+        {
+            choices.Add(organization);
+        }
+
+        return choices;
+    }
+
+    /// <summary>Sunucunun kendiliğinden kullanacağı imza: kendi varsayılanım, yoksa kuruluş imzası, yoksa imzasız (null).</summary>
+    public static Guid? DefaultSignature(IReadOnlyList<SignatureDto> choices) =>
+        (choices.FirstOrDefault(s => s.Kind == "User" && s.IsDefault) ?? choices.FirstOrDefault(s => s.Kind == Organization))?.Id;
+
+    public static string SignatureLabel(SignatureDto signature) =>
+        signature.Kind == Organization ? Texts.Get("templates.use.orgSignature") : signature.Name;
+
+    /// <summary>Şablon metnini yazılanı silmeden yanıtın sonuna ekler; sınır aşılırsa null.</summary>
+    public static string? AppendToReply(string body, string text, int maxLength)
+    {
+        string result = string.IsNullOrWhiteSpace(body) ? text : body.TrimEnd() + "\n\n" + text;
+        return result.Length > maxLength ? null : result;
+    }
 
     /// <summary>Gövdeye eklenen alan işareti: <c>{{anahtar}}</c>.</summary>
     public static string Tag(string fieldName) => "{{" + fieldName + "}}";

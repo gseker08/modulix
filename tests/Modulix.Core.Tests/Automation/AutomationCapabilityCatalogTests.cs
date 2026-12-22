@@ -9,7 +9,7 @@ namespace Modulix.Core.Tests.Automation;
 
 public class AutomationCapabilityCatalogTests
 {
-    private static readonly string[] CoreActions = [ApprovalAutomation.RequestAction, FlowAutomation.WaitAction, FlowAutomation.AwaitApprovalAction, FlowAutomation.StopAction, NotifyAutomation.NotifyAction];
+    private static readonly string[] CoreActions = [ApprovalAutomation.RequestAction, FlowAutomation.WaitAction, FlowAutomation.AwaitApprovalAction, FlowAutomation.StopAction, NotifyAutomation.NotifyAction, SendTemplateEmailAutomation.SendAction];
 
     private static Action Build(AutomationCapabilities capabilities) => () => Catalog(capabilities);
 

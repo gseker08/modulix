@@ -33,3 +33,30 @@
 ## Testler
 
 `tests/Modulix.Core.Tests/Templates` (kurallar, temizleyici, doldurucu) ve `tests/Modulix.IntegrationTests/EmailTemplateTests.cs` (CRUD, doğrulama, 409, tenant izolasyonu, kapsam, yetki, kaydı göremeyen kullanıcı, deneme e-postası kuyruğu, gövdesiz denetim).
+
+## Dilim d2: kullanım
+
+PR-A (listeden etkinleştirme ve sahip değiştirme; migration ve yeni izin yok):
+
+- `POST /{id}/activate` ve `/{id}/deactivate` yalnızca durumu değiştirir; devre dışı şablon Taslak'tır. Zaten istenen durumdaysa sürüm denetlenmeden 200 döner, sürüm ve denetim kaydı değişmez.
+- `PUT /{id}/owner` sahibi firmanın etkin üyesine devreder (pasif, destek ve başka firmanın üyesi 400). Yazma kuralı şablonun yazma kuralıdır: kuruluş ve ekip `core.templates.manage` (sahiplik bilgi amaçlıdır), kişisel yalnızca sahibi; destek erişimi 403.
+- Kişisel devirde yeni sahibin `core.templates.read` izni şarttır ve adı yeni sahipte boş olmalıdır (409). Devreden artık göremediği için yanıt 204'tür; yönetici başkasının kişisel şablonunu göremez ve atayamaz.
+- Denetim özetine `ownerUserId` eklendi.
+
+PR-B (teklif gönderimi ve destek yanıtında kullanım; migration ve yeni izin yok):
+
+- Modüller şablonu `IEmailComposer` (`Modulix.Core.Contracts.Notifications`) ile kullanır. Composer yalnız denetler: `core.templates.read`, görünürlük (görünmeyen 404), Etkin durum, kayıt türü (boş ya da eşleşen), tek satır konu (en çok 300), temizlenmiş ve boş olmayan gövde (en çok 100.000), doldurulmamış `{{...}}` kalmaması. Yeniden doldurmaz ve imza eklemez.
+- Doldurma ve imza seçimi önizlemededir: `POST /{id}/preview` isteğinde `signatureId` (yalnız kendi imzası, ayar açıksa, ya da kuruluş imzası; diğeri 404) ve `withoutSignature`; yanıtta düz metin karşılığı `bodyText`. Tarih alanları e-postaya `gg.aa.yyyy` yazılır.
+- Teklif: şablon alanları isteğe bağlıdır; verilmezse standart e-posta değişmez. Şablonlu gönderimde içerik bağlantıdan önce denetlenir (reddedilirse belge ve bağlantı oluşmaz); sunucu gövdenin sonuna seçilen dilde bağlantı, geçerlilik ve alt bilgiyi ekler. Paylaşım belirteci önizlemeye ve tarihçeye girmez. Teklif tarihçe notuna (`ShareLinkCreated`) şablon kimliği ve dil yazılır; konu ve gövde yazılmaz.
+- `crm.quote` alan kataloğuna teklif no, müşteri adı (sunumda sabitlenen) ve geçerlilik tarihi eklendi. Teklifin zamanlanmış tarama kaynağı olmadığı için tarihe bağlı tetikleyici açılmaz.
+- Tarih alanları bütün şablonlarda (önizleme ve deneme e-postası dahil) okunur yazılır: tarih alanı `gg.aa.yyyy`, tarih-saat alanı `gg.aa.yyyy ss:dd` (değerin kendi ofsetiyle, saat dilimi çevrilmez). Önceden ham ISO metni basılıyordu.
+- Destek yanıtı: sunucu değişmez; arayüz yalnız genel şablonları listeler (PR-C ile talebe bağlı olanlar da), doldurulmuş düz metni (imza dahil, konu olmadan) yanıtın sonuna ekler. Mesaj bugünkü yoldan gider.
+
+PR-C (otomasyon eylemi "Şablonla e-posta gönder"; migration, yeni izin ve `Core.Contracts` değişikliği yok):
+
+- Eylem `core.email-template.send` (`core.templates.read`, dry-run destekli): şablon, isteğe bağlı alıcı ve dil. Alıcı yalnız firmanın etkin üyesidir; boşsa kaydın sorumlusudur. Kayıt alıcının yetkisiyle okunur; göremiyorsa adım atlanır. Kural e-postası yalnız üyeliği Active olana yazılır (destek üyeliği seçilse ya da kaydın sorumlusu olsa da adım başarısız olur). Not: `core.notify` aynı açığı taşıyor (`INotificationRecipients` süresi dolmamış destek üyeliğini de döndürür), ayrı iş.
+- Sistem yolu yalnız kuruluş kapsamlı etkin şablonu okur (kayıt türü boş ya da kuralınki); kişisel ve ekip şablonu hiç sorgulanmaz. Gönderen adı firma adı, e-postası boş, imza kuruluş imzasıdır. Dil: kuraldaki, yoksa alıcının dili.
+- Yayında şablon denetlenir; sonradan silinen ya da taslağa dönen şablonda adım başarısız olur ve tekrar denenmez. Kayıt türünün modülü salt okunursa gönderilmez.
+- Aynı yayın sürümü, adım, kayıt ve alıcı için bir kez gönderilir (kuyruk satırının `Reference` özeti). Firma başına saatte 500 kural e-postası; aşılırsa adım 15 dakika bekler.
+- `support.ticket` otomasyon kataloğuna beyan edildi (olaylar: açıldı, güncellendi; alanlar: numara, konu, durum, öncelik, sorumlu, müşteri adı, başvuran, çözüm hedefi). Açıklama, iç not, mesaj, e-posta ve telefon beyan edilmez. Beyan "Bildirim gönder", onay ve akış adımlarını da talebe açar. Destek yanıtında talebe bağlı şablonlar da listelenir ve kayıtla doldurulur.
+- Yayın denetimi iletileri diğer adım denetimleri gibi Türkçedir.

@@ -68,9 +68,30 @@ public static class TemplateMessages
     public static ServerMessage ActiveMemberRequired =>
         ServerMessage.Of("templates.server.active-member-required", "Bu işlem için etkin üyelik ve yazma erişimi gerekir.");
 
+    public static ServerMessage OwnerInvalid =>
+        ServerMessage.Of("templates.server.owner-invalid", "Yeni sahip bu firmanın etkin bir üyesi olmalıdır.");
+
+    public static ServerMessage OwnerPermissionRequired =>
+        ServerMessage.Of("templates.server.owner-permission", "Yeni sahibin şablon görme izni olmalıdır.");
+
     public static ServerMessage TestRateLimited(int perHour) =>
         ServerMessage.Of("templates.server.test-rate-limited", "Deneme e-postası saatte en çok {0} kez gönderilebilir.", perHour);
 
     public static ServerMessage TestNoAddress =>
         ServerMessage.Of("templates.server.test-no-address", "Hesabınızda e-posta adresi yok; deneme e-postası gönderilemez.");
+
+    public static ServerMessage UsePermissionRequired =>
+        ServerMessage.Of("templates.server.use-permission", "Şablon seçmek için şablon görme izni gerekir.");
+
+    public static ServerMessage EntityMismatch =>
+        ServerMessage.Of("templates.server.entity-mismatch", "Bu şablon bu kayıt türünde kullanılamaz.");
+
+    public static ServerMessage ComposeSubjectInvalid(int maxLength) =>
+        ServerMessage.Of("templates.server.compose-subject-invalid", "Konu zorunludur, tek satır olmalı ve en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage ComposeBodyInvalid(int maxLength) =>
+        ServerMessage.Of("templates.server.compose-body-invalid", "İleti zorunludur ve en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage ComposeUnfilled =>
+        ServerMessage.Of("templates.server.compose-unfilled", "Konu ya da iletide doldurulmamış bir alan işareti kaldı.");
 }

@@ -1080,14 +1080,14 @@ public sealed class CoreModule : IModule
 
     /// <summary>
     /// Core'un kural yeteneği: sektörden bağımsız aksiyonlar, "Onaya gönder" (Dilim 4c-2) ile kalıcı akışın "Bekle" ve "Onay sonucunu bekle"
-    /// adımları (Dilim 4c-4), "Bildirim gönder" ve süreli belge kayıt türü (ADR-0038 dilim 2b: bitişe kala tetikleyicisi).
+    /// adımları (Dilim 4c-4), "Bildirim gönder", "Şablonla e-posta gönder" ve süreli belge kayıt türü (ADR-0038 dilim 2b: bitişe kala tetikleyicisi).
     /// </summary>
     Modulix.Core.Contracts.Automation.AutomationCapabilities IModule.Automation { get; } = new()
     {
         Entities = Modulix.Core.Credentials.CredentialAutomation.Capabilities.Entities,
         Events = Modulix.Core.Credentials.CredentialAutomation.Capabilities.Events,
         Fields = Modulix.Core.Credentials.CredentialAutomation.Capabilities.Fields,
-        Actions = [.. Modulix.Core.Approvals.ApprovalAutomation.Capabilities.Actions, .. FlowAutomation.Actions, .. NotifyAutomation.Actions],
+        Actions = [.. Modulix.Core.Approvals.ApprovalAutomation.Capabilities.Actions, .. FlowAutomation.Actions, .. NotifyAutomation.Actions, .. SendTemplateEmailAutomation.Actions],
     };
 
     public void ConfigureServices(IServiceCollection services)
@@ -1122,6 +1122,10 @@ public sealed class CoreModule : IModule
         // Süreli belgenin tarama kaynağı ve "Bildirim gönder" aksiyonu (ADR-0038 dilim 2b).
         services.AddScoped<Modulix.Core.Credentials.CredentialAutomationRecordSource>();
         services.AddScoped<NotifyAction>();
+
+        // "Şablonla e-posta gönder" aksiyonu ve yayındaki şablon denetimi (ADR-0066 dilim d2).
+        services.AddScoped<SendTemplateEmailAction>();
+        services.AddScoped<IAutomationStepCheck, SendTemplateEmailCheck>();
     }
 
     /// <summary>Kişinin çalıştığı firma: kişisi olan taraf silinemez.</summary>

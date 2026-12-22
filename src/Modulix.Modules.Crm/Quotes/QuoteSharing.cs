@@ -46,7 +46,9 @@ public sealed record QuoteShareLinkInfo(
 /// <summary>Bağlantı oluşturma sonucu: ham belirteç yalnızca burada, bir kez döner; veritabanında özeti saklanır.</summary>
 public sealed record QuoteShareLinkCreated(QuoteShareLinkInfo Link, string Token);
 
-public sealed record QuoteShareRequest(Guid? DocumentId, int? ValidDays, string? RecipientName, string? RecipientEmail);
+/// <summary><see cref="TemplateId"/> ve <see cref="TemplateLanguage"/> yalnız şablonla gönderimde doludur ve tarihçe notuna yazılır (konu ve gövde yazılmaz).</summary>
+public sealed record QuoteShareRequest(
+    Guid? DocumentId, int? ValidDays, string? RecipientName, string? RecipientEmail, Guid? TemplateId = null, string? TemplateLanguage = null);
 
 public sealed record QuoteDecisionInfo(
     Guid Id, Guid ShareLinkId, Guid DocumentId, string DocumentSha256, string Decision, string SignerName, string? SignerEmail, string? SignerTitle,

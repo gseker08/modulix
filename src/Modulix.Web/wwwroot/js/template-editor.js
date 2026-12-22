@@ -5,6 +5,17 @@ document.addEventListener('focusin', function (event) {
 });
 
 window.modulixTemplateEditor = {
+    // Gönderim penceresinin zengin metin alanı (contenteditable). Yazılan HTML sunucuda doldurulup temizlenmiştir; gönderimde sunucu yeniden temizler.
+    setHtml: function (id, html) {
+        var element = document.getElementById(id);
+        if (!element) { return ''; }
+        element.innerHTML = html;
+        return element.innerHTML;
+    },
+    getHtml: function (id) {
+        var element = document.getElementById(id);
+        return element ? element.innerHTML : '';
+    },
     insertAtCaret: function (id, text) {
         var element = document.getElementById(id);
         if (!element) { return null; }
