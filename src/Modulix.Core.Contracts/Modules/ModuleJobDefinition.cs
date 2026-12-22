@@ -34,6 +34,15 @@ public sealed record ModuleJobDefinition(string Key, TimeSpan DefaultInterval, T
     /// </summary>
     public bool AllowsOwnerAuthority { get; init; }
 
+    /// <summary>
+    /// Açıksa firma işi duraklatamaz (sistem işleri ekranı): sistemin kendi bakım işleri (ör. geçmiş temizleme) duraklatılırsa kendini
+    /// temizleyemez. Varsayılan kapalıdır.
+    /// </summary>
+    public bool NotPausable { get; init; }
+
+    /// <summary>İşi duraklatılamaz işaretler (<c>with { NotPausable = true }</c> ile aynı).</summary>
+    public ModuleJobDefinition AsNotPausable() => this with { NotPausable = true };
+
     /// <summary>İşi sahip yetkisine izinli işaretler (<c>with { AllowsOwnerAuthority = true }</c> ile aynı).</summary>
     public ModuleJobDefinition WithOwnerAuthority() => this with { AllowsOwnerAuthority = true };
 
@@ -69,6 +78,12 @@ public sealed record ModuleJobResult(string? Summary = null, object? Details = n
     public bool IsWarning { get; init; }
 
     public bool HasMoreWork { get; init; }
+
+    /// <summary>
+    /// Turda işlenen kayıt sayısı (isteğe bağlı; sistem işleri geçmişi için). Verilmezse (null) tur "iş yapmadı" sayılır ve yalnızca
+    /// <see cref="Summary"/> dolu olduğunda geçmişe satır yazılır; sıfırdan büyükse tur geçmişe yazılır.
+    /// </summary>
+    public int? ProcessedCount { get; init; }
 
     public static ModuleJobResult Nothing { get; } = new();
 }

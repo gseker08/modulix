@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,7 @@ using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Events;
+using Modulix.Core.Jobs;
 using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Persistence;
@@ -90,6 +92,12 @@ public enum ModuleJobRunStatus
 
     /// <summary>Aynı iş aynı tenant için başka bir yerde çalışıyor; tur atlandı.</summary>
     Locked = 3,
+
+    /// <summary>Firma işi duraklatmış; iş çalışmadı (sistem işleri). Zamanlayıcı bunu <see cref="Locked"/> gibi sayar: hata değildir.</summary>
+    Paused = 4,
+
+    /// <summary>İş hata verdi; geçmişe yazıldı ve hata çağırana yeniden fırlatılır (durum yalnızca geçmiş kaydında kullanılır).</summary>
+    Failed = 5,
 }
 
 /// <summary>Bir tenant turunun sonucu; <see cref="Result"/> yalnızca <see cref="ModuleJobRunStatus.Completed"/> durumunda doludur.</summary>
@@ -101,17 +109,52 @@ public sealed record ModuleJobRun(ModuleJobRunStatus Status, ModuleJobResult? Re
 /// (<see cref="ModuleJobDefinition.Identity"/>) çalıştırılır ve değişiklikler kaydedilir. Kilidi alamayan çağrı turu atlar; aynı turun iki kez
 /// çalışması işin sorumluluğunda güvenlidir.
 /// </summary>
-public sealed class ModuleJobRunner(IServiceScopeFactory scopes, ModuleCatalog catalog, TimeProvider time, IConfiguration configuration)
+public sealed class ModuleJobRunner(
+    IServiceScopeFactory scopes, ModuleCatalog catalog, TimeProvider time, IConfiguration configuration, ILogger<ModuleJobRunner> logger)
 {
     /// <summary>Kilit adı işin anahtarından türer (ör. "modulix.orders.jobs:&lt;tenant&gt;").</summary>
     public static string LockResource(string jobKey, Guid tenantId) => $"modulix.{jobKey}:{tenantId:N}";
 
-    public async Task<ModuleJobRun> RunTenantAsync(string jobKey, Guid tenantId, CancellationToken cancellationToken)
+    public async Task<ModuleJobRun> RunTenantAsync(
+        string jobKey, Guid tenantId, CancellationToken cancellationToken, ModuleJobTrigger trigger = ModuleJobTrigger.Scheduled)
     {
         var (moduleKey, job) = catalog.FindJob(jobKey) ?? throw new InvalidOperationException($"Zamanlanmış iş tanımlı değil: '{jobKey}'.");
         var identity = catalog.FindSubscription(job.Identity)?.Subscription
             ?? throw new InvalidOperationException($"'{jobKey}' işinin sistem kimliği '{job.Identity}' katalogda yok.");
 
+        DateTimeOffset startedAt = time.GetUtcNow();
+        long startTicks = Stopwatch.GetTimestamp();
+        ModuleJobRun run;
+        try
+        {
+            run = await RunCoreAsync(jobKey, tenantId, moduleKey, job, identity, trigger, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Hata geçmişe yazılır (kilit RunCoreAsync'te bırakıldı) ve yeniden fırlatılır: zamanlayıcının ölçümü ve günlüğü değişmez.
+            string code = JobHistoryRules.ErrorCodeFor(exception);
+            await RecordAsync(tenantId, new JobRunReport(
+                jobKey, startedAt, ElapsedMs(startTicks), JobRunStatus.Failed, trigger, null, false, code, JobHistoryRules.MessageForError(code)), cancellationToken);
+            throw;
+        }
+
+        JobRunStatus status = run.Status switch
+        {
+            ModuleJobRunStatus.ModuleNotAllowed => JobRunStatus.Skipped,
+            ModuleJobRunStatus.Locked => JobRunStatus.Locked,
+            ModuleJobRunStatus.Paused => JobRunStatus.Paused,
+            _ => JobRunStatus.Completed,
+        };
+        int? processed = run.Result?.ProcessedCount;
+        await RecordAsync(tenantId, new JobRunReport(
+            jobKey, startedAt, ElapsedMs(startTicks), status, trigger, processed, !string.IsNullOrEmpty(run.Result?.Summary), null,
+            JobHistoryRules.MessageFor(status, processed, null)), cancellationToken);
+        return run;
+    }
+
+    private async Task<ModuleJobRun> RunCoreAsync(
+        string jobKey, Guid tenantId, string moduleKey, ModuleJobDefinition job, EventSubscription identity, ModuleJobTrigger trigger, CancellationToken cancellationToken)
+    {
         await using var scope = scopes.CreateAsyncScope();
         var tenantScopes = scope.ServiceProvider.GetRequiredService<ITenantScopeFactory>();
         await using var tenantScope = tenantScopes.Create(new TenantContext(tenantId, Guid.Empty, Guid.Empty));
@@ -119,6 +162,12 @@ public sealed class ModuleJobRunner(IServiceScopeFactory scopes, ModuleCatalog c
         if (!await services.GetRequiredService<IModuleLicense>().AllowsAsync(tenantId, moduleKey, job.RequiresWritableModule, cancellationToken))
         {
             return new ModuleJobRun(ModuleJobRunStatus.ModuleNotAllowed);
+        }
+
+        // Firma işi duraklatmışsa tur atlanır (duraklatma sonraki turdan geçerli, çalışan işi kesmez; "Şimdi çalıştır"ı da engeller).
+        if (!job.NotPausable && await services.GetRequiredService<IJobHistoryStore>().IsPausedAsync(jobKey, cancellationToken))
+        {
+            return new ModuleJobRun(ModuleJobRunStatus.Paused);
         }
 
         string lockResource = LockResource(jobKey, tenantId);
@@ -148,6 +197,24 @@ public sealed class ModuleJobRunner(IServiceScopeFactory scopes, ModuleCatalog c
             await ReleaseLockAsync(lockConnection, lockResource, cancellationToken);
         }
     }
+
+    // Geçmiş yazımı işin dışındadır: yeni tenant kapsamı ve kendi SaveChanges'i; hata günlüğe yazılıp yutulur (iş ve tur bozulmaz).
+    private async Task RecordAsync(Guid tenantId, JobRunReport report, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var tenantScopes = scope.ServiceProvider.GetRequiredService<ITenantScopeFactory>();
+            await using var tenantScope = tenantScopes.Create(new TenantContext(tenantId, Guid.Empty, Guid.Empty));
+            await tenantScope.ServiceProvider.GetRequiredService<IJobHistoryStore>().RecordAsync(report, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Tenant {TenantId} için {Job} işinin çalışma geçmişi yazılamadı.", tenantId, report.JobKey);
+        }
+    }
+
+    private static int ElapsedMs(long startTicks) => (int)Math.Min(int.MaxValue, Stopwatch.GetElapsedTime(startTicks).TotalMilliseconds);
 
     /// <summary>İşin çalışacağı tenant'lar: erişime açık (ADR-0028) ve modülü açık olanlar (tek platform sorgusu).</summary>
     public async Task<IReadOnlyList<Guid>> TenantIdsAsync(string moduleKey, CancellationToken cancellationToken)

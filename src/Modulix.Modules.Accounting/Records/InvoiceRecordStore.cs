@@ -395,6 +395,31 @@ internal sealed class SalesInvoiceRecordStore(AccountingStoreContext context) : 
         Field.Computed<Invoice>("sourceOrderNumber", i => i.SourceOrderNumber),
     ];
 
+    /// <summary>
+    /// Listede e-belge durumu (<c>eDocumentStatus</c>): faturanın etkin e-belgesinin, yoksa en son e-belgesinin durumu; hiç yoksa null.
+    /// e-belge bölümü kapalıysa ya da kullanıcı e-belgeyi göremiyorsa alan hiç eklenmez. Sayfa başına tek sorgu.
+    /// </summary>
+    protected override async Task ExtendPageAsync(IReadOnlyList<RecordData> records, CancellationToken cancellationToken)
+    {
+        if (records.Count == 0 || !await Context.CanSeeEDocumentsAsync(cancellationToken))
+        {
+            return;
+        }
+
+        List<Guid> ids = [.. records.Select(r => r.Id)];
+        var documents = await Context.Data.Set<EDocument>().AsNoTracking()
+            .Where(d => ids.Contains(d.InvoiceId))
+            .Select(d => new { d.InvoiceId, d.Status, d.CreatedAt })
+            .ToListAsync(cancellationToken);
+        Dictionary<Guid, string> statuses = documents.GroupBy(d => d.InvoiceId).ToDictionary(
+            g => g.Key,
+            g => g.OrderByDescending(d => EDocumentRules.IsActive(d.Status)).ThenByDescending(d => d.CreatedAt).First().Status);
+        foreach (RecordData record in records)
+        {
+            record.Values["eDocumentStatus"] = statuses.GetValueOrDefault(record.Id);
+        }
+    }
+
     protected override string ReadPermission => AccountingModule.Permissions.SalesInvoicesRead;
 
     protected override string WritePermission => AccountingModule.Permissions.SalesInvoicesWrite;

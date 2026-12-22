@@ -839,6 +839,7 @@ public sealed class CoreModule : IModule
         new(AuditedEntityKeys.NumberSeries, "Belge serisi", null, new Dictionary<string, string>
         {
             ["series"] = "Seri", ["prefix"] = "Önek", ["digits"] = "Basamak", ["reset"] = "Sıfırlama", ["nextNumber"] = "Sıradaki numara",
+            ["company"] = "Şirket",
         }, "series")
         {
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
@@ -1056,6 +1057,9 @@ public sealed class CoreModule : IModule
         // Zamanlanmış kur işinin kimliği (oturumsuz): yalnızca kur yazma iznini taşır, olay işlemez.
         EventSubscription.For<Currency.ExchangeRateJobAnchor>(
             Currency.ExchangeRateJob.Identity, [DomainEventTypes.RecordDeleted], [Modulix.Core.Contracts.Currency.CurrencyEntities.ExchangeRate], [Permissions.ManageExchangeRates]),
+        // İş geçmişi temizleme işinin kimliği (oturumsuz): izin taşımaz, olay işlemez.
+        EventSubscription.For<Jobs.JobHistoryCleanupAnchor>(
+            Jobs.JobHistoryCleanupJob.Identity, [DomainEventTypes.RecordDeleted], [AuditedEntityKeys.Webhook], []),
     ];
 
     /// <summary>
@@ -1070,6 +1074,8 @@ public sealed class CoreModule : IModule
         // Giden webhook teslimi (ADR-0064): kuyruk işi, dakikada bir; sırada iş kalırsa 5 saniye sonra.
         ModuleJobDefinition.For<Webhooks.WebhookDispatchJob>(Webhooks.WebhookDispatchJob.JobKey, TimeSpan.FromMinutes(1), Webhooks.WebhookDispatchJob.Identity)
             with { BusyInterval = TimeSpan.FromSeconds(5) },
+        // İş çalışma geçmişi temizliği (sistem işleri): günde bir; 30 günden eski satırları siler. Duraklatılamaz.
+        ModuleJobDefinition.For<Jobs.JobHistoryCleanupJob>(Jobs.JobHistoryCleanupJob.JobKey, TimeSpan.FromHours(24), Jobs.JobHistoryCleanupJob.Identity).AsNotPausable(),
     ];
 
     /// <summary>
@@ -1098,6 +1104,8 @@ public sealed class CoreModule : IModule
         services.AddScoped<Email.InboundMailAnchor>();
         services.AddScoped<Webhooks.WebhookDispatchJob>();
         services.AddScoped<Webhooks.WebhookDispatchAnchor>();
+        services.AddScoped<Jobs.JobHistoryCleanupJob>();
+        services.AddScoped<Jobs.JobHistoryCleanupAnchor>();
         services.AddScoped<Templates.TemplateFiller>();
 
         // "Onaya gönder" aksiyonu ve yayındaki süreç adı denetimi (Dilim 4c-2).
