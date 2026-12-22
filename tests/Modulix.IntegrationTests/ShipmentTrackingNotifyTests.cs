@@ -29,7 +29,7 @@ namespace Modulix.IntegrationTests;
 /// adres doğrulama ve değiştirme, kapalı ayar, tenant izolasyonu, yetki ve denetim kaydında adres sızıntısı yok.
 /// Bağlantı genel adresle kurulduğu için sunucu <c>App:PublicUrl</c> ayarlı ayrı bir host olarak açılır.
 /// </summary>
-public sealed class ShipmentTrackingNotifyTests : IClassFixture<ModulixApiFactory>, IDisposable
+public sealed class ShipmentTrackingNotifyTests : IClassFixture<ModulixApiFactory>
 {
     private const string Requests = "/api/records/logistics.transport-request";
     private const string Shipments = "/api/records/logistics.shipment";
@@ -43,10 +43,8 @@ public sealed class ShipmentTrackingNotifyTests : IClassFixture<ModulixApiFactor
     public ShipmentTrackingNotifyTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("public-url", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public void Dispose() => host.Dispose();
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 

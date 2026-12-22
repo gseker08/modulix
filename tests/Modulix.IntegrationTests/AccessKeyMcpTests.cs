@@ -21,7 +21,7 @@ namespace Modulix.IntegrationTests;
 /// Kişisel erişim anahtarı ve MCP bağlayıcısı (ADR-0047 Ek A): anahtar yönetimi, /api/mcp kimlik doğrulaması ve ret davranışı,
 /// tenant izolasyonu, şema ayrımı, ham anahtarın saklanmaması, hız sınırı ve çerez akışı gerilemesi.
 /// </summary>
-public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>
 {
     private const string Keys = "/api/account/access-keys";
     private const string Mcp = "/api/mcp";
@@ -35,12 +35,8 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>, IAsync
     public AccessKeyMcpTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("public-url", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     // ---- 1. Mutlu yol ----
 
