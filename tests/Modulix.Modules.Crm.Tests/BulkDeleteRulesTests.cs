@@ -148,6 +148,19 @@ public class BulkDeleteRulesTests
     }
 
     [Fact]
+    public void Monthly_end_of_month_anchor_does_not_drift_after_a_short_month()
+    {
+        DateTimeOffset feb28 = new(2027, 2, 28, 2, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(new DateTimeOffset(2027, 3, 31, 2, 0, 0, TimeSpan.Zero),
+            BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Monthly, feb28, feb28.AddHours(1), Utc));
+        // Ayın 15'inde planlanan iş kısa aydan etkilenmez.
+        DateTimeOffset jan15 = new(2027, 1, 15, 2, 0, 0, TimeSpan.Zero);
+        Assert.Equal(new DateTimeOffset(2027, 2, 15, 2, 0, 0, TimeSpan.Zero),
+            BulkDeleteRules.NextOccurrence(BulkDeleteRecurrence.Monthly, jan15, jan15.AddHours(1), Utc));
+    }
+
+    [Fact]
     public void Monthly_recurrence_uses_the_last_day_when_the_day_does_not_exist()
     {
         DateTimeOffset jan31 = new(2027, 1, 31, 2, 0, 0, TimeSpan.Zero);

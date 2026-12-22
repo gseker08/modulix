@@ -77,6 +77,8 @@ internal static class BulkDeleteRules
     /// <summary>Zamanlı işin ilk çalışması en çok bu kadar gün sonra olabilir.</summary>
     public const int MaxFirstRunDays = 366;
 
+    private static DateTime EndOfMonth(DateTime value) => new(value.Year, value.Month, DateTime.DaysInMonth(value.Year, value.Month), value.Hour, value.Minute, value.Second, value.Kind);
+
     /// <summary>
     /// Yinelenen işin bir sonraki yuvası: <paramref name="planned"/> yuvasından başlayıp yineleme adımıyla <paramref name="now"/>'dan sonraki ilk an
     /// (kaçırılan yuvalar tek çalışmayla geçilir, geriye dönük çalışma yok). Adım tenant saat diliminde yerel saatle atılır (gün saati korunur; saat
@@ -96,12 +98,15 @@ internal static class BulkDeleteRules
         }
 
         DateTime local = TimeZoneInfo.ConvertTime(planned, zone).DateTime;
+        // Ayın son gününde planlanan aylık iş "ayın son günü" çıpasını korur (31 → 28 → 31); aksi halde kısa ay yuvayı kalıcı olarak 28'e çekerdi.
+        bool endOfMonth = recurrence == BulkDeleteRecurrence.Monthly && local.Day == DateTime.DaysInMonth(local.Year, local.Month);
         for (int step = 1; step <= 20000; step++)
         {
             DateTime candidateLocal = recurrence switch
             {
                 BulkDeleteRecurrence.Daily => local.AddDays(step),
                 BulkDeleteRecurrence.Weekly => local.AddDays(7 * step),
+                _ when endOfMonth => EndOfMonth(local.AddMonths(step)),
                 _ => local.AddMonths(step),
             };
             DateTimeOffset candidate = ToInstant(candidateLocal, zone);
