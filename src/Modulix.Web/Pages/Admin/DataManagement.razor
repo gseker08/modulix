@@ -9,7 +9,7 @@
 <PageTitle>@Texts.Get("dedup.title") · Modulix</PageTitle>
 
 @* Veri yönetimi (ADR-0013 eki): CRM mükerrer algılama kuralları. Okuma crm.duplicate-rules.read, yazma crm.duplicate-rules.manage ister (sunucuda denetlenir).
-   Kural düzenleme durumu sayfada tutulur; sekmeler arasında geçmek girilenleri silmez. Mükerrer taraması sekmesi crm.duplicate-scans.run/.read ister (sunucuda denetlenir); toplu silme sonraki dilimdedir. *@
+   Kural düzenleme durumu sayfada tutulur; sekmeler arasında geçmek girilenleri silmez. Mükerrer taraması sekmesi crm.duplicate-scans.run/.read ister (sunucuda denetlenir); toplu silme sekmesi (BulkDeletePanel) crm.bulk-deletes.run/.read ister (sunucuda denetlenir). *@
 <AuthGate Module="@CrmAccess.ModuleKey" AnyPermission="@AllowedPermissions">
     <PageHeader Title="@Texts.Get("dedup.title")" Icon="layers" Subtitle="@Texts.Get("dedup.subtitle")" />
 
@@ -420,9 +420,9 @@
             <a class="btn btn-tonal" href="yonetim/gunluk/yeni">@Texts.Get("dedup.import.open")</a>
         </EmptyState>
     }
-    else
+    else if (tab == deleteTab)
     {
-        <EmptyState Icon="clock" Title="@Texts.Get("dedup.soon.title")" Text="@Texts.Get("dedup.soon.text")" />
+        <BulkDeletePanel />
     }
 </AuthGate>
 
@@ -434,7 +434,7 @@
     private const string OnSaveKey = "crm.duplicate-detection.on-save";
     private const string OnConvertKey = "crm.duplicate-detection.on-lead-convert";
 
-    // Sunucuda kural GET uçları crm.duplicate-rules.read ister; yönetme izni tek başına ekranı açmaz. Tarama izinleri (run/read) yalnız tarama sekmesini açar.
+    // Sunucuda kural GET uçları crm.duplicate-rules.read ister; yönetme izni tek başına ekranı açmaz. Tarama ve toplu silme izinleri (run/read) yalnız kendi sekmesini açar.
     private static readonly IReadOnlyList<string> AllowedPermissions = DuplicateScanText.PageAccess;
 
     private sealed class ConditionRow
@@ -501,6 +501,11 @@
             // Kural okuma izni yok: yalnız tarama sekmesi açılır.
             tab = scanTab;
             await LoadScansAsync();
+        }
+        else if (BulkDeleteText.CanView(Session.Can(CrmAccess.BulkDeletesRun), Session.Can(CrmAccess.BulkDeletesRead)))
+        {
+            // Yalnız toplu silme izni var: o sekme açılır.
+            tab = deleteTab;
         }
 
         loading = false;
