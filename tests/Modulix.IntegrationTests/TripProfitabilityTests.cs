@@ -591,6 +591,46 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Null((await SingleTripAsync(managerA)).Values["costAllocation"]);
     }
 
+    [Fact]
+    public async Task Trip_allocation_is_not_found_outside_the_users_company_scope()
+    {
+        var s = await SetUpAsync();
+        var second = await factory.CreateCompanyAsync(s.TenantId, "İkinci Şirket");
+        var first = await factory.CreateCompanyAsync(s.TenantId, "Ana Şirket", isDefault: true);
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(s.Manager.Id, s.TenantId), first.Id);
+        var secondCompanyUser = s.Unassigned;
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(secondCompanyUser.Id, s.TenantId), second.Id);
+        await factory.CreateRoleAsync(s.TenantId, [TripsRead, TripsWrite], Scope.All, secondCompanyUser);
+        using var manager = await LoginAsync(s.Manager);
+        using var outsider = await LoginAsync(secondCompanyUser);
+        await CompletedTripAsync(s, manager, [1_000m], null, []);
+        var trip = await SingleTripAsync(manager);
+
+        // Aynı üye kendi şirketinin seferinde tipi değiştirebilir: ret izin eksikliğinden değil, şirket kapsamındandır.
+        var own = await PostAsync(outsider, Trips, new JsonObject { ["plannedStart"] = Iso(Today.AddDays(1)) });
+        Assert.Equal(HttpStatusCode.OK, (await SetAllocationAsync(outsider, own.Id, "weight", own.Version)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SetAllocationAsync(outsider, trip.Id, "equal", trip.Version)).StatusCode);
+        var unchanged = await GetOkAsync<RecordResponse>(manager, $"{Trips}/{trip.Id}");
+        Assert.Null(unchanged.Values["costAllocation"]);
+        Assert.Equal(trip.Version, unchanged.Version);
+    }
+
+    [Theory]
+    [InlineData("customers")]
+    [InlineData("routes")]
+    [InlineData("routes/export")]
+    public async Task Trip_is_not_a_valid_report_allocation_parameter(string path)
+    {
+        var s = await SetUpAsync();
+        using var reader = await LoginAsync(s.Reader);
+
+        var response = await reader.GetAsync($"/api/logistics/profitability/{path}?{Range}&allocation=trip");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(await ExportEntriesAsync(s.TenantId, RoutesAuditKey));
+    }
+
     // --- yardımcılar ---
 
     private static Task<HttpResponseMessage> SetAllocationAsync(HttpClient client, Guid tripId, string? value, long version) =>
@@ -715,7 +755,7 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         return trip;
     }
 
-    private sealed record Setup(Guid TenantId, Guid CustomerId, string CustomerName, ModulixUser Admin, ModulixUser Manager, ModulixUser Reader, ModulixUser NoFreight, ModulixUser NoTrips, ModulixUser NoExpenses);
+    private sealed record Setup(Guid TenantId, Guid CustomerId, string CustomerName, ModulixUser Admin, ModulixUser Manager, ModulixUser Reader, ModulixUser NoFreight, ModulixUser NoTrips, ModulixUser NoExpenses, ModulixUser Unassigned);
 
     private async Task<Setup> SetUpAsync()
     {
@@ -728,6 +768,7 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         var noFreight = await factory.CreateUserAsync(tenant);
         var noTrips = await factory.CreateUserAsync(tenant);
         var noExpenses = await factory.CreateUserAsync(tenant);
+        var unassigned = await factory.CreateUserAsync(tenant);
         using (var scope = factory.OpenScope(tenant.Id))
         {
             var roles = scope.ServiceProvider.GetRequiredService<IRoleService>();
@@ -744,7 +785,7 @@ public class TripProfitabilityTests(ModulixApiFactory factory) : IClassFixture<M
         using var adminClient = await LoginAsync(admin);
         string name = $"Müşteri {Guid.NewGuid():N}"[..20];
         var customer = await PostAsync(adminClient, Parties, new JsonObject { ["name"] = name, ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] });
-        return new Setup(tenant.Id, customer.Id, name, admin, manager, reader, noFreight, noTrips, noExpenses);
+        return new Setup(tenant.Id, customer.Id, name, admin, manager, reader, noFreight, noTrips, noExpenses, unassigned);
     }
 
     private static Task<TripProfitabilityDto> TripsAsync(HttpClient client, string query) =>
