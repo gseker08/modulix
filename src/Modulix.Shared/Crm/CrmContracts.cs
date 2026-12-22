@@ -89,6 +89,8 @@ public static class CrmAccess
     public const string DuplicateRulesManage = "crm.duplicate-rules.manage";
     public const string DuplicateScansRun = "crm.duplicate-scans.run";
     public const string DuplicateScansRead = "crm.duplicate-scans.read";
+    public const string BulkDeletesRun = "crm.bulk-deletes.run";
+    public const string BulkDeletesRead = "crm.bulk-deletes.read";
     public const string QuickCampaignsRead = "crm.quick-campaigns.read";
     public const string QuickCampaignsRun = "crm.quick-campaigns.run";
     public const string ForecastsRead = "crm.forecasts.read";
