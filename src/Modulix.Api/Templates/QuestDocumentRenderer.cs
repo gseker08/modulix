@@ -1,7 +1,9 @@
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Modulix.Core.Templates;
 using Modulix.Core.Templates.Documents;
+using QuestPDF.Drawing;
 using QuestPDF.Drawing.Exceptions;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -10,10 +12,12 @@ using QuestPDF.Infrastructure;
 namespace Modulix.Api.Templates;
 
 /// <summary>
-/// Belge şablonunun QuestPDF uygulaması (ADR-0066 dilim d4): A4 dikey, gömülü Lato. Dış kaynak indirilmez. Aynı anda en çok iki belge çizilir.
+/// Belge şablonunun QuestPDF uygulaması (ADR-0066 dilim d4): A4 dikey, gömülü Lato; Lato'da olmayan karakter (ör. ₼) için gömülü Noto Sans. Dış kaynak indirilmez. Aynı anda en çok iki belge çizilir.
 /// </summary>
 internal sealed partial class QuestDocumentRenderer : IDocumentRenderer, IDisposable
 {
+    private const string FallbackFontFamily = "Noto Sans";
+
     private static readonly TimeSpan GateTimeout = TimeSpan.FromSeconds(30);
 
     private readonly SemaphoreSlim gate = new(2);
@@ -22,6 +26,18 @@ internal sealed partial class QuestDocumentRenderer : IDocumentRenderer, IDispos
     {
         // QuestPDF Community lisansı (docs/adr/0019-teklif-yonetimi.md).
         QuestPDF.Settings.License = LicenseType.Community;
+        RegisterFallbackFonts();
+    }
+
+    // Yedek yazı tipi süreçte bir kez kaydedilir; iki ailede de olmayan karakter (ör. emoji) yine belgeyi reddettirir.
+    private static void RegisterFallbackFonts()
+    {
+        Assembly assembly = typeof(QuestDocumentRenderer).Assembly;
+        foreach (string name in assembly.GetManifestResourceNames().Where(n => n.EndsWith(".ttf", StringComparison.Ordinal)))
+        {
+            using Stream stream = assembly.GetManifestResourceStream(name)!;
+            FontManager.RegisterFontFromStream(stream);
+        }
     }
 
     public async Task<byte[]> RenderAsync(DocumentRenderModel model, CancellationToken cancellationToken)
@@ -74,7 +90,7 @@ internal sealed partial class QuestDocumentRenderer : IDocumentRenderer, IDispos
         {
             page.Size(PageSizes.A4);
             page.Margin(model.MarginMm, Unit.Millimetre);
-            page.DefaultTextStyle(style => style.FontSize(10).FontColor("#111111"));
+            page.DefaultTextStyle(style => style.FontFamily("Lato", FallbackFontFamily).FontSize(10).FontColor("#111111"));
             if (model.Watermark is { } watermark)
             {
                 page.Background().AlignCenter().AlignMiddle().Text(watermark).FontSize(96).Bold().FontColor("#E6E6E6");
