@@ -79,7 +79,7 @@ public static class UserEndpoints
     /// </summary>
     private static async Task<IResult> ExportAsync(
         string? search, UserStatus? status, Guid? roleId, bool? twoFactor, Guid? businessUnitId, string? sort,
-        IUserAdministration admin, ITenantSettings settings, IRecordExportAudit exportAudit, CancellationToken ct)
+        IUserAdministration admin, ITenantSettings settings, IRecordExportAudit exportAudit, ILocalizer localizer, CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(sort) && !UserSortKeys.All.Contains(sort))
         {
@@ -100,7 +100,21 @@ public static class UserEndpoints
 
         TimeZoneInfo zone = RegionalTime.Find(await settings.GetValueAsync(CoreModule.SettingKeys.TimeZone, ct));
         var csv = new StringBuilder();
-        csv.Append(AdminCsv.Row(["Ad", "E-posta", "Departman", "Roller", "Durum", "Son giriş"]));
+        csv.Append(AdminCsv.Row(
+        [
+            await localizer.TextAsync("common.field.name", ct),
+            await localizer.TextAsync("common.field.email", ct),
+            await localizer.TextAsync("admin.unit", ct),
+            await localizer.TextAsync("admin.teams.col.roles", ct),
+            await localizer.TextAsync("common.field.status", ct),
+            await localizer.TextAsync("admin.users.col.lastSignIn", ct),
+        ]));
+        var statuses = new Dictionary<MembershipStatus, string>
+        {
+            [MembershipStatus.Active] = await localizer.TextAsync("admin.user-status.active", ct),
+            [MembershipStatus.Disabled] = await localizer.TextAsync("admin.user-status.disabled", ct),
+            [MembershipStatus.Invited] = await localizer.TextAsync("admin.user-status.invited", ct),
+        };
         foreach (TenantUser user in result.Items)
         {
             csv.Append(AdminCsv.Row(
@@ -109,7 +123,7 @@ public static class UserEndpoints
                 user.Email,
                 user.BusinessUnitName,
                 string.Join(", ", user.Roles.Select(r => r.Name)),
-                StatusText(user.Status),
+                statuses.GetValueOrDefault(user.Status) ?? user.Status.ToString(),
                 user.LastSignInAt is { } last
                     ? RegionalTime.ToLocal(last, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
                     : null,
@@ -145,14 +159,6 @@ public static class UserEndpoints
         await exportAudit.RecordAsync(CoreModule.AuditedEntityKeys.Membership, result.Items.Count, filters, null, ct);
         return AdminCsv.File(csv.ToString(), FormattableString.Invariant($"kullanicilar-{RegionalTime.ToLocal(DateTimeOffset.UtcNow, zone):yyyy-MM-dd}.csv"));
     }
-
-    private static string StatusText(MembershipStatus status) => status switch
-    {
-        MembershipStatus.Active => "Etkin",
-        MembershipStatus.Disabled => "Devre dışı",
-        MembershipStatus.Invited => "Davet bekliyor",
-        _ => status.ToString(),
-    };
 
     /// <summary>
     /// "Yönetici yap": gövde isteğe bağlıdır (gerekçe, en çok 500 karakter) ve <see cref="DisableAsync"/> gibi elle okunur.

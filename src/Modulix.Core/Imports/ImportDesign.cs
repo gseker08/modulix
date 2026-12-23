@@ -180,8 +180,8 @@ public static class ImportDesignRules
                 else if (names.FirstOrDefault(n => n.Name == name && n.Key != key) is { Name: not null } taken)
                 {
                     errors.Add(new RecordFieldError(key, taken.Key.Length == 0
-                        ? $"'{alias}' hata raporunun sütun adıdır, eşlemede kullanılamaz."
-                        : $"'{alias}' başka bir sütunun adı; eşlemede kullanılamaz."));
+                        ? ServerMessages.Import.AliasIsErrorColumn(alias)
+                        : ServerMessages.Import.AliasIsOtherColumn(alias)));
                 }
                 else if (!claimed.TryAdd(name, key) && claimed[name] != key)
                 {
