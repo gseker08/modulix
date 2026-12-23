@@ -227,6 +227,9 @@ public static class PersistenceSetup
         services.AddScoped<Modulix.Core.Webhooks.IWebhookAdministration, Modulix.Infrastructure.Webhooks.WebhookAdministration>();
         services.AddScoped<Modulix.Core.Webhooks.IWebhookOutbox, Modulix.Infrastructure.Webhooks.WebhookOutbox>();
         services.AddScoped<Modulix.Core.Jobs.IJobHistoryStore, Modulix.Infrastructure.Jobs.JobHistoryStore>();
+        services.AddScoped<Modulix.Core.Contracts.Modules.IPendingWorkProvider, Modulix.Infrastructure.Jobs.EmailQueuePendingProvider>();
+        services.AddScoped<Modulix.Core.Contracts.Modules.IPendingWorkProvider, Modulix.Infrastructure.Jobs.ImportPendingProvider>();
+        services.AddScoped<Modulix.Core.Jobs.PendingWorkAggregator>();
         services.AddScoped<Modulix.Core.Webhooks.IWebhookDispatcher, Modulix.Infrastructure.Webhooks.WebhookDispatcher>();
         services.AddScoped<Modulix.Core.Templates.ITemplateAdministration, Modulix.Infrastructure.Templates.TemplateAdministration>();
         services.AddScoped<Modulix.Infrastructure.Templates.TemplateGuard>();

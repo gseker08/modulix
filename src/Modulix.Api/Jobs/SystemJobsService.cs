@@ -77,6 +77,7 @@ public sealed class SystemJobsService(
     IAuditWriter audit,
     IRecordExportAudit exportAudit,
     ModuleJobRunner runner,
+    PendingWorkAggregator pending,
     TimeProvider time,
     ILocalizer localizer,
     IHostApplicationLifetime lifetime,
@@ -168,6 +169,22 @@ public sealed class SystemJobsService(
         });
         IOrderedEnumerable<SystemJobDto> ordered = descending ? rows.OrderByDescending(selector, comparer) : rows.OrderBy(selector, comparer);
         return ordered.ThenBy(r => r.Key, StringComparer.Ordinal);
+    }
+
+    // ---- Bekleyen işler ----
+
+    /// <summary>Oturum firmasının bekleyen işleri (salt okunur): modülü firmada kapalı sağlayıcılar atlanır, hatalı sağlayıcı yalnızca kendi satırlarını düşürür.</summary>
+    public async Task<IReadOnlyList<PendingWorkDto>> ListPendingAsync(CancellationToken cancellationToken)
+    {
+        RequireTenant();
+        List<PendingWorkDto> rows = [];
+        foreach (PendingWorkItem item in await pending.ListAsync(cancellationToken))
+        {
+            rows.Add(new PendingWorkDto(
+                item.Key, item.LabelKey, await Text(item.LabelKey, item.Key, cancellationToken), item.Count, item.OldestAt, item.State, item.LinkPath));
+        }
+
+        return rows;
     }
 
     // ---- Duraklat / sürdür ----

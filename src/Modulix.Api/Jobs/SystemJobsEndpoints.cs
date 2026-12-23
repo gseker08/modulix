@@ -37,6 +37,10 @@ public static class SystemJobsEndpoints
                 await service.ExportRunsCsvAsync(job, result, from, to, ct), CsvContentType, $"sistem-isleri-gecmisi-{DateTime.UtcNow:yyyy-MM-dd}.csv")))
             .RequireAnyPermission(CoreModule.Permissions.ReadJobs, CoreModule.Permissions.ManageJobs);
 
+        group.MapGet("/pending", (SystemJobsService service, CancellationToken ct) =>
+            RunAsync(async () => Results.Ok(await service.ListPendingAsync(ct))))
+            .RequireAnyPermission(CoreModule.Permissions.ReadJobs, CoreModule.Permissions.ManageJobs);
+
         group.MapPost("/{key}/pause", (string key, SystemJobsService service, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await service.PauseAsync(key, ct))))
             .RequirePermission(CoreModule.Permissions.ManageJobs);
