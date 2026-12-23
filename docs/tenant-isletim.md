@@ -182,6 +182,8 @@ onların bağlamını kurup (oturum değeri → RLS) olayları işler; sağlık 
 tek sorguyla okur. Teklif süre dolumu işleyicisi CRM modülü açık tenant'larda tenant bağlamıyla döner (teklif tabloları
 RLS altındadır, çapraz tenant okunamaz). Teklif süre dolumu kilidi tenant başınadır (`sp_getapplock`, kaynak adı tenant kimliğini içerir). Sözleşme zamanlanmış işleri (`ContractJobsWorker`; yenileme/fesih/yürürlük geçişi, hatırlatma ve eskalasyon, imza süre dolumu, taahhüt değerlendirmesi) sözleşme modülü açık her tenant'ı ayrı tenant bağlamı ve `contracts.scheduler` sistem kimliğiyle, tenant başına `sp_getapplock` kilidiyle çalıştırır; birden çok örnek aynı tenant'ı aynı anda işlemez. `ContractJobs:WorkerEnabled` (varsayılan `true`) ve `ContractJobs:PollIntervalSeconds` (varsayılan 900) ile yapılandırılır; testler işçiyi kapatır. Otomatik uzatma tenant ayarıyla açılana kadar (`contracts.renewal.allow-auto`) hiçbir sözleşme kendiliğinden uzatılmaz. Outbox ve teslim tabloları RLS dışıdır; `ModulixDbContext` bu iki tabloya aktif tenant sorgu filtresi uygular, ham SQL de `TenantId` ile süzer.
 
+Teklif belgesi taşıma işi (`crm.quote-document-move`, ADR-0040) eski teklif PDF'lerini CRM modülü yazılabilir her tenant için tur başına 10 belge olarak dosya deposuna kopyalar (varsayılan 300 sn; `Jobs:crm.quote-document-move:Enabled|IntervalSeconds`). Salt okunur ya da kapalı modülde taşımaz. Kalan satır sayısı: `SELECT COUNT(*) FROM crm.QuoteDocuments WHERE FileId IS NULL` (tenant oturum bağlamında); içerik sütunu her tenant'ta 0 olmadan düşürülmez.
+
 ## Giden webhook çıkış vekili (ADR-0064)
 
 Webhook istekleri varsayılan olarak doğrudan çıkar ve hedef adres bağlantı anında denetlenir (yerel/özel ağ engelli). Çıkışın sabit bir IP'den ya da kurumsal vekilden yapılması gerekiyorsa `Webhooks:ProxyUrl` (ör. `http://egress-proxy:3128`) ayarlanır. Bu durumda uygulama hedef adı yalnızca gönderimden önce denetler; vekil iç ağa (özel aralıklar, bulut metadata adresi) çıkışı kendi kuralıyla engellemelidir.
@@ -214,7 +216,8 @@ gerekirse yedek ayrı bir sunucuya yüklenir ve o tenant oradan dışa aktarıl�
 (`Storage:LocalRoot`; boşsa uygulamanın çalışma dizini altında `App_Data/blobs`). **Veritabanı yedeği dosya içeriğini kapsamaz**: dizin de
 aynı zamanda yedeklenmeli ve geri yüklemede veritabanıyla aynı ana döndürülmelidir (aksi halde üst veri olup içeriği olmayan dosyalar 404 verir).
 Dizin web köküne ve statik dosya sunumuna dışında kalmalı; konteynerde kalıcı bir birime bağlanmalıdır. Yerel disk yalnızca tek düğümlü kurulum içindir.
-Tek dosya sınırı `Storage:MaxFileBytes` (varsayılan 10 MB).
+Tek dosya sınırı `Storage:MaxFileBytes` (varsayılan 10 MB); sistemin ürettiği belgelere (teklif PDF'i) uygulanmaz.
+Teklif PDF'leri de bu depodadır: depo yedeklenmezse ya da erişilemezse müşteri sayfasındaki belge indirilemez.
 
 **Çok düğümlü dağıtım: S3 uyumlu nesne deposu.** `Storage:Provider=S3` ile içerik bir kovada tutulur (AWS S3, Cloudflare R2, Ceph RGW, Versity vb.):
 `Storage:S3:Bucket` (zorunlu; kovayı uygulama oluşturmaz), `Storage:S3:ServiceUrl` (AWS dışı uç nokta; boşsa AWS bölge uç noktası),

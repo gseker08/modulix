@@ -16,6 +16,8 @@ internal sealed class QuoteDocumentConfiguration : IEntityTypeConfiguration<Quot
         builder.Property(d => d.Content).HasColumnType("varbinary(max)").IsRequired();
         // Teklif sürümü (revizyon) başına tek resmî belge; eşzamanlı ikinci üretim burada elenir.
         builder.HasIndex(d => new { d.TenantId, d.QuoteId }).IsUnique().HasDatabaseName("UX_QuoteDocuments_Quote");
+        // Depoya taşınmamış eski belgeler (crm.quote-document-move işi); taşıma bitince dizin boşalır.
+        builder.HasIndex(d => new { d.TenantId, d.CreatedAt }).HasFilter("[FileId] IS NULL").HasDatabaseName("IX_QuoteDocuments_Unmoved");
         builder.HasOne<Quote>().WithMany().HasForeignKey(d => new { d.TenantId, d.QuoteId })
             .HasPrincipalKey(q => new { q.TenantId, q.Id }).OnDelete(DeleteBehavior.Restrict);
     }

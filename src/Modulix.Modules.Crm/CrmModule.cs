@@ -1510,6 +1510,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     IReadOnlyList<ModuleJobDefinition> IModule.Jobs { get; } =
     [
         ModuleJobDefinition.For<QuoteExpiryJob>(QuoteExpiryJob.JobKey, TimeSpan.FromSeconds(300), QuoteExpiryJob.Identity) with { LegacySection = "QuoteExpiry" },
+        // Eski teklif PDF'lerini ortak dosya deposuna kopyalar (ADR-0040); geçicidir, içerik sütunu düşürülürken kaldırılır.
+        ModuleJobDefinition.For<QuoteDocumentMove>(QuoteDocumentMove.JobKey, TimeSpan.FromSeconds(300), QuoteDocumentMove.Identity),
         ModuleJobDefinition.For<LeadScoreJob>(LeadScoreJob.JobKey, TimeSpan.FromMinutes(5), LeadScoreJob.Identity),
         ModuleJobDefinition.For<DuplicateScanCleanupJob>(DuplicateScanCleanupJob.JobKey, TimeSpan.FromHours(24), DuplicateScanCleanupJob.Identity),
         ModuleJobDefinition.For<EmailBccCleanupJob>(EmailBccCleanupJob.JobKey, TimeSpan.FromHours(1), EmailBccCleanupJob.Identity),
@@ -1580,6 +1582,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.Activity],
             [Permissions.ActivitiesRead, Permissions.ActivitiesWrite]),
+        // Eski teklif belgesi taşıma işinin sistem kimliği: olay işlemez, yalnızca izinlerini tanımlar.
+        EventSubscription.For<QuoteDocumentMoveAnchor>(
+            QuoteDocumentMove.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.Quote],
+            [Permissions.QuotesRead]),
         EventSubscription.For<QuoteExpiryAnchor>(
             QuoteExpiryJob.Identity,
             [DomainEventTypes.RecordDeleted],
@@ -1757,6 +1765,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<QuoteMarkers>();
         services.AddScoped<IQuoteExpiry, QuoteExpiry>();
         services.AddScoped<QuoteExpiryJob>();
+        services.AddScoped<QuoteDocumentMove>();
+        services.AddScoped<QuoteDocumentMoveAnchor>();
         services.AddScoped<IAcceptedQuoteSource, AcceptedQuoteSource>();
         services.AddScoped<IQuoteOpportunitySync, QuoteOpportunitySync>();
         services.AddScoped<IQuoteOpportunityLineImporter, QuoteOpportunityLineImporter>();
