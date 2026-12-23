@@ -157,6 +157,13 @@ public class ModulixDbContext(
 
     public DbSet<Notification> Notifications => Set<Notification>();
 
+    /// <summary>Platform sistem duyuruları (ADR-0073); firmaya görünürlük <c>SystemAnnouncementVisibility</c> ile çözülür.</summary>
+    public DbSet<Modulix.Core.Announcements.SystemAnnouncement> SystemAnnouncements => Set<Modulix.Core.Announcements.SystemAnnouncement>();
+
+    public DbSet<Modulix.Core.Announcements.SystemAnnouncementTarget> SystemAnnouncementTargets => Set<Modulix.Core.Announcements.SystemAnnouncementTarget>();
+
+    public DbSet<Modulix.Core.Announcements.SystemAnnouncementRead> SystemAnnouncementReads => Set<Modulix.Core.Announcements.SystemAnnouncementRead>();
+
     public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
 
     public DbSet<AutomationRuleVersion> AutomationRuleVersions => Set<AutomationRuleVersion>();

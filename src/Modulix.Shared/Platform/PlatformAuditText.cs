@@ -25,6 +25,11 @@ public static class PlatformAuditText
         ("tenant.billing-created", "Ödeme kaydı açıldı"),
         ("tenant.billing-paid", "Ödeme alındı"),
         ("tenant.billing-cancelled", "Ödeme kaydı iptal edildi"),
+        ("system-announcement.created", "Sistem duyurusu oluşturuldu"),
+        ("system-announcement.updated", "Sistem duyurusu güncellendi"),
+        ("system-announcement.published", "Sistem duyurusu yayınlandı"),
+        ("system-announcement.withdrawn", "Sistem duyurusu geri çekildi"),
+        ("system-announcement.deleted", "Sistem duyurusu silindi"),
     ];
 
     public static string Of(string action) => All.FirstOrDefault(a => a.Action == action).Text ?? action;

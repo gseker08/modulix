@@ -32,6 +32,13 @@ public static class PlatformAuditActions
     /// <summary>Komut satırından tenant verisinin dışa aktarılması / silinmesi (ADR-0020 Dilim 3); işleten kullanıcı bilinmez, ayrıntıda kaynak "cli"dir.</summary>
     public const string TenantExported = "tenant.exported";
     public const string TenantDeleted = "tenant.deleted";
+
+    /// <summary>Sistem duyuruları (ADR-0073); firma hedeflemediği için <c>TargetTenantId</c> boştur.</summary>
+    public const string SystemAnnouncementCreated = "system-announcement.created";
+    public const string SystemAnnouncementUpdated = "system-announcement.updated";
+    public const string SystemAnnouncementPublished = "system-announcement.published";
+    public const string SystemAnnouncementWithdrawn = "system-announcement.withdrawn";
+    public const string SystemAnnouncementDeleted = "system-announcement.deleted";
 }
 
 /// <summary>
