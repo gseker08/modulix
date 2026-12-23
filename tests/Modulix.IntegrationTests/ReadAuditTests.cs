@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Modules;
 using Modulix.Core.Platform;
@@ -76,6 +79,43 @@ public class ReadAuditTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
             Assert.True(i.ValuesHidden);
             Assert.Null(i.RecordTitle);
         });
+    }
+
+    [Fact]
+    public async Task A_repeated_view_is_recorded_again_only_after_the_window_expires()
+    {
+        // Satırın OccurredAt değeri gerçek saatten gelir; ilerletilen saat yalnızca tekilleştirme penceresinin başlangıcını kaydırır.
+        var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        using var timed = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(time);
+        }));
+        var tenant = await CrmTenantAsync();
+        var user = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [ManageSettings, CompaniesRead, CompaniesWrite], user);
+        using var client = timed.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = true,
+            AllowAutoRedirect = false,
+        });
+        Assert.Equal(HttpStatusCode.OK,
+            (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(user.Email!, ModulixApiFactory.Password))).StatusCode);
+        CompanyDto company = await CreateCompanyAsync(client);
+        await SaveAsync(client, CompanyViews, Company, 0);
+        string url = $"/api/crm/companies/{company.Id}";
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode);
+        Assert.Single(await ViewsAsync(tenant.Id, company.Id));
+
+        time.Advance(TimeSpan.FromMinutes(14));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode);
+        Assert.Single(await ViewsAsync(tenant.Id, company.Id));
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode);
+        Assert.Equal(2, (await ViewsAsync(tenant.Id, company.Id)).Count);
     }
 
     [Fact]

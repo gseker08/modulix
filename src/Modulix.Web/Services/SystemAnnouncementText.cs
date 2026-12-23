@@ -49,6 +49,41 @@ public static class SystemAnnouncementText
         _ => "alert-info",
     };
 
+    /// <summary>Üst bantta kısaltılmadan gösterilen en uzun metin ve en çok satır; aşan metin aç/kapa ile okunur.</summary>
+    public const int BannerMaxLength = 200;
+
+    public const int BannerMaxLines = 2;
+
+    public static bool IsLongBody(string body)
+    {
+        string text = body.TrimEnd();
+        return text.Length > BannerMaxLength || text.Count(c => c == '\n') >= BannerMaxLines;
+    }
+
+    /// <summary>Uzun metnin ilk satırları ve karakterleri, sonuna "…" eklenmiş hâli; kısa metin olduğu gibi döner.</summary>
+    public static string ShortBody(string body)
+    {
+        if (!IsLongBody(body))
+        {
+            return body;
+        }
+
+        string text = string.Join('\n', body.TrimEnd().Split('\n').Take(BannerMaxLines)).TrimEnd();
+        if (text.Length > BannerMaxLength)
+        {
+            // Mümkünse sözcük ortasından bölünmez; vekil çift (emoji) hiçbir durumda ikiye ayrılmaz.
+            int cut = text.LastIndexOfAny([' ', '\n'], BannerMaxLength);
+            if (cut < BannerMaxLength / 2)
+            {
+                cut = char.IsHighSurrogate(text[BannerMaxLength - 1]) ? BannerMaxLength - 1 : BannerMaxLength;
+            }
+
+            text = text[..cut].TrimEnd();
+        }
+
+        return text + "…";
+    }
+
     public static string Status(SystemAnnouncementStatusDto status) => status switch
     {
         SystemAnnouncementStatusDto.Published => Texts.GetOr("system-announcement.status.published", "Yayında"),

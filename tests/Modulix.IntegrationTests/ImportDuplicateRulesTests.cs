@@ -2,8 +2,15 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
+using Modulix.Modules.Crm.Contracts.Duplicates;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Imports;
@@ -125,7 +132,74 @@ public class ImportDuplicateRulesTests(ModulixApiFactory factory) : IClassFixtur
         Assert.DoesNotContain(result.Issues.Items, i => i.Message.Contains("Beta Nakliyat") || i.Message.Contains("Ad ilk 4"));
     }
 
-    private sealed record Setup(Core.Platform.Tenant Tenant, HttpClient Admin);
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_failing_rule_check_falls_back_to_the_fixed_check_and_does_not_stop_the_import(bool throws)
+    {
+        Setup s = await SetUpAsync();
+        await CompanyAsync(s.Admin, "Acme");
+        var check = new FailingDuplicateCheck(throws);
+        using var broken = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<ICrmDuplicateCheck>();
+            services.AddSingleton<ICrmDuplicateCheck>(check);
+        }));
+        using HttpClient client = broken.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = true,
+            AllowAutoRedirect = false,
+        });
+        Assert.Equal(HttpStatusCode.OK,
+            (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(s.AdminEmail, ModulixApiFactory.Password))).StatusCode);
+
+        ImportRunDetailDto result = await RunAsync(client, "Firma adı\r\nAcme\r\nTamamen Farklı\r\n");
+
+        Assert.Equal(2, check.RowCalls);
+        Assert.Equal((2, 0), (result.Run.CreatedCount, result.Run.FailedCount));
+        ImportIssueDto issue = Assert.Single(result.Issues.Items);
+        Assert.Equal((2, "duplicate-possible", "Warning"), (issue.RowNo, issue.Code, issue.Severity));
+        Assert.DoesNotContain("Mükerrer kural", issue.Message);
+    }
+
+    [Fact]
+    public async Task Rule_warnings_are_written_in_the_language_of_the_member_who_started_the_import()
+    {
+        Setup s = await SetUpAsync();
+        await CompanyAsync(s.Admin, "Beta Nakliyat");
+        await PublishNamePrefixRuleAsync(s.Admin, "Ad ilk 4");
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Users.Where(u => u.Email == s.AdminEmail)
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.PreferredLanguage, "en"));
+        }
+
+        ImportRunDetailDto result = await RunAsync(s.Admin, "Firma adı\r\nBetamax Ltd\r\n");
+
+        Assert.Equal(
+            "Duplicate rule: Ad ilk 4 (matching record: Beta Nakliyat); the row is still imported.",
+            Assert.Single(result.Issues.Items).Message);
+    }
+
+    private sealed class FailingDuplicateCheck(bool throws) : ICrmDuplicateCheck
+    {
+        private int rowCalls;
+
+        public int RowCalls => rowCalls;
+
+        public Task<bool> IsApplicableAsync(string entityKey, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<CrmDuplicateCheckResult> CheckImportRowAsync(CrmDuplicateQuery query, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref rowCalls);
+            return throws
+                ? throw new InvalidOperationException("Sınama: mükerrer denetimi hata verdi.")
+                : Task.FromResult(new CrmDuplicateCheckResult(true, [], "Sınama hatası."));
+        }
+    }
+
+    private sealed record Setup(Core.Platform.Tenant Tenant, HttpClient Admin, string AdminEmail);
 
     private async Task<Setup> SetUpAsync()
     {
@@ -133,7 +207,7 @@ public class ImportDuplicateRulesTests(ModulixApiFactory factory) : IClassFixtur
         await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
         ModulixUser admin = await factory.CreateUserAsync(tenant);
         await factory.CreateRoleAsync(tenant.Id, AdminPermissions, admin);
-        return new Setup(tenant, await LoginAsync(admin.Email!));
+        return new Setup(tenant, await LoginAsync(admin.Email!), admin.Email!);
     }
 
     private async Task<HttpClient> LoginAsync(string email)

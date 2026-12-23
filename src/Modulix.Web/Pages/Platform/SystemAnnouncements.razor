@@ -16,7 +16,7 @@
 
     @if (confirming is { } ask)
     {
-        <ConfirmBox @key="ask" Text="@ask.Question" ConfirmLabel="@ask.Label" Busy="acting" Confirm="RunConfirmedAsync" Cancel="() => confirming = null" />
+        <ConfirmBox @key="ask" Text="@ask.Question" ConfirmLabel="@ask.Label" Destructive="ask.Destructive" Busy="acting" Confirm="RunConfirmedAsync" Cancel="() => confirming = null" />
     }
 
     @if (editorOpen)
@@ -139,7 +139,7 @@
         new("createdAt", Texts.Get("system-announcement.col.createdAt"), "history", "createdAt", "-createdAt"),
     ];
 
-    private sealed record Confirmation(PlatformSystemAnnouncementDto Item, string Action, string Question, string Label);
+    private sealed record Confirmation(PlatformSystemAnnouncementDto Item, string Action, string Question, string Label, bool Destructive);
 
     private readonly GridViewState grid = new("platform.system-announcements", "-createdAt");
     private PlatformSystemAnnouncementPageResponse? page;
@@ -296,11 +296,11 @@
         }
 
         string target = SystemAnnouncementText.Target(item, ModuleName(item.ModuleKey), names);
-        confirming = new Confirmation(item, "publish", SystemAnnouncementText.PublishQuestion(item, target), Texts.Get("system-announcement.publish"));
+        confirming = new Confirmation(item, "publish", SystemAnnouncementText.PublishQuestion(item, target), Texts.Get("system-announcement.publish"), Destructive: false);
     }
 
     private void AskWithdraw(PlatformSystemAnnouncementDto item) =>
-        confirming = new Confirmation(item, "withdraw", Texts.Get("system-announcement.confirm.withdraw", item.Title), Texts.Get("system-announcement.withdraw"));
+        confirming = new Confirmation(item, "withdraw", Texts.Get("system-announcement.confirm.withdraw", item.Title), Texts.Get("system-announcement.withdraw"), Destructive: true);
 
     private async Task RunConfirmedAsync()
     {
