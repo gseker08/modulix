@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Modulix.Core.Files;
 using Modulix.Core.Templates;
 
 namespace Modulix.Infrastructure.Persistence.Configurations;
@@ -42,5 +43,23 @@ internal sealed class EmailTemplateTextConfiguration : IEntityTypeConfiguration<
         builder.Property(t => t.BodyHtml).IsRequired();
         builder.HasOne<EmailTemplate>().WithMany().HasForeignKey(t => t.TemplateId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(t => new { t.TenantId, t.TemplateId, t.Language }).IsUnique();
+    }
+}
+
+internal sealed class EmailTemplateAttachmentConfiguration : IEntityTypeConfiguration<EmailTemplateAttachment>
+{
+    public void Configure(EntityTypeBuilder<EmailTemplateAttachment> builder)
+    {
+        // Şablonun ek dosyaları (ADR-0066): tenant verisi; Row-Level Security ile korunur. İçerik dosya deposundadır; şablon silinince satır silinir.
+        builder.ToTable("EmailTemplateAttachments", DatabaseSchemas.Core);
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).ValueGeneratedNever();
+        builder.Property(a => a.TenantId).IsRequired();
+        builder.Property(a => a.FileName).HasMaxLength(StoredFile.FileNameMaxLength).IsRequired();
+        builder.Property(a => a.ContentType).HasMaxLength(StoredFile.ContentTypeMaxLength).IsRequired();
+        builder.Property(a => a.Sha256).HasMaxLength(64).IsFixedLength().IsUnicode(false).IsRequired();
+        builder.Property(a => a.StorageKey).HasMaxLength(StoredFile.StorageKeyLength).IsFixedLength().IsUnicode(false).IsRequired();
+        builder.HasOne<EmailTemplate>().WithMany().HasForeignKey(a => a.TemplateId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(a => new { a.TenantId, a.TemplateId });
     }
 }

@@ -136,11 +136,17 @@
                         </div>
                     </div>
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.quoteShare.create")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get(OpensDialog ? "templates.use.send" : "crm.quoteShare.create")</button>
                     </div>
                     <p class="small text-muted">@Texts.Get("crm.quoteShare.createNote")</p>
                 </form>
             }
+        }
+
+        @if (sending)
+        {
+            <QuoteSendDialog Quote="Quote" RecipientEmail="@recipientEmail" Busy="busy" Error="@sendError" Errors="@errors"
+                             OnClose="() => sending = false" OnSend="SendAsync" />
         }
 
         <h3 class="h6">@Texts.Get("crm.quoteShare.decision")</h3>
@@ -190,7 +196,13 @@
     private bool sendEmail;
     private Guid loadedFor;
 
+    private bool sending;
+    private string? sendError;
+
     private bool CanShare => Session.Can(CrmAccess.QuotesShare);
+
+    // E-posta şablon iznine sahip kullanıcıda gönderim penceresinden yapılır; izinsizde eskisi gibi doğrudan gider.
+    private bool OpensDialog => sendEmail && Session.Can(CoreAccess.ReadTemplates);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -232,15 +244,32 @@
     private async Task CreateAsync()
     {
         if (busy) { return; }
+        errors = null;
+        if (OpensDialog)
+        {
+            sendError = null;
+            sending = true;
+            return;
+        }
+
+        await PostLinkAsync(new CreateQuoteShareLinkRequest(null, validDays, Blank(recipientName), Blank(recipientEmail), sendEmail));
+    }
+
+    private Task SendAsync(QuoteSendChoice choice) => busy ? Task.CompletedTask : PostLinkAsync(new CreateQuoteShareLinkRequest(
+        null, validDays, Blank(recipientName), choice.RecipientEmail, true, choice.TemplateId, choice.Language, choice.Subject, choice.BodyHtml, choice.AttachmentIds));
+
+    private async Task PostLinkAsync(CreateQuoteShareLinkRequest request)
+    {
         busy = true;
         errors = null;
-        var result = await Api.PostAsync<QuoteShareLinkCreatedDto>($"/api/crm/quotes/{Quote.Id}/share-links",
-            new CreateQuoteShareLinkRequest(null, validDays, Blank(recipientName), Blank(recipientEmail), sendEmail));
+        sendError = null;
+        var result = await Api.PostAsync<QuoteShareLinkCreatedDto>($"/api/crm/quotes/{Quote.Id}/share-links", request);
         busy = false;
         if (result.IsSuccess)
         {
+            sending = false;
             created = result.Value;
-            var queued = sendEmail ? result.Value!.Link.DeliveryStatus : null;
+            var queued = request.SendEmail ? result.Value!.Link.DeliveryStatus : null;
             recipientName = recipientEmail = null;
             validDays = null;
             sendEmail = false;
@@ -256,6 +285,12 @@
         }
 
         errors = result.FieldErrors;
+        if (sending)
+        {
+            sendError = result.Error;
+            return;
+        }
+
         Notify(result.Error, failed: true);
     }
 

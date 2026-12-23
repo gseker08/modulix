@@ -1,0 +1,440 @@
+@page "/yonetim/sablonlar/belge/yeni"
+@page "/yonetim/sablonlar/belge/{Id:guid}"
+@using System.Net
+@using System.Text.Json
+@using Modulix.Shared.Templates
+@using Modulix.Shared.Users
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+
+<PageTitle>@Title · Modulix</PageTitle>
+
+@* Belge şablonu düzenleyicisi (ADR-0066 dilim d4): Genel, İçerik ve Önizleme sekmeleri. Kapsam ve eş zamanlı değişiklik (409)
+   kuralları e-posta şablonu düzenleyicisiyle aynıdır. Örnek PDF kayıtlı sürümden üretilir. *@
+<AuthGate Permission="@CoreAccess.ReadTemplates">
+    <a class="back-link" href="@ListUrl">← @Texts.Get("templates.tab.documents")</a>
+
+    @if (loading)
+    {
+        <LoadingState />
+    }
+    else if (notFound)
+    {
+        <EmptyState Icon="mail" Title="@Texts.Get("templates.notFound")" />
+    }
+    else
+    {
+        <div class="identity-card">
+            <div class="identity-main">
+                <h1>@Title</h1>
+                <span class="identity-sub"><AppIcon Name="mail" Size="16" /> @Texts.Get("templates.doc.single")@(SelectedEntity is { } selected ? " · " + selected.DisplayName : "")</span>
+            </div>
+            @if (Id is not null)
+            {
+                <div class="header-meta">
+                    <span class="badge @(status == TemplateText.Active ? "stage-won" : "stage-open")">@TemplateText.StatusLabel(status)</span>
+                    <span class="badge tag">@TemplateText.ScopeLabel(scope)</span>
+                    <span class="badge tag">@TemplateText.DocumentLanguages(rows.Select(r => r.Language))</span>
+                </div>
+            }
+        </div>
+
+        <Notice Text="@message" Failed="true" />
+        @if (conflict)
+        {
+            <div class="form-actions">
+                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="ReloadCurrentAsync">@Texts.Get("templates.conflict.reload")</button>
+            </div>
+        }
+        <ErrorSummary Errors="@errors" />
+
+        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("templates.editor.sections")" />
+            <fieldset disabled="@(busy || ReadOnly)">
+                <TabPanel State="tabs" Key="genel">
+                    <div class="form-grid">
+                        <div class="span-6">
+                            <label class="form-label" for="doc-name">@Texts.Get("common.field.name")</label>
+                            <input id="doc-name" class="form-control" maxlength="@TemplateText.DocumentNameMaxLength" @bind="name" />
+                            <FieldError Field="name" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="doc-entity">@Texts.Get("templates.field.entity")</label>
+                            <select id="doc-entity" class="form-select" aria-describedby="doc-entity-help" @bind="entityKey">
+                                <option value="">@Texts.Get("templates.doc.chooseEntity")</option>
+                                @foreach (var e in catalog?.Entities ?? [])
+                                {
+                                    <option value="@e.EntityKey">@e.DisplayName</option>
+                                }
+                            </select>
+                            <small id="doc-entity-help" class="text-muted">@Texts.Get("templates.field.entityHelp")</small>
+                            <FieldError Field="entityKey" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="doc-kind">@Texts.Get("templates.doc.kind")</label>
+                            <input id="doc-kind" class="form-control" maxlength="@TemplateText.DocumentKindMaxLength" aria-describedby="doc-kind-help" @bind="documentKind" />
+                            <small id="doc-kind-help" class="text-muted">@Texts.Get("templates.doc.kindHelp")</small>
+                            <FieldError Field="documentKind" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="doc-status">@Texts.Get("common.field.status")</label>
+                            <select id="doc-status" class="form-select" @bind="status">
+                                @foreach (var s in TemplateText.Statuses)
+                                {
+                                    <option value="@s">@TemplateText.StatusLabel(s)</option>
+                                }
+                            </select>
+                            <FieldError Field="status" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="doc-scope">@Texts.Get("templates.field.scope")</label>
+                            <select id="doc-scope" class="form-select" @bind="scope">
+                                @foreach (var s in ScopeChoices)
+                                {
+                                    <option value="@s">@TemplateText.ScopeLabel(s)</option>
+                                }
+                            </select>
+                            <FieldError Field="scope" Errors="errors" />
+                        </div>
+                        @if (scope == TemplateText.Team)
+                        {
+                            <div class="span-6">
+                                <label class="form-label" for="doc-team">@Texts.Get("templates.field.team")</label>
+                                <select id="doc-team" class="form-select" @bind="teamId">
+                                    <option value="">@Texts.Get("templates.field.teamChoose")</option>
+                                    @foreach (var team in teams)
+                                    {
+                                        <option value="@team.Id">@team.Name</option>
+                                    }
+                                </select>
+                                <FieldError Field="teamId" Errors="errors" />
+                            </div>
+                        }
+                        <div class="span-6">
+                            <label class="form-label" for="doc-margin">@Texts.Get("templates.doc.margin")</label>
+                            <input id="doc-margin" type="number" class="form-control" min="@TemplateText.MinMarginMm" max="@TemplateText.MaxMarginMm" aria-describedby="doc-margin-help" @bind="marginMm" />
+                            <small id="doc-margin-help" class="text-muted">@Texts.Get("templates.doc.marginHelp", TemplateText.MinMarginMm, TemplateText.MaxMarginMm)</small>
+                            <FieldError Field="marginMm" Errors="errors" />
+                        </div>
+                        <div class="span-12">
+                            <div class="form-check">
+                                <input id="doc-logo" type="checkbox" class="form-check-input" @bind="showLogo" />
+                                <label class="form-check-label" for="doc-logo">@Texts.Get("templates.doc.showLogo")</label>
+                            </div>
+                            <div class="form-check">
+                                <input id="doc-pageno" type="checkbox" class="form-check-input" @bind="showPageNumber" />
+                                <label class="form-check-label" for="doc-pageno">@Texts.Get("templates.doc.showPageNumber")</label>
+                            </div>
+                        </div>
+                    </div>
+                </TabPanel>
+            </fieldset>
+            @* İçerik fieldset dışındadır: salt okunurda da dil sekmeleri gezilebilmeli; alanlar Disabled ile kapanır. *@
+            <TabPanel State="tabs" Key="icerik">
+                <DocumentTemplateContentTab Rows="rows" Entity="SelectedEntity" CommonFields="catalog?.CommonFields ?? []" Errors="errors" Disabled="@(busy || ReadOnly)" />
+            </TabPanel>
+            @* Önizleme salt okunurda da kullanılabilmeli; bu yüzden fieldset dışındadır. *@
+            <TabPanel State="tabs" Key="onizleme">
+                @if (Id is null)
+                {
+                    <p class="text-muted" role="status">@Texts.Get("templates.doc.sample.unsaved")</p>
+                }
+                else
+                {
+                    <p class="text-muted">@Texts.Get("templates.doc.sample.help")</p>
+                    @if (HasUnsavedChanges)
+                    {
+                        <p class="form-text" role="status">@Texts.Get("templates.doc.sample.dirty")</p>
+                    }
+                    <div class="form-grid">
+                        <div class="span-6">
+                            <label class="form-label" for="doc-sample-language">@Texts.Get("templates.col.language")</label>
+                            <select id="doc-sample-language" class="form-select" @bind="sampleLanguage">
+                                @foreach (var language in savedLanguages)
+                                {
+                                    <option value="@language">@TemplateText.LanguageLabel(language)</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-tonal mt-3" disabled="@downloading" aria-busy="@(downloading ? "true" : "false")" @onclick="DownloadSampleAsync">
+                        <AppIcon Name="file-text" Size="16" /> @Texts.Get("templates.doc.sample.download")
+                    </button>
+                }
+            </TabPanel>
+
+            <div class="form-actions">
+                @if (Id is not null && !ReadOnly)
+                {
+                    <button type="button" class="btn btn-tonal" disabled="@(busy || copying)" aria-busy="@(copying ? "true" : "false")" @onclick="CopyAsync"><AppIcon Name="copy" Size="16" /> @Texts.Get("templates.copy")</button>
+                    <ConfirmAction Question="@Texts.Get("templates.deleteQuestion")" OnConfirm="DeleteAsync"><AppIcon Name="trash" Size="16" /> @Texts.Get("common.delete")</ConfirmAction>
+                }
+                <a class="btn btn-outline-secondary" href="@ListUrl">@Texts.Get("common.cancel")</a>
+                @if (!ReadOnly)
+                {
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                }
+            </div>
+        </form>
+    }
+</AuthGate>
+
+@code {
+    private const string ListUrl = "yonetim/sablonlar?sekme=belge";
+
+    private readonly TabState tabs = new("genel");
+    private readonly List<DocumentTextRow> rows = [];
+    private List<TeamDto> teams = [];
+    private DocumentTemplateCatalogDto? catalog;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private IReadOnlyList<string> savedLanguages = [];
+    private string? savedSnapshot;
+    private string sampleLanguage = string.Empty;
+    private string? message;
+    private string name = string.Empty;
+    private string entityKey = string.Empty;
+    private string documentKind = string.Empty;
+    private string scope = TemplateText.Personal;
+    private string status = TemplateText.Draft;
+    private string teamId = string.Empty;
+    private int marginMm = TemplateText.DefaultMarginMm;
+    private bool showLogo = true;
+    private bool showPageNumber = true;
+    private long version;
+    private bool loading = true;
+    private bool notFound;
+    private bool busy;
+    private bool copying;
+    private bool downloading;
+    private bool conflict;
+    private Guid? loadedId;
+    private bool loadedOnce;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private string Title => Id is null ? Texts.Get("templates.doc.new") : string.IsNullOrWhiteSpace(name) ? Texts.Get("templates.doc.single") : name;
+
+    private bool CanManage => Session.Can(CoreAccess.ManageTemplates);
+
+    private bool ReadOnly => TemplateText.IsReadOnly(Id is not null, scope, CanManage);
+
+    private IReadOnlyList<string> ScopeChoices => TemplateText.ScopeChoices(scope, CanManage, ReadOnly);
+
+    private TemplateEntityDto? SelectedEntity => catalog?.Entities.FirstOrDefault(e => e.EntityKey == entityKey);
+
+    private bool HasUnsavedChanges => !ReadOnly && savedSnapshot != JsonSerializer.Serialize(BuildRequest());
+
+    private static readonly string[] ContentFields = ["texts"];
+
+    private int ErrorsIn(bool content) =>
+        errors?.Count(e => ContentFields.Contains(e.Key, StringComparer.OrdinalIgnoreCase) == content) ?? 0;
+
+    private IReadOnlyList<TabItem> Tabs =>
+    [
+        new("genel", Texts.Get("templates.tab.general"), Errors: ErrorsIn(false)),
+        new("icerik", Texts.Get("templates.tab.content"), Errors: ErrorsIn(true)),
+        new("onizleme", Texts.Get("templates.tab.preview")),
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Yönlendirici yeniden çizdiğinde aynı kayıt yeniden yüklenmez; girilenler korunur.
+        if (loadedOnce && loadedId == Id)
+        {
+            return;
+        }
+
+        loadedOnce = true;
+        loadedId = Id;
+        conflict = false;
+        message = null;
+        errors = null;
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(CoreAccess.ReadTemplates))
+        {
+            loading = false;
+            return;
+        }
+
+        loading = true;
+        var catalogTask = Api.GetAsync<DocumentTemplateCatalogDto>("/api/templates/documents/catalog");
+        var teamsTask = Api.GetAsync<List<TeamDto>>("/api/teams");
+        await Task.WhenAll(catalogTask, teamsTask);
+        catalog = (await catalogTask).Value;
+        teams = (await teamsTask).Value ?? [];
+        if (Id is { } id)
+        {
+            await LoadAsync(id);
+        }
+        else
+        {
+            rows.Clear();
+            rows.Add(new DocumentTextRow { Language = TemplateText.Languages[0] });
+        }
+
+        loading = false;
+    }
+
+    private async Task LoadAsync(Guid id)
+    {
+        var result = await Api.GetAsync<DocumentTemplateDto>($"/api/templates/documents/{id}");
+        if (result.Value is not { } template)
+        {
+            notFound = true;
+            return;
+        }
+
+        Apply(template);
+    }
+
+    // Çakışmada kullanıcı bilerek güncel hâli ister: girilenler silinir.
+    private async Task ReloadCurrentAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        busy = true;
+        await LoadAsync(id);
+        conflict = false;
+        message = null;
+        errors = null;
+        busy = false;
+    }
+
+    private void Apply(DocumentTemplateDto template)
+    {
+        name = template.Name;
+        entityKey = template.EntityKey;
+        documentKind = template.DocumentKind ?? string.Empty;
+        scope = template.Scope;
+        status = template.Status;
+        teamId = template.TeamId?.ToString() ?? string.Empty;
+        marginMm = template.MarginMm;
+        showLogo = template.ShowLogo;
+        showPageNumber = template.ShowPageNumber;
+        version = template.Version;
+        rows.Clear();
+        rows.AddRange(template.Texts.Select(DocumentTextRow.From));
+        savedLanguages = [.. template.Texts.Select(t => t.Language)];
+        if (!savedLanguages.Contains(sampleLanguage))
+        {
+            sampleLanguage = savedLanguages.FirstOrDefault() ?? string.Empty;
+        }
+
+        savedSnapshot = JsonSerializer.Serialize(BuildRequest());
+    }
+
+    private SaveDocumentTemplateRequest BuildRequest() => TemplateText.DocumentRequest(
+        name, entityKey, documentKind, scope, teamId, status, marginMm, showLogo, showPageNumber, rows, version);
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        message = null;
+        conflict = false;
+        errors = null;
+        var request = BuildRequest();
+        var result = Id is { } id
+            ? await Api.PutAsync<DocumentTemplateDto>($"/api/templates/documents/{id}", request)
+            : await Api.PostAsync<DocumentTemplateDto>("/api/templates/documents/", request);
+        busy = false;
+        if (result.Value is { } saved && result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get(Id is null ? "templates.created" : "templates.saved"));
+            if (Id is null)
+            {
+                Navigation.NavigateTo($"yonetim/sablonlar/belge/{saved.Id}", replace: true);
+            }
+            else
+            {
+                Apply(saved);
+            }
+
+            return;
+        }
+
+        if (result.Status == HttpStatusCode.Conflict && Id is not null)
+        {
+            // 409 hem sürüm çakışmasında hem ad tekrarında döner; sunucunun iletisi gerçek nedeni söyler.
+            conflict = true;
+            message = string.IsNullOrEmpty(result.Error) ? Texts.Get("templates.conflict") : result.Error;
+            return;
+        }
+
+        message = result.FieldErrors.Count == 0 ? result.Error : null;
+        errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+        tabs.RevealFirstFailing(Tabs);
+    }
+
+    private async Task DownloadSampleAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        downloading = true;
+        message = null;
+        var file = await Api.GetAsync<byte[]>(TemplateText.SamplePdfUrl(id, sampleLanguage));
+        downloading = false;
+        if (file.Value is not { } content || !file.IsSuccess)
+        {
+            message = file.FieldErrors.Count == 0 ? file.Error : string.Join(" ", file.FieldErrors.SelectMany(e => e.Value));
+            return;
+        }
+
+        await Js.InvokeVoidAsync("modulixDownload", $"{name.Trim()}-{sampleLanguage}.pdf", "application/pdf", Convert.ToBase64String(content));
+    }
+
+    // Kopya sunucuda kayıtlı sürümden üretilir (taslak); oluşunca kopyanın düzenleyicisine geçilir.
+    private async Task CopyAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        copying = true;
+        message = null;
+        errors = null;
+        var result = await Api.PostAsync<DocumentTemplateDto>($"/api/templates/documents/{id}/copy", new { });
+        copying = false;
+        if (result.Value is { } copy && result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("templates.copied"));
+            Navigation.NavigateTo($"yonetim/sablonlar/belge/{copy.Id}");
+            return;
+        }
+
+        message = result.FieldErrors.Count == 0 ? result.Error : string.Join(" ", result.FieldErrors.SelectMany(e => e.Value));
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        var result = await Api.DeleteAsync($"/api/templates/documents/{id}?version={version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("templates.deleted"));
+            Navigation.NavigateTo(ListUrl);
+        }
+        else if (result.Status == HttpStatusCode.Conflict)
+        {
+            conflict = true;
+            message = Texts.Get("templates.conflict");
+        }
+        else
+        {
+            message = result.Error;
+        }
+    }
+}

@@ -146,6 +146,12 @@ public static class CrmAutomation
 
             // Teklif (ADR-0061 dilim 2). Kalem değişikliği teklifin "güncellendi" olayına girmez; indirim kuralı "teklif toplamı değişti" ile kurulur.
             new(CrmModule.Entities.Quote, "title", "Başlık", AutomationFieldType.Text),
+            new(CrmModule.Entities.Quote, "quoteNumber", "Teklif no", AutomationFieldType.Text),
+            new(CrmModule.Entities.Quote, "customerNameSnapshot", "Müşteri adı", AutomationFieldType.Text)
+            {
+                Hint = "Teklif sunulurken sabitlenen firma adı; taslakta boştur.",
+            },
+            Date(CrmModule.Entities.Quote, "validUntil", "Geçerlilik tarihi", "Teklifin geçerlilik bitişi."),
             new(CrmModule.Entities.Quote, "status", "Durum", AutomationFieldType.Choice)
             {
                 Options =

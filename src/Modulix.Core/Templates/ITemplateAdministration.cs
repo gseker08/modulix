@@ -22,6 +22,12 @@ public sealed class TemplateForbiddenException(ServerMessage message) : Exceptio
     public ServerMessage Localized { get; } = message;
 }
 
+/// <summary>İstenen alt kayıt (ör. seçilen imza) yok ya da çağırana görünmüyor (404).</summary>
+public sealed class TemplateNotFoundException(ServerMessage message) : Exception(message.Text)
+{
+    public ServerMessage Localized { get; } = message;
+}
+
 /// <summary>Hız sınırı (429).</summary>
 public sealed class TemplateRateLimitException(ServerMessage message) : Exception(message.Text)
 {
@@ -32,7 +38,16 @@ public sealed record TemplateTextView(string Language, string Subject, string Bo
 
 public sealed record TemplateView(
     Guid Id, string Name, string? EntityKey, string? UsageLabel, TemplateScope Scope, Guid? TeamId, Guid OwnerUserId, TemplateStatus Status,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version, IReadOnlyList<TemplateTextView> Texts);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version, IReadOnlyList<TemplateTextView> Texts)
+{
+    /// <summary>Ek dosyalar; yalnızca tekil okumada ve ek ekleme/silme sonucunda doldurulur.</summary>
+    public IReadOnlyList<TemplateAttachmentView> Attachments { get; init; } = [];
+}
+
+/// <summary>Şablon ekinin dışarı verilen bilgisi; depo anahtarı taşımaz.</summary>
+public sealed record TemplateAttachmentView(Guid Id, string FileName, string ContentType, long SizeBytes, DateTimeOffset CreatedAt);
+
+public sealed record TemplateAttachmentContent(Stream Content, string FileName, string ContentType);
 
 public sealed record TemplateTextInput(string? Language, string? Subject, string? BodyHtml);
 
@@ -40,8 +55,11 @@ public sealed record TemplateTextInput(string? Language, string? Subject, string
 public sealed record TemplateInput(
     string? Name, string? EntityKey, string? UsageLabel, TemplateScope Scope, Guid? TeamId, TemplateStatus Status, IReadOnlyList<TemplateTextInput>? Texts);
 
+/// <summary>Sahip değişikliğinin sonucu; <see cref="View"/> boşsa şablon artık çağırana görünmez (kişisel devir).</summary>
+public sealed record TemplateOwnerResult(TemplateView? View);
+
 /// <summary>Önizleme ve deneme e-postası isteği: dil (boşsa firma varsayılanı) ve alanları dolduracak kayıt (kayıt türü olan şablonda).</summary>
-public sealed record TemplateFillRequest(string? Language, Guid? RecordId);
+public sealed record TemplateFillRequest(string? Language, Guid? RecordId, Guid? SignatureId = null, bool WithoutSignature = false);
 
 public sealed record TemplateFieldOption(string Name, string Label, string Type);
 
@@ -72,6 +90,14 @@ public interface ITemplateAdministration
     /// <returns>Şablon yoksa ya da görünmüyorsa false.</returns>
     Task<bool> DeleteAsync(Guid id, long expectedVersion, CancellationToken cancellationToken);
 
+    /// <summary>Yalnızca durumu değiştirir. Zaten istenen durumdaysa sürüm denetlenmez, hiçbir şey yazılmaz.</summary>
+    /// <returns>Şablon yoksa ya da görünmüyorsa null.</returns>
+    Task<TemplateView?> SetStatusAsync(Guid id, TemplateStatus status, long expectedVersion, CancellationToken cancellationToken);
+
+    /// <summary>Sahibi firmanın etkin bir üyesine devreder; kişisel şablonda yeni sahibin okuma izni olmalıdır. Aynı sahipse hiçbir şey yazılmaz.</summary>
+    /// <returns>Şablon yoksa ya da görünmüyorsa null.</returns>
+    Task<TemplateOwnerResult?> ChangeOwnerAsync(Guid id, Guid? ownerUserId, long expectedVersion, CancellationToken cancellationToken);
+
     /// <summary>Etkin şablonu çağıranın yetkisiyle doldurur. Hiçbir şey yazmaz.</summary>
     /// <returns>Şablon ya da kayıt yoksa / görünmüyorsa null (ayrım yapılmaz).</returns>
     Task<TemplateFillResult?> PreviewAsync(Guid id, TemplateFillRequest request, CancellationToken cancellationToken);
@@ -79,4 +105,16 @@ public interface ITemplateAdministration
     /// <summary>Doldurulmuş e-postayı yalnızca çağıranın kendi adresine "[Deneme]" önekiyle kuyruğa yazar (otomatik üretilmiş sayılır; saatlik sınır vardır).</summary>
     /// <returns>Şablon ya da kayıt yoksa null.</returns>
     Task<TemplateFillResult?> SendTestAsync(Guid id, TemplateFillRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Şablona ek dosya yükler (şablon yazma kuralı; sürüm artar).</summary>
+    /// <returns>Şablon yoksa ya da görünmüyorsa null.</returns>
+    Task<TemplateView?> AddAttachmentAsync(Guid id, string? fileName, byte[] content, long expectedVersion, CancellationToken cancellationToken);
+
+    /// <summary>Eki indirmek için açar; şablonu görebilen indirir.</summary>
+    /// <returns>Şablon ya da ek yoksa / görünmüyorsa null.</returns>
+    Task<TemplateAttachmentContent?> OpenAttachmentAsync(Guid id, Guid attachmentId, CancellationToken cancellationToken);
+
+    /// <summary>Eki şablondan kaldırır; içerik, kuyrukta bekleyen e-posta kalmayınca yetim temizliğinde silinir.</summary>
+    /// <returns>Şablon ya da ek yoksa / görünmüyorsa null.</returns>
+    Task<TemplateView?> DeleteAttachmentAsync(Guid id, Guid attachmentId, long expectedVersion, CancellationToken cancellationToken);
 }

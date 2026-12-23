@@ -99,6 +99,17 @@ public sealed class ModulixApiFactory : WebApplicationFactory<Program>
 
     private readonly AccessCache sharedAccessCache = new(new MemoryCache(new MemoryCacheOptions()));
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<WebApplicationFactory<Program>>> sharedHosts = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Bu fabrikadan türetilen, ayarı değiştirilmiş sunucuyu test sınıfı başına BİR KEZ kurar ve sonraki çağrılarda aynısını verir.
+    /// Sınıfın her testinde <c>WithWebHostBuilder</c> çağırmak her test için uygulamayı yeniden başlatır; en yavaş test sınıflarının
+    /// süresinin çoğu buydu. Sunucu fabrikayla birlikte kapanır, test onu kapatmaz. <paramref name="configure"/> teste özgü durum
+    /// yakalamamalıdır (yalnızca ilk çağrıdaki kullanılır); teste özel ayar gereken test kendi <c>WithWebHostBuilder</c>'ını kurar.
+    /// </summary>
+    public WebApplicationFactory<Program> SharedHost(string key, Action<IWebHostBuilder> configure) =>
+        sharedHosts.GetOrAdd(key, _ => new Lazy<WebApplicationFactory<Program>>(() => WithWebHostBuilder(configure))).Value;
+
     /// <summary>
     /// Testin doğrudan veritabanına yazdığı faaliyet kataloğu düğümünü temizlik listesine ekler. Platform ucundan
     /// (<c>POST /api/platform/sectors/nodes</c>) oluşturulan düğümler kendiliğinden izlenir.

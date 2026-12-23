@@ -97,6 +97,9 @@ public sealed class RecipientLanguage(ITenantContextAccessor tenant, ModulixDbCo
         return texts;
     }
 
+    public async ValueTask<LocalizedTexts> ForLanguageAsync(string language, CancellationToken cancellationToken) =>
+        LanguageOptions.Normalize(language) is { } known ? new LocalizedTexts(known, catalog) : await ForExternalAsync(cancellationToken);
+
     public async ValueTask<LocalizedTexts> ForContactAsync(Guid? personId, Guid? partyId, CancellationToken cancellationToken)
     {
         // Ortak kayıtlar tenant süzgecinden (sorgu süzgeci + RLS) geçer: başka tenant'ın kişisi bulunmaz, dil düşer.

@@ -68,9 +68,78 @@ public static class TemplateMessages
     public static ServerMessage ActiveMemberRequired =>
         ServerMessage.Of("templates.server.active-member-required", "Bu işlem için etkin üyelik ve yazma erişimi gerekir.");
 
+    public static ServerMessage OwnerInvalid =>
+        ServerMessage.Of("templates.server.owner-invalid", "Yeni sahip bu firmanın etkin bir üyesi olmalıdır.");
+
+    public static ServerMessage OwnerPermissionRequired =>
+        ServerMessage.Of("templates.server.owner-permission", "Yeni sahibin şablon görme izni olmalıdır.");
+
     public static ServerMessage TestRateLimited(int perHour) =>
         ServerMessage.Of("templates.server.test-rate-limited", "Deneme e-postası saatte en çok {0} kez gönderilebilir.", perHour);
 
     public static ServerMessage TestNoAddress =>
         ServerMessage.Of("templates.server.test-no-address", "Hesabınızda e-posta adresi yok; deneme e-postası gönderilemez.");
+
+    public static ServerMessage UsePermissionRequired =>
+        ServerMessage.Of("templates.server.use-permission", "Şablon seçmek için şablon görme izni gerekir.");
+
+    public static ServerMessage EntityMismatch =>
+        ServerMessage.Of("templates.server.entity-mismatch", "Bu şablon bu kayıt türünde kullanılamaz.");
+
+    public static ServerMessage ComposeSubjectInvalid(int maxLength) =>
+        ServerMessage.Of("templates.server.compose-subject-invalid", "Konu zorunludur, tek satır olmalı ve en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage ComposeBodyInvalid(int maxLength) =>
+        ServerMessage.Of("templates.server.compose-body-invalid", "İleti zorunludur ve en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage TooManyAttachments(int max) =>
+        ServerMessage.Of("templates.server.attachment-count", "Bir şablona en çok {0} ek dosya eklenebilir.", max);
+
+    public static ServerMessage AttachmentsTooLarge(int maxMegabytes) =>
+        ServerMessage.Of("templates.server.attachment-total", "Ek dosyaların toplam boyutu en çok {0} MB olabilir.", maxMegabytes);
+
+    public static ServerMessage AttachmentNotFound =>
+        ServerMessage.Of("templates.server.attachment-not-found", "Ek dosya bulunamadı.");
+
+    public static ServerMessage AttachmentVersionRequired =>
+        ServerMessage.Of("templates.server.attachment-version", "Ek işlemi için şablon sürümü gerekir.");
+
+    public static ServerMessage AttachmentSelectionInvalid =>
+        ServerMessage.Of("templates.server.attachment-selection", "Seçilen eklerden biri bu şablonda yok.");
+
+    public static ServerMessage ComposeUnfilled =>
+        ServerMessage.Of("templates.server.compose-unfilled", "Konu ya da iletide doldurulmamış bir alan işareti kaldı.");
+
+    public static ServerMessage DocumentEntityRequired =>
+        ServerMessage.Of("templates.server.entity-required", "Kayıt türü seçilmeli.");
+
+    public static ServerMessage DocumentEntityMismatch =>
+        ServerMessage.Of("templates.server.document-entity-mismatch", "Şablon bu kayıt türü için tanımlanmamış.");
+
+    public static ServerMessage DocumentReadRequired =>
+        ServerMessage.Of("templates.server.document-read-required", "Belge oluşturmak için şablonları görme izni de gerekir.");
+
+    public static ServerMessage DocumentTextsRequired =>
+        ServerMessage.Of("templates.server.document-texts-required", "En az bir dilde gövde girilmeli.");
+
+    public static ServerMessage DocumentKindTooLong(int maxLength) =>
+        ServerMessage.Of("templates.server.document-kind-too-long", "Belge türü en çok {0} karakter olabilir.", maxLength);
+
+    public static ServerMessage MarginInvalid(int min, int max) =>
+        ServerMessage.Of("templates.server.margin-invalid", "Kenar boşluğu {0} ile {1} mm arasında olmalı.", min, max);
+
+    public static ServerMessage DocumentTooComplex(int rows, int columns, int depth) =>
+        ServerMessage.Of("templates.server.document-too-complex", "Belge içeriği çok karmaşık: tablo en çok {0} satır ve {1} sütun, iç içelik en çok {2} düzey olabilir.", rows, columns, depth);
+
+    public static ServerMessage DocumentTooManyPages(int max) =>
+        ServerMessage.Of("templates.server.document-too-many-pages", "Belge en çok {0} sayfa olabilir.", max);
+
+    public static ServerMessage DocumentRenderFailed =>
+        ServerMessage.Of("templates.server.document-render-failed", "Belge oluşturulamadı: içerik sayfaya sığmıyor ya da yazı tipinde olmayan bir karakter (ör. emoji) var.");
+
+    public static ServerMessage DocumentRendererBusy =>
+        ServerMessage.Of("templates.server.document-renderer-busy", "Şu anda çok sayıda belge oluşturuluyor; biraz sonra yeniden deneyin.");
+
+    public static ServerMessage HeaderFooterTooLong(string language, int maxLength) =>
+        ServerMessage.Of("templates.server.header-footer-too-long", "{0} dilinde üst ve alt bilgi en çok {1} karakter olabilir.", language, maxLength);
 }

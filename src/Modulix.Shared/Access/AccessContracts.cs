@@ -282,6 +282,9 @@ public static class CoreAccess
     /// <summary>Kuruluş ve ekip e-posta şablonlarını yönetme (ADR-0066).</summary>
     public const string ManageTemplates = "core.templates.manage";
 
+    /// <summary>Belge şablonuyla kayıttan PDF belge üretir (ADR-0066 d4).</summary>
+    public const string GenerateDocuments = "core.templates.generate";
+
     /// <summary>Kuruluş e-posta imzası ve kullanıcı imzası ayarı (ADR-0066 d1b).</summary>
     public const string ManageSignatures = "core.signatures.manage";
 

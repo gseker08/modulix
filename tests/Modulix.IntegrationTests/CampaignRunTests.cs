@@ -23,7 +23,7 @@ namespace Modulix.IntegrationTests;
 /// ADR-0025 dilim 5: içerik sürümü, onay (görev ayrılığı), başlatma, işleme, gönderim öncesi yeniden denetim, sıklık sınırı ve belirsiz sonuç. Dört test türü: mutlu yol,
 /// hata/doğrulama, tenant izolasyonu, yetki. Test sağlayıcısı iletiyi hiçbir yere göndermez; bu testlerde gerçek ileti gitmez.
 /// </summary>
-public partial class CampaignRunTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public partial class CampaignRunTests : IClassFixture<ModulixApiFactory>
 {
     private static readonly System.Collections.Concurrent.ConcurrentBag<MessageRequest> Sent = [];
 
@@ -36,7 +36,7 @@ public partial class CampaignRunTests : IClassFixture<ModulixApiFactory>, IAsync
 
         // Abonelikten çıkma bağlantısı genel adresle kurulur (adres yoksa pazarlama gönderimi başlamaz); bu testlerde adres ayarlıdır. Test sağlayıcısı
         // sarmalanır: aynı sonuçları verir, ek olarak sağlayıcıya giden istekleri kaydeder (hiçbir yere ileti gitmez).
-        host = factory.WithWebHostBuilder(builder =>
+        host = factory.SharedHost("campaign-run", builder =>
         {
             builder.UseSetting("App:PublicUrl", "https://app.modulix.test");
             builder.ConfigureServices(services =>
@@ -60,10 +60,6 @@ public partial class CampaignRunTests : IClassFixture<ModulixApiFactory>, IAsync
             return inner.SendAsync(request, cancellationToken);
         }
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     private static readonly string[] CrmPermissions =
     [

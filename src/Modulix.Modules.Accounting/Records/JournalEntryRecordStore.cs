@@ -157,6 +157,16 @@ internal sealed class JournalEntryRecordStore(AccountingStoreContext context) : 
         }
 
         JournalPoster.Total(entity);
+
+        // İş akışının oluşturduğu fiş kaynağını taşır ve aynı işlemde kesinleşir; numara en son alınır.
+        if (isNew && Context.Gate.JournalCreation is { } creation)
+        {
+            entity.Source = creation.Source;
+            entity.SourceId = creation.SourceId;
+            entity.SourceNumber = creation.SourceNumber;
+            await JournalPoster.EnsurePostableAsync(Context, entity, cancellationToken);
+            await JournalPoster.PostAsync(Context, entity, cancellationToken);
+        }
     }
 }
 

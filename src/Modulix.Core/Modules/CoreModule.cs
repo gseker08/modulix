@@ -43,6 +43,9 @@ public sealed class CoreModule : IModule
         /// <summary>Kuruluş ve ekip e-posta şablonlarını oluşturur, değiştirir ve siler (ADR-0066).</summary>
         public const string ManageTemplates = "core.templates.manage";
 
+        /// <summary>Belge şablonuyla kayıttan PDF belge üretir (ADR-0066 d4); ayrıca şablon okuma ve kaydın okuma izni gerekir.</summary>
+        public const string GenerateDocuments = "core.templates.generate";
+
         /// <summary>Kuruluş e-posta imzasını yazar ve kullanıcıların kendi imzasını tanımlama ayarını yönetir (ADR-0066 d1b).</summary>
         public const string ManageSignatures = "core.signatures.manage";
 
@@ -151,6 +154,7 @@ public sealed class CoreModule : IModule
         new(Permissions.ManageWebhooks, "Webhook uç noktalarını yönetir; seçilen olaylar dış sisteme gönderilir", "Webhook'lar"),
         new(Permissions.ReadTemplates, "E-posta şablonlarını görür, önizler ve kendi kişisel şablonlarını yönetir", "E-posta şablonları"),
         new(Permissions.ManageTemplates, "Kuruluş ve ekip e-posta şablonlarını oluşturur, değiştirir ve siler", "E-posta şablonları"),
+        new(Permissions.GenerateDocuments, "Belge şablonlarıyla kayıtlardan PDF belge oluşturur", "Belge şablonları"),
         new(Permissions.ManageSignatures, "Kuruluş e-posta imzasını yazar ve kullanıcıların kendi imzasını tanımlama ayarını yönetir", "E-posta şablonları"),
         new(Permissions.ReadEmail, "Firmanın e-posta teslim durumunu ve gönderim kayıtlarını görür", "E-posta"),
         new(Permissions.ManageEmail, "Firmanın e-posta gönderen adını ve yanıt adresini yönetir, başarısız e-postayı yeniden gönderir", "E-posta"),
@@ -291,6 +295,12 @@ public sealed class CoreModule : IModule
         /// <summary>E-posta şablonu (ADR-0066); kaydın kimliği şablonun kimliğidir. Gövde içeriği yazılmaz, yalnızca değiştiği (özet) yazılır.</summary>
         public const string EmailTemplate = "core.email-template";
         public const string EmailSignature = "core.email-signature";
+
+        /// <summary>Belge şablonu (ADR-0066 d4); kaydın kimliği şablonun kimliğidir. Gövde içeriği yazılmaz.</summary>
+        public const string DocumentTemplate = "core.document-template";
+
+        /// <summary>Şablondan üretilen belge (ADR-0066 d4): kim, hangi şablon ve kayıt, dil, dosya adı. Gövde ve alan değerleri yazılmaz.</summary>
+        public const string DocumentGeneration = "core.document-generation";
 
         /// <summary>Firmanın gönderen adı ve yanıt adresi (ADR-0067 d1); kaydın kimliği tenant kimliğidir.</summary>
         public const string EmailSettings = "core.email-settings";
@@ -826,6 +836,24 @@ public sealed class CoreModule : IModule
                 ["status"] = new Dictionary<string, string> { ["Draft"] = "Taslak", ["Active"] = "Etkin" },
             },
         },
+        new(AuditedEntityKeys.DocumentTemplate, "Belge şablonu", null, new Dictionary<string, string>
+        {
+            ["name"] = "Ad", ["entityKey"] = "Kayıt türü", ["documentKind"] = "Belge türü", ["scope"] = "Kapsam", ["teamId"] = "Ekip",
+            ["status"] = "Durum", ["marginMm"] = "Kenar boşluğu (mm)", ["showLogo"] = "Logo", ["showPageNumber"] = "Sayfa numarası",
+            ["languages"] = "Diller", ["content"] = "İçerik (özet)",
+        }, "name")
+        {
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["scope"] = new Dictionary<string, string> { ["Organization"] = "Kuruluş", ["Team"] = "Ekip", ["Personal"] = "Yalnızca ben" },
+                ["status"] = new Dictionary<string, string> { ["Draft"] = "Taslak", ["Active"] = "Etkin" },
+            },
+        },
+        new(AuditedEntityKeys.DocumentGeneration, "Belge üretimi", null, new Dictionary<string, string>
+        {
+            ["template"] = "Şablon", ["entityKey"] = "Kayıt türü", ["recordId"] = "Kayıt", ["language"] = "Dil", ["fileName"] = "Dosya adı",
+            ["attached"] = "Kaydın dosyalarına eklendi",
+        }, "fileName"),
         new(AuditedEntityKeys.EmailSignature, "E-posta imzası", null, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["kind"] = "Tür", ["isDefault"] = "Varsayılan", ["content"] = "İçerik (özet)",
@@ -1080,14 +1108,14 @@ public sealed class CoreModule : IModule
 
     /// <summary>
     /// Core'un kural yeteneği: sektörden bağımsız aksiyonlar, "Onaya gönder" (Dilim 4c-2) ile kalıcı akışın "Bekle" ve "Onay sonucunu bekle"
-    /// adımları (Dilim 4c-4), "Bildirim gönder" ve süreli belge kayıt türü (ADR-0038 dilim 2b: bitişe kala tetikleyicisi).
+    /// adımları (Dilim 4c-4), "Bildirim gönder", "Şablonla e-posta gönder" ve süreli belge kayıt türü (ADR-0038 dilim 2b: bitişe kala tetikleyicisi).
     /// </summary>
     Modulix.Core.Contracts.Automation.AutomationCapabilities IModule.Automation { get; } = new()
     {
         Entities = Modulix.Core.Credentials.CredentialAutomation.Capabilities.Entities,
         Events = Modulix.Core.Credentials.CredentialAutomation.Capabilities.Events,
         Fields = Modulix.Core.Credentials.CredentialAutomation.Capabilities.Fields,
-        Actions = [.. Modulix.Core.Approvals.ApprovalAutomation.Capabilities.Actions, .. FlowAutomation.Actions, .. NotifyAutomation.Actions],
+        Actions = [.. Modulix.Core.Approvals.ApprovalAutomation.Capabilities.Actions, .. FlowAutomation.Actions, .. NotifyAutomation.Actions, .. SendTemplateEmailAutomation.Actions],
     };
 
     public void ConfigureServices(IServiceCollection services)
@@ -1122,6 +1150,10 @@ public sealed class CoreModule : IModule
         // Süreli belgenin tarama kaynağı ve "Bildirim gönder" aksiyonu (ADR-0038 dilim 2b).
         services.AddScoped<Modulix.Core.Credentials.CredentialAutomationRecordSource>();
         services.AddScoped<NotifyAction>();
+
+        // "Şablonla e-posta gönder" aksiyonu ve yayındaki şablon denetimi (ADR-0066 dilim d2).
+        services.AddScoped<SendTemplateEmailAction>();
+        services.AddScoped<IAutomationStepCheck, SendTemplateEmailCheck>();
     }
 
     /// <summary>Kişinin çalıştığı firma: kişisi olan taraf silinemez.</summary>

@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Contracts.Tenancy;
@@ -111,13 +112,39 @@ internal static class QuoteSharingEndpoints
         }).RequirePermission(CrmModule.Permissions.QuotesRead);
 
         quotes.MapPost("/{id:guid}/share-links", async (Guid id, CreateQuoteShareLinkRequest request, QuoteDocumentService documents, IQuoteSharing sharing,
-            QuoteDelivery delivery, IRecordPipeline pipeline, ILogger<QuoteDelivery> log, HttpContext http, CancellationToken ct) =>
+            QuoteDelivery delivery, IRecordPipeline pipeline, IEmailComposer composer, IRecipientLanguage languages, ILogger<QuoteDelivery> log,
+            HttpContext http, CancellationToken ct) =>
         {
             // E-posta isteniyorsa alıcı adresi zorunludur; bağlantı oluşmadan reddedilir.
             if (request.SendEmail && string.IsNullOrWhiteSpace(request.RecipientEmail))
             {
                 var message = "E-posta göndermek için alıcı e-postası girin.";
                 return RecordProblems.ToProblem(new RecordError(RecordErrorCode.ValidationFailed, message, [new RecordFieldError("recipientEmail", message)]));
+            }
+
+            if (request.TemplateId is not null && !request.SendEmail)
+            {
+                return Invalid("templateId", CrmMessages.Quote.TemplateNeedsEmail);
+            }
+
+            if (request.TemplateId is null && (request.Subject is not null || request.BodyHtml is not null || request.AttachmentIds is not null))
+            {
+                return Invalid("templateId", CrmMessages.Quote.ContentNeedsTemplate);
+            }
+
+            // Şablonla gönderimde içerik önce denetlenir: reddedilirse belge ve bağlantı oluşmaz.
+            ComposedEmail? composed = null;
+            if (request.TemplateId is { } templateId)
+            {
+                var language = request.Language ?? (await sharing.CustomerTextsAsync(id, ct)).Language;
+                var content = await composer.ComposeAsync(
+                    new ComposedEmailInput(templateId, CrmModule.Entities.Quote, request.Subject, request.BodyHtml, language, request.AttachmentIds), ct);
+                if (!content.IsSuccess)
+                {
+                    return RecordProblems.ToProblem(content.Error!);
+                }
+
+                composed = content.Value;
             }
 
             // Belge henüz yoksa (ör. sunum sırasında üretilemediyse) bağlantıdan önce üretilir.
@@ -127,7 +154,9 @@ internal static class QuoteSharingEndpoints
                 return RecordProblems.ToProblem(document.Error!);
             }
 
-            var result = await sharing.CreateLinkAsync(id, new QuoteShareRequest(request.DocumentId ?? document.Value!.Id, request.ValidDays, request.RecipientName, request.RecipientEmail), ct);
+            var result = await sharing.CreateLinkAsync(id, new QuoteShareRequest(
+                request.DocumentId ?? document.Value!.Id, request.ValidDays, request.RecipientName, request.RecipientEmail, request.TemplateId,
+                composed?.Language), ct);
             if (!result.IsSuccess)
             {
                 return RecordProblems.ToProblem(result.Error!);
@@ -143,8 +172,18 @@ internal static class QuoteSharingEndpoints
                 {
                     var quote = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.Quote, id), ct);
                     var dto = ResourceEndpoints.ToDto<QuoteDto>(quote.Value!);
-                    await delivery.EnqueueAsync(result.Value.Link.Id, request.RecipientEmail!.Trim(), request.RecipientName, (await documents.SellerNameAsync(ct)),
-                        dto.QuoteNumber, dto.Title, dto.ValidUntil, $"{PublicUrl.Resolve(http)}/{path}", await sharing.CustomerTextsAsync(id, ct), ct);
+                    var url = $"{PublicUrl.Resolve(http)}/{path}";
+                    if (composed is null)
+                    {
+                        await delivery.EnqueueAsync(result.Value.Link.Id, request.RecipientEmail!.Trim(), request.RecipientName, (await documents.SellerNameAsync(ct)),
+                            dto.QuoteNumber, dto.Title, dto.ValidUntil, url, await sharing.CustomerTextsAsync(id, ct), ct);
+                    }
+                    else
+                    {
+                        delivery.EnqueueComposed(result.Value.Link.Id, request.RecipientEmail!.Trim(), request.RecipientName, composed, dto.ValidUntil, url,
+                            await languages.ForLanguageAsync(composed.Language, ct));
+                    }
+
                     state = (await delivery.GetAsync([result.Value.Link.Id], ct)).GetValueOrDefault(result.Value.Link.Id)
                         ?? new QuoteLinkDelivery(QuoteDeliveryStatus.Pending, null, null);
                 }
@@ -164,6 +203,15 @@ internal static class QuoteSharingEndpoints
             return Results.Created($"/api/crm/quotes/{id}/share-links", new QuoteShareLinkCreatedDto(ToDto(result.Value.Link, state), result.Value.Token, path));
         }).RequirePermission(CrmModule.Permissions.QuotesRead);
 
+        // Gönderim penceresinin varsayılan dili: müşterinin yazışma dili. Görünmeyen teklif 404.
+        quotes.MapGet("/{id:guid}/share-links/email-language", async (Guid id, IRecordPipeline pipeline, IQuoteSharing sharing, CancellationToken ct) =>
+        {
+            var quote = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.Quote, id), ct);
+            return quote.IsSuccess
+                ? Results.Ok(new QuoteEmailLanguageDto((await sharing.CustomerTextsAsync(id, ct)).Language))
+                : RecordProblems.ToProblem(quote.Error!);
+        }).RequirePermission(CrmModule.Permissions.QuotesRead);
+
         quotes.MapPost("/{id:guid}/share-links/{linkId:guid}/revoke", async (Guid id, Guid linkId, RevokeQuoteShareLinkRequest request, IQuoteSharing sharing, CancellationToken ct) =>
         {
             var result = await sharing.RevokeLinkAsync(id, linkId, request.Reason, ct);
@@ -180,6 +228,9 @@ internal static class QuoteSharingEndpoints
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(CrmModule.Permissions.QuotesRead);
     }
+
+    private static IResult Invalid(string field, ServerMessage message) =>
+        RecordProblems.ToProblem(new RecordError(RecordErrorCode.ValidationFailed, message, [new RecordFieldError(field, message)]));
 
     // ---- herkese açık uçlar
 

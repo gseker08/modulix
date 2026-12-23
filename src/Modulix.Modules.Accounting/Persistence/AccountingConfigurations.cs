@@ -77,6 +77,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.PaidAmount).HasPrecision(18, 2).HasDefaultValue(0m);
         builder.Property(i => i.ReturnedAmount).HasPrecision(18, 2).HasDefaultValue(0m);
         builder.Ignore(i => i.OpenAmount);
+        builder.Ignore(i => i.RefundableAmount);
         builder.Ignore(i => i.OriginalInvoiceNumber);
 
         builder.HasOne<Account>().WithMany().HasForeignKey(i => new { i.TenantId, i.AccountId })

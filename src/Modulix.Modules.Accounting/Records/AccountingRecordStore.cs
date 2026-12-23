@@ -49,9 +49,16 @@ internal abstract class AccountingRecordStore<TEntity>(AccountingStoreContext co
 
     public string? PermissionFor(RecordOperation operation) => operation == RecordOperation.Read ? ReadPermission : WritePermission;
 
-    /// <summary>Kapı açıkken güncelleme eylemin izniyle yapılır (ör. faturayı kesen, fatura yazma iznine sahip olmak zorunda değildir).</summary>
+    /// <summary>
+    /// Kapı açıkken güncelleme eylemin izniyle yapılır (ör. faturayı kesen, fatura yazma iznine sahip olmak zorunda değildir). Oluşturmada yalnız
+    /// iş akışının fiş oluşturma kapsamında (yevmiye fişi için) eylemin izni geçerlidir.
+    /// </summary>
     public IReadOnlyList<string>? AnyPermissionFor(RecordOperation operation) =>
-        operation == RecordOperation.Update && context.Gate.Permissions is { } permissions ? permissions : null;
+        context.Gate.Permissions is { } permissions
+        && (operation == RecordOperation.Update
+            || (operation == RecordOperation.Create && context.Gate.JournalCreation is not null && EntityKey == AccountingModule.Entities.JournalEntry))
+            ? permissions
+            : null;
 
     string? IRecordStore.OwnerField => HasOwner ? OwnerField : null;
 

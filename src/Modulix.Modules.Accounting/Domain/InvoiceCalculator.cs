@@ -223,3 +223,19 @@ public static class PaymentRules
             : null;
     }
 }
+
+/// <summary>
+/// İadeden doğan para iadesi kuralı. Asıl faturada ödenen + iade edilen tutar genel toplamı aşıyorsa aradaki fark geri ödenebilir; bu fark
+/// faturanın bütün iadelerinin ortak havuzudur. Bir iadeden geri ödenebilecek tutar, iadenin henüz geri ödenmemiş kısmı ile havuzdan kalanın
+/// küçüğüdür. Hiç ödenmemiş faturanın iadesinden para iadesi yapılmaz.
+/// </summary>
+public static class RefundRules
+{
+    /// <summary>Asıl faturanın fazla ödenen (geri ödenebilecek) tutarı.</summary>
+    public static decimal Surplus(decimal originalGross, decimal originalPaid, decimal originalReturned) =>
+        Math.Max(0m, originalPaid + originalReturned - originalGross);
+
+    /// <summary><paramref name="refundedOnOriginal"/>: asıl faturanın bütün iadelerinden (bu iade dahil) geri ödenen toplam.</summary>
+    public static decimal Refundable(decimal returnGross, decimal refundedOnReturn, decimal surplus, decimal refundedOnOriginal) =>
+        Math.Max(0m, Math.Min(returnGross - refundedOnReturn, surplus - refundedOnOriginal));
+}

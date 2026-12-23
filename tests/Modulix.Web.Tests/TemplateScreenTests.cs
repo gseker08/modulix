@@ -37,6 +37,70 @@ public class TemplateScreenTests
     }
 
     [Fact]
+    public void ForUse_YalnizEtkinGenelVeKayitTuruSablonlariniVerir()
+    {
+        Assert.Equal(["Teklif gönderimi"], TemplateText.ForUse(Items, "crm.quote").Select(t => t.Name));
+        Assert.Empty(TemplateText.ForUse(Items, null));
+        Assert.Single(TemplateText.ForUse([Template("Genel", null, "Organization", "Active")], null));
+    }
+
+    [Fact]
+    public void ForAutomation_YalnizEtkinKurulusVeUyumluTurSablonlariniVerir()
+    {
+        TemplateDto[] items =
+        [
+            Template("Genel", null, "Organization", "Active"),
+            Template("Teklif", "crm.quote", "Organization", "Active"),
+            Template("Kişisel", "crm.quote", "Personal", "Active"),
+            Template("Ekip", "crm.quote", "Team", "Active"),
+            Template("Taslak", "crm.quote", "Organization", "Draft"),
+            Template("Talep", "support.ticket", "Organization", "Active"),
+        ];
+
+        Assert.Equal(["Genel", "Teklif"], TemplateText.ForAutomation(items, "crm.quote").Select(t => t.Name));
+        Assert.Equal(["Genel"], TemplateText.ForAutomation(items, null).Select(t => t.Name));
+    }
+
+    [Fact]
+    public void Akis_SablonKimligiYerineAdiniGosterir()
+    {
+        string id = Guid.NewGuid().ToString();
+        System.Text.Json.JsonElement definition = System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            trigger = new { type = "manual" },
+            actions = new[] { new { id = "eposta", action = "core.email-template.send", parameters = new { templateId = id } } },
+        });
+
+        FlowNode named = AutomationFlow.Build(definition, null, [], new Dictionary<string, string> { [id] = "Teklif gönderimi" })[^1];
+        Assert.Equal(["templateId: Teklif gönderimi"], named.Lines);
+        Assert.Equal([$"templateId: {id}"], AutomationFlow.Build(definition, null, [])[^1].Lines);
+    }
+
+    [Fact]
+    public void Imza_SecenekleriVeVarsayilani()
+    {
+        SignatureDto Signature(string kind, bool isDefault) =>
+            new(Guid.NewGuid(), kind, null, kind, "<p>x</p>", isDefault, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 1);
+
+        var other = Signature("User", false);
+        var preferred = Signature("User", true);
+        var organization = Signature("Organization", false);
+
+        var choices = TemplateText.SignatureChoices([other, preferred], organization, true);
+        Assert.Equal([preferred, other, organization], choices);
+        Assert.Equal(preferred.Id, TemplateText.DefaultSignature(choices));
+        Assert.Equal(organization.Id, TemplateText.DefaultSignature(TemplateText.SignatureChoices([preferred], organization, false)));
+        Assert.Null(TemplateText.DefaultSignature(TemplateText.SignatureChoices([other], null, true)));
+    }
+
+    [Theory]
+    [InlineData("", "şablon", 100, "şablon")]
+    [InlineData("yazı\n", "şablon", 100, "yazı\n\nşablon")]
+    [InlineData("yazı", "şablon", 8, null)]
+    public void AppendToReply_YazilaniSilmez_SiniriAsmaz(string body, string text, int max, string? expected) =>
+        Assert.Equal(expected, TemplateText.AppendToReply(body, text, max));
+
+    [Fact]
     public void Tag_AlanIsaretiniKurar()
     {
         Assert.Equal("{{firma.ad}}", TemplateText.Tag("firma.ad"));
@@ -129,6 +193,13 @@ public class TemplateScreenTests
     [InlineData("Organization", true, false, true)]
     public void CanDelete_KisiseliOkuyanKurulusuYoneten(string scope, bool canManage, bool canRead, bool expected) =>
         Assert.Equal(expected, TemplateText.CanDelete(scope, canManage, canRead));
+
+    [Theory]
+    [InlineData("Personal", true)]
+    [InlineData("Organization", false)]
+    [InlineData("Team", false)]
+    public void NeedsHandoverConfirm_YalnizKisiselDevirde(string scope, bool expected) =>
+        Assert.Equal(expected, TemplateText.NeedsHandoverConfirm(scope));
 
     [Fact]
     public void CanCopy_VeCopyScope_IzneBaglidir()

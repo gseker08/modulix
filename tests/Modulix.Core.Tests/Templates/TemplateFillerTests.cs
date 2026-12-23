@@ -10,6 +10,25 @@ public sealed class TemplateFillerTests
     private sealed class FixedSignature(string html) : ITemplateSignatureProvider
     {
         public Task<string?> GetSignatureHtmlAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult<string?>(html);
+
+        public Task<string?> GetSelectedSignatureHtmlAsync(Guid userId, Guid signatureId, CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(html);
+
+        public Task<string?> GetOrganizationSignatureHtmlAsync(string senderName, CancellationToken cancellationToken) => Task.FromResult<string?>(html);
+    }
+
+    [Fact]
+    public async Task A_selected_signature_replaces_the_default_and_an_empty_selection_adds_none()
+    {
+        TemplateFiller filler = new(new FixedSignature("<p>varsayilan</p>"));
+
+        TemplateFillResult chosen = await filler.FillAsync(
+            "tr", "Konu", "<p>x</p>{{gonderen.imza}}", _ => null, Sender, CancellationToken.None, new SignatureOverride("<p>secilen</p>"));
+        TemplateFillResult none = await filler.FillAsync(
+            "tr", "Konu", "<p>x</p>", _ => null, Sender, CancellationToken.None, new SignatureOverride(null));
+
+        Assert.Equal("<p>x</p><p>secilen</p>", chosen.BodyHtml);
+        Assert.Equal("<p>x</p>", none.BodyHtml);
     }
 
     private static Task<TemplateFillResult> FillAsync(string subject, string body, Dictionary<string, string?> values, TemplateFiller? filler = null) =>
@@ -104,5 +123,14 @@ public sealed class TemplateFillerTests
         Assert.Equal("Evet", TemplateFiller.Format(System.Text.Json.Nodes.JsonValue.Create(true), "tr"));
         Assert.Equal("Yes", TemplateFiller.Format(System.Text.Json.Nodes.JsonValue.Create(true), "en"));
         Assert.Null(TemplateFiller.Format(new System.Text.Json.Nodes.JsonObject(), "tr"));
+    }
+
+    [Fact]
+    public void FormatDate_keeps_the_time_only_for_date_time_fields()
+    {
+        Assert.Equal("31.12.2026", TemplateFiller.FormatDate("2026-12-31"));
+        Assert.Equal("31.12.2026", TemplateFiller.FormatDate("2026-12-31T14:05:00+03:00"));
+        Assert.Equal("31.12.2026 14:05", TemplateFiller.FormatDate("2026-12-31T14:05:00+03:00", withTime: true));
+        Assert.Equal("tarih değil", TemplateFiller.FormatDate("tarih değil", withTime: true));
     }
 }

@@ -355,10 +355,13 @@ public static class AppCatalog
         new("accounting.purchase-returns", Accounting, "Alıştan iadeler", "repeat", "muhasebe/alis-iadeleri", 36, AccountingAccess.ModuleKey, AccountingAccess.PurchaseReturnsRead, Tone: AppTone.Indigo),
         new("accounting.receipts", Accounting, "Tahsilatlar", "wallet", "muhasebe/tahsilatlar", 40, AccountingAccess.ModuleKey, AccountingAccess.ReceiptsRead, Tone: AppTone.Teal),
         new("accounting.disbursements", Accounting, "Ödemeler", "coins", "muhasebe/odemeler", 50, AccountingAccess.ModuleKey, AccountingAccess.DisbursementsRead, Tone: AppTone.Indigo),
+        new("accounting.sales-refunds", Accounting, "Müşteriye para iadeleri", "wallet", "muhasebe/satis-para-iadeleri", 55, AccountingAccess.ModuleKey, AccountingAccess.SalesRefundsRead, Tone: AppTone.Teal),
+        new("accounting.purchase-refunds", Accounting, "Tedarikçiden para iadeleri", "coins", "muhasebe/alis-para-iadeleri", 56, AccountingAccess.ModuleKey, AccountingAccess.PurchaseRefundsRead, Tone: AppTone.Indigo),
         new("accounting.ledger", Accounting, "Hesap planı", "layers", "muhasebe/hesap-plani", 60, AccountingAccess.ModuleKey, AccountingAccess.LedgerRead),
         new("accounting.journal", Accounting, "Yevmiye fişleri", "clipboard-list", "muhasebe/yevmiye", 70, AccountingAccess.ModuleKey, AccountingAccess.JournalRead, Tone: AppTone.Indigo),
         new("accounting.e-document-settings", Accounting, "e-Belge ayarları", "badge-check", "muhasebe/e-belge-ayarlari", 90, AccountingAccess.ModuleKey, AccountingAccess.EDocumentsRead, Tone: AppTone.Indigo),
         new("accounting.trial-balance", Accounting, "Mizan", "chart-column", "muhasebe/mizan", 80, AccountingAccess.ModuleKey, AccountingAccess.JournalRead, Tone: AppTone.Teal),
+        new("accounting.fx-revaluation", Accounting, "Kur değerlemesi", "coins", "muhasebe/kur-degerlemesi", 85, AccountingAccess.ModuleKey, AccountingAccess.JournalPost, Tone: AppTone.Indigo),
 
         // Rapor merkezi çekirdeğe aittir (modül anahtarı yok; yönetim girdileri gibi yalnızca izne bağlıdır). Tek ekranlı olduğu için alt uygulaması yoktur,
         // kendi route'u vardır; /raporlar altındaki oluşturucu ve çalıştırma ekranları da bu uygulamanın bağlamında kalır.
@@ -385,6 +388,7 @@ public static class AppCatalog
         new("admin.roles", Admin, "Roller", "key", "yonetim/roller", 40, Permission: CoreAccess.ManageRoles, Tone: AppTone.Teal),
         new("admin.companies", Admin, "Şirketler", "landmark", "yonetim/sirketler", 50, Permission: CoreAccess.ManageCompanies),
         new("admin.settings", Admin, "Kuruluş ayarları", "wrench", "yonetim/ayarlar", 60, Permission: CoreAccess.ManageSettings, Tone: AppTone.Teal),
+        new("admin.usage", Admin, "Kullanım ve plan", "dashboard", "yonetim/kullanim", 61, Permission: CoreAccess.ManageSettings),
         new("admin.holidays", Admin, "Resmî tatiller", "sun", "yonetim/resmi-tatiller", 62, Permission: CoreAccess.ManageHolidays),
         new("admin.exchange-rates", Admin, "Döviz kurları", "landmark", "yonetim/doviz-kurlari", 62, Permission: CoreAccess.ManageExchangeRates), // ADR-0049 dilim 5a; CRM'den taşındı
         new("admin.numbering", Admin, "Belge numaraları", "hash", "yonetim/belge-numaralari", 63, Permission: CoreAccess.ManageNumbering), // ADR-0049 dilim 2b

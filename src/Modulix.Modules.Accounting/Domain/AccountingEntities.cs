@@ -211,6 +211,12 @@ public sealed class Invoice : AccountingEntity
     /// </summary>
     public decimal ReturnedAmount { get; internal set; }
 
+    /// <summary>
+    /// İadeden müşteriye/tedarikçiden geri ödenebilecek kalan tutar (saklanmaz; iade okunurken <see cref="RefundRules"/> ile doldurulur).
+    /// Geri ödenen tutar iadenin <see cref="PaidAmount"/> alanındadır.
+    /// </summary>
+    public decimal RefundableAmount { get; internal set; }
+
     /// <summary>Asıl faturanın numarası (saklanmaz; iade okunurken doldurulur).</summary>
     public string? OriginalInvoiceNumber { get; internal set; }
 
@@ -274,7 +280,7 @@ public sealed class InvoiceLine : ITenantEntity, ICompanyScoped
 }
 
 /// <summary>
-/// Tahsilat (müşteriden) ya da ödeme (tedarikçiye), dilim 2. Kaydedilince şirket başına seriden makbuz numarası alır ve tutarı açık faturalara
+/// Tahsilat (müşteriden) ya da ödeme (tedarikçiye), dilim 2; iadeden doğan para iadeleri (müşteriye ya da tedarikçiden) aynı tablodadır. Kaydedilince şirket başına seriden makbuz numarası alır ve tutarı açık faturalara
 /// eşlenir (verilmezse vadesi en eski faturadan başlayarak otomatik); eşlenmeyen kısım cari bakiyede avans olarak kalır. Kayıt değişmez
 /// (yalnızca not ve referans düzeltilir): yanlış kayıt gerekçeyle iptal edilir, iptal eşlemeleri geri alır ve numara korunur.
 /// </summary>
@@ -292,6 +298,38 @@ public sealed class Payment : AccountingEntity
     {
         public const string Receipt = "receipt";
         public const string Disbursement = "disbursement";
+
+        /// <summary>Müşteriye para iadesi (satıştan iadeye karşılık para çıkışı).</summary>
+        public const string SalesRefund = "sales-refund";
+
+        /// <summary>Tedarikçiden para iadesi (alıştan iadeye karşılık para girişi).</summary>
+        public const string PurchaseRefund = "purchase-refund";
+
+        /// <summary>Kasadan/bankadan para çıkar mı (ödeme, müşteriye para iadesi)? Bilinmeyen tür açık hatadır.</summary>
+        public static bool IsMoneyOut(string kind) => kind switch
+        {
+            Disbursement or SalesRefund => true,
+            Receipt or PurchaseRefund => false,
+            _ => throw Unknown(kind),
+        };
+
+        /// <summary>Tedarikçi tarafı mı (ödeme, tedarikçiden para iadesi; cari hesabı 320)? Bilinmeyen tür açık hatadır.</summary>
+        public static bool IsSupplierSide(string kind) => kind switch
+        {
+            Disbursement or PurchaseRefund => true,
+            Receipt or SalesRefund => false,
+            _ => throw Unknown(kind),
+        };
+
+        /// <summary>İadeden doğan para iadesi mi? Bilinmeyen tür açık hatadır.</summary>
+        public static bool IsRefund(string kind) => kind switch
+        {
+            SalesRefund or PurchaseRefund => true,
+            Receipt or Disbursement => false,
+            _ => throw Unknown(kind),
+        };
+
+        private static ArgumentOutOfRangeException Unknown(string kind) => new(nameof(kind), kind, "Bilinmeyen tahsilat/ödeme türü.");
     }
 
     public static class Statuses

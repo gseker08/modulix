@@ -43,6 +43,7 @@ public class TableInventoryTests(ModulixApiFactory factory) : IClassFixture<Modu
 
         ["platform.TenantScopeLimits"] = "TenantId: kayıt görünürlük tavanını (ADR-0030) platform yöneticisi yazar; firma yalnızca okur.",
         ["platform.EmailMessages"] = "TenantId (boş olabilir): e-posta kuyruğu merkezidir; giriş anındaki e-postaları da taşır.",
+        ["platform.EmailAttachments"] = "TenantId: e-posta kuyruğunun ekleri; kuyrukla aynı gerekçe, tek işleyici okur, her sorguda tenant açıkça süzülür (ADR-0066).",
         ["platform.TenantEmailSettings"] = "TenantId (anahtar): firmanın gönderen adı ve yanıt adresi; kuyruğu tek işleyici tüm tenant'lar için okuduğundan RLS dışıdır, okuma/yazma tenant kimliğiyle açıkça süzülür (ADR-0066 d1).",
         ["platform.OutboxMessages"] = "TenantId: olay kuyruğu; dağıtım tenant bağlamını açıkça kurar (ADR-0007).",
         ["platform.EventDeliveries"] = "TenantId: aynı gerekçe; payload içermez (ADR-0007).",

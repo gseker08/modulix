@@ -12,6 +12,7 @@ using Modulix.Api.Auth;
 using Modulix.Api.Communication;
 using Modulix.Api.Customization;
 using Modulix.Api.Files;
+using Modulix.Api.Usage;
 using Modulix.Api.Views;
 using Modulix.Api.Development;
 using Modulix.Api.Email;
@@ -82,6 +83,7 @@ builder.Services.AddSingleton(sp => new SectorProfileCatalog(SectorProfiles.Crea
 builder.Services.AddSingleton(sp => new SubProfileStarterCatalog(SubProfileStarters.Create(), sp.GetRequiredService<ModuleCatalog>()));
 
 builder.Services.AddModulixRecords();
+builder.Services.AddSingleton<Modulix.Core.Templates.Documents.IDocumentRenderer, QuestDocumentRenderer>();
 builder.Services.Configure<Modulix.Api.Communication.CommunicationCleanupOptions>(builder.Configuration.GetSection(Modulix.Api.Communication.CommunicationCleanupOptions.SectionName));
 builder.Services.AddSingleton<Modulix.Api.Imports.ImportErrorReports>();
 builder.Services.Configure<Modulix.Api.Imports.ImportReportCleanupOptions>(builder.Configuration.GetSection(Modulix.Api.Imports.ImportReportCleanupOptions.SectionName));
@@ -280,6 +282,7 @@ app.MapNumberingEndpoints();
 app.MapWebhookEndpoints();
 app.MapTemplateEndpoints();
 app.MapEmailAdminEndpoints();
+app.MapUsageEndpoints();
 app.MapTextEndpoints();
 
 // Bilinmeyen API adresi 404 döner; diğer adresler arayüzün sayfalarıdır.

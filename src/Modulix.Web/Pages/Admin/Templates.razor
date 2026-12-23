@@ -19,6 +19,10 @@
     {
         <SignaturePanel />
     }
+    else if (tab == documents)
+    {
+        <DocumentTemplateList />
+    }
     else
     {
     <div class="list-toolbar">
@@ -99,8 +103,16 @@
                                 {
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => CopyAsync(template)"><AppIcon Name="copy" Size="16" /> <span>@Texts.Get("templates.copy")</span></button>
                                 }
+                                @* Durum ve sahip değişikliği silmeyle aynı yazma kuralına bağlıdır (sunucu da denetler). *@
                                 @if (CanDelete(template))
                                 {
+                                    bool isActive = template.Status == TemplateText.Active;
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => SetStatusAsync(template, !isActive)">
+                                        <AppIcon Name="@(isActive ? "x" : "check")" Size="16" /> <span>@Texts.Get(isActive ? "templates.action.deactivate" : "templates.action.activate")</span>
+                                    </button>
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ownerTarget = template">
+                                        <AppIcon Name="user" Size="16" /> <span>@Texts.Get("templates.owner.change")</span>
+                                    </button>
                                     <RowMenuDelete Question="@Texts.Get("templates.deleteQuestion")" OnConfirm="() => DeleteAsync(template)" />
                                 }
                             </RowMenu>
@@ -111,11 +123,13 @@
         </table>
         <Pager PageSizeChoice="true" Page="pageNumber" PageSize="ListPaging.Size" TotalCount="filtered.Count" PageChanged="GoToPage" />
     }
+    <TemplateOwnerDialog Template="ownerTarget" Busy="ownerBusy" OnClose="() => ownerTarget = null" OnSave="ChangeOwnerAsync" />
     }
 </AuthGate>
 
 @code {
     private const string email = "email";
+    private const string documents = "documents";
     private const string signatures = "signatures";
 
     private static readonly IReadOnlyList<string> AllowedPermissions = [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures];
@@ -131,11 +145,15 @@
         new("updated", Texts.Get("templates.col.updated"), "calendar", "updated", "-updated"),
     ];
 
-    private static IReadOnlyList<ViewOption> Views =>
+    private IReadOnlyList<ViewOption> Views =>
     [
         new(email, Texts.Get("templates.tab.email"), Icon: "mail"),
+        .. Session.Can(CoreAccess.ReadTemplates) ? [new ViewOption(documents, Texts.Get("templates.tab.documents"), Icon: "file-text")] : Array.Empty<ViewOption>(),
         new(signatures, Texts.Get("templates.tab.signatures"), Icon: "pencil"),
     ];
+
+    /// <summary>Belge şablonu düzenleyicisinden dönüşte açılacak sekme (<c>?sekme=belge</c>).</summary>
+    [SupplyParameterFromQuery(Name = "sekme")] public string? Section { get; set; }
 
     private string tab = email;
 
@@ -151,6 +169,9 @@
     private string status = "";
     private bool filtersOpen;
     private int pageNumber = 1;
+
+    private TemplateDto? ownerTarget;
+    private bool ownerBusy;
 
     private int ActiveFilters => (entity.Length > 0 ? 1 : 0) + (scope.Length > 0 ? 1 : 0) + (status.Length > 0 ? 1 : 0);
 
@@ -170,6 +191,10 @@
             var catalogTask = Api.GetAsync<TemplateCatalogDto>("/api/templates/catalog");
             await Task.WhenAll(LoadAsync(), catalogTask);
             catalog = (await catalogTask).Value;
+            if (Section == "belge")
+            {
+                tab = documents;
+            }
         }
         else
         {
@@ -229,6 +254,45 @@
         else
         {
             message = result.Error;
+        }
+    }
+
+    private async Task SetStatusAsync(TemplateDto template, bool activate)
+    {
+        var result = await Api.PostAsync<TemplateDto>(
+            $"/api/templates/{template.Id}/{(activate ? "activate" : "deactivate")}", new SetTemplateStatusRequest(template.Version));
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get(activate ? "templates.action.activated" : "templates.action.deactivated"));
+            await LoadAsync();
+        }
+        else
+        {
+            message = result.Error;
+        }
+    }
+
+    private async Task ChangeOwnerAsync(Guid ownerUserId)
+    {
+        if (ownerTarget is not { } template)
+        {
+            return;
+        }
+
+        ownerBusy = true;
+        // Kişisel devirde sunucu 204 döndürür; yanıt gövdesi kullanılmaz.
+        var result = await Api.PutAsync<bool>($"/api/templates/{template.Id}/owner", new ChangeTemplateOwnerRequest(ownerUserId, template.Version));
+        ownerBusy = false;
+        ownerTarget = null;
+        if (result.Error is null && result.FieldErrors.Count == 0)
+        {
+            Toasts.Success(Texts.Get("templates.owner.changed"));
+            await LoadAsync();
+            pageNumber = Math.Min(pageNumber, Math.Max(1, (int)Math.Ceiling(Filtered.Count / (double)ListPaging.Size)));
+        }
+        else
+        {
+            message = result.FieldErrors.Count > 0 ? string.Join(" ", result.FieldErrors.Values.SelectMany(v => v)) : result.Error;
         }
     }
 

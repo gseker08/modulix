@@ -7,6 +7,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Files;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
+using Modulix.Infrastructure.Email;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Files;
@@ -83,6 +84,14 @@ internal sealed class FileCleanup(
 
         // Denetim kaydı arşivinin dosyaları da bilinen içeriktir (ADR-0052); üst verisi core.AuditArchives'dedir.
         known.UnionWith(await db.AuditArchives.AsNoTracking().Select(a => a.StorageKey).ToListAsync(cancellationToken));
+        // E-posta ekleri (ADR-0066): önce şablon ekleri, sonra kuyruk okunur; arada kuyruğa giren ek iki kümeden birinde kalır. Gönderilmiş
+        // e-postanın eki korunmaz. Kuyruk tablosu platformdadır (RLS dışı): tenant açıkça süzülür.
+        known.UnionWith(await db.EmailTemplateAttachments.AsNoTracking().Select(a => a.StorageKey).ToListAsync(cancellationToken));
+        Guid tenantId = tenant.TenantId;
+        known.UnionWith(await db.EmailAttachments.AsNoTracking()
+            .Where(a => a.TenantId == tenantId && db.EmailMessages.Any(m => m.Id == a.EmailMessageId && m.Status != EmailStatus.Sent))
+            .Select(a => a.StorageKey)
+            .ToListAsync(cancellationToken));
         var removed = 0;
         foreach (var orphan in candidates.Where(b => !known.Contains(b.Key)))
         {

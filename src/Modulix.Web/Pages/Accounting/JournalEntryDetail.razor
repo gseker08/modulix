@@ -43,7 +43,7 @@
                     }
                     @if (entry is not null && Status == AccountingLabels.Posted && IsOriginal && Session.Can(AccountingAccess.JournalReverse) && !reversing)
                     {
-                        <button type="button" class="btn btn-outline-danger" @onclick="() => reversing = true"><AppIcon Name="repeat" Size="16" /> @Texts.Get("accounting.journal.reverse")</button>
+                        <button type="button" class="btn btn-outline-danger" @onclick="() => reversing = true"><AppIcon Name="repeat" Size="16" /> @ReverseLabel</button>
                     }
                     @if (CanEdit)
                     {
@@ -71,7 +71,7 @@
                         <label class="form-label required" for="journal-reverse-reason">@Texts.Get("accounting.journal.reverse-reason")</label>
                         <textarea id="journal-reverse-reason" class="form-control" rows="2" maxlength="500" aria-required="true" @bind="reverseReason"></textarea>
                         <FieldError Field="reason" Errors="errors" />
-                        <ConfirmBox Text="@Texts.Get("accounting.journal.reverse-question")" ConfirmLabel="@Texts.Get("accounting.journal.reverse")" Busy="busy" Confirm="ReverseAsync" Cancel="() => reversing = false" />
+                        <ConfirmBox Text="@Texts.Get(IsFxRevaluation ? "accounting.fx.cancel-question" : "accounting.journal.reverse-question")" ConfirmLabel="@ReverseLabel" Busy="busy" Confirm="ReverseAsync" Cancel="() => reversing = false" />
                     </div>
                 </div>
             }
@@ -268,6 +268,11 @@
     // Yalnızca elle hazırlanan taslak düzenlenir.
     private bool CanEdit => Session.Can(AccountingAccess.JournalWrite) && Status == AccountingLabels.Draft && Source == "manual";
 
+    // Kur değerlemesi fişinin ters kaydı elle alınmaz; aynı kutu değerlemeyi (iki fişi birlikte) iptal eder.
+    private bool IsFxRevaluation => Source is "fx-revaluation" or "fx-revaluation-reversal";
+
+    private string ReverseLabel => Texts.Get(IsFxRevaluation ? "accounting.fx.cancel" : "accounting.journal.reverse");
+
     // Ters kayıt fişinin ters kaydı alınmaz.
     private bool IsOriginal => string.IsNullOrEmpty(Value("reversalOfId"));
 
@@ -444,6 +449,12 @@
             return;
         }
 
+        if (IsFxRevaluation)
+        {
+            await CancelRevaluationAsync();
+            return;
+        }
+
         busy = true;
         var result = await Api.PostAsync<RecordResponse>($"/api/accounting/journal-entries/{entry.Id}/reverse", new ReverseJournalRequest(entry.Version, reverseReason));
         busy = false;
@@ -459,6 +470,28 @@
         reverseReason = null;
         Fill();
         Toasts.Success(Texts.Get("accounting.journal.reversed"));
+    }
+
+    private async Task CancelRevaluationAsync()
+    {
+        busy = true;
+        var result = await Api.PostAsync<FxRevaluationResultDto>(
+            $"/api/accounting/fx-revaluations/{Value("sourceId")}/cancel", new CancelFxRevaluationRequest(reverseReason));
+        if (!result.IsSuccess)
+        {
+            busy = false;
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        var reloaded = await Api.GetAsync<RecordResponse>($"{Url}/{entry!.Id}");
+        busy = false;
+        entry = reloaded.Value;
+        message = reloaded.Error;
+        reverseReason = null;
+        Fill();
+        Toasts.Success(Texts.Get("accounting.fx.cancelled"));
     }
 
     private async Task DeleteAsync()
