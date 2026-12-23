@@ -10,8 +10,8 @@ using Modulix.Shared.Accounting;
 namespace Modulix.Modules.Accounting.Records;
 
 /// <summary>
-/// Cari ekstresi (dilim 2). Hareketler: kesilmiş satış faturası, alıştan iade ve ödeme borç; tahsilat, kesinleşmiş alış faturası ve satıştan iade
-/// alacak yazar (iade işareti <see cref="InvoiceRules.BalanceSign"/>); taslak ve iptal edilmiş belgeler hareket değildir. Cari ve her hareket türü kayıt boru hattıyla okunur: çağıranın okuma izni, kapalı bölüm (ADR-0062),
+/// Cari ekstresi (dilim 2). Hareketler: kesilmiş satış faturası, alıştan iade, ödeme ve müşteriye para iadesi borç; tahsilat, kesinleşmiş alış
+/// faturası, satıştan iade ve tedarikçiden para iadesi alacak yazar (iade işareti <see cref="InvoiceRules.BalanceSign"/>); taslak ve iptal edilmiş belgeler hareket değildir. Cari ve her hareket türü kayıt boru hattıyla okunur: çağıranın okuma izni, kapalı bölüm (ADR-0062),
 /// şirket ve veri kapsamı (kendi/ekip/birim) her tür için ayrı uygulanır. Okunamayan tür ekstreye girmez ve <c>ExcludedTypes</c> ile bildirilir
 /// (ekstre o zaman kısmidir; uydurulmaz).
 /// </summary>
@@ -38,6 +38,8 @@ internal sealed class AccountStatement(IRecordPipeline pipeline, AccountingStore
         new("purchase-return", AccountingModule.Entities.PurchaseReturn, Invoice.Statuses.Issued, "invoiceDate", "number", "grossTotal", IsDebit: InvoiceRules.BalanceSign(Invoice.Kinds.PurchaseReturn) > 0),
         new("receipt", AccountingModule.Entities.Receipt, Payment.Statuses.Recorded, "paymentDate", "number", "amount", IsDebit: false),
         new("disbursement", AccountingModule.Entities.Disbursement, Payment.Statuses.Recorded, "paymentDate", "number", "amount", IsDebit: true),
+        new(Payment.Kinds.SalesRefund, AccountingModule.Entities.SalesRefund, Payment.Statuses.Recorded, "paymentDate", "number", "amount", IsDebit: true),
+        new(Payment.Kinds.PurchaseRefund, AccountingModule.Entities.PurchaseRefund, Payment.Statuses.Recorded, "paymentDate", "number", "amount", IsDebit: false),
     ];
 
     public async Task<RecordResult<AccountStatementDto>> GetAsync(Guid accountId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
@@ -108,6 +110,16 @@ internal sealed class AccountStatement(IRecordPipeline pipeline, AccountingStore
             }
         }
 
+        // Okunamayan para iadesi türü, carinin o türde kaydı yoksa eksik sayılmaz (ekstre kısmi değildir).
+        foreach (string refundKind in new[] { Payment.Kinds.SalesRefund, Payment.Kinds.PurchaseRefund })
+        {
+            if (excluded.Contains(refundKind) && !await context.Data.Set<Payment>().AsNoTracking()
+                    .AnyAsync(p => p.AccountId == accountId && p.Kind == refundKind && p.Status == Payment.Statuses.Recorded, cancellationToken))
+            {
+                excluded.Remove(refundKind);
+            }
+        }
+
         decimal opening = 0m;
         List<AccountStatementLineDto> lines = [];
         decimal running = 0m;
@@ -163,20 +175,53 @@ internal sealed class BalanceVisibility(ICurrentAccess access, IFeatureAccess fe
         (AccountingModule.Entities.PurchaseReturn, AccountingModule.Permissions.PurchaseReturnsRead, true),
     ];
 
+    private static readonly (string Kind, string Entity, string Permission)[] Refunds =
+    [
+        (Payment.Kinds.SalesRefund, AccountingModule.Entities.SalesRefund, AccountingModule.Permissions.SalesRefundsRead),
+        (Payment.Kinds.PurchaseRefund, AccountingModule.Entities.PurchaseRefund, AccountingModule.Permissions.PurchaseRefundsRead),
+    ];
+
     private bool? visible;
 
-    /// <summary>Bölümü kapalı iade türleri (belgeleri ekstreye ve bakiyeye girmez).</summary>
+    private IReadOnlyList<string>? unreadableRefunds;
+
+    /// <summary>
+    /// Bölümü açık olup çağıranın okuyamadığı para iadesi türleri. Bakiye yalnızca bu türde kaydı olan caride gizlenir (yeni izin, hiç para
+    /// iadesi yapılmamış carinin bakiyesini gizlemez).
+    /// </summary>
+    public async Task<IReadOnlyList<string>> UnreadableRefundKindsAsync(CancellationToken cancellationToken)
+    {
+        if (unreadableRefunds is { } known)
+        {
+            return known;
+        }
+
+        List<string> kinds = [];
+        foreach ((string kind, string entity, string permission) in Refunds)
+        {
+            if (await features.IsEntityOpenAsync(entity, cancellationToken) && !await access.HasPermissionAsync(permission, cancellationToken))
+            {
+                kinds.Add(kind);
+            }
+        }
+
+        return unreadableRefunds = kinds;
+    }
+
+    /// <summary>Bölümü kapalı iade ve para iadesi türleri (belgeleri ekstreye ve bakiyeye girmez).</summary>
     public async Task<IReadOnlyList<string>> HiddenKindsAsync(CancellationToken cancellationToken)
     {
         List<string> hidden = [];
         if (!await features.IsEntityOpenAsync(AccountingModule.Entities.SalesReturn, cancellationToken))
         {
             hidden.Add(Invoice.Kinds.SalesReturn);
+            hidden.Add(Payment.Kinds.SalesRefund);
         }
 
         if (!await features.IsEntityOpenAsync(AccountingModule.Entities.PurchaseReturn, cancellationToken))
         {
             hidden.Add(Invoice.Kinds.PurchaseReturn);
+            hidden.Add(Payment.Kinds.PurchaseRefund);
         }
 
         return hidden;

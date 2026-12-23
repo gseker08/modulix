@@ -50,18 +50,20 @@ internal static class JournalPoster
     }
 
     /// <summary>
-    /// Ters kayıt: satırları borç/alacak yer değiştirerek yeni bir kesinleşmiş fişe yazar (tarih: bugün) ve asıl fişi "ters kaydı alındı" yapar.
+    /// Ters kayıt: satırları borç/alacak yer değiştirerek yeni bir kesinleşmiş fişe yazar (tarih: <paramref name="entryDate"/>, verilmezse bugün) ve asıl
+    /// fişi "ters kaydı alındı" yapar.
     /// Hesap pasife alınmış olsa da ters kayıt yapılır (asıl kaydı sıfırlamak her zaman mümkün olmalı).
     /// </summary>
-    public static async Task<JournalEntry> ReverseAsync(AccountingStoreContext store, JournalEntry original, string reason, CancellationToken cancellationToken)
+    public static async Task<JournalEntry> ReverseAsync(
+        AccountingStoreContext store, JournalEntry original, string reason, CancellationToken cancellationToken, DateOnly? entryDate = null)
     {
-        DateOnly today = (await store.Clock.GetAsync(cancellationToken)).Today;
+        DateOnly date = entryDate ?? (await store.Clock.GetAsync(cancellationToken)).Today;
         JournalEntry reversal = new()
         {
             CompanyId = original.CompanyId,
             CreatedBy = store.CurrentUserId,
             UpdatedBy = store.CurrentUserId,
-            EntryDate = today,
+            EntryDate = date,
             Description = original.Description,
             Source = JournalEntry.Sources.Reversal,
             SourceId = original.SourceId,
@@ -182,14 +184,17 @@ internal sealed class AutoJournal(IServiceProvider services)
 
     public const string DefaultFxLossAccount = "656";
 
-    public async Task PaymentRecordedAsync(AccountingStoreContext store, Payment payment, CancellationToken cancellationToken)
+    /// <summary><paramref name="assignNumber"/> belge numarasını bütün fiş denetimleri geçtikten sonra verir (başarısız kayıt numara harcamaz).</summary>
+    public async Task PaymentRecordedAsync(
+        AccountingStoreContext store, Payment payment, Func<CancellationToken, Task<string>> assignNumber, CancellationToken cancellationToken)
     {
         if (await MappingAsync(store, payment.CompanyId, cancellationToken) is not { } map)
         {
             return;
         }
 
-        bool disbursement = payment.Kind == Payment.Kinds.Disbursement;
+        bool moneyOut = Payment.Kinds.IsMoneyOut(payment.Kind);
+        bool supplierSide = Payment.Kinds.IsSupplierSide(payment.Kind);
         decimal amount = payment.Amount;
         decimal counterpart = amount;
         decimal fxNet = 0m;
@@ -199,7 +204,7 @@ internal sealed class AutoJournal(IServiceProvider services)
                 ?? throw new RecordValidationException([new RecordFieldError(ErrorField, AccountingMessages.Journal.AutoNoExchangeRate(payment.Currency))]);
             List<PaymentAllocation> allocations = [.. payment.Allocations];
             RealizedFxResult fx = RealizedFxCalculator.Calculate(
-                payment.Amount, quote.Rate, [.. allocations.Select(a => new FxAllocationInput(a.Amount, a.InvoiceExchangeRate))], disbursement);
+                payment.Amount, quote.Rate, [.. allocations.Select(a => new FxAllocationInput(a.Amount, a.InvoiceExchangeRate))], moneyOut);
             amount = fx.Bank;
             counterpart = fx.Counterpart;
             fxNet = fx.Net;
@@ -211,10 +216,12 @@ internal sealed class AutoJournal(IServiceProvider services)
             }
         }
 
-        string cash = map.CashAccountFor(payment.Method, disbursement);
-        List<AutoLine> lines = disbursement
-            ? [new(map.Payable, counterpart, 0m, payment.AccountId), new(cash, 0m, amount)]
-            : [new(cash, amount, 0m), new(map.Receivable, 0m, counterpart, payment.AccountId)];
+        // Yön paranın çıkıp çıkmadığından, cari hesabı (120/320) tedarikçi tarafı olup olmadığından gelir.
+        string cash = map.CashAccountFor(payment.Method, moneyOut);
+        string counter = supplierSide ? map.Payable : map.Receivable;
+        List<AutoLine> lines = moneyOut
+            ? [new(counter, counterpart, 0m, payment.AccountId), new(cash, 0m, amount)]
+            : [new(cash, amount, 0m), new(counter, 0m, counterpart, payment.AccountId)];
         if (fxNet != 0m)
         {
             ITenantSettingReader settings = services.GetRequiredService<ITenantSettingReader>();
@@ -223,8 +230,8 @@ internal sealed class AutoJournal(IServiceProvider services)
             lines.Add(fxNet > 0m ? new AutoLine(gainCode, 0m, fxNet) : new AutoLine(lossCode, -fxNet, 0m));
         }
 
-        await WriteAsync(store, payment.CompanyId, payment.PaymentDate, disbursement ? JournalEntry.Sources.Disbursement : JournalEntry.Sources.Receipt,
-            payment.Id, payment.Number, payment.AccountName, lines, cancellationToken);
+        await WriteAsync(store, payment.CompanyId, payment.PaymentDate, JournalEntry.Sources.OfPayment(payment.Kind),
+            payment.Id, payment.Number, payment.AccountName, lines, cancellationToken, assignNumber);
     }
 
     /// <summary>İptal edilen belgenin kesinleşmiş otomatik fişlerini ters kayıtla sıfırlar (fiş yoksa bir şey yapmaz).</summary>
@@ -280,7 +287,7 @@ internal sealed class AutoJournal(IServiceProvider services)
 
     internal static async Task<JournalEntry?> WriteAsync(
         AccountingStoreContext store, Guid companyId, DateOnly date, string source, Guid sourceId, string? sourceNumber, string? accountName,
-        IReadOnlyList<AutoLine> lines, CancellationToken cancellationToken)
+        IReadOnlyList<AutoLine> lines, CancellationToken cancellationToken, Func<CancellationToken, Task<string>>? assignSourceNumber = null)
     {
         List<AutoLine> used = [.. lines.Where(l => l.Debit != 0m || l.Credit != 0m)];
         if (used.Count < 2)
@@ -295,6 +302,12 @@ internal sealed class AutoJournal(IServiceProvider services)
         if (codes.FirstOrDefault(c => !accounts.ContainsKey(c)) is { } missing)
         {
             throw new RecordValidationException([new RecordFieldError(ErrorField, AccountingMessages.Journal.AutoAccountMissing(missing))]);
+        }
+
+        // Hesaplar doğrulandı: belge numarası artık alınabilir.
+        if (assignSourceNumber is not null)
+        {
+            sourceNumber = await assignSourceNumber(cancellationToken);
         }
 
         JournalEntry entry = new()

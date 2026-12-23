@@ -1,0 +1,209 @@
+@* "Belge oluştur" eylemi ve penceresi (ADR-0066): düğme yalnız izinli kullanıcıya ve bu kayıt türü için kullanılabilir şablon varsa çizilir.
+   Önizleme gövdesi sunucuda temizlenmiş HTML'dir; üst/alt bilgi düz metindir. İzin ve kayıt erişimi sunucuda denetlenir. *@
+@using Modulix.Shared.Auth
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+@inject SessionState Session
+@inject IJSRuntime Js
+@inject ToastService Toasts
+
+@if (templates.Count > 0)
+{
+    <button type="button" class="btn btn-tonal" @onclick="OpenAsync"><AppIcon Name="file-text" Size="16" /> @Texts.Get("templates.generate.button")</button>
+
+    <Modal Open="open" Class="wide" Title="@Texts.Get("templates.generate.button")" Subtitle="@RecordName" OnClose="Close">
+        <ChildContent>
+            <div class="form-grid">
+                <div class="span-6">
+                    <label class="form-label" for="generate-template">@Texts.Get("templates.use.template")</label>
+                    <select id="generate-template" class="form-select" value="@templateId" disabled="@Locked" @onchange="ChangeTemplateAsync">
+                        @foreach (var template in templates)
+                        {
+                            <option value="@template.Id">@template.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="span-6">
+                    <label class="form-label" for="generate-language">@Texts.Get("templates.use.language")</label>
+                    <select id="generate-language" class="form-select" value="@language" disabled="@Locked" @onchange="ChangeLanguageAsync">
+                        @foreach (string l in Languages)
+                        {
+                            <option value="@l">@TemplateText.LanguageLabel(l)</option>
+                        }
+                    </select>
+                    <FieldError Errors="@errors" Field="language" />
+                </div>
+                <div class="span-12">
+                    <label class="form-label" for="generate-file">@Texts.Get("templates.generate.fileName")</label>
+                    <input id="generate-file" class="form-control" maxlength="150" disabled="@busy" placeholder="@preview?.FileName" @bind="fileName" />
+                    <FieldError Errors="@errors" Field="fileName" />
+                </div>
+                <div class="span-12">
+                    <div class="form-check">
+                        <input id="generate-attach" type="checkbox" class="form-check-input" disabled="@(busy || !CanAttach)" @bind="attach" />
+                        <label class="form-check-label" for="generate-attach">@Texts.Get("templates.generate.attach")</label>
+                    </div>
+                    @if (!CanAttach)
+                    {
+                        <small class="text-muted">@Texts.Get("templates.generate.attachDenied")</small>
+                    }
+                </div>
+            </div>
+            <Notice Text="@error" Failed="true" />
+            @if (loading)
+            {
+                <LoadingState />
+            }
+            else if (preview is not null)
+            {
+                <section aria-label="@Texts.Get("templates.generate.preview")">
+                    <h3>@Texts.Get("templates.generate.preview")</h3>
+                    @if (preview.HeaderText.Length > 0)
+                    {
+                        <p class="small text-muted">@preview.HeaderText</p>
+                    }
+                    <div class="doc-preview">@((MarkupString)preview.BodyHtml)</div>
+                    @if (preview.FooterText.Length > 0)
+                    {
+                        <p class="small text-muted">@preview.FooterText</p>
+                    }
+                </section>
+            }
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Close">@Texts.Get("common.confirm.cancel")</button>
+            <button type="button" class="btn btn-primary" disabled="@(Locked || preview is null)" aria-busy="@(busy ? "true" : "false")" @onclick="GenerateAsync">@Texts.Get("templates.generate.submit")</button>
+        </Footer>
+    </Modal>
+}
+
+@code {
+    private IReadOnlyList<DocumentTemplateChoiceDto> templates = [];
+    private DocumentPreviewDto? preview;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private (string, Guid) loadedFor;
+    private Guid templateId;
+    private string language = string.Empty;
+    private string fileName = string.Empty;
+    private string? error;
+    private bool attach;
+    private bool open;
+    private bool loading;
+    private bool busy;
+
+    [Parameter, EditorRequired] public string EntityKey { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public Guid RecordId { get; set; }
+
+    [Parameter] public string? RecordName { get; set; }
+
+    /// <summary>Kullanıcı kaydı güncelleyebiliyorsa PDF kaydın dosyalarına eklenebilir.</summary>
+    [Parameter] public bool CanAttach { get; set; }
+
+    /// <summary>PDF kayda dosya olarak eklenince çağrılır.</summary>
+    [Parameter] public EventCallback OnAttached { get; set; }
+
+    private bool Locked => busy || loading;
+
+    private IReadOnlyList<string> Languages => templates.FirstOrDefault(t => t.Id == templateId)?.Languages ?? [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == (EntityKey, RecordId))
+        {
+            return;
+        }
+
+        loadedFor = (EntityKey, RecordId);
+        open = false;
+        templates = [];
+        if (!TemplateText.CanOfferGenerate(Session.Can(CoreAccess.GenerateDocuments), Session.Can(CoreAccess.ReadTemplates)))
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<List<DocumentTemplateChoiceDto>>($"/api/templates/documents/available?entityKey={Uri.EscapeDataString(EntityKey)}");
+        templates = result.Value ?? [];
+    }
+
+    private async Task OpenAsync()
+    {
+        open = true;
+        templateId = templates[0].Id;
+        attach = false;
+        fileName = string.Empty;
+        await PreviewAsync(null);
+    }
+
+    private async Task ChangeTemplateAsync(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out Guid id))
+        {
+            templateId = id;
+            fileName = string.Empty;
+            await PreviewAsync(null);
+        }
+    }
+
+    private Task ChangeLanguageAsync(ChangeEventArgs e) => PreviewAsync(e.Value?.ToString());
+
+    // Dil verilmezse sunucu önerir (muhatabın yazışma dili, yoksa firma varsayılanı).
+    private async Task PreviewAsync(string? requested)
+    {
+        loading = true;
+        (preview, error, errors) = (null, null, null);
+        language = requested ?? string.Empty;
+        var result = await Api.PostAsync<DocumentPreviewDto>(
+            $"/api/templates/documents/{templateId}/generate/preview", new GenerateDocumentRequest(RecordId, EntityKey, requested));
+        preview = result.Value;
+        language = preview?.Language ?? language;
+        Fail(result.IsSuccess ? null : result.Error, result.FieldErrors);
+        loading = false;
+    }
+
+    private async Task GenerateAsync()
+    {
+        if (Locked || preview is null)
+        {
+            return;
+        }
+
+        busy = true;
+        (error, errors) = (null, null);
+        string name = TemplateText.PdfFileName(fileName, preview.FileName);
+        bool attached = attach && CanAttach;
+        var result = await Api.PostForFileAsync(
+            $"/api/templates/documents/{templateId}/generate", new GenerateDocumentRequest(RecordId, EntityKey, language, name, attached));
+        if (result.Value is { } content)
+        {
+            await Js.InvokeVoidAsync("modulixDownload", name, "application/pdf", Convert.ToBase64String(content));
+            Toasts.Success(Texts.Get(attached ? "templates.generate.doneAttached" : "templates.generate.done"));
+            open = false;
+            if (attached)
+            {
+                await OnAttached.InvokeAsync();
+            }
+        }
+        else
+        {
+            Fail(result.Error, result.FieldErrors);
+        }
+
+        busy = false;
+    }
+
+    // Dil ve dosya adı hatası alanın yanında, öteki iletiler pencerenin bildiriminde görünür.
+    private void Fail(string? message, IReadOnlyDictionary<string, string[]>? fields)
+    {
+        errors = fields;
+        error = fields is not null && (fields.ContainsKey("fileName") || fields.ContainsKey("language")) ? null : message;
+    }
+
+    private void Close()
+    {
+        if (!busy)
+        {
+            open = false;
+        }
+    }
+}

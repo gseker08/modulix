@@ -88,6 +88,9 @@ public class ModulixDbContext(
 
     public DbSet<QueuedEmail> EmailMessages => Set<QueuedEmail>();
 
+    /// <summary>Kuyruktaki e-postaların ekleri (platform tablosu, RLS dışı; her sorguda tenant açıkça süzülür).</summary>
+    public DbSet<QueuedEmailAttachment> EmailAttachments => Set<QueuedEmailAttachment>();
+
     public DbSet<TenantEmailSettings> TenantEmailSettings => Set<TenantEmailSettings>();
 
     /// <summary>Firmanın gelen posta kutuları (IMAP); tenant tablosu, RLS'li.</summary>
@@ -251,6 +254,14 @@ public class ModulixDbContext(
     public DbSet<Modulix.Core.Templates.EmailTemplate> EmailTemplates => Set<Modulix.Core.Templates.EmailTemplate>();
 
     public DbSet<Modulix.Core.Templates.EmailTemplateText> EmailTemplateTexts => Set<Modulix.Core.Templates.EmailTemplateText>();
+
+    /// <summary>E-posta şablonlarının ek dosyaları (ADR-0066); içerik dosya deposundadır.</summary>
+    public DbSet<Modulix.Core.Templates.EmailTemplateAttachment> EmailTemplateAttachments => Set<Modulix.Core.Templates.EmailTemplateAttachment>();
+
+    /// <summary>Belge şablonları ve dil metinleri (ADR-0066 d4).</summary>
+    public DbSet<Modulix.Core.Templates.Documents.DocumentTemplate> DocumentTemplates => Set<Modulix.Core.Templates.Documents.DocumentTemplate>();
+
+    public DbSet<Modulix.Core.Templates.Documents.DocumentTemplateText> DocumentTemplateTexts => Set<Modulix.Core.Templates.Documents.DocumentTemplateText>();
 
     /// <summary>E-posta imzaları: kuruluş imzası ve kullanıcı imzaları (ADR-0066 d1b).</summary>
     public DbSet<Modulix.Core.Templates.EmailSignature> EmailSignatures => Set<Modulix.Core.Templates.EmailSignature>();

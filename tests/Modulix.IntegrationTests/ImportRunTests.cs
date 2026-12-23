@@ -497,6 +497,34 @@ public class ImportRunTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
             (await managerClient.PostAsJsonAsync($"/api/imports/{preview.Run.Id}/rollback", new ImportRollbackRequest("Kuru"))).StatusCode);
     }
 
+    [Fact]
+    public async Task Rollback_deletes_nothing_while_the_module_is_read_only()
+    {
+        var (client, tenant, _) = await ImporterAsync();
+        using var _c = client;
+        var applied = await ApplyAsync(client, "Konu;Soyad\r\nBir;Kaya\r\nİki;Demir\r\n");
+        var manager = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [RunImports, ReadImports, RollbackImports, LeadsRead, LeadsUpdate, LeadsDelete], manager);
+        using var managerClient = await LoginAsync(manager);
+        var rollbackUrl = $"/api/imports/{applied.Run.Id}/rollback";
+
+        // Lisans süresi ve ek süresi bitti: geri alma kayıt siler, salt okunur modülde reddedilir ve hiçbir kayıt silinmez.
+        await factory.SetEntitlementEndAsync(tenant.Id, "crm", DateTimeOffset.UtcNow.AddYears(-1));
+        var blocked = await managerClient.PostAsJsonAsync(rollbackUrl, new ImportRollbackRequest("Yanlış dosya"));
+        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        Assert.Contains("salt okunur", await blocked.Content.ReadAsStringAsync());
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Set<Lead>().AsNoTracking().CountAsync());
+        }
+
+        // Lisans uzatılınca aynı koşu geri alınabilir.
+        await factory.SetEntitlementEndAsync(tenant.Id, "crm", null);
+        var response = await managerClient.PostAsJsonAsync(rollbackUrl, new ImportRollbackRequest("Yanlış dosya"));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        Assert.Equal(2, (await response.Content.ReadFromJsonAsync<ImportRollbackDto>())!.Removed);
+    }
+
     private async Task AddCustomFieldAsync(Tenant tenant, string label)
     {
         var admin = await factory.CreateUserAsync(tenant);

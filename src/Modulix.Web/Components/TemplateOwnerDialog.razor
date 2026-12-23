@@ -1,0 +1,73 @@
+@* Şablonun sahibini değiştirme penceresi (ADR-0066 d2): etkin üyelerden tek seçim; şimdiki sahip listede yoktur.
+   Kişisel şablonda devreden artık göremeyeceği için seçimden sonra ayrıca onay istenir. Kaydı sayfa yapar. *@
+@using Modulix.Shared.Auth
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+
+<PickDialog TKey="Guid" Open="Template is not null && loaded && pending is null" Title="@Texts.Get("templates.owner.change")" Subtitle="@Template?.Name"
+            SearchPlaceholder="@Texts.Get("templates.owner.search")" Items="items" Selected="Array.Empty<Guid>()" Single="true" Icon="user"
+            Busy="Busy" Error="@error" OnSave="SelectAsync" OnClose="CloseAsync" />
+
+<Modal Open="pending is not null" Title="@Texts.Get("templates.owner.change")" Subtitle="@Template?.Name" OnClose="CloseAsync">
+    @if (pending is { } member)
+    {
+        <ConfirmBox Text="@Texts.Get("templates.owner.confirm", member.Name)" ConfirmLabel="@Texts.Get("templates.owner.confirmLabel")"
+                    Busy="Busy" Confirm="() => OnSave.InvokeAsync(member.Key)" Cancel="CloseAsync" />
+    }
+</Modal>
+
+@code {
+    private IReadOnlyList<PickItem<Guid>> items = [];
+    private PickItem<Guid>? pending;
+    private string? error;
+    private Guid? openedFor;
+    private bool loaded;
+
+    [Parameter] public TemplateDto? Template { get; set; }
+
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback<Guid> OnSave { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Template is not { } template)
+        {
+            (openedFor, loaded, pending, error) = (null, false, null, null);
+            return;
+        }
+
+        if (openedFor == template.Id)
+        {
+            return;
+        }
+
+        openedFor = template.Id;
+        var members = await Api.GetAsync<List<TenantMemberResponse>>("/api/tenant/members");
+        items = members.Value?.Where(m => m.UserId != template.OwnerUserId).Select(m => new PickItem<Guid>(m.UserId, m.DisplayName)).ToList() ?? [];
+        error = members.Error;
+        // PickDialog açılırken Items'ı anlık alır; liste gelmeden açılmasın.
+        loaded = true;
+    }
+
+    private Task SelectAsync(IReadOnlyList<Guid> keys)
+    {
+        if (keys.Count == 0)
+        {
+            error = Texts.Get("templates.owner.required");
+            return Task.CompletedTask;
+        }
+
+        if (Template is { } template && TemplateText.NeedsHandoverConfirm(template.Scope))
+        {
+            pending = items.First(i => i.Key == keys[0]);
+            return Task.CompletedTask;
+        }
+
+        return OnSave.InvokeAsync(keys[0]);
+    }
+
+    private Task CloseAsync() => Busy ? Task.CompletedTask : OnClose.InvokeAsync();
+}

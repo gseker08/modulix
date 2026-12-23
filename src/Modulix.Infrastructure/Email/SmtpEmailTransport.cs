@@ -12,6 +12,9 @@ namespace Modulix.Infrastructure.Email;
 /// </summary>
 internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmailTransport
 {
+    /// <summary>Firma sunucusunda ekli iletinin zaman aşımı; kuyruk kirasından (<see cref="EmailDispatcher.Lease"/>) kısa olmalıdır.</summary>
+    private const int AttachmentTimeoutSeconds = 120;
+
     public async Task SendAsync(OutgoingEmail email, CancellationToken cancellationToken)
     {
         var settings = options.Value;
@@ -73,7 +76,8 @@ internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmai
     internal async Task SendWithAsync(OutgoingEmail email, TenantSmtpConnection smtp, CancellationToken cancellationToken)
     {
         EmailOptions settings = options.Value;
-        TimeSpan timeout = TimeSpan.FromSeconds(Core.Email.TenantSmtpRules.TestTimeoutSeconds);
+        // Ekli ileti sınama süresine sığmayabilir.
+        TimeSpan timeout = TimeSpan.FromSeconds(email.Attachments is { Count: > 0 } ? AttachmentTimeoutSeconds : Core.Email.TenantSmtpRules.TestTimeoutSeconds);
         using MimeMessage message = BuildMessageFrom(email, settings, smtp.FromAddress);
         using SmtpClient client = new() { Timeout = (int)timeout.TotalMilliseconds };
         try
@@ -144,7 +148,16 @@ internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmai
             message.Headers.Add("X-Auto-Response-Suppress", "All");
         }
 
-        message.Body = new BodyBuilder { HtmlBody = email.HtmlBody, TextBody = email.TextBody }.ToMessageBody();
+        BodyBuilder body = new() { HtmlBody = email.HtmlBody, TextBody = email.TextBody };
+        foreach (OutgoingAttachment attachment in email.Attachments ?? [])
+        {
+            ContentType contentType = ContentType.TryParse(attachment.ContentType, out ContentType? parsed)
+                ? parsed
+                : new ContentType("application", "octet-stream");
+            body.Attachments.Add(attachment.FileName, attachment.Content, contentType);
+        }
+
+        message.Body = body.ToMessageBody();
         return message;
     }
 

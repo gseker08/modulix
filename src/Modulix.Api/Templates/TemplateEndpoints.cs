@@ -3,6 +3,7 @@ using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Hosting;
 using Modulix.Core.Modules;
 using Modulix.Core.Templates;
+using Modulix.Core.Templates.Documents;
 using Modulix.Shared.Templates;
 
 namespace Modulix.Api.Templates;
@@ -30,6 +31,7 @@ public static class TemplateEndpoints
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
         MapSignatures(group);
+        DocumentTemplateEndpoints.Map(group);
 
         group.MapGet("/{id:guid}", async (Guid id, ITemplateAdministration admin, CancellationToken ct) =>
             await admin.GetAsync(id, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound())
@@ -57,6 +59,25 @@ public static class TemplateEndpoints
             .RequirePermission(CoreModule.Permissions.ReadTemplates)
             .PermissionCheckedInService();
 
+        // Listeden tek adımlı durum ve sahip değişikliği; kapsama göre izin serviste denetlenir.
+        group.MapPost("/{id:guid}/activate", (Guid id, SetTemplateStatusRequest? request, ITemplateAdministration admin, CancellationToken ct) =>
+            SetStatusAsync(id, TemplateStatus.Active, request, admin, ct))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService();
+
+        group.MapPost("/{id:guid}/deactivate", (Guid id, SetTemplateStatusRequest? request, ITemplateAdministration admin, CancellationToken ct) =>
+            SetStatusAsync(id, TemplateStatus.Draft, request, admin, ct))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService();
+
+        // Kişisel şablonu devreden artık göremediği için yanıt 204'tür.
+        group.MapPut("/{id:guid}/owner", (Guid id, ChangeTemplateOwnerRequest request, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.ChangeOwnerAsync(id, request.OwnerUserId, request.Version, ct) is { } result
+                ? result.View is { } view ? Results.Ok(ToDto(view)) : Results.NoContent()
+                : NotFound()))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService();
+
         // Yazmayan POST: yolu /preview ile biter (salt okunur lisansta da çalışır).
         group.MapPost("/{id:guid}/preview", (Guid id, FillTemplateRequest? request, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
             await admin.PreviewAsync(id, ToFill(request), ct) is { } filled ? Results.Ok(ToDto(filled)) : NotFound()))
@@ -67,7 +88,77 @@ public static class TemplateEndpoints
             await admin.SendTestAsync(id, ToFill(request), ct) is { } filled ? Results.Ok(ToDto(filled)) : NotFound()))
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
+        MapAttachments(group);
         return app;
+    }
+
+    // Ek dosyalar: yazma kuralı (kapsama göre) ve görünürlük serviste denetlenir.
+    private static void MapAttachments(RouteGroupBuilder group)
+    {
+        group.MapPost("/{id:guid}/attachments", (Guid id, HttpRequest request, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
+        {
+            if (request.ContentLength > EmailTemplateAttachment.MaxTotalBytes + 64 * 1024)
+            {
+                throw new TemplateValidationException(
+                    TemplateMessages.AttachmentsTooLarge((int)(EmailTemplateAttachment.MaxTotalBytes / (1024 * 1024))), "file");
+            }
+
+            if (!request.HasFormContentType)
+            {
+                return LocalizedProblems.Problem(StatusCodes.Status415UnsupportedMediaType, HostMessages.Files.MultipartRequired);
+            }
+
+            var form = await request.ReadFormAsync(ct);
+            if (form.Files.GetFile("file") is not { } file)
+            {
+                throw new TemplateValidationException(ServerMessages.File.Empty, "file");
+            }
+
+            if (!long.TryParse(form["version"], out long version))
+            {
+                throw new TemplateValidationException(TemplateMessages.AttachmentVersionRequired, "version");
+            }
+
+            if (file.Length > EmailTemplateAttachment.MaxTotalBytes)
+            {
+                throw new TemplateValidationException(
+                    TemplateMessages.AttachmentsTooLarge((int)(EmailTemplateAttachment.MaxTotalBytes / (1024 * 1024))), "file");
+            }
+
+            using MemoryStream buffer = new();
+            await file.CopyToAsync(buffer, ct);
+            return await admin.AddAttachmentAsync(id, file.FileName, buffer.ToArray(), version, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound();
+        }))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService()
+            .DisableAntiforgery();
+
+        group.MapGet("/{id:guid}/attachments/{attachmentId:guid}", async (
+            Guid id, Guid attachmentId, HttpContext http, ITemplateAdministration admin, CancellationToken ct) =>
+        {
+            if (await admin.OpenAttachmentAsync(id, attachmentId, ct) is not { } attachment)
+            {
+                return LocalizedProblems.Problem(StatusCodes.Status404NotFound, TemplateMessages.AttachmentNotFound);
+            }
+
+            http.Response.Headers.CacheControl = "private, no-store";
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            http.Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+
+            // Dosya adı verildiği için Content-Disposition her zaman attachment olur.
+            return Results.File(attachment.Content, attachment.ContentType, attachment.FileName);
+        })
+            .RequirePermission(CoreModule.Permissions.ReadTemplates);
+
+        group.MapDelete("/{id:guid}/attachments/{attachmentId:guid}", (
+            Guid id, Guid attachmentId, long? version, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
+                version is null
+                    ? throw new TemplateValidationException(TemplateMessages.AttachmentVersionRequired, "version")
+                    : await admin.DeleteAttachmentAsync(id, attachmentId, version.Value, ct) is { } view
+                        ? Results.Ok(ToDto(view))
+                        : LocalizedProblems.Problem(StatusCodes.Status404NotFound, TemplateMessages.AttachmentNotFound)))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService();
     }
 
     /// <summary>
@@ -117,12 +208,16 @@ public static class TemplateEndpoints
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
     }
 
+    private static Task<IResult> SetStatusAsync(
+        Guid id, TemplateStatus status, SetTemplateStatusRequest? request, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
+            await admin.SetStatusAsync(id, status, request?.Version ?? 0, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound());
+
     private static IResult SignatureNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, SignatureMessages.NotFound);
 
     private static SignatureDto ToDto(SignatureView v) =>
         new(v.Id, v.Kind.ToString(), v.OwnerUserId, v.Name, v.BodyHtml, v.IsDefault, v.CreatedAt, v.UpdatedAt, v.Version);
 
-    private static async Task<IResult> RunAsync(Func<Task<IResult>> action)
+    internal static async Task<IResult> RunAsync(Func<Task<IResult>> action)
     {
         try
         {
@@ -132,6 +227,10 @@ public static class TemplateEndpoints
         {
             return LocalizedProblems.Problem(StatusCodes.Status409Conflict, ex.Localized);
         }
+        catch (TemplateNotFoundException ex)
+        {
+            return LocalizedProblems.Problem(StatusCodes.Status404NotFound, ex.Localized);
+        }
         catch (TemplateForbiddenException ex)
         {
             return LocalizedProblems.Problem(StatusCodes.Status403Forbidden, ex.Localized);
@@ -139,6 +238,10 @@ public static class TemplateEndpoints
         catch (TemplateRateLimitException ex)
         {
             return LocalizedProblems.Problem(StatusCodes.Status429TooManyRequests, ex.Localized);
+        }
+        catch (DocumentRendererBusyException)
+        {
+            return LocalizedProblems.Problem(StatusCodes.Status503ServiceUnavailable, TemplateMessages.DocumentRendererBusy);
         }
         catch (TemplateValidationException ex)
         {
@@ -167,7 +270,8 @@ public static class TemplateEndpoints
 
     private static IResult NotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, TemplateMessages.NotFound);
 
-    private static TemplateFillRequest ToFill(FillTemplateRequest? request) => new(request?.Language, request?.RecordId);
+    private static TemplateFillRequest ToFill(FillTemplateRequest? request) => new(
+        request?.Language, request?.RecordId, request?.SignatureId, request?.WithoutSignature ?? false);
 
     private static TemplateInput ToInput(SaveTemplateRequest request)
     {
@@ -183,9 +287,10 @@ public static class TemplateEndpoints
 
     private static TemplateDto ToDto(TemplateView v) => new(
         v.Id, v.Name, v.EntityKey, v.UsageLabel, v.Scope.ToString(), v.TeamId, v.OwnerUserId, v.Status.ToString(), v.CreatedAt, v.UpdatedAt, v.Version,
-        [.. v.Texts.Select(t => new TemplateTextDto(t.Language, t.Subject, t.BodyHtml))]);
+        [.. v.Texts.Select(t => new TemplateTextDto(t.Language, t.Subject, t.BodyHtml))],
+        [.. v.Attachments.Select(a => new TemplateAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.CreatedAt))]);
 
-    private static FilledTemplateDto ToDto(TemplateFillResult r) => new(r.Language, r.Subject, r.BodyHtml);
+    private static FilledTemplateDto ToDto(TemplateFillResult r) => new(r.Language, r.Subject, r.BodyHtml, HtmlText.FromHtml(r.BodyHtml));
 
     private static TemplateCatalogDto ToDto(TemplateCatalogView c) => new(
         [.. c.Entities.Select(e => new TemplateEntityDto(e.EntityKey, e.DisplayName, e.ModuleKey, [.. e.Fields.Select(f => new TemplateFieldDto(f.Name, f.Label, f.Type))]))],

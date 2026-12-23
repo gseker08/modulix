@@ -39,6 +39,7 @@ internal abstract class ReturnInvoiceRecordStore(AccountingStoreContext context)
         yield return Field.Reference<Invoice, Invoice>("originalInvoiceId", AccountingMessages.Invoice.OriginalNotFound,
             i => i.OriginalInvoiceId, (i, v) => i.OriginalInvoiceId = v, required: true, createOnly: true);
         yield return Field.Computed<Invoice>("originalInvoiceNumber", i => i.OriginalInvoiceNumber);
+        yield return Field.Computed<Invoice>("refundableAmount", i => JsonValue.Create(i.RefundableAmount));
     }
 
     protected override async Task DecorateAsync(IReadOnlyList<Invoice> entities, CancellationToken cancellationToken)
@@ -49,12 +50,24 @@ internal abstract class ReturnInvoiceRecordStore(AccountingStoreContext context)
             return;
         }
 
-        Dictionary<Guid, string?> numbers = await Context.Data.Set<Invoice>().AsNoTracking()
+        var originals = await Context.Data.Set<Invoice>().AsNoTracking()
             .Where(i => ids.Contains(i.Id))
-            .ToDictionaryAsync(i => i.Id, i => i.Number ?? i.SupplierDocumentNo, cancellationToken);
+            .Select(i => new { i.Id, Number = i.Number ?? i.SupplierDocumentNo, i.GrossTotal, i.PaidAmount, i.ReturnedAmount })
+            .ToDictionaryAsync(i => i.Id, cancellationToken);
+        Dictionary<Guid, decimal> refunded = await ReturnCalculation.RefundedPerOriginalAsync(Context.Data, ids, Guid.Empty, cancellationToken);
         foreach (Invoice entity in entities)
         {
-            entity.OriginalInvoiceNumber = entity.OriginalInvoiceId is { } id && numbers.TryGetValue(id, out string? number) ? number : null;
+            if (entity.OriginalInvoiceId is not { } id || !originals.TryGetValue(id, out var original))
+            {
+                entity.OriginalInvoiceNumber = null;
+                continue;
+            }
+
+            entity.OriginalInvoiceNumber = original.Number;
+            entity.RefundableAmount = entity.Status == Invoice.Statuses.Issued
+                ? RefundRules.Refundable(entity.GrossTotal, entity.PaidAmount,
+                    RefundRules.Surplus(original.GrossTotal, original.PaidAmount, original.ReturnedAmount), refunded.GetValueOrDefault(id))
+                : 0m;
         }
     }
 
@@ -278,6 +291,22 @@ internal static class ReturnCalculation
     }
 
     /// <summary>
+    /// Asıl fatura başına, kesilmiş iadelerinden geri ödenen toplam (iadenin <c>PaidAmount</c> alanı). <paramref name="exceptReturnId"/>
+    /// verilen iadeyi dışarıda bırakır.
+    /// </summary>
+    public static async Task<Dictionary<Guid, decimal>> RefundedPerOriginalAsync(
+        IModuleData data, IReadOnlyCollection<Guid> originalInvoiceIds, Guid exceptReturnId, CancellationToken cancellationToken)
+    {
+        List<Guid?> ids = [.. originalInvoiceIds.Select(id => (Guid?)id)];
+        var rows = await data.Set<Invoice>().AsNoTracking()
+            .Where(i => ids.Contains(i.OriginalInvoiceId) && i.Id != exceptReturnId && i.Status == Invoice.Statuses.Issued && i.PaidAmount > 0m)
+            .GroupBy(i => i.OriginalInvoiceId)
+            .Select(g => new { OriginalId = g.Key!.Value, Total = g.Sum(i => i.PaidAmount) })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.OriginalId, r => r.Total);
+    }
+
+    /// <summary>
     /// İade kalemlerini asıl kalemden doldurur, tutarları ve belge toplamını hesaplar. Hata varsa (bilinmeyen/yinelenen kalem, kalan miktar
     /// aşımı) hata listesi döner ve toplamlar yazılmaz.
     /// </summary>
@@ -426,6 +455,14 @@ internal static class ReturnWorkflow
         }
 
         original.ReturnedAmount -= invoice.GrossTotal;
+
+        // Kardeş iadelerden geri ödenen tutar, bu iade olmadan kalan fazla ödemeyi aşamaz (asıl faturanın sürümü artar: eşzamanlı para iadesi 409).
+        Dictionary<Guid, decimal> refunded = await ReturnCalculation.RefundedPerOriginalAsync(store.Data, [original.Id], invoice.Id, cancellationToken);
+        if (refunded.GetValueOrDefault(original.Id) > RefundRules.Surplus(original.GrossTotal, original.PaidAmount, original.ReturnedAmount))
+        {
+            throw new RecordConflictException(AccountingMessages.Invoice.ReturnSiblingRefunded);
+        }
+
         original.UpdatedBy = store.CurrentUserId;
         original.Touch();
     }

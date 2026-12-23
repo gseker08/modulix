@@ -624,6 +624,12 @@ internal static class CrmMessages
 
         public static ServerMessage ShareNotAllowed => ServerMessage.Of("crm.server.quote.share-not-allowed", "Bu teklif paylaşılamaz.");
 
+        public static ServerMessage TemplateNeedsEmail =>
+            ServerMessage.Of("crm.server.quote.template-needs-email", "Şablon yalnızca e-posta gönderilirken seçilebilir.");
+
+        public static ServerMessage ContentNeedsTemplate =>
+            ServerMessage.Of("crm.server.quote.content-needs-template", "Konu ve ileti yalnızca şablon seçildiğinde verilebilir.");
+
         public static ServerMessage RevisionAndCopy => ServerMessage.Of("crm.server.quote.revision-and-copy", "Revizyon ve çoğaltma birlikte verilemez.");
 
         public static ServerMessage ReviseLatestOnly =>

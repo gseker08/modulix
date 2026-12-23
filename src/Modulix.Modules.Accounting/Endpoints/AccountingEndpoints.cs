@@ -59,11 +59,15 @@ internal static class AccountingEndpoints
         routes.MapGet("/purchase-invoices/{id:guid}/returnable-lines", (Guid id, IReturnableLines service, CancellationToken ct) =>
             ReturnableAsync(AccountingModule.Entities.PurchaseInvoice, id, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
 
-        // Tahsilat/ödeme iptali (dilim 2): izin kayıt türüne göre serviste denetlenir.
+        // Tahsilat/ödeme ve para iadesi iptali (dilim 2): izin kayıt türüne göre serviste denetlenir.
         routes.MapPost("/receipts/{id:guid}/cancel", (Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct) =>
             CancelPaymentAsync(AccountingModule.Entities.Receipt, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
         routes.MapPost("/disbursements/{id:guid}/cancel", (Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct) =>
             CancelPaymentAsync(AccountingModule.Entities.Disbursement, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapPost("/sales-refunds/{id:guid}/cancel", (Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct) =>
+            CancelPaymentAsync(AccountingModule.Entities.SalesRefund, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
+        routes.MapPost("/purchase-refunds/{id:guid}/cancel", (Guid id, CancelPaymentRequest request, IPaymentWorkflow service, CancellationToken ct) =>
+            CancelPaymentAsync(AccountingModule.Entities.PurchaseRefund, id, request, service, ct)).WithTags("Muhasebe").PermissionCheckedInService();
 
         // Cari ekstresi: cari okuma izniyle; cari kayıt boru hattından okunur (şirket ve kapsam orada denetlenir).
         routes.MapGet("/accounts/{id:guid}/statement", async (Guid id, string? from, string? to, IAccountStatement statement, CancellationToken ct) =>
@@ -97,6 +101,23 @@ internal static class AccountingEndpoints
             RecordResult<TrialBalanceDto> result = await trialBalance.GetAsync(companyId, FilterValue.Day(from ?? string.Empty), FilterValue.Day(to ?? string.Empty), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalRead);
+
+        // Dönem sonu kur değerlemesi: önizleme yazmaz (yolu /preview ile biter); onay değerleme fişini ve ertesi günkü tersini birlikte yazar.
+        routes.MapPost("/fx-revaluations/preview", async (FxRevaluationRequest request, IFxRevaluation service, CancellationToken ct) =>
+        {
+            RecordResult<FxRevaluationPreviewDto> result = await service.PreviewAsync(request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalPost);
+        routes.MapPost("/fx-revaluations", async (FxRevaluationRequest request, IFxRevaluation service, CancellationToken ct) =>
+        {
+            RecordResult<FxRevaluationResultDto> result = await service.ConfirmAsync(request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalPost);
+        routes.MapPost("/fx-revaluations/{id:guid}/cancel", async (Guid id, CancelFxRevaluationRequest request, IFxRevaluation service, CancellationToken ct) =>
+        {
+            RecordResult<FxRevaluationResultDto> result = await service.CancelAsync(id, request.Reason, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("Muhasebe").RequirePermission(AccountingModule.Permissions.JournalReverse);
 
         // Toplam önizlemesi: kalem tutarlarını sunucunun hesabıyla verir, hiçbir şey yazmaz (salt okunur lisansta da çalışır).
         routes.MapPost("/invoices/preview", (InvoicePreviewRequest request) =>

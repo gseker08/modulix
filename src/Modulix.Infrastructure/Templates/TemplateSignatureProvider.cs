@@ -25,11 +25,28 @@ internal sealed class TemplateSignatureProvider(ModulixDbContext db, ITenantSett
 
         body ??= await db.EmailSignatures.AsNoTracking()
             .Where(s => s.Kind == SignatureKind.Organization).Select(s => s.BodyHtml).FirstOrDefaultAsync(cancellationToken);
-        if (body is null)
-        {
-            return null;
-        }
+        return body is null ? null : await FillAsync(body, userId, cancellationToken);
+    }
 
+    public async Task<string?> GetSelectedSignatureHtmlAsync(Guid userId, Guid signatureId, CancellationToken cancellationToken)
+    {
+        bool userEnabled = await settings.GetValueAsync(CoreModule.SettingKeys.UserSignaturesEnabled, cancellationToken) != CoreModule.SettingValues.No;
+        string? body = await db.EmailSignatures.AsNoTracking()
+            .Where(s => s.Id == signatureId
+                && (s.Kind == SignatureKind.Organization || (userEnabled && s.Kind == SignatureKind.User && s.OwnerUserId == userId)))
+            .Select(s => s.BodyHtml).FirstOrDefaultAsync(cancellationToken);
+        return body is null ? null : await FillAsync(body, userId, cancellationToken);
+    }
+
+    public async Task<string?> GetOrganizationSignatureHtmlAsync(string senderName, CancellationToken cancellationToken)
+    {
+        string? body = await db.EmailSignatures.AsNoTracking()
+            .Where(s => s.Kind == SignatureKind.Organization).Select(s => s.BodyHtml).FirstOrDefaultAsync(cancellationToken);
+        return body is null ? null : SignatureRules.Fill(body, senderName, string.Empty);
+    }
+
+    private async Task<string> FillAsync(string body, Guid userId, CancellationToken cancellationToken)
+    {
         NotificationRecipient? sender = await recipients.FindAsync(userId, cancellationToken);
         return SignatureRules.Fill(body, sender?.DisplayName ?? string.Empty, sender?.Email ?? string.Empty);
     }

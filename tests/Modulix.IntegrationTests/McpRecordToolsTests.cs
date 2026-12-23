@@ -24,7 +24,7 @@ namespace Modulix.IntegrationTests;
 /// MCP kayıt araçları (ADR-0047 Ek A): list_record_types, search_records, get_record. Mutlu yol (CRM, Lojistik), modül/izin/kapsam/hassas alan
 /// süzgeci, tenant izolasyonu, argüman doğrulaması, bağlam izolasyonu (paralel çağrılar), denetim kaydı ve salt okunur tenant bayrağı.
 /// </summary>
-public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
 {
     private const string Keys = "/api/account/access-keys";
     private const string Mcp = "/api/mcp";
@@ -37,12 +37,8 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>, IAsy
     public McpRecordToolsTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("public-url", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     // ---- 1. CRM mutlu yol ----
 

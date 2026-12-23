@@ -1,0 +1,160 @@
+@* Şablon ek dosyaları (ADR-0066): liste, yükleme, indirme ve silme. Ekler şablona bağlıdır (dile değil) ve hemen kaydedilir; formun "Kaydet"ini beklemez.
+   Tür, sayı ve toplam boyut kuralları sunucudadır. *@
+@using System.Net
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+@inject ToastService Toasts
+
+<section class="settings-group" aria-label="@Texts.Get("templates.attach.title")">
+    <h3>@Texts.Get("templates.attach.title")</h3>
+
+    <Notice Text="@message" Failed="true" />
+
+    @if (TemplateId is null)
+    {
+        <p class="small text-muted">@Texts.Get("templates.attach.saveFirst")</p>
+    }
+    else
+    {
+        @if (Items.Count == 0)
+        {
+            <EmptyState Compact="true" Title="@Texts.Get("templates.attach.empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("templates.attach.title")</caption>
+                <thead>
+                    <tr><th scope="col">@Texts.Get("files.col.file")</th><th scope="col">@Texts.Get("files.col.size")</th><th scope="col"></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Items)
+                    {
+                        <tr @key="item.Id">
+                            <td data-label="@Texts.Get("files.col.file")" class="primary">
+                                <a href="@($"/api/templates/{TemplateId}/attachments/{item.Id}")" download="@item.FileName"><AppIcon Name="file-text" Size="16" /> @item.FileName</a>
+                            </td>
+                            <td data-label="@Texts.Get("files.col.size")">@CredentialLabels.Size(item.SizeBytes)</td>
+                            <td class="actions">
+                                @if (CanWrite)
+                                {
+                                    <ConfirmAction Icon="trash" Disabled="@busy" OnConfirm="() => DeleteAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (CanWrite)
+        {
+            <div class="list-toolbar">
+                <label class="btn btn-tonal" for="template-attachment" aria-busy="@(busy ? "true" : "false")"><AppIcon Name="plus" Size="16" /> @Texts.Get("files.add")</label>
+                <InputFile @key="inputKey" id="template-attachment" class="visually-hidden" accept="@Accept" OnChange="UploadAsync" disabled="@busy" />
+                <small class="text-muted">@Texts.Get("templates.attach.help")</small>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const long MaxBytes = 10 * 1024 * 1024;
+    private const string Accept = ".pdf,.png,.jpg,.jpeg,.gif,.doc,.docx,.xls,.xlsx,.txt,.csv";
+
+    private string? message;
+    private bool busy;
+    private int inputKey;
+
+    [Parameter] public Guid? TemplateId { get; set; }
+
+    [Parameter] public long Version { get; set; }
+
+    [Parameter] public IReadOnlyList<TemplateAttachmentDto> Items { get; set; } = [];
+
+    [Parameter] public bool CanWrite { get; set; }
+
+    /// <summary>Ek eklenince ya da silinince güncel şablon (ekler ve sürüm).</summary>
+    [Parameter] public EventCallback<TemplateDto> Changed { get; set; }
+
+    /// <summary>Şablon başka biri tarafından değiştirilmiş (409): düzenleyici "Güncel hâli yükle" seçeneğini gösterir.</summary>
+    [Parameter] public EventCallback Conflicted { get; set; }
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.Size > MaxBytes)
+        {
+            message = Texts.Get("files.too-large");
+            inputKey++;
+            return;
+        }
+
+        busy = true;
+        message = null;
+        try
+        {
+            using var buffer = new MemoryStream();
+            await using (var stream = file.OpenReadStream(MaxBytes))
+            {
+                await stream.CopyToAsync(buffer);
+            }
+
+            using var content = new MultipartFormDataContent
+            {
+                { new StringContent(Version.ToString()), "version" },
+                { new ByteArrayContent(buffer.ToArray()), "file", file.Name },
+            };
+            var result = await Api.PostFormAsync<TemplateDto>($"/api/templates/{TemplateId}/attachments", content);
+            if (result.Status == HttpStatusCode.Conflict)
+            {
+                await Conflicted.InvokeAsync();
+                return;
+            }
+
+            if (!result.IsSuccess)
+            {
+                message = result.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error;
+                return;
+            }
+
+            Toasts.Success(Texts.Get("templates.attach.added"));
+            await Changed.InvokeAsync(result.Value!);
+        }
+        catch (IOException)
+        {
+            message = Texts.Get("files.too-large");
+        }
+        finally
+        {
+            busy = false;
+            inputKey++;
+        }
+    }
+
+    private async Task DeleteAsync(TemplateAttachmentDto item)
+    {
+        busy = true;
+        message = null;
+        var deleted = await Api.DeleteAsync($"/api/templates/{TemplateId}/attachments/{item.Id}?version={Version}");
+        if (deleted.IsSuccess)
+        {
+            var current = await Api.GetAsync<TemplateDto>($"/api/templates/{TemplateId}");
+            if (current.Value is { } template)
+            {
+                await Changed.InvokeAsync(template);
+            }
+
+            Toasts.Success(Texts.Get("templates.attach.removed"));
+        }
+
+        busy = false;
+        if (deleted.Status == HttpStatusCode.Conflict)
+        {
+            await Conflicted.InvokeAsync();
+            return;
+        }
+
+        message = deleted.Error;
+    }
+}

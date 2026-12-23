@@ -34,6 +34,13 @@ internal sealed class QuoteDelivery(IEmailQueue emails, IEmailDeliveries deliver
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Kullanıcının şablondan doldurup düzenlediği e-postayı kuyruğa yazar; bağlantı, geçerlilik ve alt bilgi <paramref name="t"/> dilinde sona eklenir.
+    /// </summary>
+    public void EnqueueComposed(
+        Guid linkId, string to, string? recipientName, ComposedEmail composed, DateTimeOffset? validUntil, string url, LocalizedTexts t) =>
+        emails.Enqueue(QuoteEmails.Composed(t, to, recipientName, composed, validUntil, url) with { Reference = Reference(linkId) });
+
     /// <summary>Bağlantıların e-posta durumu; e-postası olmayan bağlantı sonuçta yoktur (gönderilmedi).</summary>
     public async Task<IReadOnlyDictionary<Guid, QuoteLinkDelivery>> GetAsync(IEnumerable<Guid> linkIds, CancellationToken cancellationToken)
     {
@@ -106,6 +113,27 @@ internal static class QuoteEmails
             ToName = string.IsNullOrWhiteSpace(recipientName) ? null : recipientName.Trim(),
             TextBody = text,
             Language = t.Language,
+        };
+    }
+
+    /// <summary>Şablonlu e-posta: gövde <see cref="IEmailComposer"/> ile temizlenmiştir; ardına her zaman bağlantı, geçerlilik ve alt bilgi eklenir.</summary>
+    public static EmailMessage Composed(
+        LocalizedTexts t, string to, string? recipientName, ComposedEmail composed, DateTimeOffset? validUntil, string url)
+    {
+        var validity = validUntil is { } until ? t.Get("email.quote.share.valid-until", until.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)) : null;
+        var footer = t.Get("email.quote.share.footer");
+        var html = string.Concat(
+            composed.BodyHtml,
+            validity is null ? string.Empty : $"<p>{Encode(validity)}</p>",
+            $"<p><a href=\"{Encode(url)}\">{Encode(t.Get("email.quote.share.action"))}</a></p>",
+            $"<p style=\"color:#666\">{Encode(footer)}</p>");
+        string?[] blocks = [composed.TextBody, validity, t.Get("email.quote.share.action-text", url), footer];
+        return new EmailMessage(to, composed.Subject, html)
+        {
+            ToName = string.IsNullOrWhiteSpace(recipientName) ? null : recipientName.Trim(),
+            TextBody = string.Join("\n\n", blocks.OfType<string>()),
+            Language = t.Language,
+            AttachmentIds = composed.AttachmentIds,
         };
     }
 

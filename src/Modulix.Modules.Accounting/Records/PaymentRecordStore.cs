@@ -2,8 +2,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Accounting.Domain;
 
 namespace Modulix.Modules.Accounting.Records;
@@ -13,7 +15,8 @@ namespace Modulix.Modules.Accounting.Records;
 /// bir kez verilir: tutar açık faturalara eşlenir (<c>allocations</c> verilmezse vadesi en eski faturadan başlayarak otomatik; boş dizi
 /// verilirse hiç eşlenmez), kalan avans olarak caride kalır; makbuz numarası şirket başına seriden aynı işlemde alınır. Eşlenen her faturanın
 /// ödenen tutarı artar ve sürümü değişir; aynı faturaya eşzamanlı eşleme 409 ile durur. Sonra yalnızca referans, not ve sorumlu düzeltilir;
-/// kayıt silinmez, gerekçeyle iptal edilir (<see cref="PaymentWorkflow"/>).
+/// kayıt silinmez, gerekçeyle iptal edilir (<see cref="PaymentWorkflow"/>). Para iadeleri (<see cref="RefundRecordStore"/>) faturaya değil
+/// kesilmiş iade faturalarına bağlanır.
 /// </summary>
 internal abstract class PaymentRecordStore(AccountingStoreContext context) : AccountingRecordStore<Payment>(context)
 {
@@ -28,8 +31,6 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
     protected abstract string NumberSeries { get; }
 
     protected override bool HasOwner => true;
-
-    private bool IsDisbursement => Kind == Payment.Kinds.Disbursement;
 
     protected override IReadOnlyList<RecordField<Payment>> Fields { get; } =
     [
@@ -153,8 +154,13 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
     protected override Task BeforeDeleteAsync(Payment entity, CancellationToken cancellationToken) =>
         throw new RecordConflictException(AccountingMessages.Payment.NoDelete);
 
+    /// <summary>Yazmadan önce ek denetim (para iadesinde salt okunur lisans).</summary>
+    protected virtual Task EnsureWritableAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     protected override async Task AppliedAsync(Payment entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
+        await EnsureWritableAsync(cancellationToken);
+
         if (Context.Gate.IsOpen && !isNew)
         {
             if (Context.Gate.Effect is { } effect)
@@ -180,13 +186,18 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
         {
             errors.Add(new RecordFieldError("accountId", account is null ? AccountingMessages.Account.NotFound : AccountingMessages.Payment.AccountOtherCompany));
         }
-        else if (account.Status != Account.Statuses.Active)
+        else if (!Payment.Kinds.IsRefund(Kind))
         {
-            errors.Add(new RecordFieldError("accountId", AccountingMessages.Payment.AccountPassive));
-        }
-        else if (IsDisbursement ? !account.IsSupplier : !account.IsCustomer)
-        {
-            errors.Add(new RecordFieldError("accountId", IsDisbursement ? AccountingMessages.Payment.AccountNotSupplier : AccountingMessages.Payment.AccountNotCustomer));
+            // Para iadesi mevcut bir borcu kapatır: pasif caride de yapılır, rol bayrağı aranmaz (tür iade faturasından gelir).
+            bool supplierSide = Payment.Kinds.IsSupplierSide(Kind);
+            if (account.Status != Account.Statuses.Active)
+            {
+                errors.Add(new RecordFieldError("accountId", AccountingMessages.Payment.AccountPassive));
+            }
+            else if (supplierSide ? !account.IsSupplier : !account.IsCustomer)
+            {
+                errors.Add(new RecordFieldError("accountId", supplierSide ? AccountingMessages.Payment.AccountNotSupplier : AccountingMessages.Payment.AccountNotCustomer));
+            }
         }
 
         DateOnly today = (await Context.Clock.GetAsync(cancellationToken)).Today;
@@ -206,18 +217,22 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
 
         await AllocateAsync(entity, explicitAllocations: values.ContainsKey(PaymentAllocations.Name), cancellationToken);
 
-        // En son adım: numara kayıtla aynı işlemde alınır; işlem geri alınırsa numara da geri döner (seri boşluksuz kalır).
-        entity.Number = await Context.Numbers.NextAsync(NumberSeries, cancellationToken: cancellationToken, companyId: entity.CompanyId);
+        // Numara en son alınır: genel kayıt ucunda sayaç ayrı ilerler, bu yüzden önce bütün denetimler (fişin kur ve hesap denetimi dahil)
+        // geçmelidir. Otomatik yevmiye fişi (ayar açıksa) aynı kayıtta yazılır ve numarayı taşır.
+        async Task<string> AssignNumberAsync(CancellationToken ct) =>
+            entity.Number = await Context.Numbers.NextAsync(NumberSeries, cancellationToken: ct, companyId: entity.CompanyId);
 
-        // Otomatik yevmiye fişi (ayar açıksa) aynı işlemde; eşlenen hesap ya da dövizli kayıtta kur yoksa kayıt durur.
-        await Context.AutoJournal.PaymentRecordedAsync(Context, entity, cancellationToken);
+        await Context.AutoJournal.PaymentRecordedAsync(Context, entity, AssignNumberAsync, cancellationToken);
+
+        // Fiş yazılmadıysa numara burada verilir.
+        entity.Number ??= await AssignNumberAsync(cancellationToken);
     }
 
     /// <summary>
     /// Eşlemeleri doğrular (ya da otomatik kurar) ve faturaların ödenen tutarını artırır. Fatura izlenen (tracked) kayıttır: sürümü artar,
     /// eşzamanlı eşleme kaydetmede 409 olur.
     /// </summary>
-    private async Task AllocateAsync(Payment entity, bool explicitAllocations, CancellationToken cancellationToken)
+    protected virtual async Task AllocateAsync(Payment entity, bool explicitAllocations, CancellationToken cancellationToken)
     {
         string invoiceKind = InvoiceKind;
         Guid accountId = entity.AccountId;
@@ -275,7 +290,7 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
         Apply(entity, invoices);
     }
 
-    private void Apply(Payment entity, IReadOnlyCollection<Invoice> invoices)
+    protected void Apply(Payment entity, IReadOnlyCollection<Invoice> invoices)
     {
         Dictionary<Guid, Invoice> byId = invoices.ToDictionary(i => i.Id);
         foreach (PaymentAllocation allocation in entity.Allocations)
@@ -324,6 +339,147 @@ internal sealed class DisbursementRecordStore(AccountingStoreContext context) : 
     protected override string ReadPermission => AccountingModule.Permissions.DisbursementsRead;
 
     protected override string WritePermission => AccountingModule.Permissions.DisbursementsWrite;
+}
+
+/// <summary>
+/// Para iadelerinin ortak deposu: kesilmiş iade faturalarına karşılık müşteriye ödeme ya da tedarikçiden tahsil. Bağlama zorunludur ve
+/// toplamı tutara eşittir (otomatik eşleme ve bağlanmamış para iadesi yoktur). Geri ödenen tutar iadenin <c>PaidAmount</c> alanında toplanır;
+/// sınır <see cref="RefundRules"/> ile asıl faturanın fazla ödemesinden gelir. İade ve asıl faturanın sürümü birlikte artar: eşzamanlı para
+/// iadesi (kardeş iadeler dahil) 409 olur.
+/// </summary>
+internal abstract class RefundRecordStore(AccountingStoreContext context, IModuleWriteAccess writeAccess, ITenantContextAccessor tenant)
+    : PaymentRecordStore(context)
+{
+    protected abstract string ReturnEntityKey { get; }
+
+    // Genel kayıt ucu lisans evresini sormaz: salt okunur modülde para iadesi yazılamaz (403).
+    protected override async Task EnsureWritableAsync(CancellationToken cancellationToken)
+    {
+        if (tenant.Current is not { } current || !await writeAccess.IsWritableAsync(current.TenantId, AccountingModule.ModuleKey, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Access.ModuleReadOnly(AccountingModule.ModuleKey));
+        }
+    }
+
+    protected override async Task AllocateAsync(Payment entity, bool explicitAllocations, CancellationToken cancellationToken)
+    {
+        if (!explicitAllocations || entity.Allocations.Count == 0)
+        {
+            throw new RecordValidationException([new RecordFieldError(PaymentAllocations.Name, AccountingMessages.Payment.RefundAllocationRequired)]);
+        }
+
+        List<Guid> ids = [.. entity.Allocations.Select(a => a.InvoiceId)];
+        if (ids.Distinct().Count() != ids.Count)
+        {
+            throw new RecordValidationException([new RecordFieldError(PaymentAllocations.Name, AccountingMessages.Payment.AllocationDuplicate)]);
+        }
+
+        // Önce iadeler ve asıl faturalar izlenen (tracked) olarak okunur, sonra geri ödenen toplamlar: araya giren kayıt sürümü değiştirir (409).
+        string returnKind = InvoiceKind;
+        Guid accountId = entity.AccountId;
+        Guid companyId = entity.CompanyId;
+        List<Invoice> returns = await Context.Data.Set<Invoice>()
+            .Where(i => ids.Contains(i.Id) && i.AccountId == accountId && i.CompanyId == companyId && i.Kind == returnKind
+                && i.Status == Invoice.Statuses.Issued && i.OriginalInvoiceId != null)
+            .ToListAsync(cancellationToken);
+        List<Guid> originalIds = [.. returns.Select(r => r.OriginalInvoiceId!.Value).Distinct()];
+        Dictionary<Guid, Invoice> originals = await Context.Data.Set<Invoice>()
+            .Where(i => originalIds.Contains(i.Id))
+            .ToDictionaryAsync(i => i.Id, cancellationToken);
+        Dictionary<Guid, decimal> refunded = await ReturnCalculation.RefundedPerOriginalAsync(Context.Data, originalIds, Guid.Empty, cancellationToken);
+
+        Dictionary<Guid, Invoice> byId = returns.ToDictionary(r => r.Id);
+        List<RecordFieldError> errors = [];
+        foreach (PaymentAllocation allocation in entity.Allocations)
+        {
+            // İade çağıranın okuma izni, bölümü ve veri kapsamıyla görülebilmeli.
+            if (!byId.TryGetValue(allocation.InvoiceId, out Invoice? document)
+                || !(await Context.Pipeline.GetAsync(new RecordRef(ReturnEntityKey, document.Id), cancellationToken)).IsSuccess)
+            {
+                errors.Add(new RecordFieldError(PaymentAllocations.Name, AccountingMessages.Payment.RefundReturnInvalid));
+                continue;
+            }
+
+            if (document.Currency != entity.Currency)
+            {
+                errors.Add(new RecordFieldError(PaymentAllocations.Name, AccountingMessages.Payment.AllocationCurrency));
+                continue;
+            }
+
+            if (entity.PaymentDate < document.InvoiceDate)
+            {
+                errors.Add(new RecordFieldError("paymentDate", AccountingMessages.Payment.RefundBeforeReturn));
+            }
+
+            Invoice original = originals[document.OriginalInvoiceId!.Value];
+            decimal refundedOnOriginal = refunded.GetValueOrDefault(original.Id);
+            decimal limit = RefundRules.Refundable(document.GrossTotal, document.PaidAmount,
+                RefundRules.Surplus(original.GrossTotal, original.PaidAmount, original.ReturnedAmount), refundedOnOriginal);
+            if (allocation.Amount > limit)
+            {
+                errors.Add(new RecordFieldError(PaymentAllocations.Name, AccountingMessages.Payment.RefundExceeds));
+                continue;
+            }
+
+            // Aynı asıl faturanın kardeş iadeleri aynı fazla ödemeyi paylaşır.
+            refunded[original.Id] = refundedOnOriginal + allocation.Amount;
+        }
+
+        if (errors.Count == 0 && entity.Allocations.Sum(a => a.Amount) != entity.Amount)
+        {
+            errors.Add(new RecordFieldError(PaymentAllocations.Name, AccountingMessages.Payment.RefundAllocationMismatch));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new RecordValidationException([.. errors.DistinctBy(e => e.Message)]);
+        }
+
+        Apply(entity, returns);
+        foreach (Invoice original in originals.Values)
+        {
+            original.UpdatedBy = Context.CurrentUserId;
+            original.Touch();
+        }
+    }
+}
+
+/// <summary>Müşteriye para iadeleri (<c>accounting.sales-refund</c>): satıştan iadelere bağlanır.</summary>
+internal sealed class SalesRefundRecordStore(AccountingStoreContext context, IModuleWriteAccess writeAccess, ITenantContextAccessor tenant)
+    : RefundRecordStore(context, writeAccess, tenant)
+{
+    public override string EntityKey => AccountingModule.Entities.SalesRefund;
+
+    protected override string Kind => Payment.Kinds.SalesRefund;
+
+    protected override string InvoiceKind => Invoice.Kinds.SalesReturn;
+
+    protected override string ReturnEntityKey => AccountingModule.Entities.SalesReturn;
+
+    protected override string NumberSeries => AccountingModule.SalesRefundNumberSeries;
+
+    protected override string ReadPermission => AccountingModule.Permissions.SalesRefundsRead;
+
+    protected override string WritePermission => AccountingModule.Permissions.SalesRefundsWrite;
+}
+
+/// <summary>Tedarikçiden para iadeleri (<c>accounting.purchase-refund</c>): alıştan iadelere bağlanır.</summary>
+internal sealed class PurchaseRefundRecordStore(AccountingStoreContext context, IModuleWriteAccess writeAccess, ITenantContextAccessor tenant)
+    : RefundRecordStore(context, writeAccess, tenant)
+{
+    public override string EntityKey => AccountingModule.Entities.PurchaseRefund;
+
+    protected override string Kind => Payment.Kinds.PurchaseRefund;
+
+    protected override string InvoiceKind => Invoice.Kinds.PurchaseReturn;
+
+    protected override string ReturnEntityKey => AccountingModule.Entities.PurchaseReturn;
+
+    protected override string NumberSeries => AccountingModule.PurchaseRefundNumberSeries;
+
+    protected override string ReadPermission => AccountingModule.Permissions.PurchaseRefundsRead;
+
+    protected override string WritePermission => AccountingModule.Permissions.PurchaseRefundsWrite;
 }
 
 /// <summary>

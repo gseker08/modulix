@@ -63,6 +63,16 @@ internal sealed class InvoiceWorkflow(
                 return Fail<InvoiceIssueResult>(updated);
             }
 
+            // İadenin geri ödenebilir tutarı asıl faturanın kaydedilmiş haline bağlıdır: kesimden sonra yeniden okunur.
+            if (entityKey is AccountingModule.Entities.SalesReturn or AccountingModule.Entities.PurchaseReturn)
+            {
+                updated = await pipeline.GetAsync(new RecordRef(entityKey, id), ct);
+                if (!updated.IsSuccess)
+                {
+                    return Fail<InvoiceIssueResult>(updated);
+                }
+            }
+
             return RecordResult<InvoiceIssueResult>.Ok(new InvoiceIssueResult(updated.Value!, await RiskWarningAsync(id, ct)));
         }, cancellationToken);
     }
@@ -96,6 +106,13 @@ internal sealed class InvoiceWorkflow(
             }
 
             bool isReturn = InvoiceRules.IsReturnKind(invoice.Kind);
+
+            // Para iadesi yapılmış iade iptal edilmez: önce para iadesi iptal edilir.
+            if (isReturn && invoice.PaidAmount > 0m)
+            {
+                throw new RecordConflictException(AccountingMessages.Invoice.ReturnHasRefunds);
+            }
+
             if (!isReturn)
             {
                 // Tahsilatı/ödemesi eşlenmiş fatura iptal edilmez: önce eşlenen tahsilat ya da ödeme iptal edilir (bakiye tutarlı kalır).

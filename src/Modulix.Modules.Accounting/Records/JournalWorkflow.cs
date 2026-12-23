@@ -64,6 +64,12 @@ internal sealed class JournalWorkflow(IRecordPipeline pipeline, ICurrentAccess a
         string? text = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         async Task ReverseEffectAsync(AccountingStoreContext store, JournalEntry entry, CancellationToken ct)
         {
+            // Kur değerlemesi fişleri birlikte yaşar (değerleme ve ertesi gün tersi); yalnız değerleme iptaliyle geri alınır.
+            if (JournalEntry.Sources.IsFxRevaluation(entry.Source))
+            {
+                throw new RecordConflictException(AccountingMessages.FxRevaluation.ManualReverse);
+            }
+
             if (JournalRules.CanReverse(entry.Status, entry.ReversalOfId, text) is { } denied)
             {
                 throw denied.Field == "status"

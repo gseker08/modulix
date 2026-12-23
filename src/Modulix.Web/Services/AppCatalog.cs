@@ -355,10 +355,13 @@ public static class AppCatalog
         new("accounting.purchase-returns", Accounting, "Alıştan iadeler", "repeat", "muhasebe/alis-iadeleri", 36, AccountingAccess.ModuleKey, AccountingAccess.PurchaseReturnsRead, Tone: AppTone.Indigo),
         new("accounting.receipts", Accounting, "Tahsilatlar", "wallet", "muhasebe/tahsilatlar", 40, AccountingAccess.ModuleKey, AccountingAccess.ReceiptsRead, Tone: AppTone.Teal),
         new("accounting.disbursements", Accounting, "Ödemeler", "coins", "muhasebe/odemeler", 50, AccountingAccess.ModuleKey, AccountingAccess.DisbursementsRead, Tone: AppTone.Indigo),
+        new("accounting.sales-refunds", Accounting, "Müşteriye para iadeleri", "wallet", "muhasebe/satis-para-iadeleri", 55, AccountingAccess.ModuleKey, AccountingAccess.SalesRefundsRead, Tone: AppTone.Teal),
+        new("accounting.purchase-refunds", Accounting, "Tedarikçiden para iadeleri", "coins", "muhasebe/alis-para-iadeleri", 56, AccountingAccess.ModuleKey, AccountingAccess.PurchaseRefundsRead, Tone: AppTone.Indigo),
         new("accounting.ledger", Accounting, "Hesap planı", "layers", "muhasebe/hesap-plani", 60, AccountingAccess.ModuleKey, AccountingAccess.LedgerRead),
         new("accounting.journal", Accounting, "Yevmiye fişleri", "clipboard-list", "muhasebe/yevmiye", 70, AccountingAccess.ModuleKey, AccountingAccess.JournalRead, Tone: AppTone.Indigo),
         new("accounting.e-document-settings", Accounting, "e-Belge ayarları", "badge-check", "muhasebe/e-belge-ayarlari", 90, AccountingAccess.ModuleKey, AccountingAccess.EDocumentsRead, Tone: AppTone.Indigo),
         new("accounting.trial-balance", Accounting, "Mizan", "chart-column", "muhasebe/mizan", 80, AccountingAccess.ModuleKey, AccountingAccess.JournalRead, Tone: AppTone.Teal),
+        new("accounting.fx-revaluation", Accounting, "Kur değerlemesi", "coins", "muhasebe/kur-degerlemesi", 85, AccountingAccess.ModuleKey, AccountingAccess.JournalPost, Tone: AppTone.Indigo),
 
         // Rapor merkezi çekirdeğe aittir (modül anahtarı yok; yönetim girdileri gibi yalnızca izne bağlıdır). Tek ekranlı olduğu için alt uygulaması yoktur,
         // kendi route'u vardır; /raporlar altındaki oluşturucu ve çalıştırma ekranları da bu uygulamanın bağlamında kalır.

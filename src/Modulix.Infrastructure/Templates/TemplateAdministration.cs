@@ -1,7 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Files;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Automation;
+using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Settings;
@@ -10,6 +14,7 @@ using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
 using Modulix.Core.Templates;
+using Modulix.Infrastructure.Authorization;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Templates;
@@ -19,9 +24,11 @@ namespace Modulix.Infrastructure.Templates;
 /// kişisel şablonu yalnızca sahibi görür; görünmeyen şablon "yok" sayılır. Yazma yalnızca etkin üyelikle yapılır (destek erişimi şablon tanımlamaz).
 /// Gövde HTML'i yazarken temizlenir; denetim kaydı gövde içeriği taşımaz (yalnızca diller ve uzunluk özeti).
 /// </summary>
-internal sealed class TemplateAdministration(
+internal sealed partial class TemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ICurrentAccess access, IAuditWriter audit, TimeProvider time,
-    INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler) : ITemplateAdministration
+    INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
+    MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider,
+    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs, TemplateGuard guard) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -57,7 +64,10 @@ internal sealed class TemplateAdministration(
             return null;
         }
 
-        return ToView(template, await db.EmailTemplateTexts.AsNoTracking().Where(t => t.TemplateId == id).ToListAsync(cancellationToken));
+        return ToView(template, await db.EmailTemplateTexts.AsNoTracking().Where(t => t.TemplateId == id).ToListAsync(cancellationToken)) with
+        {
+            Attachments = await LoadAttachmentsAsync(id, cancellationToken),
+        };
     }
 
     public async Task<TemplateView> CreateAsync(TemplateInput input, CancellationToken cancellationToken)
@@ -144,6 +154,85 @@ internal sealed class TemplateAdministration(
         return true;
     }
 
+    public async Task<TemplateView?> SetStatusAsync(Guid id, TemplateStatus status, long expectedVersion, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        if (await (await VisibleAsync(tenant, cancellationToken, tracking: true)).SingleOrDefaultAsync(t => t.Id == id, cancellationToken) is not { } template)
+        {
+            return null;
+        }
+
+        await EnsureActiveMemberAsync(tenant, cancellationToken);
+        await EnsureCanWriteScopeAsync(template.Scope, cancellationToken);
+        List<EmailTemplateText> texts = await db.EmailTemplateTexts.AsNoTracking().Where(t => t.TemplateId == id).ToListAsync(cancellationToken);
+        if (template.Status == status)
+        {
+            return ToView(template, texts);
+        }
+
+        EnsureVersion(template, expectedVersion);
+        JsonObject before = Snapshot(template, texts);
+        template.SetStatus(status, tenant.UserId, time.GetUtcNow());
+        AddAudit(tenant, id, AuditAction.Updated, before, Snapshot(template, texts));
+        await SaveAsync(cancellationToken);
+        return ToView(template, texts);
+    }
+
+    public async Task<TemplateOwnerResult?> ChangeOwnerAsync(Guid id, Guid? ownerUserId, long expectedVersion, CancellationToken cancellationToken)
+    {
+        TenantContext tenant = RequireTenant();
+        if (await (await VisibleAsync(tenant, cancellationToken, tracking: true)).SingleOrDefaultAsync(t => t.Id == id, cancellationToken) is not { } template)
+        {
+            return null;
+        }
+
+        await EnsureActiveMemberAsync(tenant, cancellationToken);
+        await EnsureCanWriteScopeAsync(template.Scope, cancellationToken);
+        List<EmailTemplateText> texts = await db.EmailTemplateTexts.AsNoTracking().Where(t => t.TemplateId == id).ToListAsync(cancellationToken);
+        if (ownerUserId == template.OwnerUserId)
+        {
+            return new TemplateOwnerResult(ToView(template, texts));
+        }
+
+        EnsureVersion(template, expectedVersion);
+        Guid owner = await ValidateOwnerAsync(tenant, ownerUserId, template.Scope, cancellationToken);
+        JsonObject before = Snapshot(template, texts);
+        template.ChangeOwner(owner, tenant.UserId, time.GetUtcNow());
+        await EnsureNameFreeAsync(template, cancellationToken);
+        AddAudit(tenant, id, AuditAction.Updated, before, Snapshot(template, texts));
+        await SaveAsync(cancellationToken);
+
+        // Kişisel şablonu devreden kişi artık göremez.
+        return new TemplateOwnerResult(template.Scope == TemplateScope.Personal ? null : ToView(template, texts));
+    }
+
+    private async Task<Guid> ValidateOwnerAsync(TenantContext tenant, Guid? ownerUserId, TemplateScope scope, CancellationToken cancellationToken)
+    {
+        // Memberships platform tablosudur (RLS dışı): tenant süzgeci açık yazılır. Destek üyeliği etkin üye sayılmaz (ADR-0028).
+        Guid membershipId = ownerUserId is { } userId
+            ? await db.Memberships.AsNoTracking()
+                .Where(m => m.TenantId == tenant.TenantId && m.UserId == userId && m.Status == MembershipStatus.Active)
+                .Select(m => m.Id)
+                .SingleOrDefaultAsync(cancellationToken)
+            : Guid.Empty;
+        if (membershipId == Guid.Empty)
+        {
+            throw new TemplateValidationException(TemplateMessages.OwnerInvalid, "ownerUserId");
+        }
+
+        if (scope == TemplateScope.Personal)
+        {
+            IReadOnlySet<string> enabled = await entitlements.GetEnabledAsync(tenant.TenantId, cancellationToken);
+            MembershipAccess target = await membershipPermissions.GetAsync(membershipId, enabled, cancellationToken);
+            if (!target.Permissions.Contains(CoreModule.Permissions.ReadTemplates))
+            {
+                throw new TemplateValidationException(TemplateMessages.OwnerPermissionRequired, "ownerUserId");
+            }
+        }
+
+        return ownerUserId!.Value;
+    }
+
     public async Task<TemplateFillResult?> PreviewAsync(Guid id, TemplateFillRequest request, CancellationToken cancellationToken)
     {
         TenantContext tenant = RequireTenant();
@@ -178,6 +267,7 @@ internal sealed class TemplateAdministration(
 
         emailQueue.Enqueue(new EmailMessage(self.Email, TemplateRules.TestSubjectPrefix + filled.Subject, filled.BodyHtml)
         {
+            AttachmentIds = [.. (await LoadAttachmentsAsync(id, cancellationToken)).Select(a => a.Id)],
             ToName = self.DisplayName,
             Reference = referencePrefix + id.ToString("N"),
             Language = filled.Language,
@@ -248,10 +338,44 @@ internal sealed class TemplateAdministration(
             throw new TemplateValidationException(TemplateMessages.TextsRequired);
         }
 
-        // Kayıt göndericinin yetkisiyle okunmuştur; göremediği alan kayıtta yoktur ve boş kalır.
-        Func<string, string?> fieldValue = name => record is null ? null : TemplateFiller.Format(Navigate(record.Values, name), language);
+        SignatureOverride? selection = null;
+        if (request.WithoutSignature)
+        {
+            selection = new SignatureOverride(null);
+        }
+        else if (request.SignatureId is { } signatureId)
+        {
+            selection = new SignatureOverride(
+                await signatureProvider.GetSelectedSignatureHtmlAsync(tenant.UserId, signatureId, cancellationToken)
+                ?? throw new TemplateNotFoundException(SignatureMessages.NotFound));
+        }
+
         return await filler.FillAsync(
-            language, text.Subject, text.BodyHtml, fieldValue, new TemplateSender(sender.UserId, sender.DisplayName, sender.Email), cancellationToken);
+            language, text.Subject, text.BodyHtml, FieldValues(template.EntityKey, record, language), new TemplateSender(sender.UserId, sender.DisplayName, sender.Email), cancellationToken,
+            selection);
+    }
+
+    /// <summary>
+    /// Kayıt alanı değerleri. Kayıt çağıranın (otomasyonda alıcının) yetkisiyle okunmuştur; göremediği alan kayıtta yoktur ve boş kalır. Tarih alanı
+    /// kayıtta ISO biçimindedir; e-postada gün.ay.yıl, tarih-saat alanında saatiyle yazılır.
+    /// </summary>
+    private Func<string, string?> FieldValues(string? entityKey, RecordData? record, string language)
+    {
+        Dictionary<string, bool> dateFields = entityKey is null
+            ? []
+            : modules.AutomationFieldsOf(entityKey)
+                .Where(f => f.Type is AutomationFieldType.Date or AutomationFieldType.DateTime)
+                .ToDictionary(f => f.Name, f => f.Type is AutomationFieldType.DateTime);
+        return name =>
+        {
+            if (record is null)
+            {
+                return null;
+            }
+
+            string? value = TemplateFiller.Format(Navigate(record.Values, name), language);
+            return value is not null && dateFields.TryGetValue(name, out bool withTime) ? TemplateFiller.FormatDate(value, withTime) : value;
+        };
     }
 
     private static JsonNode? Navigate(JsonObject values, string path)
@@ -268,19 +392,8 @@ internal sealed class TemplateAdministration(
         return node;
     }
 
-    /// <summary>Çağıranın gördüğü şablonlar: kuruluş, üyesi olduğu ekipler, kendi kişiselleri (şablon yöneticisi tüm ekip şablonlarını da görür).</summary>
-    private async Task<IQueryable<EmailTemplate>> VisibleAsync(TenantContext tenant, CancellationToken cancellationToken, bool tracking = false)
-    {
-        IQueryable<EmailTemplate> source = tracking ? db.EmailTemplates : db.EmailTemplates.AsNoTracking();
-        Guid userId = tenant.UserId;
-        Guid membershipId = tenant.MembershipId;
-        bool manager = await access.HasPermissionAsync(CoreModule.Permissions.ManageTemplates, cancellationToken);
-        IQueryable<Guid> myTeams = db.TeamMembers.Where(m => m.MembershipId == membershipId).Select(m => m.TeamId);
-        return source.Where(t =>
-            t.Scope == TemplateScope.Organization
-            || (t.Scope == TemplateScope.Team && (manager || (t.TeamId != null && myTeams.Contains(t.TeamId.Value))))
-            || (t.Scope == TemplateScope.Personal && t.OwnerUserId == userId));
-    }
+    private Task<IQueryable<EmailTemplate>> VisibleAsync(TenantContext tenant, CancellationToken cancellationToken, bool tracking = false) =>
+        guard.VisibleAsync(tracking ? db.EmailTemplates : db.EmailTemplates.AsNoTracking(), tenant, cancellationToken);
 
     private async Task<Dictionary<Guid, List<EmailTemplateText>>> LoadTextsAsync(List<Guid> ids, CancellationToken cancellationToken)
     {
@@ -288,29 +401,14 @@ internal sealed class TemplateAdministration(
         return rows.GroupBy(t => t.TemplateId).ToDictionary(g => g.Key, g => g.ToList());
     }
 
-    private async Task<bool> CanUseEntityAsync(string moduleKey, string? readPermission, CancellationToken cancellationToken) =>
-        await access.IsModuleEnabledAsync(moduleKey, cancellationToken)
-        && (readPermission is null || await access.HasPermissionAsync(readPermission, cancellationToken));
+    private Task<bool> CanUseEntityAsync(string moduleKey, string? readPermission, CancellationToken cancellationToken) =>
+        guard.CanUseEntityAsync(moduleKey, readPermission, cancellationToken);
 
-    private async Task EnsureActiveMemberAsync(TenantContext tenant, CancellationToken cancellationToken)
-    {
-        // Destek erişimi (ve salt okunur anahtar) şablon tanımlamaz (ADR-0028).
-        bool active = !tenant.ReadOnly
-            && await db.Memberships.AsNoTracking().AnyAsync(m => m.Id == tenant.MembershipId && m.Status == MembershipStatus.Active, cancellationToken);
-        if (!active)
-        {
-            throw new TemplateForbiddenException(TemplateMessages.ActiveMemberRequired);
-        }
-    }
+    private Task EnsureActiveMemberAsync(TenantContext tenant, CancellationToken cancellationToken) =>
+        guard.EnsureActiveMemberAsync(tenant, cancellationToken);
 
-    private async Task EnsureCanWriteScopeAsync(TemplateScope scope, CancellationToken cancellationToken)
-    {
-        // Kişisel şablonu sahibi okuma izniyle yönetir (uç nokta denetler); kuruluş ve ekip şablonu yönetim izni ister.
-        if (scope != TemplateScope.Personal && !await access.HasPermissionAsync(CoreModule.Permissions.ManageTemplates, cancellationToken))
-        {
-            throw new TemplateForbiddenException(TemplateMessages.ManageRequired);
-        }
-    }
+    private Task EnsureCanWriteScopeAsync(TemplateScope scope, CancellationToken cancellationToken) =>
+        guard.EnsureCanWriteScopeAsync(scope, cancellationToken);
 
     private async Task<ValidatedTemplate> ValidateAsync(TemplateInput input, CancellationToken cancellationToken)
     {
@@ -451,6 +549,7 @@ internal sealed class TemplateAdministration(
             ["scope"] = t.Scope.ToString(),
             ["teamId"] = t.TeamId?.ToString(),
             ["status"] = t.Status.ToString(),
+            ["ownerUserId"] = t.OwnerUserId.ToString(),
             ["languages"] = string.Join(", ", ordered.Select(x => x.Language)),
             ["content"] = string.Join("; ", ordered.Select(x => $"{x.Language}: konu {x.Subject.Length}, gövde {x.BodyHtml.Length} karakter, {System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(x.Subject + "\n" + x.BodyHtml)).Take(4).Aggregate(string.Empty, (s, b) => s + b.ToString("x2"))}")),
         };

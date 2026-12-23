@@ -35,7 +35,10 @@ public static class AutomationFlow
     private const string WaitAction = "core.flow.wait";
     private const string StopAction = "core.flow.stop";
 
-    public static IReadOnlyList<FlowNode> Build(JsonElement definition, AutomationEntityDto? entity, IReadOnlyList<AutomationActionDto> actions)
+    /// <param name="valueNames">Kimlik olarak saklanan parametre değerlerinin okunur adları (ör. e-posta şablonu); bulunamayan değer olduğu gibi gösterilir.</param>
+    public static IReadOnlyList<FlowNode> Build(
+        JsonElement definition, AutomationEntityDto? entity, IReadOnlyList<AutomationActionDto> actions,
+        IReadOnlyDictionary<string, string>? valueNames = null)
     {
         var parsed = EditorDefinition.Parse(definition);
         var nodes = new List<FlowNode>
@@ -65,7 +68,7 @@ public static class AutomationFlow
             nodes.Add(new FlowNode(
                 kind, Texts.Get("admin.flow.step", i + 1),
                 string.IsNullOrWhiteSpace(step.Action) ? Texts.Get("admin.flow.noAction") : definitionOfAction?.DisplayName ?? step.Action,
-                ParameterLines(step, definitionOfAction, entity), ConditionLines(step.When, entity), i, step.Id));
+                ParameterLines(step, definitionOfAction, entity, valueNames), ConditionLines(step.When, entity), i, step.Id));
         }
 
         return nodes;
@@ -109,7 +112,8 @@ public static class AutomationFlow
         })];
     }
 
-    private static IReadOnlyList<string> ParameterLines(EditorAction step, AutomationActionDto? action, AutomationEntityDto? entity)
+    private static IReadOnlyList<string> ParameterLines(
+        EditorAction step, AutomationActionDto? action, AutomationEntityDto? entity, IReadOnlyDictionary<string, string>? valueNames)
     {
         var lines = new List<string>();
         foreach (var (name, value) in step.Parameters)
@@ -117,6 +121,11 @@ public static class AutomationFlow
             var label = action?.Parameters.FirstOrDefault(p => p.Name == name)?.Label ?? name;
             var bound = step.BoundField(name);
             var text = bound is not null ? Texts.Get("admin.flow.paramBound", FieldLabel(entity, bound)) : value?.ToString() ?? string.Empty;
+            if (bound is null && valueNames is not null && valueNames.TryGetValue(text, out var readable))
+            {
+                text = readable;
+            }
+
             if (!string.IsNullOrWhiteSpace(text))
             {
                 lines.Add($"{label}: {text}");

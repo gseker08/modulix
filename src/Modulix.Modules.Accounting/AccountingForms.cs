@@ -39,6 +39,8 @@ public static class AccountingForms
         ReturnForm(AccountingModule.Entities.PurchaseReturn, "Alıştan iade", counterpartyDocument: null),
         PaymentForm(AccountingModule.Entities.Receipt, "Tahsilat"),
         PaymentForm(AccountingModule.Entities.Disbursement, "Ödeme"),
+        PaymentForm(AccountingModule.Entities.SalesRefund, "Müşteriye para iadesi"),
+        PaymentForm(AccountingModule.Entities.PurchaseRefund, "Tedarikçiden para iadesi"),
 
         new(AccountingModule.Entities.LedgerAccount, "Hesap planı hesabı",
         [new(General, "Genel bilgiler"), new("ek", "Ek bilgiler")],

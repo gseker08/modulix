@@ -37,7 +37,7 @@ namespace Modulix.IntegrationTests;
 /// gitmesi), hata/doğrulama (izin yok, alıcı yok, sağlayıcı yok, etkin olmayan yolculuk: hepsi hata değil "gönderilmedi" + neden kodu), tenant izolasyonu ve yetki
 /// (alıcı kaynağını okuyamayan kimlik gönderemez). Test sağlayıcısı iletiyi hiçbir yere göndermez.
 /// </summary>
-public class JourneyMessageTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public class JourneyMessageTests : IClassFixture<ModulixApiFactory>
 {
     private static readonly System.Collections.Concurrent.ConcurrentBag<MessageRequest> Sent = [];
 
@@ -64,7 +64,7 @@ public class JourneyMessageTests : IClassFixture<ModulixApiFactory>, IAsyncLifet
         this.factory = factory;
 
         // Abonelik bağlantısı genel adresle kurulur; test sağlayıcısı sarmalanır (aynı sonuçlar, ek olarak istekleri kaydeder; ileti gitmez).
-        host = factory.WithWebHostBuilder(builder =>
+        host = factory.SharedHost("journey-message", builder =>
         {
             builder.UseSetting("App:PublicUrl", "https://app.modulix.test");
             builder.ConfigureServices(services =>
@@ -88,10 +88,6 @@ public class JourneyMessageTests : IClassFixture<ModulixApiFactory>, IAsyncLifet
             return inner.SendAsync(request, cancellationToken);
         }
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     // ---- Mutlu yol ----
 
