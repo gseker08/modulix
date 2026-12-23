@@ -25,6 +25,10 @@ public static class AccountingLabels
         ("passive", Texts.Get("accounting.account.status.passive")),
     ];
 
+    /// <summary>Bakiye şeridinde gösterilecek cariler: bakiyesi boş (görme yetkisi yok) olan yer almaz; sıfır bakiye gösterilir.</summary>
+    public static IReadOnlyList<RecordResponse> WithBalance(IEnumerable<RecordResponse> accounts) =>
+        [.. accounts.Where(a => a.Values["balance"] is not null)];
+
     public static string InvoiceStatus(string? key) => InvoiceStatuses.FirstOrDefault(s => s.Key == key).Label ?? key ?? string.Empty;
 
     public static string AccountStatus(string? key) => AccountStatuses.FirstOrDefault(s => s.Key == key).Label ?? key ?? string.Empty;
