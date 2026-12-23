@@ -60,7 +60,7 @@
         <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseAsync">@Texts.Get("common.confirm.cancel")</button>
         @if (loaded && problem is null)
         {
-            <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(subject))" aria-busy="@(busy ? "true" : "false")" @onclick="SendAsync">@Texts.Get("crm.sequences.email.send")</button>
+            <button type="button" class="btn btn-primary" disabled="@(busy || stale || string.IsNullOrWhiteSpace(subject))" aria-busy="@(busy ? "true" : "false")" @onclick="SendAsync">@Texts.Get("crm.sequences.email.send")</button>
         }
     </Footer>
 </Modal>
@@ -78,6 +78,7 @@
     private string? pendingBody;
     private bool loaded;
     private bool busy;
+    private bool stale;
 
     [Parameter, EditorRequired] public Guid EnrollmentId { get; set; }
 
@@ -89,6 +90,9 @@
 
     /// <summary>Adım tamamlandıktan sonra sayfanın yenilenmesi için.</summary>
     [Parameter] public EventCallback OnSent { get; set; }
+
+    /// <summary>Sürüm çakışmasından sonra pencere kapatılınca sayfanın yenilenmesi için.</summary>
+    [Parameter] public EventCallback OnStale { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -157,6 +161,7 @@
         if (!result.IsSuccess)
         {
             errors = result.FieldErrors;
+            stale = result.Status == System.Net.HttpStatusCode.Conflict;
             // Penceredeki bir alana bağlanamayan hatalar altta gösterilir.
             string[] inline = attachments.Count > 0 ? ["recipientEmail", "subject", "bodyHtml", "attachmentIds"] : ["recipientEmail", "subject", "bodyHtml"];
             string[] other = [.. result.FieldErrors.Where(f => !inline.Contains(f.Key)).SelectMany(f => f.Value)];
@@ -176,5 +181,5 @@
         await OnSent.InvokeAsync();
     }
 
-    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+    private Task CloseAsync() => busy ? Task.CompletedTask : stale ? OnStale.InvokeAsync() : OnClose.InvokeAsync();
 }

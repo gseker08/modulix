@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Mail;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Modulix.Core.Contracts.Localization;
@@ -57,6 +58,8 @@ internal sealed class SequenceWorkflow(
 {
     private const string EnrollmentKey = CrmModule.Entities.SalesSequenceEnrollment;
     private const int ReasonMaxLength = 500;
+    private const int RecipientAddressMaxLength = 320;
+    private const int RecipientNameMaxLength = 200;
 
     public async Task<RecordResult<SequenceAdvance>> CompleteAsync(Guid id, string? outcome, string? notes, long version, CancellationToken cancellationToken)
     {
@@ -144,10 +147,13 @@ internal sealed class SequenceWorkflow(
             return RecordResult<SequenceAdvance>.Fail(recipient.Error!);
         }
 
-        if (recipient.Value!.Email is not { } to)
+        // Kuyruğun reddedeceği adres hiçbir şey yazılmadan burada reddedilir.
+        if (recipient.Value!.Email is not { } to || !IsAddress(to))
         {
             return Invalid<SequenceAdvance>("recipientEmail", CrmMessages.Sequence.NoRecipient);
         }
+
+        string? toName = CleanName(recipient.Value.Name);
 
         string entityKey = state.LeadId is null ? CrmModule.Entities.Opportunity : CrmModule.Entities.Lead;
         var composed = await composer.ComposeAsync(
@@ -170,7 +176,7 @@ internal sealed class SequenceWorkflow(
         {
             emails.Enqueue(new EmailMessage(to, email.Subject, email.BodyHtml)
             {
-                ToName = recipient.Value.Name,
+                ToName = toName,
                 TextBody = email.TextBody,
                 Language = email.Language,
                 AttachmentIds = email.AttachmentIds,
@@ -184,6 +190,22 @@ internal sealed class SequenceWorkflow(
         }
 
         return RecordResult<SequenceAdvance>.Ok(advanced.Value! with { EmailQueued = queued });
+    }
+
+    // Kuyruk yalnız çıplak adresi kabul eder ("Ad <adres>" biçimi değil).
+    private static bool IsAddress(string address) =>
+        address.Length <= RecipientAddressMaxLength && MailAddress.TryCreate(address, out var parsed) && parsed.Address == address;
+
+    // Alıcı adı kuyrukta tek satır ve sınırlı uzunluktadır.
+    private static string? CleanName(string? name)
+    {
+        if (name is null)
+        {
+            return null;
+        }
+
+        string line = name.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return line.Length > RecipientNameMaxLength ? line[..RecipientNameMaxLength].TrimEnd() : line;
     }
 
     // İlerleme ve tamamlanmış aktivite tek işlemde yazılır.

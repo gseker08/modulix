@@ -480,6 +480,47 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         Assert.Equal(address, Assert.Single(await QueuedAsync(tenant.Id, enrollment.Id)).ToAddress);
     }
 
+    [Fact]
+    public async Task A_user_outside_the_record_scope_can_neither_draft_nor_send_the_step_email()
+    {
+        var (tenant, admin) = await SetUpEmailAsync();
+        using var client = await LoginAsync(admin);
+        var template = await TemplateAsync(client, "Kapsam şablonu", null);
+        var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
+        var lead = await PostAsync<LeadDto>(client, "/api/crm/leads",
+            new SaveLeadRequest("Kapsam", LastName: "Ak", Email: $"k-{Guid.NewGuid():N}@ornek.com"));
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+
+        var representative = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [.. AdminPermissions, CoreModule.Permissions.ReadTemplates], Scope.Own, representative);
+        using var outsider = await LoginAsync(representative);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.GetAsync($"{Enrollments}/{enrollment.Id}/email-draft")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/send-email",
+            new SendSequenceEmailRequest(enrollment.Version, "Konu", "<p>x</p>"))).StatusCode);
+        Assert.Empty(await QueuedAsync(tenant.Id, enrollment.Id));
+        Assert.Equal(1, (await client.GetFromJsonAsync<SalesSequenceEnrollmentDto>($"{Enrollments}/{enrollment.Id}"))!.CurrentPosition);
+    }
+
+    [Fact]
+    public async Task A_sent_step_email_is_written_to_the_audit_log_for_the_enrollment_and_the_activity()
+    {
+        var (tenant, admin) = await SetUpEmailAsync();
+        using var client = await LoginAsync(admin);
+        var template = await TemplateAsync(client, "Denetim şablonu", "crm.lead");
+        var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
+        var lead = await PostAsync<LeadDto>(client, "/api/crm/leads",
+            new SaveLeadRequest("Denetim", LastName: "Ak", Email: $"d-{Guid.NewGuid():N}@ornek.com"));
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+
+        var sent = await AdvanceAsync(client, $"{Enrollments}/{enrollment.Id}/send-email",
+            new SendSequenceEmailRequest(enrollment.Version, "Konu", "<p>x</p>"));
+
+        const string audit = "SELECT COUNT(*) FROM [core].[AuditLog] WHERE [RecordId] = @id AND [Action] = @a AND [UserId] = @u";
+        Assert.Equal(1, await factory.ScalarAsync<int>(tenant.Id, audit, ("@id", enrollment.Id), ("@a", 2), ("@u", admin.Id)));
+        Assert.Equal(1, await factory.ScalarAsync<int>(tenant.Id, audit, ("@id", sent.ActivityId!.Value), ("@a", 1), ("@u", admin.Id)));
+    }
+
     private async Task<(Core.Platform.Tenant Tenant, ModulixUser Admin)> SetUpEmailAsync()
     {
         var tenant = await factory.CreateTenantAsync();
