@@ -8350,7 +8350,7 @@
   "server.record.anonymous-not-allowed": "This record type cannot be written anonymously.",
   "server.record.not-mergeable": "This record type cannot be merged.",
   "server.record.merge-self": "A record cannot be merged with itself.",
-  "server.record.busy": "The action collided with another one made at the same time and was not saved. Please try again.",
+  "server.record.busy": "The action collided with another one made at the same time. Please try again.",
   "server.record.concurrency": "The record changed while you were editing it. Reload the latest version and try again.",
   "server.record.duplicate-key": "A record with the same key already exists.",
   "server.record.has-dependents": "The action could not be completed because other records depend on this record.",

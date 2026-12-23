@@ -6,7 +6,7 @@ using Modulix.Core.Hosting;
 namespace Modulix.Api.Observability;
 
 /// <summary>
-/// SQL Server bir isteği kilit çakışmasında kurban seçerse (hata 1205) işlem geri alınmıştır ve hiçbir şey yazılmamıştır; kullanıcı
+/// SQL Server bir isteği kilit çakışmasında kurban seçerse (hata 1205) o işlem geri alınmıştır; kullanıcı
 /// ham sunucu hatası (500) yerine "tekrar deneyin" çakışması (409, <c>server.record.busy</c>) alır. Çeviri yalnızca istek sınırında
 /// yapılır: arka plan işleri ve olay işleyicileri hatayı olduğu gibi görür ve kendi yeniden deneme kurallarını uygular (bir çakışma
 /// sonucunu "zaten yapılmış" sayan çağıranlar kilit çakışmasını yutmasın diye kayıt boru hattında sonuca çevrilmez).

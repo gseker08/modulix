@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Modulix.Api.Observability;
@@ -276,6 +276,9 @@ public class RecordPipelineTests(ModulixApiFactory factory) : IClassFixture<Modu
         // Başka hata ve API dışı yol çevrilmez.
         DeadlockConflictMiddleware other = new(_ => throw new InvalidOperationException("başka"), NullLogger<DeadlockConflictMiddleware>.Instance);
         await Assert.ThrowsAsync<InvalidOperationException>(() => other.InvokeAsync(new DefaultHttpContext { RequestServices = requestScope.ServiceProvider }));
+        DefaultHttpContext page = new() { RequestServices = requestScope.ServiceProvider };
+        page.Request.Path = "/giris";
+        Assert.Same(victim, await Record.ExceptionAsync(() => middleware.InvokeAsync(page)));
     }
 
     private static RecordCommand SettingCommand(string key, string value) =>

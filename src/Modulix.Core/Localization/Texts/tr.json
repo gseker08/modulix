@@ -8350,7 +8350,7 @@
   "server.record.anonymous-not-allowed": "Bu kayıt türü anonim yazılamaz.",
   "server.record.not-mergeable": "Bu kayıt türü birleştirilemez.",
   "server.record.merge-self": "Kayıt kendisiyle birleştirilemez.",
-  "server.record.busy": "İşlem aynı anda yapılan başka bir işlemle çakıştı ve kaydedilmedi. Lütfen tekrar deneyin.",
+  "server.record.busy": "İşlem aynı anda yapılan başka bir işlemle çakıştı. Lütfen tekrar deneyin.",
   "server.record.concurrency": "Kayıt siz düzenlerken değişti. Güncel halini alıp tekrar deneyin.",
   "server.record.duplicate-key": "Aynı anahtarla bir kayıt zaten var.",
   "server.record.has-dependents": "Bu kayda bağlı başka kayıtlar olduğu için işlem yapılamadı.",
