@@ -106,6 +106,19 @@ internal sealed class InvoiceWorkflowGate
     /// </summary>
     public SourceOrderInfo? CreationSource { get; private set; }
 
+    /// <summary>
+    /// İş akışının kesinleşmiş fiş oluşturma kapsamı (kur değerlemesi): yalnız bu kapsam açıkken yeni yevmiye fişi kaynağıyla birlikte doğrudan
+    /// kesinleşir; genel kayıt uçları yalnızca elle taslak açar.
+    /// </summary>
+    public JournalCreationInfo? JournalCreation { get; private set; }
+
+    public IDisposable OpenJournalCreation(string source, Guid sourceId, string sourceNumber)
+    {
+        Permissions = [AccountingModule.Permissions.JournalPost];
+        JournalCreation = new JournalCreationInfo(source, sourceId, sourceNumber);
+        return new Closer(this);
+    }
+
     public IDisposable OpenCreation(Guid orderId, string orderNumber)
     {
         CreationSource = new SourceOrderInfo(orderId, orderNumber);
@@ -127,9 +140,13 @@ internal sealed class InvoiceWorkflowGate
             gate.Permissions = null;
             gate.Effect = null;
             gate.CreationSource = null;
+            gate.JournalCreation = null;
         }
     }
 }
+
+/// <summary>İş akışının oluşturduğu kesinleşmiş fişin kaynağı.</summary>
+internal sealed record JournalCreationInfo(string Source, Guid SourceId, string SourceNumber);
 
 /// <summary>Faturanın kaynak siparişi (dilim 5).</summary>
 internal sealed record SourceOrderInfo(Guid OrderId, string Number);

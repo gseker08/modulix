@@ -15,6 +15,8 @@ internal static class AccountingReportDatasets
     public const string PurchaseReturns = "accounting.purchase-returns";
     public const string Receipts = "accounting.receipts";
     public const string Disbursements = "accounting.disbursements";
+    public const string SalesRefunds = "accounting.sales-refunds";
+    public const string PurchaseRefunds = "accounting.purchase-refunds";
 
     // Etiketler Web'deki muhasebe etiketleriyle (AccountingLabels) aynıdır.
     private static readonly IReadOnlyList<DatasetOption> Statuses =
@@ -46,6 +48,10 @@ internal static class AccountingReportDatasets
                 AccountingLookupDefinitions.ReceiptOwner, "muhasebe/tahsilatlar/{id}", "tahsilat"),
             PaymentDataset(Disbursements, "Ödemeler", AccountingModule.Entities.Disbursement, AccountingLookupDefinitions.DisbursementAccount,
                 AccountingLookupDefinitions.DisbursementOwner, "muhasebe/odemeler/{id}", "ödeme"),
+            PaymentDataset(SalesRefunds, "Müşteriye para iadeleri", AccountingModule.Entities.SalesRefund, AccountingLookupDefinitions.SalesRefundAccount,
+                AccountingLookupDefinitions.SalesRefundOwner, "muhasebe/satis-para-iadeleri/{id}", "müşteriye para iadesi"),
+            PaymentDataset(PurchaseRefunds, "Tedarikçiden para iadeleri", AccountingModule.Entities.PurchaseRefund, AccountingLookupDefinitions.PurchaseRefundAccount,
+                AccountingLookupDefinitions.PurchaseRefundOwner, "muhasebe/alis-para-iadeleri/{id}", "tedarikçiden para iadesi"),
         ],
         []);
 

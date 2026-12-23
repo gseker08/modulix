@@ -1,0 +1,235 @@
+@page "/muhasebe/kur-degerlemesi"
+@* Dönem sonu kur değerlemesi: aktif şirket ve değerleme tarihi seçilir, önizleme açık dövizli kalemleri ve farkı gösterir (hiçbir şey yazmaz);
+   "Kesinleştir" değerleme fişini ve ertesi günkü tersini birlikte yazar. Tarih ya da kur değişince önizleme geçersiz olur. Hesap sunucudadır. *@
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.accounting.fx-revaluation") · Modulix</PageTitle>
+
+<AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.JournalPost">
+    <PageHeader Title="@Texts.Get("nav.app.accounting.fx-revaluation")" Icon="coins" Subtitle="@Texts.Get("accounting.fx.intro")" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    <div class="filters">
+        <label class="form-label" for="fx-date">@Texts.Get("accounting.fx.date")</label>
+        <input id="fx-date" class="form-control" type="date" value="@date?.ToString("yyyy-MM-dd")" @onchange="OnDateChanged" />
+        <button type="button" class="btn btn-tonal" disabled="@(loading || date is null)" aria-busy="@(loading ? "true" : "false")" @onclick="PreviewAsync">
+            <AppIcon Name="search" Size="16" /> @Texts.Get("accounting.fx.preview")
+        </button>
+    </div>
+    <FieldError Field="date" Errors="errors" />
+
+    @if (rates.Count > 0)
+    {
+        <div class="filters">
+            @foreach (FxRateRow rate in rates)
+            {
+                <label class="form-label" for="@($"fx-rate-{rate.Currency}")">@Texts.Get("accounting.fx.rate", rate.Currency)</label>
+                <input id="@($"fx-rate-{rate.Currency}")" class="form-control" type="number" min="0" step="any" inputmode="decimal" value="@rate.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => OnRateChanged(rate, e)" />
+                <span class="text-muted">@(rate.QuoteDate is { } quoted ? Texts.Get("accounting.fx.quote-date", AccountingLabels.Date(quoted.ToString("yyyy-MM-dd"))) : Texts.Get("accounting.fx.no-quote"))</span>
+            }
+        </div>
+        <FieldError Field="rates" Errors="errors" />
+    }
+
+    @if (loading)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (preview is null)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get(stale ? "accounting.fx.stale" : "accounting.fx.start")" />
+    }
+    else
+    {
+        @if (preview.ActiveRun is { } run)
+        {
+            <div class="alert alert-warning" role="status">
+                @Texts.Get("accounting.fx.active-run")
+                <a href="@($"muhasebe/yevmiye/{run.EntryId}")">@Texts.Get("accounting.fx.open-entry")</a>
+            </div>
+        }
+
+        @if (preview.MissingAccounts.Count > 0)
+        {
+            <div class="alert alert-danger" role="alert">@Texts.Get("accounting.fx.missing-accounts", string.Join(", ", preview.MissingAccounts))</div>
+        }
+
+        @if (preview.Rows.Count == 0)
+        {
+            <EmptyState Compact="true" Title="@Texts.Get("accounting.fx.empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("accounting.fx.differences")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"><AppIcon Name="users" Size="14" /> @Texts.Get("accounting.fx.col.account")</th>
+                        <th scope="col"><AppIcon Name="layers" Size="14" /> @Texts.Get("accounting.fx.col.side")</th>
+                        <th scope="col" class="text-end"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.fx.col.open")</th>
+                        <th scope="col" class="text-end"><AppIcon Name="history" Size="14" /> @Texts.Get("accounting.fx.col.book")</th>
+                        <th scope="col" class="text-end"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.fx.col.valued")</th>
+                        <th scope="col" class="text-end"><AppIcon Name="arrow-up" Size="14" /> @Texts.Get("accounting.fx.col.difference")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (FxRevaluationRowDto row in preview.Rows)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("accounting.fx.col.account")" class="primary">@row.AccountName</td>
+                            <td data-label="@Texts.Get("accounting.fx.col.side")">@Texts.Get(row.Side == "payable" ? "accounting.fx.side.payable" : "accounting.fx.side.receivable")</td>
+                            <td data-label="@Texts.Get("accounting.fx.col.open")" class="text-end">@AccountingLabels.Money(row.OpenAmount, row.Currency)</td>
+                            <td data-label="@Texts.Get("accounting.fx.col.book")" class="text-end">@AccountingLabels.Money(row.BookValue, null)</td>
+                            <td data-label="@Texts.Get("accounting.fx.col.valued")" class="text-end">@(row.ValuedAmount is { } valued ? AccountingLabels.Money(valued, null) : "—")</td>
+                            <td data-label="@Texts.Get("accounting.fx.col.difference")" class="text-end">@(row.Difference is { } difference ? AccountingLabels.Money(difference, null) : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p>
+                @Texts.Get("accounting.fx.totals", AccountingLabels.Money(preview.TotalGain, AccountingLabels.LocalCurrency), AccountingLabels.Money(preview.TotalLoss, AccountingLabels.LocalCurrency))
+            </p>
+            @if (!preview.HasDifference && preview.Rates.All(r => r.Rate is not null))
+            {
+                <div class="alert alert-warning" role="status">@Texts.Get("accounting.fx.no-difference")</div>
+            }
+        }
+
+        @if (preview.Excluded.Count > 0)
+        {
+            <h2>@Texts.Get("accounting.fx.excluded")</h2>
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("accounting.fx.excluded")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.fx.col.document")</th>
+                        <th scope="col"><AppIcon Name="users" Size="14" /> @Texts.Get("accounting.fx.col.account")</th>
+                        <th scope="col" class="text-end"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.fx.col.amount")</th>
+                        <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("accounting.fx.col.reason")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (FxExcludedDto item in preview.Excluded)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("accounting.fx.col.document")" class="primary">@(item.DocumentNumber ?? "—")</td>
+                            <td data-label="@Texts.Get("accounting.fx.col.account")">@item.AccountName</td>
+                            <td data-label="@Texts.Get("accounting.fx.col.amount")" class="text-end">@AccountingLabels.Money(item.Amount, item.Currency)</td>
+                            <td data-label="@Texts.Get("accounting.fx.col.reason")">@ReasonLabel(item.Reason)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <p class="text-muted">@Texts.Get("accounting.fx.hint")</p>
+        <div class="form-actions">
+            <button type="button" class="btn btn-primary" disabled="@(!CanConfirm || saving)" aria-busy="@(saving ? "true" : "false")" @onclick="ConfirmAsync">
+                <AppIcon Name="check" Size="16" /> @Texts.Get("accounting.fx.confirm")
+            </button>
+        </div>
+    }
+</AuthGate>
+
+@code {
+    private const string Url = "/api/accounting/fx-revaluations";
+
+    private DateOnly? date = DateOnly.FromDateTime(DateTime.Now).AddDays(-1);
+    private List<FxRateRow> rates = [];
+    private FxRevaluationPreviewDto? preview;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool loading;
+    private bool saving;
+    private bool stale;
+
+    private bool CanConfirm => preview is { ActiveRun: null, HasDifference: true, MissingAccounts.Count: 0 } && preview.Rates.All(r => r.Rate is not null);
+
+    protected override async Task OnInitializedAsync() => await Session.EnsureLoadedAsync();
+
+    private static string ReasonLabel(string reason) => reason switch
+    {
+        "advance" => Texts.Get("accounting.fx.reason.advance"),
+        "return-surplus" => Texts.Get("accounting.fx.reason.return-surplus"),
+        "no-rate" => Texts.Get("accounting.fx.reason.no-rate"),
+        _ => Texts.Get("accounting.fx.reason.no-journal"),
+    };
+
+    // Tarih değişince kayıtlı kurlar da değişir: kurlar ve önizleme sıfırlanır.
+    private void OnDateChanged(ChangeEventArgs e)
+    {
+        date = DateOnly.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out DateOnly day) ? day : null;
+        rates = [];
+        Invalidate();
+    }
+
+    private void OnRateChanged(FxRateRow rate, ChangeEventArgs e)
+    {
+        rate.Value = decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal value) ? value : null;
+        rate.Edited = true;
+        Invalidate();
+    }
+
+    private void Invalidate()
+    {
+        stale = stale || preview is not null;
+        preview = null;
+        errors = null;
+        message = null;
+    }
+
+    private FxRevaluationRequest Request() =>
+        new(null, date, [.. rates.Where(r => r.Edited || r.Value is not null).Select(r => new FxRateInput(r.Currency, r.Value))]);
+
+    private async Task PreviewAsync()
+    {
+        loading = true;
+        message = null;
+        errors = null;
+        var result = await Api.PostAsync<FxRevaluationPreviewDto>(Url + "/preview", Request());
+        loading = false;
+        preview = result.Value;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        stale = false;
+        rates = [.. preview!.Rates.Select(r => new FxRateRow(r.Currency, r.Rate, r.QuoteDate, rates.Any(x => x.Currency == r.Currency && x.Edited)))];
+    }
+
+    private async Task ConfirmAsync()
+    {
+        saving = true;
+        var result = await Api.PostAsync<FxRevaluationResultDto>(Url, Request());
+        saving = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            message = result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("accounting.fx.confirmed"));
+        await PreviewAsync();
+    }
+
+    private sealed class FxRateRow(string currency, decimal? value, DateOnly? quoteDate, bool edited)
+    {
+        public string Currency { get; } = currency;
+
+        public decimal? Value { get; set; } = value;
+
+        public DateOnly? QuoteDate { get; } = quoteDate;
+
+        public bool Edited { get; set; } = edited;
+    }
+}

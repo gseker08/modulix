@@ -35,6 +35,12 @@ public static class AccountingAccess
     public const string DisbursementsRead = "accounting.disbursements.read";
     public const string DisbursementsWrite = "accounting.disbursements.write";
     public const string DisbursementsCancel = "accounting.disbursements.cancel";
+    public const string SalesRefundsRead = "accounting.sales-refunds.read";
+    public const string SalesRefundsWrite = "accounting.sales-refunds.write";
+    public const string SalesRefundsCancel = "accounting.sales-refunds.cancel";
+    public const string PurchaseRefundsRead = "accounting.purchase-refunds.read";
+    public const string PurchaseRefundsWrite = "accounting.purchase-refunds.write";
+    public const string PurchaseRefundsCancel = "accounting.purchase-refunds.cancel";
     public const string LedgerRead = "accounting.ledger.read";
     public const string LedgerWrite = "accounting.ledger.write";
     public const string JournalRead = "accounting.journal.read";
@@ -53,6 +59,8 @@ public static class AccountingAccess
     public const string PurchaseReturnEntityKey = "accounting.purchase-return";
     public const string ReceiptEntityKey = "accounting.receipt";
     public const string DisbursementEntityKey = "accounting.disbursement";
+    public const string SalesRefundEntityKey = "accounting.sales-refund";
+    public const string PurchaseRefundEntityKey = "accounting.purchase-refund";
     public const string LedgerAccountEntityKey = "accounting.ledger-account";
     public const string JournalEntryEntityKey = "accounting.journal-entry";
     public const string EDocumentEntityKey = "accounting.e-document";
@@ -79,6 +87,10 @@ public static class AccountingAccess
     public const string ReceiptOwnerLookup = "accounting.receipt.owner";
     public const string DisbursementAccountLookup = "accounting.disbursement.account";
     public const string DisbursementOwnerLookup = "accounting.disbursement.owner";
+    public const string SalesRefundAccountLookup = "accounting.sales-refund.account";
+    public const string SalesRefundOwnerLookup = "accounting.sales-refund.owner";
+    public const string PurchaseRefundAccountLookup = "accounting.purchase-refund.account";
+    public const string PurchaseRefundOwnerLookup = "accounting.purchase-refund.owner";
 
     /// <summary>KDV oranları (sunucudaki <c>InvoiceRules.TaxRates</c> ile aynı).</summary>
     public static IReadOnlyList<decimal> TaxRates { get; } = [0m, 1m, 10m, 20m];
@@ -120,12 +132,12 @@ public sealed record ReturnableLineDto(
 /// <summary>Asıl faturanın iade edilebilir kalemleri (yazmaz): fatura kesilmiş değilse ya da iade edilecek bir şey kalmadıysa <c>CanReturn</c> false.</summary>
 public sealed record ReturnableLinesDto(Guid InvoiceId, string Currency, bool CanReturn, IReadOnlyList<ReturnableLineDto> Lines);
 
-/// <summary>Tahsilat/ödeme iptali (dilim 2): gerekçe zorunlu; eşlenen faturaların ödenen tutarı geri alınır.</summary>
+/// <summary>Tahsilat/ödeme ve para iadesi iptali (dilim 2): gerekçe zorunlu; eşlenen belgelerin ödenen tutarı geri alınır.</summary>
 public sealed record CancelPaymentRequest(long Version, string? Reason);
 
 /// <summary>
-/// Cari ekstresi satırı: belge türü (<c>sales-invoice</c>, <c>purchase-invoice</c>, <c>sales-return</c>, <c>purchase-return</c>, <c>receipt</c>, <c>disbursement</c>), tarih, numara, borç
-/// (cari bize borçlanır: satış faturası, ödeme), alacak (tahsilat, alış faturası) ve yürüyen bakiye. Tutarlar carinin para birimindedir.
+/// Cari ekstresi satırı: belge türü (<c>sales-invoice</c>, <c>purchase-invoice</c>, <c>sales-return</c>, <c>purchase-return</c>, <c>receipt</c>, <c>disbursement</c>, <c>sales-refund</c>, <c>purchase-refund</c>), tarih, numara, borç
+/// (cari bize borçlanır: satış faturası, ödeme, müşteriye para iadesi), alacak (tahsilat, alış faturası, tedarikçiden para iadesi) ve yürüyen bakiye. Tutarlar carinin para birimindedir.
 /// </summary>
 public sealed record AccountStatementLineDto(
     string DocumentType, Guid DocumentId, DateOnly Date, string? Number, DateOnly? DueDate, decimal Debit, decimal Credit, decimal Balance);

@@ -62,6 +62,10 @@
                     {
                         <a class="btn btn-tonal" href="@($"{PaymentOf.Route}/yeni?cari={Value("accountId")}")"><AppIcon Name="wallet" Size="16" /> @PaymentOf.Text("new")</a>
                     }
+                    @if (Kind.IsReturn && Status == AccountingLabels.Issued && Amount("refundableAmount") > 0m && Session.Can(RefundOf.Write))
+                    {
+                        <a class="btn btn-tonal" href="@($"{RefundOf.Route}/yeni?iade={invoice!.Id}")"><AppIcon Name="wallet" Size="16" /> @Texts.Get("accounting.refund.action")</a>
+                    }
                     @if (returnable is { CanReturn: true } && Kind.ReturnKind is { } returnKind && Session.Can(returnKind.Write) && Status == AccountingLabels.Issued)
                     {
                         <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="CreateReturnAsync"><AppIcon Name="repeat" Size="16" /> @Texts.Get("accounting.invoice.return-create")</button>
@@ -128,6 +132,11 @@
                             @if (invoice is not null && Value("sourceOrderNumber") is { Length: > 0 } sourceOrderNumber && Value("sourceOrderId") is { Length: > 0 } sourceOrderId && Session.Can(OrdersAccess.OrdersRead))
                             {
                                 <div><dt>@Texts.Get("accounting.invoice.source-order")</dt><dd><a href="siparisler/@sourceOrderId">@sourceOrderNumber</a></dd></div>
+                            }
+                            @if (Kind.IsReturn && Status == AccountingLabels.Issued)
+                            {
+                                <div><dt>@Texts.Get("accounting.refund.refunded")</dt><dd>@AccountingLabels.Money(Amount("paidAmount"), Currency)</dd></div>
+                                <div><dt>@Texts.Get("accounting.refund.refundable")</dt><dd><strong>@AccountingLabels.Money(Amount("refundableAmount"), Currency)</strong></dd></div>
                             }
                             @if (!Kind.IsReturn && Status == AccountingLabels.Issued && Amount("returnedAmount") is > 0m)
                             {
@@ -286,6 +295,9 @@
     private ReturnableLinesDto? returnable;
     private IReadOnlyList<RecordResponse>? returns;
     private PaymentKind PaymentOf => Kind.IsPurchase ? PaymentKind.Disbursement : PaymentKind.Receipt;
+
+    // İadenin para iadesi ekranı (satıştan iadede müşteriye, alıştan iadede tedarikçiden).
+    private PaymentKind RefundOf => Kind.IsPurchase ? PaymentKind.PurchaseRefund : PaymentKind.SalesRefund;
     private RecordResponse? invoice;
     private FormLayoutDto? layout;
     private InvoiceForm form = new();

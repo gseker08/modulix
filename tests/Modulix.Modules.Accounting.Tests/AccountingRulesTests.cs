@@ -108,6 +108,10 @@ public class AccountingRulesTests
         Assert.True(catalog.FindNumberSeries(AccountingModule.DisbursementNumberSeries)!.PerCompany);
         Assert.Equal("YF-2026-00001", catalog.FindNumberSeries(AccountingModule.JournalNumberSeries)!.Format(1, 2026));
         Assert.True(catalog.FindNumberSeries(AccountingModule.JournalNumberSeries)!.PerCompany);
+        Assert.Equal("MI-2026-00001", catalog.FindNumberSeries(AccountingModule.SalesRefundNumberSeries)!.Format(1, 2026));
+        Assert.Equal("TI-2026-00001", catalog.FindNumberSeries(AccountingModule.PurchaseRefundNumberSeries)!.Format(1, 2026));
+        Assert.True(catalog.FindNumberSeries(AccountingModule.SalesRefundNumberSeries)!.PerCompany);
+        Assert.True(catalog.FindNumberSeries(AccountingModule.PurchaseRefundNumberSeries)!.PerCompany);
         Assert.Equal(
             [AccountingModule.Features.SalesInvoices, AccountingModule.Features.PurchaseInvoices,
                 AccountingModule.Features.SalesReturns, AccountingModule.Features.PurchaseReturns, AccountingModule.Features.GeneralLedger,
@@ -191,6 +195,69 @@ public class AccountingRulesTests
             || p.EndsWith(".post", StringComparison.Ordinal) || p.EndsWith(".reverse", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(1200, 1200, 300, 300, 0, 0, 300)] // tam ödenmiş fatura: iadenin tamamı
+    [InlineData(1200, 1200, 300, 300, 100, 100, 200)] // kısmi geri ödemeden sonra kalan
+    [InlineData(1200, 1000, 300, 300, 0, 0, 100)] // kısmi ödenmiş: yalnız fazla ödeme
+    [InlineData(1200, 0, 300, 300, 0, 0, 0)] // ödenmemiş fatura: yok
+    [InlineData(1200, 1000, 600, 300, 0, 300, 100)] // kardeş iadeler aynı fazlayı paylaşır
+    [InlineData(1200, 1000, 600, 300, 0, 400, 0)]
+    public void Refundable_amount_is_limited_by_the_return_and_by_the_surplus_shared_with_sibling_returns(
+        int gross, int paid, int returned, int returnGross, int refundedOnReturn, int refundedOnOriginal, int expected)
+    {
+        decimal surplus = RefundRules.Surplus(gross, paid, returned);
+        Assert.Equal(expected, RefundRules.Refundable(returnGross, refundedOnReturn, surplus, refundedOnOriginal));
+    }
+
+    [Fact]
+    public void Refundable_amount_keeps_kurus_precision()
+    {
+        decimal surplus = RefundRules.Surplus(119.99m, 100m, 39.99m);
+        Assert.Equal(20m, surplus);
+        Assert.Equal(19.99m, RefundRules.Refundable(39.99m, 0m, surplus, 0.01m));
+        Assert.Equal(0.01m, RefundRules.Refundable(39.99m, 39.98m, 100m, 39.98m));
+    }
+
+    [Theory]
+    [InlineData(Payment.Kinds.Receipt, false, false, false, "receipt")]
+    [InlineData(Payment.Kinds.Disbursement, true, true, false, "disbursement")]
+    [InlineData(Payment.Kinds.SalesRefund, true, false, true, "sales-refund")]
+    [InlineData(Payment.Kinds.PurchaseRefund, false, true, true, "purchase-refund")]
+    public void Payment_kinds_decide_direction_side_and_journal_source(string kind, bool moneyOut, bool supplierSide, bool refund, string source)
+    {
+        Assert.Equal((moneyOut, supplierSide, refund), (Payment.Kinds.IsMoneyOut(kind), Payment.Kinds.IsSupplierSide(kind), Payment.Kinds.IsRefund(kind)));
+        Assert.Equal(source, JournalEntry.Sources.OfPayment(kind));
+        Assert.Contains(source, JournalEntry.Sources.All);
+    }
+
+    [Fact]
+    public void An_unknown_payment_kind_is_an_error()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Payment.Kinds.IsMoneyOut("x"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Payment.Kinds.IsSupplierSide("x"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Payment.Kinds.IsRefund("x"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => JournalEntry.Sources.OfPayment("x"));
+    }
+
+    [Fact]
+    public void Refund_permissions_follow_the_role_templates_and_forms_have_the_payment_layout()
+    {
+        string[] read = [AccountingModule.Permissions.SalesRefundsRead, AccountingModule.Permissions.PurchaseRefundsRead];
+        string[] write = [AccountingModule.Permissions.SalesRefundsWrite, AccountingModule.Permissions.PurchaseRefundsWrite];
+        string[] cancel = [AccountingModule.Permissions.SalesRefundsCancel, AccountingModule.Permissions.PurchaseRefundsCancel];
+        IReadOnlyList<string> Of(string key) => Module.RoleTemplates.Single(t => t.Key == key).Permissions;
+
+        Assert.All(read.Concat(write).Concat(cancel), p => Assert.Contains(p, Of("accounting.accountant")));
+        Assert.All(read.Concat(write), p => Assert.Contains(p, Of("accounting.clerk")));
+        Assert.All(cancel, p => Assert.DoesNotContain(p, Of("accounting.clerk")));
+        Assert.All(read, p => Assert.Contains(p, Of("accounting.viewer")));
+        Assert.All(write.Concat(cancel), p => Assert.DoesNotContain(p, Of("accounting.viewer")));
+
+        string[] Keys(string entity) => [.. AccountingForms.All.Single(f => f.EntityKey == entity).Fields.Select(f => f.Key)];
+        Assert.Equal(Keys(AccountingModule.Entities.Receipt), Keys(AccountingModule.Entities.SalesRefund));
+        Assert.Equal(Keys(AccountingModule.Entities.Receipt), Keys(AccountingModule.Entities.PurchaseRefund));
+    }
+
     [Fact]
     public void Ui_keys_match_the_server_module()
     {
@@ -204,6 +271,8 @@ public class AccountingRulesTests
                 AccountingModule.Permissions.PurchaseInvoicesIssue, AccountingModule.Permissions.PurchaseInvoicesCancel,
                 AccountingModule.Permissions.ReceiptsRead, AccountingModule.Permissions.ReceiptsWrite, AccountingModule.Permissions.ReceiptsCancel,
                 AccountingModule.Permissions.DisbursementsRead, AccountingModule.Permissions.DisbursementsWrite, AccountingModule.Permissions.DisbursementsCancel,
+                AccountingModule.Permissions.SalesRefundsRead, AccountingModule.Permissions.SalesRefundsWrite, AccountingModule.Permissions.SalesRefundsCancel,
+                AccountingModule.Permissions.PurchaseRefundsRead, AccountingModule.Permissions.PurchaseRefundsWrite, AccountingModule.Permissions.PurchaseRefundsCancel,
                 AccountingModule.Permissions.LedgerRead, AccountingModule.Permissions.LedgerWrite, AccountingModule.Permissions.JournalRead,
                 AccountingModule.Permissions.JournalWrite, AccountingModule.Permissions.JournalPost, AccountingModule.Permissions.JournalReverse,
             ],
@@ -215,6 +284,8 @@ public class AccountingRulesTests
                 AccountingAccess.PurchaseInvoicesIssue, AccountingAccess.PurchaseInvoicesCancel,
                 AccountingAccess.ReceiptsRead, AccountingAccess.ReceiptsWrite, AccountingAccess.ReceiptsCancel,
                 AccountingAccess.DisbursementsRead, AccountingAccess.DisbursementsWrite, AccountingAccess.DisbursementsCancel,
+                AccountingAccess.SalesRefundsRead, AccountingAccess.SalesRefundsWrite, AccountingAccess.SalesRefundsCancel,
+                AccountingAccess.PurchaseRefundsRead, AccountingAccess.PurchaseRefundsWrite, AccountingAccess.PurchaseRefundsCancel,
                 AccountingAccess.LedgerRead, AccountingAccess.LedgerWrite, AccountingAccess.JournalRead,
                 AccountingAccess.JournalWrite, AccountingAccess.JournalPost, AccountingAccess.JournalReverse,
             ]);
@@ -222,12 +293,14 @@ public class AccountingRulesTests
             [
                 AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice,
                 AccountingModule.Entities.SalesReturn, AccountingModule.Entities.PurchaseReturn, AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
+                AccountingModule.Entities.SalesRefund, AccountingModule.Entities.PurchaseRefund,
                 AccountingModule.Entities.LedgerAccount, AccountingModule.Entities.JournalEntry,
             ],
             [
                 AccountingAccess.AccountEntityKey, AccountingAccess.SalesInvoiceEntityKey, AccountingAccess.PurchaseInvoiceEntityKey,
                 AccountingAccess.SalesReturnEntityKey, AccountingAccess.PurchaseReturnEntityKey,
                 AccountingAccess.ReceiptEntityKey, AccountingAccess.DisbursementEntityKey,
+                AccountingAccess.SalesRefundEntityKey, AccountingAccess.PurchaseRefundEntityKey,
                 AccountingAccess.LedgerAccountEntityKey, AccountingAccess.JournalEntryEntityKey,
             ]);
         Assert.Equal(
@@ -236,12 +309,16 @@ public class AccountingRulesTests
                 AccountingLookupDefinitions.PurchaseInvoiceAccount, AccountingLookupDefinitions.PurchaseInvoiceOwner,
                 AccountingLookupDefinitions.ReceiptAccount, AccountingLookupDefinitions.ReceiptOwner,
                 AccountingLookupDefinitions.DisbursementAccount, AccountingLookupDefinitions.DisbursementOwner,
+                AccountingLookupDefinitions.SalesRefundAccount, AccountingLookupDefinitions.SalesRefundOwner,
+                AccountingLookupDefinitions.PurchaseRefundAccount, AccountingLookupDefinitions.PurchaseRefundOwner,
             ],
             [
                 AccountingAccess.AccountPartyLookup, AccountingAccess.SalesInvoiceAccountLookup, AccountingAccess.SalesInvoiceOwnerLookup,
                 AccountingAccess.PurchaseInvoiceAccountLookup, AccountingAccess.PurchaseInvoiceOwnerLookup,
                 AccountingAccess.ReceiptAccountLookup, AccountingAccess.ReceiptOwnerLookup,
                 AccountingAccess.DisbursementAccountLookup, AccountingAccess.DisbursementOwnerLookup,
+                AccountingAccess.SalesRefundAccountLookup, AccountingAccess.SalesRefundOwnerLookup,
+                AccountingAccess.PurchaseRefundAccountLookup, AccountingAccess.PurchaseRefundOwnerLookup,
             ]);
     }
 
@@ -252,6 +329,7 @@ public class AccountingRulesTests
             [
                 AccountingModule.Entities.Account, AccountingModule.Entities.SalesInvoice, AccountingModule.Entities.PurchaseInvoice,
                 AccountingModule.Entities.SalesReturn, AccountingModule.Entities.PurchaseReturn, AccountingModule.Entities.Receipt, AccountingModule.Entities.Disbursement,
+                AccountingModule.Entities.SalesRefund, AccountingModule.Entities.PurchaseRefund,
                 AccountingModule.Entities.LedgerAccount, AccountingModule.Entities.JournalEntry,
             ],
             AccountingForms.All.Select(f => f.EntityKey));

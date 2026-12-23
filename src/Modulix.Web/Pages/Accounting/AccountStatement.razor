@@ -1,6 +1,6 @@
 @page "/muhasebe/cariler/{Id:guid}/ekstre"
 @* Cari ekstresi (dilim 2): dönem başı devir, belgeler (kesilmiş fatura, kayıtlı tahsilat ve ödeme) ve yürüyen bakiye. Borç cari bize
-   borçlanır (satış faturası, ödeme), alacak tersidir (tahsilat, alış faturası); pozitif bakiye carinin bize borcudur. Hesap sunucudadır. *@
+   borçlanır (satış faturası, ödeme, müşteriye para iadesi), alacak tersidir (tahsilat, alış faturası, tedarikçiden para iadesi); pozitif bakiye carinin bize borcudur. Hesap sunucudadır. *@
 @inject ApiClient Api
 @inject SessionState Session
 
@@ -159,6 +159,8 @@
         "purchase-invoice" => "muhasebe/alis-faturalari",
         "receipt" => "muhasebe/tahsilatlar",
         "disbursement" => "muhasebe/odemeler",
+        "sales-refund" => "muhasebe/satis-para-iadeleri",
+        "purchase-refund" => "muhasebe/alis-para-iadeleri",
         _ => null,
     };
 
@@ -167,6 +169,8 @@
         "sales-invoice" => AccountingAccess.SalesInvoicesRead,
         "purchase-invoice" => AccountingAccess.PurchaseInvoicesRead,
         "receipt" => AccountingAccess.ReceiptsRead,
+        "sales-refund" => AccountingAccess.SalesRefundsRead,
+        "purchase-refund" => AccountingAccess.PurchaseRefundsRead,
         _ => AccountingAccess.DisbursementsRead,
     };
 }
