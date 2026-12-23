@@ -91,16 +91,37 @@
                         <th scope="col" class="text-end">@Texts.Get("orders.fromquote.col.remaining")</th><th scope="col" class="text-end">@Texts.Get("orders.fromquote.col.this-order")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.net")</th>
                     </tr></thead>
                     <tbody>
-                        @foreach (var line in preview.Lines)
+                        @foreach (var line in OrderedLines(preview.Lines))
                         {
                             <tr>
-                                <td data-label="@Texts.Get("orders.change.col.line")" class="primary"><label for="qty-@line.StableKey">@line.Name</label></td>
+                                <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
+                                    @if (line.IsPackageComponent)
+                                    {
+                                        <span aria-hidden="true">↳ </span> @line.Name <span class="badge stage-open">@Texts.Get("orders.line.component-badge")</span>
+                                    }
+                                    else
+                                    {
+                                        <label for="qty-@line.StableKey">@line.Name</label>
+                                    }
+                                </td>
                                 <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, line.Kind)</td>
                                 <td data-label="@Texts.Get("orders.fromquote.col.accepted")" class="text-end">@OrderLabels.Quantity(line.AcceptedQuantity, line.Unit)</td>
                                 <td data-label="@Texts.Get("orders.fromquote.col.converted")" class="text-end">@OrderLabels.Quantity(line.ConvertedQuantity, line.Unit)</td>
                                 <td data-label="@Texts.Get("orders.fromquote.col.remaining")" class="text-end">@OrderLabels.Quantity(line.RemainingQuantity, line.Unit)</td>
                                 <td data-label="@Texts.Get("orders.fromquote.col.this-order")" class="text-end">
-                                    @if (partial)
+                                    @if (line.IsPackageComponent)
+                                    {
+                                        @* Bileşen miktarı paketten türetilir; girilmez. *@
+                                        if (partial)
+                                        {
+                                            <small class="text-muted">@Texts.Get("orders.line.component-derived")</small>
+                                        }
+                                        else
+                                        {
+                                            <span>@OrderLabels.Quantity(line.RemainingQuantity, line.Unit)</span>
+                                        }
+                                    }
+                                    else if (partial)
                                     {
                                         <input id="qty-@line.StableKey" type="number" min="0" max="@line.RemainingQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="any" class="form-control form-control-sm text-end"
                                                disabled="@(line.RemainingQuantity <= 0)" value="@QuantityOf(line.StableKey)" @onchange="e => SetQuantity(line.StableKey, e.Value?.ToString())" />
@@ -110,7 +131,7 @@
                                         <span id="qty-@line.StableKey">@OrderLabels.Quantity(line.RemainingQuantity, line.Unit)</span>
                                     }
                                 </td>
-                                <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@OrderLabels.Money(line.Net, preview.Currency)</td>
+                                <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@(line.IsPackageComponent ? "—" : OrderLabels.Money(line.Net, preview.Currency))</td>
                             </tr>
                         }
                     </tbody>
@@ -223,9 +244,13 @@
         if (on && preview is not null)
         {
             // Başlangıçta her kalemin kalan miktarı önerilir; kullanıcı azaltır ya da sıfırlar.
-            foreach (var line in preview.Lines.Where(l => l.RemainingQuantity > 0)) { quantities[line.StableKey] = line.RemainingQuantity; }
+            foreach (var line in preview.Lines.Where(l => l.RemainingQuantity > 0 && !l.IsPackageComponent)) { quantities[line.StableKey] = line.RemainingQuantity; }
         }
     }
+
+    // Bileşen satırları paketinin hemen altında listelenir.
+    private static IEnumerable<OrderSourceLineDto> OrderedLines(IReadOnlyList<OrderSourceLineDto> lines) =>
+        OrderPackageLines.Arrange(lines, l => l.StableKey, l => l.IsPackageComponent ? l.ParentLineKey : null);
 
     private string QuantityOf(Guid key) =>
         quantities.TryGetValue(key, out var value) ? value.ToString("G29", System.Globalization.CultureInfo.InvariantCulture) : "0";

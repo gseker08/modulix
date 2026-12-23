@@ -247,7 +247,7 @@ internal sealed class OrderChangeRequests(
     private async Task<RecordResult<OrderChangeRequestView>?> ApplyAsync(OrderChangeRequest request, SalesOrder order, CancellationToken cancellationToken)
     {
         var lines = await reader.LinesAsync(order.Id, cancellationToken);
-        var amounts = lines.Select(OrderWorkflow.ToAmounts).ToList();
+        var amounts = ChangeAmounts(lines);
         var set = Parse(request.Changes);
         var state = HeaderState(order);
         var errors = OrderChangeRules.Validate(set, state, amounts);
@@ -259,7 +259,8 @@ internal sealed class OrderChangeRequests(
 
         var ledger = await reader.ConsumptionsAsync(order.SourceQuoteId, cancellationToken);
         var after = amounts.ToDictionary(a => a.LineId);
-        foreach (var change in set.Lines)
+        var expanded = OrderChangeRules.WithComponents(set, amounts);
+        foreach (var change in expanded.Lines)
         {
             var line = lines.First(l => l.Id == change.LineId);
             var values = new JsonObject();
@@ -324,7 +325,7 @@ internal sealed class OrderChangeRequests(
 
         var order = (await reader.OrderAsync(orderId, cancellationToken))!;
         var lines = await reader.LinesAsync(orderId, cancellationToken);
-        var amounts = lines.Select(OrderWorkflow.ToAmounts).ToList();
+        var amounts = ChangeAmounts(lines);
         var state = HeaderState(order);
         var requested = new OrderChangeSet(input.Header ?? new Dictionary<string, string?>(), input.Lines ?? []);
         var effective = OrderChangeRules.Effective(requested, state, amounts, lines.ToDictionary(l => l.Id, l => l.PlannedDate));
@@ -335,6 +336,20 @@ internal sealed class OrderChangeRequests(
         }
 
         return new(new Prepared(order, effective, OrderChangeRules.Impact(effective, state, amounts)), null);
+    }
+
+    /// <summary>
+    /// Kalem durumları; paketin otomatik bileşeni işaretlenir: üst satırı aynı siparişte ve birim fiyatı, net ve liste tutarı 0 olan satır.
+    /// </summary>
+    private static List<LineAmounts> ChangeAmounts(IReadOnlyList<SalesOrderLine> lines)
+    {
+        var byKey = lines.GroupBy(l => l.SourceQuoteLineKey).ToDictionary(g => g.Key, g => g.First().Id);
+        return [.. lines.Select(l => OrderWorkflow.ToAmounts(l) with
+        {
+            PackageLineId = l.ParentSourceLineKey is { } key && l.UnitPrice == 0m && l.Net == 0m && l.ListAmount == 0m && byKey.TryGetValue(key, out var parent)
+                ? parent
+                : null,
+        })];
     }
 
     private static OrderHeaderState HeaderState(SalesOrder o) => new(

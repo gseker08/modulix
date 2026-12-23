@@ -68,6 +68,42 @@ public static class OrderChangeRules
         return new OrderChangeSet(header, changed);
     }
 
+    /// <summary>
+    /// Paket miktarı değişen kalemlerin bileşenlerine orantılı yeni miktarı ekler: R(bileşen etkin × yeni paket / paket etkin). Türetilen
+    /// değişiklik talebe yazılmaz; doğrulama, etki ve onayda yeniden hesaplanır. Bileşen için verilmiş planlanan tarih korunur.
+    /// </summary>
+    public static OrderChangeSet WithComponents(OrderChangeSet set, IReadOnlyList<LineAmounts> lines)
+    {
+        var changes = set.Lines.ToList();
+        foreach (var component in lines.Where(l => l.PackageLineId is not null))
+        {
+            var package = lines.FirstOrDefault(l => l.LineId == component.PackageLineId);
+            if (package is null || package.Effective <= 0m
+                || set.Lines.FirstOrDefault(c => c.LineId == package.LineId)?.Quantity is not { } next || next < 0m || next > package.Effective)
+            {
+                continue;
+            }
+
+            var quantity = OrderConversionPlanner.RoundQuantity(component.Effective * next / package.Effective);
+            if (quantity == component.Effective)
+            {
+                continue;
+            }
+
+            var index = changes.FindIndex(c => c.LineId == component.LineId);
+            if (index < 0)
+            {
+                changes.Add(new OrderLineChange(component.LineId, quantity));
+            }
+            else
+            {
+                changes[index] = changes[index] with { Quantity = quantity };
+            }
+        }
+
+        return set with { Lines = changes };
+    }
+
     public static IReadOnlyList<ChangeError> Validate(OrderChangeSet effective, OrderHeaderState state, IReadOnlyList<LineAmounts> lines)
     {
         var errors = new List<ChangeError>();
@@ -121,7 +157,11 @@ public static class OrderChangeRules
                 errors.Add(new ChangeError("lines", OrdersMessages.ChangeRule.LineDuplicate(line.Name)));
             }
 
-            if (change.Quantity is { } quantity)
+            if (change.Quantity is not null && line.PackageLineId is not null)
+            {
+                errors.Add(new ChangeError("lines", OrdersMessages.ChangeRule.ComponentLocked(line.Name)));
+            }
+            else if (change.Quantity is { } quantity)
             {
                 if (quantity < 0m)
                 {
@@ -138,7 +178,18 @@ public static class OrderChangeRules
             }
         }
 
-        if (errors.Count == 0 && lines.Where(l => l.Effective > 0m).All(l => effective.Lines.Any(c => c.LineId == l.LineId && c.Quantity == 0m)))
+        var expanded = errors.Count == 0 ? WithComponents(effective, lines) : effective;
+        foreach (var change in expanded.Lines)
+        {
+            if (change.Quantity is { } quantity && lines.FirstOrDefault(l => l.LineId == change.LineId) is { PackageLineId: not null } component
+                && quantity < component.Delivered)
+            {
+                errors.Add(new ChangeError("lines", OrdersMessages.ChangeRule.ComponentDelivered(
+                    component.Name, OrdersMessages.Q(component.Delivered), OrdersMessages.Q(quantity))));
+            }
+        }
+
+        if (errors.Count == 0 && lines.Where(l => l.Effective > 0m).All(l => expanded.Lines.Any(c => c.LineId == l.LineId && c.Quantity == 0m)))
         {
             errors.Add(new ChangeError("lines", OrdersMessages.ChangeRule.AllZero));
         }
@@ -154,7 +205,7 @@ public static class OrderChangeRules
         var netDelta = 0m;
         var taxDelta = 0m;
 
-        foreach (var change in effective.Lines)
+        foreach (var change in WithComponents(effective, lines).Lines)
         {
             var line = lines.First(l => l.LineId == change.LineId);
             if (change.Quantity is { } quantity)

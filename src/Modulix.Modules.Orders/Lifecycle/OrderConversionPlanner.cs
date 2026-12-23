@@ -44,6 +44,7 @@ public sealed record ConversionPlan(IReadOnlyList<PlannedOrderLine> Lines, PlanE
 /// Kabul edilmiş tekliften sipariş kalemlerinin hesabı (saf kural; veritabanına dokunmaz). Varsayılan dönüşüm teklifin tamamıdır: her kalem
 /// tüm miktarıyla, tek siparişte. Kısmi dönüşüm ayrı ve açık bir iş kuralıdır: kalem bazında miktar verilir, toplam dönüştürülen miktar kabul
 /// edilen miktarı aşamaz. Kalemin son kalan miktarı alınırken tutarlar kuruş farkı kalmayacak şekilde kalan tutardır.
+/// Paketin otomatik bileşeni (<see cref="AcceptedQuoteLine.IsPackageComponent"/>) istenmez: miktarı alınan paket miktarından türetilir.
 /// </summary>
 public static class OrderConversionPlanner
 {
@@ -64,18 +65,19 @@ public static class OrderConversionPlanner
                 return ConversionPlan.Invalid("lines", OrdersMessages.Conversion.FullNoQuantity);
             }
 
-            if (lines.Any(l => StateOf(l).ConvertedQuantity > 0m))
+            // Bileşenler sayılmaz: yuvarlama artığı ya da eski kayıt tam dönüşümü kilitlemez.
+            if (lines.Any(l => !l.IsPackageComponent && StateOf(l).ConvertedQuantity > 0m))
             {
                 return ConversionPlan.Conflict("lines", OrdersMessages.Conversion.AlreadyTaken);
             }
 
             var all = new List<PlannedOrderLine>();
-            foreach (var line in lines)
+            foreach (var line in lines.Where(l => !l.IsPackageComponent))
             {
                 all.Add(Take(line, StateOf(line), StateOf(line).RemainingQuantity));
             }
 
-            return ConversionPlan.Ok(all);
+            return ConversionPlan.Ok(WithComponents(all, lines, StateOf));
         }
 
         if (mode != ConversionMode.Partial)
@@ -102,6 +104,11 @@ public static class OrderConversionPlanner
                 return ConversionPlan.Invalid("lines", OrdersMessages.Conversion.LineMissing);
             }
 
+            if (line.IsPackageComponent)
+            {
+                return ConversionPlan.Invalid("lines", OrdersMessages.Conversion.ComponentRequested(line.Name));
+            }
+
             if (request.Quantity <= 0m)
             {
                 return ConversionPlan.Invalid("lines", OrdersMessages.Conversion.QuantityPositive(line.Name));
@@ -117,7 +124,37 @@ public static class OrderConversionPlanner
             planned.Add(Take(line, state, request.Quantity));
         }
 
-        return ConversionPlan.Ok(planned);
+        return ConversionPlan.Ok(WithComponents(planned, lines, StateOf));
+    }
+
+    /// <summary>
+    /// Alınan paketlerin bileşenlerini ekler. Bileşen miktarı = R(B×(P+q)/A) − R(B×P/A) (B bileşen kabul miktarı, A paket kabul miktarı,
+    /// P paketin önceden alınan miktarı, q bu alım, R 4 hane), bileşenin kalanıyla sınırlı; böylece parça parça alım kabul miktarını tam verir
+    /// ve bileşensiz alınmış eski siparişler için geriye dönük miktar eklenmez.
+    /// </summary>
+    private static List<PlannedOrderLine> WithComponents(
+        List<PlannedOrderLine> packages, IReadOnlyList<AcceptedQuoteLine> lines, Func<AcceptedQuoteLine, ConsumptionState> stateOf)
+    {
+        var result = new List<PlannedOrderLine>(packages);
+        foreach (var package in packages)
+        {
+            var packageState = stateOf(package.Source);
+            foreach (var component in lines.Where(l => l.IsPackageComponent && l.ParentStableKey == package.Source.StableKey))
+            {
+                var state = stateOf(component);
+                var quantity = packageState.AcceptedQuantity <= 0m
+                    ? state.RemainingQuantity
+                    : RoundQuantity(state.AcceptedQuantity * (packageState.ConvertedQuantity + package.Quantity) / packageState.AcceptedQuantity)
+                        - RoundQuantity(state.AcceptedQuantity * packageState.ConvertedQuantity / packageState.AcceptedQuantity);
+                quantity = Math.Min(quantity, state.RemainingQuantity);
+                if (quantity > 0m)
+                {
+                    result.Add(Take(component, state, quantity));
+                }
+            }
+        }
+
+        return result;
     }
 
     private static PlannedOrderLine Take(AcceptedQuoteLine line, ConsumptionState state, decimal quantity)
@@ -132,4 +169,6 @@ public static class OrderConversionPlanner
     }
 
     public static decimal Round(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
+
+    public static decimal RoundQuantity(decimal value) => decimal.Round(value, 4, MidpointRounding.AwayFromZero);
 }

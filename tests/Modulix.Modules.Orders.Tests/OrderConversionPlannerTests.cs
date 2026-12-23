@@ -100,6 +100,124 @@ public class OrderConversionPlannerTests
         Assert.Equal(PlanErrorKind.Invalid, OrderConversionPlanner.Plan([a], ConversionMode.Partial, [new(a.StableKey, 0m)], Empty).Error);
         Assert.Equal(PlanErrorKind.Invalid, OrderConversionPlanner.Plan([a], ConversionMode.Partial, [new(a.StableKey, -1m)], Empty).Error);
     }
+
+    private static AcceptedQuoteLine Component(AcceptedQuoteLine package, decimal quantity) =>
+        Line("Bileşen", quantity, 0m, 0m) with { IsPackageComponent = true, ParentStableKey = package.StableKey };
+
+    private static Dictionary<Guid, ConsumptionState> Apply(Dictionary<Guid, ConsumptionState> ledger, ConversionPlan plan)
+    {
+        foreach (var planned in plan.Lines)
+        {
+            var state = ledger.TryGetValue(planned.Source.StableKey, out var s) ? s : ConsumptionState.For(planned.Source);
+            ledger[planned.Source.StableKey] = state with
+            {
+                ConvertedQuantity = state.ConvertedQuantity + planned.Quantity,
+                ConvertedNet = state.ConvertedNet + planned.Net,
+                ConvertedTax = state.ConvertedTax + planned.Tax,
+            };
+        }
+
+        return ledger;
+    }
+
+    [Fact]
+    public void Full_conversion_takes_package_components_without_amounts()
+    {
+        var package = Line("Paket", 2m, 2000m, 400m);
+        var component = Component(package, 10m);
+
+        var plan = OrderConversionPlanner.Plan([package, component], ConversionMode.Full, null, Empty);
+
+        Assert.Equal([2m, 10m], plan.Lines.Select(l => l.Quantity));
+        Assert.Equal(2400m, plan.Lines.Sum(l => l.Gross));
+    }
+
+    [Theory]
+    [InlineData(10, 20)]
+    [InlineData(10, 10)]
+    public void Partial_conversions_derive_component_quantities_that_add_up_to_the_accepted_quantity(int packages, int components)
+    {
+        var package = Line("Paket", packages, 1000m, 200m);
+        var component = Component(package, components / 1m);
+        var ledger = new Dictionary<Guid, ConsumptionState>();
+        var taken = new List<decimal>();
+        foreach (var quantity in new[] { 3m, 3m, 4m })
+        {
+            var plan = OrderConversionPlanner.Plan([package, component], ConversionMode.Partial, [new(package.StableKey, quantity)], ledger);
+            taken.Add(plan.Lines.Single(l => l.Source.IsPackageComponent).Quantity);
+            Apply(ledger, plan);
+        }
+
+        Assert.Equal([3m * components / packages, 3m * components / packages, 4m * components / packages], taken);
+        Assert.Equal(components, taken.Sum());
+    }
+
+    [Fact]
+    public void Fractional_component_ratios_still_total_the_accepted_quantity()
+    {
+        var package = Line("Paket", 3m, 300m, 60m);
+        var component = Component(package, 1m);
+        var ledger = new Dictionary<Guid, ConsumptionState>();
+        var total = 0m;
+        for (var i = 0; i < 3; i++)
+        {
+            var plan = OrderConversionPlanner.Plan([package, component], ConversionMode.Partial, [new(package.StableKey, 1m)], ledger);
+            total += plan.Lines.Single(l => l.Source.IsPackageComponent).Quantity;
+            Apply(ledger, plan);
+        }
+
+        Assert.Equal(1m, total);
+    }
+
+    [Fact]
+    public void Requesting_a_component_directly_is_invalid()
+    {
+        var package = Line("Paket", 2m, 200m, 40m);
+        var component = Component(package, 4m);
+
+        var plan = OrderConversionPlanner.Plan([package, component], ConversionMode.Partial, [new(component.StableKey, 1m)], Empty);
+
+        Assert.Equal(PlanErrorKind.Invalid, plan.Error);
+        Assert.Empty(plan.Lines);
+    }
+
+    [Fact]
+    public void Earlier_orders_without_components_only_get_the_components_of_the_newly_taken_quantity()
+    {
+        var package = Line("Paket", 10m, 1000m, 200m);
+        var component = Component(package, 20m);
+        var ledger = new Dictionary<Guid, ConsumptionState> { [package.StableKey] = new(10m, 1000m, 200m, 4m, 400m, 80m) };
+
+        var plan = OrderConversionPlanner.Plan([package, component], ConversionMode.Partial, [new(package.StableKey, 6m)], ledger);
+
+        Assert.Equal(12m, plan.Lines.Single(l => l.Source.IsPackageComponent).Quantity);
+    }
+
+    [Fact]
+    public void A_component_with_no_quantity_left_is_not_written()
+    {
+        var package = Line("Paket", 2m, 200m, 40m);
+        var component = Component(package, 4m);
+        var ledger = new Dictionary<Guid, ConsumptionState> { [component.StableKey] = new(4m, 0m, 0m, 4m, 0m, 0m) };
+
+        var plan = OrderConversionPlanner.Plan([package, component], ConversionMode.Full, null, ledger);
+
+        Assert.True(plan.IsSuccess);
+        Assert.Equal(package.StableKey, Assert.Single(plan.Lines).Source.StableKey);
+    }
+
+    [Fact]
+    public void A_quote_taken_fully_before_components_existed_stays_taken()
+    {
+        // Eski kayıt: paket tamamen dönüştürülmüş, defterde bileşen yok. Bileşen artığı tam dönüşümü yeniden açmaz.
+        var package = Line("Paket", 10m, 1000m, 200m);
+        var component = Component(package, 20m);
+        var ledger = new Dictionary<Guid, ConsumptionState> { [package.StableKey] = new(10m, 1000m, 200m, 10m, 1000m, 200m) };
+
+        var plan = OrderConversionPlanner.Plan([package, component], ConversionMode.Full, null, ledger);
+
+        Assert.Equal(PlanErrorKind.Conflict, plan.Error);
+    }
 }
 
 public class OrderRulesTests

@@ -239,6 +239,12 @@ internal static class OrdersMessages
         public static ServerMessage PlannedBeforeStart =>
             ServerMessage.Of("orders.server.change-rule.planned-before-start", "Planlanan teslim tarihi başlangıç tarihinden önce olamaz.");
 
+        public static ServerMessage ComponentLocked(string name) =>
+            ServerMessage.Of("orders.server.change-rule.component-locked", "'{0}' paket bileşenidir; miktarı elle değiştirilemez, paket miktarını değiştirin.", name);
+
+        public static ServerMessage ComponentDelivered(string name, string delivered, string next) =>
+            ServerMessage.Of("orders.server.change-rule.component-delivered", "'{0}' bileşeninden {1} zaten teslim edildi; paket miktarı azaltılınca {2} kalacağı için talep uygulanamaz.", name, delivered, next);
+
         public static ServerMessage LineMissing =>
             ServerMessage.Of("orders.server.change-rule.line-missing", "Değişiklikteki kalemlerden biri bu siparişte yok.");
 
@@ -414,6 +420,9 @@ internal static class OrdersMessages
 
         public static ServerMessage LineMissing =>
             ServerMessage.Of("orders.server.conversion.line-missing", "Seçilen kalemlerden biri bu teklifte yok.");
+
+        public static ServerMessage ComponentRequested(string name) =>
+            ServerMessage.Of("orders.server.conversion.component-requested", "'{0}' paket bileşenidir; miktarı paketten hesaplanır, ayrıca istenmez.", name);
 
         public static ServerMessage QuantityPositive(string name) =>
             ServerMessage.Of("orders.server.conversion.quantity-positive", "'{0}' için miktar sıfırdan büyük olmalıdır.", name);

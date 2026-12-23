@@ -3,6 +3,9 @@ namespace Modulix.Modules.Orders.Lifecycle;
 /// <summary>Kalem durumu (iptal ve değişiklik hesapları için saf giriş).</summary>
 public sealed record LineAmounts(Guid LineId, string Name, decimal Quantity, decimal Delivered, decimal Cancelled, decimal Net, decimal Tax, bool IsService)
 {
+    /// <summary>Paketin otomatik bileşeniyse paket kaleminin kimliği; değilse boş.</summary>
+    public Guid? PackageLineId { get; init; }
+
     public decimal Effective => Quantity - Cancelled;
 
     public decimal EffectiveNet => OrderAmounts.Effective(Net, Quantity, Cancelled);
