@@ -27,6 +27,11 @@
     {
         <AuditArchiveList />
     }
+    else if (view == SettingsView)
+    {
+        <p class="text-muted">@Texts.Get("admin.audit.settings.intro")</p>
+        <AuditSettingsPanel />
+    }
     else
     {
         <p class="text-muted">@Texts.Get("admin.audit.intro")</p>
@@ -177,12 +182,15 @@
 
     private const string EntriesView = "entries";
     private const string ArchiveView = "archive";
+    private const string SettingsView = "settings";
 
-    // Kayıtlar sıcak dönemdir; arşiv sekmesi eski ayların dosyalarını listeler (ADR-0052 dilim 3).
+    // Kayıtlar sıcak dönemdir; arşiv sekmesi eski ayların dosyalarını listeler (ADR-0052 dilim 3);
+    // ayarlar sekmesi okuma denetimini ve giriş kaydını yönetir (ADR-0075).
     private static IReadOnlyList<ViewOption> ViewOptions =>
     [
         new(EntriesView, Texts.Get("admin.audit.tab.entries"), Icon: "list"),
         new(ArchiveView, Texts.Get("admin.audit.tab.archive"), Icon: "history"),
+        new(SettingsView, Texts.Get("admin.audit.tab.settings"), Icon: "settings"),
     ];
 
     private string view = EntriesView;
