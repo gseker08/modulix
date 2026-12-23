@@ -1,0 +1,180 @@
+@* Satış sırasının şablonlu e-posta adımı: alıcıyı sunucu belirler, konu ve ileti şablondan doldurulup kullanıcı onayıyla gönderilir ve
+   adım tamamlanır. Hata durumunda kullanıcı pencereyi kapatıp adımı elle tamamlar. *@
+@using Modulix.Shared.Templates
+@inject ApiClient Api
+@inject ToastService Toasts
+@inject IJSRuntime Js
+
+<Modal Open="true" Class="wide" Title="@Texts.Get("crm.sequences.email.prepare")" Subtitle="@StepTitle" OnClose="CloseAsync">
+    <ChildContent>
+        @if (!loaded)
+        {
+            <LoadingState />
+        }
+        else if (problem is not null)
+        {
+            <div class="alert alert-warning" role="alert">@problem @Texts.Get("crm.sequences.email.manualHint")</div>
+        }
+        else
+        {
+            <div class="form-grid">
+                <div class="span-12">
+                    <label class="form-label" for="seq-email-to">@Texts.Get("templates.use.to")</label>
+                    <input id="seq-email-to" class="form-control" type="email" readonly value="@recipient" />
+                    <FieldError Errors="@errors" Field="recipientEmail" />
+                </div>
+                <div class="span-12">
+                    <label class="form-label" for="seq-email-subject">@Texts.Get("templates.use.subject")</label>
+                    <input id="seq-email-subject" class="form-control" maxlength="300" disabled="@busy" @bind="subject" @bind:event="oninput" />
+                    <FieldError Errors="@errors" Field="subject" />
+                </div>
+                <div class="span-12">
+                    <span id="seq-email-body-label" class="form-label">@Texts.Get("templates.use.message")</span>
+                    <div id="@BodyId" class="form-control" role="textbox" aria-multiline="true" aria-labelledby="seq-email-body-label"
+                         contenteditable="@(busy ? "false" : "true")"></div>
+                    <FieldError Errors="@errors" Field="bodyHtml" />
+                </div>
+                @if (attachments.Count > 0)
+                {
+                    <div class="span-12">
+                        <span class="form-label">@Texts.Get("templates.attach.title")</span>
+                        <ul class="list-unstyled mb-0">
+                            @foreach (var attachment in attachments)
+                            {
+                                <li @key="attachment.Id">
+                                    <AppIcon Name="file-text" Size="16" /> @attachment.FileName
+                                    <small class="text-muted">@CredentialLabels.Size(attachment.SizeBytes)</small>
+                                    <IconAction Icon="x" Label="@Texts.Get("templates.attach.exclude", attachment.FileName)" Disabled="@busy"
+                                                OnClick="() => Exclude(attachment.Id)" />
+                                </li>
+                            }
+                        </ul>
+                        <FieldError Errors="@errors" Field="attachmentIds" />
+                    </div>
+                }
+            </div>
+        }
+        <Notice Text="@error" Failed="true" />
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseAsync">@Texts.Get("common.confirm.cancel")</button>
+        @if (loaded && problem is null)
+        {
+            <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(subject))" aria-busy="@(busy ? "true" : "false")" @onclick="SendAsync">@Texts.Get("crm.sequences.email.send")</button>
+        }
+    </Footer>
+</Modal>
+
+@code {
+    private const string BodyId = "seq-email-body";
+
+    private List<TemplateAttachmentDto> attachments = [];
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? problem;
+    private string? error;
+    private string? recipient;
+    private string subject = string.Empty;
+    private string? language;
+    private string? pendingBody;
+    private bool loaded;
+    private bool busy;
+
+    [Parameter, EditorRequired] public Guid EnrollmentId { get; set; }
+
+    [Parameter, EditorRequired] public long Version { get; set; }
+
+    [Parameter] public string StepTitle { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Adım tamamlandıktan sonra sayfanın yenilenmesi için.</summary>
+    [Parameter] public EventCallback OnSent { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        problem = await FillAsync();
+        loaded = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (pendingBody is { } html && loaded && problem is null)
+        {
+            pendingBody = null;
+            await Js.InvokeAsync<string>("modulixTemplateEditor.setHtml", BodyId, html);
+        }
+    }
+
+    // Taslak ve şablon doldurma; hazırlanamıyorsa nedeni döner.
+    private async Task<string?> FillAsync()
+    {
+        var draft = await Api.GetAsync<SequenceEmailDraftDto>($"/api/crm/sequence-enrollments/{EnrollmentId}/email-draft");
+        if (!draft.IsSuccess)
+        {
+            return Describe(draft.Error, draft.FieldErrors);
+        }
+
+        recipient = draft.Value!.RecipientEmail;
+        if (string.IsNullOrWhiteSpace(recipient))
+        {
+            return Texts.Get("crm.sequences.email.noRecipient");
+        }
+
+        var filled = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{draft.Value.TemplateId}/preview",
+            new FillTemplateRequest(RecordId: draft.Value.RecordId));
+        if (!filled.IsSuccess)
+        {
+            return Describe(filled.Error, filled.FieldErrors);
+        }
+
+        var template = await Api.GetAsync<TemplateDto>($"/api/templates/{draft.Value.TemplateId}");
+        if (!template.IsSuccess)
+        {
+            return Describe(template.Error, template.FieldErrors);
+        }
+
+        attachments = [.. template.Value!.Attachments ?? []];
+        subject = filled.Value!.Subject;
+        language = filled.Value.Language;
+        pendingBody = filled.Value.BodyHtml;
+        return null;
+    }
+
+    private static string? Describe(string? message, IReadOnlyDictionary<string, string[]> fields) =>
+        fields.Count > 0 ? string.Join(" ", fields.Values.SelectMany(v => v)) : message;
+
+    private void Exclude(Guid id) => attachments.RemoveAll(a => a.Id == id);
+
+    private async Task SendAsync()
+    {
+        busy = true;
+        error = null;
+        errors = null;
+        string body = await Js.InvokeAsync<string>("modulixTemplateEditor.getHtml", BodyId);
+        var result = await Api.PostAsync<SequenceAdvanceDto>($"/api/crm/sequence-enrollments/{EnrollmentId}/send-email",
+            new SendSequenceEmailRequest(Version, subject, body, language, [.. attachments.Select(a => a.Id)]));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors;
+            // Penceredeki bir alana bağlanamayan hatalar altta gösterilir.
+            string[] inline = attachments.Count > 0 ? ["recipientEmail", "subject", "bodyHtml", "attachmentIds"] : ["recipientEmail", "subject", "bodyHtml"];
+            string[] other = [.. result.FieldErrors.Where(f => !inline.Contains(f.Key)).SelectMany(f => f.Value)];
+            error = result.FieldErrors.Count == 0 ? result.Error : other.Length > 0 ? string.Join(" ", other) : null;
+            return;
+        }
+
+        if (result.Value?.EmailQueued == false)
+        {
+            Toasts.Error(Texts.Get("crm.sequences.email.notQueued"));
+        }
+        else
+        {
+            Toasts.Success(Texts.Get("crm.sequences.email.queued"));
+        }
+
+        await OnSent.InvokeAsync();
+    }
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+}

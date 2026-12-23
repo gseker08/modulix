@@ -10,12 +10,13 @@ public sealed record SaveSalesSequenceRequest(
     string Name, string TargetType = "lead", string Status = "Draft", string DayMode = "Calendar", string? Description = null, long? Version = null);
 
 public sealed record SalesSequenceStepDto(
-    Guid Id, long Version, Guid SequenceId, int Position, string Kind, string Title, string? Instructions, int WaitDays, bool RequireOutcome);
+    Guid Id, long Version, Guid SequenceId, int Position, string Kind, string Title, string? Instructions, int WaitDays, bool RequireOutcome,
+    Guid? EmailTemplateId = null);
 
 /// <summary>Adım isteği. <paramref name="Position"/> verilmezse (0) adım sona eklenir; <paramref name="SequenceId"/> yalnızca oluştururken kullanılır.</summary>
 public sealed record SaveSalesSequenceStepRequest(
     Guid SequenceId, string Kind, string Title, int Position = 0, string? Instructions = null, int WaitDays = 0, bool RequireOutcome = false,
-    long? Version = null);
+    long? Version = null, Guid? EmailTemplateId = null);
 
 public sealed record SalesSequenceEnrollmentDto(
     Guid Id, long Version, Guid SequenceId, Guid? LeadId, Guid? OpportunityId, string Status, string? EndReason,
@@ -36,10 +37,17 @@ public sealed record SkipSequenceStepRequest(long Version, string? Reason = null
 public sealed record SnoozeSequenceRequest(long Version, int Days);
 
 /// <summary>İlerletme sonucu: bağlantının yeni hali ve (yalnız tamamlamada) oluşan aktivitenin kimliği.</summary>
-public sealed record SequenceAdvanceDto(SalesSequenceEnrollmentDto Enrollment, Guid? ActivityId);
+public sealed record SequenceAdvanceDto(SalesSequenceEnrollmentDto Enrollment, Guid? ActivityId, bool? EmailQueued = null);
+
+/// <summary>Şablonlu e-posta adımını gönderip tamamlar; alıcı ve şablon istemciden alınmaz.</summary>
+public sealed record SendSequenceEmailRequest(
+    long Version, string Subject, string BodyHtml, string? Language = null, IReadOnlyList<Guid>? AttachmentIds = null);
+
+/// <summary>Gönderim hazırlığı: şablon, doldurulacağı kayıt ve sunucunun çözdüğü alıcı (adres yoksa boş).</summary>
+public sealed record SequenceEmailDraftDto(Guid TemplateId, Guid RecordId, string? RecipientEmail, string? RecipientName);
 
 /// <summary>Sıradaki adım özeti: <paramref name="Position"/> / <paramref name="Total"/>.</summary>
-public sealed record SequenceStepSummaryDto(int Position, int Total, string Kind, string Title, string? Instructions, bool RequireOutcome);
+public sealed record SequenceStepSummaryDto(int Position, int Total, string Kind, string Title, string? Instructions, bool RequireOutcome, Guid? EmailTemplateId = null);
 
 /// <summary>Kayıt kartındaki "Sıradaki adım" paneli: sıra adı ve mevcut adım (adım yoksa boş).</summary>
 public sealed record SequenceEnrollmentSummaryDto(Guid EnrollmentId, long Version, string Status, string SequenceName, DateOnly? DueOn, SequenceStepSummaryDto? Step);

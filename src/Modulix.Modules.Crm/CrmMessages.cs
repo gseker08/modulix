@@ -1488,6 +1488,18 @@ internal static class CrmMessages
     /// <summary>Satış sıraları: tanım, adım ve bağlantı kuralları.</summary>
     public static class Sequence
     {
+        public static ServerMessage TemplateOnlyEmail =>
+            ServerMessage.Of("crm.server.sequence.template-only-email", "E-posta şablonu yalnızca e-posta adımında seçilebilir.");
+
+        public static ServerMessage NoTemplateStep =>
+            ServerMessage.Of("crm.server.sequence.no-template-step", "Sıradaki adım şablonlu bir e-posta adımı değil.");
+
+        public static ServerMessage NoRecipient =>
+            ServerMessage.Of("crm.server.sequence.no-recipient", "Kayıtta kullanılabilir bir e-posta adresi yok; adımı elle tamamlayabilirsiniz.");
+
+        public static ServerMessage VersionChanged =>
+            ServerMessage.Of("crm.server.sequence.version-changed", "Sıra bağlantısı bu arada değişti; yenileyip tekrar deneyin.");
+
         public static ServerMessage NameTaken =>
             ServerMessage.Of("crm.server.sequence.name-taken", "Bu adla bir satış sırası zaten kayıtlı.");
 

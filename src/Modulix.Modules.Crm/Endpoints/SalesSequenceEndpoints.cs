@@ -37,6 +37,8 @@ internal static class SalesSequenceEndpoints
         enrollments.MapPost("/{id:guid}/remove", RemoveAsync).RequireAnyPermission(WritePermissions).PermissionCheckedInService();
         enrollments.MapGet("/{id:guid}/step", StepAsync).RequireAnyPermission(ReadPermissions);
         enrollments.MapPost("/{id:guid}/complete", CompleteAsync).RequireAnyPermission(WritePermissions).PermissionCheckedInService();
+        enrollments.MapGet("/{id:guid}/email-draft", EmailDraftAsync).RequireAnyPermission(ReadPermissions);
+        enrollments.MapPost("/{id:guid}/send-email", SendEmailAsync).RequireAnyPermission(WritePermissions).PermissionCheckedInService();
         enrollments.MapPost("/{id:guid}/skip", SkipAsync).RequireAnyPermission(WritePermissions).PermissionCheckedInService();
         enrollments.MapPost("/{id:guid}/snooze", SnoozeAsync).RequireAnyPermission(WritePermissions).PermissionCheckedInService();
 
@@ -112,6 +114,19 @@ internal static class SalesSequenceEndpoints
     private static async Task<IResult> CompleteAsync(Guid id, CompleteSequenceStepRequest request, ISequenceWorkflow workflow, CancellationToken ct) =>
         ToResult(await workflow.CompleteAsync(id, request.Outcome, request.Notes, request.Version, ct));
 
+    private static async Task<IResult> EmailDraftAsync(Guid id, ISequenceWorkflow workflow, CancellationToken ct)
+    {
+        var result = await workflow.EmailDraftAsync(id, ct);
+        return result.IsSuccess
+            ? Results.Ok(new SequenceEmailDraftDto(
+                result.Value!.TemplateId, result.Value.RecordId, result.Value.RecipientEmail, result.Value.RecipientName))
+            : RecordProblems.ToProblem(result.Error!);
+    }
+
+    private static async Task<IResult> SendEmailAsync(Guid id, SendSequenceEmailRequest request, ISequenceWorkflow workflow, CancellationToken ct) =>
+        ToResult(await workflow.SendEmailAsync(
+            id, new SequenceEmailContent(request.Subject, request.BodyHtml, request.Language, request.AttachmentIds), request.Version, ct));
+
     private static async Task<IResult> SkipAsync(Guid id, SkipSequenceStepRequest request, ISequenceWorkflow workflow, CancellationToken ct) =>
         ToResult(await workflow.SkipAsync(id, request.Reason, request.Version, ct));
 
@@ -122,11 +137,11 @@ internal static class SalesSequenceEndpoints
     }
 
     private static IResult ToResult(RecordResult<SequenceAdvance> result) => result.IsSuccess
-        ? Results.Ok(new SequenceAdvanceDto(ResourceEndpoints.ToDto<SalesSequenceEnrollmentDto>(result.Value!.Enrollment), result.Value.Activity?.Id))
+        ? Results.Ok(new SequenceAdvanceDto(ResourceEndpoints.ToDto<SalesSequenceEnrollmentDto>(result.Value!.Enrollment), result.Value.Activity?.Id, result.Value.EmailQueued))
         : RecordProblems.ToProblem(result.Error!);
 
     private static SequenceStepSummaryDto ToDto(MyWorkStep step) =>
-        new(step.Position, step.Total, step.Kind, step.Title, step.Instructions, step.RequireOutcome);
+        new(step.Position, step.Total, step.Kind, step.Title, step.Instructions, step.RequireOutcome, step.EmailTemplateId);
 
     private static MyWorkItemDto ToDto(MyWorkItem item) =>
         new(item.EnrollmentId, item.Version, item.SequenceName, item.TargetType, item.TargetId, item.TargetName, ToDto(item.Step), item.DueOn);

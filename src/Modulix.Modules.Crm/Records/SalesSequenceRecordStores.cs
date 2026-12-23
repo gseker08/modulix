@@ -142,6 +142,7 @@ internal sealed class SalesSequenceStepRecordStore(CrmStoreContext context) : Cr
         Field.Text<SalesSequenceStep>("instructions", SalesSequenceStep.InstructionsMaxLength, s => s.Instructions, (s, v) => s.Instructions = v),
         Field.Integer<SalesSequenceStep>("waitDays", 0, SalesSequenceStep.MaxWaitDays, s => s.WaitDays, (s, v) => s.WaitDays = v),
         Field.Flag<SalesSequenceStep>("requireOutcome", s => s.RequireOutcome, (s, v) => s.RequireOutcome = v),
+        Field.Id<SalesSequenceStep>("emailTemplateId", s => s.EmailTemplateId, (s, v) => s.EmailTemplateId = v),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<SalesSequenceStep>> Filters { get; } =
@@ -190,6 +191,11 @@ internal sealed class SalesSequenceStepRecordStore(CrmStoreContext context) : Cr
 
         var errors = SequenceRules.ValidateStep(entity.Kind, entity.WaitDays, entity.RequireOutcome)
             .Select(e => new RecordFieldError(e.Field, e.Message)).ToList();
+        if (entity.EmailTemplateId is not null && entity.Kind != SalesSequenceStepKind.Email)
+        {
+            errors.Add(new RecordFieldError("emailTemplateId", CrmMessages.Sequence.TemplateOnlyEmail));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);

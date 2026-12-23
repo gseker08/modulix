@@ -65,6 +65,10 @@
                                     }
                                 </div>
                                 <div class="item-actions">
+                                    @if (item.Step.Kind == "email" && item.Step.EmailTemplateId is not null)
+                                    {
+                                        <button type="button" class="btn btn-tonal btn-sm" disabled="@busy" @onclick="() => emailItem = item">@Texts.Get("crm.sequences.email.prepare")</button>
+                                    }
                                     <IconAction Icon="check" Label="@Texts.Get("crm.sequences.next.complete")" Disabled="@busy" OnClick="@(() => BeginComplete(item))" />
                                     <IconAction Icon="chevron-right" Label="@Texts.Get("crm.sequences.next.skip")" Disabled="@busy" OnClick="@(() => SkipAsync(item))" />
                                     <IconAction Icon="clock" Label="@Texts.Get("crm.myWork.snooze1")" Disabled="@busy" OnClick="@(() => SnoozeAsync(item))" />
@@ -75,6 +79,12 @@
                 </section>
             }
         }
+    }
+
+    @if (emailItem is { } current)
+    {
+        <SequenceEmailDialog EnrollmentId="current.EnrollmentId" Version="current.Version" StepTitle="@current.Step.Title"
+                             OnClose="() => emailItem = null" OnSent="EmailSentAsync" />
     }
 </AuthGate>
 
@@ -89,6 +99,7 @@
     private string outcome = ActivityOutcome.Reached;
     private string? notes;
     private bool busy;
+    private MyWorkItemDto? emailItem;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -110,6 +121,14 @@
         ApiResult<MyWorkDto> result = await Api.GetAsync<MyWorkDto>("/api/crm/my-work");
         work = result.Value;
         message = result.Error;
+    }
+
+    private async Task EmailSentAsync()
+    {
+        emailItem = null;
+        completingId = null;
+        errorId = null;
+        await LoadAsync();
     }
 
     private async Task BeginComplete(MyWorkItemDto item)

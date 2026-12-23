@@ -1124,7 +1124,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.SalesSequenceStep, "Satış sırası adımı (CRM)", Permissions.SequencesRead, new Dictionary<string, string>
         {
             ["sequenceId"] = "Sıra", ["position"] = "Sıra no", ["kind"] = "Tür", ["title"] = "Başlık", ["instructions"] = "Talimat",
-            ["waitDays"] = "Bekleme günü", ["requireOutcome"] = "Sonuç zorunlu",
+            ["waitDays"] = "Bekleme günü", ["requireOutcome"] = "Sonuç zorunlu", ["emailTemplateId"] = "E-posta şablonu",
         }, "title")
         {
             References = new Dictionary<string, string> { ["sequenceId"] = Entities.SalesSequence },
@@ -1798,6 +1798,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SalesDocumentLinkRecordStore>();
         services.AddScoped<SequenceWorkflowGate>();
         services.AddScoped<SequenceProgress>();
+        services.AddScoped<SequenceEmailRecipients>();
         services.AddScoped<ISequenceWorkflow, SequenceWorkflow>();
         services.AddScoped<IMyWork, MyWork>();
         services.AddScoped<IRecordStore, SalesSequenceRecordStore>();
