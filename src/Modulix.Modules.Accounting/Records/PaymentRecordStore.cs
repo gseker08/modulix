@@ -217,7 +217,7 @@ internal abstract class PaymentRecordStore(AccountingStoreContext context) : Acc
 
         await AllocateAsync(entity, explicitAllocations: values.ContainsKey(PaymentAllocations.Name), cancellationToken);
 
-        // Numara en son alınır: genel kayıt ucunda sayaç ayrı ilerler, bu yüzden önce bütün denetimler (fişin kur ve hesap denetimi dahil)
+        // Numara en son alınır: sayaç satırı işlem sonuna dek kilitli kalır, bu yüzden önce bütün denetimler (fişin kur ve hesap denetimi dahil)
         // geçmelidir. Otomatik yevmiye fişi (ayar açıksa) aynı kayıtta yazılır ve numarayı taşır.
         async Task<string> AssignNumberAsync(CancellationToken ct) =>
             entity.Number = await Context.Numbers.NextAsync(NumberSeries, cancellationToken: ct, companyId: entity.CompanyId);
