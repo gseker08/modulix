@@ -18,6 +18,16 @@ public class EmailBccLabelsTests
     public void State_AyarKapaliysaAdresVarsaDaKapaliDoner() =>
         Assert.Equal("disabled", EmailBccLabels.State(new EmailBccAddressStatusDto(false, true, true, "ab12", DateTimeOffset.UtcNow)));
 
+    [Theory]
+    [InlineData("Passed", "crm.email-bcc.auth.passed", "stage-won")]
+    [InlineData("Unverified", "crm.email-bcc.auth.unverified", "stage-onhold")]
+    [InlineData(null, "crm.email-bcc.auth.unverified", "stage-onhold")]
+    public void Auth_DurumAdiVeTonuSecer(string? state, string key, string badge)
+    {
+        Assert.Equal(Texts.Get(key), EmailBccLabels.AuthName(state));
+        Assert.Equal(badge, EmailBccLabels.AuthBadge(state));
+    }
+
     [Fact]
     public void Subject_BosuYerTutucuyaCevirir()
     {

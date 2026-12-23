@@ -74,6 +74,7 @@ public sealed class InboundMailBccTargetTests(ModulixApiFactory factory) : IClas
         EmailBccMessage message = await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Set<EmailBccMessage>().AsNoTracking().SingleAsync();
         Assert.Equal(EmailBccStatus.Unmatched, message.Status);
         Assert.Equal(message.ReceivedAt.AddDays(30), message.ExpiresAt);
+        Assert.Equal(EmailBccAuthState.Unverified, message.AuthState);
     }
 
     [Fact]
@@ -106,6 +107,18 @@ public sealed class InboundMailBccTargetTests(ModulixApiFactory factory) : IClas
         Env env = await NewEnvAsync(enabled: true, Scope.All);
         InboundMailItem item = Mail(env, "a-1", env.Owner.Email!, ["musteri@firma.example"]) with { AuthenticationResults = "mx.example; dmarc=fail; spf=pass" };
         await AddAsync(env, 1, item);
+
+        await RunAsync(env.TenantId);
+
+        Assert.Equal(0, await CountAsync(env.TenantId, "crm.EmailBccMessages"));
+    }
+
+    [Fact]
+    public async Task Mail_of_an_owner_without_the_use_permission_is_not_stored()
+    {
+        Env env = await NewEnvAsync(enabled: true, Scope.All);
+        await factory.CreateRoleAsync(env.TenantId, ["crm.companies.read", "crm.contacts.read"], env.Scope, env.Owner);
+        await AddAsync(env, 1, Mail(env, "i-1", env.Owner.Email!, ["a@x.example"]));
 
         await RunAsync(env.TenantId);
 
