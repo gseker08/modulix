@@ -78,17 +78,25 @@ internal sealed class MaintenanceTimelineSource(IRecordPipeline pipeline, IModul
         List<Guid> ids = [.. items.Select(i => i.Id)];
         Dictionary<Guid, DateTimeOffset> created = await data.Set<MaintenanceRecord>().AsNoTracking().Where(m => ids.Contains(m.Id))
             .ToDictionaryAsync(m => m.Id, m => m.CreatedAt, cancellationToken);
-        // Plaka araç kaydından boru hattıyla okunur: araç okuma izni ya da araç veri kapsamı yoksa plaka gösterilmez (başlık boş kalır).
+        // Plakalar araç kayıtlarından boru hattının tek sorgusuyla okunur: izin ve veri kapsamı orada uygulanır.
         // Plaka satırın süsüdür: araç okunamazsa (izin, kapsam, silinmiş araç ya da başka hata) satır yine gelir, yalnız başlık boş kalır.
         Dictionary<Guid, string> plates = [];
-        foreach (Guid vehicle in items.Select(i => Guid.TryParse(Text(i.Values, "vehicleId"), out Guid v) ? v : Guid.Empty).Where(v => v != Guid.Empty).Distinct())
+        List<Guid> vehicles = [.. items.Select(i => Guid.TryParse(Text(i.Values, "vehicleId"), out Guid v) ? v : Guid.Empty).Where(v => v != Guid.Empty).Distinct()];
+        if (vehicles.Count > 0)
         {
-            var record = await pipeline.GetAsync(new RecordRef(FleetModule.Entities.Vehicle, vehicle), cancellationToken);
-            if (record.IsSuccess && Text(record.Value!.Values, "plate") is { Length: > 0 } plate)
+            // Sayfa en çok MaxPageSize bakım kaydıdır; ayrık araç sayısı da bunu aşamaz.
+            var page = await pipeline.QueryAsync(
+                new RecordQuery(FleetModule.Entities.Vehicle, 1, vehicles.Count, Filters: new Dictionary<string, string> { ["ids"] = string.Join(',', vehicles) }),
+                cancellationToken);
+            foreach (RecordData record in page.IsSuccess ? page.Value!.Items : [])
             {
-                plates[vehicle] = plate;
+                if (Text(record.Values, "plate") is { Length: > 0 } plate)
+                {
+                    plates[record.Id] = plate;
+                }
             }
         }
+
         return items.Where(i => created.ContainsKey(i.Id)).ToDictionary(
             i => i.Id,
             i => new CustomerTimelineEntry(

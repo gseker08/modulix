@@ -10,6 +10,7 @@ namespace Modulix.Modules.Crm.Endpoints;
 /// çizelgeye girdiği koda yazılmaz, kayıtlı kaynaklardan ve her kaynağın kendi bildiriminden (kişi için <c>SupportsPerson</c>) gelir. Her kaynak
 /// kendi izin, veri kapsamı ve lisans kuralını uygular; birleştirici hiçbir yetki vermez. Sayfalama imleçlidir: <c>before</c> verilirse o andan önceki satırlar gelir.
 /// Süzgeç: <c>sources</c> virgülle ayrılmış kaynak anahtarlarıdır; tanınmayan anahtar doğrulama hatası (400) döner; izni ya da lisansı olmayan kaynağın anahtarı geçerlidir ama satır getirmez.
+/// İmleç yalnız an taşıdığından, sayfa sınırındaki anın satırları eksik kalabilecekse o an bütünüyle sonraki sayfaya bırakılır (sayfa <c>take</c>'ten kısa olabilir).
 /// </summary>
 internal static class TimelineComposer
 {
@@ -36,12 +37,16 @@ internal static class TimelineComposer
     {
         var wanted = ParseSources(sources);
         // Her kaynak imleçten önceki en yeni "Take" satırını verir; birleşimin en yeni "Take" satırı bu yüzden eksiksizdir.
+        // Kaynaktan bir fazlası istenir: sınır anının bölünüp bölünmediği görülür, eşitlik yokken sayfa boşuna kısalmaz.
+        var sourceQuery = query with { Take = query.Take + 1 };
         var readable = new List<string>();
         var entries = new List<CustomerTimelineEntry>();
         var more = false;
+        // Daha eski satırı kalan kaynakların döndürdüğü son an: o anda kaynağın henüz görünmeyen satırları da olabilir.
+        var openEnds = new HashSet<DateTimeOffset>();
         foreach (var source in Eligible(registered, query.IsPerson).Where(r => wanted.Count == 0 || wanted.Contains(r.Key)))
         {
-            if (await source.ReadAsync(query, ct) is not { } slice)
+            if (await source.ReadAsync(sourceQuery, ct) is not { } slice)
             {
                 continue;
             }
@@ -49,11 +54,28 @@ internal static class TimelineComposer
             readable.Add(source.Key);
             entries.AddRange(slice.Entries);
             more |= slice.HasMore;
+            if (slice.HasMore && slice.Entries.Count > 0)
+            {
+                openEnds.Add(slice.Entries[^1].OccurredAt);
+            }
         }
 
         var ordered = entries.OrderByDescending(e => e.OccurredAt).ThenBy(e => e.RecordId).ToList();
         var page = ordered.Take(query.Take).ToList();
         more |= ordered.Count > page.Count;
+        if (page.Count > 0 && page[^1].OccurredAt is var boundary
+            && (openEnds.Contains(boundary) || (ordered.Count > page.Count && ordered[page.Count].OccurredAt == boundary)))
+        {
+            // Sonraki sayfa imleçten kesin önceki satırları ister: sınır anı bölünmüşse tamamı sonraki sayfaya kalmalıdır.
+            var complete = page.TakeWhile(e => e.OccurredAt > boundary).ToList();
+            // Bilinen sınır: bütün sayfa tek ansa kırpılamaz (imleç ilerlemez); aynı andaki sığmayan satırlar atlanır.
+            if (complete.Count > 0)
+            {
+                page = complete;
+                more = true;
+            }
+        }
+
         return Results.Ok(new CustomerTimelineDto(
             [.. page.Select(e => new CustomerTimelineItemDto(e.EntityKey, e.RecordId, e.OccurredAt, e.Title, e.Status, e.Type, e.OwnerId, e.Reference))],
             more && page.Count > 0 ? page[^1].OccurredAt : null,
