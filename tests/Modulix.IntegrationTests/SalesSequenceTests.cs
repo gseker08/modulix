@@ -397,6 +397,7 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         var template = await TemplateAsync(client, "Geçerli", "crm.lead");
         var draftTemplate = await TemplateAsync(client, "Taslak", "crm.lead", "Draft");
         var foreign = await TemplateAsync(other, "Yabancı", "crm.lead");
+        var wrongType = await TemplateAsync(client, "Fırsat türü", "crm.opportunity");
 
         var task = await PostAsync<SalesSequenceDto>(client, Sequences, new SaveSalesSequenceRequest("Görev sırası", "lead"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
@@ -413,6 +414,7 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
             (template.Id, withEmail.Id, "Konu", "<script>alert(1)</script>"),
             (draftTemplate.Id, withEmail.Id, "Konu", "<p>x</p>"),
             (foreign.Id, withEmail.Id, "Konu", "<p>x</p>"),
+            (wrongType.Id, withEmail.Id, "Konu", "<p>x</p>"),
         })
         {
             var (sequence, _) = await EmailSequenceAsync(client, "lead", templateId);
@@ -460,6 +462,28 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         using var expired = await LoginAsync(admin);
         Assert.Equal(HttpStatusCode.Forbidden, (await expired.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/send-email", request)).StatusCode);
         Assert.Empty(await QueuedAsync(tenant.Id, enrollment.Id));
+    }
+
+    [Fact]
+    public async Task The_minimal_permission_set_with_template_read_can_send_the_step_email()
+    {
+        var (tenant, admin) = await SetUpEmailAsync();
+        using var client = await LoginAsync(admin);
+        var template = await TemplateAsync(client, "Asgari yetki", null);
+        var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
+        var lead = await PostAsync<LeadDto>(client, "/api/crm/leads",
+            new SaveLeadRequest("Asgari", LastName: "Ak", Email: $"m-{Guid.NewGuid():N}@ornek.com"));
+        var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
+
+        var user = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id,
+            [LeadsRead, LeadsUpdate, SequencesRead, ActivitiesRead, ActivitiesWrite, CoreModule.Permissions.ReadTemplates], Scope.All, user);
+        using var limited = await LoginAsync(user);
+
+        var sent = await AdvanceAsync(limited, $"{Enrollments}/{enrollment.Id}/send-email",
+            new SendSequenceEmailRequest(enrollment.Version, "Konu", "<p>x</p>"));
+        Assert.True(sent.EmailQueued);
+        Assert.Single(await QueuedAsync(tenant.Id, enrollment.Id));
     }
 
     [Fact]

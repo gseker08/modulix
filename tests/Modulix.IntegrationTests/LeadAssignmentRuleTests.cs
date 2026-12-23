@@ -7,6 +7,7 @@ using Modulix.Core.Platform;
 using Modulix.Core.Teams;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Infrastructure.Tenancy;
 using Modulix.Modules.Crm;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
@@ -388,6 +389,48 @@ public class LeadAssignmentRuleTests(ModulixApiFactory factory) : IClassFixture<
         }
 
         Assert.Equal(HttpStatusCode.Forbidden, (await a.Admin.DeleteAsync($"{Teams}/{row.Id}?version={row.Version}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await a.Admin.PostAsJsonAsync(Teams, new SaveLeadAssignmentRuleTeamRequest(ruleA.Id, teamA))).StatusCode);
+        // Salt okunur: modül kapalı değildir, okuma sürer.
+        Assert.Single((await a.Admin.GetFromJsonAsync<CrmPage<LeadAssignmentRuleTeamDto>>(Teams))!.Items);
+    }
+
+    [Fact]
+    public async Task Team_rows_are_included_in_tenant_export_and_removed_by_tenant_delete()
+    {
+        Setup a = await SetUpAsync();
+        Setup b = await SetUpAsync();
+        LeadAssignmentRuleDto ruleA = await RuleAsync(a.Admin, new("A dışa aktarım"));
+        LeadAssignmentRuleDto ruleB = await RuleAsync(b.Admin, new("B dışa aktarım"));
+        Guid teamA = await CreateTeamAsync(a, "A ekibi", a.Seller1);
+        Guid teamB = await CreateTeamAsync(b, "B ekibi", b.Seller1);
+        await TeamAsync(a.Admin, ruleA.Id, teamA);
+        await TeamAsync(b.Admin, ruleB.Id, teamB);
+        string directory = Path.Combine(Path.GetTempPath(), "modulix-export-" + Guid.NewGuid().ToString("N"));
+        const string count = "SELECT COUNT(*) FROM [crm].[LeadAssignmentRuleTeams] WHERE [TenantId] = @t";
+
+        try
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            ITenantDataTransfer transfer = scope.ServiceProvider.GetRequiredService<ITenantDataTransfer>();
+            TenantExportResult export = await transfer.ExportAsync(a.Tenant.Id, directory, CancellationToken.None);
+            Assert.Contains(export.Tables, t => t is { Schema: "crm", Table: "LeadAssignmentRuleTeams", Rows: 1 });
+            string json = await File.ReadAllTextAsync(Path.Combine(directory, "crm.LeadAssignmentRuleTeams.json"));
+            Assert.Contains(teamA.ToString(), json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(teamB.ToString(), json, StringComparison.OrdinalIgnoreCase);
+
+            TenantDeleteResult deleted = await transfer.DeleteAsync(a.Tenant.Id, CancellationToken.None);
+            Assert.Contains(deleted.Tables, t => t is { Schema: "crm", Table: "LeadAssignmentRuleTeams" });
+            Assert.Equal(0, await factory.ScalarAsync<int>(a.Tenant.Id, count, ("@t", a.Tenant.Id)));
+            Assert.Equal(1, await factory.ScalarAsync<int>(b.Tenant.Id, count, ("@t", b.Tenant.Id)));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
     }
 
     // ---- Yardımcılar
