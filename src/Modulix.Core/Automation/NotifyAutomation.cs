@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Automation;
 using Modulix.Core.Contracts.Notifications;
+using Modulix.Core.Contracts.Tenancy;
+using Modulix.Core.Platform;
 
 namespace Modulix.Core.Automation;
 
@@ -49,7 +51,11 @@ public static class NotifyAutomation
     ];
 }
 
-internal sealed class NotifyAction(INotificationRecipients recipients, INotificationInbox inbox) : IAutomationAction
+internal sealed class NotifyAction(
+    INotificationRecipients recipients,
+    INotificationInbox inbox,
+    IMembershipDirectory memberships,
+    ITenantContextAccessor tenantAccessor) : IAutomationAction
 {
     public async Task<AutomationActionResult> ExecuteAsync(AutomationActionRequest request, AutomationCallContext context, CancellationToken cancellationToken)
     {
@@ -64,7 +70,10 @@ internal sealed class NotifyAction(INotificationRecipients recipients, INotifica
             title = title[..NotifyAutomation.MaxTitleLength];
         }
 
+        // Alıcı yardımcısı süresi dolmamış destek üyeliğini de bulur; kural bildirimi yalnızca etkin üyeye gider (ADR-0028).
         if (!Guid.TryParse(Text(request.Parameters["recipientId"]), out var userId)
+            || tenantAccessor.Current is not { } tenant
+            || await memberships.FindActiveAsync(userId, tenant.TenantId, cancellationToken) is not { IsSupport: false }
             || await recipients.FindAsync(userId, cancellationToken) is not { } recipient)
         {
             return new AutomationActionResult(AutomationActionStatus.Failed, "Alıcı bu firmanın etkin üyesi değil; bildirim gönderilmedi.");

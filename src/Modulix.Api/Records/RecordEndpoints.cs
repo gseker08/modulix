@@ -5,7 +5,11 @@ using Modulix.Api.Tenancy;
 using Modulix.Core.Audit;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Tenancy;
+using Modulix.Core.Hosting;
 using Modulix.Core.Localization;
+using Modulix.Core.Modules;
+using Modulix.Core.Records;
 using Modulix.Shared.Records;
 
 namespace Modulix.Api.Records;
@@ -61,7 +65,7 @@ public static class RecordEndpoints
             return result.IsSuccess
                 ? Results.Created($"/api/records/{entityKey}/{result.Value!.Id}", ToResponse(result.Value))
                 : ToProblem(result.Error!);
-        });
+        }).AddEndpointFilter(RefuseReadOnlyModuleAsync);
 
         group.MapPut("/{id:guid}", async (string entityKey, Guid id, RecordWriteRequest request, IRecordPipeline pipeline, CancellationToken ct) =>
         {
@@ -73,7 +77,7 @@ public static class RecordEndpoints
             var result = await pipeline.UpdateAsync(
                 new RecordCommand(entityKey, id, request.Values ?? new JsonObject(), request.Version), ct);
             return result.IsSuccess ? Results.Ok(ToResponse(result.Value!)) : ToProblem(result.Error!);
-        });
+        }).AddEndpointFilter(RefuseReadOnlyModuleAsync);
 
         group.MapDelete("/{id:guid}", async (string entityKey, Guid id, long? version, IRecordPipeline pipeline, CancellationToken ct) =>
         {
@@ -84,9 +88,35 @@ public static class RecordEndpoints
 
             var result = await pipeline.DeleteAsync(new RecordRef(entityKey, id), version, ct);
             return result.IsSuccess ? Results.NoContent() : ToProblem(result.Error!);
-        });
+        }).AddEndpointFilter(RefuseReadOnlyModuleAsync);
 
         return app;
+    }
+
+    /// <summary>
+    /// Bu grup türden bağımsızdır, <c>RequireModule</c> süzgecinden geçmez; yazma uçları kayıt türünün modülünü burada sorar.
+    /// Lisans süresi ve ek süresi biten modül salt okunurdur (ADR-0028): yazma 403 döner, okuma sürer. Kapalı modül ve bilinmeyen
+    /// tür kayıt boru hattına bırakılır (aynı hata iletileri).
+    /// </summary>
+    private static async ValueTask<object?> RefuseReadOnlyModuleAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        HttpContext http = context.HttpContext;
+        IServiceProvider services = http.RequestServices;
+        if (http.GetRouteValue("entityKey") is string entityKey
+            && services.GetRequiredService<IRecordStoreRegistry>().Find(entityKey) is { } store
+            && services.GetRequiredService<ITenantContextAccessor>().Current is { } tenant)
+        {
+            string moduleKey = AccessKeys.ModuleOf(store.FeatureKey);
+            IReadOnlyDictionary<string, ModuleLicenseInfo> licenses =
+                await services.GetRequiredService<IModuleLicense>().GetAsync(tenant.TenantId, http.RequestAborted);
+            if (licenses.TryGetValue(moduleKey, out ModuleLicenseInfo? license) && license.Phase == EntitlementPhase.ReadOnly)
+            {
+                return LocalizedProblems.Problem(
+                    StatusCodes.Status403Forbidden, ServerMessages.Access.ForbiddenTitle, ServerMessages.Access.ModuleReadOnly(moduleKey));
+            }
+        }
+
+        return await next(context);
     }
 
     /// <summary>Sayfa ve arama dışındaki sorgu parametreleri filtredir (ör. ?companyId=...); boş değerler yok sayılır.</summary>
