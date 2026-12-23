@@ -39,7 +39,7 @@ internal sealed class EmailBccInbox(
         DateTimeOffset now = time.GetUtcNow();
         List<EmailBccUnmatchedDto> items = await OwnUnmatched(current.UserId, now)
             .OrderByDescending(m => m.ReceivedAt).Take(ListLimit)
-            .Select(m => new EmailBccUnmatchedDto(m.Id, m.Subject, m.FromAddress, m.ReceivedAt, m.ExpiresAt)).ToListAsync(cancellationToken);
+            .Select(m => new EmailBccUnmatchedDto(m.Id, m.Subject, m.FromAddress, m.ReceivedAt, m.ExpiresAt, m.AuthState.ToString())).ToListAsync(cancellationToken);
         return RecordResult<IReadOnlyList<EmailBccUnmatchedDto>>.Ok(items);
     }
 

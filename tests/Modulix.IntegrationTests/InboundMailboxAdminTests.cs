@@ -11,6 +11,7 @@ using Modulix.Infrastructure.Email;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Infrastructure.Tenancy;
+using Modulix.Shared.Account;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Email;
 
@@ -87,6 +88,17 @@ public sealed class InboundMailboxAdminTests(ModulixApiFactory factory) : IClass
 
         HttpResponseMessage unknown = await s.Client.PostAsJsonAsync(Api, Save(s.MembershipId) with { TargetKey = "yok.hedef" });
         await AssertFieldErrorAsync(unknown, "targetKey");
+    }
+
+    [Fact]
+    public async Task Targets_list_is_in_the_users_language()
+    {
+        Setup s = await SetUpAsync();
+        Assert.Equal(HttpStatusCode.OK, (await s.Client.PutAsJsonAsync("/api/account/language", new UpdateLanguageRequest("en"))).StatusCode);
+
+        var targets = (await s.Client.GetFromJsonAsync<List<InboundMailboxTargetDto>>($"{Api}/targets"))!;
+
+        Assert.Equal("Support ticket", targets.Single(t => t.Key == "support.ticket").Label);
     }
 
     [Fact]

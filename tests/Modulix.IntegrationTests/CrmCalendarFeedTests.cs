@@ -167,6 +167,25 @@ public sealed class CrmCalendarFeedTests : IClassFixture<ModulixApiFactory>
         Assert.False((await client.GetFromJsonAsync<CalendarFeedStatusDto>(Feed))!.Active);
     }
 
+    [Fact]
+    public async Task Revoked_read_permission_stops_the_feed_until_it_is_granted_again()
+    {
+        var (tenant, user, client) = await StartAsync();
+        using var anonymous = host.CreateClient();
+        var issued = await IssueAsync(client);
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync(PathOf(issued))).StatusCode);
+
+        // Üyelik etkin kalır; yalnız aktivite okuma izni geri alınır.
+        await factory.CreateRoleAsync(tenant.Id, [CompaniesRead], RecordScope.All, user);
+        var denied = await anonymous.GetAsync(PathOf(issued));
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+        var unknown = await anonymous.GetAsync($"/api/public/crm-calendar/{tenant.Id:N}/{RandomToken()}.ics");
+        Assert.Equal(NormalizeBody(await unknown.Content.ReadAsStringAsync()), NormalizeBody(await denied.Content.ReadAsStringAsync()));
+
+        await factory.CreateRoleAsync(tenant.Id, Everything, RecordScope.All, user);
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync(PathOf(issued))).StatusCode);
+    }
+
     // ---- 9. Ayar kapalı ----
 
     [Fact]

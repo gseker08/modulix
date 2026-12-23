@@ -6,8 +6,8 @@ public sealed record EmailBccAddressStatusDto(bool Enabled, bool MailboxConfigur
 /// <summary>Yeni üretilen BCC adresi; adres yalnızca üretme ve yenileme yanıtında bir kez görünür.</summary>
 public sealed record EmailBccAddressIssuedDto(string Address, string Hint, DateTimeOffset CreatedAt);
 
-/// <summary>Eşleşmeyen e-posta özeti: gövde yoktur.</summary>
-public sealed record EmailBccUnmatchedDto(Guid Id, string Subject, string FromAddress, DateTimeOffset ReceivedAt, DateTimeOffset? ExpiresAt);
+/// <summary>Eşleşmeyen e-posta özeti: gövde yoktur. <c>AuthState</c>: "Passed" ya da "Unverified".</summary>
+public sealed record EmailBccUnmatchedDto(Guid Id, string Subject, string FromAddress, DateTimeOffset ReceivedAt, DateTimeOffset? ExpiresAt, string AuthState);
 
 /// <summary>Eşleşmeyen iletinin atanacağı kayıt: firma ya da kişiden tam biri.</summary>
 public sealed record EmailBccAssignRequest(Guid? CompanyId, Guid? ContactId);

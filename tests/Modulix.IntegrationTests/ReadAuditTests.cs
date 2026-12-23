@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
@@ -31,6 +32,8 @@ public class ReadAuditTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
     private const string Company = "crm.company";
     private const string CompanyViews = "crm.audit.viewed";
     private const string SignIns = "core.audit.sign-ins";
+    private const string CoreViews = "core.audit.viewed";
+    private const string Parties = "/api/records/core.party";
 
     [Fact]
     public async Task Views_are_recorded_once_per_member_and_only_for_open_types()
@@ -84,8 +87,9 @@ public class ReadAuditTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
     [Fact]
     public async Task A_repeated_view_is_recorded_again_only_after_the_window_expires()
     {
-        // Satırın OccurredAt değeri gerçek saatten gelir; ilerletilen saat yalnızca tekilleştirme penceresinin başlangıcını kaydırır.
-        var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        // Satırın OccurredAt değeri de sahte saatten gelir.
+        var start = new DateTimeOffset(DateTime.UtcNow.Date.AddHours(12), TimeSpan.Zero);
+        var time = new MutableTimeProvider(start);
         using var timed = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();
@@ -116,6 +120,78 @@ public class ReadAuditTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         time.Advance(TimeSpan.FromMinutes(2));
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode);
         Assert.Equal(2, (await ViewsAsync(tenant.Id, company.Id)).Count);
+
+        using var scope = factory.OpenScope(tenant.Id);
+        Assert.Equal(
+            [start, start + TimeSpan.FromMinutes(16)],
+            await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().AuditLog.AsNoTracking()
+                .Where(a => a.RecordId == company.Id && a.Action == AuditAction.Viewed)
+                .OrderBy(a => a.OccurredAt)
+                .Select(a => a.OccurredAt)
+                .ToListAsync());
+    }
+
+    [Fact]
+    public async Task Shared_records_are_audited_only_when_opened_and_only_for_that_tenant()
+    {
+        var a = await CrmTenantAsync();
+        var b = await CrmTenantAsync();
+        using var inA = await MemberAsync(a, ManageSettings, CompaniesRead, CompaniesWrite);
+        using var inB = await MemberAsync(b, ManageSettings, CompaniesRead, CompaniesWrite);
+        Guid partyA = await CreatePartyAsync(inA);
+        Guid partyB = await CreatePartyAsync(inB);
+
+        // Varsayılan kapalı.
+        Assert.Equal(HttpStatusCode.OK, (await inA.GetAsync($"{Parties}/{partyA}")).StatusCode);
+        Assert.Empty(await ViewsAsync(a.Id, partyA));
+
+        await SaveAsync(inA, CoreViews, SharedEntities.Party, 0);
+        Assert.Equal(HttpStatusCode.OK, (await inA.GetAsync($"{Parties}/{partyA}")).StatusCode);
+        Assert.Single(await ViewsAsync(a.Id, partyA));
+
+        // A'nın ayarı B'yi etkilemez.
+        Assert.Equal(HttpStatusCode.OK, (await inB.GetAsync($"{Parties}/{partyB}")).StatusCode);
+        Assert.Empty(await ViewsAsync(b.Id, partyB));
+    }
+
+    [Fact]
+    public async Task Core_read_audit_setting_needs_permission_and_rejects_management_types()
+    {
+        var tenant = await CrmTenantAsync();
+        using var manager = await MemberAsync(tenant, ManageSettings);
+        using var member = await MemberAsync(tenant, CompaniesRead);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PutAsync(manager, CoreViews, "core.role", 0)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PutAsync(member, CoreViews, SharedEntities.Party, 0)).StatusCode);
+        await SaveAsync(manager, CoreViews, SharedEntities.Party, 0);
+        var visible = (await member.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings;
+        Assert.DoesNotContain(visible, s => s.Key == CoreViews);
+    }
+
+    [Fact]
+    public async Task A_retired_type_key_is_dropped_on_write_but_a_new_unknown_key_is_rejected()
+    {
+        const string Retired = "crm.retired-type";
+        var tenant = await CrmTenantAsync();
+        using var manager = await MemberAsync(tenant, ManageSettings, ReadAudit);
+        await SaveAsync(manager, CompanyViews, Company, 0);
+
+        // Katalogdan kalkmış türü kayıtlı değere doğrudan yazarak taklit eder.
+        await SetStoredAsync(tenant.Id, $"{Company},{Retired}");
+        var current = await SettingAsync(manager, CompanyViews);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PutAsync(manager, CompanyViews, $"{Company},crm.never", current.Version)).StatusCode);
+        await SaveAsync(manager, CompanyViews, $"{Retired},{Company}", current.Version);
+        Assert.Equal(Company, (await SettingAsync(manager, CompanyViews)).Value);
+
+        // Genel kayıt ucu da aynı kuralı izler.
+        await SetStoredAsync(tenant.Id, $"{Company},{Retired}");
+        var page = (await manager.GetFromJsonAsync<RecordPageResponse>("/api/records/core.tenant-setting?pageSize=100"))!;
+        var row = Assert.Single(page.Items, i => i.Values["key"]!.GetValue<string>() == CompanyViews);
+        var updated = await manager.PutAsJsonAsync($"/api/records/core.tenant-setting/{row.Id}",
+            new RecordWriteRequest(new JsonObject { ["value"] = $"{Retired},{Company}" }, row.Version));
+        Assert.True(updated.StatusCode == HttpStatusCode.OK, await updated.Content.ReadAsStringAsync());
+        Assert.Equal(Company, (await SettingAsync(manager, CompanyViews)).Value);
     }
 
     [Fact]
@@ -250,8 +326,11 @@ public class ReadAuditTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         var card = (await auditor.GetFromJsonAsync<AuditSettingsResponse>("/api/audit/settings"))!;
         Assert.Equal(24, card.HotMonths);
         Assert.Null(card.LastArchivePeriod);
-        var crm = Assert.Single(card.Modules);
-        Assert.Equal("crm", crm.Key);
+        Assert.Equal(["core", "crm"], card.Modules.Select(m => m.Key));
+        Assert.Equal(
+            SharedEntities.All.Order(StringComparer.Ordinal),
+            card.Modules[0].Types.Select(t => t.Key).Order(StringComparer.Ordinal));
+        var crm = card.Modules[1];
         Assert.Contains(crm.Types, t => t.Key == Company && t.SensitiveFieldCount == 0);
         Assert.Contains(crm.Types, t => t.Key == "crm.opportunity" && t.SensitiveFieldCount > 0);
 
@@ -330,6 +409,25 @@ public class ReadAuditTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
             string all = string.Join(',', module.AuditedEntities.Select(e => e.EntityKey));
             Assert.True(all.Length <= ReadAuditRules.ValueMaxLength, $"{module.Key}: {all.Length}");
         });
+    }
+
+    private static async Task<Guid> CreatePartyAsync(HttpClient client)
+    {
+        var response = await client.PostAsJsonAsync(Parties, new RecordWriteRequest(
+            new JsonObject { ["name"] = $"Anka {Guid.NewGuid():N}"[..20], ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] }));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<RecordResponse>())!.Id;
+    }
+
+    private static async Task<SettingDto> SettingAsync(HttpClient client, string key) =>
+        Assert.Single((await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings, s => s.Key == key);
+
+    private async Task SetStoredAsync(Guid tenantId, string value)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().TenantSettings
+            .Where(s => s.Key == CompanyViews)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Value, value)));
     }
 
     private async Task<Tenant> CrmTenantAsync()

@@ -7,6 +7,7 @@ using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Shared.Account;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Users;
 
@@ -91,6 +92,23 @@ public class AdminExportTests(ModulixApiFactory factory) : IClassFixture<Modulix
 
         using var denied = await LoginAsync(outsider);
         Assert.Equal(HttpStatusCode.Forbidden, (await denied.GetAsync("/api/teams/export")).StatusCode);
+    }
+
+    [Fact]
+    public async Task User_and_team_csv_headers_follow_the_users_language()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        var admin = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        using var client = await LoginAsync(admin);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/account/language", new UpdateLanguageRequest("en"))).StatusCode);
+
+        string users = Encoding.UTF8.GetString(await client.GetByteArrayAsync("/api/users/export"))[1..];
+        string teams = Encoding.UTF8.GetString(await client.GetByteArrayAsync("/api/teams/export"))[1..];
+
+        Assert.Equal("Name;Email;Department;Roles;Status;Last sign-in", users.Split("\r\n")[0]);
+        Assert.Contains(";Active;", users, StringComparison.Ordinal);
+        Assert.Equal("Name;Description;Member count", teams.Split("\r\n")[0]);
     }
 
     private async Task RenameAsync(Guid userId, string name)

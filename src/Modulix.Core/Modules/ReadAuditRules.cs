@@ -1,13 +1,14 @@
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
+using Modulix.Core.Contracts.SharedRecords;
 
 namespace Modulix.Core.Modules;
 
 /// <summary>
 /// Okuma denetimi ayarının kuralı (ADR-0075): modül başına "<c>&lt;modül&gt;.audit.viewed</c>" ayarı, görüntülemesi kaydedilen kayıt
 /// türlerinin virgülle ayrılmış listesidir; boş değer "kapalı" demektir. Ayarı yazan her yol bunu kullanır; katalogdan kalkmış
-/// anahtar okumada yok sayılır.
+/// anahtar okumada yok sayılır, yazarken ayıklanır.
 /// </summary>
 public static class ReadAuditRules
 {
@@ -45,6 +46,33 @@ public static class ReadAuditRules
         (value ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Modülün okuma denetimine girebilen kayıt türleri. Çekirdekte yalnız ortak ana veri (<see cref="SharedEntities.All"/>);
+    /// rol, ayar, ekip gibi yönetim türleri girmez. Diğer modüllerde denetlenen her tür.
+    /// </summary>
+    public static IReadOnlyList<AuditedEntity> AuditableTypes(IModule module)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        return module.Key == CoreModule.ModuleKey
+            ? [.. module.AuditedEntities.Where(e => SharedEntities.All.Contains(e.EntityKey))]
+            : module.AuditedEntities;
+    }
+
+    /// <summary>
+    /// Kaydedilecek kanonik değer (tanınan anahtarlar, sıralı, virgülle). Kayıtlı değerde de duran tanınmayan (katalogdan kalkmış)
+    /// anahtar sessizce ayıklanır; kayıtlı değerde olmayan tanınmayan anahtar sonuçta kalır ve <see cref="Validate"/> onu reddeder.
+    /// Anahtar kümesi değişmiyorsa kayıtlı değer aynen döner (değişiklik sayılmasın).
+    /// </summary>
+    public static string Canonicalize(ModuleCatalog catalog, string moduleKey, string? value, string? stored)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(moduleKey);
+        var known = KnownKeys(catalog, moduleKey);
+        var saved = Parse(stored);
+        var kept = Parse(value).Where(k => known.Contains(k) || !saved.Contains(k)).Order(StringComparer.Ordinal).ToList();
+        return saved.SetEquals(kept) ? stored ?? string.Empty : string.Join(',', kept);
+    }
+
     /// <summary>Denetlenen kayıt türü olan modülün ayar tanımı; modül dosyaları bunu yazmaz, katalog üretir.</summary>
     public static SettingDefinition Definition(IModule module)
     {
@@ -61,10 +89,10 @@ public static class ReadAuditRules
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(moduleKey);
-        var declared = catalog.Find(moduleKey)?.AuditedEntities ?? [];
+        var known = KnownKeys(catalog, moduleKey);
         foreach (var key in Parse(value).Order(StringComparer.Ordinal))
         {
-            if (declared.All(e => e.EntityKey != key))
+            if (!known.Contains(key))
             {
                 return ServerMessages.Setting.ReadAuditUnknownType(key);
             }
@@ -72,4 +100,9 @@ public static class ReadAuditRules
 
         return null;
     }
+
+    private static HashSet<string> KnownKeys(ModuleCatalog catalog, string moduleKey) =>
+        catalog.Find(moduleKey) is { } module
+            ? AuditableTypes(module).Select(e => e.EntityKey).ToHashSet(StringComparer.Ordinal)
+            : [];
 }

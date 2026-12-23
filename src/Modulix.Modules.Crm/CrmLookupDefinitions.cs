@@ -42,6 +42,9 @@ public static class CrmLookupDefinitions
     public const string QuoteDelegationFrom = "crm.quote-approval-delegation.from";
     public const string QuoteDelegationTo = "crm.quote-approval-delegation.to";
 
+    public const string SalesDocumentLinkProduct = "crm.sales-document-link.product";
+    public const string SalesDocumentLinkCompetitor = "crm.sales-document-link.competitor";
+
     private static readonly string[] CompanyLabel = ["name"];
     private static readonly string[] CompanySecondary = ["city", "taxNumber"];
     private static readonly string[] ContactLabel = ["firstName", "lastName"];
@@ -189,6 +192,22 @@ public static class CrmLookupDefinitions
             // Pasif rakip yeni fırsata eklenemez (OpportunityCompetitorRecordStore); seçici yalnızca etkin rakipleri getirir.
             FixedFilterName = "active",
             FixedFilterValue = "true",
+        },
+        // Satış belgesi bağı ürünü de rakibi de "targetId" alanında tutar (türü "linkType" belirler). Sabit süzgeç yoktur: pasif ve taslak
+        // kayıt da bağlanabilir (SalesDocumentLinkRecordStore).
+        new(SalesDocumentLinkProduct, CrmModule.Entities.SalesDocumentLink, "targetId", "Ürün", LookupTargetKind.Record, CrmModule.Entities.Product)
+        {
+            LabelFields = ["name"],
+            SecondaryFields = ["code"],
+            SearchDescription = "Ürün kodu ve adı",
+            ViewPath = "crm/urunler",
+        },
+        new(SalesDocumentLinkCompetitor, CrmModule.Entities.SalesDocumentLink, "targetId", "Rakip", LookupTargetKind.Record, CrmModule.Entities.Competitor)
+        {
+            LabelFields = ["name"],
+            SecondaryFields = ["city", "country"],
+            SearchDescription = "Rakip adı, şehir ve ülke",
+            ViewPath = "crm/rakipler/{id}",
         },
     ];
 }

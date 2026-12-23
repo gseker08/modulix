@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
+using Modulix.Core.Hosting;
 using Modulix.Core.Imports;
+using Modulix.Core.Localization;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Infrastructure.Persistence;
@@ -20,7 +22,8 @@ public sealed record ImportRollbackOutcome(ImportRun Run, int Removed, int Alrea
 /// kayda bağlı ya da yetkinin yetmediği kayıt da silinmez; hepsi nedeniyle raporlanır. İşlem hepsi-ya-da-hiç değildir: silinebilen silinir.
 /// </summary>
 public sealed class ImportRollback(
-    ModulixDbContext db, IRecordPipeline pipeline, ICurrentAccess access, ITenantContextAccessor tenant, IModuleLicense license)
+    ModulixDbContext db, IRecordPipeline pipeline, ICurrentAccess access, ITenantContextAccessor tenant, IModuleLicense license,
+    ILocalizer localizer, IRecipientLanguage recipients, ITextCatalog texts)
 {
     public const int ReasonMaxLength = 300;
 
@@ -55,8 +58,7 @@ public sealed class ImportRollback(
 
         if (!run.CanRollBack || run.CorrelationId is not { } correlation)
         {
-            return RecordResult<ImportRollbackOutcome>.Fail(RecordErrorCode.Conflict,
-                "Yalnızca kayıt almış ve bitmiş bir içe aktarma geri alınabilir (kuru çalışma, başarısız ya da zaten geri alınmış koşu değil).");
+            return RecordResult<ImportRollbackOutcome>.Fail(RecordErrorCode.Conflict, HostMessages.Imports.RollbackNotAllowed);
         }
 
         var created = await db.AuditLog.AsNoTracking()
@@ -94,7 +96,7 @@ public sealed class ImportRollback(
                 }
                 else
                 {
-                    kept.Add((id, "İçe aktarmadan sonra değiştirildi."));
+                    kept.Add((id, await localizer.TextAsync(HostMessages.Imports.KeptChanged, cancellationToken)));
                 }
 
                 continue;
@@ -109,7 +111,7 @@ public sealed class ImportRollback(
                 }
                 else
                 {
-                    kept.Add((id, Reason(record.Error.Code)));
+                    kept.Add((id, await localizer.TextAsync(Reason(record.Error.Code), cancellationToken)));
                 }
 
                 continue;
@@ -122,26 +124,28 @@ public sealed class ImportRollback(
             }
             else
             {
-                kept.Add((id, Reason(deleted.Error!.Code)));
+                kept.Add((id, await localizer.TextAsync(Reason(deleted.Error!.Code), cancellationToken)));
             }
         }
 
         // Hiçbir şey silinmediyse (hepsi korunuyor) koşu geri alınmış sayılmaz: engel kalkınca yeniden denenebilir.
         if (removed + alreadyRemoved > 0)
         {
-            run.RollBack($"Geri alındı ({text}): {removed} kayıt silindi"
-                + (alreadyRemoved > 0 ? $", {alreadyRemoved} kayıt zaten silinmişti" : string.Empty)
-                + (kept.Count > 0 ? $", {kept.Count} kayıt korundu (değişmiş, bağlı ya da yetki yok)." : "."));
+            // Saklanan not koşuyu başlatan üyenin dilindedir (özetle aynı).
+            var language = (await recipients.ForUserAsync(run.UserId, cancellationToken)).Language;
+            run.RollBack(texts.Translate(language, HostMessages.Imports.RollbackNote(text, removed))
+                + (alreadyRemoved > 0 ? texts.Translate(language, HostMessages.Imports.RollbackNoteAlready(alreadyRemoved)) : string.Empty)
+                + (kept.Count > 0 ? texts.Translate(language, HostMessages.Imports.RollbackNoteKept(kept.Count)) : "."));
             await db.SaveChangesAsync(cancellationToken);
         }
 
         return RecordResult<ImportRollbackOutcome>.Ok(new ImportRollbackOutcome(run, removed, alreadyRemoved, kept));
     }
 
-    private static string Reason(RecordErrorCode code) => code switch
+    private static ServerMessage Reason(RecordErrorCode code) => code switch
     {
-        RecordErrorCode.PermissionDenied => "Bu kaydı silme yetkiniz yok.",
-        RecordErrorCode.Conflict => "Kayıt başka kayıtlara bağlı ya da bu arada değişti.",
-        _ => "Kayıt silinemedi.",
+        RecordErrorCode.PermissionDenied => HostMessages.Imports.KeptPermission,
+        RecordErrorCode.Conflict => HostMessages.Imports.KeptLinked,
+        _ => HostMessages.Imports.KeptFailed,
     };
 }

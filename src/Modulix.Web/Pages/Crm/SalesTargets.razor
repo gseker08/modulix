@@ -108,7 +108,10 @@
                 {
                     <div class="span-3">
                         <label class="form-label required" for="st-currency">@Texts.Get("crm.sales.currency")</label>
-                        <input id="st-currency" class="form-control" maxlength="3" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Currency" />
+                        <input id="st-currency" class="form-control" list="st-currencies" maxlength="3" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Currency" />
+                        <datalist id="st-currencies">
+                            @foreach (var iso in SalesTargetTreeRows.CurrencyOptions(Regional.Currency)) { <option value="@iso"></option> }
+                        </datalist>
                         <FieldError Field="currency" Errors="errors" />
                     </div>
                 }
@@ -179,6 +182,9 @@
                     <IconAction Icon="chevron-right" Label="@Texts.Get("crm.salesTargets.tree.next")" Disabled="@treeLoading" OnClick="() => ShiftPeriodAsync(1)" />
                     <select class="form-select w-auto" aria-label="@Texts.Get("crm.salesTargets.tree.metric")" @bind="treeMetric">
                         @foreach (var metric in SalesTargetMetrics.All) { <option value="@metric">@SalesTargetTreeRows.MetricOption(metric, treeCurrency)</option> }
+                    </select>
+                    <select class="form-select w-auto" aria-label="@Texts.Get("crm.sales.currency")" @bind="treeCurrency" @bind:after="LoadTreeAsync">
+                        @foreach (var iso in TreeCurrencyOptions) { <option value="@iso">@iso</option> }
                     </select>
                     @if (tree is not null)
                     {
@@ -428,6 +434,10 @@
         new(ViewList, Texts.Get("crm.salesTargets.view.list"), Icon: "list"),
         new(ViewTree, Texts.Get("crm.salesTargets.view.tree"), Icon: "users"),
     ];
+
+    // Listelenen hedeflerin para birimleri de seçilebilir.
+    private IReadOnlyList<string> TreeCurrencyOptions =>
+        SalesTargetTreeRows.CurrencyOptions([Regional.Currency, treeCurrency, .. page?.Items.Select(t => t.Currency) ?? []]);
 
     private bool CanManage => Session.Can(SalesAccess.TargetsManage);
 

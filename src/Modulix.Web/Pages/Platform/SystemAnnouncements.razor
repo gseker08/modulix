@@ -16,13 +16,14 @@
 
     @if (confirming is { } ask)
     {
-        <ConfirmBox @key="ask" Text="@ask.Question" ConfirmLabel="@ask.Label" Destructive="ask.Destructive" Busy="acting" Confirm="RunConfirmedAsync" Cancel="() => confirming = null" />
+        <ConfirmBox @key="ask" Text="@ask.Question" ConfirmLabel="@ask.Label" Destructive="ask.Destructive" Busy="acting || saving" Confirm="RunConfirmedAsync" Cancel="() => confirming = null" />
     }
 
     @if (editorOpen)
     {
         <SystemAnnouncementEditor @key="editorKey" Item="editing" ReadOnly="@EditorReadOnly" Modules="modules" TenantItems="tenantItems"
-                                  Saved="SavedAsync" Cancelled="() => editorOpen = false" Conflicted="ConflictedAsync" />
+                                  Saved="SavedAsync" Cancelled="() => editorOpen = false" Conflicted="ConflictedAsync"
+                                  SavingChanged="value => saving = value" />
     }
 
     <ViewTabs Items="Views" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("system-announcement.views")" />
@@ -34,7 +35,7 @@
         <GridColumnPicker State="grid" Changed="@(() => Task.CompletedTask)" />
         @if (CanWrite && !editorOpen)
         {
-            <button type="button" class="btn btn-primary" @onclick="StartNewAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("system-announcement.new")</button>
+            <button type="button" class="btn btn-primary" disabled="@saving" @onclick="StartNewAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("system-announcement.new")</button>
         }
     </div>
 
@@ -72,7 +73,7 @@
                                 @switch (column.Key)
                                 {
                                     case "title":
-                                        <button type="button" class="btn btn-link" @onclick="() => OpenAsync(item.Id)">@item.Title</button>
+                                        <button type="button" class="btn btn-link" disabled="@saving" @onclick="() => OpenAsync(item.Id)">@item.Title</button>
                                         break;
                                     case "kind":
                                         <span class="badge @SystemAnnouncementText.KindBadge(item.Kind)">@SystemAnnouncementText.Kind(item.Kind)</span>
@@ -99,20 +100,20 @@
                             <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Title)">
                                 @if (CanWrite && item.Status != SystemAnnouncementStatusDto.Withdrawn)
                                 {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 }
                                 else
                                 {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                                 }
                                 @if (CanWrite && item.Status == SystemAnnouncementStatusDto.Draft && !IsBeingEdited(item.Id))
                                 {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => AskPublishAsync(item)"><AppIcon Name="check-circle" Size="16" /> <span>@Texts.Get("system-announcement.publish")</span></button>
-                                    <RowMenuDelete Question="@Texts.Get("common.confirm.deleteOf", item.Title)" OnConfirm="() => DeleteAsync(item)" />
+                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => AskPublishAsync(item)"><AppIcon Name="check-circle" Size="16" /> <span>@Texts.Get("system-announcement.publish")</span></button>
+                                    <RowMenuDelete Disabled="saving" Question="@Texts.Get("common.confirm.deleteOf", item.Title)" OnConfirm="() => DeleteAsync(item)" />
                                 }
                                 @if (CanWrite && item.Status == SystemAnnouncementStatusDto.Published && !IsBeingEdited(item.Id))
                                 {
-                                    <button type="button" class="view-menu-item is-danger" role="menuitem" @onclick="() => AskWithdraw(item)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("system-announcement.withdraw")</span></button>
+                                    <button type="button" class="view-menu-item is-danger" role="menuitem" disabled="@saving" @onclick="() => AskWithdraw(item)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("system-announcement.withdraw")</span></button>
                                 }
                             </RowMenu>
                         </td>
@@ -142,6 +143,7 @@
     private sealed record Confirmation(PlatformSystemAnnouncementDto Item, string Action, string Question, string Label, bool Destructive);
 
     private readonly GridViewState grid = new("platform.system-announcements", "-createdAt");
+    private readonly LatestRequest requests = new();
     private PlatformSystemAnnouncementPageResponse? page;
     private IReadOnlyList<PlatformModuleDto> modules = [];
     private IReadOnlyList<PickItem<Guid>> tenantItems = [];
@@ -154,6 +156,8 @@
     private string? search;
     private string? message;
     private bool acting;
+    // Açık formda kayıt sürüyor: başka form açılamaz, satır eylemleri kapalıdır.
+    private bool saving;
 
     private bool CanWrite => Session.IsPlatformOwner || Session.User?.PlatformRoles?.Contains(PlatformRoleNames.Operations) == true;
 
@@ -178,11 +182,11 @@
     private async Task LoadAsync(int number)
     {
         pageNumber = number;
-        string requested = view;
+        int ticket = requests.Next();
         string url = $"/api/platform/system-announcements?page={number}&pageSize={ListPaging.Size}&sort={Uri.EscapeDataString(grid.Sort)}";
-        if (requested != AllViews)
+        if (view != AllViews)
         {
-            url += $"&status={requested}";
+            url += $"&status={view}";
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -191,11 +195,19 @@
         }
 
         var result = await Api.GetAsync<PlatformSystemAnnouncementPageResponse>(url);
-        // Geç gelen yanıt başka sekmeye yazılmaz.
-        if (requested == view)
+        // Yalnız son isteğin yanıtı uygulanır (sekme, arama, sayfa, sıralama).
+        if (!requests.IsLatest(ticket))
         {
-            (page, message) = (result.Value, result.Error);
+            return;
         }
+
+        if (result.Value is { } loaded && SystemAnnouncementText.ShouldStepBack(number, loaded.Items.Count))
+        {
+            await LoadAsync(number - 1);
+            return;
+        }
+
+        (page, message) = (result.Value, result.Error);
     }
 
     private Task ChooseViewAsync(string key)
@@ -242,6 +254,12 @@
     private async Task StartNewAsync()
     {
         await LoadTenantsAsync();
+        // Liste okunurken açık form kaydedilmeye başlamış olabilir.
+        if (saving)
+        {
+            return;
+        }
+
         (editing, editorOpen) = (null, true);
         editorKey++;
     }
@@ -257,6 +275,11 @@
         }
 
         await LoadTenantsAsync();
+        if (saving)
+        {
+            return;
+        }
+
         // Bu kayıt için bekleyen onay, form açılınca düşer.
         if (confirming?.Item.Id == id)
         {
@@ -304,7 +327,7 @@
 
     private async Task RunConfirmedAsync()
     {
-        if (confirming is not { } ask || acting)
+        if (confirming is not { } ask || acting || saving)
         {
             return;
         }
@@ -322,11 +345,6 @@
     {
         var result = await Api.DeleteAsync($"/api/platform/system-announcements/{item.Id}?version={item.Version}");
         await CompleteAsync(item.Id, result.IsSuccess, result.FieldErrors, result.Error, Texts.Get("common.deleted"));
-        // Sayfadaki son kayıt silindiyse bir önceki sayfaya dönülür.
-        if (result.IsSuccess && pageNumber > 1 && page is { Items.Count: 0 })
-        {
-            await LoadAsync(pageNumber - 1);
-        }
     }
 
     private async Task CompleteAsync(Guid id, bool succeeded, IReadOnlyDictionary<string, string[]> fieldErrors, string? error, string done)

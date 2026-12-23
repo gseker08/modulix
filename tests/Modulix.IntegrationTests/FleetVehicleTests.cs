@@ -56,6 +56,11 @@ public class FleetVehicleTests(ModulixApiFactory factory) : IClassFixture<Moduli
         Assert.Equal([truck.Id], searched.Items.Select(i => i.Id));
         var sorted = (await admin.GetFromJsonAsync<RecordPageResponse>($"{Vehicles}?sort=-plate"))!;
         Assert.Equal([truck.Id, trailer.Id], sorted.Items.Select(i => i.Id));
+        // Kimlik listesi süzgeci (bakım satırlarının plakası tek sorguyla okunur); bozuk kimlik reddedilir.
+        var byIds = (await admin.GetFromJsonAsync<RecordPageResponse>($"{Vehicles}?ids={trailer.Id},{Guid.NewGuid()}"))!;
+        Assert.Equal([trailer.Id], byIds.Items.Select(i => i.Id));
+        var badIds = await ValidationProblemAsync(await admin.GetAsync($"{Vehicles}?ids={truck.Id},yok"));
+        Assert.True(badIds.Errors.ContainsKey("ids"));
 
         var update = await admin.PutAsJsonAsync($"{Vehicles}/{truck.Id}", new RecordWriteRequest(new JsonObject { ["status"] = "maintenance" }, truck.Version));
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
@@ -138,6 +143,7 @@ public class FleetVehicleTests(ModulixApiFactory factory) : IClassFixture<Moduli
         var vehicleB = await PostAsync(adminB, Vehicles, new JsonObject { ["plate"] = "16ISO01" }); // aynı plaka başka tenant'ta serbest
 
         Assert.Equal([vehicleB.Id], (await adminB.GetFromJsonAsync<RecordPageResponse>(Vehicles))!.Items.Select(i => i.Id));
+        Assert.Empty((await adminB.GetFromJsonAsync<RecordPageResponse>($"{Vehicles}?ids={vehicleA.Id}"))!.Items);
         Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"{Vehicles}/{vehicleA.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await adminB.PutAsJsonAsync($"{Vehicles}/{vehicleA.Id}",
             new RecordWriteRequest(new JsonObject { ["status"] = "passive" }, vehicleA.Version))).StatusCode);

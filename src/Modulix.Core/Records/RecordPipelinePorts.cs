@@ -240,6 +240,33 @@ public interface IUnitOfWork
     /// varsa null döner (katılınır). Varsayılan: işlem desteği olmayan birim (testler).
     /// </summary>
     Task<IUnitOfWorkTransaction?> BeginTransactionAsync(CancellationToken cancellationToken) => Task.FromResult<IUnitOfWorkTransaction?>(null);
+
+    /// <summary>
+    /// Bu çağrıdan sonra yazılmak üzere eklenen yeni satırları (kayıt, denetim, olay) izlemeye başlar. İşlem başarısız olursa
+    /// <see cref="IPendingAdditions.Discard"/> bunları bekleyenlerden çıkarır; yoksa aynı kapsamdaki sonraki bir kaydetme reddedilen
+    /// kaydı da yazardı. Varsayılan: bekleyen satır tutmayan birim (testler).
+    /// </summary>
+    IPendingAdditions TrackAdditions() => NoPendingAdditions.Instance;
+}
+
+/// <summary><see cref="IUnitOfWork.TrackAdditions"/> ile başlayan izleme; atılınca izleme biter.</summary>
+public interface IPendingAdditions : IDisposable
+{
+    /// <summary>İzleme başladığından beri eklenen ve henüz yazılmamış satırları bekleyenlerden çıkarır.</summary>
+    void Discard();
+}
+
+internal sealed class NoPendingAdditions : IPendingAdditions
+{
+    public static readonly NoPendingAdditions Instance = new();
+
+    public void Discard()
+    {
+    }
+
+    public void Dispose()
+    {
+    }
 }
 
 public interface IUnitOfWorkTransaction : IAsyncDisposable

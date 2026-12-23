@@ -61,6 +61,12 @@ internal sealed partial class VehicleRecordStore(FleetStoreContext context) : Fl
 
         // Bakımı yaklaşan ya da geciken araçlar: sonraki bakım tarihi bu güne kadar olanlar (dilim 1b).
         ["maintenanceDueBy"] = (q, v) => FilterValue.Day(v) is { } day ? q.Where(x => x.NextMaintenanceDate != null && x.NextMaintenanceDate <= day) : null,
+
+        // Kimlik listesi (virgülle ayrılmış): birden çok aracı tek sorguda okumak için (bakım satırlarının plakası).
+        ["ids"] = (q, v) => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 and <= RecordQuery.MaxPageSize } parts
+            && parts.Select(FilterValue.Id).ToList() is var ids && ids.All(i => i is not null) && ids.Select(i => i!.Value).ToList() is var list
+            ? q.Where(x => list.Contains(x.Id))
+            : null,
     };
 
     protected override IOrderedQueryable<Vehicle> Order(IQueryable<Vehicle> source) => source.OrderBy(v => v.Plate);

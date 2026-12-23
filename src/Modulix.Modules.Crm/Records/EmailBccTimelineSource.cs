@@ -9,7 +9,7 @@ namespace Modulix.Modules.Crm.Records;
 
 /// <summary>
 /// Müşteri zaman çizelgesinin BCC e-posta kaynağı: firmaya ya da kişiye bağlanmış (eşleşen veya elle atanan) iletiler; satırda konu, gönderen
-/// ve alınma zamanı vardır, gövde yoktur. Satırlar ileti deposundan kayıt boru hattıyla okunur: izin (<c>crm.email-bcc.use</c>) ve yalnız
+/// ve alınma zamanı vardır, gövde yoktur; durum alanı gönderen doğrulama sonucudur ("Passed" ya da "Unverified"). Satırlar ileti deposundan kayıt boru hattıyla okunur: izin (<c>crm.email-bcc.use</c>) ve yalnız
 /// sahibin kendi iletisini görmesi orada uygulanır (başkası ve yönetici dahil görmez). Ayar kapalıysa ya da modül yazılabilir değilse kaynak boştur.
 /// Firma/kişi erişimi çizelge ucunda hedef kayıt okunarak denetlenir.
 /// </summary>
@@ -69,6 +69,7 @@ internal sealed class EmailBccTimelineSource(
                     i.Id,
                     DateTimeOffset.Parse(i.Values["receivedAt"]!.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
                     i.Values["subject"]?.GetValue<string>() ?? string.Empty,
+                    Status: i.Values["authState"]?.GetValue<string>(),
                     OwnerId: Guid.TryParse(i.Values["userId"]?.GetValue<string>(), out var owner) ? owner : null,
                     Reference: i.Values["fromAddress"]?.GetValue<string>())),
             ],

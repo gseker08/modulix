@@ -29,7 +29,9 @@ internal sealed class CredentialRecordStore(
     IRecordAccess access,
     IModuleLicense license,
     ITenantContextAccessor tenantAccessor,
-    IServiceProvider services) : IRecordStore, IRecordWriteGuard
+    IServiceProvider services,
+    IRequestLanguage requestLanguage,
+    ITextCatalog texts) : IRecordStore, IRecordWriteGuard
 {
     private static readonly string[] Writable =
         ["ownerEntityKey", "ownerId", "typeKey", "documentNo", "issuedBy", "validFrom", "validTo", "status", "notes"];
@@ -291,6 +293,14 @@ internal sealed class CredentialRecordStore(
         return store;
     }
 
+    /// <summary>Sahip türünün iletiye giren adı: isteğin dilinde ve o dilin kurallarıyla küçük harfli.</summary>
+    private async Task<string> OwnerNameAsync(CredentialOwner owner, CancellationToken cancellationToken)
+    {
+        var language = await requestLanguage.GetAsync(cancellationToken);
+        var name = MetadataTexts.Text(texts.Bundle(language), MetadataTexts.EntityKey(owner.EntityKey), owner.DisplayName);
+        return name.ToLower(CultureInfo.GetCultureInfo(language));
+    }
+
     private async Task ApplyAsync(Credential entity, JsonObject values, CredentialOwner owner, bool isNew, CancellationToken cancellationToken)
     {
         var errors = new List<RecordFieldError>();
@@ -322,7 +332,7 @@ internal sealed class CredentialRecordStore(
                     }
                     else if (choice.Category != owner.Category)
                     {
-                        errors.Add(new RecordFieldError(name, ServerMessages.Credential.TypeNotAllowed(owner.DisplayName.ToLower(CultureInfo.GetCultureInfo("tr-TR")))));
+                        errors.Add(new RecordFieldError(name, ServerMessages.Credential.TypeNotAllowed(await OwnerNameAsync(owner, cancellationToken))));
                     }
                     else
                     {

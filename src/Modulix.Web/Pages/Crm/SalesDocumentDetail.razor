@@ -159,17 +159,11 @@
                     @if (CanEdit)
                     {
                         <div class="list-toolbar">
-                            <select class="form-select" aria-label="@Texts.Get("crm.salesDocs.links.type")" @onchange="ChooseLinkTypeAsync">
+                            <select class="form-select" aria-label="@Texts.Get("crm.salesDocs.links.type")" @onchange="ChooseLinkType">
                                 <option value="@ProductType" selected="@(newLinkType == ProductType)">@Texts.Get("crm.salesDocs.links.product")</option>
                                 <option value="@CompetitorType" selected="@(newLinkType == CompetitorType)">@Texts.Get("crm.salesDocs.links.competitor")</option>
                             </select>
-                            <select class="form-select" aria-label="@Texts.Get("crm.salesDocs.links.target")" @onchange="ChooseTarget">
-                                <option value="">@Texts.Get("crm.salesDocs.links.choose")</option>
-                                @foreach (var option in TargetOptions)
-                                {
-                                    <option value="@option.Key" selected="@(newTarget == option.Key)">@option.Value</option>
-                                }
-                            </select>
+                            <LookupPicker @key="newLinkType" Id="sd-link-target" LookupKey="@(newLinkType == ProductType ? ProductLookup : CompetitorLookup)" @bind-Value="newTarget" Placeholder="@Texts.Get("crm.salesDocs.links.choose")" />
                             <button type="button" class="btn btn-outline-secondary" disabled="@(busy || newTarget is null)" aria-busy="@(busy ? "true" : "false")" @onclick="AddLinkAsync">@Texts.Get("common.add")</button>
                         </div>
                     }
@@ -200,6 +194,8 @@
     private const string ProductType = "Product";
     private const string CompetitorType = "Competitor";
     private const string OtherType = "Other";
+    private const string ProductLookup = "crm.sales-document-link.product";
+    private const string CompetitorLookup = "crm.sales-document-link.competitor";
     private static readonly string[] DocumentTypes = ["Brochure", "PriceSheet", "Presentation", "CompetitorComparison", "Other"];
 
     private readonly TabState tabs = new(TabGeneral);
@@ -236,16 +232,6 @@
         new(TabLinks, Texts.Get("crm.salesDocs.tab.links"), links.Count),
         new(TabFiles, Texts.Get("crm.salesDocs.tab.files")),
     ];
-
-    private IEnumerable<KeyValuePair<Guid, string>> TargetOptions
-    {
-        get
-        {
-            var source = newLinkType == ProductType ? products : competitors;
-            var taken = links.Where(l => l.LinkType == newLinkType).Select(l => l.TargetId).ToHashSet();
-            return source.Where(p => !taken.Contains(p.Key)).OrderBy(p => p.Value, StringComparer.CurrentCultureIgnoreCase);
-        }
-    }
 
     private string Get(string key) => texts.GetValueOrDefault(key) ?? string.Empty;
 
@@ -306,6 +292,9 @@
         message = null;
         errors = null;
         links.Clear();
+        products.Clear();
+        competitors.Clear();
+        newTarget = null;
         if (Id is not { } id)
         {
             document = null;
@@ -327,7 +316,6 @@
 
         Apply(result.Value!);
         await LoadLinksAsync(id);
-        await LoadTargetsAsync();
     }
 
     private async Task LoadLinksAsync(Guid id)
@@ -335,28 +323,38 @@
         var result = await Api.GetAsync<CrmPage<SalesDocumentLinkDto>>($"{LinksUrl}?salesDocumentId={id}&page=1&pageSize=100");
         links.Clear();
         links.AddRange(result.Value?.Items ?? []);
+        await ResolveLinkedNamesAsync();
     }
 
-    // Ürün ve rakip adları yalnızca ilgili okuma izni varsa yüklenir; yoksa bağ kimliğin kısası ile gösterilir.
-    private async Task LoadTargetsAsync()
+    // Bağlı ürün ve rakip adları kimlikle çözülür (seçicinin çözümleme ucu; izin ve kapsam sunucuda uygulanır).
+    // Okuma izni yoksa istek atılmaz, bağ kimliğin kısasıyla gösterilir.
+    private async Task ResolveLinkedNamesAsync()
     {
-        products.Clear();
-        competitors.Clear();
         if (Session.Can(CrmAccess.ProductsRead))
         {
-            var result = await Api.GetAsync<CrmPage<ProductDto>>("/api/crm/products?page=1&pageSize=100");
-            foreach (var product in result.Value?.Items ?? [])
-            {
-                products[product.Id] = $"{product.Code} · {product.Name}";
-            }
+            await ResolveNamesAsync(ProductType, ProductLookup, products);
         }
 
         if (Session.Can(CrmAccess.CompetitorsRead))
         {
-            var result = await Api.GetAsync<CrmPage<CompetitorDto>>("/api/crm/competitors?page=1&pageSize=100&view=all");
-            foreach (var competitor in result.Value?.Items ?? [])
+            await ResolveNamesAsync(CompetitorType, CompetitorLookup, competitors);
+        }
+    }
+
+    // Çözülemeyen kimlik sözlüğe yazılmaz; bağ kimliğin kısasıyla görünür.
+    private async Task ResolveNamesAsync(string linkType, string lookupKey, Dictionary<Guid, string> names)
+    {
+        var missing = links.Where(l => l.LinkType == linkType && !names.ContainsKey(l.TargetId)).Select(l => l.TargetId).Distinct();
+        foreach (Guid[] chunk in missing.Chunk(50))
+        {
+            var result = await Api.PostAsync<LookupResolveDto>($"/api/lookups/{lookupKey}/resolve", new ResolveLookupRequest(chunk));
+            foreach (var item in result.Value?.Items ?? [])
             {
-                competitors[competitor.Id] = competitor.Name;
+                if (!item.Unavailable && item.Label is { } label)
+                {
+                    // Ürünün ikincil bilgisi koddur; seçicideki "Kod · Ad" yazımı korunur.
+                    names[item.Id] = linkType == ProductType && item.Secondary is { } code ? $"{code} · {label}" : label;
+                }
             }
         }
     }
@@ -425,13 +423,10 @@
         Apply(result.Value!);
     }
 
-    private void ChooseTarget(ChangeEventArgs e) => newTarget = Guid.TryParse(e.Value?.ToString(), out Guid parsed) ? parsed : null;
-
-    private async Task ChooseLinkTypeAsync(ChangeEventArgs e)
+    private void ChooseLinkType(ChangeEventArgs e)
     {
         newLinkType = e.Value?.ToString() == CompetitorType ? CompetitorType : ProductType;
         newTarget = null;
-        await Task.CompletedTask;
     }
 
     private async Task AddLinkAsync()

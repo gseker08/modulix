@@ -343,6 +343,120 @@ public static class HostMessages
 
         public static ServerMessage DuplicateRuleWithRecord(string rule, string record) =>
             ServerMessage.Of("host.server.imports.duplicate-rule-record", "Mükerrer kural: {0} (eşleşen kayıt: {1}); yine de alınır.", rule, record);
+
+        public static ServerMessage DryRunNotWritten =>
+            ServerMessage.Of("host.server.imports.dry-run-not-written", "Kuru çalışma: yazılmadı.");
+
+        public static ServerMessage Interrupted =>
+            ServerMessage.Of("host.server.imports.interrupted", "Uygulama yeniden başladığı için yarıda kaldı; alınan satırları kontrol edip kalanları yükleyin.");
+
+        public static ServerMessage FileRepeated(string appliedAt) =>
+            ServerMessage.Of("host.server.imports.file-repeated", "Bu dosyanın aynısı {0} (UTC) tarihinde bu kayıt türüne uygulandı; yeniden uygulamak mükerrer kayıt üretebilir.", appliedAt);
+
+        public static ServerMessage UnknownColumnIgnored(string header) =>
+            ServerMessage.Of("host.server.imports.unknown-column-ignored", "Tanınmayan sütun yok sayıldı: {0}.", header);
+
+        public static ServerMessage RehearsalRequired =>
+            ServerMessage.Of("host.server.imports.rehearsal-required", "Bu kayıt türü \"hepsi ya da hiç\" ile içe aktarılıyor: önce aynı dosyayla hatasız bir kuru çalışma yapın (son 24 saat içinde).");
+
+        public static ServerMessage AllOrNothingFailed(int rowNo) =>
+            ServerMessage.Of("host.server.imports.all-or-nothing-failed", "Hepsi ya da hiç: {0}. satır alınamadığı için hiçbir kayıt yazılmadı; satırı düzeltip kuru çalışmayı yineleyin.", rowNo);
+
+        public static ServerMessage AllOrNothingDone(int created) =>
+            ServerMessage.Of("host.server.imports.all-or-nothing-done", "Hepsi ya da hiç: {0} kayıt tek işlemde oluşturuldu.", created);
+
+        public static ServerMessage Stopped =>
+            ServerMessage.Of("host.server.imports.stopped", "Uygulama kapanırken durdu. Alınan satırlar kaldı; dosyanın kalanını ayrı yükleyin.");
+
+        public static ServerMessage RowUnexpected =>
+            ServerMessage.Of("host.server.imports.row-unexpected", "Satır işlenirken beklenmedik bir hata oluştu.");
+
+        public static ServerMessage RunUnexpected =>
+            ServerMessage.Of("host.server.imports.run-unexpected", "Beklenmedik bir hata nedeniyle tamamlanamadı; alınan satırları kontrol edin.");
+
+        public static ServerMessage EmptyFile =>
+            ServerMessage.Of("host.server.imports.empty-file", "Dosya boş.");
+
+        public static ServerMessage TooManyColumns(int max) =>
+            ServerMessage.Of("host.server.imports.too-many-columns", "Dosyada en çok {0} sütun olabilir.", max);
+
+        public static ServerMessage NoKnownColumns =>
+            ServerMessage.Of("host.server.imports.no-known-columns", "Dosyada tanınan sütun yok; şablonu indirip başlıkları karşılaştırın.");
+
+        public static ServerMessage NoRows =>
+            ServerMessage.Of("host.server.imports.no-rows", "Dosyada başlık dışında satır yok.");
+
+        public static ServerMessage TooManyRows(string max) =>
+            ServerMessage.Of("host.server.imports.too-many-rows", "Bir dosyada en çok {0} satır olabilir; dosyayı bölüp yükleyin.", max);
+
+        public static ServerMessage DryRunSummary(int accepted, int failed) =>
+            ServerMessage.Of("host.server.imports.dry-run-summary", "Kuru çalışma: {0} satır alınabilir, {1} satır hatalı. Hiçbir kayıt yazılmadı.", accepted, failed);
+
+        public static ServerMessage ApplySummary(int created, int failed) =>
+            ServerMessage.Of("host.server.imports.apply-summary", "{0} kayıt oluşturuldu, {1} satır alınmadı.", created, failed);
+
+        public static ServerMessage RepeatedInFile(string label) =>
+            ServerMessage.Of("host.server.imports.repeated-in-file", "Aynı {0} dosyada daha önce geçti.", label);
+
+        public static ServerMessage RepeatedInFileRows(string label) =>
+            ServerMessage.Of("host.server.imports.repeated-in-file-rows", "Aynı {0} dosyada birden çok satırda var.", label);
+
+        public static ServerMessage ExistingRecord(string label) =>
+            ServerMessage.Of("host.server.imports.existing-record", "Aynı {0} ile kayıt var; yine de alınır.", label);
+
+        public static ServerMessage AmbiguousReference(string label) =>
+            ServerMessage.Of("host.server.imports.ambiguous-reference", "{0} birden çok kayıtla eşleşti; vergi numarası gibi ayırt edici bir değer yazın.", label);
+
+        public static ServerMessage ReferenceNotFound(string label) =>
+            ServerMessage.Of("host.server.imports.reference-not-found", "{0} bulunamadı.", label);
+
+        public static ServerMessage NotActiveMember(string label) =>
+            ServerMessage.Of("host.server.imports.not-active-member", "{0} firmanın etkin üyesi değil.", label);
+
+        public static ServerMessage RollbackNotAllowed =>
+            ServerMessage.Of("host.server.imports.rollback-not-allowed", "Yalnızca kayıt almış ve bitmiş bir içe aktarma geri alınabilir (kuru çalışma, başarısız ya da zaten geri alınmış koşu değil).");
+
+        public static ServerMessage KeptChanged =>
+            ServerMessage.Of("host.server.imports.kept-changed", "İçe aktarmadan sonra değiştirildi.");
+
+        public static ServerMessage KeptPermission =>
+            ServerMessage.Of("host.server.imports.kept-permission", "Bu kaydı silme yetkiniz yok.");
+
+        public static ServerMessage KeptLinked =>
+            ServerMessage.Of("host.server.imports.kept-linked", "Kayıt başka kayıtlara bağlı ya da bu arada değişti.");
+
+        public static ServerMessage KeptFailed =>
+            ServerMessage.Of("host.server.imports.kept-failed", "Kayıt silinemedi.");
+
+        public static ServerMessage RollbackNote(string reason, int removed) =>
+            ServerMessage.Of("host.server.imports.rollback-note", "Geri alındı ({0}): {1} kayıt silindi", reason, removed);
+
+        public static ServerMessage RollbackNoteAlready(int count) =>
+            ServerMessage.Of("host.server.imports.rollback-note-already", ", {0} kayıt zaten silinmişti", count);
+
+        public static ServerMessage RollbackNoteKept(int count) =>
+            ServerMessage.Of("host.server.imports.rollback-note-kept", ", {0} kayıt korundu (değişmiş, bağlı ya da yetki yok).", count);
+    }
+
+    /// <summary>Gelen posta hedeflerinin seçicideki adları; Türkçe metin hedefin <c>Label</c> değeriyle aynıdır.</summary>
+    public static class MailTargets
+    {
+        public static ServerMessage SupportTicket =>
+            ServerMessage.Of("host.server.mail-target.support.ticket", "Destek talebi");
+
+        public static ServerMessage CrmEmailBcc =>
+            ServerMessage.Of("host.server.mail-target.crm.email-bcc", "BCC ile e-posta eşitleme");
+
+        public static ServerMessage CrmLead =>
+            ServerMessage.Of("host.server.mail-target.crm.lead", "Müşteri adayı oluştur");
+
+        /// <summary>Hedef anahtarından ada; burada olmayan hedef kendi Türkçe adıyla gösterilir.</summary>
+        public static IReadOnlyDictionary<string, ServerMessage> ByTargetKey { get; } = new Dictionary<string, ServerMessage>(StringComparer.Ordinal)
+        {
+            ["support.ticket"] = SupportTicket,
+            ["crm.email-bcc"] = CrmEmailBcc,
+            ["crm.lead"] = CrmLead,
+        };
     }
 
     /// <summary>İletişim tercihi uçları ve herkese açık bağlantılar.</summary>

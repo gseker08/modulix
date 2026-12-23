@@ -193,6 +193,11 @@ public sealed class RecordPipeline(
         // reddedilirse (kapsam dışı sorumlu, mükerrer anahtar) işlem commit edilmeden atılır ve numara boşa harcanmaz. Dış işlem varsa (RunAtomicAsync)
         // yenisi açılmaz, sonucu o belirler.
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+
+        // Reddedilen oluşturmanın hazırladığı satırlar (kayıt, denetim, olay) bekleyenlerde kalmamalı: aynı kapsamdaki sonraki bir kaydetme
+        // (içe aktarmanın sıradaki satırı, toplu işlem) onları da yazardı.
+        using IPendingAdditions additions = unitOfWork.TrackAdditions();
+        bool saved = false;
         try
         {
             var created = await store.CreateAsync(values, cancellationToken);
@@ -220,6 +225,7 @@ public sealed class RecordPipeline(
                 await transaction.CommitAsync(cancellationToken);
             }
 
+            saved = true;
             return RecordResult<RecordData>.Ok(Present(created, hidden, custom));
         }
         catch (RecordValidationException invalid)
@@ -234,6 +240,13 @@ public sealed class RecordPipeline(
         catch (RecordConflictException conflict)
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, conflict.ServerMessage);
+        }
+        finally
+        {
+            if (!saved)
+            {
+                additions.Discard();
+            }
         }
     }
 

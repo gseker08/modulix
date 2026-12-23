@@ -33,7 +33,7 @@ public class LookupTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFa
         using var otherAdmin = await LoginAsync(b.Admin);
 
         var defaults = (await rep.GetFromJsonAsync<List<LookupDto>>("/api/lookups"))!;
-        Assert.Equal(31, defaults.Count); // CRM lookup'ları + Core'un "Bildirim gönder" alıcısı (core.notification.recipient)
+        Assert.Equal(33, defaults.Count); // CRM lookup'ları + Core'un "Bildirim gönder" alıcısı (core.notification.recipient)
         var contactCompany = defaults.Single(l => l.Key == ContactCompany);
         Assert.True(contactCompany.Searchable);
         Assert.False(contactCompany.Customized);
@@ -218,6 +218,32 @@ public class LookupTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFa
         Assert.Equal(HttpStatusCode.UnprocessableEntity, activity.StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await repA.PostAsJsonAsync(
             "/api/crm/activities", new SaveActivityRequest("Uyumlu", CompanyId: acme.Id, ContactId: alice.Id, OpportunityId: rightContact.Id))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sales_document_link_lookups_include_passive_records_and_follow_tenant_and_target_permission()
+    {
+        const string key = "crm.sales-document-link.competitor";
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var admin = await LoginAsync(a.Admin);
+        using var otherAdmin = await LoginAsync(b.Admin);
+        using var rep = await LoginAsync(a.RepA);
+
+        var passive = await PostAsync<CompetitorDto>(admin, "/api/crm/competitors", new SaveCompetitorRequest("Bağ Rakibi Pasif", IsActive: false));
+        var foreign = await PostAsync<CompetitorDto>(otherAdmin, "/api/crm/competitors", new SaveCompetitorRequest("Bağ Rakibi Yabancı"));
+
+        // Pasif rakip bağlanabildiği için aramada gelir; başka tenant'ın kaydı arama ve çözümlemede yoktur.
+        var page = (await admin.GetFromJsonAsync<LookupPageDto>(SearchUrl(key, "Bağ Rakibi")))!;
+        Assert.Equal([passive.Id], page.Items.Select(i => i.Id));
+        var resolved = (await ResolveAsync(admin, key, foreign.Id)).Items.Single();
+        Assert.True(resolved.Unavailable);
+        Assert.Null(resolved.Label);
+
+        // Erişim hedef kaydın iznine bağlıdır: satış belgesi ve rakip okuma izni olmayan temsilci sonuç alamaz.
+        Assert.Equal(HttpStatusCode.Forbidden, (await rep.GetAsync(SearchUrl(key, "Bağ Rakibi"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await rep.GetAsync(SearchUrl("crm.sales-document-link.product", null))).StatusCode);
+        Assert.True((await ResolveAsync(rep, key, passive.Id)).Items.Single().Unavailable);
     }
 
     private static async Task<string> ErrorsOfAsync(HttpResponseMessage response) =>

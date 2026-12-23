@@ -17,7 +17,8 @@ public interface ICalendarFeedReader
 /// <summary>
 /// Takvim akışı okuyucusu. Bu okuma kayıt boru hattını bilerek atlar: sistem kimliğiyle ("crm.calendar-feed", yalnız aktivite okuma) oturumsuz okuma;
 /// yalnız bağlantı sahibinin sorumlusu olduğu aktiviteler okunur, sahibi kendi kaydını her kapsamda görür; not ve katılımcı verilmez, özel aktivite
-/// yalnız "Meşgul" olarak görünür. Geçersiz biçim, bilinmeyen/iptal/süresi dolmuş belirteç, kapalı ayar ve etkin olmayan üye ayırt edilmez: hepsi <c>null</c>.
+/// yalnız "Meşgul" olarak görünür. Geçersiz biçim, bilinmeyen/iptal/süresi dolmuş belirteç, kapalı ayar, etkin olmayan üye ve aktivite okuma izni
+/// kalmamış sahip ayırt edilmez: hepsi <c>null</c>. İzin geri verilince aynı bağlantı yeniden çalışır.
 /// </summary>
 internal sealed class CalendarFeedReader(
     CrmStoreContext context, ITenantSettingReader settings, ITenantMembers members, IRecipientLanguage languages, TimeProvider time) : ICalendarFeedReader
@@ -37,7 +38,7 @@ internal sealed class CalendarFeedReader(
         string hash = QuoteTokens.Hash(token!);
         DateTimeOffset now = time.GetUtcNow();
         CalendarFeed? feed = await context.Data.Set<CalendarFeed>().AsNoTracking().FirstOrDefaultAsync(f => f.TokenHash == hash, cancellationToken);
-        if (feed is null || !feed.IsActive(now) || !await members.IsActiveMemberAsync(feed.UserId, cancellationToken))
+        if (feed is null || !feed.IsActive(now) || !await members.HasPermissionAsync(feed.UserId, CrmModule.Permissions.ActivitiesRead, cancellationToken))
         {
             return null;
         }

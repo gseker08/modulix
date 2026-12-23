@@ -117,7 +117,7 @@ internal sealed class TenantSettingRecordStore(
     public async Task<RecordData> CreateAsync(JsonObject values, CancellationToken cancellationToken)
     {
         var key = ReadString(values, KeyField)!;
-        var value = ReadString(values, ValueField)!;
+        var value = Canonical(key, ReadString(values, ValueField)!, catalog.FindSetting(key)?.Definition.DefaultValue);
         await EnsureWritableAsync(key, value, cancellationToken);
         var setting = new TenantSetting(key, value, ResolveCompanyId(key));
         db.TenantSettings.Add(setting);
@@ -147,8 +147,9 @@ internal sealed class TenantSettingRecordStore(
         }
 
         EnsureVersion(setting, expectedVersion);
-        await EnsureWritableAsync(setting.Key, ReadString(values, ValueField)!, cancellationToken);
-        setting.SetValue(ReadString(values, ValueField)!);
+        var value = Canonical(setting.Key, ReadString(values, ValueField)!, setting.Value);
+        await EnsureWritableAsync(setting.Key, value, cancellationToken);
+        setting.SetValue(value);
         return ToData(setting);
     }
 
@@ -164,6 +165,12 @@ internal sealed class TenantSettingRecordStore(
         db.TenantSettings.Remove(setting);
         return true;
     }
+
+    // ADR-0075: okuma denetimi listesi kanonik yazılır; kayıtlı değerde duran kalkmış tür anahtarı ayıklanır.
+    private string Canonical(string key, string value, string? stored) =>
+        value is not null && ReadAuditRules.ModuleOfSettingKey(key) is { } auditModule
+            ? ReadAuditRules.Canonicalize(catalog, auditModule, value, stored)
+            : value!;
 
     // Tanımı kaldırılmış ayar veya modülü kapalı ayar yazılamaz; değer tanıma uymalıdır.
     private async Task EnsureWritableAsync(string key, string value, CancellationToken cancellationToken)
@@ -186,7 +193,7 @@ internal sealed class TenantSettingRecordStore(
             throw new RecordValidationException([new RecordFieldError(ValueField, featureError)]);
         }
 
-        // ADR-0075: okuma denetimi listesinde yalnız modülün denetlenen kayıt türleri.
+        // ADR-0075: okuma denetimi listesinde yalnız modülün okuma denetimine girebilen kayıt türleri.
         if (ReadAuditRules.ModuleOfSettingKey(key) is { } auditModule
             && ReadAuditRules.Validate(catalog, auditModule, value) is { } auditError)
         {
