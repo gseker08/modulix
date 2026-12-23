@@ -112,8 +112,8 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
     {
         var (tenant, user, client) = await StartAsync();
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync(client, NewCode("ok"), "bozuk-durum")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync(client, NewCode("ok"), null)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await CompleteAsync(client, NewCode("ok"), "bozuk-durum")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await CompleteAsync(client, NewCode("ok"), null)).StatusCode);
 
         Guid membershipId;
         using (var scope = factory.OpenScope(tenant.Id))
@@ -130,7 +130,7 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
         }));
 
         var expired = await CompleteAsync(client, NewCode("ok"), StateExpiringAt(DateTimeOffset.UtcNow.AddMinutes(-1)));
-        Assert.Equal(HttpStatusCode.BadRequest, expired.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, expired.StatusCode);
 
         string state = StateExpiringAt(DateTimeOffset.UtcNow.AddMinutes(5));
         Assert.Equal(HttpStatusCode.OK, (await CompleteAsync(client, NewCode("ok"), state)).StatusCode);
@@ -151,7 +151,7 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
         var (_, state) = await BeginAsync(client);
         string code = NewCode(kind);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync(client, code, state)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await CompleteAsync(client, code, state)).StatusCode);
 
         Assert.False((await client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.Connected);
         Assert.Empty(Google.Revoked);
@@ -214,8 +214,8 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
         var (_, state) = await BeginAsync(clientA);
 
         string code = NewCode("ok");
-        Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync(clientB, code, state)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync(colleague, code, state)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await CompleteAsync(clientB, code, state)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await CompleteAsync(colleague, code, state)).StatusCode);
         Assert.False(Google.Exchanges.ContainsKey(code));
 
         Assert.Equal(HttpStatusCode.OK, (await CompleteAsync(clientA, code, state)).StatusCode);
@@ -249,7 +249,7 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
 
         await SelectTenantAsync(client, tenantB);
         string code = NewCode("ok");
-        Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync(client, code, state)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await CompleteAsync(client, code, state)).StatusCode);
         Assert.False(Google.Exchanges.ContainsKey(code));
         Assert.False((await client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.Connected);
 
