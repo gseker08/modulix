@@ -110,8 +110,8 @@ internal sealed class OpportunityRecordStore(CrmStoreContext context) : CrmRecor
             ? q.Where(o => o.Status == OpportunityStatus.Lost && o.WinningCompetitorId != null
                 && ctx.Data.Set<OpportunityCompetitor>().Any(c => c.Id == o.WinningCompetitorId && c.OpportunityId == o.Id && c.CompetitorId == id))
             : null,
-        // Belirli fırsatlar (en çok 50 kimlik, virgülle ayrık): ekranda listelenen kayıtlar için sayfa sınırından bağımsız sorgu.
-        ["ids"] = (q, v, _) => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 and <= 50 } parts
+        // Belirli fırsatlar (en çok CompetitorSummaryLimits.Opportunities kimlik, virgülle ayrık): ekranda listelenen kayıtlar için sayfa sınırından bağımsız sorgu.
+        ["ids"] = (q, v, _) => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 and <= Modulix.Shared.Crm.CompetitorSummaryLimits.Opportunities } parts
             && parts.Select(FilterValue.Id).ToList() is var ids && ids.All(i => i is not null) && ids.Select(i => i!.Value).ToList() is var list
             ? q.Where(o => list.Contains(o.Id))
             : null,
