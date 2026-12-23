@@ -49,6 +49,13 @@ internal static class LogisticsEndpoints
         return null;
     }
 
+    // Geçersiz dağıtım tipi sorgu parametresi hatasıdır (400). Denetim serviste, izinden sonra yapılır (yetkisize 403); burada yalnız yanıt kodu seçilir.
+    private static IResult ProfitabilityProblem(Core.Contracts.Records.RecordError error) =>
+        error.FieldErrors?.FirstOrDefault(e => e.Field == "allocation") is { } invalid
+            ? Results.ValidationProblem(
+                new Dictionary<string, string[]> { [invalid.Field] = [invalid.Message] }, statusCode: StatusCodes.Status400BadRequest)
+            : RecordProblems.ToProblem(error);
+
     private static readonly Dictionary<string, string> EntityOf = new(StringComparer.Ordinal)
     {
         ["requests"] = LogisticsModule.Entities.TransportRequest,
@@ -94,6 +101,11 @@ internal static class LogisticsEndpoints
         // Masrafı başka sefere aktarma (ADR-0038 bölüm 28): yalnızca iptal edilen seferin beklemedeki masrafı; izin, gerekçe ve kurallar serviste ve depoda.
         group.MapPost("/expenses/{id:guid}/transfer", async (Guid id, TransferExpenseRequest request, ILogisticsWorkflow workflow, CancellationToken ct) =>
             ToResponse(await workflow.TransferExpenseAsync(id, request.TripId, request.Version, request.Reason, ct)));
+
+        // Kârlılık dağıtım tipi: iptal edilen sefer dışında her durumda (tamamlanmış sefer dahil) yalnız bu alan yazılır.
+        group.MapPut("/trips/{id:guid}/cost-allocation", async (Guid id, SetTripCostAllocationRequest request, ILogisticsWorkflow workflow, CancellationToken ct) =>
+            ToResponse(await workflow.SetTripCostAllocationAsync(id, request.CostAllocation, request.Version, ct)))
+            .RequirePermission(LogisticsModule.Permissions.TripsWrite);
 
         // Teslim (dilim 6): yoldaki sevkiyat teslim edilir, kısmen teslim edilir ya da teslim edilemez. Değişmez teslim kanıtı, durum ve iş olayı tek işlemde
         // yazılır. Yazan POST salt okunur lisans evresinde 403'tür; sunucu zamanı verir, istemci zamanı yok sayılır.
@@ -166,7 +178,8 @@ internal static class LogisticsEndpoints
         });
 
         // Sefer kârlılığı (dilim 9b ilk adım, ADR-0038 K11): yalnız tamamlanmış seferler, kur çevrimi yok. Üç izin (navlun, sefer, masraf okuma) serviste
-        // sorgudan önce denetlenir; from/to yyyy-MM-dd zorunlu, en çok 366 gün (aksi 400). Yazmaz; CSV denetim kaydı yazar.
+        // sorgudan önce denetlenir; from/to yyyy-MM-dd zorunlu, en çok 366 gün (aksi 400). Yazmaz; CSV denetim kaydı yazar. Müşteri ve güzergâh uçlarında
+        // allocation (none|freight|weight|equal) ortak sefer maliyetinin dağıtım tipidir; verilmezse firma ayarı, bilinmeyen değer 400.
         group.MapGet("/profitability/trips", async (string? from, string? to, int? page, int? pageSize, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
         {
             if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
@@ -185,26 +198,26 @@ internal static class LogisticsEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         });
 
-        group.MapGet("/profitability/customers", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
+        group.MapGet("/profitability/customers", async (string? from, string? to, string? allocation, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
         {
             if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
             {
                 return problem;
             }
 
-            var result = await profitability.CustomersAsync(start, end, ct);
-            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+            var result = await profitability.CustomersAsync(start, end, allocation, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ProfitabilityProblem(result.Error!);
         });
 
-        group.MapGet("/profitability/routes", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
+        group.MapGet("/profitability/routes", async (string? from, string? to, string? allocation, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
         {
             if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
             {
                 return problem;
             }
 
-            var result = await profitability.RoutesAsync(start, end, ct);
-            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+            var result = await profitability.RoutesAsync(start, end, allocation, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ProfitabilityProblem(result.Error!);
         });
 
         group.MapGet("/profitability/trips/export", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
@@ -220,17 +233,17 @@ internal static class LogisticsEndpoints
                 : RecordProblems.ToProblem(result.Error!);
         });
 
-        group.MapGet("/profitability/routes/export", async (string? from, string? to, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
+        group.MapGet("/profitability/routes/export", async (string? from, string? to, string? allocation, Modulix.Modules.Logistics.Profitability.ITripProfitability profitability, CancellationToken ct) =>
         {
             if (ParseProfitabilityRange(from, to, out DateOnly start, out DateOnly end) is { } problem)
             {
                 return problem;
             }
 
-            var result = await profitability.ExportRoutesAsync(start, end, ct);
+            var result = await profitability.ExportRoutesAsync(start, end, allocation, ct);
             return result.IsSuccess
                 ? Results.File(System.Text.Encoding.UTF8.GetBytes(result.Value!), "text/csv; charset=utf-8", $"lojistik-karlilik-guzergah-{start:yyyy-MM-dd}-{end:yyyy-MM-dd}.csv")
-                : RecordProblems.ToProblem(result.Error!);
+                : ProfitabilityProblem(result.Error!);
         });
 
         group.MapGet("/trips/{id:guid}/check", async (Guid id, ITripPlanner planner, CancellationToken ct) =>

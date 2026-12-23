@@ -1,7 +1,7 @@
 @* Sefer formu (ADR-0038 dilim 5); Seferler ekranı kullanır. Düzen firmanın form düzenine (ADR-0021) göre çizilir; kayıt genel kayıt uçlarından
    yapılır (/api/records/logistics.trip). Durum bu formdan değişmez: üstteki eylem çubuğu (LogisticsActionsBar) planı onaylar, sefere çıkarır,
    tamamlar ya da iptal eder. Kayıtlı seferde formun altında uygunluk denetimi (TripCheckPanel) ve durak/sevkiyat paneli (TripStopsPanel) vardır.
-   Yalnızca planlanan sefer düzenlenir; sunucu da reddeder. *@
+   Yalnızca planlanan sefer düzenlenir; sunucu da reddeder. Tek istisna kârlılık dağıtım tipidir: iptal edilmemiş seferde ayrı uçtan değiştirilir. *@
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 @inject FormLayouts Layouts
@@ -45,6 +45,22 @@
         @if (WarehouseLabels.Text(Record, "statusReason") is { Length: > 0 } note)
         {
             <div class="alert @(Status == "cancelled" ? "alert-info" : "alert-warning")" role="status">@note</div>
+        }
+    }
+
+    @if (CanChangeAllocation)
+    {
+        @* Seçim formun "kaydedilmemiş değişiklik" izlemesine karışmaz; kendi ucundan kaydedilir. *@
+        <section class="list-toolbar" aria-label="@Texts.Get("logistics.trip-form.allocation")" @oninput:stopPropagation="true">
+            <label for="trip-allocation-change">@Texts.Get("logistics.trip-form.allocation")</label>
+            <select id="trip-allocation-change" class="form-select w-auto" disabled="@allocationBusy" @bind="allocationChoice">
+                @AllocationChoices
+            </select>
+            <button type="button" class="btn btn-tonal" disabled="@allocationBusy" aria-busy="@(allocationBusy ? "true" : "false")" @onclick="SaveAllocationAsync">@Texts.Get("common.save")</button>
+        </section>
+        @if (allocationError is not null)
+        {
+            <div class="alert alert-danger" role="alert">@allocationError</div>
         }
     }
 
@@ -107,6 +123,13 @@
                         <datalist id="trip-currencies"><option value="TRY"></option><option value="EUR"></option><option value="USD"></option><option value="GBP"></option></datalist>
                         <FieldError Field="settlementCurrency" Errors="errors" />
                         break;
+                    case "costAllocation":
+                        <label class="@f.LabelClass()" for="trip-allocation">@f.Label</label>
+                        <select id="trip-allocation" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.CostAllocation">
+                            @AllocationChoices
+                        </select>
+                        <FieldError Field="costAllocation" Errors="errors" />
+                        break;
                 }
             </Field>
         </LayoutForm>
@@ -145,6 +168,9 @@
     private RecordResponse? source;
     private bool initialized;
     private int refresh;
+    private string allocationChoice = string.Empty;
+    private string? allocationError;
+    private bool allocationBusy;
 
     /// <summary>Düzenlenecek sefer; null ise yeni sefer.</summary>
     [Parameter] public RecordResponse? Record { get; set; }
@@ -172,6 +198,19 @@
         ? Texts.Get("logistics.trip-form.locked-ready")
         : Texts.Get("logistics.trip-form.locked-other");
 
+    // Planlanan seferde alan formdan kaydedilir; iptal edilen seferde sunucu reddeder.
+    private bool CanChangeAllocation => Record is not null && Status is not ("planning" or "cancelled") && Session.Can(LogisticsAccess.TripsWrite);
+
+    // Boş seçenek "Firma ayarı"dır: sefere tip yazılmaz.
+    private RenderFragment AllocationChoices =>
+        @<text>
+            <option value="">@Texts.Get("logistics.trip-form.allocation-default")</option>
+            @foreach (string option in LogisticsLabels.CostAllocationOptions)
+            {
+                <option value="@option">@LogisticsLabels.CostAllocation(option)</option>
+            }
+        </text>;
+
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(LogisticsAccess.TripEntityKey)];
 
     protected override async Task OnInitializedAsync()
@@ -198,11 +237,14 @@
                 TrailerId = WarehouseLabels.Id(r, "trailerId"), DriverId = WarehouseLabels.Id(r, "driverId"), CoDriverId = WarehouseLabels.Id(r, "coDriverId"),
                 CarrierPartyId = WarehouseLabels.Id(r, "carrierPartyId"), Notes = r.Values["notes"]?.GetValue<string>(),
                 SettlementAmount = r.Values["settlementAmount"]?.GetValue<decimal>(), SettlementCurrency = r.Values["settlementCurrency"]?.GetValue<string>() ?? "TRY",
+                CostAllocation = r.Values["costAllocation"]?.GetValue<string>() ?? string.Empty,
                 Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
             }
             : new TripForm { PlannedStart = DateOnly.FromDateTime(DateTime.Now).AddDays(1), SettlementCurrency = "TRY" };
         errors = null;
         message = null;
+        allocationChoice = form.CostAllocation;
+        allocationError = null;
         refresh++;
     }
 
@@ -233,6 +275,7 @@
             ["driverId"] = form.DriverId?.ToString(),
             ["coDriverId"] = form.CoDriverId?.ToString(),
             ["carrierPartyId"] = form.CarrierPartyId?.ToString(),
+            ["costAllocation"] = string.IsNullOrEmpty(form.CostAllocation) ? null : form.CostAllocation,
             ["notes"] = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim(),
             ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
         };
@@ -261,6 +304,29 @@
 
         errors = result.FieldErrors;
         message = result.Error;
+    }
+
+    private async Task SaveAllocationAsync()
+    {
+        if (Record is null)
+        {
+            return;
+        }
+
+        allocationBusy = true;
+        allocationError = null;
+        var request = new SetTripCostAllocationRequest(string.IsNullOrEmpty(allocationChoice) ? null : allocationChoice, Record.Version);
+        var result = await Api.PutAsync<RecordResponse>($"/api/logistics/trips/{Record.Id}/cost-allocation", request);
+        allocationBusy = false;
+
+        if (!result.IsSuccess)
+        {
+            allocationError = result.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.saved"));
+        await Saved.InvokeAsync(result.Value!);
     }
 
     /// <summary>Eylem çalışınca seferin yeni hali sayfaya iletilir (durum, sürüm).</summary>
@@ -296,5 +362,7 @@
         public string SettlementCurrency { get; set; } = "TRY";
 
         public string? Notes { get; set; }
+
+        public string CostAllocation { get; set; } = string.Empty;
     }
 }

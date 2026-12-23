@@ -115,6 +115,15 @@ internal static class Field
             CreateOnly = createOnly,
         };
 
+    /// <summary>Sabit anahtar listesinden isteğe bağlı tek değer; boş gönderilirse alan temizlenir.</summary>
+    public static RecordField<T> OptionalChoice<T>(string name, IReadOnlyCollection<string> allowed, Func<T, string?> get, Action<T, string?> set) =>
+        new(name, required: false, nullable: true, node =>
+                node.GetValueKind() == JsonValueKind.String && node.GetValue<string>().Trim() is var key && allowed.Contains(key)
+                    ? ParsedValue.Of(key)
+                    : ParsedValue.Fail(ServerMessages.Validation.OneOf(string.Join(", ", allowed))),
+            e => get(e),
+            (e, v) => set(e, (string?)v));
+
     /// <summary>Firmanın seçim listesinden bir değer (Y9b). Listede olup olmadığını depo aktif tenant'ın listesine bakarak denetler.</summary>
     public static RecordField<T> ListChoice<T>(string name, string listKey, Func<T, string?> get, Action<T, string?> set, bool required = true) =>
         new(name, required: false, nullable: !required, node =>

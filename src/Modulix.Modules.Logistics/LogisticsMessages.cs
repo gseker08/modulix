@@ -278,6 +278,9 @@ internal static class LogisticsMessages
         public static ServerMessage PlannedOnlyEdit =>
             ServerMessage.Of("logistics.server.trip.planned-only-edit", "Yalnızca planlanan sefer düzenlenir; hazır seferi önce planlamaya geri alın.");
 
+        public static ServerMessage CostAllocationCancelled =>
+            ServerMessage.Of("logistics.server.trip.cost-allocation-cancelled", "İptal edilen seferin maliyet dağıtım tipi değiştirilemez.");
+
         public static ServerMessage PlannedEndBeforeStart =>
             ServerMessage.Of("logistics.server.trip.planned-end-before-start", "Bitiş günü başlangıç gününden önce olamaz.");
 
@@ -519,6 +522,9 @@ internal static class LogisticsMessages
 
         public static ServerMessage TooManyTrips(string limit) =>
             ServerMessage.Of("logistics.server.profitability.too-many-trips", "Aralıkta {0} seferden fazla tamamlanmış sefer var; aralığı daraltın.", limit);
+
+        public static ServerMessage InvalidAllocation =>
+            ServerMessage.Of("logistics.server.profitability.invalid-allocation", "Dağıtım tipi none, freight, weight ya da equal olmalıdır.");
     }
     /// <summary>Müşteri takip bağlantısı.</summary>
     public static class Tracking

@@ -203,6 +203,7 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         builder.Property(t => t.StatusReason).HasMaxLength(Trip.ReasonMaxLength);
         builder.Property(t => t.SettlementAmount).HasPrecision(18, 2);
         builder.Property(t => t.SettlementCurrency).HasMaxLength(LogisticsEntity.CurrencyLength).IsFixedLength().IsUnicode(false);
+        builder.Property(t => t.CostAllocation).HasMaxLength(20);
 
         builder.HasIndex(t => new { t.TenantId, t.Number }).IsUnique().HasDatabaseName("UX_Trips_Number");
         builder.HasIndex(t => new { t.TenantId, t.Status, t.PlannedStart }).HasDatabaseName("IX_Trips_Status");

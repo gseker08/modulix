@@ -189,6 +189,9 @@ public sealed record RunLogisticsActionRequest(string Action, long Version, stri
 /// <summary>İptal edilen seferin beklemedeki masrafını başka sefere aktarma isteği (ADR-0038 bölüm 28); gerekçe zorunludur.</summary>
 public sealed record TransferExpenseRequest(Guid TripId, long Version, string? Reason);
 
+/// <summary>Seferin kârlılık dağıtım tipi (none, freight, weight, equal); boş değer seferin tipini temizler (firma ayarı uygulanır).</summary>
+public sealed record SetTripCostAllocationRequest(string? CostAllocation, long Version);
+
 /// <summary>Seferin uygunluk denetimi (ADR-0038 dilim 5): engel varsa plan onaylanmaz; uyarılar onayla birlikte seferde saklanır.</summary>
 public sealed record TripCheckDto(bool CanConfirm, IReadOnlyList<TripCheckIssueDto> Issues, TripLoadDto Load);
 

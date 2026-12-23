@@ -22,6 +22,17 @@
     <div class="list-toolbar">
         <input class="form-control w-auto" type="date" aria-label="@Texts.Get("logistics.profitability.from")" @bind="from" @bind:after="ReloadAsync" />
         <input class="form-control w-auto" type="date" aria-label="@Texts.Get("logistics.profitability.to")" @bind="to" @bind:after="ReloadAsync" />
+        @if (view != "trips" && DefaultAllocation is { } fallback)
+        {
+            <select class="form-select w-auto" aria-label="@Texts.Get("logistics.profitability.allocation")" value="@(allocation ?? string.Empty)" @onchange="ChooseAllocationAsync">
+                <option value="">@Texts.Get("logistics.profitability.allocation.trip")</option>
+                @foreach (string option in LogisticsLabels.CostAllocationOptions)
+                {
+                    <option value="@option">@LogisticsLabels.CostAllocation(option)</option>
+                }
+            </select>
+            <small class="text-muted">@Texts.Get("logistics.profitability.allocation.default", LogisticsLabels.CostAllocation(fallback))</small>
+        }
         <span class="list-toolbar-spacer"></span>
         <a class="btn btn-ghost" href="@ExportUrl" download="kar-lilik.csv"><AppIcon Name="arrow-down" Size="16" /> @Texts.Get("logistics.profitability.csv")</a>
     </div>
@@ -130,6 +141,8 @@
                         <th scope="col">@Texts.Get("logistics.profitability.col.direct-trips")</th>
                         <th scope="col">@Texts.Get("logistics.profitability.col.direct-cost")</th>
                         <th scope="col">@Texts.Get("logistics.profitability.col.direct-margin")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.allocated-cost")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.total-margin")</th>
                         <th scope="col">@Texts.Get("logistics.profitability.col.unallocated")</th>
                     </tr>
                 </thead>
@@ -144,6 +157,14 @@
                             <td data-label="@Texts.Get("logistics.profitability.col.direct-trips")">@row.DirectTripCount.ToString("N0", Regional.Numbers)</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.direct-cost")">@Money(row.DirectCost, row.Currency)</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.direct-margin")" class="@MarginClass(row.DirectMargin)">@Money(row.DirectMargin, row.Currency)@Percent(row.DirectMarginPercent)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.allocated-cost")">
+                                @Money(row.AllocatedCost, row.Currency)
+                                @if (row.AllocatedCost is not null)
+                                {
+                                    <small class="text-muted">@Texts.Get("logistics.profitability.trip-count", row.AllocatedTripCount)</small>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.total-margin")" class="@MarginClass(row.TotalMargin)">@Money(row.TotalMargin, row.Currency)@Percent(row.TotalMarginPercent)</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.unallocated")">@row.UnallocatedTripCount.ToString("N0", Regional.Numbers)</td>
                         </tr>
                     }
@@ -171,6 +192,8 @@
                         <th scope="col">@Texts.Get("logistics.profitability.col.direct-trips")</th>
                         <th scope="col">@Texts.Get("logistics.profitability.col.direct-cost")</th>
                         <th scope="col">@Texts.Get("logistics.profitability.col.direct-margin")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.allocated-cost")</th>
+                        <th scope="col">@Texts.Get("logistics.profitability.col.total-margin")</th>
                         <th scope="col">@Texts.Get("logistics.profitability.col.unallocated")</th>
                     </tr>
                 </thead>
@@ -199,6 +222,14 @@
                             <td data-label="@Texts.Get("logistics.profitability.col.direct-trips")">@row.DirectTripCount.ToString("N0", Regional.Numbers)</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.direct-cost")">@Money(row.DirectCost, row.Currency)</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.direct-margin")" class="@MarginClass(row.DirectMargin)">@Money(row.DirectMargin, row.Currency)@Percent(row.DirectMarginPercent)</td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.allocated-cost")">
+                                @Money(row.AllocatedCost, row.Currency)
+                                @if (row.AllocatedCost is not null)
+                                {
+                                    <small class="text-muted">@Texts.Get("logistics.profitability.trip-count", row.AllocatedTripCount)</small>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("logistics.profitability.col.total-margin")" class="@MarginClass(row.TotalMargin)">@Money(row.TotalMargin, row.Currency)@Percent(row.TotalMarginPercent)</td>
                             <td data-label="@Texts.Get("logistics.profitability.col.unallocated")">@row.UnallocatedTripCount.ToString("N0", Regional.Numbers)</td>
                         </tr>
                     }
@@ -225,6 +256,12 @@
     private RouteProfitabilityDto? routes;
     private string? message;
     private bool loading = true;
+    // Boşsa parametre gönderilmez; sunucu her seferi kendi tipiyle, tipi boş olanı firma ayarıyla dağıtır. Seçim ayarı değiştirmez.
+    private string? allocation;
+
+    private string? DefaultAllocation => customers?.DefaultAllocation ?? routes?.DefaultAllocation;
+
+    private string AllocationQuery => allocation is null ? string.Empty : $"&allocation={allocation}";
 
     private IReadOnlyList<ViewOption> ViewOptions =>
     [
@@ -236,7 +273,7 @@
     private string Range => $"from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
 
     // Güzergâhlar görünümünde güzergâh kırılımı, diğer görünümlerde sefer tablosu indirilir.
-    private string ExportUrl => $"api/logistics/profitability/{(view == "routes" ? "routes" : "trips")}/export?{Range}";
+    private string ExportUrl => $"api/logistics/profitability/{(view == "routes" ? "routes" : "trips")}/export?{Range}{(view == "routes" ? AllocationQuery : string.Empty)}";
 
     private bool CanReadLanes => Session.Can(LogisticsAccess.LanesRead);
 
@@ -252,21 +289,34 @@
         loading = true;
         message = null;
         await LoadTripsAsync(1);
+        await LoadBreakdownsAsync();
+        loading = false;
+    }
+
+    private async Task ChooseAllocationAsync(ChangeEventArgs args)
+    {
+        allocation = args.Value?.ToString() is { Length: > 0 } chosen ? chosen : null;
+        loading = true;
+        message = null;
+        await LoadBreakdownsAsync();
+        loading = false;
+    }
+
+    private async Task LoadBreakdownsAsync()
+    {
         if (message is null)
         {
-            var result = await Api.GetAsync<CustomerProfitabilityDto>($"/api/logistics/profitability/customers?{Range}");
+            var result = await Api.GetAsync<CustomerProfitabilityDto>($"/api/logistics/profitability/customers?{Range}{AllocationQuery}");
             customers = result.Value;
             message = result.Error;
         }
 
         if (message is null)
         {
-            var result = await Api.GetAsync<RouteProfitabilityDto>($"/api/logistics/profitability/routes?{Range}");
+            var result = await Api.GetAsync<RouteProfitabilityDto>($"/api/logistics/profitability/routes?{Range}{AllocationQuery}");
             routes = result.Value;
             message = result.Error;
         }
-
-        loading = false;
     }
 
     private async Task LoadTripsAsync(int pageNumber)

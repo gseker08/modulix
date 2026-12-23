@@ -270,6 +270,14 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         [Domain.Trip.Statuses.Cancelled] = "İptal edildi",
     };
 
+    private static readonly Dictionary<string, string> CostAllocationLabels = new()
+    {
+        [Domain.CostAllocations.None] = "Dağıtma",
+        [Domain.CostAllocations.Freight] = "Navlun payı",
+        [Domain.CostAllocations.Weight] = "Ağırlık payı",
+        [Domain.CostAllocations.Equal] = "Sevkiyat başına eşit",
+    };
+
     public static IReadOnlyDictionary<string, string> StopTypeLabels { get; } = new Dictionary<string, string>
     {
         [Domain.TripStop.Types.Loading] = "Yükleme",
@@ -295,6 +303,9 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
 
         /// <summary>Talep yanıtı hedef süresi (saat, 1..720); boşsa hedef yoktur.</summary>
         public const string RequestResponseTargetHours = "logistics.request-response-target-hours";
+
+        /// <summary>Kârlılık raporunda ortak sefer maliyetinin dağıtım tipi (<see cref="Domain.CostAllocations"/>); varsayılan navlun payı.</summary>
+        public const string CostAllocation = "logistics.profitability.cost-allocation";
     }
 
     /// <summary>Sefer iptalinde bekleyen masraflar: beklemede kalır, onaylayan karar verir (varsayılan) ya da iptalle aynı işlemde reddedilir.</summary>
@@ -339,6 +350,17 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
             MaxLength = 3,
             Pattern = @"^([1-9]\d?|[1-6]\d\d|7[01]\d|720)$",
             PatternMessage = "1 ile 720 arasında bir tam sayı yazın.",
+        },
+        new(SettingKeys.CostAllocation, "Kârlılık: ortak sefer maliyeti dağıtımı", "Lojistik", SettingType.Choice, Domain.CostAllocations.Freight)
+        {
+            Description = "Kârlılık raporunun müşteri ve güzergâh kırılımında ortak seferin maliyeti nasıl dağıtılsın? Dağıtma: yalnız dağıtılmayan sefer olarak sayılır. Navlun payı, ağırlık payı ya da sevkiyat başına eşit dağıtılabilir. Navlunsuz sevkiyatı olan ya da para birimi karışık sefer dağıtılmaz.",
+            Options =
+            [
+                new SettingOption(Domain.CostAllocations.None, "Dağıtma"),
+                new SettingOption(Domain.CostAllocations.Freight, "Navlun payı"),
+                new SettingOption(Domain.CostAllocations.Weight, "Ağırlık payı"),
+                new SettingOption(Domain.CostAllocations.Equal, "Sevkiyat başına eşit"),
+            ],
         },
     ];
 
@@ -565,10 +587,14 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
             ["number"] = "Sefer no", ["plannedStart"] = "Planlanan başlangıç", ["plannedEnd"] = "Planlanan bitiş", ["vehicleId"] = "Araç",
             ["trailerId"] = "Dorse", ["driverId"] = "Sürücü", ["coDriverId"] = "İkinci sürücü", ["carrierPartyId"] = "Taşıyıcı firma",
             ["settlementAmount"] = "Hakediş", ["settlementCurrency"] = "Hakediş para birimi",
-            ["notes"] = "Notlar", ["status"] = "Durum", ["statusReason"] = "Not / gerekçe",
+            ["costAllocation"] = "Maliyet dağıtım tipi", ["notes"] = "Notlar", ["status"] = "Durum", ["statusReason"] = "Not / gerekçe",
         }, "number")
         {
-            Options = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["status"] = TripStatusLabels },
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["status"] = TripStatusLabels,
+                ["costAllocation"] = CostAllocationLabels,
+            },
             References = new Dictionary<string, string> { ["carrierPartyId"] = SharedEntities.Party },
         },
         new(Entities.TripStop, "Sefer durağı", Permissions.TripsRead, new Dictionary<string, string>

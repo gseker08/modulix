@@ -431,6 +431,11 @@ public sealed class Trip : LogisticsCompanyEntity
     /// <summary>Hakedişin para birimi (ISO 4217, üç harf); tutar varsa zorunludur.</summary>
     public string? SettlementCurrency { get; internal set; }
 
+    /// <summary>
+    /// Kârlılık raporunda bu seferin ortak maliyetinin dağıtım tipi (<see cref="CostAllocations"/>); boşsa firma ayarı uygulanır.
+    /// </summary>
+    public string? CostAllocation { get; internal set; }
+
     public string? Notes { get; internal set; }
 
     /// <summary>Durum yalnızca iş akışı komutuyla değişir (K7).</summary>
