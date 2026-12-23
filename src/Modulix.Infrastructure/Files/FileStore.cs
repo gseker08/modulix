@@ -18,6 +18,7 @@ namespace Modulix.Infrastructure.Files;
 /// <summary>
 /// Kayıtlara bağlı dosyalar (ADR-0040). Erişim bağlı kaydın erişimidir ve her istekte yeniden sorulur: kaydı <see cref="IRecordPipeline.GetAsync"/> ile
 /// okuyamayan için dosya yoktur (bulunamadı); yazma ayrıca kayıt türünde güncelleme izni ve yazılabilir modül ister. Dosya kimliğini bilmek yetki vermez.
+/// Kullanıcının yüklediği içerik, denetimlerin ardından ve depoya yazılmadan önce taranır (<see cref="IFileScanGate"/>).
 /// Yükleme ve silme <c>core.file</c> anahtarıyla denetim kaydına yazılır. Önce içerik, sonra üst veri yazılır; üst veri kaydedilemezse içerik silinir.
 /// </summary>
 internal sealed class FileStore(
@@ -30,7 +31,8 @@ internal sealed class FileStore(
     ITenantContextAccessor tenantAccessor,
     IAuditWriter audit,
     IOptions<FileStorageOptions> options,
-    ILogger<FileStore> logger) : IFileStore, IFileLimits, IModuleFiles
+    IFileScanGate scanGate,
+    ILogger<FileStore> logger) : IFileStore, IFileLimits, IModuleFiles, ILegacyFileImport, IGeneratedFileStore
 {
     public long MaxFileBytes => options.Value.MaxFileBytes;
 
@@ -48,7 +50,13 @@ internal sealed class FileStore(
         return RecordResult<IReadOnlyList<StoredFileInfo>>.Ok([.. rows.Select(ToInfo)]);
     }
 
-    public async Task<RecordResult<StoredFileInfo>> AddAsync(RecordRef record, string? fileName, Stream content, CancellationToken cancellationToken)
+    public Task<RecordResult<StoredFileInfo>> AddAsync(RecordRef record, string? fileName, Stream content, CancellationToken cancellationToken) =>
+        AddToRecordAsync(record, fileName, content, scan: true, cancellationToken);
+
+    Task<RecordResult<StoredFileInfo>> IGeneratedFileStore.AddGeneratedAsync(RecordRef record, string fileName, Stream content, CancellationToken cancellationToken) =>
+        AddToRecordAsync(record, fileName, content, scan: false, cancellationToken);
+
+    private async Task<RecordResult<StoredFileInfo>> AddToRecordAsync(RecordRef record, string? fileName, Stream content, bool scan, CancellationToken cancellationToken)
     {
         var tenant = tenantAccessor.Current;
         if (tenant is null)
@@ -95,9 +103,27 @@ internal sealed class FileStore(
             return RecordResult<StoredFileInfo>.Fail(RecordErrorCode.Conflict, ServerMessages.File.AlreadyAttached, [new RecordFieldError("file", ServerMessages.File.SameContent)]);
         }
 
-        var file = new StoredFile(record.EntityKey, record.Id, name!, contentType!, buffer.Length, hash, tenant.UserId);
-        buffer.Position = 0;
-        await blobs.PutAsync(tenant.TenantId, file.StorageKey, buffer, cancellationToken);
+        ReadOnlyMemory<byte> bytes = data.AsMemory(0, (int)buffer.Length);
+        string scanStatus = FileScanStatus.NotScanned;
+        if (scan)
+        {
+            // Tarama bütün denetimlerden sonra, depoya yazmadan önce: reddedilecek istek tarayıcıya gitmez.
+            var outcome = await scanGate.ScanAsync(record, name!, bytes, cancellationToken);
+            if (outcome.Content is not { } scanned)
+            {
+                return Invalid(outcome.Error!);
+            }
+
+            bytes = scanned.Content;
+            scanStatus = scanned.ScanStatus;
+        }
+
+        var file = new StoredFile(record.EntityKey, record.Id, name!, contentType!, bytes.Length, hash, tenant.UserId, scanStatus: scanStatus);
+        using (var stream = new MemoryStream(bytes.ToArray(), writable: false))
+        {
+            await blobs.PutAsync(tenant.TenantId, file.StorageKey, stream, cancellationToken);
+        }
+
         try
         {
             db.StoredFiles.Add(file);
@@ -200,7 +226,17 @@ internal sealed class FileStore(
 
     // ---- Modüle ait dosyalar (ADR-0040 K9): erişimi çağıran modül denetler; genel yollar yukarıda bu sınıfı dışarıda bırakır.
 
-    async Task<StoredFileInfo> IModuleFiles.AddAsync(RecordRef owner, string fileName, string contentType, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    Task<StoredFileInfo> IModuleFiles.AddAsync(RecordRef owner, string fileName, string contentType, ScannedContent content, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return AddModuleOwnedAsync(owner, fileName, contentType, content.Content, content.ScanStatus, cancellationToken);
+    }
+
+    Task<StoredFileInfo> ILegacyFileImport.ImportAsync(RecordRef owner, string fileName, string contentType, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
+        AddModuleOwnedAsync(owner, fileName, contentType, content, FileScanStatus.NotScanned, cancellationToken);
+
+    private async Task<StoredFileInfo> AddModuleOwnedAsync(
+        RecordRef owner, string fileName, string contentType, ReadOnlyMemory<byte> content, string scanStatus, CancellationToken cancellationToken)
     {
         var tenant = tenantAccessor.Current ?? throw new InvalidOperationException("Aktif tenant yok.");
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
@@ -216,7 +252,7 @@ internal sealed class FileStore(
         }
 
         var file = new StoredFile(owner.EntityKey, owner.Id, fileName, contentType, content.Length, Convert.ToHexString(SHA256.HashData(content.Span)), tenant.UserId,
-            FileClassification.ModuleOwned);
+            FileClassification.ModuleOwned, scanStatus);
         using (var stream = new MemoryStream(content.ToArray(), writable: false))
         {
             await blobs.PutAsync(tenant.TenantId, file.StorageKey, stream, cancellationToken);

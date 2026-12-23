@@ -31,7 +31,7 @@ Dosya eki bugün her modülde ayrı ve geçici çözülüyor: Destek ekleri ve t
 | `ContentType`, `SizeBytes`, `Sha256` | Tür uzantı + imzayla belirlenir (K3); istemcinin bildirdiği tür kullanılmaz |
 | `StorageKey` | Adaptörün nesne anahtarı: 32 bayt kriptografik rastgele, onaltılık. Ad, kimlik ya da içerikten türetilmez |
 | `Classification` | Erişim sınıfı. Dilim 1'de tek değer: `Internal` (yalnızca personel). Portal/paylaşım dilimi yeni sınıf ekler; sınıfı bilmeyen indirme yolu reddeder |
-| `ScanStatus` | `NotScanned` (dilim 1), ileride `Pending`, `Clean`, `Infected`. `Pending` ve `Infected` indirilemez |
+| `ScanStatus` | `NotScanned` ya da `Clean` (K3); `Pending` ve `Infected` ayrılmış değerlerdir, yüklemede oluşmaz ve indirilemez |
 | `Version` | Silme için eşzamanlılık belirteci |
 | `UploadedByUserId`, `CreatedAt` | Yükleyen ve zaman |
 
@@ -50,7 +50,12 @@ Sürüm geçmişi (aynı dosyanın yeni sürümü), saklama süresi ve legal hol
 - Boyut sınırı yapılandırmadan gelir (`Storage:MaxFileBytes`, varsayılan 10 MB); sınır aşılırsa gövde okunmadan 413 / doğrulama hatası.
 - İzin verilen uzantı listesi ve dosya imzası (`%PDF`, PNG, JPEG, GIF, OOXML/OLE, düz metin) destek ekleri kuralıyla aynıdır; tür **uzantı + imza** ile belirlenir. Dosya adının ortasında tehlikeli uzantı (`fatura.exe.pdf`) ve çalıştırılabilir/komut dosyası/HTML/SVG uzantıları reddedilir. Bu kural `Modulix.Core` içindeki `FileRules` sınıfındadır; Destek'in `AttachmentRules`'ı dokunulmadan kalır (Destek ekleri sonraki dilimde bu depoya taşınır, taşıma ayrı iştir).
 - Kayıt başına en çok 20 dosya; aynı kayda aynı içerik (SHA-256) ikinci kez eklenemez (çakışma). Bu, bağlantı kesilip yeniden denenen yüklemenin çift kayıt üretmemesinin dilim 1'deki karşılığıdır (Ç4.5'in tam çözümü dilim 5).
-- **Zararlı içerik taraması dilim 2'dir.** Dilim 1'de dosya `NotScanned` yazılır ve indirilebilir; bu sınırlama çalışıyormuş gibi gösterilmez (arayüzde "taranmadı" etiketi dilim 2'de). `Pending`/`Infected` durumları şimdiden indirmeyi engeller, böylece tarama eklendiğinde indirme yolu değişmez.
+- **Zararlı içerik taraması (dilim 2, 23 Aralık 2026):** tarayıcı bir adaptör arkasındadır (`IFileScanner`; ilk sağlayıcı ClamAV `clamd`, TCP `INSTREAM`). Ayar `Storage:Scan` (`Provider` `None`|`ClamAv`, varsayılan `None`; `Host`, `Port` 3310, `TimeoutSeconds` 30, `OnUnavailable` `Reject`|`Allow`, varsayılan `Reject`); geçersiz ayar uygulamayı açılışta durdurur.
+  - **Eşzamanlıdır ve depoya yazmadan önce yapılır:** tenant, yetki, lisans, boyut/tür/imza ve sınır denetimlerinden sonra; veritabanı işlemi açılmadan. Yetkisiz istek tarayıcıya gitmez. `Pending`/karantina ve arka plan tarama işi yoktur.
+  - **Sonuç:** temiz `Clean`; zararlıysa yükleme reddedilir (içerik, üst veri ve ek satırı oluşmaz) ve `core.file` denetimine `UploadRejected` yazılır (ad, boyut, özet, bağlı kayıt, imza adı; içerik yok). Ulaşılamama, zaman aşımı, `ERROR` ya da tanınmayan yanıt temiz sayılmaz: `Reject` yüklemeyi reddeder (yalnız günlük), `Allow` `NotScanned` kabul edip uyarı günlüğü yazar. İleti iç ayrıntı (sunucu, port, imza adı) vermez.
+  - **Kapsam:** genel dosya uçları (`/api/files`), modül dosyaları (Destek eki) ve e-posta şablonu eki. Modül `IModuleFiles.AddAsync`'e yalnızca tarama kapısının (`IFileScanGate`) verdiği `ScannedContent` ile yazabilir. Taranmayan yol: eski Destek eklerinin depoya taşınması (`ILegacyFileImport`, kullanıcıları mimari testle sabit) ve sistemin ürettiği PDF.
+  - **Taranmayan yüklemeler (bu dilimin dışında, ortak depoyu kullanmazlar):** sözleşme imza belgesi taraması, taahhüt kanıtı dosyası, sipariş kanıtı, firma logosu ve içe aktarma dosyaları.
+  - **Sınırlar:** geriye dönük tarama yoktur (eski dosyalar `NotScanned` kalır ve indirilebilir). Parolalı arşiv ve Office belgesi tarayıcıdan "temiz" dönebilir. `clamd` `StreamMaxLength` değeri `Storage:MaxFileBytes`'tan küçük olmamalıdır (docs/tenant-isletim.md).
 
 ### K4 — Depolama adaptörü
 
@@ -94,7 +99,7 @@ IBlobStorage
 | Dilim | İçerik |
 | --- | --- |
 | 1b | `AttachmentPanel` Blazor bileşeni; ilk ekran (Firma ayrıntısı), sonra fırsat, aktivite |
-| 2 | Karantina ve zararlı içerik taraması (`Pending` → `Clean`/`Infected`), sıkıştırılmış dosya limitleri, `Classification` ile yeni sınıflar |
+| 2 | Zararlı içerik taraması yapıldı (K3). Kalan: karantina/arka plan tarama (`Pending`), geriye dönük tarama, sıkıştırılmış dosya limitleri, `Classification` ile yeni sınıflar |
 | 3 | Yaşam döngüsü: sürüm, saklama, legal hold, kota rezervasyonu (Ç12). Silinen kaydın ekleri ve yetim blob temizliği yapıldı (K8) |
 | 4 | İmzalı kısa ömürlü bağlantı; portal erişimi |
 | 5 | Mobil: kamera yüklemesi, yeniden deneme, devam ettirilebilir yükleme |

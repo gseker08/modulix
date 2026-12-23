@@ -2,9 +2,12 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Files;
+using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Core.Templates;
 
@@ -46,6 +49,16 @@ internal sealed partial class TemplateAdministration
             throw new TemplateValidationException(
                 TemplateMessages.AttachmentsTooLarge((int)(EmailTemplateAttachment.MaxTotalBytes / (1024 * 1024))), "file");
         }
+
+        // Zararlı içerik taraması bütün denetimlerden sonra, depoya yazmadan önce (ADR-0040 K3).
+        FileScanOutcome scan = await scanGate.ScanAsync(
+            new RecordRef(CoreModule.AuditedEntityKeys.EmailTemplate, id), name!, content, cancellationToken);
+        if (scan.Content is not { } scanned)
+        {
+            throw new TemplateValidationException(scan.Error!, "file");
+        }
+
+        content = scanned.Content.ToArray();
 
         // İçerik satırdan önce yazılır; kayıt başarısız olursa yetim içerik temizliği siler.
         string key = StoredFile.NewStorageKey();

@@ -29,7 +29,7 @@ internal sealed partial class TemplateAdministration(
     INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
     MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider,
     IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs, TemplateGuard guard,
-    ITextCatalog textCatalog, IRequestLanguage requestLanguage) : ITemplateAdministration
+    ITextCatalog textCatalog, IRequestLanguage requestLanguage, Modulix.Core.Contracts.Files.IFileScanGate scanGate) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {

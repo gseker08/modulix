@@ -26,7 +26,7 @@ public sealed class TicketAttachment : SupportEntity
     /// <summary>İçeriğin SHA-256 özeti (onaltılık, büyük harf).</summary>
     public string Sha256 { get; internal set; } = string.Empty;
 
-    /// <summary><see cref="Lifecycle.AttachmentScan"/>. Bugün her ek <c>NotScanned</c>'dir: kötü amaçlı yazılım taraması yoktur.</summary>
+    /// <summary>Depodaki dosyanın tarama durumu: <c>Clean</c> ya da <c>NotScanned</c> (tarama kapalı, yapılamadı ya da eski ek).</summary>
     public string ScanStatus { get; internal set; } = Lifecycle.AttachmentScan.NotScanned;
 
     /// <summary>
