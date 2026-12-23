@@ -6,11 +6,12 @@
 @inject SessionState Session
 @inject ToastService Toasts
 @inject IJSRuntime Js
+@inject NavigationManager Nav
 
 <PageTitle>@Texts.Get("sysjobs.ui.title") · Modulix</PageTitle>
 
 @* Sistem işleri (Yönetim): firmanın zamanlanmış işlerini izler; duraklatma, sürdürme ve "şimdi çalıştır" yalnız core.jobs.manage ile yapılır.
-   Okuma core.jobs.read ya da core.jobs.manage ister (sunucuda denetlenir; düğmeleri gizlemek yetki değildir). Bekleyen işler sekmesi sonraki dilimdedir. *@
+   Okuma core.jobs.read ya da core.jobs.manage ister (sunucuda denetlenir; düğmeleri gizlemek yetki değildir). Bekleyen işler sekmesi salt okunurdur: durdurma ve iptal sahibi ekranda kendi izniyle yapılır. *@
 <AuthGate AnyPermission="@AllowedPermissions">
     <PageHeader Title="@Texts.Get("sysjobs.ui.title")" Icon="clock" Subtitle="@Texts.Get("sysjobs.ui.subtitle")" />
 
@@ -120,7 +121,7 @@
         }
         <p class="text-muted">@Texts.Get("sysjobs.ui.note")</p>
     }
-    else
+    else if (tab == SystemJobsText.TabRuns)
     {
         <div class="list-toolbar">
             <FilterToggle @bind-Open="runFiltersOpen" Count="ActiveRunFilters" />
@@ -210,6 +211,62 @@
         }
         <p class="text-muted">@Texts.Get("sysjobs.ui.runs.note")</p>
     }
+
+    @if (tab == SystemJobsText.TabPending)
+    {
+        <div class="list-toolbar">
+            <button type="button" class="btn btn-outline-secondary" aria-busy="@(refreshing ? "true" : "false")" disabled="@refreshing" @onclick="RefreshAsync">@Texts.Get("sysjobs.ui.refresh")</button>
+        </div>
+
+        @if (pending is null)
+        {
+            @if (pendingError is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else
+            {
+                <Notice Text="@pendingError" Failed="true" />
+            }
+        }
+        else if (pending.Count == 0)
+        {
+            <EmptyState Icon="clock" Compact="true" Title="@Texts.Get("sysjobs.ui.pending.empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.pending")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.job")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.pending.col.state")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.pending.col.count")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.pending.col.oldest")</th>
+                        <th scope="col"><span class="visually-hidden">@Texts.Get("sysjobs.ui.pending.open")</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (PendingWorkDto item in pending)
+                    {
+                        <tr>
+                            <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@SystemJobsText.PendingLabel(item)</strong></td>
+                            <td data-label="@Texts.Get("sysjobs.ui.pending.col.state")"><span class="badge @SystemJobsText.PendingStateBadge(item.State)">@SystemJobsText.PendingStateLabel(item.State)</span></td>
+                            <td data-label="@Texts.Get("sysjobs.ui.pending.col.count")">@item.Count.ToString(System.Globalization.CultureInfo.CurrentCulture)</td>
+                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.pending.col.oldest")">@SystemJobsText.TimeText(item.OldestAt, now)</td>
+                            <td class="actions">
+                                @if (SystemJobsText.IsInternalLink(item.LinkPath))
+                                {
+                                    <IconAction Icon="arrow-right" Label="@Texts.Get("sysjobs.ui.pending.open")" OnClick="() => Open(item)" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <p class="text-muted">@Texts.Get("sysjobs.ui.pending.note")</p>
+    }
 </AuthGate>
 
 @code {
@@ -219,6 +276,7 @@
     [
         new(SystemJobsText.TabJobs, Texts.Get("sysjobs.ui.tab.jobs"), Icon: "clock"),
         new(SystemJobsText.TabRuns, Texts.Get("sysjobs.ui.tab.runs"), Icon: "history"),
+        new(SystemJobsText.TabPending, Texts.Get("sysjobs.ui.tab.pending"), Icon: "hourglass"),
     ];
 
     private string tab = SystemJobsText.TabJobs;
@@ -244,6 +302,10 @@
     private bool runFiltersOpen;
     private string? runsError;
     private int runsRequest;
+
+    // Bekleyen işler (salt okunur)
+    private IReadOnlyList<PendingWorkDto>? pending;
+    private string? pendingError;
 
     // Ortak
     private string? message;
@@ -282,6 +344,26 @@
         if (key == SystemJobsText.TabRuns && runs is null)
         {
             await LoadRunsAsync(1);
+        }
+        else if (key == SystemJobsText.TabPending)
+        {
+            await LoadPendingAsync();
+        }
+    }
+
+    private async Task LoadPendingAsync()
+    {
+        now = DateTimeOffset.UtcNow;
+        ApiResult<List<PendingWorkDto>> result = await Api.GetAsync<List<PendingWorkDto>>(SystemJobsText.PendingUrl);
+        pending = result.Value;
+        pendingError = result.Error;
+    }
+
+    private void Open(PendingWorkDto item)
+    {
+        if (SystemJobsText.IsInternalLink(item.LinkPath))
+        {
+            Nav.NavigateTo(item.LinkPath);
         }
     }
 
@@ -330,6 +412,10 @@
         {
             await LoadAllJobsAsync();
             await LoadJobsAsync(jobs?.Page ?? 1);
+        }
+        else if (tab == SystemJobsText.TabPending)
+        {
+            await LoadPendingAsync();
         }
         else
         {

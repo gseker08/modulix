@@ -173,6 +173,30 @@ public class ContractTests(ModulixApiFactory factory) : IClassFixture<ModulixApi
         Assert.Equal([own.Id], mine.Items.Select(c => c.Id));
     }
 
+    [Fact]
+    public async Task A_contract_rejected_after_numbering_does_not_leave_a_gap_in_the_series()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var writer = await LoginAsync(s.Writer);
+        const string url = "/api/records/contracts.contract";
+        JsonObject Body(string title) => new() { ["title"] = title, ["partyId"] = s.PartyId.ToString() };
+
+        var first = await PostRecordAsync(admin, url, Body("İlk"));
+
+        // Kapsamı "kendi" olan kullanıcı sözleşmeyi başkasına atayamaz: ret, numara verildikten sonra gelir (depo numarayı doğrulamanın sonunda alır).
+        JsonObject foreign = Body("Reddedilecek");
+        foreign["ownerId"] = s.Admin.Id.ToString();
+        var rejected = await writer.PostAsJsonAsync(url, new RecordWriteRequest(foreign));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+
+        // Reddedilen kayıt numara harcamaz: sıradaki sözleşme bir sonraki numarayı alır.
+        var second = await PostRecordAsync(admin, url, Body("İkinci"));
+        Assert.Equal(Sequence(first) + 1, Sequence(second));
+
+        static long Sequence(RecordResponse contract) => long.Parse(contract.Values["number"]!.GetValue<string>().Split('-')[^1], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private async Task<(ModulixUser Admin, ModulixUser Reader, ModulixUser Writer, ModulixUser Outsider, Guid PartyId, Guid PersonId)> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();

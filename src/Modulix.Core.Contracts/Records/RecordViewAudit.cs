@@ -1,7 +1,7 @@
 namespace Modulix.Core.Contracts.Records;
 
 /// <summary>
-/// Okuma denetimi (ADR-0074): kullanıcıya tek bir kayıt verildiğinde, firma o türde okuma denetimini açtıysa <c>Viewed</c> satırı yazar.
+/// Okuma denetimi (ADR-0075): kullanıcıya tek bir kayıt verildiğinde, firma o türde okuma denetimini açtıysa <c>Viewed</c> satırı yazar.
 /// Yalnız kaydı kullanıcıya veren uçlar (ve yapay zekâ asistanının kayıt getirme aracı) çağırır; kayıt boru hattının okuması çağırmaz.
 /// Aynı üye, kayıt ve kaynak için 15 dakikada bir satır yazılır. Yazılamazsa hata günlüğe düşer ve okuma başarılı kalır.
 /// </summary>

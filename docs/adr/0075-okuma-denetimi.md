@@ -1,4 +1,4 @@
-# ADR-0074: Okuma denetimi ve başarılı giriş kaydı anahtarı
+# ADR-0075: Okuma denetimi ve başarılı giriş kaydı anahtarı
 
 - **Durum:** Kabul edildi, 23 Aralık 2026.
 - **Bağlam:** Denetim kaydı yazmaları tutuyor, bir kaydı kimin gördüğünü tutmuyor. Firmalar bunu hassas kayıt türlerinde istiyor; her okumayı yazmak ise hacim ve gürültü üretir. Başarılı giriş satırları da bazı firmalar için gürültüdür.

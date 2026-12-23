@@ -89,7 +89,7 @@ public sealed class AccountAudit(ModulixDbContext db, ITenantScopeFactory tenant
         }
     }
 
-    // Başarılı giriş firmanın ayarıyla kapatılabilir (ADR-0074); destek erişimiyle giriş her durumda yazılır.
+    // Başarılı giriş firmanın ayarıyla kapatılabilir (ADR-0075); destek erişimiyle giriş her durumda yazılır.
     private async Task<bool> RecordsSignInAsync(IServiceProvider services, Guid userId, Guid tenantId, CancellationToken cancellationToken) =>
         await services.GetRequiredService<ITenantSettingReader>().GetValueAsync(CoreModule.SettingKeys.AuditSignIns, cancellationToken)
             != CoreModule.SettingValues.No

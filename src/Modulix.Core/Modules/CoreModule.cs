@@ -399,7 +399,7 @@ public sealed class CoreModule : IModule
         public const string AutomationEnabled = "core.automation.enabled";
 
         /// <summary>
-        /// Başarılı girişler denetim kaydına yazılsın mı (ADR-0074). Başarısız giriş, kilitlenme, parola, iki adım ve destek erişimi
+        /// Başarılı girişler denetim kaydına yazılsın mı (ADR-0075). Başarısız giriş, kilitlenme, parola, iki adım ve destek erişimi
         /// girişi bu ayardan bağımsız yazılır.
         /// </summary>
         public const string AuditSignIns = "core.audit.sign-ins";

@@ -150,7 +150,7 @@
     // Bölüm tercihi (ADR-0062) ham metin olarak değil, "Kullanılan bölümler" ekranından yönetilir.
     private static bool IsFeaturePreference(SettingDto setting) => setting.Key.EndsWith(".features.disabled", StringComparison.Ordinal);
 
-    // Denetim ayarları (ADR-0074) Denetim kaydı ekranından yönetilir.
+    // Denetim ayarları (ADR-0075) Denetim kaydı ekranından yönetilir.
     private static bool IsAuditPreference(SettingDto setting) =>
         setting.Key == SettingKeys.AuditSignIns || setting.Key.EndsWith(".audit.viewed", StringComparison.Ordinal);
 

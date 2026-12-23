@@ -20,7 +20,7 @@ using static Modulix.Modules.Crm.CrmModule.Permissions;
 namespace Modulix.IntegrationTests;
 
 /// <summary>
-/// ADR-0074: okuma denetimi ("Görüntüledi") ve başarılı giriş kaydı anahtarı. Mutlu yol, doğrulama, tenant izolasyonu ve yetki.
+/// ADR-0075: okuma denetimi ("Görüntüledi") ve başarılı giriş kaydı anahtarı. Mutlu yol, doğrulama, tenant izolasyonu ve yetki.
 /// MCP okuması <see cref="McpRecordToolsTests"/>, içe aktarmayı geri alma <see cref="ImportRunTests"/> içindedir.
 /// </summary>
 public class ReadAuditTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>

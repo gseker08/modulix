@@ -14,7 +14,7 @@ using Modulix.Infrastructure.Platform;
 namespace Modulix.Infrastructure.Audit;
 
 /// <summary>
-/// <see cref="IRecordViewAudit"/> uygulaması (ADR-0074). Satır ayrı kapsamda yazılır (<see cref="AccountAudit"/> kalıbı): isteğin
+/// <see cref="IRecordViewAudit"/> uygulaması (ADR-0075). Satır ayrı kapsamda yazılır (<see cref="AccountAudit"/> kalıbı): isteğin
 /// izlediği değişiklikler kaydedilmez ve yazma hatası okumayı bozmaz.
 /// </summary>
 internal sealed class RecordViewAudit(

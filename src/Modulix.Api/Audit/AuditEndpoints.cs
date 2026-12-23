@@ -71,7 +71,7 @@ public static class AuditEndpoints
                 .ToList());
     }
 
-    // Denetim ayarları ekranının salt okunur bilgisi (ADR-0074): yalnız firmada açık modüllerin tek tek okunabilen (kayıt deposu olan)
+    // Denetim ayarları ekranının salt okunur bilgisi (ADR-0075): yalnız firmada açık modüllerin tek tek okunabilen (kayıt deposu olan)
     // kayıt türleri. Çekirdek ve yönetim türleri yoktur.
     private static async Task<AuditSettingsResponse> GetSettingsAsync(
         ModuleCatalog catalog, IModuleEntitlements entitlements, ITenantContextAccessor tenant, IRecordStoreRegistry stores,

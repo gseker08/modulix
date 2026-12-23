@@ -12,7 +12,7 @@ namespace Modulix.Api.Settings;
 
 /// <summary>
 /// Kuruluş ve modül ayarları (Y6): /api/settings. Okuma her üyeye açıktır (ekranlar saat dilimine, para birimine bakar); yazma
-/// <c>core.settings.manage</c> ister. Denetim ayarları yalnız ayar yöneticisine ve denetim okuruna döner (ADR-0074). Kurallar <see cref="ITenantSettings"/>'tadır.
+/// <c>core.settings.manage</c> ister. Denetim ayarları yalnız ayar yöneticisine ve denetim okuruna döner (ADR-0075). Kurallar <see cref="ITenantSettings"/>'tadır.
 /// </summary>
 public static class SettingsEndpoints
 {

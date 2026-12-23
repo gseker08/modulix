@@ -5,7 +5,7 @@ using Modulix.Core.Contracts.Modules;
 namespace Modulix.Core.Modules;
 
 /// <summary>
-/// Okuma denetimi ayarının kuralı (ADR-0074): modül başına "<c>&lt;modül&gt;.audit.viewed</c>" ayarı, görüntülemesi kaydedilen kayıt
+/// Okuma denetimi ayarının kuralı (ADR-0075): modül başına "<c>&lt;modül&gt;.audit.viewed</c>" ayarı, görüntülemesi kaydedilen kayıt
 /// türlerinin virgülle ayrılmış listesidir; boş değer "kapalı" demektir. Ayarı yazan her yol bunu kullanır; katalogdan kalkmış
 /// anahtar okumada yok sayılır.
 /// </summary>
@@ -22,7 +22,7 @@ public static class ReadAuditRules
 
     /// <summary>
     /// Denetim ayarlarını (giriş kaydı ve okuma denetimi listeleri) yalnız ayar yöneticisi ve denetim okuru görür:
-    /// hangi kayıt türlerinin izlendiği yetkisiz üyeye açılmaz (ADR-0074).
+    /// hangi kayıt türlerinin izlendiği yetkisiz üyeye açılmaz (ADR-0075).
     /// </summary>
     public static async Task<bool> CanSeeAuditSettingsAsync(ICurrentAccess access, CancellationToken cancellationToken)
     {

@@ -3,7 +3,7 @@ using Modulix.Core.Modules;
 
 namespace Modulix.Core.Tests.Settings;
 
-/// <summary>ADR-0074: okuma denetimi ayarının üretimi ve değer kuralı.</summary>
+/// <summary>ADR-0075: okuma denetimi ayarının üretimi ve değer kuralı.</summary>
 public class ReadAuditRulesTests
 {
     private static readonly ModuleCatalog Catalog = ModuleCatalog.Create(new DemoModule());

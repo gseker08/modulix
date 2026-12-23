@@ -12,6 +12,7 @@ public static class SystemJobsText
 {
     public const string TabJobs = "jobs";
     public const string TabRuns = "runs";
+    public const string TabPending = "pending";
 
     public const string RangeAll = "all";
     public const string Range24Hours = "24h";
@@ -152,6 +153,27 @@ public static class SystemJobsText
         SystemJobRunValues.Locked => "stage-negotiation",
         _ => "stage-open",
     };
+
+    // ---- Bekleyen işler ----
+
+    public const string PendingUrl = "/api/system-jobs/pending";
+
+    public static string PendingLabel(PendingWorkDto item) => Texts.GetOr(item.LabelKey, string.IsNullOrWhiteSpace(item.Label) ? item.Key : item.Label);
+
+    public static string PendingStateLabel(string state) => Texts.GetOr("sysjobs.ui.pending.state." + state, state);
+
+    public static string PendingStateBadge(string state) => state switch
+    {
+        "running" => "stage-negotiation",
+        "overdue" => "stage-onhold",
+        "failed" => "stage-lost",
+        "queued" => "stage-open",
+        _ => "stage-open",
+    };
+
+    /// <summary>Bağlantı yalnızca uygulama içi yoldur ("/" ile başlar, "//" ve şema içermez); dışarıya yönlendirme yapılmaz.</summary>
+    public static bool IsInternalLink(string? path) =>
+        !string.IsNullOrEmpty(path) && path[0] == '/' && !path.StartsWith("//", StringComparison.Ordinal) && !path.Contains('\\') && !path.Contains("://", StringComparison.Ordinal);
 
     public static string TriggerLabel(string trigger) => Texts.GetOr("sysjobs.ui.trigger." + trigger, trigger);
 

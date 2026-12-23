@@ -308,6 +308,36 @@ public class AccountingJournalTests(ModulixApiFactory factory) : IClassFixture<M
     private sealed record Setup(
         Guid TenantId, Guid DefaultCompanyId, ModulixUser Admin, ModulixUser Reader, ModulixUser Clerk, ModulixUser Outsider, ModulixUser SecondCompanyUser);
 
+    [Fact]
+    public async Task Posting_the_same_draft_twice_at_once_spends_one_number_and_leaves_no_gap()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        await LoadTemplateAsync(admin);
+        Dictionary<string, Guid> codes = await CodesAsync(admin);
+        Task<RecordResponse> DraftEntryAsync(string description) => PostAsync(admin, Journal, new JsonObject
+        {
+            ["entryDate"] = Iso(Today), ["description"] = description,
+            ["lines"] = Lines((codes["102"], 100m, 0m), (codes["500"], 0m, 100m)),
+        });
+        static long Sequence(RecordResponse entry) =>
+            long.Parse(entry.Values["number"]!.GetValue<string>().Split('-')[^1], System.Globalization.CultureInfo.InvariantCulture);
+
+        // Aynı taslak aynı sürümle birkaç kez aynı anda kesinleştirilir: yalnızca biri başarır, kaybedenler numara harcamaz.
+        long last = 0;
+        for (int round = 0; round < 6; round++)
+        {
+            RecordResponse draft = await DraftEntryAsync($"Yarış {round}");
+            HttpResponseMessage[] responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+                admin.PostAsJsonAsync($"/api/accounting/journal-entries/{draft.Id}/post", new PostJournalRequest(draft.Version))));
+            HttpResponseMessage won = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+            Assert.All(responses.Where(r => r != won), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+            long number = Sequence((await won.Content.ReadFromJsonAsync<RecordResponse>())!);
+            Assert.Equal(last + 1, number);
+            last = number;
+        }
+    }
+
     private async Task<Setup> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();

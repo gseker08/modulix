@@ -467,7 +467,7 @@ public class ImportRunTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
             new Modulix.Shared.Records.RecordWriteRequest(new System.Text.Json.Nodes.JsonObject { ["subject"] = "İki (düzeltildi)" }, current.Version));
         Assert.True(update.IsSuccessStatusCode, await update.Content.ReadAsStringAsync());
 
-        // ADR-0074: görüntülenen içe aktarılmış kayıt "sonradan değişti" sayılmaz; aşağıdaki geri alma onu da siler.
+        // ADR-0075: görüntülenen içe aktarılmış kayıt "sonradan değişti" sayılmaz; aşağıdaki geri alma onu da siler.
         var settingsUser = await factory.CreateUserAsync(tenant);
         await factory.CreateRoleAsync(tenant.Id, [Modulix.Core.Modules.CoreModule.Permissions.ManageSettings], settingsUser);
         using (var settingsClient = await LoginAsync(settingsUser))

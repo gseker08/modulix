@@ -118,7 +118,7 @@ internal sealed class AuditLog(
         page = Math.Clamp(page, 1, 100_000);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
-        // Okuma satırları (ADR-0074) yalnız denetim ekranındadır; kayıt geçmişi değişiklikleri gösterir.
+        // Okuma satırları (ADR-0075) yalnız denetim ekranındadır; kayıt geçmişi değişiklikleri gösterir.
         var entries = Filter(new AuditQuery(EntityKey: record.EntityKey, RecordId: record.Id))
             .Where(a => a.Action != AuditAction.Viewed);
         var total = await entries.CountAsync(cancellationToken);

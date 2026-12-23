@@ -523,7 +523,7 @@ public static class ServerMessages
         public static ServerMessage FeatureDependency(string dependent, string required) =>
             ServerMessage.Of("server.setting.feature-dependency", "'{0}' bölümü açıkken '{1}' bölümü kapatılamaz.", dependent, required);
 
-        /// <summary>Okuma denetimi listesinde modülün denetlenen kayıt türü olmayan anahtar var (ADR-0074).</summary>
+        /// <summary>Okuma denetimi listesinde modülün denetlenen kayıt türü olmayan anahtar var (ADR-0075).</summary>
         public static ServerMessage ReadAuditUnknownType(string entityKey) =>
             ServerMessage.Of("server.setting.read-audit-unknown", "Tanımlı olmayan kayıt türü: {0}.", entityKey);
 

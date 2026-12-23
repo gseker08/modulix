@@ -105,7 +105,7 @@ internal sealed class TenantSettingRecordStore(
         return new RecordPage(items.Select(ToData).ToList(), query.Page, query.PageSize, total);
     }
 
-    // Süzgeç sorgudadır: liste, toplam sayı, tekil kayıt ve (tekil kayda bakan) geçmiş aynı kuralı izler (ADR-0074).
+    // Süzgeç sorgudadır: liste, toplam sayı, tekil kayıt ve (tekil kayda bakan) geçmiş aynı kuralı izler (ADR-0075).
     private async Task<IQueryable<TenantSetting>> ReadableAsync(CancellationToken cancellationToken)
     {
         var source = db.TenantSettings.AsNoTracking();
@@ -186,7 +186,7 @@ internal sealed class TenantSettingRecordStore(
             throw new RecordValidationException([new RecordFieldError(ValueField, featureError)]);
         }
 
-        // ADR-0074: okuma denetimi listesinde yalnız modülün denetlenen kayıt türleri.
+        // ADR-0075: okuma denetimi listesinde yalnız modülün denetlenen kayıt türleri.
         if (ReadAuditRules.ModuleOfSettingKey(key) is { } auditModule
             && ReadAuditRules.Validate(catalog, auditModule, value) is { } auditError)
         {

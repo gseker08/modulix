@@ -71,7 +71,7 @@ public sealed record AuditEntityTypeDto(string Key, string Name);
 public sealed record AuditFiltersResponse(IReadOnlyList<AuditActorDto> Users, IReadOnlyList<AuditEntityTypeDto> EntityTypes);
 
 /// <summary>
-/// Denetim ayarları ekranının salt okunur bilgisi (ADR-0074, <c>GET /api/audit/settings</c>): saklama süresi, en yeni arşiv ve okuma
+/// Denetim ayarları ekranının salt okunur bilgisi (ADR-0075, <c>GET /api/audit/settings</c>): saklama süresi, en yeni arşiv ve okuma
 /// denetimi açılabilecek kayıt türleri. Ayar değerleri <c>/api/settings</c>'ten okunur ve yazılır.
 /// </summary>
 public sealed record AuditSettingsResponse(

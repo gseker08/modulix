@@ -9,7 +9,7 @@ namespace Modulix.Core.Hosting;
 public sealed record RecordViewAuditMetadata(string? EntityKey);
 
 /// <summary>
-/// Tek kayıt veren GET uçlarının okuma denetimi (ADR-0074). Yalnız 200 yanıtında yazılır (404 ve 403 yazmaz); kayıt kimliği rotadaki
+/// Tek kayıt veren GET uçlarının okuma denetimi (ADR-0075). Yalnız 200 yanıtında yazılır (404 ve 403 yazmaz); kayıt kimliği rotadaki
 /// <c>id</c>'dir. Modül uç noktası <c>/{id:guid}</c> ya da <c>/{id:guid}/detail</c> rotasıyla kayıt veriyorsa bunu eklemek zorundadır
 /// (mimari testi denetler).
 /// </summary>

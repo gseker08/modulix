@@ -98,6 +98,6 @@ public static class SettingKeys
     /// <summary>Yönetici hiyerarşisi derinliği (ADR-0070): 1-100, varsayılan 3.</summary>
     public const string HierarchyDepth = "core.hierarchy.depth";
 
-    /// <summary>Başarılı girişler denetim kaydına yazılsın mı (ADR-0074): varsayılan "true".</summary>
+    /// <summary>Başarılı girişler denetim kaydına yazılsın mı (ADR-0075): varsayılan "true".</summary>
     public const string AuditSignIns = "core.audit.sign-ins";
 }

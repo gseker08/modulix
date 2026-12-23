@@ -62,7 +62,7 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         Assert.Equal("crm.company", Prop(get.Json!, "type")!.GetValue<string>());
     }
 
-    // ADR-0074: açık türde get_record "Görüntüledi" satırını AI kaynağıyla yazar; arama yazmaz.
+    // ADR-0075: açık türde get_record "Görüntüledi" satırını AI kaynağıyla yazar; arama yazmaz.
     [Fact]
     public async Task Get_record_is_audited_as_an_ai_view_when_the_type_is_open()
     {

@@ -1701,6 +1701,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<LeadScoreJob>();
         services.AddScoped<LeadScoreJobAnchor>();
         services.AddScoped<DuplicateScanCleaner>();
+        services.AddScoped<IPendingWorkProvider, BulkDeletePendingProvider>();
         services.AddScoped<DuplicateScanCleanupJob>();
         services.AddScoped<DuplicateScanCleanupJobAnchor>();
         services.AddScoped<LeadScoreReader>();

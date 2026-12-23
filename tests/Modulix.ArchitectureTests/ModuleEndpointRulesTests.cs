@@ -70,7 +70,7 @@ public partial class ModuleEndpointRulesTests
         Assert.True(stale.Count == 0, $"WithoutPermission listesinde artık gerekmeyen satır: {string.Join(", ", stale)}.");
     }
 
-    /// <summary>ADR-0074: kimliğiyle tek kayıt veren modül uç noktası okuma denetimine girer.</summary>
+    /// <summary>ADR-0075: kimliğiyle tek kayıt veren modül uç noktası okuma denetimine girer.</summary>
     [Fact]
     public void Single_record_reads_are_audited()
     {
@@ -81,7 +81,7 @@ public partial class ModuleEndpointRulesTests
         Assert.True(
             unaudited.Count == 0,
             $"Okuma denetimine girmeyen tek kayıt ucu:{Environment.NewLine}{string.Join(Environment.NewLine, unaudited)}"
-            + $"{Environment.NewLine}Uç noktaya .AuditsRecordView(<kayıt türü>) ekleyin (ADR-0074).");
+            + $"{Environment.NewLine}Uç noktaya .AuditsRecordView(<kayıt türü>) ekleyin (ADR-0075).");
     }
 
     [Fact]
