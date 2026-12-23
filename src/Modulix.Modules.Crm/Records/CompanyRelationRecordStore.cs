@@ -7,11 +7,13 @@ using Modulix.Modules.Crm.Domain;
 namespace Modulix.Modules.Crm.Records;
 
 /// <summary>
-/// Firma–firma ilişkileri (ADR-0012): ana firma → bağlı firma. İlişki iki ucu da çağıranın kapsamındaysa görünür.
+/// Firma–firma ilişkileri (ADR-0012): ana firma → bağlı firma. İlişki iki ucu da çağıranın kapsamındaysa görünür; her uç sahip
+/// kapsamında ya da paylaşılmış olabilir (ADR-0069), yazma iki uçta da güncelleme hakkı ister.
 /// Kendine bağ ve döngü reddedilir; döngü kontrolünün eşzamanlı yarışı, ilgili firmaların sürümünü artırarak
 /// (iyimser eşzamanlılık) kapatılır: aynı firmalara dokunan ikinci yazım 409 alır.
 /// </summary>
-internal sealed class CompanyRelationRecordStore(CrmStoreContext context) : CrmRecordStore<CompanyRelation>(context)
+internal sealed class CompanyRelationRecordStore(CrmStoreContext context)
+    : CrmRecordStore<CompanyRelation>(context), IMultiParentScopedRecordStore
 {
     private const int MaxDepth = 100;
 
@@ -68,6 +70,32 @@ internal sealed class CompanyRelationRecordStore(CrmStoreContext context) : CrmR
         await CompanyScope.InScopeAsync(Context, record, "parentCompanyId", owners, cancellationToken)
         && await CompanyScope.InScopeAsync(Context, record, "childCompanyId", owners, cancellationToken);
 
+    // Paylaşımda da iki uç ayrı ayrı aranır (sahip kapsamında VEYA paylaşılmış); yalnız bir ucu paylaşılan ilişki sızmaz.
+    protected override IQueryable<CompanyRelation> ScopeWithShares(
+        IQueryable<CompanyRelation> source, IQueryable<CompanyRelation> scoped, IReadOnlySet<Guid> owners, List<Guid> sharedIds)
+    {
+        var ids = owners.Select(id => (Guid?)id).ToList();
+        var companies = Context.Data.Set<Company>();
+        return source.Where(r => companies.Any(c => c.Id == r.ParentCompanyId && (ids.Contains(c.OwnerId) || sharedIds.Contains(c.Id)))
+            && companies.Any(c => c.Id == r.ChildCompanyId && (ids.Contains(c.OwnerId) || sharedIds.Contains(c.Id))));
+    }
+
+    async Task<bool> IMultiParentScopedRecordStore.IsInSharedScopeAsync(
+        RecordData record, IReadOnlySet<Guid> owners, Func<Guid, CancellationToken, Task<bool>> isParentShared, CancellationToken cancellationToken)
+    {
+        foreach (string field in new[] { "parentCompanyId", "childCompanyId" })
+        {
+            if (CompanyScope.IdOf(record.Values[field]) is not { } companyId
+                || !(await CompanyScope.InScopeAsync(Context, record, field, owners, cancellationToken)
+                    || await isParentShared(companyId, cancellationToken)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(CompanyRelation entity, JsonObject values, CancellationToken cancellationToken)
     {
         var errors = new List<RecordFieldError>();
@@ -94,6 +122,10 @@ internal sealed class CompanyRelationRecordStore(CrmStoreContext context) : CrmR
         {
             throw new RecordValidationException(errors);
         }
+
+        // İlişki iki firmanın da alt kaydıdır: görülüyor ama güncellenemiyorsa yetkisiz (403).
+        await CompanyLinks.RequireEditableCompanyAsync(Context, parentId!.Value, "parentCompanyId", cancellationToken);
+        await CompanyLinks.RequireEditableCompanyAsync(Context, childId!.Value, "childCompanyId", cancellationToken);
 
         entity.ParentCompanyId = parentId!.Value;
         entity.ChildCompanyId = childId!.Value;

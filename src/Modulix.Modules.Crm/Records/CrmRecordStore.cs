@@ -111,6 +111,24 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
     /// </summary>
     protected virtual Expression<Func<TEntity, bool>>? SharedParentFilter(List<Guid> sharedParentIds) => null;
 
+    /// <summary>
+    /// Listede sahip kapsamına paylaşılanları ekler (ADR-0069). <paramref name="source"/> süzülmüş tüm satırlar, <paramref name="scoped"/>
+    /// sahip kapsamındakilerdir. Varsayılan: ikisinin birleşimi; alt sorgu kayıt başına tek satır verir, tekrar ve sayfalama bozulmaz.
+    /// Birden çok ana kayda bağlı depo (<see cref="IMultiParentScopedRecordStore"/>) geçersiz kılar.
+    /// </summary>
+    protected virtual IQueryable<TEntity> ScopeWithShares(
+        IQueryable<TEntity> source, IQueryable<TEntity> scoped, IReadOnlySet<Guid> owners, List<Guid> sharedIds)
+    {
+        if (SharedFilter(sharedIds) is not { } sharedFilter)
+        {
+            return scoped;
+        }
+
+        var inScope = scoped.Select(e => e.Id);
+        var sharedRows = source.Where(sharedFilter).Select(e => e.Id);
+        return source.Where(e => inScope.Contains(e.Id) || sharedRows.Contains(e.Id));
+    }
+
     /// <summary>Alt kayıt deposu: kaydın ana kaydının kimliği (ADR-0069); bilinmiyorsa null.</summary>
     protected virtual Guid? ParentIdOf(RecordData record) => null;
 
@@ -173,13 +191,10 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
             var scoped = await ScopeToOwnersAsync(source, owners, cancellationToken);
 
             // Kayıt paylaşımı (ADR-0069): "sahip kapsamında VEYA paylaşılmış". Ana sahipli türde kimlik kendisidir; alt kayıtta
-            // SharedIds paylaşılan ANA kayıtların kimlikleridir (SharedParentFilter). Alt sorgu kayıt başına tek satır verir,
-            // tekrar ve sayfalama bozulmaz.
-            if (query.SharedIds is { Count: > 0 } sharedIds && SharedFilter(sharedIds.ToList()) is { } sharedFilter)
+            // SharedIds paylaşılan ANA kayıtların kimlikleridir (SharedParentFilter).
+            if (query.SharedIds is { Count: > 0 } sharedIds)
             {
-                var inScope = scoped.Select(e => e.Id);
-                var sharedRows = source.Where(sharedFilter).Select(e => e.Id);
-                scoped = source.Where(e => inScope.Contains(e.Id) || sharedRows.Contains(e.Id));
+                scoped = ScopeWithShares(source, scoped, owners, sharedIds.ToList());
             }
 
             source = scoped;

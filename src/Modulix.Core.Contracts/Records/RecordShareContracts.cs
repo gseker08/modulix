@@ -74,6 +74,21 @@ public interface IParentScopedRecordStore
 }
 
 /// <summary>
+/// Birden çok ana kayda bağlı alt kayıt deposu (ör. firma–firma ilişkisi, ADR-0069): kayıt ancak her ana kayıt sahip kapsamında ya da
+/// paylaşılmışsa görünür/yazılabilir; yalnız bir ucun paylaşılması yetmez. Tüm ana kayıtlar <see cref="IRecordStore.ScopeEntityKey"/>
+/// türündendir. Boru hattı tek kayıtta ve yazma kapısında <see cref="IParentScopedRecordStore.ParentIdOf"/> yerine bunu sorar.
+/// </summary>
+public interface IMultiParentScopedRecordStore : IParentScopedRecordStore
+{
+    /// <summary>
+    /// Kaydın her ana kaydı için "sahibi <paramref name="owners"/> kümesinde VEYA <paramref name="isParentShared"/> (ana kimlik, işlemin
+    /// gerektirdiği hakla)" koşulu sağlanıyor mu?
+    /// </summary>
+    Task<bool> IsInSharedScopeAsync(
+        RecordData record, IReadOnlySet<Guid> owners, Func<Guid, CancellationToken, Task<bool>> isParentShared, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Kayıt silinince (ya da birleştirmede kaynak kayıt gidince) paylaşım satırlarının temizliği (ADR-0069). Satırlar yalnızca bağlam
 /// değişikliği olarak işaretlenir; <c>SaveChanges</c> çağıranındır (kayıtla aynı transaction).
 /// </summary>
