@@ -12,7 +12,20 @@
     <div @key="item.Id" class="alert @SystemAnnouncementText.BannerTone(item.Kind) d-flex align-items-start gap-2" role="@(item.Kind == SystemAnnouncementKindDto.Outage ? "alert" : "status")">
         <div class="flex-grow-1">
             <strong>@SystemAnnouncementText.Kind(item.Kind): @item.Title</strong>
-            <div class="preline">@item.Body</div>
+            @if (SystemAnnouncementText.IsLongBody(item.Body))
+            {
+                bool open = expanded.Contains(item.Id);
+                <div class="d-flex align-items-start gap-2">
+                    <div class="preline flex-grow-1">@(open ? item.Body : SystemAnnouncementText.ShortBody(item.Body))</div>
+                    <IconAction Icon="@(open ? "chevron-down" : "chevron-right")" aria-expanded="@(open ? "true" : "false")"
+                                Label="@Texts.Get(open ? "system-announcement.banner.collapse" : "system-announcement.banner.expand")"
+                                OnClick="() => Toggle(item.Id)" />
+                </div>
+            }
+            else
+            {
+                <div class="preline">@item.Body</div>
+            }
             @if (Session.CanAny(CoreAccess.AdministrationPermissions))
             {
                 <a href="yonetim/sistem-duyurulari/@item.Id">@Texts.Get("system-announcement.banner.details")</a>
@@ -29,6 +42,7 @@
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(2);
 
     private readonly HashSet<Guid> dismissed = [];
+    private readonly HashSet<Guid> expanded = [];
     private IReadOnlyList<SystemAnnouncementBannerDto> items = [];
     private string? shownFor;
     private string? loadingFor;
@@ -96,6 +110,14 @@
             {
                 loadingFor = null;
             }
+        }
+    }
+
+    private void Toggle(Guid id)
+    {
+        if (!expanded.Remove(id))
+        {
+            expanded.Add(id);
         }
     }
 

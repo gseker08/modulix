@@ -337,6 +337,12 @@ public static class HostMessages
 
         public static ServerMessage FileTooLarge(long megabytes) =>
             ServerMessage.Of("host.server.imports.file-too-large", "Dosya en fazla {0} MB olabilir.", megabytes);
+
+        public static ServerMessage DuplicateRule(string rule) =>
+            ServerMessage.Of("host.server.imports.duplicate-rule", "Mükerrer kural: {0}; yine de alınır.", rule);
+
+        public static ServerMessage DuplicateRuleWithRecord(string rule, string record) =>
+            ServerMessage.Of("host.server.imports.duplicate-rule-record", "Mükerrer kural: {0} (eşleşen kayıt: {1}); yine de alınır.", rule, record);
     }
 
     /// <summary>İletişim tercihi uçları ve herkese açık bağlantılar.</summary>

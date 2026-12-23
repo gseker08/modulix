@@ -21,6 +21,31 @@ public class SystemAnnouncementScreenTests
         typeof(SessionState).GetProperty(property, BindingFlags.Public | BindingFlags.Instance)!.SetValue(session, value);
 
     [Fact]
+    public void Bant_KisaMetniOlduguGibiBirakir()
+    {
+        string exact = new('a', SystemAnnouncementText.BannerMaxLength);
+
+        Assert.False(SystemAnnouncementText.IsLongBody(exact));
+        Assert.False(SystemAnnouncementText.IsLongBody("bir\r\niki\r\n"));
+        Assert.Equal("bir\niki", SystemAnnouncementText.ShortBody("bir\niki"));
+    }
+
+    [Fact]
+    public void Bant_UzunMetniKarakterVeSatirSinirindaKisaltir()
+    {
+        Assert.Equal("bir\niki…", SystemAnnouncementText.ShortBody("bir\niki\nüç"));
+        Assert.Equal(new string('a', 200) + "…", SystemAnnouncementText.ShortBody(new string('a', 201)));
+
+        string words = string.Join(' ', Enumerable.Repeat("duyuru", 60));
+        string shortened = SystemAnnouncementText.ShortBody(words);
+        Assert.EndsWith("duyuru…", shortened);
+        Assert.True(shortened.Length <= SystemAnnouncementText.BannerMaxLength + 1);
+
+        // Vekil çift sınıra denk gelirse ikiye bölünmez.
+        Assert.Equal(new string('a', 199) + "…", SystemAnnouncementText.ShortBody(new string('a', 199) + "😀 son"));
+    }
+
+    [Fact]
     public void Menu_FirmaEkraniYonetimIzniyle_PlatformEkraniYalnizPlatformda()
     {
         Assert.Equal("admin.system-announcements", Nav(false, CoreAccess.ManageUsers).Context("yonetim/sistem-duyurulari")!.Active.Id);

@@ -9,10 +9,12 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Events;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Files;
+using Modulix.Core.Hosting;
 using Modulix.Core.Imports;
 using Modulix.Core.Reporting;
 using Modulix.Core.Platform;
@@ -658,9 +660,18 @@ public sealed class ImportRunner(
                 return null;
             }
 
-            return [.. result.Matches.Take(MaxRuleWarningsPerRow).Select(m => Possible(null, m.VisibleName is { Length: > 0 } name
-                ? $"Mükerrer kural: {m.RuleName} (eşleşen kayıt: {name}); yine de alınır."
-                : $"Mükerrer kural: {m.RuleName}; yine de alınır."))];
+            // Uyarı koşuyu başlatan üyenin dilinde saklanır: arka planda oturum yoktur, dil tenant bağlamındaki kullanıcıdan çözülür.
+            var localizer = services.GetRequiredService<ILocalizer>();
+            var warnings = new List<ImportRowProblem>();
+            foreach (var match in result.Matches.Take(MaxRuleWarningsPerRow))
+            {
+                var message = match.VisibleName is { Length: > 0 } name
+                    ? HostMessages.Imports.DuplicateRuleWithRecord(match.RuleName, name)
+                    : HostMessages.Imports.DuplicateRule(match.RuleName);
+                warnings.Add(Possible(null, await localizer.TextAsync(message, cancellationToken)));
+            }
+
+            return warnings;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
