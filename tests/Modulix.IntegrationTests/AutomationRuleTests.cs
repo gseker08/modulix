@@ -452,11 +452,15 @@ public class AutomationRuleTests(AutomationFixture fixture) : IClassFixture<Auto
     {
         var (tenant, admin) = await SetUpAsync();
         using var client = await LoginAsync(admin);
+        // Denetim satırının zamanı sınıfın elle ilerleyen saatinden gelir: sıra okunabilsin diye her adımdan sonra saat ilerletilir.
         var created = await CreateRuleAsync(client, Create("Denetimli kural"));
+        fixture.Time.Advance(TimeSpan.FromSeconds(1));
         var edited = await ReadAsync<AutomationRuleDetailDto>(await client.PutAsJsonAsync(
             $"/api/automation/rules/{created.Rule.Id}", Update("Denetimli kural 2", Definition(text: "Değişti"), created.Rule.Version)));
+        fixture.Time.Advance(TimeSpan.FromSeconds(1));
         var published = await ReadAsync<AutomationRuleDetailDto>(await client.PostAsJsonAsync(
             $"/api/automation/rules/{created.Rule.Id}/publish", new PublishAutomationRuleRequest(false, edited.Rule.Version)));
+        fixture.Time.Advance(TimeSpan.FromSeconds(1));
         await client.PutAsJsonAsync($"/api/automation/rules/{created.Rule.Id}/active", new SetAutomationRuleActiveRequest(true));
         await client.PutAsJsonAsync($"/api/automation/rules/{created.Rule.Id}/active", new SetAutomationRuleActiveRequest(true));
         var discard = await CreateRuleAsync(client, Create("Silinecek"));
@@ -465,10 +469,9 @@ public class AutomationRuleTests(AutomationFixture fixture) : IClassFixture<Auto
         using (var scope = fixture.Factory.OpenScope(tenant.Id))
         {
             var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
-            // Sınıfın saati sabittir: satırların zamanı eşit olduğundan yazılış sırası zaman sıralı (v7) kimlikten okunur.
-            var entries = (await db.AuditLog.AsNoTracking()
+            var entries = await db.AuditLog.AsNoTracking()
                 .Where(a => a.EntityKey == CoreModule.AuditedEntityKeys.AutomationRule && a.RecordId == created.Rule.Id)
-                .ToListAsync()).OrderBy(a => a.OccurredAt).ThenBy(a => a.Id).ToList();
+                .OrderBy(a => a.OccurredAt).ToListAsync();
 
             // Oluşturma, düzenleme, yayın, açma: dört kayıt; aynı duruma ikinci açma değişiklik değildir, kayıt yazılmaz.
             Assert.Equal([AuditAction.Created, AuditAction.Updated, AuditAction.Updated, AuditAction.Updated], entries.Select(e => e.Action));
