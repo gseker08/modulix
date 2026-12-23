@@ -25,7 +25,7 @@
     }
 
     <div class="tiles">
-        @foreach (var area in Sections.Where(a => Session.Can(a.Permission)))
+        @foreach (var area in Sections.Where(a => a.Permission is null || Session.Can(a.Permission)))
         {
             @if (area.Href is null)
             {
@@ -56,7 +56,7 @@
 @code {
     // Href boş olan bölümün ekranı henüz yoktur; kart "Yakında" olarak görünür.
     // Özellik olarak tanımlıdır: metinler her okunuşta etkin dilden çözülür (ADR-0034).
-    private static (string Title, string Description, string Permission, string? Href)[] Sections =>
+    private static (string Title, string Description, string? Permission, string? Href)[] Sections =>
     [
         (Texts.Get("nav.app.admin.users"), Texts.Get("admin.home.users"), CoreAccess.ManageUsers, "yonetim/kullanicilar"),
         (Texts.Get("nav.app.admin.teams"), Texts.Get("admin.home.teams"), CoreAccess.ManageUsers, "yonetim/ekipler"),
@@ -66,6 +66,8 @@
         (Texts.Get("nav.app.admin.companies"), Texts.Get("admin.home.companies"), CoreAccess.ManageCompanies, "yonetim/sirketler"),
         (Texts.Get("nav.app.admin.settings"), Texts.Get("admin.home.settings"), CoreAccess.ManageSettings, "yonetim/ayarlar"),
         (Texts.Get("nav.app.admin.usage"), Texts.Get("admin.home.usage"), CoreAccess.ManageSettings, "yonetim/kullanim"),
+        // Yönetim izinlerinden herhangi biri yeter (sayfanın kendi kapısı).
+        (Texts.Get("nav.app.admin.system-announcements"), Texts.Get("admin.home.systemAnnouncements"), null, "yonetim/sistem-duyurulari"),
         (Texts.Get("nav.app.admin.numbering"), Texts.Get("admin.home.numbering"), CoreAccess.ManageNumbering, "yonetim/belge-numaralari"),
         (Texts.Get("nav.app.admin.webhooks"), Texts.Get("admin.home.webhooks"), CoreAccess.ManageWebhooks, "yonetim/webhooklar"),
         (Texts.Get("nav.app.admin.audit"), Texts.Get("admin.home.audit"), CoreAccess.ReadAudit, "yonetim/denetim"),
