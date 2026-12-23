@@ -2,8 +2,7 @@
 
 @* Firmanın planı, limitleri ve kullanımı (ADR-0028 Dilim 4). Plan atamak ve limit istisnası gerekçe ister; hiçbir şey silinmez,
    plan değişince önceki plandan gelen modüller kapanır ama veri yerinde kalır. *@
-<section class="detail-section">
-    <div class="section-header"><h2>@Texts.Get("platform.plan.title")</h2></div>
+<FormSection Title="@Texts.Get("platform.plan.title")" Icon="wallet" Collapsible>
     <Notice Text="@notice" Failed="failed" />
 
     @if (overview is null)
@@ -113,7 +112,7 @@
             </div>
         </form>
     }
-</section>
+</FormSection>
 
 @code {
     [Parameter, EditorRequired] public Guid TenantId { get; set; }

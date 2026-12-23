@@ -2,8 +2,7 @@
 
 @* Firmanın modül bölümü lisansı (ADR-0062 dilim 2): planın izni, platform istisnası ve etkin sonuç. İstisna ekleme ve geri alma gerekçe ister;
    hiçbir veri silinmez, kapalı bölüm yalnızca gizlenir. *@
-<section class="detail-section">
-    <div class="section-header"><h2>@Texts.Get("platform.features.title")</h2></div>
+<FormSection Title="@Texts.Get("platform.features.title")" Icon="toggle" Collapsible InitiallyCollapsed>
     <Notice Text="@notice" Failed="failed" />
 
     @if (overview is null)
@@ -90,7 +89,7 @@
             </div>
         </form>
     }
-</section>
+</FormSection>
 
 @code {
     [Parameter, EditorRequired] public Guid TenantId { get; set; }

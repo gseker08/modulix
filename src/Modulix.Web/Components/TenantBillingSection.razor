@@ -2,8 +2,7 @@
 
 @* Ödeme kayıtları (ADR-0028 Dilim 7c): sağlayıcıdan bağımsız defter. Tahsilat/fatura buraya elle işlenir (Finans rolü); kayıt erişimi
    değiştirmez, hiçbir kayıt silinmez (iptal gerekçesiyle kalır). *@
-<section class="detail-section">
-    <div class="section-header"><h2>@Texts.Get("platform.billing.title")</h2></div>
+<FormSection Title="@Texts.Get("platform.billing.title")" Icon="file-text" Collapsible InitiallyCollapsed>
     <p class="text-muted">@Texts.Strong("platform.billing.intro", Texts.Get("platform.billing.introStrong"))</p>
 
     <Notice Text="@notice" Failed="failed" />
@@ -81,7 +80,7 @@
             </tbody>
         </table>
     }
-</section>
+</FormSection>
 
 @code {
     [Parameter, EditorRequired] public Guid TenantId { get; set; }
