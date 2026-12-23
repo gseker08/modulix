@@ -168,10 +168,10 @@ a, .btn-link {
     --bs-btn-bg: var(--mx-tone-brand-bg);
     --bs-btn-border-color: transparent;
     --bs-btn-hover-color: var(--mx-tone-brand-fg);
-    --bs-btn-hover-bg: var(--mx-tone-info-bg);
+    --bs-btn-hover-bg: var(--mx-border-strong);
     --bs-btn-hover-border-color: transparent;
     --bs-btn-active-color: var(--mx-tone-brand-fg);
-    --bs-btn-active-bg: var(--mx-tone-info-bg);
+    --bs-btn-active-bg: var(--mx-border-strong);
     --bs-btn-active-border-color: transparent;
     --bs-btn-disabled-color: var(--mx-text-secondary);
     --bs-btn-disabled-bg: var(--mx-surface-muted);
@@ -522,7 +522,7 @@ div:has(> :is(.form-control, .form-select, input, select, textarea)):focus-withi
     }
 
         .tag-chip button:hover {
-            background: var(--mx-tone-info-bg);
+            background: var(--mx-border-strong);
         }
 
 /* Erişilebilir, görünür klavye odağı (WCAG 2.2 — 2.4.7 / 2.4.11) */

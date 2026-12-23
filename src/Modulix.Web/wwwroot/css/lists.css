@@ -1069,7 +1069,8 @@ tr.done td.primary {
     --bs-btn-bg: var(--mx-tone-brand-bg);
     --bs-btn-border-color: transparent;
     --bs-btn-hover-color: var(--mx-tone-brand-fg);
-    --bs-btn-hover-bg: var(--mx-tone-info-bg);
+    --bs-btn-hover-bg: var(--mx-border-strong);
+    --bs-btn-active-bg: var(--mx-border-strong);
     --bs-btn-hover-border-color: transparent;
     box-shadow: none;
 }
