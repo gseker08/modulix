@@ -304,6 +304,7 @@ public static class RecordsSetup
         services.AddScoped<IDomainEventOutbox, EfDomainEventOutbox>();
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IRecordExportAudit, RecordExportAudit>();
+        services.AddScoped<IRecordViewAudit, Audit.RecordViewAudit>();
         services.AddScoped<IRecordStoreRegistry, RecordStoreRegistry>();
         services.AddScoped<ISharedReferenceMerger, SharedReferenceMerger>();
         services.AddScoped<RecordCommandContext>();

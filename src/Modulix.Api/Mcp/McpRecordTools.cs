@@ -137,6 +137,8 @@ public sealed class McpRecordTools
 
         RecordData data = result.Value!;
         await McpAudit.WriteAsync(http, "get_record", declared.EntityKey, McpAudit.Ok, 1, cancellationToken);
+        await http.RequestServices.GetRequiredService<IRecordViewAudit>()
+            .RecordAsync(declared.EntityKey, data.Id, ExecutionSource.AiTool, cancellationToken);
         return new McpRecordDetail(declared.EntityKey, data.Id, data.Version, data.Values);
     }
 

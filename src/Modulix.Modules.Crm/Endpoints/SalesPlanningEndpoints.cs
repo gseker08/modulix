@@ -60,7 +60,7 @@ internal static class SalesPlanningEndpoints
 
         var forecasts = sales.MapGroup("/forecasts");
         forecasts.MapGet("", ListAsync).RequirePermission(CrmModule.Permissions.ForecastsRead);
-        forecasts.MapGet("/{id:guid}", GetAsync).RequirePermission(CrmModule.Permissions.ForecastsRead);
+        forecasts.MapGet("/{id:guid}", GetAsync).RequirePermission(CrmModule.Permissions.ForecastsRead).AuditsRecordView(CrmModule.Entities.ForecastSubmission);
         forecasts.MapGet("/{id:guid}/compare", CompareAsync).RequirePermission(CrmModule.Permissions.ForecastsRead);
         forecasts.MapPost("", CreateAsync).RequirePermission(CrmModule.Permissions.ForecastsWrite);
         forecasts.MapPost("/{id:guid}/refresh", RefreshAsync).RequirePermission(CrmModule.Permissions.ForecastsWrite);

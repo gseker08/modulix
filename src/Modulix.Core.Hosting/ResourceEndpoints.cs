@@ -30,7 +30,7 @@ public static class ResourceEndpoints
         var routes = group.MapGroup(path);
 
         routes.MapGet("", resource.ListAsync).RequirePermission(readPermission);
-        routes.MapGet("/{id:guid}", resource.GetAsync).RequirePermission(readPermission);
+        routes.MapGet("/{id:guid}", resource.GetAsync).RequirePermission(readPermission).AuditsRecordView(entityKey);
         // Gövde elle okunur (Accepts ile belgelenir): genel tipli parametre ASP.NET route analizörünü çökertiyor.
         routes.MapPost("", resource.CreateAsync).Accepts<TSave>("application/json").RequirePermission(createPermission ?? writePermission);
         routes.MapPut("/{id:guid}", resource.UpdateAsync).Accepts<TSave>("application/json").RequirePermission(writePermission);

@@ -20,6 +20,7 @@ public sealed partial class ModuleCatalog
     private readonly Dictionary<string, IModule> modules;
     private readonly Dictionary<string, PermissionDefinition> permissions;
     private readonly Dictionary<string, AuditedEntity> auditedEntities = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SettingDefinition> readAuditSettings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string ModuleKey, SettingDefinition Definition)> settings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<SensitiveFields>> sensitiveFields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string ModuleKey, CustomizableEntity Entity)> customizable = new(StringComparer.Ordinal);
@@ -214,6 +215,20 @@ public sealed partial class ModuleCatalog
             RegisterFeatures(module);
         }
 
+        // Okuma denetimi ayarı (ADR-0074): denetlenen kayıt türü olan her modüle üretilir. Ayar adlarının denetim kaydında
+        // görünmesi için aşağıdaki seçenek üretiminden önce eklenir.
+        foreach (var module in this.modules.Values.Where(m => !IsAlwaysEnabled(m.Key) && m.AuditedEntities.Count > 0))
+        {
+            var definition = ReadAuditRules.Definition(module);
+            ValidateSetting(module.Key, definition);
+            if (!settings.TryAdd(definition.Key, (module.Key, definition)))
+            {
+                throw new InvalidOperationException($"Ayar iki kez tanımlı: '{definition.Key}'.");
+            }
+
+            readAuditSettings.Add(module.Key, definition);
+        }
+
         // Denetim kaydında ayarın adı gösterilir (ör. "core.regional.currency" yerine "Para birimi").
         if (auditedEntities.TryGetValue(CoreModule.AuditedEntityKeys.TenantSetting, out var settingEntity))
         {
@@ -334,7 +349,8 @@ public sealed partial class ModuleCatalog
 
     /// <summary>Tüm firma ayarları, modül ve tanım sırasıyla.</summary>
     public IEnumerable<(string ModuleKey, SettingDefinition Definition)> Settings =>
-        Modules.SelectMany(m => m.Settings.Select(s => (m.Key, s)));
+        Modules.SelectMany(m => (readAuditSettings.TryGetValue(m.Key, out var generated) ? m.Settings.Append(generated) : m.Settings)
+            .Select(s => (m.Key, s)));
 
     public bool ContainsPermission(string permissionKey) => permissions.ContainsKey(permissionKey);
 

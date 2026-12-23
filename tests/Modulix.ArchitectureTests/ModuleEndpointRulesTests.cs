@@ -70,6 +70,20 @@ public partial class ModuleEndpointRulesTests
         Assert.True(stale.Count == 0, $"WithoutPermission listesinde artık gerekmeyen satır: {string.Join(", ", stale)}.");
     }
 
+    /// <summary>ADR-0074: kimliğiyle tek kayıt veren modül uç noktası okuma denetimine girer.</summary>
+    [Fact]
+    public void Single_record_reads_are_audited()
+    {
+        var reads = MappedEndpoints().Where(endpoint => endpoint.IsSingleRecordRead).ToList();
+        var unaudited = reads.Where(endpoint => !endpoint.AuditsView).Select(endpoint => endpoint.Id).Order().ToList();
+
+        Assert.NotEmpty(reads);
+        Assert.True(
+            unaudited.Count == 0,
+            $"Okuma denetimine girmeyen tek kayıt ucu:{Environment.NewLine}{string.Join(Environment.NewLine, unaudited)}"
+            + $"{Environment.NewLine}Uç noktaya .AuditsRecordView(<kayıt türü>) ekleyin (ADR-0074).");
+    }
+
     [Fact]
     public void Scanner_finds_the_module_endpoints()
     {
@@ -95,9 +109,9 @@ public partial class ModuleEndpointRulesTests
         Assert.Equal(expected, endpoint.HasPermission);
     }
 
-    private static List<(string Id, bool HasPermission)> MappedEndpoints()
+    private static List<Endpoint> MappedEndpoints()
     {
-        var result = new List<(string Id, bool HasPermission)>();
+        var result = new List<Endpoint>();
         var modules = RepositoryLayout.SourceProjects()
             .Where(project => RepositoryLayout.ProjectName(project).Split('.') is ["Modulix", "Modules", _]);
         foreach (var project in modules)
@@ -113,14 +127,19 @@ public partial class ModuleEndpointRulesTests
         return result;
     }
 
-    private static List<(string Id, bool HasPermission)> Scan(string file, string source)
+    private static List<Endpoint> Scan(string file, string source)
     {
-        var result = new List<(string Id, bool HasPermission)>();
+        var result = new List<Endpoint>();
         foreach (Match match in MapCall().Matches(source))
         {
             string statement = StatementFrom(source, match.Index);
             bool onEndpoint = PermissionCall().IsMatch(statement);
-            result.Add(($"{file}: {match.Groups["route"].Value}", onEndpoint || GroupHasPermission(source, match.Groups["group"].Value)));
+            string route = match.Groups["route"].Value;
+            result.Add(new(
+                $"{file}: {route}",
+                onEndpoint || GroupHasPermission(source, match.Groups["group"].Value),
+                match.Value.Contains(".MapGet", StringComparison.Ordinal) && route is "/{id:guid}" or "/{id:guid}/detail",
+                statement.Contains(".AuditsRecordView(", StringComparison.Ordinal)));
         }
 
         return result;
@@ -198,6 +217,8 @@ public partial class ModuleEndpointRulesTests
 
     private static bool IsBuildOutput(FileInfo file) =>
         file.FullName.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj");
+
+    private sealed record Endpoint(string Id, bool HasPermission, bool IsSingleRecordRead, bool AuditsView);
 
     [GeneratedRegex(@"(?<group>[A-Za-z_]\w*)\s*\.Map(Get|Post|Put|Delete|Patch)\s*\(\s*""(?<route>[^""]*)""")]
     private static partial Regex MapCall();

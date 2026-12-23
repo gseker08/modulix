@@ -398,6 +398,12 @@ public sealed class CoreModule : IModule
         /// <summary>Acil durdurma (ADR-0027): "Hayır" ise firmanın hiçbir kuralı çalışmaz; kuyruktaki çalışmalar iptal edilir.</summary>
         public const string AutomationEnabled = "core.automation.enabled";
 
+        /// <summary>
+        /// Başarılı girişler denetim kaydına yazılsın mı (ADR-0074). Başarısız giriş, kilitlenme, parola, iki adım ve destek erişimi
+        /// girişi bu ayardan bağımsız yazılır.
+        /// </summary>
+        public const string AuditSignIns = "core.audit.sign-ins";
+
         /// <summary>Yapay zekâ erişimi: "Hayır" ise firmada yapay zekâ özellikleri kapalıdır (varsayılan kapalı; açık rıza).</summary>
         public const string AiEnabled = "core.ai.enabled";
 
@@ -530,6 +536,13 @@ public sealed class CoreModule : IModule
         {
             Description = "Hayır derseniz bu firmanın hiçbir otomasyon kuralı çalışmaz ve kuyruktaki çalışmalar iptal edilir; kurallar silinmez. "
                 + "Beklenmedik bir davranışta hızlıca durdurmak içindir.",
+            Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
+        },
+
+        new(SettingKeys.AuditSignIns, "Başarılı girişleri kaydet", "Denetim", SettingType.Choice, SettingValues.Yes)
+        {
+            Description = "Hayır derseniz başarılı girişler denetim kaydına yazılmaz. Başarısız girişler, hesap kilitlenmesi, parola ve "
+                + "iki adımlı doğrulama olayları ve destek erişimi girişleri her zaman yazılır.",
             Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
         },
 

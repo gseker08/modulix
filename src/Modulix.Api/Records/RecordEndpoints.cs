@@ -42,7 +42,7 @@ public static class RecordEndpoints
         {
             var result = await pipeline.GetAsync(new RecordRef(entityKey, id), ct);
             return result.IsSuccess ? Results.Ok(ToResponse(result.Value!)) : ToProblem(result.Error!);
-        });
+        }).AuditsRecordView();
 
         // Kayıt geçmişi (Y5b): kaydı görebilen herkes görür; core.audit.read gerekmez. Kayıt önce boru hattından
         // okunur, böylece izin, modül ve kaydın varlığı aynı kurallarla denetlenir.

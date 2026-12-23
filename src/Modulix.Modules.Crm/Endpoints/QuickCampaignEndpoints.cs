@@ -26,7 +26,7 @@ internal static class QuickCampaignEndpoints
         {
             RecordResult<RecordData> result = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.QuickCampaign, id), ct);
             return result.IsSuccess ? Results.Ok(ResourceEndpoints.ToDto<QuickCampaignDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
-        }).RequirePermission(CrmModule.Permissions.QuickCampaignsRead);
+        }).RequirePermission(CrmModule.Permissions.QuickCampaignsRead).AuditsRecordView(CrmModule.Entities.QuickCampaign);
         campaigns.MapPost("", async (RunQuickCampaignRequest request, QuickCampaignRunner runner, CancellationToken ct) =>
         {
             RecordResult<QuickCampaignResultDto> result = await runner.RunAsync(request, ct);

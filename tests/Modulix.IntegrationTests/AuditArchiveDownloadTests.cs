@@ -38,6 +38,7 @@ public class AuditArchiveDownloadTests(ModulixApiFactory factory) : IClassFixtur
         Assert.Equal("2026-02", item.Period);
         Assert.Equal(content.Length, item.SizeBytes);
         Assert.Equal(Hash(content), item.Sha256);
+        Assert.Equal("2026-02", (await client.GetFromJsonAsync<AuditSettingsResponse>("/api/audit/settings"))!.LastArchivePeriod);
 
         var response = await client.GetAsync($"/api/audit/archives/{id}/download");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -76,6 +77,7 @@ public class AuditArchiveDownloadTests(ModulixApiFactory factory) : IClassFixtur
         using var client = await AuditorAsync(b);
 
         Assert.Empty((await client.GetFromJsonAsync<List<AuditArchiveDto>>("/api/audit/archives"))!);
+        Assert.Null((await client.GetFromJsonAsync<AuditSettingsResponse>("/api/audit/settings"))!.LastArchivePeriod);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/audit/archives/{id}/download")).StatusCode);
     }
 

@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.Text;
+using Microsoft.Extensions.Options;
 using Modulix.Api.Access;
 using Modulix.Core.Audit;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Core.Settings;
+using Modulix.Infrastructure.Audit;
 using Modulix.Shared.Audit;
 
 namespace Modulix.Api.Audit;
@@ -30,6 +33,7 @@ public static class AuditEndpoints
 
         audit.MapGet("/", ListAsync);
         audit.MapGet("/filters", GetFiltersAsync);
+        audit.MapGet("/settings", GetSettingsAsync);
         audit.MapGet("/export", ExportAsync);
         audit.MapGet("/archives", ListArchivesAsync);
         audit.MapGet("/archives/{id:guid}/download", DownloadArchiveAsync);
@@ -65,6 +69,32 @@ public static class AuditEndpoints
             catalog.AuditedEntities
                 .Select(e => new AuditEntityTypeDto(e.EntityKey, MetadataTexts.Text(bundle, MetadataTexts.EntityKey(e.EntityKey), e.DisplayName)))
                 .ToList());
+    }
+
+    // Denetim ayarları ekranının salt okunur bilgisi (ADR-0074): yalnız firmada açık modüllerin tek tek okunabilen (kayıt deposu olan)
+    // kayıt türleri. Çekirdek ve yönetim türleri yoktur.
+    private static async Task<AuditSettingsResponse> GetSettingsAsync(
+        ModuleCatalog catalog, IModuleEntitlements entitlements, ITenantContextAccessor tenant, IRecordStoreRegistry stores,
+        IAuditArchives archives, IOptions<AuditArchiveOptions> options, IRequestLanguage language, ITextCatalog texts, CancellationToken ct)
+    {
+        var bundle = texts.Bundle(await language.GetAsync(ct));
+        var enabled = await entitlements.GetEnabledAsync(tenant.Current!.TenantId, ct);
+        var modules = catalog.Modules
+            .Where(m => !ModuleCatalog.IsAlwaysEnabled(m.Key) && catalog.IsEnabled(m.Key, enabled))
+            .Select(m => new AuditSettingsModuleDto(
+                m.Key,
+                MetadataTexts.Text(bundle, MetadataTexts.ModuleKey(m.Key), m.DisplayName),
+                [.. m.AuditedEntities
+                    .Where(e => stores.Find(e.EntityKey) is not null)
+                    .Select(e => new AuditSettingsTypeDto(
+                        e.EntityKey,
+                        MetadataTexts.Text(bundle, MetadataTexts.EntityKey(e.EntityKey), e.DisplayName),
+                        m.SensitiveFields.Where(f => f.EntityKey == e.EntityKey).SelectMany(f => f.Fields).Distinct().Count()))]))
+            .Where(m => m.Types.Count > 0)
+            .ToList();
+
+        var newest = (await archives.ListAsync(ct)).FirstOrDefault();
+        return new AuditSettingsResponse(Math.Max(1, options.Value.HotMonths), newest?.PeriodText, newest?.ArchivedAt, modules);
     }
 
     // CSV'nin sabit metinleri okurun dilinde (ADR-0034, dilim 18c); işlem ve kaynak adları denetim ekranıyla aynı anahtarlardan gelir.

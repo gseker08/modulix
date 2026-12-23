@@ -140,6 +140,12 @@ public enum AuditAction
 
     /// <summary>Dış yapay zekâ asistanı bir MCP aracı çağırdı (ADR-0047 Ek A); araç adı ve anahtar kimliği yazılır, girdi ve yanıt metni yazılmaz.</summary>
     AiToolCalled = 22,
+
+    /// <summary>
+    /// Kullanıcıya tek bir kayıt gösterildi (ADR-0074; yalnız firmanın okuma denetimini açtığı türlerde). Değişiklik alanı boştur;
+    /// kayıt geçmişinde gösterilmez ve geri alma denetiminde değişiklik sayılmaz.
+    /// </summary>
+    Viewed = 23,
 }
 
 /// <summary>

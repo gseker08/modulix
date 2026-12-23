@@ -171,6 +171,13 @@ internal sealed class TenantSettingRecordStore(
             throw new RecordValidationException([new RecordFieldError(ValueField, featureError)]);
         }
 
+        // ADR-0074: okuma denetimi listesinde yalnız modülün denetlenen kayıt türleri.
+        if (ReadAuditRules.ModuleOfSettingKey(key) is { } auditModule
+            && ReadAuditRules.Validate(catalog, auditModule, value) is { } auditError)
+        {
+            throw new RecordValidationException([new RecordFieldError(ValueField, auditError)]);
+        }
+
         // Y7b: zorunluluğu açan kendisi iki adımlı doğrulamasız kalıp firmadan dışarıda kalmasın.
         if (key == CoreModule.SettingKeys.RequireTwoFactor && value == CoreModule.SettingValues.Yes
             && !await db.Users.AnyAsync(u => u.Id == tenant.UserId && u.TwoFactorEnabled, cancellationToken))

@@ -153,7 +153,7 @@ internal static class OrdersEndpoints
         {
             var result = await service.GetAsync(id, ct);
             return result.IsSuccess ? Results.Ok(ToDetail(result.Value!)) : RecordProblems.ToProblem(result.Error!);
-        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead).AuditsRecordView(OrdersModule.Entities.Handover);
         foreach (var action in HandoverAction.All)
         {
             handovers.MapPost($"/{{id:guid}}/{action}", async (Guid id, HandoverActionRequest r, IOrderHandovers service, CancellationToken ct) =>
@@ -175,7 +175,7 @@ internal static class OrdersEndpoints
         {
             var result = await service.GetAsync(id, ct);
             return result.IsSuccess ? Results.Ok(ToJobDetail(result.Value!)) : RecordProblems.ToProblem(result.Error!);
-        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead).AuditsRecordView(OrdersModule.Entities.Job);
         foreach (var action in JobAction.All)
         {
             jobs.MapPost($"/{{id:guid}}/{action}", async (Guid id, OperationJobActionRequest r, IOperationJobs service, CancellationToken ct) =>
