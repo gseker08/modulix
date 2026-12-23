@@ -134,7 +134,7 @@ internal sealed class AuditLog(
     // Anahtarlar AuditQuery.SortKeys'tedir; bilinmeyen anahtar uç noktada reddedilir, burada varsayılan sıraya düşer.
     private static IQueryable<AuditLogEntry> Order(IQueryable<AuditLogEntry> entries, string? sort) => sort switch
     {
-        "occurredAt" => entries.OrderBy(a => a.OccurredAt).ThenBy(a => a.Id),
+        "occurredAt" => entries.OrderBy(a => a.OccurredAt),
         "entityKey" => entries.OrderBy(a => a.EntityKey).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
         "-entityKey" => entries.OrderByDescending(a => a.EntityKey).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
         "action" => entries.OrderBy(a => a.Action).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),

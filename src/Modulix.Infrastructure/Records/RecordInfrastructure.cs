@@ -28,10 +28,9 @@ public sealed class AuditLogEntry : ITenantEntity, ICompanyShared
         // EF Core için
     }
 
-    public AuditLogEntry(AuditEntry entry)
+    public AuditLogEntry(AuditEntry entry, DateTimeOffset now)
     {
         // Anonim yazmanın satırı (ADR-0042 bölüm 24): sıralı kimlik ve saniyeli zaman yazma anını belli ederdi; kimlik rastgele, zaman gündür.
-        var now = DateTimeOffset.UtcNow;
         Id = entry.Anonymous ? Guid.NewGuid() : Guid.CreateVersion7();
         TenantId = entry.TenantId;
         UserId = entry.UserId;
@@ -199,9 +198,9 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
     }
 }
 
-internal sealed class EfAuditWriter(ModulixDbContext db) : IAuditWriter
+internal sealed class EfAuditWriter(ModulixDbContext db, TimeProvider time) : IAuditWriter
 {
-    public void Add(AuditEntry entry) => db.AuditLog.Add(new AuditLogEntry(entry));
+    public void Add(AuditEntry entry) => db.AuditLog.Add(new AuditLogEntry(entry, time.GetUtcNow()));
 }
 
 internal sealed class EfDomainEventOutbox(ModulixDbContext db, TimeProvider time) : IDomainEventOutbox

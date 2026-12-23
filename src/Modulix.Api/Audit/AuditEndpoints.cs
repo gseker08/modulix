@@ -71,8 +71,8 @@ public static class AuditEndpoints
                 .ToList());
     }
 
-    // Denetim ayarları ekranının salt okunur bilgisi (ADR-0075): yalnız firmada açık modüllerin tek tek okunabilen (kayıt deposu olan)
-    // kayıt türleri. Çekirdek ve yönetim türleri yoktur.
+    // Denetim ayarları ekranının salt okunur bilgisi (ADR-0075): çekirdek (ilk sırada, yalnız ortak kayıtlar) ve firmada açık
+    // modüllerin tek tek okunabilen (kayıt deposu olan) kayıt türleri. Yönetim türleri yoktur.
     private static async Task<AuditSettingsResponse> GetSettingsAsync(
         ModuleCatalog catalog, IModuleEntitlements entitlements, ITenantContextAccessor tenant, IRecordStoreRegistry stores,
         IAuditArchives archives, IOptions<AuditArchiveOptions> options, IRequestLanguage language, ITextCatalog texts, CancellationToken ct)
@@ -80,11 +80,12 @@ public static class AuditEndpoints
         var bundle = texts.Bundle(await language.GetAsync(ct));
         var enabled = await entitlements.GetEnabledAsync(tenant.Current!.TenantId, ct);
         var modules = catalog.Modules
-            .Where(m => !ModuleCatalog.IsAlwaysEnabled(m.Key) && catalog.IsEnabled(m.Key, enabled))
+            .Where(m => catalog.IsEnabled(m.Key, enabled))
+            .OrderByDescending(m => ModuleCatalog.IsAlwaysEnabled(m.Key))
             .Select(m => new AuditSettingsModuleDto(
                 m.Key,
                 MetadataTexts.Text(bundle, MetadataTexts.ModuleKey(m.Key), m.DisplayName),
-                [.. m.AuditedEntities
+                [.. ReadAuditRules.AuditableTypes(m)
                     .Where(e => stores.Find(e.EntityKey) is not null)
                     .Select(e => new AuditSettingsTypeDto(
                         e.EntityKey,

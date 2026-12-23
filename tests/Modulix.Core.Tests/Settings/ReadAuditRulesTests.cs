@@ -1,4 +1,5 @@
 using Modulix.Core.Contracts.Modules;
+using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Modules;
 
 namespace Modulix.Core.Tests.Settings;
@@ -17,8 +18,32 @@ public class ReadAuditRulesTests
         Assert.Equal(("demo", "", SettingType.Text), (found.Value.ModuleKey, found.Value.Definition.DefaultValue, found.Value.Definition.Type));
         Assert.Equal(ReadAuditRules.ValueMaxLength, found.Value.Definition.MaxLength);
         Assert.Contains(Catalog.Settings, s => s.Definition.Key == "demo.audit.viewed");
-        Assert.Null(Catalog.FindSetting("core.audit.viewed"));
     }
+
+    [Fact]
+    public void Core_setting_covers_only_shared_records()
+    {
+        IModule core = new CoreModule();
+
+        Assert.NotNull(Catalog.FindSetting("core.audit.viewed"));
+        Assert.Equal(
+            SharedEntities.All.Order(StringComparer.Ordinal),
+            ReadAuditRules.AuditableTypes(core).Select(e => e.EntityKey).Order(StringComparer.Ordinal));
+        Assert.Null(ReadAuditRules.Validate(Catalog, "core", string.Join(',', SharedEntities.All)));
+        Assert.Equal("server.setting.read-audit-unknown", ReadAuditRules.Validate(Catalog, "core", "core.role")?.Key);
+    }
+
+    [Theory]
+    // Kayıtlı değerde duran kalkmış anahtar ayıklanır; sonuç sıralıdır.
+    [InlineData("demo.old,demo.b, demo.a", "demo.old,demo.a", "demo.a,demo.b")]
+    [InlineData("demo.old", "demo.old", "")]
+    // Kayıtlı değerde olmayan tanınmayan anahtar kalır (doğrulama reddeder).
+    [InlineData("demo.new,demo.a", "demo.old", "demo.a,demo.new")]
+    // Anahtar kümesi aynıysa kayıtlı değer aynen döner.
+    [InlineData("demo.a,demo.b", "demo.b,demo.a", "demo.b,demo.a")]
+    [InlineData("", "", "")]
+    public void Values_are_canonicalized_against_the_stored_value(string value, string stored, string expected) =>
+        Assert.Equal(expected, ReadAuditRules.Canonicalize(Catalog, "demo", value, stored));
 
     [Theory]
     [InlineData("")]

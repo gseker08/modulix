@@ -465,9 +465,10 @@ public class AutomationRuleTests(AutomationFixture fixture) : IClassFixture<Auto
         using (var scope = fixture.Factory.OpenScope(tenant.Id))
         {
             var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
-            var entries = await db.AuditLog.AsNoTracking()
+            // Sınıfın saati sabittir: satırların zamanı eşit olduğundan yazılış sırası zaman sıralı (v7) kimlikten okunur.
+            var entries = (await db.AuditLog.AsNoTracking()
                 .Where(a => a.EntityKey == CoreModule.AuditedEntityKeys.AutomationRule && a.RecordId == created.Rule.Id)
-                .OrderBy(a => a.OccurredAt).ToListAsync();
+                .ToListAsync()).OrderBy(a => a.OccurredAt).ThenBy(a => a.Id).ToList();
 
             // Oluşturma, düzenleme, yayın, açma: dört kayıt; aynı duruma ikinci açma değişiklik değildir, kayıt yazılmaz.
             Assert.Equal([AuditAction.Created, AuditAction.Updated, AuditAction.Updated, AuditAction.Updated], entries.Select(e => e.Action));
