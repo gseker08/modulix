@@ -84,7 +84,7 @@ internal sealed class MaintenanceTimelineSource(IRecordPipeline pipeline, IModul
         List<Guid> vehicles = [.. items.Select(i => Guid.TryParse(Text(i.Values, "vehicleId"), out Guid v) ? v : Guid.Empty).Where(v => v != Guid.Empty).Distinct()];
         if (vehicles.Count > 0)
         {
-            // Sayfa en çok MaxPageSize bakım kaydıdır; ayrık araç sayısı da bunu aşamaz.
+            // Sayfa en çok MaxPageSize bakım kaydıdır; ayrık araç sayısı da bunu aşamaz. Sorgu başarısızsa (hangi nedenle olursa) bilerek boş başlıkla sürülür.
             var page = await pipeline.QueryAsync(
                 new RecordQuery(FleetModule.Entities.Vehicle, 1, vehicles.Count, Filters: new Dictionary<string, string> { ["ids"] = string.Join(',', vehicles) }),
                 cancellationToken);

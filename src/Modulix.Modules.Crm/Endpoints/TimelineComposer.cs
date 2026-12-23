@@ -36,7 +36,7 @@ internal static class TimelineComposer
         CustomerTimelineQuery query, string? sources, IEnumerable<ICustomerTimelineSource> registered, CancellationToken ct)
     {
         var wanted = ParseSources(sources);
-        // Her kaynak imleçten önceki en yeni "Take" satırını verir; birleşimin en yeni "Take" satırı bu yüzden eksiksizdir.
+        // Her kaynak imleçten önceki en yeni satırlarını verir; birleşimin en yeni "Take" satırı bu yüzden eksiksizdir.
         // Kaynaktan bir fazlası istenir: sınır anının bölünüp bölünmediği görülür, eşitlik yokken sayfa boşuna kısalmaz.
         var sourceQuery = query with { Take = query.Take + 1 };
         var readable = new List<string>();
