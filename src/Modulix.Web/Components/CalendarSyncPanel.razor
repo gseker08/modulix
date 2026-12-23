@@ -43,7 +43,7 @@
                     <div class="d-flex gap-2 flex-wrap">
                         @if (state == "reconnect")
                         {
-                            <button type="button" class="btn btn-tonal" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="ReconnectAsync">@Texts.Get("crm.calendar-sync.reconnect")</button>
+                            <ConfirmAction Class="btn btn-tonal" Question="@Texts.Get("crm.calendar-sync.reconnect-question")" Disabled="saving" OnConfirm="ReconnectAsync">@Texts.Get("crm.calendar-sync.reconnect")</ConfirmAction>
                         }
                         <ConfirmAction Class="btn btn-outline-danger" Question="@Texts.Get("crm.calendar-sync.disconnect-warning")" Disabled="saving" OnConfirm="DisconnectAsync">@Texts.Get("crm.calendar-sync.disconnect")</ConfirmAction>
                     </div>

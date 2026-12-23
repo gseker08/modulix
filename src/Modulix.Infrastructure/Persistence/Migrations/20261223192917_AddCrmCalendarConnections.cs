@@ -78,6 +78,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            TenantIsolationSql.RemoveTable(migrationBuilder, "crm", "CalendarConnections");
+
             migrationBuilder.DropTable(
                 name: "CalendarConnections",
                 schema: "crm");

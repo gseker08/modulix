@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Contracts.Tenancy;
@@ -17,8 +18,10 @@ namespace Modulix.Modules.Crm.Activities;
 
 /// <summary>
 /// Kullanıcının harici takvim bağlantısı (şimdilik Google). Her kullanıcı yalnız kendi bağlantısını yönetir; bağlanma ve kesme kayıt boru
-/// hattından geçer (denetim kaydı <c>crm.calendar-sync.connected</c> / <c>.disconnected</c>). Ayar kapalı ya da sağlayıcı yapılandırılmamışsa
+/// hattından geçer (denetim kaydı yazılır; olay nedeni <c>crm.calendar-sync.connected</c> / <c>.disconnected</c>). Ayar kapalı ya da sağlayıcı yapılandırılmamışsa
 /// bağlanılamaz; durum ve kesme çalışmaya devam eder.
+/// Google'da izin hiç geri alınmaz: geri alma aynı hesap ve istemcinin bütün iznini düşürür, başka firma ya da kullanıcının bağlantısını da
+/// bozar (firmalar arası bakılamaz). Kesmede belirteç Modulix'ten silinir.
 /// </summary>
 public interface ICalendarConnections
 {
@@ -139,12 +142,7 @@ internal sealed class CalendarConnections(
             || string.IsNullOrWhiteSpace(email) || email.Length > CalendarConnection.AccountEmailMaxLength
             || tokens.Scope!.Length > CalendarConnection.ScopesMaxLength)
         {
-            // Eksik izinle kayıt açılmaz; verilen izin Google tarafında da bırakılmaz.
-            if ((string.IsNullOrEmpty(tokens.RefreshToken) ? tokens.AccessToken : tokens.RefreshToken) is { Length: > 0 } granted)
-            {
-                await google.TryRevokeAsync(granted);
-            }
-
+            // Eksik izinle kayıt açılmaz; belirteç saklanmadan bırakılır.
             return RecordResult<CalendarSyncStatusDto>.Fail(RecordErrorCode.ValidationFailed, CrmMessages.CalendarSync.ConsentIncomplete);
         }
 
@@ -163,14 +161,12 @@ internal sealed class CalendarConnections(
             }, cancellationToken);
             if (!created.IsSuccess)
             {
-                return RecordResult<CalendarSyncStatusDto>.Fail(created.Error!);
+                // Eşzamanlı ikinci bağlanma (etkin bağlantı ya da nonce dizini): boru hattı yalnız benzersiz dizin ihlalini (2601/2627)
+                // bu iletiyle çakışmaya çevirir; diğer veritabanı hataları yukarı fırlar.
+                return RecordResult<CalendarSyncStatusDto>.Fail(created.Error!.MessageKey == ServerMessages.Record.DuplicateKey.Key
+                    ? new RecordError(RecordErrorCode.Conflict, CrmMessages.CalendarSync.AlreadyConnected)
+                    : created.Error);
             }
-        }
-        catch (DbUpdateException)
-        {
-            // Eşzamanlı ikinci bağlanma (etkin bağlantı ya da nonce dizini). Belirteç geri alınmaz: Google'da izni geri almak kazanan
-            // bağlantıyı da düşürebilir.
-            return RecordResult<CalendarSyncStatusDto>.Fail(RecordErrorCode.Conflict, CrmMessages.CalendarSync.AlreadyConnected);
         }
         finally
         {
@@ -189,13 +185,13 @@ internal sealed class CalendarConnections(
 
         var active = await context.Data.Set<CalendarConnection>().AsNoTracking()
             .Where(c => c.UserId == current.UserId && c.RevokedAt == null)
-            .Select(c => new { c.Id, c.ProtectedRefreshToken }).FirstOrDefaultAsync(cancellationToken);
+            .Select(c => new { c.Id }).FirstOrDefaultAsync(cancellationToken);
         if (active is null)
         {
             return RecordResult<bool>.Ok(false);
         }
 
-        // Önce yerel kesme (belirteç silinir), sonra Google'da geri alma denemesi.
+        // Yerel kesme: bağlantı kapatılır, belirteç silinir.
         try
         {
             var revoked = await pipeline.RunAtomicAsync(async ct =>
@@ -214,18 +210,6 @@ internal sealed class CalendarConnections(
         finally
         {
             slot.Clear();
-        }
-
-        if (active.ProtectedRefreshToken is { } stored)
-        {
-            try
-            {
-                await google.TryRevokeAsync(Protector(current.TenantId, current.UserId).Unprotect(stored));
-            }
-            catch (CryptographicException)
-            {
-                // Anahtar halkası değiştiyse belirteç çözülemez; yerel kesme yeterlidir.
-            }
         }
 
         return RecordResult<bool>.Ok(true);

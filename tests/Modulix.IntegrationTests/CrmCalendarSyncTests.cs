@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
@@ -61,7 +62,7 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
     [Fact]
     public async Task Connect_status_disconnect_and_reconnect()
     {
-        var (_, _, client) = await StartAsync();
+        var (tenant, _, client) = await StartAsync();
 
         var before = (await client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!;
         Assert.True(before.Enabled);
@@ -95,7 +96,9 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
 
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(Sync)).StatusCode);
         Assert.False((await client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.Connected);
-        Assert.Contains("refresh-" + code, Google.Revoked);
+        // Google'da izin geri alınmaz; belirteç Modulix'ten silinir.
+        Assert.Empty(Google.Revoked);
+        Assert.Equal(0, await StoredTokenCountAsync(tenant.Id));
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(Sync)).StatusCode);
 
         await ConnectAsync(client);
@@ -139,10 +142,10 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
     }
 
     [Theory]
-    [InlineData("denied", false)]
-    [InlineData("noscope", true)]
-    [InlineData("norefresh", true)]
-    public async Task Rejected_or_incomplete_consent_creates_no_connection(string kind, bool revokes)
+    [InlineData("denied")]
+    [InlineData("noscope")]
+    [InlineData("norefresh")]
+    public async Task Rejected_or_incomplete_consent_creates_no_connection(string kind)
     {
         var (_, _, client) = await StartAsync();
         var (_, state) = await BeginAsync(client);
@@ -151,7 +154,7 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync(client, code, state)).StatusCode);
 
         Assert.False((await client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.Connected);
-        Assert.Equal(revokes, Google.Revoked.Contains("refresh-" + code) || Google.Revoked.Contains("access-" + code));
+        Assert.Empty(Google.Revoked);
     }
 
     [Fact]
@@ -227,6 +230,33 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
         Assert.True((await clientA.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.Connected);
     }
 
+    [Fact]
+    public async Task State_is_rejected_when_same_user_switches_tenant()
+    {
+        var tenantA = await factory.CreateTenantAsync();
+        var tenantB = await factory.CreateTenantAsync();
+        var user = await factory.CreateUserAsync(tenantA, tenantB);
+        foreach (Tenant tenant in new[] { tenantA, tenantB })
+        {
+            await factory.SetModuleAsync(tenant.Id, CrmModule.ModuleKey, enabled: true);
+            await factory.CreateRoleAsync(tenant.Id, [CompaniesRead, ActivitiesRead], RecordScope.All, user);
+            await SetEnabledAsync(tenant, "true");
+        }
+
+        using var client = await LoginAsync(user.Email!, host);
+        await SelectTenantAsync(client, tenantA);
+        var (_, state) = await BeginAsync(client);
+
+        await SelectTenantAsync(client, tenantB);
+        string code = NewCode("ok");
+        Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync(client, code, state)).StatusCode);
+        Assert.False(Google.Exchanges.ContainsKey(code));
+        Assert.False((await client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.Connected);
+
+        await SelectTenantAsync(client, tenantA);
+        Assert.Equal(HttpStatusCode.OK, (await CompleteAsync(client, code, state)).StatusCode);
+    }
+
     // ---- Yetki ----
 
     [Fact]
@@ -254,15 +284,30 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
     public async Task Support_membership_cannot_connect()
     {
         var (tenant, user, client) = await StartAsync();
+        var (_, state) = await BeginAsync(client);
+
+        // Geçerli destek erişimi: istek firma bağlamını kurar, reddi bağlantı servisindeki etkin üye denetimi verir.
         using (var scope = factory.OpenScope(tenant.Id))
         {
             var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
-            await db.Memberships.Where(m => m.TenantId == tenant.Id && m.UserId == user.Id)
+            Guid membershipId = await db.Memberships.Where(m => m.TenantId == tenant.Id && m.UserId == user.Id).Select(m => m.Id).SingleAsync();
+            await db.Memberships.Where(m => m.Id == membershipId)
                 .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, MembershipStatus.Support));
+            db.SupportAccessGrants.Add(new SupportAccessGrant(tenant.Id, user.Id, membershipId, "Test", DateTimeOffset.UtcNow, 30));
+            await db.SaveChangesAsync();
         }
 
-        var response = await client.PostAsync(Connect, null);
-        Assert.False(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        string code = NewCode("ok");
+        foreach (HttpResponseMessage response in new[] { await client.PostAsync(Connect, null), await CompleteAsync(client, code, state) })
+        {
+            string body = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"{(int)response.StatusCode} {body}");
+            Assert.Contains("Takvim hesabını yalnızca firmanın etkin üyeleri bağlayabilir.",
+                JsonNode.Parse(body)!.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }),
+                StringComparison.Ordinal);
+        }
+
+        Assert.False(Google.Exchanges.ContainsKey(code));
     }
 
     [Fact]
@@ -301,6 +346,20 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
             int leaks = await db.Database.SqlQuery<int>(
                 $"SELECT COUNT(*) AS [Value] FROM [core].[AuditLog] WHERE [TenantId] = {tenantId} AND ([Changes] LIKE {"%" + token + "%"} OR [Changes] LIKE {"%" + stored + "%"})").SingleAsync();
             Assert.Equal(0, leaks);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(Sync)).StatusCode);
+        Assert.Equal(0, await StoredTokenCountAsync(tenantId));
+        using (var scope = factory.OpenScope(tenantId))
+        {
+            // Bağlama ve kesme denetim kaydına yazılır; neden, aynı işlemdeki olayda taşınır.
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            int audits = await db.Database.SqlQuery<int>(
+                $"SELECT COUNT(*) AS [Value] FROM [core].[AuditLog] WHERE [TenantId] = {tenantId} AND [EntityKey] = {"crm.calendar-connection"}").SingleAsync();
+            Assert.Equal(2, audits);
+            List<string> reasons = await db.Database.SqlQuery<string>(
+                $"SELECT [Reason] AS [Value] FROM [platform].[OutboxMessages] WHERE [TenantId] = {tenantId} AND [EntityKey] = {"crm.calendar-connection"}").ToListAsync();
+            Assert.Equal(["crm.calendar-sync.connected", "crm.calendar-sync.disconnected"], reasons.Order(StringComparer.Ordinal));
         }
 
         string directory = Path.Combine(Path.GetTempPath(), "modulix-export-" + Guid.NewGuid().ToString("N"));
@@ -354,6 +413,21 @@ public sealed class CrmCalendarSyncTests : IClassFixture<ModulixApiFactory>
         });
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, ModulixApiFactory.Password))).StatusCode);
         return client;
+    }
+
+    private static async Task SelectTenantAsync(HttpClient client, Tenant tenant)
+    {
+        var response = await client.PostAsJsonAsync("/api/auth/active-tenant", new SelectTenantRequest(tenant.Id));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<int> StoredTokenCountAsync(Guid tenantId)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        return await db.Database.SqlQuery<int>(
+            $"SELECT COUNT(*) AS [Value] FROM [crm].[CalendarConnections] WHERE [TenantId] = {tenantId} AND [ProtectedRefreshToken] IS NOT NULL")
+            .SingleAsync();
     }
 
     private async Task SetEnabledAsync(Tenant tenant, string value)

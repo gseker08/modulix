@@ -35,6 +35,16 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Kod ve durum okunur okunmaz adresten silinir (adres çubuğunda ve geçmişte kalmaz). Rota aynı kaldığı için bileşen
+        // yeniden kurulmaz; tamamlama isteği yerel değerlerle bir kez gönderilir.
+        string? code = Code;
+        string? state = State;
+        string? error = Error;
+        if (code is not null || state is not null || error is not null)
+        {
+            Nav.NavigateTo("crm/takvim-esitleme/donus", replace: true);
+        }
+
         // Yönlendirme ve uyarılar AuthGate'tedir; koşullar sağlanmadan tamamlama isteği gönderilmez.
         await Session.EnsureLoadedAsync();
         if (!Session.HasActiveTenant || Session.TwoFactorRequired
@@ -43,20 +53,20 @@
             return;
         }
 
-        if (!string.IsNullOrEmpty(Error))
+        if (!string.IsNullOrEmpty(error))
         {
             failure = Texts.Get("crm.calendar-sync.denied");
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(Code) || string.IsNullOrWhiteSpace(State))
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
         {
             failure = Texts.Get("crm.calendar-sync.incomplete");
             return;
         }
 
         ApiResult<CalendarSyncStatusDto> result = await Api.PostAsync<CalendarSyncStatusDto>(
-            "/api/crm/calendar-sync/connect/google/complete", new CompleteCalendarSyncRequest(Code, State));
+            "/api/crm/calendar-sync/connect/google/complete", new CompleteCalendarSyncRequest(code, state));
         if (result.IsSuccess)
         {
             Toasts.Success(Texts.Get("crm.calendar-sync.completed"));

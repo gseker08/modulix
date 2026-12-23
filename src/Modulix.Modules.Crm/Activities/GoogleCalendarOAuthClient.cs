@@ -23,7 +23,6 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
 
     private const string AuthorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string TokenUrl = "https://oauth2.googleapis.com/token";
-    private const string RevokeUrl = "https://oauth2.googleapis.com/revoke";
 
     public static string AuthorizationUrl(string clientId, string redirectUri, string state, string codeChallenge) =>
         QueryHelpers.AddQueryString(AuthorizeUrl, new Dictionary<string, string?>
@@ -61,21 +60,6 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
         catch (Exception exception) when (IsTransport(exception, cancellationToken))
         {
             return null;
-        }
-    }
-
-    /// <summary>İzni Google tarafında da geri alır; başarısızlık yerel kesmeyi bozmaz.</summary>
-    public async Task TryRevokeAsync(string token)
-    {
-        using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token });
-        try
-        {
-            using HttpClient client = clients.CreateClient(ClientName);
-            using HttpResponseMessage response = await client.PostAsync(RevokeUrl, content, CancellationToken.None);
-        }
-        catch (Exception exception) when (IsTransport(exception, CancellationToken.None))
-        {
-            // Yerel belirteç zaten silindi; kullanıcı izni Google hesabından da kaldırabilir.
         }
     }
 
