@@ -3,7 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Modulix.Api.Observability;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
@@ -215,11 +218,11 @@ public class RecordPipelineTests(ModulixApiFactory factory) : IClassFixture<Modu
     }
 
     /// <summary>
-    /// İki işlem aynı iki satırı ters sırayla kilitler; SQL Server birini kurban seçer (1205). Kurban ham veritabanı hatası (500) değil,
-    /// "tekrar deneyin" çakışması (409) alır; diğeri kaydedilir.
+    /// İki işlem aynı iki satırı ters sırayla kilitler; SQL Server birini kurban seçer (1205). Kurban olan istek ham sunucu hatası (500)
+    /// değil, "tekrar deneyin" çakışması (409) alır. Kayıt altyapısı hatayı sonuca çevirmez: arka plan çağıranları onu görüp yeniden dener.
     /// </summary>
     [Fact]
-    public async Task A_deadlock_victim_gets_a_retryable_conflict()
+    public async Task A_deadlock_victim_request_gets_a_retryable_conflict()
     {
         var tenant = await factory.CreateTenantAsync();
         Guid addressId;
@@ -253,9 +256,26 @@ public class RecordPipelineTests(ModulixApiFactory factory) : IClassFixture<Modu
         Task<Exception?> secondSave = Record.ExceptionAsync(() => secondScope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(CancellationToken.None));
         Exception?[] outcomes = await Task.WhenAll(firstSave, secondSave);
 
+        // Kurban ham hatayı alır (çakışma sonucuna çevrilmez); istek sınırındaki ara katman onu 409'a çevirir.
         Exception victim = Assert.Single(outcomes, o => o is not null)!;
-        RecordConflictException conflict = Assert.IsType<RecordConflictException>(victim);
-        Assert.Equal(ServerMessages.Record.Busy.Key, conflict.ServerMessage.Key);
+        Assert.IsNotType<RecordConflictException>(victim);
+        Assert.True(DeadlockConflictMiddleware.IsDeadlockVictim(victim));
+
+        using var requestScope = factory.OpenScope(tenant.Id);
+        DefaultHttpContext http = new() { RequestServices = requestScope.ServiceProvider };
+        http.Request.Path = "/api/records/core.tenant-setting";
+        http.Response.Body = new MemoryStream();
+        DeadlockConflictMiddleware middleware = new(_ => throw victim, NullLogger<DeadlockConflictMiddleware>.Instance);
+        await middleware.InvokeAsync(http);
+
+        Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
+        http.Response.Body.Position = 0;
+        JsonObject problem = (await JsonNode.ParseAsync(http.Response.Body))!.AsObject();
+        Assert.Equal(ServerMessages.Record.Busy.Key, problem["messageCode"]!.GetValue<string>());
+
+        // Başka hata ve API dışı yol çevrilmez.
+        DeadlockConflictMiddleware other = new(_ => throw new InvalidOperationException("başka"), NullLogger<DeadlockConflictMiddleware>.Instance);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => other.InvokeAsync(new DefaultHttpContext { RequestServices = requestScope.ServiceProvider }));
     }
 
     private static RecordCommand SettingCommand(string key, string value) =>

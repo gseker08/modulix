@@ -287,11 +287,6 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (Exception exception) when (IsDeadlockVictim(exception))
-        {
-            // SQL Server 1205: işlem kilit çakışmasında kurban seçildi ve geri alındı; hiçbir şey yazılmadı, kullanıcı yeniden deneyebilir.
-            throw new RecordConflictException(ServerMessages.Record.Busy, exception);
-        }
         catch (DbUpdateConcurrencyException exception)
         {
             throw new RecordConflictException(ServerMessages.Record.Concurrency, exception);
@@ -305,20 +300,6 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
             // Yabancı anahtar: silinmek istenen kayda bağlı başka kayıtlar var.
             throw new RecordConflictException(ServerMessages.Record.HasDependents, exception);
         }
-    }
-
-    // EF iç hatayı sarabildiği için (DbUpdateException, InvalidOperationException) iç hatalar da denetlenir.
-    private static bool IsDeadlockVictim(Exception exception)
-    {
-        for (Exception? e = exception; e is not null; e = e.InnerException)
-        {
-            if (e is SqlException { Number: 1205 })
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }
 
