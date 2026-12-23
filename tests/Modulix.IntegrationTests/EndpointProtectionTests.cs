@@ -104,6 +104,9 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
         "POST /api/notifications/read-all",    // kişinin kendi bildirimlerini okundu yapar; firma kaydı değişmez
         "POST /api/notifications/{id:guid}/read", // aynı gerekçe; başkasının bildirimi bulunamadı (404) döner
         "GET /api/settings/logo",       // firmanın logosu: ekran başlığında her üyeye gösterilir (ayarlar okuması gibi)
+        "GET /api/system-announcements/banner", // sistem duyurusu bandı (ADR-0073): her üye; yalnızca kendi firmasına hedefli güncel duyurular
+        "POST /api/system-announcements/{id:guid}/read", // kişinin kendi okundu satırı; görmediği duyuru 404
+        "POST /api/system-announcements/{id:guid}/dismiss", // bandı kendisi için kapatır; aynı gerekçe
     ];
 
     /// <summary>
