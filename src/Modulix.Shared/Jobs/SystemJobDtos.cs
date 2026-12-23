@@ -76,3 +76,9 @@ public sealed record SystemJobRunResultDto(
 
 /// <summary>Geçmiş temizleme sonucu.</summary>
 public sealed record ClearJobHistoryResultDto(int Deleted);
+
+/// <summary>
+/// Bekleyen iş özeti (salt okunur): yalnızca sayı ve zaman; kayıt verisi taşımaz. <see cref="LabelKey"/> çeviri sözlüğü anahtarı,
+/// <see cref="State"/> scheduled / running / overdue / queued / failed, <see cref="LinkPath"/> işin sahibi ekranın yoludur.
+/// </summary>
+public sealed record PendingWorkDto(string Key, string LabelKey, string Label, int Count, DateTimeOffset? OldestAt, string State, string LinkPath);
