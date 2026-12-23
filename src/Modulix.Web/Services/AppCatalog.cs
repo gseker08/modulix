@@ -138,6 +138,7 @@ public static class AppCatalog
     public const string Templates = "templates";
     public const string Email = "email";
     public const string DataManagement = "data-management";
+    public const string SystemJobs = "system-jobs";
     public const string Admin = "admin";
     public const string Platform = "platform";
 
@@ -378,6 +379,9 @@ public static class AppCatalog
 
         // Veri yönetimi: CRM mükerrer algılama kuralları (ADR-0013 eki); modül anahtarı ve izne bağlı tek kök öge.
         new(DataManagement, null, "Veri yönetimi", "layers", "yonetim/veri", 81, ModuleKey: CrmAccess.ModuleKey, AnyPermission: [CrmAccess.DuplicateRulesRead, CrmAccess.DuplicateRulesManage, CrmAccess.DuplicateScansRun, CrmAccess.DuplicateScansRead, CrmAccess.BulkDeletesRun, CrmAccess.BulkDeletesRead], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Mükerrer algılama kurallarını yönetin."),
+
+        // Sistem işleri: zamanlanmış işleri izleme, duraklatma ve geçmiş; çekirdeğe aittir, tek kök öge, yalnız izne bağlıdır.
+        new(SystemJobs, null, "Sistem işleri", "clock", "yonetim/sistem-isleri", 80, AnyPermission: [CoreAccess.ReadJobs, CoreAccess.ManageJobs], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Zamanlanmış işleri izleyin, duraklatın ve çalışma geçmişini görün."),
 
         new(Admin, null, "Yönetim", "settings", null, 90, AnyPermission: CoreAccess.AdministrationPermissions, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Sistem, kullanıcı ve genel yönetim ayarlarını belirleyin."),
         new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true),
