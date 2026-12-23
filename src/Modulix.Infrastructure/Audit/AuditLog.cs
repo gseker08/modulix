@@ -118,7 +118,9 @@ internal sealed class AuditLog(
         page = Math.Clamp(page, 1, 100_000);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
-        var entries = Filter(new AuditQuery(EntityKey: record.EntityKey, RecordId: record.Id));
+        // Okuma satırları (ADR-0075) yalnız denetim ekranındadır; kayıt geçmişi değişiklikleri gösterir.
+        var entries = Filter(new AuditQuery(EntityKey: record.EntityKey, RecordId: record.Id))
+            .Where(a => a.Action != AuditAction.Viewed);
         var total = await entries.CountAsync(cancellationToken);
         var rows = await entries
             .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id)
@@ -482,7 +484,7 @@ internal sealed class AuditLog(
 
         var ids = titled.Select(r => r.Id).Distinct().ToList();
         var history = await db.AuditLog.AsNoTracking()
-            .Where(a => ids.Contains(a.RecordId))
+            .Where(a => ids.Contains(a.RecordId) && a.Action != AuditAction.Viewed)
             .OrderBy(a => a.OccurredAt)
             .Select(a => new { a.EntityKey, a.RecordId, a.Changes })
             .ToListAsync(cancellationToken);

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Platform;
@@ -70,6 +71,11 @@ public sealed class AccountAudit(ModulixDbContext db, ITenantScopeFactory tenant
         {
             await using var scope = tenantScopes.Create(new TenantContext(tenantId, user.Id, Guid.Empty));
             var services = scope.ServiceProvider;
+            if (action == AuditAction.SignedIn && !await RecordsSignInAsync(services, user.Id, tenantId, cancellationToken))
+            {
+                continue;
+            }
+
             services.GetRequiredService<IAuditWriter>().Add(new AuditEntry(
                 tenantId,
                 actorId ?? user.Id,
@@ -82,6 +88,13 @@ public sealed class AccountAudit(ModulixDbContext db, ITenantScopeFactory tenant
             await services.GetRequiredService<ModulixDbContext>().SaveChangesAsync(cancellationToken);
         }
     }
+
+    // Başarılı giriş firmanın ayarıyla kapatılabilir (ADR-0075); destek erişimiyle giriş her durumda yazılır.
+    private async Task<bool> RecordsSignInAsync(IServiceProvider services, Guid userId, Guid tenantId, CancellationToken cancellationToken) =>
+        await services.GetRequiredService<ITenantSettingReader>().GetValueAsync(CoreModule.SettingKeys.AuditSignIns, cancellationToken)
+            != CoreModule.SettingValues.No
+        || await db.Memberships.AsNoTracking().AnyAsync(
+            m => m.UserId == userId && m.TenantId == tenantId && m.Status == MembershipStatus.Support, cancellationToken);
 
     /// <summary>Kayıtlı olmayan e-postayla deneme: yalnızca uygulama günlüğüne yazılır (e-posta yazılmaz).</summary>
     public void UnknownAccount(AccountClient client) =>

@@ -31,7 +31,7 @@ internal static class ResponseEndpoints
         {
             var result = await pipeline.GetAsync(new RecordRef(MarketingModule.Entities.CampaignResponse, id), ct);
             return result.IsSuccess ? Results.Ok(ResourceEndpoints.ToDto<CampaignResponseDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
-        }).RequirePermission(MarketingModule.Permissions.ResponsesRead);
+        }).RequirePermission(MarketingModule.Permissions.ResponsesRead).AuditsRecordView(MarketingModule.Entities.CampaignResponse);
 
         responses.MapPost("", async (RegisterCampaignResponseRequest request, ICampaignResponses service, CancellationToken ct) =>
         {

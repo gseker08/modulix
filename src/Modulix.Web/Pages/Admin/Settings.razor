@@ -150,7 +150,12 @@
     // Bölüm tercihi (ADR-0062) ham metin olarak değil, "Kullanılan bölümler" ekranından yönetilir.
     private static bool IsFeaturePreference(SettingDto setting) => setting.Key.EndsWith(".features.disabled", StringComparison.Ordinal);
 
-    private bool InScope(SettingDto setting) => setting.ModuleKey == (ModuleKey ?? CoreAccess.ModuleKey) && !IsFeaturePreference(setting);
+    // Denetim ayarları (ADR-0075) Denetim kaydı ekranından yönetilir.
+    private static bool IsAuditPreference(SettingDto setting) =>
+        setting.Key == SettingKeys.AuditSignIns || setting.Key.EndsWith(".audit.viewed", StringComparison.Ordinal);
+
+    private bool InScope(SettingDto setting) =>
+        setting.ModuleKey == (ModuleKey ?? CoreAccess.ModuleKey) && !IsFeaturePreference(setting) && !IsAuditPreference(setting);
 
     private const string LogoTabKey = "logo";
 

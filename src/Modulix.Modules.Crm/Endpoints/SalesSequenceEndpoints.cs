@@ -32,7 +32,7 @@ internal static class SalesSequenceEndpoints
 
         var enrollments = crm.MapGroup("/sequence-enrollments");
         enrollments.MapGet("", ListAsync).RequireAnyPermission(ReadPermissions);
-        enrollments.MapGet("/{id:guid}", GetAsync).RequireAnyPermission(ReadPermissions);
+        enrollments.MapGet("/{id:guid}", GetAsync).RequireAnyPermission(ReadPermissions).AuditsRecordView(CrmModule.Entities.SalesSequenceEnrollment);
         enrollments.MapPost("", EnrollAsync).RequireAnyPermission(WritePermissions).PermissionCheckedInService();
         enrollments.MapPost("/{id:guid}/remove", RemoveAsync).RequireAnyPermission(WritePermissions).PermissionCheckedInService();
         enrollments.MapGet("/{id:guid}/step", StepAsync).RequireAnyPermission(ReadPermissions);

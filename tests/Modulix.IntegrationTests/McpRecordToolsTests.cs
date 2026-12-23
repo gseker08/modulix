@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Records;
@@ -59,6 +60,26 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         Assert.False(get.IsError, get.Text);
         Assert.Equal(name, Prop(Prop(get.Json!, "values")!, "name")!.GetValue<string>());
         Assert.Equal("crm.company", Prop(get.Json!, "type")!.GetValue<string>());
+    }
+
+    // ADR-0075: açık türde get_record "Görüntüledi" satırını AI kaynağıyla yazar; arama yazmaz.
+    [Fact]
+    public async Task Get_record_is_audited_as_an_ai_view_when_the_type_is_open()
+    {
+        var s = await StartAsync();
+        CompanyDto company = await CreateCompanyAsync(s.Admin, $"Okuma {Guid.NewGuid():N}"[..20]);
+        var saved = await s.Admin.PutAsJsonAsync("/api/settings",
+            new SaveSettingsRequest(new Dictionary<string, SettingWriteDto> { ["crm.audit.viewed"] = new("crm.company", 0) }));
+        Assert.True(saved.StatusCode == HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+
+        await CallAsync(s.Keyed, s.Key, "search_records", new JsonObject { ["type"] = "crm.company" });
+        var get = await CallAsync(s.Keyed, s.Key, "get_record", new JsonObject { ["type"] = "crm.company", ["id"] = company.Id.ToString() });
+        Assert.False(get.IsError, get.Text);
+
+        using var scope = factory.OpenScope(s.Tenant.Id);
+        var view = Assert.Single(await scope.ServiceProvider.GetRequiredService<Modulix.Infrastructure.Persistence.ModulixDbContext>()
+            .AuditLog.Where(a => a.RecordId == company.Id && a.Action == Modulix.Core.Records.AuditAction.Viewed).ToListAsync());
+        Assert.Equal(ExecutionSource.AiTool, view.Source);
     }
 
     // ---- 2. Lojistik mutlu yol ----

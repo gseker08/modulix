@@ -24,6 +24,7 @@ public enum AuditOperation
     AccessKeyCreated = 20,
     AccessKeyRevoked = 21,
     AiToolCalled = 22,
+    Viewed = 23,
 }
 
 public enum AuditSource
@@ -69,6 +70,17 @@ public sealed record AuditEntityTypeDto(string Key, string Name);
 /// <summary>Filtre seçenekleri: kayıtta geçen kişiler ve kayıt türleri.</summary>
 public sealed record AuditFiltersResponse(IReadOnlyList<AuditActorDto> Users, IReadOnlyList<AuditEntityTypeDto> EntityTypes);
 
+/// <summary>
+/// Denetim ayarları ekranının salt okunur bilgisi (ADR-0075, <c>GET /api/audit/settings</c>): saklama süresi, en yeni arşiv ve okuma
+/// denetimi açılabilecek kayıt türleri. Ayar değerleri <c>/api/settings</c>'ten okunur ve yazılır.
+/// </summary>
+public sealed record AuditSettingsResponse(
+    int HotMonths, string? LastArchivePeriod, DateTimeOffset? LastArchivedAt, IReadOnlyList<AuditSettingsModuleDto> Modules);
+
+public sealed record AuditSettingsModuleDto(string Key, string Name, IReadOnlyList<AuditSettingsTypeDto> Types);
+
+public sealed record AuditSettingsTypeDto(string Key, string Name, int SensitiveFieldCount);
+
 public static class AuditText
 {
     /// <summary>Değeri gizli alanlarda gösterilen metin.</summary>
@@ -96,6 +108,7 @@ public static class AuditText
         AuditOperation.AccessKeyCreated => "Erişim anahtarı oluşturdu",
         AuditOperation.AccessKeyRevoked => "Erişim anahtarını iptal etti",
         AuditOperation.AiToolCalled => "Yapay zekâ aracı çağırdı",
+        AuditOperation.Viewed => "Görüntüledi",
         _ => action.ToString(),
     };
 

@@ -68,7 +68,8 @@ public sealed class ImportRollback(
         foreach (var part in created.Chunk(Chunk))
         {
             var rows = await db.AuditLog.AsNoTracking()
-                .Where(a => a.EntityKey == run.EntityKey && part.Contains(a.RecordId) && a.Action != AuditAction.Created)
+                .Where(a => a.EntityKey == run.EntityKey && part.Contains(a.RecordId)
+                    && a.Action != AuditAction.Created && a.Action != AuditAction.Viewed)
                 .Select(a => new { a.RecordId, a.Action }).ToListAsync(cancellationToken);
             foreach (var row in rows)
             {

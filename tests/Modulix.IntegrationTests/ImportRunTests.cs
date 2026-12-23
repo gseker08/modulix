@@ -467,6 +467,29 @@ public class ImportRunTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
             new Modulix.Shared.Records.RecordWriteRequest(new System.Text.Json.Nodes.JsonObject { ["subject"] = "İki (düzeltildi)" }, current.Version));
         Assert.True(update.IsSuccessStatusCode, await update.Content.ReadAsStringAsync());
 
+        // ADR-0075: görüntülenen içe aktarılmış kayıt "sonradan değişti" sayılmaz; aşağıdaki geri alma onu da siler.
+        var settingsUser = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [Modulix.Core.Modules.CoreModule.Permissions.ManageSettings], settingsUser);
+        using (var settingsClient = await LoginAsync(settingsUser))
+        {
+            var opened = await settingsClient.PutAsJsonAsync("/api/settings", new Modulix.Shared.Settings.SaveSettingsRequest(
+                new Dictionary<string, Modulix.Shared.Settings.SettingWriteDto> { ["crm.audit.viewed"] = new(Lead, 0) }));
+            Assert.True(opened.IsSuccessStatusCode, await opened.Content.ReadAsStringAsync());
+        }
+
+        Guid viewedId;
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            viewedId = await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Set<Lead>().Where(l => l.Subject == "Bir").Select(l => l.Id).SingleAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await managerClient.GetAsync($"/api/records/{Lead}/{viewedId}")).StatusCode);
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            Assert.True(await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().AuditLog
+                .AnyAsync(a => a.RecordId == viewedId && a.Action == Modulix.Core.Records.AuditAction.Viewed));
+        }
+
         // Gerekçe zorunlu; başka firmanın yöneticisi bu koşuyu bulamaz.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await managerClient.PostAsJsonAsync(rollbackUrl, new ImportRollbackRequest(" "))).StatusCode);
         var (otherClient, otherTenant, _) = await ImporterAsync();

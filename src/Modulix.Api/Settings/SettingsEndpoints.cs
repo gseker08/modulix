@@ -2,6 +2,7 @@ using Modulix.Api.Access;
 using Modulix.Api.Records;
 using Modulix.Api.Tenancy;
 using Modulix.Api.Users;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Modules;
 using Modulix.Core.Settings;
@@ -11,7 +12,7 @@ namespace Modulix.Api.Settings;
 
 /// <summary>
 /// Kuruluş ve modül ayarları (Y6): /api/settings. Okuma her üyeye açıktır (ekranlar saat dilimine, para birimine bakar); yazma
-/// <c>core.settings.manage</c> ister. Kurallar <see cref="ITenantSettings"/>'tadır.
+/// <c>core.settings.manage</c> ister. Denetim ayarları yalnız ayar yöneticisine ve denetim okuruna döner (ADR-0075). Kurallar <see cref="ITenantSettings"/>'tadır.
 /// </summary>
 public static class SettingsEndpoints
 {
@@ -22,8 +23,7 @@ public static class SettingsEndpoints
             .AddEndpointFilter<RequireTenantFilter>()
             .WithTags("Settings");
 
-        settings.MapGet("/", async (ITenantSettings tenantSettings, ITenantLogo logo, IRequestLanguage language, ITextCatalog texts, CancellationToken ct) =>
-            ToResponse(await tenantSettings.GetAsync(ct), await logo.GetInfoAsync(ct), await BundleAsync(language, texts, ct)));
+        settings.MapGet("/", GetAsync);
         settings.MapPut("/", SaveAsync).RequirePermission(CoreModule.Permissions.ManageSettings);
 
         // Vurgu rengi önizlemesi (E8): kaydetmeden önce kontrast sonucu. Hiçbir şey yazmaz; yolu /preview ile biter.
@@ -43,6 +43,20 @@ public static class SettingsEndpoints
         }).RequirePermission(CoreModule.Permissions.ManageSettings);
 
         return app;
+    }
+
+    private static async Task<SettingsResponse> GetAsync(
+        ITenantSettings tenantSettings, ITenantLogo logo, ICurrentAccess access, IRequestLanguage language, ITextCatalog texts, CancellationToken ct)
+    {
+        IReadOnlyList<TenantSettingValue> values = await tenantSettings.GetAsync(ct);
+
+        // Hangi kayıt türlerinin ve girişlerin izlendiğini yetkisiz üye görmez.
+        if (!await ReadAuditRules.CanSeeAuditSettingsAsync(access, ct))
+        {
+            values = [.. values.Where(v => !ReadAuditRules.IsAuditSettingKey(v.Definition.Key))];
+        }
+
+        return ToResponse(values, await logo.GetInfoAsync(ct), await BundleAsync(language, texts, ct));
     }
 
     private static async Task<IResult> GetLogoAsync(HttpContext http, ITenantLogo logo, CancellationToken ct)

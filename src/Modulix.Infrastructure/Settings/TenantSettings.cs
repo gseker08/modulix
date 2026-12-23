@@ -74,6 +74,9 @@ internal sealed class TenantSettings(
             if ((SettingRules.Validate(setting.Definition, write?.Value)
                     ?? (FeatureDependencyRules.ModuleOfSettingKey(key) is { } featureModule
                         ? FeatureDependencyRules.Validate(catalog, featureModule, write?.Value, unlicensed)
+                        : null)
+                    ?? (ReadAuditRules.ModuleOfSettingKey(key) is { } auditModule
+                        ? ReadAuditRules.Validate(catalog, auditModule, write?.Value)
                         : null)) is { } error)
             {
                 errors.Add(new RecordFieldError(key, error));
