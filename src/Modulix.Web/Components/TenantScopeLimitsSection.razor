@@ -4,8 +4,7 @@
    kapsamı koyar. Tür listesi sunucudan gelir (firmada açık modüllerin sahipli kayıt türleri). PUT tüm kümeyi değiştirir; gerekçe
    ve etkilenen rol sayısı platform denetim kaydına yazılır. "Etkiyi göster" kaydetmeden önce kaç kişinin kısılacağını ya da serbest
    kalacağını sunucudan hesaplatır (yazmaz). *@
-<section class="detail-section">
-    <div class="section-header"><h2>@Texts.Get("platform.scopeLimits.title")</h2></div>
+<FormSection Title="@Texts.Get("platform.scopeLimits.title")" Icon="shield" Collapsible InitiallyCollapsed ForceOpen="failed">
     <Notice Text="@notice" Failed="failed" />
 
     @if (state is null)
@@ -109,7 +108,7 @@
             </div>
         </form>
     }
-</section>
+</FormSection>
 
 @code {
     [Parameter, EditorRequired] public Guid TenantId { get; set; }
