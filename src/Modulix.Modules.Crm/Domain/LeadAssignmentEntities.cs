@@ -61,3 +61,16 @@ public sealed class LeadAssignmentRuleMember : CrmEntity
 
     public int Position { get; internal set; }
 }
+
+/// <summary>
+/// Kuralın havuzundaki ekip: ekibin atama anındaki etkin üyeleri havuza katılır. Ekip Core'a aittir ve silinebilir; yabancı anahtar yoktur,
+/// silinmiş ekibin satırı atamada yok sayılır.
+/// </summary>
+public sealed class LeadAssignmentRuleTeam : CrmEntity
+{
+    public Guid RuleId { get; internal set; }
+
+    public Guid TeamId { get; internal set; }
+
+    public int Position { get; internal set; }
+}

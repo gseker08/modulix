@@ -1451,7 +1451,13 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.assignment-rule.member-exists", "Bu kullanıcı kuralın havuzunda zaten var.");
 
         public static ServerMessage MemberLimit(int max) =>
-            ServerMessage.Of("crm.server.assignment-rule.member-limit", "Bir kuralın havuzunda en fazla {0} kullanıcı olabilir.", max);
+            ServerMessage.Of("crm.server.assignment-rule.member-limit", "Bir kuralın havuzunda en fazla {0} satır (kullanıcı ve ekip) olabilir.", max);
+
+        public static ServerMessage TeamNotFound =>
+            ServerMessage.Of("crm.server.assignment-rule.team-not-found", "Ekip bulunamadı ya da bu havuza eklenemez.");
+
+        public static ServerMessage TeamExists =>
+            ServerMessage.Of("crm.server.assignment-rule.team-exists", "Bu ekip kuralın havuzunda zaten var.");
     }
 
     /// <summary>Hızlı kampanya: çalıştırma doğrulamaları.</summary>

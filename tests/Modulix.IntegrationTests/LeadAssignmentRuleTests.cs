@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Platform;
+using Modulix.Core.Teams;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Crm;
@@ -21,6 +22,7 @@ public class LeadAssignmentRuleTests(ModulixApiFactory factory) : IClassFixture<
 {
     private const string Rules = "/api/crm/lead-assignment-rules";
     private const string Members = "/api/crm/lead-assignment-rule-members";
+    private const string Teams = "/api/crm/lead-assignment-rule-teams";
     private const string Site = "https://site.test";
 
     private static readonly string[] AdminPermissions =
@@ -251,7 +253,174 @@ public class LeadAssignmentRuleTests(ModulixApiFactory factory) : IClassFixture<
             (await s.Admin.PostAsJsonAsync(Members, new SaveLeadAssignmentRuleMemberRequest(rule.Id, s.Seller1.Id))).StatusCode);
     }
 
+    [Fact]
+    public async Task Team_pool_follows_current_membership_counts_each_person_once_and_skips_inactive_members()
+    {
+        Setup s = await SetUpAsync();
+        ModulixUser support = await AddSellerAsync(s.Tenant);
+        ModulixUser disabled = await AddSellerAsync(s.Tenant);
+        Guid teamId = await CreateTeamAsync(s, "Saha", s.Seller1, support, disabled);
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            await db.Memberships.Where(m => m.UserId == support.Id && m.TenantId == s.Tenant.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, MembershipStatus.Support));
+        }
+
+        await factory.DisableMembershipAsync(disabled.Id, s.Tenant.Id);
+        LeadAssignmentRuleDto rule = await RuleAsync(s.Admin, new("Ekip havuzu"));
+        await TeamAsync(s.Admin, rule.Id, teamId);
+
+        // Seçenekler yalnızca atanabilir (etkin) üyeleri sayar.
+        List<LeadAssignmentTeamOptionDto> options = (await s.Admin.GetFromJsonAsync<List<LeadAssignmentTeamOptionDto>>($"{Teams}/options"))!;
+        Assert.Equal(1, Assert.Single(options, o => o.Id == teamId).AssignableMemberCount);
+
+        Assert.Equal(s.Seller1.Id, (await SubmitAsync(s, "ekip-1")).OwnerId);
+        Assert.Equal(s.Seller1.Id, (await SubmitAsync(s, "ekip-2")).OwnerId);
+
+        // Ekibe sonradan giren kişi kural değişmeden aday alır; doğrudan havuzda da olan kişi bir kez sayılır.
+        await SetTeamMembersAsync(s, teamId, s.Seller1, s.Seller2);
+        await MemberAsync(s.Admin, rule.Id, s.Seller1.Id);
+        Guid?[] owners = [(await SubmitAsync(s, "ekip-3")).OwnerId, (await SubmitAsync(s, "ekip-4")).OwnerId, (await SubmitAsync(s, "ekip-5")).OwnerId];
+        Assert.Equal([s.Seller2.Id, s.Seller1.Id, s.Seller2.Id], owners);
+
+        // Ekipten çıkarılan almaz.
+        await SetTeamMembersAsync(s, teamId, s.Seller1);
+        Assert.Equal(s.Seller1.Id, (await SubmitAsync(s, "ekip-6")).OwnerId);
+        Assert.Equal(s.Seller1.Id, (await SubmitAsync(s, "ekip-7")).OwnerId);
+    }
+
+    [Fact]
+    public async Task Deleted_team_rows_are_ignored_and_the_next_rule_is_used()
+    {
+        Setup s = await SetUpAsync();
+        Guid teamId = await CreateTeamAsync(s, "Geçici", s.Seller1);
+        LeadAssignmentRuleDto first = await RuleAsync(s.Admin, new("Birinci", Position: 1));
+        await TeamAsync(s.Admin, first.Id, teamId);
+        LeadAssignmentRuleDto second = await RuleAsync(s.Admin, new("İkinci", Position: 2));
+        await MemberAsync(s.Admin, second.Id, s.Seller2.Id);
+
+        using (IServiceScope scope = factory.OpenScope(s.Tenant.Id))
+        {
+            Assert.True(await scope.ServiceProvider.GetRequiredService<ITeamService>().DeleteAsync(teamId, CancellationToken.None));
+        }
+
+        Assert.Equal(s.Seller2.Id, (await SubmitAsync(s, "silinen-1")).OwnerId);
+
+        // Silinmiş ekibin satırı kaldırılabilir; ekip satırlı kural silinebilir.
+        LeadAssignmentRuleTeamDto row = Assert.Single((await s.Admin.GetFromJsonAsync<CrmPage<LeadAssignmentRuleTeamDto>>($"{Teams}?ruleId={first.Id}"))!.Items);
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Admin.DeleteAsync($"{Teams}/{row.Id}?version={row.Version}")).StatusCode);
+        await TeamAsync(s.Admin, first.Id, await CreateTeamAsync(s, "Kalıcı", s.Seller1));
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Admin.DeleteAsync($"{Rules}/{first.Id}?version={first.Version}")).StatusCode);
+        Assert.Equal(0, await factory.ScalarAsync<int>(s.Tenant.Id,
+            "SELECT COUNT(*) FROM [crm].[LeadAssignmentRuleTeams] WHERE [RuleId] = @r", ("@r", first.Id)));
+    }
+
+    [Fact]
+    public async Task Department_foreign_and_duplicate_teams_and_rows_over_the_limit_are_rejected()
+    {
+        Setup s = await SetUpAsync();
+        Setup other = await SetUpAsync();
+        LeadAssignmentRuleDto rule = await RuleAsync(s.Admin, new("Sınırlar"));
+        Guid department;
+        using (IServiceScope scope = factory.OpenScope(s.Tenant.Id))
+        {
+            // Kök departmanın varsayılan ekibi kiracıyla birlikte oluşur.
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            department = await db.Teams.Where(t => t.TenantId == s.Tenant.Id && t.BusinessUnitId != null).Select(t => t.Id).SingleAsync();
+        }
+
+        Guid foreign = await CreateTeamAsync(other, "Yabancı", other.Seller1);
+        foreach (Guid invalid in new[] { department, foreign, Guid.NewGuid() })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity,
+                (await s.Admin.PostAsJsonAsync(Teams, new SaveLeadAssignmentRuleTeamRequest(rule.Id, invalid))).StatusCode);
+        }
+
+        Guid team = await CreateTeamAsync(s, "Geçerli");
+        await TeamAsync(s.Admin, rule.Id, team);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await s.Admin.PostAsJsonAsync(Teams, new SaveLeadAssignmentRuleTeamRequest(rule.Id, team))).StatusCode);
+
+        // 50 sınırı kullanıcı ve ekip satırlarının toplamınadır.
+        await MemberAsync(s.Admin, rule.Id, s.Seller1.Id);
+        for (int i = 0; i < 48; i++)
+        {
+            await TeamAsync(s.Admin, rule.Id, await CreateTeamAsync(s, $"Dolgu {i}"));
+        }
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await s.Admin.PostAsJsonAsync(Teams, new SaveLeadAssignmentRuleTeamRequest(rule.Id, await CreateTeamAsync(s, "Fazla")))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await s.Admin.PostAsJsonAsync(Members, new SaveLeadAssignmentRuleMemberRequest(rule.Id, s.Seller2.Id))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Team_rows_are_tenant_isolated_permission_protected_and_read_only_after_license_expiry()
+    {
+        Setup a = await SetUpAsync();
+        Setup b = await SetUpAsync();
+        Guid teamA = await CreateTeamAsync(a, "A ekibi", a.Seller1);
+        Guid teamB = await CreateTeamAsync(b, "B ekibi", b.Seller1);
+        LeadAssignmentRuleDto ruleA = await RuleAsync(a.Admin, new("A ekip kuralı"));
+        await TeamAsync(a.Admin, ruleA.Id, teamA);
+        LeadAssignmentRuleTeamDto row = Assert.Single((await a.Admin.GetFromJsonAsync<CrmPage<LeadAssignmentRuleTeamDto>>(Teams))!.Items);
+
+        Assert.Empty((await b.Admin.GetFromJsonAsync<CrmPage<LeadAssignmentRuleTeamDto>>(Teams))!.Items);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Admin.GetAsync($"{Teams}/{row.Id}")).StatusCode);
+        Assert.False((await b.Admin.DeleteAsync($"{Teams}/{row.Id}")).IsSuccessStatusCode);
+        Assert.False((await b.Admin.PostAsJsonAsync(Teams, new SaveLeadAssignmentRuleTeamRequest(ruleA.Id, teamB))).IsSuccessStatusCode);
+        Assert.DoesNotContain((await b.Admin.GetFromJsonAsync<List<LeadAssignmentTeamOptionDto>>($"{Teams}/options"))!, o => o.Id == teamA);
+
+        ModulixUser reader = await AddSellerAsync(a.Tenant, [AssignmentRulesRead]);
+        HttpClient readerClient = await LoginAsync(reader.Email!);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await readerClient.PostAsJsonAsync(Teams, new SaveLeadAssignmentRuleTeamRequest(ruleA.Id, teamA))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.DeleteAsync($"{Teams}/{row.Id}")).StatusCode);
+        HttpClient nobody = await LoginAsync(a.Seller1.Email!);
+        Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync($"{Teams}/options")).StatusCode);
+
+        using (IServiceScope scope = factory.OpenScope(a.Tenant.Id))
+        {
+            await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().ModuleEntitlements
+                .Where(e => e.TenantId == a.Tenant.Id && e.ModuleKey == CrmModule.ModuleKey)
+                .ExecuteUpdateAsync(set => set.SetProperty(e => e.ValidUntil, DateTimeOffset.UtcNow.AddDays(-400)));
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.Admin.DeleteAsync($"{Teams}/{row.Id}?version={row.Version}")).StatusCode);
+    }
+
     // ---- Yardımcılar
+
+    private static async Task TeamAsync(HttpClient client, Guid ruleId, Guid teamId)
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync(Teams, new SaveLeadAssignmentRuleTeamRequest(ruleId, teamId));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+    }
+
+    private async Task<Guid> CreateTeamAsync(Setup s, string name, params ModulixUser[] users)
+    {
+        Guid teamId;
+        using (IServiceScope scope = factory.OpenScope(s.Tenant.Id))
+        {
+            teamId = (await scope.ServiceProvider.GetRequiredService<ITeamService>().CreateAsync(name, null, CancellationToken.None)).Id;
+        }
+
+        await SetTeamMembersAsync(s, teamId, users);
+        return teamId;
+    }
+
+    private async Task SetTeamMembersAsync(Setup s, Guid teamId, params ModulixUser[] users)
+    {
+        List<Guid> memberships = [];
+        foreach (ModulixUser user in users)
+        {
+            memberships.Add(await factory.GetMembershipIdAsync(user.Id, s.Tenant.Id));
+        }
+
+        using IServiceScope scope = factory.OpenScope(s.Tenant.Id);
+        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<ITeamService>().SetMembersAsync(teamId, memberships, CancellationToken.None));
+    }
 
     private sealed record Setup(Core.Platform.Tenant Tenant, ModulixUser AdminUser, HttpClient Admin, LeadFormDto Form, ModulixUser Seller1, ModulixUser Seller2);
 

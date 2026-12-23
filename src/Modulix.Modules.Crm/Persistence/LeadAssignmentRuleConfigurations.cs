@@ -37,3 +37,19 @@ internal sealed class LeadAssignmentRuleMemberConfiguration : IEntityTypeConfigu
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class LeadAssignmentRuleTeamConfiguration : IEntityTypeConfiguration<LeadAssignmentRuleTeam>
+{
+    public void Configure(EntityTypeBuilder<LeadAssignmentRuleTeam> builder)
+    {
+        CrmTables.ConfigureCommon(builder, "LeadAssignmentRuleTeams");
+        builder.HasIndex(t => new { t.TenantId, t.RuleId, t.TeamId }).IsUnique().HasDatabaseName("UX_LeadAssignmentRuleTeams_Team");
+
+        // Önceki sürüm bu tabloyu bilmeden kuralı silebilmeli: silme veritabanında zincirlenir.
+        builder.HasOne<LeadAssignmentRule>()
+            .WithMany()
+            .HasForeignKey(t => new { t.TenantId, t.RuleId })
+            .HasPrincipalKey(r => new { r.TenantId, r.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

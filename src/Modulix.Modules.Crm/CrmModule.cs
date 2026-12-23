@@ -217,6 +217,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string SalesSequenceEnrollment = "crm.sales-sequence-enrollment";
         public const string LeadAssignmentRule = "crm.lead-assignment-rule";
         public const string LeadAssignmentRuleMember = "crm.lead-assignment-rule-member";
+        public const string LeadAssignmentRuleTeam = "crm.lead-assignment-rule-team";
         public const string DuplicateRule = "crm.duplicate-rule";
         public const string DuplicateRuleCondition = "crm.duplicate-rule-condition";
         public const string DuplicateScan = "crm.duplicate-scan";
@@ -1151,6 +1152,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             References = new Dictionary<string, string> { ["ruleId"] = Entities.LeadAssignmentRule },
         },
+        new(Entities.LeadAssignmentRuleTeam, "Atama kuralı ekibi (CRM)", Permissions.AssignmentRulesRead, new Dictionary<string, string>
+        {
+            ["ruleId"] = "Kural", ["teamId"] = "Ekip", ["position"] = "Sıra",
+        })
+        {
+            References = new Dictionary<string, string> { ["ruleId"] = Entities.LeadAssignmentRule },
+        },
         new(Entities.DuplicateRule, "Mükerrer kuralı (CRM)", Permissions.DuplicateRulesRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["entityType"] = "Kayıt türü", ["ignoreEmpty"] = "Boş değerleri yok say", ["status"] = "Durum",
@@ -1797,6 +1805,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SalesSequenceEnrollmentRecordStore>();
         services.AddScoped<IRecordStore, LeadAssignmentRuleRecordStore>();
         services.AddScoped<IRecordStore, LeadAssignmentRuleMemberRecordStore>();
+        services.AddScoped<IRecordStore, LeadAssignmentRuleTeamRecordStore>();
         services.AddScoped<IRecordStore, DuplicateRuleRecordStore>();
         services.AddScoped<IRecordStore, DuplicateRuleConditionRecordStore>();
         services.AddScoped<DuplicateRuleEngine>();
