@@ -18,6 +18,7 @@ using Modulix.Core.Reporting;
 using Modulix.Core.Platform;
 using Modulix.Core.Settings;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Modules.Crm.Contracts.Duplicates;
 using Modulix.Infrastructure.Platform;
 
 namespace Modulix.Api.Imports;
@@ -530,10 +531,17 @@ public sealed class ImportRunner(
                 return (unresolved, true);
             }
 
-            var (warnings, duplicates) = await MatchAsync(pipeline, job, values, seen, cancellationToken);
+            // Yayınlı kural denetimi devredeyse sabit "kayıtlı kayıtla eşleşme" sorgusunun yerini alır; dosya içi tekrar denetimi her durumda aynen çalışır.
+            var ruleWarnings = await CheckRulesAsync(job, services, values, cancellationToken);
+            var (warnings, duplicates) = await MatchAsync(pipeline, job, values, seen, ruleWarnings is null, cancellationToken);
             if (duplicates.Count > 0)
             {
                 return (duplicates, true);
+            }
+
+            if (ruleWarnings is { Count: > 0 })
+            {
+                warnings = [.. warnings, .. ruleWarnings];
             }
 
             var command = new RecordCommand(job.Definition.EntityKey, null, values, Source: ExecutionSource.Import)
@@ -572,7 +580,7 @@ public sealed class ImportRunner(
     /// Sorgu kullanıcının kapsamında çalışır, göremediği kaydın varlığını sezdirmez.
     /// </summary>
     private static async Task<(IReadOnlyList<ImportRowProblem> Warnings, IReadOnlyList<ImportRowProblem> Duplicates)> MatchAsync(
-        IRecordPipeline pipeline, ImportJob job, JsonObject values, HashSet<string> seen, CancellationToken cancellationToken)
+        IRecordPipeline pipeline, ImportJob job, JsonObject values, HashSet<string> seen, bool lookupExisting, CancellationToken cancellationToken)
     {
         var warnings = new List<ImportRowProblem>();
         var duplicates = new List<ImportRowProblem>();
@@ -597,7 +605,7 @@ public sealed class ImportRunner(
                 continue;
             }
 
-            if (rule.Filter is not { } filter || rule.Exact)
+            if (!lookupExisting || rule.Filter is not { } filter || rule.Exact)
             {
                 continue;
             }
@@ -612,6 +620,57 @@ public sealed class ImportRunner(
 
         return (warnings, duplicates);
     }
+
+    /// <summary>
+    /// Yayınlı mükerrer kurallarıyla denetim (ICrmDuplicateCheck). Denetim devrede değilse (sağlayan modül yok, ayar kapalı, yayınlı kural yok) ya da
+    /// çağrı hata verirse null döner ve çağıran eski sabit kuralları uygular; hata satırı durdurmaz. Sonuç yalnızca uyarıdır (ADR-0013), satır yine alınır.
+    /// Kural adı ve görünen kayıt adı düz metindir; çıktıyı yazan katman kodlar.
+    /// </summary>
+    private async Task<List<ImportRowProblem>?> CheckRulesAsync(ImportJob job, IServiceProvider services, JsonObject values, CancellationToken cancellationToken)
+    {
+        if (services.GetService<ICrmDuplicateCheck>() is not { } check)
+        {
+            return null;
+        }
+
+        try
+        {
+            job.RulesApplicable ??= await check.IsApplicableAsync(job.Definition.EntityKey, cancellationToken);
+            if (job.RulesApplicable != true)
+            {
+                return null;
+            }
+
+            var input = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var (key, node) in values)
+            {
+                input[key] = node?.ToString();
+            }
+
+            var result = await check.CheckImportRowAsync(new CrmDuplicateQuery(job.Definition.EntityKey, input), cancellationToken);
+            if (!result.Applicable || result.Error is not null)
+            {
+                if (result.Error is not null)
+                {
+                    logger.LogWarning("İçe aktarma mükerrer denetimi yapılamadı ({EntityKey}); sabit denetim uygulanır.", job.Definition.EntityKey);
+                }
+
+                return null;
+            }
+
+            return [.. result.Matches.Take(MaxRuleWarningsPerRow).Select(m => Possible(null, m.VisibleName is { Length: > 0 } name
+                ? $"Mükerrer kural: {m.RuleName} (eşleşen kayıt: {name}); yine de alınır."
+                : $"Mükerrer kural: {m.RuleName}; yine de alınır."))];
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "İçe aktarma mükerrer denetimi başarısız ({EntityKey}); sabit denetim uygulanır.", job.Definition.EntityKey);
+            job.RulesApplicable ??= false;
+            return null;
+        }
+    }
+
+    private const int MaxRuleWarningsPerRow = 5;
 
     /// <summary>Bağlantı hücrelerini kayıt kimliğine çevirir. Aynı değer koşu boyunca bir kez çözülür; bulunamayan ya da birden çok eşleşen değer satır hatasıdır.</summary>
     private static async Task<IReadOnlyList<ImportRowProblem>> ResolveAsync(
@@ -680,7 +739,7 @@ public sealed class ImportRunner(
         return user is { } id ? (id, null) : (Guid.Empty, $"{field.Label} firmanın etkin üyesi değil.");
     }
 
-    private static ImportRowProblem Possible(string key, string message) =>
+    private static ImportRowProblem Possible(string? key, string message) =>
         new(key, ImportIssueCodes.DuplicatePossible, ImportIssueSeverity.Warning, message);
 
     private AsyncServiceScope Scope(TenantContext tenant, CompanyContext? company)
@@ -726,6 +785,9 @@ public sealed class ImportRunner(
         ImportRun Run, IssueList Issues, ModulixDbContext Db, TenantContext Tenant, CompanyContext? Company, string Correlation, bool RunAutomation)
     {
         public Dictionary<string, Guid> Resolved { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Yayınlı kural denetimi bu koşuda devrede mi; ilk satırda bir kez sorulur (null: henüz sorulmadı).</summary>
+        public bool? RulesApplicable { get; set; }
     }
 
     /// <summary>Koşunun sorunları; üst sınırın ötesi saklanmaz (hatalı satır sayısı yine doğrudur).</summary>
