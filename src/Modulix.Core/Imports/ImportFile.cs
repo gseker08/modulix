@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Reporting;
 
@@ -22,7 +23,10 @@ public sealed record ImportFileRow(int RowNo, IReadOnlyList<string?> Cells);
 public sealed record ImportFileContent(char Delimiter, IReadOnlyList<string> Headers, IReadOnlyList<ImportFileRow> Rows);
 
 /// <summary>Dosya okunamadı (bozuk ya da desteklenmeyen biçim, sınır aşımı). İleti kullanıcıya gösterilir.</summary>
-public sealed class ImportFileException(string message) : Exception(message);
+public sealed class ImportFileException(ServerMessage message) : Exception(message.Text)
+{
+    public ServerMessage ServerMessage { get; } = message;
+}
 
 /// <summary>Çalışma kitabı (.xlsx) okuyucu sözleşmesi (ADR-0033, Dilim 4a). Gerçeklemesi altyapıdadır; Core paket bağımlılığı taşımaz.</summary>
 public interface IImportWorkbookReader
@@ -114,14 +118,15 @@ public sealed record ImportColumn(int Index, ImportField Field);
 
 /// <param name="Unknown">Hiçbir alanla eşleşmeyen başlıklar; yok sayılır ve uyarı yazılır.</param>
 /// <param name="Errors">Dosyayı işlemeyi engelleyen sorunlar (eksik zorunlu sütun, tekrar eden sütun).</param>
-public sealed record ImportColumnMap(IReadOnlyList<ImportColumn> Columns, IReadOnlyList<string> Unknown, IReadOnlyList<string> Errors);
+public sealed record ImportColumnMap(IReadOnlyList<ImportColumn> Columns, IReadOnlyList<string> Unknown, IReadOnlyList<ServerMessage> Errors);
 
 /// <summary>Başlıkları alanlara bağlar: başlık alanın görünen adı ya da teknik anahtarıdır, büyük/küçük harf ve kenar boşlukları önemsizdir.</summary>
 public static class ImportColumns
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
-    public static ImportColumnMap Bind(IReadOnlyList<string> headers, IReadOnlyList<ImportField> fields)
+    public static ImportColumnMap Bind(
+        IReadOnlyList<string> headers, IReadOnlyList<ImportField> fields, IReadOnlyCollection<string>? translatedErrorColumns = null)
     {
         ArgumentNullException.ThrowIfNull(headers);
         ArgumentNullException.ThrowIfNull(fields);
@@ -152,7 +157,7 @@ public static class ImportColumns
 
         var columns = new List<ImportColumn>();
         var unknown = new List<string>();
-        var errors = new List<string>();
+        var errors = new List<ServerMessage>();
         for (var index = 0; index < headers.Count; index++)
         {
             var header = headers[index].Trim();
@@ -163,11 +168,15 @@ public static class ImportColumns
 
             if (!byName.TryGetValue(Name(header), out var field))
             {
-                unknown.Add(header);
+                // Başka dilde üretilmiş hata raporunun açıklama sütunu; aynı adda bir alan varsa yukarıda o alana bağlanır.
+                if (translatedErrorColumns?.Any(n => Name(n) == Name(header)) != true)
+                {
+                    unknown.Add(header);
+                }
             }
             else if (columns.Any(c => c.Field.Key == field.Key))
             {
-                errors.Add($"'{field.Label}' sütunu dosyada birden çok kez var.");
+                errors.Add(ServerMessages.Import.ColumnRepeated(field.Label));
             }
             else
             {
@@ -175,7 +184,7 @@ public static class ImportColumns
             }
         }
 
-        errors.AddRange(fields.Where(f => f.Required && columns.All(c => c.Field.Key != f.Key)).Select(f => $"Zorunlu sütun yok: {f.Label}."));
+        errors.AddRange(fields.Where(f => f.Required && columns.All(c => c.Field.Key != f.Key)).Select(f => ServerMessages.Import.RequiredColumnMissing(f.Label)));
         return new ImportColumnMap(columns, unknown, errors);
     }
 
@@ -200,12 +209,13 @@ public static class ImportErrorReport
     }
 
     /// <summary>Hatalı satırlar dosyadaki haliyle ve hata açıklamasıyla, kaynak dosyanın ayracıyla. Hücreler formül enjeksiyonuna karşı kaçışlanır.</summary>
-    public static byte[] Build(ImportFileContent file, IReadOnlyList<(ImportFileRow Row, string Error)> failed)
+    public static byte[] Build(
+        ImportFileContent file, IReadOnlyList<(ImportFileRow Row, string Error)> failed, string errorColumn = ErrorColumn)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(failed);
         var builder = new StringBuilder();
-        AppendLine(builder, file.Delimiter, [.. file.Headers, ErrorColumn]);
+        AppendLine(builder, file.Delimiter, [.. file.Headers, errorColumn]);
         foreach (var (row, error) in failed)
         {
             var cells = Enumerable.Range(0, file.Headers.Count).Select(i => i < row.Cells.Count ? row.Cells[i] ?? string.Empty : string.Empty);

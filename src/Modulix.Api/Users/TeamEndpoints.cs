@@ -1,6 +1,7 @@
 using System.Text;
 using Modulix.Api.Access;
 using Modulix.Core.Authorization;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Modules;
@@ -86,11 +87,16 @@ public static class TeamEndpoints
     }
 
     /// <summary>CSV: ad, açıklama, üye sayısı (ekip listesindeki sütunlar); dışa aktarma denetim kaydına yazılır.</summary>
-    private static async Task<IResult> ExportAsync(ITeamService service, ITenantSettings settings, IRecordExportAudit exportAudit, CancellationToken ct)
+    private static async Task<IResult> ExportAsync(ITeamService service, ITenantSettings settings, IRecordExportAudit exportAudit, ILocalizer localizer, CancellationToken ct)
     {
         IReadOnlyList<TeamSummary> teams = await service.ListAsync(ct);
         var csv = new StringBuilder();
-        csv.Append(AdminCsv.Row(["Ad", "Açıklama", "Üye sayısı"]));
+        csv.Append(AdminCsv.Row(
+        [
+            await localizer.TextAsync("common.field.name", ct),
+            await localizer.TextAsync("common.field.description", ct),
+            await localizer.TextAsync("admin.teams.csv.memberCount", ct),
+        ]));
         foreach (TeamSummary team in teams)
         {
             csv.Append(AdminCsv.Row([team.Name, team.Description, team.MemberCount.ToString(System.Globalization.CultureInfo.InvariantCulture)]));

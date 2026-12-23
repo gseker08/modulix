@@ -12,6 +12,7 @@ using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Core.Platform;
 using Modulix.Modules.Crm.Domain;
+using Modulix.Shared.Account;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Customization;
 using Modulix.Shared.Imports;
@@ -101,6 +102,36 @@ public class ImportRunTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         var audit = await db.AuditLog.AsNoTracking().SingleAsync(a => a.RecordId == lead.Id);
         Assert.Equal(ExecutionSource.Import, audit.Source);
         Assert.Equal((await db.ImportRuns.AsNoTracking().SingleAsync()).CorrelationId, audit.CorrelationId);
+    }
+
+    [Fact]
+    public async Task An_english_user_gets_row_issues_summaries_and_the_rollback_note_in_english()
+    {
+        var tenant = await TenantAsync();
+        var user = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [.. Importer, RollbackImports, LeadsDelete], user);
+        using var client = await LoginAsync(user);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/account/language", new UpdateLanguageRequest("en"))).StatusCode);
+
+        // Türkçe başlıklı dosya da bağlanır; iletiler ve alan adları okurun dilindedir.
+        var preview = await PreviewAsync(client, "Konu;Soyad;E-posta;Bizim kod\r\nFilo;Yılmaz;a@acme.test;1\r\nDepo;Kaya;gecersiz;2\r\n");
+        Assert.Contains(preview.Issues.Items, i => i.Message == "Unrecognized column ignored: Bizim kod.");
+        Assert.Equal("Dry run: 1 row can be imported, 1 row has errors. No record was written.", preview.Run.Note);
+        var rowIssue = preview.Issues.Items.Single(i => i.RowNo == 3);
+        Assert.DoesNotContain("geçerli", rowIssue.Message, StringComparison.OrdinalIgnoreCase);
+
+        var empty = await PreviewAsync(client, string.Empty);
+        Assert.Equal("The file is empty.", empty.Run.Note);
+
+        var applied = await ApplyAsync(client, "Konu;Soyad;Tahmini bütçe\r\nFilo;Yılmaz;\r\nDepo;Kaya;çok\r\n");
+        Assert.Equal("1 record created, 1 row was not imported.", applied.Run.Note);
+        Assert.Contains("must be a number", Assert.Single(applied.Issues.Items).Message, StringComparison.Ordinal);
+        var report = await (await client.GetAsync($"/api/imports/{applied.Run.Id}/error-report")).Content.ReadAsStringAsync();
+        Assert.Contains(";Error\r\n", report, StringComparison.Ordinal);
+
+        var rolledBack = await client.PostAsJsonAsync($"/api/imports/{applied.Run.Id}/rollback", new ImportRollbackRequest("Wrong file"));
+        Assert.Equal(HttpStatusCode.OK, rolledBack.StatusCode);
+        Assert.Equal("Rolled back (Wrong file): 1 record deleted.", (await rolledBack.Content.ReadFromJsonAsync<ImportRollbackDto>())!.Run.Note);
     }
 
     [Fact]

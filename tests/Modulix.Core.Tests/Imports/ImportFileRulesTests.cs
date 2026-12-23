@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Imports;
+using Modulix.Core.Localization;
 
 namespace Modulix.Core.Tests.Imports;
 
@@ -51,8 +52,29 @@ public class ImportFileRulesTests
     [Fact]
     public void Missing_required_column_and_repeated_column_are_file_errors()
     {
-        Assert.Contains("Zorunlu sütun yok: Konu.", ImportColumns.Bind(["Tahmini bütçe"], [Subject, Budget]).Errors);
-        Assert.Contains("'Konu' sütunu dosyada birden çok kez var.", ImportColumns.Bind(["Konu", "subject"], [Subject]).Errors);
+        Assert.Contains("Zorunlu sütun yok: Konu.", ImportColumns.Bind(["Tahmini bütçe"], [Subject, Budget]).Errors.Select(e => e.Text));
+        Assert.Contains("'Konu' sütunu dosyada birden çok kez var.", ImportColumns.Bind(["Konu", "subject"], [Subject]).Errors.Select(e => e.Text));
+    }
+
+    [Fact]
+    public void Cell_and_column_problems_carry_translatable_messages()
+    {
+        var catalog = new TextCatalog();
+        var problem = Assert.Single(Row(Budget, "çok").Problems);
+
+        Assert.Equal("Tahmini bütçe sayı olmalı; ondalık için virgül kullanın (ör. 1.234,56).", problem.Message);
+        Assert.Equal("Tahmini bütçe must be a number; use a comma for decimals (e.g. 1.234,56).", catalog.Translate("en", problem.Source!));
+        Assert.Equal(
+            "Required column is missing: Konu.",
+            catalog.Translate("en", Assert.Single(ImportColumns.Bind(["Tahmini bütçe"], [Subject, Budget]).Errors)));
+    }
+
+    [Fact]
+    public void A_translated_error_report_column_is_ignored_unless_a_field_has_that_name()
+    {
+        Assert.Empty(ImportColumns.Bind(["Konu", "Error"], [Subject], ["Error"]).Unknown);
+        var custom = new ImportField("custom.error", "Error");
+        Assert.Equal(["subject", "custom.error"], ImportColumns.Bind(["Konu", "Error"], [Subject, custom], ["Error"]).Columns.Select(c => c.Field.Key));
     }
 
     [Theory]

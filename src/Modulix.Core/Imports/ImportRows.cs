@@ -1,13 +1,24 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 
 namespace Modulix.Core.Imports;
 
 /// <summary>Satır sorunu. İleti hücre değerini içermez (ADR-0033): günlükte kişisel veri tutulmaz.</summary>
-public sealed record ImportRowProblem(string? ColumnKey, string Code, ImportIssueSeverity Severity, string Message);
+public sealed record ImportRowProblem(string? ColumnKey, string Code, ImportIssueSeverity Severity, string Message)
+{
+    /// <summary>Çevrilebilir iletiyle sorun; <see cref="Message"/> Türkçe kaynak metindir, yazan taraf <see cref="Source"/> ile çevirir.</summary>
+    public ImportRowProblem(string? columnKey, string code, ImportIssueSeverity severity, ServerMessage message)
+        : this(columnKey, code, severity, message.Text)
+    {
+        Source = message;
+    }
+
+    public ServerMessage? Source { get; init; }
+}
 
 /// <summary>Dosya satırını kayıt değerlerine çevirir; hücre yorumu burada, iş kuralları kayıt boru hattındadır.</summary>
 public static partial class ImportRows
@@ -28,7 +39,7 @@ public static partial class ImportRows
             {
                 if (field.Required)
                 {
-                    problems.Add(Error(field.Key, ImportIssueCodes.RequiredMissing, $"{field.Label} boş olamaz."));
+                    problems.Add(new ImportRowProblem(field.Key, ImportIssueCodes.RequiredMissing, ImportIssueSeverity.Error, ServerMessages.Import.RequiredValue(field.Label)));
                 }
 
                 continue;
@@ -37,7 +48,9 @@ public static partial class ImportRows
             var (value, code, message) = Parse(field, text);
             if (code is not null)
             {
-                problems.Add(Error(field.Key, IsCustom(field.Key) && code == ImportIssueCodes.FormatInvalid ? ImportIssueCodes.CustomFieldInvalid : code, message!));
+                problems.Add(new ImportRowProblem(
+                    field.Key, IsCustom(field.Key) && code == ImportIssueCodes.FormatInvalid ? ImportIssueCodes.CustomFieldInvalid : code,
+                    ImportIssueSeverity.Error, message!));
             }
             else
             {
@@ -79,33 +92,33 @@ public static partial class ImportRows
         return Error(error.Field, values[error.Field] is null ? ImportIssueCodes.RequiredMissing : ImportIssueCodes.FormatInvalid, error.Message);
     }
 
-    private static (JsonNode? Value, string? Code, string? Message) Parse(ImportField field, string text)
+    private static (JsonNode? Value, string? Code, ServerMessage? Message) Parse(ImportField field, string text)
     {
         switch (field.Type)
         {
             case ImportFieldType.Decimal:
                 return TryDecimal(text, out var number)
                     ? (JsonValue.Create(number), null, null)
-                    : (null, ImportIssueCodes.FormatInvalid, $"{field.Label} sayı olmalı; ondalık için virgül kullanın (ör. 1.234,56).");
+                    : (null, ImportIssueCodes.FormatInvalid, ServerMessages.Import.NumberExpected(field.Label));
             case ImportFieldType.Date:
                 return DateOnly.TryParseExact(text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                     ? (JsonValue.Create(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), null, null)
-                    : (null, ImportIssueCodes.FormatInvalid, $"{field.Label} gg.aa.yyyy biçiminde olmalı.");
+                    : (null, ImportIssueCodes.FormatInvalid, ServerMessages.Import.DateExpected(field.Label));
             case ImportFieldType.YesNo:
                 return ImportColumns.Name(text) switch
                 {
                     "evet" or "e" or "true" or "1" => (JsonValue.Create(true), null, null),
                     "hayır" or "h" or "false" or "0" => (JsonValue.Create(false), null, null),
-                    _ => (null, ImportIssueCodes.FormatInvalid, $"{field.Label} Evet ya da Hayır olmalı."),
+                    _ => (null, ImportIssueCodes.FormatInvalid, ServerMessages.Import.YesNoExpected(field.Label)),
                 };
             case ImportFieldType.Choice:
                 return Option(field, text) is { } key
                     ? (JsonValue.Create(key), null, null)
-                    : (null, ImportIssueCodes.LookupUnresolved, $"{field.Label} değeri listede yok.");
+                    : (null, ImportIssueCodes.LookupUnresolved, ServerMessages.Import.ChoiceUnknown(field.Label));
             case ImportFieldType.MultiChoice:
                 var keys = text.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(t => Option(field, t)).ToList();
                 return keys.Any(k => k is null)
-                    ? (null, ImportIssueCodes.LookupUnresolved, $"{field.Label} değerlerinden biri listede yok.")
+                    ? (null, ImportIssueCodes.LookupUnresolved, ServerMessages.Import.ChoicesUnknown(field.Label))
                     : (new JsonArray([.. keys.Select(k => (JsonNode?)JsonValue.Create(k))]), null, null);
             default:
                 return (JsonValue.Create(text), null, null);
