@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -223,11 +224,73 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
         public ValueTask DisposeAsync() => transaction.DisposeAsync();
     }
 
+    public IPendingAdditions TrackAdditions() => new PendingAdditions(db);
+
+    /// <summary>
+    /// İzleme süresince bağlama eklenen (Added) satırları toplar. <see cref="Discard"/> hâlâ yazılmamış olanları izleyiciden çıkarır;
+    /// izleme başlamadan önce bekleyen ya da yüklenmiş varlıklara dokunmaz.
+    /// </summary>
+    private sealed class PendingAdditions : IPendingAdditions
+    {
+        private readonly ModulixDbContext _db;
+        private readonly List<EntityEntry> _added = [];
+
+        public PendingAdditions(ModulixDbContext db)
+        {
+            _db = db;
+            _db.ChangeTracker.Tracked += OnTracked;
+            _db.ChangeTracker.StateChanged += OnStateChanged;
+        }
+
+        public void Discard()
+        {
+            // Bağımlı satırlar sahiplerinden sonra eklenir; önce onlar çıkarılır.
+            for (int i = _added.Count - 1; i >= 0; i--)
+            {
+                EntityEntry entry = _added[i];
+                if (entry.State == EntityState.Added)
+                {
+                    entry.State = EntityState.Detached;
+                }
+            }
+
+            _added.Clear();
+        }
+
+        public void Dispose()
+        {
+            _db.ChangeTracker.Tracked -= OnTracked;
+            _db.ChangeTracker.StateChanged -= OnStateChanged;
+        }
+
+        private void OnTracked(object? sender, EntityTrackedEventArgs e)
+        {
+            if (e.Entry.State == EntityState.Added)
+            {
+                _added.Add(e.Entry);
+            }
+        }
+
+        private void OnStateChanged(object? sender, EntityStateChangedEventArgs e)
+        {
+            // Önce iliştirilip sonra eklenen (ör. gezinti düzeltmesiyle) varlıklar.
+            if (e.NewState == EntityState.Added)
+            {
+                _added.Add(e.Entry);
+            }
+        }
+    }
+
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (IsDeadlockVictim(exception))
+        {
+            // SQL Server 1205: işlem kilit çakışmasında kurban seçildi ve geri alındı; hiçbir şey yazılmadı, kullanıcı yeniden deneyebilir.
+            throw new RecordConflictException(ServerMessages.Record.Busy, exception);
         }
         catch (DbUpdateConcurrencyException exception)
         {
@@ -242,6 +305,20 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
             // Yabancı anahtar: silinmek istenen kayda bağlı başka kayıtlar var.
             throw new RecordConflictException(ServerMessages.Record.HasDependents, exception);
         }
+    }
+
+    // EF iç hatayı sarabildiği için (DbUpdateException, InvalidOperationException) iç hatalar da denetlenir.
+    private static bool IsDeadlockVictim(Exception exception)
+    {
+        for (Exception? e = exception; e is not null; e = e.InnerException)
+        {
+            if (e is SqlException { Number: 1205 })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

@@ -8350,6 +8350,7 @@
   "server.record.anonymous-not-allowed": "Bu qeyd növü anonim yazıla bilməz.",
   "server.record.not-mergeable": "Bu qeyd növü birləşdirilə bilməz.",
   "server.record.merge-self": "Qeyd özü ilə birləşdirilə bilməz.",
+  "server.record.busy": "Əməliyyat eyni anda edilən başqa əməliyyatla toqquşdu və yadda saxlanmadı. Zəhmət olmasa yenidən cəhd edin.",
   "server.record.concurrency": "Siz redaktə edərkən qeyd dəyişdi. Ən son halını alıb yenidən cəhd edin.",
   "server.record.duplicate-key": "Eyni açarla qeyd artıq mövcuddur.",
   "server.record.has-dependents": "Bu qeydə bağlı başqa qeydlər olduğu üçün əməliyyat yerinə yetirilmədi.",
