@@ -98,6 +98,9 @@ public static class SystemAnnouncementText
         _ => "tag",
     };
 
+    /// <summary>Son kayıt gidince boş kalan sayfadan bir öncekine dönülür.</summary>
+    public static bool ShouldStepBack(int page, int itemCount) => page > 1 && itemCount == 0;
+
     /// <summary>Alan hatalarının sekmesi: içerik sekmesinde tür, başlık ve metin; kalanı hedef ve zamanlama sekmesinde.</summary>
     public static string TabOf(string field) => field is "kind" or "title" or "body" ? ContentTab : TargetTab;
 
@@ -133,6 +136,16 @@ public static class SystemAnnouncementText
         string question = Texts.Get("system-announcement.confirm.publish", item.Title, target);
         return item.SendEmail ? $"{question} {Texts.Get("system-announcement.confirm.publishEmail")}" : question;
     }
+}
+
+/// <summary>Listede yalnız son isteğin yanıtını uygulamak için sıra sayacı (arama, sayfa, sekme, sıralama).</summary>
+public sealed class LatestRequest
+{
+    private int last;
+
+    public int Next() => ++last;
+
+    public bool IsLatest(int ticket) => ticket == last;
 }
 
 /// <summary>

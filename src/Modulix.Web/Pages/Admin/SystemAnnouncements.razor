@@ -133,6 +133,7 @@
     ];
 
     private readonly GridViewState grid = new("admin.system-announcements", "-startsAt");
+    private readonly LatestRequest requests = new();
     private SystemAnnouncementPageResponse? page;
     private SystemAnnouncementDetailDto? detail;
     private string view = CurrentView;
@@ -184,16 +185,16 @@
     private async Task LoadAsync(int number)
     {
         pageNumber = number;
-        string requested = view;
+        int ticket = requests.Next();
         string url = $"/api/system-announcements?page={number}&pageSize={ListPaging.Size}&sort={Uri.EscapeDataString(grid.Sort)}";
-        if (requested == PastView)
+        if (view == PastView)
         {
             url += "&view=past";
         }
 
         var result = await Api.GetAsync<SystemAnnouncementPageResponse>(url);
-        // Geç gelen yanıt başka sekmeye yazılmaz.
-        if (requested == view)
+        // Yalnız son isteğin yanıtı uygulanır (sekme, sayfa, sıralama).
+        if (requests.IsLatest(ticket))
         {
             (page, message) = (result.Value, result.Error);
         }

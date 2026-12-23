@@ -21,7 +21,7 @@ public static class AuditSettingsText
 
     /// <summary>
     /// Kaydedilecek değer: ekranda gösterilen türlerden seçilenler (ekrandaki sırayla). Ekranda görünmeyen (katalogdan kalkmış) kayıtlı
-    /// anahtar geri gönderilmez: sunucu onu reddeder ve okumada zaten yok sayılır.
+    /// anahtar geri gönderilmez: okumada zaten yok sayılır, sunucu yazarken ayıklar.
     /// </summary>
     public static string Merge(IReadOnlyList<string> shown, IReadOnlySet<string> selected) =>
         string.Join(',', shown.Where(selected.Contains));
