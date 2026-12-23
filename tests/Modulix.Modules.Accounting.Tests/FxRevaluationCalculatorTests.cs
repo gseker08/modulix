@@ -22,7 +22,16 @@ public class FxRevaluationCalculatorTests
         FxCariLine line = Assert.Single(chunk.Lines);
         Assert.Equal(((decimal)debit, (decimal)credit), (line.Debit, line.Credit));
         Assert.Equal(((decimal)gain, (decimal)loss), (chunk.Gain, chunk.Loss));
-        Assert.Contains("USD açık 1000.00", line.Description, StringComparison.Ordinal);
+        Assert.Contains("USD açık 1.000,00", line.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Line_description_uses_turkish_number_format()
+    {
+        Dictionary<string, decimal> rates = new() { ["USD"] = 43.128m };
+        IReadOnlyList<FxRevaluationRow> rows = FxRevaluationCalculator.Rows([Item(false, Guid.NewGuid(), 30000m, 43.074m)], rates);
+        FxCariLine line = Assert.Single(Assert.Single(FxRevaluationCalculator.Chunks(rows, rates)).Lines);
+        Assert.Equal("USD açık 30.000,00 · defter 1.292.220,00 · kur 43,128", line.Description);
     }
 
     [Fact]

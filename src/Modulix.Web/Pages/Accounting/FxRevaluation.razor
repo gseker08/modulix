@@ -15,23 +15,29 @@
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    <div class="filters">
-        <label class="form-label" for="fx-date">@Texts.Get("accounting.fx.date")</label>
-        <input id="fx-date" class="form-control" type="date" value="@date?.ToString("yyyy-MM-dd")" @onchange="OnDateChanged" />
-        <button type="button" class="btn btn-tonal" disabled="@(loading || date is null)" aria-busy="@(loading ? "true" : "false")" @onclick="PreviewAsync">
-            <AppIcon Name="search" Size="16" /> @Texts.Get("accounting.fx.preview")
-        </button>
+    <div class="form-grid mb-3">
+        <div class="span-4">
+            <label class="form-label" for="fx-date">@Texts.Get("accounting.fx.date")</label>
+            <input id="fx-date" class="form-control" type="date" value="@date?.ToString("yyyy-MM-dd")" @onchange="OnDateChanged" />
+            <FieldError Field="date" Errors="errors" />
+        </div>
+        <div class="span-4 align-self-end">
+            <button type="button" class="btn btn-tonal" disabled="@(loading || date is null)" aria-busy="@(loading ? "true" : "false")" @onclick="PreviewAsync">
+                <AppIcon Name="search" Size="16" /> @Texts.Get("accounting.fx.preview")
+            </button>
+        </div>
     </div>
-    <FieldError Field="date" Errors="errors" />
 
     @if (rates.Count > 0)
     {
-        <div class="filters">
+        <div class="form-grid mb-3">
             @foreach (FxRateRow rate in rates)
             {
-                <label class="form-label" for="@($"fx-rate-{rate.Currency}")">@Texts.Get("accounting.fx.rate", rate.Currency)</label>
-                <input id="@($"fx-rate-{rate.Currency}")" class="form-control" type="number" min="0" step="any" inputmode="decimal" value="@rate.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => OnRateChanged(rate, e)" />
-                <span class="text-muted">@(rate.QuoteDate is { } quoted ? Texts.Get("accounting.fx.quote-date", AccountingLabels.Date(quoted.ToString("yyyy-MM-dd"))) : Texts.Get("accounting.fx.no-quote"))</span>
+                <div class="span-4">
+                    <label class="form-label" for="@($"fx-rate-{rate.Currency}")">@Texts.Get("accounting.fx.rate", rate.Currency)</label>
+                    <input id="@($"fx-rate-{rate.Currency}")" class="form-control" type="number" min="0" step="any" inputmode="decimal" value="@rate.Value?.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => OnRateChanged(rate, e)" />
+                    <div class="helper-text">@(rate.QuoteDate is { } quoted ? Texts.Get("accounting.fx.quote-date", AccountingLabels.Date(quoted.ToString("yyyy-MM-dd"))) : Texts.Get("accounting.fx.no-quote"))</div>
+                </div>
             }
         </div>
         <FieldError Field="rates" Errors="errors" />
@@ -129,7 +135,7 @@
         }
 
         <p class="text-muted">@Texts.Get("accounting.fx.hint")</p>
-        <div class="form-actions">
+        <div class="form-actions justify-content-end">
             <button type="button" class="btn btn-primary" disabled="@(!CanConfirm || saving)" aria-busy="@(saving ? "true" : "false")" @onclick="ConfirmAsync">
                 <AppIcon Name="check" Size="16" /> @Texts.Get("accounting.fx.confirm")
             </button>

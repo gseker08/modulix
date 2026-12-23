@@ -21,6 +21,9 @@ public static class FxRevaluationCalculator
     /// <summary>Fiş başına cari satırı: fiş satır sınırından kambiyo kârı ve zararı satırlarına yer ayrılır.</summary>
     public const int CariLinesPerEntry = JournalEntry.MaxLines - 2;
 
+    // Fiş açıklaması saklanan Türkçe metindir: tutarlar binlik ayraçlı, ondalık virgüllü yazılır.
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
     /// <summary>Fark fatura bazında yuvarlanır: kurla değerlenmiş TRY eksi fatura kuruyla TRY.</summary>
     public static IReadOnlyList<FxRevaluationRow> Rows(IEnumerable<FxOpenItem> items, IReadOnlyDictionary<string, decimal> rates) =>
         [.. items
@@ -50,8 +53,8 @@ public static class FxRevaluationCalculator
             }
 
             bool debit = group.Key.Payable ? net < 0m : net > 0m;
-            string description = string.Join("; ", group.Select(r => string.Create(CultureInfo.InvariantCulture,
-                $"{r.Currency} açık {r.Open:0.00} · defter {r.BookValue:0.00} · kur {rates[r.Currency]:0.########}")));
+            string description = string.Join("; ", group.Select(r => string.Create(Turkish,
+                $"{r.Currency} açık {r.Open:N2} · defter {r.BookValue:N2} · kur {rates[r.Currency]:#,0.########}")));
             lines.Add((new FxCariLine(
                 group.Key.Payable, group.Key.AccountId, debit ? Math.Abs(net) : 0m, debit ? 0m : Math.Abs(net),
                 description[..Math.Min(description.Length, JournalLine.DescriptionMaxLength)]), group.Key.Payable ? -net : net));
