@@ -1,0 +1,259 @@
+@using System.Net
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+@* Denetim ayarları (ADR-0075): saklama bilgisi salt okunurdur; başarılı giriş kaydı ve okuma denetimi /api/settings ile tek işlemde
+   kaydedilir. core.settings.manage izni olmayan için ekran salt okunurdur (yazmayı sunucu denetler). *@
+@if (message is not null)
+{
+    <div class="alert alert-danger" role="alert">@message</div>
+}
+
+@if (info is null || settings is null)
+{
+    @if (message is null)
+    {
+        <LoadingState />
+    }
+}
+else
+{
+    @if (!canEdit)
+    {
+        <p class="text-muted">@Texts.Get("admin.settings.readOnly")</p>
+    }
+
+    <div class="stat-grid mb-3">
+        <div class="stat-card">
+            <span>@Texts.Get("admin.audit.settings.status")</span>
+            <strong>@Texts.Get("admin.audit.settings.statusOn")</strong>
+            <span>@Texts.Get("admin.audit.settings.statusHint")</span>
+        </div>
+        <div class="stat-card">
+            <span>@Texts.Get("admin.audit.settings.retention")</span>
+            <strong>@AuditSettingsText.Retention(info.HotMonths)</strong>
+            <span>@Texts.Get("admin.audit.settings.retentionHint")</span>
+        </div>
+        <div class="stat-card">
+            <span>@Texts.Get("admin.audit.settings.lastArchive")</span>
+            @if (info.LastArchivedAt is { } archivedAt)
+            {
+                <strong>@CrmLabels.Time(archivedAt)</strong>
+                <span>@info.LastArchivePeriod</span>
+            }
+            else
+            {
+                <strong>—</strong>
+                <span>@Texts.Get("admin.audit.settings.noArchive")</span>
+            }
+        </div>
+    </div>
+
+    <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        @if (settings.TryGetValue(SettingKeys.AuditSignIns, out var signIns))
+        {
+            <FormSection Title="@Texts.Get("admin.audit.settings.general")">
+                <div class="form-check form-switch">
+                    <input id="audit-sign-ins" class="form-check-input" type="checkbox" role="switch" checked="@signInsOn"
+                           disabled="@(!canEdit || busy)" aria-describedby="audit-sign-ins-hint" @onchange="e => signInsOn = e.Value is true" />
+                    <label class="form-check-label" for="audit-sign-ins">@Texts.Get("admin.audit.settings.signIns")</label>
+                </div>
+                <div id="audit-sign-ins-hint" class="form-text">@Texts.Get("admin.audit.settings.signInsHint")</div>
+                <FieldError Field="@signIns.Key" Errors="errors" />
+            </FormSection>
+        }
+
+        <FormSection Title="@Texts.Get("admin.audit.settings.reads")" Description="@Texts.Get("admin.audit.settings.readsHint")">
+            @if (Modules.Count == 0)
+            {
+                <EmptyState Compact="true" Title="@Texts.Get("admin.audit.settings.noTypes")" />
+            }
+            @foreach (AuditSettingsModuleDto module in Modules)
+            {
+                <FormSection @key="module.Key" Title="@module.Name" Collapsible InitiallyCollapsed ForceOpen="@IsOpen(module)">
+                    <table class="table record-table" aria-label="@module.Name">
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("admin.automation.entity")</th>
+                                <th scope="col">@Texts.Get("admin.audit.settings.recordViews")</th>
+                                <th scope="col">@Texts.Get("admin.audit.settings.sensitive")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (AuditSettingsTypeDto type in module.Types)
+                            {
+                                string id = "audit-view-" + type.Key.Replace('.', '-');
+                                <tr>
+                                    <td data-label="@Texts.Get("admin.automation.entity")" class="primary"><label for="@id">@type.Name</label></td>
+                                    <td data-label="@Texts.Get("admin.audit.settings.recordViews")">
+                                        <input id="@id" class="form-check-input" type="checkbox" checked="@selected.Contains(type.Key)"
+                                               disabled="@(!canEdit || busy)" @onchange="e => Toggle(type.Key, e.Value is true)" />
+                                    </td>
+                                    <td data-label="@Texts.Get("admin.audit.settings.sensitive")">@AuditSettingsText.SensitiveFields(type.SensitiveFieldCount)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <FieldError Field="@AuditSettingsText.ViewedKey(module.Key)" Errors="errors" />
+                </FormSection>
+            }
+        </FormSection>
+
+        @if (saveError is not null)
+        {
+            <div class="alert alert-danger mt-3" role="alert">@saveError</div>
+        }
+
+        @if (canEdit)
+        {
+            var changed = Changes().Count > 0;
+            <div class="form-actions justify-content-end">
+                <button type="button" class="btn btn-outline-secondary" disabled="@(busy || !changed)" @onclick="Reset">@Texts.Get("common.dismiss")</button>
+                <button type="submit" class="btn btn-primary" disabled="@(busy || !changed)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+            </div>
+        }
+    </form>
+}
+
+@code {
+    private AuditSettingsResponse? info;
+    private Dictionary<string, SettingDto>? settings;
+    private readonly HashSet<string> selected = new(StringComparer.Ordinal);
+    private bool signInsOn;
+    private bool canEdit;
+    private bool busy;
+    private string? message;
+    private string? saveError;
+    private IReadOnlyDictionary<string, string[]>? errors;
+
+    // Yalnız ayar tanımı dönen modüller gösterilir; değeri yazılamayan tür listelenmez.
+    private IReadOnlyList<AuditSettingsModuleDto> Modules =>
+        [.. info!.Modules.Where(m => settings!.ContainsKey(AuditSettingsText.ViewedKey(m.Key)))];
+
+    // Seçimi (kayıtlı ya da kaydedilmemiş) veya hatası olan modül bölümü açık kalır.
+    private bool IsOpen(AuditSettingsModuleDto module)
+    {
+        string key = AuditSettingsText.ViewedKey(module.Key);
+        string[] shown = [.. module.Types.Select(t => t.Key)];
+        return shown.Any(selected.Contains)
+            || AuditSettingsText.IsChanged(settings![key].Value, shown, selected)
+            || errors?.ContainsKey(key) == true;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        canEdit = Session.Can(CoreAccess.ManageSettings);
+        var result = await Api.GetAsync<AuditSettingsResponse>("/api/audit/settings");
+        info = result.Value;
+        message = result.Error;
+        if (result.IsSuccess)
+        {
+            await LoadValuesAsync();
+        }
+    }
+
+    private async Task LoadValuesAsync()
+    {
+        var result = await Api.GetAsync<SettingsResponse>("/api/settings");
+        if (result.Value is { } loaded)
+        {
+            Load(loaded.Settings);
+        }
+        else
+        {
+            message = result.Error;
+        }
+    }
+
+    private void Load(IReadOnlyList<SettingDto> loaded)
+    {
+        settings = loaded.ToDictionary(s => s.Key, StringComparer.Ordinal);
+        Reset();
+    }
+
+    // Vazgeç: ekrandaki seçim sunucudan okunan değerlere döner; hiçbir şey yazılmaz.
+    private void Reset()
+    {
+        errors = null;
+        saveError = null;
+        signInsOn = settings!.TryGetValue(SettingKeys.AuditSignIns, out var signIns) && signIns.Value != AuditSettingsText.No;
+        selected.Clear();
+        foreach (var module in Modules)
+        {
+            selected.UnionWith(AuditSettingsText.Parse(settings[AuditSettingsText.ViewedKey(module.Key)].Value));
+        }
+    }
+
+    private void Toggle(string entityKey, bool on)
+    {
+        if (on)
+        {
+            selected.Add(entityKey);
+        }
+        else
+        {
+            selected.Remove(entityKey);
+        }
+    }
+
+    // Yalnız değişen ayarlar, okundukları sürümle gönderilir.
+    private Dictionary<string, SettingWriteDto> Changes()
+    {
+        Dictionary<string, SettingWriteDto> changes = new(StringComparer.Ordinal);
+        if (settings!.TryGetValue(SettingKeys.AuditSignIns, out var signIns) && signInsOn != (signIns.Value != AuditSettingsText.No))
+        {
+            changes[signIns.Key] = new(signInsOn ? AuditSettingsText.Yes : AuditSettingsText.No, signIns.Version);
+        }
+
+        foreach (var module in Modules)
+        {
+            var setting = settings[AuditSettingsText.ViewedKey(module.Key)];
+            string[] shown = [.. module.Types.Select(t => t.Key)];
+            if (AuditSettingsText.IsChanged(setting.Value, shown, selected))
+            {
+                changes[setting.Key] = new(AuditSettingsText.Merge(shown, selected), setting.Version);
+            }
+        }
+
+        return changes;
+    }
+
+    private async Task SaveAsync()
+    {
+        var changes = Changes();
+        if (changes.Count == 0 || !canEdit)
+        {
+            return;
+        }
+
+        busy = true;
+        errors = null;
+        saveError = null;
+        try
+        {
+            var result = await Api.PutAsync<SettingsResponse>("/api/settings", new SaveSettingsRequest(changes));
+            if (result.Value is { } saved)
+            {
+                Load(saved.Settings);
+                Toasts.Success(Texts.Get("common.saved"));
+            }
+            else if (result.Status == HttpStatusCode.Conflict)
+            {
+                // Başkası kaydetti: güncel değerler ve sürümler yeniden okunur, kullanıcının seçimi onlarla değişir.
+                await LoadValuesAsync();
+                saveError = Texts.Get("admin.audit.settings.conflict");
+            }
+            else
+            {
+                errors = result.FieldErrors;
+                saveError = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
