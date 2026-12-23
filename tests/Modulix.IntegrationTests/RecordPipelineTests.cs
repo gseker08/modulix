@@ -1,15 +1,20 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Modulix.Api.Observability;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Events;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
+using Modulix.Core.Settings;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Records;
@@ -176,6 +181,108 @@ public class RecordPipelineTests(ModulixApiFactory factory) : IClassFixture<Modu
 
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
     }
+
+    /// <summary>
+    /// Reddedilen oluşturmanın hazırladığı satırlar (kayıt, denetim, olay) bekleyenlerde kalmaz: aynı kapsamdaki sonraki kayıt
+    /// (içe aktarmanın sıradaki satırı gibi) onları yeniden yazmaya çalışmaz, kendi başına kaydedilir.
+    /// </summary>
+    [Fact]
+    public async Task A_rejected_create_does_not_ride_along_with_the_next_save()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        var user = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [CoreModule.Permissions.ManageSettings], user);
+        var membershipId = await factory.GetMembershipIdAsync(user.Id, tenant.Id);
+
+        using (var scope = factory.OpenScope(tenant.Id, (user.Id, membershipId)))
+        {
+            var pipeline = scope.ServiceProvider.GetRequiredService<IRecordPipeline>();
+            var first = await pipeline.CreateAsync(SettingCommand(CoreModule.SettingKeys.Address, "ilk"), CancellationToken.None);
+            Assert.True(first.IsSuccess);
+
+            var duplicate = await pipeline.CreateAsync(SettingCommand(CoreModule.SettingKeys.Address, "mükerrer"), CancellationToken.None);
+            Assert.Equal(RecordErrorCode.Conflict, duplicate.Error!.Code);
+            Assert.DoesNotContain(Db(scope).ChangeTracker.Entries(), e => e.State == EntityState.Added);
+
+            var next = await pipeline.CreateAsync(SettingCommand(CoreModule.SettingKeys.LegalName, "Sonraki A.Ş."), CancellationToken.None);
+            Assert.True(next.IsSuccess, next.Error?.Message);
+        }
+
+        using var check = factory.OpenScope(tenant.Id);
+        var settings = await Db(check).TenantSettings
+            .Where(t => t.Key == CoreModule.SettingKeys.Address || t.Key == CoreModule.SettingKeys.LegalName)
+            .ToListAsync();
+        Assert.Equal(["ilk", "Sonraki A.Ş."], settings.OrderBy(t => t.Key).Select(t => t.Value));
+        Assert.Equal(2, await Db(check).AuditLog.CountAsync(a => a.EntityKey == "core.tenant-setting" && a.Action == AuditAction.Created));
+        Assert.Equal(2, await Db(check).OutboxMessages.CountAsync(o => o.EventType == DomainEventTypes.RecordCreated));
+    }
+
+    /// <summary>
+    /// İki işlem aynı iki satırı ters sırayla kilitler; SQL Server birini kurban seçer (1205). Kurban olan istek ham sunucu hatası (500)
+    /// değil, "tekrar deneyin" çakışması (409) alır. Kayıt altyapısı hatayı sonuca çevirmez: arka plan çağıranları onu görüp yeniden dener.
+    /// </summary>
+    [Fact]
+    public async Task A_deadlock_victim_request_gets_a_retryable_conflict()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        Guid addressId;
+        Guid phoneId;
+        using (var seed = factory.OpenScope(tenant.Id))
+        {
+            TenantSetting address = new(CoreModule.SettingKeys.Address, "a");
+            TenantSetting phone = new(CoreModule.SettingKeys.Phone, "p");
+            Db(seed).TenantSettings.AddRange(address, phone);
+            await Db(seed).SaveChangesAsync();
+            (addressId, phoneId) = (address.Id, phone.Id);
+        }
+
+        using var firstScope = factory.OpenScope(tenant.Id);
+        using var secondScope = factory.OpenScope(tenant.Id);
+
+        // Satırlar kilitlenmeden önce iki kapsamda da yüklenir; sonra her kapsam kendi işleminde bir satırı kilitler.
+        var first = await Db(firstScope).TenantSettings.Where(t => t.Id == addressId || t.Id == phoneId).ToDictionaryAsync(t => t.Id);
+        var second = await Db(secondScope).TenantSettings.Where(t => t.Id == addressId || t.Id == phoneId).ToDictionaryAsync(t => t.Id);
+        await using var firstTransaction = await Db(firstScope).Database.BeginTransactionAsync();
+        await using var secondTransaction = await Db(secondScope).Database.BeginTransactionAsync();
+        first[addressId].SetValue("a1");
+        await Db(firstScope).SaveChangesAsync();
+        second[phoneId].SetValue("p2");
+        await Db(secondScope).SaveChangesAsync();
+
+        // Ters sırayla öteki satır: ikisi de birbirini bekler.
+        first[phoneId].SetValue("p1");
+        second[addressId].SetValue("a2");
+        Task<Exception?> firstSave = Record.ExceptionAsync(() => firstScope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(CancellationToken.None));
+        Task<Exception?> secondSave = Record.ExceptionAsync(() => secondScope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(CancellationToken.None));
+        Exception?[] outcomes = await Task.WhenAll(firstSave, secondSave);
+
+        // Kurban ham hatayı alır (çakışma sonucuna çevrilmez); istek sınırındaki ara katman onu 409'a çevirir.
+        Exception victim = Assert.Single(outcomes, o => o is not null)!;
+        Assert.IsNotType<RecordConflictException>(victim);
+        Assert.True(DeadlockConflictMiddleware.IsDeadlockVictim(victim));
+
+        using var requestScope = factory.OpenScope(tenant.Id);
+        DefaultHttpContext http = new() { RequestServices = requestScope.ServiceProvider };
+        http.Request.Path = "/api/records/core.tenant-setting";
+        http.Response.Body = new MemoryStream();
+        DeadlockConflictMiddleware middleware = new(_ => throw victim, NullLogger<DeadlockConflictMiddleware>.Instance);
+        await middleware.InvokeAsync(http);
+
+        Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
+        http.Response.Body.Position = 0;
+        JsonObject problem = (await JsonNode.ParseAsync(http.Response.Body))!.AsObject();
+        Assert.Equal(ServerMessages.Record.Busy.Key, problem["messageCode"]!.GetValue<string>());
+
+        // Başka hata ve API dışı yol çevrilmez.
+        DeadlockConflictMiddleware other = new(_ => throw new InvalidOperationException("başka"), NullLogger<DeadlockConflictMiddleware>.Instance);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => other.InvokeAsync(new DefaultHttpContext { RequestServices = requestScope.ServiceProvider }));
+        DefaultHttpContext page = new() { RequestServices = requestScope.ServiceProvider };
+        page.Request.Path = "/giris";
+        Assert.Same(victim, await Record.ExceptionAsync(() => middleware.InvokeAsync(page)));
+    }
+
+    private static RecordCommand SettingCommand(string key, string value) =>
+        new("core.tenant-setting", null, new JsonObject { ["key"] = key, ["value"] = value });
 
     [Fact]
     public async Task Unknown_entity_returns_not_found()

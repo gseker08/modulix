@@ -169,6 +169,9 @@ public static class ServerMessages
 
         public static ServerMessage DuplicateKey => ServerMessage.Of("server.record.duplicate-key", "Aynı anahtarla bir kayıt zaten var.");
 
+        public static ServerMessage Busy =>
+            ServerMessage.Of("server.record.busy", "İşlem aynı anda yapılan başka bir işlemle çakıştı. Lütfen tekrar deneyin.");
+
         public static ServerMessage HasDependents =>
             ServerMessage.Of("server.record.has-dependents", "Bu kayda bağlı başka kayıtlar olduğu için işlem yapılamadı.");
 
