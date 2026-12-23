@@ -18885,6 +18885,12 @@
   "meta.setting.crm.duplicate-detection.on-lead-convert.description": "Bəli seçilərsə potensial müştəri çevrilərkən mümkün təkrarlar təklif olunur. Xeyr seçilərsə təklif boş qayıdır; çevirmə heç vaxt bloklanmır.",
   "meta.setting.crm.duplicate-detection.on-lead-convert.option.true": "Bəli",
   "meta.setting.crm.duplicate-detection.on-lead-convert.option.false": "Xeyr",
+  "meta.option.core.tenant-setting.key.crm.duplicate-detection.on-import": "İdxal zamanı təkrarlanma xəbərdarlığı (dərc olunmuş qaydalar)",
+  "meta.setting.crm.duplicate-detection.on-import": "İdxal zamanı təkrarlanma xəbərdarlığı (dərc olunmuş qaydalar)",
+  "meta.setting.crm.duplicate-detection.on-import.group": "CRM Təkrarlanma aşkarlama",
+  "meta.setting.crm.duplicate-detection.on-import.description": "Bəli seçilərsə idxalda növ üzrə dərc olunmuş təkrarlanma qaydası varsa sətirlər bu qaydalara görə yoxlanılır və xəbərdarlıq verilir; sətir yenə də qəbul olunur. Dərc olunmuş qayda yoxdursa və ya Xeyr seçilərsə əvvəlki sabit yoxlama tətbiq olunur.",
+  "meta.setting.crm.duplicate-detection.on-import.option.true": "Bəli",
+  "meta.setting.crm.duplicate-detection.on-import.option.false": "Xeyr",
 
   "meta.entity.crm.quick-campaign": "Sürətli kampaniya (CRM)",
   "meta.entity.crm.quick-campaign-target": "Sürətli kampaniya hədəfi (CRM)",

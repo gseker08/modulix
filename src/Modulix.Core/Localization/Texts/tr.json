@@ -18885,6 +18885,12 @@
   "meta.setting.crm.duplicate-detection.on-lead-convert.description": "Evet seçilirse müşteri adayı dönüştürülürken olası mükerrer kayıtlar önerilir. Hayır seçilirse öneri boş döner; dönüştürme hiçbir zaman engellenmez.",
   "meta.setting.crm.duplicate-detection.on-lead-convert.option.true": "Evet",
   "meta.setting.crm.duplicate-detection.on-lead-convert.option.false": "Hayır",
+  "meta.option.core.tenant-setting.key.crm.duplicate-detection.on-import": "İçe aktarırken mükerrer uyarısı (yayınlı kurallar)",
+  "meta.setting.crm.duplicate-detection.on-import": "İçe aktarırken mükerrer uyarısı (yayınlı kurallar)",
+  "meta.setting.crm.duplicate-detection.on-import.group": "CRM Mükerrer algılama",
+  "meta.setting.crm.duplicate-detection.on-import.description": "Evet seçilirse içe aktarmada, türde yayınlı mükerrer kuralı varsa satırlar bu kurallara göre denetlenir ve uyarı verilir; satır yine alınır. Yayınlı kural yoksa ya da Hayır seçilirse eski sabit denetim uygulanır.",
+  "meta.setting.crm.duplicate-detection.on-import.option.true": "Evet",
+  "meta.setting.crm.duplicate-detection.on-import.option.false": "Hayır",
 
   "meta.entity.crm.quick-campaign": "Hızlı kampanya (CRM)",
   "meta.entity.crm.quick-campaign-target": "Hızlı kampanya hedefi (CRM)",

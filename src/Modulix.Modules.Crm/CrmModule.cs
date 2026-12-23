@@ -846,6 +846,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Description = "Evet seçilirse müşteri adayı dönüştürülürken olası mükerrer kayıtlar önerilir. Hayır seçilirse öneri boş döner; dönüştürme hiçbir zaman engellenmez.",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
+        new(SettingKeys.DuplicateDetectionOnImport, "İçe aktarırken mükerrer uyarısı (yayınlı kurallar)", "CRM Mükerrer algılama", SettingType.Choice, "true")
+        {
+            Description = "Evet seçilirse içe aktarmada, türde yayınlı mükerrer kuralı varsa satırlar bu kurallara göre denetlenir ve uyarı verilir; satır yine alınır. Yayınlı kural yoksa ya da Hayır seçilirse eski sabit denetim uygulanır.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
         // Fırsat politikası (ADR-0017). Modül ayarları yönetim ekranından düzenlenir; geçersiz biçim kaydedilmez.
         new(SettingKeys.OpportunityStageRequirements, "Fırsat aşama koşulları", "CRM Fırsat", SettingType.Text,
             "Proposal=amount|expectedCloseDate;Negotiation=amount|expectedCloseDate|contactId")
@@ -1651,6 +1656,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string LeadFirstContactTargetHours = "crm.lead.first-contact-target-hours";
         public const string DuplicateDetectionOnSave = "crm.duplicate-detection.on-save";
         public const string DuplicateDetectionOnLeadConvert = "crm.duplicate-detection.on-lead-convert";
+        public const string DuplicateDetectionOnImport = "crm.duplicate-detection.on-import";
         public const string OpportunityStageRequirements = "crm.opportunity.stage-requirements";
         public const string OpportunityStageProbabilities = "crm.opportunity.stage-probabilities";
         public const string OpportunityStaleDays = "crm.opportunity.stale-days";
@@ -1794,6 +1800,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, DuplicateRuleRecordStore>();
         services.AddScoped<IRecordStore, DuplicateRuleConditionRecordStore>();
         services.AddScoped<DuplicateRuleEngine>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Duplicates.ICrmDuplicateCheck, CrmDuplicateCheck>();
         services.AddScoped<DuplicateScanGate>();
         services.AddScoped<IRecordStore, DuplicateScanRecordStore>();
         services.AddScoped<IRecordStore, DuplicateDismissalRecordStore>();

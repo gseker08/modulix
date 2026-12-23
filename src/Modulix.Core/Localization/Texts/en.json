@@ -18885,6 +18885,12 @@
   "meta.setting.crm.duplicate-detection.on-lead-convert.description": "If Yes, possible duplicates are suggested when converting a lead. If No, the suggestion list is empty; conversion is never blocked.",
   "meta.setting.crm.duplicate-detection.on-lead-convert.option.true": "Yes",
   "meta.setting.crm.duplicate-detection.on-lead-convert.option.false": "No",
+  "meta.option.core.tenant-setting.key.crm.duplicate-detection.on-import": "Duplicate warning on import (published rules)",
+  "meta.setting.crm.duplicate-detection.on-import": "Duplicate warning on import (published rules)",
+  "meta.setting.crm.duplicate-detection.on-import.group": "CRM Duplicate detection",
+  "meta.setting.crm.duplicate-detection.on-import.description": "If Yes, imports check rows against the published duplicate rules of the type, when there are any, and warn; the row is still imported. With no published rule, or if No, the previous fixed check applies.",
+  "meta.setting.crm.duplicate-detection.on-import.option.true": "Yes",
+  "meta.setting.crm.duplicate-detection.on-import.option.false": "No",
 
   "meta.entity.crm.quick-campaign": "Quick campaign (CRM)",
   "meta.entity.crm.quick-campaign-target": "Quick campaign target (CRM)",
