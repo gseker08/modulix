@@ -111,6 +111,9 @@ public class MetadataTextsCatalogTests
     public void No_dictionary_keeps_a_metadata_key_that_no_module_defines()
     {
         var known = Names().Select(n => n.Key).ToHashSet(StringComparer.Ordinal);
+        // Denetim kaydında olmayan otomasyon alanlarının adı şablon kataloğunda çevrilir (ADR-0066); metinleri denetlenmez, anahtarları tanınır.
+        known.UnionWith(Catalog.AutomationEntities.SelectMany(e =>
+            Catalog.AutomationFieldsOf(e.Entity.EntityKey).Select(f => MetadataTexts.FieldKey(e.Entity.EntityKey, f.Name))));
         foreach (var language in new[] { "tr", "en", "az" })
         {
             var orphans = TextCatalog.Load(language).Keys.Where(k => k.StartsWith("meta.", StringComparison.Ordinal) && !known.Contains(k)).ToList();
