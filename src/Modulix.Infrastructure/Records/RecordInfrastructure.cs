@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -244,17 +245,48 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
 
         public void Discard()
         {
-            // Bağımlı satırlar sahiplerinden sonra eklenir; önce onlar çıkarılır.
-            for (int i = _added.Count - 1; i >= 0; i--)
+            HashSet<EntityEntry> done = [];
+            foreach (EntityEntry entry in _added)
             {
-                EntityEntry entry = _added[i];
-                if (entry.State == EntityState.Added)
-                {
-                    entry.State = EntityState.Detached;
-                }
+                Detach(entry, done);
             }
 
             _added.Clear();
+        }
+
+        // Sahibi çıkarılan bağımlı satır hâlâ izleniyorsa EF zorunlu ilişkiyi koparılmış sayıp hata verir (ör. Party → Company);
+        // bu yüzden bir satırdan önce, bu izlemede eklenip ona yabancı anahtarla bağlanan satırlar çıkarılır.
+        private void Detach(EntityEntry entry, HashSet<EntityEntry> done)
+        {
+            if (!done.Add(entry) || entry.State != EntityState.Added)
+            {
+                return;
+            }
+
+            foreach (EntityEntry other in _added)
+            {
+                if (!done.Contains(other) && other.State == EntityState.Added && DependsOn(other, entry))
+                {
+                    Detach(other, done);
+                }
+            }
+
+            entry.State = EntityState.Detached;
+        }
+
+        private static bool DependsOn(EntityEntry dependent, EntityEntry principal)
+        {
+            foreach (IForeignKey foreignKey in dependent.Metadata.GetForeignKeys())
+            {
+                if (foreignKey.PrincipalEntityType.IsAssignableFrom(principal.Metadata)
+                    && foreignKey.Properties.Select(p => dependent.Property(p.Name).CurrentValue)
+                        .SequenceEqual(foreignKey.PrincipalKey.Properties.Select(p => principal.Property(p.Name).CurrentValue)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public void Dispose()
