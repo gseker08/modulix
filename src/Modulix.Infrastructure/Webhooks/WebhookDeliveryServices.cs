@@ -14,7 +14,7 @@ using Modulix.Infrastructure.Persistence;
 namespace Modulix.Infrastructure.Webhooks;
 
 /// <summary>Tek teslimin gönderimi: imza başlıkları, taşıyıcı ve sonucun teslim satırına yazılması (kaydetmez).</summary>
-internal sealed class WebhookSender(IWebhookTransport transport, WebhookSecretProtector secrets, TimeProvider time, ILogger<WebhookSender> logger)
+internal sealed class WebhookSender(IWebhookTransport transport, WebhookSecretProtector secrets, TimeProvider time, WebhookMetrics metrics, ILogger<WebhookSender> logger)
 {
     public async Task SendAsync(WebhookEndpoint endpoint, WebhookDelivery delivery, int maxAttempts, CancellationToken cancellationToken)
     {
@@ -24,6 +24,7 @@ internal sealed class WebhookSender(IWebhookTransport transport, WebhookSecretPr
         if (WebhookRules.ValidateUrl(endpoint.Url) is { } urlError)
         {
             delivery.RecordAttempt(null, urlError.Text, now, maxAttempts: 1);
+            metrics.Attempted(delivery.Status, delivery.IsTest);
             return;
         }
 
@@ -31,6 +32,7 @@ internal sealed class WebhookSender(IWebhookTransport transport, WebhookSecretPr
         {
             logger.LogWarning("Webhook sırrı çözülemedi (uç nokta {EndpointId}); uç noktanın yeniden oluşturulması gerekir.", endpoint.Id);
             delivery.RecordAttempt(null, "İmza sırrı çözülemedi; webhook'u silip yeniden oluşturun.", now, maxAttempts: 1);
+            metrics.Attempted(delivery.Status, delivery.IsTest);
             return;
         }
 
@@ -51,8 +53,13 @@ internal sealed class WebhookSender(IWebhookTransport transport, WebhookSecretPr
             ["User-Agent"] = "Modulix-Webhooks/1",
         };
 
-        (int? statusCode, string? error) = await transport.PostAsync(new Uri(endpoint.Url), headers, delivery.Body, cancellationToken);
+        Uri target = new(endpoint.Url);
+        long started = time.GetTimestamp();
+        (int? statusCode, string? error) = await transport.PostAsync(target, headers, delivery.Body, cancellationToken);
+        TimeSpan elapsed = time.GetElapsedTime(started);
         delivery.RecordAttempt(statusCode, error, time.GetUtcNow(), maxAttempts);
+        metrics.Sent(elapsed, delivery.Status);
+        metrics.Attempted(delivery.Status, delivery.IsTest);
     }
 }
 
@@ -60,7 +67,7 @@ internal sealed class WebhookSender(IWebhookTransport transport, WebhookSecretPr
 /// <c>core.webhooks</c> aboneliğinin yazdığı teslim satırları (ADR-0064): olayın türüne abone, etkin her uç nokta için bir satır; aynı olay aynı uç
 /// noktaya ikinci kez açılmaz (yeniden teslim edilen olay). Olayın modülü firmada kapalıysa satır açılmaz.
 /// </summary>
-internal sealed class WebhookOutbox(ModulixDbContext db, ModuleCatalog modules, IModuleLicense license, TimeProvider time) : IWebhookOutbox
+internal sealed class WebhookOutbox(ModulixDbContext db, ModuleCatalog modules, IModuleLicense license, TimeProvider time, WebhookMetrics metrics) : IWebhookOutbox
 {
     public async Task EnqueueAsync(EventEnvelope envelope, CancellationToken cancellationToken)
     {
@@ -91,6 +98,7 @@ internal sealed class WebhookOutbox(ModulixDbContext db, ModuleCatalog modules, 
             }
 
             db.WebhookDeliveries.Add(WebhookDelivery.Create(endpoint.Id, envelope.Id, envelope.EventType, envelope.SchemaVersion, body, isTest: false, now));
+            metrics.Enqueued();
         }
     }
 }
@@ -102,7 +110,7 @@ internal sealed class WebhookOutbox(ModulixDbContext db, ModuleCatalog modules, 
 /// </summary>
 internal sealed class WebhookDispatcher(
     ModulixDbContext db, ModuleCatalog modules, IModuleLicense license, ITenantContextAccessor tenantAccessor, TimeProvider time, WebhookSender sender,
-    IAuditWriter audit, IEmailQueue emails, INotificationRecipients recipients, ILogger<WebhookDispatcher> logger)
+    IAuditWriter audit, IEmailQueue emails, INotificationRecipients recipients, WebhookMetrics metrics, ILogger<WebhookDispatcher> logger)
     : IWebhookDispatcher
 {
     public async Task<int> PurgeExpiredAsync(CancellationToken cancellationToken)
@@ -175,6 +183,7 @@ internal sealed class WebhookDispatcher(
             if (!endpoints.TryGetValue(delivery.EndpointId, out WebhookEndpoint? endpoint) || !endpoint.IsEnabled)
             {
                 delivery.Cancel("Webhook kapatıldı.");
+                metrics.Attempted(delivery.Status, delivery.IsTest);
                 continue;
             }
 
@@ -182,6 +191,7 @@ internal sealed class WebhookDispatcher(
                 || !await license.AllowsAsync(tenantId, declared.ModuleKey, write: false, cancellationToken)))
             {
                 delivery.Cancel("Olayın modülü firmada kapalı.");
+                metrics.Attempted(delivery.Status, delivery.IsTest);
                 continue;
             }
 
@@ -189,6 +199,7 @@ internal sealed class WebhookDispatcher(
             sent++;
             if (!delivery.IsTest && endpoint.RecordResult(delivery.Status == WebhookDeliveryStatus.Succeeded, time.GetUtcNow()))
             {
+                metrics.AutoDisabled();
                 await OnAutoDisabledAsync(tenantId, endpoint, cancellationToken);
             }
         }
