@@ -7,12 +7,14 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Modules;
 using Modulix.Core.Templates;
 using Modulix.Core.Templates.Documents;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Crm;
+using Modulix.Shared.Account;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Templates;
 
@@ -86,9 +88,63 @@ public sealed partial class DocumentPdfTests(ModulixApiFactory factory) : IClass
         HttpResponseMessage response = await setup.Client.GetAsync($"{Api}/{broken.Id}/sample-pdf");
         Assert.True(response.StatusCode is HttpStatusCode.OK, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
 
-        // Yazı tipinde olmayan karakter sessizce düşmez.
+        // Hiçbir gömülü yazı tipinde olmayan karakter sessizce düşmez.
         DocumentTemplateDto emoji = await CreateAsync(setup.Client, Request("Emoji", "<p>😀</p>"));
         Assert.Equal(HttpStatusCode.BadRequest, (await setup.Client.GetAsync($"{Api}/{emoji.Id}/sample-pdf")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Characters_missing_in_Lato_use_the_fallback_font()
+    {
+        Setup setup = await SetUpAsync();
+        DocumentTemplateDto template = await CreateAsync(setup.Client, Request("Manat") with
+        {
+            Texts = [new("tr", "<p>Tutar: 10 ₼ <b>20 ₼</b> <i>30 ₼</i></p>", "üst ₼", "alt ₼")],
+        });
+
+        HttpResponseMessage response = await setup.Client.GetAsync($"{Api}/{template.Id}/sample-pdf");
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        byte[] pdf = await response.Content.ReadAsByteArrayAsync();
+        string text = Extract(pdf);
+        foreach (string expected in new[] { "Tutar: 10 ₼ 20 ₼ 30 ₼", "üst ₼", "alt ₼" })
+        {
+            Assert.Contains(Compact(expected), text, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("NotoSans", Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Catalog_labels_follow_the_ui_language_and_sample_labels_follow_the_document_language()
+    {
+        Setup setup = await SetUpAsync();
+        DocumentTemplateDto template = await CreateAsync(setup.Client, Request("Dil") with
+        {
+            Texts = [new("tr", "<p>{{alan.subject}}</p>"), new("en", "<p>{{alan.subject}}</p>")],
+        });
+        ITextCatalog texts = factory.Services.GetRequiredService<ITextCatalog>();
+        string key = MetadataTexts.FieldKey(CrmModule.Entities.Lead, "subject");
+        string english = texts.Bundle("en")[key];
+        TemplateCatalogDto source = (await setup.Client.GetFromJsonAsync<TemplateCatalogDto>("/api/templates/catalog"))!;
+        TemplateEntityDto turkish = source.Entities.Single(e => e.EntityKey == CrmModule.Entities.Lead);
+        Assert.NotEqual(turkish.Fields.Single(f => f.Name == "subject").Label, english);
+
+        // Belge dili arayüz dilinden (tr) bağımsızdır.
+        Assert.Contains(Compact($"[{english}]"), Extract(await setup.Client.GetByteArrayAsync($"{Api}/{template.Id}/sample-pdf?language=en")), StringComparison.Ordinal);
+
+        foreach (string language in new[] { "tr", "en" })
+        {
+            Assert.True((await setup.Client.PutAsJsonAsync("/api/account/language", new UpdateLanguageRequest(language))).IsSuccessStatusCode);
+            foreach (string url in new[] { $"{Api}/catalog", "/api/templates/catalog" })
+            {
+                DocumentTemplateCatalogDto catalog = (await setup.Client.GetFromJsonAsync<DocumentTemplateCatalogDto>(url))!;
+                TemplateEntityDto lead = catalog.Entities.Single(e => e.EntityKey == CrmModule.Entities.Lead);
+                // Türkçede koddaki kaynak metin değişmez.
+                bool tr = language == "tr";
+                Assert.Equal(tr ? turkish.Fields.Single(f => f.Name == "subject").Label : english, lead.Fields.Single(f => f.Name == "subject").Label);
+                Assert.Equal(tr ? "Müşteri adayı" : texts.Bundle(language)[MetadataTexts.EntityKey(CrmModule.Entities.Lead)], lead.DisplayName);
+            }
+        }
     }
 
     [Fact]
