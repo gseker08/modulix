@@ -113,28 +113,12 @@
                                 <FieldError Field="teamId" Errors="errors" />
                             </div>
                         }
-                        <div class="span-6">
-                            <label class="form-label" for="doc-margin">@Texts.Get("templates.doc.margin")</label>
-                            <input id="doc-margin" type="number" class="form-control" min="@TemplateText.MinMarginMm" max="@TemplateText.MaxMarginMm" aria-describedby="doc-margin-help" @bind="marginMm" />
-                            <small id="doc-margin-help" class="text-muted">@Texts.Get("templates.doc.marginHelp", TemplateText.MinMarginMm, TemplateText.MaxMarginMm)</small>
-                            <FieldError Field="marginMm" Errors="errors" />
-                        </div>
-                        <div class="span-12">
-                            <div class="form-check">
-                                <input id="doc-logo" type="checkbox" class="form-check-input" @bind="showLogo" />
-                                <label class="form-check-label" for="doc-logo">@Texts.Get("templates.doc.showLogo")</label>
-                            </div>
-                            <div class="form-check">
-                                <input id="doc-pageno" type="checkbox" class="form-check-input" @bind="showPageNumber" />
-                                <label class="form-check-label" for="doc-pageno">@Texts.Get("templates.doc.showPageNumber")</label>
-                            </div>
-                        </div>
                     </div>
                 </TabPanel>
             </fieldset>
             @* İçerik fieldset dışındadır: salt okunurda da dil sekmeleri gezilebilmeli; alanlar Disabled ile kapanır. *@
             <TabPanel State="tabs" Key="icerik">
-                <DocumentTemplateContentTab Rows="rows" Entity="SelectedEntity" CommonFields="catalog?.CommonFields ?? []" Errors="errors" Disabled="@(busy || ReadOnly)" />
+                <DocumentTemplateContentTab Rows="rows" Entity="SelectedEntity" LineFields="catalog?.LineFields?.GetValueOrDefault(entityKey)" CommonFields="catalog?.CommonFields ?? []" OnBodyChanged="BodyChanged" @bind-MarginMm="marginMm" @bind-ShowLogo="showLogo" @bind-ShowPageNumber="showPageNumber" Errors="errors" Disabled="@(busy || ReadOnly)" />
             </TabPanel>
             @* Önizleme salt okunurda da kullanılabilmeli; bu yüzden fieldset dışındadır. *@
             <TabPanel State="tabs" Key="onizleme">
@@ -212,6 +196,7 @@
     private bool conflict;
     private Guid? loadedId;
     private bool loadedOnce;
+    private bool renderedDirty;
 
     [Parameter] public Guid? Id { get; set; }
 
@@ -227,10 +212,7 @@
 
     private bool HasUnsavedChanges => !ReadOnly && savedSnapshot != JsonSerializer.Serialize(BuildRequest());
 
-    private static readonly string[] ContentFields = ["texts"];
-
-    private int ErrorsIn(bool content) =>
-        errors?.Count(e => ContentFields.Contains(e.Key, StringComparer.OrdinalIgnoreCase) == content) ?? 0;
+    private int ErrorsIn(bool content) => errors?.Count(e => DocumentEditorText.IsContentError(e.Key) == content) ?? 0;
 
     private IReadOnlyList<TabItem> Tabs =>
     [
@@ -238,6 +220,18 @@
         new("icerik", Texts.Get("templates.tab.content"), Errors: ErrorsIn(true)),
         new("onizleme", Texts.Get("templates.tab.preview")),
     ];
+
+    // Göstergenin son çizilen hâli saklanır; gövde yazılırken sayfa yalnız bu durum değiştiğinde yeniden çizilir.
+    protected override void OnAfterRender(bool firstRender) => renderedDirty = HasUnsavedChanges;
+
+    private void BodyChanged()
+    {
+        if (HasUnsavedChanges != renderedDirty)
+        {
+            renderedDirty = !renderedDirty;
+            StateHasChanged();
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {

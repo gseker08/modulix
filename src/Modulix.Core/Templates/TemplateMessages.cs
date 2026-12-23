@@ -134,6 +134,18 @@ public static class TemplateMessages
     public static ServerMessage DocumentTooManyPages(int max) =>
         ServerMessage.Of("templates.server.document-too-many-pages", "Belge en çok {0} sayfa olabilir.", max);
 
+    public static ServerMessage DocumentLinePlacement =>
+        ServerMessage.Of("templates.server.document-line-placement", "Kalem alanları yalnız gövdede, bir tablo satırının içinde kullanılabilir.");
+
+    public static ServerMessage DocumentLineUnsupported =>
+        ServerMessage.Of("templates.server.document-line-unsupported", "Bu kayıt türünde kalem alanı kullanılamaz.");
+
+    public static ServerMessage DocumentLineRowSpan =>
+        ServerMessage.Of("templates.server.document-line-rowspan", "Kalem satırı bulunan tabloda dikey birleştirme (rowspan) kullanılamaz.");
+
+    public static ServerMessage DocumentLineNestedTable =>
+        ServerMessage.Of("templates.server.document-line-nested-table", "Kalem satırının içine tablo konulamaz.");
+
     public static ServerMessage DocumentRenderFailed =>
         ServerMessage.Of("templates.server.document-render-failed", "Belge oluşturulamadı: içerik sayfaya sığmıyor ya da yazı tipinde olmayan bir karakter (ör. emoji) var.");
 

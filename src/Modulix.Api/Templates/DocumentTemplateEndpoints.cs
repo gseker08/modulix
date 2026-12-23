@@ -139,5 +139,9 @@ internal static class DocumentTemplateEndpoints
     private static DocumentTemplateCatalogDto ToDto(DocumentTemplateCatalog c) => new(
         [.. c.Entities.Select(e => new TemplateEntityDto(
             e.EntityKey, e.DisplayName, e.ModuleKey, [.. e.Fields.Select(f => new TemplateFieldDto(f.Name, f.Label, f.Type))]))],
-        c.CommonFields);
+        c.CommonFields,
+        c.LineFields?.ToDictionary(
+            p => p.Key,
+            p => (IReadOnlyList<TemplateFieldDto>)[.. p.Value.Select(f => new TemplateFieldDto(f.Name, f.Label, f.Type))],
+            StringComparer.Ordinal));
 }

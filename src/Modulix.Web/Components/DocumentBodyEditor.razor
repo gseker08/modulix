@@ -1,0 +1,285 @@
+@using Modulix.Shared.Templates
+@using System.Text.Json
+@inject IJSRuntime Js
+@implements IAsyncDisposable
+
+@* Belge gövdesinin zengin metin düzenleyicisi (ADR-0066 dilim d4): araç çubuğu, kâğıt yüzeyi ve HTML kaynağı.
+   Yüzeyin içeriği wwwroot/js/document-editor.js'e aittir (Blazor çocuğu yoktur); öznitelikleri Blazor yönetir.
+   Her dil için ayrı örnek kurulur (@key); değer yalnız kullanıcı düzenleyince değişir. *@
+<div class="doc-editor">
+    <div class="doc-toolbar" role="toolbar" aria-label="@Texts.Get("templates.doc.editor.toolbar")">
+        @foreach (var button in FormatButtons)
+        {
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" disabled="@FormattingDisabled" title="@Texts.Get(button.TextKey)"
+                    aria-label="@Texts.Get(button.TextKey)" aria-pressed="@(IsActive(button.Command) ? "true" : "false")"
+                    @onmousedown:preventDefault @onclick="() => ExecAsync(button.Command)">
+                <AppIcon Name="@button.Icon" Size="16" />
+            </button>
+        }
+        <span class="doc-toolbar-group">
+            <select class="form-select form-select-sm" aria-label="@Texts.Get("templates.doc.editor.tableRows")" disabled="@FormattingDisabled" @bind="tableRows">
+                @for (int i = 2; i <= 10; i++)
+                {
+                    <option value="@i">@i</option>
+                }
+            </select>
+            <span aria-hidden="true">×</span>
+            <select class="form-select form-select-sm" aria-label="@Texts.Get("templates.doc.editor.tableColumns")" disabled="@FormattingDisabled" @bind="tableColumns">
+                @for (int i = 1; i <= 8; i++)
+                {
+                    <option value="@i">@i</option>
+                }
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" disabled="@FormattingDisabled" @onmousedown:preventDefault @onclick="InsertTableAsync">
+                <AppIcon Name="table" Size="16" /> @Texts.Get("templates.doc.editor.insertTable")
+            </button>
+        </span>
+        @if (LineFields is { Count: > 0 })
+        {
+            <button type="button" class="btn btn-ghost btn-sm" disabled="@Disabled" @onmousedown:preventDefault @onclick="InsertLineTableAsync">
+                <AppIcon Name="list" Size="16" /> @Texts.Get("templates.doc.editor.insertLineTable")
+            </button>
+        }
+        @if (state.InTable && !source)
+        {
+            <button type="button" class="btn btn-ghost btn-sm" disabled="@Disabled" @onmousedown:preventDefault @onclick='() => RowAsync("add")'>
+                <AppIcon Name="plus" Size="16" /> @Texts.Get("templates.doc.editor.addRow")
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" disabled="@Disabled" @onmousedown:preventDefault @onclick='() => RowAsync("delete")'>
+                <AppIcon Name="minus" Size="16" /> @Texts.Get("templates.doc.editor.deleteRow")
+            </button>
+        }
+        <span class="doc-toolbar-spacer"></span>
+        <button type="button" class="btn btn-ghost btn-sm" aria-pressed="@(source ? "true" : "false")" @onclick="ToggleSourceAsync">
+            <AppIcon Name="code" Size="16" /> @Texts.Get("templates.doc.editor.source")
+        </button>
+        <button type="button" class="btn btn-tonal btn-sm" disabled="@Disabled" @onclick="OnAddField">
+            <AppIcon Name="plus" Size="16" /> @Texts.Get("templates.doc.editor.addField")
+        </button>
+    </div>
+
+    <div class="doc-paper" hidden="@source">
+        <div class="doc-paper-head">
+            @if (ShowLogo)
+            {
+                <span class="doc-paper-logo">@Texts.Get("templates.doc.editor.logo")</span>
+            }
+            <span class="doc-paper-headtext">@HeaderText</span>
+        </div>
+        <div class="doc-paper-body" @ref="surface" role="textbox" aria-multiline="true" aria-label="@Texts.Get("templates.doc.editor.body")"
+             aria-describedby="doc-body-help" aria-readonly="@(Disabled ? "true" : "false")" contenteditable="@(Disabled ? "false" : "true")" tabindex="0"></div>
+        <div class="doc-paper-foot">
+            <span>@FooterText</span>
+            @if (ShowPageNumber)
+            {
+                <span>@Texts.Get("templates.doc.editor.pageNumber")</span>
+            }
+        </div>
+    </div>
+    @if (source)
+    {
+        <textarea id="@SourceId" class="form-control doc-source" rows="18" readonly="@Disabled" aria-label="@Texts.Get("templates.doc.editor.source")"
+                  aria-describedby="doc-body-help" value="@Value" @oninput="SourceChanged" @onfocus="OnFocused"></textarea>
+    }
+</div>
+
+@code {
+    private sealed record FormatButton(string Command, string Icon, string TextKey);
+
+    /// <summary>İmlecin bulunduğu yerin biçimi (JS bildirir).</summary>
+    public sealed record EditorState(bool Bold, bool Italic, bool Underline, bool Ul, bool Ol, string Align, bool InTable);
+
+    private static readonly FormatButton[] FormatButtons =
+    [
+        new("bold", "bold", "templates.doc.editor.bold"),
+        new("italic", "italic", "templates.doc.editor.italic"),
+        new("underline", "underline", "templates.doc.editor.underline"),
+        new("ul", "list", "templates.doc.editor.bulletList"),
+        new("ol", "list-ordered", "templates.doc.editor.numberList"),
+        new("left", "align-left", "templates.doc.editor.alignLeft"),
+        new("center", "align-center", "templates.doc.editor.alignCenter"),
+        new("right", "align-right", "templates.doc.editor.alignRight"),
+        new("justify", "align-justify", "templates.doc.editor.alignJustify"),
+    ];
+
+    private readonly string handle = "doc-editor-" + Guid.NewGuid().ToString("N");
+    private ElementReference surface;
+    private DotNetObjectReference<DocumentBodyEditor>? self;
+    private EditorState state = new(false, false, false, false, false, "left", false);
+    private string fieldsStamp = string.Empty;
+    private bool initialized;
+    private bool disposed;
+    private bool source;
+    private int tableRows = 3;
+    private int tableColumns = 3;
+
+    [Parameter] public string Value { get; set; } = string.Empty;
+
+    /// <summary>Kullanıcı düzenlemesinde çağrılır; her tuşta sayfayı yeniden çizdirmemek için EventCallback değildir.</summary>
+    [Parameter] public Action<string>? ValueChanged { get; set; }
+
+    [Parameter] public IReadOnlyList<DocumentEditorField> Fields { get; set; } = [];
+
+    /// <summary>Kayıt türü belliyse kayıt ve kalem alanları da doğrulanır (bilinmeyen çip uyarılır).</summary>
+    [Parameter] public bool CheckRecordFields { get; set; }
+
+    [Parameter] public IReadOnlyList<TemplateFieldDto>? LineFields { get; set; }
+
+    [Parameter] public bool ShowLogo { get; set; }
+
+    [Parameter] public bool ShowPageNumber { get; set; }
+
+    [Parameter] public string HeaderText { get; set; } = string.Empty;
+
+    [Parameter] public string FooterText { get; set; } = string.Empty;
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public EventCallback OnFocused { get; set; }
+
+    [Parameter] public EventCallback OnAddField { get; set; }
+
+    private string SourceId => handle + "-source";
+
+    private bool FormattingDisabled => Disabled || source;
+
+    private bool IsActive(string command) => !source && command switch
+    {
+        "bold" => state.Bold,
+        "italic" => state.Italic,
+        "underline" => state.Underline,
+        "ul" => state.Ul,
+        "ol" => state.Ol,
+        _ => state.Align == command,
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        string stamp = JsonSerializer.Serialize(new { Fields, CheckRecordFields });
+        if (firstRender)
+        {
+            fieldsStamp = stamp;
+            self = DotNetObjectReference.Create(this);
+            try
+            {
+                await Js.InvokeVoidAsync("modulixDocumentEditor.init", handle, surface, self,
+                    new { html = Value, fields = Fields, checkRecordFields = CheckRecordFields, unknownTitle = Texts.Get("templates.doc.editor.unknownField") });
+            }
+            catch
+            {
+                self.Dispose();
+                self = null;
+                throw;
+            }
+
+            initialized = true;
+            // Kurulum sürerken bileşen kapandıysa hemen bırakılır.
+            if (disposed)
+            {
+                await ReleaseAsync();
+            }
+        }
+        else if (initialized && stamp != fieldsStamp)
+        {
+            fieldsStamp = stamp;
+            await Js.InvokeVoidAsync("modulixDocumentEditor.setFields", handle, Fields, CheckRecordFields);
+        }
+    }
+
+    /// <summary>Alanı imlece ekler; kalem alanı tablo satırında değilse eklemez ve false döner.</summary>
+    public async Task<bool> InsertFieldAsync(string key)
+    {
+        if (Disabled)
+        {
+            return true;
+        }
+
+        if (source)
+        {
+            string tag = TemplateText.Tag(key);
+            if (await Js.InvokeAsync<string?>("modulixTemplateEditor.insertAtCaret", SourceId, tag) is null)
+            {
+                Change(Value + tag);
+            }
+
+            return true;
+        }
+
+        return await Js.InvokeAsync<bool>("modulixDocumentEditor.insertField", handle, key);
+    }
+
+    public async Task InsertLineTableAsync()
+    {
+        if (Disabled || LineFields is not { Count: > 0 })
+        {
+            return;
+        }
+
+        if (source)
+        {
+            await ToggleSourceAsync();
+        }
+
+        await Js.InvokeVoidAsync("modulixDocumentEditor.insertLineTable", handle, DocumentEditorText.LineTableColumns(LineFields));
+    }
+
+    [JSInvokable]
+    public void OnInput(string html) => Change(html);
+
+    [JSInvokable]
+    public void OnState(EditorState value)
+    {
+        state = value;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public Task OnFocus() => OnFocused.InvokeAsync();
+
+    private void Change(string value)
+    {
+        Value = value;
+        ValueChanged?.Invoke(value);
+    }
+
+    private void SourceChanged(ChangeEventArgs args) => Change(args.Value?.ToString() ?? string.Empty);
+
+    // Kaynaktan dönüşte yüzey yeniden kurulur; bu, değeri değiştirmez.
+    private async Task ToggleSourceAsync()
+    {
+        source = !source;
+        if (!source && initialized)
+        {
+            await Js.InvokeVoidAsync("modulixDocumentEditor.setHtml", handle, Value);
+        }
+    }
+
+    private async Task ExecAsync(string command) => await Js.InvokeVoidAsync("modulixDocumentEditor.exec", handle, command);
+
+    private async Task InsertTableAsync() => await Js.InvokeVoidAsync("modulixDocumentEditor.insertTable", handle, tableRows, tableColumns);
+
+    private async Task RowAsync(string action) => await Js.InvokeVoidAsync("modulixDocumentEditor.tableRow", handle, action);
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (initialized)
+        {
+            await ReleaseAsync();
+        }
+    }
+
+    private async Task ReleaseAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("modulixDocumentEditor.dispose", handle);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Sayfa kapanıyor; bırakılacak bir şey kalmadı.
+        }
+
+        self?.Dispose();
+    }
+}

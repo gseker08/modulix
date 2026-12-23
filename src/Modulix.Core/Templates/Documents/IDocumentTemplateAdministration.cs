@@ -15,7 +15,10 @@ public sealed record DocumentTemplateInput(
     string? Name, string? EntityKey, string? DocumentKind, TemplateScope Scope, Guid? TeamId, TemplateStatus Status,
     int MarginMm, bool ShowLogo, bool ShowPageNumber, IReadOnlyList<DocumentTemplateTextInput>? Texts);
 
-public sealed record DocumentTemplateCatalog(IReadOnlyList<TemplateEntityOption> Entities, IReadOnlyList<string> CommonFields);
+/// <param name="LineFields">Kayıt türü → kalem alanları; kalemi olmayan tür listede yoktur.</param>
+public sealed record DocumentTemplateCatalog(
+    IReadOnlyList<TemplateEntityOption> Entities, IReadOnlyList<string> CommonFields,
+    IReadOnlyDictionary<string, IReadOnlyList<TemplateFieldOption>>? LineFields = null);
 
 /// <summary>Kayıttan belge oluşturma isteği. <see cref="EntityKey"/> verilirse şablonun kayıt türüyle aynı olmalıdır.</summary>
 public sealed record DocumentGenerateInput(Guid RecordId, string? EntityKey, string? Language, string? FileName, bool Attach);
