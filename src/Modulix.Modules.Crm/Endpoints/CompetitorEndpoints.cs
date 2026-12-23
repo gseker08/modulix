@@ -72,8 +72,18 @@ internal static class CompetitorEndpoints
         var hidden = await access.GetHiddenFieldsAsync(CrmModule.Entities.Opportunity, AmountFields, ct);
         bool amountsVisible = !hidden.Contains("amount");
 
-        var lostToThis = (await QueryAsync(pipeline, new Dictionary<string, string> { ["lostToCompetitorId"] = key }, RecordQuery.MaxPageSize, ct))
-            .Value?.Items.Select(i => i.Id).ToHashSet() ?? [];
+        // "Kazanan" bayrağı yalnızca listelenen fırsatlar için sorulur; rakibe kaybedilen kayıt sayısı sayfa sınırını aşsa da doğru kalır.
+        HashSet<Guid> lostToThis = [];
+        if (listing.Value!.Items.Count > 0)
+        {
+            var lostFilters = new Dictionary<string, string>
+            {
+                ["lostToCompetitorId"] = key,
+                ["ids"] = string.Join(',', listing.Value.Items.Select(i => i.Id)),
+            };
+            var lostListing = await QueryAsync(pipeline, lostFilters, CompetitorSummaryLimits.Opportunities, ct);
+            lostToThis = Readable(lostListing) ? [.. lostListing.Value!.Items.Select(i => i.Id)] : [];
+        }
 
         var items = listing.Value!.Items.Select(i => new CompetitorOpportunityDto(
             i.Id,

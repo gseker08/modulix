@@ -14,6 +14,16 @@ public static class SalesTargetTreeRows
     /// <summary>Düğüm kimliği: aynı türde birden çok düğüm olabileceği için üst yolla birlikte kurulur.</summary>
     public static string KeyOf(string parentKey, SalesTargetTreeNodeDto node) => $"{parentKey}/{node.Kind}:{node.Id?.ToString("N") ?? "-"}";
 
+    // Uygulamadaki diğer para birimi girişlerinin önerdiği kodlar.
+    private static readonly string[] CommonCurrencies = ["TRY", "EUR", "USD", "GBP"];
+
+    /// <summary>Para birimi seçenekleri (ağaç süzgeci) ve önerileri (hedef formu, serbest giriş): yaygın kodlar ve verilenler (firma para birimi, kayıtlı ya da seçili değer); yinelenmez.</summary>
+    public static IReadOnlyList<string> CurrencyOptions(params IEnumerable<string?> extra) =>
+    [
+        .. CommonCurrencies.Concat(extra.Select(c => c?.Trim().ToUpperInvariant() ?? string.Empty))
+            .Where(c => c.Length > 0).Distinct(StringComparer.Ordinal),
+    ];
+
     /// <summary>Ağacı görünür sıraya düzleştirir; daraltılmış düğümün altı gelmez. Kök varsayılan olarak açıktır.</summary>
     public static IReadOnlyList<SalesTargetTreeRow> Flatten(SalesTargetTreeNodeDto root, ISet<string> collapsed)
     {

@@ -6,6 +6,13 @@ namespace Modulix.Web.Tests;
 /// <summary>Hedef hiyerarşisi ekranının saf kuralları: düzleştirme, oran, rozetler, ölçüt etiketleri (hesap sunucudadır).</summary>
 public class SalesTargetTreeRowsTests
 {
+    [Fact]
+    public void Currency_options_keep_common_codes_first_and_include_tenant_and_stored_values_once()
+    {
+        Assert.Equal(["TRY", "EUR", "USD", "GBP"], SalesTargetTreeRows.CurrencyOptions("TRY", string.Empty, null));
+        Assert.Equal(["TRY", "EUR", "USD", "GBP", "AZN", "CHF"], SalesTargetTreeRows.CurrencyOptions("AZN", " chf ", "usd"));
+    }
+
     private static SalesTargetTreeMetricDto Metric(string metric, decimal? target, decimal? actual, string? warning = null, bool mixed = false) =>
         new(metric, SalesTargetMetrics.IsAmount(metric) ? "TRY" : null, target, null, actual, null, mixed, warning, null);
 

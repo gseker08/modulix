@@ -93,7 +93,15 @@
     private string? search;
     private string view = AllView;
 
+    // Sekme sayaçları aramaya bağlıdır; arama değişmedikçe sayfalama, sıralama ve sekme değişiminde yeniden sorulmaz.
+    private readonly Dictionary<string, int> viewCounts = [];
+    private string? countedSearch;
+    private int countRequestId;
+
     private IReadOnlyList<ViewOption> ViewOptions =>
+        [.. Views.Select(v => v with { Count = viewCounts.TryGetValue(v.Key, out var count) ? count : null })];
+
+    private static IReadOnlyList<ViewOption> Views =>
     [
         new(AllView, Texts.Get("crm.salesDocs.view.all"), Icon: "list"),
         new("Brochure", Texts.Get("crm.salesDocs.type.Brochure"), Icon: "file-text"),
@@ -127,15 +135,58 @@
 
     private Task ColumnsChanged() => Task.CompletedTask;
 
-    private async Task LoadAsync(int pageNumber)
+    // Görünümün süzgeci: liste ve sekme sayacı aynı sorguyu kullanır.
+    private static string ViewQuery(string key, string term)
     {
-        var status = view == ArchivedView ? "archived" : "active";
-        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&status={status}&search={Uri.EscapeDataString(search ?? string.Empty)}";
-        if (view is not (AllView or ArchivedView))
+        var status = key == ArchivedView ? "archived" : "active";
+        var query = $"status={status}&search={Uri.EscapeDataString(term)}";
+        if (key is not (AllView or ArchivedView))
         {
-            url += $"&type={Uri.EscapeDataString(view)}";
+            query += $"&type={Uri.EscapeDataString(key)}";
         }
 
+        return query;
+    }
+
+    private async Task LoadCountsAsync(string term)
+    {
+        if (term == countedSearch)
+        {
+            return;
+        }
+
+        countedSearch = term;
+        var id = ++countRequestId;
+        viewCounts.Clear();
+        var results = await Task.WhenAll(Views.Select(async v =>
+        {
+            var r = await Api.GetAsync<CrmPage<SalesDocumentDto>>($"{Url}?page=1&pageSize=1&{ViewQuery(v.Key, term)}");
+            return (v.Key, Count: r.IsSuccess ? r.Value?.TotalCount : null);
+        }));
+        if (id != countRequestId)
+        {
+            return;
+        }
+
+        foreach (var (key, count) in results)
+        {
+            if (count is { } value)
+            {
+                viewCounts[key] = value;
+            }
+            else
+            {
+                // Hatalı sayaç çizilmez; sonraki yüklemede yeniden sorulur.
+                countedSearch = null;
+            }
+        }
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var term = search ?? string.Empty;
+        var counts = LoadCountsAsync(term);
+        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&{ViewQuery(view, term)}";
         if (grid.Sort != grid.DefaultSort)
         {
             url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
@@ -148,6 +199,8 @@
         {
             await LoadLinkCountsAsync(page.Items);
         }
+
+        await counts;
     }
 
     // Bağ sayısı liste ucunda gelmez; sayfadaki belgeler için bağ listesinin toplamı sorulur (pageSize=1).
@@ -172,6 +225,7 @@
         if (result.IsSuccess)
         {
             Toasts.Success(Texts.Get("crm.salesDocs.archived"));
+            countedSearch = null;
             await LoadAsync(page?.Page ?? 1);
             return;
         }
