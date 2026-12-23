@@ -306,6 +306,10 @@ public sealed class RecordPipeline(
         }
 
         using var reason = commandContext?.Enter(command.Reason);
+
+        // Güncelleme de belge numarası alabilir (ör. fişi kesinleştirme, ADR-0049): sayaç kayıtla aynı işlemde kesinleşir. Kaydetme çakışırsa
+        // (aynı kayıt aynı anda iki kez güncellenirse) işlem commit edilmeden atılır ve numara boşa harcanmaz. Dış işlem varsa yenisi açılmaz.
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
             var updated = await store.UpdateAsync(id, values, command.ExpectedVersion, cancellationToken);
@@ -332,6 +336,11 @@ public sealed class RecordPipeline(
 
             Record(tenant!, command.Source, updated.EntityKey, updated.Id, AuditAction.Updated, DomainEventTypes.RecordUpdated, before.Values, updated.Values, updated.Version, command.Reason, CompanyIdOf(store, updated.Values));
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
             return RecordResult<RecordData>.Ok(Present(updated, hidden, custom));
         }
         catch (RecordValidationException invalid)
