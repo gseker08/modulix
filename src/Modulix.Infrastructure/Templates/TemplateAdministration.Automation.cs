@@ -96,11 +96,13 @@ internal sealed partial class TemplateAdministration : ITemplateAutomationMail
             return new AutomationActionResult(AutomationActionStatus.Failed, "Doldurulan konu boş; e-posta gönderilmedi.");
         }
 
+        List<Guid> attachmentIds = [.. (await LoadAttachmentsAsync(template.Id, cancellationToken)).Select(a => a.Id)];
         try
         {
             emailQueue.Enqueue(new EmailMessage(mail.Recipient.Email, Truncate(filled.Subject, QueuedEmail.SubjectMaxLength), filled.BodyHtml)
             {
                 ToName = name,
+                AttachmentIds = attachmentIds,
                 TextBody = Core.Templates.HtmlText.FromHtml(filled.BodyHtml),
                 Reference = reference,
                 Language = filled.Language,

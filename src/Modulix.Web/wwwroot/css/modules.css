@@ -1,7 +1,8 @@
 /* Sözleşme belgesi önizlemesi (ADR-0022, dilim 4): kağıt benzeri, metin olarak basılır. */
 .doc-preview {
-    background: var(--surface, #fff);
-    border: 1px solid var(--border, #d7dee6);
+    background: var(--mx-surface);
+    color: var(--mx-text-primary);
+    border: 1px solid var(--mx-border);
     border-radius: 0.5rem;
     padding: 1.25rem 1.5rem;
     max-width: 56rem;

@@ -62,7 +62,15 @@ internal sealed partial class TemplateAdministration : IEmailComposer
             return Rejected("bodyHtml", TemplateMessages.ComposeUnfilled);
         }
 
-        return RecordResult<ComposedEmail>.Ok(new ComposedEmail(subject, body, text, language));
+        // Ekler yalnızca bu (görünür) şablonunkiler arasından seçilir: null = hepsi, boş liste = hiçbiri.
+        List<Guid> available = [.. (await LoadAttachmentsAsync(template.Id, cancellationToken)).Select(a => a.Id)];
+        List<Guid> selected = input.AttachmentIds is null ? available : [.. input.AttachmentIds.Distinct()];
+        if (selected.Except(available).Any())
+        {
+            return Rejected("attachmentIds", TemplateMessages.AttachmentSelectionInvalid);
+        }
+
+        return RecordResult<ComposedEmail>.Ok(new ComposedEmail(subject, body, text, language) { AttachmentIds = selected });
     }
 
     private static RecordResult<ComposedEmail> Rejected(string field, ServerMessage message) =>

@@ -3,7 +3,8 @@ using Modulix.Shared.Templates;
 namespace Modulix.Web.Services;
 
 /// <summary>Gönderim penceresinin sonucu; şablon seçilmediyse yalnız alıcı doludur.</summary>
-public sealed record QuoteSendChoice(string RecipientEmail, Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null);
+public sealed record QuoteSendChoice(string RecipientEmail, Guid? TemplateId = null, string? Language = null, string? Subject = null, string? BodyHtml = null,
+    IReadOnlyList<Guid>? AttachmentIds = null);
 
 /// <summary>Şablon ekranlarının etiketleri ve istemci tarafı liste mantığı (ADR-0066): liste uç noktası hepsini döndürür, süzme ve sıralama burada yapılır.</summary>
 public static class TemplateText
@@ -132,6 +133,69 @@ public static class TemplateText
                 || label(t.EntityKey).Contains(term, StringComparison.CurrentCultureIgnoreCase)))];
     }
 
+    // Belge şablonu (ADR-0066 dilim d4).
+    public const int DocumentNameMaxLength = 100;
+    public const int DocumentKindMaxLength = 100;
+    public const int HeaderFooterMaxLength = 500;
+    public const int MinMarginMm = 10;
+    public const int MaxMarginMm = 40;
+    public const int DefaultMarginMm = 20;
+
+    /// <summary>Belge gövdesine eklenen kayıt alanı işareti: <c>{{alan.anahtar}}</c>.</summary>
+    public static string RecordFieldTag(string fieldName) => Tag("alan." + fieldName);
+
+    public static string CommonFieldLabel(string key) => Texts.GetOr("templates.doc.common." + key, key);
+
+    public static string DocumentLanguages(IEnumerable<string> languages) => string.Join(" · ", languages.Select(l => l.ToUpperInvariant()));
+
+    public static IReadOnlyList<DocumentTemplateDto> FilterDocuments(
+        IEnumerable<DocumentTemplateDto> items, string? search, string? entity, string? scope, string? status, Func<string?, string> entityLabel)
+    {
+        string term = (search ?? string.Empty).Trim();
+        return [.. items.Where(t =>
+            (string.IsNullOrEmpty(entity) || t.EntityKey == entity)
+            && (string.IsNullOrEmpty(scope) || t.Scope == scope)
+            && (string.IsNullOrEmpty(status) || t.Status == status)
+            && (term.Length == 0
+                || t.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                || (t.DocumentKind?.Contains(term, StringComparison.CurrentCultureIgnoreCase) ?? false)
+                || entityLabel(t.EntityKey).Contains(term, StringComparison.CurrentCultureIgnoreCase)))];
+    }
+
+    public static IReadOnlyList<DocumentTemplateDto> SortDocuments(IEnumerable<DocumentTemplateDto> items, string? sort, Func<string?, string> entityLabel) =>
+        ClientSort.Apply(items, sort, new Dictionary<string, Func<DocumentTemplateDto, object?>>
+        {
+            ["name"] = t => t.Name,
+            ["entity"] = t => entityLabel(t.EntityKey),
+            ["kind"] = t => t.DocumentKind,
+            ["language"] = t => string.Join(",", t.Texts.Select(x => x.Language)),
+            ["scope"] = t => ScopeLabel(t.Scope),
+            ["status"] = t => StatusLabel(t.Status),
+            ["updated"] = t => t.UpdatedAt,
+        });
+
+    /// <summary>Kaydetme isteği: metinler kırpılır, tamamen boş dil satırı gönderilmez, ekip yalnız ekip kapsamında gider.</summary>
+    public static SaveDocumentTemplateRequest DocumentRequest(
+        string name, string entityKey, string documentKind, string scope, string teamId, string status,
+        int marginMm, bool showLogo, bool showPageNumber, IEnumerable<DocumentTextRow> rows, long version) => new(
+        name.Trim(), entityKey.Length == 0 ? null : entityKey, string.IsNullOrWhiteSpace(documentKind) ? null : documentKind.Trim(), scope,
+        scope == Team && Guid.TryParse(teamId, out Guid team) ? team : null, status,
+        [.. rows.Where(r => !r.IsEmpty).Select(r => r.ToDto())], marginMm, showLogo, showPageNumber, version);
+
+    /// <summary>"Belge oluştur" hem üretme hem şablon okuma iznini ister (sunucu ikisini de denetler).</summary>
+    public static bool CanOfferGenerate(bool canGenerate, bool canRead) => canGenerate && canRead;
+
+    /// <summary>İndirilen ve eklenen PDF'in adı: yazılan ad, boşsa sunucunun önerdiği; uzantı her zaman .pdf.</summary>
+    public static string PdfFileName(string? typed, string suggested)
+    {
+        string name = string.IsNullOrWhiteSpace(typed) ? suggested : typed.Trim();
+        return name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? name : name + ".pdf";
+    }
+
+    /// <summary>Örnek PDF yalnız kayıtlı şablondan üretilir; taslak da olabilir.</summary>
+    public static string SamplePdfUrl(Guid id, string? language) =>
+        $"/api/templates/documents/{id}/sample-pdf" + (string.IsNullOrEmpty(language) ? string.Empty : "?language=" + Uri.EscapeDataString(language));
+
     /// <summary>Başlığa göre sıralama (anahtar biçimi <see cref="ClientSort"/> ile aynı: <c>name</c>, <c>-name</c>).</summary>
     public static IReadOnlyList<TemplateDto> Sort(IEnumerable<TemplateDto> items, string? sort, Func<string?, string> entityLabel) =>
         ClientSort.Apply(items, sort, new Dictionary<string, Func<TemplateDto, object?>>
@@ -158,4 +222,23 @@ public sealed class TemplateTextRow
     public static TemplateTextRow From(TemplateTextDto dto) => new() { Language = dto.Language, Subject = dto.Subject, BodyHtml = dto.BodyHtml };
 
     public TemplateTextDto ToDto() => new(Language, Subject, BodyHtml);
+}
+
+/// <summary>Belge şablonu düzenleyicisinde bir dilin değiştirilebilir satırı; üst ve alt bilgi düz metindir.</summary>
+public sealed class DocumentTextRow
+{
+    public string Language { get; set; } = "tr";
+
+    public string BodyHtml { get; set; } = string.Empty;
+
+    public string HeaderText { get; set; } = string.Empty;
+
+    public string FooterText { get; set; } = string.Empty;
+
+    public bool IsEmpty => string.IsNullOrWhiteSpace(BodyHtml) && string.IsNullOrWhiteSpace(HeaderText) && string.IsNullOrWhiteSpace(FooterText);
+
+    public static DocumentTextRow From(DocumentTemplateTextDto dto) =>
+        new() { Language = dto.Language, BodyHtml = dto.BodyHtml, HeaderText = dto.HeaderText ?? string.Empty, FooterText = dto.FooterText ?? string.Empty };
+
+    public DocumentTemplateTextDto ToDto() => new(Language, BodyHtml, HeaderText.Trim(), FooterText.Trim());
 }

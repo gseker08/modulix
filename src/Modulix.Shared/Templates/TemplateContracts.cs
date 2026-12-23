@@ -6,7 +6,11 @@ public sealed record TemplateTextDto(string Language, string Subject, string Bod
 /// <summary>E-posta şablonu (ADR-0066). Kapsam: Organization, Team, Personal; durum: Draft, Active.</summary>
 public sealed record TemplateDto(
     Guid Id, string Name, string? EntityKey, string? UsageLabel, string Scope, Guid? TeamId, Guid OwnerUserId, string Status,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version, IReadOnlyList<TemplateTextDto> Texts);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long Version, IReadOnlyList<TemplateTextDto> Texts,
+    IReadOnlyList<TemplateAttachmentDto>? Attachments = null);
+
+/// <summary>Şablon eki; yalnızca tekil okumada ve ek işlemi yanıtında dolar.</summary>
+public sealed record TemplateAttachmentDto(Guid Id, string FileName, string ContentType, long SizeBytes, DateTimeOffset CreatedAt);
 
 /// <summary>Oluşturma ve güncelleme isteği; güncellemede <see cref="Version"/> okunan sürümdür.</summary>
 public sealed record SaveTemplateRequest(

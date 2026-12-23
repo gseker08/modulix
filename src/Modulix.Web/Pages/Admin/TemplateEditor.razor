@@ -115,6 +115,7 @@
                 </TabPanel>
                 <TabPanel State="tabs" Key="icerik">
                     <TemplateContentTab Rows="rows" Entity="SelectedEntity" SenderFields="catalog?.SenderFields ?? []" Errors="errors" Disabled="@(busy || ReadOnly)" />
+                    <TemplateAttachments TemplateId="Id" Version="version" Items="attachments" CanWrite="@(!ReadOnly && !busy)" Changed="ApplyAttachments" Conflicted="ShowConflict" />
                 </TabPanel>
             </fieldset>
 
@@ -163,6 +164,7 @@
     private bool copying;
     private bool conflict;
     private string savedStatus = string.Empty;
+    private IReadOnlyList<TemplateAttachmentDto> attachments = [];
 
     [Parameter] public Guid? Id { get; set; }
 
@@ -239,7 +241,21 @@
             return;
         }
 
+        attachments = template.Attachments ?? [];
         Apply(template);
+    }
+
+    // Ek işlemi yalnız ekleri ve sürümü değiştirir; formda girilenler korunur.
+    private void ApplyAttachments(TemplateDto template)
+    {
+        attachments = template.Attachments ?? [];
+        version = template.Version;
+    }
+
+    private void ShowConflict()
+    {
+        conflict = true;
+        message = Texts.Get("templates.conflict");
     }
 
     // Çakışmada kullanıcı bilerek güncel hâli ister: girilenler silinir.

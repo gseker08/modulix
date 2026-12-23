@@ -19,6 +19,10 @@
     {
         <SignaturePanel />
     }
+    else if (tab == documents)
+    {
+        <DocumentTemplateList />
+    }
     else
     {
     <div class="list-toolbar">
@@ -125,6 +129,7 @@
 
 @code {
     private const string email = "email";
+    private const string documents = "documents";
     private const string signatures = "signatures";
 
     private static readonly IReadOnlyList<string> AllowedPermissions = [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures];
@@ -140,11 +145,15 @@
         new("updated", Texts.Get("templates.col.updated"), "calendar", "updated", "-updated"),
     ];
 
-    private static IReadOnlyList<ViewOption> Views =>
+    private IReadOnlyList<ViewOption> Views =>
     [
         new(email, Texts.Get("templates.tab.email"), Icon: "mail"),
+        .. Session.Can(CoreAccess.ReadTemplates) ? [new ViewOption(documents, Texts.Get("templates.tab.documents"), Icon: "file-text")] : Array.Empty<ViewOption>(),
         new(signatures, Texts.Get("templates.tab.signatures"), Icon: "pencil"),
     ];
+
+    /// <summary>Belge şablonu düzenleyicisinden dönüşte açılacak sekme (<c>?sekme=belge</c>).</summary>
+    [SupplyParameterFromQuery(Name = "sekme")] public string? Section { get; set; }
 
     private string tab = email;
 
@@ -182,6 +191,10 @@
             var catalogTask = Api.GetAsync<TemplateCatalogDto>("/api/templates/catalog");
             await Task.WhenAll(LoadAsync(), catalogTask);
             catalog = (await catalogTask).Value;
+            if (Section == "belge")
+            {
+                tab = documents;
+            }
         }
         else
         {

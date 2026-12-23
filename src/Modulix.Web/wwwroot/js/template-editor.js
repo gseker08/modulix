@@ -1,7 +1,7 @@
 // Şablon düzenleyicisi (ADR-0066): alan işaretini gövde alanında imlecin olduğu yere ekler; alana hiç odaklanılmadıysa sona ekler.
 // Alan listesindeki düğmeye tıklamak alanı odaktan çıkarır, bu yüzden alana bir kez odaklanıldığı işaretlenir (seçim aralığı odak gidince de korunur).
 document.addEventListener('focusin', function (event) {
-    if (event.target && event.target.tagName === 'TEXTAREA') { event.target.__touched = true; }
+    if (event.target && (event.target.tagName === 'TEXTAREA' || event.target.tagName === 'INPUT')) { event.target.__touched = true; }
 });
 
 window.modulixTemplateEditor = {

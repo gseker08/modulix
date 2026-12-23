@@ -46,6 +46,8 @@
                     {
                         <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
                     }
+                    <DocumentGenerateDialog EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" RecordName="@quote.QuoteNumber"
+                                            CanAttach="Session.Can(CrmAccess.QuotesWrite)" OnAttached="() => filesVersion++" />
                 }
                 <a class="btn btn-outline-secondary" href="crm/teklifler">@Texts.Get("crm.quoteDetail.backToList")</a>
             </div>
@@ -685,6 +687,7 @@
 
             @* Genel onay (ADR-0061): firma teklif için onay süreci tanımladıysa kartta son talep ve "Onaya gönder" görünür; süreç yoksa hiçbir şey çizilmez. *@
             <RecordApprovalPanel EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" />
+            <AttachmentPanel @key="(quote.Id, filesVersion)" EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" CanWrite="Session.Can(CrmAccess.QuotesWrite)" />
             @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
             <NotesPanel ParentEntityKey="@CrmEntityKeys.Quote" ParentId="quote.Id" CanWrite="Session.Can(CrmAccess.QuotesWrite)" />
             <section aria-labelledby="hist-title">
@@ -719,6 +722,7 @@
 
 @code {
     private bool accessOpen;
+    private int filesVersion;
 
     [Parameter] public Guid? Id { get; set; }
 

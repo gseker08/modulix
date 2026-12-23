@@ -49,6 +49,11 @@ public sealed class EmailTemplateAutomationTests(CrmAutomationFixture fixture) :
             new TemplateTextDto("en", "Quote {{alan.title}}", "<p>Hello from {{gonderen.ad}} [{{gonderen.eposta}}]</p>"));
         Assert.Equal(HttpStatusCode.OK,
             (await s.Client.PutAsJsonAsync("/api/account/language", new UpdateLanguageRequest("en"))).StatusCode);
+        using (MultipartFormDataContent file = EmailTemplateUseTests.Upload("brosur.pdf", "%PDF-1.4 brosur"u8.ToArray(), template.Version))
+        {
+            await ReadAsync<TemplateDto>(await s.Client.PostAsync($"/api/templates/{template.Id}/attachments", file), HttpStatusCode.OK);
+        }
+
         Guid quoteId = await CreateQuoteAsync(s, "Anka teklifi");
         Guid ruleId = await PublishAsync(s, CrmModule.ModuleKey, Quote, new ManualTrigger(), template.Id);
 
@@ -63,6 +68,11 @@ public sealed class EmailTemplateAutomationTests(CrmAutomationFixture fixture) :
         Assert.Contains($"Hello from {System.Net.WebUtility.HtmlEncode(s.Tenant.Name)} []", queued.HtmlBody);
         Assert.Contains($"IMZA {System.Net.WebUtility.HtmlEncode(s.Tenant.Name)}", queued.HtmlBody);
         Assert.Contains("Hello from", queued.TextBody);
+        using (IServiceScope scope = fixture.Factory.OpenScope(s.Tenant.Id))
+        {
+            Assert.Equal("brosur.pdf", (await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().EmailAttachments.AsNoTracking()
+                .SingleAsync(a => a.TenantId == s.Tenant.Id && a.EmailMessageId == queued.Id)).FileName);
+        }
 
         // Aksiyonun yeniden teslimi (aynı sürüm, adım, kayıt, alıcı) ikinci e-posta üretmez.
         AutomationActionResult again = await ExecuteAsync(s, quoteId, template.Id, dryRun: false, ruleVersion: await VersionIdAsync(s, ruleId));

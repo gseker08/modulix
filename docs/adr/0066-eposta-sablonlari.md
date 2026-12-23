@@ -60,3 +60,46 @@ PR-C (otomasyon eylemi "Şablonla e-posta gönder"; migration, yeni izin ve `Cor
 - Aynı yayın sürümü, adım, kayıt ve alıcı için bir kez gönderilir (kuyruk satırının `Reference` özeti). Firma başına saatte 500 kural e-postası; aşılırsa adım 15 dakika bekler.
 - `support.ticket` otomasyon kataloğuna beyan edildi (olaylar: açıldı, güncellendi; alanlar: numara, konu, durum, öncelik, sorumlu, müşteri adı, başvuran, çözüm hedefi). Açıklama, iç not, mesaj, e-posta ve telefon beyan edilmez. Beyan "Bildirim gönder", onay ve akış adımlarını da talebe açar. Destek yanıtında talebe bağlı şablonlar da listelenir ve kayıtla doldurulur.
 - Yayın denetimi iletileri diğer adım denetimleri gibi Türkçedir.
+
+PR-D1 (ek dosya altyapısı; migration yalnız ekleme yapar, ek yükleyen kullanıcı yolu henüz yok):
+
+- `core.EmailTemplateAttachments` (RLS) şablonun ek üst verisidir; içerik dosya deposunda değişmez bir anahtarla durur (`StoredFiles` kullanılmaz). Şablon başına en çok 5 ek ve toplam 10 MB.
+- `platform.EmailAttachments` kuyruk satırının ekidir (kuyruk gibi RLS dışı; her sorguda açık `TenantId`). İçerik kopyalanmaz, anahtar paylaşılır. Çağıran yalnız `EmailMessage.AttachmentIds` verir; kuyruk kimlikleri tenant süzgecinde çözer, bulunamayanı reddeder.
+- Gönderimde içerik depoda yoksa e-posta kalıcı başarısız olur, depoya erişilemezse yeniden denenir; hiçbir durumda eksiz gönderilmez. Ekli iletide firma SMTP zaman aşımı 120 saniyedir.
+- Yetim içerik temizliği şablon eklerini ve gönderilmemiş (bekleyen ya da başarısız) e-postaların eklerini korur. Başarısız e-postanın içeriği tutulmaya devam eder (yeniden gönderilebilsin diye; bilinçli kabul). Dar bir yarış kalır: ek şablondan silindikten sonra, temizlik turu ile aynı anda kuyruğa yazılan e-postanın içeriği silinmiş olabilir; bu durumda e-posta eksiz gönderilmez, kalıcı başarısız olur. Deponun ham hata iletisi kuyruk satırına yazılmaz (sabit ileti; ayrıntı günlükte).
+- Ertelenen: zararlı içerik taraması (tarayıcı yok; tarama durumu alanı açılmadı).
+
+PR-D2 (ek yükleme ve gönderim yolları; yeni migration yok):
+
+- `POST /api/templates/{id}/attachments` (multipart `file` + `version`), `GET` ve `DELETE .../{attachmentId}` (`?version=`). Yazma şablon yazma kuralıdır, indirme görünürlüktür; ek her zaman görünür şablon üzerinden bulunur. Ekleme ve silme sürümü artırır, denetime ad ve boyut yazar. Depo anahtarı hiçbir yanıtta yoktur; indirme `attachment` olarak sunulur.
+- Teklif gönderiminde `attachmentIds`: verilmezse şablonun bütün ekleri, boş listede hiçbiri; o şablonda olmayan kimlik 422 ile reddedilir. Pencerede ekler tek tek çıkarılabilir. Deneme e-postası ve otomasyon eylemi bütün ekleri ekler; Destek yanıtına ek girmez.
+- Kesintisiz dağıtımda PR-D1 öncesi sürümün işleyicisi ekli e-postayı eksiz gönderebilir; bu yüzden D1 yayımlanmadan D2 yayımlanmaz.
+
+## Dilim d4: belge şablonları
+
+Kayıttan PDF belge üretmek için e-posta şablonundan ayrı bir şablon türü eklenir. Konu, imza ve `{{gonderen.*}}` alanı yoktur; kayıt türü zorunludur; üst/alt bilgi metni, sayfa ayarı ve isteğe bağlı "Belge türü" vardır. Ayrı tablo seçilir: alanlar ve doğrulama kuralları farklıdır, e-posta tablosuna boş geçilebilir sütun eklemek mevcut davranışı riske sokar.
+
+PR1 (veri katmanı ve izin; uç nokta ve ekran yok):
+
+- `core.DocumentTemplates` ve `core.DocumentTemplateTexts` (RLS, `ICompanyShared`). Ad, `(TenantId, ScopeKey, NameKey)` ile kapsam içinde benzersizdir; metin `(TenantId, TemplateId, Language)` ile tekildir ve şablonla silinir. Migration yalnız yeni tablo ekler. Tenant dışa aktarma ve silme kapsamındadır.
+- Kapsam kuralları e-posta şablonuyla ortaktır: `ITemplateScoped` ve `TemplateRules.ScopeKey`. E-posta şablonunun davranışı değişmez.
+- İzin `core.templates.generate` (belge üretme). Yönetim izni sayılmaz; sistem rolü kendiliğinden alır, hazır rollere otomatik eklenmez. Şablon yönetimi mevcut `core.templates.read` / `core.templates.manage` izinleriyle olur.
+- Denetim anahtarları `core.document-template` (gövdesiz) ve `core.document-generation` tanımlıdır; yazan yollar sonraki dilimlerdedir.
+
+PR2 (yönetim API'si): `/api/templates/documents` (liste, katalog, okuma, oluşturma, güncelleme, silme, kopyalama, etkinleştirme). Görünürlük ve yazma kuralları `TemplateGuard`'da e-posta şablonuyla ortaktır. `DocumentTemplateText.TemplateId` istemciden alınmaz (yabancı anahtar tenant taşımaz); metinler yalnız görünürlük kuralıyla yüklenen şablon üzerinden yazılır. Gövde `HtmlSanitizer`'dan geçer ve `img` silinir. Üst/alt bilgi düz metindir: olduğu gibi saklanır (satır sonları ve kontrol karakterleri boşluğa çevrilir); PDF üreticisi ve arayüz HTML olarak yorumlamaz, kodlayarak basar. Kopya kaynağın kapsamını korur.
+
+PR3 (örnek PDF): `GET /api/templates/documents/{id}/sample-pdf?language=` A4 dikey PDF üretir (QuestPDF, gömülü Lato; dış kaynak indirilmez).
+
+- Desteklenen etiketler: `p`, `div`, `br`, `hr`, `h1`-`h4`, `b`/`strong`, `i`/`em`, `u`, `ul`/`ol`/`li`, `table`/`tr`/`th`/`td` (`colspan`, `rowspan`). Hizalama `align` özniteliğiyle verilir; `style` yok sayılır. Üst ve alt bilgi düz metindir.
+- Sınırlar: 20 sayfa, 500 satır, 12 sütun, derinlik 8. Sayfa sayısı ancak yerleşimden sonra bilindiği için çizimden önce ön sınır uygulanır: gövde en çok 200.000 karakter, blok + hücre + satır sonu en çok 25.000. Aynı anda iki çizim; 30 saniyede sıra gelmezse 503.
+- Lato'da olmayan karakter (ör. ₼, emoji) belgeyi 400 ile reddettirir.
+
+PR4 (kayıttan üretim): `GET /available?entityKey=`, `POST /{id}/generate/preview`, `POST /{id}/generate`.
+
+- Kayıt e-posta şablonuyla aynı kaynaktan (`INotificationRecipients.ReadRecordAsync`) çağıranın yetkisiyle okunur; görünmeyen kayıt 404, görünmeyen alan boştur. İstemci değer ya da HTML göndermez. `core.templates.generate` yanında serviste `core.templates.read` aranır; destek erişimi ve salt okunur oturum 403.
+- Biçim (`DocumentValueFormatter`): tarih `gg.aa.yyyy`, sayı ve para Türkiye biçimi; para biriminde simge değil kod (Lato'da ₼ yok). Seçim alanı etiketi, kişi/kayıt alanı `ILookupLabels` adı; çözülemeyen boş. `sirket.ad` varsayılan şirkettir.
+- Dil: istenen, yoksa muhatabın yazışma dili, yoksa firma varsayılanı. Muhatabı kayıt türünün modülü `IRecordCorrespondent` ile bildirir (CRM teklif ve fırsat).
+- Lisans serviste denetlenir (şablon uçları modül grubunda değildir): salt okunur modülde indirme serbest, dosyalara ekleme `IFileStore` kuralıyla 403; kapalı modülün türü kullanılamaz. Ekleme ek izin açmaz (kaydı güncelleme izni, kayıt başına 20 dosya).
+- Her üretim `core.document-generation` olarak yazılır (gövde ve değer yok). Eklemede denetim girdisi dosya kaydıyla aynı `SaveChanges`'tedir; ekleme reddedilirse ikisi de yazılmaz.
+- Bilinen sınırlama: teklifte müşteri adı yalnız `customerNameSnapshot` alanından gelir (taslakta boş).
+

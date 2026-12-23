@@ -3,6 +3,7 @@ using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Hosting;
 using Modulix.Core.Modules;
 using Modulix.Core.Templates;
+using Modulix.Core.Templates.Documents;
 using Modulix.Shared.Templates;
 
 namespace Modulix.Api.Templates;
@@ -30,6 +31,7 @@ public static class TemplateEndpoints
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
         MapSignatures(group);
+        DocumentTemplateEndpoints.Map(group);
 
         group.MapGet("/{id:guid}", async (Guid id, ITemplateAdministration admin, CancellationToken ct) =>
             await admin.GetAsync(id, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound())
@@ -86,7 +88,77 @@ public static class TemplateEndpoints
             await admin.SendTestAsync(id, ToFill(request), ct) is { } filled ? Results.Ok(ToDto(filled)) : NotFound()))
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
+        MapAttachments(group);
         return app;
+    }
+
+    // Ek dosyalar: yazma kuralı (kapsama göre) ve görünürlük serviste denetlenir.
+    private static void MapAttachments(RouteGroupBuilder group)
+    {
+        group.MapPost("/{id:guid}/attachments", (Guid id, HttpRequest request, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
+        {
+            if (request.ContentLength > EmailTemplateAttachment.MaxTotalBytes + 64 * 1024)
+            {
+                throw new TemplateValidationException(
+                    TemplateMessages.AttachmentsTooLarge((int)(EmailTemplateAttachment.MaxTotalBytes / (1024 * 1024))), "file");
+            }
+
+            if (!request.HasFormContentType)
+            {
+                return LocalizedProblems.Problem(StatusCodes.Status415UnsupportedMediaType, HostMessages.Files.MultipartRequired);
+            }
+
+            var form = await request.ReadFormAsync(ct);
+            if (form.Files.GetFile("file") is not { } file)
+            {
+                throw new TemplateValidationException(ServerMessages.File.Empty, "file");
+            }
+
+            if (!long.TryParse(form["version"], out long version))
+            {
+                throw new TemplateValidationException(TemplateMessages.AttachmentVersionRequired, "version");
+            }
+
+            if (file.Length > EmailTemplateAttachment.MaxTotalBytes)
+            {
+                throw new TemplateValidationException(
+                    TemplateMessages.AttachmentsTooLarge((int)(EmailTemplateAttachment.MaxTotalBytes / (1024 * 1024))), "file");
+            }
+
+            using MemoryStream buffer = new();
+            await file.CopyToAsync(buffer, ct);
+            return await admin.AddAttachmentAsync(id, file.FileName, buffer.ToArray(), version, ct) is { } view ? Results.Ok(ToDto(view)) : NotFound();
+        }))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService()
+            .DisableAntiforgery();
+
+        group.MapGet("/{id:guid}/attachments/{attachmentId:guid}", async (
+            Guid id, Guid attachmentId, HttpContext http, ITemplateAdministration admin, CancellationToken ct) =>
+        {
+            if (await admin.OpenAttachmentAsync(id, attachmentId, ct) is not { } attachment)
+            {
+                return LocalizedProblems.Problem(StatusCodes.Status404NotFound, TemplateMessages.AttachmentNotFound);
+            }
+
+            http.Response.Headers.CacheControl = "private, no-store";
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            http.Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+
+            // Dosya adı verildiği için Content-Disposition her zaman attachment olur.
+            return Results.File(attachment.Content, attachment.ContentType, attachment.FileName);
+        })
+            .RequirePermission(CoreModule.Permissions.ReadTemplates);
+
+        group.MapDelete("/{id:guid}/attachments/{attachmentId:guid}", (
+            Guid id, Guid attachmentId, long? version, ITemplateAdministration admin, CancellationToken ct) => RunAsync(async () =>
+                version is null
+                    ? throw new TemplateValidationException(TemplateMessages.AttachmentVersionRequired, "version")
+                    : await admin.DeleteAttachmentAsync(id, attachmentId, version.Value, ct) is { } view
+                        ? Results.Ok(ToDto(view))
+                        : LocalizedProblems.Problem(StatusCodes.Status404NotFound, TemplateMessages.AttachmentNotFound)))
+            .RequirePermission(CoreModule.Permissions.ReadTemplates)
+            .PermissionCheckedInService();
     }
 
     /// <summary>
@@ -145,7 +217,7 @@ public static class TemplateEndpoints
     private static SignatureDto ToDto(SignatureView v) =>
         new(v.Id, v.Kind.ToString(), v.OwnerUserId, v.Name, v.BodyHtml, v.IsDefault, v.CreatedAt, v.UpdatedAt, v.Version);
 
-    private static async Task<IResult> RunAsync(Func<Task<IResult>> action)
+    internal static async Task<IResult> RunAsync(Func<Task<IResult>> action)
     {
         try
         {
@@ -166,6 +238,10 @@ public static class TemplateEndpoints
         catch (TemplateRateLimitException ex)
         {
             return LocalizedProblems.Problem(StatusCodes.Status429TooManyRequests, ex.Localized);
+        }
+        catch (DocumentRendererBusyException)
+        {
+            return LocalizedProblems.Problem(StatusCodes.Status503ServiceUnavailable, TemplateMessages.DocumentRendererBusy);
         }
         catch (TemplateValidationException ex)
         {
@@ -211,7 +287,8 @@ public static class TemplateEndpoints
 
     private static TemplateDto ToDto(TemplateView v) => new(
         v.Id, v.Name, v.EntityKey, v.UsageLabel, v.Scope.ToString(), v.TeamId, v.OwnerUserId, v.Status.ToString(), v.CreatedAt, v.UpdatedAt, v.Version,
-        [.. v.Texts.Select(t => new TemplateTextDto(t.Language, t.Subject, t.BodyHtml))]);
+        [.. v.Texts.Select(t => new TemplateTextDto(t.Language, t.Subject, t.BodyHtml))],
+        [.. v.Attachments.Select(a => new TemplateAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.CreatedAt))]);
 
     private static FilledTemplateDto ToDto(TemplateFillResult r) => new(r.Language, r.Subject, r.BodyHtml, HtmlText.FromHtml(r.BodyHtml));
 

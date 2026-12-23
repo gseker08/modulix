@@ -43,8 +43,8 @@
             <div class="template-field-list">
                 @foreach (var field in entity.Fields)
                 {
-                    <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", field.Label)" @onclick="() => InsertAsync(field.Name)">
-                        @field.Label<code>@field.Name</code>
+                    <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", field.Label)" @onclick="@(() => InsertAsync("alan." + field.Name))">
+                        @field.Label<code>@("alan." + field.Name)</code>
                     </button>
                 }
             </div>

@@ -256,7 +256,7 @@
     }
 
     private Task SendAsync(QuoteSendChoice choice) => busy ? Task.CompletedTask : PostLinkAsync(new CreateQuoteShareLinkRequest(
-        null, validDays, Blank(recipientName), choice.RecipientEmail, true, choice.TemplateId, choice.Language, choice.Subject, choice.BodyHtml));
+        null, validDays, Blank(recipientName), choice.RecipientEmail, true, choice.TemplateId, choice.Language, choice.Subject, choice.BodyHtml, choice.AttachmentIds));
 
     private async Task PostLinkAsync(CreateQuoteShareLinkRequest request)
     {

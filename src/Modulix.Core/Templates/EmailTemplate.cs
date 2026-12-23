@@ -25,7 +25,7 @@ public enum TemplateStatus
 /// E-posta şablonu (ADR-0066): ad, kayıt türü, kullanım etiketi, kapsam ve durum. Dil başına konu ve gövde <see cref="EmailTemplateText"/>'tedir.
 /// Tenant verisidir: Row-Level Security ile korunur, tenant dışa aktarımına ve silmesine girer.
 /// </summary>
-public sealed class EmailTemplate : ITenantEntity, ICompanyShared
+public sealed class EmailTemplate : ITenantEntity, ICompanyShared, ITemplateScoped
 {
     public const int NameMaxLength = 100;
     public const int UsageLabelMaxLength = 100;
@@ -110,22 +110,23 @@ public sealed class EmailTemplate : ITenantEntity, ICompanyShared
         Version++;
     }
 
-    /// <summary>Sahibi devreder; kişisel şablonda benzersizlik anahtarı yeni sahibe göre güncellenir.</summary>
-    public void ChangeOwner(Guid ownerUserId, Guid userId, DateTimeOffset now)
+    /// <summary>İçeriğe bağlı ama bu satırda olmayan değişiklik (ek dosya): sürüm artar.</summary>
+    public void Touch(Guid userId, DateTimeOffset now)
     {
-        OwnerUserId = ownerUserId;
-        ScopeKey = ScopeKeyFor(Scope);
         UpdatedAt = now;
         UpdatedBy = userId;
         Version++;
     }
 
-    private string ScopeKeyFor(TemplateScope scope) => scope switch
+    /// <summary>Sahibi devreder; kişisel şablonda benzersizlik anahtarı yeni sahibe göre güncellenir.</summary>
+    public void ChangeOwner(Guid ownerUserId, Guid userId, DateTimeOffset now)
     {
-        TemplateScope.Team => $"t:{TeamId:N}",
-        TemplateScope.Personal => $"p:{OwnerUserId:N}",
-        _ => "o",
-    };
+        OwnerUserId = ownerUserId;
+        ScopeKey = TemplateRules.ScopeKey(Scope, TeamId, OwnerUserId);
+        UpdatedAt = now;
+        UpdatedBy = userId;
+        Version++;
+    }
 
     private void Apply(
         string name, string? entityKey, string? usageLabel, TemplateScope scope, Guid? teamId, TemplateStatus status, Guid userId, DateTimeOffset now)
@@ -137,7 +138,7 @@ public sealed class EmailTemplate : ITenantEntity, ICompanyShared
         Scope = scope;
         TeamId = scope == TemplateScope.Team ? teamId : null;
         Status = status;
-        ScopeKey = ScopeKeyFor(scope);
+        ScopeKey = TemplateRules.ScopeKey(scope, TeamId, OwnerUserId);
         UpdatedAt = now;
         UpdatedBy = userId;
     }

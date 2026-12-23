@@ -67,6 +67,24 @@
                         <FieldError Errors="@Errors" Field="bodyHtml" />
                         <small class="text-muted">@Texts.Get("templates.use.linkNote")</small>
                     </div>
+                    @if (attachments.Count > 0)
+                    {
+                        <div class="span-12">
+                            <span class="form-label">@Texts.Get("templates.attach.title")</span>
+                            <ul class="list-unstyled mb-0">
+                                @foreach (var attachment in attachments)
+                                {
+                                    <li @key="attachment.Id">
+                                        <AppIcon Name="file-text" Size="16" /> @attachment.FileName
+                                        <small class="text-muted">@CredentialLabels.Size(attachment.SizeBytes)</small>
+                                        <IconAction Icon="x" Label="@Texts.Get("templates.attach.exclude", attachment.FileName)" Disabled="@Locked"
+                                                    OnClick="() => Exclude(attachment.Id)" />
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    <FieldError Errors="@Errors" Field="attachmentIds" />
                 }
             </div>
             @if (selection.TemplateId is not null && filledLanguage is not null && filledLanguage != selection.Language)
@@ -92,6 +110,8 @@
 
     private IReadOnlyList<TemplateDto> templates = [];
     private IReadOnlyList<SignatureDto> signatures = [];
+    private List<TemplateAttachmentDto> attachments = [];
+    private Guid? attachmentsOf;
     private Selection selection = new(null, TemplateText.Languages[0], null);
     private Selection? pending;
     private string email = string.Empty;
@@ -199,11 +219,27 @@
             return;
         }
 
+        // Ekler şablona bağlıdır: dil ya da imza değişince çıkarılan ek geri gelmez.
+        if (attachmentsOf != templateId)
+        {
+            var template = await Api.GetAsync<TemplateDto>($"/api/templates/{templateId}");
+            if (!template.IsSuccess)
+            {
+                fillError = template.Error;
+                return;
+            }
+
+            attachments = [.. template.Value!.Attachments ?? []];
+            attachmentsOf = templateId;
+        }
+
         var filled = result.Value!;
         filledLanguage = filled.Language;
         subject = baselineSubject = filled.Subject;
         pendingBody = filled.BodyHtml;
     }
+
+    private void Exclude(Guid id) => attachments.RemoveAll(a => a.Id == id);
 
     private async Task SendAsync()
     {
@@ -215,7 +251,7 @@
         }
 
         var body = await Js.InvokeAsync<string>("modulixTemplateEditor.getHtml", BodyId);
-        await OnSend.InvokeAsync(new QuoteSendChoice(email.Trim(), templateId, filledLanguage, subject, body));
+        await OnSend.InvokeAsync(new QuoteSendChoice(email.Trim(), templateId, filledLanguage, subject, body, [.. attachments.Select(a => a.Id)]));
     }
 
     private Task CloseAsync() => Busy ? Task.CompletedTask : OnClose.InvokeAsync();
