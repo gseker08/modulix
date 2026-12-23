@@ -928,6 +928,9 @@ internal static class CrmMessages
         public static ServerMessage FamilyKeyConflict(string families) =>
             ServerMessage.Of("crm.server.pricing.family-key-conflict", "Bu özellik anahtarı şu ürün ailelerinde (üst ya da alt aile dahil) zaten var: {0}.", families);
 
+        public static ServerMessage FamilyBoundConflictsWithOverrides(string families) =>
+            ServerMessage.Of("crm.server.pricing.family-bound-conflicts-overrides", "Yeni sınır şu ürün ailelerindeki geçersiz kılma varsayılanlarıyla çakışıyor: {0}. Önce bu geçersiz kılmaları değiştirin ya da kaldırın.", families);
+
         public static ServerMessage FamilyMoveConflict(string keys) =>
             ServerMessage.Of("crm.server.pricing.family-move-conflict", "Ürün ailesi taşınamaz; özellik anahtarları yeni üst ailelerle çakışıyor: {0}.", keys);
 

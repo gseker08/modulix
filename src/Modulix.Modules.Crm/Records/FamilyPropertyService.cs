@@ -11,6 +11,14 @@ namespace Modulix.Modules.Crm.Records;
 /// </summary>
 internal sealed class FamilyPropertyService(IModuleData data)
 {
+    /// <summary>Ailelerin doğrudan ürün sayıları (alt aileler hariç, bütün durumlar); tek toplu sorgu.</summary>
+    public Task<List<ProductCategoryProductCountDto>> ProductCountsAsync(CancellationToken cancellationToken) =>
+        data.Set<Product>().AsNoTracking()
+            .Where(p => p.CategoryId != null)
+            .GroupBy(p => p.CategoryId)
+            .Select(g => new ProductCategoryProductCountDto(g.Key!.Value, g.Count()))
+            .ToListAsync(cancellationToken);
+
     /// <summary>Aile yoksa (ya da başka tenant'ınsa) null döner.</summary>
     public async Task<IReadOnlyList<EffectiveFamilyPropertyDto>?> GetEffectiveAsync(Guid familyId, CancellationToken cancellationToken)
     {

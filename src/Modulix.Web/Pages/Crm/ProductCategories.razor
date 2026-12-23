@@ -38,7 +38,7 @@
                     }
                     else
                     {
-                        <FamilyTree Families="all" SelectedId="selected?.Id" OnSelect="SelectAsync" />
+                        <FamilyTree Families="all" SelectedId="selected?.Id" OnSelect="SelectAsync" ProductCounts="productCounts" />
                     }
                 </div>
             </div>
@@ -499,6 +499,7 @@
     private List<ProductCategoryDto> all = [];
     private List<EffectiveFamilyPropertyDto> properties = [];
     private List<ProductDto> products = [];
+    private Dictionary<Guid, int> productCounts = [];
     private List<ProductFamilyPropertyOptionDto> propOptions = [];
     private ProductCategoryDto? selected;
     private CategoryForm? genForm;
@@ -542,6 +543,10 @@
         var (items, error) = await Api.GetAllAsync<ProductCategoryDto>(Url);
         message = error;
         all = items;
+
+        // Sayılar ek bilgidir: alınamazsa ağaç rozetsiz çizilir, sayfa hata vermez.
+        var counts = await Api.GetAsync<List<ProductCategoryProductCountDto>>($"{Url}/product-counts");
+        productCounts = counts.Value?.ToDictionary(c => c.CategoryId, c => c.Count) ?? [];
         loaded = true;
         Guid? wanted = selectId ?? selected?.Id;
         selected = all.FirstOrDefault(c => c.Id == wanted)

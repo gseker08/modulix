@@ -5,6 +5,9 @@ namespace Modulix.Shared.Crm;
 
 public sealed record ProductCategoryDto(Guid Id, long Version, string Name, Guid? ParentId, bool IsActive);
 
+/// <summary>Ürün ailesine doğrudan bağlı ürün sayısı (alt aileler hariç, bütün durumlar); ürünü olmayan aile listede yoktur.</summary>
+public sealed record ProductCategoryProductCountDto(Guid CategoryId, int Count);
+
 public sealed record SaveProductCategoryRequest(string Name, Guid? ParentId = null, bool IsActive = true, long? Version = null);
 
 /// <summary>

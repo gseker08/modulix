@@ -92,6 +92,7 @@ internal sealed class QuoteLinePropertyService(IModuleData data)
 
         if (effective.Count == 0)
         {
+            line.PropertySummary = null;
             return;
         }
 
@@ -151,6 +152,31 @@ internal sealed class QuoteLinePropertyService(IModuleData data)
         }
 
         data.Set<QuoteLinePropertyValue>().AddRange(values);
+
+        // Yeni değerler henüz kaydedilmediği için özet sorgudan değil bellekteki kümeden üretilir.
+        line.PropertySummary = Summarize(values);
+    }
+
+    /// <summary>Satır kimliğine göre özellik özeti; değeri olmayan satır sözlükte yoktur.</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> SummariesAsync(IReadOnlyList<Guid> lineIds, CancellationToken cancellationToken)
+    {
+        if (lineIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        List<QuoteLinePropertyValue> values = await data.Set<QuoteLinePropertyValue>().AsNoTracking()
+            .Where(v => lineIds.Contains(v.QuoteLineId)).ToListAsync(cancellationToken);
+        return values.GroupBy(v => v.QuoteLineId).ToDictionary(g => g.Key, g => Summarize(g)!);
+    }
+
+    // "Ad: değer; Ad2: değer2", özellik anahtarı sırasıyla; seçimde seçenek etiketi yazılır.
+    private static string? Summarize(IEnumerable<QuoteLinePropertyValue> values)
+    {
+        string summary = string.Join("; ", values
+            .OrderBy(v => v.PropertyKey, StringComparer.Ordinal)
+            .Select(v => $"{v.PropertyName}: {v.OptionLabel ?? v.Value}"));
+        return summary.Length == 0 ? null : summary;
     }
 
     /// <summary>Kaynak satırların değerlerini yeni satırlara kopyalar (revizyon/çoğaltma); eşleme kaynak satır kimliği → yeni satır kimliği.</summary>

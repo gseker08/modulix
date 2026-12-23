@@ -235,6 +235,12 @@ public sealed class QuoteLine : CrmEntity
     /// Null ise gövdede alan yoktur. <c>QuoteLinePropertyService</c> kayıt kaydedilirken işler.
     /// </summary>
     internal System.Text.Json.Nodes.JsonArray? PendingProperties { get; set; }
+
+    /// <summary>
+    /// Özellik değerlerinin okunur özeti (haritalanmaz; değerler ayrı tablodadır). Kayıt deposu okurken ve güncellerken doldurur,
+    /// böylece denetim farkında özellik değişikliği görünür.
+    /// </summary>
+    internal string? PropertySummary { get; set; }
 }
 
 /// <summary>

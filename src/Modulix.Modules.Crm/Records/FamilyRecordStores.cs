@@ -288,10 +288,72 @@ internal sealed class ProductFamilyPropertyRecordStore(CrmStoreContext context) 
             }
         }
 
+        if (!isNew && errors.Count == 0)
+        {
+            errors.AddRange(await OverrideBoundConflictsAsync(entity, cancellationToken));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
         }
+    }
+
+    /// <summary>
+    /// Sınır değiştiyse geçersiz kılmaların varsayılanları yeni sınırla doğrulanır (kılma kendi sınırını taşımaz). Her çakışan sınır
+    /// alanı için, o alanda çakışan aile adları (tekil, sıralı) hata olarak döner.
+    /// </summary>
+    private async Task<List<RecordFieldError>> OverrideBoundConflictsAsync(ProductFamilyProperty entity, CancellationToken cancellationToken)
+    {
+        var stored = await Context.Data.Set<ProductFamilyProperty>().AsNoTracking()
+            .Where(p => p.Id == entity.Id).Select(p => new { p.MinValue, p.MaxValue, p.MaxLength }).SingleAsync(cancellationToken);
+
+        // Her denetim yalnız değişen sınırı uygular; Text'te boş maxLength varsayılan sınıra düşer.
+        List<(string Field, decimal? Min, decimal? Max, int? Length)> changed = [];
+        if (stored.MinValue != entity.MinValue)
+        {
+            changed.Add(("minValue", entity.MinValue, null, null));
+        }
+
+        if (stored.MaxValue != entity.MaxValue)
+        {
+            changed.Add(("maxValue", null, entity.MaxValue, null));
+        }
+
+        if (stored.MaxLength != entity.MaxLength)
+        {
+            changed.Add(("maxLength", null, null, entity.MaxLength));
+        }
+
+        if (changed.Count == 0)
+        {
+            return [];
+        }
+
+        List<ProductFamilyPropertyOverride> overrides = await Context.Data.Set<ProductFamilyPropertyOverride>().AsNoTracking()
+            .Where(o => o.PropertyId == entity.Id && o.DefaultValue != null).ToListAsync(cancellationToken);
+        if (overrides.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<Guid, string> names = (await FamilyLoader.LoadNodesAsync(Context.Data, cancellationToken)).ToDictionary(n => n.Id, n => n.Name);
+        List<RecordFieldError> errors = [];
+        foreach ((string field, decimal? min, decimal? max, int? length) in changed)
+        {
+            List<string> families = overrides
+                .Where(o => FamilyPropertyResolver.ValidateValue(entity.DataType, o.DefaultValue, min, max, length, []) is not null)
+                .Select(o => names.GetValueOrDefault(o.FamilyId, string.Empty))
+                .Distinct()
+                .OrderBy(n => n, StringComparer.CurrentCulture)
+                .ToList();
+            if (families.Count > 0)
+            {
+                errors.Add(new RecordFieldError(field, CrmMessages.Pricing.FamilyBoundConflictsWithOverrides(string.Join(", ", families))));
+            }
+        }
+
+        return errors;
     }
 
     protected override async Task BeforeDeleteAsync(ProductFamilyProperty entity, CancellationToken cancellationToken)

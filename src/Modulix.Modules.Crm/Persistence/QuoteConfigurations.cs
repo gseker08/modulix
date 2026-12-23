@@ -88,6 +88,7 @@ internal sealed class QuoteLineConfiguration : IEntityTypeConfiguration<QuoteLin
         builder.Property(l => l.Gross).HasPrecision(18, 2);
 
         builder.Ignore(l => l.PendingProperties);
+        builder.Ignore(l => l.PropertySummary);
 
         builder.HasIndex(l => new { l.TenantId, l.QuoteId, l.StableKey }).IsUnique().HasDatabaseName("UX_QuoteLines_QuoteKey");
         builder.HasIndex(l => new { l.TenantId, l.QuoteId, l.Position });

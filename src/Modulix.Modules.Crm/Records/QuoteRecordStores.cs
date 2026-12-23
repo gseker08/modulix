@@ -568,6 +568,7 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         Field.OptionalChoice<QuoteLine>("recurringPeriod", CatalogRules.RecurringPeriods, l => l.RecurringPeriod, (l, v) => l.RecurringPeriod = v),
         Field.Quantity<QuoteLine>("unitCost", l => l.UnitCost, (l, v) => l.UnitCost = v),
         Field.PendingJsonArray<QuoteLine>("properties", (l, v) => l.PendingProperties = v),
+        Field.ReadOnly<QuoteLine>("propertySummary", l => l.PropertySummary),
         Field.Flag<QuoteLine>("included", l => l.Included, (l, v) => l.Included = v).AsSystem(),
         Field.Money<QuoteLine>("listAmount", l => l.ListAmount, (l, v) => l.ListAmount = v ?? 0m).AsSystem(),
         Field.Money<QuoteLine>("lineDiscount", l => l.LineDiscount, (l, v) => l.LineDiscount = v ?? 0m).AsSystem(),
@@ -605,6 +606,16 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
 
         var owner = await Context.Data.Set<Quote>().AsNoTracking().Where(q => q.Id == quoteId).Select(q => q.OwnerId).SingleOrDefaultAsync(cancellationToken);
         return owner is { } ownerId && owners.Contains(ownerId);
+    }
+
+    protected override async Task LoadDerivedAsync(IReadOnlyList<QuoteLine> items, CancellationToken cancellationToken)
+    {
+        IReadOnlyDictionary<Guid, string> summaries = await new QuoteLinePropertyService(Context.Data)
+            .SummariesAsync(items.Select(l => l.Id).ToList(), cancellationToken);
+        foreach (QuoteLine line in items)
+        {
+            line.PropertySummary = summaries.GetValueOrDefault(line.Id);
+        }
     }
 
     protected override Guid? ParentIdOf(RecordData record) =>
