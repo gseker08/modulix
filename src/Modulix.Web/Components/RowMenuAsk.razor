@@ -1,0 +1,25 @@
+@* Satır menüsünde onaylı (yıkıcı olmayan) öğe: tıklanınca menü kapanır ve aynı yerde onay kutusu açılır (RowMenu.Ask).
+   Silme için RowMenuDelete kullanılır; bu öğe duraklatma, çalıştırma gibi geri alınabilir ama sonucu olan eylemler içindir. Yalnızca RowMenu içinde kullanılır. *@
+<button type="button" class="view-menu-item" role="menuitem" disabled="@Disabled" @onclick="Ask">
+    <AppIcon Name="@Icon" Size="16" /> <span>@Label</span>
+</button>
+
+@code {
+    [CascadingParameter] public RowMenu? Menu { get; set; }
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    [Parameter] public string Icon { get; set; } = "check";
+
+    /// <summary>Onay kutusunun soru metni.</summary>
+    [Parameter, EditorRequired] public string Question { get; set; } = "";
+
+    /// <summary>Onay düğmesinin metni; verilmezse öğenin metni.</summary>
+    [Parameter] public string? ConfirmLabel { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public EventCallback OnConfirm { get; set; }
+
+    private void Ask() => Menu?.Ask(Question, ConfirmLabel ?? Label, OnConfirm);
+}

@@ -1,0 +1,446 @@
+@page "/yonetim/sistem-isleri"
+@using System.Net
+@using Modulix.Shared.Jobs
+@using Modulix.Shared.Records
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject IJSRuntime Js
+
+<PageTitle>@Texts.Get("sysjobs.ui.title") · Modulix</PageTitle>
+
+@* Sistem işleri (Yönetim): firmanın zamanlanmış işlerini izler; duraklatma, sürdürme ve "şimdi çalıştır" yalnız core.jobs.manage ile yapılır.
+   Okuma core.jobs.read ya da core.jobs.manage ister (sunucuda denetlenir; düğmeleri gizlemek yetki değildir). Bekleyen işler sekmesi sonraki dilimdedir. *@
+<AuthGate AnyPermission="@AllowedPermissions">
+    <PageHeader Title="@Texts.Get("sysjobs.ui.title")" Icon="clock" Subtitle="@Texts.Get("sysjobs.ui.subtitle")" />
+
+    <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTabAsync" Label="@Texts.Get("sysjobs.ui.views")" />
+
+    @if (tab == SystemJobsText.TabJobs)
+    {
+        <div class="list-toolbar">
+            <form class="search" @onsubmit="() => LoadJobsAsync(1)" @onsubmit:preventDefault>
+                <input class="form-control" type="search" aria-label="@Texts.Get("sysjobs.ui.search")" placeholder="@Texts.Get("sysjobs.ui.search.placeholder")" maxlength="200" @bind="search" @bind:event="oninput" @bind:after="() => LoadJobsAsync(1)" />
+            </form>
+            <FilterToggle @bind-Open="jobFiltersOpen" Count="ActiveJobFilters" />
+            <button type="button" class="btn btn-outline-secondary" aria-busy="@(refreshing ? "true" : "false")" disabled="@refreshing" @onclick="RefreshAsync">@Texts.Get("sysjobs.ui.refresh")</button>
+        </div>
+
+        @if (jobFiltersOpen || ActiveJobFilters > 0)
+        {
+            <div class="filters">
+                <select class="form-select" aria-label="@Texts.Get("sysjobs.ui.filter.module")" @bind="module" @bind:after="() => LoadJobsAsync(1)">
+                    <option value="">@Texts.Get("sysjobs.ui.filter.allModules")</option>
+                    @foreach (string key in moduleKeys)
+                    {
+                        <option value="@key">@SystemJobsText.ModuleLabel(key)</option>
+                    }
+                </select>
+                <select class="form-select" aria-label="@Texts.Get("sysjobs.ui.filter.status")" @bind="status" @bind:after="() => LoadJobsAsync(1)">
+                    <option value="">@Texts.Get("common.allStatuses")</option>
+                    @foreach (string value in SystemJobStatuses.All)
+                    {
+                        <option value="@value">@SystemJobsText.StatusLabel(value)</option>
+                    }
+                </select>
+            </div>
+        }
+
+        <Notice Text="@message" Failed="@messageFailed" />
+
+        @if (jobs is null)
+        {
+            @if (jobsError is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else
+            {
+                <Notice Text="@jobsError" Failed="true" />
+            }
+        }
+        else if (jobs.Items.Count == 0)
+        {
+            <EmptyState Icon="clock" Compact="true" Title="@Texts.Get("sysjobs.ui.empty")" />
+        }
+        else
+        {
+            <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("sysjobs.ui.listed", jobs.TotalCount)</p>
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.jobs")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.job")" ColumnIcon="type" Asc="name" Desc="-name" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.module")" ColumnIcon="layers" Asc="module" Desc="-module" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.interval")" ColumnIcon="repeat" Asc="interval" Desc="-interval" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="status" Desc="-status" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.lastRun")" ColumnIcon="calendar" Asc="lastRunAt" Desc="-lastRunAt" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.lastResult")</th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.nextRun")" ColumnIcon="clock" Asc="nextRunApprox" Desc="-nextRunApprox" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (SystemJobDto job in jobs.Items)
+                    {
+                        SystemJobDto item = job;
+                        string name = SystemJobsText.JobName(item);
+                        <tr>
+                            <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@name</strong></td>
+                            <td data-label="@Texts.Get("sysjobs.ui.col.module")">@SystemJobsText.ModuleLabel(item.ModuleKey)</td>
+                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.interval")">@SystemJobsText.IntervalText(item.IntervalSeconds)</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @SystemJobsText.StatusBadge(item.Status)">@SystemJobsText.StatusLabel(item.Status)</span></td>
+                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.lastRun")">@SystemJobsText.TimeText(item.LastRunAt, now)</td>
+                            <td data-label="@Texts.Get("sysjobs.ui.col.lastResult")">@SystemJobsText.LastResultText(item)</td>
+                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.nextRun")">@SystemJobsText.NextRunText(item, now)</td>
+                            <td class="row-menu-cell">
+                                @if (SystemJobsText.HasActions(item, CanManage))
+                                {
+                                    <RowMenu Label="@Texts.Get("sysjobs.ui.rowActions", name)">
+                                        @if (SystemJobsText.CanRun(item, CanManage))
+                                        {
+                                            <RowMenuAsk Icon="zap" Label="@Texts.Get("sysjobs.ui.run")" Question="@Texts.Get("sysjobs.ui.run.question", name)" OnConfirm="() => RunAsync(item)" />
+                                        }
+                                        @if (SystemJobsText.CanPause(item, CanManage))
+                                        {
+                                            <RowMenuAsk Icon="hourglass" Label="@Texts.Get("sysjobs.ui.pause")" Question="@SystemJobsText.PauseQuestion(item.Key, name)" OnConfirm="() => PauseAsync(item)" />
+                                        }
+                                        @if (SystemJobsText.CanResume(item, CanManage))
+                                        {
+                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ResumeAsync(item)"><AppIcon Name="repeat" Size="16" /> <span>@Texts.Get("sysjobs.ui.resume")</span></button>
+                                        }
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <Pager PageSizeChoice="true" Page="jobs.Page" PageSize="jobs.PageSize" TotalCount="jobs.TotalCount" PageChanged="LoadJobsAsync" />
+        }
+        <p class="text-muted">@Texts.Get("sysjobs.ui.note")</p>
+    }
+    else
+    {
+        <div class="list-toolbar">
+            <FilterToggle @bind-Open="runFiltersOpen" Count="ActiveRunFilters" />
+            <button type="button" class="btn btn-outline-secondary" aria-busy="@(refreshing ? "true" : "false")" disabled="@refreshing" @onclick="RefreshAsync">@Texts.Get("sysjobs.ui.refresh")</button>
+            <button type="button" class="btn btn-outline-secondary" aria-busy="@(exporting ? "true" : "false")" disabled="@exporting" @onclick="ExportAsync">@Texts.Get("sysjobs.ui.csv")</button>
+            @if (CanManage)
+            {
+                <ConfirmAction Class="btn btn-outline-danger" AriaLabel="@Texts.Get("sysjobs.ui.clear")" Question="@Texts.Get("sysjobs.ui.clear.question")" OnConfirm="ClearAsync">@Texts.Get("sysjobs.ui.clear")</ConfirmAction>
+            }
+        </div>
+
+        @if (runFiltersOpen || ActiveRunFilters > 0)
+        {
+            <div class="filters">
+                <select class="form-select" aria-label="@Texts.Get("sysjobs.ui.filter.job")" @bind="runJob" @bind:after="() => LoadRunsAsync(1)">
+                    <option value="">@Texts.Get("sysjobs.ui.filter.allJobs")</option>
+                    @foreach (SystemJobDto job in allJobs)
+                    {
+                        <option value="@job.Key">@SystemJobsText.JobName(job)</option>
+                    }
+                </select>
+                <select class="form-select" aria-label="@Texts.Get("sysjobs.ui.filter.result")" @bind="runResult" @bind:after="() => LoadRunsAsync(1)">
+                    <option value="">@Texts.Get("sysjobs.ui.filter.allResults")</option>
+                    @foreach (string value in SystemJobRunValues.Results)
+                    {
+                        <option value="@value">@SystemJobsText.ResultLabel(value)</option>
+                    }
+                </select>
+                <select class="form-select" aria-label="@Texts.Get("sysjobs.ui.filter.range")" @bind="runRange" @bind:after="() => LoadRunsAsync(1)">
+                    @foreach (string value in SystemJobsText.Ranges)
+                    {
+                        <option value="@value">@SystemJobsText.RangeLabel(value)</option>
+                    }
+                </select>
+            </div>
+        }
+
+        <Notice Text="@message" Failed="@messageFailed" />
+
+        @if (runs is null)
+        {
+            @if (runsError is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else
+            {
+                <Notice Text="@runsError" Failed="true" />
+            }
+        }
+        else if (runs.Items.Count == 0)
+        {
+            <EmptyState Icon="history" Compact="true" Title="@Texts.Get("sysjobs.ui.runs.empty")" />
+        }
+        else
+        {
+            <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("sysjobs.ui.listed", runs.TotalCount)</p>
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.runs")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.job")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.startedAt")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.duration")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.result")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.processed")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.detail")</th>
+                        <th scope="col">@Texts.Get("sysjobs.ui.col.trigger")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (SystemJobRunDto run in runs.Items)
+                    {
+                        <tr>
+                            <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@SystemJobsText.JobName(run.JobKey, run.JobName)</strong></td>
+                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.startedAt")">@SystemJobsText.TimeText(run.StartedAt, now)</td>
+                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.duration")">@SystemJobsText.DurationText(run.DurationMs)</td>
+                            <td data-label="@Texts.Get("sysjobs.ui.col.result")"><span class="badge @SystemJobsText.ResultBadge(run.Status)">@SystemJobsText.ResultLabel(run.Status)</span></td>
+                            <td data-label="@Texts.Get("sysjobs.ui.col.processed")">@SystemJobsText.ProcessedText(run.ProcessedCount)</td>
+                            <td data-label="@Texts.Get("sysjobs.ui.col.detail")">@SystemJobsText.DetailText(run.Message)</td>
+                            <td data-label="@Texts.Get("sysjobs.ui.col.trigger")">@SystemJobsText.TriggerLabel(run.Trigger)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <Pager PageSizeChoice="true" Page="runs.Page" PageSize="runs.PageSize" TotalCount="runs.TotalCount" PageChanged="LoadRunsAsync" />
+        }
+        <p class="text-muted">@Texts.Get("sysjobs.ui.runs.note")</p>
+    }
+</AuthGate>
+
+@code {
+    private static readonly IReadOnlyList<string> AllowedPermissions = SystemJobsText.PageAccess;
+
+    private static IReadOnlyList<ViewOption> Tabs =>
+    [
+        new(SystemJobsText.TabJobs, Texts.Get("sysjobs.ui.tab.jobs"), Icon: "clock"),
+        new(SystemJobsText.TabRuns, Texts.Get("sysjobs.ui.tab.runs"), Icon: "history"),
+    ];
+
+    private string tab = SystemJobsText.TabJobs;
+    private DateTimeOffset now = DateTimeOffset.UtcNow;
+
+    // Zamanlanmış işler
+    private PagedResult<SystemJobDto>? jobs;
+    private IReadOnlyList<SystemJobDto> allJobs = [];
+    private IReadOnlyList<string> moduleKeys = [];
+    private string search = "";
+    private string module = "";
+    private string status = "";
+    private string jobSort = SystemJobsText.DefaultJobSort;
+    private bool jobFiltersOpen;
+    private string? jobsError;
+    private int jobsRequest;
+
+    // Çalışma geçmişi
+    private PagedResult<SystemJobRunDto>? runs;
+    private string runJob = "";
+    private string runResult = "";
+    private string runRange = SystemJobsText.RangeAll;
+    private bool runFiltersOpen;
+    private string? runsError;
+    private int runsRequest;
+
+    // Ortak
+    private string? message;
+    private bool messageFailed;
+    private bool refreshing;
+    private bool exporting;
+
+    private bool CanManage => SystemJobsText.CanManage(Session.Can);
+
+    private int ActiveJobFilters => (module.Length > 0 ? 1 : 0) + (status.Length > 0 ? 1 : 0);
+
+    private int ActiveRunFilters => (runJob.Length > 0 ? 1 : 0) + (runResult.Length > 0 ? 1 : 0) + (runRange != SystemJobsText.RangeAll ? 1 : 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (SystemJobsText.CanView(Session.Can))
+        {
+            await LoadAllJobsAsync();
+            await LoadJobsAsync(1);
+        }
+    }
+
+    // Süzgeç seçenekleri (modül, iş) süzülmemiş tam listeden gelir.
+    private async Task LoadAllJobsAsync()
+    {
+        ApiResult<PagedResult<SystemJobDto>> result = await Api.GetAsync<PagedResult<SystemJobDto>>(SystemJobsText.JobsUrl("", "", "", SystemJobsText.DefaultJobSort, 1, 100));
+        allJobs = result.Value?.Items ?? [];
+        moduleKeys = [.. allJobs.Select(j => j.ModuleKey).Distinct(StringComparer.Ordinal).OrderBy(SystemJobsText.ModuleLabel, StringComparer.CurrentCulture)];
+    }
+
+    private async Task SelectTabAsync(string key)
+    {
+        tab = key;
+        message = null;
+        if (key == SystemJobsText.TabRuns && runs is null)
+        {
+            await LoadRunsAsync(1);
+        }
+    }
+
+    private Task SortJobsAsync(string value)
+    {
+        jobSort = value;
+        return LoadJobsAsync(1);
+    }
+
+    private async Task LoadJobsAsync(int pageNumber)
+    {
+        now = DateTimeOffset.UtcNow;
+        int request = ++jobsRequest;
+        ApiResult<PagedResult<SystemJobDto>> result = await Api.GetAsync<PagedResult<SystemJobDto>>(
+            SystemJobsText.JobsUrl(search, module, status, jobSort, pageNumber, ListPaging.Size));
+        if (request != jobsRequest)
+        {
+            // Arama her tuşta sorgular: geç gelen eski yanıt yeni sonucu ezmesin.
+            return;
+        }
+
+        jobs = result.Value;
+        jobsError = result.Error;
+    }
+
+    private async Task LoadRunsAsync(int pageNumber)
+    {
+        now = DateTimeOffset.UtcNow;
+        int request = ++runsRequest;
+        ApiResult<PagedResult<SystemJobRunDto>> result = await Api.GetAsync<PagedResult<SystemJobRunDto>>(
+            SystemJobsText.RunsUrl(runJob, runResult, runRange, now, pageNumber, ListPaging.Size));
+        if (request != runsRequest)
+        {
+            return;
+        }
+
+        runs = result.Value;
+        runsError = result.Error;
+    }
+
+    private async Task RefreshAsync()
+    {
+        refreshing = true;
+        message = null;
+        if (tab == SystemJobsText.TabJobs)
+        {
+            await LoadAllJobsAsync();
+            await LoadJobsAsync(jobs?.Page ?? 1);
+        }
+        else
+        {
+            await LoadRunsAsync(runs?.Page ?? 1);
+        }
+
+        refreshing = false;
+    }
+
+    private void Fail(string? text)
+    {
+        message = text;
+        messageFailed = true;
+    }
+
+    private async Task PauseAsync(SystemJobDto job)
+    {
+        message = null;
+        ApiResult<SystemJobDto> result = await Api.PostAsync<SystemJobDto>($"/api/system-jobs/{Uri.EscapeDataString(job.Key)}/pause", new { });
+        if (!result.IsSuccess)
+        {
+            Fail(result.Error);
+            return;
+        }
+
+        Toasts.Success(Texts.Get("sysjobs.ui.paused", SystemJobsText.JobName(job)));
+        await ReloadAfterActionAsync();
+    }
+
+    private async Task ResumeAsync(SystemJobDto job)
+    {
+        message = null;
+        ApiResult<SystemJobDto> result = await Api.PostAsync<SystemJobDto>($"/api/system-jobs/{Uri.EscapeDataString(job.Key)}/resume", new { });
+        if (!result.IsSuccess)
+        {
+            Fail(result.Error);
+            return;
+        }
+
+        Toasts.Success(Texts.Get("sysjobs.ui.resumed", SystemJobsText.JobName(job)));
+        await ReloadAfterActionAsync();
+    }
+
+    // 200: tur bitti; 202: arka planda sürüyor. 409 (kilitli/duraklatılmış) ve 429 (sınır) iletisi sayfada satır içi uyarı olarak kalır.
+    private async Task RunAsync(SystemJobDto job)
+    {
+        message = null;
+        ApiResult<SystemJobRunResultDto> result = await Api.PostAsync<SystemJobRunResultDto>($"/api/system-jobs/{Uri.EscapeDataString(job.Key)}/run", new { });
+        if (!result.IsSuccess || result.Value is not { } run)
+        {
+            Fail(result.Error);
+            return;
+        }
+
+        (bool failed, string text) = SystemJobsText.RunOutcome(run, SystemJobsText.JobName(job));
+        if (failed)
+        {
+            Fail(text);
+        }
+        else
+        {
+            Toasts.Success(text);
+        }
+
+        await ReloadAfterActionAsync();
+    }
+
+    private async Task ReloadAfterActionAsync()
+    {
+        await LoadJobsAsync(jobs?.Page ?? 1);
+        if (runs is not null)
+        {
+            await LoadRunsAsync(runs.Page);
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        message = null;
+        ApiResult<bool> result = await Api.DeleteAsync("/api/system-jobs/runs");
+        if (!result.IsSuccess)
+        {
+            Fail(result.Error);
+            return;
+        }
+
+        Toasts.Success(Texts.Get("sysjobs.ui.cleared"));
+        await LoadRunsAsync(1);
+    }
+
+    private async Task ExportAsync()
+    {
+        exporting = true;
+        message = null;
+        ApiResult<byte[]> result = await Api.GetAsync<byte[]>(SystemJobsText.RunsCsvUrl(runJob, runResult, runRange, DateTimeOffset.UtcNow));
+        if (!result.IsSuccess || result.Value is not { } bytes)
+        {
+            Fail(result.Error);
+        }
+        else
+        {
+            try
+            {
+                await Js.InvokeVoidAsync("modulixDownload", SystemJobsText.RunsCsvFileName(DateTimeOffset.UtcNow), "text/csv", Convert.ToBase64String(bytes));
+            }
+            catch (JSException)
+            {
+                Fail(Texts.Get("sysjobs.ui.csv.failed"));
+            }
+        }
+
+        exporting = false;
+    }
+}
