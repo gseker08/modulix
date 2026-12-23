@@ -28,7 +28,8 @@ internal sealed partial class TemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ICurrentAccess access, IAuditWriter audit, TimeProvider time,
     INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
     MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider,
-    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs, TemplateGuard guard) : ITemplateAdministration
+    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs, TemplateGuard guard,
+    Modulix.Core.Contracts.Files.IFileScanGate scanGate) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {

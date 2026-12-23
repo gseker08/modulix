@@ -439,6 +439,12 @@ public static class ServerMessages
         public static ServerMessage ContentNotFound =>
             ServerMessage.Of("server.file.content-not-found", "Dosya içeriği bulunamadı.");
 
+        public static ServerMessage Infected =>
+            ServerMessage.Of("server.file.infected", "Dosyada zararlı içerik bulundu; dosya yüklenmedi.");
+
+        public static ServerMessage ScanUnavailable =>
+            ServerMessage.Of("server.file.scan-unavailable", "Dosya şu anda zararlı içerik taramasından geçirilemiyor; daha sonra yeniden deneyin.");
+
         public static ServerMessage Scanning =>
             ServerMessage.Of("server.file.scanning", "Dosya taranıyor; tarama bitince indirilebilir.");
 

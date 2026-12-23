@@ -2,7 +2,7 @@ namespace Modulix.Shared.Files;
 
 /// <summary>
 /// Bir kayda bağlı dosyanın üst verisi (ADR-0040). İçerik <c>/api/files/{id}/content</c> ile indirilir; depolama anahtarı ve yol hiçbir yanıtta yoktur.
-/// <c>ScanStatus</c>: <c>NotScanned</c> (taranmadı), ileride <c>Pending</c>, <c>Clean</c>, <c>Infected</c>.
+/// <c>ScanStatus</c>: <c>NotScanned</c> (taranmadı) ya da <c>Clean</c> (temiz); <c>Pending</c> ve <c>Infected</c> ayrılmış değerlerdir, yüklemede oluşmaz.
 /// </summary>
 public sealed record StoredFileDto(
     Guid Id,

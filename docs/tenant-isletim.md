@@ -186,6 +186,24 @@ RLS altındadır, çapraz tenant okunamaz). Teklif süre dolumu kilidi tenant ba
 
 Webhook istekleri varsayılan olarak doğrudan çıkar ve hedef adres bağlantı anında denetlenir (yerel/özel ağ engelli). Çıkışın sabit bir IP'den ya da kurumsal vekilden yapılması gerekiyorsa `Webhooks:ProxyUrl` (ör. `http://egress-proxy:3128`) ayarlanır. Bu durumda uygulama hedef adı yalnızca gönderimden önce denetler; vekil iç ağa (özel aralıklar, bulut metadata adresi) çıkışı kendi kuralıyla engellemelidir.
 
+## Zararlı içerik taraması (ClamAV, ADR-0040 K3)
+
+Varsayılan kapalıdır (`Storage:Scan:Provider=None`): dosyalar `NotScanned` saklanır. Açmak için uygulamanın erişebildiği bir `clamd` sunucusu gerekir:
+
+```
+Storage__Scan__Provider=ClamAv
+Storage__Scan__Host=clamav
+Storage__Scan__Port=3310
+Storage__Scan__TimeoutSeconds=30
+Storage__Scan__OnUnavailable=Reject
+```
+
+- Yerelde `docker compose --profile clamav up -d clamav` (port yalnızca `127.0.0.1:3310`; `Host=127.0.0.1`). İlk açılışta imza veritabanı indirilir; birkaç dakika sürebilir ve bu sırada yüklemeler reddedilir.
+- `clamd.conf` içindeki `StreamMaxLength` değeri `Storage:MaxFileBytes`'tan küçük olmamalıdır; küçükse büyük dosyalar "taranamadı" sonucunu verir (günlükte uyarı).
+- `clamd` TCP portu kimlik doğrulaması ve şifreleme yapmaz: yalnızca iç ağda açılır. İmzalar `freshclam` ile güncel tutulur (resmî imaj bunu yapar).
+- `OnUnavailable=Allow` tarayıcı kesintisinde dosyaları taranmadan (`NotScanned`) kabul eder; sonradan taranmazlar. Varsayılan `Reject`.
+- Geriye dönük tarama yoktur. Parolalı arşiv ve belgeler "temiz" görünebilir. Sözleşme imza belgesi, taahhüt kanıtı, sipariş kanıtı, logo ve içe aktarma dosyaları taranmaz.
+
 ## Yedekleme, dışa aktarma ve silme
 
 **Yedek:** tek veritabanı (`Modulix`) bütün tenant'ları içerir; SQL Server tam + log yedeği yeterlidir. Tenant başına yedek yoktur;

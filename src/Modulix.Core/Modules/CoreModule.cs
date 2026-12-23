@@ -696,7 +696,7 @@ public sealed class CoreModule : IModule
         new(AuditedEntityKeys.File, "Dosya", null, new Dictionary<string, string>
         {
             ["fileName"] = "Dosya adı", ["contentType"] = "Tür", ["sizeBytes"] = "Boyut (bayt)", ["sha256"] = "SHA-256 özeti",
-            ["entityKey"] = "Bağlı kayıt türü", ["recordId"] = "Bağlı kayıt",
+            ["entityKey"] = "Bağlı kayıt türü", ["recordId"] = "Bağlı kayıt", ["signature"] = "Tespit edilen imza",
         }, "fileName"),
         new(AuditedEntityKeys.ImportDesign, "İçe aktarma tasarımı", null, new Dictionary<string, string>
         {

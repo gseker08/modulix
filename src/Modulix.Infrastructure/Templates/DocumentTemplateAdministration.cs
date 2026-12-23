@@ -15,6 +15,7 @@ using Modulix.Core.Settings;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Templates;
 using Modulix.Core.Templates.Documents;
+using Modulix.Infrastructure.Files;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Templates;
@@ -27,7 +28,7 @@ namespace Modulix.Infrastructure.Templates;
 internal sealed partial class DocumentTemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, IAuditWriter audit, TimeProvider time,
     TemplateGuard guard, IDocumentRenderer renderer, ITenantLogo logos, ITenantSettings settings, INotificationRecipients recipients,
-    ITextCatalog catalog, ICurrentAccess access, IModuleLicense license, IRecipientLanguage languages, ILookupLabels lookups, IFileStore files,
+    ITextCatalog catalog, ICurrentAccess access, IModuleLicense license, IRecipientLanguage languages, ILookupLabels lookups, IGeneratedFileStore files,
     IEnumerable<IRecordCorrespondent> correspondents, IRecordAccess recordAccess) : IDocumentTemplateAdministration
 {
     public async Task<IReadOnlyList<DocumentTemplateView>> ListAsync(CancellationToken cancellationToken)

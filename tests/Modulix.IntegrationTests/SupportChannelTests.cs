@@ -252,6 +252,102 @@ public class SupportChannelTests : IClassFixture<ModulixApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/support/tickets/{ticket.Id}/attachments/{publicFile.Id}/file")).StatusCode);
     }
 
+    // ---- Eklerin zararlı içerik taraması (ADR-0040 K3)
+
+    private static readonly FakeClamd Clamd = FakeClamd.Start();
+
+    private static byte[] Marked(string marker = "") => Encoding.ASCII.GetBytes($"%PDF-1.4\n{marker} {Guid.NewGuid():N}\n%%EOF");
+
+    private Task<int> RejectionCountAsync(Guid tenantId) =>
+        factory.ScalarAsync<int>(tenantId, "SELECT COUNT(*) FROM core.AuditLog WHERE EntityKey = 'core.file' AND Action = 24");
+
+    [Fact]
+    public async Task Scanned_attachments_are_marked_clean_and_infected_ones_leave_no_trace_on_the_ticket()
+    {
+        var s = await SetUpAsync();
+        var scanning = FakeClamd.Host(factory, "scan", Clamd.Port);
+        using var lead = await FakeClamd.LoginAsync(scanning, s.Lead.Email!);
+        using var viewer = await FakeClamd.LoginAsync(scanning, s.Viewer.Email!);
+        var ticket = await TakeAsync(lead, await TicketAsync(lead, s));
+        var reply = await MessageAsync(lead, ticket.Id, "reply", "Ektedir.");
+        var note = await MessageAsync(lead, ticket.Id, "note", "İç not.");
+
+        var clean = Marked();
+        var added = await UploadOkAsync(lead, ticket.Id, reply.Id, "temiz.pdf", clean);
+        Assert.Equal("Clean", added.ScanStatus);
+        Assert.Equal("Clean", Assert.Single(await AttachmentsAsync(lead, ticket.Id)).ScanStatus);
+        Assert.Equal(clean, await DownloadAsync(lead, ticket.Id, added.Id));
+
+        var before = await GetAsync(lead, ticket.Id);
+        var history = await HistoryAsync(lead, ticket.Id);
+        var rejected = await UploadAsync(lead, ticket.Id, reply.Id, "zararli.pdf", Marked(FakeClamd.Infected));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+        var body = await rejected.Content.ReadAsStringAsync();
+        Assert.Contains("\"file\"", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeClamd.Signature, body, StringComparison.Ordinal);
+        Assert.Equal(before.Version, (await GetAsync(lead, ticket.Id)).Version);
+        Assert.Equal(history.Count, (await HistoryAsync(lead, ticket.Id)).Count);
+        Assert.Single(await AttachmentsAsync(lead, ticket.Id));
+        Assert.Equal(1, await factory.ScalarAsync<int>(s.Tenant.Id, "SELECT COUNT(*) FROM core.StoredFiles"));
+        Assert.Equal(1, await RejectionCountAsync(s.Tenant.Id));
+
+        // Yetki: ekleyemeyenin isteği tarayıcıya gitmez.
+        var unseen = Marked();
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(viewer, ticket.Id, reply.Id, "izin.pdf", unseen)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await UploadAsync(viewer, ticket.Id, note.Id, "ic.pdf", unseen)).StatusCode);
+        Assert.DoesNotContain(Clamd.Streams, sent => sent.AsSpan().SequenceEqual(unseen));
+    }
+
+    [Fact]
+    public async Task Rejected_attachment_requests_from_a_read_only_license_another_tenant_or_no_session_never_reach_the_scanner()
+    {
+        var s = await SetUpAsync();
+        var other = await SetUpAsync();
+        using var setup = await LoginAsync(s.Lead);
+        using var otherSetup = await LoginAsync(other.Lead);
+        var ticket = await TakeAsync(setup, await TicketAsync(setup, s));
+        var reply = await MessageAsync(setup, ticket.Id, "reply", "Ek bekleniyor.");
+        var otherTicket = await TakeAsync(otherSetup, await TicketAsync(otherSetup, other));
+        var otherReply = await MessageAsync(otherSetup, otherTicket.Id, "reply", "Ek bekleniyor.");
+
+        // Yalnız bu teste ait sahte sunucu: bağlantı sayacı başka testlerden etkilenmez.
+        var clamd = FakeClamd.Start();
+        var scanning = FakeClamd.Host(factory, "scan-count", clamd.Port);
+        await factory.SetEntitlementEndAsync(s.Tenant.Id, "support", DateTimeOffset.UtcNow.AddDays(-400));
+        using var readOnly = await FakeClamd.LoginAsync(scanning, s.Lead.Email!);
+        using var foreign = await FakeClamd.LoginAsync(scanning, other.Lead.Email!);
+        using var anonymous = scanning.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(readOnly, ticket.Id, reply.Id, "salt-okunur.pdf", Marked())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await UploadAsync(foreign, ticket.Id, reply.Id, "sizinti.pdf", Marked())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await UploadAsync(foreign, otherTicket.Id, reply.Id, "sizinti.pdf", Marked())).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await UploadAsync(anonymous, ticket.Id, reply.Id, "oturumsuz.pdf", Marked())).StatusCode);
+        Assert.Equal(0, clamd.Connections);
+
+        // Sayaç gerçekten bağlı: izinli istek tarayıcıya bir kez gider.
+        await UploadOkAsync(foreign, otherTicket.Id, otherReply.Id, "izinli.pdf", Marked());
+        Assert.Equal(1, clamd.Connections);
+    }
+
+    [Fact]
+    public async Task The_legacy_attachment_move_does_not_scan_and_runs_while_the_scanner_is_unreachable()
+    {
+        var s = await SetUpAsync();
+        using var lead = await LoginAsync(s.Lead);
+        var ticket = await TicketAsync(lead, s);
+        var reply = await MessageAsync(lead, ticket.Id, "reply", "Eski ek.");
+        var attachment = await UploadOkAsync(lead, ticket.Id, reply.Id, "eski.pdf", Pdf);
+        await MakeLegacyAsync(s.Tenant.Id, attachment.Id, Pdf);
+        var down = FakeClamd.Host(factory, "scan-down", FakeClamd.ClosedPort());
+
+        var (run, skipped) = await new SupportJobsRunner(down.Services).RunTenantAsync(s.Tenant.Id, CancellationToken.None);
+
+        Assert.False(skipped);
+        Assert.Equal(1, run!.AttachmentsMoved);
+        Assert.Equal("NotScanned", Assert.Single(await AttachmentsAsync(lead, ticket.Id)).ScanStatus);
+        Assert.Equal(Pdf, await DownloadAsync(lead, ticket.Id, attachment.Id));
+    }
+
     // ---- Gelen kanal
 
     private static InboundMessageRequest Email(string id, string from, string subject = "Faturam hatalı", string body = "Merhaba, faturamda hata var.", string? inReplyTo = null,

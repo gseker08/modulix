@@ -89,7 +89,7 @@ internal sealed partial class DocumentTemplateAdministration
         if (input.Attach)
         {
             using MemoryStream stream = new(content, writable: false);
-            RecordResult<StoredFileInfo> added = await files.AddAsync(
+            RecordResult<StoredFileInfo> added = await files.AddGeneratedAsync(
                 new RecordRef(template.EntityKey, input.RecordId), filled.FileName, stream, cancellationToken);
             if (added.Error is { } error)
             {

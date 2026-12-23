@@ -25,6 +25,7 @@ public enum AuditOperation
     AccessKeyRevoked = 21,
     AiToolCalled = 22,
     Viewed = 23,
+    UploadRejected = 24,
 }
 
 public enum AuditSource
@@ -109,6 +110,7 @@ public static class AuditText
         AuditOperation.AccessKeyRevoked => "Erişim anahtarını iptal etti",
         AuditOperation.AiToolCalled => "Yapay zekâ aracı çağırdı",
         AuditOperation.Viewed => "Görüntüledi",
+        AuditOperation.UploadRejected => "Dosyayı reddetti",
         _ => action.ToString(),
     };
 
