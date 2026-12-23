@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 
@@ -15,6 +16,24 @@ public static class ReadAuditRules
     private const string Suffix = ".audit.viewed";
 
     public static string SettingKey(string moduleKey) => moduleKey + Suffix;
+
+    /// <summary>Okuma denetimi ayar anahtarlarının soneki; sorgu süzgecinde kullanılır.</summary>
+    public const string SettingKeySuffix = Suffix;
+
+    /// <summary>
+    /// Denetim ayarlarını (giriş kaydı ve okuma denetimi listeleri) yalnız ayar yöneticisi ve denetim okuru görür:
+    /// hangi kayıt türlerinin izlendiği yetkisiz üyeye açılmaz (ADR-0074).
+    /// </summary>
+    public static async Task<bool> CanSeeAuditSettingsAsync(ICurrentAccess access, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        return await access.HasPermissionAsync(CoreModule.Permissions.ManageSettings, cancellationToken)
+            || await access.HasPermissionAsync(CoreModule.Permissions.ReadAudit, cancellationToken);
+    }
+
+    /// <summary>Anahtar denetim ayarı mı (giriş kaydı ya da bir modülün okuma denetimi)?</summary>
+    public static bool IsAuditSettingKey(string settingKey) =>
+        settingKey == CoreModule.SettingKeys.AuditSignIns || ModuleOfSettingKey(settingKey) is not null;
 
     /// <summary>Ayar anahtarı bir modülün okuma denetimi ayarıysa modül anahtarı, değilse <c>null</c>.</summary>
     public static string? ModuleOfSettingKey(string settingKey) =>

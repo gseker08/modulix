@@ -51,11 +51,9 @@ public static class SettingsEndpoints
         IReadOnlyList<TenantSettingValue> values = await tenantSettings.GetAsync(ct);
 
         // Hangi kayıt türlerinin ve girişlerin izlendiğini yetkisiz üye görmez.
-        if (!await access.HasPermissionAsync(CoreModule.Permissions.ManageSettings, ct)
-            && !await access.HasPermissionAsync(CoreModule.Permissions.ReadAudit, ct))
+        if (!await ReadAuditRules.CanSeeAuditSettingsAsync(access, ct))
         {
-            values = [.. values.Where(v => v.Definition.Key != CoreModule.SettingKeys.AuditSignIns
-                && ReadAuditRules.ModuleOfSettingKey(v.Definition.Key) is null)];
+            values = [.. values.Where(v => !ReadAuditRules.IsAuditSettingKey(v.Definition.Key))];
         }
 
         return ToResponse(values, await logo.GetInfoAsync(ct), await BundleAsync(language, texts, ct));

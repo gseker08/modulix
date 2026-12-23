@@ -103,6 +103,34 @@ public class ReadAuditTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
         using var manager = await MemberAsync(tenant, ManageSettings);
         using var auditor = await MemberAsync(tenant, ReadAudit);
         using var member = await MemberAsync(tenant, CompaniesRead);
+        await SaveAsync(manager, CompanyViews, Company, 0);
+        await SaveAsync(manager, SignIns, "false", 0);
+        const string Records = "/api/records/core.tenant-setting";
+        var hidden = new List<Guid>();
+
+        foreach (var client in new[] { manager, auditor })
+        {
+            var page = (await client.GetFromJsonAsync<RecordPageResponse>($"{Records}?pageSize=100"))!;
+            Assert.Equal(page.Items.Count, page.TotalCount);
+            hidden = [.. page.Items
+                .Where(i => i.Values["key"]!.GetValue<string>() is CompanyViews or SignIns)
+                .Select(i => i.Id)];
+            Assert.Equal(2, hidden.Count);
+            foreach (var id in hidden)
+            {
+                Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Records}/{id}")).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Records}/{id}/history")).StatusCode);
+            }
+        }
+
+        var filtered = (await member.GetFromJsonAsync<RecordPageResponse>($"{Records}?pageSize=100"))!;
+        Assert.DoesNotContain(filtered.Items, i => hidden.Contains(i.Id));
+        Assert.Equal(filtered.Items.Count, filtered.TotalCount);
+        foreach (var id in hidden)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"{Records}/{id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"{Records}/{id}/history")).StatusCode);
+        }
 
         foreach (var client in new[] { manager, auditor })
         {

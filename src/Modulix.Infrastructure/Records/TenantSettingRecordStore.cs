@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
@@ -21,7 +22,8 @@ internal sealed class TenantSettingRecordStore(
     IModuleEntitlements entitlements,
     ITenantContextAccessor tenantAccessor,
     ICompanyContextAccessor companyAccessor,
-    Modulix.Core.Contracts.Modules.IFeatureAccess features) : IRecordStore
+    Modulix.Core.Contracts.Modules.IFeatureAccess features,
+    ICurrentAccess access) : IRecordStore
 {
     public const string Key = "core.tenant-setting";
 
@@ -32,7 +34,10 @@ internal sealed class TenantSettingRecordStore(
 
     public string FeatureKey => "core.settings";
 
-    /// <summary>Ayarları her üye okur (ekranlar dil, para birimi gibi değerlere bakar); yazmak için izin gerekir.</summary>
+    /// <summary>
+    /// Ayarları her üye okur (ekranlar dil, para birimi gibi değerlere bakar); yazmak için izin gerekir. Denetim ayarları
+    /// bunun dışındadır: izinsiz üyeye <see cref="ReadableAsync"/> vermez.
+    /// </summary>
     public string? PermissionFor(RecordOperation operation) =>
         operation == RecordOperation.Read ? null : CoreModule.Permissions.ManageSettings;
 
@@ -82,13 +87,14 @@ internal sealed class TenantSettingRecordStore(
 
     public async Task<RecordData?> FindAsync(Guid id, CancellationToken cancellationToken)
     {
-        var setting = await db.TenantSettings.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+        var source = await ReadableAsync(cancellationToken);
+        var setting = await source.SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
         return setting is null ? null : ToData(setting);
     }
 
     public async Task<RecordPage> QueryAsync(RecordQuery query, CancellationToken cancellationToken)
     {
-        var source = db.TenantSettings.AsNoTracking();
+        var source = await ReadableAsync(cancellationToken);
         var total = await source.CountAsync(cancellationToken);
         var items = await source
             .OrderBy(s => s.Key)
@@ -97,6 +103,15 @@ internal sealed class TenantSettingRecordStore(
             .ToListAsync(cancellationToken);
 
         return new RecordPage(items.Select(ToData).ToList(), query.Page, query.PageSize, total);
+    }
+
+    // Süzgeç sorgudadır: liste, toplam sayı, tekil kayıt ve (tekil kayda bakan) geçmiş aynı kuralı izler (ADR-0074).
+    private async Task<IQueryable<TenantSetting>> ReadableAsync(CancellationToken cancellationToken)
+    {
+        var source = db.TenantSettings.AsNoTracking();
+        return await ReadAuditRules.CanSeeAuditSettingsAsync(access, cancellationToken)
+            ? source
+            : source.Where(s => s.Key != CoreModule.SettingKeys.AuditSignIns && !s.Key.EndsWith(ReadAuditRules.SettingKeySuffix));
     }
 
     public async Task<RecordData> CreateAsync(JsonObject values, CancellationToken cancellationToken)
