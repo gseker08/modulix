@@ -188,6 +188,11 @@ public sealed class RecordPipeline(
         }
 
         using var reason = commandContext?.Enter(command.Reason);
+
+        // Depo oluştururken belge numarası alabilir (ADR-0049); sayaç yalnızca açık işlemin içinde kayıtla birlikte kesinleşir. Kayıt sonradan
+        // reddedilirse (kapsam dışı sorumlu, mükerrer anahtar) işlem commit edilmeden atılır ve numara boşa harcanmaz. Dış işlem varsa (RunAtomicAsync)
+        // yenisi açılmaz, sonucu o belirler.
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
             var created = await store.CreateAsync(values, cancellationToken);
@@ -210,6 +215,11 @@ public sealed class RecordPipeline(
             }
 
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
             return RecordResult<RecordData>.Ok(Present(created, hidden, custom));
         }
         catch (RecordValidationException invalid)
