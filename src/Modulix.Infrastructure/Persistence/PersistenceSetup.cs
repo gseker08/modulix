@@ -223,6 +223,7 @@ public static class PersistenceSetup
         // Giden webhook (ADR-0064): yönetim, olaydan teslim satırı, teslim işi; taşıyıcı iç ağ engelini bağlantı anında uygular.
         services.AddSingleton<Modulix.Core.Webhooks.IWebhookTransport, Modulix.Infrastructure.Webhooks.HttpWebhookTransport>();
         services.AddSingleton<Modulix.Infrastructure.Webhooks.WebhookSecretProtector>();
+        services.AddSingleton<Modulix.Infrastructure.Webhooks.WebhookMetrics>();
         services.AddScoped<Modulix.Infrastructure.Webhooks.WebhookSender>();
         services.AddScoped<Modulix.Core.Webhooks.IWebhookAdministration, Modulix.Infrastructure.Webhooks.WebhookAdministration>();
         services.AddScoped<Modulix.Core.Webhooks.IWebhookOutbox, Modulix.Infrastructure.Webhooks.WebhookOutbox>();
