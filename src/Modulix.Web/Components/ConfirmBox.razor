@@ -1,10 +1,10 @@
 @* Yıkıcı eylem onayı (docs/design-system/component-catalog.md → ConfirmBox): eylem ayrı bir adımda onaylanır. Kutu, satırın
    ya da düğmenin yerinde açılır; onay düğmesi düz kırmızıdır (btn-danger; yıkıcı olmayan onayda Destructive="false" ile
-   birincil), "Vazgeç" kutuyu kapatır. Açılınca odak
+   nötr btn-tonal), "Vazgeç" kutuyu kapatır. Açılınca odak
    "Vazgeç"e gelir: Enter'a yanlışlıkla basmak silmez. *@
 <div class="alert alert-warning confirm" role="alertdialog" aria-label="@Text" @onkeydown="OnKeyDown">
     <p>@Text</p>
-    <button type="button" class="btn @(Destructive ? "btn-danger" : "btn-primary")" disabled="@Busy" aria-busy="@(Busy ? "true" : "false")" @onclick="Confirm">@(ConfirmLabel ?? Texts.Get("common.delete"))</button>
+    <button type="button" class="btn @(Destructive ? "btn-danger" : "btn-tonal")" disabled="@Busy" aria-busy="@(Busy ? "true" : "false")" @onclick="Confirm">@(ConfirmLabel ?? Texts.Get("common.delete"))</button>
     <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @ref="cancel" @onclick="Cancel">@Texts.Get("common.confirm.cancel")</button>
 </div>
 
