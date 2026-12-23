@@ -44,18 +44,20 @@ Bu doygun renkler küçük metinde kullanılmaz. Rozet ve uyarılarda açık zem
 
 | Ton | Zemin / metin (açık) | Kontrast |
 |---|---|---|
-| `--mx-tone-neutral-*` | `#EEF2F7` / `#475569` | 6.7:1 |
-| `--mx-tone-brand-*` | `#E6F2FA` / `#0B5C87` | 6.4:1 |
+| `--mx-tone-neutral-*` | `#F0F0F2` / `#4B4B53` | 7.6:1 |
+| `--mx-tone-brand-*` | `#ECECEE` / `#27272A` | 12.6:1 |
 | `--mx-tone-info-*` | `#E0F2FE` / `#075985` | AA |
 | `--mx-tone-success-*` | `#D1FAE5` / `#065F46` | 6.8:1 |
 | `--mx-tone-warning-*` | `#FEF3C7` / `#92400E` | 6.4:1 |
 | `--mx-tone-danger-*` | `#FEE2E2` / `#991B1B` | 6.8:1 |
 | `--mx-tone-violet-*` | `#EDE9FE` / `#5B21B6` | 7.6:1 |
-| `--mx-tone-teal-*` | `#DDF6F7` / `#0B6368` | 6.2:1 |
+| `--mx-tone-teal-*` | `#ECECEE` / `#3F3F46` | 8.9:1 |
+
+Nötr tonal yüzeylerin hover/basılı zemini (`btn-tonal`, satır eylemleri, etiket kaldırma düğmesi) `--mx-border-strong`dur (açık `#C4C4C9`, koyu `#48484E`; `--mx-tone-brand-fg` ile AA). `--mx-tone-info-*` yalnızca bilgi rozeti ve uyarısı içindir.
 
 Aktivite aileleri bu tonlara bağlıdır (`fam-*` sınıfları `--fam-bg` / `--fam-fg` verir): görev → teal, arama → violet, toplantı → info, ziyaret → warning, e-posta → success, meşgul (özel) → neutral.
 
-Koyu temada her ton koyu zemin + açık metin olarak yeniden tanımlıdır (en düşük 8:1 civarı; marka tonu `#0E3652` / `#9EDCFF` 8.5:1).
+Koyu temada her ton koyu zemin + açık metin olarak yeniden tanımlıdır (en düşük 8:1 civarı; marka tonu `#2A2A2E` / `#EDEDEF` 12.2:1).
 
 ## Tipografi
 

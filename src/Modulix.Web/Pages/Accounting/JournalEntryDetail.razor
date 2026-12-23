@@ -94,7 +94,7 @@
                             }
                             @if (Value("sourceNumber") is { Length: > 0 } sourceNumber)
                             {
-                                <div><dt>@Texts.Get("accounting.journal.source-document")</dt><dd>@sourceNumber</dd></div>
+                                <div><dt>@Texts.Get("accounting.journal.source-document")</dt><dd>@(IsFxRevaluation ? AccountingLabels.Date(sourceNumber) : sourceNumber)</dd></div>
                             }
                             @if (Value("reverseReason") is { Length: > 0 } reason)
                             {
