@@ -1,0 +1,236 @@
+@page "/yonetim/sistem-duyurulari"
+@page "/yonetim/sistem-duyurulari/{Id:guid}"
+@using Modulix.Shared.Announcements
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.admin.system-announcements") · Modulix</PageTitle>
+
+@* Firmaya gelen sistem duyuruları (ADR-0073): Güncel / Geçmiş listesi ve ayrıntı. Yönetim izinlerinden biri gerekir (sunucuda
+   denetlenir). Ayrıntı açılınca duyuru okundu yazılır (okuma uç noktası yazmaz). *@
+<AuthGate AnyPermission="CoreAccess.AdministrationPermissions">
+    @if (Id is not null)
+    {
+        <a class="back-link" href="yonetim/sistem-duyurulari">← @Texts.Get("nav.app.admin.system-announcements")</a>
+        <Notice Text="@message" Failed="true" />
+        @if (detail is { } item && item.Id == Id)
+        {
+            <PageHeader Title="@item.Title" Icon="megaphone" />
+            <section class="section-card">
+                <div class="section-card-body">
+                    <p>
+                        <span class="badge @SystemAnnouncementText.KindBadge(item.Kind)">@SystemAnnouncementText.Kind(item.Kind)</span>
+                        <span class="text-muted">@Period(item.StartsAt, item.EndsAt)</span>
+                    </p>
+                    <p class="preline mb-0">@item.Body</p>
+                </div>
+            </section>
+        }
+        else if (message is null)
+        {
+            <LoadingState />
+        }
+    }
+    else
+    {
+        <PageHeader Title="@Texts.Get("nav.app.admin.system-announcements")" Icon="megaphone" Subtitle="@Texts.Get("system-announcement.inbox.subtitle")" />
+
+        <ViewTabs Items="Views" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("system-announcement.views")" />
+
+        <Notice Text="@message" Failed="true" />
+
+        <div class="list-toolbar">
+            @if (view == CurrentView && page is { UnreadCount: > 0 })
+            {
+                <span class="text-muted" role="status">@Texts.Get("system-announcement.unreadCount", page.UnreadCount)</span>
+            }
+            <GridColumnPicker State="grid" Changed="@(() => Task.CompletedTask)" />
+            @if (view == CurrentView)
+            {
+                <button type="button" class="btn btn-outline-secondary" disabled="@(busy || page is not { UnreadCount: > 0 })" @onclick="ReadAllAsync">
+                    <AppIcon Name="check" Size="16" /> @Texts.Get("system-announcement.readAll")
+                </button>
+            }
+        </div>
+
+        @if (page is null)
+        {
+            @if (message is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+        }
+        else if (page.Items.Count == 0)
+        {
+            <EmptyState Icon="megaphone" Title="@Texts.Get(view == CurrentView ? "system-announcement.inbox.emptyCurrent" : "system-announcement.inbox.emptyPast")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.admin.system-announcements")</caption>
+                <thead>
+                    <tr>
+                        @foreach (GridColumnDef column in grid.VisibleColumns)
+                        {
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (SystemAnnouncementListItemDto row in page.Items)
+                    {
+                        <tr @key="row.Id">
+                            @foreach (GridColumnDef column in grid.VisibleColumns)
+                            {
+                                <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">
+                                    @switch (column.Key)
+                                    {
+                                        case "title":
+                                            <a href="yonetim/sistem-duyurulari/@row.Id">@row.Title</a>
+                                            @if (!row.IsRead)
+                                            {
+                                                <span class="badge stage-open ms-2">@Texts.Get("system-announcement.unread")</span>
+                                            }
+                                            break;
+                                        case "kind":
+                                            <span class="badge @SystemAnnouncementText.KindBadge(row.Kind)">@SystemAnnouncementText.Kind(row.Kind)</span>
+                                            break;
+                                        case "startsAt":
+                                            @CrmLabels.Time(row.StartsAt)
+                                            break;
+                                        case "endsAt":
+                                            @(row.EndsAt is { } end ? CrmLabels.Time(end) : "—")
+                                            break;
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.Total" PageChanged="LoadAsync" />
+        }
+    }
+</AuthGate>
+
+@code {
+    private const string CurrentView = "current";
+    private const string PastView = "past";
+
+    private static IReadOnlyList<ViewOption> Views =>
+    [
+        new(CurrentView, Texts.Get("system-announcement.view.current"), Icon: "megaphone"),
+        new(PastView, Texts.Get("system-announcement.view.past"), Icon: "history"),
+    ];
+
+    private static GridColumnDef[] Columns =>
+    [
+        new("title", Texts.Get("system-announcement.field.title"), "type", "title", "-title", Locked: true),
+        new("kind", Texts.Get("system-announcement.field.kind"), "tag", "kind", "-kind"),
+        new("startsAt", Texts.Get("system-announcement.col.startsAt"), "calendar", "startsAt", "-startsAt"),
+        new("endsAt", Texts.Get("system-announcement.col.endsAt"), "clock"),
+    ];
+
+    private readonly GridViewState grid = new("admin.system-announcements", "-startsAt");
+    private SystemAnnouncementPageResponse? page;
+    private SystemAnnouncementDetailDto? detail;
+    private string view = CurrentView;
+    private int pageNumber = 1;
+    private string? message;
+    private bool busy;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    protected override void OnInitialized() => grid.Define(Columns);
+
+    // İki rota aynı bileşendir: listeye her dönüşte okundu durumu yeniden okunur.
+    protected override async Task OnParametersSetAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (!Session.HasActiveTenant || !Session.CanAny(CoreAccess.AdministrationPermissions))
+        {
+            return;
+        }
+
+        message = null;
+        if (Id is { } id)
+        {
+            await OpenAsync(id);
+        }
+        else
+        {
+            await LoadAsync(pageNumber);
+        }
+    }
+
+    private async Task OpenAsync(Guid id)
+    {
+        detail = null;
+        var result = await Api.GetAsync<SystemAnnouncementDetailDto>($"/api/system-announcements/{id}");
+        if (Id != id)
+        {
+            return;
+        }
+
+        (detail, message) = (result.Value, result.Error);
+        if (result.Value is { IsRead: false })
+        {
+            // Okundu yazılamazsa ayrıntı yine gösterilir; duyuru okunmamış kalır.
+            await Api.PostAsync<bool>($"/api/system-announcements/{id}/read", new { });
+        }
+    }
+
+    private async Task LoadAsync(int number)
+    {
+        pageNumber = number;
+        string requested = view;
+        string url = $"/api/system-announcements?page={number}&pageSize={ListPaging.Size}&sort={Uri.EscapeDataString(grid.Sort)}";
+        if (requested == PastView)
+        {
+            url += "&view=past";
+        }
+
+        var result = await Api.GetAsync<SystemAnnouncementPageResponse>(url);
+        // Geç gelen yanıt başka sekmeye yazılmaz.
+        if (requested == view)
+        {
+            (page, message) = (result.Value, result.Error);
+        }
+    }
+
+    private Task ChooseViewAsync(string key)
+    {
+        view = key;
+        page = null;
+        return LoadAsync(1);
+    }
+
+    private Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        return LoadAsync(1);
+    }
+
+    private async Task ReadAllAsync()
+    {
+        busy = true;
+        int unread = page?.UnreadCount ?? 0;
+        var result = await Api.PostAsync<bool>("/api/system-announcements/read-all", new { });
+        if (!result.IsSuccess)
+        {
+            Toasts.Error(result.Error ?? Texts.Get("api.error.unexpected"));
+        }
+
+        await LoadAsync(pageNumber);
+        busy = false;
+        // Okunmamış sayısı azalmadıysa başarı bildirilmez.
+        if (result.IsSuccess && page is { } current && current.UnreadCount < unread)
+        {
+            Toasts.Success(Texts.Get("system-announcement.readAllDone"));
+        }
+    }
+
+    private static string Period(DateTimeOffset start, DateTimeOffset? end) =>
+        end is { } until ? $"{CrmLabels.Time(start)} – {CrmLabels.Time(until)}" : CrmLabels.Time(start);
+}

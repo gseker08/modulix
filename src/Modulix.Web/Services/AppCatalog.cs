@@ -393,6 +393,7 @@ public static class AppCatalog
         new("admin.companies", Admin, "Şirketler", "landmark", "yonetim/sirketler", 50, Permission: CoreAccess.ManageCompanies),
         new("admin.settings", Admin, "Kuruluş ayarları", "wrench", "yonetim/ayarlar", 60, Permission: CoreAccess.ManageSettings, Tone: AppTone.Teal),
         new("admin.usage", Admin, "Kullanım ve plan", "dashboard", "yonetim/kullanim", 61, Permission: CoreAccess.ManageSettings),
+        new("admin.system-announcements", Admin, "Sistem duyuruları", "megaphone", "yonetim/sistem-duyurulari", 61, AnyPermission: CoreAccess.AdministrationPermissions),
         new("admin.holidays", Admin, "Resmî tatiller", "sun", "yonetim/resmi-tatiller", 62, Permission: CoreAccess.ManageHolidays),
         new("admin.exchange-rates", Admin, "Döviz kurları", "landmark", "yonetim/doviz-kurlari", 62, Permission: CoreAccess.ManageExchangeRates), // ADR-0049 dilim 5a; CRM'den taşındı
         new("admin.numbering", Admin, "Belge numaraları", "hash", "yonetim/belge-numaralari", 63, Permission: CoreAccess.ManageNumbering), // ADR-0049 dilim 2b
@@ -421,5 +422,6 @@ public static class AppCatalog
         new("platform.gtip", Platform, "GTİP kataloğu", "clipboard-list", "platform/gtip", 47, PlatformOnly: true),
         new("platform.regime-profiles", Platform, "Rejim profilleri", "shield", "platform/rejim-profilleri", 48, PlatformOnly: true),
         new("platform.events", Platform, "Olaylar", "zap", "platform/olaylar", 50, PlatformOnly: true),
+        new("platform.system-announcements", Platform, "Sistem duyuruları", "megaphone", "platform/sistem-duyurulari", 49, PlatformOnly: true),
     ];
 }

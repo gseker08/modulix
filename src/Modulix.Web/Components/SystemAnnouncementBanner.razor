@@ -1,0 +1,118 @@
+@using System.Text.Json
+@using Modulix.Shared.Announcements
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+
+@* Üst bant (ADR-0073): her üyeye, sunucunun seçtiği en çok 3 güncel duyuru. Metin düz metin basılır. Okunamazsa sessizce boş kalır;
+   kabuk bundan etkilenmez. *@
+@foreach (SystemAnnouncementBannerDto item in items)
+{
+    <div @key="item.Id" class="alert @SystemAnnouncementText.BannerTone(item.Kind) d-flex align-items-start gap-2" role="@(item.Kind == SystemAnnouncementKindDto.Outage ? "alert" : "status")">
+        <div class="flex-grow-1">
+            <strong>@SystemAnnouncementText.Kind(item.Kind): @item.Title</strong>
+            <div class="preline">@item.Body</div>
+            @if (Session.CanAny(CoreAccess.AdministrationPermissions))
+            {
+                <a href="yonetim/sistem-duyurulari/@item.Id">@Texts.Get("system-announcement.banner.details")</a>
+            }
+        </div>
+        @if (item.IsDismissible)
+        {
+            <IconAction Icon="x" Label="@Texts.Get("system-announcement.banner.dismiss")" OnClick="() => DismissAsync(item.Id)" />
+        }
+    </div>
+}
+
+@code {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(2);
+
+    private readonly HashSet<Guid> dismissed = [];
+    private IReadOnlyList<SystemAnnouncementBannerDto> items = [];
+    private string? shownFor;
+    private string? loadingFor;
+    private string? loadedFor;
+    private DateTime readAt;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += OnChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+        await Session.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private void OnChanged() => Reload(navigated: false);
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => Reload(navigated: true);
+
+    private void Reload(bool navigated) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync(navigated);
+        StateHasChanged();
+    });
+
+    // Kişi ya da firma değişince hemen, gezinmede en az RefreshInterval arayla yeniden okunur.
+    private async Task LoadAsync(bool navigated = false)
+    {
+        string? key = Session is { HasActiveTenant: true, TwoFactorRequired: false, User: { } user }
+            ? $"{user.UserId}:{user.ActiveTenantId}"
+            : null;
+        bool changed = key != shownFor;
+        if (changed)
+        {
+            (shownFor, loadedFor, items) = (key, null, []);
+        }
+
+        if (key is null || key == loadingFor)
+        {
+            return;
+        }
+
+        if (!changed && (navigated ? DateTime.UtcNow - readAt < RefreshInterval : key == loadedFor))
+        {
+            return;
+        }
+
+        (loadingFor, readAt) = (key, DateTime.UtcNow);
+        try
+        {
+            var result = await Api.GetAsync<List<SystemAnnouncementBannerDto>>("/api/system-announcements/banner");
+            // Başarısız yanıt anahtarı sabitlemez; sonraki fırsatta yeniden denenir.
+            if (key == shownFor && result.IsSuccess)
+            {
+                loadedFor = key;
+                items = [.. (result.Value ?? []).Where(i => !dismissed.Contains(i.Id))];
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or TaskCanceledException)
+        {
+            // Bant yardımcı bilgidir; okunamazsa gösterilmez.
+        }
+        finally
+        {
+            if (loadingFor == key)
+            {
+                loadingFor = null;
+            }
+        }
+    }
+
+    private async Task DismissAsync(Guid id)
+    {
+        var result = await Api.PostAsync<bool>($"/api/system-announcements/{id}/dismiss", new { });
+        if (result.IsSuccess)
+        {
+            // Yoldaki eski bir okuma kapatılan duyuruyu geri getirmesin.
+            dismissed.Add(id);
+            items = [.. items.Where(i => i.Id != id)];
+        }
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

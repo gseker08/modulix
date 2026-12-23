@@ -1,0 +1,215 @@
+@using Modulix.Shared.Announcements
+@inject ApiClient Api
+@inject ToastService Toasts
+
+@* Platform sistem duyurusu formu (ADR-0073): sekmeli oluştur/düzenle. Yayınlanan duyuruda hedef, kimler görsün, başlangıç ve e-posta
+   kilitlidir. ReadOnly (geri çekilmiş duyuru ya da yazma rolü olmayan) yalnızca gösterir. *@
+<form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <h2>@Heading</h2>
+    <Notice Text="@message" Failed="true" />
+    <ErrorSummary Errors="errors" />
+
+    <TabBar Tabs="Tabs" State="state" Label="@Texts.Get("form.sections")" />
+
+    <fieldset disabled="@ReadOnly">
+        <TabPanel State="state" Key="@SystemAnnouncementText.ContentTab">
+            <div class="form-grid">
+                <div>
+                    <label class="form-label" for="sa-kind">@Texts.Get("system-announcement.field.kind")</label>
+                    <select id="sa-kind" class="form-select" @bind="form.Kind">
+                        @foreach (SystemAnnouncementKindDto kind in Enum.GetValues<SystemAnnouncementKindDto>())
+                        {
+                            <option value="@kind">@SystemAnnouncementText.Kind(kind)</option>
+                        }
+                    </select>
+                    <FieldError Field="kind" Errors="errors" />
+                </div>
+                <div>
+                    <label class="form-label" for="sa-title">@Texts.Get("system-announcement.field.titleRequired")</label>
+                    <input id="sa-title" class="form-control" maxlength="200" @bind="form.Title" />
+                    <FieldError Field="title" Errors="errors" />
+                </div>
+            </div>
+            <div class="mt-3">
+                <label class="form-label" for="sa-body">@Texts.Get("system-announcement.field.bodyRequired")</label>
+                <textarea id="sa-body" class="form-control" rows="8" maxlength="4000" @bind="form.Body"></textarea>
+                <FieldError Field="body" Errors="errors" />
+            </div>
+        </TabPanel>
+
+        <TabPanel State="state" Key="@SystemAnnouncementText.TargetTab">
+            @if (Published)
+            {
+                <p class="text-muted">@Texts.Get("system-announcement.locked")</p>
+            }
+            <div class="form-grid">
+                <div>
+                    <label class="form-label" for="sa-target">@Texts.Get("system-announcement.field.target")</label>
+                    <select id="sa-target" class="form-select" disabled="@Published" @bind="form.TargetKind">
+                        <option value="@SystemAnnouncementTargetKindDto.All">@Texts.Get("system-announcement.target.all")</option>
+                        <option value="@SystemAnnouncementTargetKindDto.Selected">@Texts.Get("system-announcement.target.selected")</option>
+                        <option value="@SystemAnnouncementTargetKindDto.Module">@Texts.Get("system-announcement.target.module")</option>
+                    </select>
+                    <FieldError Field="targetKind" Errors="errors" />
+                </div>
+                @if (form.TargetKind == SystemAnnouncementTargetKindDto.Module)
+                {
+                    <div>
+                        <label class="form-label" for="sa-module">@Texts.Get("system-announcement.field.module")</label>
+                        <select id="sa-module" class="form-select" disabled="@Published" @bind="form.ModuleKey">
+                            <option value="">@Texts.Get("system-announcement.field.modulePick")</option>
+                            @foreach (PlatformModuleDto module in Modules)
+                            {
+                                <option value="@module.Key">@module.DisplayName</option>
+                            }
+                        </select>
+                        <FieldError Field="moduleKey" Errors="errors" />
+                    </div>
+                }
+                <div>
+                    <label class="form-label" for="sa-audience">@Texts.Get("system-announcement.field.audience")</label>
+                    <select id="sa-audience" class="form-select" disabled="@Published" @bind="form.Audience">
+                        <option value="@SystemAnnouncementAudienceDto.AllUsers">@Texts.Get("system-announcement.audience.all")</option>
+                        <option value="@SystemAnnouncementAudienceDto.Administrators">@Texts.Get("system-announcement.audience.administrators")</option>
+                    </select>
+                    <FieldError Field="audience" Errors="errors" />
+                </div>
+                <div>
+                    <label class="form-label" for="sa-starts">@Texts.Get("system-announcement.field.startsAt")</label>
+                    <input id="sa-starts" class="form-control" type="datetime-local" disabled="@Published" @bind="form.StartsAt" />
+                    <div class="form-text">@Texts.Get("system-announcement.field.startsAtHint")</div>
+                    <FieldError Field="startsAt" Errors="errors" />
+                </div>
+                <div>
+                    <label class="form-label" for="sa-ends">@Texts.Get("system-announcement.field.endsAt")</label>
+                    <input id="sa-ends" class="form-control" type="datetime-local" @bind="form.EndsAt" />
+                    <div class="form-text">@Texts.Get("system-announcement.field.endsAtHint")</div>
+                    <FieldError Field="endsAt" Errors="errors" />
+                </div>
+            </div>
+            @if (form.TargetKind == SystemAnnouncementTargetKindDto.Selected)
+            {
+                <div class="mt-3">
+                    <label class="form-label" for="sa-tenants">@Texts.Get("system-announcement.field.tenants")</label>
+                    <PickField TKey="Guid" Id="sa-tenants" Title="@Texts.Get("system-announcement.field.tenants")" Disabled="@(Published || ReadOnly)"
+                               Items="TenantItems" Selected="form.TenantIds" SelectedChanged="keys => form.TenantIds = [.. keys]" />
+                    <FieldError Field="targetTenantIds" Errors="errors" />
+                </div>
+            }
+            <div class="form-check mt-3">
+                <input id="sa-banner" class="form-check-input" type="checkbox" @bind="form.ShowBanner" />
+                <label class="form-check-label" for="sa-banner">@Texts.Get("system-announcement.field.showBanner")</label>
+            </div>
+            <div class="form-check">
+                <input id="sa-dismissible" class="form-check-input" type="checkbox" @bind="form.IsDismissible" />
+                <label class="form-check-label" for="sa-dismissible">@Texts.Get("system-announcement.field.dismissible")</label>
+            </div>
+            <div class="form-check">
+                <input id="sa-email" class="form-check-input" type="checkbox" disabled="@Published" @bind="form.SendEmail" />
+                <label class="form-check-label" for="sa-email">@Texts.Get("system-announcement.field.sendEmail")</label>
+                <FieldError Field="sendEmail" Errors="errors" />
+            </div>
+        </TabPanel>
+    </fieldset>
+
+    <div class="form-actions">
+        <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get(ReadOnly ? "system-announcement.close" : "common.cancel")</button>
+        @if (!ReadOnly)
+        {
+            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        }
+    </div>
+</form>
+
+@code {
+    private readonly TabState state = new(SystemAnnouncementText.ContentTab);
+    private SystemAnnouncementForm form = new();
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool busy;
+
+    /// <summary>Düzenlenen duyuru; yeni kayıtta null. Başka kayda geçişte bileşen <c>@@key</c> ile yenilenir.</summary>
+    [Parameter] public PlatformSystemAnnouncementDto? Item { get; set; }
+
+    [Parameter] public bool ReadOnly { get; set; }
+
+    [Parameter] public IReadOnlyList<PlatformModuleDto> Modules { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<PickItem<Guid>> TenantItems { get; set; } = [];
+
+    [Parameter] public EventCallback Saved { get; set; }
+
+    [Parameter] public EventCallback Cancelled { get; set; }
+
+    /// <summary>Çakışmada (409) kaydın güncel hali (okunamazsa null); liste de yenilensin diye.</summary>
+    [Parameter] public EventCallback<PlatformSystemAnnouncementDto?> Conflicted { get; set; }
+
+    private bool Published => Item?.Status == SystemAnnouncementStatusDto.Published;
+
+    private string Heading => Texts.Get(Item is null ? "system-announcement.new" : ReadOnly ? "system-announcement.view" : "system-announcement.edit");
+
+    private IReadOnlyList<TabItem> Tabs =>
+    [
+        new(SystemAnnouncementText.ContentTab, Texts.Get("system-announcement.tab.content"),
+            Errors: SystemAnnouncementText.ErrorsIn(SystemAnnouncementText.ContentTab, errors)),
+        new(SystemAnnouncementText.TargetTab, Texts.Get("system-announcement.tab.target"),
+            Errors: SystemAnnouncementText.ErrorsIn(SystemAnnouncementText.TargetTab, errors)),
+    ];
+
+    protected override void OnInitialized()
+    {
+        if (Item is not null)
+        {
+            form = SystemAnnouncementForm.From(Item);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (ReadOnly || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        SaveSystemAnnouncementRequest request = form.ToRequest(Published, Item?.Version);
+        var result = Item is null
+            ? await Api.PostAsync<PlatformSystemAnnouncementDto>("/api/platform/system-announcements", request)
+            : await Api.PutAsync<PlatformSystemAnnouncementDto>($"/api/platform/system-announcements/{Item.Id}", request);
+        errors = result.FieldErrors.Count > 0 ? result.FieldErrors : null;
+        message = errors is null ? result.Error : null;
+        if (result.IsSuccess)
+        {
+            busy = false;
+            Toasts.Success(Texts.Get("common.saved"));
+            await Saved.InvokeAsync();
+            return;
+        }
+
+        state.RevealFirstFailing(Tabs);
+        if (result.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            await ReloadAfterConflictAsync();
+        }
+
+        busy = false;
+    }
+
+    // Eski sürümle yeniden kaydetmek yine 409 verir: güncel kayıt okunur, form onunla yeniden kurulur.
+    private async Task ReloadAfterConflictAsync()
+    {
+        PlatformSystemAnnouncementDto? current = null;
+        if (Item is not null)
+        {
+            var latest = await Api.GetAsync<PlatformSystemAnnouncementDto>($"/api/platform/system-announcements/{Item.Id}");
+            current = latest.Value;
+            if (current is not null && current.Version != Item.Version)
+            {
+                form = SystemAnnouncementForm.From(current);
+                (errors, message) = (null, Texts.Get("system-announcement.conflictReloaded"));
+            }
+        }
+
+        await Conflicted.InvokeAsync(current);
+    }
+}

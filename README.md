@@ -238,13 +238,15 @@ Platformu işleten ekip için ayrı bir alan: menüde **Platform** (`/platform`)
 
 
 
-### Sistem duyuruları ([ADR-0073](docs/adr/0073-sistem-duyurulari.md)) — sunucu
+### Sistem duyuruları ([ADR-0073](docs/adr/0073-sistem-duyurulari.md))
 
-Platform ekibi bakım, kesinti, sürüm ya da bilgi duyurusu yazar; hedef bütün firmalar, seçili firmalar ya da bir modülü açık firmalardır. Ekranlar sonraki dilimlerdedir.
+Platform ekibi bakım, kesinti, sürüm ya da bilgi duyurusu yazar; hedef bütün firmalar, seçili firmalar ya da bir modülü açık firmalardır.
 
 - Platform: `GET|POST /api/platform/system-announcements`, `GET|PUT|DELETE .../{id}`, `POST .../{id}/publish`, `POST .../{id}/withdraw`. Yazma Operasyon rolü ister; her işlem platform denetim kaydına yazılır. Durumlar Taslak, Yayında, Geri çekildi; yayınlananda hedef, kimler görsün, başlangıç ve e-posta değiştirilemez, yayınlanan silinmez. `PUT`, `publish`, `withdraw` gövdede, `DELETE` sorguda `version` ister (eski sürüm 409).
 - Firma: `GET /api/system-announcements?view=past` (boşsa güncel), `GET .../{id}`, `POST .../read-all` yönetim izni ister. `GET .../banner` (en çok 3; kesinti, bakım, sürüm, bilgi sırasıyla), `POST .../{id}/read` ve `POST .../{id}/dismiss` her üyeye açıktır. Okundu ve kapatıldı üyelik başına ayrı tutulur; destek oturumu yazmaz.
 - "E-posta gönder" seçiliyse yayın anında hedef firmaların etkin yöneticilerine birer e-posta kuyruğa yazılır.
+- Platform ekranı `/platform/sistem-duyurulari`: durum sekmeleri, başlık araması, sekmeli form (İçerik | Hedef ve zamanlama; saatler Türkiye saatiyle), Yayınla / Geri çek / Sil onaylıdır. Operasyon (ve sahip) dışındaki platform rolleri yalnızca görür.
+- Firma ekranı **Yönetim → Sistem duyuruları** (`/yonetim/sistem-duyurulari`): Güncel / Geçmiş, ayrıntı açılınca okundu, "Tümünü okundu işaretle". Güncel duyurular her üyeye üst bantta görünür; kapatılabilenler kapatılır.
 
 ### Denetim kaydı (Y5)
 
