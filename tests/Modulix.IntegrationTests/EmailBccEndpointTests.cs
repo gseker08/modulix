@@ -91,6 +91,20 @@ public sealed class EmailBccEndpointTests(ModulixApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task Unmatched_list_reports_the_sender_verification_state()
+    {
+        Env env = await NewEnvAsync();
+        DateTimeOffset expires = DateTimeOffset.UtcNow.AddDays(10);
+        Guid passed = await SeedMessageAsync(env.Tenant.Id, env.Owner.Id, EmailBccStatus.Unmatched, expires, EmailBccAuthState.Passed);
+        Guid unverified = await SeedMessageAsync(env.Tenant.Id, env.Owner.Id, EmailBccStatus.Unmatched, expires, EmailBccAuthState.Unverified);
+
+        var list = (await env.Client.GetFromJsonAsync<List<EmailBccUnmatchedDto>>($"{Base}/unmatched"))!;
+
+        Assert.Equal("Passed", list.Single(m => m.Id == passed).AuthState);
+        Assert.Equal("Unverified", list.Single(m => m.Id == unverified).AuthState);
+    }
+
+    [Fact]
     public async Task Validation_blocks_disabled_setting_missing_mailbox_and_bad_assignment()
     {
         Env off = await NewEnvAsync(enabled: false);
@@ -231,7 +245,8 @@ public sealed class EmailBccEndpointTests(ModulixApiFactory factory) : IClassFix
     }
 
     // Hedef (posta alıcısı) yerine doğrudan veritabanına yazar; alanların kurucusu içeride olduğundan yansımayla doldurulur.
-    private async Task<Guid> SeedMessageAsync(Guid tenantId, Guid userId, EmailBccStatus status, DateTimeOffset? expiresAt)
+    private async Task<Guid> SeedMessageAsync(
+        Guid tenantId, Guid userId, EmailBccStatus status, DateTimeOffset? expiresAt, EmailBccAuthState authState = EmailBccAuthState.Unverified)
     {
         var message = new EmailBccMessage();
         void Set(string name, object? value) => typeof(EmailBccMessage).GetProperty(name)!.SetValue(message, value);
@@ -243,6 +258,7 @@ public sealed class EmailBccEndpointTests(ModulixApiFactory factory) : IClassFix
         Set(nameof(EmailBccMessage.ReceivedAt), DateTimeOffset.UtcNow);
         Set(nameof(EmailBccMessage.Status), status);
         Set(nameof(EmailBccMessage.ExpiresAt), expiresAt);
+        Set(nameof(EmailBccMessage.AuthState), authState);
         using IServiceScope scope = factory.OpenScope(tenantId);
         ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
         db.Set<EmailBccMessage>().Add(message);

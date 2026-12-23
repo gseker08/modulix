@@ -32,8 +32,8 @@ public sealed class EmailBccTimelineTests(ModulixApiFactory factory) : IClassFix
         Env env = await NewEnvAsync();
         CompanyDto company = await CreateCompanyAsync(env.Client, "BCC Firması");
         ContactDto contact = await CreateContactAsync(env.Client, "Ayşe", "Kaya", company.Id);
-        Guid matched = await SeedAsync(env.Tenant.Id, env.Owner.Id, EmailBccStatus.Matched, "Teklif görüşmesi", company.Id, contact.Id);
-        Guid assigned = await SeedAsync(env.Tenant.Id, env.Owner.Id, EmailBccStatus.Assigned, "Atanan ileti", company.Id, null);
+        Guid matched = await SeedAsync(env.Tenant.Id, env.Owner.Id, EmailBccStatus.Matched, "Teklif görüşmesi", company.Id, contact.Id, EmailBccAuthState.Passed);
+        Guid assigned = await SeedAsync(env.Tenant.Id, env.Owner.Id, EmailBccStatus.Assigned, "Atanan ileti", company.Id, null, EmailBccAuthState.Unverified);
         await SeedAsync(env.Tenant.Id, env.Owner.Id, EmailBccStatus.Unmatched, "Eşleşmeyen ileti", null, null);
 
         CustomerTimelineDto timeline = (await env.Client.GetFromJsonAsync<CustomerTimelineDto>($"/api/crm/companies/{company.Id}/timeline"))!;
@@ -42,6 +42,8 @@ public sealed class EmailBccTimelineTests(ModulixApiFactory factory) : IClassFix
         CustomerTimelineItemDto row = timeline.Items.Single(i => i.RecordId == matched);
         Assert.Equal("Teklif görüşmesi", row.Title);
         Assert.Equal("sahip@firma.example", row.Reference);
+        Assert.Equal("Passed", row.Status);
+        Assert.Equal("Unverified", timeline.Items.Single(i => i.RecordId == assigned).Status);
         Assert.DoesNotContain("Gövde metni", await env.Client.GetStringAsync($"/api/crm/companies/{company.Id}/timeline"));
 
         // Kişi çizelgesinde yalnız kişiye bağlı ileti vardır.
@@ -153,7 +155,9 @@ public sealed class EmailBccTimelineTests(ModulixApiFactory factory) : IClassFix
     }
 
     // Hedef (posta alıcısı) yerine doğrudan veritabanına yazar; alanların kurucusu içeride olduğundan yansımayla doldurulur.
-    private async Task<Guid> SeedAsync(Guid tenantId, Guid userId, EmailBccStatus status, string subject, Guid? companyId, Guid? contactId)
+    private async Task<Guid> SeedAsync(
+        Guid tenantId, Guid userId, EmailBccStatus status, string subject, Guid? companyId, Guid? contactId,
+        EmailBccAuthState authState = EmailBccAuthState.Unverified)
     {
         var message = new EmailBccMessage();
         void Set(string name, object? value) => typeof(EmailBccMessage).GetProperty(name)!.SetValue(message, value);
@@ -164,6 +168,7 @@ public sealed class EmailBccTimelineTests(ModulixApiFactory factory) : IClassFix
         Set(nameof(EmailBccMessage.BodyText), "Gövde metni");
         Set(nameof(EmailBccMessage.ReceivedAt), DateTimeOffset.UtcNow);
         Set(nameof(EmailBccMessage.Status), status);
+        Set(nameof(EmailBccMessage.AuthState), authState);
         Set(nameof(EmailBccMessage.ExpiresAt), EmailBccMessage.ExpiryFor(status, DateTimeOffset.UtcNow));
         using IServiceScope scope = factory.OpenScope(tenantId);
         ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();

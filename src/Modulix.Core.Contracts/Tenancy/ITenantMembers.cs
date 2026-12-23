@@ -12,4 +12,11 @@ public interface ITenantMembers
     Task<IReadOnlyList<TenantMember>> ListActiveAsync(CancellationToken cancellationToken);
 
     Task<bool> IsActiveMemberAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Kullanıcı aktif tenant'ın etkin üyesi mi (destek üyeliği sayılmaz) ve kendi rolleri, modülü açık olan bu izni veriyor mu?
+    /// Çağıranın kimliği (sistem ya da oturumsuz) karışmaz; kullanıcı adına oturumsuz ya da arka planda çalışan yollar içindir.
+    /// Aktif tenant yoksa <c>false</c>.
+    /// </summary>
+    Task<bool> HasPermissionAsync(Guid userId, string permission, CancellationToken cancellationToken);
 }

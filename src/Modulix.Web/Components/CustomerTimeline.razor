@@ -115,6 +115,10 @@
                             {
                                 <span class="badge stage-@SupportLabels.StatusBadge(status)">@SupportLabels.Label(SupportLabels.Statuses, status)</span>
                             }
+                            else if (item.EntityKey == EmailBccLabels.EntityKey)
+                            {
+                                <span class="badge @EmailBccLabels.AuthBadge(status)">@EmailBccLabels.AuthName(status)</span>
+                            }
                             else if (item.EntityKey == MarketingTimelineKeys.Delivery)
                             {
                                 <span class="timeline-meta">@MarketingLabels.DeliveryStatus(status)</span>

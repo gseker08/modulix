@@ -174,6 +174,9 @@ public class CrmRecordStoreValidationTests
 
         public Task<bool> IsActiveMemberAsync(Guid userId, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Doğrulama üyelere erişmemeli.");
+
+        public Task<bool> HasPermissionAsync(Guid userId, string permission, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Doğrulama üyelere erişmemeli.");
     }
 
     // Doğrulama yalnızca anahtarın biçimine bakar; listede olup olmadığını depo yazarken firmanın listesiyle denetler.
