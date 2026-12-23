@@ -75,6 +75,7 @@ internal static class CrmEndpoints
             CrmModule.Permissions.ActivitiesRead, CrmModule.Permissions.ActivitiesWrite);
         ActivityEndpoints.Map(crm);
         CalendarFeedEndpoints.Map(crm);
+        CalendarSyncEndpoints.Map(crm);
         EmailBccEndpoints.Map(crm);
         LeadEndpoints.Map(crm);
         LeadIntakeEndpoints.MapAdmin(crm);

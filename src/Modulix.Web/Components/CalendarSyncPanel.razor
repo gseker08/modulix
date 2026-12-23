@@ -1,0 +1,140 @@
+@* Kişisel takvim hesabı bağlantısı (Google OAuth): durum sorgulanır, bağlanılır ya da bağlantı kesilir.
+   Belirteç istemciye gelmez; kurallar sunucudadır (/api/crm/calendar-sync). Ayar kapalıysa panel çizilmez; eski bağlantı duruyorsa yalnız kesme sunulur. *@
+@using Modulix.Shared.Crm
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject NavigationManager Nav
+
+@if (Session.Can(CrmAccess.ActivitiesRead))
+{
+    @if (loading)
+    {
+        <LoadingState />
+    }
+    else if (status is null)
+    {
+        <div class="alert alert-danger" role="alert">@loadError</div>
+    }
+    else if (CalendarSyncLabels.State(status) is var state && state != "hidden")
+    {
+        <section class="settings-group" aria-label="@Texts.Get("crm.calendar-sync.title")">
+            <h2>@Texts.Get("crm.calendar-sync.title")</h2>
+
+            @if (state == "not-configured")
+            {
+                <p class="text-muted">@Texts.Get("crm.calendar-sync.not-configured")</p>
+            }
+            else
+            {
+                @if (state == "none")
+                {
+                    <p class="text-muted">@Texts.Get("crm.calendar-sync.none")</p>
+                    <button type="button" class="btn btn-tonal" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="ConnectAsync">@Texts.Get("crm.calendar-sync.connect")</button>
+                }
+                else
+                {
+                    @if (state == "reconnect")
+                    {
+                        <div class="alert alert-warning" role="alert">@Texts.Get("crm.calendar-sync.reconnect-warning")</div>
+                    }
+
+                    <p>@Texts.Get("crm.calendar-sync.connected", status.AccountEmail ?? "—", status.ConnectedAt is { } connectedAt ? CrmLabels.Time(connectedAt) : "—")</p>
+                    <div class="d-flex gap-2 flex-wrap">
+                        @if (state == "reconnect")
+                        {
+                            <button type="button" class="btn btn-tonal" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="ReconnectAsync">@Texts.Get("crm.calendar-sync.reconnect")</button>
+                        }
+                        <ConfirmAction Class="btn btn-outline-danger" Question="@Texts.Get("crm.calendar-sync.disconnect-warning")" Disabled="saving" OnConfirm="DisconnectAsync">@Texts.Get("crm.calendar-sync.disconnect")</ConfirmAction>
+                    </div>
+                }
+
+                @if (state != "disconnect-only")
+                {
+                    <div class="form-text mt-3">@Texts.Get("crm.calendar-sync.scope-note")</div>
+                }
+            }
+        </section>
+    }
+}
+
+@code {
+    private const string Url = "/api/crm/calendar-sync";
+
+    private CalendarSyncStatusDto? status;
+    private string? loadError;
+    private bool loading = true;
+    private bool saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.Can(CrmAccess.ActivitiesRead))
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        ApiResult<CalendarSyncStatusDto> result = await Api.GetAsync<CalendarSyncStatusDto>(Url);
+        status = result.Value;
+        loadError = result.Error;
+        loading = false;
+    }
+
+    private async Task ConnectAsync()
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<CalendarSyncConnectDto> result = await Api.PostAsync<CalendarSyncConnectDto>($"{Url}/connect/google", new { });
+        if (result.Value is { } connect)
+        {
+            // Sayfa sağlayıcıya gidiyor; düğme meşgul kalır.
+            Nav.NavigateTo(connect.AuthorizationUrl, forceLoad: true);
+            return;
+        }
+
+        saving = false;
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+
+    // Sunucu etkin bağlantı varken yenisini başlatmaz: önce bozuk bağlantı kesilir.
+    private async Task ReconnectAsync()
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<bool> result = await Api.DeleteAsync(Url);
+        saving = false;
+        if (!result.IsSuccess)
+        {
+            Toasts.Error(result.Error ?? string.Empty);
+            return;
+        }
+
+        await ConnectAsync();
+        if (!saving)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task DisconnectAsync()
+    {
+        if (saving) { return; }
+        saving = true;
+        ApiResult<bool> result = await Api.DeleteAsync(Url);
+        saving = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.calendar-sync.disconnected"));
+            await LoadAsync();
+            return;
+        }
+
+        Toasts.Error(result.Error ?? string.Empty);
+    }
+}

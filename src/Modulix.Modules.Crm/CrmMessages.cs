@@ -1235,6 +1235,37 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.endpoint.form-not-submitted", "Form gönderilemedi.");
     }
 
+    /// <summary>Takvim eşitleme (harici hesap bağlantısı).</summary>
+    public static class CalendarSync
+    {
+        public static ServerMessage ViaService =>
+            ServerMessage.Of("crm.server.calendar-sync.via-service", "Takvim bağlantısı yalnızca takvim eşitleme eylemleriyle kurulur ya da kesilir.");
+
+        public static ServerMessage Disabled =>
+            ServerMessage.Of("crm.server.calendar-sync.disabled", "Takvim eşitleme firma ayarlarından kapalı.");
+
+        public static ServerMessage NotConfigured =>
+            ServerMessage.Of("crm.server.calendar-sync.not-configured", "Takvim eşitleme bu kurulumda yapılandırılmamış.");
+
+        public static ServerMessage NotMember =>
+            ServerMessage.Of("crm.server.calendar-sync.not-member", "Takvim hesabını yalnızca firmanın etkin üyeleri bağlayabilir.");
+
+        public static ServerMessage StateInvalid =>
+            ServerMessage.Of("crm.server.calendar-sync.state-invalid", "Bağlanma isteği geçersiz ya da süresi dolmuş. Bağlanmayı yeniden başlatın.");
+
+        public static ServerMessage StateUsed =>
+            ServerMessage.Of("crm.server.calendar-sync.state-used", "Bu bağlanma isteği daha önce kullanılmış. Bağlanmayı yeniden başlatın.");
+
+        public static ServerMessage AlreadyConnected =>
+            ServerMessage.Of("crm.server.calendar-sync.already-connected", "Zaten bağlı bir takvim hesabınız var. Önce mevcut bağlantıyı kesin.");
+
+        public static ServerMessage ProviderRejected =>
+            ServerMessage.Of("crm.server.calendar-sync.provider-rejected", "Takvim sağlayıcısı bağlanma isteğini kabul etmedi. Yeniden deneyin.");
+
+        public static ServerMessage ConsentIncomplete =>
+            ServerMessage.Of("crm.server.calendar-sync.consent-incomplete", "Takvim izni eksik verildi. Yeniden bağlanıp istenen izinlerin tümünü onaylayın.");
+    }
+
     /// <summary>Takvim aboneliği (ICS).</summary>
     public static class CalendarFeed
     {
