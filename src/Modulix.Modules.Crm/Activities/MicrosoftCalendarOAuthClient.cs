@@ -204,7 +204,8 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
         (CalendarCallResult result, string? response) = await SendAsync(HttpMethod.Get, url, accessToken, null, cancellationToken);
         if (result != CalendarCallResult.Ok)
         {
-            return new CalendarChangePage(result, []);
+            // Listede 404 "imleç eskidi" demek değildir (ör. posta kutusu kapalı): hata sayılır, imleç sıfırlanmaz.
+            return new CalendarChangePage(result == CalendarCallResult.Gone ? CalendarCallResult.Failed : result, []);
         }
 
         if (CalendarProviderSupport.ParseRoot(response) is not { } root

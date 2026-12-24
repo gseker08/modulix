@@ -1799,7 +1799,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         static void ConfigureCalendarClient(HttpClient client)
         {
             client.Timeout = TimeSpan.FromSeconds(15);
-            client.MaxResponseContentBufferSize = 1024 * 1024;
+            // Yazma yanıtı olayın tamamını (gövde dahil) taşır; sınır bunu karşılayacak kadar geniştir.
+            client.MaxResponseContentBufferSize = 8 * 1024 * 1024;
         }
 
         services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, ConfigureCalendarClient)
