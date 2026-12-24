@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
+using Modulix.Modules.Crm.Domain;
 
 namespace Modulix.Modules.Crm.Activities;
 
@@ -31,6 +32,9 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
     public const string ClientName = "crm.google-calendar";
     public const string CalendarScope = "https://www.googleapis.com/auth/calendar.events";
 
+    public const string AppCalendarScope = "https://www.googleapis.com/auth/calendar.app.created";
+
+    private const string CalendarsUrl = "https://www.googleapis.com/calendar/v3/calendars";
     private const string AuthorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string TokenUrl = "https://oauth2.googleapis.com/token";
     private const string EventsUrl = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -43,13 +47,15 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
 
     public bool ChangesOrderedByUpdate => true;
 
-    public string AuthorizationUrl(string redirectUri, string state, string codeChallenge) =>
+    public string? ExtraCalendarScope => AppCalendarScope;
+
+    public string AuthorizationUrl(string redirectUri, string state, string codeChallenge, bool createsCalendar = false) =>
         QueryHelpers.AddQueryString(AuthorizeUrl, new Dictionary<string, string?>
         {
             ["client_id"] = Credentials()!.Value.ClientId,
             ["redirect_uri"] = redirectUri,
             ["response_type"] = "code",
-            ["scope"] = $"{CalendarScope} openid email",
+            ["scope"] = createsCalendar ? $"{CalendarScope} {AppCalendarScope} openid email" : $"{CalendarScope} openid email",
             ["access_type"] = "offline",
             ["prompt"] = "consent",
             ["state"] = state,
@@ -176,19 +182,41 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
         return new CalendarInsert(result, payload.Key, UpdatedAt: updatedAt);
     }
 
-    public async Task<CalendarWrite> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken)
+    public async Task<CalendarCreation> CreateCalendarAsync(string accessToken, CancellationToken cancellationToken)
     {
         (CalendarCallResult result, string? response) = await SendEventAsync(
-            HttpMethod.Patch, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, body, cancellationToken);
+            HttpMethod.Post, CalendarsUrl, accessToken, new JsonObject { ["summary"] = "Modulix" }.ToJsonString(), cancellationToken);
+        if (result != CalendarCallResult.Ok)
+        {
+            return new CalendarCreation(result);
+        }
+
+        string? id = CalendarProviderSupport.Text(CalendarProviderSupport.ParseRoot(response), "id");
+        return id is { Length: > 0 and <= CalendarConnection.CalendarIdMaxLength }
+            ? new CalendarCreation(CalendarCallResult.Ok, id)
+            : new CalendarCreation(CalendarCallResult.Failed);
+    }
+
+    private static string EventsOf(string? calendarId) =>
+        calendarId is null ? EventsUrl : $"{CalendarsUrl}/{Uri.EscapeDataString(calendarId)}/events";
+
+    public async Task<CalendarWrite> PatchEventAsync(
+        string accessToken, string eventId, string body, CancellationToken cancellationToken, string? calendarId = null)
+    {
+        (CalendarCallResult result, string? response) = await SendEventAsync(
+            HttpMethod.Patch, $"{EventsOf(calendarId)}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, body,
+            cancellationToken);
         return new CalendarWrite(result, UpdatedOf(response));
     }
 
-    public async Task<CalendarCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken) =>
+    public async Task<CalendarCallResult> DeleteEventAsync(
+        string accessToken, string eventId, CancellationToken cancellationToken, string? calendarId = null) =>
         (await SendEventAsync(
-            HttpMethod.Delete, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, null, cancellationToken)).Result;
+            HttpMethod.Delete, $"{EventsOf(calendarId)}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, null,
+            cancellationToken)).Result;
 
     public async Task<CalendarChangePage> ListChangesAsync(
-        string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken)
+        string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken, string? calendarId = null)
     {
         var query = new Dictionary<string, string?>
         {
@@ -197,7 +225,9 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
             ["singleEvents"] = "false",
             ["orderBy"] = "updated",
             ["maxResults"] = "250",
-            ["fields"] = "items(id,status,updated),nextPageToken",
+            ["fields"] = calendarId is null
+                ? "items(id,status,updated),nextPageToken"
+                : "items(id,status,updated,created,recurrence,recurringEventId,visibility),nextPageToken",
         };
         if (page is not null)
         {
@@ -205,7 +235,8 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
         }
 
         (CalendarCallResult result, string? response) = await SendEventAsync(
-            HttpMethod.Get, QueryHelpers.AddQueryString(EventsUrl, query), accessToken, null, cancellationToken, listing: true);
+            HttpMethod.Get, QueryHelpers.AddQueryString(EventsOf(calendarId), query), accessToken, null, cancellationToken, listing: true,
+            calendarListing: calendarId is not null);
         if (result != CalendarCallResult.Ok)
         {
             return new CalendarChangePage(result, []);
@@ -225,7 +256,9 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
                 {
                     changes.Add(new CalendarChange(
                         id, CalendarProviderSupport.Instant(CalendarProviderSupport.Text(item, "updated")),
-                        CalendarProviderSupport.Text(item, "status") == "cancelled"));
+                        CalendarProviderSupport.Text(item, "status") == "cancelled",
+                        CalendarProviderSupport.Instant(CalendarProviderSupport.Text(item, "created")),
+                        IsRecurring(item), IsRestricted(item)));
                 }
             }
         }
@@ -233,11 +266,23 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
         return new CalendarChangePage(CalendarCallResult.Ok, changes, CalendarProviderSupport.Text(root, "nextPageToken"));
     }
 
-    public async Task<CalendarRead> GetEventAsync(string accessToken, string eventId, CancellationToken cancellationToken)
+    private static bool IsRecurring(JsonElement item) =>
+        CalendarProviderSupport.Text(item, "recurringEventId") is not null
+        || (item.TryGetProperty("recurrence", out JsonElement recurrence) && recurrence.ValueKind == JsonValueKind.Array
+            && recurrence.GetArrayLength() > 0);
+
+    private static bool IsRestricted(JsonElement item) =>
+        CalendarProviderSupport.Text(item, "visibility") is "private" or "confidential";
+
+    public async Task<CalendarRead> GetEventAsync(
+        string accessToken, string eventId, CancellationToken cancellationToken, string? calendarId = null)
     {
+        string fields = calendarId is null
+            ? "id,status,updated,summary,location,start,end,recurrence"
+            : "id,status,updated,summary,location,start,end,recurrence,recurringEventId,visibility,created";
         (CalendarCallResult result, string? response) = await SendEventAsync(
-            HttpMethod.Get, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?fields=id,status,updated,summary,location,start,end,recurrence",
-            accessToken, null, cancellationToken);
+            HttpMethod.Get, $"{EventsOf(calendarId)}/{Uri.EscapeDataString(eventId)}?fields={fields}", accessToken, null,
+            cancellationToken);
         if (result != CalendarCallResult.Ok || CalendarProviderSupport.ParseRoot(response) is not { } root)
         {
             return new CalendarRead(result);
@@ -248,14 +293,15 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
         return new CalendarRead(CalendarCallResult.Ok, new CalendarExternalEvent(
             CalendarProviderSupport.Instant(CalendarProviderSupport.Text(root, "updated")),
             CalendarProviderSupport.Text(root, "status") == "cancelled",
-            root.TryGetProperty("recurrence", out JsonElement recurrence) && recurrence.ValueKind == JsonValueKind.Array
-                && recurrence.GetArrayLength() > 0,
+            IsRecurring(root),
             CalendarProviderSupport.Text(root, "summary"),
             CalendarProviderSupport.Text(root, "location"),
             CalendarProviderSupport.Instant(CalendarProviderSupport.Text(start, "dateTime")),
             CalendarProviderSupport.Instant(CalendarProviderSupport.Text(end, "dateTime")),
             DayOf(CalendarProviderSupport.Text(start, "date")),
-            DayOf(CalendarProviderSupport.Text(end, "date"))));
+            DayOf(CalendarProviderSupport.Text(end, "date")),
+            CalendarProviderSupport.Instant(CalendarProviderSupport.Text(root, "created")),
+            IsRestricted(root)));
     }
 
     private static DateOnly? DayOf(string? value) =>
@@ -265,7 +311,8 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
         CalendarProviderSupport.Instant(CalendarProviderSupport.Text(CalendarProviderSupport.ParseRoot(response), "updated"));
 
     private async Task<(CalendarCallResult Result, string? Body)> SendEventAsync(
-        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken, bool listing = false)
+        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken, bool listing = false,
+        bool calendarListing = false)
     {
         using var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -288,6 +335,7 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
             {
                 HttpStatusCode.Conflict => CalendarCallResult.Conflict,
                 // Listede 404 imlecin süresi dolması değildir: imleç yalnız 410 ile sıfırlanır.
+                HttpStatusCode.NotFound when calendarListing => CalendarCallResult.CalendarMissing,
                 HttpStatusCode.NotFound when listing => CalendarCallResult.Failed,
                 HttpStatusCode.NotFound or HttpStatusCode.Gone when method != HttpMethod.Post => CalendarCallResult.Gone,
                 HttpStatusCode.TooManyRequests => CalendarCallResult.RateLimited,

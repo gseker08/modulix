@@ -474,6 +474,40 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
 
         public ConcurrentQueue<string> RefreshTokensOf(string code) => refreshTokens.GetOrAdd(code, _ => new());
 
+        private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, ConcurrentDictionary<string, JsonNode>>> calendars = new();
+
+        /// <summary>İlk takvim açma ad çakışmasıyla (409) döner.</summary>
+        public ConcurrentDictionary<string, bool> CalendarConflictOnce { get; } = new();
+
+        /// <summary>Ayrı açılan takvimler ve olayları (birincil takvim <see cref="EventsOf"/> altındadır).</summary>
+        public ConcurrentDictionary<string, ConcurrentDictionary<string, JsonNode>> CalendarsOf(string code) =>
+            calendars.GetOrAdd(code, _ => new());
+
+        /// <summary>Kullanıcının ayrı takvimde oluşturduğu olay; tüm günde <paramref name="start"/> gece yarısıdır.</summary>
+        public string AddEvent(string code, string calendarId, string title, DateTime start, bool allDay = false)
+        {
+            string id = "kullanici-" + Guid.NewGuid().ToString("N");
+            DateTime end = allDay ? start.AddDays(1) : start.AddHours(1);
+            CalendarsOf(code)[calendarId][id] = new JsonObject
+            {
+                ["subject"] = title,
+                ["start"] = Time(start),
+                ["end"] = Time(end),
+                ["isAllDay"] = allDay,
+                ["sensitivity"] = "normal",
+                ["type"] = "singleInstance",
+                ["createdDateTime"] = DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                ["lastModifiedDateTime"] = Stamp(),
+            };
+            return id;
+        }
+
+        private static JsonObject Time(DateTime utc) => new()
+        {
+            ["dateTime"] = utc.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", System.Globalization.CultureInfo.InvariantCulture),
+            ["timeZone"] = "UTC",
+        };
+
         private long lastStamp;
 
         /// <summary>Olayı kullanıcı takvimde değiştirmiş gibi günceller; <c>lastModifiedDateTime</c> ilerler.</summary>
@@ -516,7 +550,54 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
                 return new HttpResponseMessage(error.Status);
             }
 
+            if (uri.AbsolutePath == "/v1.0/me/calendars" && request.Method == HttpMethod.Post)
+            {
+                if (CalendarConflictOnce.TryRemove(code, out _))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Conflict);
+                }
+
+                string opened = "cal-" + Guid.NewGuid().ToString("N");
+                CalendarsOf(code)[opened] = new();
+                return Json(new { id = opened });
+            }
+
+            if (uri.AbsolutePath.StartsWith("/v1.0/me/calendars/", StringComparison.Ordinal))
+            {
+                if (!CalendarsOf(code).TryGetValue(uri.Segments[^2].TrimEnd('/'), out ConcurrentDictionary<string, JsonNode>? listed))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+
+                DateTimeOffset from = DateTimeOffset.Parse(
+                    QueryHelpers.ParseQuery(uri.Query)["$filter"].ToString()["lastModifiedDateTime ge ".Length..],
+                    System.Globalization.CultureInfo.InvariantCulture);
+                var recent = listed
+                    .Where(e => DateTimeOffset.Parse(e.Value["lastModifiedDateTime"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture) >= from)
+                    .Select(e => new
+                    {
+                        id = e.Key,
+                        lastModifiedDateTime = e.Value["lastModifiedDateTime"]!.GetValue<string>(),
+                        createdDateTime = e.Value["createdDateTime"]!.GetValue<string>(),
+                        type = e.Value["type"]!.GetValue<string>(),
+                        sensitivity = e.Value["sensitivity"]!.GetValue<string>(),
+                    })
+                    .ToArray();
+                return Json(new { value = recent });
+            }
+
             ConcurrentDictionary<string, JsonNode> mine = EventsOf(code);
+            // Tekil olay her takvimde /me/events/{id} ile erişilir.
+            bool separate = false;
+            foreach (ConcurrentDictionary<string, JsonNode> calendar in CalendarsOf(code).Values)
+            {
+                if (calendar.ContainsKey(uri.Segments[^1]))
+                {
+                    mine = calendar;
+                    separate = true;
+                }
+            }
+
             // Gelen yön: tek olay ve değişenlerin listesi; kopya araması (uzantı süzgeci) bunlardan ayrıdır.
             if (request.Method == HttpMethod.Get && uri.Segments[^1] != "events")
             {
@@ -591,6 +672,18 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
             }
 
             JsonNode patched = JsonNode.Parse(body)!;
+            if (separate)
+            {
+                // Yama yalnız gönderilen alanları değiştirir.
+                JsonNode merged = mine[id].DeepClone();
+                foreach (KeyValuePair<string, JsonNode?> field in patched.AsObject())
+                {
+                    merged[field.Key] = field.Value?.DeepClone();
+                }
+
+                patched = merged;
+            }
+
             patched["lastModifiedDateTime"] = Stamp();
             mine[id] = patched;
             return Json(new { id, lastModifiedDateTime = patched["lastModifiedDateTime"]!.GetValue<string>() });

@@ -831,6 +831,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Description = "Evet seçilirse kullanıcının takvimde değiştirdiği, Modulix'in yazdığı etkinliklerin zamanı, başlığı ve konumu aktiviteye de yazılır (kullanıcının yetkisiyle). Varsayılan hayırdır ve yalnızca takvim eşitleme açıkken çalışır.",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
+        new(SettingKeys.CalendarSyncInboundCreateEnabled, "Modulix takviminden aktivite oluşturma", "CRM Aktivite", SettingType.Choice, "false")
+        {
+            Description = "Evet seçilirse bağlı hesapta ayrı bir Modulix takvimi açılır; kullanıcının bu takvimde oluşturduğu yeni etkinlikler aktivite olarak kaydedilir (kullanıcının yetkisiyle). Özel ve yinelenen etkinlikler alınmaz. Varsayılan hayırdır ve yalnızca takvim eşitleme ile takvimden güncelleme açıkken çalışır.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
         new(SettingKeys.EmailBccEnabled, "BCC ile e-posta kaydı", "CRM E-posta", SettingType.Choice, "false")
         {
             Description = "Evet seçilirse kullanıcılar kişisel BCC adresine gönderdikleri e-postaların eşleşen firma ve kişi çizelgesine düşmesini sağlayabilir. Varsayılan hayırdır; kapalıyken adresler ileti kabul etmez.",
@@ -1696,6 +1701,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// <summary>Harici takvim eşitleme açık mı (varsayılan hayır); kapalıyken bağlanılamaz, durum ve kesme çalışır.</summary>
         public const string CalendarSyncEnabled = "crm.calendar-sync.enabled";
         public const string CalendarSyncInboundEnabled = "crm.calendar-sync.inbound.enabled";
+        public const string CalendarSyncInboundCreateEnabled = "crm.calendar-sync.inbound.create.enabled";
 
         /// <summary>BCC ile e-posta eşitleme açık mı (varsayılan hayır, dilim 2b ayar tanımını ekler); kapalıyken gelen BCC iletisi sessizce yok sayılır.</summary>
         public const string EmailBccEnabled = "crm.email-bcc.enabled";
@@ -1810,6 +1816,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<Activities.ICalendarProvider, Activities.GoogleCalendarOAuthClient>();
         services.AddScoped<Activities.ICalendarProvider, Activities.MicrosoftCalendarOAuthClient>();
         services.AddScoped<CalendarConnectionWriteSlot>();
+        services.AddScoped<CalendarActivityWriteSlot>();
         services.AddScoped<IRecordStore, CalendarConnectionRecordStore>();
         services.AddScoped<Activities.ICalendarConnections, Activities.CalendarConnections>();
         services.AddScoped<CalendarInbound>();

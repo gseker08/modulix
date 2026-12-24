@@ -27,6 +27,36 @@ public static class CalendarSyncLabels
     public static string ScopeNote(CalendarSyncStatusDto status) =>
         Texts.Get(status.Inbound ? "crm.calendar-sync.scope-note.two-way" : "crm.calendar-sync.scope-note");
 
+    /// <summary>Modulix takviminden aktivite oluşturma açıksa ve bağlantı çalışıyorsa bilgi metni; değilse null.</summary>
+    public static string? CreateNote(CalendarSyncStatusDto status) =>
+        State(status) == "connected" && status is { CreatesFromCalendar: true, NeedsExtraPermission: false, ModulixCalendarMissing: false }
+            ? Texts.Get("crm.calendar-sync.create-note")
+            : null;
+
+    /// <summary>Modulix takvimine ilişkin uyarılar; yeniden bağlanma durumunda üstteki uyarı yeterlidir.</summary>
+    public static IEnumerable<string> ModulixWarnings(CalendarSyncStatusDto status)
+    {
+        if (State(status) != "connected")
+        {
+            yield break;
+        }
+
+        if (status.NeedsExtraPermission)
+        {
+            yield return Texts.Get("crm.calendar-sync.needs-permission");
+        }
+
+        if (status.ModulixCalendarMissing)
+        {
+            yield return Texts.Get("crm.calendar-sync.error.modulix-calendar-missing");
+        }
+    }
+
+    /// <summary>Son hata ayrıca uyarı olarak çizilmeli mi: kayıp takvim uyarısı zaten gösteriliyorsa yinelenmez.</summary>
+    public static bool ShowsSyncError(CalendarSyncStatusDto status) =>
+        State(status) == "connected" && !string.IsNullOrEmpty(status.LastSyncError)
+        && !(status.ModulixCalendarMissing && status.LastSyncError == "modulix-calendar-missing");
+
     /// <summary>Bağlanma düğmesi çizilecek (bu kurulumda yapılandırılmış) sağlayıcılar.</summary>
     public static IEnumerable<string> ConfiguredProviders(CalendarSyncStatusDto status) =>
         status.Providers?.Where(p => p.Configured).Select(p => p.Key) ?? [];
@@ -58,6 +88,8 @@ public static class CalendarSyncLabels
         "provider-forbidden" => "crm.calendar-sync.error.provider-forbidden",
         "inbound-read-failed" => "crm.calendar-sync.error.inbound-read-failed",
         "inbound-backlog" => "crm.calendar-sync.error.inbound-backlog",
+        "modulix-calendar-failed" => "crm.calendar-sync.error.modulix-calendar-failed",
+        "modulix-calendar-missing" => "crm.calendar-sync.error.modulix-calendar-missing",
         _ => "crm.calendar-sync.error.unknown",
     });
 }

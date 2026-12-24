@@ -19,6 +19,7 @@ internal sealed class CalendarConnectionConfiguration : IEntityTypeConfiguration
         builder.Property(c => c.ConnectedAt).IsRequired();
         builder.Property(c => c.LastError).HasMaxLength(CalendarConnection.LastErrorMaxLength).IsUnicode(false);
         builder.Property(c => c.ConnectNonce).IsRequired();
+        builder.Property(c => c.ModulixCalendarId).HasMaxLength(CalendarConnection.CalendarIdMaxLength).IsUnicode(false);
         builder.Property(c => c.LastSyncError).HasMaxLength(CalendarConnection.LastErrorMaxLength).IsUnicode(false);
         // Üyeliğe bileşik yabancı anahtarın dizini (anahtarın kendisi migration'da).
         builder.HasIndex(c => new { c.TenantId, c.MembershipId }).HasDatabaseName("IX_CalendarConnections_Membership");

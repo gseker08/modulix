@@ -21,6 +21,7 @@ public sealed class CalendarConnection : CrmEntity
     public const int ScopesMaxLength = 1000;
     public const int StatusMaxLength = 20;
     public const int LastErrorMaxLength = 100;
+    public const int CalendarIdMaxLength = 512;
 
     public Guid UserId { get; internal set; }
 
@@ -60,6 +61,15 @@ public sealed class CalendarConnection : CrmEntity
 
     /// <summary>Takvimden okuma imleci (bu andan sonra değişen olaylar okunur); gelen yön kapalıyken null.</summary>
     public DateTimeOffset? InboundCursorAt { get; internal set; }
+
+    /// <summary>Bu hesapta Modulix için açılan ayrı takvimin sağlayıcıdaki kimliği.</summary>
+    public string? ModulixCalendarId { get; internal set; }
+
+    /// <summary>Modulix takviminin okuma imleci; okunacak Modulix takvimi yokken null.</summary>
+    public DateTimeOffset? ModulixCursorAt { get; internal set; }
+
+    /// <summary>Modulix takvimi sağlayıcıda bulunamadığında dolu: yeniden oluşturulmaz (kesip yeniden bağlanmak gerekir).</summary>
+    public DateTimeOffset? ModulixCalendarMissingAt { get; internal set; }
 
     /// <summary>Sağlayıcı izni geçersiz: belirteç silinir, kullanıcı yeniden bağlanmalıdır.</summary>
     public void RequireReconnect(string errorCode)

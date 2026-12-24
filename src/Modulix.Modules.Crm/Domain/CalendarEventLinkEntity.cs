@@ -15,6 +15,9 @@ public sealed class CalendarEventLink : CrmEntity
 
     public string ExternalEventId { get; internal set; } = string.Empty;
 
+    /// <summary>Olayın bulunduğu takvim; null ise birincil takvim, dolu ise Modulix takvimi (olay kullanıcınındır).</summary>
+    public string? ExternalCalendarId { get; internal set; }
+
     /// <summary>Son yazılan olay içeriğinin SHA-256 özeti.</summary>
     public string ContentHash { get; internal set; } = string.Empty;
 

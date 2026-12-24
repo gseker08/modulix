@@ -15,7 +15,8 @@ namespace Modulix.Modules.Crm.Records;
 /// oluştururken verilebilir (geçmiş tarihli etkileşim kaydı); sonra yalnızca <c>IActivityWorkflow</c> değiştirir. Veri kapsamı
 /// sorumluya ve katılımcılığa göredir; özel aktivitenin ayrıntısı kapsamdaki herkese değil, yalnızca yetkililere açıktır.
 /// </summary>
-internal sealed class ActivityRecordStore(CrmStoreContext context) : CrmRecordStore<Activity>(context), IRecordStore
+internal sealed class ActivityRecordStore(CrmStoreContext context, CalendarActivityWriteSlot? calendarSlot = null)
+    : CrmRecordStore<Activity>(context), IRecordStore
 {
     private const int MaxTimedBlockDays = 14;
     private const int MaxAllDaySpanDays = 366;
@@ -240,6 +241,18 @@ internal sealed class ActivityRecordStore(CrmStoreContext context) : CrmRecordSt
         entity.Source = ActivitySource.User;
         entity.Status = ActivityStatus.Open;
         return Task.FromResult((values, false));
+    }
+
+    protected override Task CreatedAsync(Activity entity, CancellationToken cancellationToken)
+    {
+        // Takvimden gelen aktivitenin olay bağı aynı kayda eklenir; yuva bir kez tüketilir.
+        if (calendarSlot?.Link is { } link)
+        {
+            calendarSlot.Link = null;
+            Context.Data.Set<CalendarEventLink>().Add(link(entity));
+        }
+
+        return Task.CompletedTask;
     }
 
     protected override async Task AppliedAsync(Activity entity, JsonObject values, CancellationToken cancellationToken)

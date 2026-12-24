@@ -493,12 +493,65 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
 
         public IReadOnlyCollection<(string Method, string Path, string Query)> RequestsOf(string code) => requests.GetOrAdd(code, _ => new());
 
+        private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, ConcurrentDictionary<string, JsonNode>>> calendars = new();
+
+        /// <summary>Onay ekranında istenen kapsam: verilmişse belirteç yanıtı bunu döner.</summary>
+        public ConcurrentDictionary<string, string> GrantedScopes { get; } = new();
+
+        /// <summary>Gönderilen yama gövdeleri.</summary>
+        public ConcurrentDictionary<string, ConcurrentQueue<string>> PatchBodies { get; } = new();
+
+        /// <summary>Ayrı açılan takvimler ve olayları (birincil takvim <see cref="EventsOf"/> altındadır).</summary>
+        public ConcurrentDictionary<string, ConcurrentDictionary<string, JsonNode>> CalendarsOf(string code) =>
+            calendars.GetOrAdd(code, _ => new());
+
+        /// <summary>Kullanıcının ayrı takvimde oluşturduğu olay.</summary>
+        public string AddEvent(
+            string code, string calendarId, string? title, DateTimeOffset start, DateTimeOffset? created = null, string? visibility = null,
+            bool recurring = false)
+        {
+            string id = "kullanici" + Guid.NewGuid().ToString("N");
+            var item = new JsonObject
+            {
+                ["status"] = "confirmed",
+                ["start"] = new JsonObject { ["dateTime"] = start.ToString("O", System.Globalization.CultureInfo.InvariantCulture) },
+                ["end"] = new JsonObject { ["dateTime"] = start.AddHours(1).ToString("O", System.Globalization.CultureInfo.InvariantCulture) },
+                ["created"] = (created ?? DateTimeOffset.UtcNow).ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                ["updated"] = Stamp(),
+            };
+            if (title is not null)
+            {
+                item["summary"] = title;
+            }
+
+            if (visibility is not null)
+            {
+                item["visibility"] = visibility;
+            }
+
+            if (recurring)
+            {
+                item["recurringEventId"] = "seri";
+            }
+
+            CalendarsOf(code)[calendarId][id] = item;
+            return id;
+        }
+
         private long lastStamp;
 
         /// <summary>Olayı kullanıcı takvimde değiştirmiş gibi günceller; <c>updated</c> ilerler.</summary>
         public void Change(string code, string eventId, Action<JsonNode> change)
         {
             JsonNode current = EventsOf(code)[eventId];
+            change(current);
+            current["updated"] = Stamp();
+        }
+
+        /// <summary>Ayrı takvimdeki olayı kullanıcı değiştirmiş gibi günceller.</summary>
+        public void ChangeIn(string code, string calendarId, string eventId, Action<JsonNode> change)
+        {
+            JsonNode current = CalendarsOf(code)[calendarId][eventId];
             change(current);
             current["updated"] = Stamp();
         }
@@ -535,7 +588,7 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
                     {
                         ["access_token"] = "access-" + form["code"],
                         ["refresh_token"] = "refresh-" + form["code"],
-                        ["scope"] = "openid email https://www.googleapis.com/auth/calendar.events",
+                        ["scope"] = GrantedScopes.GetValueOrDefault(form["code"], "openid email https://www.googleapis.com/auth/calendar.events"),
                         ["id_token"] = $"baslik.{claims}.imza",
                     });
                 }
@@ -568,7 +621,30 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
                 throw new InvalidOperationException("Sahte beklenmeyen hata.");
             }
 
-            ConcurrentDictionary<string, JsonNode> mine = EventsOf(code);
+            // /calendar/v3/calendars[/{takvim}/events[/{olay}]]
+            string[] parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 3 && request.Method == HttpMethod.Post)
+            {
+                string opened = "cal-" + Guid.NewGuid().ToString("N");
+                CalendarsOf(code)[opened] = new();
+                return Json(new { id = opened });
+            }
+
+            bool separate = parts[3] != "primary";
+            ConcurrentDictionary<string, JsonNode> mine;
+            if (!separate)
+            {
+                mine = EventsOf(code);
+            }
+            else if (CalendarsOf(code).TryGetValue(Uri.UnescapeDataString(parts[3]), out ConcurrentDictionary<string, JsonNode>? other))
+            {
+                mine = other;
+            }
+            else
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
             string last = uri.Segments[^1];
             // Gelen yön: değişen olayların listesi (yalnız kimlik, durum, zaman).
             if (request.Method == HttpMethod.Get && last == "events")
@@ -583,7 +659,26 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
                 var items = mine
                     .Where(e => e.Value["updated"] is { } updated
                         && DateTimeOffset.Parse(updated.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture) >= since)
-                    .Select(e => new { id = e.Key, status = e.Value["status"]?.GetValue<string>(), updated = e.Value["updated"]!.GetValue<string>() })
+                    .OrderBy(e => DateTimeOffset.Parse(e.Value["updated"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture))
+                    .Select(e =>
+                    {
+                        var item = new JsonObject
+                        {
+                            ["id"] = e.Key,
+                            ["status"] = e.Value["status"]?.GetValue<string>(),
+                            ["updated"] = e.Value["updated"]!.GetValue<string>(),
+                        };
+                        // Ayrı takvimin listesi oluşturulma, yineleme ve görünürlük de ister.
+                        foreach (string field in separate ? new[] { "created", "recurrence", "recurringEventId", "visibility" } : [])
+                        {
+                            if (e.Value[field] is { } value)
+                            {
+                                item[field] = value.DeepClone();
+                            }
+                        }
+
+                        return item;
+                    })
                     .ToArray();
                 return Json(new { items });
             }
@@ -615,7 +710,20 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
                 return Json(copy);
             }
 
+            PatchBodies.GetOrAdd(code, _ => new()).Enqueue(body);
             JsonNode patched = JsonNode.Parse(body)!;
+            if (separate)
+            {
+                // Yama yalnız gönderilen alanları değiştirir.
+                JsonNode merged = existing.DeepClone();
+                foreach (KeyValuePair<string, JsonNode?> field in patched.AsObject())
+                {
+                    merged[field.Key] = field.Value?.DeepClone();
+                }
+
+                patched = merged;
+            }
+
             patched["updated"] = Stamp();
             mine[last] = patched;
             return Json(new { id = last, updated = patched["updated"]!.GetValue<string>() });
