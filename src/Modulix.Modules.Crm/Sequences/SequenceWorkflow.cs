@@ -198,27 +198,29 @@ internal sealed class SequenceWorkflow(
         }
 
         var email = composed.Value!;
-        if (!SequenceEmailConsentRules.Allows(await EvaluateAsync(to, cancellationToken)))
-        {
-            return Invalid<SequenceAdvance>("recipientEmail", CrmMessages.Sequence.ConsentBlocked);
-        }
-
-        if (!unsubscribe.IsAvailable)
-        {
-            return Invalid<SequenceAdvance>("recipientEmail", CrmMessages.Sequence.UnsubscribeUnavailable);
-        }
-
         string subject = email.Subject.Length > Activity.SubjectMaxLength ? email.Subject[..Activity.SubjectMaxLength] : email.Subject;
         string reference = $"crm.sequence-step:{state.EnrollmentId:N}:{step.Position}";
         string htmlBody = email.BodyHtml;
         string textBody = email.TextBody;
-        // Belirteç, adım kaydedildikten sonra aynı işlemde üretilir: reddedilen ya da çakışan istekte kalmaz.
+        // Sıra önemlidir: önce adım kaydedilir (hedefi yazma izni ve sürüm denetimi), tercih kararı ondan sonra okunur; böylece yazamayan
+        // kullanıcı alıcının izin durumunu yanıttan öğrenemez ve karar kayıtla aynı işlemde verilir. Başarısız sonuç işlemi geri alır:
+        // reddedilen ya da çakışan istekte adım, aktivite ve belirteç kalmaz.
         var advanced = await pipeline.RunAtomicAsync(async ct =>
         {
             var recorded = await RecordStepAsync(state, step, version, CrmModule.ActivityOutcomes.Sent, subject, null, ct);
             if (!recorded.IsSuccess)
             {
                 return recorded;
+            }
+
+            if (!SequenceEmailConsentRules.Allows(await EvaluateAsync(to, ct)))
+            {
+                return Invalid<SequenceAdvance>("recipientEmail", CrmMessages.Sequence.ConsentBlocked);
+            }
+
+            if (!unsubscribe.IsAvailable)
+            {
+                return Invalid<SequenceAdvance>("recipientEmail", CrmMessages.Sequence.UnsubscribeUnavailable);
             }
 
             var link = await unsubscribe.IssueAsync(CommunicationChannel.Email, to, reference, ct);

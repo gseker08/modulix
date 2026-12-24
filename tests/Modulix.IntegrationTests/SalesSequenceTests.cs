@@ -450,7 +450,6 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
         var lead = await PostAsync<LeadDto>(client, "/api/crm/leads",
             new SaveLeadRequest("Yetki", LastName: "Ak", Email: $"y-{Guid.NewGuid():N}@ornek.com"));
-        await ConsentAsync(client, lead.Email!, "Granted");
         var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
         var request = new SendSequenceEmailRequest(enrollment.Version, "Konu", "<p>x</p>");
 
@@ -472,6 +471,38 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         Assert.Equal(HttpStatusCode.Forbidden, (await expired.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/send-email", request)).StatusCode);
         Assert.Empty(await QueuedAsync(tenant.Id, enrollment.Id));
         Assert.Equal(0, await TokenCountAsync(tenant.Id));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Denied")]
+    public async Task A_user_who_cannot_update_the_target_gets_403_whatever_the_consent_of_the_recipient(string? consent)
+    {
+        var (tenant, admin) = await SetUpConsentAsync();
+        using var client = await LoginEmailAsync(admin);
+        var template = await TemplateAsync(client, "Sızıntı şablonu", "crm.lead");
+        var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
+        var (address, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
+        if (consent is not null)
+        {
+            await ConsentAsync(client, address, consent);
+        }
+
+        // Uca girebilir (bağlantı, aktivite ve şablon izinleri var) ama müşteri adayını güncelleyemez.
+        var user = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id,
+            [LeadsRead, SequencesRead, ActivitiesRead, ActivitiesWrite, CoreModule.Permissions.ReadTemplates], Scope.All, user);
+        using var limited = await LoginEmailAsync(user);
+
+        int tokens = await TokenCountAsync(tenant.Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await limited.PostAsJsonAsync($"{Enrollments}/{enrollment.Id}/send-email",
+            new SendSequenceEmailRequest(enrollment.Version, "Konu", "<p>x</p>"))).StatusCode);
+        var after = (await client.GetFromJsonAsync<SalesSequenceEnrollmentDto>($"{Enrollments}/{enrollment.Id}"))!;
+        Assert.Equal((1, enrollment.Version), (after.CurrentPosition, after.Version));
+        Assert.Empty(await QueuedAsync(tenant.Id, enrollment.Id));
+        Assert.Equal(0, await factory.ScalarAsync<int>(tenant.Id,
+            "SELECT COUNT(*) FROM [crm].[Activities] WHERE [SequenceEnrollmentId] = @e", ("@e", enrollment.Id)));
+        Assert.Equal(tokens, await TokenCountAsync(tenant.Id));
     }
 
     [Fact]

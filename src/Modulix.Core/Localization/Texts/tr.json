@@ -18754,7 +18754,7 @@
   "crm.server.sequence.template-only-email": "E-posta şablonu yalnızca e-posta adımında seçilebilir.",
   "crm.server.sequence.no-template-step": "Sıradaki adım şablonlu bir e-posta adımı değil.",
   "crm.server.sequence.no-recipient": "Kayıtta kullanılabilir bir e-posta adresi yok; adımı elle tamamlayabilirsiniz.",
-  "crm.server.sequence.consent-blocked": "Alıcının açık e-posta izni yok ya da adres engelli veya geçersiz. İzin kaydını İletişim tercihleri ekranından girin ya da adımı atlayın.",
+  "crm.server.sequence.consent-blocked": "Alıcının açık e-posta izni yok ya da adres engelli veya geçersiz. İzin kaydını İletişim tercihleri ekranından girin (yetkiniz yoksa yöneticinizden isteyin) ya da adımı atlayın.",
   "crm.server.sequence.unsubscribe-unavailable": "Ret bağlantısı üretilemediği için e-posta gönderilemiyor; uygulamanın genel adresi ayarlanmalıdır.",
   "crm.server.sequence.body-too-long": "İleti, ret bağlantısıyla birlikte çok uzun; metni kısaltın.",
   "crm.server.sequence.version-changed": "Sıra bağlantısı bu arada değişti; yenileyip tekrar deneyin.",

@@ -18754,7 +18754,7 @@
   "crm.server.sequence.template-only-email": "E-poçt şablonu yalnız e-poçt addımında seçilə bilər.",
   "crm.server.sequence.no-template-step": "Cari addım şablonlu e-poçt addımı deyil.",
   "crm.server.sequence.no-recipient": "Qeyddə istifadə edilə bilən e-poçt ünvanı yoxdur; addımı əl ilə tamamlaya bilərsiniz.",
-  "crm.server.sequence.consent-blocked": "Alıcının açıq e-poçt icazəsi yoxdur və ya ünvan əngəllənib, yaxud yanlışdır. İcazəni Ünsiyyət seçimləri ekranından daxil edin və ya addımı ötürün.",
+  "crm.server.sequence.consent-blocked": "Alıcının açıq e-poçt icazəsi yoxdur və ya ünvan əngəllənib, yaxud yanlışdır. İcazəni Ünsiyyət seçimləri ekranından daxil edin (səlahiyyətiniz yoxdursa administratordan istəyin) və ya addımı ötürün.",
   "crm.server.sequence.unsubscribe-unavailable": "İmtina keçidi yaradıla bilmədiyi üçün e-poçt göndərilmir; tətbiqin ümumi ünvanı təyin edilməlidir.",
   "crm.server.sequence.body-too-long": "İmtina keçidi ilə birlikdə mesaj çox uzundur; mətni qısaldın.",
   "crm.server.sequence.version-changed": "Ardıcıllıq bağlantısı bu arada dəyişib; yeniləyib yenidən cəhd edin.",

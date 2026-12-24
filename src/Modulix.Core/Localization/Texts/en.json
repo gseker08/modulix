@@ -18754,7 +18754,7 @@
   "crm.server.sequence.template-only-email": "An e-mail template can only be selected on an e-mail step.",
   "crm.server.sequence.no-template-step": "The current step is not an e-mail step with a template.",
   "crm.server.sequence.no-recipient": "The record has no usable e-mail address; you can complete the step manually.",
-  "crm.server.sequence.consent-blocked": "The recipient has not given explicit e-mail consent, or the address is blocked or invalid. Record the consent on the Communication preferences screen or skip the step.",
+  "crm.server.sequence.consent-blocked": "The recipient has not given explicit e-mail consent, or the address is blocked or invalid. Record the consent on the Communication preferences screen (ask your administrator if you lack permission) or skip the step.",
   "crm.server.sequence.unsubscribe-unavailable": "The e-mail cannot be sent because an unsubscribe link cannot be created; the public address of the application must be configured.",
   "crm.server.sequence.body-too-long": "The message is too long with the unsubscribe link; shorten the text.",
   "crm.server.sequence.version-changed": "The sequence enrollment has changed; refresh and try again.",
