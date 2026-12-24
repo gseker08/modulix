@@ -207,6 +207,7 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
 
     [Theory]
     [InlineData("invalid_grant", "invalid-grant", true)]
+    [InlineData("interaction_required", "invalid-grant", true)]
     [InlineData("invalid_client", "token-refresh-failed", false)]
     public async Task Refresh_failures(string error, string code, bool reconnect)
     {
@@ -343,6 +344,19 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
         Assert.Equal(0, await CountAsync(
             tenantId,
             $"SELECT COUNT(*) AS [Value] FROM [core].[AuditLog] WHERE [TenantId] = {tenantId} AND ([Changes] LIKE {"%ms-access-%"} OR [Changes] LIKE {"%ms-refresh-%"})"));
+
+        // Korunan (şifreli) değer de denetim kaydına girmemeli.
+        using var scope = factory.OpenScope(tenantId);
+        ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        string? stored = await db.Database
+            .SqlQuery<string?>($"SELECT TOP 1 [ProtectedRefreshToken] AS [Value] FROM [crm].[CalendarConnections] WHERE [TenantId] = {tenantId}")
+            .SingleAsync();
+        Assert.False(string.IsNullOrEmpty(stored));
+        Assert.DoesNotContain("ms-refresh-", stored, StringComparison.Ordinal);
+        string pattern = "%" + stored + "%";
+        Assert.Equal(0, await db.Database
+            .SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM [core].[AuditLog] WHERE [TenantId] = {tenantId} AND [Changes] LIKE {pattern}")
+            .SingleAsync());
     }
 
     // ---- yardımcılar ----

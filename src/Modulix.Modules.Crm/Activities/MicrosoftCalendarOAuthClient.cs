@@ -36,7 +36,7 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     public const string ActivityPropertyId = "String {7c1d5a2e-4b93-4f0a-9e68-2d5b8c3a1f47} Name ModulixActivity";
 
     private const string QualifiedCalendarScope = "https://graph.microsoft.com/Calendars.ReadWrite";
-    private const string Scopes = $"{CalendarScope} offline_access openid email";
+    private const string Scopes = $"{CalendarScope} offline_access openid email profile";
     private const string LoginUrl = "https://login.microsoftonline.com";
     private const string EventsUrl = "https://graph.microsoft.com/v1.0/me/events";
 
