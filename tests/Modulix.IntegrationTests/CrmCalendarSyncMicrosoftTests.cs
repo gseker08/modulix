@@ -456,6 +456,9 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
 
         public ConcurrentDictionary<string, string> RefreshErrors { get; } = new();
 
+        /// <summary>Abonelik yenileme (PATCH) 404 döner.</summary>
+        public ConcurrentDictionary<string, bool> SubscriptionGone { get; } = new();
+
         /// <summary>Verilen yöntemdeki (boşsa her) Graph çağrısı bu durumla döner.</summary>
         public ConcurrentDictionary<string, (string? Method, HttpStatusCode Status)> GraphErrors { get; } = new();
 
@@ -548,6 +551,20 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
             if (GraphErrors.TryGetValue(code, out var error) && (error.Method is null || error.Method == method))
             {
                 return new HttpResponseMessage(error.Status);
+            }
+
+            // Anlık bildirim abonelikleri (yalnız dış adres ayarlıyken gelir).
+            if (uri.AbsolutePath == "/v1.0/subscriptions" && request.Method == HttpMethod.Post)
+            {
+                string expires = JsonNode.Parse(body)!["expirationDateTime"]!.GetValue<string>();
+                return Json(new { id = "abonelik-" + Guid.NewGuid().ToString("N"), expirationDateTime = expires });
+            }
+
+            if (uri.AbsolutePath.StartsWith("/v1.0/subscriptions/", StringComparison.Ordinal))
+            {
+                return SubscriptionGone.ContainsKey(code)
+                    ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                    : Json(new { id = uri.Segments[^1] });
             }
 
             if (uri.AbsolutePath == "/v1.0/me/calendars" && request.Method == HttpMethod.Post)

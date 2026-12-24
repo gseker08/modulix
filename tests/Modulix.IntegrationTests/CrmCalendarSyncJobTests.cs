@@ -489,6 +489,19 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
 
         public int RefreshesOf(string code) => refreshes.GetValueOrDefault(code);
 
+        /// <summary>Anlık bildirim abonelik isteklerinin gövdeleri (yalnız dış adres ayarlıyken gelir).</summary>
+        public ConcurrentDictionary<string, ConcurrentQueue<JsonNode>> Watches { get; } = new();
+
+        /// <summary>Durdurulan kanalların istek gövdeleri.</summary>
+        public ConcurrentDictionary<string, ConcurrentQueue<JsonNode>> Stops { get; } = new();
+
+        /// <summary>Abonelik kurma bu durumla döner.</summary>
+        public ConcurrentDictionary<string, HttpStatusCode> WatchErrors { get; } = new();
+
+        public IReadOnlyList<JsonNode> WatchesOf(string code) => Watches.GetOrAdd(code, _ => new()).ToArray();
+
+        public IReadOnlyList<JsonNode> StopsOf(string code) => Stops.GetOrAdd(code, _ => new()).ToArray();
+
         public ConcurrentDictionary<string, JsonNode> EventsOf(string code) => events.GetOrAdd(code, _ => new());
 
         public IReadOnlyCollection<(string Method, string Path, string Query)> RequestsOf(string code) => requests.GetOrAdd(code, _ => new());
@@ -621,8 +634,32 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
                 throw new InvalidOperationException("Sahte beklenmeyen hata.");
             }
 
+            if (uri.AbsolutePath == "/calendar/v3/channels/stop")
+            {
+                Stops.GetOrAdd(code, _ => new()).Enqueue(JsonNode.Parse(body)!);
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
             // /calendar/v3/calendars[/{takvim}/events[/{olay}]]
             string[] parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+            // Abonelik yolu olay listesinin altındadır: ekleme dallarından önce ayrılır.
+            if (request.Method == HttpMethod.Post && parts.Length == 6 && parts[4] == "events" && parts[5] == "watch")
+            {
+                if (WatchErrors.TryGetValue(code, out HttpStatusCode watchFailure))
+                {
+                    return new HttpResponseMessage(watchFailure);
+                }
+
+                JsonNode watch = JsonNode.Parse(body)!;
+                Watches.GetOrAdd(code, _ => new()).Enqueue(watch);
+                return Json(new
+                {
+                    resourceId = "kaynak-" + Guid.NewGuid().ToString("N"),
+                    expiration = watch["expiration"]!.GetValue<long>().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                });
+            }
+
             if (parts.Length == 3 && request.Method == HttpMethod.Post)
             {
                 string opened = "cal-" + Guid.NewGuid().ToString("N");
