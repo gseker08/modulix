@@ -19639,6 +19639,7 @@
   "sysjobs.job.crm.lead-scoring": "Calculate lead scores",
   "sysjobs.job.crm.duplicate-scan-cleanup": "Clean up duplicate scan results",
   "sysjobs.job.crm.calendar-sync": "Write calendar sync events (Google or Outlook)",
+  "sysjobs.job.crm.calendar-notify": "Sync connections that received a calendar notification",
   "sysjobs.job.crm.email-bcc-cleanup": "Clean up email sync (BCC) records",
   "sysjobs.job.crm.bulk-delete": "Run scheduled bulk deletions",
   "sysjobs.job.crm.bulk-delete-cleanup": "Clean up bulk deletion history",

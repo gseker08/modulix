@@ -222,6 +222,9 @@ internal sealed class CalendarConnections(
                     return RecordResult<bool>.Fail(result.Error!);
                 }
 
+                // Anlık bildirim satırları da silinir; sağlayıcı çağrılmaz (abonelik süresi dolunca biter).
+                await context.Data.Set<CalendarChannel>().Where(c => c.ConnectionId == active.Id).ExecuteDeleteAsync(ct);
+
                 // Bağlar kesmeyle aynı işlemde silinir; sağlayıcıdaki olaylar kalır. Modulix takvimi bağları kalır (yeniden bağlanınca devralınır).
                 await context.Data.Set<CalendarEventLink>()
                     .Where(l => l.ConnectionId == active.Id && l.ExternalCalendarId == null).ExecuteDeleteAsync(ct);

@@ -9197,6 +9197,73 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("BulkDeleteRunItems", "crm");
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.CalendarChannel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CalendarId")
+                        .HasMaxLength(512)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<string>("ChannelId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ExternalResourceId")
+                        .HasMaxLength(512)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<string>("SecretHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "ChannelId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CalendarChannels_Channel");
+
+                    b.HasIndex("TenantId", "ExternalResourceId")
+                        .HasDatabaseName("IX_CalendarChannels_Resource");
+
+                    b.HasIndex("TenantId", "ConnectionId", "CalendarId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CalendarChannels_Calendar");
+
+                    b.ToTable("CalendarChannels", "crm");
+                });
+
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.CalendarConnection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -9250,6 +9317,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset?>("ModulixCursorAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("NotifiedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("ProtectedRefreshToken")

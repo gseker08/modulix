@@ -41,6 +41,7 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     private const string GraphRoot = "https://graph.microsoft.com/";
     private const string EventsUrl = "https://graph.microsoft.com/v1.0/me/events";
     private const string CalendarsUrl = "https://graph.microsoft.com/v1.0/me/calendars";
+    private const string SubscriptionsUrl = "https://graph.microsoft.com/v1.0/subscriptions";
 
     public string Key => ProviderKey;
 
@@ -377,6 +378,49 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
             ? new CalendarInsert(CalendarCallResult.Ok, eventId, UpdatedAt: UpdatedOf(response))
             : new CalendarInsert(CalendarCallResult.Failed);
     }
+
+    public bool RenewsWatchInPlace => true;
+
+    public async Task<CalendarWatch> WatchAsync(string accessToken, CalendarWatchRequest request, CancellationToken cancellationToken)
+    {
+        string body = new JsonObject
+        {
+            ["changeType"] = "created,updated,deleted",
+            ["notificationUrl"] = request.Address,
+            ["resource"] = request.CalendarId is null ? "me/events" : $"me/calendars/{request.CalendarId}/events",
+            ["expirationDateTime"] = Utc(request.ExpiresAt),
+            ["clientState"] = request.Secret,
+        }.ToJsonString();
+        (CalendarCallResult result, string? response) = await SendAsync(
+            HttpMethod.Post, SubscriptionsUrl, accessToken, body, cancellationToken);
+        if (result != CalendarCallResult.Ok)
+        {
+            return new CalendarWatch(result);
+        }
+
+        JsonElement? root = CalendarProviderSupport.ParseRoot(response);
+        return root is { } parsed
+            && CalendarProviderSupport.Text(parsed, "id") is { Length: > 0 and <= CalendarChannel.ExternalResourceIdMaxLength } id
+            ? new CalendarWatch(
+                CalendarCallResult.Ok, id, CalendarProviderSupport.Instant(CalendarProviderSupport.Text(parsed, "expirationDateTime")))
+            : new CalendarWatch(CalendarCallResult.Failed);
+    }
+
+    public async Task<CalendarWatch> RenewWatchAsync(
+        string accessToken, string resourceId, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        (CalendarCallResult result, _) = await SendAsync(
+            HttpMethod.Patch, $"{SubscriptionsUrl}/{Uri.EscapeDataString(resourceId)}", accessToken,
+            new JsonObject { ["expirationDateTime"] = Utc(expiresAt) }.ToJsonString(), cancellationToken);
+        return new CalendarWatch(result, resourceId, expiresAt);
+    }
+
+    public async Task<CalendarCallResult> StopWatchAsync(
+        string accessToken, string channelId, string resourceId, CancellationToken cancellationToken) =>
+        (await SendAsync(
+            HttpMethod.Delete, $"{SubscriptionsUrl}/{Uri.EscapeDataString(resourceId)}", accessToken, null, cancellationToken)).Result;
+
+    private static string Utc(DateTimeOffset instant) => instant.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
     private async Task<(CalendarCallResult Result, string? Body)> SendAsync(
         HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken, bool utcTimes = false,

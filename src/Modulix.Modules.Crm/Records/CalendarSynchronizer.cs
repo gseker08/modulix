@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Persistence;
@@ -28,7 +30,7 @@ namespace Modulix.Modules.Crm.Records;
 internal sealed class CalendarSynchronizer(
     IModuleData data, IRecordPipeline pipeline, CalendarConnectionWriteSlot slot, ITenantSettingReader settings, ITenantMembers members,
     IRecipientLanguage languages, IDataProtectionProvider protection, IEnumerable<ICalendarProvider> providers, TimeProvider time,
-    CalendarInbound inbound, ILogger<CalendarSynchronizer> log)
+    CalendarInbound inbound, IConfiguration configuration, ILogger<CalendarSynchronizer> log)
 {
     public const int MaxCallsPerConnection = 50;
     public const int MaxCallsPerRun = 500;
@@ -51,13 +53,28 @@ internal sealed class CalendarSynchronizer(
 
     private static readonly TimeSpan MaxRunDuration = TimeSpan.FromSeconds(120);
 
-    public async Task<CalendarSyncRun> RunAsync(Guid tenantId, CancellationToken cancellationToken)
+    private static readonly TimeSpan WatchLifetime = TimeSpan.FromDays(3);
+
+    private static readonly TimeSpan WatchRenewBefore = TimeSpan.FromHours(24);
+
+    /// <summary>Kurulamayan abonelik yenileme eşiğinin bu kadar üstünde bir süre alır: bu süre sonra yeniden denenir.</summary>
+    private static readonly TimeSpan WatchRetryDelay = TimeSpan.FromHours(1);
+
+    /// <param name="only">
+    /// Doluysa yalnız bu bağlantılar eşitlenir (anlık bildirim işi): genel temizlik yapılmaz, abonelik kurulmaz ve yenilenmez.
+    /// </param>
+    public async Task<CalendarSyncRun> RunAsync(
+        Guid tenantId, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? only = null)
     {
         // Kesilmiş bağlantıların bağları (ör. tur sürerken kesilen) temizlenir. Modulix takvimi bağları kalır: aynı hesap yeniden
         // bağlanınca devralınır (yoksa içeri alınmış aktivite birincil takvime kopyalanırdı).
         var revokedIds = data.Set<CalendarConnection>().Where(c => c.RevokedAt != null).Select(c => c.Id);
-        await data.Set<CalendarEventLink>()
-            .Where(l => revokedIds.Contains(l.ConnectionId) && l.ExternalCalendarId == null).ExecuteDeleteAsync(cancellationToken);
+        if (only is null)
+        {
+            await data.Set<CalendarEventLink>()
+                .Where(l => revokedIds.Contains(l.ConnectionId) && l.ExternalCalendarId == null).ExecuteDeleteAsync(cancellationToken);
+            await data.Set<CalendarChannel>().Where(c => revokedIds.Contains(c.ConnectionId)).ExecuteDeleteAsync(cancellationToken);
+        }
 
         bool enabled = string.Equals(
             await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncEnabled, cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
@@ -65,6 +82,11 @@ internal sealed class CalendarSynchronizer(
         bool readBack = enabled && string.Equals(
             await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncInboundEnabled, cancellationToken), "true",
             StringComparison.OrdinalIgnoreCase);
+        if (only is not null && !readBack)
+        {
+            return new CalendarSyncRun(0, 0, 0, 0);
+        }
+
         if (!readBack)
         {
             // Gelen yön yeniden açılınca kapalıyken yapılan değişiklikler taranmaz.
@@ -72,6 +94,21 @@ internal sealed class CalendarSynchronizer(
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.InboundCursorAt, (DateTimeOffset?)null), cancellationToken);
             await data.Set<CalendarConnection>().Where(c => c.ModulixCursorAt != null)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.ModulixCursorAt, (DateTimeOffset?)null), cancellationToken);
+            // Anlık bildirim yalnız gelen yön açıkken vardır.
+            await data.Set<CalendarChannel>().ExecuteDeleteAsync(cancellationToken);
+            await data.Set<CalendarConnection>().Where(c => c.NotifiedAt != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.NotifiedAt, (DateTimeOffset?)null), cancellationToken);
+        }
+
+        // Abonelik yalnız olağan turda ve geçerli dış adres varken kurulur.
+        string? publicBaseUrl = null;
+        if (only is null && readBack)
+        {
+            publicBaseUrl = CalendarPublicBaseUrl.Resolve(configuration, out bool invalidUrl);
+            if (invalidUrl)
+            {
+                log.LogWarning("{Setting} geçersiz (mutlak https adresi olmalı); anlık takvim bildirimi kapalı.", CalendarPublicBaseUrl.Key);
+            }
         }
 
         bool creates = readBack && string.Equals(
@@ -79,8 +116,13 @@ internal sealed class CalendarSynchronizer(
             StringComparison.OrdinalIgnoreCase);
 
         // En uzun süredir denenmeyen önce (hiç denenmemiş en başta): sınıra takılan tur diğerlerini aç bırakmaz.
-        var connections = await data.Set<CalendarConnection>().AsNoTracking()
-            .Where(c => c.RevokedAt == null)
+        IQueryable<CalendarConnection> candidates = data.Set<CalendarConnection>().AsNoTracking().Where(c => c.RevokedAt == null);
+        if (only is not null)
+        {
+            candidates = candidates.Where(c => only.Contains(c.Id));
+        }
+
+        var connections = await candidates
             .OrderBy(c => c.LastSyncAttemptAt).ThenBy(c => c.Id)
             .ToListAsync(cancellationToken);
 
@@ -90,6 +132,7 @@ internal sealed class CalendarSynchronizer(
         string? untitled = null;
         // Yeni bağlar tur sonunda izleyiciye eklenir: araya giren boru hattı kaydı (ya da geri alınması) bekleyen bağları etkilemez.
         var added = new List<CalendarEventLink>();
+        var channels = new List<CalendarChannel>();
         foreach (CalendarConnection connection in connections)
         {
             try
@@ -117,7 +160,8 @@ internal sealed class CalendarSynchronizer(
 
                 budget.StartConnection();
                 var links = new List<CalendarEventLink>();
-                await SyncAsync(tenantId, connection, provider, busy, readBack, untitled, budget, run, links, cancellationToken);
+                await SyncAsync(
+                    tenantId, connection, provider, busy, readBack, untitled, publicBaseUrl, budget, run, links, channels, cancellationToken);
                 added.AddRange(links);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -133,12 +177,14 @@ internal sealed class CalendarSynchronizer(
         }
 
         data.Set<CalendarEventLink>().AddRange(added);
+        data.Set<CalendarChannel>().AddRange(channels);
         return new CalendarSyncRun(run.Events, run.Disconnected, run.NeedsReconnect, run.Failed);
     }
 
     private async Task SyncAsync(
         Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, bool readBack, string? untitled,
-        CallBudget budget, Totals run, List<CalendarEventLink> added, CancellationToken cancellationToken)
+        string? publicBaseUrl, CallBudget budget, Totals run, List<CalendarEventLink> added, List<CalendarChannel> channels,
+        CancellationToken cancellationToken)
     {
         // Ayardan ve kapsamdan bağımsız: fark hesaplanmadan ve takvim okunmadan önce önceki bağlantının Modulix bağları devralınır.
         await AdoptAsync(connection, cancellationToken);
@@ -152,6 +198,13 @@ internal sealed class CalendarSynchronizer(
             await ReleaseAsync(plan, cancellationToken);
             await FinishAsync(connection.Id, null, synced: true, cancellationToken);
             return;
+        }
+
+        // Bildirim damgası takvim okunmadan önce ve yalnız okunan değer duruyorsa temizlenir: sonradan gelen bildirim kaybolmaz.
+        if (connection.NotifiedAt is { } notifiedAt)
+        {
+            await data.Set<CalendarConnection>().Where(c => c.Id == connection.Id && c.NotifiedAt == notifiedAt)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.NotifiedAt, (DateTimeOffset?)null), cancellationToken);
         }
 
         string refreshToken;
@@ -240,6 +293,15 @@ internal sealed class CalendarSynchronizer(
                     await data.Set<CalendarConnection>().Where(c => c.Id == connection.Id)
                         .ExecuteUpdateAsync(s => s.SetProperty(c => c.ModulixCursorAt, (DateTimeOffset?)null), cancellationToken);
                 }
+            }
+
+            // Abonelik okumadan önce kurulur: arada yapılan değişiklik kaçmaz.
+            if (publicBaseUrl is not null)
+            {
+                string address = $"{publicBaseUrl}/api/public/crm/calendar-notify/{tenantId:N}/{provider.Key}";
+                await MaintainChannelsAsync(
+                    connection, provider, accessToken, address, passes.Select(p => p.CalendarId).ToList(), budget, channels,
+                    cancellationToken);
             }
 
             foreach (CalendarInboundPass pass in passes)
@@ -451,6 +513,96 @@ internal sealed class CalendarSynchronizer(
         }
 
         await FinishAsync(connection.Id, rejected ? EventRejectedError : calendarError, synced: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// Okunan her takvim için anlık bildirim aboneliğini kurar ya da yeniler; artık okunmayan takvimin satırı silinir. Sağlayıcı hatası
+    /// bağlantıyı hatalı saymaz (yoklama sürer).
+    /// </summary>
+    private async Task MaintainChannelsAsync(
+        CalendarConnection connection, ICalendarProvider provider, string accessToken, string address, List<string?> calendarIds,
+        CallBudget budget, List<CalendarChannel> added, CancellationToken cancellationToken)
+    {
+        List<CalendarChannel> existing = await data.Set<CalendarChannel>().AsNoTracking()
+            .Where(c => c.ConnectionId == connection.Id).ToListAsync(cancellationToken);
+        foreach (CalendarChannel obsolete in existing.Where(c => !calendarIds.Contains(c.CalendarId)))
+        {
+            await data.Set<CalendarChannel>().Where(c => c.Id == obsolete.Id).ExecuteDeleteAsync(cancellationToken);
+        }
+
+        foreach (string? calendarId in calendarIds)
+        {
+            DateTimeOffset now = time.GetUtcNow();
+            CalendarChannel? channel = existing.FirstOrDefault(c => c.CalendarId == calendarId);
+            if (channel is not null && channel.ExpiresAt - now >= WatchRenewBefore)
+            {
+                continue;
+            }
+
+            DateTimeOffset expiresAt = now.Add(WatchLifetime);
+            DateTimeOffset retryAt = now.Add(WatchRenewBefore + WatchRetryDelay);
+            if (provider.RenewsWatchInPlace && channel?.ExternalResourceId is { } resourceId)
+            {
+                if (!budget.TryTake())
+                {
+                    return;
+                }
+
+                CalendarWatch renewed = await provider.RenewWatchAsync(accessToken, resourceId, expiresAt, cancellationToken);
+                if (renewed.Result != CalendarCallResult.Gone)
+                {
+                    DateTimeOffset until = renewed.Result == CalendarCallResult.Ok ? expiresAt : retryAt;
+                    await data.Set<CalendarChannel>().Where(c => c.Id == channel.Id)
+                        .ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresAt, until), cancellationToken);
+                    continue;
+                }
+            }
+
+            if (!budget.TryTake())
+            {
+                return;
+            }
+
+            string secret = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            string channelId = Guid.NewGuid().ToString("N");
+            CalendarWatch watch = await provider.WatchAsync(
+                accessToken, new CalendarWatchRequest(calendarId, channelId, address, secret, expiresAt), cancellationToken);
+            bool ok = watch is { Result: CalendarCallResult.Ok, ResourceId: not null };
+            if (channel is null)
+            {
+                added.Add(new CalendarChannel
+                {
+                    ConnectionId = connection.Id,
+                    CalendarId = calendarId,
+                    ChannelId = channelId,
+                    ExternalResourceId = ok ? watch.ResourceId : null,
+                    SecretHash = ok ? CalendarProviderSupport.Sha256(secret) : null,
+                    ExpiresAt = ok ? watch.ExpiresAt ?? expiresAt : retryAt,
+                });
+                continue;
+            }
+
+            IQueryable<CalendarChannel> target = data.Set<CalendarChannel>().Where(c => c.Id == channel.Id);
+            if (!ok)
+            {
+                // Eski abonelik (varsa) süresi dolana kadar geçerlidir: kimliği korunur, yalnız yeniden deneme zamanı yazılır.
+                await target.ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresAt, retryAt), cancellationToken);
+                continue;
+            }
+
+            string hash = CalendarProviderSupport.Sha256(secret);
+            string? newResourceId = watch.ResourceId;
+            DateTimeOffset newExpiresAt = watch.ExpiresAt ?? expiresAt;
+            await target.ExecuteUpdateAsync(
+                s => s.SetProperty(c => c.ChannelId, channelId).SetProperty(c => c.ExternalResourceId, newResourceId)
+                    .SetProperty(c => c.SecretHash, hash).SetProperty(c => c.ExpiresAt, newExpiresAt),
+                cancellationToken);
+            // Süresi uzatılamayan sağlayıcıda eski kanal durdurulur; başarısızsa süresi dolunca biter.
+            if (!provider.RenewsWatchInPlace && channel.ExternalResourceId is { } oldResourceId && budget.TryTake())
+            {
+                await provider.StopWatchAsync(accessToken, channel.ChannelId, oldResourceId, cancellationToken);
+            }
+        }
     }
 
     private static bool HasScope(CalendarConnection connection, ICalendarProvider provider) =>
@@ -690,6 +842,7 @@ internal sealed class CalendarSynchronizer(
 
                 if (deleteLinks)
                 {
+                    await data.Set<CalendarChannel>().Where(c => c.ConnectionId == connectionId).ExecuteDeleteAsync(ct);
                     await data.Set<CalendarEventLink>()
                         .Where(l => l.ConnectionId == connectionId && l.ExternalCalendarId == null).ExecuteDeleteAsync(ct);
                 }

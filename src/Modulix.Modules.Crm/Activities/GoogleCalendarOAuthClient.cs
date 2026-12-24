@@ -35,6 +35,7 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
     public const string AppCalendarScope = "https://www.googleapis.com/auth/calendar.app.created";
 
     private const string CalendarsUrl = "https://www.googleapis.com/calendar/v3/calendars";
+    private const string StopWatchUrl = "https://www.googleapis.com/calendar/v3/channels/stop";
     private const string AuthorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string TokenUrl = "https://oauth2.googleapis.com/token";
     private const string EventsUrl = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -265,6 +266,50 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
 
         return new CalendarChangePage(CalendarCallResult.Ok, changes, CalendarProviderSupport.Text(root, "nextPageToken"));
     }
+
+    public bool RenewsWatchInPlace => false;
+
+    public async Task<CalendarWatch> WatchAsync(string accessToken, CalendarWatchRequest request, CancellationToken cancellationToken)
+    {
+        string body = new JsonObject
+        {
+            ["id"] = request.ChannelId,
+            ["type"] = "web_hook",
+            ["address"] = request.Address,
+            ["token"] = request.Secret,
+            ["expiration"] = request.ExpiresAt.ToUnixTimeMilliseconds(),
+        }.ToJsonString();
+        (CalendarCallResult result, string? response) = await SendEventAsync(
+            HttpMethod.Post, $"{EventsOf(request.CalendarId)}/watch", accessToken, body, cancellationToken);
+        if (result != CalendarCallResult.Ok)
+        {
+            return new CalendarWatch(result);
+        }
+
+        JsonElement? root = CalendarProviderSupport.ParseRoot(response);
+        if (root is not { } parsed
+            || CalendarProviderSupport.Text(parsed, "resourceId") is not { Length: > 0 and <= CalendarChannel.ExternalResourceIdMaxLength } resourceId)
+        {
+            return new CalendarWatch(CalendarCallResult.Failed);
+        }
+
+        // Google süreyi milisaniye olarak metinle döndürür.
+        return new CalendarWatch(
+            CalendarCallResult.Ok, resourceId,
+            long.TryParse(CalendarProviderSupport.Text(parsed, "expiration"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long expires)
+                ? DateTimeOffset.FromUnixTimeMilliseconds(expires)
+                : null);
+    }
+
+    public Task<CalendarWatch> RenewWatchAsync(
+        string accessToken, string resourceId, DateTimeOffset expiresAt, CancellationToken cancellationToken) =>
+        Task.FromResult(new CalendarWatch(CalendarCallResult.Failed));
+
+    public async Task<CalendarCallResult> StopWatchAsync(
+        string accessToken, string channelId, string resourceId, CancellationToken cancellationToken) =>
+        (await SendEventAsync(
+            HttpMethod.Post, StopWatchUrl, accessToken, new JsonObject { ["id"] = channelId, ["resourceId"] = resourceId }.ToJsonString(),
+            cancellationToken)).Result;
 
     private static bool IsRecurring(JsonElement item) =>
         CalendarProviderSupport.Text(item, "recurringEventId") is not null

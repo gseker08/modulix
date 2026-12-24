@@ -19639,6 +19639,7 @@
   "sysjobs.job.crm.lead-scoring": "Potensial müştəri xallarını hesabla",
   "sysjobs.job.crm.duplicate-scan-cleanup": "Dublikat skan nəticələrini təmizlə",
   "sysjobs.job.crm.calendar-sync": "Təqvim sinxronizasiyası (Google və ya Outlook) hadisələrini yaz",
+  "sysjobs.job.crm.calendar-notify": "Təqvim bildirişi gələn bağlantıları sinxronlaşdır",
   "sysjobs.job.crm.email-bcc-cleanup": "E-poçt sinxronizasiyası (BCC) qeydlərini təmizlə",
   "sysjobs.job.crm.bulk-delete": "Planlı kütləvi silmələri icra et",
   "sysjobs.job.crm.bulk-delete-cleanup": "Kütləvi silmə tarixçəsini təmizlə",

@@ -36,6 +36,10 @@ public partial class ModuleEndpointRulesTests
             "Herkese açık teklif kararı: bağlantı belirteci, belge özeti, daha sıkı hız sınırı; salt okunur lisansta yazılamaz (IPublicTenantScopes write).",
         ["Modulix.Modules.Crm/Endpoints/CalendarFeedPublicEndpoints.cs: /crm-calendar/{tenant}/{file}"] =
             "Herkese açık takvim aboneliği (ICS): rastgele bağlantı belirtecine sahip olmakla doğrulanır (yalnız özeti saklanır), hız sınırı, tek tip gövdesiz 404; sistem kimliği crm.calendar-feed yalnızca aktivite okur.",
+        ["Modulix.Modules.Crm/Endpoints/CalendarNotifyPublicEndpoints.cs: /crm/calendar-notify/{tenant}/google"] =
+            "Google takvim anlık bildirimi: kanal kimliği ve geri gönderilen rastgele sır (yalnız özeti saklanır), hız ve gövde sınırı, tek tip boş 202; yalnız bağlantıya \"değişiklik var\" damgası yazar (sistem kimliği crm.calendar-notify, izinsiz).",
+        ["Modulix.Modules.Crm/Endpoints/CalendarNotifyPublicEndpoints.cs: /crm/calendar-notify/{tenant}/microsoft"] =
+            "Microsoft Graph takvim anlık bildirimi ve abonelik el sıkışması: abonelik kimliği ve clientState sırrı (yalnız özeti saklanır), hız ve gövde sınırı, tek tip boş 202; yalnız bağlantıya \"değişiklik var\" damgası yazar.",
         ["Modulix.Modules.Marketing/Endpoints/DeliveryWebhookEndpoints.cs: /marketing/delivery/{provider}/events"] =
             "Teslim olayı webhook'u (geri dönen ileti, şikâyet, geçersiz adres): kimlik doğrulama HMAC-SHA256 imzası ve zaman damgasıdır; hız ve gövde sınırı var; sistem kimliği marketing.delivery-webhook.",
         ["Modulix.Modules.Contracts/Endpoints/ContractSignatureEndpoints.cs: /contracts/signature/{provider}/events"] =
