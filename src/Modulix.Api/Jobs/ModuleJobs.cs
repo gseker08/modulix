@@ -112,7 +112,7 @@ public sealed record ModuleJobRun(ModuleJobRunStatus Status, ModuleJobResult? Re
 public sealed class ModuleJobRunner(
     IServiceScopeFactory scopes, ModuleCatalog catalog, TimeProvider time, IConfiguration configuration, ILogger<ModuleJobRunner> logger)
 {
-    /// <summary>Kilit adı işin anahtarından türer (ör. "modulix.orders.jobs:&lt;tenant&gt;").</summary>
+    /// <summary>Kilit adı işin kilit anahtarından (<see cref="ModuleJobDefinition.LockKey"/>) türer (ör. "modulix.orders.jobs:&lt;tenant&gt;").</summary>
     public static string LockResource(string jobKey, Guid tenantId) => $"modulix.{jobKey}:{tenantId:N}";
 
     public async Task<ModuleJobRun> RunTenantAsync(
@@ -170,10 +170,10 @@ public sealed class ModuleJobRunner(
             return new ModuleJobRun(ModuleJobRunStatus.Paused);
         }
 
-        string lockResource = LockResource(jobKey, tenantId);
+        string lockResource = LockResource(job.LockKey, tenantId);
         await using var lockConnection = new SqlConnection(services.GetRequiredService<ModulixDatabaseOptions>().AppConnectionString);
         await lockConnection.OpenAsync(cancellationToken);
-        if (!await TryLockAsync(lockConnection, lockResource, cancellationToken))
+        if (!await TryLockAsync(lockConnection, lockResource, job.LockWait, cancellationToken))
         {
             return new ModuleJobRun(ModuleJobRunStatus.Locked);
         }
@@ -237,11 +237,12 @@ public sealed class ModuleJobRunner(
             .ToListAsync(cancellationToken);
     }
 
-    private static async Task<bool> TryLockAsync(SqlConnection connection, string resource, CancellationToken cancellationToken)
+    private static async Task<bool> TryLockAsync(SqlConnection connection, string resource, TimeSpan wait, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = "DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource = @name, @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; SELECT @r;";
+        command.CommandText = "DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource = @name, @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = @wait; SELECT @r;";
         command.Parameters.AddWithValue("@name", resource);
+        command.Parameters.AddWithValue("@wait", (int)wait.TotalMilliseconds);
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) >= 0;
     }
 

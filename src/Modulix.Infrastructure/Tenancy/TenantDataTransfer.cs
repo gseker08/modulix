@@ -346,13 +346,14 @@ internal sealed class TenantDataTransfer(ModulixDbContext db, ModulixDatabaseOpt
         return rows;
     }
 
-    /// <summary>Dışa aktarılmayan sütunlar: kimlik doğrulayan gizli değerin özeti (kişisel erişim anahtarı, ADR-0047 Ek A) ve firma SMTP ve IMAP parolalarının şifreli hali, takvim bağlantısının belirteci ve nonce değeri.</summary>
+    /// <summary>Dışa aktarılmayan sütunlar: kimlik doğrulayan gizli değerin özeti (kişisel erişim anahtarı, ADR-0047 Ek A) ve firma SMTP ve IMAP parolalarının şifreli hali, takvim bağlantısının belirteci ve nonce değeri, anlık bildirim kanalının sır özeti.</summary>
     private static bool IsOmittedColumn(string schema, string table, string column) =>
         (schema == DatabaseSchemas.Platform
             && ((table == "AccessKeys" && column == "TokenHash")
                 || (table == "TenantEmailSettings" && column == "SmtpPasswordProtected")))
         || (schema == DatabaseSchemas.Core && table == "InboundMailboxes" && column == "PasswordProtected")
-        || (schema == "crm" && table == "CalendarConnections" && column is "ProtectedRefreshToken" or "ConnectNonce");
+        || (schema == "crm" && table == "CalendarConnections" && column is "ProtectedRefreshToken" or "ConnectNonce")
+        || (schema == "crm" && table == "CalendarChannels" && column == "SecretHash");
 
     private static void WriteValue(Utf8JsonWriter writer, object? value)
     {

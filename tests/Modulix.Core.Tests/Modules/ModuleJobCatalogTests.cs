@@ -90,6 +90,15 @@ public class ModuleJobCatalogTests
     private static void Rejected(params ModuleJobDefinition[] jobs) =>
         Assert.Throws<InvalidOperationException>(() => new ModuleCatalog([new CoreModule(), new JobModule("sales", jobs)]));
 
+    [Fact]
+    public void Lock_key_defaults_to_the_job_key()
+    {
+        ModuleJobDefinition job = new("demo.job", TimeSpan.FromMinutes(1), typeof(DemoJob), "demo.job");
+
+        Assert.Equal("demo.job", job.LockKey);
+        Assert.Equal("demo.shared", (job with { LockKey = "demo.shared" }).LockKey);
+    }
+
     private sealed class JobModule(string key, params ModuleJobDefinition[] jobs) : IModule
     {
         public string Key => key;

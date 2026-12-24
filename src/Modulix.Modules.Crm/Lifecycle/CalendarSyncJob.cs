@@ -19,7 +19,11 @@ internal sealed class CalendarSyncJob(CalendarSynchronizer synchronizer) : IModu
 
     public async Task<ModuleJobResult> RunAsync(ModuleJobContext context, CancellationToken cancellationToken)
     {
-        CalendarSyncRun run = await synchronizer.RunAsync(context.TenantId, cancellationToken);
+        return ResultOf(await synchronizer.RunAsync(context.TenantId, cancellationToken));
+    }
+
+    internal static ModuleJobResult ResultOf(CalendarSyncRun run)
+    {
         int processed = run.Events + run.Disconnected + run.NeedsReconnect;
         string? summary = processed + run.Failed > 0
             ? $"{run.Events} takvim olayı yazıldı ya da silindi; {run.Disconnected} bağlantı kesildi, {run.NeedsReconnect} bağlantı yeniden bağlanma bekliyor, {run.Failed} bağlantıda hata var."

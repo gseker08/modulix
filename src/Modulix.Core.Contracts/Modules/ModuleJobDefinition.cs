@@ -22,6 +22,22 @@ public sealed record ModuleJobDefinition(string Key, TimeSpan DefaultInterval, T
     public string? LegacySection { get; init; }
 
     /// <summary>
+    /// Tenant başına kilidin anahtarı; varsayılan <see cref="Key"/>. Aynı veriyi işleyen iki iş aynı anahtarı vererek aynı tenant'ta aynı anda
+    /// çalışmaz (kilidi alamayan turu atlar).
+    /// </summary>
+    public string LockKey
+    {
+        get => field ?? Key;
+        init;
+    }
+
+    /// <summary>
+    /// Kilit doluysa turu atlamadan önce bu kadar beklenir (varsayılan beklenmez). Kilidini sık çalışan bir işle paylaşan seyrek iş, o işin
+    /// kısa turuna denk geldiğinde bütün aralığını kaybetmesin diye verilir.
+    /// </summary>
+    public TimeSpan LockWait { get; init; }
+
+    /// <summary>
     /// Kuyruk işi: doluysa iş, turunda <see cref="ModuleJobResult.HasMoreWork"/> bildirdiğinde bir sonraki tur <see cref="DefaultInterval"/> yerine
     /// bu kadar sonra başlar (sıradaki satırlar beklemesin). Kuyruk işlerinde en kısa aralık normal işlerinkinden düşüktür. Yapılandırma
     /// <c>Jobs:&lt;anahtar&gt;:BusyIntervalSeconds</c> (eski bölümde <c>BusyIntervalSeconds</c>). Aralıkla çalışan işte verilmez.

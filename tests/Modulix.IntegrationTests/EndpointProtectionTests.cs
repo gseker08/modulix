@@ -46,6 +46,10 @@ public partial class EndpointProtectionTests(ModulixApiFactory factory) : IClass
         // Takvim aboneliği (ICS): oturumsuzdur; kimlik doğrulama rastgele bağlantı belirtecine sahip olmaktır (yoldadır, yalnız özeti saklanır), tenant URL'den çözülür,
         // yalnız bağlantı sahibinin aktiviteleri döner (not ve katılımcı yok), hız sınırı ve tek tip gövdesiz 404 uygulanır.
         "GET /api/public/crm-calendar/{tenant}/{file}",
+        // Takvim anlık bildirimi (ADR-0076): Google/Microsoft çağırır, oturumsuzdur; kimlik doğrulama kanal kimliği + kanal gizlisidir (yalnız özeti saklanır),
+        // tenant URL'den çözülür, gövdeden veri okunmaz (yalnız "bu bağlantıyı yokla" işareti konur), bilinmeyen kanal ve yanlış gizli tek tip boş 202 alır, hız ve boyut sınırı uygulanır.
+        "POST /api/public/crm/calendar-notify/{tenant}/google",
+        "POST /api/public/crm/calendar-notify/{tenant}/microsoft",
         // Abonelikten çıkma ve tercih merkezi (ADR-0025 dilim 6): oturumsuzdur; kimlik doğrulama kişiye özel, rastgele bağlantı belirtecine sahip olmaktır (yalnızca karması saklanır)
         // ve belirteç yalnızca o adresin pazarlama tercihini değiştirir. Tenant URL'den çözülür, hız ve boyut sınırı ile tek tip 404 uygulanır; uçlar yalnızca POST (tek tıkla çıkış: RFC 8058).
         "POST /api/public/communication/{tenant}/view",

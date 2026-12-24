@@ -71,6 +71,9 @@ public sealed class CalendarConnection : CrmEntity
     /// <summary>Modulix takvimi sağlayıcıda bulunamadığında dolu: yeniden oluşturulmaz (kesip yeniden bağlanmak gerekir).</summary>
     public DateTimeOffset? ModulixCalendarMissingAt { get; internal set; }
 
+    /// <summary>Sağlayıcıdan anlık bildirim geldiyse ve henüz işlenmediyse dolu (takvim okunmadan önce temizlenir).</summary>
+    public DateTimeOffset? NotifiedAt { get; internal set; }
+
     /// <summary>Sağlayıcı izni geçersiz: belirteç silinir, kullanıcı yeniden bağlanmalıdır.</summary>
     public void RequireReconnect(string errorCode)
     {

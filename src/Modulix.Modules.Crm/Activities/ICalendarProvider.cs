@@ -89,6 +89,11 @@ internal sealed record CalendarExternalEvent(
 /// <summary>Tek olay okuma sonucu; yanıt çözülemezse <see cref="Event"/> null.</summary>
 internal sealed record CalendarRead(CalendarCallResult Result, CalendarExternalEvent? Event = null);
 
+/// <summary>Abonelik isteği; <see cref="Secret"/> sağlayıcının her bildirimde geri göndereceği değerdir, loglanmaz.</summary>
+internal sealed record CalendarWatchRequest(string? CalendarId, string ChannelId, string Address, string Secret, DateTimeOffset ExpiresAt);
+
+internal sealed record CalendarWatch(CalendarCallResult Result, string? ResourceId = null, DateTimeOffset? ExpiresAt = null);
+
 /// <summary>Harici takvim sağlayıcısı (bağlanma, CRM'den takvime yazma ve yazılan olayların değişikliğini okuma). Kimlik bilgisi sağlayıcının kendi yapılandırmasındandır.</summary>
 internal interface ICalendarProvider
 {
@@ -134,6 +139,18 @@ internal interface ICalendarProvider
         string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken, string? calendarId = null);
 
     Task<CalendarRead> GetEventAsync(string accessToken, string eventId, CancellationToken cancellationToken, string? calendarId = null);
+
+    /// <summary>Anlık bildirim aboneliği süresi uzatılarak yenilenir mi; hayırsa yenisi kurulup eskisi durdurulur.</summary>
+    bool RenewsWatchInPlace { get; }
+
+    /// <summary>Takvim için anlık bildirim aboneliği kurar.</summary>
+    Task<CalendarWatch> WatchAsync(string accessToken, CalendarWatchRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Aboneliğin süresini uzatır (<see cref="RenewsWatchInPlace"/>); abonelik yoksa sonuç <see cref="CalendarCallResult.Gone"/>.</summary>
+    Task<CalendarWatch> RenewWatchAsync(
+        string accessToken, string resourceId, DateTimeOffset expiresAt, CancellationToken cancellationToken);
+
+    Task<CalendarCallResult> StopWatchAsync(string accessToken, string channelId, string resourceId, CancellationToken cancellationToken);
 }
 
 /// <summary>Sağlayıcıların ortak yardımcıları.</summary>

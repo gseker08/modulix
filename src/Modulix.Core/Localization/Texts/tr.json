@@ -19639,6 +19639,7 @@
   "sysjobs.job.crm.lead-scoring": "Müşteri adayı puanlarını hesapla",
   "sysjobs.job.crm.duplicate-scan-cleanup": "Mükerrer tarama sonuçlarını temizle",
   "sysjobs.job.crm.calendar-sync": "Takvim eşitleme (Google ya da Outlook) olaylarını yaz",
+  "sysjobs.job.crm.calendar-notify": "Takvim bildirimi gelen bağlantıları eşitle",
   "sysjobs.job.crm.email-bcc-cleanup": "E-posta eşitleme (BCC) kayıtlarını temizle",
   "sysjobs.job.crm.bulk-delete": "Zamanlı toplu silmeleri çalıştır",
   "sysjobs.job.crm.bulk-delete-cleanup": "Toplu silme geçmişini temizle",

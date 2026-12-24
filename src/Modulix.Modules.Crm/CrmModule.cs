@@ -1550,7 +1550,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         ModuleJobDefinition.For<EmailBccCleanupJob>(EmailBccCleanupJob.JobKey, TimeSpan.FromHours(1), EmailBccCleanupJob.Identity),
         // CRM aktivitelerini bağlı Google ve Outlook takvimlerine yazar; firma açtıysa takvimdeki değişikliği sahibin yetkisiyle aktiviteye döndürür.
         ModuleJobDefinition.For<CalendarSyncJob>(CalendarSyncJob.JobKey, TimeSpan.FromSeconds(300), CalendarSyncJob.Identity)
-            with { AllowsOwnerAuthority = true },
+            with { AllowsOwnerAuthority = true, LockKey = CalendarSyncJob.JobKey, LockWait = TimeSpan.FromSeconds(5) },
+        // Sağlayıcıdan anlık bildirim alan bağlantıları hemen eşitler. Aynı kilit: iki iş aynı bağlantıyı aynı anda işlemez. Yoğun aralık
+        // yalnız işi kuyruk işi yapar (15 saniyelik aralık 30 saniyelik alt sınıra takılmaz); iş "sırada var" bildirmez.
+        ModuleJobDefinition.For<CalendarNotifyJob>(CalendarNotifyJob.JobKey, TimeSpan.FromSeconds(15), CalendarSyncJob.Identity)
+            with { BusyInterval = TimeSpan.FromSeconds(5), AllowsOwnerAuthority = true, LockKey = CalendarSyncJob.JobKey },
         // Zamanlı ve yinelenen toplu silme (ADR-0072): sahibin yetkisiyle çalışır. Salt okunur lisansta da çağrılır (RequiresWritableModule kapalı): iş
         // sahip yetkisi çağrısında "module-not-writable" ile durdurulur ve sahibe haber verilir; sessizce takılı kalmaz.
         ModuleJobDefinition.For<BulkDeleteScheduledJob>(BulkDeleteScheduledJob.JobKey, TimeSpan.FromSeconds(60), BulkDeleteScheduledJob.Identity, requiresWritableModule: false)
@@ -1593,6 +1597,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.CalendarFeed],
             [Permissions.ActivitiesRead]),
+        // Anlık takvim bildirimi ucunun tenant kapsamı: izin taşımaz.
+        EventSubscription.For<CalendarNotifyAnchor>(
+            CalendarNotifyPublicEndpoints.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.CalendarConnection],
+            []),
         // Teklif yaşam döngüsü yan etkileri (ADR-0019 dilim 7): kabulde fırsat kazanma, sunumda takip aktivitesi (ikisi de ayarlı).
         EventSubscription.For<QuoteLifecycleSubscriber>(
             "crm.quote-lifecycle",
@@ -1744,6 +1754,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         LeadIntakeEndpoints.MapPublic(routes);
         QuoteSharingEndpoints.MapPublic(routes);
         CalendarFeedPublicEndpoints.MapPublic(routes);
+        CalendarNotifyPublicEndpoints.MapPublic(routes);
     }
 
     public void ConfigureServices(IServiceCollection services)
@@ -1823,6 +1834,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<CalendarSynchronizer>();
         services.AddScoped<CalendarSyncJob>();
         services.AddScoped<CalendarSyncJobAnchor>();
+        services.AddScoped<CalendarNotifyJob>();
+        services.AddScoped<CalendarNotifyAnchor>();
+        services.AddScoped<CalendarNotifications>();
+        services.AddCalendarNotifyRateLimit();
         services.AddScoped<QuoteWorkflowGate>();
         services.AddScoped<QuoteReader>();
         services.AddScoped<Modulix.Core.Contracts.Localization.IRecordCorrespondent, Lifecycle.CrmRecordCorrespondent>();
