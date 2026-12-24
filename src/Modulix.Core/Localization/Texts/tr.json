@@ -15840,6 +15840,7 @@
   "crm.calendar-sync.error.rate-limited": "Google istek sınırına ulaşıldı; eşitleme sonra yeniden denenecek.",
   "crm.calendar-sync.error.provider-unavailable": "Google Takvim'e ulaşılamadı; eşitleme sonra yeniden denenecek.",
   "crm.calendar-sync.error.event-rejected": "Google bazı etkinlikleri kabul etmedi; bu aktiviteler takviminizde eksik ya da güncel olmayabilir.",
+  "crm.calendar-sync.error.provider-forbidden": "Google bu hesap için takvime yazmayı reddetti; bağlantıyı kesip yeniden bağlanın.",
   "crm.calendar-sync.error.unknown": "Son eşitleme tamamlanamadı.",
   "crm.calendar-sync.completed": "Takvim hesabı bağlandı.",
   "crm.calendar-sync.denied": "Google tarafında izin verilmedi; takvim hesabı bağlanmadı.",

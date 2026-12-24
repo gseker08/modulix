@@ -15840,6 +15840,7 @@
   "crm.calendar-sync.error.rate-limited": "The Google request limit was reached; sync will be retried later.",
   "crm.calendar-sync.error.provider-unavailable": "Google Calendar could not be reached; sync will be retried later.",
   "crm.calendar-sync.error.event-rejected": "Google rejected some events; those activities may be missing or out of date in your calendar.",
+  "crm.calendar-sync.error.provider-forbidden": "Google refused to write to the calendar for this account; disconnect and connect again.",
   "crm.calendar-sync.error.unknown": "The last sync could not be completed.",
   "crm.calendar-sync.completed": "Calendar account connected.",
   "crm.calendar-sync.denied": "Permission was not granted on Google; the calendar account was not connected.",

@@ -85,8 +85,10 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         Assert.NotNull((await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncedAt);
 
         int quiet = env.Requests.Count;
+        int refreshes = env.Refreshes;
         await RunAsync(env.Tenant.Id);
         Assert.Equal(quiet, env.Requests.Count);
+        Assert.Equal(refreshes, env.Refreshes);
 
         // Konu değişti ve pencere dışına taşındı: yamalanır, silinmez.
         await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = {"Ertelendi"}, [StartAt] = {start.AddDays(400)}, [EndAt] = {start.AddDays(400).AddHours(1)} WHERE [Id] = {meeting.Id}");
@@ -181,9 +183,56 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         await RunAsync(env.Tenant.Id);
         // Yenileme çağrısı da sınıra sayılır.
         Assert.Equal(49, env.Requests.Count);
+        // Yarıda kalan tur "eşitlendi" sayılmaz.
+        Assert.Null((await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncedAt);
 
         await RunAsync(env.Tenant.Id);
         Assert.Equal(55, env.Events.Count);
+        Assert.NotNull((await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncedAt);
+    }
+
+    [Fact]
+    public async Task Broken_connection_does_not_stop_the_others()
+    {
+        var first = await StartAsync();
+        var broken = await ConnectAsync(first.Tenant);
+        var last = await ConnectAsync(first.Tenant);
+        Env[] order = [first, broken, last];
+        for (int i = 0; i < order.Length; i++)
+        {
+            await CreateAsync(order[i], $"Toplantı {i}", DateTimeOffset.UtcNow.AddDays(1));
+            DateTimeOffset attempt = DateTimeOffset.UtcNow.AddHours(i - order.Length);
+            await SqlAsync(first.Tenant.Id, $"UPDATE [crm].[CalendarConnections] SET [LastSyncAttemptAt] = {attempt} WHERE [UserId] = {order[i].User.Id}");
+        }
+
+        Google.Broken[broken.Code] = true;
+
+        await RunAsync(first.Tenant.Id);
+
+        Assert.Single(first.Events);
+        Assert.Empty(broken.Events);
+        Assert.Single(last.Events);
+        Assert.Equal(2, await LinkCountAsync(first.Tenant.Id));
+        Assert.Null((await broken.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncedAt);
+    }
+
+    [Fact]
+    public async Task Forbidden_drops_the_connection_with_its_own_code()
+    {
+        var env = await StartAsync();
+        for (int i = 0; i < 3; i++)
+        {
+            await CreateAsync(env, $"Toplantı {i}", DateTimeOffset.UtcNow.AddDays(1).AddHours(2 * i));
+        }
+
+        Google.Forbidden[env.Code] = true;
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Single(env.Requests);
+        var status = (await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!;
+        Assert.Equal("provider-forbidden", status.LastSyncError);
+        Assert.Null(status.LastSyncedAt);
     }
 
     // ---- Tenant izolasyonu ----
@@ -216,6 +265,7 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         await RunAsync(env.Tenant.Id);
 
         Assert.Empty(env.Requests);
+        Assert.Equal(0, env.Refreshes);
         Assert.Equal(1, await TokenCountAsync(env.Tenant.Id));
     }
 
@@ -259,6 +309,8 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         Assert.Equal(ModuleJobRunStatus.ModuleNotAllowed, run.Status);
         Assert.Empty(disabled.Requests);
         Assert.Empty(readOnly.Requests);
+        Assert.Equal(0, disabled.Refreshes);
+        Assert.Equal(0, readOnly.Refreshes);
     }
 
     // ---- Güvenlik, kesme, silme ----
@@ -317,6 +369,8 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         public ConcurrentDictionary<string, JsonNode> Events => Google.EventsOf(Code);
 
         public IReadOnlyCollection<(string Method, string Path, string Query)> Requests => Google.RequestsOf(Code);
+
+        public int Refreshes => Google.RefreshesOf(Code);
 
         public JsonNode Event(string summary) => Events.Values.Single(e => e["summary"]!.GetValue<string>() == summary);
     }
@@ -412,6 +466,15 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
 
         public ConcurrentDictionary<string, bool> RateLimited { get; } = new();
 
+        public ConcurrentDictionary<string, bool> Forbidden { get; } = new();
+
+        /// <summary>Taşıma hatası sayılmayan bir istisna fırlatır.</summary>
+        public ConcurrentDictionary<string, bool> Broken { get; } = new();
+
+        private readonly ConcurrentDictionary<string, int> refreshes = new();
+
+        public int RefreshesOf(string code) => refreshes.GetValueOrDefault(code);
+
         public ConcurrentDictionary<string, JsonNode> EventsOf(string code) => events.GetOrAdd(code, _ => new());
 
         public IReadOnlyCollection<(string Method, string Path, string Query)> RequestsOf(string code) => requests.GetOrAdd(code, _ => new());
@@ -435,8 +498,9 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
                     });
                 }
 
-                // Başarılı yenilemeler sayılmaz: istek sayaçları yalnız takvim çağrılarıdır.
+                // Yenilemeler ayrı sayılır: istek sayaçları yalnız takvim çağrılarıdır.
                 string refreshed = form["refresh_token"]["refresh-".Length..];
+                refreshes.AddOrUpdate(refreshed, 1, (_, count) => count + 1);
                 return RefreshErrors.TryGetValue(refreshed, out string? error)
                     ? new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new Dictionary<string, string> { ["error"] = error }) }
                     : Json(new Dictionary<string, string?> { ["access_token"] = "access-" + refreshed });
@@ -447,6 +511,19 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
             if (RateLimited.ContainsKey(code))
             {
                 return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            }
+
+            if (Forbidden.ContainsKey(code))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Forbidden)
+                {
+                    Content = JsonContent.Create(new { error = new { errors = new[] { new { reason = "insufficientPermissions" } } } }),
+                };
+            }
+
+            if (Broken.ContainsKey(code))
+            {
+                throw new InvalidOperationException("Sahte beklenmeyen hata.");
             }
 
             ConcurrentDictionary<string, JsonNode> mine = EventsOf(code);

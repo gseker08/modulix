@@ -27,6 +27,7 @@ public static class CalendarSyncLabels
         "rate-limited" => "crm.calendar-sync.error.rate-limited",
         "provider-unavailable" => "crm.calendar-sync.error.provider-unavailable",
         "event-rejected" => "crm.calendar-sync.error.event-rejected",
+        "provider-forbidden" => "crm.calendar-sync.error.provider-forbidden",
         _ => "crm.calendar-sync.error.unknown",
     });
 }

@@ -4,7 +4,9 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
@@ -27,7 +29,8 @@ namespace Modulix.Modules.Crm.Records;
 /// </summary>
 internal sealed class CalendarSynchronizer(
     IModuleData data, IRecordPipeline pipeline, CalendarConnectionWriteSlot slot, ITenantSettingReader settings, ITenantMembers members,
-    IRecipientLanguage languages, IConfiguration configuration, IDataProtectionProvider protection, GoogleCalendarOAuthClient google, TimeProvider time)
+    IRecipientLanguage languages, IConfiguration configuration, IDataProtectionProvider protection, GoogleCalendarOAuthClient google, TimeProvider time,
+    ILogger<CalendarSynchronizer> log)
 {
     public const int MaxCallsPerConnection = 50;
     public const int MaxCallsPerRun = 500;
@@ -39,6 +42,10 @@ internal sealed class CalendarSynchronizer(
     public const string RateLimitedError = "rate-limited";
     public const string UnavailableError = "provider-unavailable";
     public const string EventRejectedError = "event-rejected";
+    public const string ForbiddenError = "provider-forbidden";
+
+    /// <summary>Art arda bu kadar olay reddedilirse bağlantı o turda bırakılır.</summary>
+    private const int MaxConsecutiveRejections = 5;
 
     private static readonly TimeSpan MaxRunDuration = TimeSpan.FromSeconds(120);
 
@@ -61,32 +68,50 @@ internal sealed class CalendarSynchronizer(
         var run = new Totals();
         var budget = new CallBudget(time, time.GetUtcNow().Add(MaxRunDuration));
         string? busy = null;
+        // Yeni bağlar tur sonunda izleyiciye eklenir: araya giren boru hattı kaydı (ya da geri alınması) bekleyen bağları etkilemez.
+        var added = new List<CalendarEventLink>();
         foreach (CalendarConnection connection in connections)
         {
-            if (!await members.IsActiveMemberAsync(connection.UserId, cancellationToken))
+            try
             {
-                await DisconnectAsync(connection.Id, cancellationToken);
-                run.Disconnected++;
-                continue;
-            }
+                if (!await members.IsActiveMemberAsync(connection.UserId, cancellationToken))
+                {
+                    await DisconnectAsync(connection.Id, cancellationToken);
+                    run.Disconnected++;
+                    continue;
+                }
 
-            if (!enabled || credentials is not { } client || connection.Status != CalendarConnectionStatus.Active || budget.Exhausted
-                || !await members.HasPermissionAsync(connection.UserId, CrmModule.Permissions.ActivitiesRead, cancellationToken))
+                if (!enabled || credentials is not { } client || connection.Status != CalendarConnectionStatus.Active || budget.Exhausted
+                    || !await members.HasPermissionAsync(connection.UserId, CrmModule.Permissions.ActivitiesRead, cancellationToken))
+                {
+                    continue;
+                }
+
+                busy ??= (await languages.ForExternalAsync(cancellationToken)).Get("crm.calendar-feed.busy");
+                budget.StartConnection();
+                var links = new List<CalendarEventLink>();
+                await SyncAsync(tenantId, connection, client, busy, budget, run, links, cancellationToken);
+                added.AddRange(links);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                continue;
-            }
+                // Bir bağlantının hatası diğerlerini durdurmaz. İleti belirteç ya da sağlayıcı gövdesi taşıyabilir: yalnız tür adı yazılır.
+                log.LogWarning("Takvim bağlantısı {ConnectionId} eşitlenemedi ({ErrorType}).", connection.Id, exception.GetType().Name);
 
-            busy ??= (await languages.ForExternalAsync(cancellationToken)).Get("crm.calendar-feed.busy");
-            budget.StartConnection();
-            await SyncAsync(tenantId, connection, client, busy, budget, run, cancellationToken);
+                // Geri alınan işlemin izleyicide kalan yarım değişiklikleri tur sonu kaydını bozmasın.
+                data.Set<CalendarConnection>().GetService<ICurrentDbContext>().Context.ChangeTracker.Clear();
+                run.Failed++;
+                await TouchAsync(connection.Id, cancellationToken);
+            }
         }
 
+        data.Set<CalendarEventLink>().AddRange(added);
         return new CalendarSyncRun(run.Events, run.Disconnected, run.NeedsReconnect, run.Failed);
     }
 
     private async Task SyncAsync(
         Guid tenantId, CalendarConnection connection, (string ClientId, string ClientSecret) client, string busy, CallBudget budget, Totals run,
-        CancellationToken cancellationToken)
+        List<CalendarEventLink> added, CancellationToken cancellationToken)
     {
         Plan plan = await PlanAsync(tenantId, connection, busy, cancellationToken);
         if (plan.Deletes.Count + plan.Patches.Count + plan.Inserts.Count == 0)
@@ -127,10 +152,13 @@ internal sealed class CalendarSynchronizer(
         }
 
         bool rejected = false;
+        bool partial = false;
+        int rejections = 0;
         foreach (CalendarEventLink link in plan.Deletes)
         {
             if (!budget.TryTake())
             {
+                partial = true;
                 break;
             }
 
@@ -139,6 +167,7 @@ internal sealed class CalendarSynchronizer(
             {
                 await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id).ExecuteDeleteAsync(cancellationToken);
                 run.Events++;
+                rejections = 0;
             }
             else if (Abandons(result))
             {
@@ -148,6 +177,11 @@ internal sealed class CalendarSynchronizer(
             else
             {
                 rejected = true;
+                if (++rejections >= MaxConsecutiveRejections)
+                {
+                    await FailAsync(connection.Id, EventRejectedError, run, cancellationToken);
+                    return;
+                }
             }
         }
 
@@ -155,6 +189,7 @@ internal sealed class CalendarSynchronizer(
         {
             if (!budget.TryTake())
             {
+                partial = true;
                 break;
             }
 
@@ -169,6 +204,7 @@ internal sealed class CalendarSynchronizer(
             else if (result == GoogleCallResult.Gone)
             {
                 // Olay sağlayıcıda yok: bağ silinir, sonraki tur yeniden ekler.
+                rejections = 0;
                 await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id).ExecuteDeleteAsync(cancellationToken);
             }
             else if (Abandons(result))
@@ -179,6 +215,11 @@ internal sealed class CalendarSynchronizer(
             else
             {
                 rejected = true;
+                if (++rejections >= MaxConsecutiveRejections)
+                {
+                    await FailAsync(connection.Id, EventRejectedError, run, cancellationToken);
+                    return;
+                }
             }
         }
 
@@ -186,6 +227,7 @@ internal sealed class CalendarSynchronizer(
         {
             if (!budget.TryTake())
             {
+                partial = true;
                 break;
             }
 
@@ -195,6 +237,7 @@ internal sealed class CalendarSynchronizer(
                 // Aynı kimlikte olay var (ör. yarıda kalan tur ya da silinmiş olay): tam içerikle yamalanır, silinmiş olay canlanır.
                 if (!budget.TryTake())
                 {
+                    partial = true;
                     break;
                 }
 
@@ -210,7 +253,7 @@ internal sealed class CalendarSynchronizer(
                     return;
                 }
 
-                data.Set<CalendarEventLink>().Add(new CalendarEventLink
+                added.Add(new CalendarEventLink
                 {
                     ConnectionId = connection.Id,
                     ActivityId = outgoing.ActivityId,
@@ -219,6 +262,8 @@ internal sealed class CalendarSynchronizer(
                     PushedAt = time.GetUtcNow(),
                 });
                 run.Events++;
+                rejections = 0;
+                rejections = 0;
             }
             else if (Abandons(result))
             {
@@ -228,12 +273,24 @@ internal sealed class CalendarSynchronizer(
             else
             {
                 rejected = true;
+                if (++rejections >= MaxConsecutiveRejections)
+                {
+                    await FailAsync(connection.Id, EventRejectedError, run, cancellationToken);
+                    return;
+                }
             }
         }
 
         if (rejected)
         {
             run.Failed++;
+        }
+
+        // Sınır yüzünden yarıda kalan bağlantı "eşitlendi" sayılmaz; son hata da olduğu gibi kalır.
+        if (partial)
+        {
+            await TouchAsync(connection.Id, cancellationToken);
+            return;
         }
 
         await FinishAsync(connection.Id, rejected ? EventRejectedError : null, synced: true, cancellationToken);
@@ -315,9 +372,22 @@ internal sealed class CalendarSynchronizer(
 
     private static string Sha256(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private static bool Abandons(GoogleCallResult result) => result is GoogleCallResult.RateLimited or GoogleCallResult.Unavailable;
+    private static bool Abandons(GoogleCallResult result) =>
+        result is GoogleCallResult.RateLimited or GoogleCallResult.Unavailable or GoogleCallResult.Forbidden;
 
-    private static string ErrorOf(GoogleCallResult result) => result == GoogleCallResult.RateLimited ? RateLimitedError : UnavailableError;
+    private static string ErrorOf(GoogleCallResult result) => result switch
+    {
+        GoogleCallResult.RateLimited => RateLimitedError,
+        GoogleCallResult.Forbidden => ForbiddenError,
+        _ => UnavailableError,
+    };
+
+    private Task TouchAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = time.GetUtcNow();
+        return data.Set<CalendarConnection>().Where(c => c.Id == connectionId)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastSyncAttemptAt, now), cancellationToken);
+    }
 
     private async Task FailAsync(Guid connectionId, string error, Totals run, CancellationToken cancellationToken)
     {

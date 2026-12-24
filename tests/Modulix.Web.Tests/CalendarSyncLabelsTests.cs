@@ -25,6 +25,7 @@ public class CalendarSyncLabelsTests
     [InlineData("rate-limited", "crm.calendar-sync.error.rate-limited")]
     [InlineData("provider-unavailable", "crm.calendar-sync.error.provider-unavailable")]
     [InlineData("event-rejected", "crm.calendar-sync.error.event-rejected")]
+    [InlineData("provider-forbidden", "crm.calendar-sync.error.provider-forbidden")]
     [InlineData("baska-kod", "crm.calendar-sync.error.unknown")]
     [InlineData(null, "crm.calendar-sync.error.unknown")]
     public void SyncError_KoduMetneCevirir(string? code, string key) =>

@@ -35,6 +35,9 @@ internal enum GoogleCallResult
     /// <summary>Yenileme belirteci artık geçerli değil.</summary>
     InvalidGrant,
 
+    /// <summary>Hız sınırı dışındaki 403 (ör. yetersiz izin): ret bağlantıya aittir, bağlantı bu turda bırakılır.</summary>
+    Forbidden,
+
     /// <summary>İstek reddedildi (diğer 4xx).</summary>
     Failed,
 }
@@ -163,7 +166,9 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
                 HttpStatusCode.NotFound or HttpStatusCode.Gone when method != HttpMethod.Post => GoogleCallResult.Gone,
                 HttpStatusCode.TooManyRequests => GoogleCallResult.RateLimited,
                 HttpStatusCode.Unauthorized => GoogleCallResult.Unavailable,
-                HttpStatusCode.Forbidden when IsRateLimit(await response.Content.ReadAsStringAsync(cancellationToken)) => GoogleCallResult.RateLimited,
+                HttpStatusCode.Forbidden => IsRateLimit(await response.Content.ReadAsStringAsync(cancellationToken))
+                    ? GoogleCallResult.RateLimited
+                    : GoogleCallResult.Forbidden,
                 _ => status >= 500 ? GoogleCallResult.Unavailable : GoogleCallResult.Failed,
             };
         }

@@ -15840,6 +15840,7 @@
   "crm.calendar-sync.error.rate-limited": "Google sorğu limitinə çatıldı; sinxronizasiya sonra yenidən cəhd ediləcək.",
   "crm.calendar-sync.error.provider-unavailable": "Google Təqvimə qoşulmaq mümkün olmadı; sinxronizasiya sonra yenidən cəhd ediləcək.",
   "crm.calendar-sync.error.event-rejected": "Google bəzi hadisələri qəbul etmədi; həmin aktivliklər təqviminizdə olmaya və ya köhnə qala bilər.",
+  "crm.calendar-sync.error.provider-forbidden": "Google bu hesab üçün təqvimə yazmağı rədd etdi; qoşulmanı kəsib yenidən qoşulun.",
   "crm.calendar-sync.error.unknown": "Son sinxronizasiya tamamlanmadı.",
   "crm.calendar-sync.completed": "Təqvim hesabı qoşuldu.",
   "crm.calendar-sync.denied": "Google tərəfində icazə verilmədi; təqvim hesabı qoşulmadı.",
