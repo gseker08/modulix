@@ -374,7 +374,7 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
         public JsonNode Event(string subject) => Events.Values.Single(e => e["subject"]!.GetValue<string>() == subject);
     }
 
-    private sealed record GraphRequest(string Method, string Body, string? Prefer);
+    internal sealed record GraphRequest(string Method, string Body, string? Prefer, string Url);
 
     private async Task<Tenant> CreateTenantAsync()
     {
@@ -448,7 +448,7 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
         CountAsync(tenantId, $"SELECT COUNT(*) AS [Value] FROM [crm].[CalendarConnections] WHERE [TenantId] = {tenantId} AND [ProtectedRefreshToken] IS NOT NULL");
 
     // Bağlantılar bağlanma kodundan ayırt edilir: erişim belirteci "ms-access-<kod>", yenileme belirteci "ms-refresh-<kod>~<sıra>".
-    private sealed class FakeMicrosoft
+    internal sealed class FakeMicrosoft
     {
         private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, JsonNode>> events = new();
         private readonly ConcurrentDictionary<string, ConcurrentQueue<GraphRequest>> requests = new();
@@ -462,11 +462,41 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
         /// <summary>İlk ekleme 409 döner; değer doğruysa olay yine de oluşmuştur.</summary>
         public ConcurrentDictionary<string, bool> ConflictOnce { get; } = new();
 
+        /// <summary>Eklenen olayın kimliği (farklı tenant'larda aynı kimlik sınaması için).</summary>
+        public ConcurrentDictionary<string, string> FixedEventIds { get; } = new();
+
+        /// <summary>Değişiklik listesinin sonraki sayfa adresi.</summary>
+        public ConcurrentDictionary<string, string> NextLinks { get; } = new();
+
         public ConcurrentDictionary<string, JsonNode> EventsOf(string code) => events.GetOrAdd(code, _ => new());
 
         public ConcurrentQueue<GraphRequest> RequestsOf(string code) => requests.GetOrAdd(code, _ => new());
 
         public ConcurrentQueue<string> RefreshTokensOf(string code) => refreshTokens.GetOrAdd(code, _ => new());
+
+        private long lastStamp;
+
+        /// <summary>Olayı kullanıcı takvimde değiştirmiş gibi günceller; <c>lastModifiedDateTime</c> ilerler.</summary>
+        public void Change(string code, string eventId, Action<JsonNode> change)
+        {
+            JsonNode current = EventsOf(code)[eventId];
+            change(current);
+            current["lastModifiedDateTime"] = Stamp();
+        }
+
+        private string Stamp()
+        {
+            long previous;
+            long next;
+            do
+            {
+                previous = Interlocked.Read(ref lastStamp);
+                next = Math.Max(DateTime.UtcNow.Ticks, previous + 1);
+            }
+            while (Interlocked.CompareExchange(ref lastStamp, next, previous) != previous);
+
+            return new DateTime(next, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         public async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request)
         {
@@ -480,13 +510,44 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
             string code = request.Headers.Authorization!.Parameter!["ms-access-".Length..];
             string method = request.Method.Method;
             string? prefer = request.Headers.TryGetValues("Prefer", out IEnumerable<string>? values) ? string.Join(',', values) : null;
-            RequestsOf(code).Enqueue(new GraphRequest(method, body, prefer));
+            RequestsOf(code).Enqueue(new GraphRequest(method, body, prefer, Uri.UnescapeDataString(uri.PathAndQuery)));
             if (GraphErrors.TryGetValue(code, out var error) && (error.Method is null || error.Method == method))
             {
                 return new HttpResponseMessage(error.Status);
             }
 
             ConcurrentDictionary<string, JsonNode> mine = EventsOf(code);
+            // Gelen yön: tek olay ve değişenlerin listesi; kopya araması (uzantı süzgeci) bunlardan ayrıdır.
+            if (request.Method == HttpMethod.Get && uri.Segments[^1] != "events")
+            {
+                if (!mine.TryGetValue(uri.Segments[^1], out JsonNode? single))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+
+                JsonNode copy = single.DeepClone();
+                copy["id"] = uri.Segments[^1];
+                copy["type"] = "singleInstance";
+                copy["isCancelled"] = false;
+                return Json(copy);
+            }
+
+            if (request.Method == HttpMethod.Get
+                && QueryHelpers.ParseQuery(uri.Query)["$filter"].ToString().StartsWith("lastModifiedDateTime ge ", StringComparison.Ordinal))
+            {
+                DateTimeOffset since = DateTimeOffset.Parse(
+                    QueryHelpers.ParseQuery(uri.Query)["$filter"].ToString()["lastModifiedDateTime ge ".Length..],
+                    System.Globalization.CultureInfo.InvariantCulture);
+                var changed = mine
+                    .Where(e => e.Value["lastModifiedDateTime"] is { } modified
+                        && DateTimeOffset.Parse(modified.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture) >= since)
+                    .Select(e => new { id = e.Key, lastModifiedDateTime = e.Value["lastModifiedDateTime"]!.GetValue<string>() })
+                    .ToArray();
+                return NextLinks.TryGetValue(code, out string? next)
+                    ? Json(new Dictionary<string, object> { ["value"] = changed, ["@odata.nextLink"] = next })
+                    : Json(new { value = changed });
+            }
+
             if (request.Method == HttpMethod.Get)
             {
                 string filter = QueryHelpers.ParseQuery(uri.Query)["$filter"].ToString();
@@ -501,7 +562,7 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
             string id = uri.Segments[^1];
             if (request.Method == HttpMethod.Post)
             {
-                string created = "evt-" + Guid.NewGuid().ToString("N");
+                string created = FixedEventIds.TryGetValue(code, out string? fixedId) ? fixedId : "evt-" + Guid.NewGuid().ToString("N");
                 if (ConflictOnce.TryRemove(code, out bool exists))
                 {
                     if (exists)
@@ -512,8 +573,10 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
                     return new HttpResponseMessage(HttpStatusCode.Conflict);
                 }
 
-                mine[created] = JsonNode.Parse(body)!;
-                return Json(new { id = created });
+                JsonNode added = JsonNode.Parse(body)!;
+                added["lastModifiedDateTime"] = Stamp();
+                mine[created] = added;
+                return Json(new { id = created, lastModifiedDateTime = added["lastModifiedDateTime"]!.GetValue<string>() });
             }
 
             if (!mine.ContainsKey(id))
@@ -527,8 +590,10 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
-            mine[id] = JsonNode.Parse(body)!;
-            return Json(new { id });
+            JsonNode patched = JsonNode.Parse(body)!;
+            patched["lastModifiedDateTime"] = Stamp();
+            mine[id] = patched;
+            return Json(new { id, lastModifiedDateTime = patched["lastModifiedDateTime"]!.GetValue<string>() });
         }
 
         private HttpResponseMessage Token(Dictionary<string, string> form)
@@ -562,7 +627,7 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
         private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
     }
 
-    private sealed class MicrosoftHandler(FakeMicrosoft microsoft) : HttpMessageHandler
+    internal sealed class MicrosoftHandler(FakeMicrosoft microsoft) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             microsoft.HandleAsync(request);

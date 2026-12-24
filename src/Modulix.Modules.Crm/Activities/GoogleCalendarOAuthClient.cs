@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.WebUtilities;
@@ -39,6 +40,8 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
     public bool IsConfigured => Credentials() is not null;
 
     public TimeSpan? IdleRefreshAfter => null;
+
+    public bool ChangesOrderedByUpdate => true;
 
     public string AuthorizationUrl(string redirectUri, string state, string codeChallenge) =>
         QueryHelpers.AddQueryString(AuthorizeUrl, new Dictionary<string, string?>
@@ -155,8 +158,9 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
             return CalendarInsert.NoBudget;
         }
 
-        CalendarCallResult result = await SendEventAsync(
+        (CalendarCallResult result, string? response) = await SendEventAsync(
             HttpMethod.Post, $"{EventsUrl}?sendUpdates=none", accessToken, payload.InsertBody, cancellationToken);
+        DateTimeOffset? updatedAt = UpdatedOf(response);
         if (result == CalendarCallResult.Conflict)
         {
             // Aynı kimlikte olay var (ör. yarıda kalan tur ya da silinmiş olay): tam içerikle yamalanır, silinmiş olay canlanır.
@@ -165,20 +169,103 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
                 return CalendarInsert.NoBudget;
             }
 
-            result = await PatchEventAsync(accessToken, payload.Key, payload.Body, cancellationToken);
+            CalendarWrite patched = await PatchEventAsync(accessToken, payload.Key, payload.Body, cancellationToken);
+            (result, updatedAt) = (patched.Result, patched.UpdatedAt);
         }
 
-        return new CalendarInsert(result, payload.Key);
+        return new CalendarInsert(result, payload.Key, UpdatedAt: updatedAt);
     }
 
-    public Task<CalendarCallResult> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken) =>
-        SendEventAsync(HttpMethod.Patch, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, body, cancellationToken);
+    public async Task<CalendarWrite> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken)
+    {
+        (CalendarCallResult result, string? response) = await SendEventAsync(
+            HttpMethod.Patch, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, body, cancellationToken);
+        return new CalendarWrite(result, UpdatedOf(response));
+    }
 
-    public Task<CalendarCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken) =>
-        SendEventAsync(HttpMethod.Delete, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, null, cancellationToken);
+    public async Task<CalendarCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken) =>
+        (await SendEventAsync(
+            HttpMethod.Delete, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, null, cancellationToken)).Result;
 
-    private async Task<CalendarCallResult> SendEventAsync(
-        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken)
+    public async Task<CalendarChangePage> ListChangesAsync(
+        string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["updatedMin"] = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            ["showDeleted"] = "true",
+            ["singleEvents"] = "false",
+            ["orderBy"] = "updated",
+            ["maxResults"] = "250",
+            ["fields"] = "items(id,status,updated),nextPageToken",
+        };
+        if (page is not null)
+        {
+            query["pageToken"] = page;
+        }
+
+        (CalendarCallResult result, string? response) = await SendEventAsync(
+            HttpMethod.Get, QueryHelpers.AddQueryString(EventsUrl, query), accessToken, null, cancellationToken, listing: true);
+        if (result != CalendarCallResult.Ok)
+        {
+            return new CalendarChangePage(result, []);
+        }
+
+        if (CalendarProviderSupport.ParseRoot(response) is not { } root)
+        {
+            return new CalendarChangePage(CalendarCallResult.Failed, []);
+        }
+
+        var changes = new List<CalendarChange>();
+        if (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in items.EnumerateArray())
+            {
+                if (CalendarProviderSupport.Text(item, "id") is { Length: > 0 } id)
+                {
+                    changes.Add(new CalendarChange(
+                        id, CalendarProviderSupport.Instant(CalendarProviderSupport.Text(item, "updated")),
+                        CalendarProviderSupport.Text(item, "status") == "cancelled"));
+                }
+            }
+        }
+
+        return new CalendarChangePage(CalendarCallResult.Ok, changes, CalendarProviderSupport.Text(root, "nextPageToken"));
+    }
+
+    public async Task<CalendarRead> GetEventAsync(string accessToken, string eventId, CancellationToken cancellationToken)
+    {
+        (CalendarCallResult result, string? response) = await SendEventAsync(
+            HttpMethod.Get, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?fields=id,status,updated,summary,location,start,end,recurrence",
+            accessToken, null, cancellationToken);
+        if (result != CalendarCallResult.Ok || CalendarProviderSupport.ParseRoot(response) is not { } root)
+        {
+            return new CalendarRead(result);
+        }
+
+        JsonElement? start = CalendarProviderSupport.Child(root, "start");
+        JsonElement? end = CalendarProviderSupport.Child(root, "end");
+        return new CalendarRead(CalendarCallResult.Ok, new CalendarExternalEvent(
+            CalendarProviderSupport.Instant(CalendarProviderSupport.Text(root, "updated")),
+            CalendarProviderSupport.Text(root, "status") == "cancelled",
+            root.TryGetProperty("recurrence", out JsonElement recurrence) && recurrence.ValueKind == JsonValueKind.Array
+                && recurrence.GetArrayLength() > 0,
+            CalendarProviderSupport.Text(root, "summary"),
+            CalendarProviderSupport.Text(root, "location"),
+            CalendarProviderSupport.Instant(CalendarProviderSupport.Text(start, "dateTime")),
+            CalendarProviderSupport.Instant(CalendarProviderSupport.Text(end, "dateTime")),
+            DayOf(CalendarProviderSupport.Text(start, "date")),
+            DayOf(CalendarProviderSupport.Text(end, "date"))));
+    }
+
+    private static DateOnly? DayOf(string? value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day) ? day : null;
+
+    private static DateTimeOffset? UpdatedOf(string? response) =>
+        CalendarProviderSupport.Instant(CalendarProviderSupport.Text(CalendarProviderSupport.ParseRoot(response), "updated"));
+
+    private async Task<(CalendarCallResult Result, string? Body)> SendEventAsync(
+        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken, bool listing = false)
     {
         using var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -193,13 +280,15 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
             if (response.IsSuccessStatusCode)
             {
-                return CalendarCallResult.Ok;
+                return (CalendarCallResult.Ok, await response.Content.ReadAsStringAsync(cancellationToken));
             }
 
             int status = (int)response.StatusCode;
-            return response.StatusCode switch
+            CalendarCallResult result = response.StatusCode switch
             {
                 HttpStatusCode.Conflict => CalendarCallResult.Conflict,
+                // Listede 404 imlecin süresi dolması değildir: imleç yalnız 410 ile sıfırlanır.
+                HttpStatusCode.NotFound when listing => CalendarCallResult.Failed,
                 HttpStatusCode.NotFound or HttpStatusCode.Gone when method != HttpMethod.Post => CalendarCallResult.Gone,
                 HttpStatusCode.TooManyRequests => CalendarCallResult.RateLimited,
                 HttpStatusCode.Unauthorized => CalendarCallResult.Unavailable,
@@ -208,10 +297,11 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
                     : CalendarCallResult.Forbidden,
                 _ => status >= 500 ? CalendarCallResult.Unavailable : CalendarCallResult.Failed,
             };
+            return (result, null);
         }
         catch (Exception exception) when (CalendarProviderSupport.IsTransport(exception, cancellationToken))
         {
-            return CalendarCallResult.Unavailable;
+            return (CalendarCallResult.Unavailable, null);
         }
     }
 

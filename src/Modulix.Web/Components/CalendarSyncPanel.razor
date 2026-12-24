@@ -63,7 +63,8 @@
 
                 @if (state != "disconnect-only")
                 {
-                    <p class="text-muted mt-3">@Texts.Get("crm.calendar-sync.scope-note")</p>
+                    <p class="text-muted mt-3">@CalendarSyncLabels.Direction(status)</p>
+                    <p class="text-muted">@CalendarSyncLabels.ScopeNote(status)</p>
                 }
             }
         </section>

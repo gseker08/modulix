@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -47,15 +48,39 @@ internal sealed record CalendarRefresh(CalendarCallResult Result, string? Access
 /// Sağlayıcıya gidecek olay: <see cref="Key"/> tenant, kullanıcı ve aktiviteden türetilen değişmez anahtar, <see cref="Body"/> yama gövdesi,
 /// <see cref="InsertBody"/> ekleme gövdesi, <see cref="Hash"/> yama gövdesinin özeti.
 /// </summary>
-internal sealed record CalendarEventPayload(Guid ActivityId, string Key, string Body, string InsertBody, string Hash);
+internal sealed record CalendarEventPayload(Guid ActivityId, string Key, string Body, string InsertBody, string Hash)
+{
+    /// <summary>Eşitlenen alanların sağlayıcıdan bağımsız özeti (<see cref="CalendarActivitySource"/>).</summary>
+    public string SyncedHash { get; init; } = string.Empty;
+}
 
 /// <summary>Ekleme sonucu; <see cref="OutOfBudget"/> doluysa çağrı sınırı bittiği için olay yazılamamıştır.</summary>
-internal sealed record CalendarInsert(CalendarCallResult Result, string? ExternalEventId = null, bool OutOfBudget = false)
+internal sealed record CalendarInsert(
+    CalendarCallResult Result, string? ExternalEventId = null, bool OutOfBudget = false, DateTimeOffset? UpdatedAt = null)
 {
     public static CalendarInsert NoBudget { get; } = new(CalendarCallResult.Failed, OutOfBudget: true);
 }
 
-/// <summary>Harici takvim sağlayıcısı (bağlanma ve CRM'den takvime tek yönlü yazma). Kimlik bilgisi sağlayıcının kendi yapılandırmasındandır.</summary>
+/// <summary>Yama sonucu; <see cref="UpdatedAt"/> sağlayıcının yanıtındaki değişiklik damgasıdır.</summary>
+internal sealed record CalendarWrite(CalendarCallResult Result, DateTimeOffset? UpdatedAt = null);
+
+/// <summary>Değişiklik listesindeki olay: yalnız kimlik, damga ve silinme durumu.</summary>
+internal sealed record CalendarChange(string Id, DateTimeOffset? UpdatedAt, bool Cancelled);
+
+/// <summary>Değişiklik listesinin bir sayfası; <see cref="CalendarCallResult.Gone"/> imlecin süresinin dolduğunu gösterir.</summary>
+internal sealed record CalendarChangePage(CalendarCallResult Result, IReadOnlyList<CalendarChange> Changes, string? NextPage = null);
+
+/// <summary>
+/// Takvimden okunan olay: zamanlıda <see cref="Start"/>/<see cref="End"/>, tüm günde <see cref="Day"/>/<see cref="EndDay"/> (bitiş hariç).
+/// </summary>
+internal sealed record CalendarExternalEvent(
+    DateTimeOffset? UpdatedAt, bool Cancelled, bool Recurring, string? Title, string? Location, DateTimeOffset? Start, DateTimeOffset? End,
+    DateOnly? Day, DateOnly? EndDay);
+
+/// <summary>Tek olay okuma sonucu; yanıt çözülemezse <see cref="Event"/> null.</summary>
+internal sealed record CalendarRead(CalendarCallResult Result, CalendarExternalEvent? Event = null);
+
+/// <summary>Harici takvim sağlayıcısı (bağlanma, CRM'den takvime yazma ve yazılan olayların değişikliğini okuma). Kimlik bilgisi sağlayıcının kendi yapılandırmasındandır.</summary>
 internal interface ICalendarProvider
 {
     /// <summary>Bağlantıda ve OAuth durumunda saklanan anahtar.</summary>
@@ -65,6 +90,9 @@ internal interface ICalendarProvider
 
     /// <summary>Doluysa, yazılacak olay olmasa da yenileme belirteci bu süreden eskiyse yenilenir (boşta kalınca geçersizleşmesin).</summary>
     TimeSpan? IdleRefreshAfter { get; }
+
+    /// <summary>Değişiklik listesi değişiklik damgasına göre artan sıralı mı (yarıda kalan okumada imleç ilerleyebilir).</summary>
+    bool ChangesOrderedByUpdate { get; }
 
     string AuthorizationUrl(string redirectUri, string state, string codeChallenge);
 
@@ -78,9 +106,14 @@ internal interface ICalendarProvider
     /// <summary>Olayı ekler; her sağlayıcı çağrısından önce <paramref name="tryTake"/> ile çağrı hakkı alınır.</summary>
     Task<CalendarInsert> InsertEventAsync(string accessToken, CalendarEventPayload payload, Func<bool> tryTake, CancellationToken cancellationToken);
 
-    Task<CalendarCallResult> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken);
+    Task<CalendarWrite> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken);
 
     Task<CalendarCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken);
+
+    /// <summary><paramref name="since"/> anından sonra değişen olaylar; <paramref name="page"/> önceki sayfanın <c>NextPage</c> değeridir.</summary>
+    Task<CalendarChangePage> ListChangesAsync(string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken);
+
+    Task<CalendarRead> GetEventAsync(string accessToken, string eventId, CancellationToken cancellationToken);
 }
 
 /// <summary>Sağlayıcıların ortak yardımcıları.</summary>
@@ -130,6 +163,42 @@ internal static class CalendarProviderSupport
             return null;
         }
     }
+
+    public static JsonElement? ParseRoot(string? json)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return null;
+            }
+
+            using JsonDocument document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement.Clone() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static string? Text(JsonElement? node, string name) =>
+        node is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out JsonElement value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    public static JsonElement? Child(JsonElement? node, string name) =>
+        node is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out JsonElement value)
+        && value.ValueKind == JsonValueKind.Object
+            ? value
+            : null;
+
+    /// <summary>Saat dilimi belirtmeyen değer UTC sayılır.</summary>
+    public static DateTimeOffset? Instant(string? value) =>
+        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset parsed)
+            ? parsed.ToUniversalTime()
+            : null;
 
     public static bool IsTransport(Exception exception, CancellationToken cancellationToken) =>
         exception is HttpRequestException or JsonException or NotSupportedException

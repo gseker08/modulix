@@ -68,10 +68,14 @@ internal sealed class CalendarConnections(
             .Select(c => new { c.Provider, c.AccountEmail, c.ConnectedAt, c.Status, c.LastSyncedAt, c.LastSyncError })
             .FirstOrDefaultAsync(cancellationToken);
         List<CalendarProviderStatusDto> available = providers.Select(p => new CalendarProviderStatusDto(p.Key, p.IsConfigured)).ToList();
+        bool enabled = await IsEnabledAsync(cancellationToken);
+        bool inbound = enabled && string.Equals(
+            await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncInboundEnabled, cancellationToken), "true",
+            StringComparison.OrdinalIgnoreCase);
         return RecordResult<CalendarSyncStatusDto>.Ok(new CalendarSyncStatusDto(
-            await IsEnabledAsync(cancellationToken), available.Any(p => p.Configured), active is not null, active?.Provider, active?.AccountEmail,
+            enabled, available.Any(p => p.Configured), active is not null, active?.Provider, active?.AccountEmail,
             active?.ConnectedAt, active?.Status == CalendarConnectionStatus.NeedsReconnect,
-            active?.LastSyncedAt, active?.LastSyncError, available));
+            active?.LastSyncedAt, active?.LastSyncError, available, inbound));
     }
 
     public async Task<RecordResult<CalendarSyncConnectDto>> BeginAsync(string provider, string publicUrl, CancellationToken cancellationToken)

@@ -826,6 +826,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Description = "Evet seçilirse kullanıcılar kişisel takvim hesabını (Google ya da Outlook) Modulix'e bağlayabilir; sorumlusu oldukları aktiviteler bu takvime yazılır, yani veri Google'a ya da Microsoft'a gider. Varsayılan hayırdır; kapalıyken yeni bağlantı kurulamaz ve takvime yazılmaz, mevcut bağlantılar kesilebilir.",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
+        new(SettingKeys.CalendarSyncInboundEnabled, "Takvimden CRM'e güncelleme", "CRM Aktivite", SettingType.Choice, "false")
+        {
+            Description = "Evet seçilirse kullanıcının takvimde değiştirdiği, Modulix'in yazdığı etkinliklerin zamanı, başlığı ve konumu aktiviteye de yazılır (kullanıcının yetkisiyle). Varsayılan hayırdır ve yalnızca takvim eşitleme açıkken çalışır.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
         new(SettingKeys.EmailBccEnabled, "BCC ile e-posta kaydı", "CRM E-posta", SettingType.Choice, "false")
         {
             Description = "Evet seçilirse kullanıcılar kişisel BCC adresine gönderdikleri e-postaların eşleşen firma ve kişi çizelgesine düşmesini sağlayabilir. Varsayılan hayırdır; kapalıyken adresler ileti kabul etmez.",
@@ -1538,8 +1543,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         ModuleJobDefinition.For<LeadScoreJob>(LeadScoreJob.JobKey, TimeSpan.FromMinutes(5), LeadScoreJob.Identity),
         ModuleJobDefinition.For<DuplicateScanCleanupJob>(DuplicateScanCleanupJob.JobKey, TimeSpan.FromHours(24), DuplicateScanCleanupJob.Identity),
         ModuleJobDefinition.For<EmailBccCleanupJob>(EmailBccCleanupJob.JobKey, TimeSpan.FromHours(1), EmailBccCleanupJob.Identity),
-        // CRM aktivitelerini bağlı Google ve Outlook takvimlerine tek yönlü yazar.
-        ModuleJobDefinition.For<CalendarSyncJob>(CalendarSyncJob.JobKey, TimeSpan.FromSeconds(300), CalendarSyncJob.Identity),
+        // CRM aktivitelerini bağlı Google ve Outlook takvimlerine yazar; firma açtıysa takvimdeki değişikliği sahibin yetkisiyle aktiviteye döndürür.
+        ModuleJobDefinition.For<CalendarSyncJob>(CalendarSyncJob.JobKey, TimeSpan.FromSeconds(300), CalendarSyncJob.Identity)
+            with { AllowsOwnerAuthority = true },
         // Zamanlı ve yinelenen toplu silme (ADR-0072): sahibin yetkisiyle çalışır. Salt okunur lisansta da çağrılır (RequiresWritableModule kapalı): iş
         // sahip yetkisi çağrısında "module-not-writable" ile durdurulur ve sahibe haber verilir; sessizce takılı kalmaz.
         ModuleJobDefinition.For<BulkDeleteScheduledJob>(BulkDeleteScheduledJob.JobKey, TimeSpan.FromSeconds(60), BulkDeleteScheduledJob.Identity, requiresWritableModule: false)
@@ -1689,6 +1695,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
 
         /// <summary>Harici takvim eşitleme açık mı (varsayılan hayır); kapalıyken bağlanılamaz, durum ve kesme çalışır.</summary>
         public const string CalendarSyncEnabled = "crm.calendar-sync.enabled";
+        public const string CalendarSyncInboundEnabled = "crm.calendar-sync.inbound.enabled";
 
         /// <summary>BCC ile e-posta eşitleme açık mı (varsayılan hayır, dilim 2b ayar tanımını ekler); kapalıyken gelen BCC iletisi sessizce yok sayılır.</summary>
         public const string EmailBccEnabled = "crm.email-bcc.enabled";
@@ -1788,15 +1795,24 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<CalendarFeedWriteSlot>();
         services.AddScoped<IRecordStore, CalendarFeedRecordStore>();
         services.AddScoped<Activities.ICalendarFeeds, Activities.CalendarFeeds>();
-        services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+        // Başarılı yanıt gövdesi sınırlıdır: aşan yanıt ağ hatası sayılır.
+        static void ConfigureCalendarClient(HttpClient client)
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+            // Yazma yanıtı olayın tamamını (gövde dahil) taşır; sınır bunu karşılayacak kadar geniştir.
+            client.MaxResponseContentBufferSize = 8 * 1024 * 1024;
+        }
+
+        services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, ConfigureCalendarClient)
             .RedactLoggedHeaders(["Authorization"]);
-        services.AddHttpClient(Activities.MicrosoftCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+        services.AddHttpClient(Activities.MicrosoftCalendarOAuthClient.ClientName, ConfigureCalendarClient)
             .RedactLoggedHeaders(["Authorization"]);
         services.AddScoped<Activities.ICalendarProvider, Activities.GoogleCalendarOAuthClient>();
         services.AddScoped<Activities.ICalendarProvider, Activities.MicrosoftCalendarOAuthClient>();
         services.AddScoped<CalendarConnectionWriteSlot>();
         services.AddScoped<IRecordStore, CalendarConnectionRecordStore>();
         services.AddScoped<Activities.ICalendarConnections, Activities.CalendarConnections>();
+        services.AddScoped<CalendarInbound>();
         services.AddScoped<CalendarSynchronizer>();
         services.AddScoped<CalendarSyncJob>();
         services.AddScoped<CalendarSyncJobAnchor>();
