@@ -17,5 +17,5 @@
 
 - Bağlantı kesilince ya da gelen yön kapanınca satır silinir, sağlayıcı çağrılmaz; abonelik süresi dolana kadar (en çok 3 gün) gelen bildirim yok sayılır.
 - Graph `lifecycleNotificationUrl` kullanılmaz; kaybolan bildirim yoklamayla telafi edilir.
-- Hız sınırı yol başınadır: rastgele tenant kimliğiyle gelen istekler ayrı bölüme düşer.
+- Hız sınırı iki katmanlıdır: yol başına (`CrmCalendarNotifyPublic:RateLimitPerMinute`, 600) ve tenant çözümünden önce IP + sağlayıcı başına (`CrmCalendarNotifyPublic:IpRateLimitPerMinute`, 3000; sunucu başına pay). IP sınırı, sağlayıcının ortak adreslerinden gelen meşru trafik için bilerek yüksektir; bu sınırın altındaki istekler ve çok adresten dağıtık sel kabul edilen risktir.
 - `crm.calendar-notify` genel adres olmasa da her CRM firması için zamanlanır; adres kullanılmayan kurulumda kapatılması önerilir.

@@ -146,9 +146,17 @@ internal sealed class CalendarSynchronizer(
 
                 // Tanınmayan ya da yapılandırılmamış sağlayıcının bağlantısı atlanır.
                 ICalendarProvider? provider = providers.FirstOrDefault(p => p.Key == connection.Provider);
-                if (!enabled || provider is not { IsConfigured: true } || connection.Status != CalendarConnectionStatus.Active || budget.Exhausted
+                // Bütçe tükendiyse bildirim damgası kalır: bağlantı sonraki turda işlenir.
+                if (budget.Exhausted)
+                {
+                    continue;
+                }
+
+                if (!enabled || provider is not { IsConfigured: true } || connection.Status != CalendarConnectionStatus.Active
                     || !await members.HasPermissionAsync(connection.UserId, CrmModule.Permissions.ActivitiesRead, cancellationToken))
                 {
+                    // İşlenemeyecek bağlantının damgası kalırsa bildirim işi onu her turda yeniden yükler.
+                    await ClearNotificationAsync(connection, cancellationToken);
                     continue;
                 }
 
@@ -181,6 +189,16 @@ internal sealed class CalendarSynchronizer(
         return new CalendarSyncRun(run.Events, run.Disconnected, run.NeedsReconnect, run.Failed);
     }
 
+    /// <summary>Damga yalnız okunan değer duruyorsa temizlenir.</summary>
+    private async Task ClearNotificationAsync(CalendarConnection connection, CancellationToken cancellationToken)
+    {
+        if (connection.NotifiedAt is { } notifiedAt)
+        {
+            await data.Set<CalendarConnection>().Where(c => c.Id == connection.Id && c.NotifiedAt == notifiedAt)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.NotifiedAt, (DateTimeOffset?)null), cancellationToken);
+        }
+    }
+
     private async Task SyncAsync(
         Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, bool readBack, string? untitled,
         string? publicBaseUrl, CallBudget budget, Totals run, List<CalendarEventLink> added, List<CalendarChannel> channels,
@@ -201,11 +219,7 @@ internal sealed class CalendarSynchronizer(
         }
 
         // Bildirim damgası takvim okunmadan önce ve yalnız okunan değer duruyorsa temizlenir: sonradan gelen bildirim kaybolmaz.
-        if (connection.NotifiedAt is { } notifiedAt)
-        {
-            await data.Set<CalendarConnection>().Where(c => c.Id == connection.Id && c.NotifiedAt == notifiedAt)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.NotifiedAt, (DateTimeOffset?)null), cancellationToken);
-        }
+        await ClearNotificationAsync(connection, cancellationToken);
 
         string refreshToken;
         try

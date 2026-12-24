@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -64,6 +65,7 @@ public sealed class CrmCalendarNotifyTests : IClassFixture<ModulixApiFactory>
         string hash = await ChannelTextAsync(env.Tenant.Id, "SecretHash");
         Assert.NotEmpty(hash);
         Assert.NotEqual(token, hash);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token))), hash);
 
         await RunAsync(env, SyncJob);
         Assert.Single(Google.WatchesOf(env.Code));
@@ -174,6 +176,8 @@ public sealed class CrmCalendarNotifyTests : IClassFixture<ModulixApiFactory>
 
         await Jobs.SetEnabledAsync(factory, host, off.Tenant, "false", InboundKey);
         Assert.Equal(HttpStatusCode.NoContent, (await closed.Client.DeleteAsync(Sync)).StatusCode);
+        // Bağlantı kesilince satır iş beklenmeden silinir.
+        Assert.Equal(0, await ChannelCountAsync(closed.Tenant.Id));
         await RunAsync(off, SyncJob);
         await RunAsync(closed, SyncJob);
 
@@ -298,6 +302,94 @@ public sealed class CrmCalendarNotifyTests : IClassFixture<ModulixApiFactory>
         Assert.Equal(1, await NotifiedCountAsync(env.Tenant.Id));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Notification_is_ignored_when_the_module_is_closed_or_read_only(bool readOnly)
+    {
+        Env env = await StartAsync("google");
+        await RunAsync(env, SyncJob);
+        if (readOnly)
+        {
+            await factory.SetEntitlementEndAsync(env.Tenant.Id, CrmModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-400));
+        }
+        else
+        {
+            await factory.SetModuleAsync(env.Tenant.Id, CrmModule.ModuleKey, enabled: false);
+        }
+
+        Assert.Equal(HttpStatusCode.Accepted, await NotifyGoogleAsync(env.Tenant.Id, env));
+        Assert.Equal(0, await NotifiedCountAsync(env.Tenant.Id));
+
+        // Lisans geri gelince aynı kanal ve sır işaretler: yukarıdaki istek yalnız lisans yüzünden yok sayıldı.
+        if (readOnly)
+        {
+            await factory.SetEntitlementEndAsync(env.Tenant.Id, CrmModule.ModuleKey, validUntil: null);
+        }
+        else
+        {
+            await factory.SetModuleAsync(env.Tenant.Id, CrmModule.ModuleKey, enabled: true);
+        }
+
+        Assert.Equal(HttpStatusCode.Accepted, await NotifyGoogleAsync(env.Tenant.Id, env));
+        Assert.Equal(1, await NotifiedCountAsync(env.Tenant.Id));
+    }
+
+    [Fact]
+    public async Task Graph_reference_of_another_tenant_marks_nothing()
+    {
+        Env a = await StartAsync("microsoft");
+        Env b = await StartAsync("microsoft");
+        await RunAsync(a, SyncJob);
+        await RunAsync(b, SyncJob);
+        string state = Assert.Single(SubscriptionPosts(b))["clientState"]!.GetValue<string>();
+        string subscription = await ChannelTextAsync(b.Tenant.Id, "ExternalResourceId");
+
+        Assert.Equal(HttpStatusCode.Accepted, await PostGraphAsync(a.Tenant.Id, subscription, state));
+        Assert.Equal(0, await NotifiedCountAsync(a.Tenant.Id));
+        Assert.Equal(0, await NotifiedCountAsync(b.Tenant.Id));
+
+        Assert.Equal(HttpStatusCode.Accepted, await PostGraphAsync(b.Tenant.Id, subscription, state));
+        Assert.Equal(1, await NotifiedCountAsync(b.Tenant.Id));
+        Assert.Equal(0, await NotifiedCountAsync(a.Tenant.Id));
+    }
+
+    [Fact]
+    public async Task Malformed_graph_body_is_accepted_without_marking()
+    {
+        Env env = await StartAsync("microsoft");
+        await RunAsync(env, SyncJob);
+        string state = Assert.Single(SubscriptionPosts(env))["clientState"]!.GetValue<string>();
+        string subscription = await ChannelTextAsync(env.Tenant.Id, "ExternalResourceId");
+
+        using (HttpClient client = Anonymous(host))
+        {
+            var broken = new StringContent("{\"value\": [", Encoding.UTF8, "application/json");
+            HttpResponseMessage response = await client.PostAsync($"/api/public/crm/calendar-notify/{env.Tenant.Id:N}/microsoft", broken);
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        }
+
+        Assert.Equal(0, await NotifiedCountAsync(env.Tenant.Id));
+        Assert.Equal(HttpStatusCode.Accepted, await PostGraphAsync(env.Tenant.Id, subscription, state));
+        Assert.Equal(1, await NotifiedCountAsync(env.Tenant.Id));
+    }
+
+    [Fact]
+    public async Task Address_limit_applies_across_tenant_paths()
+    {
+        WebApplicationFactory<Program> limited = factory.SharedHost(
+            "calendar-notify-ip-limited", builder => builder.UseSetting("CrmCalendarNotifyPublic:IpRateLimitPerMinute", "2"));
+        using HttpClient client = Anonymous(limited);
+        Task<HttpResponseMessage> Send(string provider) =>
+            client.PostAsync($"/api/public/crm/calendar-notify/{Guid.NewGuid():N}/{provider}", null);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await Send("google")).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await Send("google")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Send("google")).StatusCode);
+        // Sayaç sağlayıcı başınadır.
+        Assert.Equal(HttpStatusCode.Accepted, (await Send("microsoft")).StatusCode);
+    }
+
     [Fact]
     public async Task Requests_above_the_rate_limit_are_rejected()
     {
@@ -367,6 +459,25 @@ public sealed class CrmCalendarNotifyTests : IClassFixture<ModulixApiFactory>
 
         Assert.True(Google.RequestsOf(env.Code).Count > calls);
         Assert.Equal("Görüşme", await SubjectAsync(env));
+    }
+
+    [Fact]
+    public async Task Skipped_connection_without_read_permission_loses_the_mark()
+    {
+        Env env = await StartAsync("google");
+        await RunAsync(env, SyncJob);
+        await NotifyGoogleAsync(env.Tenant.Id, env);
+        Assert.Equal(1, await NotifiedCountAsync(env.Tenant.Id));
+        await factory.CreateRoleAsync(env.Tenant.Id, [CompaniesRead], RecordScope.All, env.User);
+        await AgeAttemptsAsync(env.Tenant.Id);
+        int calls = Google.RequestsOf(env.Code).Count;
+        int refreshes = Google.RefreshesOf(env.Code);
+
+        await RunAsync(env, NotifyJob);
+
+        Assert.Equal(0, await NotifiedCountAsync(env.Tenant.Id));
+        Assert.Equal(calls, Google.RequestsOf(env.Code).Count);
+        Assert.Equal(refreshes, Google.RefreshesOf(env.Code));
     }
 
     // ---- Dışa aktarım ----

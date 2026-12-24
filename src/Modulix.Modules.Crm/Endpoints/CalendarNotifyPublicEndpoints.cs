@@ -20,6 +20,21 @@ internal sealed class CalendarNotifyAnchor : IEventSubscriber
     public Task HandleAsync(EventEnvelope envelope, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
+/// <summary>Bildirim uçlarının tenant'tan bağımsız IP + sağlayıcı sayacı (sunucu başına).</summary>
+internal sealed class CalendarNotifyIpLimiter(IConfiguration configuration) : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> limiter = PartitionedRateLimiter.Create<string, string>(key =>
+    {
+        int permits = RateLimits.PerNode(configuration, "CrmCalendarNotifyPublic:IpRateLimitPerMinute", 3000, minimum: 2);
+        return RateLimitPartition.GetFixedWindowLimiter(
+            key, _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+    });
+
+    public RateLimitLease Acquire(string key) => limiter.AttemptAcquire(key);
+
+    public void Dispose() => limiter.Dispose();
+}
+
 /// <summary>
 /// Takvim sağlayıcısının anlık bildirim uçları: <c>POST /api/public/crm/calendar-notify/{tenant}/{google|microsoft}</c>. Kimlik doğrulama kanal
 /// ve geri gönderilen sırdır. Bilinmeyen firma ya da kanal, yanlış sır ve kapalı ya da salt okunur lisans aynı boş 202'dir. Gövdedeki veriye
@@ -37,9 +52,12 @@ internal static class CalendarNotifyPublicEndpoints
     private const int MaxReferenceLength = 512;
     private const int MaxSecretLength = 128;
 
-    /// <summary>IP + sağlayıcı + tenant başına dakikada <c>CrmCalendarNotifyPublic:RateLimitPerMinute</c> (en az 2, varsayılan 600).</summary>
+    /// <summary>
+    /// IP + sağlayıcı + tenant başına dakikada <c>CrmCalendarNotifyPublic:RateLimitPerMinute</c> (en az 2, varsayılan 600); ayrıca tenant'tan
+    /// bağımsız IP + sağlayıcı başına <c>CrmCalendarNotifyPublic:IpRateLimitPerMinute</c> (en az 2, varsayılan 3000).
+    /// </summary>
     public static IServiceCollection AddCalendarNotifyRateLimit(this IServiceCollection services) =>
-        services.AddRateLimiter(options =>
+        services.AddSingleton<CalendarNotifyIpLimiter>().AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.AddPolicy(Policy, context =>
@@ -58,9 +76,21 @@ internal static class CalendarNotifyPublicEndpoints
     public static void MapPublic(IEndpointRouteBuilder routes)
     {
         routes.MapPost("/crm/calendar-notify/{tenant}/google", GoogleAsync)
-            .WithTags("CRM takvim bildirimi (herkese açık)").RequireRateLimiting(Policy);
+            .WithTags("CRM takvim bildirimi (herkese açık)").RequireRateLimiting(Policy)
+            .AddEndpointFilter((context, next) => LimitByAddressAsync(GoogleCalendarOAuthClient.ProviderKey, context, next));
         routes.MapPost("/crm/calendar-notify/{tenant}/microsoft", MicrosoftAsync)
-            .WithTags("CRM takvim bildirimi (herkese açık)").RequireRateLimiting(Policy);
+            .WithTags("CRM takvim bildirimi (herkese açık)").RequireRateLimiting(Policy)
+            .AddEndpointFilter((context, next) => LimitByAddressAsync(MicrosoftCalendarOAuthClient.ProviderKey, context, next));
+    }
+
+    // Yol sınırı rastgele tenant kimliğiyle aşılabilir: IP sınırı tenant çözümünden (veritabanı) önce uygulanır.
+    private static async ValueTask<object?> LimitByAddressAsync(
+        string provider, EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        HttpContext http = context.HttpContext;
+        using RateLimitLease lease = http.RequestServices.GetRequiredService<CalendarNotifyIpLimiter>()
+            .Acquire($"{http.Connection.RemoteIpAddress}|{provider}");
+        return lease.IsAcquired ? await next(context) : Results.StatusCode(StatusCodes.Status429TooManyRequests);
     }
 
     // Google bildirimi gövdesizdir; gövde okunmaz.
