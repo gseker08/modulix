@@ -23,8 +23,14 @@ public sealed class StoredFile : ITenantEntity, ICompanyShared
     }
 
     public StoredFile(string entityKey, Guid recordId, string fileName, string contentType, long sizeBytes, string sha256, Guid? uploadedByUserId,
-        string classification = FileClassification.Internal)
+        string classification = FileClassification.Internal, string scanStatus = FileScanStatus.NotScanned)
     {
+        // Yeni dosya yalnızca taranmamış ya da temiz olarak oluşur; zararlı içerik hiç yazılmaz.
+        if (scanStatus is not (FileScanStatus.NotScanned or FileScanStatus.Clean))
+        {
+            throw new ArgumentException($"Yeni dosyanın tarama durumu '{scanStatus}' olamaz.", nameof(scanStatus));
+        }
+
         Id = Guid.CreateVersion7();
         EntityKey = entityKey;
         RecordId = recordId;
@@ -34,7 +40,7 @@ public sealed class StoredFile : ITenantEntity, ICompanyShared
         Sha256 = sha256;
         StorageKey = NewStorageKey();
         Classification = classification;
-        ScanStatus = FileScanStatus.NotScanned;
+        ScanStatus = scanStatus;
         UploadedByUserId = uploadedByUserId;
         CreatedAt = DateTimeOffset.UtcNow;
         Version = 1;
@@ -94,7 +100,10 @@ public static class FileClassification
     public static bool IsDownloadable(string classification) => classification == Internal;
 }
 
-/// <summary>Zararlı içerik taraması durumu. Dilim 1 yalnızca <see cref="NotScanned"/> yazar; <see cref="Pending"/> ve <see cref="Infected"/> indirilemez.</summary>
+/// <summary>
+/// Zararlı içerik taraması durumu. Yükleme <see cref="NotScanned"/> (tarama kapalı ya da yapılamadı) veya <see cref="Clean"/> yazar;
+/// <see cref="Pending"/> ve <see cref="Infected"/> indirilemez.
+/// </summary>
 public static class FileScanStatus
 {
     public const string NotScanned = "NotScanned";

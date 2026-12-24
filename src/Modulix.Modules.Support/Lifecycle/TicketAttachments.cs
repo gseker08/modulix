@@ -19,7 +19,8 @@ public sealed record TicketAttachmentFile(TicketAttachmentItem Info, byte[] Cont
 /// <summary>
 /// Talep mesajlarının ekleri (ADR-0024 dilim 4). Ek bir mesaja bağlıdır ve görünürlüğünü ondan alır: iç nota bağlı ek iç not izni olmayana ne listede
 /// görünür ne indirilir (404). Yazma, mesajı yazma izniyle (yanıt ya da iç not) ve talebin görünürlüğü içinde yapılır; ek talebin güncellemesiyle aynı
-/// işlemde yazılır (tarihçe, sürüm). Tür uzantı + dosya imzasıyla doğrulanır; içerik taraması yoktur. Ekler değiştirilmez ve silinmez.
+/// işlemde yazılır (tarihçe, sürüm). Tür uzantı + dosya imzasıyla doğrulanır; içerik, depoya yazılmadan önce tarama kapısından
+/// geçer (tarama kapalıysa <c>NotScanned</c>). Ekler değiştirilmez ve silinmez.
 /// </summary>
 public interface ITicketAttachments
 {
@@ -31,7 +32,8 @@ public interface ITicketAttachments
 }
 
 internal sealed class TicketAttachments(
-    IRecordPipeline pipeline, TicketWorkflowGate gate, ICurrentAccess access, SupportStoreContext context, IModuleFiles files, IFileLimits limits) : ITicketAttachments
+    IRecordPipeline pipeline, TicketWorkflowGate gate, ICurrentAccess access, SupportStoreContext context, IModuleFiles files, IFileLimits limits,
+    IFileScanGate scanGate) : ITicketAttachments
 {
     private const string Key = SupportModule.Entities.Ticket;
 
@@ -104,11 +106,18 @@ internal sealed class TicketAttachments(
             return RecordResult<TicketAttachmentItem>.Fail(RecordErrorCode.Conflict, SupportMessages.Attachment.AlreadyOnMessage, [new RecordFieldError("file", SupportMessages.Attachment.SameContent)]);
         }
 
+        // Tarama işlem açılmadan önce (ağ çağrısı); aşağıdaki etki yalnızca taranmış içeriği yazar.
+        var scan = await scanGate.ScanAsync(new RecordRef(Key, ticketId), name!, content, cancellationToken);
+        if (scan.Content is not { } scanned)
+        {
+            return Invalid("file", scan.Error!);
+        }
+
         TicketAttachment? created = null;
         Func<SupportStoreContext, SupportTicket, CancellationToken, Task> effect = async (ctx, t, ct) =>
         {
             // İçerik ortak depoya modüle ait dosya olarak yazılır (ADR-0040 K9); üst verisi bu güncellemeyle aynı işlemde kesinleşir.
-            var stored = await files.AddAsync(new RecordRef(Key, t.Id), name!, contentType!, content, ct);
+            var stored = await files.AddAsync(new RecordRef(Key, t.Id), name!, contentType!, scanned, ct);
             created = new TicketAttachment
             {
                 TicketId = t.Id,
@@ -117,6 +126,7 @@ internal sealed class TicketAttachments(
                 ContentType = contentType!,
                 SizeBytes = content.Length,
                 Sha256 = hash,
+                ScanStatus = stored.ScanStatus,
                 FileId = stored.Id,
                 CreatedBy = ctx.CurrentUserId,
             };

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Activities;
@@ -13,11 +14,11 @@ internal sealed record QuoteDocumentMeta(Guid Id, Guid QuoteId, int RevisionNo, 
 }
 
 /// <summary>
-/// Teklif tarihçesi, kalem, belge, paylaşım bağlantısı ve karar kayıtlarının salt okunur erişimi. Yazma yalnızca kayıt depolarındadır
-/// (aynı işlemde). Çağıran, teklifin görünürlüğünü (izin ve veri kapsamı) kayıt boru hattında kendisi doğrulamış olmalıdır; müşteri
+/// Teklif tarihçesi, kalem, belge, paylaşım bağlantısı ve karar kayıtlarının salt okunur erişimi (tek istisna belge taşıma işinin izlenen
+/// okuması, <see cref="UnmovedDocumentsAsync"/>). Yazma yalnızca kayıt depolarındadır (aynı işlemde). Çağıran, teklifin görünürlüğünü (izin ve veri kapsamı) kayıt boru hattında kendisi doğrulamış olmalıdır; müşteri
 /// portalı ise belirteç sahipliğiyle erişir.
 /// </summary>
-internal sealed class QuoteReader(IModuleData data)
+internal sealed class QuoteReader(IModuleData data, IModuleFiles files)
 {
     /// <summary>Teklifin müşteri tarafı ortak kayıtları (yazışma dili için): kişinin ortak kişisi ve firmanın tarafı.</summary>
     public async Task<(Guid? PersonId, Guid? PartyId)> RecipientAsync(Quote quote, CancellationToken cancellationToken)
@@ -91,8 +92,35 @@ internal sealed class QuoteReader(IModuleData data)
     public Task<QuoteDocumentMeta?> DocumentMetaAsync(Guid documentId, CancellationToken cancellationToken) =>
         Metas(data.Set<QuoteDocument>().AsNoTracking().Where(d => d.Id == documentId)).SingleOrDefaultAsync(cancellationToken);
 
-    public Task<byte[]?> DocumentContentAsync(Guid documentId, CancellationToken cancellationToken) =>
-        data.Set<QuoteDocument>().AsNoTracking().Where(d => d.Id == documentId).Select(d => (byte[]?)d.Content).SingleOrDefaultAsync(cancellationToken);
+    /// <summary>
+    /// Belgenin PDF baytları: dosya kimliği varsa ortak depodan, yoksa eski içerik sütunundan. Kimlik dolu ama depoda içerik yoksa sütuna
+    /// düşülmez, <c>null</c> döner. Çağıran, belgenin görülebildiğini önceden denetlemiş olmalıdır.
+    /// </summary>
+    public async Task<byte[]?> DocumentContentAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        var fileId = await data.Set<QuoteDocument>().AsNoTracking().Where(d => d.Id == documentId).Select(d => d.FileId).SingleOrDefaultAsync(cancellationToken);
+        if (fileId is not { } stored)
+        {
+            return await data.Set<QuoteDocument>().AsNoTracking().Where(d => d.Id == documentId).Select(d => (byte[]?)d.Content).SingleOrDefaultAsync(cancellationToken);
+        }
+
+        await using var file = await files.OpenAsync(stored, CrmModule.Entities.Quote, cancellationToken);
+        if (file is null)
+        {
+            return null;
+        }
+
+        using var buffer = new MemoryStream();
+        await file.Content.CopyToAsync(buffer, cancellationToken);
+        return buffer.ToArray();
+    }
+
+    /// <summary>
+    /// İçeriği hâlâ satırda duran belgeler (eski önce). <b>İzlenen</b> satırlardır: yalnızca <c>crm.quote-document-move</c> işi kullanır, dosya
+    /// kimliğini işler ve zamanlayıcı tur sonunda kaydeder.
+    /// </summary>
+    public async Task<List<QuoteDocument>> UnmovedDocumentsAsync(int take, CancellationToken cancellationToken) =>
+        await data.Set<QuoteDocument>().Where(d => d.FileId == null && d.SizeBytes > 0).OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Take(take).ToListAsync(cancellationToken);
 
     public async Task<List<QuoteShareLink>> LinksAsync(Guid quoteId, CancellationToken cancellationToken) =>
         await data.Set<QuoteShareLink>().AsNoTracking().Where(l => l.QuoteId == quoteId).OrderByDescending(l => l.CreatedAt).ToListAsync(cancellationToken);

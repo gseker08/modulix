@@ -146,6 +146,9 @@ public enum AuditAction
     /// kayıt geçmişinde gösterilmez ve geri alma denetiminde değişiklik sayılmaz.
     /// </summary>
     Viewed = 23,
+
+    /// <summary>Yüklenen dosya zararlı içerik taramasında reddedildi (ADR-0040 K3); dosya ve içerik saklanmaz.</summary>
+    UploadRejected = 24,
 }
 
 /// <summary>

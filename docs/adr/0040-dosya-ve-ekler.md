@@ -31,7 +31,7 @@ Dosya eki bugün her modülde ayrı ve geçici çözülüyor: Destek ekleri ve t
 | `ContentType`, `SizeBytes`, `Sha256` | Tür uzantı + imzayla belirlenir (K3); istemcinin bildirdiği tür kullanılmaz |
 | `StorageKey` | Adaptörün nesne anahtarı: 32 bayt kriptografik rastgele, onaltılık. Ad, kimlik ya da içerikten türetilmez |
 | `Classification` | Erişim sınıfı. Dilim 1'de tek değer: `Internal` (yalnızca personel). Portal/paylaşım dilimi yeni sınıf ekler; sınıfı bilmeyen indirme yolu reddeder |
-| `ScanStatus` | `NotScanned` (dilim 1), ileride `Pending`, `Clean`, `Infected`. `Pending` ve `Infected` indirilemez |
+| `ScanStatus` | `NotScanned` ya da `Clean` (K3); `Pending` ve `Infected` ayrılmış değerlerdir, yüklemede oluşmaz ve indirilemez |
 | `Version` | Silme için eşzamanlılık belirteci |
 | `UploadedByUserId`, `CreatedAt` | Yükleyen ve zaman |
 
@@ -50,7 +50,12 @@ Sürüm geçmişi (aynı dosyanın yeni sürümü), saklama süresi ve legal hol
 - Boyut sınırı yapılandırmadan gelir (`Storage:MaxFileBytes`, varsayılan 10 MB); sınır aşılırsa gövde okunmadan 413 / doğrulama hatası.
 - İzin verilen uzantı listesi ve dosya imzası (`%PDF`, PNG, JPEG, GIF, OOXML/OLE, düz metin) destek ekleri kuralıyla aynıdır; tür **uzantı + imza** ile belirlenir. Dosya adının ortasında tehlikeli uzantı (`fatura.exe.pdf`) ve çalıştırılabilir/komut dosyası/HTML/SVG uzantıları reddedilir. Bu kural `Modulix.Core` içindeki `FileRules` sınıfındadır; Destek'in `AttachmentRules`'ı dokunulmadan kalır (Destek ekleri sonraki dilimde bu depoya taşınır, taşıma ayrı iştir).
 - Kayıt başına en çok 20 dosya; aynı kayda aynı içerik (SHA-256) ikinci kez eklenemez (çakışma). Bu, bağlantı kesilip yeniden denenen yüklemenin çift kayıt üretmemesinin dilim 1'deki karşılığıdır (Ç4.5'in tam çözümü dilim 5).
-- **Zararlı içerik taraması dilim 2'dir.** Dilim 1'de dosya `NotScanned` yazılır ve indirilebilir; bu sınırlama çalışıyormuş gibi gösterilmez (arayüzde "taranmadı" etiketi dilim 2'de). `Pending`/`Infected` durumları şimdiden indirmeyi engeller, böylece tarama eklendiğinde indirme yolu değişmez.
+- **Zararlı içerik taraması (dilim 2, 23 Aralık 2026):** tarayıcı bir adaptör arkasındadır (`IFileScanner`; ilk sağlayıcı ClamAV `clamd`, TCP `INSTREAM`). Ayar `Storage:Scan` (`Provider` `None`|`ClamAv`, varsayılan `None`; `Host`, `Port` 3310, `TimeoutSeconds` 30, `OnUnavailable` `Reject`|`Allow`, varsayılan `Reject`); geçersiz ayar uygulamayı açılışta durdurur.
+  - **Eşzamanlıdır ve depoya yazmadan önce yapılır:** tenant, yetki, lisans, boyut/tür/imza ve sınır denetimlerinden sonra; veritabanı işlemi açılmadan. Yetkisiz istek tarayıcıya gitmez. `Pending`/karantina ve arka plan tarama işi yoktur.
+  - **Sonuç:** temiz `Clean`; zararlıysa yükleme reddedilir (içerik, üst veri ve ek satırı oluşmaz) ve `core.file` denetimine `UploadRejected` yazılır (ad, boyut, özet, bağlı kayıt, imza adı; içerik yok). Ulaşılamama, zaman aşımı, `ERROR` ya da tanınmayan yanıt temiz sayılmaz: `Reject` yüklemeyi reddeder (yalnız günlük), `Allow` `NotScanned` kabul edip uyarı günlüğü yazar. İleti iç ayrıntı (sunucu, port, imza adı) vermez.
+  - **Kapsam:** genel dosya uçları (`/api/files`), modül dosyaları (Destek eki) ve e-posta şablonu eki. Modül `IModuleFiles.AddAsync`'e yalnızca tarama kapısının (`IFileScanGate`) verdiği `ScannedContent` ile yazabilir. Taranmayan yol: eski Destek eklerinin depoya taşınması (`ILegacyFileImport`, kullanıcıları mimari testle sabit) ve sistemin ürettiği PDF (teklif belgesi `IGeneratedModuleFiles` ile depoya yazılır, K9 eki).
+  - **Taranmayan yüklemeler (bu dilimin dışında, ortak depoyu kullanmazlar):** sözleşme imza belgesi taraması, taahhüt kanıtı dosyası, sipariş kanıtı, firma logosu ve içe aktarma dosyaları.
+  - **Sınırlar:** geriye dönük tarama yoktur (eski dosyalar `NotScanned` kalır ve indirilebilir). Parolalı arşiv ve Office belgesi tarayıcıdan "temiz" dönebilir. `clamd` `StreamMaxLength` değeri `Storage:MaxFileBytes`'tan küçük olmamalıdır (docs/tenant-isletim.md).
 
 ### K4 — Depolama adaptörü
 
@@ -94,11 +99,11 @@ IBlobStorage
 | Dilim | İçerik |
 | --- | --- |
 | 1b | `AttachmentPanel` Blazor bileşeni; ilk ekran (Firma ayrıntısı), sonra fırsat, aktivite |
-| 2 | Karantina ve zararlı içerik taraması (`Pending` → `Clean`/`Infected`), sıkıştırılmış dosya limitleri, `Classification` ile yeni sınıflar |
+| 2 | Zararlı içerik taraması yapıldı (K3). Kalan: karantina/arka plan tarama (`Pending`), geriye dönük tarama, sıkıştırılmış dosya limitleri, `Classification` ile yeni sınıflar |
 | 3 | Yaşam döngüsü: sürüm, saklama, legal hold, kota rezervasyonu (Ç12). Silinen kaydın ekleri ve yetim blob temizliği yapıldı (K8) |
 | 4 | İmzalı kısa ömürlü bağlantı; portal erişimi |
 | 5 | Mobil: kamera yüklemesi, yeniden deneme, devam ettirilebilir yükleme |
-| Taşıma | Destek ekleri, teklif PDF'i, sözleşme belgeleri, sipariş teslim kanıtı bu depoya taşınır (her biri kendi ADR dilimidir) |
+| Taşıma | Destek ekleri ve teklif PDF'i bu depodadır (K9 ve eki). Kalan: sözleşme belgeleri, imza dosyası, taahhüt kanıtı, sipariş teslim kanıtı (her biri kendi ADR dilimidir); eski içerik sütunları sonraki sürümde düşürülür |
 
 ### K8 — Silinen kaydın ekleri ve yetim içerik (dilim 3, 15 Kasım 2026)
 
@@ -124,6 +129,12 @@ K2 erişimi bağlı kaydın erişimine bağlar. Bazı eklerin kuralı bundan dar
 - **Sınırlar:** silme sözleşmede yoktur (ilk tüketicinin ekleri değişmezdir; gerekince eklenir). Modülün kendi tablosu dosya kimliğini tutar; iki satır arasında yabancı anahtar yoktur.
 
 Bu karar yalnızca sözleşmeyi ekler. Destek eklerinin taşınması ayrı dilimlerdir: yeni ekler depoya yazılır ve eski içerik kopyalanır, sonra eski içerik sütunu düşürülür (iki adım, `migration-compat`).
+
+**Ek: sistemin ürettiği dosyalar ve teklif PDF'i (23 Aralık 2026).** `IGeneratedModuleFiles.AddGeneratedAsync` sunucunun ürettiği içeriği `ModuleOwned` + `NotScanned` yazar; kurallar `IModuleFiles.AddAsync` ile aynıdır. Kullanıcının yüklediği ya da etkileyebildiği ham bayt için kullanılmaz; kullanan dosyalar `FileScanRulesTests` ile sabittir. `Storage:MaxFileBytes` üretilen içeriğe uygulanmaz (altyapıda sabit 32 MB tavan; teklif PDF'inde ayrıca 8 MB). İlk tüketici teklif PDF'idir:
+
+- Yeni belge depoya yazılır, `crm.QuoteDocuments.FileId` dolar, `Content` boş kalır (çift yazma yoktur). Dosya üst verisi belge satırıyla aynı işlemdedir.
+- Okuma: `FileId` doluysa depodan, boşsa sütundan. `FileId` dolu ama içerik yoksa sütuna düşülmez (oturumlu indirme 404, müşteri sayfasında "belge kullanılamıyor").
+- Eski satırları `crm.quote-document-move` işi (300 sn, tur başına 10 belge; `Jobs:crm.quote-document-move:Enabled|IntervalSeconds`) kopyalar; yalnız `FileId` yazılır. Salt okunur ya da kapalı modülde taşınmaz. `Content` sütunu ancak taşınmamış satır sayısı 0 olduktan sonraki bir sürümde düşürülür. Önceki sürüme geri dönülürse ya da kademeli geçişte önceki sürüm hâlâ çalışıyorsa yeni belgeler o sürümde boş görünür (çift yazma yoktur; kullanıcı kararı, 23 Aralık 2026); dağıtım tek adımda yapılır. İş her turda en eski 10 taşınmamış satırı alır: kalıcı olarak taşınamayan satırlar (tur özeti uyarı verir, Sistem işleri ekranında görünür) partiyi doldurursa yeni satırlar taşınmaz; uyarı sürerse satırlar elle incelenir.
 
 ## Sonuçlar
 
