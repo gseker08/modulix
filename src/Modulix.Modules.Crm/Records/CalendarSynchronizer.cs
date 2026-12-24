@@ -53,9 +53,11 @@ internal sealed class CalendarSynchronizer(
 
     public async Task<CalendarSyncRun> RunAsync(Guid tenantId, CancellationToken cancellationToken)
     {
-        // Kesilmiş bağlantıların bağları (ör. tur sürerken kesilen) temizlenir.
+        // Kesilmiş bağlantıların bağları (ör. tur sürerken kesilen) temizlenir. Modulix takvimi bağları kalır: aynı hesap yeniden
+        // bağlanınca devralınır (yoksa içeri alınmış aktivite birincil takvime kopyalanırdı).
         var revokedIds = data.Set<CalendarConnection>().Where(c => c.RevokedAt != null).Select(c => c.Id);
-        await data.Set<CalendarEventLink>().Where(l => revokedIds.Contains(l.ConnectionId)).ExecuteDeleteAsync(cancellationToken);
+        await data.Set<CalendarEventLink>()
+            .Where(l => revokedIds.Contains(l.ConnectionId) && l.ExternalCalendarId == null).ExecuteDeleteAsync(cancellationToken);
 
         bool enabled = string.Equals(
             await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncEnabled, cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
@@ -455,9 +457,10 @@ internal sealed class CalendarSynchronizer(
             .Where(c => c.RevokedAt != null && c.UserId == connection.UserId && c.Provider == connection.Provider
                 && c.AccountEmail == connection.AccountEmail && c.ModulixCalendarId != null)
             .OrderByDescending(c => c.RevokedAt)
-            .Select(c => new { c.ModulixCalendarId, c.ModulixCalendarMissingAt })
+            .Select(c => new { c.Id, c.ModulixCalendarId, c.ModulixCalendarMissingAt })
             .FirstOrDefaultAsync(cancellationToken);
         string? calendarId = previous is { ModulixCalendarMissingAt: null } ? previous.ModulixCalendarId : null;
+        Guid? inheritedFrom = calendarId is null ? null : previous!.Id;
         if (calendarId is null)
         {
             if (!budget.TryTake())
@@ -477,6 +480,20 @@ internal sealed class CalendarSynchronizer(
         await data.Set<CalendarConnection>()
             .Where(c => c.Id == connection.Id && c.RevokedAt == null && c.ModulixCalendarId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.ModulixCalendarId, calendarId), cancellationToken);
+        if (inheritedFrom is { } previousId)
+        {
+            // Devralınan takvimin bağları yeni bağlantıya taşınır: içeri alınmış aktivite birincil takvime kopyalanmaz, olayı da
+            // ikinci bir aktivite üretmez. Aktivitesi bu bağlantıda zaten bağlı olan eski bağ taşınmaz, silinir.
+            Guid currentId = connection.Id;
+            var already = data.Set<CalendarEventLink>().Where(l => l.ConnectionId == currentId).Select(l => l.ActivityId);
+            await data.Set<CalendarEventLink>()
+                .Where(l => l.ConnectionId == previousId && l.ExternalCalendarId == calendarId && already.Contains(l.ActivityId))
+                .ExecuteDeleteAsync(cancellationToken);
+            await data.Set<CalendarEventLink>()
+                .Where(l => l.ConnectionId == previousId && l.ExternalCalendarId == calendarId)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.ConnectionId, currentId), cancellationToken);
+        }
+
         return (CalendarCallResult.Ok, calendarId);
     }
 
@@ -636,7 +653,8 @@ internal sealed class CalendarSynchronizer(
 
                 if (deleteLinks)
                 {
-                    await data.Set<CalendarEventLink>().Where(l => l.ConnectionId == connectionId).ExecuteDeleteAsync(ct);
+                    await data.Set<CalendarEventLink>()
+                        .Where(l => l.ConnectionId == connectionId && l.ExternalCalendarId == null).ExecuteDeleteAsync(ct);
                 }
 
                 return RecordResult<bool>.Ok(true);

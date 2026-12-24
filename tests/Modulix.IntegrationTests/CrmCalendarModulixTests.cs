@@ -299,6 +299,8 @@ public sealed class CrmCalendarModulixTests : IClassFixture<ModulixApiFactory>
 
         Assert.Equal(1, env.CalendarPosts);
         Assert.Equal(2, await ActivityCountAsync(env.Tenant.Id));
+        // İçeri alınmış aktiviteler yeniden bağlanınca birincil takvime kopyalanmaz: bağları yeni bağlantıya taşınır.
+        Assert.Empty(env.Events);
     }
 
     [Fact]
