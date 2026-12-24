@@ -6,7 +6,10 @@ namespace Modulix.Shared.Crm;
 /// </summary>
 public sealed record CalendarSyncStatusDto(
     bool Enabled, bool Configured, bool Connected, string? Provider, string? AccountEmail, DateTimeOffset? ConnectedAt, bool NeedsReconnect,
-    DateTimeOffset? LastSyncedAt, string? LastSyncError);
+    DateTimeOffset? LastSyncedAt, string? LastSyncError, IReadOnlyList<CalendarProviderStatusDto>? Providers = null);
+
+/// <summary>Takvim sağlayıcısı (<c>google</c> ya da <c>microsoft</c>) ve bu kurulumda yapılandırılıp yapılandırılmadığı.</summary>
+public sealed record CalendarProviderStatusDto(string Key, bool Configured);
 
 /// <summary>Kullanıcının yönlendirileceği sağlayıcı yetkilendirme adresi.</summary>
 public sealed record CalendarSyncConnectDto(string AuthorizationUrl);

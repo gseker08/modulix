@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Settings;
@@ -17,20 +16,24 @@ using Modulix.Shared.Crm;
 namespace Modulix.Modules.Crm.Activities;
 
 /// <summary>
-/// Kullanıcının harici takvim bağlantısı (şimdilik Google). Her kullanıcı yalnız kendi bağlantısını yönetir; bağlanma ve kesme kayıt boru
+/// Kullanıcının harici takvim bağlantısı (Google ya da Microsoft 365 / Outlook; kullanıcı başına tek etkin bağlantı). Her kullanıcı yalnız kendi bağlantısını yönetir; bağlanma ve kesme kayıt boru
 /// hattından geçer (denetim kaydı yazılır; olay nedeni <c>crm.calendar-sync.connected</c> / <c>.disconnected</c>). Ayar kapalı ya da sağlayıcı yapılandırılmamışsa
 /// bağlanılamaz; durum ve kesme çalışmaya devam eder.
-/// Google'da izin hiç geri alınmaz: geri alma aynı hesap ve istemcinin bütün iznini düşürür, başka firma ya da kullanıcının bağlantısını da
+/// Sağlayıcıda izin hiç geri alınmaz: geri alma aynı hesap ve istemcinin bütün iznini düşürür, başka firma ya da kullanıcının bağlantısını da
 /// bozar (firmalar arası bakılamaz). Kesmede belirteç Modulix'ten silinir.
 /// </summary>
 public interface ICalendarConnections
 {
     Task<RecordResult<CalendarSyncStatusDto>> StatusAsync(CancellationToken cancellationToken);
 
-    /// <summary>Google yetkilendirme adresini üretir; dönüş, arayüzdeki sayfaya olur.</summary>
-    Task<RecordResult<CalendarSyncConnectDto>> BeginGoogleAsync(string publicUrl, CancellationToken cancellationToken);
+    /// <summary>Sağlayıcının yetkilendirme adresini üretir; dönüş, arayüzdeki sayfaya olur.</summary>
+    Task<RecordResult<CalendarSyncConnectDto>> BeginAsync(string provider, string publicUrl, CancellationToken cancellationToken);
 
-    Task<RecordResult<CalendarSyncStatusDto>> CompleteGoogleAsync(string publicUrl, string? code, string? state, CancellationToken cancellationToken);
+    /// <summary>
+    /// Bağlanmayı tamamlar; sağlayıcı korunan durumdan okunur. <paramref name="requiredProvider"/> doluysa yalnız o sağlayıcının durumu kabul edilir.
+    /// </summary>
+    Task<RecordResult<CalendarSyncStatusDto>> CompleteAsync(
+        string? requiredProvider, string publicUrl, string? code, string? state, CancellationToken cancellationToken);
 
     /// <summary>Etkin bağlantıyı keser; etkin bağlantı yoksa bir şey yapmaz.</summary>
     Task<RecordResult<bool>> DisconnectAsync(CancellationToken cancellationToken);
@@ -42,17 +45,14 @@ internal sealed record CalendarConnectState(
 
 internal sealed class CalendarConnections(
     IRecordPipeline pipeline, CrmStoreContext context, CalendarConnectionWriteSlot slot, ITenantSettingReader settings,
-    ITenantContextAccessor tenant, ITenantMembers members, IConfiguration configuration, IDataProtectionProvider protection,
-    GoogleCalendarOAuthClient google, TimeProvider time) : ICalendarConnections
+    ITenantContextAccessor tenant, ITenantMembers members, IDataProtectionProvider protection, IEnumerable<ICalendarProvider> providers,
+    TimeProvider time) : ICalendarConnections
 {
     public const string ConnectedReason = "crm.calendar-sync.connected";
     public const string DisconnectedReason = "crm.calendar-sync.disconnected";
-    public const string GoogleProvider = "google";
     public const string ReturnPath = "/crm/takvim-esitleme/donus";
     public const string StatePurpose = "Modulix.Crm.CalendarSync.State.v1";
     public const string RefreshTokenPurpose = "Modulix.Crm.CalendarSync.RefreshToken.v1";
-    public const string ClientIdKey = "CalendarSync:Google:ClientId";
-    public const string ClientSecretKey = "CalendarSync:Google:ClientSecret";
 
     private static readonly TimeSpan StateLifetime = TimeSpan.FromMinutes(10);
 
@@ -67,20 +67,22 @@ internal sealed class CalendarConnections(
             .Where(c => c.UserId == current.UserId && c.RevokedAt == null)
             .Select(c => new { c.Provider, c.AccountEmail, c.ConnectedAt, c.Status, c.LastSyncedAt, c.LastSyncError })
             .FirstOrDefaultAsync(cancellationToken);
+        List<CalendarProviderStatusDto> available = providers.Select(p => new CalendarProviderStatusDto(p.Key, p.IsConfigured)).ToList();
         return RecordResult<CalendarSyncStatusDto>.Ok(new CalendarSyncStatusDto(
-            await IsEnabledAsync(cancellationToken), Credentials() is not null, active is not null, active?.Provider, active?.AccountEmail,
+            await IsEnabledAsync(cancellationToken), available.Any(p => p.Configured), active is not null, active?.Provider, active?.AccountEmail,
             active?.ConnectedAt, active?.Status == CalendarConnectionStatus.NeedsReconnect,
-            active?.LastSyncedAt, active?.LastSyncError));
+            active?.LastSyncedAt, active?.LastSyncError, available));
     }
 
-    public async Task<RecordResult<CalendarSyncConnectDto>> BeginGoogleAsync(string publicUrl, CancellationToken cancellationToken)
+    public async Task<RecordResult<CalendarSyncConnectDto>> BeginAsync(string provider, string publicUrl, CancellationToken cancellationToken)
     {
         if (tenant.Current is not { } current)
         {
             return RecordResult<CalendarSyncConnectDto>.Fail(RecordErrorCode.NoActiveTenant, CrmMessages.CalendarSync.Disabled);
         }
 
-        if (await DenyAsync(current, cancellationToken) is { } denied)
+        ICalendarProvider client = Find(provider) ?? throw new InvalidOperationException($"Takvim sağlayıcısı tanımlı değil: '{provider}'.");
+        if (await DenyAsync(current, client, cancellationToken) is { } denied)
         {
             return RecordResult<CalendarSyncConnectDto>.Fail(denied);
         }
@@ -92,29 +94,30 @@ internal sealed class CalendarConnections(
 
         string verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var state = new CalendarConnectState(
-            current.TenantId, current.UserId, current.MembershipId, GoogleProvider, Guid.NewGuid(), time.GetUtcNow().Add(StateLifetime), verifier);
+            current.TenantId, current.UserId, current.MembershipId, client.Key, Guid.NewGuid(), time.GetUtcNow().Add(StateLifetime), verifier);
         string protectedState = protection.CreateProtector(StatePurpose).Protect(JsonSerializer.Serialize(state));
         string challenge = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
         return RecordResult<CalendarSyncConnectDto>.Ok(new CalendarSyncConnectDto(
-            GoogleCalendarOAuthClient.AuthorizationUrl(Credentials()!.Value.ClientId, RedirectUri(publicUrl), protectedState, challenge)));
+            client.AuthorizationUrl(RedirectUri(publicUrl), protectedState, challenge)));
     }
 
-    public async Task<RecordResult<CalendarSyncStatusDto>> CompleteGoogleAsync(
-        string publicUrl, string? code, string? state, CancellationToken cancellationToken)
+    public async Task<RecordResult<CalendarSyncStatusDto>> CompleteAsync(
+        string? requiredProvider, string publicUrl, string? code, string? state, CancellationToken cancellationToken)
     {
         if (tenant.Current is not { } current)
         {
             return RecordResult<CalendarSyncStatusDto>.Fail(RecordErrorCode.NoActiveTenant, CrmMessages.CalendarSync.Disabled);
         }
 
-        if (await DenyAsync(current, cancellationToken) is { } denied)
+        CalendarConnectState? parsed = ReadState(state);
+        ICalendarProvider? client = Find(requiredProvider ?? parsed?.Provider);
+        if (await DenyAsync(current, client, cancellationToken) is { } denied)
         {
             return RecordResult<CalendarSyncStatusDto>.Fail(denied);
         }
 
         // Durum oturumdaki firma, kullanıcı ve üyelikle birebir eşleşmeli: başkasının başlattığı bağlanma tamamlanamaz.
-        CalendarConnectState? parsed = ReadState(state);
-        if (string.IsNullOrWhiteSpace(code) || parsed is null || parsed.ExpiresAt <= time.GetUtcNow() || parsed.Provider != GoogleProvider
+        if (string.IsNullOrWhiteSpace(code) || parsed is null || parsed.ExpiresAt <= time.GetUtcNow() || client is null || parsed.Provider != client.Key
             || parsed.TenantId != current.TenantId || parsed.UserId != current.UserId || parsed.MembershipId != current.MembershipId)
         {
             return RecordResult<CalendarSyncStatusDto>.Fail(RecordErrorCode.ValidationFailed, CrmMessages.CalendarSync.StateInvalid);
@@ -130,17 +133,14 @@ internal sealed class CalendarConnections(
             return RecordResult<CalendarSyncStatusDto>.Fail(RecordErrorCode.Conflict, CrmMessages.CalendarSync.AlreadyConnected);
         }
 
-        (string clientId, string clientSecret) = Credentials()!.Value;
-        GoogleTokenResponse? tokens = await google.ExchangeAsync(
-            clientId, clientSecret, code, parsed.CodeVerifier, RedirectUri(publicUrl), cancellationToken);
+        CalendarAuthorization? tokens = await client.ExchangeAsync(code, parsed.CodeVerifier, RedirectUri(publicUrl), cancellationToken);
         if (tokens is null)
         {
             return RecordResult<CalendarSyncStatusDto>.Fail(RecordErrorCode.ValidationFailed, CrmMessages.CalendarSync.ProviderRejected);
         }
 
-        string? email = GoogleCalendarOAuthClient.EmailOf(tokens.IdToken);
-        bool scopeGranted = tokens.Scope?.Split(' ').Contains(GoogleCalendarOAuthClient.CalendarScope, StringComparer.Ordinal) == true;
-        if (!scopeGranted || string.IsNullOrEmpty(tokens.RefreshToken)
+        string? email = tokens.Email;
+        if (!tokens.CalendarScopeGranted || string.IsNullOrEmpty(tokens.RefreshToken)
             || string.IsNullOrWhiteSpace(email) || email.Length > CalendarConnection.AccountEmailMaxLength
             || tokens.Scope!.Length > CalendarConnection.ScopesMaxLength)
         {
@@ -149,7 +149,7 @@ internal sealed class CalendarConnections(
         }
 
         var draft = new CalendarConnectionDraft(
-            current.MembershipId, GoogleProvider, email, Protector(current.TenantId, current.UserId).Protect(tokens.RefreshToken),
+            current.MembershipId, client.Key, email, Protector(current.TenantId, current.UserId).Protect(tokens.RefreshToken),
             tokens.Scope, parsed.Nonce);
         try
         {
@@ -207,7 +207,7 @@ internal sealed class CalendarConnections(
                     return RecordResult<bool>.Fail(result.Error!);
                 }
 
-                // Bağlar kesmeyle aynı işlemde silinir; Google'daki olaylar kalır.
+                // Bağlar kesmeyle aynı işlemde silinir; sağlayıcıdaki olaylar kalır.
                 await context.Data.Set<CalendarEventLink>().Where(l => l.ConnectionId == active.Id).ExecuteDeleteAsync(ct);
                 return RecordResult<bool>.Ok(true);
             }, cancellationToken);
@@ -232,13 +232,7 @@ internal sealed class CalendarConnections(
 
     private IDataProtector Protector(Guid tenantId, Guid userId) => TokenProtector(protection, tenantId, userId);
 
-    private (string ClientId, string ClientSecret)? Credentials() => CredentialsFrom(configuration);
-
-    internal static (string ClientId, string ClientSecret)? CredentialsFrom(IConfiguration configuration) =>
-        configuration[ClientIdKey] is { } id && !string.IsNullOrWhiteSpace(id)
-        && configuration[ClientSecretKey] is { } secret && !string.IsNullOrWhiteSpace(secret)
-            ? (id, secret)
-            : null;
+    private ICalendarProvider? Find(string? key) => providers.FirstOrDefault(p => p.Key == key);
 
     private CalendarConnectState? ReadState(string? state)
     {
@@ -262,14 +256,14 @@ internal sealed class CalendarConnections(
             await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncEnabled, cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Bağlanma koşulları: firma ayarı, işletici yapılandırması ve etkin üyelik (destek erişimi sayılmaz).</summary>
-    private async Task<RecordError?> DenyAsync(TenantContext current, CancellationToken cancellationToken)
+    private async Task<RecordError?> DenyAsync(TenantContext current, ICalendarProvider? provider, CancellationToken cancellationToken)
     {
         if (!await IsEnabledAsync(cancellationToken))
         {
             return new RecordError(RecordErrorCode.Conflict, CrmMessages.CalendarSync.Disabled);
         }
 
-        if (Credentials() is null)
+        if (provider is { IsConfigured: false })
         {
             return new RecordError(RecordErrorCode.Conflict, CrmMessages.CalendarSync.NotConfigured);
         }

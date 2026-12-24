@@ -9249,6 +9249,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("TokenRefreshedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -9304,9 +9307,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ExternalEventId")
                         .IsRequired()
-                        .HasMaxLength(64)
+                        .HasMaxLength(512)
                         .IsUnicode(false)
-                        .HasColumnType("varchar(64)");
+                        .HasColumnType("varchar(512)");
 
                     b.Property<DateTimeOffset>("PushedAt")
                         .HasColumnType("datetimeoffset");

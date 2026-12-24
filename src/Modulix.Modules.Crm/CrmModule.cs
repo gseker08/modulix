@@ -1790,7 +1790,10 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<Activities.ICalendarFeeds, Activities.CalendarFeeds>();
         services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
             .RedactLoggedHeaders(["Authorization"]);
-        services.AddScoped<Activities.GoogleCalendarOAuthClient>();
+        services.AddHttpClient(Activities.MicrosoftCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+            .RedactLoggedHeaders(["Authorization"]);
+        services.AddScoped<Activities.ICalendarProvider, Activities.GoogleCalendarOAuthClient>();
+        services.AddScoped<Activities.ICalendarProvider, Activities.MicrosoftCalendarOAuthClient>();
         services.AddScoped<CalendarConnectionWriteSlot>();
         services.AddScoped<IRecordStore, CalendarConnectionRecordStore>();
         services.AddScoped<Activities.ICalendarConnections, Activities.CalendarConnections>();

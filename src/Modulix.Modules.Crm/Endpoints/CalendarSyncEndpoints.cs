@@ -24,14 +24,29 @@ internal static class CalendarSyncEndpoints
 
         crm.MapPost("/calendar-sync/connect/google", async (HttpContext http, ICalendarConnections connections, CancellationToken ct) =>
         {
-            var result = await connections.BeginGoogleAsync(PublicUrl.Resolve(http), ct);
+            var result = await connections.BeginAsync(GoogleCalendarOAuthClient.ProviderKey, PublicUrl.Resolve(http), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         }).WithTags("CRM").RequirePermission(CrmModule.Permissions.ActivitiesRead);
 
         crm.MapPost("/calendar-sync/connect/google/complete",
             async (HttpContext http, CompleteCalendarSyncRequest request, ICalendarConnections connections, CancellationToken ct) =>
             {
-                var result = await connections.CompleteGoogleAsync(PublicUrl.Resolve(http), request.Code, request.State, ct);
+                var result = await connections.CompleteAsync(
+                    GoogleCalendarOAuthClient.ProviderKey, PublicUrl.Resolve(http), request.Code, request.State, ct);
+                return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+            }).WithTags("CRM").RequirePermission(CrmModule.Permissions.ActivitiesRead);
+
+        crm.MapPost("/calendar-sync/connect/microsoft", async (HttpContext http, ICalendarConnections connections, CancellationToken ct) =>
+        {
+            var result = await connections.BeginAsync(MicrosoftCalendarOAuthClient.ProviderKey, PublicUrl.Resolve(http), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).WithTags("CRM").RequirePermission(CrmModule.Permissions.ActivitiesRead);
+
+        // Ortak tamamlama ucu: sağlayıcı korunan durumdan okunur.
+        crm.MapPost("/calendar-sync/connect/complete",
+            async (HttpContext http, CompleteCalendarSyncRequest request, ICalendarConnections connections, CancellationToken ct) =>
+            {
+                var result = await connections.CompleteAsync(null, PublicUrl.Resolve(http), request.Code, request.State, ct);
                 return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
             }).WithTags("CRM").RequirePermission(CrmModule.Permissions.ActivitiesRead);
 

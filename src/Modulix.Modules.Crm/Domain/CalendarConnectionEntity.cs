@@ -55,6 +55,9 @@ public sealed class CalendarConnection : CrmEntity
     /// <summary>Son eşitleme hatasının sabit kodu (sağlayıcı yanıtı ya da ileti değil); hata yoksa null.</summary>
     public string? LastSyncError { get; internal set; }
 
+    /// <summary>Yenileme belirtecinin son yenilendiği an (belirteci boşta kalınca geçersizleşen sağlayıcıda); null ise bağlanmadan beri yenilenmedi.</summary>
+    public DateTimeOffset? TokenRefreshedAt { get; internal set; }
+
     /// <summary>Sağlayıcı izni geçersiz: belirteç silinir, kullanıcı yeniden bağlanmalıdır.</summary>
     public void RequireReconnect(string errorCode)
     {
