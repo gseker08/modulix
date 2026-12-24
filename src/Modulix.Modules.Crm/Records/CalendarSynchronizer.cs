@@ -17,7 +17,7 @@ namespace Modulix.Modules.Crm.Records;
 
 /// <summary>
 /// CRM aktivitelerini bağlı harici takvime (Google ya da Microsoft) yazar (<see cref="CalendarSyncJob"/>). CRM kaynaktır; takvimden yalnız firma
-/// açtıysa ve yalnız Modulix'in yazdığı olaylar okunur (<see cref="CalendarInbound"/>, yazmadan önce).
+/// açtıysa bağı olan olaylar ve (ayrı ayarla) Modulix takvimindeki yeni olaylar okunur (<see cref="CalendarInbound"/>, yazmadan önce).
 /// <list type="bullet">
 ///   <item>Bağlar teknik eşlemedir, kayıt boru hattına girmez: ekleme değişiklik izleyicisine (zamanlayıcı kaydeder), silme ve güncelleme doğrudan.</item>
 ///   <item>Bağlantının "yeniden bağlan" durumuna alınması ve üyelik bitince kesilmesi boru hattından geçer (denetim kaydı yazılır).</item>
@@ -43,6 +43,8 @@ internal sealed class CalendarSynchronizer(
     public const string ForbiddenError = "provider-forbidden";
     public const string InboundReadError = "inbound-read-failed";
     public const string InboundBacklogError = "inbound-backlog";
+    public const string CalendarCreateError = "modulix-calendar-failed";
+    public const string CalendarMissingError = "modulix-calendar-missing";
 
     /// <summary>Art arda bu kadar olay reddedilirse bağlantı o turda bırakılır.</summary>
     private const int MaxConsecutiveRejections = 5;
@@ -66,7 +68,13 @@ internal sealed class CalendarSynchronizer(
             // Gelen yön yeniden açılınca kapalıyken yapılan değişiklikler taranmaz.
             await data.Set<CalendarConnection>().Where(c => c.InboundCursorAt != null)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.InboundCursorAt, (DateTimeOffset?)null), cancellationToken);
+            await data.Set<CalendarConnection>().Where(c => c.ModulixCursorAt != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ModulixCursorAt, (DateTimeOffset?)null), cancellationToken);
         }
+
+        bool creates = readBack && string.Equals(
+            await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncInboundCreateEnabled, cancellationToken), "true",
+            StringComparison.OrdinalIgnoreCase);
 
         // En uzun süredir denenmeyen önce (hiç denenmemiş en başta): sınıra takılan tur diğerlerini aç bırakmaz.
         var connections = await data.Set<CalendarConnection>().AsNoTracking()
@@ -77,6 +85,7 @@ internal sealed class CalendarSynchronizer(
         var run = new Totals();
         var budget = new CallBudget(time, time.GetUtcNow().Add(MaxRunDuration));
         string? busy = null;
+        string? untitled = null;
         // Yeni bağlar tur sonunda izleyiciye eklenir: araya giren boru hattı kaydı (ya da geri alınması) bekleyen bağları etkilemez.
         var added = new List<CalendarEventLink>();
         foreach (CalendarConnection connection in connections)
@@ -99,9 +108,14 @@ internal sealed class CalendarSynchronizer(
                 }
 
                 busy ??= (await languages.ForExternalAsync(cancellationToken)).Get("crm.calendar-feed.busy");
+                if (creates)
+                {
+                    untitled ??= (await languages.ForExternalAsync(cancellationToken)).Get("crm.calendar-sync.untitled");
+                }
+
                 budget.StartConnection();
                 var links = new List<CalendarEventLink>();
-                await SyncAsync(tenantId, connection, provider, busy, readBack, budget, run, links, cancellationToken);
+                await SyncAsync(tenantId, connection, provider, busy, readBack, untitled, budget, run, links, cancellationToken);
                 added.AddRange(links);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -121,8 +135,8 @@ internal sealed class CalendarSynchronizer(
     }
 
     private async Task SyncAsync(
-        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, bool readBack, CallBudget budget, Totals run,
-        List<CalendarEventLink> added, CancellationToken cancellationToken)
+        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, bool readBack, string? untitled,
+        CallBudget budget, Totals run, List<CalendarEventLink> added, CancellationToken cancellationToken)
     {
         // Gelen yön açıkken fark okumadan sonra hesaplanır.
         Plan? plan = readBack ? null : await PlanAsync(tenantId, connection, provider, busy, cancellationToken);
@@ -174,33 +188,83 @@ internal sealed class CalendarSynchronizer(
         bool partial = false;
         bool backlog = false;
         string? readError = null;
+        // Modulix takvimine ait sorun: birincil takvimin yazımını durdurmaz, bağlantıda görünür.
+        string? calendarError = null;
         if (readBack)
         {
             int reads = 0;
-            CalendarInboundResult read = await inbound.ReadAsync(
-                tenantId, connection, provider, accessToken, busy,
-                () => reads < MaxCallsPerConnection / 2 && budget.TryTake() && ++reads > 0, cancellationToken);
-            switch (read.State)
+            Func<bool> tryRead = () => reads < MaxCallsPerConnection / 2 && budget.TryTake() && ++reads > 0;
+            string? calendarId = connection.ModulixCalendarId;
+            bool creates = untitled is not null;
+            if (creates && connection.ModulixCalendarMissingAt is not null)
             {
-                case CalendarInboundState.Stopped:
-                    await TouchAsync(connection.Id, cancellationToken);
+                calendarError = CalendarMissingError;
+            }
+            else if (creates && calendarId is null && HasScope(connection, provider))
+            {
+                (CalendarCallResult outcome, calendarId) = await EnsureCalendarAsync(
+                    connection, provider, accessToken, budget, cancellationToken);
+                if (outcome is CalendarCallResult.RateLimited or CalendarCallResult.Unavailable)
+                {
+                    await FailAsync(connection.Id, ErrorOf(outcome), run, cancellationToken);
                     return;
-                case CalendarInboundState.Failed when Abandons(read.Error):
-                    // Hız sınırı ve yetki reddi kendi koduyla görünür.
-                    await FailAsync(
-                        connection.Id, read.Error == CalendarCallResult.Unavailable ? InboundReadError : ErrorOf(read.Error), run,
-                        cancellationToken);
-                    return;
-                case CalendarInboundState.Failed:
-                    readError = InboundReadError;
-                    break;
-                case CalendarInboundState.Backlog:
-                    partial = true;
-                    backlog = true;
-                    break;
-                case CalendarInboundState.Incomplete:
-                    partial = true;
-                    break;
+                }
+
+                if (outcome != CalendarCallResult.Ok)
+                {
+                    calendarError = CalendarCreateError;
+                }
+            }
+
+            var passes = new List<CalendarInboundPass> { new(null, connection.InboundCursorAt) };
+            if (calendarId is not null && connection.ModulixCalendarMissingAt is null)
+            {
+                // Ayar kapalıyken de önceden alınan olaylar izlenir; yeni olay okunmaz.
+                bool tracked = await data.Set<CalendarEventLink>().AsNoTracking()
+                    .AnyAsync(l => l.ConnectionId == connection.Id && l.ExternalCalendarId == calendarId, cancellationToken);
+                if (creates || tracked)
+                {
+                    passes.Add(new CalendarInboundPass(calendarId, connection.ModulixCursorAt, untitled));
+                }
+                else if (connection.ModulixCursorAt is not null)
+                {
+                    await data.Set<CalendarConnection>().Where(c => c.Id == connection.Id)
+                        .ExecuteUpdateAsync(s => s.SetProperty(c => c.ModulixCursorAt, (DateTimeOffset?)null), cancellationToken);
+                }
+            }
+
+            foreach (CalendarInboundPass pass in passes)
+            {
+                CalendarInboundResult read = await inbound.ReadAsync(
+                    tenantId, connection, provider, accessToken, busy, pass, tryRead, cancellationToken);
+                switch (read.State)
+                {
+                    case CalendarInboundState.Stopped:
+                        await TouchAsync(connection.Id, cancellationToken);
+                        return;
+                    case CalendarInboundState.Failed when Abandons(read.Error):
+                        // Hız sınırı ve yetki reddi kendi koduyla görünür.
+                        await FailAsync(
+                            connection.Id, read.Error == CalendarCallResult.Unavailable ? InboundReadError : ErrorOf(read.Error), run,
+                            cancellationToken);
+                        return;
+                    case CalendarInboundState.Failed:
+                        readError = InboundReadError;
+                        break;
+                    case CalendarInboundState.Backlog:
+                        partial = true;
+                        backlog = true;
+                        break;
+                    case CalendarInboundState.Incomplete:
+                        partial = true;
+                        break;
+                    case CalendarInboundState.CalendarMissing:
+                        DateTimeOffset missingAt = time.GetUtcNow();
+                        await data.Set<CalendarConnection>().Where(c => c.Id == connection.Id && c.RevokedAt == null)
+                            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ModulixCalendarMissingAt, missingAt), cancellationToken);
+                        calendarError = CalendarMissingError;
+                        break;
+                }
             }
         }
 
@@ -223,7 +287,8 @@ internal sealed class CalendarSynchronizer(
                 break;
             }
 
-            CalendarCallResult result = await provider.DeleteEventAsync(accessToken, link.ExternalEventId, cancellationToken);
+            CalendarCallResult result = await provider.DeleteEventAsync(
+                accessToken, link.ExternalEventId, cancellationToken, link.ExternalCalendarId);
             if (result is CalendarCallResult.Ok or CalendarCallResult.Gone)
             {
                 await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id).ExecuteDeleteAsync(cancellationToken);
@@ -254,7 +319,8 @@ internal sealed class CalendarSynchronizer(
                 break;
             }
 
-            CalendarWrite write = await provider.PatchEventAsync(accessToken, link.ExternalEventId, outgoing.Body, cancellationToken);
+            CalendarWrite write = await provider.PatchEventAsync(
+                accessToken, link.ExternalEventId, outgoing.Body, cancellationToken, link.ExternalCalendarId);
             CalendarCallResult result = write.Result;
             if (result == CalendarCallResult.Ok)
             {
@@ -267,6 +333,14 @@ internal sealed class CalendarSynchronizer(
                         cancellationToken);
                 run.Events++;
                 rejections = 0;
+            }
+            else if (result == CalendarCallResult.Gone && link.ExternalCalendarId is not null)
+            {
+                // Modulix takvimindeki olay (ya da takvim) yok: bağ kalır, olay birincil takvime taşınmaz.
+                rejections = 0;
+                DateTimeOffset now = time.GetUtcNow();
+                await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id).ExecuteUpdateAsync(
+                    s => s.SetProperty(l => l.DetachedAt, now).SetProperty(l => l.ContentHash, outgoing.Hash), cancellationToken);
             }
             else if (result == CalendarCallResult.Gone)
             {
@@ -363,7 +437,47 @@ internal sealed class CalendarSynchronizer(
             return;
         }
 
-        await FinishAsync(connection.Id, rejected ? EventRejectedError : null, synced: true, cancellationToken);
+        await FinishAsync(connection.Id, rejected ? EventRejectedError : calendarError, synced: true, cancellationToken);
+    }
+
+    private static bool HasScope(CalendarConnection connection, ICalendarProvider provider) =>
+        provider.ExtraCalendarScope is not { } extra || connection.Scopes.Split(' ').Contains(extra, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Modulix takvimini hazırlar: aynı kullanıcı, sağlayıcı ve hesabın kesilmiş bağlantısının takvimi devralınır (kayıp değilse), yoksa yenisi
+    /// açılır; adla arayıp sahiplenme yoktur. Kimlik hemen saklanır. Çağrı hakkı yoksa sonuç Ok ve kimlik null (sonraki tur dener).
+    /// </summary>
+    private async Task<(CalendarCallResult Result, string? CalendarId)> EnsureCalendarAsync(
+        CalendarConnection connection, ICalendarProvider provider, string accessToken, CallBudget budget,
+        CancellationToken cancellationToken)
+    {
+        var previous = await data.Set<CalendarConnection>().AsNoTracking()
+            .Where(c => c.RevokedAt != null && c.UserId == connection.UserId && c.Provider == connection.Provider
+                && c.AccountEmail == connection.AccountEmail && c.ModulixCalendarId != null)
+            .OrderByDescending(c => c.RevokedAt)
+            .Select(c => new { c.ModulixCalendarId, c.ModulixCalendarMissingAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        string? calendarId = previous is { ModulixCalendarMissingAt: null } ? previous.ModulixCalendarId : null;
+        if (calendarId is null)
+        {
+            if (!budget.TryTake())
+            {
+                return (CalendarCallResult.Ok, null);
+            }
+
+            CalendarCreation creation = await provider.CreateCalendarAsync(accessToken, cancellationToken);
+            if (creation.Result != CalendarCallResult.Ok || creation.CalendarId is null)
+            {
+                return (creation.Result == CalendarCallResult.Ok ? CalendarCallResult.Failed : creation.Result, null);
+            }
+
+            calendarId = creation.CalendarId;
+        }
+
+        await data.Set<CalendarConnection>()
+            .Where(c => c.Id == connection.Id && c.RevokedAt == null && c.ModulixCalendarId == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ModulixCalendarId, calendarId), cancellationToken);
+        return (CalendarCallResult.Ok, calendarId);
     }
 
     /// <summary>
@@ -393,7 +507,8 @@ internal sealed class CalendarSynchronizer(
             if (link.DetachedAt is not null)
             {
                 // Takvimde silinen olay ancak aktivitenin takvim alanları değişirse yeniden yazılır: bağ bırakılır, sonraki tur ekler.
-                if (outgoing.Hash != link.ContentHash)
+                // Modulix takviminden alınan bağ bırakılmaz: olay birincil takvime taşınmaz.
+                if (link.ExternalCalendarId is null && outgoing.Hash != link.ContentHash)
                 {
                     plan.Releases.Add(link);
                 }

@@ -65,17 +65,24 @@ internal sealed class CalendarConnections(
 
         var active = await context.Data.Set<CalendarConnection>().AsNoTracking()
             .Where(c => c.UserId == current.UserId && c.RevokedAt == null)
-            .Select(c => new { c.Provider, c.AccountEmail, c.ConnectedAt, c.Status, c.LastSyncedAt, c.LastSyncError })
+            .Select(c => new
+            {
+                c.Provider, c.AccountEmail, c.ConnectedAt, c.Status, c.LastSyncedAt, c.LastSyncError, c.Scopes, c.ModulixCalendarMissingAt,
+            })
             .FirstOrDefaultAsync(cancellationToken);
         List<CalendarProviderStatusDto> available = providers.Select(p => new CalendarProviderStatusDto(p.Key, p.IsConfigured)).ToList();
         bool enabled = await IsEnabledAsync(cancellationToken);
         bool inbound = enabled && string.Equals(
             await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncInboundEnabled, cancellationToken), "true",
             StringComparison.OrdinalIgnoreCase);
+        bool creates = inbound && await IsCreateEnabledAsync(cancellationToken);
+        bool needsPermission = creates && active is not null && Find(active.Provider)?.ExtraCalendarScope is { } extra
+            && !active.Scopes.Split(' ').Contains(extra, StringComparer.Ordinal);
         return RecordResult<CalendarSyncStatusDto>.Ok(new CalendarSyncStatusDto(
             enabled, available.Any(p => p.Configured), active is not null, active?.Provider, active?.AccountEmail,
             active?.ConnectedAt, active?.Status == CalendarConnectionStatus.NeedsReconnect,
-            active?.LastSyncedAt, active?.LastSyncError, available, inbound));
+            active?.LastSyncedAt, active?.LastSyncError, available, inbound, creates, needsPermission,
+            creates && active?.ModulixCalendarMissingAt is not null));
     }
 
     public async Task<RecordResult<CalendarSyncConnectDto>> BeginAsync(string provider, string publicUrl, CancellationToken cancellationToken)
@@ -101,8 +108,12 @@ internal sealed class CalendarConnections(
             current.TenantId, current.UserId, current.MembershipId, client.Key, Guid.NewGuid(), time.GetUtcNow().Add(StateLifetime), verifier);
         string protectedState = protection.CreateProtector(StatePurpose).Protect(JsonSerializer.Serialize(state));
         string challenge = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        bool creates = await IsCreateEnabledAsync(cancellationToken)
+            && string.Equals(
+                await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncInboundEnabled, cancellationToken), "true",
+                StringComparison.OrdinalIgnoreCase);
         return RecordResult<CalendarSyncConnectDto>.Ok(new CalendarSyncConnectDto(
-            client.AuthorizationUrl(RedirectUri(publicUrl), protectedState, challenge)));
+            client.AuthorizationUrl(RedirectUri(publicUrl), protectedState, challenge, creates)));
     }
 
     public async Task<RecordResult<CalendarSyncStatusDto>> CompleteAsync(
@@ -258,6 +269,11 @@ internal sealed class CalendarConnections(
     private async Task<bool> IsEnabledAsync(CancellationToken cancellationToken) =>
         string.Equals(
             await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncEnabled, cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
+
+    private async Task<bool> IsCreateEnabledAsync(CancellationToken cancellationToken) =>
+        string.Equals(
+            await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncInboundCreateEnabled, cancellationToken), "true",
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Bağlanma koşulları: firma ayarı, işletici yapılandırması ve etkin üyelik (destek erişimi sayılmaz).</summary>
     private async Task<RecordError?> DenyAsync(TenantContext current, ICalendarProvider? provider, CancellationToken cancellationToken)

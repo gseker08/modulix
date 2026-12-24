@@ -33,6 +33,9 @@ internal enum CalendarCallResult
 
     /// <summary>İstek reddedildi (diğer 4xx).</summary>
     Failed,
+
+    /// <summary>Listelenen ayrı takvim yok (404): imlecin süresinin dolmasından (<see cref="Gone"/>) ayrıdır.</summary>
+    CalendarMissing,
 }
 
 /// <summary>Yetkilendirme kodunun karşılığı; hiçbir yanıta ya da loga yazılmaz.</summary>
@@ -64,8 +67,14 @@ internal sealed record CalendarInsert(
 /// <summary>Yama sonucu; <see cref="UpdatedAt"/> sağlayıcının yanıtındaki değişiklik damgasıdır.</summary>
 internal sealed record CalendarWrite(CalendarCallResult Result, DateTimeOffset? UpdatedAt = null);
 
-/// <summary>Değişiklik listesindeki olay: yalnız kimlik, damga ve silinme durumu.</summary>
-internal sealed record CalendarChange(string Id, DateTimeOffset? UpdatedAt, bool Cancelled);
+/// <summary>
+/// Değişiklik listesindeki olay: kimlik, damga ve silinme durumu. Oluşturulma, yineleme ve özellik bilgisi yalnız ayrı takvim listesinde doludur.
+/// </summary>
+internal sealed record CalendarChange(
+    string Id, DateTimeOffset? UpdatedAt, bool Cancelled, DateTimeOffset? Created = null, bool Recurring = false, bool Restricted = false);
+
+/// <summary>Takvim oluşturma sonucu.</summary>
+internal sealed record CalendarCreation(CalendarCallResult Result, string? CalendarId = null);
 
 /// <summary>Değişiklik listesinin bir sayfası; <see cref="CalendarCallResult.Gone"/> imlecin süresinin dolduğunu gösterir.</summary>
 internal sealed record CalendarChangePage(CalendarCallResult Result, IReadOnlyList<CalendarChange> Changes, string? NextPage = null);
@@ -75,7 +84,7 @@ internal sealed record CalendarChangePage(CalendarCallResult Result, IReadOnlyLi
 /// </summary>
 internal sealed record CalendarExternalEvent(
     DateTimeOffset? UpdatedAt, bool Cancelled, bool Recurring, string? Title, string? Location, DateTimeOffset? Start, DateTimeOffset? End,
-    DateOnly? Day, DateOnly? EndDay);
+    DateOnly? Day, DateOnly? EndDay, DateTimeOffset? Created = null, bool Restricted = false);
 
 /// <summary>Tek olay okuma sonucu; yanıt çözülemezse <see cref="Event"/> null.</summary>
 internal sealed record CalendarRead(CalendarCallResult Result, CalendarExternalEvent? Event = null);
@@ -94,7 +103,14 @@ internal interface ICalendarProvider
     /// <summary>Değişiklik listesi değişiklik damgasına göre artan sıralı mı (yarıda kalan okumada imleç ilerleyebilir).</summary>
     bool ChangesOrderedByUpdate { get; }
 
-    string AuthorizationUrl(string redirectUri, string state, string codeChallenge);
+    /// <summary>Ayrı takvim açmak için gereken ek izin kapsamı; gerekmiyorsa null.</summary>
+    string? ExtraCalendarScope { get; }
+
+    /// <summary><paramref name="createsCalendar"/> doluysa ek kapsam da istenir.</summary>
+    string AuthorizationUrl(string redirectUri, string state, string codeChallenge, bool createsCalendar = false);
+
+    /// <summary>Hesapta "Modulix" adlı yeni bir takvim açar (adla arayıp sahiplenmez).</summary>
+    Task<CalendarCreation> CreateCalendarAsync(string accessToken, CancellationToken cancellationToken);
 
     /// <summary>Yetkilendirme kodunu belirtece çevirir; sağlayıcı reddederse ya da ulaşılamazsa <c>null</c>.</summary>
     Task<CalendarAuthorization?> ExchangeAsync(string code, string codeVerifier, string redirectUri, CancellationToken cancellationToken);
@@ -106,14 +122,18 @@ internal interface ICalendarProvider
     /// <summary>Olayı ekler; her sağlayıcı çağrısından önce <paramref name="tryTake"/> ile çağrı hakkı alınır.</summary>
     Task<CalendarInsert> InsertEventAsync(string accessToken, CalendarEventPayload payload, Func<bool> tryTake, CancellationToken cancellationToken);
 
-    Task<CalendarWrite> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken);
+    /// <summary><paramref name="calendarId"/> null ise birincil takvim (okuma, yazma ve silmede).</summary>
+    Task<CalendarWrite> PatchEventAsync(
+        string accessToken, string eventId, string body, CancellationToken cancellationToken, string? calendarId = null);
 
-    Task<CalendarCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken);
+    Task<CalendarCallResult> DeleteEventAsync(
+        string accessToken, string eventId, CancellationToken cancellationToken, string? calendarId = null);
 
     /// <summary><paramref name="since"/> anından sonra değişen olaylar; <paramref name="page"/> önceki sayfanın <c>NextPage</c> değeridir.</summary>
-    Task<CalendarChangePage> ListChangesAsync(string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken);
+    Task<CalendarChangePage> ListChangesAsync(
+        string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken, string? calendarId = null);
 
-    Task<CalendarRead> GetEventAsync(string accessToken, string eventId, CancellationToken cancellationToken);
+    Task<CalendarRead> GetEventAsync(string accessToken, string eventId, CancellationToken cancellationToken, string? calendarId = null);
 }
 
 /// <summary>Sağlayıcıların ortak yardımcıları.</summary>

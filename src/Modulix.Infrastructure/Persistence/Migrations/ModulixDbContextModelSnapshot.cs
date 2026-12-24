@@ -9241,6 +9241,17 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("MembershipId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ModulixCalendarId")
+                        .HasMaxLength(512)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<DateTimeOffset?>("ModulixCalendarMissingAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ModulixCursorAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("ProtectedRefreshToken")
                         .HasColumnType("nvarchar(max)");
 
@@ -9325,6 +9336,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DetachedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("ExternalCalendarId")
+                        .HasMaxLength(512)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(512)");
+
                     b.Property<string>("ExternalEventId")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -9359,6 +9375,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "ConnectionId", "ActivityId")
                         .IsUnique()
                         .HasDatabaseName("UX_CalendarEventLinks_Activity");
+
+                    b.HasIndex("TenantId", "ConnectionId", "ExternalEventId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CalendarEventLinks_ModulixEvent")
+                        .HasFilter("[ExternalCalendarId] IS NOT NULL");
 
                     b.ToTable("CalendarEventLinks", "crm");
                 });

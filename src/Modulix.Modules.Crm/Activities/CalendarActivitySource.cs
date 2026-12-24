@@ -172,6 +172,58 @@ internal static class CalendarActivitySource
         return new CalendarReverse(values, ignored);
     }
 
+    /// <summary>İçeri alınacak olayın en erken oluşturulma anı, bağlanmadan bu kadar öncesidir.</summary>
+    private static readonly TimeSpan ImportOverlap = TimeSpan.FromMinutes(5);
+
+    /// <summary>Özel, yinelenen, silinmiş ya da bağlanmadan önce oluşmuş olay içeri alınmaz.</summary>
+    public static bool Importable(bool cancelled, bool recurring, bool restricted, DateTimeOffset? created, DateTimeOffset connectedAt) =>
+        !cancelled && !recurring && !restricted && created is { } at && at >= connectedAt - ImportOverlap;
+
+    /// <summary>
+    /// Modulix takvimindeki yeni olayın aktivite alanları (tür ve sorumlu çağıranındır); içeri alınmayacak ya da zamanı çözülemeyen olayda null.
+    /// Açıklama ve katılımcı hiç okunmaz.
+    /// </summary>
+    public static JsonObject? NewActivity(CalendarExternalEvent external, DateTimeOffset connectedAt, string untitled)
+    {
+        if (!Importable(external.Cancelled, external.Recurring, external.Restricted, external.Created, connectedAt))
+        {
+            return null;
+        }
+
+        string title = external.Title?.Trim() ?? string.Empty;
+        string location = external.Location?.Trim() ?? string.Empty;
+        var values = new JsonObject { ["subject"] = Truncate(title.Length == 0 ? untitled : title, Activity.SubjectMaxLength) };
+        if (location.Length > 0)
+        {
+            values["location"] = Truncate(location, Activity.LocationMaxLength);
+        }
+
+        if (external.Day is { } day)
+        {
+            DateOnly last = external.EndDay is { } exclusive ? exclusive.AddDays(-1) : day;
+            if (last < day)
+            {
+                return null;
+            }
+
+            values["isAllDay"] = true;
+            values["startDate"] = DateValue(day);
+            values["endDate"] = last == day ? null : DateValue(last);
+        }
+        else if (external is { Start: { } start, End: { } end } && end >= start)
+        {
+            values["startAt"] = InstantValue(start);
+            values["endAt"] = end == start ? null : InstantValue(end);
+            values["timeZone"] = "UTC";
+        }
+        else
+        {
+            return null;
+        }
+
+        return values;
+    }
+
     private static void Timed(JsonObject values, CalendarActivityRow row, DateTimeOffset start, DateTimeOffset end)
     {
         bool fromAllDay = row.IsAllDay && row.StartDate is not null;

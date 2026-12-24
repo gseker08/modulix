@@ -40,6 +40,7 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     private const string LoginUrl = "https://login.microsoftonline.com";
     private const string GraphRoot = "https://graph.microsoft.com/";
     private const string EventsUrl = "https://graph.microsoft.com/v1.0/me/events";
+    private const string CalendarsUrl = "https://graph.microsoft.com/v1.0/me/calendars";
 
     public string Key => ProviderKey;
 
@@ -50,7 +51,10 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
 
     public bool ChangesOrderedByUpdate => false;
 
-    public string AuthorizationUrl(string redirectUri, string state, string codeChallenge) =>
+    // Calendars.ReadWrite ayrı takvim açmaya yeter.
+    public string? ExtraCalendarScope => null;
+
+    public string AuthorizationUrl(string redirectUri, string state, string codeChallenge, bool createsCalendar = false) =>
         QueryHelpers.AddQueryString(IdentityUrl("authorize"), new Dictionary<string, string?>
         {
             ["client_id"] = Credentials()!.Value.ClientId,
@@ -183,7 +187,33 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
             ?? await CreateAsync(accessToken, payload.Body, tryTake, cancellationToken);
     }
 
-    public async Task<CalendarWrite> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken)
+    public async Task<CalendarCreation> CreateCalendarAsync(string accessToken, CancellationToken cancellationToken)
+    {
+        CalendarCreation created = await PostCalendarAsync(accessToken, "Modulix", cancellationToken);
+
+        // Aynı adlı takvim varsa (409 ya da 400 ErrorFolderExists) sahiplenilmez: kısa ekli adla bir kez daha denenir.
+        return created.Result is CalendarCallResult.Conflict or CalendarCallResult.Failed
+            ? await PostCalendarAsync(accessToken, $"Modulix ({Guid.NewGuid().ToString("N")[..4]})", cancellationToken)
+            : created;
+    }
+
+    private async Task<CalendarCreation> PostCalendarAsync(string accessToken, string name, CancellationToken cancellationToken)
+    {
+        (CalendarCallResult result, string? response) = await SendAsync(
+            HttpMethod.Post, CalendarsUrl, accessToken, new JsonObject { ["name"] = name }.ToJsonString(), cancellationToken);
+        if (result != CalendarCallResult.Ok)
+        {
+            return new CalendarCreation(result);
+        }
+
+        return IdOf(ParseObject(response)) is { } id
+            ? new CalendarCreation(CalendarCallResult.Ok, id)
+            : new CalendarCreation(CalendarCallResult.Failed);
+    }
+
+    // Tekil olay her takvimde /me/events/{id} ile erişilir: takvim kimliği yalnız listede ve okunan sütunlarda fark eder.
+    public async Task<CalendarWrite> PatchEventAsync(
+        string accessToken, string eventId, string body, CancellationToken cancellationToken, string? calendarId = null)
     {
         (CalendarCallResult result, string? response) = await SendAsync(
             HttpMethod.Patch, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}", accessToken, body, cancellationToken);
@@ -191,7 +221,7 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     }
 
     public async Task<CalendarChangePage> ListChangesAsync(
-        string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken)
+        string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken, string? calendarId = null)
     {
         // Sonraki sayfa adresi yanıttan gelir: belirteç yalnız Graph adresine gönderilir.
         if (page is not null && !page.StartsWith(GraphRoot, StringComparison.Ordinal))
@@ -200,8 +230,11 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
         }
 
         string filter = "lastModifiedDateTime ge " + since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
-        string url = page ?? $"{EventsUrl}?$filter={Uri.EscapeDataString(filter)}&$select=id,lastModifiedDateTime&$top=100";
-        (CalendarCallResult result, string? response) = await SendAsync(HttpMethod.Get, url, accessToken, null, cancellationToken);
+        string events = calendarId is null ? EventsUrl : $"{CalendarsUrl}/{Uri.EscapeDataString(calendarId)}/events";
+        string select = calendarId is null ? "id,lastModifiedDateTime" : "id,lastModifiedDateTime,createdDateTime,type,sensitivity";
+        string url = page ?? $"{events}?$filter={Uri.EscapeDataString(filter)}&$select={select}&$top=100";
+        (CalendarCallResult result, string? response) = await SendAsync(
+            HttpMethod.Get, url, accessToken, null, cancellationToken, calendarListing: calendarId is not null);
         if (result != CalendarCallResult.Ok)
         {
             // Listede 404 "imleç eskidi" demek değildir (ör. posta kutusu kapalı): hata sayılır, imleç sıfırlanmaz.
@@ -220,19 +253,27 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
             if (CalendarProviderSupport.Text(item, "id") is { Length: > 0 } id)
             {
                 changes.Add(new CalendarChange(
-                    id, CalendarProviderSupport.Instant(CalendarProviderSupport.Text(item, "lastModifiedDateTime")), Cancelled: false));
+                    id, CalendarProviderSupport.Instant(CalendarProviderSupport.Text(item, "lastModifiedDateTime")), Cancelled: false,
+                    CalendarProviderSupport.Instant(CalendarProviderSupport.Text(item, "createdDateTime")),
+                    IsRecurring(item), IsRestricted(item)));
             }
         }
 
         return new CalendarChangePage(CalendarCallResult.Ok, changes, CalendarProviderSupport.Text(root, "@odata.nextLink"));
     }
 
-    public async Task<CalendarRead> GetEventAsync(string accessToken, string eventId, CancellationToken cancellationToken)
+    private static bool IsRecurring(JsonElement item) => CalendarProviderSupport.Text(item, "type") is { } type && type != "singleInstance";
+
+    private static bool IsRestricted(JsonElement item) => CalendarProviderSupport.Text(item, "sensitivity") is { } value && value != "normal";
+
+    public async Task<CalendarRead> GetEventAsync(
+        string accessToken, string eventId, CancellationToken cancellationToken, string? calendarId = null)
     {
+        string select = "id,subject,location,start,end,isAllDay,isCancelled,lastModifiedDateTime,type"
+            + (calendarId is null ? string.Empty : ",sensitivity,createdDateTime");
         (CalendarCallResult result, string? response) = await SendAsync(
-            HttpMethod.Get,
-            $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?$select=id,subject,location,start,end,isAllDay,isCancelled,lastModifiedDateTime,type",
-            accessToken, null, cancellationToken, utcTimes: true);
+            HttpMethod.Get, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?$select={select}", accessToken, null, cancellationToken,
+            utcTimes: true);
         if (result != CalendarCallResult.Ok || CalendarProviderSupport.ParseRoot(response) is not { } root)
         {
             return new CalendarRead(result);
@@ -246,13 +287,15 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
         return new CalendarRead(CalendarCallResult.Ok, new CalendarExternalEvent(
             CalendarProviderSupport.Instant(CalendarProviderSupport.Text(root, "lastModifiedDateTime")),
             root.TryGetProperty("isCancelled", out JsonElement cancelled) && cancelled.ValueKind == JsonValueKind.True,
-            CalendarProviderSupport.Text(root, "type") is { } type && type != "singleInstance",
+            IsRecurring(root),
             CalendarProviderSupport.Text(root, "subject"),
             CalendarProviderSupport.Text(CalendarProviderSupport.Child(root, "location"), "displayName"),
             allDay ? null : start,
             allDay ? null : end,
             allDay ? NearestDay(start) : null,
-            allDay ? NearestDay(end) : null));
+            allDay ? NearestDay(end) : null,
+            CalendarProviderSupport.Instant(CalendarProviderSupport.Text(root, "createdDateTime")),
+            IsRestricted(root)));
     }
 
     // Tüm gün olayı kendi saat diliminde gece yarısıdır; UTC'ye çevrilince önceki güne kayabilir: en yakın gece yarısı alınır.
@@ -263,7 +306,8 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
         CalendarProviderSupport.Instant(
             CalendarProviderSupport.Text(CalendarProviderSupport.ParseRoot(response), "lastModifiedDateTime"));
 
-    public async Task<CalendarCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken) =>
+    public async Task<CalendarCallResult> DeleteEventAsync(
+        string accessToken, string eventId, CancellationToken cancellationToken, string? calendarId = null) =>
         (await SendAsync(HttpMethod.Delete, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}", accessToken, null, cancellationToken)).Result;
 
     /// <summary>Olay yoksa <c>null</c> (eklenebilir); varsa yamanın, arama başarısızsa aramanın sonucu.</summary>
@@ -327,7 +371,8 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     }
 
     private async Task<(CalendarCallResult Result, string? Body)> SendAsync(
-        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken, bool utcTimes = false)
+        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken, bool utcTimes = false,
+        bool calendarListing = false)
     {
         using var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -351,6 +396,7 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
             CalendarCallResult result = response.StatusCode switch
             {
                 HttpStatusCode.Conflict => CalendarCallResult.Conflict,
+                HttpStatusCode.NotFound when calendarListing => CalendarCallResult.CalendarMissing,
                 HttpStatusCode.NotFound or HttpStatusCode.Gone when method != HttpMethod.Post => CalendarCallResult.Gone,
                 HttpStatusCode.TooManyRequests => CalendarCallResult.RateLimited,
                 HttpStatusCode.Unauthorized => CalendarCallResult.Unavailable,

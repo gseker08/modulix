@@ -1,5 +1,7 @@
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
@@ -24,13 +26,22 @@ internal enum CalendarInboundState
 
     /// <summary>Sahibin yetkisiyle çalışılamıyor (üyelik, lisans, tenant): bağlantı bu turda bırakılır.</summary>
     Stopped,
+
+    /// <summary>Modulix takvimi sağlayıcıda yok.</summary>
+    CalendarMissing,
 }
+
+/// <summary>
+/// Bir okuma geçişi: <see cref="CalendarId"/> null ise birincil takvim. <see cref="Untitled"/> doluysa bağı olmayan yeni olaydan aktivite
+/// oluşturulur (yalnız Modulix takvimi); <see cref="Cursor"/> geçişin kendi imlecidir.
+/// </summary>
+internal sealed record CalendarInboundPass(string? CalendarId, DateTimeOffset? Cursor, string? Untitled = null);
 
 internal sealed record CalendarInboundResult(CalendarInboundState State, CalendarCallResult Error = CalendarCallResult.Ok);
 
 /// <summary>
-/// Takvimden CRM'e gelen adım: yalnız Modulix'in yazdığı (bağı olan) olaylardaki değişiklik aktiviteye döner. Önce yalnız kimlik ve damga
-/// listelenir, sonra yalnız bağlı ve damgası değişmiş olay tek tek okunur.
+/// Takvimden CRM'e gelen adım: bağı olan olaylardaki değişiklik aktiviteye döner; firma açtıysa Modulix takvimindeki yeni olaydan aktivite
+/// oluşur. Önce yalnız kimlik ve damga listelenir, sonra yalnız bağlı ve damgası değişmiş (ya da içeri alınacak) olay tek tek okunur.
 /// <list type="bullet">
 ///   <item>Aktivite sahibin yetkisiyle (ADR-0072) ve kayıt boru hattından güncellenir; bağ ve imleç teknik alanlardır, doğrudan yazılır.</item>
 ///   <item>Aktivitenin takvim alanları son yazımdan beri değişmediyse takvim kazanır; değiştiyse son değiştiren. Tamamlanmış aktivitede CRM kazanır.</item>
@@ -42,28 +53,37 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
 {
     public const string UpdateReason = "crm.calendar-sync.inbound";
 
+    /// <summary>Bir turda bir bağlantı için oluşturulan en çok yeni aktivite.</summary>
+    public const int MaxNewPerRun = 10;
+
     /// <summary>İlk okumada ve imleç ilerlerken bırakılan örtüşme.</summary>
     private static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
 
     public async Task<CalendarInboundResult> ReadAsync(
-        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string accessToken, string busy, Func<bool> tryTake,
-        CancellationToken cancellationToken)
+        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string accessToken, string busy, CalendarInboundPass pass,
+        Func<bool> tryTake, CancellationToken cancellationToken)
     {
+        string? calendarId = pass.CalendarId;
         DateTimeOffset startedAt = time.GetUtcNow();
-        DateTimeOffset since = connection.InboundCursorAt ?? startedAt - Overlap;
-        if (connection.InboundCursorAt is null)
+        DateTimeOffset since = pass.Cursor ?? startedAt - Overlap;
+        if (pass.Cursor is null)
         {
             // İlk tur yarıda kalsa da başlangıç noktası kaybolmaz.
-            await SetCursorAsync(connection.Id, since, cancellationToken);
+            await SetCursorAsync(connection.Id, calendarId, since, cancellationToken);
         }
 
-        Dictionary<string, CalendarEventLink> links = (await data.Set<CalendarEventLink>().AsNoTracking()
-                .Where(l => l.ConnectionId == connection.Id).ToListAsync(cancellationToken))
+        List<CalendarEventLink> all = await data.Set<CalendarEventLink>().AsNoTracking()
+            .Where(l => l.ConnectionId == connection.Id).ToListAsync(cancellationToken);
+        // Herhangi bir takvimde bağı olan olaydan (ayrılmış dahil) ikinci aktivite oluşmaz.
+        var known = all.Select(l => l.ExternalEventId).ToHashSet(StringComparer.Ordinal);
+        // Her geçiş yalnız kendi takviminin bağlarını günceller.
+        Dictionary<string, CalendarEventLink> links = all.Where(l => l.ExternalCalendarId == calendarId)
             .GroupBy(l => l.ExternalEventId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         bool conflicted = false;
+        int created = 0;
         string? page = null;
         // Görülen en son damga: liste damgaya göre sıralıysa bundan öncekilerin hepsi işlenmiştir.
         DateTimeOffset reached = since;
@@ -71,14 +91,19 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
         {
             if (!tryTake())
             {
-                return await BacklogAsync(connection.Id, provider, since, reached, conflicted, cancellationToken);
+                return await BacklogAsync(connection.Id, calendarId, provider, since, reached, conflicted, cancellationToken);
             }
 
-            CalendarChangePage changes = await provider.ListChangesAsync(accessToken, since, page, cancellationToken);
+            CalendarChangePage changes = await provider.ListChangesAsync(accessToken, since, page, cancellationToken, calendarId);
+            if (changes.Result == CalendarCallResult.CalendarMissing)
+            {
+                return new CalendarInboundResult(CalendarInboundState.CalendarMissing);
+            }
+
             if (changes.Result == CalendarCallResult.Gone)
             {
                 // İmlecin süresi dolmuş: sıfırlanır, sonraki tur yakın geçmişten başlar.
-                await SetCursorAsync(connection.Id, null, cancellationToken);
+                await SetCursorAsync(connection.Id, calendarId, null, cancellationToken);
                 return new CalendarInboundResult(CalendarInboundState.Incomplete);
             }
 
@@ -90,8 +115,56 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
             foreach (CalendarChange change in changes.Changes)
             {
                 reached = change.UpdatedAt ?? reached;
-                if (!links.TryGetValue(change.Id, out CalendarEventLink? link) || !seen.Add(change.Id)
-                    || (change.UpdatedAt is not null && change.UpdatedAt == link.ExternalUpdatedAt))
+                if (!links.TryGetValue(change.Id, out CalendarEventLink? link))
+                {
+                    // Özel, yinelenen ve eski olay tek okuma hakkı harcamaz.
+                    if (pass.Untitled is null || calendarId is null || known.Contains(change.Id) || !seen.Add(change.Id)
+                        || !CalendarActivitySource.Importable(
+                            change.Cancelled, change.Recurring, change.Restricted, change.Created, connection.ConnectedAt))
+                    {
+                        continue;
+                    }
+
+                    // Aşımda imleç bu olayın ötesine geçmez.
+                    if (created >= MaxNewPerRun || !tryTake())
+                    {
+                        return await BacklogAsync(connection.Id, calendarId, provider, since, reached, conflicted, cancellationToken);
+                    }
+
+                    CalendarRead found = await provider.GetEventAsync(accessToken, change.Id, cancellationToken, calendarId);
+                    if (found.Result is CalendarCallResult.RateLimited or CalendarCallResult.Unavailable or CalendarCallResult.Forbidden)
+                    {
+                        return new CalendarInboundResult(CalendarInboundState.Failed, found.Result);
+                    }
+
+                    if (found.Event is not { } fresh
+                        || CalendarActivitySource.NewActivity(fresh, connection.ConnectedAt, pass.Untitled) is not { } values)
+                    {
+                        continue;
+                    }
+
+                    OwnerRunResult<RecordError?> outcome = await CreateAsync(
+                        tenantId, connection, provider, busy, calendarId, change.Id, fresh, values, fresh.UpdatedAt ?? change.UpdatedAt,
+                        cancellationToken);
+                    if (!outcome.Ran || outcome.Value?.Code is RecordErrorCode.NoActiveTenant or RecordErrorCode.FeatureNotLicensed)
+                    {
+                        return new CalendarInboundResult(CalendarInboundState.Stopped);
+                    }
+
+                    // Kalıcı ret (izin, doğrulama): bağ yazılmaz, tur sürer.
+                    if (outcome.Value is null)
+                    {
+                        created++;
+                    }
+                    else if (outcome.Value.Code == RecordErrorCode.Conflict)
+                    {
+                        conflicted = true;
+                    }
+
+                    continue;
+                }
+
+                if (!seen.Add(change.Id) || (change.UpdatedAt is not null && change.UpdatedAt == link.ExternalUpdatedAt))
                 {
                     continue;
                 }
@@ -120,10 +193,10 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
 
                 if (!tryTake())
                 {
-                    return await BacklogAsync(connection.Id, provider, since, reached, conflicted, cancellationToken);
+                    return await BacklogAsync(connection.Id, calendarId, provider, since, reached, conflicted, cancellationToken);
                 }
 
-                CalendarRead read = await provider.GetEventAsync(accessToken, link.ExternalEventId, cancellationToken);
+                CalendarRead read = await provider.GetEventAsync(accessToken, link.ExternalEventId, cancellationToken, calendarId);
                 if (read.Result is CalendarCallResult.RateLimited or CalendarCallResult.Unavailable or CalendarCallResult.Forbidden)
                 {
                     return new CalendarInboundResult(CalendarInboundState.Failed, read.Result);
@@ -235,28 +308,71 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
         DateTimeOffset next = startedAt - Overlap;
         if (next > since)
         {
-            await SetCursorAsync(connection.Id, next, cancellationToken);
+            await SetCursorAsync(connection.Id, calendarId, next, cancellationToken);
         }
 
         return new CalendarInboundResult(CalendarInboundState.Complete);
     }
 
+    // Aktivite sahibin yetkisiyle boru hattından oluşur; bağ yuva ile aynı kayda eklenir.
+    private Task<OwnerRunResult<RecordError?>> CreateAsync(
+        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, string calendarId, string eventId,
+        CalendarExternalEvent external, JsonObject values, DateTimeOffset? updatedAt, CancellationToken cancellationToken) =>
+        owners.RunAsAsync<RecordError?>(
+            CrmModule.ModuleKey, connection.UserId,
+            async (services, token) =>
+            {
+                ChoiceList types = await services.GetRequiredService<IChoiceLists>().GetAsync(CrmModule.Lists.ActivityType, token);
+                values["type"] = (types.Find("Meeting") is { Active: true } meeting ? meeting : types.DefaultValue)?.Key;
+                values["ownerId"] = connection.UserId.ToString();
+                CalendarActivityWriteSlot slot = services.GetRequiredService<CalendarActivityWriteSlot>();
+                Func<Activity, CalendarActivityRow> row = CalendarActivitySource.Row.Compile();
+                slot.Link = activity => new CalendarEventLink
+                {
+                    ConnectionId = connection.Id,
+                    ActivityId = activity.Id,
+                    ExternalCalendarId = calendarId,
+                    ExternalEventId = eventId,
+                    // Güncel projeksiyonun özeti: olay hemen yeniden yazılmaz.
+                    ContentHash = CalendarActivitySource.Project(row(activity), busy) is { } item
+                        ? CalendarSynchronizer.Outgoing(provider, tenantId, connection.UserId, item).Hash
+                        : string.Empty,
+                    SyncedFieldsHash = CalendarActivitySource.SyncedHash(external),
+                    PushedAt = time.GetUtcNow(),
+                    ExternalUpdatedAt = updatedAt,
+                };
+                try
+                {
+                    var command = new RecordCommand(CrmModule.Entities.Activity, null, values) { Reason = UpdateReason };
+                    return (await services.GetRequiredService<IRecordPipeline>().CreateAsync(command, token)).Error;
+                }
+                finally
+                {
+                    slot.Link = null;
+                }
+            },
+            cancellationToken);
+
     // Sıralı listede imleç görülen son damgaya ilerler (sınır dahildir); böylece her turda baştan sayfalanmaz.
     private async Task<CalendarInboundResult> BacklogAsync(
-        Guid connectionId, ICalendarProvider provider, DateTimeOffset since, DateTimeOffset reached, bool conflicted,
+        Guid connectionId, string? calendarId, ICalendarProvider provider, DateTimeOffset since, DateTimeOffset reached, bool conflicted,
         CancellationToken cancellationToken)
     {
         if (provider.ChangesOrderedByUpdate && !conflicted && reached > since)
         {
-            await SetCursorAsync(connectionId, reached, cancellationToken);
+            await SetCursorAsync(connectionId, calendarId, reached, cancellationToken);
         }
 
         return new CalendarInboundResult(CalendarInboundState.Backlog);
     }
 
-    private Task SetCursorAsync(Guid connectionId, DateTimeOffset? cursor, CancellationToken cancellationToken) =>
-        data.Set<CalendarConnection>().Where(c => c.Id == connectionId && c.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.InboundCursorAt, cursor), cancellationToken);
+    private Task SetCursorAsync(Guid connectionId, string? calendarId, DateTimeOffset? cursor, CancellationToken cancellationToken)
+    {
+        IQueryable<CalendarConnection> target = data.Set<CalendarConnection>().Where(c => c.Id == connectionId && c.RevokedAt == null);
+        return calendarId is null
+            ? target.ExecuteUpdateAsync(s => s.SetProperty(c => c.InboundCursorAt, cursor), cancellationToken)
+            : target.ExecuteUpdateAsync(s => s.SetProperty(c => c.ModulixCursorAt, cursor), cancellationToken);
+    }
 
     /// <summary>Damgayı yazar; olay takvimde yeniden göründüyse silinme işareti kalkar.</summary>
     private async Task StampAsync(

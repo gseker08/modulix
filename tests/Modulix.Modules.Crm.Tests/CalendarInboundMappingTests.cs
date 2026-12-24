@@ -166,4 +166,57 @@ public sealed class CalendarInboundMappingTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) });
     }
+
+    private static CalendarExternalEvent Fresh(
+        DateTimeOffset? start = null, DateTimeOffset? end = null, DateOnly? day = null, DateOnly? endDay = null, string? title = "Yeni",
+        bool recurring = false, bool restricted = false, DateTimeOffset? created = null) =>
+        new(Start, false, recurring, title, " Ofis ", start, end, day, endDay, created ?? Start, restricted);
+
+    [Fact]
+    public void New_timed_event_maps_to_activity_values()
+    {
+        System.Text.Json.Nodes.JsonObject values = CalendarActivitySource.NewActivity(
+            Fresh(Start, Start.AddHours(1)), Start, "(Başlıksız)")!;
+
+        Assert.Equal("Yeni", values["subject"]!.GetValue<string>());
+        Assert.Equal("Ofis", values["location"]!.GetValue<string>());
+        Assert.Equal("2026-12-24T10:00:00Z", values["startAt"]!.GetValue<string>());
+        Assert.Equal("2026-12-24T11:00:00Z", values["endAt"]!.GetValue<string>());
+        Assert.Equal("UTC", values["timeZone"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void New_all_day_event_uses_inclusive_end_date()
+    {
+        System.Text.Json.Nodes.JsonObject values = CalendarActivitySource.NewActivity(
+            Fresh(day: Day, endDay: Day.AddDays(2)), Start, "(Başlıksız)")!;
+
+        Assert.True(values["isAllDay"]!.GetValue<bool>());
+        Assert.Equal("2026-12-24", values["startDate"]!.GetValue<string>());
+        Assert.Equal("2026-12-25", values["endDate"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void New_event_title_is_defaulted_and_truncated()
+    {
+        Assert.Equal("(Başlıksız)", CalendarActivitySource.NewActivity(
+            Fresh(Start, Start, title: "  "), Start, "(Başlıksız)")!["subject"]!.GetValue<string>());
+        Assert.Equal(Activity.SubjectMaxLength, CalendarActivitySource.NewActivity(
+            Fresh(Start, Start, title: new string('a', Activity.SubjectMaxLength + 5)), Start, "(Başlıksız)")!["subject"]!
+            .GetValue<string>().Length);
+    }
+
+    [Fact]
+    public void Private_recurring_and_old_events_are_not_imported()
+    {
+        foreach (CalendarExternalEvent external in new[]
+        {
+            Fresh(Start, Start, restricted: true),
+            Fresh(Start, Start, recurring: true),
+            Fresh(Start, Start, created: Start.AddMinutes(-6)),
+        })
+        {
+            Assert.Null(CalendarActivitySource.NewActivity(external, Start, "(Başlıksız)"));
+        }
+    }
 }
