@@ -1,11 +1,8 @@
-using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Persistence;
@@ -19,17 +16,17 @@ using Modulix.Modules.Crm.Lifecycle;
 namespace Modulix.Modules.Crm.Records;
 
 /// <summary>
-/// CRM aktivitelerini bağlı Google takvimine tek yönlü yazar (<see cref="CalendarSyncJob"/>). CRM kaynaktır; takvimden CRM'e hiçbir şey okunmaz.
+/// CRM aktivitelerini bağlı harici takvime (Google ya da Microsoft) tek yönlü yazar (<see cref="CalendarSyncJob"/>). CRM kaynaktır; takvimden CRM'e hiçbir şey okunmaz.
 /// <list type="bullet">
 ///   <item>Bağlar teknik eşlemedir, kayıt boru hattına girmez: ekleme değişiklik izleyicisine (zamanlayıcı kaydeder), silme ve güncelleme doğrudan.</item>
 ///   <item>Bağlantının "yeniden bağlan" durumuna alınması ve üyelik bitince kesilmesi boru hattından geçer (denetim kaydı yazılır).</item>
 ///   <item>Erişim belirteci yalnız yerel değişkendedir; hata yalnız sabit kodla saklanır.</item>
-///   <item>Bağlantı kesilince Google'daki olaylar kalır.</item>
+///   <item>Bağlantı kesilince sağlayıcıdaki olaylar kalır.</item>
 /// </list>
 /// </summary>
 internal sealed class CalendarSynchronizer(
     IModuleData data, IRecordPipeline pipeline, CalendarConnectionWriteSlot slot, ITenantSettingReader settings, ITenantMembers members,
-    IRecipientLanguage languages, IConfiguration configuration, IDataProtectionProvider protection, GoogleCalendarOAuthClient google, TimeProvider time,
+    IRecipientLanguage languages, IDataProtectionProvider protection, IEnumerable<ICalendarProvider> providers, TimeProvider time,
     ILogger<CalendarSynchronizer> log)
 {
     public const int MaxCallsPerConnection = 50;
@@ -57,7 +54,6 @@ internal sealed class CalendarSynchronizer(
 
         bool enabled = string.Equals(
             await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncEnabled, cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
-        (string ClientId, string ClientSecret)? credentials = CalendarConnections.CredentialsFrom(configuration);
 
         // En uzun süredir denenmeyen önce (hiç denenmemiş en başta): sınıra takılan tur diğerlerini aç bırakmaz.
         var connections = await data.Set<CalendarConnection>().AsNoTracking()
@@ -81,7 +77,9 @@ internal sealed class CalendarSynchronizer(
                     continue;
                 }
 
-                if (!enabled || credentials is not { } client || connection.Status != CalendarConnectionStatus.Active || budget.Exhausted
+                // Tanınmayan ya da yapılandırılmamış sağlayıcının bağlantısı atlanır.
+                ICalendarProvider? provider = providers.FirstOrDefault(p => p.Key == connection.Provider);
+                if (!enabled || provider is not { IsConfigured: true } || connection.Status != CalendarConnectionStatus.Active || budget.Exhausted
                     || !await members.HasPermissionAsync(connection.UserId, CrmModule.Permissions.ActivitiesRead, cancellationToken))
                 {
                     continue;
@@ -90,7 +88,7 @@ internal sealed class CalendarSynchronizer(
                 busy ??= (await languages.ForExternalAsync(cancellationToken)).Get("crm.calendar-feed.busy");
                 budget.StartConnection();
                 var links = new List<CalendarEventLink>();
-                await SyncAsync(tenantId, connection, client, busy, budget, run, links, cancellationToken);
+                await SyncAsync(tenantId, connection, provider, busy, budget, run, links, cancellationToken);
                 added.AddRange(links);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -110,11 +108,13 @@ internal sealed class CalendarSynchronizer(
     }
 
     private async Task SyncAsync(
-        Guid tenantId, CalendarConnection connection, (string ClientId, string ClientSecret) client, string busy, CallBudget budget, Totals run,
+        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, CallBudget budget, Totals run,
         List<CalendarEventLink> added, CancellationToken cancellationToken)
     {
-        Plan plan = await PlanAsync(tenantId, connection, busy, cancellationToken);
-        if (plan.Deletes.Count + plan.Patches.Count + plan.Inserts.Count == 0)
+        Plan plan = await PlanAsync(tenantId, connection, provider, busy, cancellationToken);
+        bool stale = provider.IdleRefreshAfter is { } idle
+            && time.GetUtcNow() - (connection.TokenRefreshedAt ?? connection.ConnectedAt) > idle;
+        if (plan.Deletes.Count + plan.Patches.Count + plan.Inserts.Count == 0 && !stale)
         {
             await FinishAsync(connection.Id, null, synced: true, cancellationToken);
             return;
@@ -137,8 +137,9 @@ internal sealed class CalendarSynchronizer(
             return;
         }
 
-        (GoogleCallResult refreshed, string? accessToken) = await google.RefreshAsync(client.ClientId, client.ClientSecret, refreshToken, cancellationToken);
-        if (refreshed == GoogleCallResult.InvalidGrant)
+        (CalendarCallResult refreshed, string? accessToken, string? newRefreshToken) =
+            await provider.RefreshAsync(refreshToken, cancellationToken);
+        if (refreshed == CalendarCallResult.InvalidGrant)
         {
             await RequireReconnectAsync(connection.Id, cancellationToken);
             run.NeedsReconnect++;
@@ -147,9 +148,12 @@ internal sealed class CalendarSynchronizer(
 
         if (accessToken is null)
         {
-            await FailAsync(connection.Id, refreshed == GoogleCallResult.RateLimited ? RateLimitedError : TokenRefreshError, run, cancellationToken);
+            await FailAsync(connection.Id, refreshed == CalendarCallResult.RateLimited ? RateLimitedError : TokenRefreshError, run, cancellationToken);
             return;
         }
+
+        // Dönen belirteç olay çağrılarından önce saklanır.
+        await StoreTokenAsync(tenantId, connection, provider, newRefreshToken, cancellationToken);
 
         bool rejected = false;
         bool partial = false;
@@ -162,8 +166,8 @@ internal sealed class CalendarSynchronizer(
                 break;
             }
 
-            GoogleCallResult result = await google.DeleteEventAsync(accessToken, link.ExternalEventId, cancellationToken);
-            if (result is GoogleCallResult.Ok or GoogleCallResult.Gone)
+            CalendarCallResult result = await provider.DeleteEventAsync(accessToken, link.ExternalEventId, cancellationToken);
+            if (result is CalendarCallResult.Ok or CalendarCallResult.Gone)
             {
                 await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id).ExecuteDeleteAsync(cancellationToken);
                 run.Events++;
@@ -185,7 +189,7 @@ internal sealed class CalendarSynchronizer(
             }
         }
 
-        foreach ((CalendarEventLink link, OutgoingEvent outgoing) in plan.Patches)
+        foreach ((CalendarEventLink link, CalendarEventPayload outgoing) in plan.Patches)
         {
             if (!budget.TryTake())
             {
@@ -193,8 +197,8 @@ internal sealed class CalendarSynchronizer(
                 break;
             }
 
-            GoogleCallResult result = await google.PatchEventAsync(accessToken, link.ExternalEventId, outgoing.Body, cancellationToken);
-            if (result == GoogleCallResult.Ok)
+            CalendarCallResult result = await provider.PatchEventAsync(accessToken, link.ExternalEventId, outgoing.Body, cancellationToken);
+            if (result == CalendarCallResult.Ok)
             {
                 DateTimeOffset now = time.GetUtcNow();
                 await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id)
@@ -202,7 +206,7 @@ internal sealed class CalendarSynchronizer(
                 run.Events++;
                 rejections = 0;
             }
-            else if (result == GoogleCallResult.Gone)
+            else if (result == CalendarCallResult.Gone)
             {
                 // Olay sağlayıcıda yok: bağ silinir, sonraki tur yeniden ekler.
                 rejections = 0;
@@ -224,28 +228,17 @@ internal sealed class CalendarSynchronizer(
             }
         }
 
-        foreach (OutgoingEvent outgoing in plan.Inserts)
+        foreach (CalendarEventPayload outgoing in plan.Inserts)
         {
-            if (!budget.TryTake())
+            CalendarInsert insert = await provider.InsertEventAsync(accessToken, outgoing, budget.TryTake, cancellationToken);
+            if (insert.OutOfBudget)
             {
                 partial = true;
                 break;
             }
 
-            GoogleCallResult result = await google.InsertEventAsync(accessToken, outgoing.InsertBody, cancellationToken);
-            if (result == GoogleCallResult.Conflict)
-            {
-                // Aynı kimlikte olay var (ör. yarıda kalan tur ya da silinmiş olay): tam içerikle yamalanır, silinmiş olay canlanır.
-                if (!budget.TryTake())
-                {
-                    partial = true;
-                    break;
-                }
-
-                result = await google.PatchEventAsync(accessToken, outgoing.EventId, outgoing.Body, cancellationToken);
-            }
-
-            if (result == GoogleCallResult.Ok)
+            CalendarCallResult result = insert.Result;
+            if (result == CalendarCallResult.Ok && insert.ExternalEventId is { } externalEventId)
             {
                 // Tur sürerken kesilen bağlantıya bağ yazılmaz.
                 if (!await data.Set<CalendarConnection>().AsNoTracking()
@@ -258,7 +251,7 @@ internal sealed class CalendarSynchronizer(
                 {
                     ConnectionId = connection.Id,
                     ActivityId = outgoing.ActivityId,
-                    ExternalEventId = outgoing.EventId,
+                    ExternalEventId = externalEventId,
                     ContentHash = outgoing.Hash,
                     PushedAt = time.GetUtcNow(),
                 });
@@ -300,7 +293,8 @@ internal sealed class CalendarSynchronizer(
     /// Fark: bağlı aktiviteler kimlikle okunur (yok, iptal, sorumlusu değişmiş ya da zamansız olan silinir; pencere dışına çıkan silinmez, değiştiyse
     /// yamalanır); bağı olmayan penceredekiler eklenir.
     /// </summary>
-    private async Task<Plan> PlanAsync(Guid tenantId, CalendarConnection connection, string busy, CancellationToken cancellationToken)
+    private async Task<Plan> PlanAsync(
+        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, CancellationToken cancellationToken)
     {
         List<CalendarEventLink> links = await data.Set<CalendarEventLink>().AsNoTracking()
             .Where(l => l.ConnectionId == connection.Id).OrderBy(l => l.PushedAt).ToListAsync(cancellationToken);
@@ -318,7 +312,7 @@ internal sealed class CalendarSynchronizer(
                 continue;
             }
 
-            OutgoingEvent outgoing = Outgoing(tenantId, connection.UserId, item);
+            CalendarEventPayload outgoing = Outgoing(provider, tenantId, connection.UserId, item);
             if (outgoing.Hash != link.ContentHash)
             {
                 plan.Patches.Add((link, outgoing));
@@ -333,52 +327,47 @@ internal sealed class CalendarSynchronizer(
         {
             if (!known.Contains(row.Id) && CalendarActivitySource.Project(row, busy) is { } item)
             {
-                plan.Inserts.Add(Outgoing(tenantId, connection.UserId, item));
+                plan.Inserts.Add(Outgoing(provider, tenantId, connection.UserId, item));
             }
         }
 
         return plan;
     }
 
-    // Olay kimliği tenant, kullanıcı ve aktiviteden türetilir: yinelenen ekleme kopya üretmez (Google base32hex kabul eder).
-    private static OutgoingEvent Outgoing(Guid tenantId, Guid userId, CalendarActivityEvent item)
-    {
-        string eventId = Sha256($"{tenantId}|{userId}|{item.ActivityId}")[..32];
+    // Olay anahtarı tenant, kullanıcı ve aktiviteden türetilir: yinelenen ekleme kopya üretmez.
+    private static CalendarEventPayload Outgoing(ICalendarProvider provider, Guid tenantId, Guid userId, CalendarActivityEvent item) =>
+        provider.BuildEvent(item, CalendarProviderSupport.Sha256($"{tenantId}|{userId}|{item.ActivityId}")[..32]);
 
-        // Yamada eski alanlar kalmasın diye boş olanlar da açıkça null gönderilir (tüm gün ile zamanlı arasında geçiş).
-        var body = new JsonObject
+    /// <summary>
+    /// Dönen yenileme belirtecini saklar: yalnız okunan belirteç hâlâ duruyorsa (kesilmemiş, başka tur yazmamış). Teknik alandır, denetim kaydı
+    /// yazılmaz. Yazılamazsa sonraki tur eskisiyle dener.
+    /// </summary>
+    private async Task StoreTokenAsync(
+        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string? newRefreshToken, CancellationToken cancellationToken)
+    {
+        if (newRefreshToken is null && provider.IdleRefreshAfter is null)
         {
-            ["status"] = "confirmed",
-            ["summary"] = item.Title,
-            ["location"] = item.Location,
-            ["start"] = Moment(item.Start, item.Day),
-            // Tüm gün olayında bitiş tarihi hariçtir.
-            ["end"] = Moment(item.End, item.LastDay?.AddDays(1)),
-            ["extendedProperties"] = new JsonObject
-            {
-                ["private"] = new JsonObject { ["modulixActivityId"] = item.ActivityId.ToString() },
-            },
-        };
-        string json = body.ToJsonString();
-        body["id"] = eventId;
-        return new OutgoingEvent(item.ActivityId, eventId, json, body.ToJsonString(), Sha256(json));
+            return;
+        }
+
+        string? current = connection.ProtectedRefreshToken;
+        string? next = newRefreshToken is null
+            ? current
+            : CalendarConnections.TokenProtector(protection, tenantId, connection.UserId).Protect(newRefreshToken);
+        DateTimeOffset now = time.GetUtcNow();
+        await data.Set<CalendarConnection>()
+            .Where(c => c.Id == connection.Id && c.RevokedAt == null && c.ProtectedRefreshToken == current)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(c => c.ProtectedRefreshToken, next).SetProperty(c => c.TokenRefreshedAt, now), cancellationToken);
     }
 
-    private static JsonObject Moment(DateTimeOffset? instant, DateOnly? day) => new()
+    private static bool Abandons(CalendarCallResult result) =>
+        result is CalendarCallResult.RateLimited or CalendarCallResult.Unavailable or CalendarCallResult.Forbidden;
+
+    private static string ErrorOf(CalendarCallResult result) => result switch
     {
-        ["date"] = day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        ["dateTime"] = instant?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
-    };
-
-    private static string Sha256(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
-    private static bool Abandons(GoogleCallResult result) =>
-        result is GoogleCallResult.RateLimited or GoogleCallResult.Unavailable or GoogleCallResult.Forbidden;
-
-    private static string ErrorOf(GoogleCallResult result) => result switch
-    {
-        GoogleCallResult.RateLimited => RateLimitedError,
-        GoogleCallResult.Forbidden => ForbiddenError,
+        CalendarCallResult.RateLimited => RateLimitedError,
+        CalendarCallResult.Forbidden => ForbiddenError,
         _ => UnavailableError,
     };
 
@@ -452,10 +441,8 @@ internal sealed class CalendarSynchronizer(
         }
     }
 
-    private sealed record OutgoingEvent(Guid ActivityId, string EventId, string Body, string InsertBody, string Hash);
-
     private sealed record Plan(
-        List<CalendarEventLink> Deletes, List<(CalendarEventLink Link, OutgoingEvent Event)> Patches, List<OutgoingEvent> Inserts);
+        List<CalendarEventLink> Deletes, List<(CalendarEventLink Link, CalendarEventPayload Event)> Patches, List<CalendarEventPayload> Inserts);
 
     private sealed class Totals
     {
@@ -468,7 +455,7 @@ internal sealed class CalendarSynchronizer(
         public int Failed { get; set; }
     }
 
-    /// <summary>Google çağrı sınırı: bağlantı başına ve tur başına sayı ile tur süresi.</summary>
+    /// <summary>Sağlayıcı çağrı sınırı: bağlantı başına ve tur başına sayı ile tur süresi.</summary>
     private sealed class CallBudget(TimeProvider time, DateTimeOffset deadline)
     {
         private int total;

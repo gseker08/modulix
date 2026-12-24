@@ -6,7 +6,7 @@ namespace Modulix.Modules.Crm.Domain;
 /// </summary>
 public sealed class CalendarEventLink : CrmEntity
 {
-    public const int ExternalEventIdMaxLength = 64;
+    public const int ExternalEventIdMaxLength = 512;
     public const int ContentHashLength = 64;
 
     public Guid ConnectionId { get; internal set; }

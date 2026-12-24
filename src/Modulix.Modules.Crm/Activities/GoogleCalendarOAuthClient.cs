@@ -1,10 +1,12 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
-using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Configuration;
 
 namespace Modulix.Modules.Crm.Activities;
 
@@ -15,40 +17,16 @@ internal sealed record GoogleTokenResponse(
     [property: JsonPropertyName("scope")] string? Scope,
     [property: JsonPropertyName("id_token")] string? IdToken);
 
-/// <summary>Google çağrısının tipli sonucu; yanıt gövdesi çağırana hiç taşınmaz.</summary>
-internal enum GoogleCallResult
-{
-    Ok,
-
-    /// <summary>Aynı kimlikte olay zaten var (409).</summary>
-    Conflict,
-
-    /// <summary>Olay yok ya da silinmiş (404/410).</summary>
-    Gone,
-
-    /// <summary>Hız ya da kota sınırı: bağlantı bu turda bırakılır.</summary>
-    RateLimited,
-
-    /// <summary>Sunucu hatası, ağ hatası, zaman aşımı ya da geçersiz erişim belirteci: bağlantı bu turda bırakılır.</summary>
-    Unavailable,
-
-    /// <summary>Yenileme belirteci artık geçerli değil.</summary>
-    InvalidGrant,
-
-    /// <summary>Hız sınırı dışındaki 403 (ör. yetersiz izin): ret bağlantıya aittir, bağlantı bu turda bırakılır.</summary>
-    Forbidden,
-
-    /// <summary>İstek reddedildi (diğer 4xx).</summary>
-    Failed,
-}
-
 /// <summary>
 /// Google OAuth ve Takvim uçları (sabit adresler). Belirteç, kod ve sır yalnız form gövdesinde ve <c>Authorization</c> başlığında gider; adres
 /// satırına ya da loga yazılmaz. Testte
 /// <see cref="ClientName"/> adlı istemcinin ileticisi sahtesiyle değiştirilir.
 /// </summary>
-internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
+internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, IConfiguration configuration) : ICalendarProvider
 {
+    public const string ProviderKey = "google";
+    public const string ClientIdKey = "CalendarSync:Google:ClientId";
+    public const string ClientSecretKey = "CalendarSync:Google:ClientSecret";
     public const string ClientName = "crm.google-calendar";
     public const string CalendarScope = "https://www.googleapis.com/auth/calendar.events";
 
@@ -56,10 +34,16 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
     private const string TokenUrl = "https://oauth2.googleapis.com/token";
     private const string EventsUrl = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
-    public static string AuthorizationUrl(string clientId, string redirectUri, string state, string codeChallenge) =>
+    public string Key => ProviderKey;
+
+    public bool IsConfigured => Credentials() is not null;
+
+    public TimeSpan? IdleRefreshAfter => null;
+
+    public string AuthorizationUrl(string redirectUri, string state, string codeChallenge) =>
         QueryHelpers.AddQueryString(AuthorizeUrl, new Dictionary<string, string?>
         {
-            ["client_id"] = clientId,
+            ["client_id"] = Credentials()!.Value.ClientId,
             ["redirect_uri"] = redirectUri,
             ["response_type"] = "code",
             ["scope"] = $"{CalendarScope} openid email",
@@ -70,10 +54,10 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
             ["code_challenge_method"] = "S256",
         });
 
-    /// <summary>Yetkilendirme kodunu belirtece çevirir; Google reddederse ya da ulaşılamazsa <c>null</c>.</summary>
-    public async Task<GoogleTokenResponse?> ExchangeAsync(
-        string clientId, string clientSecret, string code, string codeVerifier, string redirectUri, CancellationToken cancellationToken)
+    public async Task<CalendarAuthorization?> ExchangeAsync(
+        string code, string codeVerifier, string redirectUri, CancellationToken cancellationToken)
     {
+        (string clientId, string clientSecret) = Credentials()!.Value;
         using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code",
@@ -87,18 +71,26 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
         {
             using HttpClient client = clients.CreateClient(ClientName);
             using HttpResponseMessage response = await client.PostAsync(TokenUrl, content, cancellationToken);
-            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<GoogleTokenResponse>(cancellationToken) : null;
+            if (!response.IsSuccessStatusCode
+                || await response.Content.ReadFromJsonAsync<GoogleTokenResponse>(cancellationToken) is not { } tokens)
+            {
+                return null;
+            }
+
+            bool scopeGranted = tokens.Scope?.Split(' ').Contains(CalendarScope, StringComparer.Ordinal) == true;
+            return new CalendarAuthorization(
+                tokens.RefreshToken, tokens.Scope, scopeGranted, CalendarProviderSupport.IdTokenClaim(tokens.IdToken, "email"));
         }
-        catch (Exception exception) when (IsTransport(exception, cancellationToken))
+        catch (Exception exception) when (CalendarProviderSupport.IsTransport(exception, cancellationToken))
         {
             return null;
         }
     }
 
-    /// <summary>Yenileme belirteciyle kısa ömürlü erişim belirteci alır; belirteç yalnız <see cref="GoogleCallResult.Ok"/> durumunda doludur.</summary>
-    public async Task<(GoogleCallResult Result, string? AccessToken)> RefreshAsync(
-        string clientId, string clientSecret, string refreshToken, CancellationToken cancellationToken)
+    // Google yenilemede belirteci döndürmez: saklanan belirteç değişmez.
+    public async Task<CalendarRefresh> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
     {
+        (string clientId, string clientSecret) = Credentials()!.Value;
         using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "refresh_token",
@@ -113,34 +105,79 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
             if (response.IsSuccessStatusCode)
             {
                 GoogleTokenResponse? tokens = await response.Content.ReadFromJsonAsync<GoogleTokenResponse>(cancellationToken);
-                return string.IsNullOrEmpty(tokens?.AccessToken) ? (GoogleCallResult.Failed, null) : (GoogleCallResult.Ok, tokens.AccessToken);
+                return string.IsNullOrEmpty(tokens?.AccessToken)
+                    ? new CalendarRefresh(CalendarCallResult.Failed, null)
+                    : new CalendarRefresh(CalendarCallResult.Ok, tokens.AccessToken);
             }
 
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                return (GoogleCallResult.RateLimited, null);
+                return new CalendarRefresh(CalendarCallResult.RateLimited, null);
             }
 
             bool invalidGrant = response.StatusCode == HttpStatusCode.BadRequest
                 && (await response.Content.ReadAsStringAsync(cancellationToken)).Contains("\"invalid_grant\"", StringComparison.Ordinal);
-            return (invalidGrant ? GoogleCallResult.InvalidGrant : GoogleCallResult.Failed, null);
+            return new CalendarRefresh(invalidGrant ? CalendarCallResult.InvalidGrant : CalendarCallResult.Failed, null);
         }
-        catch (Exception exception) when (IsTransport(exception, cancellationToken))
+        catch (Exception exception) when (CalendarProviderSupport.IsTransport(exception, cancellationToken))
         {
-            return (GoogleCallResult.Unavailable, null);
+            return new CalendarRefresh(CalendarCallResult.Unavailable, null);
         }
     }
 
-    public Task<GoogleCallResult> InsertEventAsync(string accessToken, string body, CancellationToken cancellationToken) =>
-        SendEventAsync(HttpMethod.Post, $"{EventsUrl}?sendUpdates=none", accessToken, body, cancellationToken);
+    public CalendarEventPayload BuildEvent(CalendarActivityEvent item, string key)
+    {
+        // Yamada eski alanlar kalmasın diye boş olanlar da açıkça null gönderilir (tüm gün ile zamanlı arasında geçiş).
+        var body = new JsonObject
+        {
+            ["status"] = "confirmed",
+            ["summary"] = item.Title,
+            ["location"] = item.Location,
+            ["start"] = Moment(item.Start, item.Day),
+            // Tüm gün olayında bitiş tarihi hariçtir.
+            ["end"] = Moment(item.End, item.LastDay?.AddDays(1)),
+            ["extendedProperties"] = new JsonObject
+            {
+                ["private"] = new JsonObject { ["modulixActivityId"] = item.ActivityId.ToString() },
+            },
+        };
+        string json = body.ToJsonString();
+        // Olay kimliği anahtarın kendisidir: yinelenen ekleme kopya üretmez (Google base32hex kabul eder).
+        body["id"] = key;
+        return new CalendarEventPayload(item.ActivityId, key, json, body.ToJsonString(), CalendarProviderSupport.Sha256(json));
+    }
 
-    public Task<GoogleCallResult> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken) =>
+    public async Task<CalendarInsert> InsertEventAsync(
+        string accessToken, CalendarEventPayload payload, Func<bool> tryTake, CancellationToken cancellationToken)
+    {
+        if (!tryTake())
+        {
+            return CalendarInsert.NoBudget;
+        }
+
+        CalendarCallResult result = await SendEventAsync(
+            HttpMethod.Post, $"{EventsUrl}?sendUpdates=none", accessToken, payload.InsertBody, cancellationToken);
+        if (result == CalendarCallResult.Conflict)
+        {
+            // Aynı kimlikte olay var (ör. yarıda kalan tur ya da silinmiş olay): tam içerikle yamalanır, silinmiş olay canlanır.
+            if (!tryTake())
+            {
+                return CalendarInsert.NoBudget;
+            }
+
+            result = await PatchEventAsync(accessToken, payload.Key, payload.Body, cancellationToken);
+        }
+
+        return new CalendarInsert(result, payload.Key);
+    }
+
+    public Task<CalendarCallResult> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken) =>
         SendEventAsync(HttpMethod.Patch, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, body, cancellationToken);
 
-    public Task<GoogleCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken) =>
+    public Task<CalendarCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken) =>
         SendEventAsync(HttpMethod.Delete, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?sendUpdates=none", accessToken, null, cancellationToken);
 
-    private async Task<GoogleCallResult> SendEventAsync(
+    private async Task<CalendarCallResult> SendEventAsync(
         HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(method, url);
@@ -156,25 +193,25 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
             if (response.IsSuccessStatusCode)
             {
-                return GoogleCallResult.Ok;
+                return CalendarCallResult.Ok;
             }
 
             int status = (int)response.StatusCode;
             return response.StatusCode switch
             {
-                HttpStatusCode.Conflict => GoogleCallResult.Conflict,
-                HttpStatusCode.NotFound or HttpStatusCode.Gone when method != HttpMethod.Post => GoogleCallResult.Gone,
-                HttpStatusCode.TooManyRequests => GoogleCallResult.RateLimited,
-                HttpStatusCode.Unauthorized => GoogleCallResult.Unavailable,
+                HttpStatusCode.Conflict => CalendarCallResult.Conflict,
+                HttpStatusCode.NotFound or HttpStatusCode.Gone when method != HttpMethod.Post => CalendarCallResult.Gone,
+                HttpStatusCode.TooManyRequests => CalendarCallResult.RateLimited,
+                HttpStatusCode.Unauthorized => CalendarCallResult.Unavailable,
                 HttpStatusCode.Forbidden => IsRateLimit(await response.Content.ReadAsStringAsync(cancellationToken))
-                    ? GoogleCallResult.RateLimited
-                    : GoogleCallResult.Forbidden,
-                _ => status >= 500 ? GoogleCallResult.Unavailable : GoogleCallResult.Failed,
+                    ? CalendarCallResult.RateLimited
+                    : CalendarCallResult.Forbidden,
+                _ => status >= 500 ? CalendarCallResult.Unavailable : CalendarCallResult.Failed,
             };
         }
-        catch (Exception exception) when (IsTransport(exception, cancellationToken))
+        catch (Exception exception) when (CalendarProviderSupport.IsTransport(exception, cancellationToken))
         {
-            return GoogleCallResult.Unavailable;
+            return CalendarCallResult.Unavailable;
         }
     }
 
@@ -182,33 +219,12 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients)
     private static bool IsRateLimit(string body) =>
         body.Contains("ateLimitExceeded", StringComparison.Ordinal) || body.Contains("quotaExceeded", StringComparison.Ordinal);
 
-    /// <summary>
-    /// Kimlik belirtecindeki e-posta adresi. Belirteç doğrudan Google'ın belirteç ucundan TLS ile alındığı için imza ayrıca doğrulanmaz
-    /// (OpenID Connect Core 3.1.3.7).
-    /// </summary>
-    public static string? EmailOf(string? idToken)
+    private static JsonObject Moment(DateTimeOffset? instant, DateOnly? day) => new()
     {
-        string[] parts = idToken?.Split('.') ?? [];
-        if (parts.Length != 3)
-        {
-            return null;
-        }
+        ["date"] = day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        ["dateTime"] = instant?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+    };
 
-        try
-        {
-            using JsonDocument payload = JsonDocument.Parse(WebEncoders.Base64UrlDecode(parts[1]));
-            return payload.RootElement.ValueKind == JsonValueKind.Object
-                && payload.RootElement.TryGetProperty("email", out JsonElement email) && email.ValueKind == JsonValueKind.String
-                    ? email.GetString()
-                    : null;
-        }
-        catch (Exception exception) when (exception is FormatException or JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static bool IsTransport(Exception exception, CancellationToken cancellationToken) =>
-        exception is HttpRequestException or JsonException or NotSupportedException
-        || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+    private (string ClientId, string ClientSecret)? Credentials() =>
+        CalendarProviderSupport.CredentialsFrom(configuration, ClientIdKey, ClientSecretKey);
 }
