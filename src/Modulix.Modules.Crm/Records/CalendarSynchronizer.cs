@@ -16,7 +16,8 @@ using Modulix.Modules.Crm.Lifecycle;
 namespace Modulix.Modules.Crm.Records;
 
 /// <summary>
-/// CRM aktivitelerini bağlı harici takvime (Google ya da Microsoft) tek yönlü yazar (<see cref="CalendarSyncJob"/>). CRM kaynaktır; takvimden CRM'e hiçbir şey okunmaz.
+/// CRM aktivitelerini bağlı harici takvime (Google ya da Microsoft) yazar (<see cref="CalendarSyncJob"/>). CRM kaynaktır; takvimden yalnız firma
+/// açtıysa ve yalnız Modulix'in yazdığı olaylar okunur (<see cref="CalendarInbound"/>, yazmadan önce).
 /// <list type="bullet">
 ///   <item>Bağlar teknik eşlemedir, kayıt boru hattına girmez: ekleme değişiklik izleyicisine (zamanlayıcı kaydeder), silme ve güncelleme doğrudan.</item>
 ///   <item>Bağlantının "yeniden bağlan" durumuna alınması ve üyelik bitince kesilmesi boru hattından geçer (denetim kaydı yazılır).</item>
@@ -27,7 +28,7 @@ namespace Modulix.Modules.Crm.Records;
 internal sealed class CalendarSynchronizer(
     IModuleData data, IRecordPipeline pipeline, CalendarConnectionWriteSlot slot, ITenantSettingReader settings, ITenantMembers members,
     IRecipientLanguage languages, IDataProtectionProvider protection, IEnumerable<ICalendarProvider> providers, TimeProvider time,
-    ILogger<CalendarSynchronizer> log)
+    CalendarInbound inbound, ILogger<CalendarSynchronizer> log)
 {
     public const int MaxCallsPerConnection = 50;
     public const int MaxCallsPerRun = 500;
@@ -54,6 +55,16 @@ internal sealed class CalendarSynchronizer(
 
         bool enabled = string.Equals(
             await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncEnabled, cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
+
+        bool readBack = enabled && string.Equals(
+            await settings.GetValueAsync(CrmModule.SettingKeys.CalendarSyncInboundEnabled, cancellationToken), "true",
+            StringComparison.OrdinalIgnoreCase);
+        if (!readBack)
+        {
+            // Gelen yön yeniden açılınca kapalıyken yapılan değişiklikler taranmaz.
+            await data.Set<CalendarConnection>().Where(c => c.InboundCursorAt != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.InboundCursorAt, (DateTimeOffset?)null), cancellationToken);
+        }
 
         // En uzun süredir denenmeyen önce (hiç denenmemiş en başta): sınıra takılan tur diğerlerini aç bırakmaz.
         var connections = await data.Set<CalendarConnection>().AsNoTracking()
@@ -88,7 +99,7 @@ internal sealed class CalendarSynchronizer(
                 busy ??= (await languages.ForExternalAsync(cancellationToken)).Get("crm.calendar-feed.busy");
                 budget.StartConnection();
                 var links = new List<CalendarEventLink>();
-                await SyncAsync(tenantId, connection, provider, busy, budget, run, links, cancellationToken);
+                await SyncAsync(tenantId, connection, provider, busy, readBack, budget, run, links, cancellationToken);
                 added.AddRange(links);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -108,14 +119,16 @@ internal sealed class CalendarSynchronizer(
     }
 
     private async Task SyncAsync(
-        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, CallBudget budget, Totals run,
+        Guid tenantId, CalendarConnection connection, ICalendarProvider provider, string busy, bool readBack, CallBudget budget, Totals run,
         List<CalendarEventLink> added, CancellationToken cancellationToken)
     {
-        Plan plan = await PlanAsync(tenantId, connection, provider, busy, cancellationToken);
+        // Gelen yön açıkken fark okumadan sonra hesaplanır.
+        Plan? plan = readBack ? null : await PlanAsync(tenantId, connection, provider, busy, cancellationToken);
         bool stale = provider.IdleRefreshAfter is { } idle
             && time.GetUtcNow() - (connection.TokenRefreshedAt ?? connection.ConnectedAt) > idle;
-        if (plan.Deletes.Count + plan.Patches.Count + plan.Inserts.Count == 0 && !stale)
+        if (plan is not null && plan.Deletes.Count + plan.Patches.Count + plan.Inserts.Count == 0 && !stale)
         {
+            await ReleaseAsync(plan, cancellationToken);
             await FinishAsync(connection.Id, null, synced: true, cancellationToken);
             return;
         }
@@ -157,6 +170,40 @@ internal sealed class CalendarSynchronizer(
 
         bool rejected = false;
         bool partial = false;
+        string? readError = null;
+        if (readBack)
+        {
+            int reads = 0;
+            CalendarInboundResult read = await inbound.ReadAsync(
+                tenantId, connection, provider, accessToken, busy,
+                () => reads < MaxCallsPerConnection / 2 && budget.TryTake() && ++reads > 0, cancellationToken);
+            switch (read.State)
+            {
+                case CalendarInboundState.Stopped:
+                    await TouchAsync(connection.Id, cancellationToken);
+                    return;
+                case CalendarInboundState.Failed when Abandons(read.Error):
+                    await FailAsync(connection.Id, ErrorOf(read.Error), run, cancellationToken);
+                    return;
+                case CalendarInboundState.Failed:
+                    readError = ErrorOf(read.Error);
+                    break;
+                case CalendarInboundState.Incomplete:
+                    partial = true;
+                    break;
+            }
+        }
+
+        plan ??= await PlanAsync(tenantId, connection, provider, busy, cancellationToken);
+        if (partial || readError is not null)
+        {
+            // Okunmamış bir takvim değişikliğinin üstüne yazılmaz.
+            plan.Patches.Clear();
+            plan.Releases.Clear();
+        }
+
+        await ReleaseAsync(plan, cancellationToken);
+
         int rejections = 0;
         foreach (CalendarEventLink link in plan.Deletes)
         {
@@ -197,12 +244,16 @@ internal sealed class CalendarSynchronizer(
                 break;
             }
 
-            CalendarCallResult result = await provider.PatchEventAsync(accessToken, link.ExternalEventId, outgoing.Body, cancellationToken);
+            CalendarWrite write = await provider.PatchEventAsync(accessToken, link.ExternalEventId, outgoing.Body, cancellationToken);
+            CalendarCallResult result = write.Result;
             if (result == CalendarCallResult.Ok)
             {
                 DateTimeOffset now = time.GetUtcNow();
                 await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id)
-                    .ExecuteUpdateAsync(s => s.SetProperty(l => l.ContentHash, outgoing.Hash).SetProperty(l => l.PushedAt, now), cancellationToken);
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(l => l.ContentHash, outgoing.Hash).SetProperty(l => l.PushedAt, now)
+                            .SetProperty(l => l.ExternalUpdatedAt, write.UpdatedAt),
+                        cancellationToken);
                 run.Events++;
                 rejections = 0;
             }
@@ -254,6 +305,7 @@ internal sealed class CalendarSynchronizer(
                     ExternalEventId = externalEventId,
                     ContentHash = outgoing.Hash,
                     PushedAt = time.GetUtcNow(),
+                    ExternalUpdatedAt = insert.UpdatedAt,
                 });
                 run.Events++;
                 rejections = 0;
@@ -272,6 +324,12 @@ internal sealed class CalendarSynchronizer(
                     return;
                 }
             }
+        }
+
+        if (readError is not null)
+        {
+            await FailAsync(connection.Id, readError, run, cancellationToken);
+            return;
         }
 
         if (rejected)
@@ -302,7 +360,7 @@ internal sealed class CalendarSynchronizer(
         Dictionary<Guid, CalendarActivityRow> linked = await data.Set<Activity>().AsNoTracking()
             .Where(a => linkedIds.Contains(a.Id)).Select(CalendarActivitySource.Row).ToDictionaryAsync(r => r.Id, cancellationToken);
 
-        var plan = new Plan([], [], []);
+        var plan = new Plan([], [], [], []);
         foreach (CalendarEventLink link in links)
         {
             if (!linked.TryGetValue(link.ActivityId, out CalendarActivityRow? row) || row.Status == ActivityStatus.Cancelled
@@ -313,7 +371,15 @@ internal sealed class CalendarSynchronizer(
             }
 
             CalendarEventPayload outgoing = Outgoing(provider, tenantId, connection.UserId, item);
-            if (outgoing.Hash != link.ContentHash)
+            if (link.DetachedAt is not null)
+            {
+                // Takvimde silinen olay ancak aktivitenin takvim alanları değişirse yeniden yazılır: bağ bırakılır, sonraki tur ekler.
+                if (outgoing.Hash != link.ContentHash)
+                {
+                    plan.Releases.Add(link);
+                }
+            }
+            else if (outgoing.Hash != link.ContentHash)
             {
                 plan.Patches.Add((link, outgoing));
             }
@@ -334,8 +400,16 @@ internal sealed class CalendarSynchronizer(
         return plan;
     }
 
+    private async Task ReleaseAsync(Plan plan, CancellationToken cancellationToken)
+    {
+        foreach (CalendarEventLink link in plan.Releases)
+        {
+            await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id).ExecuteDeleteAsync(cancellationToken);
+        }
+    }
+
     // Olay anahtarı tenant, kullanıcı ve aktiviteden türetilir: yinelenen ekleme kopya üretmez.
-    private static CalendarEventPayload Outgoing(ICalendarProvider provider, Guid tenantId, Guid userId, CalendarActivityEvent item) =>
+    internal static CalendarEventPayload Outgoing(ICalendarProvider provider, Guid tenantId, Guid userId, CalendarActivityEvent item) =>
         provider.BuildEvent(item, CalendarProviderSupport.Sha256($"{tenantId}|{userId}|{item.ActivityId}")[..32]);
 
     /// <summary>
@@ -442,7 +516,8 @@ internal sealed class CalendarSynchronizer(
     }
 
     private sealed record Plan(
-        List<CalendarEventLink> Deletes, List<(CalendarEventLink Link, CalendarEventPayload Event)> Patches, List<CalendarEventPayload> Inserts);
+        List<CalendarEventLink> Deletes, List<(CalendarEventLink Link, CalendarEventPayload Event)> Patches, List<CalendarEventPayload> Inserts,
+        List<CalendarEventLink> Releases);
 
     private sealed class Totals
     {

@@ -5,7 +5,8 @@ using Modulix.Modules.Crm.Records;
 namespace Modulix.Modules.Crm.Lifecycle;
 
 /// <summary>
-/// Takvim eşitleme işi (ADR-0046): 5 dakikada bir, CRM modülü yazılabilir her tenant için aktiviteleri bağlı Google takvimlerine tek yönlü yazar.
+/// Takvim eşitleme işi (ADR-0046): 5 dakikada bir, CRM modülü yazılabilir her tenant için aktiviteleri bağlı takvimlere yazar;
+/// gelen yön açıksa takvimdeki değişikliği sahibin yetkisiyle aktiviteye döndürür.
 /// Ayrıntı <see cref="CalendarSynchronizer"/>. Yapılandırma <c>Jobs:crm.calendar-sync</c>.
 /// </summary>
 internal sealed class CalendarSyncJob(CalendarSynchronizer synchronizer) : IModuleJob

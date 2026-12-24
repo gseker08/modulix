@@ -58,6 +58,9 @@ public sealed class CalendarConnection : CrmEntity
     /// <summary>Yenileme belirtecinin son yenilendiği an (belirteci boşta kalınca geçersizleşen sağlayıcıda); null ise bağlanmadan beri yenilenmedi.</summary>
     public DateTimeOffset? TokenRefreshedAt { get; internal set; }
 
+    /// <summary>Takvimden okuma imleci (bu andan sonra değişen olaylar okunur); gelen yön kapalıyken null.</summary>
+    public DateTimeOffset? InboundCursorAt { get; internal set; }
+
     /// <summary>Sağlayıcı izni geçersiz: belirteç silinir, kullanıcı yeniden bağlanmalıdır.</summary>
     public void RequireReconnect(string errorCode)
     {

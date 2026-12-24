@@ -19,4 +19,10 @@ public sealed class CalendarEventLink : CrmEntity
     public string ContentHash { get; internal set; } = string.Empty;
 
     public DateTimeOffset PushedAt { get; internal set; }
+
+    /// <summary>Olayın sağlayıcıdaki son bilinen değişiklik damgası (sağlayıcının saati): aynı damgalı olay yeniden okunmaz.</summary>
+    public DateTimeOffset? ExternalUpdatedAt { get; internal set; }
+
+    /// <summary>Olay takvimde silindiyse dolu: aktivitenin takvim alanları değişmedikçe olay yeniden yazılmaz.</summary>
+    public DateTimeOffset? DetachedAt { get; internal set; }
 }

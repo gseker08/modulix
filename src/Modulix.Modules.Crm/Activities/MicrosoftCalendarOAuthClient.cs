@@ -38,6 +38,7 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     private const string QualifiedCalendarScope = "https://graph.microsoft.com/Calendars.ReadWrite";
     private const string Scopes = $"{CalendarScope} offline_access openid email profile";
     private const string LoginUrl = "https://login.microsoftonline.com";
+    private const string GraphRoot = "https://graph.microsoft.com/";
     private const string EventsUrl = "https://graph.microsoft.com/v1.0/me/events";
 
     public string Key => ProviderKey;
@@ -180,8 +181,84 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
             ?? await CreateAsync(accessToken, payload.Body, tryTake, cancellationToken);
     }
 
-    public async Task<CalendarCallResult> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken) =>
-        (await SendAsync(HttpMethod.Patch, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}", accessToken, body, cancellationToken)).Result;
+    public async Task<CalendarWrite> PatchEventAsync(string accessToken, string eventId, string body, CancellationToken cancellationToken)
+    {
+        (CalendarCallResult result, string? response) = await SendAsync(
+            HttpMethod.Patch, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}", accessToken, body, cancellationToken);
+        return new CalendarWrite(result, UpdatedOf(response));
+    }
+
+    public async Task<CalendarChangePage> ListChangesAsync(
+        string accessToken, DateTimeOffset since, string? page, CancellationToken cancellationToken)
+    {
+        // Sonraki sayfa adresi yanıttan gelir: belirteç yalnız Graph adresine gönderilir.
+        if (page is not null && !page.StartsWith(GraphRoot, StringComparison.Ordinal))
+        {
+            return new CalendarChangePage(CalendarCallResult.Failed, []);
+        }
+
+        string filter = "lastModifiedDateTime ge " + since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        string url = page ?? $"{EventsUrl}?$filter={Uri.EscapeDataString(filter)}&$select=id,lastModifiedDateTime&$top=100";
+        (CalendarCallResult result, string? response) = await SendAsync(HttpMethod.Get, url, accessToken, null, cancellationToken);
+        if (result != CalendarCallResult.Ok)
+        {
+            return new CalendarChangePage(result, []);
+        }
+
+        if (CalendarProviderSupport.ParseRoot(response) is not { } root
+            || !root.TryGetProperty("value", out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+        {
+            return new CalendarChangePage(CalendarCallResult.Failed, []);
+        }
+
+        var changes = new List<CalendarChange>();
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            if (CalendarProviderSupport.Text(item, "id") is { Length: > 0 } id)
+            {
+                changes.Add(new CalendarChange(
+                    id, CalendarProviderSupport.Instant(CalendarProviderSupport.Text(item, "lastModifiedDateTime")), Cancelled: false));
+            }
+        }
+
+        return new CalendarChangePage(CalendarCallResult.Ok, changes, CalendarProviderSupport.Text(root, "@odata.nextLink"));
+    }
+
+    public async Task<CalendarRead> GetEventAsync(string accessToken, string eventId, CancellationToken cancellationToken)
+    {
+        (CalendarCallResult result, string? response) = await SendAsync(
+            HttpMethod.Get,
+            $"{EventsUrl}/{Uri.EscapeDataString(eventId)}?$select=id,subject,location,start,end,isAllDay,isCancelled,lastModifiedDateTime,type",
+            accessToken, null, cancellationToken, utcTimes: true);
+        if (result != CalendarCallResult.Ok || CalendarProviderSupport.ParseRoot(response) is not { } root)
+        {
+            return new CalendarRead(result);
+        }
+
+        bool allDay = root.TryGetProperty("isAllDay", out JsonElement allDayValue) && allDayValue.ValueKind == JsonValueKind.True;
+        DateTimeOffset? start = CalendarProviderSupport.Instant(
+            CalendarProviderSupport.Text(CalendarProviderSupport.Child(root, "start"), "dateTime"));
+        DateTimeOffset? end = CalendarProviderSupport.Instant(
+            CalendarProviderSupport.Text(CalendarProviderSupport.Child(root, "end"), "dateTime"));
+        return new CalendarRead(CalendarCallResult.Ok, new CalendarExternalEvent(
+            CalendarProviderSupport.Instant(CalendarProviderSupport.Text(root, "lastModifiedDateTime")),
+            root.TryGetProperty("isCancelled", out JsonElement cancelled) && cancelled.ValueKind == JsonValueKind.True,
+            CalendarProviderSupport.Text(root, "type") is { } type && type != "singleInstance",
+            CalendarProviderSupport.Text(root, "subject"),
+            CalendarProviderSupport.Text(CalendarProviderSupport.Child(root, "location"), "displayName"),
+            allDay ? null : start,
+            allDay ? null : end,
+            allDay ? NearestDay(start) : null,
+            allDay ? NearestDay(end) : null));
+    }
+
+    // Tüm gün olayı kendi saat diliminde gece yarısıdır; UTC'ye çevrilince önceki güne kayabilir: en yakın gece yarısı alınır.
+    private static DateOnly? NearestDay(DateTimeOffset? instant) =>
+        instant is { } value ? DateOnly.FromDateTime(value.UtcDateTime.AddHours(12)) : null;
+
+    private static DateTimeOffset? UpdatedOf(string? response) =>
+        CalendarProviderSupport.Instant(
+            CalendarProviderSupport.Text(CalendarProviderSupport.ParseRoot(response), "lastModifiedDateTime"));
 
     public async Task<CalendarCallResult> DeleteEventAsync(string accessToken, string eventId, CancellationToken cancellationToken) =>
         (await SendAsync(HttpMethod.Delete, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}", accessToken, null, cancellationToken)).Result;
@@ -223,7 +300,8 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
             return CalendarInsert.NoBudget;
         }
 
-        return new CalendarInsert(await PatchEventAsync(accessToken, eventId, payload.Body, cancellationToken), eventId);
+        CalendarWrite patched = await PatchEventAsync(accessToken, eventId, payload.Body, cancellationToken);
+        return new CalendarInsert(patched.Result, eventId, UpdatedAt: patched.UpdatedAt);
     }
 
     private async Task<CalendarInsert> CreateAsync(string accessToken, string body, Func<bool> tryTake, CancellationToken cancellationToken)
@@ -241,16 +319,17 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
 
         // Kimliksiz başarı yanıtı reddedilmiş sayılır: bağ kurulamaz.
         return IdOf(ParseObject(response)) is { } eventId
-            ? new CalendarInsert(CalendarCallResult.Ok, eventId)
+            ? new CalendarInsert(CalendarCallResult.Ok, eventId, UpdatedAt: UpdatedOf(response))
             : new CalendarInsert(CalendarCallResult.Failed);
     }
 
     private async Task<(CalendarCallResult Result, string? Body)> SendAsync(
-        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken)
+        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken, bool utcTimes = false)
     {
         using var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        request.Headers.TryAddWithoutValidation("Prefer", "IdType=\"ImmutableId\"");
+        request.Headers.TryAddWithoutValidation(
+            "Prefer", utcTimes ? "IdType=\"ImmutableId\", outlook.timezone=\"UTC\"" : "IdType=\"ImmutableId\"");
         if (body is not null)
         {
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
