@@ -1,5 +1,6 @@
 @* Satış sırasının şablonlu e-posta adımı: alıcıyı sunucu belirler, konu ve ileti şablondan doldurulup kullanıcı onayıyla gönderilir ve
-   adım tamamlanır. Hata durumunda kullanıcı pencereyi kapatıp adımı elle tamamlar. *@
+   adım tamamlanır. Hata durumunda kullanıcı pencereyi kapatıp adımı elle tamamlar. Alıcı reddetmişse ya da ret bağlantısı
+   üretilemiyorsa gönderme düğmesi çizilmez ve elle tamamlama önerilmez. *@
 @using Modulix.Shared.Templates
 @inject ApiClient Api
 @inject ToastService Toasts
@@ -13,10 +14,14 @@
         }
         else if (problem is not null)
         {
-            <div class="alert alert-warning" role="alert">@problem @Texts.Get("crm.sequences.email.manualHint")</div>
+            <div class="alert alert-warning" role="alert">@problem @(blocked ? null : Texts.Get("crm.sequences.email.manualHint"))</div>
         }
         else
         {
+            @if (consentUnknown)
+            {
+                <div class="alert alert-warning" role="status">@Texts.Get("crm.sequences.email.consentUnknown")</div>
+            }
             <div class="form-grid">
                 <div class="span-12">
                     <label class="form-label" for="seq-email-to">@Texts.Get("templates.use.to")</label>
@@ -79,6 +84,8 @@
     private bool loaded;
     private bool busy;
     private bool stale;
+    private bool blocked;
+    private bool consentUnknown;
 
     [Parameter, EditorRequired] public Guid EnrollmentId { get; set; }
 
@@ -123,6 +130,23 @@
         {
             return Texts.Get("crm.sequences.email.noRecipient");
         }
+
+        if (draft.Value.ConsentBlocked)
+        {
+            blocked = true;
+            // Neden kodu yalnız iletişim kayıtlarını görebilen kullanıcıya gelir.
+            return draft.Value.ConsentCode is { } code
+                ? Texts.Get("crm.sequences.email.consentBlocked", MarketingLabels.Reason(code))
+                : Texts.Get("crm.sequences.email.consentBlockedGeneric");
+        }
+
+        if (!draft.Value.LinkAvailable)
+        {
+            blocked = true;
+            return Texts.Get("crm.sequences.email.linkUnavailable");
+        }
+
+        consentUnknown = draft.Value.ConsentCode == "unknown";
 
         var filled = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{draft.Value.TemplateId}/preview",
             new FillTemplateRequest(RecordId: draft.Value.RecordId));

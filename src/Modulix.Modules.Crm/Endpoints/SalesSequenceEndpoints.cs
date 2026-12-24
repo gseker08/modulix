@@ -119,7 +119,8 @@ internal static class SalesSequenceEndpoints
         var result = await workflow.EmailDraftAsync(id, ct);
         return result.IsSuccess
             ? Results.Ok(new SequenceEmailDraftDto(
-                result.Value!.TemplateId, result.Value.RecordId, result.Value.RecipientEmail, result.Value.RecipientName))
+                result.Value!.TemplateId, result.Value.RecordId, result.Value.RecipientEmail, result.Value.RecipientName,
+                result.Value.ConsentCode, result.Value.ConsentBlocked, result.Value.LinkAvailable))
             : RecordProblems.ToProblem(result.Error!);
     }
 

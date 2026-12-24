@@ -2,9 +2,12 @@ using System.Globalization;
 using System.Net.Mail;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Communication;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
+using Modulix.Shared.Access;
 using Modulix.Modules.Crm.Activities;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Records;
@@ -26,7 +29,16 @@ public sealed record SequenceAdvance(RecordData Enrollment, RecordData? Activity
 public sealed record SequenceEmailContent(string? Subject, string? BodyHtml, string? Language, IReadOnlyCollection<Guid>? AttachmentIds);
 
 /// <summary>Gönderim hazırlığı: adımın şablonu, hedef kayıt ve çözülen alıcı.</summary>
-public sealed record SequenceEmailDraft(Guid TemplateId, Guid RecordId, string? RecipientEmail, string? RecipientName);
+public sealed record SequenceEmailDraft(Guid TemplateId, Guid RecordId, string? RecipientEmail, string? RecipientName)
+{
+    /// <summary>Alıcının iletişim tercihi karar kodu; adres yoksa ya da kullanıcının görme izni yoksa (bilinmiyor dışında) boş.</summary>
+    public string? ConsentCode { get; init; }
+
+    public bool ConsentBlocked { get; init; }
+
+    /// <summary>Ret bağlantısı üretilebiliyor mu; üretilemiyorsa gönderim yapılmaz.</summary>
+    public bool LinkAvailable { get; init; }
+}
 
 /// <summary>
 /// Satış sırası ilerletme eylemleri. Her eylem kayıt boru hattından geçer (izin, veri kapsamı, denetim, olay): bağlantı durumu kapısı
@@ -40,7 +52,8 @@ public interface ISequenceWorkflow
 
     /// <summary>
     /// Şablonlu e-posta adımını tamamlar ve e-postayı kayıttaki adrese kuyruğa yazar. İlerleme onaylandıktan sonra kuyruğa yazılır;
-    /// kuyruk hatasında adım tamamlanmış kalır ve sonuç bunu bildirir.
+    /// kuyruk hatasında adım tamamlanmış kalır ve sonuç bunu bildirir. Alıcı pazarlama e-postasını reddettiyse ya da adres engelliyse
+    /// hiçbir şey yazılmadan reddedilir; iletinin sonuna ret bağlantısı eklenir.
     /// </summary>
     Task<RecordResult<SequenceAdvance>> SendEmailAsync(Guid id, SequenceEmailContent content, long version, CancellationToken cancellationToken);
 
@@ -54,7 +67,8 @@ public interface ISequenceWorkflow
 
 internal sealed class SequenceWorkflow(
     IRecordPipeline pipeline, SequenceWorkflowGate gate, ActivityWorkflowGate activityGate, SequenceProgress progress, TimeProvider time,
-    SequenceEmailRecipients recipients, IEmailComposer composer, IEmailQueue emails, ILogger<SequenceWorkflow> log) : ISequenceWorkflow
+    SequenceEmailRecipients recipients, IEmailComposer composer, IEmailQueue emails, ICommunicationPreferences preferences,
+    IUnsubscribeLinks unsubscribe, ITextCatalog texts, ICurrentAccess access, ILogger<SequenceWorkflow> log) : ISequenceWorkflow
 {
     private const string EnrollmentKey = CrmModule.Entities.SalesSequenceEnrollment;
     private const int ReasonMaxLength = 500;
@@ -114,10 +128,30 @@ internal sealed class SequenceWorkflow(
         }
 
         var recipient = await recipients.ResolveAsync(state.LeadId, state.OpportunityId, cancellationToken);
-        return recipient.IsSuccess
-            ? RecordResult<SequenceEmailDraft>.Ok(new SequenceEmailDraft(
-                templateId, state.LeadId ?? state.OpportunityId!.Value, recipient.Value!.Email, recipient.Value.Name))
-            : RecordResult<SequenceEmailDraft>.Fail(recipient.Error!);
+        if (!recipient.IsSuccess)
+        {
+            return RecordResult<SequenceEmailDraft>.Fail(recipient.Error!);
+        }
+
+        // Karar yalnız bilgi içindir; gönderim anında yeniden verilir.
+        CommunicationDecision? decision = recipient.Value!.Email is { } address && IsAddress(address)
+            ? await EvaluateAsync(address, cancellationToken)
+            : null;
+        // Ret ve engel nedeni iletişim kaydıdır: okuma izni yoksa yalnız "bilinmiyor" uyarısı döner.
+        string? code = decision?.Code;
+        if (code is not null && code != CommunicationCodes.Unknown
+            && !await access.HasPermissionAsync(CoreAccess.ReadCommunication, cancellationToken))
+        {
+            code = null;
+        }
+
+        return RecordResult<SequenceEmailDraft>.Ok(new SequenceEmailDraft(
+            templateId, state.LeadId ?? state.OpportunityId!.Value, recipient.Value.Email, recipient.Value.Name)
+        {
+            ConsentCode = code,
+            ConsentBlocked = decision is not null && !SequenceEmailConsentRules.Allows(decision),
+            LinkAvailable = unsubscribe.IsAvailable,
+        });
     }
 
     public async Task<RecordResult<SequenceAdvance>> SendEmailAsync(
@@ -164,8 +198,41 @@ internal sealed class SequenceWorkflow(
         }
 
         var email = composed.Value!;
+        if (!SequenceEmailConsentRules.Allows(await EvaluateAsync(to, cancellationToken)))
+        {
+            return Invalid<SequenceAdvance>("recipientEmail", CrmMessages.Sequence.ConsentBlocked);
+        }
+
+        if (!unsubscribe.IsAvailable)
+        {
+            return Invalid<SequenceAdvance>("recipientEmail", CrmMessages.Sequence.UnsubscribeUnavailable);
+        }
+
         string subject = email.Subject.Length > Activity.SubjectMaxLength ? email.Subject[..Activity.SubjectMaxLength] : email.Subject;
-        var advanced = await RecordStepAsync(state, step, version, CrmModule.ActivityOutcomes.Sent, subject, null, cancellationToken);
+        string reference = $"crm.sequence-step:{state.EnrollmentId:N}:{step.Position}";
+        string htmlBody = email.BodyHtml;
+        string textBody = email.TextBody;
+        // Belirteç, adım kaydedildikten sonra aynı işlemde üretilir: reddedilen ya da çakışan istekte kalmaz.
+        var advanced = await pipeline.RunAtomicAsync(async ct =>
+        {
+            var recorded = await RecordStepAsync(state, step, version, CrmModule.ActivityOutcomes.Sent, subject, null, ct);
+            if (!recorded.IsSuccess)
+            {
+                return recorded;
+            }
+
+            var link = await unsubscribe.IssueAsync(CommunicationChannel.Email, to, reference, ct);
+            if (link is null)
+            {
+                return Invalid<SequenceAdvance>("recipientEmail", CrmMessages.Sequence.UnsubscribeUnavailable);
+            }
+
+            (htmlBody, textBody) = SequenceEmailConsentRules.AppendFooter(
+                email.BodyHtml, email.TextBody, texts.Get(email.Language, "crm.sequences.email.unsubscribeFooter"), link.PageUrl);
+            return htmlBody.Length > SequenceEmailConsentRules.BodyMaxLength || textBody.Length > SequenceEmailConsentRules.BodyMaxLength
+                ? Invalid<SequenceAdvance>("bodyHtml", CrmMessages.Sequence.BodyTooLong)
+                : recorded;
+        }, cancellationToken);
         if (!advanced.IsSuccess)
         {
             return advanced;
@@ -174,13 +241,13 @@ internal sealed class SequenceWorkflow(
         bool queued = true;
         try
         {
-            emails.Enqueue(new EmailMessage(to, email.Subject, email.BodyHtml)
+            emails.Enqueue(new EmailMessage(to, email.Subject, htmlBody)
             {
                 ToName = toName,
-                TextBody = email.TextBody,
+                TextBody = textBody,
                 Language = email.Language,
                 AttachmentIds = email.AttachmentIds,
-                Reference = $"crm.sequence-step:{state.EnrollmentId:N}:{step.Position}",
+                Reference = reference,
             });
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -191,6 +258,10 @@ internal sealed class SequenceWorkflow(
 
         return RecordResult<SequenceAdvance>.Ok(advanced.Value! with { EmailQueued = queued });
     }
+
+    // Sıra e-postası pazarlama amaçlı sayılır; karar her istekte güncel kayıttan okunur.
+    private Task<CommunicationDecision> EvaluateAsync(string address, CancellationToken cancellationToken) =>
+        preferences.EvaluateAsync(CommunicationChannel.Email, CommunicationPurpose.Marketing, address, cancellationToken);
 
     // Kuyruk yalnız çıplak adresi kabul eder ("Ad <adres>" biçimi değil).
     private static bool IsAddress(string address) =>

@@ -43,8 +43,13 @@ public sealed record SequenceAdvanceDto(SalesSequenceEnrollmentDto Enrollment, G
 public sealed record SendSequenceEmailRequest(
     long Version, string Subject, string BodyHtml, string? Language = null, IReadOnlyList<Guid>? AttachmentIds = null);
 
-/// <summary>Gönderim hazırlığı: şablon, doldurulacağı kayıt ve sunucunun çözdüğü alıcı (adres yoksa boş).</summary>
-public sealed record SequenceEmailDraftDto(Guid TemplateId, Guid RecordId, string? RecipientEmail, string? RecipientName);
+/// <summary>
+/// Gönderim hazırlığı: şablon, doldurulacağı kayıt ve sunucunun çözdüğü alıcı (adres yoksa boş). <paramref name="ConsentCode"/> alıcının
+/// iletişim tercihi karar kodudur (iletişim okuma izni yoksa yalnız "unknown" gelir); <paramref name="ConsentBlocked"/> ya da <paramref name="LinkAvailable"/> false ise gönderim reddedilir.
+/// </summary>
+public sealed record SequenceEmailDraftDto(
+    Guid TemplateId, Guid RecordId, string? RecipientEmail, string? RecipientName,
+    string? ConsentCode = null, bool ConsentBlocked = false, bool LinkAvailable = true);
 
 /// <summary>Sıradaki adım özeti: <paramref name="Position"/> / <paramref name="Total"/>.</summary>
 public sealed record SequenceStepSummaryDto(int Position, int Total, string Kind, string Title, string? Instructions, bool RequireOutcome, Guid? EmailTemplateId = null);

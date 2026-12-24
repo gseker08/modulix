@@ -1497,6 +1497,15 @@ internal static class CrmMessages
         public static ServerMessage NoRecipient =>
             ServerMessage.Of("crm.server.sequence.no-recipient", "Kayıtta kullanılabilir bir e-posta adresi yok; adımı elle tamamlayabilirsiniz.");
 
+        public static ServerMessage ConsentBlocked =>
+            ServerMessage.Of("crm.server.sequence.consent-blocked", "Bu adrese pazarlama e-postası gönderilemez (ret, engel ya da geçersiz adres); adımı atlayabilirsiniz.");
+
+        public static ServerMessage UnsubscribeUnavailable =>
+            ServerMessage.Of("crm.server.sequence.unsubscribe-unavailable", "Ret bağlantısı üretilemediği için e-posta gönderilemiyor; uygulamanın genel adresi ayarlanmalıdır.");
+
+        public static ServerMessage BodyTooLong =>
+            ServerMessage.Of("crm.server.sequence.body-too-long", "İleti, ret bağlantısıyla birlikte çok uzun; metni kısaltın.");
+
         public static ServerMessage VersionChanged =>
             ServerMessage.Of("crm.server.sequence.version-changed", "Sıra bağlantısı bu arada değişti; yenileyip tekrar deneyin.");
 
