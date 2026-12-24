@@ -46,6 +46,23 @@ public sealed class CalendarConnection : CrmEntity
     /// <summary>Bağlanma isteğinin tek kullanımlık değeri: aynı OAuth durumu ikinci kez bağlantı üretemez.</summary>
     public Guid ConnectNonce { get; internal set; }
 
+    /// <summary>Son başarılı eşitleme turu.</summary>
+    public DateTimeOffset? LastSyncedAt { get; internal set; }
+
+    /// <summary>Son eşitleme denemesi; tur sırası buna göredir.</summary>
+    public DateTimeOffset? LastSyncAttemptAt { get; internal set; }
+
+    /// <summary>Son eşitleme hatasının sabit kodu (sağlayıcı yanıtı ya da ileti değil); hata yoksa null.</summary>
+    public string? LastSyncError { get; internal set; }
+
+    /// <summary>Sağlayıcı izni geçersiz: belirteç silinir, kullanıcı yeniden bağlanmalıdır.</summary>
+    public void RequireReconnect(string errorCode)
+    {
+        Status = CalendarConnectionStatus.NeedsReconnect;
+        ProtectedRefreshToken = null;
+        LastSyncError = errorCode;
+    }
+
     /// <summary>Bağlantıyı keser ve belirteci siler; zaten kesikse ilk kesme zamanı korunur.</summary>
     public void Revoke(DateTimeOffset now)
     {

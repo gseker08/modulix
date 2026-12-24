@@ -19,10 +19,18 @@ internal sealed class CalendarConnectionWriteSlot
 
     public bool Revoke { get; set; }
 
+    /// <summary>Doluysa güncelleme, izin geçersiz olduğu için bağlantıyı "yeniden bağlan" durumuna alır (değer: hata kodu).</summary>
+    public string? ReconnectReason { get; set; }
+
+    /// <summary>Zamanlanmış işin yazdığı bağlantı: sahibi olmayan sistem kimliği yalnız bu kaydı görür. Yalnız iş kodu verir.</summary>
+    public Guid? SystemTargetId { get; set; }
+
     public void Clear()
     {
         Draft = null;
         Revoke = false;
+        ReconnectReason = null;
+        SystemTargetId = null;
     }
 }
 
@@ -61,7 +69,8 @@ internal sealed class CalendarConnectionRecordStore(CrmStoreContext context, Cal
     protected override Task<IQueryable<CalendarConnection>> RestrictAsync(IQueryable<CalendarConnection> source, CancellationToken cancellationToken)
     {
         Guid? me = Context.CurrentUserId;
-        return Task.FromResult(source.Where(c => c.UserId == me));
+        Guid? target = slot.SystemTargetId;
+        return Task.FromResult(source.Where(c => c.UserId == me || c.Id == target));
     }
 
     protected override Task BeforeDeleteAsync(CalendarConnection entity, CancellationToken cancellationToken) =>
@@ -91,6 +100,12 @@ internal sealed class CalendarConnectionRecordStore(CrmStoreContext context, Cal
         // Yeni kayıtta sağlayıcı henüz boştur (CreatedAsync doldurur); yalnızca mevcut kayıtta kesme yuvası geçerlidir.
         if (entity.Provider.Length == 0)
         {
+            return Task.CompletedTask;
+        }
+
+        if (slot.ReconnectReason is { } reason)
+        {
+            entity.RequireReconnect(reason);
             return Task.CompletedTask;
         }
 

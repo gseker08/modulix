@@ -1,0 +1,482 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Modulix.Api.Jobs;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Platform;
+using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
+using Modulix.Infrastructure.Tenancy;
+using Modulix.Modules.Crm;
+using Modulix.Shared.Auth;
+using Modulix.Shared.Crm;
+using Modulix.Shared.Settings;
+using static Modulix.Modules.Crm.CrmModule.Permissions;
+
+namespace Modulix.IntegrationTests;
+
+/// <summary>
+/// CRM -> Google takvim tek yönlü eşitleme işi (sahte Google, zamanlayıcı kapalı): ekleme, güncelleme, silme, gizlilik, hata ve sınırlar,
+/// tenant izolasyonu, yetki ve belirtecin sızmaması.
+/// </summary>
+public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
+{
+    private const string Job = "crm.calendar-sync";
+    private const string Sync = "/api/crm/calendar-sync";
+    private const string SettingKey = "crm.calendar-sync.enabled";
+
+    private static readonly FakeGoogle Google = new();
+
+    private readonly ModulixApiFactory factory;
+    private readonly WebApplicationFactory<Program> host;
+
+    public CrmCalendarSyncJobTests(ModulixApiFactory factory)
+    {
+        this.factory = factory;
+        host = factory.SharedHost("calendar-sync-job", builder =>
+        {
+            builder.UseSetting("App:PublicUrl", "https://app.modulix.test");
+            builder.UseSetting("CalendarSync:Google:ClientId", "test-client");
+            builder.UseSetting("CalendarSync:Google:ClientSecret", "test-secret");
+            builder.ConfigureTestServices(services =>
+                services.AddHttpClient("crm.google-calendar").ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Google)));
+        });
+    }
+
+    // ---- Mutlu yol ----
+
+    [Fact]
+    public async Task Inserts_patches_and_deletes_events_and_second_run_is_quiet()
+    {
+        var env = await StartAsync();
+        DateTimeOffset start = DateTimeOffset.UtcNow.AddDays(2);
+        ActivityDto meeting = await CreateAsync(env, "Açık toplantı", start, location: "Oda 1", notes: "gizli-not");
+        ActivityDto secret = await CreateAsync(env, "Doktor", start.AddHours(2), location: "ozel-konum", isPrivate: true);
+        ActivityDto allDay = await CreateAsync(env, "Fuar", start.AddHours(4));
+        ActivityDto cancelled = await CreateAsync(env, "İptal olacak", start.AddHours(6));
+        ActivityDto moved = await CreateAsync(env, "Devredilecek", start.AddHours(8));
+        DateOnly day = DateOnly.FromDateTime(start.UtcDateTime);
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [IsAllDay] = 1, [StartDate] = {day}, [EndDate] = {day.AddDays(1)} WHERE [Id] = {allDay.Id}");
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(5, env.Events.Count);
+        JsonNode open = env.Event("Açık toplantı");
+        Assert.Equal("Oda 1", open["location"]!.GetValue<string>());
+        Assert.Equal("confirmed", open["status"]!.GetValue<string>());
+        Assert.Equal(meeting.Id.ToString(), open["extendedProperties"]!["private"]!["modulixActivityId"]!.GetValue<string>());
+        JsonNode busy = env.Event("Meşgul");
+        Assert.Null(busy["location"]);
+        Assert.Equal(day.AddDays(2).ToString("yyyy-MM-dd"), env.Event("Fuar")["end"]!["date"]!.GetValue<string>());
+        string everything = string.Join('\n', env.Events.Values.Select(e => e.ToJsonString()));
+        foreach (string hidden in new[] { "gizli-not", "ozel-konum", "Doktor" })
+        {
+            Assert.DoesNotContain(hidden, everything, StringComparison.Ordinal);
+        }
+
+        Assert.All(env.Requests.Where(r => r.Path.Contains("/events", StringComparison.Ordinal)), r => Assert.Contains("sendUpdates=none", r.Query, StringComparison.Ordinal));
+        Assert.NotNull((await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncedAt);
+
+        int quiet = env.Requests.Count;
+        await RunAsync(env.Tenant.Id);
+        Assert.Equal(quiet, env.Requests.Count);
+
+        // Konu değişti ve pencere dışına taşındı: yamalanır, silinmez.
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = {"Ertelendi"}, [StartAt] = {start.AddDays(400)}, [EndAt] = {start.AddDays(400).AddHours(1)} WHERE [Id] = {meeting.Id}");
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Status] = {"Cancelled"} WHERE [Id] = {cancelled.Id}");
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [OwnerId] = {Guid.NewGuid()} WHERE [Id] = {moved.Id}");
+        await SqlAsync(env.Tenant.Id, $"DELETE FROM [crm].[Activities] WHERE [Id] = {secret.Id}");
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(["Ertelendi", "Fuar"], env.Events.Values.Select(e => e["summary"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+        Assert.Equal(2, await LinkCountAsync(env.Tenant.Id));
+    }
+
+    // ---- Hata ve sınırlar ----
+
+    [Fact]
+    public async Task Conflicting_insert_revives_the_event()
+    {
+        var env = await StartAsync();
+        await CreateAsync(env, "Canlanacak", DateTimeOffset.UtcNow.AddDays(1));
+        await RunAsync(env.Tenant.Id);
+        await SqlAsync(env.Tenant.Id, $"DELETE FROM [crm].[CalendarEventLinks] WHERE [TenantId] = {env.Tenant.Id}");
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Single(env.Events);
+        Assert.Contains(env.Requests, r => r.Method == "PATCH");
+        Assert.Equal(1, await LinkCountAsync(env.Tenant.Id));
+    }
+
+    [Theory]
+    [InlineData("invalid_grant", "invalid-grant", true)]
+    [InlineData("invalid_client", "token-refresh-failed", false)]
+    public async Task Refresh_failures(string googleError, string code, bool reconnect)
+    {
+        var env = await StartAsync();
+        await CreateAsync(env, "Toplantı", DateTimeOffset.UtcNow.AddDays(1));
+        Google.RefreshErrors[env.Code] = googleError;
+
+        await RunAsync(env.Tenant.Id);
+
+        var status = (await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!;
+        Assert.Equal(reconnect, status.NeedsReconnect);
+        Assert.Equal(code, status.LastSyncError);
+        Assert.Equal(reconnect ? 0 : 1, await TokenCountAsync(env.Tenant.Id));
+        Assert.Empty(env.Events);
+    }
+
+    [Fact]
+    public async Task Unreadable_token_is_kept()
+    {
+        var env = await StartAsync();
+        await CreateAsync(env, "Toplantı", DateTimeOffset.UtcNow.AddDays(1));
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[CalendarConnections] SET [ProtectedRefreshToken] = {"bozuk"} WHERE [TenantId] = {env.Tenant.Id}");
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal("token-unreadable", (await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+        Assert.Equal(1, await TokenCountAsync(env.Tenant.Id));
+        Assert.Empty(env.Requests);
+    }
+
+    [Fact]
+    public async Task Rate_limit_drops_only_that_connection_and_next_run_continues()
+    {
+        var env = await StartAsync();
+        var other = await ConnectAsync(env.Tenant);
+        await CreateAsync(env, "Sınırlı", DateTimeOffset.UtcNow.AddDays(1));
+        await CreateAsync(other, "Diğer", DateTimeOffset.UtcNow.AddDays(1));
+        Google.RateLimited[env.Code] = true;
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Empty(env.Events);
+        Assert.Single(other.Events);
+        Assert.Equal("rate-limited", (await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+
+        Google.RateLimited.TryRemove(env.Code, out _);
+        await RunAsync(env.Tenant.Id);
+        Assert.Single(env.Events);
+        Assert.Null((await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+    }
+
+    [Fact]
+    public async Task Calls_per_connection_are_limited()
+    {
+        var env = await StartAsync();
+        for (int i = 0; i < 55; i++)
+        {
+            await CreateAsync(env, $"Aktivite {i}", DateTimeOffset.UtcNow.AddDays(1).AddHours(2 * i));
+        }
+
+        await RunAsync(env.Tenant.Id);
+        // Yenileme çağrısı da sınıra sayılır.
+        Assert.Equal(49, env.Requests.Count);
+
+        await RunAsync(env.Tenant.Id);
+        Assert.Equal(55, env.Events.Count);
+    }
+
+    // ---- Tenant izolasyonu ----
+
+    [Fact]
+    public async Task Run_touches_only_its_own_tenant()
+    {
+        var a = await StartAsync();
+        var b = await StartAsync();
+        await CreateAsync(a, "A toplantısı", DateTimeOffset.UtcNow.AddDays(1));
+        await CreateAsync(b, "B toplantısı", DateTimeOffset.UtcNow.AddDays(1));
+
+        await RunAsync(a.Tenant.Id);
+
+        Assert.Single(a.Events);
+        Assert.Empty(b.Requests);
+        Assert.Equal(0, await LinkCountAsync(b.Tenant.Id));
+        Assert.Null((await b.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncedAt);
+    }
+
+    // ---- Yetki ----
+
+    [Fact]
+    public async Task Owner_without_permission_is_skipped_and_keeps_token()
+    {
+        var env = await StartAsync();
+        await CreateAsync(env, "Toplantı", DateTimeOffset.UtcNow.AddDays(1));
+        await factory.CreateRoleAsync(env.Tenant.Id, [CompaniesRead], RecordScope.All, env.User);
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Empty(env.Requests);
+        Assert.Equal(1, await TokenCountAsync(env.Tenant.Id));
+    }
+
+    [Theory]
+    [InlineData(MembershipStatus.Disabled)]
+    [InlineData(MembershipStatus.Support)]
+    public async Task Ended_membership_disconnects_and_removes_links(MembershipStatus membership)
+    {
+        var env = await StartAsync();
+        await CreateAsync(env, "Toplantı", DateTimeOffset.UtcNow.AddDays(1));
+        await RunAsync(env.Tenant.Id);
+        using (var scope = factory.OpenScope(env.Tenant.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            await db.Memberships.Where(m => m.TenantId == env.Tenant.Id && m.UserId == env.User.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, membership));
+        }
+
+        int before = env.Requests.Count;
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(before, env.Requests.Count);
+        Assert.Equal(0, await TokenCountAsync(env.Tenant.Id));
+        Assert.Equal(0, await LinkCountAsync(env.Tenant.Id));
+        Assert.Single(env.Events);
+    }
+
+    [Fact]
+    public async Task Disabled_setting_or_read_only_license_makes_no_calls()
+    {
+        var disabled = await StartAsync();
+        var readOnly = await StartAsync();
+        await CreateAsync(disabled, "Toplantı", DateTimeOffset.UtcNow.AddDays(1));
+        await CreateAsync(readOnly, "Toplantı", DateTimeOffset.UtcNow.AddDays(1));
+        await SetEnabledAsync(disabled.Tenant, "false");
+        await factory.SetEntitlementEndAsync(readOnly.Tenant.Id, CrmModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-400));
+
+        await RunAsync(disabled.Tenant.Id);
+        ModuleJobRun run = await host.Services.GetRequiredService<ModuleJobRunner>().RunTenantAsync(Job, readOnly.Tenant.Id, CancellationToken.None);
+
+        Assert.Equal(ModuleJobRunStatus.ModuleNotAllowed, run.Status);
+        Assert.Empty(disabled.Requests);
+        Assert.Empty(readOnly.Requests);
+    }
+
+    // ---- Güvenlik, kesme, silme ----
+
+    [Fact]
+    public async Task Tokens_do_not_leak_and_disconnect_and_tenant_delete_remove_links()
+    {
+        var env = await StartAsync();
+        var other = await ConnectAsync(env.Tenant);
+        await CreateAsync(env, "Toplantı", DateTimeOffset.UtcNow.AddDays(1));
+        await CreateAsync(other, "Diğer", DateTimeOffset.UtcNow.AddDays(1));
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await env.Client.DeleteAsync(Sync)).StatusCode);
+        Assert.Equal(1, await LinkCountAsync(env.Tenant.Id));
+        Assert.Single(env.Events);
+
+        Guid tenantId = env.Tenant.Id;
+        using (var scope = factory.OpenScope(tenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            int leaks = await db.Database.SqlQuery<int>(
+                $"SELECT COUNT(*) AS [Value] FROM [core].[AuditLog] WHERE [TenantId] = {tenantId} AND ([Changes] LIKE {"%access-%"} OR [Changes] LIKE {"%refresh-%"})").SingleAsync();
+            Assert.Equal(0, leaks);
+        }
+
+        string directory = Path.Combine(Path.GetTempPath(), "modulix-export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            ITenantDataTransfer transfer = scope.ServiceProvider.GetRequiredService<ITenantDataTransfer>();
+            await transfer.ExportAsync(tenantId, directory, CancellationToken.None);
+            foreach (string file in Directory.EnumerateFiles(directory, "*.json"))
+            {
+                string content = await File.ReadAllTextAsync(file);
+                Assert.DoesNotContain("access-", content, StringComparison.Ordinal);
+                Assert.DoesNotContain("refresh-ok.", content, StringComparison.Ordinal);
+            }
+
+            TenantDeleteResult deleted = await transfer.DeleteAsync(tenantId, CancellationToken.None);
+            Assert.Contains(deleted.Tables, t => t.Table == "CalendarEventLinks" && t.Rows == 1);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    // ---- yardımcılar ----
+
+    private sealed record Env(Tenant Tenant, ModulixUser User, HttpClient Client, string Code)
+    {
+        public ConcurrentDictionary<string, JsonNode> Events => Google.EventsOf(Code);
+
+        public IReadOnlyCollection<(string Method, string Path, string Query)> Requests => Google.RequestsOf(Code);
+
+        public JsonNode Event(string summary) => Events.Values.Single(e => e["summary"]!.GetValue<string>() == summary);
+    }
+
+    private async Task<Env> StartAsync()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, CrmModule.ModuleKey, enabled: true);
+        await SetEnabledAsync(tenant, "true");
+        return await ConnectAsync(tenant);
+    }
+
+    private async Task<Env> ConnectAsync(Tenant tenant)
+    {
+        var user = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [CompaniesRead, ActivitiesRead, ActivitiesWrite], RecordScope.All, user);
+        HttpClient client = await LoginAsync(user.Email!);
+        var begin = await client.PostAsync("/api/crm/calendar-sync/connect/google", null);
+        Assert.True(begin.StatusCode == HttpStatusCode.OK, await begin.Content.ReadAsStringAsync());
+        var url = new Uri((await begin.Content.ReadFromJsonAsync<CalendarSyncConnectDto>())!.AuthorizationUrl);
+        string code = $"ok.{Guid.NewGuid():N}";
+        var complete = await client.PostAsJsonAsync(
+            "/api/crm/calendar-sync/connect/google/complete",
+            new CompleteCalendarSyncRequest(code, QueryHelpers.ParseQuery(url.Query)["state"].ToString()));
+        Assert.True(complete.StatusCode == HttpStatusCode.OK, await complete.Content.ReadAsStringAsync());
+        return new Env(tenant, user, client, code);
+    }
+
+    private async Task<HttpClient> LoginAsync(string email)
+    {
+        var client = host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = true,
+            AllowAutoRedirect = false,
+        });
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, ModulixApiFactory.Password))).StatusCode);
+        return client;
+    }
+
+    private async Task SetEnabledAsync(Tenant tenant, string value)
+    {
+        var admin = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        using var client = await LoginAsync(admin.Email!);
+        SettingDto setting = (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(x => x.Key == SettingKey);
+        var response = await client.PutAsJsonAsync("/api/settings", new SaveSettingsRequest(
+            new Dictionary<string, SettingWriteDto> { [SettingKey] = new(value, setting.Version) }));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<ActivityDto> CreateAsync(
+        Env env, string subject, DateTimeOffset startAt, string? location = null, string? notes = null, bool isPrivate = false)
+    {
+        var response = await env.Client.PostAsJsonAsync("/api/crm/activities", new SaveActivityRequest(
+            subject, Type: ActivityType.Meeting, Notes: notes, OwnerId: env.User.Id, StartAt: startAt, EndAt: startAt.AddHours(1),
+            TimeZone: "Europe/Istanbul", Location: location, IsPrivate: isPrivate));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ActivityDto>())!;
+    }
+
+    private async Task RunAsync(Guid tenantId)
+    {
+        ModuleJobRun run = await host.Services.GetRequiredService<ModuleJobRunner>().RunTenantAsync(Job, tenantId, CancellationToken.None);
+        Assert.Equal(ModuleJobRunStatus.Completed, run.Status);
+    }
+
+    private async Task SqlAsync(Guid tenantId, FormattableString sql)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Database.ExecuteSqlAsync(sql);
+    }
+
+    private async Task<int> CountAsync(Guid tenantId, FormattableString sql)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        return await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Database.SqlQuery<int>(sql).SingleAsync();
+    }
+
+    private Task<int> LinkCountAsync(Guid tenantId) =>
+        CountAsync(tenantId, $"SELECT COUNT(*) AS [Value] FROM [crm].[CalendarEventLinks] WHERE [TenantId] = {tenantId}");
+
+    private Task<int> TokenCountAsync(Guid tenantId) =>
+        CountAsync(tenantId, $"SELECT COUNT(*) AS [Value] FROM [crm].[CalendarConnections] WHERE [TenantId] = {tenantId} AND [ProtectedRefreshToken] IS NOT NULL");
+
+    // Bağlantılar bağlanma kodundan ayırt edilir: belirteçler kodu taşır.
+    private sealed class FakeGoogle
+    {
+        private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, JsonNode>> events = new();
+        private readonly ConcurrentDictionary<string, ConcurrentQueue<(string Method, string Path, string Query)>> requests = new();
+
+        public ConcurrentDictionary<string, string> RefreshErrors { get; } = new();
+
+        public ConcurrentDictionary<string, bool> RateLimited { get; } = new();
+
+        public ConcurrentDictionary<string, JsonNode> EventsOf(string code) => events.GetOrAdd(code, _ => new());
+
+        public IReadOnlyCollection<(string Method, string Path, string Query)> RequestsOf(string code) => requests.GetOrAdd(code, _ => new());
+
+        public async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request)
+        {
+            string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync();
+            Uri uri = request.RequestUri!;
+            if (uri.Host == "oauth2.googleapis.com")
+            {
+                var form = QueryHelpers.ParseQuery(body).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
+                if (form["grant_type"] == "authorization_code")
+                {
+                    string claims = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes("""{"email":"kisi@example.com"}"""));
+                    return Json(new Dictionary<string, string?>
+                    {
+                        ["access_token"] = "access-" + form["code"],
+                        ["refresh_token"] = "refresh-" + form["code"],
+                        ["scope"] = "openid email https://www.googleapis.com/auth/calendar.events",
+                        ["id_token"] = $"baslik.{claims}.imza",
+                    });
+                }
+
+                // Başarılı yenilemeler sayılmaz: istek sayaçları yalnız takvim çağrılarıdır.
+                string refreshed = form["refresh_token"]["refresh-".Length..];
+                return RefreshErrors.TryGetValue(refreshed, out string? error)
+                    ? new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new Dictionary<string, string> { ["error"] = error }) }
+                    : Json(new Dictionary<string, string?> { ["access_token"] = "access-" + refreshed });
+            }
+
+            string code = request.Headers.Authorization!.Parameter!["access-".Length..];
+            requests.GetOrAdd(code, _ => new()).Enqueue((request.Method.Method, uri.AbsolutePath, uri.Query));
+            if (RateLimited.ContainsKey(code))
+            {
+                return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            }
+
+            ConcurrentDictionary<string, JsonNode> mine = EventsOf(code);
+            string last = uri.Segments[^1];
+            if (request.Method == HttpMethod.Post)
+            {
+                JsonNode created = JsonNode.Parse(body)!;
+                return new HttpResponseMessage(mine.TryAdd(created["id"]!.GetValue<string>(), created) ? HttpStatusCode.OK : HttpStatusCode.Conflict);
+            }
+
+            if (request.Method == HttpMethod.Delete)
+            {
+                return new HttpResponseMessage(mine.TryRemove(last, out _) ? HttpStatusCode.NoContent : HttpStatusCode.Gone);
+            }
+
+            if (!mine.ContainsKey(last))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            mine[last] = JsonNode.Parse(body)!;
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+
+        private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
+    }
+
+    private sealed class ForwardingHandler(FakeGoogle google) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            google.HandleAsync(request);
+    }
+}
