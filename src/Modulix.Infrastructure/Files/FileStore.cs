@@ -32,8 +32,11 @@ internal sealed class FileStore(
     IAuditWriter audit,
     IOptions<FileStorageOptions> options,
     IFileScanGate scanGate,
-    ILogger<FileStore> logger) : IFileStore, IFileLimits, IModuleFiles, ILegacyFileImport, IGeneratedFileStore
+    ILogger<FileStore> logger) : IFileStore, IFileLimits, IModuleFiles, ILegacyFileImport, IGeneratedFileStore, IGeneratedModuleFiles
 {
+    /// <summary>Sistemin ürettiği modül dosyasının tavanı: yükleme sınırından bağımsızdır (yapılandırma küçültülse de belge üretilebilsin).</summary>
+    private const long MaxGeneratedBytes = 32L * 1024 * 1024;
+
     public long MaxFileBytes => options.Value.MaxFileBytes;
 
     public async Task<RecordResult<IReadOnlyList<StoredFileInfo>>> ListAsync(RecordRef record, CancellationToken cancellationToken)
@@ -229,21 +232,25 @@ internal sealed class FileStore(
     Task<StoredFileInfo> IModuleFiles.AddAsync(RecordRef owner, string fileName, string contentType, ScannedContent content, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
-        return AddModuleOwnedAsync(owner, fileName, contentType, content.Content, content.ScanStatus, cancellationToken);
+        return AddModuleOwnedAsync(owner, fileName, contentType, content.Content, content.ScanStatus, MaxFileBytes, cancellationToken);
     }
 
     Task<StoredFileInfo> ILegacyFileImport.ImportAsync(RecordRef owner, string fileName, string contentType, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
-        AddModuleOwnedAsync(owner, fileName, contentType, content, FileScanStatus.NotScanned, cancellationToken);
+        AddModuleOwnedAsync(owner, fileName, contentType, content, FileScanStatus.NotScanned, MaxFileBytes, cancellationToken);
+
+    Task<StoredFileInfo> IGeneratedModuleFiles.AddGeneratedAsync(
+        RecordRef owner, string fileName, string contentType, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
+        AddModuleOwnedAsync(owner, fileName, contentType, content, FileScanStatus.NotScanned, MaxGeneratedBytes, cancellationToken);
 
     private async Task<StoredFileInfo> AddModuleOwnedAsync(
-        RecordRef owner, string fileName, string contentType, ReadOnlyMemory<byte> content, string scanStatus, CancellationToken cancellationToken)
+        RecordRef owner, string fileName, string contentType, ReadOnlyMemory<byte> content, string scanStatus, long maxBytes, CancellationToken cancellationToken)
     {
         var tenant = tenantAccessor.Current ?? throw new InvalidOperationException("Aktif tenant yok.");
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
-        if (content.IsEmpty || content.Length > MaxFileBytes)
+        if (content.IsEmpty || content.Length > maxBytes)
         {
-            throw new ArgumentException($"Dosya boş olamaz ve en fazla {MaxFileBytes} bayt olabilir.", nameof(content));
+            throw new ArgumentException($"Dosya boş olamaz ve en fazla {maxBytes} bayt olabilir.", nameof(content));
         }
 
         if (owner.EntityKey.Length > StoredFile.EntityKeyMaxLength || fileName.Length > StoredFile.FileNameMaxLength || contentType.Length > StoredFile.ContentTypeMaxLength)

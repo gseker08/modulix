@@ -19465,6 +19465,7 @@
   "sysjobs.job.core.inbound-mail": "Sync inbound mailboxes",
   "sysjobs.job.core.webhooks-dispatch": "Deliver webhooks",
   "sysjobs.job.core.job-history-cleanup": "Clean up job history",
+  "sysjobs.job.crm.quote-document-move": "Move old quote documents to file storage",
   "sysjobs.job.crm.quote-expiry": "Expire overdue quotes",
   "sysjobs.job.crm.lead-scoring": "Calculate lead scores",
   "sysjobs.job.crm.duplicate-scan-cleanup": "Clean up duplicate scan results",

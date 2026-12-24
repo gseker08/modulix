@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Domain;
@@ -41,7 +42,8 @@ internal static class QuoteSharingJson
 /// önce kayıt boru hattında doğrulanır; bulunamayan/kapsam dışı teklif 404 alır.
 /// </summary>
 internal sealed class QuoteSharing(
-    IRecordPipeline pipeline, QuoteWorkflowGate gate, ICurrentAccess access, QuoteReader reader, TimeProvider time, IRecipientLanguage languages) : IQuoteSharing
+    IRecordPipeline pipeline, QuoteWorkflowGate gate, ICurrentAccess access, QuoteReader reader, TimeProvider time, IRecipientLanguage languages,
+    IGeneratedModuleFiles files) : IQuoteSharing
 {
     private const string Key = CrmModule.Entities.Quote;
     private const int MaxPdfBytes = 8 * 1024 * 1024;
@@ -148,18 +150,19 @@ internal sealed class QuoteSharing(
             Sha256 = QuoteTokens.HashBytes(pdf),
             TemplateVersion = templateVersion,
             Snapshot = JsonSerializer.Serialize(snapshot, QuoteSharingJson.Options),
-            Content = pdf,
         };
 
         RecordResult<RecordData> result;
         try
         {
             result = await Mutate(loaded.Record!, DocumentPermissions, "DocumentGenerated", $"Belge özeti {document.Sha256[..12]}",
-                (context, _, _) =>
+                async (context, _, ct) =>
                 {
+                    // PDF ortak depoya yazılır; dosyanın üst verisi belge satırıyla aynı işlemde kesinleşir (işlem geri alınırsa içerik yetim kalır ve temizlenir).
+                    var stored = await files.AddGeneratedAsync(new RecordRef(Key, quoteId), document.FileName, document.ContentType, pdf, ct);
+                    document.FileId = stored.Id;
                     document.CreatedBy = context.CurrentUserId;
                     context.Data.Set<QuoteDocument>().Add(document);
-                    return Task.CompletedTask;
                 }, cancellationToken);
         }
         catch (DbUpdateException)

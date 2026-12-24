@@ -220,6 +220,7 @@ public static class PersistenceSetup
         services.AddScoped<Modulix.Core.Contracts.Files.IFileLimits>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
         services.AddScoped<Modulix.Core.Contracts.Files.IModuleFiles>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
         services.AddScoped<Modulix.Core.Contracts.Files.ILegacyFileImport>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
+        services.AddScoped<Modulix.Core.Contracts.Files.IGeneratedModuleFiles>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
         services.AddScoped<Modulix.Infrastructure.Files.IGeneratedFileStore>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
 
         // Zararlı içerik taraması (ADR-0040 K3): varsayılan kapalı; geçersiz ayar açılışta durdurur.

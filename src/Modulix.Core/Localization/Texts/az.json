@@ -19465,6 +19465,7 @@
   "sysjobs.job.core.inbound-mail": "Daxil olan e-poçt qutularını sinxronlaşdır",
   "sysjobs.job.core.webhooks-dispatch": "Webhook göndərişlərini çatdır",
   "sysjobs.job.core.job-history-cleanup": "İş tarixçəsini təmizlə",
+  "sysjobs.job.crm.quote-document-move": "Köhnə təklif sənədlərini fayl anbarına köçür",
   "sysjobs.job.crm.quote-expiry": "Müddəti bitən təklifləri bağla",
   "sysjobs.job.crm.lead-scoring": "Potensial müştəri xallarını hesabla",
   "sysjobs.job.crm.duplicate-scan-cleanup": "Dublikat skan nəticələrini təmizlə",
