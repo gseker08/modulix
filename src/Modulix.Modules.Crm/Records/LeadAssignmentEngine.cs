@@ -55,12 +55,20 @@ internal static class LeadAssignmentEngine
             List<LeadAssignmentRuleMember> memberRows = await context.Data.Set<LeadAssignmentRuleMember>().AsNoTracking()
                 .Where(m => matchingIds.Contains(m.RuleId)).ToListAsync(cancellationToken);
 
+            List<LeadAssignmentRuleTeam> teamRows = await context.Data.Set<LeadAssignmentRuleTeam>().AsNoTracking()
+                .Where(t => matchingIds.Contains(t.RuleId)).ToListAsync(cancellationToken);
+            IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> teamUsers = teamRows.Count == 0
+                ? new Dictionary<Guid, IReadOnlyList<Guid>>()
+                : await context.TeamMemberUserIdsAsync([.. teamRows.Select(t => t.TeamId).Distinct()], cancellationToken);
+
             // Havuz yalnızca etkin üyelerden oluşur (destek üyeliği ve pasif üyeler ListActiveAsync'te yoktur).
             HashSet<Guid> active = [.. (await context.Members.ListActiveAsync(cancellationToken)).Select(m => m.UserId)];
-            Dictionary<Guid, IReadOnlyList<AssignmentMember>> pools = memberRows
-                .Where(m => active.Contains(m.UserId))
-                .GroupBy(m => m.RuleId)
-                .ToDictionary(g => g.Key, g => (IReadOnlyList<AssignmentMember>)[.. g.Select(m => new AssignmentMember(m.UserId, m.Position))]);
+            // Silinmiş ekibin üyesi yoktur: satırı kendiliğinden yok sayılır.
+            Dictionary<Guid, IReadOnlyList<AssignmentMember>> pools = matchingIds.ToDictionary(id => id, id => LeadAssignmentRulesCore.MergePool(
+                memberRows.Where(m => m.RuleId == id && active.Contains(m.UserId)).Select(m => new AssignmentMember(m.UserId, m.Position)),
+                teamRows.Where(t => t.RuleId == id).SelectMany(t => teamUsers.TryGetValue(t.TeamId, out IReadOnlyList<Guid>? users)
+                    ? users.Where(active.Contains).Select(u => new AssignmentMember(u, t.Position))
+                    : [])));
             List<Guid> poolUsers = [.. pools.Values.SelectMany(p => p.Select(m => m.UserId)).Distinct()];
             if (poolUsers.Count == 0)
             {

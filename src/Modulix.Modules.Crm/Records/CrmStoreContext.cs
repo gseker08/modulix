@@ -75,6 +75,12 @@ internal sealed class CrmStoreContext(
         services?.GetService(typeof(ITeamDirectory)) is not ITeamDirectory teams
         || (await teams.ListAsync(cancellationToken)).Any(t => t.Id == teamId);
 
+    /// <summary>Ekiplerin şu anki etkin üyeleri (atama havuzu). Servis sağlayıcı yoksa (birim testi) boştur.</summary>
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> TeamMemberUserIdsAsync(IReadOnlyCollection<Guid> teamIds, CancellationToken cancellationToken) =>
+        services?.GetService(typeof(ITeamDirectory)) is ITeamDirectory teams
+            ? await teams.ActiveMemberUserIdsAsync(teamIds, cancellationToken)
+            : new Dictionary<Guid, IReadOnlyList<Guid>>();
+
     /// <summary>Sektör kataloğunu okuma sınırı (ADR-0043); yoksa (ör. birim testi) sektör kodu denetimi atlanır.</summary>
     public IIndustryCatalog? Industries { get; } = industries;
 

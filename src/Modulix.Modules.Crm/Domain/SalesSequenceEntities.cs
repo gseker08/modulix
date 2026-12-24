@@ -90,6 +90,9 @@ public sealed class SalesSequenceStep : CrmEntity
 
     /// <summary>Tamamlarken sonuç girmek zorunlu mu (yalnızca arama adımı).</summary>
     public bool RequireOutcome { get; internal set; }
+
+    /// <summary>E-posta şablonu (isteğe bağlı, yalnız e-posta adımında). Yabancı anahtar yoktur; geçerliliği gönderimde denetlenir.</summary>
+    public Guid? EmailTemplateId { get; internal set; }
 }
 
 /// <summary>

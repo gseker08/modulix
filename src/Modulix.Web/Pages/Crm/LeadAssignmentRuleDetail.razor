@@ -162,11 +162,11 @@
                     {
                         <LoadingState Kind="LoadingKind.Table" />
                     }
-                    else if (members.Count == 0)
+                    else if (members.Count == 0 && ruleTeams is { Count: 0 })
                     {
                         <EmptyState />
                     }
-                    else
+                    else if (members.Count > 0)
                     {
                         <table class="table record-table">
                             <thead>
@@ -197,11 +197,55 @@
                         </table>
                     }
 
+                    @if (ruleTeams is { Count: > 0 })
+                    {
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("crm.assignmentRules.team")</th>
+                                    <th scope="col">@Texts.Get("crm.assignmentRules.team.members")</th>
+                                    <th scope="col">@Texts.Get("crm.assignmentRules.position")</th>
+                                    @if (CanManage)
+                                    {
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in ruleTeams)
+                                {
+                                    var option = teamOptions.FirstOrDefault(t => t.Id == row.TeamId);
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.assignmentRules.team")" class="primary">@TeamName(row.TeamId)</td>
+                                        <td data-label="@Texts.Get("crm.assignmentRules.team.members")">@(option?.AssignableMemberCount ?? 0)</td>
+                                        <td data-label="@Texts.Get("crm.assignmentRules.position")">@row.Position</td>
+                                        @if (CanManage)
+                                        {
+                                            <td class="actions">
+                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Question="@Texts.Get("crm.assignmentRules.team.removeQuestion", TeamName(row.TeamId))" OnConfirm="() => RemoveTeamAsync(row)">@Texts.Get("common.delete")</ConfirmAction>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
                     @if (CanManage)
                     {
                         <div class="action-row">
                             <LookupPicker Id="rule-member" LookupKey="crm.lead.owner" Value="newMember" ValueChanged="MemberChosen" Placeholder="@Texts.Get("crm.lead.chooseOwner")" />
                             <button type="button" class="btn btn-tonal" disabled="@(busy || newMember is null)" aria-busy="@(busy ? "true" : "false")" @onclick="AddMemberAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.assignmentRules.member.add")</button>
+                        </div>
+                        <div class="action-row">
+                            <select class="form-select" aria-label="@Texts.Get("crm.assignmentRules.team.choose")" @bind="newTeam">
+                                <option value="">@Texts.Get("crm.assignmentRules.team.choose")</option>
+                                @foreach (var option in teamOptions.Where(o => ruleTeams?.Any(t => t.TeamId == o.Id) != true))
+                                {
+                                    <option value="@option.Id">@option.Name (@option.AssignableMemberCount)</option>
+                                }
+                            </select>
+                            <button type="button" class="btn btn-tonal" disabled="@(busy || string.IsNullOrEmpty(newTeam))" aria-busy="@(busy ? "true" : "false")" @onclick="AddTeamAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.assignmentRules.team.add")</button>
                         </div>
                     }
                 </FormSection>
@@ -217,9 +261,14 @@
     private const string Url = "/api/crm/lead-assignment-rules";
     private const string MembersUrl = "/api/crm/lead-assignment-rule-members";
 
+    private const string TeamsUrl = "/api/crm/lead-assignment-rule-teams";
+
     private readonly TabState tabs = new(TabGeneral);
     private LeadAssignmentRuleDto? rule;
     private List<LeadAssignmentRuleMemberDto>? members;
+    private List<LeadAssignmentRuleTeamDto>? ruleTeams;
+    private List<LeadAssignmentTeamOptionDto> teamOptions = [];
+    private string newTeam = string.Empty;
     private IReadOnlyList<IndustryDto> industries = [];
     private IReadOnlyDictionary<string, string[]>? errors;
     private string? message;
@@ -255,7 +304,7 @@
         [
             new(TabGeneral, Texts.Get("crm.assignmentRules.tab.general")),
             new(TabConditions, Texts.Get("crm.assignmentRules.tab.conditions")),
-            new(TabMembers, Texts.Get("crm.assignmentRules.tab.members"), members?.Count),
+            new(TabMembers, Texts.Get("crm.assignmentRules.tab.members"), members?.Count + ruleTeams?.Count),
         ];
 
     protected override async Task OnInitializedAsync()
@@ -286,6 +335,8 @@
         message = null;
         errors = null;
         members = null;
+        ruleTeams = null;
+        newTeam = string.Empty;
         if (Id is not { } id)
         {
             rule = null;
@@ -342,8 +393,12 @@
         }
 
         var result = await Api.GetAsync<CrmPage<LeadAssignmentRuleMemberDto>>($"{MembersUrl}?ruleId={rule.Id}&page=1&pageSize=100");
+        var teams = await Api.GetAsync<CrmPage<LeadAssignmentRuleTeamDto>>($"{TeamsUrl}?ruleId={rule.Id}&page=1&pageSize=100");
+        var options = await Api.GetAsync<List<LeadAssignmentTeamOptionDto>>($"{TeamsUrl}/options");
+        teamOptions = options.Value ?? [];
+        ruleTeams = teams.Value?.Items.OrderBy(t => t.Position).ToList() ?? [];
         members = result.Value?.Items.OrderBy(m => m.Position).ToList() ?? [];
-        memberMessage = result.Error;
+        memberMessage = result.Error ?? teams.Error ?? options.Error;
     }
 
     private void SetChoice(ref string field, ChangeEventArgs e)
@@ -445,6 +500,46 @@
         newMember = null;
         Toasts.Success(Texts.Get("common.saved"));
         await LoadMembersAsync();
+    }
+
+    private string TeamName(Guid teamId) =>
+        teamOptions.FirstOrDefault(t => t.Id == teamId)?.Name ?? Texts.Get("crm.assignmentRules.team.deleted");
+
+    private async Task AddTeamAsync()
+    {
+        if (rule is not { } r || !Guid.TryParse(newTeam, out var teamId) || !CanManage)
+        {
+            return;
+        }
+
+        busy = true;
+        memberMessage = null;
+        int next = ruleTeams is { Count: > 0 } ? ruleTeams.Max(t => t.Position) + 1 : 1;
+        var result = await Api.PostAsync<LeadAssignmentRuleTeamDto>(TeamsUrl, new SaveLeadAssignmentRuleTeamRequest(r.Id, teamId, next));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            memberMessage = result.Error;
+            return;
+        }
+
+        newTeam = string.Empty;
+        Toasts.Success(Texts.Get("common.saved"));
+        await LoadMembersAsync();
+    }
+
+    private async Task RemoveTeamAsync(LeadAssignmentRuleTeamDto row)
+    {
+        memberMessage = null;
+        var result = await Api.DeleteAsync($"{TeamsUrl}/{row.Id}?version={row.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.deleted"));
+            await LoadMembersAsync();
+            return;
+        }
+
+        memberMessage = result.Error;
     }
 
     private async Task RemoveMemberAsync(LeadAssignmentRuleMemberDto member)

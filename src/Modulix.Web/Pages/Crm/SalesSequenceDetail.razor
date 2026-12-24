@@ -4,6 +4,7 @@
 @inject SessionState Session
 @inject ToastService Toasts
 @inject NavigationManager Navigation
+@using Modulix.Shared.Templates
 
 <PageTitle>@(sequence?.Name ?? Texts.Get("crm.sequences.single")) · Modulix</PageTitle>
 
@@ -144,7 +145,13 @@
                                     <tr>
                                         <td data-label="@Texts.Get("crm.sequences.step.position")">@step.Position</td>
                                         <td data-label="@Texts.Get("crm.sequences.step.kind")"><AppIcon Name="@SalesSequenceText.KindIcon(step.Kind)" Size="16" /> @SalesSequenceText.Kind(step.Kind)</td>
-                                        <td data-label="@Texts.Get("crm.sequences.step.title")" class="primary">@step.Title</td>
+                                        <td data-label="@Texts.Get("crm.sequences.step.title")" class="primary">
+                                            @step.Title
+                                            @if (step.EmailTemplateId is { } templateId)
+                                            {
+                                                <div class="small text-muted"><AppIcon Name="mail" Size="16" /> @TemplateLabel(templateId)</div>
+                                            }
+                                        </td>
                                         <td data-label="@Texts.Get("crm.sequences.step.waitDays")">@step.WaitDays</td>
                                         <td data-label="@Texts.Get("crm.sequences.step.outcome")">
                                             @if (step.RequireOutcome)
@@ -194,6 +201,24 @@
                                     <input id="step-wait" class="form-control" type="number" min="0" max="90" value="@stepWait" @onchange="e => stepWait = int.TryParse(e.Value?.ToString(), out var w) ? w : 0" />
                                     <FieldError Field="waitDays" Errors="stepErrors" />
                                 </div>
+                                @if (stepKind == "email" && templates is not null)
+                                {
+                                    <div class="mb-3">
+                                        <label class="form-label" for="step-template">@Texts.Get("crm.sequences.step.emailTemplate")</label>
+                                        <select id="step-template" class="form-select" value="@stepTemplateId" @onchange="e => stepTemplateId = Guid.TryParse(e.Value?.ToString(), out var t) ? t : null">
+                                            <option value="">@Texts.Get("crm.sequences.step.noTemplate")</option>
+                                            @foreach (var template in SelectableTemplates)
+                                            {
+                                                <option value="@template.Id">@template.Name</option>
+                                            }
+                                            @if (stepTemplateId is { } selected && SelectableTemplates.All(t => t.Id != selected))
+                                            {
+                                                <option value="@selected">@TemplateLabel(selected)</option>
+                                            }
+                                        </select>
+                                        <FieldError Field="emailTemplateId" Errors="stepErrors" />
+                                    </div>
+                                }
                                 @if (stepKind == "call")
                                 {
                                     <div class="form-check mb-3">
@@ -301,10 +326,30 @@
     private string? stepInstructions;
     private int stepWait;
     private bool stepOutcome;
+    private Guid? stepTemplateId;
+
+    // Şablon okuma izni yoksa null: seçim alanı çizilmez, adımdaki değer olduğu gibi geri gönderilir.
+    private IReadOnlyList<TemplateDto>? templates;
 
     [Parameter] public Guid? Id { get; set; }
 
     private bool CanManage => Session.Can(SequenceAccess.Manage);
+
+    private IReadOnlyList<TemplateDto> SelectableTemplates => TemplateText.ForUse(templates ?? [], "crm." + sequence?.TargetType);
+
+    // Seçilemeyen (pasif, silinmiş ya da başka kayıt türündeki) şablon "(pasif)" etiketiyle görünür kalır.
+    private string TemplateLabel(Guid id)
+    {
+        if (templates is null)
+        {
+            return Texts.Get("crm.sequences.step.templated");
+        }
+
+        TemplateDto? template = templates.FirstOrDefault(t => t.Id == id);
+        return SelectableTemplates.Any(t => t.Id == id)
+            ? template!.Name
+            : Texts.Get("crm.sequences.step.inactiveTemplate", template?.Name ?? Texts.Get("crm.sequences.step.emailTemplate"));
+    }
 
     private IReadOnlyList<TabItem> DetailTabs => sequence is null
         ? [new(TabGeneral, Texts.Get("crm.sequences.tab.general"))]
@@ -362,6 +407,7 @@
         // Sekme sayaçları için ikisi de baştan yüklenir.
         await LoadStepsAsync();
         await LoadEnrollmentsAsync();
+        templates = Session.Can(CoreAccess.ReadTemplates) ? (await Api.GetAsync<List<TemplateDto>>("/api/templates")).Value : null;
     }
 
     private async Task LoadStepsAsync()
@@ -492,6 +538,7 @@
         stepInstructions = null;
         stepWait = 0;
         stepOutcome = false;
+        stepTemplateId = null;
         stepErrors = null;
         stepMessage = null;
         stepForm = true;
@@ -505,6 +552,7 @@
         stepInstructions = step.Instructions;
         stepWait = step.WaitDays;
         stepOutcome = step.RequireOutcome;
+        stepTemplateId = step.EmailTemplateId;
         stepErrors = null;
         stepMessage = null;
         stepForm = true;
@@ -525,7 +573,7 @@
 
         var request = new SaveSalesSequenceStepRequest(
             s.Id, stepKind, stepTitle.Trim(), editingStep?.Position ?? 0, Clean(stepInstructions), stepWait,
-            stepKind == "call" && stepOutcome, editingStep?.Version);
+            stepKind == "call" && stepOutcome, editingStep?.Version, stepKind == "email" ? stepTemplateId : null);
         busy = true;
         stepMessage = null;
         stepErrors = null;

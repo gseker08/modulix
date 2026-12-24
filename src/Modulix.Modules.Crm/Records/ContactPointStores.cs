@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Localization;
@@ -150,6 +151,11 @@ internal sealed class CompanyContactPointRecordStore(CrmStoreContext context) : 
     protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         CompanyScope.InScopeAsync(Context, record, "companyId", owners, cancellationToken);
 
+    protected override Guid? ParentIdOf(RecordData record) => CompanyScope.IdOf(record.Values["companyId"]);
+
+    protected override Expression<Func<ContactPoint, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        p => p.CompanyId != null && sharedParentIds.Contains(p.CompanyId.Value);
+
     protected override IQueryable<ContactPoint> SameOwner(IQueryable<ContactPoint> source, ContactPoint point) =>
         point.LocationId is { } location
             ? source.Where(p => p.LocationId == location)
@@ -222,6 +228,11 @@ internal sealed class PersonContactPointRecordStore(CrmStoreContext context) : C
         CompanyScope.IdOf(record.Values["contactId"]) is { } contactId
         && await Context.Data.Set<Contact>().AsNoTracking().Where(c => c.Id == contactId)
             .Where(ContactRecordStore.VisibleTo(Context.Data, owners)).AnyAsync(cancellationToken);
+
+    protected override Guid? ParentIdOf(RecordData record) => CompanyScope.IdOf(record.Values["contactId"]);
+
+    protected override Expression<Func<ContactPoint, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        p => p.ContactId != null && sharedParentIds.Contains(p.ContactId.Value);
 
     protected override IQueryable<ContactPoint> SameOwner(IQueryable<ContactPoint> source, ContactPoint point) =>
         source.Where(p => p.ContactId == point.ContactId && p.CompanyContactId == point.CompanyContactId);

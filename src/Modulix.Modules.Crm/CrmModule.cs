@@ -217,6 +217,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string SalesSequenceEnrollment = "crm.sales-sequence-enrollment";
         public const string LeadAssignmentRule = "crm.lead-assignment-rule";
         public const string LeadAssignmentRuleMember = "crm.lead-assignment-rule-member";
+        public const string LeadAssignmentRuleTeam = "crm.lead-assignment-rule-team";
         public const string DuplicateRule = "crm.duplicate-rule";
         public const string DuplicateRuleCondition = "crm.duplicate-rule-condition";
         public const string DuplicateScan = "crm.duplicate-scan";
@@ -1123,7 +1124,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.SalesSequenceStep, "Satış sırası adımı (CRM)", Permissions.SequencesRead, new Dictionary<string, string>
         {
             ["sequenceId"] = "Sıra", ["position"] = "Sıra no", ["kind"] = "Tür", ["title"] = "Başlık", ["instructions"] = "Talimat",
-            ["waitDays"] = "Bekleme günü", ["requireOutcome"] = "Sonuç zorunlu",
+            ["waitDays"] = "Bekleme günü", ["requireOutcome"] = "Sonuç zorunlu", ["emailTemplateId"] = "E-posta şablonu",
         }, "title")
         {
             References = new Dictionary<string, string> { ["sequenceId"] = Entities.SalesSequence },
@@ -1147,6 +1148,13 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.LeadAssignmentRuleMember, "Atama kuralı üyesi (CRM)", Permissions.AssignmentRulesRead, new Dictionary<string, string>
         {
             ["ruleId"] = "Kural", ["userId"] = "Kullanıcı", ["position"] = "Sıra",
+        })
+        {
+            References = new Dictionary<string, string> { ["ruleId"] = Entities.LeadAssignmentRule },
+        },
+        new(Entities.LeadAssignmentRuleTeam, "Atama kuralı ekibi (CRM)", Permissions.AssignmentRulesRead, new Dictionary<string, string>
+        {
+            ["ruleId"] = "Kural", ["teamId"] = "Ekip", ["position"] = "Sıra",
         })
         {
             References = new Dictionary<string, string> { ["ruleId"] = Entities.LeadAssignmentRule },
@@ -1800,6 +1808,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SalesDocumentLinkRecordStore>();
         services.AddScoped<SequenceWorkflowGate>();
         services.AddScoped<SequenceProgress>();
+        services.AddScoped<SequenceEmailRecipients>();
         services.AddScoped<ISequenceWorkflow, SequenceWorkflow>();
         services.AddScoped<IMyWork, MyWork>();
         services.AddScoped<IRecordStore, SalesSequenceRecordStore>();
@@ -1807,6 +1816,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, SalesSequenceEnrollmentRecordStore>();
         services.AddScoped<IRecordStore, LeadAssignmentRuleRecordStore>();
         services.AddScoped<IRecordStore, LeadAssignmentRuleMemberRecordStore>();
+        services.AddScoped<IRecordStore, LeadAssignmentRuleTeamRecordStore>();
         services.AddScoped<IRecordStore, DuplicateRuleRecordStore>();
         services.AddScoped<IRecordStore, DuplicateRuleConditionRecordStore>();
         services.AddScoped<DuplicateRuleEngine>();

@@ -22,3 +22,12 @@ public sealed record ApplyLeadAssignmentRulesRequest(IReadOnlyList<Guid>? Ids = 
 
 /// <summary>Uygulama sonucu: atanan ve atlanan aday sayısı.</summary>
 public sealed record ApplyLeadAssignmentRulesResult(int Assigned, int Skipped);
+
+/// <summary>Kuralın havuzundaki ekip (okuma).</summary>
+public sealed record LeadAssignmentRuleTeamDto(Guid Id, long Version, Guid RuleId, Guid TeamId, int Position);
+
+/// <summary>Havuza ekip ekler ya da sırasını değiştirir; <paramref name="RuleId"/> ve <paramref name="TeamId"/> yalnızca oluştururken kullanılır.</summary>
+public sealed record SaveLeadAssignmentRuleTeamRequest(Guid RuleId, Guid TeamId, int Position = 0, long? Version = null);
+
+/// <summary>Havuza eklenebilecek ekip ve şu anki atanabilir (etkin) üye sayısı.</summary>
+public sealed record LeadAssignmentTeamOptionDto(Guid Id, string Name, int AssignableMemberCount);

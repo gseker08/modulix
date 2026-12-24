@@ -100,6 +100,11 @@ internal sealed class LocationRecordStore(CrmStoreContext context) : CrmRecordSt
     protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         CompanyScope.InScopeAsync(Context, record, "companyId", owners, cancellationToken);
 
+    protected override Guid? ParentIdOf(RecordData record) => CompanyScope.IdOf(record.Values["companyId"]);
+
+    protected override Expression<Func<Location, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        l => sharedParentIds.Contains(l.CompanyId);
+
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(Location entity, JsonObject values, CancellationToken cancellationToken)
     {
         entity.Company = await CompanyScope.RequireCompanyAsync(Context, "companyId", values, cancellationToken);
@@ -199,6 +204,11 @@ internal sealed class AddressRecordStore(CrmStoreContext context) : CrmRecordSto
 
     protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         CompanyScope.InScopeAsync(Context, record, "companyId", owners, cancellationToken);
+
+    protected override Guid? ParentIdOf(RecordData record) => CompanyScope.IdOf(record.Values["companyId"]);
+
+    protected override Expression<Func<Address, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        a => sharedParentIds.Contains(a.CompanyId);
 
     protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(Address entity, JsonObject values, CancellationToken cancellationToken)
     {

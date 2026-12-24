@@ -14,4 +14,10 @@ public interface ITeamDirectory
 
     /// <summary>Verilen kullanıcıların birincil ekibi (kullanıcı → ekip). Hiçbir ekipte olmayan kullanıcı sonuçta yoktur.</summary>
     Task<IReadOnlyDictionary<Guid, Guid>> PrimaryTeamsOfUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Verilen ekiplerin şu anki etkin üyeleri (ekip → kullanıcılar). Destek ve pasif üyelik sayılmaz; departman ekibi, bilinmeyen ya da üyesiz
+    /// ekip sonuçta yoktur.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> ActiveMemberUserIdsAsync(IReadOnlyCollection<Guid> teamIds, CancellationToken cancellationToken);
 }

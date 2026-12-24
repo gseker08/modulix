@@ -58,6 +58,21 @@ public static class LeadAssignmentRulesCore
         return null;
     }
 
+    /// <summary>
+    /// Doğrudan üyeler ile ekiplerden gelen üyeleri tek havuzda birleştirir: kişi bir kez sayılır; doğrudan üyelik sırası önceliklidir,
+    /// yalnız ekipten gelen kişi en küçük ekip sırasını alır.
+    /// </summary>
+    public static IReadOnlyList<AssignmentMember> MergePool(IEnumerable<AssignmentMember> direct, IEnumerable<AssignmentMember> fromTeams)
+    {
+        Dictionary<Guid, int> pool = fromTeams.GroupBy(m => m.UserId).ToDictionary(g => g.Key, g => g.Min(m => m.Position));
+        foreach (AssignmentMember member in direct)
+        {
+            pool[member.UserId] = member.Position;
+        }
+
+        return [.. pool.Select(p => new AssignmentMember(p.Key, p.Value))];
+    }
+
     /// <summary>Kuralın havuzundan uygun kullanıcıyı seçer; kapasitesi dolu üyeler atlanır, uygun üye yoksa boş döner.</summary>
     public static Guid? PickMember(AssignmentRule rule, IReadOnlyList<AssignmentMember> members, Func<Guid, AssignmentLoad?> loadOf)
     {

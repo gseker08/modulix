@@ -83,6 +83,8 @@ internal sealed class LeadAssignmentRuleRecordStore(CrmStoreContext context) : C
         // Havuz kuralın parçasıdır: kuralla birlikte kalkar. Adaydaki AssignedByRuleId izi yabancı anahtarsızdır, eski kimlik olarak kalır.
         var members = await Context.Data.Set<LeadAssignmentRuleMember>().Where(m => m.RuleId == entity.Id).ToListAsync(cancellationToken);
         Context.Data.Set<LeadAssignmentRuleMember>().RemoveRange(members);
+        var teams = await Context.Data.Set<LeadAssignmentRuleTeam>().Where(t => t.RuleId == entity.Id).ToListAsync(cancellationToken);
+        Context.Data.Set<LeadAssignmentRuleTeam>().RemoveRange(teams);
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -162,7 +164,7 @@ internal sealed class LeadAssignmentRuleMemberRecordStore(CrmStoreContext contex
             throw new RecordValidationException([new RecordFieldError("userId", CrmMessages.AssignmentRule.MemberExists)]);
         }
 
-        if (await Context.Data.Set<LeadAssignmentRuleMember>().CountAsync(m => m.RuleId == ruleId.Value, cancellationToken) >= LeadAssignmentRule.MaxMembersPerRule)
+        if (await LeadAssignmentPool.CountRowsAsync(Context, ruleId.Value, cancellationToken) >= LeadAssignmentRule.MaxMembersPerRule)
         {
             throw new RecordValidationException([new RecordFieldError("ruleId", CrmMessages.AssignmentRule.MemberLimit(LeadAssignmentRule.MaxMembersPerRule))]);
         }
@@ -183,6 +185,104 @@ internal sealed class LeadAssignmentRuleMemberRecordStore(CrmStoreContext contex
         {
             int? last = await Context.Data.Set<LeadAssignmentRuleMember>().Where(m => m.RuleId == entity.RuleId)
                 .Select(m => (int?)m.Position).MaxAsync(cancellationToken);
+            entity.Position = (last ?? 0) + 1;
+        }
+    }
+}
+
+/// <summary>Kural havuzunun satır sayısı: 50 sınırı kullanıcı ve ekip satırlarının toplamına uygulanır.</summary>
+internal static class LeadAssignmentPool
+{
+    public static async Task<int> CountRowsAsync(CrmStoreContext context, Guid ruleId, CancellationToken cancellationToken) =>
+        await context.Data.Set<LeadAssignmentRuleMember>().CountAsync(m => m.RuleId == ruleId, cancellationToken)
+        + await context.Data.Set<LeadAssignmentRuleTeam>().CountAsync(t => t.RuleId == ruleId, cancellationToken);
+}
+
+/// <summary>
+/// Atama kuralı havuz ekibi: "crm.lead-assignment-rule-team". İzinler kuralla aynıdır. Ekip yalnızca oluştururken verilir; firmanın ekibi
+/// olmalıdır (departman varsayılan ekibi seçilemez) ve aynı ekip kuralda bir kez bulunur.
+/// </summary>
+internal sealed class LeadAssignmentRuleTeamRecordStore(CrmStoreContext context) : CrmRecordStore<LeadAssignmentRuleTeam>(context)
+{
+    private bool creating;
+
+    public override string EntityKey => CrmModule.Entities.LeadAssignmentRuleTeam;
+
+    protected override string ReadPermission => CrmModule.Permissions.AssignmentRulesRead;
+
+    protected override string WritePermission => CrmModule.Permissions.AssignmentRulesManage;
+
+    protected override bool DefaultsOwnerToCurrentUser => false;
+
+    protected override IReadOnlyList<RecordField<LeadAssignmentRuleTeam>> Fields { get; } =
+    [
+        Field.SharedId<LeadAssignmentRuleTeam>("ruleId", t => t.RuleId),
+        Field.CreateOnlyId<LeadAssignmentRuleTeam>("teamId", t => t.TeamId == Guid.Empty ? null : t.TeamId),
+        Field.Count<LeadAssignmentRuleTeam>("position", t => t.Position, (t, v) => t.Position = v),
+    ];
+
+    protected override IReadOnlyDictionary<string, RecordFilter<LeadAssignmentRuleTeam>> Filters { get; } =
+        new Dictionary<string, RecordFilter<LeadAssignmentRuleTeam>>
+        {
+            ["ruleId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(t => t.RuleId == id) : null,
+        };
+
+    protected override IOrderedQueryable<LeadAssignmentRuleTeam> Order(IQueryable<LeadAssignmentRuleTeam> source) =>
+        source.OrderBy(t => t.RuleId).ThenBy(t => t.Position).ThenBy(t => t.CreatedAt);
+
+    protected override IQueryable<LeadAssignmentRuleTeam> Search(IQueryable<LeadAssignmentRuleTeam> source, string term) => source;
+
+    protected override async Task<(JsonObject Values, bool Linked)> PrepareNewAsync(
+        LeadAssignmentRuleTeam entity, JsonObject values, CancellationToken cancellationToken)
+    {
+        Guid? ruleId = FieldNamed("ruleId").Parse(values["ruleId"]).Value as Guid?;
+        Guid? teamId = FieldNamed("teamId").Parse(values["teamId"]).Value as Guid?;
+        if (ruleId is null)
+        {
+            throw new RecordValidationException([new RecordFieldError("ruleId", ServerMessages.Validation.Required)]);
+        }
+
+        if (teamId is null)
+        {
+            throw new RecordValidationException([new RecordFieldError("teamId", ServerMessages.Validation.Required)]);
+        }
+
+        if (!await Context.Data.Set<LeadAssignmentRule>().AnyAsync(r => r.Id == ruleId.Value, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError("ruleId", CrmMessages.AssignmentRule.RuleNotFound)]);
+        }
+
+        if (!await Context.TeamExistsAsync(teamId.Value, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError("teamId", CrmMessages.AssignmentRule.TeamNotFound)]);
+        }
+
+        if (await Context.Data.Set<LeadAssignmentRuleTeam>().AnyAsync(t => t.RuleId == ruleId.Value && t.TeamId == teamId.Value, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError("teamId", CrmMessages.AssignmentRule.TeamExists)]);
+        }
+
+        if (await LeadAssignmentPool.CountRowsAsync(Context, ruleId.Value, cancellationToken) >= LeadAssignmentRule.MaxMembersPerRule)
+        {
+            throw new RecordValidationException([new RecordFieldError("ruleId", CrmMessages.AssignmentRule.MemberLimit(LeadAssignmentRule.MaxMembersPerRule))]);
+        }
+
+        creating = true;
+        entity.RuleId = ruleId.Value;
+        entity.TeamId = teamId.Value;
+        return (values, false);
+    }
+
+    protected override async Task AppliedAsync(LeadAssignmentRuleTeam entity, JsonObject values, CancellationToken cancellationToken)
+    {
+        bool isNew = creating;
+        creating = false;
+
+        // Sıra verilmezse (0) ekip havuzun sonuna eklenir.
+        if (isNew && entity.Position == 0)
+        {
+            int? last = await Context.Data.Set<LeadAssignmentRuleTeam>().Where(t => t.RuleId == entity.RuleId)
+                .Select(t => (int?)t.Position).MaxAsync(cancellationToken);
             entity.Position = (last ?? 0) + 1;
         }
     }
