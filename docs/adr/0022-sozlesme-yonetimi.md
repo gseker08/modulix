@@ -132,7 +132,7 @@ yok); teslim raporu. Ekranlar tarayıcıda denetlendi (aşağıdaki not), klavye
 | PDF | QuestPDF (Community); tekrarlayan tablo başlığı, imza alanı, "Sayfa x / y", örnek ve taslak uyarısı. İlk sayfa görsel olarak PNG'ye çevrilip denetlendi. |
 | Örnek metin | `ContractTemplateSamples`: hukuki inceleme yapılmamış örnek; şablon ve belgede ÖRNEK olarak işaretlidir. |
 
-**Yapılmadı / sınırlar:** kurum logosu (tenant logo deposu yok), çok dilli şablon çevirisi (şablonda dil alanı var, arayüz çevirisi ayrı iş kalemi), şablon içe/dışa aktarma, WYSIWYG düzenleyici (düz metin düzenleyici ve canlı önizleme var), imza alanı yerleşimi sağlayıcıya bağlı değil (dilim 6). Antivirüs taraması gerekmez; dosyayı sunucu üretir. Ekran tarayıcıda denetlendi (şablon listesi, Belgeler sekmesi, önizleme ve eksik veri uyarısı); klavye/ekran okuyucu denemesi yapılmadı.
+**Yapılmadı / sınırlar:** kurum logosu (tenant logo deposu yok), çok dilli şablon çevirisi (şablonda dil alanı var, arayüz çevirisi ayrı iş kalemi), şablon içe/dışa aktarma, WYSIWYG düzenleyici (düz metin düzenleyici ve canlı önizleme var), imza alanı yerleşimi sağlayıcıya bağlı değil (dilim 6). Antivirüs taraması gerekmez; dosyayı sunucu üretir. Üretilen PDF ortak dosya deposunda saklanır (ADR-0040, sözleşme belgesi eki). Ekran tarayıcıda denetlendi (şablon listesi, Belgeler sekmesi, önizleme ve eksik veri uyarısı); klavye/ekran okuyucu denemesi yapılmadı.
 
 ## Uygulama durumu (beşinci dilim: iç onay)
 

@@ -13,7 +13,10 @@ public class FileScanRulesTests
     private static readonly string[] AllowedLegacyImports = ["Modulix.Modules.Support/Records/SlaScheduler.cs"];
 
     private static readonly string[] AllowedGeneratedWriters =
-        ["Modulix.Modules.Crm/Quotes/QuoteDocumentMove.cs", "Modulix.Modules.Crm/Quotes/QuoteSharingService.cs"];
+    [
+        "Modulix.Modules.Contracts/Lifecycle/ContractDocumentMove.cs", "Modulix.Modules.Contracts/Lifecycle/ContractDocuments.cs",
+        "Modulix.Modules.Crm/Quotes/QuoteDocumentMove.cs", "Modulix.Modules.Crm/Quotes/QuoteSharingService.cs",
+    ];
 
     // Üretilmiş belgeyi sabitleyen yöntem yalnızca sunucunun ürettiği PDF ile çağrılır; çağrı yüzeyi büyümemelidir.
     private static readonly string[] AllowedDocumentStores =

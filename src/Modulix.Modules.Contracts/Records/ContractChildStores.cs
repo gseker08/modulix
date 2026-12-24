@@ -194,8 +194,11 @@ internal sealed class ContractLineRecordStore(ContractsStoreContext context) : C
     }
 }
 
-/// <summary>Sözleşme tarihçesinin salt okunur erişimi. Çağıran, sözleşmenin görünürlüğünü kayıt boru hattında kendisi doğrulamış olmalıdır.</summary>
-internal sealed partial class ContractReader(Core.Contracts.Persistence.IModuleData data)
+/// <summary>
+/// Sözleşme tarihçesinin salt okunur erişimi. Çağıran, sözleşmenin görünürlüğünü kayıt boru hattında kendisi doğrulamış olmalıdır.
+/// Tek istisna <c>UnmovedDocumentsAsync</c>'tir: izlenen satır döner, yalnızca <c>contracts.document-move</c> işi kullanır.
+/// </summary>
+internal sealed partial class ContractReader(Core.Contracts.Persistence.IModuleData data, Core.Contracts.Files.IModuleFiles files)
 {
     public async Task<List<ContractEvent>> HistoryAsync(Guid contractId, CancellationToken cancellationToken) =>
         await data.Set<ContractEvent>().AsNoTracking().Where(e => e.ContractId == contractId).OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync(cancellationToken);

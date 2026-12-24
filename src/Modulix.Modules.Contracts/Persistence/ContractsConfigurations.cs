@@ -217,6 +217,7 @@ internal sealed class ContractDocumentConfiguration : IEntityTypeConfiguration<C
         builder.Property(d => d.Content).IsRequired();
         builder.HasIndex(d => new { d.TenantId, d.ContractId, d.CreatedAt });
         builder.HasIndex(d => new { d.TenantId, d.TemplateId });
+        builder.HasIndex(d => new { d.TenantId, d.CreatedAt }).HasFilter("[FileId] IS NULL").HasDatabaseName("IX_ContractDocuments_Unmoved");
 
         builder.HasOne<Contract>().WithMany().HasForeignKey(d => new { d.TenantId, d.ContractId })
             .HasPrincipalKey(c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Cascade);
