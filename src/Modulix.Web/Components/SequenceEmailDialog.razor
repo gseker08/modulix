@@ -1,5 +1,6 @@
 @* Satış sırasının şablonlu e-posta adımı: alıcıyı sunucu belirler, konu ve ileti şablondan doldurulup kullanıcı onayıyla gönderilir ve
-   adım tamamlanır. Hata durumunda kullanıcı pencereyi kapatıp adımı elle tamamlar. *@
+   adım tamamlanır. Hata durumunda kullanıcı pencereyi kapatıp adımı elle tamamlar. Alıcının açık izni yoksa, adres engelliyse ya da
+   ret bağlantısı üretilemiyorsa gönderme düğmesi çizilmez ve elle tamamlama önerilmez. *@
 @using Modulix.Shared.Templates
 @inject ApiClient Api
 @inject ToastService Toasts
@@ -13,7 +14,7 @@
         }
         else if (problem is not null)
         {
-            <div class="alert alert-warning" role="alert">@problem @Texts.Get("crm.sequences.email.manualHint")</div>
+            <div class="alert alert-warning" role="alert">@problem @(blocked ? null : Texts.Get("crm.sequences.email.manualHint"))</div>
         }
         else
         {
@@ -79,6 +80,7 @@
     private bool loaded;
     private bool busy;
     private bool stale;
+    private bool blocked;
 
     [Parameter, EditorRequired] public Guid EnrollmentId { get; set; }
 
@@ -122,6 +124,24 @@
         if (string.IsNullOrWhiteSpace(recipient))
         {
             return Texts.Get("crm.sequences.email.noRecipient");
+        }
+
+        if (draft.Value.ConsentBlocked)
+        {
+            blocked = true;
+            // "Bilinmiyor" herkese gelir; ret ve engel nedeni yalnız iletişim kayıtlarını görebilen kullanıcıya.
+            return draft.Value.ConsentCode switch
+            {
+                "unknown" => Texts.Get("crm.sequences.email.consentMissing"),
+                { } code => Texts.Get("crm.sequences.email.consentBlocked", MarketingLabels.Reason(code)),
+                null => Texts.Get("crm.sequences.email.consentBlockedGeneric"),
+            };
+        }
+
+        if (!draft.Value.LinkAvailable)
+        {
+            blocked = true;
+            return Texts.Get("crm.sequences.email.linkUnavailable");
         }
 
         var filled = await Api.PostAsync<FilledTemplateDto>($"/api/templates/{draft.Value.TemplateId}/preview",
