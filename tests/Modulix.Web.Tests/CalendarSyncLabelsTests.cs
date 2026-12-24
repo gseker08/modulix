@@ -18,6 +18,23 @@ public class CalendarSyncLabelsTests
         Assert.Equal(expected, CalendarSyncLabels.State(
             new CalendarSyncStatusDto(enabled, configured, connected, null, null, null, needsReconnect, null, null)));
 
+    [Fact]
+    public void State_KendiSaglayicisiTanimsizsaYalnizKesilir()
+    {
+        var status = new CalendarSyncStatusDto(true, true, true, "microsoft", null, null, true, null, null,
+            [new CalendarProviderStatusDto("google", true), new CalendarProviderStatusDto("microsoft", false)]);
+
+        Assert.Equal("disconnect-only", CalendarSyncLabels.State(status));
+        Assert.Equal(["google"], CalendarSyncLabels.ConfiguredProviders(status));
+    }
+
+    [Theory]
+    [InlineData("google", "crm.calendar-sync.provider.google")]
+    [InlineData("microsoft", "crm.calendar-sync.provider.microsoft")]
+    [InlineData(null, "crm.calendar-sync.provider.unknown")]
+    public void ProviderName_AdiCevirir(string? provider, string key) =>
+        Assert.Equal(Texts.Get(key), CalendarSyncLabels.ProviderName(provider));
+
     [Theory]
     [InlineData("invalid-grant", "crm.calendar-sync.error.invalid-grant")]
     [InlineData("token-unreadable", "crm.calendar-sync.error.token-unreadable")]

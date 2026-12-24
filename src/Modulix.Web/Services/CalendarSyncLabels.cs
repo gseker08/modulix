@@ -8,15 +8,35 @@ public static class CalendarSyncLabels
     /// <summary>
     /// Panel durumu: "hidden" (ayar kapalı), "not-configured" (sağlayıcı tanımsız), "none" (bağlı değil),
     /// "connected" (bağlı), "reconnect" (izin yenilenmeli), "disconnect-only" (ayar kapalı ya da sağlayıcı tanımsız ama
-    /// eski bağlantı duruyor: kullanıcı yalnızca kesebilir).
+    /// eski bağlantı duruyor: kullanıcı yalnızca kesebilir). Başka sağlayıcı tanımlı olsa da bağlantının kendi sağlayıcısı
+    /// tanımsızsa yeniden bağlanılamaz; o durumda da "disconnect-only" döner.
     /// </summary>
     public static string State(CalendarSyncStatusDto status) =>
-        status.Connected && (!status.Enabled || !status.Configured) ? "disconnect-only"
+        status.Connected && (!status.Enabled || !status.Configured || !OwnProviderConfigured(status)) ? "disconnect-only"
         : !status.Enabled ? "hidden"
         : !status.Configured ? "not-configured"
         : !status.Connected ? "none"
         : status.NeedsReconnect ? "reconnect"
         : "connected";
+
+    /// <summary>Bağlanma düğmesi çizilecek (bu kurulumda yapılandırılmış) sağlayıcılar.</summary>
+    public static IEnumerable<string> ConfiguredProviders(CalendarSyncStatusDto status) =>
+        status.Providers?.Where(p => p.Configured).Select(p => p.Key) ?? [];
+
+    /// <summary>Sağlayıcı anahtarının ekranda gösterilen adı.</summary>
+    public static string ProviderName(string? provider) => Texts.Get(provider switch
+    {
+        "google" => "crm.calendar-sync.provider.google",
+        "microsoft" => "crm.calendar-sync.provider.microsoft",
+        _ => "crm.calendar-sync.provider.unknown",
+    });
+
+    /// <summary>Sağlayıcının bağlanma düğmesi metni.</summary>
+    public static string ConnectText(string provider) =>
+        Texts.Get(provider == "microsoft" ? "crm.calendar-sync.connect.microsoft" : "crm.calendar-sync.connect");
+
+    private static bool OwnProviderConfigured(CalendarSyncStatusDto status) =>
+        status.Providers?.FirstOrDefault(p => p.Key == status.Provider) is not { Configured: false };
 
     /// <summary>Son eşitleme hatasının sabit kodunu uyarı metnine çevirir; bilinmeyen kod genel metni alır.</summary>
     public static string SyncError(string? code) => Texts.Get(code switch

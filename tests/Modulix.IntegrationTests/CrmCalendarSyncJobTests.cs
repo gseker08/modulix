@@ -399,9 +399,12 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         return new Env(tenant, user, client, code);
     }
 
-    private async Task<HttpClient> LoginAsync(string email)
+    private Task<HttpClient> LoginAsync(string email) => LoginAsync(host, email);
+
+    // Yardımcılar Microsoft sağlayıcısının testleriyle ortaktır.
+    internal static async Task<HttpClient> LoginAsync(WebApplicationFactory<Program> server, string email)
     {
-        var client = host.CreateClient(new WebApplicationFactoryClientOptions
+        var client = server.CreateClient(new WebApplicationFactoryClientOptions
         {
             BaseAddress = new Uri("https://localhost"),
             HandleCookies = true,
@@ -411,22 +414,29 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         return client;
     }
 
-    private async Task SetEnabledAsync(Tenant tenant, string value)
+    private Task SetEnabledAsync(Tenant tenant, string value) => SetEnabledAsync(factory, host, tenant, value);
+
+    internal static async Task SetEnabledAsync(ModulixApiFactory factory, WebApplicationFactory<Program> server, Tenant tenant, string value)
     {
         var admin = await factory.CreateUserAsync(tenant);
         await factory.MakeAdministratorAsync(tenant.Id, admin);
-        using var client = await LoginAsync(admin.Email!);
+        using var client = await LoginAsync(server, admin.Email!);
         SettingDto setting = (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(x => x.Key == SettingKey);
         var response = await client.PutAsJsonAsync("/api/settings", new SaveSettingsRequest(
             new Dictionary<string, SettingWriteDto> { [SettingKey] = new(value, setting.Version) }));
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
     }
 
-    private static async Task<ActivityDto> CreateAsync(
-        Env env, string subject, DateTimeOffset startAt, string? location = null, string? notes = null, bool isPrivate = false)
+    private static Task<ActivityDto> CreateAsync(
+        Env env, string subject, DateTimeOffset startAt, string? location = null, string? notes = null, bool isPrivate = false) =>
+        CreateAsync(env.Client, env.User.Id, subject, startAt, location, notes, isPrivate);
+
+    internal static async Task<ActivityDto> CreateAsync(
+        HttpClient client, Guid ownerId, string subject, DateTimeOffset startAt, string? location = null, string? notes = null,
+        bool isPrivate = false)
     {
-        var response = await env.Client.PostAsJsonAsync("/api/crm/activities", new SaveActivityRequest(
-            subject, Type: ActivityType.Meeting, Notes: notes, OwnerId: env.User.Id, StartAt: startAt, EndAt: startAt.AddHours(1),
+        var response = await client.PostAsJsonAsync("/api/crm/activities", new SaveActivityRequest(
+            subject, Type: ActivityType.Meeting, Notes: notes, OwnerId: ownerId, StartAt: startAt, EndAt: startAt.AddHours(1),
             TimeZone: "Europe/Istanbul", Location: location, IsPrivate: isPrivate));
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<ActivityDto>())!;
@@ -457,7 +467,7 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         CountAsync(tenantId, $"SELECT COUNT(*) AS [Value] FROM [crm].[CalendarConnections] WHERE [TenantId] = {tenantId} AND [ProtectedRefreshToken] IS NOT NULL");
 
     // Bağlantılar bağlanma kodundan ayırt edilir: belirteçler kodu taşır.
-    private sealed class FakeGoogle
+    internal sealed class FakeGoogle
     {
         private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, JsonNode>> events = new();
         private readonly ConcurrentDictionary<string, ConcurrentQueue<(string Method, string Path, string Query)>> requests = new();
@@ -551,7 +561,7 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
     }
 
-    private sealed class ForwardingHandler(FakeGoogle google) : HttpMessageHandler
+    internal sealed class ForwardingHandler(FakeGoogle google) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             google.HandleAsync(request);

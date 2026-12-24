@@ -1,4 +1,4 @@
-@* Kişisel takvim hesabı bağlantısı (Google OAuth): durum sorgulanır, bağlanılır ya da bağlantı kesilir.
+@* Kişisel takvim hesabı bağlantısı (Google ya da Outlook; OAuth): durum sorgulanır, bağlanılır ya da bağlantı kesilir.
    Belirteç istemciye gelmez; kurallar sunucudadır (/api/crm/calendar-sync). Ayar kapalıysa panel çizilmez; eski bağlantı duruyorsa yalnız kesme sunulur. *@
 @using Modulix.Shared.Crm
 @inject ApiClient Api
@@ -30,7 +30,12 @@
                 @if (state == "none")
                 {
                     <p class="text-muted">@Texts.Get("crm.calendar-sync.none")</p>
-                    <button type="button" class="btn btn-tonal" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="ConnectAsync">@Texts.Get("crm.calendar-sync.connect")</button>
+                    <div class="d-flex gap-2 flex-wrap">
+                        @foreach (string provider in CalendarSyncLabels.ConfiguredProviders(status))
+                        {
+                            <button type="button" class="btn btn-tonal" disabled="@saving" aria-busy="@(saving ? "true" : "false")" @onclick="() => ConnectAsync(provider)">@CalendarSyncLabels.ConnectText(provider)</button>
+                        }
+                    </div>
                 }
                 else
                 {
@@ -39,7 +44,7 @@
                         <div class="alert alert-warning" role="alert">@Texts.Get("crm.calendar-sync.reconnect-warning")</div>
                     }
 
-                    <p>@Texts.Get("crm.calendar-sync.connected", status.AccountEmail ?? "—", status.ConnectedAt is { } connectedAt ? CrmLabels.Time(connectedAt) : "—")</p>
+                    <p>@Texts.Get("crm.calendar-sync.connected", status.AccountEmail ?? "—", status.ConnectedAt is { } connectedAt ? CrmLabels.Time(connectedAt) : "—", CalendarSyncLabels.ProviderName(status.Provider))</p>
                     <p class="text-muted">@(status.LastSyncedAt is { } syncedAt ? Texts.Get("crm.calendar-sync.last-synced", CrmLabels.Time(syncedAt)) : Texts.Get("crm.calendar-sync.never-synced"))</p>
                     @* Yeniden bağlanma durumunda üstteki uyarı yeterlidir. *@
                     @if (state == "connected" && !string.IsNullOrEmpty(status.LastSyncError))
@@ -93,11 +98,11 @@
         loading = false;
     }
 
-    private async Task ConnectAsync()
+    private async Task ConnectAsync(string provider)
     {
         if (saving) { return; }
         saving = true;
-        ApiResult<CalendarSyncConnectDto> result = await Api.PostAsync<CalendarSyncConnectDto>($"{Url}/connect/google", new { });
+        ApiResult<CalendarSyncConnectDto> result = await Api.PostAsync<CalendarSyncConnectDto>($"{Url}/connect/{Uri.EscapeDataString(provider)}", new { });
         if (result.Value is { } connect)
         {
             // Sayfa sağlayıcıya gidiyor; düğme meşgul kalır.
@@ -112,7 +117,7 @@
     // Sunucu etkin bağlantı varken yenisini başlatmaz: önce bozuk bağlantı kesilir.
     private async Task ReconnectAsync()
     {
-        if (saving) { return; }
+        if (saving || status?.Provider is not { } provider) { return; }
         saving = true;
         ApiResult<bool> result = await Api.DeleteAsync(Url);
         saving = false;
@@ -122,7 +127,7 @@
             return;
         }
 
-        await ConnectAsync();
+        await ConnectAsync(provider);
         if (!saving)
         {
             await LoadAsync();

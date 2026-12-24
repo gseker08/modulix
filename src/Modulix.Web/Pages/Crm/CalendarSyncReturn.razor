@@ -66,7 +66,7 @@
         }
 
         ApiResult<CalendarSyncStatusDto> result = await Api.PostAsync<CalendarSyncStatusDto>(
-            "/api/crm/calendar-sync/connect/google/complete", new CompleteCalendarSyncRequest(code, state));
+            "/api/crm/calendar-sync/connect/complete", new CompleteCalendarSyncRequest(code, state));
         if (result.IsSuccess)
         {
             Toasts.Success(Texts.Get("crm.calendar-sync.completed"));

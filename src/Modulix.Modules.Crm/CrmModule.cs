@@ -823,7 +823,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.CalendarSyncEnabled, "Takvim eşitleme", "CRM Aktivite", SettingType.Choice, "false")
         {
-            Description = "Evet seçilirse kullanıcılar kişisel takvim hesabını (Google) Modulix'e bağlayabilir; sorumlusu oldukları aktiviteler bu takvime yazılır, yani veri Google'a gider. Varsayılan hayırdır; kapalıyken yeni bağlantı kurulamaz ve takvime yazılmaz, mevcut bağlantılar kesilebilir.",
+            Description = "Evet seçilirse kullanıcılar kişisel takvim hesabını (Google ya da Outlook) Modulix'e bağlayabilir; sorumlusu oldukları aktiviteler bu takvime yazılır, yani veri Google'a ya da Microsoft'a gider. Varsayılan hayırdır; kapalıyken yeni bağlantı kurulamaz ve takvime yazılmaz, mevcut bağlantılar kesilebilir.",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
         new(SettingKeys.EmailBccEnabled, "BCC ile e-posta kaydı", "CRM E-posta", SettingType.Choice, "false")
@@ -1538,7 +1538,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         ModuleJobDefinition.For<LeadScoreJob>(LeadScoreJob.JobKey, TimeSpan.FromMinutes(5), LeadScoreJob.Identity),
         ModuleJobDefinition.For<DuplicateScanCleanupJob>(DuplicateScanCleanupJob.JobKey, TimeSpan.FromHours(24), DuplicateScanCleanupJob.Identity),
         ModuleJobDefinition.For<EmailBccCleanupJob>(EmailBccCleanupJob.JobKey, TimeSpan.FromHours(1), EmailBccCleanupJob.Identity),
-        // CRM aktivitelerini bağlı Google takvimlerine tek yönlü yazar.
+        // CRM aktivitelerini bağlı Google ve Outlook takvimlerine tek yönlü yazar.
         ModuleJobDefinition.For<CalendarSyncJob>(CalendarSyncJob.JobKey, TimeSpan.FromSeconds(300), CalendarSyncJob.Identity),
         // Zamanlı ve yinelenen toplu silme (ADR-0072): sahibin yetkisiyle çalışır. Salt okunur lisansta da çağrılır (RequiresWritableModule kapalı): iş
         // sahip yetkisi çağrısında "module-not-writable" ile durdurulur ve sahibe haber verilir; sessizce takılı kalmaz.
