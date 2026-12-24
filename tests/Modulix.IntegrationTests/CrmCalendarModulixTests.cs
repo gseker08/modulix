@@ -220,16 +220,20 @@ public sealed class CrmCalendarModulixTests : IClassFixture<ModulixApiFactory>
     {
         var env = await StartAsync();
         await RunAsync(env.Tenant.Id);
+        Google.AddEvent(env.Code, env.CalendarId, "İlk", WholeHour(3));
+        await RunAsync(env.Tenant.Id);
         await factory.CreateRoleAsync(env.Tenant.Id, [CompaniesRead, ActivitiesRead], RecordScope.All, env.User);
-        Google.AddEvent(env.Code, env.CalendarId, "Toplantı", WholeHour(3));
+        Google.AddEvent(env.Code, env.CalendarId, "Toplantı", WholeHour(4));
+        int listings = env.ModulixListings;
 
         await RunAsync(env.Tenant.Id);
 
         Guid tenantId = env.Tenant.Id;
-        // Olay okundu (tur çalıştı) ama kayıt reddedildi.
+        // Takvim listelendi (tur çalıştı) ama yeni olay tek tek okunmadı.
+        Assert.True(env.ModulixListings > listings);
         Assert.Equal(1, env.SingleReads);
-        Assert.Equal(0, await ActivityCountAsync(tenantId));
-        Assert.Equal(0, await CountAsync(tenantId, $"SELECT COUNT(*) AS [Value] FROM [crm].[CalendarEventLinks] WHERE [TenantId] = {tenantId}"));
+        Assert.Equal(1, await ActivityCountAsync(tenantId));
+        Assert.Equal(1, await CountAsync(tenantId, $"SELECT COUNT(*) AS [Value] FROM [crm].[CalendarEventLinks] WHERE [TenantId] = {tenantId}"));
     }
 
     // ---- Ek kapsam, kayıp takvim, yeniden bağlanma, ayar ----
@@ -321,6 +325,121 @@ public sealed class CrmCalendarModulixTests : IClassFixture<ModulixApiFactory>
         Assert.False(status.NeedsExtraPermission);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Reconnect_without_setting_or_extra_scope_does_not_copy_imported_events(bool create, bool grantRequested)
+    {
+        var env = await StartAsync();
+        await RunAsync(env.Tenant.Id);
+        string eventId = Google.AddEvent(env.Code, env.CalendarId, "İçeri alınan", WholeHour(3));
+        await RunAsync(env.Tenant.Id);
+        Assert.Equal(1, await ActivityCountAsync(env.Tenant.Id));
+        Assert.Equal(HttpStatusCode.NoContent, (await env.Client.DeleteAsync(Sync)).StatusCode);
+        await Jobs.SetEnabledAsync(factory, host, env.Tenant, create ? "true" : "false", CreateKey);
+        await CompleteAsync(env.Client, "google", env.Code, grantRequested);
+        await Jobs.CreateAsync(env.Client, env.User.Id, "CRM toplantısı", DateTimeOffset.UtcNow.AddDays(2));
+
+        await RunAsync(env.Tenant.Id);
+        await RunAsync(env.Tenant.Id);
+
+        // Birincil takvime yalnız CRM aktivitesi yazılır; içeri alınanın bağı yeni bağlantıdadır.
+        Assert.Equal("CRM toplantısı", Assert.Single(env.Events).Value["summary"]!.GetValue<string>());
+        Assert.True(env.ModulixEvents.ContainsKey(eventId));
+        Guid tenantId = env.Tenant.Id;
+        Assert.Equal(1, await CountAsync(
+            tenantId,
+            $"SELECT COUNT(*) AS [Value] FROM [crm].[CalendarEventLinks] AS l JOIN [crm].[CalendarConnections] AS c ON c.[Id] = l.[ConnectionId] WHERE l.[TenantId] = {tenantId} AND l.[ExternalEventId] = {eventId} AND c.[RevokedAt] IS NULL"));
+    }
+
+    // ---- Gizlilik, birikme ve kayıp takvim ----
+
+    [Fact]
+    public async Task Imported_event_made_private_is_not_written_to_crm()
+    {
+        var env = await StartAsync();
+        await RunAsync(env.Tenant.Id);
+        string eventId = Google.AddEvent(env.Code, env.CalendarId, "Toplantı", WholeHour(3));
+        await RunAsync(env.Tenant.Id);
+        Guid id = await SingleActivityIdAsync(env.Tenant.Id);
+        int reads = env.SingleReads;
+        Google.ChangeIn(env.Code, env.CalendarId, eventId, e =>
+        {
+            e["visibility"] = "private";
+            e["summary"] = "Doktor randevusu";
+        });
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.True(env.SingleReads > reads);
+        Assert.Equal("Toplantı", (await ReadAsync(env, id)).Subject);
+        Assert.Equal("Doktor randevusu", env.ModulixEvents[eventId]["summary"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Microsoft_patch_of_an_imported_event_keeps_sensitivity_and_show_as()
+    {
+        var env = await ConnectAsync("microsoft");
+        await RunAsync(env.Tenant.Id);
+        string calendarId = Microsoft365.CalendarsOf(env.Code).Keys.Single();
+        Microsoft365.AddEvent(env.Code, calendarId, "Toplantı", WholeHour(3).UtcDateTime);
+        await RunAsync(env.Tenant.Id);
+        Guid imported = await SingleActivityIdAsync(env.Tenant.Id);
+        ActivityDto own = await Jobs.CreateAsync(env.Client, env.User.Id, "CRM toplantısı", DateTimeOffset.UtcNow.AddDays(2));
+        await RunAsync(env.Tenant.Id);
+        DateTimeOffset later = DateTimeOffset.UtcNow.AddMinutes(1);
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = {"İçeri yeni"}, [UpdatedAt] = {later} WHERE [Id] = {imported}");
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = {"Birincil yeni"}, [UpdatedAt] = {later} WHERE [Id] = {own.Id}");
+
+        await RunAsync(env.Tenant.Id);
+
+        var patches = Microsoft365.RequestsOf(env.Code).Where(r => r.Method == "PATCH").Select(r => JsonNode.Parse(r.Body)!.AsObject()).ToList();
+        JsonObject modulix = patches.Single(p => p["subject"]!.GetValue<string>() == "İçeri yeni");
+        Assert.False(modulix.ContainsKey("sensitivity"));
+        Assert.False(modulix.ContainsKey("showAs"));
+        JsonObject primary = patches.Single(p => p["subject"]!.GetValue<string>() == "Birincil yeni");
+        Assert.True(primary.ContainsKey("sensitivity"));
+        Assert.True(primary.ContainsKey("showAs"));
+    }
+
+    [Fact]
+    public async Task New_event_backlog_does_not_hold_primary_patches()
+    {
+        var env = await StartAsync();
+        await RunAsync(env.Tenant.Id);
+        ActivityDto own = await Jobs.CreateAsync(env.Client, env.User.Id, "CRM toplantısı", DateTimeOffset.UtcNow.AddDays(2));
+        await RunAsync(env.Tenant.Id);
+        for (int i = 0; i < 12; i++)
+        {
+            Google.AddEvent(env.Code, env.CalendarId, $"Olay {i}", WholeHour(3).AddHours(i));
+        }
+
+        DateTimeOffset later = DateTimeOffset.UtcNow.AddMinutes(1);
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = {"Yeni konu"}, [UpdatedAt] = {later} WHERE [Id] = {own.Id}");
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(11, await ActivityCountAsync(env.Tenant.Id));
+        Assert.Equal("Yeni konu", env.Events.Values.Single()["summary"]!.GetValue<string>());
+        Assert.Equal("inbound-backlog", (await StatusAsync(env)).LastSyncError);
+    }
+
+    [Fact]
+    public async Task Deleted_microsoft_modulix_calendar_is_reported()
+    {
+        var env = await ConnectAsync("microsoft");
+        await RunAsync(env.Tenant.Id);
+        Assert.False((await StatusAsync(env)).ModulixCalendarMissing);
+        Assert.True(Microsoft365.CalendarsOf(env.Code).TryRemove(Microsoft365.CalendarsOf(env.Code).Keys.Single(), out _));
+
+        await RunAsync(env.Tenant.Id);
+
+        CalendarSyncStatusDto status = await StatusAsync(env);
+        Assert.True(status.ModulixCalendarMissing);
+        Assert.Equal("modulix-calendar-missing", status.LastSyncError);
+        Assert.Empty(Microsoft365.CalendarsOf(env.Code));
+    }
+
     // ---- Tenant izolasyonu ----
 
     [Fact]
@@ -361,6 +480,9 @@ public sealed class CrmCalendarModulixTests : IClassFixture<ModulixApiFactory>
         public int CalendarPosts => Requests.Count(r => r.Method == "POST" && r.Path.EndsWith("/calendar/v3/calendars", StringComparison.Ordinal));
 
         public int SingleReads => Requests.Count(r => r.Method == "GET" && r.Path.Contains("/events/", StringComparison.Ordinal));
+
+        public int ModulixListings => Requests.Count(
+            r => r.Method == "GET" && r.Path.EndsWith($"/calendars/{CalendarId}/events", StringComparison.Ordinal));
 
         public int Count(string method) => Requests.Count(r => r.Method == method);
     }

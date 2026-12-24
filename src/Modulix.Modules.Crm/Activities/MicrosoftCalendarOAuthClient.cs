@@ -215,6 +215,14 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     public async Task<CalendarWrite> PatchEventAsync(
         string accessToken, string eventId, string body, CancellationToken cancellationToken, string? calendarId = null)
     {
+        // Modulix takvimindeki olay kullanıcının kendi olayıdır: gizlilik ve meşguliyet seçimi ezilmez (içerik özeti değişmez).
+        if (calendarId is not null && ParseObject(body) is { } patch)
+        {
+            patch.Remove("sensitivity");
+            patch.Remove("showAs");
+            body = patch.ToJsonString();
+        }
+
         (CalendarCallResult result, string? response) = await SendAsync(
             HttpMethod.Patch, $"{EventsUrl}/{Uri.EscapeDataString(eventId)}", accessToken, body, cancellationToken);
         return new CalendarWrite(result, UpdatedOf(response));

@@ -21,6 +21,9 @@ internal enum CalendarInboundState
     /// <summary>Çağrı hakkı bitti, okunacak değişiklik kaldı: bu turda yama yapılmaz.</summary>
     Backlog,
 
+    /// <summary>Bağlı olaylar işlendi, oluşturulacak yeni olay kaldı: yazma sürer.</summary>
+    NewBacklog,
+
     /// <summary>Sağlayıcı çağrısı başarısız (<see cref="CalendarInboundResult.Error"/>).</summary>
     Failed,
 
@@ -83,15 +86,18 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         bool conflicted = false;
-        int created = 0;
+        // Yeni olaylar bağlı olanlardan sonra işlenir: oluşturma bağlı olayların okuma hakkını tüketmez.
+        var pending = new List<CalendarChange>();
         string? page = null;
         // Görülen en son damga: liste damgaya göre sıralıysa bundan öncekilerin hepsi işlenmiştir.
         DateTimeOffset reached = since;
+        // İmleç henüz oluşturulmamış yeni olayın ötesine geçmez.
+        DateTimeOffset Safe() => pending.Count > 0 ? pending[0].UpdatedAt ?? since : reached;
         do
         {
             if (!tryTake())
             {
-                return await BacklogAsync(connection.Id, calendarId, provider, since, reached, conflicted, cancellationToken);
+                return await BacklogAsync(connection.Id, calendarId, provider, since, Safe(), conflicted, cancellationToken);
             }
 
             CalendarChangePage changes = await provider.ListChangesAsync(accessToken, since, page, cancellationToken, calendarId);
@@ -125,42 +131,7 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
                         continue;
                     }
 
-                    // Aşımda imleç bu olayın ötesine geçmez.
-                    if (created >= MaxNewPerRun || !tryTake())
-                    {
-                        return await BacklogAsync(connection.Id, calendarId, provider, since, reached, conflicted, cancellationToken);
-                    }
-
-                    CalendarRead found = await provider.GetEventAsync(accessToken, change.Id, cancellationToken, calendarId);
-                    if (found.Result is CalendarCallResult.RateLimited or CalendarCallResult.Unavailable or CalendarCallResult.Forbidden)
-                    {
-                        return new CalendarInboundResult(CalendarInboundState.Failed, found.Result);
-                    }
-
-                    if (found.Event is not { } fresh
-                        || CalendarActivitySource.NewActivity(fresh, connection.ConnectedAt, pass.Untitled) is not { } values)
-                    {
-                        continue;
-                    }
-
-                    OwnerRunResult<RecordError?> outcome = await CreateAsync(
-                        tenantId, connection, provider, busy, calendarId, change.Id, fresh, values, fresh.UpdatedAt ?? change.UpdatedAt,
-                        cancellationToken);
-                    if (!outcome.Ran || outcome.Value?.Code is RecordErrorCode.NoActiveTenant or RecordErrorCode.FeatureNotLicensed)
-                    {
-                        return new CalendarInboundResult(CalendarInboundState.Stopped);
-                    }
-
-                    // Kalıcı ret (izin, doğrulama): bağ yazılmaz, tur sürer.
-                    if (outcome.Value is null)
-                    {
-                        created++;
-                    }
-                    else if (outcome.Value.Code == RecordErrorCode.Conflict)
-                    {
-                        conflicted = true;
-                    }
-
+                    pending.Add(change);
                     continue;
                 }
 
@@ -193,7 +164,7 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
 
                 if (!tryTake())
                 {
-                    return await BacklogAsync(connection.Id, calendarId, provider, since, reached, conflicted, cancellationToken);
+                    return await BacklogAsync(connection.Id, calendarId, provider, since, Safe(), conflicted, cancellationToken);
                 }
 
                 CalendarRead read = await provider.GetEventAsync(accessToken, link.ExternalEventId, cancellationToken, calendarId);
@@ -218,6 +189,13 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
                 if (external.Cancelled)
                 {
                     await DetachAsync(link, hash, updatedAt, cancellationToken);
+                    continue;
+                }
+
+                // İçeri alınmış olay sonradan özel/gizli yapıldıysa içeriği CRM'e yazılmaz.
+                if (link.ExternalCalendarId is not null && external.Restricted)
+                {
+                    await StampAsync(link, updatedAt, clearHash: false, cancellationToken);
                     continue;
                 }
 
@@ -300,9 +278,67 @@ internal sealed class CalendarInbound(IModuleData data, IOwnerAuthorityScopes ow
         }
         while (page is not null);
 
+        // Oluşturulamayan ilk yeni olayın damgası; doluysa imleç bunun ötesine geçmez.
+        bool deferred = false;
+        DateTimeOffset hold = since;
+        if (pass.Untitled is { } untitled && calendarId is not null)
+        {
+            int created = 0;
+            foreach (CalendarChange change in pending)
+            {
+                if (created >= MaxNewPerRun || !tryTake())
+                {
+                    hold = deferred ? hold : change.UpdatedAt ?? since;
+                    deferred = true;
+                    break;
+                }
+
+                CalendarRead found = await provider.GetEventAsync(accessToken, change.Id, cancellationToken, calendarId);
+                if (found.Result is CalendarCallResult.RateLimited or CalendarCallResult.Unavailable or CalendarCallResult.Forbidden)
+                {
+                    return new CalendarInboundResult(CalendarInboundState.Failed, found.Result);
+                }
+
+                if (found.Event is not { } fresh
+                    || CalendarActivitySource.NewActivity(fresh, connection.ConnectedAt, untitled) is not { } values)
+                {
+                    continue;
+                }
+
+                OwnerRunResult<RecordError?> outcome = await CreateAsync(
+                    tenantId, connection, provider, busy, calendarId, change.Id, fresh, values, fresh.UpdatedAt ?? change.UpdatedAt,
+                    cancellationToken);
+                if (!outcome.Ran || outcome.Value?.Code is RecordErrorCode.NoActiveTenant or RecordErrorCode.FeatureNotLicensed)
+                {
+                    return new CalendarInboundResult(CalendarInboundState.Stopped);
+                }
+
+                // Kalıcı ret (doğrulama, zorunlu özel alan): bağ yazılmaz, tur sürer.
+                if (outcome.Value is null)
+                {
+                    created++;
+                }
+                else if (outcome.Value.Code == RecordErrorCode.Conflict)
+                {
+                    hold = deferred ? hold : change.UpdatedAt ?? since;
+                    deferred = true;
+                }
+            }
+        }
+
         if (conflicted)
         {
             return new CalendarInboundResult(CalendarInboundState.Incomplete);
+        }
+
+        if (deferred)
+        {
+            if (provider.ChangesOrderedByUpdate && hold > since)
+            {
+                await SetCursorAsync(connection.Id, calendarId, hold, cancellationToken);
+            }
+
+            return new CalendarInboundResult(CalendarInboundState.NewBacklog);
         }
 
         DateTimeOffset next = startedAt - Overlap;
