@@ -2,6 +2,7 @@ using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
@@ -86,6 +87,9 @@ internal sealed class ContractSignatures(
     TimeProvider time,
     IContractDocuments documents,
     IContractSignatureProviders providers,
+    IModuleFiles files,
+    IFileLimits limits,
+    IFileScanGate scanGate,
     IContractPolicyProvider? policy = null) : IContractSignatures
 {
     private const string Key = ContractsModule.Entities.Contract;
@@ -110,7 +114,8 @@ internal sealed class ContractSignatures(
         }
 
         return await reader.SignatureFileAsync(contractId, fileId, cancellationToken) is { } file
-            ? RecordResult<SignatureFileContent>.Ok(new SignatureFileContent(file.Id, file.FileName, file.ContentType, file.Content, file.Sha256))
+            && await reader.EvidenceContentAsync(file.FileId, file.Content, cancellationToken) is { } content
+            ? RecordResult<SignatureFileContent>.Ok(new SignatureFileContent(file.Id, file.FileName, file.ContentType, content, file.Sha256))
             : RecordResult<SignatureFileContent>.Fail(RecordErrorCode.NotFound, ContractsMessages.Contract.FileNotFound);
     }
 
@@ -272,6 +277,11 @@ internal sealed class ContractSignatures(
         {
             errors.Add(new RecordFieldError("file", fileError));
         }
+        else if (input.Content.Length > limits.MaxFileBytes)
+        {
+            // Depo sınırı modül kuralından küçük olabilir; aşan dosya tarayıcıya ve depoya gitmeden reddedilir.
+            errors.Add(new RecordFieldError("file", ContractsMessages.Signature.FileAboveUploadLimit));
+        }
 
         var now = time.GetUtcNow();
         var today = ContractPeriod.Today(now, Zone(loaded.Policy));
@@ -290,7 +300,15 @@ internal sealed class ContractSignatures(
         }
 
         var signedAt = new DateTimeOffset(input.SignedOn.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
-        var file = new NewSignatureFile(SignatureFileRules.SafeName(input.FileName), contentType, input.Content, Convert.ToHexString(SHA256.HashData(input.Content)));
+        // Tarama bütün denetimlerden sonra ve işlem açılmadan önce (ağ çağrısı); ret halinde hiçbir şey yazılmaz.
+        var fileName = SignatureFileRules.SafeName(input.FileName);
+        var scan = await scanGate.ScanAsync(new RecordRef(Key, contractId), fileName, input.Content, cancellationToken);
+        if (scan.Content is not { } scanned)
+        {
+            return RecordResult<ContractSignatureOverview>.Fail(RecordErrorCode.ValidationFailed, scan.Error!, [new RecordFieldError("file", scan.Error!)]);
+        }
+
+        var file = new NewSignatureFile(fileName, contentType, scanned, Convert.ToHexString(SHA256.HashData(scanned.Content.Span)));
         var after = infos.Select(i => i.Id == signatoryId ? i with { Status = SignatoryStatus.Signed } : i).ToList();
         var actor = tenant.Current?.UserId;
         var change = new SignatoryChange(signatoryId, SignatoryStatus.Signed, SignedAt: signedAt, Assurance: SignatureAssurance.ManualScan, VerifiedBy: actor, VerifiedAt: now, AttachFile: true);
@@ -611,7 +629,7 @@ internal sealed class ContractSignatures(
         return await CommitAsync(
             state.Loaded, null, permissions, ContractEventKinds.SignatureExpired, "İmza isteğinin süresi doldu.", Set(("signatureStatus", SignatureStatus.Expired)),
             (ctx, contract, ct) => ContractSignatureWriter.ApplyAsync(
-                ctx, contract, new SignatureMutation(state.Request.Id, changes, SignatureRequestStatus.Expired, "İmza isteğinin süresi doldu.", null, sequence, events), ct),
+                ctx, contract, new SignatureMutation(state.Request.Id, changes, SignatureRequestStatus.Expired, "İmza isteğinin süresi doldu.", null, sequence, events), files, ct),
             cancellationToken);
     }
 
@@ -689,7 +707,7 @@ internal sealed class ContractSignatures(
             request.Id, allChanges, changes.Count == 0 ? null : status, status is SignatureRequestStatus.Rejected ? mutationClose : null, completedAt, sequence, allEvents, file, markSigned);
         return await CommitAsync(
             state.Loaded, null, permissions, eventKind, events.FirstOrDefault()?.Note, values,
-            (ctx, contract, ct) => ContractSignatureWriter.ApplyAsync(ctx, contract, mutation, ct), cancellationToken);
+            (ctx, contract, ct) => ContractSignatureWriter.ApplyAsync(ctx, contract, mutation, files, ct), cancellationToken);
     }
 
     private async Task<RecordResult<RecordData>> CommitAsync(

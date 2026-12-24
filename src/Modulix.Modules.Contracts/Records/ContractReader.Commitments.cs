@@ -24,6 +24,15 @@ internal sealed partial class ContractReader
     public Task<ContractCommitmentFile?> CommitmentFileAsync(Guid occurrenceId, Guid fileId, CancellationToken cancellationToken) =>
         data.Set<ContractCommitmentFile>().AsNoTracking().SingleOrDefaultAsync(f => f.OccurrenceId == occurrenceId && f.Id == fileId, cancellationToken);
 
+    /// <summary>İçeriği hâlâ satırda duran ve yükleme sınırını aşmayan taahhüt kanıtları (eski önce). <b>İzlenen</b> satırlardır: yalnızca taşıma işi kullanır.</summary>
+    public async Task<List<ContractCommitmentFile>> UnmovedCommitmentFilesAsync(int take, long maxBytes, CancellationToken cancellationToken) =>
+        await data.Set<ContractCommitmentFile>().Where(f => f.FileId == null && f.SizeBytes > 0 && f.SizeBytes <= maxBytes)
+            .OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Take(take).ToListAsync(cancellationToken);
+
+    /// <summary>Yükleme sınırını aştığı için taşınmayan taahhüt kanıtı sayısı.</summary>
+    public Task<int> OversizedCommitmentFileCountAsync(long maxBytes, CancellationToken cancellationToken) =>
+        data.Set<ContractCommitmentFile>().CountAsync(f => f.FileId == null && f.SizeBytes > maxBytes, cancellationToken);
+
     /// <summary>Sözleşme numarası ve başlığı (iş listesi gösterimi).</summary>
     public async Task<Dictionary<Guid, (string Number, string Title)>> ContractNamesAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken) =>
         await data.Set<Contract>().AsNoTracking().Where(c => contractIds.Contains(c.Id)).Select(c => new { c.Id, c.Number, c.Title })

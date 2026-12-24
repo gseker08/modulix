@@ -24,7 +24,8 @@ namespace Modulix.Modules.Contracts.Endpoints;
 /// İmza uç noktaları (ADR-0022, dilim 6).
 /// <list type="bullet">
 ///   <item><b>İç uçlar</b> (<c>/api/contracts/contracts/{id}/signature...</c>): oturumlu; izinler serviste denetlenir (kayıt bulunduktan sonra: kapsam dışı 404, izinsiz 403).
-///   Manuel imza kanıtı JSON içinde base64 gelir (PDF/PNG/JPEG, en fazla 10 MB; dosya imzası denetlenir) ve her zaman indirme olarak sunulur.</item>
+///   Manuel imza kanıtı JSON içinde base64 gelir (PDF/PNG/JPEG, en fazla 10 MB; dosya imzası denetlenir) ve her zaman indirme olarak sunulur.
+///   Yeni dosya zararlı içerik taramasından geçer; ret 422 ve <c>file</c> alan hatasıdır (ADR-0040 K3).</item>
 ///   <item><b>Sağlayıcı webhook'u</b> (<c>POST /api/public/contracts/signature/{provider}/events</c>): oturumsuz; kimlik doğrulama HMAC-SHA256 imzasıdır
 ///   (<c>X-Modulix-Timestamp</c>, <c>X-Modulix-Signature</c>; zaman damgası 5 dakika içinde olmalı, tekrar saldırısını sınırlar). Gizli anahtar yapılandırmadan gelir
 ///   (<c>ContractSignature:{Sağlayıcı}:WebhookSecret</c>); yoksa uç nokta o sağlayıcı için kapalıdır (404). Tenant, isteğin sağlayıcı referansından çözülür ve istek

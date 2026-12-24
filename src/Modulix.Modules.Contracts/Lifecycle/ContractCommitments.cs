@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Modules.Crm.Contracts.Activities;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Contracts.Domain;
@@ -88,6 +89,9 @@ internal sealed class ContractCommitments(
     ContractReader reader,
     ITenantContextAccessor tenant,
     TimeProvider time,
+    IModuleFiles files,
+    IFileLimits limits,
+    IFileScanGate scanGate,
     IContractPolicyProvider? policy = null,
     IFollowUpActivities? followUps = null) : IContractCommitments
 {
@@ -136,7 +140,8 @@ internal sealed class ContractCommitments(
 
         var occurrence = (await reader.OccurrencesOfAsync([commitmentId], cancellationToken)).FirstOrDefault(o => o.Id == occurrenceId);
         return occurrence is not null && await reader.CommitmentFileAsync(occurrenceId, fileId, cancellationToken) is { } file
-            ? RecordResult<CommitmentFileContent>.Ok(new CommitmentFileContent(file.Id, file.FileName, file.ContentType, file.Content, file.Sha256))
+            && await reader.EvidenceContentAsync(file.FileId, file.Content, cancellationToken) is { } content
+            ? RecordResult<CommitmentFileContent>.Ok(new CommitmentFileContent(file.Id, file.FileName, file.ContentType, content, file.Sha256))
             : RecordResult<CommitmentFileContent>.Fail(RecordErrorCode.NotFound, ContractsMessages.Contract.FileNotFound);
     }
 
@@ -166,11 +171,18 @@ internal sealed class ContractCommitments(
         if (input.ActualValue is < 0) { errors.Add(new RecordFieldError("actualValue", ContractsMessages.Commitment.ActualNegative)); }
         if (input.Note is { Length: > ContractCommitmentOccurrence.NoteMaxLength }) { errors.Add(new RecordFieldError("note", ContractsMessages.Commitment.NoteMaxLength(ContractCommitmentOccurrence.NoteMaxLength))); }
 
-        NewCommitmentFile? file = null;
-        if (input.Content is { Length: > 0 } content)
+        var contentType = string.Empty;
+        if (input.Content is { Length: > 0 } upload)
         {
-            if (SignatureFileRules.Validate(input.FileName, content, out var contentType) is { } fileError) { errors.Add(new RecordFieldError("file", fileError)); }
-            else { file = new NewCommitmentFile(SignatureFileRules.SafeName(input.FileName ?? string.Empty), contentType, content, Convert.ToHexString(SHA256.HashData(content))); }
+            if (SignatureFileRules.Validate(input.FileName, upload, out contentType) is { } fileError)
+            {
+                errors.Add(new RecordFieldError("file", fileError));
+            }
+            else if (upload.Length > limits.MaxFileBytes)
+            {
+                // Depo sınırı modül kuralından küçük olabilir; aşan dosya tarayıcıya ve depoya gitmeden reddedilir.
+                errors.Add(new RecordFieldError("file", ContractsMessages.Signature.FileAboveUploadLimit));
+            }
         }
 
         if (errors.Count > 0)
@@ -182,6 +194,20 @@ internal sealed class ContractCommitments(
         if (blocked is { } blockedDue)
         {
             return Conflict<OccurrenceView>(ContractsMessages.Commitment.BlockedByDependency(blockedDue.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        // Tarama bütün denetimlerden sonra ve işlem açılmadan önce (ağ çağrısı); ret halinde hiçbir şey yazılmaz.
+        NewCommitmentFile? file = null;
+        if (input.Content is { Length: > 0 } content)
+        {
+            var fileName = SignatureFileRules.SafeName(input.FileName ?? string.Empty);
+            var scan = await scanGate.ScanAsync(new RecordRef(ContractsModule.Entities.Contract, c.ContractId), fileName, content, cancellationToken);
+            if (scan.Content is not { } scanned)
+            {
+                return RecordResult<OccurrenceView>.Fail(RecordErrorCode.ValidationFailed, scan.Error!, [new RecordFieldError("file", scan.Error!)]);
+            }
+
+            file = new NewCommitmentFile(fileName, contentType, scanned, Convert.ToHexString(SHA256.HashData(scanned.Content.Span)));
         }
 
         var met = measured && input.ActualValue is { } actual ? CommitmentMeasure.Meets(c.Direction, c.TargetValue, c.Tolerance, actual) : null;
@@ -485,7 +511,7 @@ internal sealed class ContractCommitments(
     private async Task<RecordResult<RecordData>> CommitAsync(
         RecordData record, IReadOnlyList<string> permissions, string eventKind, string? reason, CommitmentMutation mutation, CancellationToken cancellationToken)
     {
-        using (gate.Open(permissions, eventKind, reason, commitmentEffect: (ctx, commitment, ct) => ContractCommitmentWriter.ApplyAsync(ctx, commitment, mutation, ct)))
+        using (gate.Open(permissions, eventKind, reason, commitmentEffect: (ctx, commitment, ct) => ContractCommitmentWriter.ApplyAsync(ctx, commitment, mutation, files, ct)))
         {
             return await pipeline.UpdateAsync(new RecordCommand(Key, record.Id, new JsonObject(), record.Version) { Reason = $"contract.{eventKind}" }, cancellationToken);
         }

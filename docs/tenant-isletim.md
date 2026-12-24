@@ -184,7 +184,7 @@ RLS altındadır, çapraz tenant okunamaz). Teklif süre dolumu kilidi tenant ba
 
 Teklif belgesi taşıma işi (`crm.quote-document-move`, ADR-0040) eski teklif PDF'lerini CRM modülü yazılabilir her tenant için tur başına 10 belge olarak dosya deposuna kopyalar (varsayılan 300 sn; `Jobs:crm.quote-document-move:Enabled|IntervalSeconds`). Salt okunur ya da kapalı modülde taşımaz. Kalan satır sayısı: `SELECT COUNT(*) FROM crm.QuoteDocuments WHERE FileId IS NULL` (tenant oturum bağlamında); içerik sütunu her tenant'ta 0 olmadan düşürülmez.
 
-Sözleşme belgesi taşıma işi (`contracts.document-move`, ADR-0040) eski sözleşme PDF'lerini sözleşme modülü yazılabilir her tenant için tur başına 10 belge olarak dosya deposuna kopyalar (varsayılan 300 sn; `Jobs:contracts.document-move:Enabled|IntervalSeconds`). Salt okunur ya da kapalı modülde taşımaz. Kalan satır sayısı: `SELECT COUNT(*) FROM contracts.ContractDocuments WHERE FileId IS NULL` (tenant oturum bağlamında); içerik sütunu her tenant'ta 0 olmadan düşürülmez. 32 MB'ın üstündeki eski belge taşınmaz ve tur özetinde görünmez; sütunu düşürmeden önce `SELECT COUNT(*) FROM contracts.ContractDocuments WHERE FileId IS NULL AND SizeBytes > 0` sorgusunun 0 döndüğü doğrulanır, kalan satırlar elle incelenir.
+Sözleşme belgesi taşıma işi (`contracts.document-move`, ADR-0040) eski sözleşme PDF'lerini, imza dosyalarını ve taahhüt kanıtlarını sözleşme modülü yazılabilir her tenant için tur başına tablo başına 10 dosya olarak dosya deposuna kopyalar (varsayılan 300 sn; `Jobs:contracts.document-move:Enabled|IntervalSeconds`). Salt okunur ya da kapalı modülde taşımaz. Eski imza ve taahhüt dosyaları taranmadan (`NotScanned`) kopyalanır; `Storage:MaxFileBytes`'ı aşanlar taşınmaz ve tur uyarısında sayılır (sınır yükseltilirse sonraki turda taşınır), 32 MB'ın üstündeki eski belge de taşınmaz. İçerik sütunları düşürülmeden önce her tenant'ta (tenant oturum bağlamında) `SELECT COUNT(*) FROM <tablo> WHERE FileId IS NULL` sorgusu `contracts.ContractDocuments`, `contracts.ContractSignatureFiles` ve `contracts.ContractCommitmentFiles` için 0 dönmelidir; kalan satırlar (ör. sınırı aşanlar) elle incelenir.
 
 ## Giden webhook çıkış vekili (ADR-0064)
 
@@ -206,7 +206,7 @@ Storage__Scan__OnUnavailable=Reject
 - `clamd.conf` içindeki `StreamMaxLength` değeri `Storage:MaxFileBytes`'tan küçük olmamalıdır; küçükse büyük dosyalar "taranamadı" sonucunu verir (günlükte uyarı).
 - `clamd` TCP portu kimlik doğrulaması ve şifreleme yapmaz: yalnızca iç ağda açılır. İmzalar `freshclam` ile güncel tutulur (resmî imaj bunu yapar).
 - `OnUnavailable=Allow` tarayıcı kesintisinde dosyaları taranmadan (`NotScanned`) kabul eder; sonradan taranmazlar. Varsayılan `Reject`.
-- Geriye dönük tarama yoktur. Parolalı arşiv ve belgeler "temiz" görünebilir. Sözleşme imza belgesi, taahhüt kanıtı, sipariş kanıtı, logo ve içe aktarma dosyaları taranmaz.
+- Geriye dönük tarama yoktur. Parolalı arşiv ve belgeler "temiz" görünebilir. Sipariş kanıtı, logo ve içe aktarma dosyaları taranmaz; taşınan eski imza ve taahhüt dosyaları da taranmaz.
 
 ## Yedekleme, dışa aktarma ve silme
 

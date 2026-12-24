@@ -143,8 +143,8 @@ public sealed class ContractSignatureEvent : ContractsEntity
 }
 
 /// <summary>
-/// Manuel imza kanıtı: yüklenen imzalı belge taraması. Yalnızca PDF, PNG ve JPEG kabul edilir (dosya imzası denetlenir); dosya sunucuda üretilmediği
-/// için antivirüs taraması yoktur, bu yüzden her zaman indirme (attachment) olarak sunulur ve tarayıcıda çizilmez.
+/// Manuel imza kanıtı: yüklenen imzalı belge taraması. Yalnızca PDF, PNG ve JPEG kabul edilir (dosya imzası denetlenir); yeni yükleme zararlı içerik
+/// taramasından geçer (tarama kapalıysa ve eski satırlarda taranmamıştır), bu yüzden her zaman indirme (attachment) olarak sunulur ve tarayıcıda çizilmez.
 /// </summary>
 public sealed class ContractSignatureFile : ContractsEntity
 {
@@ -162,6 +162,10 @@ public sealed class ContractSignatureFile : ContractsEntity
 
     public string Sha256 { get; internal set; } = string.Empty;
 
+    /// <summary>Ortak depodaki dosyanın kimliği (ADR-0040); boşsa içerik henüz taşınmamıştır ve <see cref="Content"/> okunur.</summary>
+    public Guid? FileId { get; internal set; }
+
+    /// <summary>Taşınmamış eski satırın içeriği; yeni satırlarda boştur. Sütun sonraki sürümde düşürülür.</summary>
     public byte[] Content { get; internal set; } = [];
 
     public Guid? CreatedBy { get; internal set; }

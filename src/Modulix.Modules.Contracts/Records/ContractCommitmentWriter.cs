@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Files;
+using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Contracts.Domain;
 using Modulix.Modules.Contracts.Lifecycle;
 
 namespace Modulix.Modules.Contracts.Records;
 
-internal sealed record NewCommitmentFile(string FileName, string ContentType, byte[] Content, string Sha256);
+/// <summary>Kanıt dosyası; içerik yalnızca tarama kapısından geçmiş hâliyle verilir.</summary>
+internal sealed record NewCommitmentFile(string FileName, string ContentType, ScannedContent Content, string Sha256);
 
 /// <summary>Bir gerçekleşmedeki değişiklik; boş bırakılan alan değişmez.</summary>
 internal sealed record OccurrenceMutation(
@@ -63,7 +66,8 @@ internal static class ContractCommitmentWriter
         }
     }
 
-    public static async Task ApplyAsync(ContractsStoreContext context, ContractCommitment commitment, CommitmentMutation mutation, CancellationToken cancellationToken)
+    public static async Task ApplyAsync(
+        ContractsStoreContext context, ContractCommitment commitment, CommitmentMutation mutation, IModuleFiles files, CancellationToken cancellationToken)
     {
         var occurrences = await context.Data.Set<ContractCommitmentOccurrence>().Where(o => o.CommitmentId == commitment.Id).ToListAsync(cancellationToken);
         foreach (var m in mutation.Occurrences)
@@ -87,15 +91,17 @@ internal static class ContractCommitmentWriter
 
             if (m.File is { } file)
             {
+                // İçerik ortak depoya modüle ait dosya olarak yazılır (ADR-0040); üst verisi bu güncellemeyle aynı işlemde kesinleşir.
+                var blob = await files.AddAsync(new RecordRef(ContractsModule.Entities.Contract, commitment.ContractId), file.FileName, file.ContentType, file.Content, cancellationToken);
                 var stored = new ContractCommitmentFile
                 {
                     ContractId = commitment.ContractId,
                     OccurrenceId = o.Id,
                     FileName = file.FileName,
                     ContentType = file.ContentType,
-                    SizeBytes = file.Content.Length,
+                    SizeBytes = file.Content.Content.Length,
                     Sha256 = file.Sha256,
-                    Content = file.Content,
+                    FileId = blob.Id,
                     CreatedBy = context.CurrentUserId,
                 };
                 context.Data.Set<ContractCommitmentFile>().Add(stored);
