@@ -651,6 +651,14 @@ public sealed class RecordPipeline(
             return false;
         }
 
+        // Birden çok ana kayda bağlı alt kayıtta (ör. firma ilişkisi) her ucu depo değerlendirir: sahip kapsamı ya da paylaşım.
+        if (store is IMultiParentScopedRecordStore multi)
+        {
+            RecordShareRights right = ToShareRight(operation);
+            return await multi.IsInSharedScopeAsync(
+                record, owners, (parentId, token) => shares.HasRightAsync(tenant, store.ScopeEntityKey, parentId, right, token), cancellationToken);
+        }
+
         Guid? sharedId = store.ScopeEntityKey == store.EntityKey ? record.Id : ((IParentScopedRecordStore)store).ParentIdOf(record);
         return sharedId is { } id
             && await shares.HasRightAsync(tenant, store.ScopeEntityKey, id, ToShareRight(operation), cancellationToken);
