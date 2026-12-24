@@ -88,16 +88,17 @@ PR1 (veri katmanı ve izin; uç nokta ve ekran yok):
 
 PR2 (yönetim API'si): `/api/templates/documents` (liste, katalog, okuma, oluşturma, güncelleme, silme, kopyalama, etkinleştirme). Görünürlük ve yazma kuralları `TemplateGuard`'da e-posta şablonuyla ortaktır. `DocumentTemplateText.TemplateId` istemciden alınmaz (yabancı anahtar tenant taşımaz); metinler yalnız görünürlük kuralıyla yüklenen şablon üzerinden yazılır. Gövde `HtmlSanitizer`'dan geçer ve `img` silinir. Üst/alt bilgi düz metindir: olduğu gibi saklanır (satır sonları ve kontrol karakterleri boşluğa çevrilir); PDF üreticisi ve arayüz HTML olarak yorumlamaz, kodlayarak basar. Kopya kaynağın kapsamını korur.
 
-PR3 (örnek PDF): `GET /api/templates/documents/{id}/sample-pdf?language=` A4 dikey PDF üretir (QuestPDF, gömülü Lato; dış kaynak indirilmez).
+PR3 (örnek PDF): `GET /api/templates/documents/{id}/sample-pdf?language=` A4 dikey PDF üretir (QuestPDF, gömülü Lato; Lato'da olmayan karakter için gömülü Noto Sans, OFL; dış kaynak indirilmez).
 
 - Desteklenen etiketler: `p`, `div`, `br`, `hr`, `h1`-`h4`, `b`/`strong`, `i`/`em`, `u`, `ul`/`ol`/`li`, `table`/`tr`/`th`/`td` (`colspan`, `rowspan`). Hizalama `align` özniteliğiyle verilir; `style` yok sayılır. Üst ve alt bilgi düz metindir.
 - Sınırlar: 20 sayfa, 500 satır, 12 sütun, derinlik 8. Sayfa sayısı ancak yerleşimden sonra bilindiği için çizimden önce ön sınır uygulanır: gövde en çok 200.000 karakter, blok + hücre + satır sonu en çok 25.000. Aynı anda iki çizim; 30 saniyede sıra gelmezse 503.
-- Lato'da olmayan karakter (ör. ₼, emoji) belgeyi 400 ile reddettirir.
+- Lato'da olmayan karakter (ör. ₼) Noto Sans ile basılır; iki yazı tipinde de olmayan karakter (ör. emoji) belgeyi 400 ile reddettirir.
+- Katalogdaki kayıt türü ve alan adları çağıranın arayüz dilinde, örnek PDF'teki `[Alan]` yer tutucuları belgenin dilindedir (Türkçede ve sözlükte anahtar yoksa koddaki Türkçe metin).
 
 PR4 (kayıttan üretim): `GET /available?entityKey=`, `POST /{id}/generate/preview`, `POST /{id}/generate`.
 
 - Kayıt e-posta şablonuyla aynı kaynaktan (`INotificationRecipients.ReadRecordAsync`) çağıranın yetkisiyle okunur; görünmeyen kayıt 404, görünmeyen alan boştur. İstemci değer ya da HTML göndermez. `core.templates.generate` yanında serviste `core.templates.read` aranır; destek erişimi ve salt okunur oturum 403.
-- Biçim (`DocumentValueFormatter`): tarih `gg.aa.yyyy`, sayı ve para Türkiye biçimi; para biriminde simge değil kod (Lato'da ₼ yok). Seçim alanı etiketi, kişi/kayıt alanı `ILookupLabels` adı; çözülemeyen boş. `sirket.ad` varsayılan şirkettir.
+- Biçim (`DocumentValueFormatter`): tarih `gg.aa.yyyy`, sayı ve para Türkiye biçimi; para biriminde simge değil kod. Seçim alanı etiketi, kişi/kayıt alanı `ILookupLabels` adı; çözülemeyen boş. `sirket.ad` varsayılan şirkettir.
 - Dil: istenen, yoksa muhatabın yazışma dili, yoksa firma varsayılanı. Muhatabı kayıt türünün modülü `IRecordCorrespondent` ile bildirir (CRM teklif ve fırsat).
 - Lisans serviste denetlenir (şablon uçları modül grubunda değildir): salt okunur modülde indirme serbest, dosyalara ekleme `IFileStore` kuralıyla 403; kapalı modülün türü kullanılamaz. Ekleme ek izin açmaz (kaydı güncelleme izni, kayıt başına 20 dosya).
 - Her üretim `core.document-generation` olarak yazılır (gövde ve değer yok). Eklemede denetim girdisi dosya kaydıyla aynı `SaveChanges`'tedir; ekleme reddedilirse ikisi de yazılmaz.

@@ -32,6 +32,14 @@
                     <tr>
                         <td data-label="@Texts.Get("files.col.file")" class="primary">
                             <a href="@($"/api/files/{file.Id}/content")" download="@file.FileName"><AppIcon Name="file-text" Size="16" /> @file.FileName</a>
+                            @if (file.ScanStatus == "Clean")
+                            {
+                                <span class="badge stage-won">@Texts.Get("files.scan.clean")</span>
+                            }
+                            else
+                            {
+                                <span class="badge stage-open">@Texts.Get("files.scan.notScanned")</span>
+                            }
                         </td>
                         <td data-label="@Texts.Get("files.col.size")">@CredentialLabels.Size(file.SizeBytes)</td>
                         <td data-label="@Texts.Get("files.col.added")">@file.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>

@@ -215,9 +215,9 @@ public sealed partial class ModuleCatalog
             RegisterFeatures(module);
         }
 
-        // Okuma denetimi ayarı (ADR-0075): denetlenen kayıt türü olan her modüle üretilir. Ayar adlarının denetim kaydında
+        // Okuma denetimi ayarı (ADR-0075): okuma denetimine girebilen kayıt türü olan her modüle üretilir. Ayar adlarının denetim kaydında
         // görünmesi için aşağıdaki seçenek üretiminden önce eklenir.
-        foreach (var module in this.modules.Values.Where(m => !IsAlwaysEnabled(m.Key) && m.AuditedEntities.Count > 0))
+        foreach (var module in this.modules.Values.Where(m => ReadAuditRules.AuditableTypes(m).Count > 0))
         {
             var definition = ReadAuditRules.Definition(module);
             ValidateSetting(module.Key, definition);

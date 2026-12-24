@@ -28,7 +28,8 @@ internal sealed partial class TemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, ICurrentAccess access, IAuditWriter audit, TimeProvider time,
     INotificationRecipients recipients, ITenantSettingReader settings, IModuleLicense license, IEmailQueue emailQueue, TemplateFiller filler,
     MembershipPermissions membershipPermissions, IModuleEntitlements entitlements, ITemplateSignatureProvider signatureProvider,
-    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs, TemplateGuard guard) : ITemplateAdministration
+    IRecipientLanguage languages, ICurrentTenantInfo tenantInfo, IBlobStorage blobs, TemplateGuard guard,
+    ITextCatalog textCatalog, IRequestLanguage requestLanguage, Modulix.Core.Contracts.Files.IFileScanGate scanGate) : ITemplateAdministration
 {
     public async Task<IReadOnlyList<TemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -41,6 +42,8 @@ internal sealed partial class TemplateAdministration(
 
     public async Task<TemplateCatalogView> CatalogAsync(CancellationToken cancellationToken)
     {
+        // Kayıt türü ve alan adları çağıranın arayüz dilindedir.
+        Func<string, string, string> text = TemplateLabels.For(textCatalog, await requestLanguage.GetAsync(cancellationToken));
         List<TemplateEntityOption> entities = [];
         foreach ((string moduleKey, var entity) in modules.AutomationEntities)
         {
@@ -49,8 +52,10 @@ internal sealed partial class TemplateAdministration(
                 continue;
             }
 
-            List<TemplateFieldOption> fields = [.. modules.AutomationFieldsOf(entity.EntityKey).Select(f => new TemplateFieldOption(f.Name, f.Label, f.Type.ToString()))];
-            entities.Add(new TemplateEntityOption(entity.EntityKey, entity.DisplayName, moduleKey, fields));
+            List<TemplateFieldOption> fields = [.. modules.AutomationFieldsOf(entity.EntityKey).Select(f => new TemplateFieldOption(
+                f.Name, text(MetadataTexts.FieldKey(entity.EntityKey, f.Name), f.Label), f.Type.ToString()))];
+            entities.Add(new TemplateEntityOption(
+                entity.EntityKey, text(MetadataTexts.EntityKey(entity.EntityKey), entity.DisplayName), moduleKey, fields));
         }
 
         return new TemplateCatalogView(entities, TemplateRules.SenderFields);

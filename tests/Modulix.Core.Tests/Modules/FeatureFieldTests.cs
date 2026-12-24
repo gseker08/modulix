@@ -43,6 +43,14 @@ public class FeatureFieldTests
     }
 
     [Fact]
+    public void A_field_with_targets_in_different_sections_is_not_tied_to_one_of_them()
+    {
+        var catalog = Catalog();
+        Assert.Null(catalog.FeatureOfField("demo.a", "targetId"));
+        Assert.DoesNotContain("targetId", catalog.ClosedFieldKeys("demo.a", Closed("demo.extra")));
+    }
+
+    [Fact]
     public void Layout_without_fields_drops_only_the_given_keys_case_insensitively()
     {
         var layout = new FormLayoutInfo(
@@ -138,6 +146,8 @@ public class FeatureFieldTests
             new("demo.a.b", "demo.a", "bId", "B", LookupTargetKind.Record, "demo.b") { LabelFields = ["name"] },
             new("demo.a.core", "demo.a", "coreId", "Çekirdek", LookupTargetKind.Record, "demo.core") { LabelFields = ["name"] },
             new("demo.a.owner", "demo.a", "ownerId", "Sorumlu", LookupTargetKind.Member),
+            new("demo.a.target-core", "demo.a", "targetId", "Hedef", LookupTargetKind.Record, "demo.core") { LabelFields = ["name"] },
+            new("demo.a.target-b", "demo.a", "targetId", "Hedef", LookupTargetKind.Record, "demo.b") { LabelFields = ["name"] },
         ];
     }
 }

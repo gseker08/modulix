@@ -64,6 +64,9 @@ public sealed class FileStorageOptions
 
     /// <summary>S3 adaptörünün ayarları (<c>Storage:S3</c>); yalnızca <see cref="Provider"/> <c>S3</c> iken okunur.</summary>
     public S3StorageOptions S3 { get; set; } = new();
+
+    /// <summary>Zararlı içerik taraması (<c>Storage:Scan</c>); varsayılan kapalı.</summary>
+    public FileScanOptions Scan { get; set; } = new();
 }
 
 /// <summary>

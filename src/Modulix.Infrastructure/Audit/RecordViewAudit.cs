@@ -34,9 +34,12 @@ internal sealed class RecordViewAudit(
         // Genel uç anahtarı harf büyüklüğüne bakmadan çözer; ayar, tekilleştirme ve satır kayıtlı (kanonik) anahtarla yürür.
         entityKey = stores.Find(entityKey)?.EntityKey ?? entityKey;
 
-        // Okuma ayarı olmayan türler (ör. çekirdek kayıtları) için veritabanına gidilmez.
-        string settingKey = ReadAuditRules.SettingKey(AccessKeys.ModuleOf(entityKey));
-        if (tenantAccessor.Current is not { } tenant || catalog.FindSetting(settingKey) is null)
+        // Okuma denetimine girmeyen türler (ör. çekirdeğin yönetim kayıtları) için veritabanına gidilmez.
+        string moduleKey = AccessKeys.ModuleOf(entityKey);
+        string settingKey = ReadAuditRules.SettingKey(moduleKey);
+        if (tenantAccessor.Current is not { } tenant
+            || catalog.Find(moduleKey) is not { } module
+            || ReadAuditRules.AuditableTypes(module).All(e => e.EntityKey != entityKey))
         {
             return;
         }

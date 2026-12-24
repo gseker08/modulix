@@ -1,5 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,10 +30,9 @@ public sealed class AuditLogEntry : ITenantEntity, ICompanyShared
         // EF Core için
     }
 
-    public AuditLogEntry(AuditEntry entry)
+    public AuditLogEntry(AuditEntry entry, DateTimeOffset now)
     {
         // Anonim yazmanın satırı (ADR-0042 bölüm 24): sıralı kimlik ve saniyeli zaman yazma anını belli ederdi; kimlik rastgele, zaman gündür.
-        var now = DateTimeOffset.UtcNow;
         Id = entry.Anonymous ? Guid.NewGuid() : Guid.CreateVersion7();
         TenantId = entry.TenantId;
         UserId = entry.UserId;
@@ -199,9 +200,9 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
     }
 }
 
-internal sealed class EfAuditWriter(ModulixDbContext db) : IAuditWriter
+internal sealed class EfAuditWriter(ModulixDbContext db, TimeProvider time) : IAuditWriter
 {
-    public void Add(AuditEntry entry) => db.AuditLog.Add(new AuditLogEntry(entry));
+    public void Add(AuditEntry entry) => db.AuditLog.Add(new AuditLogEntry(entry, time.GetUtcNow()));
 }
 
 internal sealed class EfDomainEventOutbox(ModulixDbContext db, TimeProvider time) : IDomainEventOutbox
@@ -221,6 +222,94 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
         public Task CommitAsync(CancellationToken cancellationToken) => transaction.CommitAsync(cancellationToken);
 
         public ValueTask DisposeAsync() => transaction.DisposeAsync();
+    }
+
+    public IPendingAdditions TrackAdditions() => new PendingAdditions(db);
+
+    /// <summary>
+    /// İzleme süresince bağlama eklenen (Added) satırları toplar. <see cref="Discard"/> hâlâ yazılmamış olanları izleyiciden çıkarır;
+    /// izleme başlamadan önce bekleyen ya da yüklenmiş varlıklara dokunmaz.
+    /// </summary>
+    private sealed class PendingAdditions : IPendingAdditions
+    {
+        private readonly ModulixDbContext _db;
+        private readonly List<EntityEntry> _added = [];
+
+        public PendingAdditions(ModulixDbContext db)
+        {
+            _db = db;
+            _db.ChangeTracker.Tracked += OnTracked;
+            _db.ChangeTracker.StateChanged += OnStateChanged;
+        }
+
+        public void Discard()
+        {
+            HashSet<EntityEntry> done = [];
+            foreach (EntityEntry entry in _added)
+            {
+                Detach(entry, done);
+            }
+
+            _added.Clear();
+        }
+
+        // Sahibi çıkarılan bağımlı satır hâlâ izleniyorsa EF zorunlu ilişkiyi koparılmış sayıp hata verir (ör. Party → Company);
+        // bu yüzden bir satırdan önce, bu izlemede eklenip ona yabancı anahtarla bağlanan satırlar çıkarılır.
+        private void Detach(EntityEntry entry, HashSet<EntityEntry> done)
+        {
+            if (!done.Add(entry) || entry.State != EntityState.Added)
+            {
+                return;
+            }
+
+            foreach (EntityEntry other in _added)
+            {
+                if (!done.Contains(other) && other.State == EntityState.Added && DependsOn(other, entry))
+                {
+                    Detach(other, done);
+                }
+            }
+
+            entry.State = EntityState.Detached;
+        }
+
+        private static bool DependsOn(EntityEntry dependent, EntityEntry principal)
+        {
+            foreach (IForeignKey foreignKey in dependent.Metadata.GetForeignKeys())
+            {
+                if (foreignKey.PrincipalEntityType.IsAssignableFrom(principal.Metadata)
+                    && foreignKey.Properties.Select(p => dependent.Property(p.Name).CurrentValue)
+                        .SequenceEqual(foreignKey.PrincipalKey.Properties.Select(p => principal.Property(p.Name).CurrentValue)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public void Dispose()
+        {
+            _db.ChangeTracker.Tracked -= OnTracked;
+            _db.ChangeTracker.StateChanged -= OnStateChanged;
+        }
+
+        private void OnTracked(object? sender, EntityTrackedEventArgs e)
+        {
+            if (e.Entry.State == EntityState.Added)
+            {
+                _added.Add(e.Entry);
+            }
+        }
+
+        private void OnStateChanged(object? sender, EntityStateChangedEventArgs e)
+        {
+            // Önce iliştirilip sonra eklenen (ör. gezinti düzeltmesiyle) varlıklar.
+            if (e.NewState == EntityState.Added)
+            {
+                _added.Add(e.Entry);
+            }
+        }
     }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)

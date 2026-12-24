@@ -160,7 +160,7 @@
         {
             // Bakiye sunucuda yalnız bakiye görünürlüğü koşulunu sağlayana dolu gelir; null bakiyeli cari şeritte yer almaz.
             var accounts = await Api.GetAsync<RecordPageResponse>($"/api/records/{AccountingAccess.AccountEntityKey}?partyId={party}&pageSize=20");
-            balances = accounts.Value?.Items.Where(a => a.Values["balance"] is not null).ToList();
+            balances = accounts.Value is { } found ? AccountingLabels.WithBalance(found.Items) : null;
         }
 
         if (Available)

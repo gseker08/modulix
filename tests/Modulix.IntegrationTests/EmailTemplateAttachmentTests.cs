@@ -125,6 +125,78 @@ public sealed partial class EmailTemplateUseTests
         Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(url)).StatusCode);
     }
 
+    private static readonly FakeClamd Clamd = FakeClamd.Start();
+
+    [Fact]
+    public async Task Template_attachments_are_scanned_before_they_are_stored()
+    {
+        Setup s = await SetUpAsync();
+        string email;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            var tenant = await db.Tenants.SingleAsync(t => t.Id == s.TenantId);
+            var user = await factory.CreateUserAsync(tenant);
+            await factory.MakeAdministratorAsync(s.TenantId, user);
+            email = user.Email!;
+        }
+
+        using HttpClient scanned = await FakeClamd.LoginAsync(FakeClamd.Host(factory, "scan", Clamd.Port), email);
+        TemplateDto template = await CreateTemplateAsync(scanned, "Taranan", null, "Konu", "<p>x</p>");
+        TemplateDto accepted = await ReadAsync<TemplateDto>(await UploadAsync(scanned, template.Id, "temiz.pdf", Pdf, template.Version), HttpStatusCode.OK);
+        Assert.Contains(Clamd.Streams, sent => sent.AsSpan().SequenceEqual(Pdf));
+
+        using HttpResponseMessage rejected = await UploadAsync(
+            scanned, template.Id, "zararli.pdf", System.Text.Encoding.ASCII.GetBytes($"%PDF-1.4 {FakeClamd.Infected}"), accepted.Version);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        string body = await rejected.Content.ReadAsStringAsync();
+        Assert.Contains("\"file\"", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeClamd.Signature, body, StringComparison.Ordinal);
+
+        TemplateDto after = (await scanned.GetFromJsonAsync<TemplateDto>($"{Api}/{template.Id}"))!;
+        Assert.Equal(accepted.Version, after.Version);
+        Assert.Equal("temiz.pdf", Assert.Single(after.Attachments!).FileName);
+        Assert.Equal(1, await factory.ScalarAsync<int>(s.TenantId, "SELECT COUNT(*) FROM core.AuditLog WHERE EntityKey = 'core.file' AND Action = 24"));
+    }
+
+    [Fact]
+    public async Task Unauthorised_template_attachment_requests_never_reach_the_scanner()
+    {
+        Setup s = await SetUpAsync();
+        Setup other = await SetUpAsync();
+        TemplateDto template = await CreateTemplateAsync(s.Admin, "Yetkisiz", null, "Konu", "<p>x</p>");
+        string readerEmail, otherEmail, adminEmail;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            var tenant = await db.Tenants.SingleAsync(t => t.Id == s.TenantId);
+            var reader = await factory.CreateUserAsync(tenant);
+            await factory.CreateRoleAsync(s.TenantId, [QuotesRead, CoreModule.Permissions.ReadTemplates], Modulix.Core.Contracts.Authorization.RecordScope.All, reader);
+            var admin = await factory.CreateUserAsync(tenant);
+            await factory.MakeAdministratorAsync(s.TenantId, admin);
+            var foreignAdmin = await factory.CreateUserAsync(await db.Tenants.SingleAsync(t => t.Id == other.TenantId));
+            await factory.MakeAdministratorAsync(other.TenantId, foreignAdmin);
+            (readerEmail, adminEmail, otherEmail) = (reader.Email!, admin.Email!, foreignAdmin.Email!);
+        }
+
+        // Yalnız bu teste ait sahte sunucu: bağlantı sayacı başka testlerden etkilenmez.
+        var clamd = FakeClamd.Start();
+        var scanning = FakeClamd.Host(factory, "scan-count", clamd.Port);
+        using HttpClient readerClient = await FakeClamd.LoginAsync(scanning, readerEmail);
+        using HttpClient foreignClient = await FakeClamd.LoginAsync(scanning, otherEmail);
+        using HttpClient adminClient = await FakeClamd.LoginAsync(scanning, adminEmail);
+        using HttpClient anonymous = scanning.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(readerClient, template.Id, "a.pdf", Pdf, template.Version)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await UploadAsync(foreignClient, template.Id, "a.pdf", Pdf, template.Version)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await UploadAsync(anonymous, template.Id, "a.pdf", Pdf, template.Version)).StatusCode);
+        Assert.Equal(0, clamd.Connections);
+
+        // Sayaç gerçekten bağlı: izinli istek tarayıcıya bir kez gider.
+        await ReadAsync<TemplateDto>(await UploadAsync(adminClient, template.Id, "a.pdf", Pdf, template.Version), HttpStatusCode.OK);
+        Assert.Equal(1, clamd.Connections);
+    }
+
     internal static MultipartFormDataContent Upload(string fileName, byte[] content, long version)
     {
         ByteArrayContent file = new(content);

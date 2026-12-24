@@ -219,6 +219,23 @@ public static class PersistenceSetup
         services.AddScoped<Modulix.Core.Contracts.Files.IFileStore>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
         services.AddScoped<Modulix.Core.Contracts.Files.IFileLimits>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
         services.AddScoped<Modulix.Core.Contracts.Files.IModuleFiles>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
+        services.AddScoped<Modulix.Core.Contracts.Files.ILegacyFileImport>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
+        services.AddScoped<Modulix.Core.Contracts.Files.IGeneratedModuleFiles>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
+        services.AddScoped<Modulix.Infrastructure.Files.IGeneratedFileStore>(sp => sp.GetRequiredService<Modulix.Infrastructure.Files.FileStore>());
+
+        // Zararlı içerik taraması (ADR-0040 K3): varsayılan kapalı; geçersiz ayar açılışta durdurur.
+        services.AddSingleton<Modulix.Core.Files.IFileScanner, Modulix.Infrastructure.Files.ClamAvScanner>();
+        services.AddScoped<Modulix.Core.Contracts.Files.IFileScanGate, Modulix.Infrastructure.Files.FileScanGate>();
+        services.AddOptions<Modulix.Core.Files.FileStorageOptions>()
+            .Validate(o => Enum.IsDefined(o.Scan.Provider), "Storage:Scan:Provider yalnızca None ya da ClamAv olabilir.")
+            .Validate(o => Enum.IsDefined(o.Scan.OnUnavailable), "Storage:Scan:OnUnavailable yalnızca Reject ya da Allow olabilir.")
+            .Validate(o => o.Scan.Provider != Modulix.Core.Files.FileScanProvider.ClamAv || !string.IsNullOrWhiteSpace(o.Scan.Host),
+                "Storage:Scan:Provider ClamAv iken Storage:Scan:Host zorunludur.")
+            .Validate(o => o.Scan.Provider != Modulix.Core.Files.FileScanProvider.ClamAv || o.Scan.Port is >= 1 and <= 65535,
+                "Storage:Scan:Port 1-65535 aralığında olmalıdır.")
+            .Validate(o => o.Scan.Provider != Modulix.Core.Files.FileScanProvider.ClamAv || o.Scan.TimeoutSeconds is >= 1 and <= 300,
+                "Storage:Scan:TimeoutSeconds 1-300 aralığında olmalıdır.")
+            .ValidateOnStart();
 
         // Giden webhook (ADR-0064): yönetim, olaydan teslim satırı, teslim işi; taşıyıcı iç ağ engelini bağlantı anında uygular.
         services.AddSingleton<Modulix.Core.Webhooks.IWebhookTransport, Modulix.Infrastructure.Webhooks.HttpWebhookTransport>();

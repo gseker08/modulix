@@ -18,7 +18,8 @@
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (!canEdit)
+    @* canEdit yüklemeden sonra bilinir: yükleme sürerken "izin gerekir" notu çıkmasın. *@
+    @if (features is not null && !canEdit)
     {
         <p class="text-muted">@Texts.Get("admin.settings.readOnly")</p>
     }

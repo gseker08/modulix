@@ -7,7 +7,8 @@ public sealed partial class ModuleCatalog
 
     /// <summary>
     /// Alan, lookup tanımıyla başka bir kayıt türüne referans veriyorsa o türün bağlı olduğu bölümün anahtarı;
-    /// referanssız alan ya da çekirdek (bölümsüz) hedef için <c>null</c>.
+    /// referanssız alan ya da çekirdek (bölümsüz) hedef için <c>null</c>. Aynı alanın birden çok hedefi varsa (türü başka bir alan
+    /// belirler) bölüm yalnızca hepsi aynı bölümdeyse döner; yoksa bir hedefin bölümü kapandığında diğer hedeflerin yazımı da düşerdi.
     /// </summary>
     public string? FeatureOfField(string entityKey, string fieldKey)
     {
@@ -40,11 +41,15 @@ public sealed partial class ModuleCatalog
         }
 
         var map = new Dictionary<(string EntityKey, string FieldKey), string>(new FieldKeyComparer());
-        foreach (var (_, lookup) in Lookups)
+        var references = Lookups
+            .Select(l => l.Lookup)
+            .Where(l => l.TargetEntityKey is not null)
+            .GroupBy(l => (l.SourceEntityKey, l.Field), l => FeatureOfEntity(l.TargetEntityKey!), new FieldKeyComparer());
+        foreach (var field in references)
         {
-            if (lookup.TargetEntityKey is { } target && FeatureOfEntity(target) is { } feature)
+            if (field.Distinct(StringComparer.Ordinal).ToList() is [{ } feature])
             {
-                map.TryAdd((lookup.SourceEntityKey, lookup.Field), feature);
+                map.Add(field.Key, feature);
             }
         }
 

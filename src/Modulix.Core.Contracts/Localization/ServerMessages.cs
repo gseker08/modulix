@@ -169,6 +169,9 @@ public static class ServerMessages
 
         public static ServerMessage DuplicateKey => ServerMessage.Of("server.record.duplicate-key", "Aynı anahtarla bir kayıt zaten var.");
 
+        public static ServerMessage Busy =>
+            ServerMessage.Of("server.record.busy", "İşlem aynı anda yapılan başka bir işlemle çakıştı. Lütfen tekrar deneyin.");
+
         public static ServerMessage HasDependents =>
             ServerMessage.Of("server.record.has-dependents", "Bu kayda bağlı başka kayıtlar olduğu için işlem yapılamadı.");
 
@@ -399,6 +402,48 @@ public static class ServerMessages
 
         public static ServerMessage UnknownColumn =>
             ServerMessage.Of("server.import.unknown-column", "Bilinmeyen sütun.");
+
+        public static ServerMessage RequiredValue(string label) =>
+            ServerMessage.Of("server.import.required-value", "{0} boş olamaz.", label);
+
+        public static ServerMessage NumberExpected(string label) =>
+            ServerMessage.Of("server.import.number-expected", "{0} sayı olmalı; ondalık için virgül kullanın (ör. 1.234,56).", label);
+
+        public static ServerMessage DateExpected(string label) =>
+            ServerMessage.Of("server.import.date-expected", "{0} gg.aa.yyyy biçiminde olmalı.", label);
+
+        public static ServerMessage YesNoExpected(string label) =>
+            ServerMessage.Of("server.import.yes-no-expected", "{0} Evet ya da Hayır olmalı.", label);
+
+        public static ServerMessage ChoiceUnknown(string label) =>
+            ServerMessage.Of("server.import.choice-unknown", "{0} değeri listede yok.", label);
+
+        public static ServerMessage ChoicesUnknown(string label) =>
+            ServerMessage.Of("server.import.choices-unknown", "{0} değerlerinden biri listede yok.", label);
+
+        public static ServerMessage ColumnRepeated(string label) =>
+            ServerMessage.Of("server.import.column-repeated", "'{0}' sütunu dosyada birden çok kez var.", label);
+
+        public static ServerMessage RequiredColumnMissing(string label) =>
+            ServerMessage.Of("server.import.required-column-missing", "Zorunlu sütun yok: {0}.", label);
+
+        public static ServerMessage AliasIsErrorColumn(string alias) =>
+            ServerMessage.Of("server.import.alias-is-error-column", "'{0}' hata raporunun sütun adıdır, eşlemede kullanılamaz.", alias);
+
+        public static ServerMessage AliasIsOtherColumn(string alias) =>
+            ServerMessage.Of("server.import.alias-is-other-column", "'{0}' başka bir sütunun adı; eşlemede kullanılamaz.", alias);
+
+        public static ServerMessage WorkbookInvalid =>
+            ServerMessage.Of("server.import.workbook-invalid", "Dosya geçerli bir .xlsx değil (Excel çalışma kitabı olarak kaydedilmemiş).");
+
+        public static ServerMessage WorkbookTooLarge =>
+            ServerMessage.Of("server.import.workbook-too-large", "Excel dosyasının açılmış boyutu çok büyük; dosyayı küçültüp yeniden yükleyin.");
+
+        public static ServerMessage FileUnreadable =>
+            ServerMessage.Of("server.import.file-unreadable", "Dosya okunamadı; geçerli bir Excel (.xlsx) ya da CSV dosyası olduğundan emin olun.");
+
+        public static ServerMessage ErrorColumn =>
+            ServerMessage.Of("server.import.error-column", "Hata");
     }
 
     public static class Form
@@ -438,6 +483,12 @@ public static class ServerMessages
 
         public static ServerMessage ContentNotFound =>
             ServerMessage.Of("server.file.content-not-found", "Dosya içeriği bulunamadı.");
+
+        public static ServerMessage Infected =>
+            ServerMessage.Of("server.file.infected", "Dosyada zararlı içerik bulundu; dosya yüklenmedi.");
+
+        public static ServerMessage ScanUnavailable =>
+            ServerMessage.Of("server.file.scan-unavailable", "Dosya şu anda zararlı içerik taramasından geçirilemiyor; daha sonra yeniden deneyin.");
 
         public static ServerMessage Scanning =>
             ServerMessage.Of("server.file.scanning", "Dosya taranıyor; tarama bitince indirilebilir.");

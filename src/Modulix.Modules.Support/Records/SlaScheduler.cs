@@ -37,7 +37,7 @@ internal sealed class SlaScheduler(
     SurveyIssuer surveys,
     INotificationRecipients? recipients = null,
     ISupportPolicyProvider? policy = null,
-    Modulix.Core.Contracts.Files.IModuleFiles? files = null,
+    Modulix.Core.Contracts.Files.ILegacyFileImport? files = null,
     Modulix.Core.Contracts.Files.IFileLimits? limits = null) : ISlaScheduler
 {
     private const int BatchSize = 200;
@@ -59,7 +59,7 @@ internal sealed class SlaScheduler(
     /// <summary>
     /// Eski eklerin taşınması (ADR-0024 §4.14): içeriği hâlâ satırda duran ekler (<see cref="TicketAttachment.FileId"/> boş) ortak dosya deposuna modüle ait dosya
     /// olarak yazılır ve satıra dosya kimliği işlenir. Eski içerik sütunu bu sürümde <b>silinmez</b> (bir önceki sürüm onu okur); sütun sonraki sürümde düşürülür.
-    /// Tur yarıda kalırsa içerik yetim kalır ve dosya temizliği siler; satır taşınmamış kalır ve sonraki turda yeniden denenir. Taşınacak ek kalmayınca adım boştur.
+    /// Geriye dönük tarama yoktur: taşınan ek <c>NotScanned</c> kalır. Tur yarıda kalırsa içerik yetim kalır ve dosya temizliği siler; satır taşınmamış kalır ve sonraki turda yeniden denenir. Taşınacak ek kalmayınca adım boştur.
     /// </summary>
     private async Task<int> MoveAttachmentsAsync(CancellationToken cancellationToken)
     {
@@ -79,7 +79,7 @@ internal sealed class SlaScheduler(
                 continue;
             }
 
-            var stored = await files.AddAsync(new RecordRef(SupportModule.Entities.Ticket, attachment.TicketId), attachment.FileName, attachment.ContentType, attachment.Content, cancellationToken);
+            var stored = await files.ImportAsync(new RecordRef(SupportModule.Entities.Ticket, attachment.TicketId), attachment.FileName, attachment.ContentType, attachment.Content, cancellationToken);
             attachment.FileId = stored.Id;
             attachment.Touch();
             moved++;

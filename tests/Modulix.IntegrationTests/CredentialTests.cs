@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
 using Modulix.Infrastructure.Identity;
+using Modulix.Shared.Account;
 using Modulix.Shared.Audit;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Files;
@@ -97,6 +98,14 @@ public class CredentialTests(ModulixApiFactory factory) : IClassFixture<ModulixA
         // Sürücü belgesi araca eklenemez; listede olmayan tür reddedilir.
         var wrongCategory = await ValidationProblemAsync(await admin.PostAsJsonAsync(Credentials, new RecordWriteRequest(Credential("fleet.vehicle", truck.Id, "Src", null, null, null))));
         Assert.Equal(["Bu belge türü araç kaydına eklenemez."], wrongCategory.Errors["typeKey"]);
+        using (var english = await LoginAsync(s.Admin))
+        {
+            Assert.Equal(HttpStatusCode.OK, (await english.PutAsJsonAsync("/api/account/language", new UpdateLanguageRequest("en"))).StatusCode);
+            var inEnglish = await ValidationProblemAsync(await english.PostAsJsonAsync(Credentials, new RecordWriteRequest(Credential("fleet.vehicle", truck.Id, "Src", null, null, null))));
+            Assert.Contains("vehicle", Assert.Single(inEnglish.Errors["typeKey"]), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.OK, (await english.PutAsJsonAsync("/api/account/language", new UpdateLanguageRequest("tr"))).StatusCode);
+        }
+
         var unknownType = await ValidationProblemAsync(await admin.PostAsJsonAsync(Credentials, new RecordWriteRequest(Credential("fleet.vehicle", truck.Id, "Yok", null, null, null))));
         Assert.Equal(["Listede olmayan değer."], unknownType.Errors["typeKey"]);
 

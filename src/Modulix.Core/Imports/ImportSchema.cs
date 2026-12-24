@@ -20,8 +20,8 @@ public sealed class ImportSchema(
     ModuleCatalog catalog, IRequestLanguage requestLanguage, ITextCatalog texts)
 {
     /// <summary>
-    /// Şablon ve dosya sütunları: firmanın tasarımı uygulanmış hali. <paramref name="language"/> verilmezse isteğin dili; koşu, satır iletileri
-    /// Türkçe olduğu sürece (dilim 18d) Türkçe etiketlerle çalışır.
+    /// Şablon ve dosya sütunları: firmanın tasarımı uygulanmış hali. <paramref name="language"/> verilmezse isteğin dili; koşu, satır
+    /// iletileriyle aynı dilde kalsın diye koşuyu başlatan üyenin dilini verir.
     /// </summary>
     public async Task<IReadOnlyList<ImportField>> FieldsAsync(
         TenantContext tenant, ImportDefinition definition, CancellationToken cancellationToken, string? language = null) =>

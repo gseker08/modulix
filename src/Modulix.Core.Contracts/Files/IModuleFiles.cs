@@ -15,8 +15,9 @@ public interface IModuleFiles
     /// <c>SaveChanges</c>'i). Böylece dosya, modülün kendi satırıyla aynı işlemde oluşur; işlem geri alınırsa içerik yetim kalır ve temizlik işi siler.
     /// <paramref name="owner"/> dosyanın bağlı olduğu kayıttır (izleme ve kayıt silinince temizlik için); ad ve tür çağıranın doğruladığı değerlerdir.
     /// İçerik boşsa ya da <see cref="IFileLimits.MaxFileBytes"/> sınırını aşarsa <see cref="ArgumentException"/>.
+    /// İçerik <see cref="IFileScanGate"/>'ten alınır; tarama sonucu dosyaya yazılır.
     /// </summary>
-    Task<StoredFileInfo> AddAsync(RecordRef owner, string fileName, string contentType, ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
+    Task<StoredFileInfo> AddAsync(RecordRef owner, string fileName, string contentType, ScannedContent content, CancellationToken cancellationToken);
 
     /// <summary>
     /// Modüle ait dosyanın içeriğini açar; dosya yoksa, başka tenant'taysa, modüle ait değilse ya da bağlı kayıt türü

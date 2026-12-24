@@ -235,6 +235,8 @@ app.UseRateLimiter();
 app.UseMiddleware<TenantContextMiddleware>();
 app.UseMiddleware<CompanyContextMiddleware>();
 app.UseMiddleware<Modulix.Api.Observability.RequestLogScopeMiddleware>();
+// Kilit çakışmasında kurban seçilen istek (SQL Server 1205) 500 yerine "tekrar deneyin" çakışması (409) alır.
+app.UseMiddleware<Modulix.Api.Observability.DeadlockConflictMiddleware>();
 app.UseAuthorization();
 
 app.MapHealthChecks("/health");

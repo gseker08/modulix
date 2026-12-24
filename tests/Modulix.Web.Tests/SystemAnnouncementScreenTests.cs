@@ -112,6 +112,24 @@ public class SystemAnnouncementScreenTests
         Assert.Contains("<SystemAnnouncementBanner />", Read("Layout", "MainLayout.razor"));
     }
 
+    [Fact]
+    public void Liste_YalnizSonIsteginYanitiniUygular()
+    {
+        var requests = new LatestRequest();
+        int first = requests.Next();
+        int second = requests.Next();
+
+        Assert.False(requests.IsLatest(first));
+        Assert.True(requests.IsLatest(second));
+    }
+
+    [Theory]
+    [InlineData(2, 0, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(3, 1, false)]
+    public void Liste_BosKalanSayfadanOncekineDoner(int page, int count, bool expected) =>
+        Assert.Equal(expected, SystemAnnouncementText.ShouldStepBack(page, count));
+
     private static string Read(params string[] parts)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

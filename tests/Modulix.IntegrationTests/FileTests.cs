@@ -333,13 +333,22 @@ public sealed class FileTests(ModulixApiFactory factory) : IClassFixture<Modulix
     {
         using var scope = factory.OpenScope(tenantId);
         var files = scope.ServiceProvider.GetRequiredService<Modulix.Core.Contracts.Files.IModuleFiles>();
-        var info = await files.AddAsync(new Modulix.Core.Contracts.Records.RecordRef(Entity, recordId), "iç not eki.pdf", "application/pdf", content, CancellationToken.None);
+        var owner = new Modulix.Core.Contracts.Records.RecordRef(Entity, recordId);
+        var info = await files.AddAsync(owner, "iç not eki.pdf", "application/pdf", await ScannedAsync(scope, owner, content), CancellationToken.None);
         if (save)
         {
             await scope.ServiceProvider.GetRequiredService<Modulix.Infrastructure.Persistence.ModulixDbContext>().SaveChangesAsync();
         }
 
         return info;
+    }
+
+    /// <summary>Modül içeriği yalnızca tarama kapısından alabilir; testlerin varsayılan sunucusunda tarama kapalıdır.</summary>
+    private static async Task<Modulix.Core.Contracts.Files.ScannedContent> ScannedAsync(
+        IServiceScope scope, Modulix.Core.Contracts.Records.RecordRef owner, ReadOnlyMemory<byte> content)
+    {
+        var gate = scope.ServiceProvider.GetRequiredService<Modulix.Core.Contracts.Files.IFileScanGate>();
+        return (await gate.ScanAsync(owner, "ek.pdf", content, CancellationToken.None)).Content!;
     }
 
     private async Task<byte[]?> OpenModuleFileAsync(Guid tenantId, Guid fileId, string ownerEntityKey = Entity)
@@ -380,9 +389,12 @@ public sealed class FileTests(ModulixApiFactory factory) : IClassFixture<Modulix
         var files = scope.ServiceProvider.GetRequiredService<Modulix.Core.Contracts.Files.IModuleFiles>();
         var limits = scope.ServiceProvider.GetRequiredService<Modulix.Core.Contracts.Files.IFileLimits>();
         var owner = new Modulix.Core.Contracts.Records.RecordRef(Entity, company.Id);
-        await Assert.ThrowsAsync<ArgumentException>(() => files.AddAsync(owner, "boş.pdf", "application/pdf", ReadOnlyMemory<byte>.Empty, CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => files.AddAsync(owner, "büyük.pdf", "application/pdf", new byte[limits.MaxFileBytes + 1], CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => files.AddAsync(owner, " ", "application/pdf", content, CancellationToken.None));
+        var empty = await ScannedAsync(scope, owner, ReadOnlyMemory<byte>.Empty);
+        var large = await ScannedAsync(scope, owner, new byte[limits.MaxFileBytes + 1]);
+        var valid = await ScannedAsync(scope, owner, content);
+        await Assert.ThrowsAsync<ArgumentException>(() => files.AddAsync(owner, "boş.pdf", "application/pdf", empty, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => files.AddAsync(owner, "büyük.pdf", "application/pdf", large, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => files.AddAsync(owner, " ", "application/pdf", valid, CancellationToken.None));
         Assert.Null(await OpenModuleFileAsync(tenant.Id, info.Id, "crm.contact"));
     }
 

@@ -12,6 +12,10 @@
                 <AppIcon Name="@item.Icon" Size="16" />
             }
             @item.Label
+            @if (item.Count is { } count)
+            {
+                <span class="record-tab-count">@count</span>
+            }
         </button>
     }
     @if (NewView.HasDelegate)

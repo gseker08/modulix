@@ -1,3 +1,4 @@
+using System.Globalization;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Email;
@@ -81,8 +82,8 @@ public static class EmailAdminEndpoints
             Results.Ok((await admin.ListAsync(ct)).Select(ToDto).ToList()))
             .RequirePermission(CoreModule.Permissions.ReadEmail);
 
-        group.MapGet("/mailboxes/targets", async (IInboundMailboxAdministration admin, CancellationToken ct) =>
-            Results.Ok((await admin.TargetsAsync(ct)).Select(t => new InboundMailboxTargetDto(t.Key, t.Label)).ToList()))
+        group.MapGet("/mailboxes/targets", async (IInboundMailboxAdministration admin, ILocalizer localizer, CancellationToken ct) =>
+            Results.Ok(await TargetsAsync(admin, localizer, ct)))
             .RequirePermission(CoreModule.Permissions.ReadEmail);
 
         group.MapGet("/mailboxes/{id:guid}", async (Guid id, IInboundMailboxAdministration admin, CancellationToken ct) =>
@@ -117,6 +118,23 @@ public static class EmailAdminEndpoints
             .RequirePermission(CoreModule.Permissions.ManageEmail);
 
         return app;
+    }
+
+    /// <summary>Hedef seçicisi: adlar isteğin dilinde ve o dile göre sıralı.</summary>
+    private static async Task<List<InboundMailboxTargetDto>> TargetsAsync(
+        IInboundMailboxAdministration admin, ILocalizer localizer, CancellationToken ct)
+    {
+        var targets = new List<InboundMailboxTargetDto>();
+        foreach (InboundMailboxTargetView target in await admin.TargetsAsync(ct))
+        {
+            string label = HostMessages.MailTargets.ByTargetKey.TryGetValue(target.Key, out ServerMessage? name)
+                ? await localizer.TextAsync(name, ct)
+                : target.Label;
+            targets.Add(new InboundMailboxTargetDto(target.Key, label));
+        }
+
+        var comparer = StringComparer.Create(CultureInfo.GetCultureInfo(await localizer.GetLanguageAsync(ct)), ignoreCase: false);
+        return [.. targets.OrderBy(t => t.Label, comparer)];
     }
 
     private static IResult MailboxNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, EmailAdminMessages.MailboxNotFound);

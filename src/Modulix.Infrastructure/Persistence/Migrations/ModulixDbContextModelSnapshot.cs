@@ -13147,6 +13147,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -13186,6 +13189,10 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CreatedAt")
+                        .HasDatabaseName("IX_QuoteDocuments_Unmoved")
+                        .HasFilter("[FileId] IS NULL");
 
                     b.HasIndex("TenantId", "QuoteId")
                         .IsUnique()

@@ -243,6 +243,25 @@ public class RecordPipelineTests
     }
 
     [Fact]
+    public async Task A_rejected_create_discards_what_it_prepared()
+    {
+        _unitOfWork.FailWith = new RecordConflictException("çakışma");
+
+        await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "a" }), default);
+
+        Assert.Equal(1, _unitOfWork.Discards);
+    }
+
+    [Fact]
+    public async Task A_saved_create_discards_nothing()
+    {
+        var result = await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "a" }), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, _unitOfWork.Discards);
+    }
+
+    [Fact]
     public async Task Record_out_of_scope_looks_like_not_found()
     {
         var created = (await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "a" }), default)).Value!;
@@ -749,6 +768,19 @@ public class RecordPipelineTests
 
             Saves++;
             return Task.CompletedTask;
+        }
+
+        public int Discards { get; private set; }
+
+        public IPendingAdditions TrackAdditions() => new Additions(this);
+
+        private sealed class Additions(FakeUnitOfWork owner) : IPendingAdditions
+        {
+            public void Discard() => owner.Discards++;
+
+            public void Dispose()
+            {
+            }
         }
     }
 }

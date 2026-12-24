@@ -7,6 +7,7 @@ namespace Modulix.Modules.Crm.Domain;
 /// Müşteriye sunulan teklif belgesinin sabitlenmiş kopyası. Teklif sunulduğunda üretilir; PDF dosyası, içeriğin SHA-256 özeti ve
 /// belgenin üretildiği andaki veri özeti (<see cref="Snapshot"/>) birlikte saklanır. Eklenir, değiştirilmez: firma kartı ya da katalog
 /// sonradan değişse de müşterinin gördüğü belge aynı kalır. Maliyet ve iç not hiçbir zaman içine girmez.
+/// PDF baytları ortak dosya deposundadır (<see cref="FileId"/>); eski satırlarda <see cref="Content"/> sütunundadır ve zamanlanmış iş depoya kopyalar.
 /// </summary>
 public sealed class QuoteDocument : CrmEntity
 {
@@ -32,6 +33,10 @@ public sealed class QuoteDocument : CrmEntity
     /// <summary>Müşteri sayfasının gösterdiği veri (JSON); PDF ile aynı kaynaktan üretilir.</summary>
     public string Snapshot { get; internal set; } = string.Empty;
 
+    /// <summary>Ortak dosya deposundaki modüle ait dosya (ADR-0040 K9); boşsa içerik henüz <see cref="Content"/> sütunundadır.</summary>
+    public Guid? FileId { get; internal set; }
+
+    /// <summary>Eski içerik sütunu: yeni belgede boştur. Önceki sürüm okuduğu için bu sürümde silinmez.</summary>
     public byte[] Content { get; internal set; } = [];
 
     public Guid? CreatedBy { get; internal set; }
