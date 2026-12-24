@@ -100,4 +100,70 @@ public sealed class CalendarInboundMappingTests
         Assert.False(reverse.Values.ContainsKey("location"));
         Assert.True(reverse.Values.ContainsKey("startAt"));
     }
+
+    [Fact]
+    public void Synced_hash_is_equal_after_a_round_trip_and_changes_only_with_synced_fields()
+    {
+        CalendarActivityEvent timed = CalendarActivitySource.Project(Row(startAt: Start, endAt: Start.AddHours(1)), "Meşgul")!;
+        CalendarActivityEvent days = CalendarActivitySource.Project(Row(allDay: true, startDate: Day, endDate: Day.AddDays(2)), "Meşgul")!;
+        CalendarExternalEvent same = Timed(Start, Start.AddHours(1), " Toplantı ", "Ofis ");
+        string hash = CalendarActivitySource.SyncedHash(timed);
+
+        Assert.Equal(hash, CalendarActivitySource.SyncedHash(same));
+        Assert.Equal(hash, CalendarActivitySource.SyncedHash(same with { UpdatedAt = Start.AddDays(1) }));
+        Assert.Equal(CalendarActivitySource.SyncedHash(days), CalendarActivitySource.SyncedHash(AllDay(Day, Day.AddDays(3))));
+        Assert.Equal(
+            CalendarActivitySource.SyncedHash(timed with { Location = null }),
+            CalendarActivitySource.SyncedHash(same with { Location = string.Empty }));
+        foreach (CalendarExternalEvent changed in new[]
+        {
+            same with { Title = "Başka" },
+            same with { Location = "Başka" },
+            same with { Start = Start.AddMinutes(1) },
+            same with { End = Start.AddHours(2) },
+            AllDay(Day, Day.AddDays(1)),
+        })
+        {
+            Assert.NotEqual(hash, CalendarActivitySource.SyncedHash(changed));
+        }
+
+        Assert.NotEqual(CalendarActivitySource.SyncedHash(days), CalendarActivitySource.SyncedHash(AllDay(Day, Day.AddDays(2))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Google_and_graph_responses_of_the_same_event_give_the_same_hash(bool allDay)
+    {
+        string google = allDay
+            ? """{"summary":"Toplantı","location":"Ofis","start":{"date":"2026-12-24"},"end":{"date":"2026-12-25"}}"""
+            : """{"summary":"Toplantı","location":"Ofis","start":{"dateTime":"2026-12-24T13:00:00+03:00"},"end":{"dateTime":"2026-12-24T14:00:00+03:00"}}""";
+        string graph = allDay
+            ? """{"subject":"Toplantı","location":{"displayName":"Ofis"},"isAllDay":true,"start":{"dateTime":"2026-12-23T21:00:00.0000000"},"end":{"dateTime":"2026-12-24T21:00:00.0000000"}}"""
+            : """{"subject":"Toplantı","location":{"displayName":"Ofis"},"isAllDay":false,"start":{"dateTime":"2026-12-24T10:00:00.0000000"},"end":{"dateTime":"2026-12-24T11:00:00.0000000"}}""";
+
+        CalendarRead first = await new GoogleCalendarOAuthClient(new Responses(google), null!).GetEventAsync("t", "1", CancellationToken.None);
+        CalendarRead second = await new MicrosoftCalendarOAuthClient(new Responses(graph), null!).GetEventAsync("t", "1", CancellationToken.None);
+
+        Assert.Equal(CalendarActivitySource.SyncedHash(first.Event!), CalendarActivitySource.SyncedHash(second.Event!));
+    }
+
+    [Fact]
+    public void Removed_location_that_mirrored_the_meeting_link_is_ignored()
+    {
+        CalendarActivityRow row = Row(startAt: Start, endAt: Start.AddHours(1)) with { Location = null, OnlineMeetingUrl = "https://toplanti.test/1" };
+
+        CalendarReverse reverse = Reverse(row, Timed(Start, Start.AddHours(1), location: null));
+
+        Assert.Empty(reverse.Values);
+        Assert.True(reverse.Ignored);
+    }
+
+    private sealed class Responses(string json) : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) });
+    }
 }

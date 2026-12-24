@@ -1795,9 +1795,16 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<CalendarFeedWriteSlot>();
         services.AddScoped<IRecordStore, CalendarFeedRecordStore>();
         services.AddScoped<Activities.ICalendarFeeds, Activities.CalendarFeeds>();
-        services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+        // Başarılı yanıt gövdesi sınırlıdır: aşan yanıt ağ hatası sayılır.
+        static void ConfigureCalendarClient(HttpClient client)
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+            client.MaxResponseContentBufferSize = 1024 * 1024;
+        }
+
+        services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, ConfigureCalendarClient)
             .RedactLoggedHeaders(["Authorization"]);
-        services.AddHttpClient(Activities.MicrosoftCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+        services.AddHttpClient(Activities.MicrosoftCalendarOAuthClient.ClientName, ConfigureCalendarClient)
             .RedactLoggedHeaders(["Authorization"]);
         services.AddScoped<Activities.ICalendarProvider, Activities.GoogleCalendarOAuthClient>();
         services.AddScoped<Activities.ICalendarProvider, Activities.MicrosoftCalendarOAuthClient>();

@@ -56,6 +56,8 @@ public static class CalendarSyncLabels
         "provider-unavailable" => "crm.calendar-sync.error.provider-unavailable",
         "event-rejected" => "crm.calendar-sync.error.event-rejected",
         "provider-forbidden" => "crm.calendar-sync.error.provider-forbidden",
+        "inbound-read-failed" => "crm.calendar-sync.error.inbound-read-failed",
+        "inbound-backlog" => "crm.calendar-sync.error.inbound-backlog",
         _ => "crm.calendar-sync.error.unknown",
     });
 }

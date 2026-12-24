@@ -14,6 +14,7 @@ internal sealed class CalendarEventLinkConfiguration : IEntityTypeConfiguration<
         builder.Property(l => l.ExternalEventId).HasMaxLength(CalendarEventLink.ExternalEventIdMaxLength).IsUnicode(false).IsRequired();
         builder.Property(l => l.ContentHash).HasMaxLength(CalendarEventLink.ContentHashLength).IsFixedLength().IsUnicode(false).IsRequired();
         builder.Property(l => l.PushedAt).IsRequired();
+        builder.Property(l => l.SyncedFieldsHash).HasMaxLength(CalendarEventLink.ContentHashLength).IsUnicode(false);
         builder.HasIndex(l => new { l.TenantId, l.ConnectionId, l.ActivityId }).IsUnique().HasDatabaseName("UX_CalendarEventLinks_Activity");
     }
 }

@@ -25,4 +25,9 @@ public sealed class CalendarEventLink : CrmEntity
 
     /// <summary>Olay takvimde silindiyse dolu: aktivitenin takvim alanları değişmedikçe olay yeniden yazılmaz.</summary>
     public DateTimeOffset? DetachedAt { get; internal set; }
+
+    /// <summary>
+    /// Takvimle son uzlaşılan eşitlenen alanların sağlayıcıdan bağımsız özeti: aynı özetli olayda takvim tarafı değişmemiştir.
+    /// </summary>
+    public string? SyncedFieldsHash { get; internal set; }
 }

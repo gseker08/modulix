@@ -81,6 +81,28 @@ internal static class CalendarActivitySource
             row.Status == ActivityStatus.Completed);
     }
 
+    /// <summary>Takvime gönderilen olayın eşitlenen alanlarının özeti.</summary>
+    public static string SyncedHash(CalendarActivityEvent item) =>
+        SyncedHash(item.Title, item.Location, item.Start, item.End, item.Day, item.LastDay);
+
+    /// <summary>Takvimden okunan olayın aynı nötr biçimdeki özeti (tüm günde takvimin bitişi hariçtir).</summary>
+    public static string SyncedHash(CalendarExternalEvent item) =>
+        SyncedHash(item.Title, item.Location, item.Start, item.End, item.Day, item.EndDay?.AddDays(-1) ?? item.Day);
+
+    // Normalleştirme tek yerdedir: saatler UTC saniye, boş ve null konum eşit, baştaki ve sondaki boşluk yok sayılır.
+    private static string SyncedHash(
+        string? title, string? location, DateTimeOffset? start, DateTimeOffset? end, DateOnly? day, DateOnly? lastDay)
+    {
+        var fields = new JsonArray(
+            title?.Trim() ?? string.Empty,
+            location?.Trim() ?? string.Empty,
+            day is null && start is { } from ? InstantValue(from) : null,
+            day is null && end is { } to ? InstantValue(to) : null,
+            day is { } first ? DateValue(first) : null,
+            day is not null && lastDay is { } last ? DateValue(last) : null);
+        return CalendarProviderSupport.Sha256(fields.ToJsonString());
+    }
+
     /// <summary>
     /// <see cref="Project"/> işleminin tersi (tek yer): takvimdeki olayın, aktivitenin şimdiki projeksiyonundan ayrılan alanlarını kayıt
     /// değerlerine çevirir. Özel aktivitede başlık ve konum geri yazılmaz; not, katılımcı ve durum hiç taşınmaz.
@@ -106,7 +128,8 @@ internal static class CalendarActivitySource
         string location = external.Location?.Trim() ?? string.Empty;
         if (!string.Equals(location, projected.Location?.Trim() ?? string.Empty, StringComparison.Ordinal))
         {
-            if (row.IsPrivate)
+            // Aktivitede konum boşsa takvimdeki değer toplantı bağlantısından yansımıştır: silinmesi geri yazılmaz.
+            if (row.IsPrivate || (location.Length == 0 && string.IsNullOrWhiteSpace(row.Location)))
             {
                 ignored = true;
             }

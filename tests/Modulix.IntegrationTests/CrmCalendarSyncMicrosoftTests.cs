@@ -462,6 +462,12 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
         /// <summary>İlk ekleme 409 döner; değer doğruysa olay yine de oluşmuştur.</summary>
         public ConcurrentDictionary<string, bool> ConflictOnce { get; } = new();
 
+        /// <summary>Eklenen olayın kimliği (farklı tenant'larda aynı kimlik sınaması için).</summary>
+        public ConcurrentDictionary<string, string> FixedEventIds { get; } = new();
+
+        /// <summary>Değişiklik listesinin sonraki sayfa adresi.</summary>
+        public ConcurrentDictionary<string, string> NextLinks { get; } = new();
+
         public ConcurrentDictionary<string, JsonNode> EventsOf(string code) => events.GetOrAdd(code, _ => new());
 
         public ConcurrentQueue<GraphRequest> RequestsOf(string code) => requests.GetOrAdd(code, _ => new());
@@ -537,7 +543,9 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
                         && DateTimeOffset.Parse(modified.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture) >= since)
                     .Select(e => new { id = e.Key, lastModifiedDateTime = e.Value["lastModifiedDateTime"]!.GetValue<string>() })
                     .ToArray();
-                return Json(new { value = changed });
+                return NextLinks.TryGetValue(code, out string? next)
+                    ? Json(new Dictionary<string, object> { ["value"] = changed, ["@odata.nextLink"] = next })
+                    : Json(new { value = changed });
             }
 
             if (request.Method == HttpMethod.Get)
@@ -554,7 +562,7 @@ public sealed class CrmCalendarSyncMicrosoftTests : IClassFixture<ModulixApiFact
             string id = uri.Segments[^1];
             if (request.Method == HttpMethod.Post)
             {
-                string created = "evt-" + Guid.NewGuid().ToString("N");
+                string created = FixedEventIds.TryGetValue(code, out string? fixedId) ? fixedId : "evt-" + Guid.NewGuid().ToString("N");
                 if (ConflictOnce.TryRemove(code, out bool exists))
                 {
                     if (exists)

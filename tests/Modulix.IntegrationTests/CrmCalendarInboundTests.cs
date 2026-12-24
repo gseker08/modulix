@@ -122,6 +122,41 @@ public sealed class CrmCalendarInboundTests : IClassFixture<ModulixApiFactory>
     }
 
     [Fact]
+    public async Task Newer_calendar_change_wins_when_both_sides_changed()
+    {
+        var env = await StartAsync();
+        ActivityDto meeting = await CreateAsync(env, "Toplantı");
+        await RunAsync(env.Tenant.Id);
+        string eventId = env.Events.Keys.Single();
+        DateTimeOffset earlier = DateTimeOffset.UtcNow;
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = {"CRM konusu"}, [UpdatedAt] = {earlier} WHERE [Id] = {meeting.Id}");
+        Google.Change(env.Code, eventId, e => e["summary"] = "Takvim konusu");
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal("Takvim konusu", (await ReadAsync(env, meeting.Id)).Subject);
+        Assert.Equal("Takvim konusu", env.Events[eventId]["summary"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Touching_a_field_outside_the_sync_does_not_overwrite_a_pending_crm_change()
+    {
+        var env = await StartAsync();
+        ActivityDto meeting = await CreateAsync(env, "Toplantı");
+        await RunAsync(env.Tenant.Id);
+        string eventId = env.Events.Keys.Single();
+        DateTimeOffset earlier = DateTimeOffset.UtcNow;
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = {"CRM konusu"}, [UpdatedAt] = {earlier} WHERE [Id] = {meeting.Id}");
+        Google.Change(env.Code, eventId, e => e["description"] = "Yalnız açıklama");
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(1, env.SingleReads);
+        Assert.Equal("CRM konusu", (await ReadAsync(env, meeting.Id)).Subject);
+        Assert.Equal("CRM konusu", env.Events[eventId]["summary"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Completed_activity_is_not_changed_and_event_is_restored()
     {
         var env = await StartAsync();
@@ -179,6 +214,88 @@ public sealed class CrmCalendarInboundTests : IClassFixture<ModulixApiFactory>
         Assert.Equal("Toplantı", env.Events[eventId]["summary"]!.GetValue<string>());
     }
 
+    [Fact]
+    public async Task Owner_who_is_no_longer_an_active_member_keeps_the_activity()
+    {
+        var env = await StartAsync();
+        ActivityDto meeting = await CreateAsync(env, "Toplantı");
+        await RunAsync(env.Tenant.Id);
+        Google.Change(env.Code, env.Events.Keys.Single(), e => e["summary"] = "Takvim konusu");
+        using (var scope = factory.OpenScope(env.Tenant.Id))
+        {
+            await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Memberships
+                .Where(m => m.TenantId == env.Tenant.Id && m.UserId == env.User.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, MembershipStatus.Support));
+        }
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(0, env.SingleReads);
+        Guid tenantId = env.Tenant.Id;
+        Assert.Equal(1, await CountAsync(
+            tenantId,
+            $"SELECT COUNT(*) AS [Value] FROM [crm].[Activities] WHERE [TenantId] = {tenantId} AND [Id] = {meeting.Id} AND [Subject] = {"Toplantı"}"));
+    }
+
+    [Fact]
+    public async Task Reassigned_activity_ignores_the_old_owners_calendar()
+    {
+        var env = await StartAsync();
+        ActivityDto meeting = await CreateAsync(env, "Toplantı");
+        await RunAsync(env.Tenant.Id);
+        ModulixUser other = await factory.CreateUserAsync(env.Tenant);
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [OwnerId] = {other.Id} WHERE [Id] = {meeting.Id}");
+        Google.Change(env.Code, env.Events.Keys.Single(), e => e["summary"] = "Takvim konusu");
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(0, env.SingleReads);
+        Guid tenantId = env.Tenant.Id;
+        Assert.Equal(1, await CountAsync(
+            tenantId,
+            $"SELECT COUNT(*) AS [Value] FROM [crm].[Activities] WHERE [TenantId] = {tenantId} AND [Id] = {meeting.Id} AND [Subject] = {"Toplantı"}"));
+    }
+
+    // ---- Okuma hatası ----
+
+    [Fact]
+    public async Task List_failure_holds_patches_and_cursor_and_is_visible()
+    {
+        var env = await StartAsync();
+        ActivityDto meeting = await CreateAsync(env, "Toplantı");
+        await RunAsync(env.Tenant.Id);
+        string eventId = env.Events.Keys.Single();
+        DateTimeOffset cursor = await CursorAsync(env.Tenant.Id);
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = {"CRM konusu"} WHERE [Id] = {meeting.Id}");
+        Google.ListErrors[env.Code] = HttpStatusCode.InternalServerError;
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(0, env.Count("PATCH"));
+        Assert.Equal(cursor, await CursorAsync(env.Tenant.Id));
+        Assert.Equal("inbound-read-failed", (await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+
+        Google.ListErrors.TryRemove(env.Code, out _);
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal("CRM konusu", env.Events[eventId]["summary"]!.GetValue<string>());
+        Assert.Null((await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+    }
+
+    [Fact]
+    public async Task Expired_cursor_is_reset()
+    {
+        var env = await StartAsync();
+        await CreateAsync(env, "Toplantı");
+        await RunAsync(env.Tenant.Id);
+        Assert.Equal(1, await CursorCountAsync(env.Tenant.Id));
+        Google.ListErrors[env.Code] = HttpStatusCode.Gone;
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.Equal(0, await CursorCountAsync(env.Tenant.Id));
+    }
+
     // ---- Dış silme ----
 
     [Fact]
@@ -232,23 +349,28 @@ public sealed class CrmCalendarInboundTests : IClassFixture<ModulixApiFactory>
     // ---- Tenant izolasyonu ----
 
     [Fact]
-    public async Task Change_stays_inside_its_tenant()
+    public async Task Change_stays_inside_its_tenant_even_with_the_same_event_id()
     {
-        var a = await StartAsync();
-        var b = await StartAsync();
+        var a = await StartMicrosoftAsync(fixedEventId: "ortak-olay");
+        var b = await StartMicrosoftAsync(fixedEventId: "ortak-olay");
         ActivityDto first = await CreateAsync(a, "A toplantısı");
         ActivityDto second = await CreateAsync(b, "B toplantısı");
         await RunAsync(a.Tenant.Id);
         await RunAsync(b.Tenant.Id);
-        Google.Change(a.Code, a.Events.Keys.Single(), e => e["summary"] = "A takvimden");
-        Google.Change(b.Code, b.Events.Keys.Single(), e => e["summary"] = "B takvimden");
-        int others = b.Requests.Count;
+        Microsoft365.Change(a.Code, "ortak-olay", e => e["subject"] = "A takvimden");
+        Microsoft365.Change(b.Code, "ortak-olay", e => e["subject"] = "B takvimden");
+        int others = Microsoft365.RequestsOf(b.Code).Count;
 
         await RunAsync(a.Tenant.Id);
 
         Assert.Equal("A takvimden", (await ReadAsync(a, first.Id)).Subject);
         Assert.Equal("B toplantısı", (await ReadAsync(b, second.Id)).Subject);
-        Assert.Equal(others, b.Requests.Count);
+        Assert.Equal(others, Microsoft365.RequestsOf(b.Code).Count);
+
+        await RunAsync(b.Tenant.Id);
+
+        Assert.Equal("A takvimden", (await ReadAsync(a, first.Id)).Subject);
+        Assert.Equal("B takvimden", (await ReadAsync(b, second.Id)).Subject);
     }
 
     // ---- Yabancı olay ----
@@ -310,6 +432,34 @@ public sealed class CrmCalendarInboundTests : IClassFixture<ModulixApiFactory>
         Assert.All(singles, r => Assert.Contains("outlook.timezone=\"UTC\"", r.Prefer, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Microsoft_own_writes_are_not_read_back()
+    {
+        var env = await StartMicrosoftAsync();
+        await CreateAsync(env, "Toplantı");
+        await RunAsync(env.Tenant.Id);
+
+        await RunAsync(env.Tenant.Id);
+
+        List<Ms.GraphRequest> requests = Microsoft365.RequestsOf(env.Code).ToList();
+        Assert.Contains(requests, r => r.Url.Contains("lastModifiedDateTime ge", StringComparison.Ordinal));
+        Assert.DoesNotContain(requests, r => r.Method == "GET" && r.Url.Contains("/me/events/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Microsoft_next_page_outside_graph_is_not_followed()
+    {
+        var env = await StartMicrosoftAsync();
+        await CreateAsync(env, "Toplantı");
+        await RunAsync(env.Tenant.Id);
+        Microsoft365.NextLinks[env.Code] = "https://kotu.example/calinan-sayfa";
+
+        await RunAsync(env.Tenant.Id);
+
+        Assert.DoesNotContain(Microsoft365.RequestsOf(env.Code), r => r.Url.Contains("calinan-sayfa", StringComparison.Ordinal));
+        Assert.Equal("inbound-read-failed", (await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+    }
+
     // ---- yardımcılar ----
 
     private sealed record Env(Tenant Tenant, ModulixUser User, HttpClient Client, string Code)
@@ -327,7 +477,16 @@ public sealed class CrmCalendarInboundTests : IClassFixture<ModulixApiFactory>
 
     private Task<Env> StartAsync(bool inbound = true) => ConnectAsync("google", inbound);
 
-    private Task<Env> StartMicrosoftAsync() => ConnectAsync("microsoft", inbound: true);
+    private async Task<Env> StartMicrosoftAsync(string? fixedEventId = null)
+    {
+        Env env = await ConnectAsync("microsoft", inbound: true);
+        if (fixedEventId is not null)
+        {
+            Microsoft365.FixedEventIds[env.Code] = fixedEventId;
+        }
+
+        return env;
+    }
 
     private async Task<Env> ConnectAsync(string provider, bool inbound)
     {
@@ -395,6 +554,15 @@ public sealed class CrmCalendarInboundTests : IClassFixture<ModulixApiFactory>
     {
         using var scope = factory.OpenScope(tenantId);
         return await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Database.SqlQuery<int>(sql).SingleAsync();
+    }
+
+    private async Task<DateTimeOffset> CursorAsync(Guid tenantId)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        return await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Database
+            .SqlQuery<DateTimeOffset>(
+                $"SELECT [InboundCursorAt] AS [Value] FROM [crm].[CalendarConnections] WHERE [TenantId] = {tenantId}")
+            .SingleAsync();
     }
 
     private Task<int> CursorCountAsync(Guid tenantId) =>

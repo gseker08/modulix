@@ -482,6 +482,9 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
         /// <summary>Taşıma hatası sayılmayan bir istisna fırlatır.</summary>
         public ConcurrentDictionary<string, bool> Broken { get; } = new();
 
+        /// <summary>Değişiklik listesi bu durumla döner.</summary>
+        public ConcurrentDictionary<string, HttpStatusCode> ListErrors { get; } = new();
+
         private readonly ConcurrentDictionary<string, int> refreshes = new();
 
         public int RefreshesOf(string code) => refreshes.GetValueOrDefault(code);
@@ -570,6 +573,11 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
             // Gelen yön: değişen olayların listesi (yalnız kimlik, durum, zaman).
             if (request.Method == HttpMethod.Get && last == "events")
             {
+                if (ListErrors.TryGetValue(code, out HttpStatusCode failure))
+                {
+                    return new HttpResponseMessage(failure);
+                }
+
                 DateTimeOffset since = DateTimeOffset.Parse(
                     QueryHelpers.ParseQuery(uri.Query)["updatedMin"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
                 var items = mine

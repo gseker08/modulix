@@ -9323,6 +9323,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("PushedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("SyncedFieldsHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 

@@ -41,6 +41,8 @@ internal sealed class CalendarSynchronizer(
     public const string UnavailableError = "provider-unavailable";
     public const string EventRejectedError = "event-rejected";
     public const string ForbiddenError = "provider-forbidden";
+    public const string InboundReadError = "inbound-read-failed";
+    public const string InboundBacklogError = "inbound-backlog";
 
     /// <summary>Art arda bu kadar olay reddedilirse bağlantı o turda bırakılır.</summary>
     private const int MaxConsecutiveRejections = 5;
@@ -170,6 +172,7 @@ internal sealed class CalendarSynchronizer(
 
         bool rejected = false;
         bool partial = false;
+        bool backlog = false;
         string? readError = null;
         if (readBack)
         {
@@ -183,10 +186,17 @@ internal sealed class CalendarSynchronizer(
                     await TouchAsync(connection.Id, cancellationToken);
                     return;
                 case CalendarInboundState.Failed when Abandons(read.Error):
-                    await FailAsync(connection.Id, ErrorOf(read.Error), run, cancellationToken);
+                    // Hız sınırı ve yetki reddi kendi koduyla görünür.
+                    await FailAsync(
+                        connection.Id, read.Error == CalendarCallResult.Unavailable ? InboundReadError : ErrorOf(read.Error), run,
+                        cancellationToken);
                     return;
                 case CalendarInboundState.Failed:
-                    readError = ErrorOf(read.Error);
+                    readError = InboundReadError;
+                    break;
+                case CalendarInboundState.Backlog:
+                    partial = true;
+                    backlog = true;
                     break;
                 case CalendarInboundState.Incomplete:
                     partial = true;
@@ -251,7 +261,8 @@ internal sealed class CalendarSynchronizer(
                 DateTimeOffset now = time.GetUtcNow();
                 await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id)
                     .ExecuteUpdateAsync(
-                        s => s.SetProperty(l => l.ContentHash, outgoing.Hash).SetProperty(l => l.PushedAt, now)
+                        s => s.SetProperty(l => l.ContentHash, outgoing.Hash).SetProperty(l => l.SyncedFieldsHash, outgoing.SyncedHash)
+                            .SetProperty(l => l.PushedAt, now)
                             .SetProperty(l => l.ExternalUpdatedAt, write.UpdatedAt),
                         cancellationToken);
                 run.Events++;
@@ -304,6 +315,7 @@ internal sealed class CalendarSynchronizer(
                     ActivityId = outgoing.ActivityId,
                     ExternalEventId = externalEventId,
                     ContentHash = outgoing.Hash,
+                    SyncedFieldsHash = outgoing.SyncedHash,
                     PushedAt = time.GetUtcNow(),
                     ExternalUpdatedAt = insert.UpdatedAt,
                 });
@@ -335,6 +347,13 @@ internal sealed class CalendarSynchronizer(
         if (rejected)
         {
             run.Failed++;
+        }
+
+        // Takvim okuması bütçeye sığmadıysa yamalar bekliyor demektir: kullanıcıya görünür.
+        if (backlog)
+        {
+            await FinishAsync(connection.Id, InboundBacklogError, synced: false, cancellationToken);
+            return;
         }
 
         // Sınır yüzünden yarıda kalan bağlantı "eşitlendi" sayılmaz; son hata da olduğu gibi kalır.
@@ -410,7 +429,10 @@ internal sealed class CalendarSynchronizer(
 
     // Olay anahtarı tenant, kullanıcı ve aktiviteden türetilir: yinelenen ekleme kopya üretmez.
     internal static CalendarEventPayload Outgoing(ICalendarProvider provider, Guid tenantId, Guid userId, CalendarActivityEvent item) =>
-        provider.BuildEvent(item, CalendarProviderSupport.Sha256($"{tenantId}|{userId}|{item.ActivityId}")[..32]);
+        provider.BuildEvent(item, CalendarProviderSupport.Sha256($"{tenantId}|{userId}|{item.ActivityId}")[..32]) with
+        {
+            SyncedHash = CalendarActivitySource.SyncedHash(item),
+        };
 
     /// <summary>
     /// Dönen yenileme belirtecini saklar: yalnız okunan belirteç hâlâ duruyorsa (kesilmemiş, başka tur yazmamış). Teknik alandır, denetim kaydı

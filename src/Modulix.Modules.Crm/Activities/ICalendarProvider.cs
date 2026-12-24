@@ -48,7 +48,11 @@ internal sealed record CalendarRefresh(CalendarCallResult Result, string? Access
 /// Sağlayıcıya gidecek olay: <see cref="Key"/> tenant, kullanıcı ve aktiviteden türetilen değişmez anahtar, <see cref="Body"/> yama gövdesi,
 /// <see cref="InsertBody"/> ekleme gövdesi, <see cref="Hash"/> yama gövdesinin özeti.
 /// </summary>
-internal sealed record CalendarEventPayload(Guid ActivityId, string Key, string Body, string InsertBody, string Hash);
+internal sealed record CalendarEventPayload(Guid ActivityId, string Key, string Body, string InsertBody, string Hash)
+{
+    /// <summary>Eşitlenen alanların sağlayıcıdan bağımsız özeti (<see cref="CalendarActivitySource"/>).</summary>
+    public string SyncedHash { get; init; } = string.Empty;
+}
 
 /// <summary>Ekleme sonucu; <see cref="OutOfBudget"/> doluysa çağrı sınırı bittiği için olay yazılamamıştır.</summary>
 internal sealed record CalendarInsert(
@@ -86,6 +90,9 @@ internal interface ICalendarProvider
 
     /// <summary>Doluysa, yazılacak olay olmasa da yenileme belirteci bu süreden eskiyse yenilenir (boşta kalınca geçersizleşmesin).</summary>
     TimeSpan? IdleRefreshAfter { get; }
+
+    /// <summary>Değişiklik listesi değişiklik damgasına göre artan sıralı mı (yarıda kalan okumada imleç ilerleyebilir).</summary>
+    bool ChangesOrderedByUpdate { get; }
 
     string AuthorizationUrl(string redirectUri, string state, string codeChallenge);
 

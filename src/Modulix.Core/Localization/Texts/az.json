@@ -15909,6 +15909,8 @@
   "crm.calendar-sync.error.provider-unavailable": "Təqvim provayderinə qoşulmaq mümkün olmadı; sinxronizasiya sonra yenidən cəhd ediləcək.",
   "crm.calendar-sync.error.event-rejected": "Təqvim provayderi bəzi hadisələri qəbul etmədi; bu aktivliklər təqviminizdə olmaya və ya köhnə ola bilər.",
   "crm.calendar-sync.error.provider-forbidden": "Təqvim provayderi bu hesab üçün təqvimə yazmağı rədd etdi; bağlantını kəsib yenidən qoşulun.",
+  "crm.calendar-sync.error.inbound-read-failed": "Təqvimdəki dəyişikliklər oxunmadı; oxuma uğurlu olana qədər CRM dəyişiklikləri təqvimə ötürülməyə bilər.",
+  "crm.calendar-sync.error.inbound-backlog": "Təqvimdə oxunacaq çoxlu dəyişiklik var; oxuma bitənə qədər CRM dəyişiklikləri təqvimə ötürülməyə bilər.",
   "crm.calendar-sync.error.unknown": "Son sinxronizasiya tamamlanmadı.",
   "crm.calendar-sync.completed": "Təqvim hesabı qoşuldu.",
   "crm.calendar-sync.denied": "Təqvim provayderində icazə verilmədi (və ya administrator təsdiqi rədd edildi); təqvim hesabı bağlanmadı.",

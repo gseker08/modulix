@@ -15909,6 +15909,8 @@
   "crm.calendar-sync.error.provider-unavailable": "The calendar provider could not be reached; sync will be retried later.",
   "crm.calendar-sync.error.event-rejected": "The calendar provider rejected some events; these activities may be missing or outdated in your calendar.",
   "crm.calendar-sync.error.provider-forbidden": "The calendar provider refused writing to this account's calendar; disconnect and reconnect.",
+  "crm.calendar-sync.error.inbound-read-failed": "Calendar changes could not be read; CRM changes may not reach the calendar until reading succeeds.",
+  "crm.calendar-sync.error.inbound-backlog": "There are many calendar changes to read; CRM changes may not reach the calendar until reading finishes.",
   "crm.calendar-sync.error.unknown": "The last sync could not be completed.",
   "crm.calendar-sync.completed": "Calendar account connected.",
   "crm.calendar-sync.denied": "Permission was not granted at the calendar provider (or admin approval was refused); the calendar account was not connected.",

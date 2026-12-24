@@ -48,6 +48,8 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     // Microsoft'un yenileme belirteci kullanılmazsa süresi dolar.
     public TimeSpan? IdleRefreshAfter { get; } = TimeSpan.FromDays(7);
 
+    public bool ChangesOrderedByUpdate => false;
+
     public string AuthorizationUrl(string redirectUri, string state, string codeChallenge) =>
         QueryHelpers.AddQueryString(IdentityUrl("authorize"), new Dictionary<string, string?>
         {

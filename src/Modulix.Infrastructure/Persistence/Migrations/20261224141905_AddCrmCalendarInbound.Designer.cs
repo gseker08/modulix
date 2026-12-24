@@ -12,7 +12,7 @@ using Modulix.Infrastructure.Persistence;
 namespace Modulix.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ModulixDbContext))]
-    [Migration("20261224135537_AddCrmCalendarInbound")]
+    [Migration("20261224141905_AddCrmCalendarInbound")]
     partial class AddCrmCalendarInbound
     {
         /// <inheritdoc />
@@ -9325,6 +9325,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("PushedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SyncedFieldsHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");

@@ -41,6 +41,8 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
 
     public TimeSpan? IdleRefreshAfter => null;
 
+    public bool ChangesOrderedByUpdate => true;
+
     public string AuthorizationUrl(string redirectUri, string state, string codeChallenge) =>
         QueryHelpers.AddQueryString(AuthorizeUrl, new Dictionary<string, string?>
         {
@@ -203,7 +205,7 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
         }
 
         (CalendarCallResult result, string? response) = await SendEventAsync(
-            HttpMethod.Get, QueryHelpers.AddQueryString(EventsUrl, query), accessToken, null, cancellationToken);
+            HttpMethod.Get, QueryHelpers.AddQueryString(EventsUrl, query), accessToken, null, cancellationToken, listing: true);
         if (result != CalendarCallResult.Ok)
         {
             return new CalendarChangePage(result, []);
@@ -263,7 +265,7 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
         CalendarProviderSupport.Instant(CalendarProviderSupport.Text(CalendarProviderSupport.ParseRoot(response), "updated"));
 
     private async Task<(CalendarCallResult Result, string? Body)> SendEventAsync(
-        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken)
+        HttpMethod method, string url, string accessToken, string? body, CancellationToken cancellationToken, bool listing = false)
     {
         using var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -285,6 +287,8 @@ internal sealed class GoogleCalendarOAuthClient(IHttpClientFactory clients, ICon
             CalendarCallResult result = response.StatusCode switch
             {
                 HttpStatusCode.Conflict => CalendarCallResult.Conflict,
+                // Listede 404 imlecin süresi dolması değildir: imleç yalnız 410 ile sıfırlanır.
+                HttpStatusCode.NotFound when listing => CalendarCallResult.Failed,
                 HttpStatusCode.NotFound or HttpStatusCode.Gone when method != HttpMethod.Post => CalendarCallResult.Gone,
                 HttpStatusCode.TooManyRequests => CalendarCallResult.RateLimited,
                 HttpStatusCode.Unauthorized => CalendarCallResult.Unavailable,

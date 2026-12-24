@@ -25,6 +25,15 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                 type: "datetimeoffset",
                 nullable: true);
 
+            migrationBuilder.AddColumn<string>(
+                name: "SyncedFieldsHash",
+                schema: "crm",
+                table: "CalendarEventLinks",
+                type: "varchar(64)",
+                unicode: false,
+                maxLength: 64,
+                nullable: true);
+
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "InboundCursorAt",
                 schema: "crm",
@@ -43,6 +52,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "ExternalUpdatedAt",
+                schema: "crm",
+                table: "CalendarEventLinks");
+
+            migrationBuilder.DropColumn(
+                name: "SyncedFieldsHash",
                 schema: "crm",
                 table: "CalendarEventLinks");
 

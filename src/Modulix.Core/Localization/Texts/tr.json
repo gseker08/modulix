@@ -15909,6 +15909,8 @@
   "crm.calendar-sync.error.provider-unavailable": "Takvim sağlayıcısına ulaşılamadı; eşitleme sonra yeniden denenecek.",
   "crm.calendar-sync.error.event-rejected": "Takvim sağlayıcısı bazı etkinlikleri kabul etmedi; bu aktiviteler takviminizde eksik ya da güncel olmayabilir.",
   "crm.calendar-sync.error.provider-forbidden": "Takvim sağlayıcısı bu hesap için takvime yazmayı reddetti; bağlantıyı kesip yeniden bağlanın.",
+  "crm.calendar-sync.error.inbound-read-failed": "Takvimdeki değişiklikler okunamadı; CRM değişiklikleri okuma başarılı olana kadar takvime yansıtılmayabilir.",
+  "crm.calendar-sync.error.inbound-backlog": "Takvimde okunacak çok sayıda değişiklik var; okuma bitene kadar CRM değişiklikleri takvime yansıtılmayabilir.",
   "crm.calendar-sync.error.unknown": "Son eşitleme tamamlanamadı.",
   "crm.calendar-sync.completed": "Takvim hesabı bağlandı.",
   "crm.calendar-sync.denied": "Takvim sağlayıcısında izin verilmedi (ya da yönetici onayı reddedildi); takvim hesabı bağlanmadı.",
