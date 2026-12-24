@@ -368,11 +368,12 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
     [Fact]
     public async Task A_templated_email_step_queues_one_sanitized_mail_completes_the_step_and_a_stale_repeat_queues_nothing()
     {
-        var (tenant, admin) = await SetUpEmailAsync();
+        var (tenant, admin) = await SetUpConsentAsync();
         using var client = await LoginEmailAsync(admin);
         var template = await TemplateAsync(client, "Tanışma", "crm.lead");
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
         string address = $"aday-{Guid.NewGuid():N}@ornek.com";
+        await ConsentAsync(client, address, "Granted");
         var lead = await PostAsync<LeadDto>(client, "/api/crm/leads", new SaveLeadRequest("E-postalı aday", LastName: "Yılmaz", Email: address));
         var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
 
@@ -394,7 +395,7 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
     [Fact]
     public async Task Rejected_sends_write_nothing_and_the_template_is_only_accepted_on_an_email_step()
     {
-        var (tenant, admin) = await SetUpEmailAsync();
+        var (tenant, admin) = await SetUpConsentAsync();
         var (_, otherAdmin) = await SetUpEmailAsync();
         using var client = await LoginEmailAsync(admin);
         using var other = await LoginEmailAsync(otherAdmin);
@@ -410,6 +411,8 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         var withEmail = await PostAsync<LeadDto>(client, "/api/crm/leads",
             new SaveLeadRequest("Adresli", LastName: "Ak", Email: $"a-{Guid.NewGuid():N}@ornek.com"));
         var withoutEmail = await LeadAsync(client, "Adressiz");
+        // İzin verilir: redlerin nedeni tercih kuralı değil, sınanan doğrulama olsun.
+        await ConsentAsync(client, withEmail.Email!, "Granted");
 
         foreach (var (templateId, leadId, subject, body) in new[]
         {
@@ -441,12 +444,13 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
     [Fact]
     public async Task Sending_needs_the_target_write_permission_the_template_read_permission_and_a_writable_license()
     {
-        var (tenant, admin) = await SetUpEmailAsync();
+        var (tenant, admin) = await SetUpConsentAsync();
         using var client = await LoginEmailAsync(admin);
         var template = await TemplateAsync(client, "Yetki şablonu", null);
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
         var lead = await PostAsync<LeadDto>(client, "/api/crm/leads",
             new SaveLeadRequest("Yetki", LastName: "Ak", Email: $"y-{Guid.NewGuid():N}@ornek.com"));
+        await ConsentAsync(client, lead.Email!, "Granted");
         var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
         var request = new SendSequenceEmailRequest(enrollment.Version, "Konu", "<p>x</p>");
 
@@ -473,12 +477,13 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
     [Fact]
     public async Task The_minimal_permission_set_with_template_read_can_send_the_step_email()
     {
-        var (tenant, admin) = await SetUpEmailAsync();
+        var (tenant, admin) = await SetUpConsentAsync();
         using var client = await LoginEmailAsync(admin);
         var template = await TemplateAsync(client, "Asgari yetki", null);
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
         var lead = await PostAsync<LeadDto>(client, "/api/crm/leads",
             new SaveLeadRequest("Asgari", LastName: "Ak", Email: $"m-{Guid.NewGuid():N}@ornek.com"));
+        await ConsentAsync(client, lead.Email!, "Granted");
         var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
 
         var user = await factory.CreateUserAsync(tenant);
@@ -495,12 +500,13 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
     [Fact]
     public async Task An_opportunity_step_is_sent_to_the_contact_of_the_opportunity()
     {
-        var (tenant, admin) = await SetUpEmailAsync();
+        var (tenant, admin) = await SetUpConsentAsync();
         using var client = await LoginEmailAsync(admin);
         var template = await TemplateAsync(client, "Fırsat şablonu", "crm.opportunity");
         var (sequence, _) = await EmailSequenceAsync(client, "opportunity", template.Id);
         var company = await PostAsync<CompanyDto>(client, "/api/crm/companies", new SaveCompanyRequest($"Firma {Guid.NewGuid():N}"[..14]));
         string address = $"kisi-{Guid.NewGuid():N}@ornek.com";
+        await ConsentAsync(client, address, "Granted");
         var contact = await PostAsync<ContactDto>(client, "/api/crm/contacts", new SaveContactRequest("Ayşe", "Kaya", company.Id, Email: address));
         var opportunity = await PostAsync<OpportunityDto>(client, "/api/crm/opportunities",
             new SaveOpportunityRequest("Fırsat", company.Id, ContactId: contact.Id));
@@ -537,12 +543,13 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
     [Fact]
     public async Task A_sent_step_email_is_written_to_the_audit_log_for_the_enrollment_and_the_activity()
     {
-        var (tenant, admin) = await SetUpEmailAsync();
+        var (tenant, admin) = await SetUpConsentAsync();
         using var client = await LoginEmailAsync(admin);
         var template = await TemplateAsync(client, "Denetim şablonu", "crm.lead");
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
         var lead = await PostAsync<LeadDto>(client, "/api/crm/leads",
             new SaveLeadRequest("Denetim", LastName: "Ak", Email: $"d-{Guid.NewGuid():N}@ornek.com"));
+        await ConsentAsync(client, lead.Email!, "Granted");
         var enrollment = await PostAsync<SalesSequenceEnrollmentDto>(client, Enrollments, new EnrollSequenceRequest(sequence.Id, LeadId: lead.Id));
 
         var sent = await AdvanceAsync(client, $"{Enrollments}/{enrollment.Id}/send-email",
@@ -554,7 +561,7 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
     }
 
     [Fact]
-    public async Task A_step_email_carries_an_unsubscribe_link_in_the_message_language_for_unknown_and_granted_recipients()
+    public async Task A_step_email_carries_an_unsubscribe_link_in_the_message_language()
     {
         var (tenant, admin) = await SetUpConsentAsync();
         using var client = await LoginEmailAsync(admin);
@@ -562,21 +569,18 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
             [new TemplateTextDto("tr", "Konu", "<p>Merhaba</p>"), new TemplateTextDto("en", "Subject", "<p>Hi</p>"), new TemplateTextDto("az", "Mövzu", "<p>Salam</p>")]));
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
 
-        foreach (var (language, granted, footer) in new[]
+        foreach (var (language, footer) in new[]
         {
-            ("tr", false, "ret bildirebilirsiniz"),
-            ("en", true, "you can unsubscribe here"),
-            ("az", false, "imtina edə bilərsiniz"),
+            ("tr", "ret bildirebilirsiniz"),
+            ("en", "you can unsubscribe here"),
+            ("az", "imtina edə bilərsiniz"),
         })
         {
             var (address, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
-            if (granted)
-            {
-                await ConsentAsync(client, address, "Granted");
-            }
+            await ConsentAsync(client, address, "Granted");
 
             var draft = await DraftAsync(client, enrollment.Id);
-            Assert.Equal((granted ? "granted" : "unknown", false, true), (draft.ConsentCode, draft.ConsentBlocked, draft.LinkAvailable));
+            Assert.Equal(("granted", false, true), (draft.ConsentCode, draft.ConsentBlocked, draft.LinkAvailable));
 
             var sent = await AdvanceAsync(client, $"{Enrollments}/{enrollment.Id}/send-email",
                 new SendSequenceEmailRequest(enrollment.Version, "Konu", "<p>Metin</p>", language));
@@ -605,13 +609,31 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         using var limited = await LoginEmailAsync(user);
 
         var unknown = await DraftAsync(limited, enrollment.Id);
-        Assert.Equal(("unknown", false), (unknown.ConsentCode, unknown.ConsentBlocked));
+        Assert.Equal(("unknown", true), (unknown.ConsentCode, unknown.ConsentBlocked));
+
+        await ConsentAsync(client, address, "Granted");
+        var granted = await DraftAsync(limited, enrollment.Id);
+        Assert.Equal((null, false), (granted.ConsentCode, granted.ConsentBlocked));
 
         await ConsentAsync(client, address, "Denied");
 
         var hidden = await DraftAsync(limited, enrollment.Id);
         Assert.Equal((null, true), (hidden.ConsentCode, hidden.ConsentBlocked));
         Assert.Equal("denied", (await DraftAsync(client, enrollment.Id)).ConsentCode);
+    }
+
+    [Fact]
+    public async Task A_recipient_with_unknown_consent_is_rejected_without_writing_anything()
+    {
+        var (tenant, admin) = await SetUpConsentAsync();
+        using var client = await LoginEmailAsync(admin);
+        var template = await TemplateAsync(client, "Bilinmeyen izin", "crm.lead");
+        var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
+        var (_, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
+
+        var draft = await DraftAsync(client, enrollment.Id);
+        Assert.Equal(("unknown", true), (draft.ConsentCode, draft.ConsentBlocked));
+        await AssertRejectedAsync(client, tenant.Id, enrollment);
     }
 
     [Theory]
@@ -627,6 +649,7 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         var (address, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
 
         // Taslaktan sonra girilen ret gönderimde yakalanır.
+        await ConsentAsync(client, address, "Granted");
         Assert.False((await DraftAsync(client, enrollment.Id)).ConsentBlocked);
         if (suppression is null)
         {
@@ -651,6 +674,7 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         var template = await TemplateAsync(client, "Çıkış şablonu", "crm.lead");
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
         var (address, first) = await EnrolledLeadAsync(client, sequence.Id);
+        await ConsentAsync(client, address, "Granted");
         await AdvanceAsync(client, $"{Enrollments}/{first.Id}/send-email", new SendSequenceEmailRequest(first.Version, "Konu", "<p>x</p>"));
 
         string body = Assert.Single(await QueuedAsync(tenant.Id, first.Id)).TextBody!;
@@ -667,11 +691,12 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
     [Fact]
     public async Task Without_a_public_address_the_step_email_is_rejected()
     {
-        var (tenant, admin) = await SetUpEmailAsync();
+        var (tenant, admin) = await SetUpConsentAsync();
         using var client = await LoginAsync(admin);
         var template = await TemplateAsync(client, "Adressiz host", "crm.lead");
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
-        var (_, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
+        var (address, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
+        await ConsentAsync(client, address, "Granted");
 
         Assert.False((await DraftAsync(client, enrollment.Id)).LinkAvailable);
         await AssertRejectedAsync(client, tenant.Id, enrollment);
@@ -687,6 +712,7 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         var template = await TemplateAsync(client, "Yalıtım", "crm.lead");
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
         var (address, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
+        await ConsentAsync(client, address, "Granted");
         await ConsentAsync(other, address, "Denied");
 
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Enrollments}/{enrollment.Id}/email-draft")).StatusCode);
@@ -764,7 +790,8 @@ public class SalesSequenceTests(ModulixApiFactory factory) : IClassFixture<Modul
         using var client = await LoginEmailAsync(admin);
         var template = await TemplateAsync(client, "Uzun gövde", "crm.lead");
         var (sequence, _) = await EmailSequenceAsync(client, "lead", template.Id);
-        var (_, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
+        var (address, enrollment) = await EnrolledLeadAsync(client, sequence.Id);
+        await ConsentAsync(client, address, "Granted");
 
         // Sınır 500.000: gövde tek başına 499.907 karakter (sınırın altında), alt bilgiyle aşar.
         string body = "<p>" + new string('a', 499_900) + "</p>";

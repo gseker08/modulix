@@ -7,12 +7,12 @@ public class SequenceEmailConsentRulesTests
 {
     [Theory]
     [InlineData(CommunicationOutcome.Allowed, CommunicationCodes.Granted, true)]
-    [InlineData(CommunicationOutcome.Unknown, CommunicationCodes.Unknown, true)]
+    [InlineData(CommunicationOutcome.Unknown, CommunicationCodes.Unknown, false)]
     [InlineData(CommunicationOutcome.Denied, CommunicationCodes.Denied, false)]
     [InlineData(CommunicationOutcome.Denied, "suppressed:opt-out", false)]
     [InlineData(CommunicationOutcome.Denied, "suppressed:hard-bounce", false)]
     [InlineData(CommunicationOutcome.Denied, CommunicationCodes.InvalidAddress, false)]
-    public void Only_a_denied_decision_stops_sending(CommunicationOutcome outcome, string code, bool allowed) =>
+    public void Only_an_explicit_consent_allows_sending(CommunicationOutcome outcome, string code, bool allowed) =>
         Assert.Equal(allowed, SequenceEmailConsentRules.Allows(new CommunicationDecision(outcome, code, "x")));
 
     [Fact]

@@ -9,8 +9,8 @@ public static class SequenceEmailConsentRules
     /// <summary>Kuyruğun HTML ve düz metin gövdesi için sınırı; alt bilgi eklenmiş gövdeye uygulanır.</summary>
     public const int BodyMaxLength = 500_000;
 
-    /// <summary>Yalnızca açık ret ya da engel gönderimi durdurur; izin bilinmiyorsa gönderilir.</summary>
-    public static bool Allows(CommunicationDecision decision) => decision.Outcome != CommunicationOutcome.Denied;
+    /// <summary>Yalnız açık izni olan alıcıya gönderilir; bilinmeyen izin, ret, engel ve geçersiz adres gönderimi durdurur.</summary>
+    public static bool Allows(CommunicationDecision decision) => decision.IsAllowed;
 
     /// <summary>
     /// Ret bağlantısını gövdelerin sonuna ekler; HTML'de son <c>&lt;/body&gt;</c> varsa onun önüne. Düz metin boşsa ayırıcı yazılmaz.

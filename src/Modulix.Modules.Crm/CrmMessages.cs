@@ -1498,7 +1498,7 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.sequence.no-recipient", "Kayıtta kullanılabilir bir e-posta adresi yok; adımı elle tamamlayabilirsiniz.");
 
         public static ServerMessage ConsentBlocked =>
-            ServerMessage.Of("crm.server.sequence.consent-blocked", "Bu adrese pazarlama e-postası gönderilemez (ret, engel ya da geçersiz adres); adımı atlayabilirsiniz.");
+            ServerMessage.Of("crm.server.sequence.consent-blocked", "Alıcının açık e-posta izni yok ya da adres engelli veya geçersiz. İzin kaydını İletişim tercihleri ekranından girin ya da adımı atlayın.");
 
         public static ServerMessage UnsubscribeUnavailable =>
             ServerMessage.Of("crm.server.sequence.unsubscribe-unavailable", "Ret bağlantısı üretilemediği için e-posta gönderilemiyor; uygulamanın genel adresi ayarlanmalıdır.");

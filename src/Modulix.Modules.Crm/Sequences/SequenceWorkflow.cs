@@ -52,7 +52,7 @@ public interface ISequenceWorkflow
 
     /// <summary>
     /// Şablonlu e-posta adımını tamamlar ve e-postayı kayıttaki adrese kuyruğa yazar. İlerleme onaylandıktan sonra kuyruğa yazılır;
-    /// kuyruk hatasında adım tamamlanmış kalır ve sonuç bunu bildirir. Alıcı pazarlama e-postasını reddettiyse ya da adres engelliyse
+    /// kuyruk hatasında adım tamamlanmış kalır ve sonuç bunu bildirir. Alıcının açık pazarlama e-postası izni yoksa ya da adres engelliyse
     /// hiçbir şey yazılmadan reddedilir; iletinin sonuna ret bağlantısı eklenir.
     /// </summary>
     Task<RecordResult<SequenceAdvance>> SendEmailAsync(Guid id, SequenceEmailContent content, long version, CancellationToken cancellationToken);
@@ -137,7 +137,7 @@ internal sealed class SequenceWorkflow(
         CommunicationDecision? decision = recipient.Value!.Email is { } address && IsAddress(address)
             ? await EvaluateAsync(address, cancellationToken)
             : null;
-        // Ret ve engel nedeni iletişim kaydıdır: okuma izni yoksa yalnız "bilinmiyor" uyarısı döner.
+        // İzin, ret ve engel nedeni iletişim kaydıdır: okuma izni yoksa yalnız "bilinmiyor" kodu döner.
         string? code = decision?.Code;
         if (code is not null && code != CommunicationCodes.Unknown
             && !await access.HasPermissionAsync(CoreAccess.ReadCommunication, cancellationToken))
