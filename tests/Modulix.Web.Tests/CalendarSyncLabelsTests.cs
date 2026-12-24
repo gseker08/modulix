@@ -54,8 +54,30 @@ public class CalendarSyncLabelsTests
     [InlineData("provider-unavailable", "crm.calendar-sync.error.provider-unavailable")]
     [InlineData("event-rejected", "crm.calendar-sync.error.event-rejected")]
     [InlineData("provider-forbidden", "crm.calendar-sync.error.provider-forbidden")]
+    [InlineData("modulix-calendar-failed", "crm.calendar-sync.error.modulix-calendar-failed")]
+    [InlineData("modulix-calendar-missing", "crm.calendar-sync.error.modulix-calendar-missing")]
     [InlineData("baska-kod", "crm.calendar-sync.error.unknown")]
     [InlineData(null, "crm.calendar-sync.error.unknown")]
     public void SyncError_KoduMetneCevirir(string? code, string key) =>
         Assert.Equal(Texts.Get(key), CalendarSyncLabels.SyncError(code));
+
+    [Fact]
+    public void Modulix_BilgiVeUyarilariSecer()
+    {
+        var status = new CalendarSyncStatusDto(true, true, true, "google", null, null, false, null, null, Inbound: true,
+            CreatesFromCalendar: true);
+
+        Assert.Equal(Texts.Get("crm.calendar-sync.create-note"), CalendarSyncLabels.CreateNote(status));
+        Assert.Empty(CalendarSyncLabels.ModulixWarnings(status));
+        Assert.Null(CalendarSyncLabels.CreateNote(status with { CreatesFromCalendar = false }));
+
+        CalendarSyncStatusDto limited = status with { NeedsExtraPermission = true };
+        Assert.Null(CalendarSyncLabels.CreateNote(limited));
+        Assert.Equal([Texts.Get("crm.calendar-sync.needs-permission")], CalendarSyncLabels.ModulixWarnings(limited));
+
+        CalendarSyncStatusDto missing = status with { ModulixCalendarMissing = true, LastSyncError = "modulix-calendar-missing" };
+        Assert.Equal([Texts.Get("crm.calendar-sync.error.modulix-calendar-missing")], CalendarSyncLabels.ModulixWarnings(missing));
+        Assert.False(CalendarSyncLabels.ShowsSyncError(missing));
+        Assert.True(CalendarSyncLabels.ShowsSyncError(missing with { LastSyncError = "rate-limited" }));
+    }
 }
