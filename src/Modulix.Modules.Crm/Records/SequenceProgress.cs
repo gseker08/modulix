@@ -5,7 +5,7 @@ using Modulix.Modules.Crm.Domain;
 namespace Modulix.Modules.Crm.Records;
 
 /// <summary>Sıra adımının iş akışı için özeti.</summary>
-internal sealed record SequenceStepInfo(int Position, string Kind, string Title, string? Instructions, int WaitDays, bool RequireOutcome);
+internal sealed record SequenceStepInfo(int Position, string Kind, string Title, string? Instructions, int WaitDays, bool RequireOutcome, Guid? EmailTemplateId);
 
 /// <summary>
 /// Bağlantının ilerleme durumu: bağlantı, sıra, mevcut ve sonraki adım ile hedef kaydın sahibi. Yalnızca okur; yazma kayıt boru
@@ -92,5 +92,5 @@ internal sealed class SequenceProgress(IModuleData data)
     }
 
     private static SequenceStepInfo? Info(SalesSequenceStep? step) =>
-        step is null ? null : new SequenceStepInfo(step.Position, step.Kind, step.Title, step.Instructions, step.WaitDays, step.RequireOutcome);
+        step is null ? null : new SequenceStepInfo(step.Position, step.Kind, step.Title, step.Instructions, step.WaitDays, step.RequireOutcome, step.EmailTemplateId);
 }

@@ -10961,6 +10961,47 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("LeadAssignmentRuleMembers", "crm");
                 });
 
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.LeadAssignmentRuleTeam", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomFields")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "RuleId", "TeamId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_LeadAssignmentRuleTeams_Team");
+
+                    b.ToTable("LeadAssignmentRuleTeams", "crm");
+                });
+
             modelBuilder.Entity("Modulix.Modules.Crm.Domain.LeadForm", b =>
                 {
                     b.Property<Guid>("Id")
@@ -13723,6 +13764,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("EmailTemplateId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Instructions")
                         .HasMaxLength(2000)
@@ -23574,6 +23618,16 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId", "RuleId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Crm.Domain.LeadAssignmentRuleTeam", b =>
+                {
+                    b.HasOne("Modulix.Modules.Crm.Domain.LeadAssignmentRule", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RuleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

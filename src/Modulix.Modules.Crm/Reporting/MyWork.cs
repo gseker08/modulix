@@ -7,7 +7,7 @@ using Modulix.Modules.Crm.Records;
 
 namespace Modulix.Modules.Crm.Reporting;
 
-public sealed record MyWorkStep(int Position, int Total, string Kind, string Title, string? Instructions, bool RequireOutcome);
+public sealed record MyWorkStep(int Position, int Total, string Kind, string Title, string? Instructions, bool RequireOutcome, Guid? EmailTemplateId);
 
 public sealed record MyWorkItem(
     Guid EnrollmentId, long Version, string SequenceName, string TargetType, Guid TargetId, string TargetName, MyWorkStep Step, DateOnly DueOn);
@@ -114,5 +114,5 @@ internal sealed class MyWork(IRecordPipeline pipeline, SequenceProgress progress
         DateOnly.TryParseExact(row.Values["currentDueAt"]?.GetValue<string>(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due) ? due : null;
 
     private static MyWorkStep ToStep(SequenceStepInfo step, int total) =>
-        new(step.Position, total, step.Kind, step.Title, step.Instructions, step.RequireOutcome);
+        new(step.Position, total, step.Kind, step.Title, step.Instructions, step.RequireOutcome, step.EmailTemplateId);
 }

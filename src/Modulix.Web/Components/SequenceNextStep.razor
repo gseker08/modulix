@@ -1,5 +1,6 @@
 @inject ApiClient Api
 @inject ToastService Toasts
+@inject SessionState Session
 
 @* Kayıt kartındaki "Sıradaki adım" paneli (satış sıraları): kaydın etkin sıra bağlantısı ve bekleyen adımı. Etkin bağlantı yoksa
    ve yazma izni varsa "Sıraya bağla" sunulur. Sunucu okuma iznini vermezse (403) panel hiç çizilmez. *@
@@ -115,6 +116,10 @@
                     else
                     {
                         <div class="d-flex flex-wrap gap-2">
+                            @if (step.Kind == "email" && step.EmailTemplateId is not null && Session.Can(CoreAccess.ReadTemplates))
+                            {
+                                <button type="button" class="btn btn-tonal btn-sm" disabled="@busy" @onclick="() => emailing = true">@Texts.Get("crm.sequences.email.prepare")</button>
+                            }
                             <button type="button" class="btn btn-primary btn-sm" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="BeginComplete">@Texts.Get("crm.sequences.next.complete")</button>
                             <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="SkipAsync">@Texts.Get("crm.sequences.next.skip")</button>
                             <button type="button" class="btn btn-ghost btn-sm" disabled="@busy" @onclick="() => snoozing = true">@Texts.Get("crm.sequences.next.snooze")</button>
@@ -132,6 +137,12 @@
                 }
             }
         </FormSection>
+
+        @if (emailing && summary.Step is { } emailStep)
+        {
+            <SequenceEmailDialog EnrollmentId="summary.EnrollmentId" Version="summary.Version" StepTitle="@emailStep.Title"
+                                 OnClose="() => emailing = false" OnSent="EmailSentAsync" OnStale="EmailSentAsync" />
+        }
     }
 }
 
@@ -150,6 +161,7 @@
     private bool picking;
     private bool completing;
     private bool snoozing;
+    private bool emailing;
     private string? loadedKey;
 
     /// <summary>Hedef türü: "lead" ya da "opportunity".</summary>
@@ -286,6 +298,16 @@
     {
         RemoveSequenceEnrollmentRequest body = new(summary!.Version);
         return RunAsync(() => Api.PostAsync<SalesSequenceEnrollmentDto>($"/api/crm/sequence-enrollments/{summary.EnrollmentId}/remove", body), "crm.sequences.next.removed");
+    }
+
+    private async Task EmailSentAsync()
+    {
+        emailing = false;
+        error = null;
+        completing = false;
+        snoozing = false;
+        await LoadAsync();
+        await OnChanged.InvokeAsync();
     }
 
     private async Task RunAsync<T>(Func<Task<ApiResult<T>>> send, string successKey)

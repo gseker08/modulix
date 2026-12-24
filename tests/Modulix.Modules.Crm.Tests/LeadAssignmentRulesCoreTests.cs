@@ -47,6 +47,21 @@ public class LeadAssignmentRulesCoreTests
     }
 
     [Fact]
+    public void Team_members_are_merged_once_and_the_direct_position_wins()
+    {
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid();
+
+        var pool = LeadAssignmentRulesCore.MergePool(
+            [Member(a, 5)],
+            [Member(a, 1), Member(b, 4), Member(b, 2), Member(c, 3)]);
+
+        Assert.Equal(3, pool.Count);
+        Assert.Equal(5, pool.Single(m => m.UserId == a).Position);
+        Assert.Equal(2, pool.Single(m => m.UserId == b).Position);
+        Assert.Equal(b, LeadAssignmentRulesCore.PickMember(Rule("rr"), pool, _ => null));
+    }
+
+    [Fact]
     public void Round_robin_cycles_and_never_assigned_member_goes_first()
     {
         var rule = Rule("rr");
