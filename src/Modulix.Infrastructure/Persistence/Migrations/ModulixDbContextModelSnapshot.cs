@@ -7418,6 +7418,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -7448,6 +7451,10 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "CreatedAt")
+                        .HasDatabaseName("IX_ContractCommitmentFiles_Unmoved")
+                        .HasFilter("[FileId] IS NULL");
 
                     b.HasIndex("TenantId", "OccurrenceId");
 
@@ -8207,6 +8214,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -8239,6 +8249,10 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("TenantId", "Id");
 
                     b.HasIndex("TenantId", "ContractId");
+
+                    b.HasIndex("TenantId", "CreatedAt")
+                        .HasDatabaseName("IX_ContractSignatureFiles_Unmoved")
+                        .HasFilter("[FileId] IS NULL");
 
                     b.HasIndex("TenantId", "SignatoryId");
 

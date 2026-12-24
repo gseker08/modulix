@@ -42,6 +42,15 @@ internal sealed partial class ContractReader
     public Task<ContractSignatureFile?> SignatureFileAsync(Guid contractId, Guid fileId, CancellationToken cancellationToken) =>
         data.Set<ContractSignatureFile>().AsNoTracking().SingleOrDefaultAsync(f => f.ContractId == contractId && f.Id == fileId, cancellationToken);
 
+    /// <summary>İçeriği hâlâ satırda duran ve yükleme sınırını aşmayan imza kanıtları (eski önce). <b>İzlenen</b> satırlardır: yalnızca taşıma işi kullanır.</summary>
+    public async Task<List<ContractSignatureFile>> UnmovedSignatureFilesAsync(int take, long maxBytes, CancellationToken cancellationToken) =>
+        await data.Set<ContractSignatureFile>().Where(f => f.FileId == null && f.SizeBytes > 0 && f.SizeBytes <= maxBytes)
+            .OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Take(take).ToListAsync(cancellationToken);
+
+    /// <summary>Yükleme sınırını aştığı için taşınmayan imza kanıtı sayısı.</summary>
+    public Task<int> OversizedSignatureFileCountAsync(long maxBytes, CancellationToken cancellationToken) =>
+        data.Set<ContractSignatureFile>().CountAsync(f => f.FileId == null && f.SizeBytes > maxBytes, cancellationToken);
+
     /// <summary>Süresi dolmuş ama hâlâ açık görünen istekler (zamanlanmış iş / süre denetimi).</summary>
     public async Task<List<Guid>> OverdueSignatureContractsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
         await data.Set<ContractSignatureRequest>().AsNoTracking()

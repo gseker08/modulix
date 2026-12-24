@@ -40,6 +40,18 @@ internal sealed partial class ContractReader
             return await document.Select(d => (byte[]?)d.Content).SingleOrDefaultAsync(cancellationToken);
         }
 
+        return await StoredContentAsync(stored, cancellationToken);
+    }
+
+    /// <summary>
+    /// İmza ve taahhüt kanıtının baytları: dosya kimliği varsa ortak depodan (içerik yoksa <c>null</c>, sütuna düşülmez), yoksa eski içerik
+    /// sütunundan. Çağıran, dosyanın görülebildiğini ve indirme iznini önceden denetlemiş olmalıdır.
+    /// </summary>
+    public async Task<byte[]?> EvidenceContentAsync(Guid? fileId, byte[] legacy, CancellationToken cancellationToken) =>
+        fileId is { } stored ? await StoredContentAsync(stored, cancellationToken) : legacy;
+
+    private async Task<byte[]?> StoredContentAsync(Guid stored, CancellationToken cancellationToken)
+    {
         await using var file = await files.OpenAsync(stored, ContractsModule.Entities.Contract, cancellationToken);
         if (file is null)
         {

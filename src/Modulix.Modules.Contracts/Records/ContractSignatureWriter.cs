@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Files;
+using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Contracts.Domain;
 using Modulix.Modules.Contracts.Lifecycle;
 
@@ -26,7 +28,8 @@ internal sealed record SignatoryChange(
 
 internal sealed record NewSignatureEvent(string Source, string EventType, Guid? SignatoryId, string? ProviderEventId, int? Sequence, string Outcome, string? Note, Guid? ActorId);
 
-internal sealed record NewSignatureFile(string FileName, string ContentType, byte[] Content, string Sha256);
+/// <summary>Kanıt dosyası; içerik yalnızca tarama kapısından geçmiş hâliyle verilir.</summary>
+internal sealed record NewSignatureFile(string FileName, string ContentType, ScannedContent Content, string Sha256);
 
 /// <summary>İmza isteğinde tek işlemde uygulanacak değişiklik (imzacılar, istek durumu, olaylar, kanıt dosyası, sürüm).</summary>
 internal sealed record SignatureMutation(
@@ -91,7 +94,8 @@ internal static class ContractSignatureWriter
         contract.Touch();
     }
 
-    public static async Task ApplyAsync(ContractsStoreContext context, Contract contract, SignatureMutation mutation, CancellationToken cancellationToken)
+    public static async Task ApplyAsync(
+        ContractsStoreContext context, Contract contract, SignatureMutation mutation, IModuleFiles files, CancellationToken cancellationToken)
     {
         var request = await context.Data.Set<ContractSignatureRequest>().SingleAsync(r => r.Id == mutation.RequestId, cancellationToken);
         var signatories = await context.Data.Set<ContractSignatory>().Where(s => s.RequestId == mutation.RequestId).ToDictionaryAsync(s => s.Id, cancellationToken);
@@ -114,15 +118,17 @@ internal static class ContractSignatureWriter
 
             if (change.AttachFile && mutation.File is { } file)
             {
+                // İçerik ortak depoya modüle ait dosya olarak yazılır (ADR-0040); üst verisi bu güncellemeyle aynı işlemde kesinleşir.
+                var blob = await files.AddAsync(new RecordRef(ContractsModule.Entities.Contract, contract.Id), file.FileName, file.ContentType, file.Content, cancellationToken);
                 var stored = new ContractSignatureFile
                 {
                     ContractId = contract.Id,
                     SignatoryId = s.Id,
                     FileName = file.FileName,
                     ContentType = file.ContentType,
-                    SizeBytes = file.Content.Length,
+                    SizeBytes = file.Content.Content.Length,
                     Sha256 = file.Sha256,
-                    Content = file.Content,
+                    FileId = blob.Id,
                     CreatedBy = context.CurrentUserId,
                 };
                 context.Data.Set<ContractSignatureFile>().Add(stored);

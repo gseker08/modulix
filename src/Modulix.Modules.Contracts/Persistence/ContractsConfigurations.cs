@@ -348,6 +348,7 @@ internal sealed class ContractSignatureFileConfiguration : IEntityTypeConfigurat
         builder.Property(f => f.Content).IsRequired();
         builder.HasIndex(f => new { f.TenantId, f.ContractId });
         builder.HasIndex(f => new { f.TenantId, f.SignatoryId });
+        builder.HasIndex(f => new { f.TenantId, f.CreatedAt }).HasFilter("[FileId] IS NULL").HasDatabaseName("IX_ContractSignatureFiles_Unmoved");
     }
 }
 
@@ -453,5 +454,6 @@ internal sealed class ContractCommitmentFileConfiguration : IEntityTypeConfigura
         builder.Property(f => f.Sha256).HasMaxLength(ContractVersion.HashLength).IsUnicode(false).IsRequired();
         builder.Property(f => f.Content).IsRequired();
         builder.HasIndex(f => new { f.TenantId, f.OccurrenceId });
+        builder.HasIndex(f => new { f.TenantId, f.CreatedAt }).HasFilter("[FileId] IS NULL").HasDatabaseName("IX_ContractCommitmentFiles_Unmoved");
     }
 }

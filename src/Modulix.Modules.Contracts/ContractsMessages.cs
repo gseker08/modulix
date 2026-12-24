@@ -458,6 +458,9 @@ internal static class ContractsMessages
 
         public static ServerMessage FileTooLarge => ServerMessage.Of("contracts.server.signature.file-too-large", "Dosya en fazla 10 MB olabilir.");
 
+        public static ServerMessage FileAboveUploadLimit =>
+            ServerMessage.Of("contracts.server.signature.file-above-upload-limit", "Dosya, izin verilen yükleme boyutunu aşıyor.");
+
         public static ServerMessage FileType =>
             ServerMessage.Of("contracts.server.signature.file-type", "Yalnızca PDF, PNG ya da JPEG dosyası yüklenebilir.");
     }

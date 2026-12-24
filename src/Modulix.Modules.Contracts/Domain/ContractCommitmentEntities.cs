@@ -148,6 +148,10 @@ public sealed class ContractCommitmentFile : ContractsEntity
 
     public string Sha256 { get; internal set; } = string.Empty;
 
+    /// <summary>Ortak depodaki dosyanın kimliği (ADR-0040); boşsa içerik henüz taşınmamıştır ve <see cref="Content"/> okunur.</summary>
+    public Guid? FileId { get; internal set; }
+
+    /// <summary>Taşınmamış eski satırın içeriği; yeni satırlarda boştur. Sütun sonraki sürümde düşürülür.</summary>
     public byte[] Content { get; internal set; } = [];
 
     public Guid? CreatedBy { get; internal set; }
