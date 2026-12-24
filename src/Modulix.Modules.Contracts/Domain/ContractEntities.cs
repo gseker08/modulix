@@ -399,6 +399,9 @@ public sealed class ContractDocument : ContractsEntity
 {
     public const int FileNameMaxLength = 160;
 
+    /// <summary>Üretilen belgenin tavanı; dosya deposunun üretilmiş dosya sınırıyla aynıdır.</summary>
+    public const int MaxStoredBytes = 32 * 1024 * 1024;
+
     public Guid ContractId { get; internal set; }
 
     public int ContractVersionNo { get; internal set; }
@@ -424,6 +427,10 @@ public sealed class ContractDocument : ContractsEntity
     /// <summary>Belgenin üretildiği veri (JSON: değişken değerleri, kalemler, taraflar); müşteri kartı ya da sözleşme sonradan değişse de belge verisi sabittir.</summary>
     public string Snapshot { get; internal set; } = string.Empty;
 
+    /// <summary>Ortak depodaki dosyanın kimliği (ADR-0040). Boşsa belge henüz taşınmamıştır ve <see cref="Content"/> okunur.</summary>
+    public Guid? FileId { get; internal set; }
+
+    /// <summary>Depoya taşınmadan önce üretilen belgelerin içeriği; yeni belgelerde boştur.</summary>
     public byte[] Content { get; internal set; } = [];
 
     public Guid? CreatedBy { get; internal set; }

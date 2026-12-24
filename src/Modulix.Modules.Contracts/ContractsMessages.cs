@@ -194,6 +194,9 @@ internal static class ContractsMessages
 
         public static ServerMessage NotFound => ServerMessage.Of("contracts.server.document.not-found", "Belge bulunamadı.");
 
+        public static ServerMessage TooLarge =>
+            ServerMessage.Of("contracts.server.document.too-large", "Üretilen belge 32 MB sınırını aşıyor; şablonu kısaltın.");
+
         public static ServerMessage TemplateNotFound => ServerMessage.Of("contracts.server.document.template-not-found", "Şablon bulunamadı.");
 
         public static ServerMessage DraftPreviewPermission(string permission) =>

@@ -103,7 +103,7 @@ IBlobStorage
 | 3 | Yaşam döngüsü: sürüm, saklama, legal hold, kota rezervasyonu (Ç12). Silinen kaydın ekleri ve yetim blob temizliği yapıldı (K8) |
 | 4 | İmzalı kısa ömürlü bağlantı; portal erişimi |
 | 5 | Mobil: kamera yüklemesi, yeniden deneme, devam ettirilebilir yükleme |
-| Taşıma | Destek ekleri ve teklif PDF'i bu depodadır (K9 ve eki). Kalan: sözleşme belgeleri, imza dosyası, taahhüt kanıtı, sipariş teslim kanıtı (her biri kendi ADR dilimidir); eski içerik sütunları sonraki sürümde düşürülür |
+| Taşıma | Destek ekleri, teklif PDF'i ve sözleşme belgeleri bu depodadır (K9 ve ekleri). Kalan: imza dosyası, taahhüt kanıtı, sipariş teslim kanıtı (her biri kendi ADR dilimidir); eski içerik sütunları sonraki sürümde düşürülür |
 
 ### K8 — Silinen kaydın ekleri ve yetim içerik (dilim 3, 15 Kasım 2026)
 
@@ -135,6 +135,14 @@ Bu karar yalnızca sözleşmeyi ekler. Destek eklerinin taşınması ayrı dilim
 - Yeni belge depoya yazılır, `crm.QuoteDocuments.FileId` dolar, `Content` boş kalır (çift yazma yoktur). Dosya üst verisi belge satırıyla aynı işlemdedir.
 - Okuma: `FileId` doluysa depodan, boşsa sütundan. `FileId` dolu ama içerik yoksa sütuna düşülmez (oturumlu indirme 404, müşteri sayfasında "belge kullanılamıyor").
 - Eski satırları `crm.quote-document-move` işi (300 sn, tur başına 10 belge; `Jobs:crm.quote-document-move:Enabled|IntervalSeconds`) kopyalar; yalnız `FileId` yazılır. Salt okunur ya da kapalı modülde taşınmaz. `Content` sütunu ancak taşınmamış satır sayısı 0 olduktan sonraki bir sürümde düşürülür. Önceki sürüme geri dönülürse ya da kademeli geçişte önceki sürüm hâlâ çalışıyorsa yeni belgeler o sürümde boş görünür (çift yazma yoktur; kullanıcı kararı, 23 Aralık 2026); dağıtım tek adımda yapılır. İş her turda en eski 10 taşınmamış satırı alır: kalıcı olarak taşınamayan satırlar (tur özeti uyarı verir, Sistem işleri ekranında görünür) partiyi doldurursa yeni satırlar taşınmaz; uyarı sürerse satırlar elle incelenir.
+
+**Ek: sözleşme belgesi (24 Aralık 2026).** Aynı kalıp `contracts.ContractDocuments` için uygulanır:
+
+- Yeni belge depoya `contracts.contract` kaydına bağlı yazılır, `FileId` dolar, `Content` boş kalır. Üst veri belge satırı ve tarihçe olayıyla aynı işlemdedir; sürüm çakışmasında (409) ikisi de oluşmaz. 32 MB'ı aşan PDF `templateId` alan hatasıyla (422) reddedilir.
+- Okuma: `FileId` doluysa depodan (içerik yoksa indirme 404, sütuna düşülmez), boşsa sütundan. İndirme izni ve sözleşme erişimi kuralı değişmez; `/api/files` bu dosyaları görmez.
+- Eski satırları `contracts.document-move` işi (300 sn, tur başına 10 belge; `Jobs:contracts.document-move:Enabled|IntervalSeconds`) kopyalar. Salt okunur ya da kapalı modülde taşınmaz; kalıcı olarak taşınamayan satırlar için teklif PDF'indeki parti uyarısı burada da geçerlidir.
+- Sözleşme silinince belge satırı yabancı anahtarla, dosya üst verisi `record.deleted` temizliğiyle (K8) silinir.
+- Geri dönüş ve kademeli geçişte önceki sürüm yeni belgeleri boş görür (çift yazma yoktur; kullanıcı kararı, 24 Aralık 2026); dağıtım tek adımda yapılır. `Content` sütunu ancak taşınmamış satır sayısı 0 olduktan sonraki bir sürümde düşürülür.
 
 ## Sonuçlar
 

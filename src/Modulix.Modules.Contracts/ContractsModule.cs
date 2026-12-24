@@ -468,6 +468,12 @@ public sealed class ContractsModule : IModule, IModuleEndpoints, IModulePublicEn
             [DomainEventTypes.RecordDeleted],
             [Entities.Contract],
             [Permissions.ContractsRead, Permissions.ContractsWrite, Permissions.RenewalsManage, Permissions.SignaturesManage, Permissions.CommitmentsWrite]),
+        // Eski sözleşme belgesi taşıma işinin sistem kimliği: olay işlemez, yalnızca izinlerini tanımlar.
+        EventSubscription.For<ContractDocumentMoveAnchor>(
+            ContractDocumentMove.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.Contract],
+            [Permissions.ContractsRead]),
     ];
 
     /// <summary>
@@ -477,6 +483,8 @@ public sealed class ContractsModule : IModule, IModuleEndpoints, IModulePublicEn
     IReadOnlyList<ModuleJobDefinition> IModule.Jobs { get; } =
     [
         ModuleJobDefinition.For<ContractJobs>(ContractJobs.JobKey, TimeSpan.FromSeconds(900), ContractJobs.Identity) with { LegacySection = "ContractJobs" },
+        // Eski sözleşme belgelerini ortak dosya deposuna kopyalar (ADR-0040); geçicidir, içerik sütunu düşürülürken kaldırılır.
+        ModuleJobDefinition.For<ContractDocumentMove>(ContractDocumentMove.JobKey, TimeSpan.FromSeconds(300), ContractDocumentMove.Identity),
     ];
 
     /// <summary>Sözleşme uç noktaları (<c>/api/contracts</c>) modüldedir (ADR-0046); grup host tarafından açılır.</summary>
@@ -491,6 +499,8 @@ public sealed class ContractsModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddSingleton<IContractPdfRenderer, ContractPdfRenderer>();
         services.AddContractSignatureRateLimit();
         services.AddScoped<ContractJobs>();
+        services.AddScoped<ContractDocumentMove>();
+        services.AddScoped<ContractDocumentMoveAnchor>();
         services.AddScoped<ContractsStoreContext>();
         services.AddScoped<ContractWorkflowGate>();
         services.AddScoped<ContractReader>();

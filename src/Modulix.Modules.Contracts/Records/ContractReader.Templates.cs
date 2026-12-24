@@ -27,8 +27,37 @@ internal sealed partial class ContractReader
     public Task<ContractDocumentMeta?> DocumentMetaAsync(Guid contractId, Guid documentId, CancellationToken cancellationToken) =>
         Metas(data.Set<ContractDocument>().AsNoTracking().Where(d => d.ContractId == contractId && d.Id == documentId)).SingleOrDefaultAsync(cancellationToken);
 
-    public Task<byte[]?> DocumentContentAsync(Guid contractId, Guid documentId, CancellationToken cancellationToken) =>
-        data.Set<ContractDocument>().AsNoTracking().Where(d => d.ContractId == contractId && d.Id == documentId).Select(d => (byte[]?)d.Content).SingleOrDefaultAsync(cancellationToken);
+    /// <summary>
+    /// Belgenin PDF baytları: dosya kimliği varsa ortak depodan, yoksa eski içerik sütunundan. Kimlik dolu ama depoda içerik yoksa sütuna
+    /// düşülmez, <c>null</c> döner. Çağıran, belgenin görülebildiğini ve indirme iznini önceden denetlemiş olmalıdır.
+    /// </summary>
+    public async Task<byte[]?> DocumentContentAsync(Guid contractId, Guid documentId, CancellationToken cancellationToken)
+    {
+        var document = data.Set<ContractDocument>().AsNoTracking().Where(d => d.ContractId == contractId && d.Id == documentId);
+        var fileId = await document.Select(d => d.FileId).SingleOrDefaultAsync(cancellationToken);
+        if (fileId is not { } stored)
+        {
+            return await document.Select(d => (byte[]?)d.Content).SingleOrDefaultAsync(cancellationToken);
+        }
+
+        await using var file = await files.OpenAsync(stored, ContractsModule.Entities.Contract, cancellationToken);
+        if (file is null)
+        {
+            return null;
+        }
+
+        using var buffer = new MemoryStream();
+        await file.Content.CopyToAsync(buffer, cancellationToken);
+        return buffer.ToArray();
+    }
+
+    /// <summary>
+    /// İçeriği hâlâ satırda duran belgeler (eski önce). <b>İzlenen</b> satırlardır: yalnızca <c>contracts.document-move</c> işi kullanır, dosya
+    /// kimliğini işler ve zamanlayıcı tur sonunda kaydeder.
+    /// </summary>
+    public async Task<List<ContractDocument>> UnmovedDocumentsAsync(int take, CancellationToken cancellationToken) =>
+        await data.Set<ContractDocument>().Where(d => d.FileId == null && d.SizeBytes > 0 && d.SizeBytes <= ContractDocument.MaxStoredBytes)
+            .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Take(take).ToListAsync(cancellationToken);
 
     public Task<Party?> PartyAsync(Guid partyId, CancellationToken cancellationToken) =>
         data.Set<Party>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == partyId, cancellationToken);

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Contracts.Domain;
@@ -67,6 +68,7 @@ internal sealed class ContractDocuments(
     ICurrentAccess access,
     ContractReader reader,
     ContractsStoreContext storeContext,
+    IGeneratedModuleFiles files,
     TimeProvider time,
     IContractPolicyProvider? policyProvider = null,
     IContractPdfRenderer? renderer = null) : IContractDocuments
@@ -121,6 +123,12 @@ internal sealed class ContractDocuments(
         var pdf = renderer.Render(new ContractPdfModel(
             prepared.Snapshot.Title, c.Number, prepared.Snapshot.VersionNo, prepared.Template.Name, prepared.Template.VersionNo, prepared.Policy.ProviderName,
             prepared.Policy.ProviderDetails, prepared.Policy.FooterNote, prepared.Template.IsExample, prepared.IsFinal, now, prepared.Render.Blocks));
+        if (pdf.Length > ContractDocument.MaxStoredBytes)
+        {
+            var tooLarge = ContractsMessages.Document.TooLarge;
+            return RecordResult<ContractDocumentInfo>.Fail(RecordErrorCode.ValidationFailed, tooLarge, [new RecordFieldError("templateId", tooLarge)]);
+        }
+
         var sha = Convert.ToHexString(SHA256.HashData(pdf));
         var fileName = $"{c.Number}-v{prepared.Snapshot.VersionNo}-{ContractTemplateEngine.Slug(prepared.Template.Name)}.pdf";
         var document = new ContractDocument
@@ -136,16 +144,17 @@ internal sealed class ContractDocuments(
             SizeBytes = pdf.Length,
             Sha256 = sha,
             Snapshot = ContractDocumentDataBuilder.SnapshotJson(prepared.Data, prepared.Snapshot.VersionNo, prepared.Template.VersionNo, prepared.Template.Name, now),
-            Content = pdf,
             CreatedBy = storeContext.CurrentUserId,
         };
 
         var reason = $"{prepared.Template.Name} V{prepared.Template.VersionNo} · belge özeti {sha[..12]}{(prepared.IsFinal ? " · kesin" : " · taslak kopya")}";
         RecordResult<RecordData> result;
-        using (gate.Open([ContractsModule.Permissions.DocumentsGenerate], ContractEventKinds.DocumentGenerated, reason, effect: (ctx, _, _) =>
+        using (gate.Open([ContractsModule.Permissions.DocumentsGenerate], ContractEventKinds.DocumentGenerated, reason, effect: async (ctx, _, ct) =>
         {
+            // PDF ortak depoya yazılır; dosyanın üst verisi belge satırıyla aynı işlemde kesinleşir (işlem geri alınırsa içerik yetim kalır ve temizlenir).
+            var stored = await files.AddGeneratedAsync(new RecordRef(ContractsModule.Entities.Contract, c.Id), document.FileName, document.ContentType, pdf, ct);
+            document.FileId = stored.Id;
             ContractDocumentWriter.Add(ctx, document);
-            return Task.CompletedTask;
         }))
         {
             // Belge, sözleşme geçişiyle (tarihçe satırı + audit) aynı işlemde yazılır; eşzamanlı düzenlemede sürüm çakışması (409) hiçbir belge bırakmaz.
