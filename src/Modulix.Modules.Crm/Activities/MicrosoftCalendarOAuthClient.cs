@@ -311,7 +311,7 @@ internal sealed class MicrosoftCalendarOAuthClient(IHttpClientFactory clients, I
     private static JsonObject Moment(DateTimeOffset? instant, DateOnly? day) => new()
     {
         ["dateTime"] = day is { } date
-            ? date.ToString("yyyy-MM-dd'T'00:00:00", CultureInfo.InvariantCulture)
+            ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00:00:00"
             : instant?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
         ["timeZone"] = "UTC",
     };
