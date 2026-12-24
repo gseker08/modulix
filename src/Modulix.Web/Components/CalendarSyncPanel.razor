@@ -40,6 +40,13 @@
                     }
 
                     <p>@Texts.Get("crm.calendar-sync.connected", status.AccountEmail ?? "—", status.ConnectedAt is { } connectedAt ? CrmLabels.Time(connectedAt) : "—")</p>
+                    <p class="text-muted">@(status.LastSyncedAt is { } syncedAt ? Texts.Get("crm.calendar-sync.last-synced", CrmLabels.Time(syncedAt)) : Texts.Get("crm.calendar-sync.never-synced"))</p>
+                    @* Yeniden bağlanma durumunda üstteki uyarı yeterlidir. *@
+                    @if (state == "connected" && !string.IsNullOrEmpty(status.LastSyncError))
+                    {
+                        <div class="alert alert-warning" role="alert">@CalendarSyncLabels.SyncError(status.LastSyncError)</div>
+                    }
+
                     <div class="d-flex gap-2 flex-wrap">
                         @if (state == "reconnect")
                         {
@@ -51,7 +58,7 @@
 
                 @if (state != "disconnect-only")
                 {
-                    <div class="form-text mt-3">@Texts.Get("crm.calendar-sync.scope-note")</div>
+                    <p class="text-muted mt-3">@Texts.Get("crm.calendar-sync.scope-note")</p>
                 }
             }
         </section>

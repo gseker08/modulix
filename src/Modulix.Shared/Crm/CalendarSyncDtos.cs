@@ -1,8 +1,12 @@
 namespace Modulix.Shared.Crm;
 
-/// <summary>Kullanıcının takvim eşitleme durumu; belirteç hiçbir zaman burada dönmez.</summary>
+/// <summary>
+/// Kullanıcının takvim eşitleme durumu; belirteç hiçbir zaman burada dönmez. <see cref="LastSyncError"/> sabit bir koddur: <c>invalid-grant</c>,
+/// <c>token-unreadable</c>, <c>token-refresh-failed</c>, <c>rate-limited</c>, <c>provider-unavailable</c>, <c>event-rejected</c>.
+/// </summary>
 public sealed record CalendarSyncStatusDto(
-    bool Enabled, bool Configured, bool Connected, string? Provider, string? AccountEmail, DateTimeOffset? ConnectedAt, bool NeedsReconnect);
+    bool Enabled, bool Configured, bool Connected, string? Provider, string? AccountEmail, DateTimeOffset? ConnectedAt, bool NeedsReconnect,
+    DateTimeOffset? LastSyncedAt, string? LastSyncError);
 
 /// <summary>Kullanıcının yönlendirileceği sağlayıcı yetkilendirme adresi.</summary>
 public sealed record CalendarSyncConnectDto(string AuthorizationUrl);

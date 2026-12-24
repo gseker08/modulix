@@ -208,7 +208,7 @@ public class CampaignPlanningTests(ModulixApiFactory factory) : IClassFixture<Mo
     {
         var (tenant, writer, _) = await SetUpAsync();
         var campaign = await CreateCampaignAsync(writer, "plan-f");
-        var activity = (await (await writer.PostAsJsonAsync(Activities, ActivitySave(0, campaign.Id, "a", budget: 5000m, cost: 1234m))).Content.ReadFromJsonAsync<CampaignActivityDto>())!;
+        var activity = (await (await writer.PostAsJsonAsync(Activities, ActivitySave(0, campaign.Id, "a", budget: 5000.75m, cost: 1234.25m))).Content.ReadFromJsonAsync<CampaignActivityDto>())!;
         var editor = await UserClientAsync(tenant, [CampaignsRead, CampaignActivitiesRead, CampaignActivitiesWrite]);
 
         var seen = (await editor.GetFromJsonAsync<CampaignActivityDto>($"{Activities}/{activity.Id}"))!;
@@ -218,13 +218,14 @@ public class CampaignPlanningTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Null(item.Budget);
         Assert.Null(item.ActualCost);
         var raw = await editor.GetStringAsync($"/api/records/marketing.campaign-activity/{activity.Id}");
-        Assert.DoesNotContain("5000", raw);
-        Assert.DoesNotContain("1234", raw);
+        // Kesirli tutar aranır: yalnız rakamdan oluşan değer kaydın rastgele kimliğinin içinde de geçebilir.
+        Assert.DoesNotContain("5000.75", raw);
+        Assert.DoesNotContain("1234.25", raw);
 
         // Boş gönderim kayıttakini silmez; değer vermek yasaktır.
         Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync($"{Activities}/{activity.Id}", ActivitySave(seen.Version, campaign.Id, "yeni ad"))).StatusCode);
         var after = (await writer.GetFromJsonAsync<CampaignActivityDto>($"{Activities}/{activity.Id}"))!;
-        Assert.Equal(("yeni ad", 5000m, 1234m), (after.Subject, after.Budget, after.ActualCost));
+        Assert.Equal(("yeni ad", 5000.75m, 1234.25m), (after.Subject, after.Budget, after.ActualCost));
         Assert.Equal(HttpStatusCode.Forbidden, (await editor.PutAsJsonAsync($"{Activities}/{activity.Id}", ActivitySave(after.Version, campaign.Id, "yeni ad", budget: 1m))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await editor.PostAsJsonAsync(Activities, ActivitySave(0, campaign.Id, "y", cost: 2m))).StatusCode);
     }

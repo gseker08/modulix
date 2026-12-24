@@ -823,7 +823,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(SettingKeys.CalendarSyncEnabled, "Takvim eşitleme", "CRM Aktivite", SettingType.Choice, "false")
         {
-            Description = "Evet seçilirse kullanıcılar kişisel takvim hesabını (Google) Modulix'e bağlayabilir. Varsayılan hayırdır; kapalıyken yeni bağlantı kurulamaz, mevcut bağlantılar kesilebilir.",
+            Description = "Evet seçilirse kullanıcılar kişisel takvim hesabını (Google) Modulix'e bağlayabilir; sorumlusu oldukları aktiviteler bu takvime yazılır, yani veri Google'a gider. Varsayılan hayırdır; kapalıyken yeni bağlantı kurulamaz ve takvime yazılmaz, mevcut bağlantılar kesilebilir.",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
         new(SettingKeys.EmailBccEnabled, "BCC ile e-posta kaydı", "CRM E-posta", SettingType.Choice, "false")
@@ -1538,6 +1538,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         ModuleJobDefinition.For<LeadScoreJob>(LeadScoreJob.JobKey, TimeSpan.FromMinutes(5), LeadScoreJob.Identity),
         ModuleJobDefinition.For<DuplicateScanCleanupJob>(DuplicateScanCleanupJob.JobKey, TimeSpan.FromHours(24), DuplicateScanCleanupJob.Identity),
         ModuleJobDefinition.For<EmailBccCleanupJob>(EmailBccCleanupJob.JobKey, TimeSpan.FromHours(1), EmailBccCleanupJob.Identity),
+        // CRM aktivitelerini bağlı Google takvimlerine tek yönlü yazar.
+        ModuleJobDefinition.For<CalendarSyncJob>(CalendarSyncJob.JobKey, TimeSpan.FromSeconds(300), CalendarSyncJob.Identity),
         // Zamanlı ve yinelenen toplu silme (ADR-0072): sahibin yetkisiyle çalışır. Salt okunur lisansta da çağrılır (RequiresWritableModule kapalı): iş
         // sahip yetkisi çağrısında "module-not-writable" ile durdurulur ve sahibe haber verilir; sessizce takılı kalmaz.
         ModuleJobDefinition.For<BulkDeleteScheduledJob>(BulkDeleteScheduledJob.JobKey, TimeSpan.FromSeconds(60), BulkDeleteScheduledJob.Identity, requiresWritableModule: false)
@@ -1661,6 +1663,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.EmailBccAddress],
             [Permissions.EmailBccManage]),
+        // Takvim eşitleme işinin sistem kimliği: olay işlemez. Aktiviteleri okur, üyeliği biten ya da izni geçersiz bağlantıyı günceller.
+        EventSubscription.For<CalendarSyncJobAnchor>(
+            CalendarSyncJob.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.CalendarConnection],
+            [Permissions.ActivitiesRead]),
         // Davranış puanı (ADR-0050 dilim 2): adaya bağlı aktivite değişince adayın puanını hemen yeniden hesaplar; yalnızca puan değişecekse
         // boş değerli güncelleme yazar. İzinler toplu işle aynıdır (havuzdaki aday için atama izni).
         EventSubscription.For<LeadBehaviorScoreSubscriber>(
@@ -1780,11 +1788,15 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<CalendarFeedWriteSlot>();
         services.AddScoped<IRecordStore, CalendarFeedRecordStore>();
         services.AddScoped<Activities.ICalendarFeeds, Activities.CalendarFeeds>();
-        services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+            .RedactLoggedHeaders(["Authorization"]);
         services.AddScoped<Activities.GoogleCalendarOAuthClient>();
         services.AddScoped<CalendarConnectionWriteSlot>();
         services.AddScoped<IRecordStore, CalendarConnectionRecordStore>();
         services.AddScoped<Activities.ICalendarConnections, Activities.CalendarConnections>();
+        services.AddScoped<CalendarSynchronizer>();
+        services.AddScoped<CalendarSyncJob>();
+        services.AddScoped<CalendarSyncJobAnchor>();
         services.AddScoped<QuoteWorkflowGate>();
         services.AddScoped<QuoteReader>();
         services.AddScoped<Modulix.Core.Contracts.Localization.IRecordCorrespondent, Lifecycle.CrmRecordCorrespondent>();

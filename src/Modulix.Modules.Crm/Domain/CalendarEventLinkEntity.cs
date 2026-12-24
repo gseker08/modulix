@@ -1,0 +1,22 @@
+namespace Modulix.Modules.Crm.Domain;
+
+/// <summary>
+/// Aktivitenin harici takvimdeki olayıyla teknik eşlemesi (bağlantı başına). Bağlantıya ve aktiviteye yabancı anahtar yoktur (yumuşak başvuru):
+/// silinen aktivitenin bağı, olayı sağlayıcıdan silinene kadar durmalıdır. Kayıt boru hattına girmez; yalnız eşitleme işi yazar.
+/// </summary>
+public sealed class CalendarEventLink : CrmEntity
+{
+    public const int ExternalEventIdMaxLength = 64;
+    public const int ContentHashLength = 64;
+
+    public Guid ConnectionId { get; internal set; }
+
+    public Guid ActivityId { get; internal set; }
+
+    public string ExternalEventId { get; internal set; } = string.Empty;
+
+    /// <summary>Son yazılan olay içeriğinin SHA-256 özeti.</summary>
+    public string ContentHash { get; internal set; } = string.Empty;
+
+    public DateTimeOffset PushedAt { get; internal set; }
+}

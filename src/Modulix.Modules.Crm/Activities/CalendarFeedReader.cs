@@ -23,11 +23,6 @@ public interface ICalendarFeedReader
 internal sealed class CalendarFeedReader(
     CrmStoreContext context, ITenantSettingReader settings, ITenantMembers members, IRecipientLanguage languages, TimeProvider time) : ICalendarFeedReader
 {
-    public const int PastDays = 30;
-    public const int FutureDays = 180;
-    public const int MaxEvents = 1000;
-    private static readonly TimeSpan DefaultDuration = TimeSpan.FromMinutes(30);
-
     public async Task<string?> RenderAsync(string? token, string publicUrl, CancellationToken cancellationToken)
     {
         if (!QuoteTokens.LooksValid(token) || !await CalendarFeedSetting.IsEnabledAsync(settings, cancellationToken))
@@ -43,57 +38,23 @@ internal sealed class CalendarFeedReader(
             return null;
         }
 
-        DateTimeOffset from = now.AddDays(-PastDays);
-        DateTimeOffset to = now.AddDays(FutureDays);
-        DateOnly fromDate = DateOnly.FromDateTime(from.UtcDateTime);
-        DateOnly toDate = DateOnly.FromDateTime(to.UtcDateTime);
-        Guid userId = feed.UserId;
-        var rows = await context.Data.Set<Activity>().AsNoTracking()
-            .Where(a => a.OwnerId == userId && a.Status != ActivityStatus.Cancelled
-                && ((a.IsAllDay && a.StartDate != null && a.StartDate >= fromDate && a.StartDate <= toDate)
-                    || (!(a.IsAllDay && a.StartDate != null) && ((a.StartAt ?? a.DueAt) >= from) && ((a.StartAt ?? a.DueAt) <= to))))
-            .OrderBy(a => a.StartAt ?? a.DueAt).ThenBy(a => a.Id)
-            .Take(MaxEvents)
-            .Select(a => new
-            {
-                a.Id, a.Subject, a.Status, a.IsPrivate, a.IsAllDay, a.StartDate, a.EndDate, a.StartAt, a.EndAt, a.DueAt, a.Location, a.OnlineMeetingUrl, a.UpdatedAt,
-            })
+        var rows = await CalendarActivitySource.InWindow(context.Data.Set<Activity>().AsNoTracking(), feed.UserId, now)
             .ToListAsync(cancellationToken);
 
         LocalizedTexts texts = await languages.ForExternalAsync(cancellationToken);
         string busy = texts.Get("crm.calendar-feed.busy");
         string baseUrl = publicUrl.TrimEnd('/');
         List<IcsEvent> events = new(rows.Count);
-        foreach (var row in rows)
+        foreach (CalendarActivityRow row in rows)
         {
-            DateTimeOffset? start = null;
-            DateTimeOffset? end = null;
-            DateOnly? day = null;
-            DateOnly? lastDay = null;
-            if (row.IsAllDay && row.StartDate is { } startDate)
-            {
-                day = startDate;
-                lastDay = row.EndDate is { } endDate && endDate >= startDate ? endDate : startDate;
-            }
-            else if (row.StartAt is { } startAt)
-            {
-                start = startAt;
-                end = row.EndAt is { } endAt && endAt >= startAt ? endAt : startAt.Add(DefaultDuration);
-            }
-            else if (row.DueAt is { } dueAt)
-            {
-                start = dueAt;
-                end = dueAt.Add(DefaultDuration);
-            }
-            else
+            if (CalendarActivitySource.Project(row, busy) is not { } item)
             {
                 continue;
             }
 
-            string? location = row.IsPrivate ? null : (string.IsNullOrWhiteSpace(row.Location) ? row.OnlineMeetingUrl : row.Location);
-            string? url = row.IsPrivate ? null : $"{baseUrl}/crm/aktiviteler";
+            string? url = item.IsPrivate ? null : $"{baseUrl}/crm/aktiviteler";
             events.Add(new IcsEvent(
-                $"{row.Id:N}@modulix", row.UpdatedAt, start, end, day, lastDay, row.IsPrivate ? busy : row.Subject, location, url, row.Status == ActivityStatus.Completed));
+                $"{item.ActivityId:N}@modulix", item.UpdatedAt, item.Start, item.End, item.Day, item.LastDay, item.Title, item.Location, url, item.Completed));
         }
 
         return IcsWriter.Write("Modulix CRM", events);
