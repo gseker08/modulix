@@ -196,6 +196,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     {
         public const string Company = "crm.company";
         public const string CalendarFeed = "crm.calendar-feed";
+        public const string CalendarConnection = "crm.calendar-connection";
         public const string EmailBccMessage = "crm.email-bcc-message";
         public const string EmailBccAddress = "crm.email-bcc-address";
         public const string Contact = "crm.contact";
@@ -820,6 +821,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Description = "Evet seçilirse kullanıcılar aktivitelerini harici takvim uygulamalarına abone olarak ekleyebilir. Hayır seçilirse yeni bağlantı üretilemez ve mevcut bağlantılar çalışmaz (bağlantılar silinmez, ayar açılınca yeniden çalışır).",
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
+        new(SettingKeys.CalendarSyncEnabled, "Takvim eşitleme", "CRM Aktivite", SettingType.Choice, "false")
+        {
+            Description = "Evet seçilirse kullanıcılar kişisel takvim hesabını (Google) Modulix'e bağlayabilir. Varsayılan hayırdır; kapalıyken yeni bağlantı kurulamaz, mevcut bağlantılar kesilebilir.",
+            Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
+        },
         new(SettingKeys.EmailBccEnabled, "BCC ile e-posta kaydı", "CRM E-posta", SettingType.Choice, "false")
         {
             Description = "Evet seçilirse kullanıcılar kişisel BCC adresine gönderdikleri e-postaların eşleşen firma ve kişi çizelgesine düşmesini sağlayabilir. Varsayılan hayırdır; kapalıyken adresler ileti kabul etmez.",
@@ -1414,6 +1420,14 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             UserFields = ["userId"],
         },
+        new(Entities.CalendarConnection, "Takvim bağlantısı (CRM)", Permissions.ActivitiesRead, new Dictionary<string, string>
+        {
+            ["userId"] = "Kullanıcı", ["provider"] = "Sağlayıcı", ["accountEmail"] = "Hesap", ["status"] = "Durum", ["connectedAt"] = "Bağlanma zamanı",
+            ["revokedAt"] = "Kesilme zamanı",
+        }, "accountEmail")
+        {
+            UserFields = ["userId"],
+        },
         new(Entities.QuoteApprovalDelegation, "Teklif onay vekâleti (CRM)", Permissions.QuoteRulesManage, new Dictionary<string, string>
         {
             ["fromUserId"] = "Vekâlet veren", ["toUserId"] = "Vekil", ["startsAt"] = "Başlangıç", ["endsAt"] = "Bitiş", ["isActive"] = "Etkin", ["note"] = "Not",
@@ -1664,6 +1678,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         /// <summary>Takvim aboneliği (ICS) açık mı (varsayılan evet); kapalıyken üretme 409, herkese açık uç 404 döner.</summary>
         public const string CalendarFeedEnabled = "crm.calendar-feed.enabled";
 
+        /// <summary>Harici takvim eşitleme açık mı (varsayılan hayır); kapalıyken bağlanılamaz, durum ve kesme çalışır.</summary>
+        public const string CalendarSyncEnabled = "crm.calendar-sync.enabled";
+
         /// <summary>BCC ile e-posta eşitleme açık mı (varsayılan hayır, dilim 2b ayar tanımını ekler); kapalıyken gelen BCC iletisi sessizce yok sayılır.</summary>
         public const string EmailBccEnabled = "crm.email-bcc.enabled";
 
@@ -1762,6 +1779,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<CalendarFeedWriteSlot>();
         services.AddScoped<IRecordStore, CalendarFeedRecordStore>();
         services.AddScoped<Activities.ICalendarFeeds, Activities.CalendarFeeds>();
+        services.AddHttpClient(Activities.GoogleCalendarOAuthClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddScoped<Activities.GoogleCalendarOAuthClient>();
+        services.AddScoped<CalendarConnectionWriteSlot>();
+        services.AddScoped<IRecordStore, CalendarConnectionRecordStore>();
+        services.AddScoped<Activities.ICalendarConnections, Activities.CalendarConnections>();
         services.AddScoped<QuoteWorkflowGate>();
         services.AddScoped<QuoteReader>();
         services.AddScoped<Modulix.Core.Contracts.Localization.IRecordCorrespondent, Lifecycle.CrmRecordCorrespondent>();

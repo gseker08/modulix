@@ -1,0 +1,79 @@
+@page "/crm/takvim-esitleme/donus"
+@* Takvim sağlayıcısından dönüş: kod ve durum sunucuya iletilir. İkisi de ekrana ya da günlüğe yazılmaz. *@
+@using Modulix.Shared.Crm
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+@inject NavigationManager Nav
+
+<PageTitle>@Texts.Get("crm.calendar-sync.title") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.ActivitiesRead">
+    <div class="page-header">
+        <h1>@Texts.Get("crm.calendar-sync.title")</h1>
+    </div>
+
+    @if (failure is null)
+    {
+        <LoadingState />
+    }
+    else
+    {
+        <div class="alert alert-danger" role="alert">@failure</div>
+        <a class="btn btn-tonal" href="crm/aktiviteler">@Texts.Get("crm.calendar-sync.back")</a>
+    }
+</AuthGate>
+
+@code {
+    private string? failure;
+
+    [SupplyParameterFromQuery(Name = "code")] public string? Code { get; set; }
+
+    [SupplyParameterFromQuery(Name = "state")] public string? State { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Kod ve durum okunur okunmaz adresten silinir (adres çubuğunda ve geçmişte kalmaz). Rota aynı kaldığı için bileşen
+        // yeniden kurulmaz; tamamlama isteği yerel değerlerle bir kez gönderilir.
+        string? code = Code;
+        string? state = State;
+        string? error = Error;
+        if (code is not null || state is not null || error is not null)
+        {
+            Nav.NavigateTo("crm/takvim-esitleme/donus", replace: true);
+        }
+
+        // Yönlendirme ve uyarılar AuthGate'tedir; koşullar sağlanmadan tamamlama isteği gönderilmez.
+        await Session.EnsureLoadedAsync();
+        if (!Session.HasActiveTenant || Session.TwoFactorRequired
+            || !Session.IsModuleEnabled(CrmAccess.ModuleKey) || !Session.Can(CrmAccess.ActivitiesRead))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(error))
+        {
+            failure = Texts.Get("crm.calendar-sync.denied");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
+        {
+            failure = Texts.Get("crm.calendar-sync.incomplete");
+            return;
+        }
+
+        ApiResult<CalendarSyncStatusDto> result = await Api.PostAsync<CalendarSyncStatusDto>(
+            "/api/crm/calendar-sync/connect/google/complete", new CompleteCalendarSyncRequest(code, state));
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("crm.calendar-sync.completed"));
+            Nav.NavigateTo("crm/aktiviteler", replace: true);
+            return;
+        }
+
+        failure = result.Error ?? Texts.Get("crm.calendar-sync.incomplete");
+    }
+}

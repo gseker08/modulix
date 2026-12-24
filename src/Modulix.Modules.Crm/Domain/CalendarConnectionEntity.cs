@@ -1,0 +1,61 @@
+namespace Modulix.Modules.Crm.Domain;
+
+/// <summary>Takvim eşitleme bağlantısının durumu.</summary>
+public enum CalendarConnectionStatus
+{
+    Active = 0,
+
+    /// <summary>Sağlayıcı izni artık geçerli değil; kullanıcı yeniden bağlanmalıdır.</summary>
+    NeedsReconnect = 1,
+}
+
+/// <summary>
+/// Kullanıcının harici takvim hesabı bağlantısı (kişisel; tenant + kullanıcı). Yenileme belirteci yalnız Data Protection ile şifreli tutulur ve
+/// bağlantı kesilince silinir; erişim belirteci saklanmaz. Kullanıcı başına tek etkin bağlantı olur; kesilen bağlantı tekrar açılmaz.
+/// <see cref="MembershipId"/> için <c>platform.Memberships</c> bileşik yabancı anahtarı migration'dadır (modül Core iç türünü göremez).
+/// </summary>
+public sealed class CalendarConnection : CrmEntity
+{
+    public const int ProviderMaxLength = 20;
+    public const int AccountEmailMaxLength = 320;
+    public const int ScopesMaxLength = 1000;
+    public const int StatusMaxLength = 20;
+    public const int LastErrorMaxLength = 100;
+
+    public Guid UserId { get; internal set; }
+
+    public Guid MembershipId { get; internal set; }
+
+    public string Provider { get; internal set; } = string.Empty;
+
+    public string AccountEmail { get; internal set; } = string.Empty;
+
+    public string? ProtectedRefreshToken { get; internal set; }
+
+    public string Scopes { get; internal set; } = string.Empty;
+
+    public CalendarConnectionStatus Status { get; internal set; }
+
+    public DateTimeOffset ConnectedAt { get; internal set; }
+
+    /// <summary>Son hatanın kodu (ileti değil).</summary>
+    public string? LastError { get; internal set; }
+
+    public DateTimeOffset? RevokedAt { get; internal set; }
+
+    /// <summary>Bağlanma isteğinin tek kullanımlık değeri: aynı OAuth durumu ikinci kez bağlantı üretemez.</summary>
+    public Guid ConnectNonce { get; internal set; }
+
+    /// <summary>Bağlantıyı keser ve belirteci siler; zaten kesikse ilk kesme zamanı korunur.</summary>
+    public void Revoke(DateTimeOffset now)
+    {
+        if (RevokedAt is not null)
+        {
+            return;
+        }
+
+        RevokedAt = now;
+        ProtectedRefreshToken = null;
+        Touch();
+    }
+}
