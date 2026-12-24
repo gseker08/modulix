@@ -113,7 +113,8 @@ public sealed record QuoteLineDto(
     JsonObject? Custom = null,
     Guid? SourceRuleId = null,
     string? SurchargePresentation = null,
-    Guid? SourceComponentId = null);
+    Guid? SourceComponentId = null,
+    string? PropertySummary = null);
 
 /// <summary>UnitPrice boşsa ürün satırında fiyat listeden sunucuca hesaplanır; dolu ve listeden farklıysa elle fiyat izni gerekir.</summary>
 public sealed record SaveQuoteLineRequest(

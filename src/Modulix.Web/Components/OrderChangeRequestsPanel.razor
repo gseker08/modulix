@@ -52,15 +52,25 @@
                             <caption class="visually-hidden">@Texts.Get("orders.change.quantities-caption")</caption>
                             <thead><tr><th scope="col">@Texts.Get("orders.change.col.line")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.effective")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.delivered")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.new")</th></tr></thead>
                             <tbody>
-                                @foreach (var line in Lines.Where(l => !l.IsCancelled))
+                                @{ HashSet<Guid> components = OrderPackageLines.Components(Lines); }
+                                @foreach (var line in OrderPackageLines.Arrange(Lines, components).Where(l => !l.IsCancelled))
                                 {
+                                    bool component = components.Contains(line.Id);
                                     <tr>
-                                        <td data-label="@Texts.Get("orders.change.col.line")" class="primary"><label for="cr-q-@line.Id">@line.Name</label></td>
+                                        <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
+                                            @if (component) { <span aria-hidden="true">↳ </span> }
+                                            <label for="cr-q-@line.Id">@line.Name</label>
+                                            @if (component)
+                                            {
+                                                <span class="badge stage-open">@Texts.Get("orders.line.component-badge")</span>
+                                                <small id="cr-h-@line.Id" class="text-muted d-block">@Texts.Get("orders.change.component-hint")</small>
+                                            }
+                                        </td>
                                         <td data-label="@Texts.Get("orders.change.col.effective")" class="text-end">@OrderLabels.Quantity(line.Quantity - line.CancelledQuantity, line.UnitName)</td>
                                         <td data-label="@Texts.Get("orders.change.col.delivered")" class="text-end">@OrderLabels.Quantity(line.DeliveredQuantity, line.UnitName)</td>
                                         <td data-label="@Texts.Get("orders.change.col.new")" class="text-end">
                                             <input id="cr-q-@line.Id" type="number" min="@line.DeliveredQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="@((line.Quantity - line.CancelledQuantity).ToString(System.Globalization.CultureInfo.InvariantCulture))"
-                                                   step="any" class="form-control form-control-sm text-end" placeholder="@Texts.Get("orders.change.unchanged")" value="@quantities.GetValueOrDefault(line.Id)" @onchange="e => quantities[line.Id] = e.Value?.ToString() ?? string.Empty" />
+                                                   step="any" class="form-control form-control-sm text-end" disabled="@component" aria-describedby="@(component ? $"cr-h-{line.Id}" : null)" placeholder="@Texts.Get("orders.change.unchanged")" value="@quantities.GetValueOrDefault(line.Id)" @onchange="e => quantities[line.Id] = e.Value?.ToString() ?? string.Empty" />
                                         </td>
                                     </tr>
                                 }

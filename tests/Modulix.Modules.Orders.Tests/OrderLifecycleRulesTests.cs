@@ -172,6 +172,34 @@ public class OrderChangeRulesTests
         Assert.Empty(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, 2m)), State(), Lines(deliveredA: 2m)));
     }
 
+    private static readonly Guid Component = Guid.NewGuid();
+
+    private static IReadOnlyList<LineAmounts> PackageLines(decimal deliveredComponent = 0m) =>
+    [
+        new(LineA, "Paket", 10m, 0m, 0m, 1000m, 200m, false),
+        new(Component, "Bileşen", 20m, deliveredComponent, 0m, 0m, 0m, false) { PackageLineId = LineA },
+    ];
+
+    [Fact]
+    public void Reducing_a_package_reduces_its_components_proportionally()
+    {
+        var set = Set(null, new OrderLineChange(LineA, 5m));
+
+        Assert.Empty(OrderChangeRules.Validate(set, State(), PackageLines()));
+        var expanded = OrderChangeRules.WithComponents(set, PackageLines());
+
+        Assert.Equal(10m, expanded.Lines.Single(l => l.LineId == Component).Quantity);
+        Assert.Single(set.Lines);
+    }
+
+    [Fact]
+    public void Component_quantity_cannot_be_changed_directly_and_delivered_components_block_the_reduction()
+    {
+        Assert.Contains(OrderChangeRules.Validate(Set(null, new OrderLineChange(Component, 5m)), State(), PackageLines()), e => e.Message.Text.Contains("paket bileşenidir"));
+        Assert.Contains(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, 5m)), State(), PackageLines(deliveredComponent: 15m)), e => e.Message.Text.Contains("zaten teslim edildi"));
+        Assert.Empty(OrderChangeRules.Validate(Set(null, new OrderLineChange(Component, null, new DateOnly(2026, 12, 20))), State(), PackageLines()));
+    }
+
     [Fact]
     public void Header_fields_and_dates_are_validated_and_the_commercial_copy_stays_closed()
     {

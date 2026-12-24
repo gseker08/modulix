@@ -214,6 +214,8 @@ internal sealed class ContractFromQuote(
         }
 
         var quote = await quotes.GetAsync(quoteId, cancellationToken);
+        // Paketin tutarsız bileşenleri sözleşme kalemi olmaz (tutar paket satırındadır).
+        quote = quote is null ? null : quote with { Lines = [.. quote.Lines.Where(l => !l.IsPackageComponent)] };
         return quote is null
             ? (null, RecordResult<T>.Fail(RecordErrorCode.NotFound, ContractsMessages.FromQuote.AcceptedNotFound))
             : (quote, null);

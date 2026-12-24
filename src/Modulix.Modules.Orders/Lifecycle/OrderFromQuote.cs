@@ -28,7 +28,7 @@ public sealed record OrderFromQuoteOptions(
 /// <summary>Önizlemedeki teklif kalemi ve siparişe alınma durumu.</summary>
 public sealed record OrderSourceLine(
     Guid StableKey, int Position, string Kind, string? ProductCode, string Name, string? Unit, decimal AcceptedQuantity, decimal ConvertedQuantity,
-    decimal RemainingQuantity, decimal Net, decimal Gross, string? RecurringPeriod);
+    decimal RemainingQuantity, decimal Net, decimal Gross, string? RecurringPeriod, bool IsPackageComponent = false, Guid? ParentLineKey = null);
 
 public sealed record ExistingOrder(Guid Id, string Number, string Status);
 
@@ -80,7 +80,7 @@ internal sealed class OrderFromQuote(
             var state = ledger.TryGetValue(l.StableKey, out var s) ? s : ConsumptionState.For(l);
             return new OrderSourceLine(
                 l.StableKey, l.Position, l.Kind, l.ProductCode, l.Name, l.Unit, state.AcceptedQuantity, state.ConvertedQuantity, state.RemainingQuantity,
-                l.Net, l.Gross, l.RecurringPeriod);
+                l.Net, l.Gross, l.RecurringPeriod, l.IsPackageComponent, l.ParentStableKey);
         }).ToList();
 
         var existing = await ExistingOrdersAsync(quoteId, cancellationToken);
@@ -91,7 +91,9 @@ internal sealed class OrderFromQuote(
             blockers.Add("Teklifin müşterisi ortak müşteri kaydıyla eşleşmedi; sipariş oluşturulamaz.");
         }
 
-        if (lines.Count > 0 && lines.All(l => l.RemainingQuantity <= 0m))
+        // Bileşenler sayılmaz: bileşensiz alınmış eski teklifler açık görünmez.
+        var fullyConverted = lines.Any(l => !l.IsPackageComponent) && lines.Where(l => !l.IsPackageComponent).All(l => l.RemainingQuantity <= 0m);
+        if (fullyConverted)
         {
             blockers.Add("Bu teklifin bütün kalemleri zaten siparişe alınmış.");
         }
@@ -124,7 +126,7 @@ internal sealed class OrderFromQuote(
         return RecordResult<OrderSourcePreview>.Ok(new OrderSourcePreview(
             quote.QuoteId, quote.QuoteNumber, quote.RevisionNo, quote.Title, quote.Currency, quote.NetTotal, quote.GrossTotal, quote.AcceptedAt,
             quote.AcceptanceMethod, quote.AcceptedBy, quote.DocumentSha256, quote.ValidUntil, quote.CustomerName, quote.BillingAddress, quote.DeliveryAddress,
-            quote.PaymentTerms, quote.DeliveryTerms, quote.CommercialTerms, quote.PartyId is not null, lines.Count > 0 && lines.All(l => l.RemainingQuantity <= 0m),
+            quote.PaymentTerms, quote.DeliveryTerms, quote.CommercialTerms, quote.PartyId is not null, fullyConverted,
             lines, warnings, blockers, existing));
     }
 

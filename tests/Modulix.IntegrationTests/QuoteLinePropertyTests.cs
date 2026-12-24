@@ -1,8 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
 using Modulix.Infrastructure.Tenancy;
+using Modulix.Shared.Audit;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Contracts;
 using Modulix.Shared.Crm;
@@ -197,6 +202,109 @@ public class QuoteLinePropertyTests(ModulixApiFactory factory) : IClassFixture<M
         QuoteLinePropertyValueDto value = Assert.Single(await ValuesAsync(admin, quote.Id));
         Assert.Equal(f.Red.Key, value.Value);
     }
+
+    [Fact]
+    public async Task Property_changes_appear_in_the_line_audit_history()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto quote = await NewQuoteAsync(admin, s.CompanyId);
+        QuoteLineDto line = await AddLineAsync(admin, quote.Id, f.Product.Id, Props((f.Color.Key, f.Blue.Key), (f.Weight.Key, "5.5")));
+        const string initial = "Ağırlık: 5.5; Renk: Mavi";
+        const string changed = "Renk: Kirmizi";
+        Assert.Equal(initial, line.PropertySummary);
+
+        List<AuditFieldChangeDto> history = await SummaryChangesAsync(admin, line.Id);
+        AuditFieldChangeDto created = Assert.Single(history);
+        Assert.Equal((null, initial, "Özellikler"), (created.Old, created.New, created.Label));
+
+        // properties gönderilmeyen ya da aynı küme gönderilen güncelleme özet farkı üretmez.
+        QuoteLineDto current = (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{line.Id}"))!;
+        Assert.Equal(initial, current.PropertySummary);
+        await AssertStatusAsync(admin.PutAsJsonAsync($"{Lines}/{line.Id}", Save(current) with { Quantity = 2m }), HttpStatusCode.OK);
+        current = (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{line.Id}"))!;
+        await AssertStatusAsync(admin.PutAsJsonAsync($"{Lines}/{line.Id}",
+            Save(current) with { Properties = Props((f.Color.Key, f.Blue.Key), (f.Weight.Key, "5.50")) }), HttpStatusCode.OK);
+        Assert.Single(await SummaryChangesAsync(admin, line.Id));
+
+        // Geçersiz değer denetim kaydı yazmaz.
+        int before = (await HistoryAsync(admin, line.Id)).TotalCount;
+        current = (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{line.Id}"))!;
+        await AssertStatusAsync(admin.PutAsJsonAsync($"{Lines}/{line.Id}", Save(current) with { Properties = Props((f.Color.Key, "yok")) }), HttpStatusCode.UnprocessableEntity);
+        Assert.Equal(before, (await HistoryAsync(admin, line.Id)).TotalCount);
+
+        // Yalnız properties değişince eski ve yeni özet görünür.
+        await AssertStatusAsync(admin.PutAsJsonAsync($"{Lines}/{line.Id}", Save(current) with { Properties = Props((f.Color.Key, f.Red.Key)) }), HttpStatusCode.OK);
+        AuditFieldChangeDto updated = (await SummaryChangesAsync(admin, line.Id))[0];
+        Assert.Equal((initial, changed), (updated.Old, updated.New));
+
+        // Başka tenant ve izinsiz kullanıcı satırın geçmişini göremez.
+        S other = await SetUpAsync();
+        using HttpClient otherAdmin = await LoginAsync(other.Admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await otherAdmin.GetAsync($"{Lines}/{line.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await otherAdmin.GetAsync($"/api/records/crm.quote-line/{line.Id}/history")).StatusCode);
+        ModulixUser outsider = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id, [ContactsRead], Scope.All, outsider);
+        using HttpClient outsiderClient = await LoginAsync(outsider);
+        Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.GetAsync($"/api/records/crm.quote-line/{line.Id}/history")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Client_sent_property_summary_cannot_change_the_stored_summary()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto quote = await NewQuoteAsync(admin, s.CompanyId);
+        QuoteLineDto line = await AddLineAsync(admin, quote.Id, f.Product.Id, Props((f.Color.Key, f.Blue.Key), (f.Weight.Key, "5.5")));
+        const string initial = "Ağırlık: 5.5; Renk: Mavi";
+
+        // Salt okunur özet gövdede gönderilirse ya yok sayılır ya da reddedilir; her iki durumda saklı özet değişmez.
+        QuoteLineDto current = (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{line.Id}"))!;
+        JsonObject body = JsonSerializer.SerializeToNode(Save(current) with { Quantity = 2m }, JsonSerializerOptions.Web)!.AsObject();
+        body["propertySummary"] = "Sahte: özet";
+        HttpResponseMessage put = await admin.PutAsJsonAsync($"{Lines}/{line.Id}", body);
+        Assert.True(put.StatusCode is HttpStatusCode.OK or HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity,
+            $"{put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
+
+        QuoteLineDto after = (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{line.Id}"))!;
+        Assert.Equal(initial, after.PropertySummary);
+        Assert.DoesNotContain("Sahte", after.PropertySummary ?? string.Empty);
+        Assert.DoesNotContain(await SummaryChangesAsync(admin, line.Id), c => c.New is not null && c.New.Contains("Sahte"));
+    }
+
+    [Fact]
+    public async Task Deleting_a_line_with_property_values_keeps_the_old_summary_in_its_audit_entry()
+    {
+        S s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        F f = await NewFamilyAsync(admin, s);
+        QuoteDto quote = await NewQuoteAsync(admin, s.CompanyId);
+        QuoteLineDto line = await AddLineAsync(admin, quote.Id, f.Product.Id, Props((f.Color.Key, f.Blue.Key), (f.Weight.Key, "5.5")));
+        const string initial = "Ağırlık: 5.5; Renk: Mavi";
+
+        QuoteLineDto current = (await admin.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{line.Id}"))!;
+        HttpResponseMessage del = await admin.DeleteAsync($"{Lines}/{line.Id}?version={current.Version}");
+        Assert.True(del.IsSuccessStatusCode, $"{del.StatusCode}: {await del.Content.ReadAsStringAsync()}");
+
+        // Silinmiş satırın geçmiş uçu 404 döner; denetim kaydı veritabanında okunur (Changes: alan -> {old, new}).
+        using var scope = factory.OpenScope(s.Tenant.Id);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        string changes = await db.AuditLog.AsNoTracking()
+            .Where(a => a.RecordId == line.Id && a.Action == Modulix.Core.Records.AuditAction.Deleted)
+            .Select(a => a.Changes).SingleAsync();
+        JsonObject summary = (JsonNode.Parse(changes)!["propertySummary"] as JsonObject)!;
+        Assert.Equal(initial, summary["old"]!.GetValue<string>());
+        Assert.Null(summary["new"]);
+    }
+
+    private static async Task<AuditPageResponse> HistoryAsync(HttpClient client, Guid lineId) =>
+        (await client.GetFromJsonAsync<AuditPageResponse>($"/api/records/crm.quote-line/{lineId}/history"))!;
+
+    // Özet alanının değişiklikleri, en yeni önce.
+    private static async Task<List<AuditFieldChangeDto>> SummaryChangesAsync(HttpClient client, Guid lineId) =>
+        (await HistoryAsync(client, lineId)).Items.SelectMany(i => i.Changes).Where(c => c.Field == "propertySummary").ToList();
 
     [Fact]
     public async Task Line_properties_never_cross_tenants()

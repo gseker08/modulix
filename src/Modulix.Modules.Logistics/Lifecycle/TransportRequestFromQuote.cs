@@ -175,6 +175,8 @@ internal sealed class TransportRequestFromQuote(
         }
 
         var quote = await quotes.GetAsync(quoteId, cancellationToken);
+        // Paketin bileşenleri yük tanımına girmez (paket adı yeterlidir).
+        quote = quote is null ? null : quote with { Lines = [.. quote.Lines.Where(l => !l.IsPackageComponent)] };
         return quote is null
             ? (null, RecordResult<T>.Fail(RecordErrorCode.NotFound, LogisticsMessages.FromQuote.QuoteNotFound))
             : (quote, null);

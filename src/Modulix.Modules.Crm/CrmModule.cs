@@ -1439,6 +1439,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             ["quoteId"] = "Teklif", ["name"] = "Ad", ["kind"] = "Tür", ["productId"] = "Ürün", ["quantity"] = "Miktar", ["unitPrice"] = "Birim fiyat",
             ["discountKind"] = "İndirim türü", ["discountValue"] = "İndirim", ["taxRatePercent"] = "Vergi oranı (%)", ["role"] = "Rol", ["unitCost"] = "Maliyet",
+            ["propertySummary"] = "Özellikler",
         }, "name")
         {
             References = new Dictionary<string, string> { ["quoteId"] = Entities.Quote, ["productId"] = Entities.Product },

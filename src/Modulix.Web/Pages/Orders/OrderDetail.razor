@@ -111,11 +111,15 @@
                         <th scope="col" class="text-end">@Texts.Get("orders.change.col.delivered")</th>
                     </tr></thead>
                     <tbody>
-                        @foreach (var line in lines)
+                        @{ HashSet<Guid> components = OrderPackageLines.Components(lines); }
+                        @foreach (var line in OrderPackageLines.Arrange(lines, components))
                         {
+                            bool component = components.Contains(line.Id);
                             <tr>
                                 <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
+                                    @if (component) { <span aria-hidden="true">↳ </span> }
                                     @line.Name
+                                    @if (component) { <span class="badge stage-open">@Texts.Get("orders.line.component-badge")</span> }
                                     @if (line.ProductCode is not null) { <small class="text-muted">@line.ProductCode</small> }
                                     @if (line.IsCancelled) { <span class="badge stage-cancelled">@Texts.Get("orders.detail.cancelled-badge")</span> }
                                     <LinePropertyList Items="LinePropertySnapshot.Parse(line.PropertiesJson)" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" />
@@ -126,10 +130,10 @@
                                     @if (line.AcceptedQuantity != line.Quantity) { <small class="text-muted d-block">@Texts.Get("orders.detail.in-quote", OrderLabels.Quantity(line.AcceptedQuantity, line.UnitName))</small> }
                                     @if (line.CancelledQuantity > 0) { <small class="text-muted d-block">@Texts.Get("orders.detail.reduced", OrderLabels.Quantity(line.CancelledQuantity, line.UnitName), OrderLabels.Quantity(line.Quantity - line.CancelledQuantity, line.UnitName))</small> }
                                 </td>
-                                <td data-label="@Texts.Get("orders.detail.col.unit-price")" class="text-end">@OrderLabels.Money(line.UnitPrice, order.Currency)</td>
-                                <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@OrderLabels.Money(line.Net, order.Currency)</td>
-                                <td data-label="@Texts.Get("orders.detail.col.tax")" class="text-end">@OrderLabels.Money(line.Tax, order.Currency)</td>
-                                <td data-label="@Texts.Get("orders.detail.col.total")" class="text-end">@OrderLabels.Money(line.Gross, order.Currency)</td>
+                                <td data-label="@Texts.Get("orders.detail.col.unit-price")" class="text-end">@(component ? "—" : OrderLabels.Money(line.UnitPrice, order.Currency))</td>
+                                <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Net, order.Currency))</td>
+                                <td data-label="@Texts.Get("orders.detail.col.tax")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Tax, order.Currency))</td>
+                                <td data-label="@Texts.Get("orders.detail.col.total")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Gross, order.Currency))</td>
                                 <td data-label="@Texts.Get("orders.change.col.delivered")" class="text-end">@(line.Kind == "Product" ? OrderLabels.Quantity(line.DeliveredQuantity, line.UnitName) : "—")</td>
                             </tr>
                         }

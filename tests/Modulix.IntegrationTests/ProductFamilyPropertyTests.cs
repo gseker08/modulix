@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
@@ -234,6 +235,120 @@ public class ProductFamilyPropertyTests(ModulixApiFactory factory) : IClassFixtu
 
         Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.GetAsync(Properties)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.GetAsync($"{Categories}/{family.Id}/properties")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Narrowing_a_limit_is_rejected_while_an_override_default_conflicts()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        ProductCategoryDto root = await NewFamilyAsync(client, "Kök");
+        ProductCategoryDto second = await NewFamilyAsync(client, "Zeta", root.Id);
+        ProductCategoryDto first = await NewFamilyAsync(client, "Beta", root.Id);
+        ProductFamilyPropertyDto length = await PostAsync<ProductFamilyPropertyDto>(client, Properties,
+            new SaveProductFamilyPropertyRequest(root.Id, "Boy", "Integer", MinValue: 1, MaxValue: 100));
+        ProductFamilyPropertyOverrideDto one = await PostAsync<ProductFamilyPropertyOverrideDto>(client, Overrides,
+            new SaveProductFamilyPropertyOverrideRequest(second.Id, length.Id, DefaultValue: "80"));
+        ProductFamilyPropertyOverrideDto two = await PostAsync<ProductFamilyPropertyOverrideDto>(client, Overrides,
+            new SaveProductFamilyPropertyOverrideRequest(first.Id, length.Id, DefaultValue: "70"));
+
+        SaveProductFamilyPropertyRequest Bounds(decimal min, decimal max, long version) =>
+            new(root.Id, "Boy", "Integer", MinValue: min, MaxValue: max, Version: version);
+
+        // İki aile çakışır: adlar tekil ve sıralı, hata değişen sınır alanında, veri değişmez.
+        HttpResponseMessage rejected = await client.PutAsJsonAsync($"{Properties}/{length.Id}", Bounds(1, 50, length.Version));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+        using (JsonDocument problem = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync()))
+        {
+            JsonElement errors = problem.RootElement.GetProperty("errors");
+            Assert.Contains("Beta, Zeta", errors.GetProperty("maxValue")[0].GetString());
+            Assert.False(errors.TryGetProperty("minValue", out _));
+        }
+
+        ProductFamilyPropertyDto unchanged = (await client.GetFromJsonAsync<ProductFamilyPropertyDto>($"{Properties}/{length.Id}"))!;
+        Assert.Equal((100m, length.Version), (unchanged.MaxValue, unchanged.Version));
+        await AssertStatusAsync(client.PutAsJsonAsync($"{Properties}/{length.Id}", Bounds(75, 100, length.Version)), HttpStatusCode.UnprocessableEntity);
+
+        // Sınırı sağlayan daraltma ve genişletme geçer.
+        ProductFamilyPropertyDto narrowed = await ReadAsync<ProductFamilyPropertyDto>(
+            await client.PutAsJsonAsync($"{Properties}/{length.Id}", Bounds(1, 80, length.Version)));
+        ProductFamilyPropertyDto widened = await ReadAsync<ProductFamilyPropertyDto>(
+            await client.PutAsJsonAsync($"{Properties}/{length.Id}", Bounds(0, 200, narrowed.Version)));
+
+        // Override silinince daraltma geçer.
+        Assert.True((await client.DeleteAsync($"{Overrides}/{one.Id}?version={one.Version}")).IsSuccessStatusCode);
+        Assert.True((await client.DeleteAsync($"{Overrides}/{two.Id}?version={two.Version}")).IsSuccessStatusCode);
+        await ReadAsync<ProductFamilyPropertyDto>(await client.PutAsJsonAsync($"{Properties}/{length.Id}", Bounds(1, 50, widened.Version)));
+
+        // Text: maxLength kaldırılınca etkin sınır varsayılana düşer, o da denetlenir.
+        ProductFamilyPropertyDto note = await PostAsync<ProductFamilyPropertyDto>(client, Properties,
+            new SaveProductFamilyPropertyRequest(root.Id, "Not", "Text", MaxLength: 2000));
+        await PostAsync<ProductFamilyPropertyOverrideDto>(client, Overrides,
+            new SaveProductFamilyPropertyOverrideRequest(first.Id, note.Id, DefaultValue: new string('a', 1500)));
+        await AssertStatusAsync(client.PutAsJsonAsync($"{Properties}/{note.Id}",
+            new SaveProductFamilyPropertyRequest(root.Id, "Not", "Text", Version: note.Version)), HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task Limit_checks_ignore_other_tenants_and_need_the_write_permission()
+    {
+        var (tenantA, adminA) = await SetUpAsync();
+        var (_, adminB) = await SetUpAsync();
+        using var clientA = await LoginAsync(adminA);
+        using var clientB = await LoginAsync(adminB);
+
+        async Task<(SaveProductFamilyPropertyRequest Request, Guid Id)> SeedAsync(HttpClient client, string overrideValue)
+        {
+            ProductCategoryDto root = await NewFamilyAsync(client, "Kök");
+            ProductCategoryDto child = await NewFamilyAsync(client, "Alt", root.Id);
+            ProductFamilyPropertyDto property = await PostAsync<ProductFamilyPropertyDto>(client, Properties,
+                new SaveProductFamilyPropertyRequest(root.Id, "Boy", "Integer", MinValue: 1, MaxValue: 100));
+            await PostAsync<ProductFamilyPropertyOverrideDto>(client, Overrides,
+                new SaveProductFamilyPropertyOverrideRequest(child.Id, property.Id, DefaultValue: overrideValue));
+            return (new(root.Id, "Boy", "Integer", MinValue: 1, MaxValue: 50, Version: property.Version), property.Id);
+        }
+
+        var a = await SeedAsync(clientA, "30");
+        var b = await SeedAsync(clientB, "80");
+
+        var reader = await factory.CreateUserAsync(tenantA);
+        await factory.CreateRoleAsync(tenantA.Id, [ProductsRead], Scope.Own, reader);
+        using var readerClient = await LoginAsync(reader);
+        await AssertStatusAsync(readerClient.PutAsJsonAsync($"{Properties}/{a.Id}", a.Request), HttpStatusCode.Forbidden);
+
+        await AssertStatusAsync(clientA.PutAsJsonAsync($"{Properties}/{a.Id}", a.Request), HttpStatusCode.OK);
+        await AssertStatusAsync(clientB.PutAsJsonAsync($"{Properties}/{b.Id}", b.Request), HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task Family_product_counts_cover_only_direct_products_of_the_own_tenant()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        var (_, otherAdmin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        using var otherClient = await LoginAsync(otherAdmin);
+        ProductCategoryDto root = await NewFamilyAsync(client, "Kök");
+        ProductCategoryDto child = await NewFamilyAsync(client, "Alt", root.Id);
+        await NewFamilyAsync(client, "Boş", root.Id);
+        MeasureUnitDto unit = await PostAsync<MeasureUnitDto>(client, "/api/crm/units", new SaveMeasureUnitRequest("ADT", "Adet", "count"));
+        Guid?[] families = [root.Id, root.Id, child.Id, child.Id, child.Id, null];
+        for (int i = 0; i < families.Length; i++)
+        {
+            await PostAsync<ProductDto>(client, "/api/crm/products",
+                new SaveProductRequest($"SAY-{i}", $"Ürün {i}", unit.Id, Status: i == 0 ? "Active" : "Draft", CategoryId: families[i]));
+        }
+
+        string url = $"{Categories}/product-counts";
+        ProductCategoryProductCountDto[] counts = (await client.GetFromJsonAsync<ProductCategoryProductCountDto[]>(url))!;
+        Assert.Equal(2, counts.Length);
+        Assert.Equal(2, counts.Single(c => c.CategoryId == root.Id).Count);
+        Assert.Equal(3, counts.Single(c => c.CategoryId == child.Id).Count);
+        Assert.Empty((await otherClient.GetFromJsonAsync<ProductCategoryProductCountDto[]>(url))!);
+
+        var outsider = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [ContactsRead], Scope.Own, outsider);
+        using var outsiderClient = await LoginAsync(outsider);
+        Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.GetAsync(url)).StatusCode);
     }
 
     private static async Task<EffectiveFamilyPropertyDto[]> EffectiveAsync(HttpClient client, Guid familyId)

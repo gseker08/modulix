@@ -497,12 +497,25 @@ internal sealed class AcceptedQuoteSource(IRecordPipeline pipeline, QuoteReader 
         var decision = await reader.LastDecisionAsync(quoteId, cancellationToken);
         var document = (await reader.DocumentsAsync(quoteId, cancellationToken)).FirstOrDefault();
         var propertyValues = (await reader.PropertyValuesAsync(quoteId, cancellationToken)).ToLookup(v => v.QuoteLineId);
-        var lines = (await reader.LinesAsync(quoteId, cancellationToken)).Where(l => l.Included)
-            .Select(l => new AcceptedQuoteLine(
-                l.StableKey, l.Position, l.ProductCode, l.Name, l.Description, l.Quantity, l.UnitName, l.UnitPrice, l.TaxRatePercent, l.Net, l.Tax, l.Gross, l.RecurringPeriod)
+        var allLines = await reader.LinesAsync(quoteId, cancellationToken);
+        var includedKeys = allLines.Where(l => l.Included).Select(l => l.StableKey).ToHashSet();
+
+        // Paketin otomatik (tanımdan gelen) bileşeni ana toplama girmez ama teslim edilir; paketi ana toplamdaysa tutarsız satır olarak devredilir.
+        bool IsComponent(QuoteLine l) => !l.Included && l.Role == QuotePackageLines.ChildRole && l.SourceComponentId is not null && l.Quantity > 0m
+            && l.ParentStableKey is { } parent && includedKeys.Contains(parent);
+
+        var lines = allLines.Where(l => l.Included || IsComponent(l))
+            .Select(l =>
             {
-                Kind = l.Kind, ParentStableKey = l.ParentStableKey, GroupName = l.GroupName, ProductId = l.ProductId, ListAmount = l.ListAmount, LineDiscount = l.LineDiscount + l.DocumentDiscountShare,
-                Properties = AcceptedProperties(l, propertyValues),
+                var component = IsComponent(l);
+                return new AcceptedQuoteLine(
+                    l.StableKey, l.Position, l.ProductCode, l.Name, l.Description, l.Quantity, l.UnitName, component ? 0m : l.UnitPrice, l.TaxRatePercent,
+                    component ? 0m : l.Net, component ? 0m : l.Tax, component ? 0m : l.Gross, l.RecurringPeriod)
+                {
+                    Kind = l.Kind, ParentStableKey = l.ParentStableKey, IsPackageComponent = component, GroupName = l.GroupName, ProductId = l.ProductId,
+                    ListAmount = component ? 0m : l.ListAmount, LineDiscount = component ? 0m : l.LineDiscount + l.DocumentDiscountShare,
+                    Properties = AcceptedProperties(l, propertyValues),
+                };
             })
             .ToList();
         var accepted = await reader.AcceptEventAsync(quoteId, cancellationToken);

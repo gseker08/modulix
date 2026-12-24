@@ -28,6 +28,12 @@ public sealed record AcceptedQuoteLine(
     /// <summary>Paket bileşeniyse paket ana kaleminin kararlı anahtarı.</summary>
     public Guid? ParentStableKey { get; init; }
 
+    /// <summary>
+    /// Paketle otomatik gelen zorunlu bileşen satırı: tutarları ve birim fiyatı 0'dır (tutar paket satırındadır), paket
+    /// <see cref="ParentStableKey"/> ile bulunur. Yalnızca teslimatı/ifayı izleyen tüketici (sipariş) kullanır; diğerleri süzer.
+    /// </summary>
+    public bool IsPackageComponent { get; init; }
+
     public string? GroupName { get; init; }
 
     /// <summary>Katalog ürün kimliği (kopya; sonradan katalog değişse de sipariş değişmez). Yabancı anahtar değildir.</summary>
@@ -42,8 +48,8 @@ public sealed record AcceptedQuoteLine(
 }
 
 /// <summary>
-/// Kabul edilmiş teklif sürümünün değişmez görünümü. Yalnızca ana toplama giren kalemler (opsiyonel ve alternatifler seçilmişse dahil) bulunur;
-/// maliyet ve iç not yoktur. <see cref="DocumentSha256"/> müşterinin gördüğü sabit belgenin özetidir (kabul bu özete bağlıdır).
+/// Kabul edilmiş teklif sürümünün değişmez görünümü. Ana toplama giren kalemler (opsiyonel ve alternatifler seçilmişse dahil) ve bu kalemler
+/// arasındaki paketlerin tutarsız otomatik bileşenleri (<see cref="AcceptedQuoteLine.IsPackageComponent"/>) bulunur; maliyet ve iç not yoktur. <see cref="DocumentSha256"/> müşterinin gördüğü sabit belgenin özetidir (kabul bu özete bağlıdır).
 /// </summary>
 public sealed record AcceptedQuote(
     Guid QuoteId,

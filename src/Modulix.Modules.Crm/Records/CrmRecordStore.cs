@@ -274,6 +274,7 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
         }
 
         EnsureVersion(entity, expectedVersion);
+        await LoadDerivedAsync([entity], cancellationToken);
         var sharedBefore = SharedState(entity);
         var before = OwnValues(entity, sharedBefore);
         await ApplyAsync(entity, values, isNew: false, cancellationToken);
@@ -301,6 +302,7 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
         }
 
         EnsureVersion(entity, expectedVersion);
+        await LoadDerivedAsync([entity], cancellationToken);
         await BeforeDeleteAsync(entity, cancellationToken);
         Data.Set<TEntity>().Remove(entity);
         return true;
@@ -319,6 +321,12 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
 
     /// <summary>Kayıt silinmeden önce (ör. kayda ait alt kayıtları kaldırmak için).</summary>
     protected virtual Task BeforeDeleteAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Tabloda tutulmayan türetilmiş alanları (ör. alt tablodan üretilen özet) doldurur; okumada ve güncellemede değişiklik
+    /// öncesi hal alınmadan önce çağrılır, böylece denetim farkının eski değeri doğru olur.
+    /// </summary>
+    protected virtual Task LoadDerivedAsync(IReadOnlyList<TEntity> items, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Entity'yle birlikte yüklenecekler (ör. ortak kayıt: <c>Include(c =&gt; c.Party)</c>).</summary>
     protected virtual IQueryable<TEntity> Load(IQueryable<TEntity> source) => source;
@@ -388,6 +396,7 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
 
     private async Task<List<RecordData>> ToReadDataAsync(IReadOnlyList<TEntity> items, CancellationToken cancellationToken)
     {
+        await LoadDerivedAsync(items, cancellationToken);
         var hidden = await HiddenDetailsAsync(items, cancellationToken);
         return [.. items.Select(e => hidden.Contains(e.Id) ? Mask(e, ToData(e)) : ToData(e))];
     }

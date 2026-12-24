@@ -124,7 +124,7 @@ public sealed record CreateOrderFromQuoteRequest(
 
 public sealed record OrderSourceLineDto(
     Guid StableKey, int Position, string Kind, string? ProductCode, string Name, string? Unit, decimal AcceptedQuantity, decimal ConvertedQuantity,
-    decimal RemainingQuantity, decimal Net, decimal Gross, string? RecurringPeriod);
+    decimal RemainingQuantity, decimal Net, decimal Gross, string? RecurringPeriod, bool IsPackageComponent = false, Guid? ParentLineKey = null);
 
 public sealed record ExistingOrderDto(Guid Id, string Number, string Status);
 

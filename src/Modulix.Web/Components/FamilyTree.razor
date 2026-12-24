@@ -38,6 +38,9 @@ else
 
     [Parameter] public Guid? SelectedId { get; set; }
 
+    /// <summary>Aileye doğrudan bağlı ürün sayıları; sözlükte olmayan ailede rozet çizilmez.</summary>
+    [Parameter] public IReadOnlyDictionary<Guid, int>? ProductCounts { get; set; }
+
     [Parameter] public EventCallback<Guid> OnSelect { get; set; }
 
     private bool Searching => !string.IsNullOrWhiteSpace(search);
@@ -133,6 +136,10 @@ else
             }
             <button type="button" class="unit-tree-select" aria-current="@(active ? "true" : null)" @onclick="() => OnSelect.InvokeAsync(family.Id)">
                 <span>@family.Name</span>
+                @if (ProductCounts is not null && ProductCounts.TryGetValue(family.Id, out int productCount) && productCount > 0)
+                {
+                    <span class="badge status-info">@Texts.Get("crm.productFamilies.productCount", productCount)</span>
+                }
                 @if (!family.IsActive)
                 {
                     <span class="badge text-bg-secondary">@Texts.Get("common.inactive")</span>
