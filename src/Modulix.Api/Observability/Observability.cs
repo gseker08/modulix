@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Modulix.Api.Tenancy;
 using Modulix.Infrastructure.Events;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Infrastructure.Webhooks;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -47,7 +48,7 @@ public static class Observability
             .WithMetrics(metrics => metrics
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
-                .AddMeter(EventMetrics.MeterName, JobMetrics.MeterName, DatabaseCommandDiagnostics.MeterName))
+                .AddMeter(EventMetrics.MeterName, JobMetrics.MeterName, DatabaseCommandDiagnostics.MeterName, WebhookMetrics.MeterName))
             .UseOtlpExporter(OtlpProtocol(builder.Configuration), endpoint);
 
         return builder;

@@ -7,6 +7,7 @@ using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Settings;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Records;
 
@@ -20,7 +21,7 @@ namespace Modulix.Modules.Crm.Lifecycle;
 /// </summary>
 internal sealed class CrmBccMailTarget(
     IRecordPipeline pipeline, CrmStoreContext context, EmailBccWriteSlot slot, ITenantSettingReader settings,
-    INotificationRecipients recipients, IModuleWriteAccess writeAccess, TimeProvider time) : IInboundMailTarget
+    INotificationRecipients recipients, ITenantMembers members, IModuleWriteAccess writeAccess, TimeProvider time) : IInboundMailTarget
 {
     public const string TargetKey = "crm.email-bcc";
 
@@ -65,9 +66,11 @@ internal sealed class CrmBccMailTarget(
             return new InboundMailResult(InboundMailOutcome.Ignored);
         }
 
-        // Sahip etkin üye olmalı (destek üyeliği değil) ve modül yazılabilir olmalı.
+        // Sahip etkin üye olmalı (destek üyeliği değil), "use" iznini hâlâ taşımalı ve modül yazılabilir olmalı.
         NotificationRecipient? owner = await recipients.FindAsync(address.UserId, cancellationToken);
-        if (owner is null || !await writeAccess.IsWritableAsync(mailContext.TenantId, CrmModule.ModuleKey, cancellationToken))
+        if (owner is null
+            || !await members.HasPermissionAsync(address.UserId, CrmModule.Permissions.EmailBccUse, cancellationToken)
+            || !await writeAccess.IsWritableAsync(mailContext.TenantId, CrmModule.ModuleKey, cancellationToken))
         {
             return new InboundMailResult(InboundMailOutcome.Ignored);
         }

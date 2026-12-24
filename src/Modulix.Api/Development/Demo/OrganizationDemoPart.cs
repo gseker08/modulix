@@ -108,8 +108,12 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
     {
         (string Name, string Description, string[] Members)[] teams = setup.Teams;
 
-        foreach ((string name, string description, string[] members) in teams)
+        // Departman açılınca varsayılan departman ekibi departmanın adını alır (ADR-0068); elle kurulan demo ekibi aynı adı
+        // taşıyorsa "… Ekibi" adıyla açılır, yoksa ad çakışması seed'i düşürür.
+        JsonArray existing = (await context.Api.GetAsync("/api/teams", ct))!.AsArray();
+        foreach ((string baseName, string description, string[] members) in teams)
         {
+            string name = existing.Any(t => t!["name"]!.GetValue<string>() == baseName) ? $"{baseName} Ekibi" : baseName;
             Guid teamId = await context.Api.CreateAsync("/api/teams", new { name, description }, ct);
             await context.Api.PutAsync($"/api/teams/{teamId}/members", new
             {

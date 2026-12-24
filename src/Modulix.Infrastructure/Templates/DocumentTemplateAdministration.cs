@@ -15,6 +15,7 @@ using Modulix.Core.Settings;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Templates;
 using Modulix.Core.Templates.Documents;
+using Modulix.Infrastructure.Files;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Templates;
@@ -27,8 +28,8 @@ namespace Modulix.Infrastructure.Templates;
 internal sealed partial class DocumentTemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, IAuditWriter audit, TimeProvider time,
     TemplateGuard guard, IDocumentRenderer renderer, ITenantLogo logos, ITenantSettings settings, INotificationRecipients recipients,
-    ITextCatalog catalog, ICurrentAccess access, IModuleLicense license, IRecipientLanguage languages, ILookupLabels lookups, IFileStore files,
-    IEnumerable<IRecordCorrespondent> correspondents, IRecordAccess recordAccess) : IDocumentTemplateAdministration
+    ITextCatalog catalog, ICurrentAccess access, IModuleLicense license, IRecipientLanguage languages, ILookupLabels lookups, IGeneratedFileStore files,
+    IEnumerable<IRecordCorrespondent> correspondents, IRecordAccess recordAccess, IRequestLanguage requestLanguage) : IDocumentTemplateAdministration
 {
     public async Task<IReadOnlyList<DocumentTemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -43,6 +44,8 @@ internal sealed partial class DocumentTemplateAdministration(
 
     public async Task<DocumentTemplateCatalog> CatalogAsync(CancellationToken cancellationToken)
     {
+        // Kayıt türü ve alan adları çağıranın arayüz dilindedir.
+        Func<string, string, string> text = TemplateLabels.For(catalog, await requestLanguage.GetAsync(cancellationToken));
         List<TemplateEntityOption> entities = [];
         foreach ((string moduleKey, var entity) in modules.AutomationEntities)
         {
@@ -51,8 +54,10 @@ internal sealed partial class DocumentTemplateAdministration(
                 continue;
             }
 
-            List<TemplateFieldOption> fields = [.. modules.AutomationFieldsOf(entity.EntityKey).Select(f => new TemplateFieldOption(f.Name, f.Label, f.Type.ToString()))];
-            entities.Add(new TemplateEntityOption(entity.EntityKey, entity.DisplayName, moduleKey, fields));
+            List<TemplateFieldOption> fields = [.. modules.AutomationFieldsOf(entity.EntityKey).Select(f => new TemplateFieldOption(
+                f.Name, text(MetadataTexts.FieldKey(entity.EntityKey, f.Name), f.Label), f.Type.ToString()))];
+            entities.Add(new TemplateEntityOption(
+                entity.EntityKey, text(MetadataTexts.EntityKey(entity.EntityKey), entity.DisplayName), moduleKey, fields));
         }
 
         return new DocumentTemplateCatalog(entities, DocumentTemplateRules.CommonFields);
@@ -96,8 +101,12 @@ internal sealed partial class DocumentTemplateAdministration(
         string today = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         string preparedBy = (await recipients.FindAsync(tenant.UserId, cancellationToken))?.DisplayName ?? string.Empty;
         string company = await DefaultCompanyNameAsync(cancellationToken);
-        Dictionary<string, string> labels = modules.AutomationFieldsOf(template.EntityKey)
-            .ToDictionary(f => TemplateRules.FieldPrefix + f.Name, f => $"[{f.Label}]", StringComparer.Ordinal);
+        // Yer tutucu etiketleri arayüz dilinde değil belgenin dilindedir.
+        Func<string, string, string> label = TemplateLabels.For(catalog, chosen);
+        Dictionary<string, string> labels = modules.AutomationFieldsOf(template.EntityKey).ToDictionary(
+            f => TemplateRules.FieldPrefix + f.Name,
+            f => $"[{label(MetadataTexts.FieldKey(template.EntityKey, f.Name), f.Label)}]",
+            StringComparer.Ordinal);
 
         string? Resolve(string key) => key switch
         {

@@ -113,7 +113,7 @@
     </fieldset>
 
     <div class="form-actions">
-        <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get(ReadOnly ? "system-announcement.close" : "common.cancel")</button>
+        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancelled">@Texts.Get(ReadOnly ? "system-announcement.close" : "common.cancel")</button>
         @if (!ReadOnly)
         {
             <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
@@ -140,6 +140,9 @@
     [Parameter] public EventCallback Saved { get; set; }
 
     [Parameter] public EventCallback Cancelled { get; set; }
+
+    /// <summary>Kayıt başlayıp biterken; sayfa bu sırada başka form açmaz.</summary>
+    [Parameter] public EventCallback<bool> SavingChanged { get; set; }
 
     /// <summary>Çakışmada (409) kaydın güncel hali (okunamazsa null); liste de yenilensin diye.</summary>
     [Parameter] public EventCallback<PlatformSystemAnnouncementDto?> Conflicted { get; set; }
@@ -171,7 +174,25 @@
             return;
         }
 
-        busy = true;
+        await SetBusyAsync(true);
+        try
+        {
+            await SubmitAsync();
+        }
+        finally
+        {
+            await SetBusyAsync(false);
+        }
+    }
+
+    private Task SetBusyAsync(bool value)
+    {
+        busy = value;
+        return SavingChanged.InvokeAsync(value);
+    }
+
+    private async Task SubmitAsync()
+    {
         SaveSystemAnnouncementRequest request = form.ToRequest(Published, Item?.Version);
         var result = Item is null
             ? await Api.PostAsync<PlatformSystemAnnouncementDto>("/api/platform/system-announcements", request)
@@ -180,7 +201,6 @@
         message = errors is null ? result.Error : null;
         if (result.IsSuccess)
         {
-            busy = false;
             Toasts.Success(Texts.Get("common.saved"));
             await Saved.InvokeAsync();
             return;
@@ -191,8 +211,6 @@
         {
             await ReloadAfterConflictAsync();
         }
-
-        busy = false;
     }
 
     // Eski sürümle yeniden kaydetmek yine 409 verir: güncel kayıt okunur, form onunla yeniden kurulur.

@@ -60,6 +60,17 @@ services:
       - "127.0.0.1:${S3_PORT:-9000}:7070"
     volumes:
       - s3-data:/data
+
+  # Istege bagli zararli icerik tarayicisi (ADR-0040 K3): yalnizca "docker compose --profile clamav up -d clamav" ile baslar.
+  # Uygulama ayari: Storage__Scan__Provider=ClamAv, Storage__Scan__Host=127.0.0.1 (konteynerden: clamav).
+  clamav:
+    image: clamav/clamav:1.4
+    profiles: ["clamav"]
+    ports:
+      - "127.0.0.1:${CLAMAV_PORT:-3310}:3310"
+    volumes:
+      - clamav-data:/var/lib/clamav
+
   api:
     build:
       context: .
@@ -83,3 +94,4 @@ volumes:
   sqlserver-data:
   s3-data:
   api-data:
+  clamav-data:

@@ -63,12 +63,21 @@ internal sealed class TenantSettings(
         // Lisanssız bölüm (ADR-0062 dilim 2) kapalı sayılır: bağımlılık denetimi buna göre yapılır, tercihteki lisanssız anahtar sessizce kabul edilir.
         var unlicensed = await features.UnlicensedFeaturesAsync(cancellationToken);
         var errors = new List<RecordFieldError>();
-        foreach (var (key, write) in values)
+        var writes = new Dictionary<string, SettingWrite>(values, StringComparer.Ordinal);
+        foreach (var (key, requested) in values)
         {
+            SettingWrite write = requested;
             if (!current.TryGetValue(key, out var setting))
             {
                 throw new ArgumentException(
                     catalog.FindSetting(key) is null ? "Tanımlı bir ayar değil." : "Bu ayarın modülü bu firmada kapalı.", key);
+            }
+
+            // ADR-0075: okuma denetimi listesi kanonik yazılır; kayıtlı değerde duran kalkmış tür anahtarı ayıklanır.
+            if (write?.Value is { } raw && ReadAuditRules.ModuleOfSettingKey(key) is { } listModule)
+            {
+                write = write with { Value = ReadAuditRules.Canonicalize(catalog, listModule, raw, setting.Value) };
+                writes[key] = write;
             }
 
             if ((SettingRules.Validate(setting.Definition, write?.Value)
@@ -89,13 +98,13 @@ internal sealed class TenantSettings(
         }
 
         // Okunduktan sonra başkası kaydettiyse hiçbir değer yazılmaz.
-        if (values.Any(v => current[v.Key].Version != v.Value.Version))
+        if (writes.Any(v => current[v.Key].Version != v.Value.Version))
         {
             return RecordResult<IReadOnlyList<TenantSettingValue>>.Fail(
                 RecordErrorCode.Conflict, "Ayarlar siz düzenlerken değişti. Güncel hallerini alıp tekrar deneyin.");
         }
 
-        var changed = values.Where(v => v.Value.Value != current[v.Key].Value).ToList();
+        var changed = writes.Where(v => v.Value.Value != current[v.Key].Value).ToList();
         if (changed.Count == 0)
         {
             return RecordResult<IReadOnlyList<TenantSettingValue>>.Ok([.. current.Values]);

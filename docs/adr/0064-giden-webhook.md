@@ -50,8 +50,8 @@
 | Dilim | İçerik |
 | --- | --- |
 | 1b | Yönetim ekranı (Yönetim → Webhook'lar): liste, form, sırrı bir kez gösterme, test, teslim geçmişi; üç dilde metinler |
-| 2 | **Yapıldı** (aşağıda "Dilim 2"). Kalan: ölçümler |
-| 3 | Alan seçimi ve çıkış vekili **yapıldı** (aşağıda "Dilim 3"). Kalan: yönetici onayıyla hassas alan açma (çekirdek olay dağıtıcısının yetki süzgecine dokunur; ayrı karar), olay sürümü seçimi (olayların bugün tek sürümü var), sabit çıkış IP belgesi, ölçümler |
+| 2 | **Yapıldı** (aşağıda "Dilim 2"). Ölçümler **yapıldı** (aşağıda "Ölçümler") |
+| 3 | Alan seçimi ve çıkış vekili **yapıldı** (aşağıda "Dilim 3"). Kalan: yönetici onayıyla hassas alan açma (çekirdek olay dağıtıcısının yetki süzgecine dokunur; ayrı karar), olay sürümü seçimi (olayların bugün tek sürümü var), sabit çıkış IP belgesi. Ölçümler **yapıldı** (aşağıda "Ölçümler") |
 
 ## Dilim 2: sır yenileme, yeniden gönderme, otomatik kapatma, saklama
 
@@ -68,6 +68,19 @@
 - Gövde teslim satırı açılırken uç noktanın seçimiyle kurulur ve sabitlenir; seçim sonradan değişirse bekleyen ve yeniden gönderilen teslimler eski gövdeyle gider. Seçilmeyen alan `fields`'ta da `hiddenFields`'ta da yer almaz. Seçim hassas alanı **açmaz**: yalnızca daraltır. Değişiklik denetim kaydına "Gönderilen alanlar" olarak yazılır.
 - **Çıkış vekili:** `Webhooks:ProxyUrl` ayarlıysa istekler bu HTTP vekili üzerinden gider (on-prem ve sabit çıkış IP'si için). Bağlantı vekile kurulduğundan hedef adres bağlantı anında denetlenemez: gönderimden önce ad çözülüp engelli aralık denetlenir (ön denetim), DNS yeniden bağlamaya karşı asıl sınır vekilin kendi çıkış kuralıdır; vekil iç ağa çıkışı engelleyecek biçimde kurulmalıdır. Ayar boşken davranış değişmez (bağlantı anı denetimi).
 - Migration geriye uyumludur: tek boş bırakılabilir sütun.
+
+## Ölçümler
+
+`Modulix.Webhooks` ölçümleri (`WebhookMetrics`); OpenTelemetry açıksa dışa aktarılır. Etiketlerde tenant, uç nokta kimliği, adres, olay kimliği ya da gövde yoktur.
+
+| Ad | Tür | Etiket | Ne zaman |
+| --- | --- | --- | --- |
+| `modulix.webhooks.deliveries.attempts` | sayaç | `outcome` (`succeeded`, `retry`, `failed`, `cancelled`), `test` (`true`/`false`) | Her deneme (gönderim öncesi adres ya da sır hatası dahil) ve gönderilmeden iptal edilen her teslim |
+| `modulix.webhooks.delivery.duration` | histogram (`s`) | `outcome` | Yalnızca taşıyıcıya giden gönderim; iptal ve gönderim öncesi hata girmez |
+| `modulix.webhooks.endpoints.auto_disabled` | sayaç | yok | Uç nokta ardışık hatayla otomatik kapatıldığında |
+| `modulix.webhooks.deliveries.enqueued` | sayaç | yok | Olaydan teslim satırı açıldığında (test teslimi sayılmaz) |
+
+Sayaçlar kayıttan önce artar: veritabanı kaydı geri alınırsa iş sonraki turda yinelenir ve yeniden sayılır. Kuyruk derinliği ve yaş ölçümü yoktur (iş tenant başına döner; tenant'lar arası toplam ayrı sorgu ister).
 
 ## Sonuçlar
 

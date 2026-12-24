@@ -1,5 +1,5 @@
 @* Talep ekleri (ADR-0024 dilim 4): ek bir mesaja bağlıdır, iç nota bağlı ek iç not iznine bağlıdır. Tür/imza/boyut denetimi sunucudadır; bu bileşen yalnızca gösterir ve iletir.
-   İçerik taraması yoktur ve bu açıkça yazılır. *@
+   Her ekin tarama durumu (Temiz / Taranmadı) etiketle gösterilir. *@
 @inject ApiClient Api
 @inject SessionState Session
 
@@ -23,7 +23,14 @@
                     <a href="api/support/tickets/@Ticket.Id/attachments/@a.Id/file" download="@a.FileName">@a.FileName</a>
                     <small class="text-muted"> · @Size(a.SizeBytes) · @CrmLabels.Time(a.CreatedAt) · SHA-256 @a.Sha256[..12]…</small>
                     @if (a.IsInternal) { <span class="badge stage-lost">@Texts.Get("support.attachmentsPanel.internal")</span> }
-                    <span class="badge stage-open">@Texts.Get("support.attachmentsPanel.notScanned")</span>
+                    @if (a.ScanStatus == "Clean")
+                    {
+                        <span class="badge stage-won">@Texts.Get("support.attachmentsPanel.clean")</span>
+                    }
+                    else
+                    {
+                        <span class="badge stage-open">@Texts.Get("support.attachmentsPanel.notScanned")</span>
+                    }
                 </li>
             }
         </ul>

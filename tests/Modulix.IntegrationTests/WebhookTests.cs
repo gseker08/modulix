@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -16,6 +17,7 @@ using Modulix.Core.Webhooks;
 using Modulix.Infrastructure.Events;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Infrastructure.Webhooks;
 using Modulix.Modules.Crm;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
@@ -413,6 +415,147 @@ public sealed class WebhookTests : IClassFixture<ModulixApiFactory>, IAsyncLifet
         var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
         Assert.Contains(await db.AuditLog.Where(a => a.EntityKey == CoreModule.AuditedEntityKeys.Webhook && a.RecordId == narrow.Id).ToListAsync(),
             a => a.Changes.Contains("fieldSelection"));
+    }
+
+    [Fact]
+    public async Task A_real_delivery_counts_one_enqueue_one_successful_attempt_and_one_duration_with_only_outcome_and_test_tags()
+    {
+        var setup = await SetUpAsync();
+        using var measured = Measure();
+        var created = await CreateAsync(setup.Client, "https://metrics.example.com/gercek", [Won]);
+        await WinOpportunityAsync(setup.Client);
+        await DrainAsync();
+        Assert.Single(await DeliveriesAsync(setup.TenantId));
+
+        Assert.Equal(1, await DispatchAsync(setup.TenantId));
+
+        Assert.Equal(1d, measured.Named(EnqueuedName).Sum(m => m.Value));
+        var attempt = Assert.Single(measured.Named(AttemptsName));
+        Assert.Equal(1d, attempt.Value);
+        Assert.Equal("succeeded", attempt.Tags["outcome"]);
+        Assert.Equal(false, attempt.Tags["test"]);
+        var duration = Assert.Single(measured.Named(DurationName));
+        Assert.Equal(new[] { "outcome" }, duration.Tags.Keys);
+        Assert.Equal("succeeded", duration.Tags["outcome"]);
+        AssertNoIdentifyingTags(measured, created.Url, setup.TenantId, created.Id);
+    }
+
+    [Fact]
+    public async Task A_test_delivery_is_counted_as_a_test_attempt_and_never_as_enqueued()
+    {
+        var setup = await SetUpAsync();
+        using var measured = Measure();
+        var created = await CreateAsync(setup.Client, "https://metrics.example.com/test", [Won]);
+
+        Assert.Equal(HttpStatusCode.OK, (await setup.Client.PostAsync($"{Api}/{created.Id}/test", null)).StatusCode);
+
+        Assert.Empty(measured.Named(EnqueuedName));
+        var attempt = Assert.Single(measured.Named(AttemptsName));
+        Assert.Equal("succeeded", attempt.Tags["outcome"]);
+        Assert.Equal(true, attempt.Tags["test"]);
+        Assert.Single(measured.Named(DurationName));
+        AssertNoIdentifyingTags(measured, created.Url, setup.TenantId, created.Id);
+    }
+
+    [Fact]
+    public async Task A_pending_delivery_of_a_disabled_endpoint_is_counted_as_cancelled_and_has_no_duration()
+    {
+        var setup = await SetUpAsync();
+        using var measured = Measure();
+        var created = await CreateAsync(setup.Client, "https://metrics.example.com/kapali", [Won]);
+        await WinOpportunityAsync(setup.Client);
+        await DrainAsync();
+        Assert.Single(await DeliveriesAsync(setup.TenantId));
+
+        await ReadAsync<WebhookEndpointDto>(await setup.Client.PutAsJsonAsync($"{Api}/{created.Id}",
+            new SaveWebhookEndpointRequest("Kapalı", created.Url, [Won], false, created.Version)), HttpStatusCode.OK);
+        await MakeDueAsync(setup.TenantId);
+        Assert.Equal(0, await DispatchAsync(setup.TenantId));
+
+        Assert.Equal(WebhookDeliveryStatus.Cancelled, Assert.Single(await DeliveriesAsync(setup.TenantId)).Status);
+        var cancelled = Assert.Single(measured.Named(AttemptsName));
+        Assert.Equal("cancelled", cancelled.Tags["outcome"]);
+        Assert.Equal(false, cancelled.Tags["test"]);
+        Assert.Empty(measured.Named(DurationName));
+        AssertNoIdentifyingTags(measured, created.Url, setup.TenantId, created.Id);
+    }
+
+    [Fact]
+    public async Task A_failed_attempt_that_will_be_retried_is_counted_as_retry_and_timed()
+    {
+        var setup = await SetUpAsync();
+        using var measured = Measure();
+        var created = await CreateAsync(setup.Client, "https://metrics.example.com/yeniden", [Won]);
+        await WinOpportunityAsync(setup.Client);
+        await DrainAsync();
+
+        transport.StatusCode = 503;
+        try
+        {
+            Assert.Equal(1, await DispatchAsync(setup.TenantId));
+        }
+        finally
+        {
+            transport.StatusCode = 200;
+        }
+
+        Assert.Equal(WebhookDeliveryStatus.Pending, Assert.Single(await DeliveriesAsync(setup.TenantId)).Status);
+        var attempt = Assert.Single(measured.Named(AttemptsName));
+        Assert.Equal("retry", attempt.Tags["outcome"]);
+        Assert.Equal(false, attempt.Tags["test"]);
+        Assert.Equal("retry", Assert.Single(measured.Named(DurationName)).Tags["outcome"]);
+        AssertNoIdentifyingTags(measured, created.Url, setup.TenantId, created.Id);
+    }
+
+    private const string EnqueuedName = "modulix.webhooks.deliveries.enqueued";
+    private const string AttemptsName = "modulix.webhooks.deliveries.attempts";
+    private const string DurationName = "modulix.webhooks.delivery.duration";
+
+    private WebhookMeasurements Measure() => new(host.Services.GetRequiredService<IMeterFactory>());
+
+    // Etiketler yalnızca outcome ve test olabilir; değerlerde adres, kiracı ya da uç nokta kimliği geçmez.
+    private static void AssertNoIdentifyingTags(WebhookMeasurements measured, string url, Guid tenantId, Guid endpointId)
+    {
+        foreach (var m in measured.All)
+        {
+            Assert.All(m.Tags.Keys, key => Assert.Contains(key, new[] { "outcome", "test" }));
+            string values = string.Join(",", m.Tags.Values);
+            Assert.DoesNotContain(url, values);
+            Assert.DoesNotContain(tenantId.ToString(), values);
+            Assert.DoesNotContain(endpointId.ToString(), values);
+        }
+    }
+
+    private sealed record Measurement(string Name, double Value, IReadOnlyDictionary<string, object?> Tags);
+
+    /// <summary>Yalnızca bu sunucunun ölçer fabrikasından çıkan "Modulix.Webhooks" ölçerleri dinlenir (testler birbirini etkilemez).</summary>
+    private sealed class WebhookMeasurements : IDisposable
+    {
+        private readonly MeterListener listener = new();
+        private readonly ConcurrentQueue<Measurement> items = new();
+
+        public WebhookMeasurements(IMeterFactory factory)
+        {
+            listener.InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Meter.Name == WebhookMetrics.MeterName && ReferenceEquals(instrument.Meter.Scope, factory))
+                {
+                    l.EnableMeasurementEvents(instrument);
+                }
+            };
+            listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => items.Enqueue(new Measurement(instrument.Name, value, Tags(tags))));
+            listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => items.Enqueue(new Measurement(instrument.Name, value, Tags(tags))));
+            listener.Start();
+        }
+
+        public IReadOnlyList<Measurement> All => [.. items];
+
+        public IReadOnlyList<Measurement> Named(string name) => [.. items.Where(m => m.Name == name)];
+
+        public void Dispose() => listener.Dispose();
+
+        private static IReadOnlyDictionary<string, object?> Tags(ReadOnlySpan<KeyValuePair<string, object?>> tags) =>
+            tags.ToArray().ToDictionary(t => t.Key, t => t.Value);
     }
 
     private async Task<Setup> SetUpAsync()

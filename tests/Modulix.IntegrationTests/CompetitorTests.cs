@@ -240,6 +240,40 @@ public class CompetitorTests(ModulixApiFactory factory) : IClassFixture<ModulixA
     }
 
     [Fact]
+    public async Task The_ids_filter_limits_the_lost_to_competitor_query_and_never_returns_another_tenants_opportunity()
+    {
+        var (_, adminA) = await SetUpAsync();
+        var (_, adminB) = await SetUpAsync();
+        using var clientA = await LoginAsync(adminA);
+        using var clientB = await LoginAsync(adminB);
+        var competitor = await PostAsync<CompetitorDto>(clientA, Competitors, new SaveCompetitorRequest("Süzgeç Rakibi"));
+        var company = await CompanyAsync(clientA);
+        var first = await OpportunityAsync(clientA, company.Id, "Birinci kayıp", 1m);
+        var second = await OpportunityAsync(clientA, company.Id, "İkinci kayıp", 2m);
+        var open = await OpportunityAsync(clientA, company.Id, "Açık", 3m);
+        foreach (var opportunity in new[] { first, second })
+        {
+            var row = await PostAsync<OpportunityCompetitorDto>(clientA, Rows, new SaveOpportunityCompetitorRequest(opportunity.Id, CompetitorId: competitor.Id));
+            await ActionAsync(clientA, opportunity, "lose", new LoseOpportunityRequestDto(opportunity.Version, "Competitor", Note: "Fiyat", WinningCompetitorId: row.Id));
+        }
+
+        // Özetin kullandığı birleşim: yalnızca istenen kimlikler arasından bu rakibe kaybedilenler döner.
+        async Task<Guid[]> IdsAsync(HttpClient client, string query) =>
+            [.. (await client.GetFromJsonAsync<CrmPage<OpportunityDto>>($"/api/crm/opportunities?{query}"))!.Items.Select(o => o.Id).Order()];
+
+        Assert.Equal([first.Id], await IdsAsync(clientA, $"lostToCompetitorId={competitor.Id}&ids={first.Id},{open.Id}"));
+        Assert.Equal(new[] { second.Id, open.Id }.Order(), await IdsAsync(clientA, $"ids={second.Id},{open.Id}"));
+
+        // Başka tenant kimlikleri bilse de fırsat dönmez.
+        Assert.Empty(await IdsAsync(clientB, $"ids={first.Id},{open.Id}"));
+
+        // Geçersiz ya da 50'den uzun liste süzgeçsiz sonuca dönüşmez, doğrulama hatasıdır.
+        Assert.Contains("ids", (await ProblemAsync(await clientA.GetAsync("/api/crm/opportunities?ids=abc"))).Errors.Keys);
+        var tooMany = string.Join(',', Enumerable.Range(0, 51).Select(_ => Guid.NewGuid()));
+        Assert.Contains("ids", (await ProblemAsync(await clientA.GetAsync($"/api/crm/opportunities?ids={tooMany}"))).Errors.Keys);
+    }
+
+    [Fact]
     public async Task Competitor_endpoints_return_403_when_the_opportunities_feature_is_closed()
     {
         var (tenant, admin) = await SetUpAsync();

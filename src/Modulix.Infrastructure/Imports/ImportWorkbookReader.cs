@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using MiniExcelLibs;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Imports;
 
 namespace Modulix.Infrastructure.Imports;
@@ -27,7 +28,7 @@ internal sealed class ImportWorkbookReader : IImportWorkbookReader
         // .xlsx bir zip dosyasıdır ("PK" ile başlar); metin dosyasının uzantısı değiştirilmişse anlaşılır bir ileti verilir.
         if (content.Length < 4 || content[0] != 'P' || content[1] != 'K')
         {
-            throw new ImportFileException("Dosya geçerli bir .xlsx değil (Excel çalışma kitabı olarak kaydedilmemiş).");
+            throw new ImportFileException(ServerMessages.Import.WorkbookInvalid);
         }
 
         try
@@ -37,7 +38,7 @@ internal sealed class ImportWorkbookReader : IImportWorkbookReader
             {
                 if (zip.Entries.Sum(e => e.Length) > MaxUncompressedBytes)
                 {
-                    throw new ImportFileException("Excel dosyasının açılmış boyutu çok büyük; dosyayı küçültüp yeniden yükleyin.");
+                    throw new ImportFileException(ServerMessages.Import.WorkbookTooLarge);
                 }
             }
 
@@ -49,7 +50,7 @@ internal sealed class ImportWorkbookReader : IImportWorkbookReader
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or FormatException or OverflowException
             or System.Xml.XmlException or IOException or KeyNotFoundException)
         {
-            throw new ImportFileException("Dosya okunamadı; geçerli bir Excel (.xlsx) ya da CSV dosyası olduğundan emin olun.");
+            throw new ImportFileException(ServerMessages.Import.FileUnreadable);
         }
     }
 

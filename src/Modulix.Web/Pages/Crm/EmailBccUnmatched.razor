@@ -11,6 +11,7 @@
     </div>
 
     <p class="text-muted">@Texts.Get("crm.email-bcc.unmatched.intro")</p>
+    <p class="small text-muted">@Texts.Get("crm.email-bcc.auth.note")</p>
 
     @if (message is not null)
     {
@@ -33,6 +34,7 @@
                 <tr>
                     <th scope="col"><AppIcon Name="mail" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.subject")</th>
                     <th scope="col"><AppIcon Name="user" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.from")</th>
+                    <th scope="col" title="@Texts.Get("crm.email-bcc.auth.note")"><AppIcon Name="shield" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.auth")</th>
                     <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.received")</th>
                     <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("crm.email-bcc.unmatched.col.expires")</th>
                     <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
@@ -44,6 +46,7 @@
                     <tr>
                         <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.subject")" class="primary">@EmailBccLabels.Subject(item.Subject)</td>
                         <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.from")">@item.FromAddress</td>
+                        <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.auth")"><span class="badge @EmailBccLabels.AuthBadge(item.AuthState)">@EmailBccLabels.AuthName(item.AuthState)</span></td>
                         <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.received")">@CrmLabels.Time(item.ReceivedAt)</td>
                         <td data-label="@Texts.Get("crm.email-bcc.unmatched.col.expires")">@(item.ExpiresAt is { } expires ? CrmLabels.Time(expires) : "—")</td>
                         <td class="row-menu-cell">

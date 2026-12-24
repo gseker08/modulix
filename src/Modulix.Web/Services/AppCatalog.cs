@@ -416,6 +416,7 @@ public static class AppCatalog
         new("platform.home", Platform, "Genel bakış", "dashboard", "platform", 10, PlatformOnly: true, ExactMatch: true),
         new("platform.tenants", Platform, "Firmalar", "building", "platform/firmalar", 20, PlatformOnly: true, Tone: AppTone.Teal),
         new("platform.modules", Platform, "Modül hakları", "toggle", "platform/moduller", 30, PlatformOnly: true),
+        new("platform.plans", Platform, "Planlar", "tag", "platform/planlar", 35, PlatformOnly: true),
         new("platform.catalog", Platform, "Modül kataloğu", "package", "platform/katalog", 40, PlatformOnly: true, Tone: AppTone.Teal),
         new("platform.sectors", Platform, "Sektörler", "layers", "platform/sektorler", 45, PlatformOnly: true),
         new("platform.industries", Platform, "Firma sektörleri", "briefcase", "platform/firma-sektorleri", 46, PlatformOnly: true),

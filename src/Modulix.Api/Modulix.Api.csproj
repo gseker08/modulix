@@ -15,6 +15,10 @@
     <PackageReference Include="QuestPDF" Version="2026.9.1" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Belge PDF'inde Lato'da olmayan karakterler (ör. ₼) için yedek yazı tipi: Noto Sans (OFL, Templates/Fonts/OFL.txt). -->
+    <EmbeddedResource Include="Templates\Fonts\*.ttf" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Modulix.Core.Contracts\Modulix.Core.Contracts.csproj" />
     <ProjectReference Include="..\Modulix.Core.Hosting\Modulix.Core.Hosting.csproj" />
     <ProjectReference Include="..\Modulix.Core\Modulix.Core.csproj" />

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -16,6 +17,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Files;
 using Modulix.Core.Hosting;
 using Modulix.Core.Imports;
+using Modulix.Core.Localization;
 using Modulix.Core.Reporting;
 using Modulix.Core.Platform;
 using Modulix.Core.Settings;
@@ -118,6 +120,7 @@ public sealed class ImportRunner(
     ModulixDatabaseOptions database,
     ImportErrorReports reports,
     IImportWorkbookReader workbooks,
+    ITextCatalog texts,
     TimeProvider time,
     IHostApplicationLifetime lifetime,
     ILogger<ImportRunner> logger) : IHostedService
@@ -129,7 +132,6 @@ public sealed class ImportRunner(
     private const int LockWaitMilliseconds = 2000;
 
     private const string LockName = "modulix-imports";
-    private const string DryRunMarker = "Kuru çalışma: yazılmadı.";
 
     private readonly ConcurrentDictionary<Guid, Task> running = new();
 
@@ -159,10 +161,14 @@ public sealed class ImportRunner(
             var services = scope.Value.ServiceProvider;
             var db = services.GetRequiredService<ModulixDbContext>();
 
+            // Saklanan metinler (özet, satır sorunu) koşuyu başlatan üyenin dilinde yazılır; arka planda oturum olmadığı için dil burada bir kez çözülür.
+            var language = await services.GetRequiredService<IRequestLanguage>().GetAsync(stopping);
+
             // Kilit bizdeyken "çalışıyor" görünen koşu, uygulama çökerken yarıda kalmıştır.
             foreach (var dead in await db.ImportRuns.Where(r => r.Status == ImportRunStatus.Running).ToListAsync(stopping))
             {
-                dead.Fail("Uygulama yeniden başladığı için yarıda kaldı; alınan satırları kontrol edip kalanları yükleyin.", time.GetUtcNow());
+                var starter = await services.GetRequiredService<IRecipientLanguage>().ForUserAsync(dead.UserId, stopping);
+                dead.Fail(Text(starter.Language, HostMessages.Imports.Interrupted), time.GetUtcNow());
             }
 
             var correlation = (Activity.Current?.TraceId ?? ActivityTraceId.CreateRandom()).ToString();
@@ -174,7 +180,7 @@ public sealed class ImportRunner(
                 definition.TemplateVersion, mode, policy, correlation, time.GetUtcNow());
             db.ImportRuns.Add(run);
 
-            var fields = await services.GetRequiredService<ImportSchema>().FieldsAsync(tenant, definition, stopping, LanguageOptions.Default);
+            var fields = await services.GetRequiredService<ImportSchema>().FieldsAsync(tenant, definition, stopping, language);
             var issues = new IssueList(tenant.TenantId, run.Id, time);
 
             // Aynı dosya uyarısı (Dilim 4b): bu dosya aynı türe daha önce uygulanıp kayıt aldıysa ikinci yükleme mükerrer kayıt üretebilir.
@@ -192,7 +198,7 @@ public sealed class ImportRunner(
                     null,
                     ImportIssueCodes.FileRepeated,
                     ImportIssueSeverity.Warning,
-                    $"Bu dosyanın aynısı {at.UtcDateTime:dd.MM.yyyy HH:mm} (UTC) tarihinde bu kayıt türüne uygulandı; yeniden uygulamak mükerrer kayıt üretebilir."));
+                    Text(language, HostMessages.Imports.FileRepeated(at.UtcDateTime.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)))));
             }
             ImportFileContent file;
             try
@@ -203,21 +209,24 @@ public sealed class ImportRunner(
             {
                 // Bozuk ya da sınırı aşan çalışma kitabı: koşu açılır, dosya sorunu günlüğe yazılır ve Failed biter (CSV'deki dosya sorunlarıyla aynı yol).
                 run.Start(0, time.GetUtcNow());
-                issues.Add(0, new ImportRowProblem(null, ImportIssueCodes.FileInvalid, ImportIssueSeverity.Error, ex.Message));
-                run.Fail(ex.Message, time.GetUtcNow());
+                var reason = Text(language, ex.ServerMessage);
+                issues.Add(0, new ImportRowProblem(null, ImportIssueCodes.FileInvalid, ImportIssueSeverity.Error, reason));
+                run.Fail(reason, time.GetUtcNow());
                 await issues.SaveAsync(db);
                 return run.Id;
             }
 
-            var columns = ImportColumns.Bind(file.Headers, fields);
+            var columns = ImportColumns.Bind(
+                file.Headers, fields, [.. LanguageOptions.Languages.Select(l => Text(l.Value, ServerMessages.Import.ErrorColumn))]);
             foreach (var header in columns.Unknown)
             {
-                issues.Add(0, new ImportRowProblem(null, ImportIssueCodes.FileInvalid, ImportIssueSeverity.Warning, $"Tanınmayan sütun yok sayıldı: {header}."));
+                issues.Add(0, new ImportRowProblem(null, ImportIssueCodes.FileInvalid, ImportIssueSeverity.Warning, Text(language, HostMessages.Imports.UnknownColumnIgnored(header))));
             }
 
             run.Start(file.Rows.Count, time.GetUtcNow());
-            if (FileProblem(file, columns) is { } problems)
+            if (FileProblem(file, columns, language) is { } fileProblems)
             {
+                string[] problems = [.. fileProblems.Select(p => Text(language, p))];
                 foreach (var message in problems)
                 {
                     issues.Add(0, new ImportRowProblem(null, ImportIssueCodes.FileInvalid, ImportIssueSeverity.Error, message));
@@ -233,7 +242,7 @@ public sealed class ImportRunner(
             if (mode == ImportRunMode.Apply && policy == ImportFailurePolicy.AllOrNothing
                 && !await HasCleanRehearsalAsync(db, definition.EntityKey, run.FileHash, time.GetUtcNow(), stopping))
             {
-                const string message = "Bu kayıt türü \"hepsi ya da hiç\" ile içe aktarılıyor: önce aynı dosyayla hatasız bir kuru çalışma yapın (son 24 saat içinde).";
+                var message = Text(language, HostMessages.Imports.RehearsalRequired);
                 issues.Add(0, new ImportRowProblem(null, ImportIssueCodes.FileInvalid, ImportIssueSeverity.Error, message));
                 run.Fail(message, time.GetUtcNow());
                 await issues.SaveAsync(db);
@@ -242,7 +251,7 @@ public sealed class ImportRunner(
 
             await db.SaveChangesAsync(stopping);
 
-            var job = new ImportJob(definition, fields, mode, fileName, file, columns, run, issues, db, tenant, company, correlation, design.RunAutomation);
+            var job = new ImportJob(definition, fields, mode, fileName, file, columns, run, issues, db, tenant, company, correlation, design.RunAutomation, language);
             var owned = scope.Value;
             Task task;
 
@@ -336,6 +345,8 @@ public sealed class ImportRunner(
                         (problems, _) = await ProcessRowAsync(job, scope.ServiceProvider, values, seen, ct);
                     }
 
+                    problems = Translated(job.Language, problems);
+
                     var errors = problems.Where(p => p.Severity == ImportIssueSeverity.Error).ToList();
                     if (errors.Count > 0)
                     {
@@ -361,11 +372,11 @@ public sealed class ImportRunner(
         if (failed is { } failure)
         {
             await StoreReportAsync(job, [failure]);
-            run.Complete(0, 0, 0, 1, $"Hepsi ya da hiç: {failure.Row.RowNo}. satır alınamadığı için hiçbir kayıt yazılmadı; satırı düzeltip kuru çalışmayı yineleyin.", time.GetUtcNow());
+            run.Complete(0, 0, 0, 1, Text(job.Language, HostMessages.Imports.AllOrNothingFailed(failure.Row.RowNo)), time.GetUtcNow());
         }
         else
         {
-            run.Complete(created, 0, 0, 0, $"Hepsi ya da hiç: {created} kayıt tek işlemde oluşturuldu.", time.GetUtcNow());
+            run.Complete(created, 0, 0, 0, Text(job.Language, HostMessages.Imports.AllOrNothingDone(created)), time.GetUtcNow());
         }
 
         await issues.SaveAsync(db);
@@ -405,6 +416,7 @@ public sealed class ImportRunner(
                     }
                 }
 
+                problems = Translated(job.Language, problems);
                 issues.AddRange(row.RowNo, problems);
                 var errors = problems.Where(p => p.Severity == ImportIssueSeverity.Error).ToList();
                 if (errors.Count == 0)
@@ -425,7 +437,7 @@ public sealed class ImportRunner(
         }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
-            run.Stop(created, failedRows.Count, "Uygulama kapanırken durdu. Alınan satırlar kaldı; dosyanın kalanını ayrı yükleyin.", time.GetUtcNow());
+            run.Stop(created, failedRows.Count, Text(job.Language, HostMessages.Imports.Stopped), time.GetUtcNow());
             await issues.SaveAsync(db);
             return;
         }
@@ -443,7 +455,7 @@ public sealed class ImportRunner(
             await StoreReportAsync(job, failedRows);
         }
 
-        run.Complete(created, 0, 0, failedRows.Count, Summary(job.Mode, created, failedRows.Count), time.GetUtcNow());
+        run.Complete(created, 0, 0, failedRows.Count, Text(job.Language, Summary(job.Mode, created, failedRows.Count)), time.GetUtcNow());
         await issues.SaveAsync(db);
     }
 
@@ -458,7 +470,7 @@ public sealed class ImportRunner(
         var expiresAt = reports.NewExpiry();
         run.MarkErrorReport(expiresAt);
         await db.SaveChangesAsync(CancellationToken.None);
-        if (!await reports.PutAsync(job.Tenant.TenantId, run.Id, name, ImportErrorReport.Build(job.File, failedRows), expiresAt, CancellationToken.None))
+        if (!await reports.PutAsync(job.Tenant.TenantId, run.Id, name, ImportErrorReport.Build(job.File, failedRows, Text(job.Language, ServerMessages.Import.ErrorColumn)), expiresAt, CancellationToken.None))
         {
             run.ClearErrorReport();
         }
@@ -473,7 +485,7 @@ public sealed class ImportRunner(
             var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
             if (await db.ImportRuns.SingleOrDefaultAsync(r => r.Id == job.Run.Id, CancellationToken.None) is { IsTerminal: false } run)
             {
-                run.Fail("Beklenmedik bir hata nedeniyle tamamlanamadı; alınan satırları kontrol edin.", time.GetUtcNow());
+                run.Fail(Text(job.Language, HostMessages.Imports.RunUnexpected), time.GetUtcNow());
                 await db.SaveChangesAsync(CancellationToken.None);
             }
         }
@@ -484,16 +496,16 @@ public sealed class ImportRunner(
         }
     }
 
-    private static string[]? FileProblem(ImportFileContent file, ImportColumnMap columns)
+    private static ServerMessage[]? FileProblem(ImportFileContent file, ImportColumnMap columns, string language)
     {
         if (file.Headers.Count == 0)
         {
-            return ["Dosya boş."];
+            return [HostMessages.Imports.EmptyFile];
         }
 
         if (file.Headers.Count > ImportLimits.MaxColumns)
         {
-            return [$"Dosyada en çok {ImportLimits.MaxColumns} sütun olabilir."];
+            return [HostMessages.Imports.TooManyColumns(ImportLimits.MaxColumns)];
         }
 
         if (columns.Errors.Count > 0)
@@ -503,22 +515,27 @@ public sealed class ImportRunner(
 
         if (columns.Columns.Count == 0)
         {
-            return ["Dosyada tanınan sütun yok; şablonu indirip başlıkları karşılaştırın."];
+            return [HostMessages.Imports.NoKnownColumns];
         }
 
         if (file.Rows.Count == 0)
         {
-            return ["Dosyada başlık dışında satır yok."];
+            return [HostMessages.Imports.NoRows];
         }
 
         return file.Rows.Count > ImportLimits.MaxRows
-            ? [$"Bir dosyada en çok {ImportLimits.MaxRows:N0} satır olabilir; dosyayı bölüp yükleyin."]
+            ? [HostMessages.Imports.TooManyRows(ImportLimits.MaxRows.ToString("N0", CultureInfo.GetCultureInfo(language)))]
             : null;
     }
 
-    private static string Summary(ImportRunMode mode, int accepted, int failed) => mode == ImportRunMode.DryRun
-        ? $"Kuru çalışma: {accepted} satır alınabilir, {failed} satır hatalı. Hiçbir kayıt yazılmadı."
-        : $"{accepted} kayıt oluşturuldu, {failed} satır alınmadı.";
+    private static ServerMessage Summary(ImportRunMode mode, int accepted, int failed) => mode == ImportRunMode.DryRun
+        ? HostMessages.Imports.DryRunSummary(accepted, failed)
+        : HostMessages.Imports.ApplySummary(accepted, failed);
+
+    private string Text(string language, ServerMessage message) => texts.Translate(language, message);
+
+    private IReadOnlyList<ImportRowProblem> Translated(string language, IReadOnlyList<ImportRowProblem> problems) =>
+        [.. problems.Select(p => p.Source is { } source ? p with { Message = Text(language, source) } : p)];
 
     /// <returns>Satırın sorunları ve kapsamın sonraki satırda kullanılıp kullanılamayacağı.</returns>
     private async Task<(IReadOnlyList<ImportRowProblem> Problems, bool Clean)> ProcessRowAsync(
@@ -553,13 +570,14 @@ public sealed class ImportRunner(
             var result = job.Mode == ImportRunMode.Apply
                 ? await pipeline.CreateAsync(command, cancellationToken)
                 : await RehearseAsync(pipeline, command, cancellationToken);
-            return result.IsSuccess ? (warnings, true) : (ImportRows.FromRecordError(result.Error!, values), false);
+            // Boru hattının anahtarlı iletileri de koşuyu başlatan üyenin diline çevrilir.
+            return result.IsSuccess ? (warnings, true) : (ImportRows.FromRecordError(texts.Translate(job.Language, result.Error!), values), false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // Satırın değeri günlüğe yazılmaz; tek satırın beklenmedik hatası koşuyu durdurmaz.
             logger.LogError(exception, "İçe aktarma satırı işlenemedi ({EntityKey}).", job.Definition.EntityKey);
-            return ([new ImportRowProblem(null, ImportIssueCodes.SystemError, ImportIssueSeverity.Error, "Satır işlenirken beklenmedik bir hata oluştu.")], false);
+            return ([new ImportRowProblem(null, ImportIssueCodes.SystemError, ImportIssueSeverity.Error, HostMessages.Imports.RowUnexpected)], false);
         }
     }
 
@@ -571,7 +589,7 @@ public sealed class ImportRunner(
             async ct =>
             {
                 outcome = await pipeline.CreateAsync(command, ct);
-                return RecordResult<bool>.Fail(RecordErrorCode.Conflict, DryRunMarker);
+                return RecordResult<bool>.Fail(RecordErrorCode.Conflict, HostMessages.Imports.DryRunNotWritten);
             },
             cancellationToken);
         return outcome!;
@@ -581,7 +599,7 @@ public sealed class ImportRunner(
     /// Mükerrer denetimi (ADR-0013). Olası eşleşme uyarıdır, satırı engellemez; dosya içi kesin tekrar satır hatasıdır (kayıtlı kaydı depo reddeder).
     /// Sorgu kullanıcının kapsamında çalışır, göremediği kaydın varlığını sezdirmez.
     /// </summary>
-    private static async Task<(IReadOnlyList<ImportRowProblem> Warnings, IReadOnlyList<ImportRowProblem> Duplicates)> MatchAsync(
+    private async Task<(IReadOnlyList<ImportRowProblem> Warnings, IReadOnlyList<ImportRowProblem> Duplicates)> MatchAsync(
         IRecordPipeline pipeline, ImportJob job, JsonObject values, HashSet<string> seen, bool lookupExisting, CancellationToken cancellationToken)
     {
         var warnings = new List<ImportRowProblem>();
@@ -597,11 +615,11 @@ public sealed class ImportRunner(
             {
                 if (rule.Exact)
                 {
-                    duplicates.Add(new ImportRowProblem(rule.Field, ImportIssueCodes.DuplicateExact, ImportIssueSeverity.Error, $"Aynı {field.Label} dosyada daha önce geçti."));
+                    duplicates.Add(new ImportRowProblem(rule.Field, ImportIssueCodes.DuplicateExact, ImportIssueSeverity.Error, Text(job.Language, HostMessages.Imports.RepeatedInFile(field.Label))));
                 }
                 else
                 {
-                    warnings.Add(Possible(rule.Field, $"Aynı {field.Label} dosyada birden çok satırda var."));
+                    warnings.Add(Possible(rule.Field, Text(job.Language, HostMessages.Imports.RepeatedInFileRows(field.Label))));
                 }
 
                 continue;
@@ -616,7 +634,7 @@ public sealed class ImportRunner(
                 new RecordQuery(job.Definition.EntityKey, PageSize: 1, Filters: new Dictionary<string, string> { [filter] = value }), cancellationToken);
             if (found.IsSuccess && found.Value!.TotalCount > 0)
             {
-                warnings.Add(Possible(rule.Field, $"Aynı {field.Label} ile kayıt var; yine de alınır."));
+                warnings.Add(Possible(rule.Field, Text(job.Language, HostMessages.Imports.ExistingRecord(field.Label))));
             }
         }
 
@@ -660,15 +678,13 @@ public sealed class ImportRunner(
                 return null;
             }
 
-            // Uyarı koşuyu başlatan üyenin dilinde saklanır: arka planda oturum yoktur, dil tenant bağlamındaki kullanıcıdan çözülür.
-            var localizer = services.GetRequiredService<ILocalizer>();
             var warnings = new List<ImportRowProblem>();
             foreach (var match in result.Matches.Take(MaxRuleWarningsPerRow))
             {
                 var message = match.VisibleName is { Length: > 0 } name
                     ? HostMessages.Imports.DuplicateRuleWithRecord(match.RuleName, name)
                     : HostMessages.Imports.DuplicateRule(match.RuleName);
-                warnings.Add(Possible(null, await localizer.TextAsync(message, cancellationToken)));
+                warnings.Add(Possible(null, Text(job.Language, message)));
             }
 
             return warnings;
@@ -716,7 +732,7 @@ public sealed class ImportRunner(
         return problems;
     }
 
-    private static async Task<(Guid Id, string? Error)> FindRecordAsync(IRecordPipeline pipeline, ImportField field, string text, CancellationToken cancellationToken)
+    private static async Task<(Guid Id, ServerMessage? Error)> FindRecordAsync(IRecordPipeline pipeline, ImportField field, string text, CancellationToken cancellationToken)
     {
         foreach (var filter in field.Reference!.Filters)
         {
@@ -729,15 +745,15 @@ public sealed class ImportRunner(
 
             if (found.IsSuccess && found.Value!.TotalCount > 1)
             {
-                return (Guid.Empty, $"{field.Label} birden çok kayıtla eşleşti; vergi numarası gibi ayırt edici bir değer yazın.");
+                return (Guid.Empty, HostMessages.Imports.AmbiguousReference(field.Label));
             }
         }
 
-        return (Guid.Empty, $"{field.Label} bulunamadı.");
+        return (Guid.Empty, HostMessages.Imports.ReferenceNotFound(field.Label));
     }
 
     // Destek erişimi etkin üye değildir (ADR-0028): kayıt sahibi yalnızca etkin üyelerden seçilir.
-    private static async Task<(Guid Id, string? Error)> FindMemberAsync(
+    private static async Task<(Guid Id, ServerMessage? Error)> FindMemberAsync(
         IServiceProvider services, Guid tenantId, ImportField field, string email, CancellationToken cancellationToken)
     {
         var db = services.GetRequiredService<ModulixDbContext>();
@@ -747,7 +763,7 @@ public sealed class ImportRunner(
             .Where(u => u.Email == email)
             .Select(u => (Guid?)u.Id)
             .FirstOrDefaultAsync(cancellationToken);
-        return user is { } id ? (id, null) : (Guid.Empty, $"{field.Label} firmanın etkin üyesi değil.");
+        return user is { } id ? (id, null) : (Guid.Empty, HostMessages.Imports.NotActiveMember(field.Label));
     }
 
     private static ImportRowProblem Possible(string? key, string message) =>
@@ -793,7 +809,7 @@ public sealed class ImportRunner(
 
     private sealed record ImportJob(
         ImportDefinition Definition, IReadOnlyList<ImportField> Fields, ImportRunMode Mode, string FileName, ImportFileContent File, ImportColumnMap Columns,
-        ImportRun Run, IssueList Issues, ModulixDbContext Db, TenantContext Tenant, CompanyContext? Company, string Correlation, bool RunAutomation)
+        ImportRun Run, IssueList Issues, ModulixDbContext Db, TenantContext Tenant, CompanyContext? Company, string Correlation, bool RunAutomation, string Language)
     {
         public Dictionary<string, Guid> Resolved { get; } = new(StringComparer.Ordinal);
 
