@@ -17,4 +17,17 @@ public static class CalendarSyncLabels
         : !status.Connected ? "none"
         : status.NeedsReconnect ? "reconnect"
         : "connected";
+
+    /// <summary>Son eşitleme hatasının sabit kodunu uyarı metnine çevirir; bilinmeyen kod genel metni alır.</summary>
+    public static string SyncError(string? code) => Texts.Get(code switch
+    {
+        "invalid-grant" => "crm.calendar-sync.error.invalid-grant",
+        "token-unreadable" => "crm.calendar-sync.error.token-unreadable",
+        "token-refresh-failed" => "crm.calendar-sync.error.token-refresh-failed",
+        "rate-limited" => "crm.calendar-sync.error.rate-limited",
+        "provider-unavailable" => "crm.calendar-sync.error.provider-unavailable",
+        "event-rejected" => "crm.calendar-sync.error.event-rejected",
+        "provider-forbidden" => "crm.calendar-sync.error.provider-forbidden",
+        _ => "crm.calendar-sync.error.unknown",
+    });
 }

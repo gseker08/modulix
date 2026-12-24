@@ -65,10 +65,12 @@ internal sealed class CalendarConnections(
 
         var active = await context.Data.Set<CalendarConnection>().AsNoTracking()
             .Where(c => c.UserId == current.UserId && c.RevokedAt == null)
-            .Select(c => new { c.Provider, c.AccountEmail, c.ConnectedAt, c.Status }).FirstOrDefaultAsync(cancellationToken);
+            .Select(c => new { c.Provider, c.AccountEmail, c.ConnectedAt, c.Status, c.LastSyncedAt, c.LastSyncError })
+            .FirstOrDefaultAsync(cancellationToken);
         return RecordResult<CalendarSyncStatusDto>.Ok(new CalendarSyncStatusDto(
             await IsEnabledAsync(cancellationToken), Credentials() is not null, active is not null, active?.Provider, active?.AccountEmail,
-            active?.ConnectedAt, active?.Status == CalendarConnectionStatus.NeedsReconnect));
+            active?.ConnectedAt, active?.Status == CalendarConnectionStatus.NeedsReconnect,
+            active?.LastSyncedAt, active?.LastSyncError));
     }
 
     public async Task<RecordResult<CalendarSyncConnectDto>> BeginGoogleAsync(string publicUrl, CancellationToken cancellationToken)
@@ -200,7 +202,14 @@ internal sealed class CalendarConnections(
                 var result = await pipeline.UpdateAsync(
                     new RecordCommand(CrmModule.Entities.CalendarConnection, active.Id, new JsonObject(), null) { Reason = DisconnectedReason }, ct);
                 slot.Clear();
-                return result.IsSuccess ? RecordResult<bool>.Ok(true) : RecordResult<bool>.Fail(result.Error!);
+                if (!result.IsSuccess)
+                {
+                    return RecordResult<bool>.Fail(result.Error!);
+                }
+
+                // Bağlar kesmeyle aynı işlemde silinir; Google'daki olaylar kalır.
+                await context.Data.Set<CalendarEventLink>().Where(l => l.ConnectionId == active.Id).ExecuteDeleteAsync(ct);
+                return RecordResult<bool>.Ok(true);
             }, cancellationToken);
             if (!revoked.IsSuccess)
             {
@@ -217,10 +226,15 @@ internal sealed class CalendarConnections(
 
     private static string RedirectUri(string publicUrl) => publicUrl.TrimEnd('/') + ReturnPath;
 
-    private IDataProtector Protector(Guid tenantId, Guid userId) =>
+    /// <summary>Yenileme belirtecinin koruyucusu; amaç tenant ve kullanıcıya bağlıdır.</summary>
+    internal static IDataProtector TokenProtector(IDataProtectionProvider protection, Guid tenantId, Guid userId) =>
         protection.CreateProtector(RefreshTokenPurpose, tenantId.ToString("N"), userId.ToString("N"));
 
-    private (string ClientId, string ClientSecret)? Credentials() =>
+    private IDataProtector Protector(Guid tenantId, Guid userId) => TokenProtector(protection, tenantId, userId);
+
+    private (string ClientId, string ClientSecret)? Credentials() => CredentialsFrom(configuration);
+
+    internal static (string ClientId, string ClientSecret)? CredentialsFrom(IConfiguration configuration) =>
         configuration[ClientIdKey] is { } id && !string.IsNullOrWhiteSpace(id)
         && configuration[ClientSecretKey] is { } secret && !string.IsNullOrWhiteSpace(secret)
             ? (id, secret)
