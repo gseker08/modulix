@@ -174,6 +174,11 @@ Kalıcı olarak silen ya da ilişkiyi kaldıran hiçbir düğme tek tıkla çal�
 |---|---|---|
 | `.template-editor-layout` | Şablon İçerik sekmesi | Gövde solda, alan listesi sağda (300 px); 900 px altında alt alta. |
 | `.template-field-list` / `.template-field-item` | Alan listesi | Tıklayınca imlece `{{alan}}` ekleyen, çerçevesiz satır düğmesi (hover/odak `--mx-surface-muted`); sağda alan anahtarı `code`. |
+| `DocumentBodyEditor` (`.doc-editor`) | Belge şablonu İçerik sekmesi | Araç çubuğu, beyaz kâğıt ve HTML kaynağı. Yüzeyin içeriği `js/document-editor.js`'e aittir (Blazor çocuğu yoktur). Her HTML izin listesinden yeniden kurulur; canlı DOM'a ham dize yazılmaz. |
+| `.doc-toolbar` | Düzenleyici üstü | `role="toolbar"`; `btn-ghost` ikon düğmeleri (`aria-pressed`, etkin olan `--mx-surface-control`), tablo boyutu `form-select-sm`, sağda "HTML kaynağı" ve `btn-tonal` "Alan ekle". |
+| `.doc-paper` (`-head`, `-body`, `-foot`) | Kâğıt görünümü | `--mx-paper-*` tokenları; açık ve koyu temada aynıdır. Geniş tablo gövde içinde kaydırılır. |
+| `.doc-chip` / `.doc-chip.is-unknown` | Gövdedeki alan işareti | Bölünemez etiketli çip; kaydedilen değerde yalnız `{{anahtar}}` kalır. Bilinmeyen ya da tablo satırı dışındaki kalem alanı uyarı tonunda ve ⚠ ikonludur. |
+| `.doc-source` | HTML kaynağı | `form-control` metin alanı; görsel yüzeyle aynı değeri düzenler. |
 | `.template-signature-layout` | E-posta imzaları sekmesi | Kuruluş imzası ve İmzalarım kartları iki eşit sütun; 900 px altında alt alta. Kartlar `section-card`'dır. |
 
 Önizleme sekmesi yeni sınıf eklemez (`form-grid`, `section-card`, `RecordPicker`, `Notice`, `EmptyState`).

@@ -1097,6 +1097,168 @@ code {
     }
 }
 
+/* Belge şablonu zengin metin düzenleyicisi (ADR-0066 d4): araç çubuğu ve beyaz kâğıt. Kâğıt iki temada da aynıdır. */
+.doc-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mx-space-2);
+    margin-top: var(--mx-space-3);
+}
+
+.doc-toolbar,
+.doc-toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-1);
+}
+
+    .doc-toolbar [aria-pressed="true"] {
+        background: var(--mx-surface-control);
+    }
+
+    .doc-toolbar .form-select {
+        width: auto;
+    }
+
+.doc-toolbar-spacer {
+    flex: 1;
+}
+
+.doc-source {
+    min-height: 24rem;
+}
+
+.doc-paper {
+    color-scheme: light;
+    padding: var(--mx-space-8);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-input);
+    background: var(--mx-paper-bg);
+    color: var(--mx-paper-text);
+    box-shadow: var(--mx-shadow-card);
+}
+
+.doc-paper-head,
+.doc-paper-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mx-space-4);
+    color: var(--mx-paper-muted);
+    font-size: var(--mx-fs-helper);
+    overflow-wrap: anywhere;
+}
+
+.doc-paper-head {
+    padding-bottom: var(--mx-space-3);
+    border-bottom: 1px solid var(--mx-paper-border);
+}
+
+.doc-paper-headtext {
+    margin-left: auto;
+    text-align: right;
+}
+
+.doc-paper-logo {
+    padding: var(--mx-space-1) var(--mx-space-3);
+    border: 1px dashed var(--mx-paper-border);
+    border-radius: 6px;
+}
+
+.doc-paper-foot {
+    padding-top: var(--mx-space-3);
+    border-top: 1px solid var(--mx-paper-border);
+}
+
+/* Geniş tablo kâğıdın içinde kaydırılır. */
+.doc-paper-body {
+    min-height: 22rem;
+    margin: var(--mx-space-3) 0;
+    overflow-x: auto;
+    overflow-wrap: anywhere;
+    caret-color: var(--mx-paper-text);
+}
+
+    .doc-paper-body:focus-visible {
+        outline: 2px solid var(--mx-paper-muted);
+        outline-offset: 4px;
+    }
+
+    .doc-paper-body :is(h1, h2, h3, h4) {
+        color: var(--mx-paper-text);
+    }
+
+    .doc-paper-body a {
+        color: var(--mx-paper-text);
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .doc-paper-body table {
+        border-collapse: collapse;
+        margin-bottom: var(--mx-space-3);
+    }
+
+    .doc-paper-body :is(td, th) {
+        min-width: 3rem;
+        padding: var(--mx-space-1) var(--mx-space-2);
+        border: 1px solid var(--mx-paper-border);
+        color: var(--mx-paper-text);
+        vertical-align: top;
+    }
+
+    /* Bootstrap th hizalaması align özniteliğini ezmesin. */
+    .doc-paper-body th:not([align]) {
+        text-align: left;
+    }
+
+    .doc-paper-body [align="left" i]:not(table) {
+        text-align: left;
+    }
+
+    .doc-paper-body [align="center" i]:not(table) {
+        text-align: center;
+    }
+
+    .doc-paper-body [align="right" i]:not(table) {
+        text-align: right;
+    }
+
+    .doc-paper-body [align="justify" i]:not(table) {
+        text-align: justify;
+    }
+
+    .doc-paper-body table[align="center" i] {
+        margin-inline: auto;
+    }
+
+.doc-chip {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--mx-paper-chip-bg);
+    color: var(--mx-paper-chip-text);
+    font-weight: 600;
+    white-space: nowrap;
+    user-select: all;
+}
+
+    .doc-chip.is-unknown {
+        background: var(--mx-paper-chip-warn-bg);
+        color: var(--mx-paper-chip-warn-text);
+    }
+
+        .doc-chip.is-unknown::before {
+            content: "\26A0\00A0";
+        }
+
+@media (max-width: 900px) {
+    .doc-paper {
+        padding: var(--mx-space-4);
+    }
+}
+
 /* Şablonlar > E-posta imzaları: kuruluş imzası ve kullanıcının imzaları yan yana; dar ekranda alt alta. */
 .template-signature-layout {
     display: grid;

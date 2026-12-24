@@ -59,6 +59,18 @@ Aktivite aileleri bu tonlara bağlıdır (`fam-*` sınıfları `--fam-bg` / `--f
 
 Koyu temada her ton koyu zemin + açık metin olarak yeniden tanımlıdır (en düşük 8:1 civarı; marka tonu `#2A2A2E` / `#EDEDEF` 12.2:1).
 
+## Belge kâğıdı
+
+Belge şablonu düzenleyicisinin kâğıdı PDF çıktısını temsil eder; bu yüzden tokenlar yalnız `:root`'ta bir kez tanımlıdır ve koyu tema ezmez.
+
+| Token | Değer | Kullanım |
+|---|---|---|
+| `--mx-paper-bg` / `--mx-paper-text` | `#FFFFFF` / `#18181B` | Kâğıt zemini ve metni |
+| `--mx-paper-muted` | `#63636B` | Üst/alt bilgi |
+| `--mx-paper-border` | `#D4D4D8` | Ayırıcı ve tablo çizgisi |
+| `--mx-paper-chip-bg` / `--mx-paper-chip-text` | `#ECECEE` / `#27272A` | Alan çipi |
+| `--mx-paper-chip-warn-bg` / `--mx-paper-chip-warn-text` | `#FEF3C7` / `#92400E` | Uyarılı alan çipi |
+
 ## Tipografi
 
 Yazı tipi **Manrope** (OFL lisanslı, değişken ağırlık 400–800). Dosyalar `wwwroot/fonts/` altından yerel sunulur (`manrope-latin.woff2`, `manrope-latin-ext.woff2`; `latin-ext` Türkçe karakterleri ve ₺ simgesini içerir), `@font-face` bildirimi `app.css` başındadır; dış CDN'e bağımlılık yoktur (on-prem uyumlu). Yüklenemezse Segoe UI / system-ui'ye düşer. Önceki yazı tipi Inter'di (31.10.2026 → seçenek 4 kararı).

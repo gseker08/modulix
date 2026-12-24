@@ -15,7 +15,9 @@ public sealed record SaveDocumentTemplateRequest(
     IReadOnlyList<DocumentTemplateTextDto>? Texts, int MarginMm = 20, bool ShowLogo = true, bool ShowPageNumber = true, long Version = 0);
 
 /// <summary>Kullanılabilir kayıt türleri, alanları ve kayıt türünden bağımsız alanlar.</summary>
-public sealed record DocumentTemplateCatalogDto(IReadOnlyList<TemplateEntityDto> Entities, IReadOnlyList<string> CommonFields);
+public sealed record DocumentTemplateCatalogDto(
+    IReadOnlyList<TemplateEntityDto> Entities, IReadOnlyList<string> CommonFields,
+    IReadOnlyDictionary<string, IReadOnlyList<TemplateFieldDto>>? LineFields = null);
 
 /// <summary>Kayıttan oluşturulabilecek (görünen ve etkin) şablon ve dolu dilleri.</summary>
 public sealed record DocumentTemplateChoiceDto(Guid Id, string Name, string? DocumentKind, IReadOnlyList<string> Languages);

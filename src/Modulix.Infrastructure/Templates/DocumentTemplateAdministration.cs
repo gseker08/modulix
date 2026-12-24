@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Automation;
 using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
@@ -29,7 +30,7 @@ internal sealed partial class DocumentTemplateAdministration(
     ModulixDbContext db, ModuleCatalog modules, ITenantContextAccessor tenantAccessor, IAuditWriter audit, TimeProvider time,
     TemplateGuard guard, IDocumentRenderer renderer, ITenantLogo logos, ITenantSettings settings, INotificationRecipients recipients,
     ITextCatalog catalog, ICurrentAccess access, IModuleLicense license, IRecipientLanguage languages, ILookupLabels lookups, IGeneratedFileStore files,
-    IEnumerable<IRecordCorrespondent> correspondents, IRecordAccess recordAccess, IRequestLanguage requestLanguage) : IDocumentTemplateAdministration
+    IEnumerable<IRecordCorrespondent> correspondents, IEnumerable<IRecordLineItems> lineItems, IRecordAccess recordAccess, IRequestLanguage requestLanguage) : IDocumentTemplateAdministration
 {
     public async Task<IReadOnlyList<DocumentTemplateView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -47,6 +48,7 @@ internal sealed partial class DocumentTemplateAdministration(
         // Kayıt türü ve alan adları çağıranın arayüz dilindedir.
         Func<string, string, string> text = TemplateLabels.For(catalog, await requestLanguage.GetAsync(cancellationToken));
         List<TemplateEntityOption> entities = [];
+        Dictionary<string, IReadOnlyList<TemplateFieldOption>> lineFields = new(StringComparer.Ordinal);
         foreach ((string moduleKey, var entity) in modules.AutomationEntities)
         {
             if (!await guard.CanUseEntityAsync(moduleKey, entity.ReadPermission, cancellationToken))
@@ -58,9 +60,14 @@ internal sealed partial class DocumentTemplateAdministration(
                 f.Name, text(MetadataTexts.FieldKey(entity.EntityKey, f.Name), f.Label), f.Type.ToString()))];
             entities.Add(new TemplateEntityOption(
                 entity.EntityKey, text(MetadataTexts.EntityKey(entity.EntityKey), entity.DisplayName), moduleKey, fields));
+            if (FindLineItems(entity.EntityKey) is { } provider)
+            {
+                lineFields[entity.EntityKey] = [.. provider.Fields.Select(f => new TemplateFieldOption(
+                    f.Name, text(f.TextKey, f.Label), nameof(AutomationFieldType.Text)))];
+            }
         }
 
-        return new DocumentTemplateCatalog(entities, DocumentTemplateRules.CommonFields);
+        return new DocumentTemplateCatalog(entities, DocumentTemplateRules.CommonFields, lineFields);
     }
 
     public async Task<DocumentTemplateView?> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -116,11 +123,16 @@ internal sealed partial class DocumentTemplateAdministration(
             _ => labels.GetValueOrDefault(key, $"[{key}]"),
         };
 
+        // Kalem satırı kayıt okunmadan iki sahte kalemle yinelenir; sıra dışındaki değerler alan adıdır.
+        string bodyHtml = DocumentLineRows.HasRows(text.BodyHtml)
+            ? DocumentLineRows.Expand(text.BodyHtml, SampleLines(template.EntityKey, label), Resolve, note: null)
+            : DocumentRenderModel.Fill(text.BodyHtml, Resolve, html: true);
+
         byte[]? logo = template.ShowLogo ? (await logos.GetAsync(cancellationToken))?.Data : null;
         byte[] content = await renderer.RenderAsync(
             new DocumentRenderModel(
                 template.Name,
-                DocumentRenderModel.Fill(text.BodyHtml, Resolve, html: true),
+                bodyHtml,
                 DocumentRenderModel.Fill(text.HeaderText, Resolve, html: false),
                 DocumentRenderModel.Fill(text.FooterText, Resolve, html: false),
                 template.MarginMm,
@@ -255,6 +267,16 @@ internal sealed partial class DocumentTemplateAdministration(
         return ToView(template, texts);
     }
 
+    private IRecordLineItems? FindLineItems(string entityKey) => lineItems.FirstOrDefault(p => p.EntityKey == entityKey);
+
+    private List<IReadOnlyDictionary<string, string>> SampleLines(string entityKey, Func<string, string, string> label) =>
+    [
+        .. Enumerable.Range(1, 2).Select(index => (IReadOnlyDictionary<string, string>)(FindLineItems(entityKey)?.Fields ?? []).ToDictionary(
+            f => f.Name,
+            f => f.Name == "sira" ? index.ToString(CultureInfo.InvariantCulture) : $"[{label(f.TextKey, f.Label)}]",
+            StringComparer.Ordinal)),
+    ];
+
     private Task<IQueryable<DocumentTemplate>> VisibleAsync(TenantContext tenant, CancellationToken cancellationToken, bool tracking = false) =>
         guard.VisibleAsync(tracking ? db.DocumentTemplates : db.DocumentTemplates.AsNoTracking(), tenant, cancellationToken);
 
@@ -357,6 +379,8 @@ internal sealed partial class DocumentTemplateAdministration(
         }
 
         HashSet<string> fieldNames = [.. modules.AutomationFieldsOf(entityKey).Select(f => f.Name)];
+        IRecordLineItems? provider = FindLineItems(entityKey);
+        HashSet<string> lineFieldNames = [.. provider?.Fields.Select(f => f.Name) ?? []];
         List<ValidText> texts = [];
         foreach (DocumentTemplateTextInput text in input.Texts)
         {
@@ -380,7 +404,18 @@ internal sealed partial class DocumentTemplateAdministration(
                 throw new TemplateValidationException(TemplateMessages.BodyInvalid(language, TemplateRules.BodyMaxLength), "texts");
             }
 
-            if (DocumentTemplateRules.FirstUnknownField(fieldNames, body, header, footer) is { } unknown)
+            // Üst/alt bilgide satır yinelenemez.
+            if (HasLineFields(header, footer))
+            {
+                throw new TemplateValidationException(TemplateMessages.DocumentLinePlacement, "texts");
+            }
+
+            if (provider is null && HasLineFields(body))
+            {
+                throw new TemplateValidationException(TemplateMessages.DocumentLineUnsupported, "texts");
+            }
+
+            if (DocumentTemplateRules.FirstUnknownField(fieldNames, lineFieldNames, body, header, footer) is { } unknown)
             {
                 throw new TemplateValidationException(TemplateMessages.FieldUnknown("{{" + unknown + "}}"), "texts");
             }
@@ -392,9 +427,21 @@ internal sealed partial class DocumentTemplateAdministration(
             }
 
             // Temizlik parçaları birleştirip yeni bir işaret oluşturabilir; temizlenmiş gövde de denetlenir.
-            if (DocumentTemplateRules.FirstUnknownField(fieldNames, cleanedBody) is { } joined)
+            if (DocumentTemplateRules.FirstUnknownField(fieldNames, lineFieldNames, cleanedBody) is { } joined)
             {
                 throw new TemplateValidationException(TemplateMessages.FieldUnknown("{{" + joined + "}}"), "texts");
+            }
+
+            ServerMessage? lineError = DocumentLineRows.Check(cleanedBody) switch
+            {
+                DocumentLineIssue.Placement => TemplateMessages.DocumentLinePlacement,
+                DocumentLineIssue.RowSpan => TemplateMessages.DocumentLineRowSpan,
+                DocumentLineIssue.NestedTable => TemplateMessages.DocumentLineNestedTable,
+                _ => null,
+            };
+            if (lineError is not null)
+            {
+                throw new TemplateValidationException(lineError, "texts");
             }
 
             if (header.Length > DocumentTemplateText.HeaderTextMaxLength || footer.Length > DocumentTemplateText.FooterTextMaxLength)
@@ -407,6 +454,9 @@ internal sealed partial class DocumentTemplateAdministration(
 
         return new Validated(name, entityKey, documentKind, teamId, texts);
     }
+
+    private static bool HasLineFields(params string[] texts) =>
+        texts.SelectMany(TemplateRules.Placeholders).Any(p => p.StartsWith(DocumentTemplateRules.LinePrefix, StringComparison.Ordinal));
 
     private Task<bool> IsNameTakenAsync(DocumentTemplate template, CancellationToken cancellationToken) =>
         db.DocumentTemplates.AnyAsync(t => t.Id != template.Id && t.ScopeKey == template.ScopeKey && t.NameKey == template.NameKey, cancellationToken);

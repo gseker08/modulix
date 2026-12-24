@@ -11,16 +11,20 @@ public static partial class DocumentTemplateRules
     public const string DocumentPreparedBy = "belge.hazirlayan";
     public const string CompanyName = "sirket.ad";
 
+    /// <summary>Kalem alanı öneki: metninde <c>{{satir.alan}}</c> bulunan tablo satırı her kalem için yinelenir (<see cref="DocumentLineRows"/>).</summary>
+    public const string LinePrefix = "satir.";
+
     /// <summary>Kayıt türünden bağımsız alanlar.</summary>
     public static IReadOnlyList<string> CommonFields { get; } = [DocumentDate, DocumentPreparedBy, CompanyName];
 
     public static bool IsValidMargin(int marginMm) => marginMm is >= DocumentTemplate.MinMarginMm and <= DocumentTemplate.MaxMarginMm;
 
-    /// <summary>Metinlerde kayıt türünün alanı (<c>alan.*</c>) ya da ortak alan olmayan ilk işaret; yoksa null.</summary>
-    public static string? FirstUnknownField(IReadOnlySet<string> fieldNames, params string?[] texts) =>
+    /// <summary>Metinlerde kayıt alanı (<c>alan.*</c>), kalem alanı (<c>satir.*</c>) ya da ortak alan olmayan ilk işaret; yoksa null.</summary>
+    public static string? FirstUnknownField(IReadOnlySet<string> fieldNames, IReadOnlySet<string> lineFieldNames, params string?[] texts) =>
         texts.SelectMany(TemplateRules.Placeholders).FirstOrDefault(p =>
             !CommonFields.Contains(p, StringComparer.Ordinal)
-            && !(p.StartsWith(TemplateRules.FieldPrefix, StringComparison.Ordinal) && fieldNames.Contains(p[TemplateRules.FieldPrefix.Length..])));
+            && !(p.StartsWith(TemplateRules.FieldPrefix, StringComparison.Ordinal) && fieldNames.Contains(p[TemplateRules.FieldPrefix.Length..]))
+            && !(p.StartsWith(LinePrefix, StringComparison.Ordinal) && lineFieldNames.Contains(p[LinePrefix.Length..])));
 
     /// <summary>HTML'i temizler; belge üretimi dış adresten hiçbir şey indirmediği için görseller de silinir.</summary>
     public static string Clean(string? html) => ImageTag().Replace(HtmlSanitizer.Sanitize(html), string.Empty);

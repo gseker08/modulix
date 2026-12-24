@@ -177,8 +177,18 @@ internal sealed partial class DocumentTemplateAdministration
 
         string? Resolve(string key) => values.GetValueOrDefault(key);
 
-        string body = DocumentTemplateRules.Clean(
-            DocumentRenderModel.Fill(text.BodyHtml, Resolve, html: true, DocumentHtml.MaxBodyLength));
+        // Kalemler yalnız kayıt çağıranın yetkisiyle okunabildikten sonra istenir (sözleşme yetki denetlemez).
+        RecordLineSet? lines = null;
+        if (DocumentLineRows.HasRows(text.BodyHtml) && FindLineItems(template.EntityKey) is { } provider)
+        {
+            lines = await provider.ReadAsync(reference, new LocalizedTexts(chosen, catalog), cancellationToken);
+            if (lines is null)
+            {
+                return null;
+            }
+        }
+
+        string body = DocumentTemplateRules.Clean(DocumentLineRows.Expand(text.BodyHtml, lines?.Lines ?? [], Resolve, lines?.Note));
         if (body.Length > DocumentHtml.MaxBodyLength)
         {
             throw new TemplateValidationException(TemplateMessages.DocumentTooManyPages(IDocumentRenderer.MaxPages));

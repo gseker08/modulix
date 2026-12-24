@@ -1,8 +1,9 @@
 @using Modulix.Shared.Templates
 @inject IJSRuntime Js
 
-@* Belge şablonu düzenleyicisinin İçerik sekmesi (ADR-0066 dilim d4): dil sekmeleri, üst bilgi, HTML gövde, alt bilgi ve alan listesi.
-   Üst ve alt bilgi düz metindir. Alan düğmesi işareti en son odaklanılan kutuya (yoksa gövdeye) ekler (wwwroot/js/template-editor.js). *@
+@* Belge şablonu düzenleyicisinin İçerik sekmesi (ADR-0066 dilim d4): dil sekmeleri ve kâğıt görünümlü gövde düzenleyicisi solda;
+   Alanlar, Üst bilgi, Alt bilgi ve Sayfa panelleri sağda. Üst ve alt bilgi düz metindir. Alan düğmesi işareti en son odaklanılan yere
+   (yoksa gövdenin sonuna) ekler. *@
 <div class="template-editor-layout">
     <div class="pv-card">
         <ViewTabs Items="LanguageTabs" Value="@active" ValueChanged="Select" Label="@Texts.Get("templates.content.languages")"
@@ -10,67 +11,114 @@
         <FieldError Field="texts" Errors="Errors" />
         @if (Current is { } row)
         {
-            <div class="form-grid" @key="row">
-                <div class="span-12">
-                    <label class="form-label" for="doc-header">@Texts.Get("templates.doc.header")</label>
-                    <input id="doc-header" class="form-control" maxlength="@TemplateText.HeaderFooterMaxLength" disabled="@Disabled" aria-describedby="doc-header-help"
-                           @bind="row.HeaderText" @bind:event="oninput" @onfocus="() => target = HeaderId" />
-                    <small id="doc-header-help" class="text-muted">@Texts.Get("templates.doc.headerHelp")</small>
-                </div>
-                <div class="span-12">
-                    <label class="form-label" for="doc-body">@Texts.Get("templates.content.body")</label>
-                    <textarea id="doc-body" class="form-control" rows="14" disabled="@Disabled" aria-describedby="doc-body-help"
-                              @bind="row.BodyHtml" @bind:event="oninput" @onfocus="() => target = BodyId"></textarea>
-                    <small id="doc-body-help" class="text-muted">@Texts.Get("templates.doc.bodyHelp")</small>
-                </div>
-                <div class="span-12">
-                    <label class="form-label" for="doc-footer">@Texts.Get("templates.doc.footer")</label>
-                    <input id="doc-footer" class="form-control" maxlength="@TemplateText.HeaderFooterMaxLength" disabled="@Disabled" aria-describedby="doc-footer-help"
-                           @bind="row.FooterText" @bind:event="oninput" @onfocus="() => target = FooterId" />
-                    <small id="doc-footer-help" class="text-muted">@Texts.Get("templates.doc.headerHelp")</small>
-                </div>
-            </div>
+            <DocumentBodyEditor @key="row" @ref="editor" Value="@row.BodyHtml" ValueChanged="value => ChangeBody(row, value)"
+                                Fields="EditorFields" CheckRecordFields="Entity is not null" LineFields="LineFields"
+                                ShowLogo="ShowLogo" ShowPageNumber="ShowPageNumber" HeaderText="@row.HeaderText" FooterText="@row.FooterText"
+                                Disabled="Disabled" OnFocused="() => target = BodyId" OnAddField="ShowFieldsAsync" />
+            <p id="doc-body-help" class="form-text">@Texts.Get("templates.doc.bodyHelp")</p>
             @if (Rows.Count > 1 && !Disabled)
             {
                 <div class="form-actions">
-                    <button type="button" class="btn btn-ghost" @onclick="RemoveLanguage"><AppIcon Name="x" Size="16" /> @Texts.Get("templates.content.removeLanguage")</button>
+                    <ConfirmAction Question="@Texts.Get("templates.doc.editor.removeLanguageQuestion", TemplateText.LanguageLabel(row.Language))" OnConfirm="RemoveLanguage">
+                        <AppIcon Name="x" Size="16" /> @Texts.Get("templates.content.removeLanguage")
+                    </ConfirmAction>
                 </div>
             }
         }
     </div>
-    <div class="pv-card">
-        <h2 class="h6">@Texts.Get("templates.content.fields")</h2>
-        <p class="text-muted">@Texts.Get("templates.content.fieldsHelp")</p>
-        @if (Entity is { } entity)
-        {
-            <p class="form-text mb-1">@entity.DisplayName</p>
-            @if (entity.Fields.Count == 0)
+    <div>
+        <FormSection @ref="fieldsSection" Title="@Texts.Get("templates.content.fields")" Collapsible>
+            @* Arama kendi kabında: aynı kaptaki grup adları (.form-text) açıklama baloncuğuna dönüşmesin. *@
+            <div class="mb-2">
+                <input id="@SearchId" class="form-control" type="search" autocomplete="off" @ref="searchInput" @bind="search" @bind:event="oninput" @onfocus="GuardSearchAsync"
+                       placeholder="@Texts.Get("templates.doc.editor.search")" aria-label="@Texts.Get("templates.doc.editor.search")" />
+            </div>
+            <p class="form-text">@Texts.Get("templates.content.fieldsHelp")</p>
+            @if (lineHint && !Disabled)
             {
-                <p class="text-muted">@Texts.Get("templates.content.noFields")</p>
+                <div class="alert alert-warning" role="status">
+                    <p class="mb-2">@Texts.Get("templates.doc.editor.lineNeedsRow")</p>
+                    <button type="button" class="btn btn-tonal btn-sm" @onclick="InsertLineTableAsync">@Texts.Get("templates.doc.editor.insertLineTable")</button>
+                </div>
             }
-            <div class="template-field-list">
-                @foreach (var field in entity.Fields)
+            @if (Entity is { } entity)
+            {
+                <p class="form-text mb-1">@entity.DisplayName</p>
+                @if (entity.Fields.Count == 0)
                 {
-                    <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", field.Label)" @onclick="() => InsertAsync(TemplateText.RecordFieldTag(field.Name))">
-                        @field.Label<code>alan.@field.Name</code>
+                    <p class="text-muted">@Texts.Get("templates.content.noFields")</p>
+                }
+                <div class="template-field-list">
+                    @foreach (var field in entity.Fields.Where(f => Matches(f.Label, "alan." + f.Name)))
+                    {
+                        <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", field.Label)" @onclick='() => InsertAsync("alan." + field.Name)'>
+                            @field.Label<code>alan.@field.Name</code>
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="text-muted">@Texts.Get("templates.doc.chooseEntityFirst")</p>
+            }
+            @if (LineFields is { Count: > 0 })
+            {
+                <p class="form-text mt-3 mb-1">@Texts.Get("templates.doc.lineFields")</p>
+                <p class="text-muted">@Texts.Get("templates.doc.lineHelp")</p>
+                <div class="template-field-list">
+                    @foreach (var field in LineFields.Where(f => Matches(f.Label, "satir." + f.Name)))
+                    {
+                        <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", field.Label)" @onclick='() => InsertLineAsync("satir." + field.Name)'>
+                            @field.Label<code>satir.@field.Name</code>
+                        </button>
+                    }
+                </div>
+            }
+            <p class="form-text mt-3 mb-1">@Texts.Get("templates.doc.commonFields")</p>
+            <div class="template-field-list">
+                @foreach (var name in CommonFields.Where(n => Matches(TemplateText.CommonFieldLabel(n), n)))
+                {
+                    <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", TemplateText.CommonFieldLabel(name))" @onclick="() => InsertAsync(name)">
+                        @TemplateText.CommonFieldLabel(name)<code>@name</code>
                     </button>
                 }
             </div>
-        }
-        else
-        {
-            <p class="text-muted">@Texts.Get("templates.doc.chooseEntityFirst")</p>
-        }
-        <p class="form-text mt-3 mb-1">@Texts.Get("templates.doc.commonFields")</p>
-        <div class="template-field-list">
-            @foreach (var name in CommonFields)
+            @if (!EditorFields.Any(f => Matches(f.Label, f.Key)))
             {
-                <button type="button" class="template-field-item" disabled="@Disabled" aria-label="@Texts.Get("templates.content.insert", TemplateText.CommonFieldLabel(name))" @onclick="() => InsertAsync(TemplateText.Tag(name))">
-                    @TemplateText.CommonFieldLabel(name)<code>@name</code>
-                </button>
+                <p class="text-muted" role="status">@Texts.Get("templates.doc.editor.noMatch")</p>
             }
-        </div>
-        <p class="form-text mt-3">@Texts.Get("templates.doc.fillNote")</p>
+            <p class="form-text mt-3 mb-0">@Texts.Get("templates.doc.fillNote")</p>
+        </FormSection>
+        @if (Current is { } texts)
+        {
+            <FormSection Title="@Texts.Get("templates.doc.header")" Description="@Summary(texts.HeaderText)" Collapsible InitiallyCollapsed>
+                <input id="@HeaderId" class="form-control" maxlength="@TemplateText.HeaderFooterMaxLength" disabled="@Disabled" aria-label="@Texts.Get("templates.doc.header")"
+                       aria-describedby="doc-header-help" @key="texts" @bind="texts.HeaderText" @bind:event="oninput" @onfocus="() => target = HeaderId" />
+                <small id="doc-header-help" class="text-muted">@Texts.Get("templates.doc.headerHelp")</small>
+            </FormSection>
+            <FormSection Title="@Texts.Get("templates.doc.footer")" Description="@Summary(texts.FooterText)" Collapsible InitiallyCollapsed>
+                <input id="@FooterId" class="form-control" maxlength="@TemplateText.HeaderFooterMaxLength" disabled="@Disabled" aria-label="@Texts.Get("templates.doc.footer")"
+                       aria-describedby="doc-footer-help" @key="texts" @bind="texts.FooterText" @bind:event="oninput" @onfocus="() => target = FooterId" />
+                <small id="doc-footer-help" class="text-muted">@Texts.Get("templates.doc.headerHelp")</small>
+            </FormSection>
+        }
+        @* Sayfa paneli fieldset dışındadır; girdiler Disabled ile ayrıca kapanır. *@
+        <FormSection Title="@Texts.Get("templates.doc.editor.page")" Description="@DocumentEditorText.PageSummary(MarginMm, ShowLogo, ShowPageNumber)"
+                     Collapsible InitiallyCollapsed ForceOpen="@(Errors?.ContainsKey("marginMm") == true)">
+            <label class="form-label" for="doc-margin">@Texts.Get("templates.doc.margin")</label>
+            <input id="doc-margin" type="number" class="form-control" min="@TemplateText.MinMarginMm" max="@TemplateText.MaxMarginMm" disabled="@Disabled"
+                   aria-describedby="doc-margin-help" @bind:get="MarginMm" @bind:set="MarginMmChanged.InvokeAsync" />
+            <small id="doc-margin-help" class="text-muted">@Texts.Get("templates.doc.marginHelp", TemplateText.MinMarginMm, TemplateText.MaxMarginMm)</small>
+            <FieldError Field="marginMm" Errors="Errors" />
+            <div class="form-check mt-3">
+                <input id="doc-logo" type="checkbox" class="form-check-input" disabled="@Disabled" @bind:get="ShowLogo" @bind:set="ShowLogoChanged.InvokeAsync" />
+                <label class="form-check-label" for="doc-logo">@Texts.Get("templates.doc.showLogo")</label>
+            </div>
+            <div class="form-check">
+                <input id="doc-pageno" type="checkbox" class="form-check-input" disabled="@Disabled" @bind:get="ShowPageNumber" @bind:set="ShowPageNumberChanged.InvokeAsync" />
+                <label class="form-check-label" for="doc-pageno">@Texts.Get("templates.doc.showPageNumber")</label>
+            </div>
+        </FormSection>
     </div>
 </div>
 
@@ -78,9 +126,16 @@
     private const string HeaderId = "doc-header";
     private const string BodyId = "doc-body";
     private const string FooterId = "doc-footer";
+    private const string SearchId = "doc-field-search";
 
     private string active = string.Empty;
     private string target = BodyId;
+    private string search = string.Empty;
+    private bool lineHint;
+    private DocumentBodyEditor? editor;
+    private FormSection? fieldsSection;
+    private ElementReference searchInput;
+    private string? guardedSearch;
 
     /// <summary>Düzenlenen dil satırları (sahibi sayfadır; dil ekleme/kaldırma bu listeyi değiştirir).</summary>
     [Parameter, EditorRequired] public List<DocumentTextRow> Rows { get; set; } = [];
@@ -88,7 +143,25 @@
     /// <summary>Seçili kayıt türü; seçilmediyse yalnız ortak alanlar gösterilir.</summary>
     [Parameter] public TemplateEntityDto? Entity { get; set; }
 
+    /// <summary>Seçili kayıt türünün kalem alanları; kalemi olmayan türde null.</summary>
+    [Parameter] public IReadOnlyList<TemplateFieldDto>? LineFields { get; set; }
+
     [Parameter] public IReadOnlyList<string> CommonFields { get; set; } = [];
+
+    /// <summary>Gövde her değiştiğinde çağrılır; yeniden çizime sahibi karar verdiği için EventCallback değildir.</summary>
+    [Parameter] public Action? OnBodyChanged { get; set; }
+
+    [Parameter] public int MarginMm { get; set; }
+
+    [Parameter] public EventCallback<int> MarginMmChanged { get; set; }
+
+    [Parameter] public bool ShowLogo { get; set; }
+
+    [Parameter] public EventCallback<bool> ShowLogoChanged { get; set; }
+
+    [Parameter] public bool ShowPageNumber { get; set; }
+
+    [Parameter] public EventCallback<bool> ShowPageNumberChanged { get; set; }
 
     [Parameter] public IReadOnlyDictionary<string, string[]>? Errors { get; set; }
 
@@ -102,6 +175,17 @@
 
     private IReadOnlyList<ViewOption> LanguageTabs => [.. Rows.Select(r => new ViewOption(r.Language, TemplateText.LanguageLabel(r.Language)))];
 
+    private IReadOnlyList<DocumentEditorField> EditorFields =>
+    [
+        .. (Entity?.Fields ?? []).Select(f => new DocumentEditorField("alan." + f.Name, f.Label)),
+        .. (LineFields ?? []).Select(f => new DocumentEditorField("satir." + f.Name, f.Label)),
+        .. CommonFields.Select(n => new DocumentEditorField(n, TemplateText.CommonFieldLabel(n))),
+    ];
+
+    private bool Matches(string label, string key) => DocumentEditorText.Matches(label, key, search);
+
+    private static string Summary(string value) => string.IsNullOrWhiteSpace(value) ? Texts.Get("templates.doc.editor.empty") : value.Trim();
+
     protected override void OnParametersSet()
     {
         if (Rows.All(r => r.Language != active))
@@ -110,10 +194,27 @@
         }
     }
 
+    // Arama kutusunda Enter formu göndermesin. Kutu panel her açıldığında yeniden kurulduğu için odakta denetlenir.
+    private async Task GuardSearchAsync()
+    {
+        if (searchInput.Id != guardedSearch)
+        {
+            guardedSearch = searchInput.Id;
+            await Js.InvokeVoidAsync("modulixLookup.guardEnter", searchInput);
+        }
+    }
+
+    private void ChangeBody(DocumentTextRow row, string value)
+    {
+        row.BodyHtml = value;
+        OnBodyChanged?.Invoke();
+    }
+
     private void Select(string language)
     {
         active = language;
         target = BodyId;
+        lineHint = false;
     }
 
     private void AddLanguage()
@@ -135,17 +236,44 @@
         }
     }
 
-    private async Task InsertAsync(string tag)
+    private async Task ShowFieldsAsync()
     {
-        if (Current is not { } row)
+        fieldsSection?.Open();
+        // Panel çizildikten sonra odaklanılır.
+        await Task.Yield();
+        await Js.InvokeAsync<bool>("modulixShell.focusById", SearchId);
+    }
+
+    // Kalem alanı yalnız gövdede geçerlidir: üst ya da alt bilgi odaktaysa gövdeye eklenir.
+    private Task InsertLineAsync(string key)
+    {
+        target = BodyId;
+        return InsertAsync(key);
+    }
+
+    private async Task InsertAsync(string key)
+    {
+        // Üst/alt bilgi kutusu DOM'da yoksa (panel kapalı) null döner ve alan gövdeye eklenir.
+        if (target != BodyId && await Js.InvokeAsync<string?>("modulixTemplateEditor.insertAtCaret", target, TemplateText.Tag(key)) is not null)
         {
+            lineHint = false;
             return;
         }
 
-        // Değer input olayıyla @bind'e yazılır; kutu DOM'da yoksa (null) işaret gövdenin sonuna eklenir.
-        if (await Js.InvokeAsync<string?>("modulixTemplateEditor.insertAtCaret", target, tag) is null)
+        if (editor is not null)
         {
-            row.BodyHtml += tag;
+            // İpucu yalnız kalem alanı içindir; düzenleyici hazır değilken de false döner.
+            bool added = await editor.InsertFieldAsync(key);
+            lineHint = !added && key.StartsWith("satir.", StringComparison.Ordinal);
+        }
+    }
+
+    private async Task InsertLineTableAsync()
+    {
+        if (editor is not null)
+        {
+            lineHint = false;
+            await editor.InsertLineTableAsync();
         }
     }
 }

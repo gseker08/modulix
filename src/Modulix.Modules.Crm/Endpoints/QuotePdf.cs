@@ -21,7 +21,7 @@ public static class QuotePdf
     /// </summary>
     public const int TemplateVersion = 4;
 
-    private static readonly NumberFormatInfo Numbers = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = ".", NumberGroupSizes = [3] };
+    internal static readonly NumberFormatInfo Numbers = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = ".", NumberGroupSizes = [3] };
     private static readonly string Accent = "#1F4E79";
     private static readonly string Muted = "#5F6B7A";
     private static readonly string Line = "#C9D1DA";
@@ -320,7 +320,7 @@ public static class QuotePdf
             });
         });
 
-    private static string? RoleLabel(QuoteSnapshotLine line, LocalizedTexts t) => line.Role switch
+    internal static string? RoleLabel(QuoteSnapshotLine line, LocalizedTexts t) => line.Role switch
     {
         "Optional" => t.Get(line.IsSelected ? "crm.public-quote.role.optional-selected" : "crm.public-quote.role.optional"),
         "Alternative" => t.Get(line.IsSelected ? "crm.public-quote.role.alternative-selected" : "crm.public-quote.role.alternative"),
@@ -328,14 +328,14 @@ public static class QuotePdf
         _ => null,
     };
 
-    private static string DiscountText(QuoteSnapshotLine line) => line.DiscountKind switch
+    internal static string DiscountText(QuoteSnapshotLine line) => line.DiscountKind switch
     {
         "Percent" when line.DiscountValue > 0 => $"%{line.DiscountValue.ToString("0.##", Numbers)}",
         "Amount" when line.DiscountValue > 0 => line.DiscountValue.ToString("N2", Numbers),
         _ => "—",
     };
 
-    private static string PeriodLabel(string period, LocalizedTexts t) => period switch
+    internal static string PeriodLabel(string period, LocalizedTexts t) => period switch
     {
         "Monthly" => t.Get("crm.quote-pdf.period.monthly"),
         "Quarterly" => t.Get("crm.quote-pdf.period.quarterly"),

@@ -235,10 +235,12 @@ public sealed class DocumentTextRow
 
     public string FooterText { get; set; } = string.Empty;
 
-    public bool IsEmpty => string.IsNullOrWhiteSpace(BodyHtml) && string.IsNullOrWhiteSpace(HeaderText) && string.IsNullOrWhiteSpace(FooterText);
+    public bool IsEmpty => DocumentEditorText.IsVisuallyEmpty(BodyHtml) && string.IsNullOrWhiteSpace(HeaderText) && string.IsNullOrWhiteSpace(FooterText);
 
     public static DocumentTextRow From(DocumentTemplateTextDto dto) =>
         new() { Language = dto.Language, BodyHtml = dto.BodyHtml, HeaderText = dto.HeaderText ?? string.Empty, FooterText = dto.FooterText ?? string.Empty };
 
-    public DocumentTemplateTextDto ToDto() => new(Language, BodyHtml, HeaderText.Trim(), FooterText.Trim());
+    // Düzenleyicinin bıraktığı görünmez gövde (<p><br></p>) boş gönderilir.
+    public DocumentTemplateTextDto ToDto() =>
+        new(Language, DocumentEditorText.IsVisuallyEmpty(BodyHtml) ? string.Empty : BodyHtml, HeaderText.Trim(), FooterText.Trim());
 }

@@ -61,6 +61,13 @@
 
     private void Toggle() => collapsed = !collapsed;
 
+    /// <summary><see cref="Collapsible"/> kartı dışarıdan açar (ör. araç çubuğundaki "Alan ekle").</summary>
+    public void Open()
+    {
+        collapsed = false;
+        StateHasChanged();
+    }
+
     /// <summary>Başlığın sağına aç/kapa düğmesi koyar; kapalıyken gövde çizilmez.</summary>
     [Parameter]
     public bool Collapsible { get; set; }

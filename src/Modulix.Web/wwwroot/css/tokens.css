@@ -75,6 +75,16 @@
     --mx-tone-teal-bg: #ECECEE;
     --mx-tone-teal-fg: #3F3F46;
 
+    /* Belge kâğıdı (belge şablonu düzenleyicisi): PDF çıktısı gibi iki temada da aynı; koyu tema ezmez. */
+    --mx-paper-bg: #FFFFFF;
+    --mx-paper-text: #18181B;
+    --mx-paper-muted: #63636B;
+    --mx-paper-border: #D4D4D8;
+    --mx-paper-chip-bg: #ECECEE;
+    --mx-paper-chip-text: #27272A;
+    --mx-paper-chip-warn-bg: #FEF3C7;
+    --mx-paper-chip-warn-text: #92400E;
+
     /* Grafik serileri */
     --chart-c0: #18181B;
     --chart-c1: #71717A;

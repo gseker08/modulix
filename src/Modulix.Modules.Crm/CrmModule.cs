@@ -1787,6 +1787,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<QuoteWorkflowGate>();
         services.AddScoped<QuoteReader>();
         services.AddScoped<Modulix.Core.Contracts.Localization.IRecordCorrespondent, Lifecycle.CrmRecordCorrespondent>();
+        services.AddScoped<IRecordLineItems, Lifecycle.CrmQuoteLineItems>();
         services.AddScoped<IQuoteWorkflow, QuoteWorkflow>();
         services.AddScoped<IQuoteSharing, QuoteSharing>();
         services.AddScoped<IQuoteComparison, QuoteComparisonService>();

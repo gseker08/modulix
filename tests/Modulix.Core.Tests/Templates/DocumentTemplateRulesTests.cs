@@ -26,8 +26,11 @@ public sealed class DocumentTemplateRulesTests
     public void Unknown_fields_are_found_in_any_text()
     {
         HashSet<string> fields = ["subject"];
-        Assert.Null(DocumentTemplateRules.FirstUnknownField(fields, "{{alan.subject}} {{belge.tarih}}", "{{ sirket.ad }}", "{{belge.hazirlayan}}"));
-        Assert.Equal("gonderen.ad", DocumentTemplateRules.FirstUnknownField(fields, "x", "y", "{{gonderen.ad}}"));
+        HashSet<string> lineFields = ["urun"];
+        Assert.Null(DocumentTemplateRules.FirstUnknownField(
+            fields, lineFields, "{{alan.subject}} {{belge.tarih}} {{satir.urun}}", "{{ sirket.ad }}", "{{belge.hazirlayan}}"));
+        Assert.Equal("gonderen.ad", DocumentTemplateRules.FirstUnknownField(fields, lineFields, "x", "y", "{{gonderen.ad}}"));
+        Assert.Equal("satir.unitCost", DocumentTemplateRules.FirstUnknownField(fields, lineFields, "{{satir.unitCost}}"));
     }
 
     [Fact]

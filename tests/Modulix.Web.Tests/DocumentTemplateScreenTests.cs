@@ -75,6 +75,22 @@ public class DocumentTemplateScreenTests
     }
 
     [Fact]
+    public void DocumentRequest_GorunurdeBosGovdeyiGondermez()
+    {
+        DocumentTextRow[] rows =
+        [
+            new() { Language = "tr", BodyHtml = "<p><br></p>" },
+            new() { Language = "en", BodyHtml = "<br>", HeaderText = "Üst" },
+        ];
+
+        SaveDocumentTemplateRequest request = TemplateText.DocumentRequest("A", "crm.quote", "", "Personal", "", "Draft", 20, true, true, rows, 0);
+
+        DocumentTemplateTextDto text = Assert.Single(request.Texts!);
+        Assert.Equal("en", text.Language);
+        Assert.Equal(string.Empty, text.BodyHtml);
+    }
+
+    [Fact]
     public void DocumentRequest_EkipKapsamindaEkibiGonderir()
     {
         Guid team = Guid.NewGuid();
