@@ -200,6 +200,7 @@ internal sealed class CalendarSynchronizer(
                 await data.Set<CalendarEventLink>().Where(l => l.Id == link.Id)
                     .ExecuteUpdateAsync(s => s.SetProperty(l => l.ContentHash, outgoing.Hash).SetProperty(l => l.PushedAt, now), cancellationToken);
                 run.Events++;
+                rejections = 0;
             }
             else if (result == GoogleCallResult.Gone)
             {
@@ -262,7 +263,6 @@ internal sealed class CalendarSynchronizer(
                     PushedAt = time.GetUtcNow(),
                 });
                 run.Events++;
-                rejections = 0;
                 rejections = 0;
             }
             else if (Abandons(result))
