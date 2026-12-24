@@ -19,6 +19,14 @@ public static class CalendarSyncLabels
         : status.NeedsReconnect ? "reconnect"
         : "connected";
 
+    /// <summary>Eşitlemenin yönü: firma takvimden güncellemeyi açtıysa çift yön, değilse tek yön.</summary>
+    public static string Direction(CalendarSyncStatusDto status) =>
+        Texts.Get(status.Inbound ? "crm.calendar-sync.direction.two-way" : "crm.calendar-sync.direction.one-way");
+
+    /// <summary>Panelin altındaki açıklama: neyin hangi yönde aktarıldığı.</summary>
+    public static string ScopeNote(CalendarSyncStatusDto status) =>
+        Texts.Get(status.Inbound ? "crm.calendar-sync.scope-note.two-way" : "crm.calendar-sync.scope-note");
+
     /// <summary>Bağlanma düğmesi çizilecek (bu kurulumda yapılandırılmış) sağlayıcılar.</summary>
     public static IEnumerable<string> ConfiguredProviders(CalendarSyncStatusDto status) =>
         status.Providers?.Where(p => p.Configured).Select(p => p.Key) ?? [];

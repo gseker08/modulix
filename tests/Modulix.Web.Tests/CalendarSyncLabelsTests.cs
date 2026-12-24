@@ -29,6 +29,17 @@ public class CalendarSyncLabelsTests
     }
 
     [Theory]
+    [InlineData(false, "crm.calendar-sync.direction.one-way", "crm.calendar-sync.scope-note")]
+    [InlineData(true, "crm.calendar-sync.direction.two-way", "crm.calendar-sync.scope-note.two-way")]
+    public void Direction_AyaraGoreMetniSecer(bool inbound, string direction, string note)
+    {
+        var status = new CalendarSyncStatusDto(true, true, true, "google", null, null, false, null, null, Inbound: inbound);
+
+        Assert.Equal(Texts.Get(direction), CalendarSyncLabels.Direction(status));
+        Assert.Equal(Texts.Get(note), CalendarSyncLabels.ScopeNote(status));
+    }
+
+    [Theory]
     [InlineData("google", "crm.calendar-sync.provider.google")]
     [InlineData("microsoft", "crm.calendar-sync.provider.microsoft")]
     [InlineData(null, "crm.calendar-sync.provider.unknown")]

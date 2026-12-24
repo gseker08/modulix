@@ -416,14 +416,15 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
 
     private Task SetEnabledAsync(Tenant tenant, string value) => SetEnabledAsync(factory, host, tenant, value);
 
-    internal static async Task SetEnabledAsync(ModulixApiFactory factory, WebApplicationFactory<Program> server, Tenant tenant, string value)
+    internal static async Task SetEnabledAsync(
+        ModulixApiFactory factory, WebApplicationFactory<Program> server, Tenant tenant, string value, string key = SettingKey)
     {
         var admin = await factory.CreateUserAsync(tenant);
         await factory.MakeAdministratorAsync(tenant.Id, admin);
         using var client = await LoginAsync(server, admin.Email!);
-        SettingDto setting = (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(x => x.Key == SettingKey);
+        SettingDto setting = (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(x => x.Key == key);
         var response = await client.PutAsJsonAsync("/api/settings", new SaveSettingsRequest(
-            new Dictionary<string, SettingWriteDto> { [SettingKey] = new(value, setting.Version) }));
+            new Dictionary<string, SettingWriteDto> { [key] = new(value, setting.Version) }));
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
     }
 
@@ -489,6 +490,34 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
 
         public IReadOnlyCollection<(string Method, string Path, string Query)> RequestsOf(string code) => requests.GetOrAdd(code, _ => new());
 
+        private long lastStamp;
+
+        /// <summary>Olayı kullanıcı takvimde değiştirmiş gibi günceller; <c>updated</c> ilerler.</summary>
+        public void Change(string code, string eventId, Action<JsonNode> change)
+        {
+            JsonNode current = EventsOf(code)[eventId];
+            change(current);
+            current["updated"] = Stamp();
+        }
+
+        /// <summary>Kullanıcının takvimde silmesi: olay <c>cancelled</c> olarak listede görünür.</summary>
+        public void Cancel(string code, string eventId) => Change(code, eventId, e => e["status"] = "cancelled");
+
+        /// <summary>Sağlayıcının saati: her çağrıda ilerler.</summary>
+        public string Stamp()
+        {
+            long previous;
+            long next;
+            do
+            {
+                previous = Interlocked.Read(ref lastStamp);
+                next = Math.Max(DateTime.UtcNow.Ticks, previous + 1);
+            }
+            while (Interlocked.CompareExchange(ref lastStamp, next, previous) != previous);
+
+            return new DateTime(next, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         public async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request)
         {
             string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync();
@@ -538,10 +567,27 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
 
             ConcurrentDictionary<string, JsonNode> mine = EventsOf(code);
             string last = uri.Segments[^1];
+            // Gelen yön: değişen olayların listesi (yalnız kimlik, durum, zaman).
+            if (request.Method == HttpMethod.Get && last == "events")
+            {
+                DateTimeOffset since = DateTimeOffset.Parse(
+                    QueryHelpers.ParseQuery(uri.Query)["updatedMin"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
+                var items = mine
+                    .Where(e => e.Value["updated"] is { } updated
+                        && DateTimeOffset.Parse(updated.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture) >= since)
+                    .Select(e => new { id = e.Key, status = e.Value["status"]?.GetValue<string>(), updated = e.Value["updated"]!.GetValue<string>() })
+                    .ToArray();
+                return Json(new { items });
+            }
+
             if (request.Method == HttpMethod.Post)
             {
                 JsonNode created = JsonNode.Parse(body)!;
-                return new HttpResponseMessage(mine.TryAdd(created["id"]!.GetValue<string>(), created) ? HttpStatusCode.OK : HttpStatusCode.Conflict);
+                string eventId = created["id"]!.GetValue<string>();
+                created["updated"] = Stamp();
+                return mine.TryAdd(eventId, created)
+                    ? Json(new { id = eventId, updated = created["updated"]!.GetValue<string>() })
+                    : new HttpResponseMessage(HttpStatusCode.Conflict);
             }
 
             if (request.Method == HttpMethod.Delete)
@@ -549,13 +595,22 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
                 return new HttpResponseMessage(mine.TryRemove(last, out _) ? HttpStatusCode.NoContent : HttpStatusCode.Gone);
             }
 
-            if (!mine.ContainsKey(last))
+            if (!mine.TryGetValue(last, out JsonNode? existing))
             {
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             }
 
-            mine[last] = JsonNode.Parse(body)!;
-            return new HttpResponseMessage(HttpStatusCode.OK);
+            if (request.Method == HttpMethod.Get)
+            {
+                JsonNode copy = existing.DeepClone();
+                copy["id"] = last;
+                return Json(copy);
+            }
+
+            JsonNode patched = JsonNode.Parse(body)!;
+            patched["updated"] = Stamp();
+            mine[last] = patched;
+            return Json(new { id = last, updated = patched["updated"]!.GetValue<string>() });
         }
 
         private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
