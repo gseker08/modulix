@@ -40,7 +40,7 @@ Tenant başına ayrı veritabanı yoktur (ADR-0020); tek paylaşımlı `Modulix`
 
 **K4 — Tek departman kuralı.** Her üyelik **tam bir** departmana bağlıdır; departmansız üyelik yoktur. Mevcut üyelikler kök departmana (merkez) backfill edilir; davette departman verilmezse kök kullanılır. Çoklu departman üyeliği kayıt sahibinin departmanını belirsiz yaptığı için bu karar kapsamında yoktur.
 
-**K5 — Kapsam, sahip kümelerinin birleşimidir; `Min` mantığı kalkar.** Kullanıcının etkin rollerinin (doğrudan + departmandan gelen) her kapsamı bir sahip kümesi üretir; sonuç bunların birleşimidir; herhangi biri `All` ise `null` (tümü). Yeni kapsamlar mevcut enum değerlerini değiştirmeden eklenir: `Unit = 4`, `UnitAndBelow = 5`. Sayısal sıra genişliği temsil etmez; hesap kümeyle yapılır. `Core.Contracts` ve `Shared` kopyaları birlikte güncellenir.
+**K5 — Kapsam, sahip kümelerinin birleşimidir; `Min` mantığı kalkar.** Kullanıcının etkin rollerinin (doğrudan + departmandan gelen) her kapsamı bir sahip kümesi üretir; sonuç bunların birleşimidir; herhangi biri `All` ise `null` (tümü). Yeni kapsamlar mevcut enum değerlerini değiştirmeden eklenir: `Unit = 4`, `UnitAndBelow = 5`. Sayısal sıra genişliği temsil etmez; hesap kümeyle yapılır. `Core.Contracts` ve `Shared` kopyaları birlikte güncellenir. Güncelleme/silme/atamada birleşime giren roller için "Ek: yazma kapsamına katkı veren roller" bölümüne bakın.
 
 - `Unit`: aynı departmana bağlı **tüm üyeliklerin** (pasif/ayrılmış dahil) kullanıcı kimlikleri.
 - `UnitAndBelow`: departmanın ve altındaki departmanların üyeleri. Kök departmanda `All`'a indirgenir.
@@ -190,3 +190,15 @@ Departman ekibinin rolleri (ADR-0068) aynı denetime dahildir. Önceden bu yolla
 - Kullanıcıya yönetilemeyen ekip eklenemez (olmayan ekiple aynı 400); çıkarma serbesttir, zaten üye olunan ekip korunur ve kullanıcı kartı üyenin bütün ekiplerini gösterir.
 - İşlemci kendini hiçbir ekibe ekleyemez (403), çıkabilir.
 - Kalan riskler: ekip adı tenant genelinde tekil olduğu için ad çakışması görünmeyen bir ekibin adını belli eder; üyesiz ekip her kısıtlı yönetici tarafından yönetilebilir (kapsamındaki bir kullanıcıyı ekleyerek o ekibe yapılmış kayıt paylaşımlarını ona açabilir; ekip rolleri yükseltme korumasından geçer); birincil ekip seçimi (`/primary`) üyenin zaten üyesi olduğu yönetilemeyen ekipte de yapılabilir (görünürlük eklemez); kullanıcı kartı, kapsamdaki üyenin yönetilemeyen ekiplerinin adını gösterir. `/api/roles` ve `/api/tenant/members` bu ekle süzülmez.
+
+## Ek: yazma kapsamına katkı veren roller (25.12.2026, K5 eki)
+
+K5 birleşimi, rol o türde yazma izni vermese bile her rolün kapsamını güncelleme/silme/atamaya da taşıyordu: "Kendi" kapsamlı yazar rol ile "Ekip" kapsamlı salt okunur rolü olan kullanıcı ekip arkadaşının kaydını güncelleyebiliyordu.
+
+- **Kural:** güncelleme, silme ve atamada `<modül>.x` türünde bir rol birleşime ancak `<modül>` modülünde en az bir **okuma dışı** izni varsa girer. Sistem rolü her zaman girer.
+- **Okuma izni:** `.read`, `.view`, `.export`, `.view-private`, `.download` ya da `.own-payslips` ile biten izin. Diğer her izin (yazma, silme, onay, paylaşım vb.) okuma dışıdır.
+- **Geri düşüş:** hiçbir etkin rol koşulu sağlamıyorsa bütün roller sayılır (önceki davranış). Doğrudan yazma zaten izin adımında 403 alır; alt kayıt depolarının üst kaydın güncelleme kapsamı denetimi değişmez.
+- **Değişmeyenler:** okuma kapsamı, yönetici, rolsüz üyelik, işlem hücreleri (yalnızca katkı veren roller üzerinde uygulanır), okuma kapsamıyla kesişim. Migration yoktur.
+- **Neden türün kendi izni değil:** iş akışı kapısı izinleri, alt depoların üst tür denetimi ve kayıt deposu kayıt defterine bağımlılık döngüsü yüzünden depo izin tanımına dayanan kural güvenli değildir.
+- **Kalan boşluk (kabul edildi):** kural modül düzeyindedir. Aynı modülde başka bir okuma dışı izni olan rol (ör. "Ekip" kapsamlı `crm.activities.write`) `crm.leads` yazma kapsamını yine genişletir.
+- Kural `Modulix.Core.Authorization.WriteScopeRules` içindedir.
