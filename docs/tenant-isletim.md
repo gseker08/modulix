@@ -186,6 +186,8 @@ Teklif belgesi taşıma işi (`crm.quote-document-move`, ADR-0040) eski teklif P
 
 Sözleşme belgesi taşıma işi (`contracts.document-move`, ADR-0040) eski sözleşme PDF'lerini, imza dosyalarını ve taahhüt kanıtlarını sözleşme modülü yazılabilir her tenant için tur başına tablo başına 10 dosya olarak dosya deposuna kopyalar (varsayılan 300 sn; `Jobs:contracts.document-move:Enabled|IntervalSeconds`). Salt okunur ya da kapalı modülde taşımaz. Eski imza ve taahhüt dosyaları taranmadan (`NotScanned`) kopyalanır; `Storage:MaxFileBytes`'ı aşanlar taşınmaz ve tur uyarısında sayılır (sınır yükseltilirse sonraki turda taşınır), 32 MB'ın üstündeki eski belge de taşınmaz. İçerik sütunları düşürülmeden önce her tenant'ta (tenant oturum bağlamında) `SELECT COUNT(*) FROM <tablo> WHERE FileId IS NULL` sorgusu `contracts.ContractDocuments`, `contracts.ContractSignatureFiles` ve `contracts.ContractCommitmentFiles` için 0 dönmelidir; kalan satırlar (ör. sınırı aşanlar) elle incelenir.
 
+Teslim kanıtı taşıma işi (`orders.evidence-move`, ADR-0040) eski kanıtları sipariş modülü yazılabilir her tenant için tur başına 10 dosya olarak dosya deposuna kopyalar (varsayılan 300 sn; `Jobs:orders.evidence-move:Enabled|IntervalSeconds`). Salt okunur ya da kapalı modülde taşımaz; dosyalar taranmadan (`NotScanned`) kopyalanır; `Storage:MaxFileBytes`'ı aşanlar taşınmaz ve tur uyarısında sayılır. İçerik sütunu her tenant'ta (tenant oturum bağlamında) `SELECT COUNT(*) FROM orders.DeliveryEvidence WHERE FileId IS NULL` 0 olmadan düşürülmez. Yeni sürümde yazılan kanıtları önceki sürüm 0 bayt indirir; dağıtım tek adımda yapılır.
+
 ## Giden webhook çıkış vekili (ADR-0064)
 
 Webhook istekleri varsayılan olarak doğrudan çıkar ve hedef adres bağlantı anında denetlenir (yerel/özel ağ engelli). Çıkışın sabit bir IP'den ya da kurumsal vekilden yapılması gerekiyorsa `Webhooks:ProxyUrl` (ör. `http://egress-proxy:3128`) ayarlanır. Bu durumda uygulama hedef adı yalnızca gönderimden önce denetler; vekil iç ağa (özel aralıklar, bulut metadata adresi) çıkışı kendi kuralıyla engellemelidir.
@@ -206,7 +208,7 @@ Storage__Scan__OnUnavailable=Reject
 - `clamd.conf` içindeki `StreamMaxLength` değeri `Storage:MaxFileBytes`'tan küçük olmamalıdır; küçükse büyük dosyalar "taranamadı" sonucunu verir (günlükte uyarı). İçe aktarma dosyaları da taranır (en çok 10 MB): `Storage:MaxFileBytes` daha küçük ayarlansa bile `StreamMaxLength` 10 MB'ı karşılamalıdır.
 - `clamd` TCP portu kimlik doğrulaması ve şifreleme yapmaz: yalnızca iç ağda açılır. İmzalar `freshclam` ile güncel tutulur (resmî imaj bunu yapar).
 - `OnUnavailable=Allow` tarayıcı kesintisinde dosyaları taranmadan (`NotScanned`) kabul eder; sonradan taranmazlar. Varsayılan `Reject`.
-- Geriye dönük tarama yoktur. Parolalı arşiv ve belgeler "temiz" görünebilir. Sipariş kanıtı, logo ve içe aktarma dosyaları taranmaz; taşınan eski imza ve taahhüt dosyaları da taranmaz.
+- Geriye dönük tarama yoktur. Parolalı arşiv ve belgeler "temiz" görünebilir. Taşınan eski imza, taahhüt ve teslim kanıtı dosyaları taranmaz.
 
 ## Yedekleme, dışa aktarma ve silme
 

@@ -373,6 +373,12 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
             [DomainEventTypes.RecordDeleted],
             [Entities.Order],
             [Permissions.OrdersRead, Permissions.HandoversWrite, Permissions.JobsManage]),
+        // Eski teslim kanıtı taşıma işinin sistem kimliği: olay işlemez, yalnızca izinlerini tanımlar.
+        EventSubscription.For<DeliveryEvidenceMoveAnchor>(
+            DeliveryEvidenceMove.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.Delivery],
+            [Permissions.OrdersRead]),
     ];
 
     /// <summary>
@@ -382,6 +388,8 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
     IReadOnlyList<ModuleJobDefinition> IModule.Jobs { get; } =
     [
         ModuleJobDefinition.For<OrderJobs>(OrderJobs.JobKey, TimeSpan.FromSeconds(900), OrderJobs.Identity) with { LegacySection = "OrderJobs" },
+        // Eski teslim kanıtlarını ortak dosya deposuna kopyalar (ADR-0040); geçicidir, içerik sütunu düşürülürken kaldırılır.
+        ModuleJobDefinition.For<DeliveryEvidenceMove>(DeliveryEvidenceMove.JobKey, TimeSpan.FromSeconds(300), DeliveryEvidenceMove.Identity),
     ];
 
     /// <summary>Sipariş uç noktaları (<c>/api/orders</c>) modüldedir (ADR-0046); grup host tarafından açılır.</summary>
@@ -390,6 +398,8 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddScoped<OrderJobs>();
+        services.AddScoped<DeliveryEvidenceMove>();
+        services.AddScoped<DeliveryEvidenceMoveAnchor>();
         services.AddScoped<IOrderPolicyProvider, OrderPolicyProvider>();
         services.AddScoped<OrdersStoreContext>();
         services.AddScoped<OrderWorkflowGate>();

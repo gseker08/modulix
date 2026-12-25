@@ -19651,6 +19651,7 @@
   "sysjobs.job.accounting.e-documents": "E-belgeleri gönder",
   "sysjobs.job.marketing.send": "Pazarlama gönderimlerini yürüt",
   "sysjobs.job.marketing.journey-entry": "Yolculuk girişlerini işle",
+  "sysjobs.job.orders.evidence-move": "Eski teslim kanıtlarını dosya deposuna taşı",
   "sysjobs.job.orders.jobs": "Sipariş yaşam döngüsü işleri",
   "sysjobs.job.support.jobs": "Destek talebi süre ve hatırlatma işleri",
   "sysjobs.server.not-found": "İş bulunamadı.",

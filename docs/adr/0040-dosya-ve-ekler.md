@@ -53,8 +53,7 @@ Sürüm geçmişi (aynı dosyanın yeni sürümü), saklama süresi ve legal hol
 - **Zararlı içerik taraması (dilim 2, 23 Aralık 2026):** tarayıcı bir adaptör arkasındadır (`IFileScanner`; ilk sağlayıcı ClamAV `clamd`, TCP `INSTREAM`). Ayar `Storage:Scan` (`Provider` `None`|`ClamAv`, varsayılan `None`; `Host`, `Port` 3310, `TimeoutSeconds` 30, `OnUnavailable` `Reject`|`Allow`, varsayılan `Reject`); geçersiz ayar uygulamayı açılışta durdurur.
   - **Eşzamanlıdır ve depoya yazmadan önce yapılır:** tenant, yetki, lisans, boyut/tür/imza ve sınır denetimlerinden sonra; veritabanı işlemi açılmadan. Yetkisiz istek tarayıcıya gitmez. `Pending`/karantina ve arka plan tarama işi yoktur.
   - **Sonuç:** temiz `Clean`; zararlıysa yükleme reddedilir (içerik, üst veri ve ek satırı oluşmaz) ve `core.file` denetimine `UploadRejected` yazılır (ad, boyut, özet, bağlı kayıt, imza adı; içerik yok). Ulaşılamama, zaman aşımı, `ERROR` ya da tanınmayan yanıt temiz sayılmaz: `Reject` yüklemeyi reddeder (yalnız günlük), `Allow` `NotScanned` kabul edip uyarı günlüğü yazar. İleti iç ayrıntı (sunucu, port, imza adı) vermez.
-  - **Kapsam:** genel dosya uçları (`/api/files`), modül dosyaları (Destek eki), e-posta şablonu eki, firma logosu ve içe aktarma dosyası (`/preview` dahil). Logo ve içe aktarma dosyası ortak depoyu kullanmaz: logoda tarama durumu saklanmaz; içe aktarma dosyası koşu açılmadan taranır, ret 422'dir ve koşu oluşmaz. Modül `IModuleFiles.AddAsync`'e yalnızca tarama kapısının (`IFileScanGate`) verdiği `ScannedContent` ile yazabilir; sözleşme imza dosyası ve taahhüt kanıtının yeni yüklemeleri de bu kapıdan geçer. Taranmayan yol: eski Destek eklerinin ve eski imza/taahhüt dosyalarının depoya taşınması (`ILegacyFileImport`, kullanıcıları mimari testle sabit; imza/taahhüt için kullanıcı onayı 24 Aralık 2026) ve sistemin ürettiği PDF (teklif belgesi `IGeneratedModuleFiles` ile depoya yazılır, K9 eki).
-  - **Taranmayan yüklemeler (bu dilimin dışında, ortak depoyu kullanmaz):** sipariş kanıtı.
+  - **Kapsam:** genel dosya uçları (`/api/files`), modül dosyaları (Destek eki), e-posta şablonu eki, firma logosu ve içe aktarma dosyası (`/preview` dahil). Logo ve içe aktarma dosyası ortak depoyu kullanmaz: logoda tarama durumu saklanmaz; içe aktarma dosyası koşu açılmadan taranır, ret 422'dir ve koşu oluşmaz. Modül `IModuleFiles.AddAsync`'e yalnızca tarama kapısının (`IFileScanGate`) verdiği `ScannedContent` ile yazabilir; sözleşme imza dosyası, taahhüt kanıtı ve sipariş teslim kanıtının yeni yüklemeleri de bu kapıdan geçer. Taranmayan yol: eski Destek eklerinin, eski imza/taahhüt dosyalarının ve eski teslim kanıtlarının depoya taşınması (`ILegacyFileImport`, kullanıcıları mimari testle sabit; imza/taahhüt için kullanıcı onayı 24 Aralık 2026) ve sistemin ürettiği PDF (teklif belgesi `IGeneratedModuleFiles` ile depoya yazılır, K9 eki).
   - **Sınırlar:** geriye dönük tarama yoktur (eski dosyalar `NotScanned` kalır ve indirilebilir). Parolalı arşiv ve Office belgesi tarayıcıdan "temiz" dönebilir. `clamd` `StreamMaxLength` değeri `Storage:MaxFileBytes`'tan küçük olmamalıdır (docs/tenant-isletim.md).
 
 ### K4 — Depolama adaptörü
@@ -103,7 +102,7 @@ IBlobStorage
 | 3 | Yaşam döngüsü: sürüm, saklama, legal hold, kota rezervasyonu (Ç12). Silinen kaydın ekleri ve yetim blob temizliği yapıldı (K8) |
 | 4 | İmzalı kısa ömürlü bağlantı; portal erişimi |
 | 5 | Mobil: kamera yüklemesi, yeniden deneme, devam ettirilebilir yükleme |
-| Taşıma | Destek ekleri, teklif PDF'i, sözleşme belgeleri, imza dosyaları ve taahhüt kanıtları bu depodadır (K9 ve ekleri). Kalan: sipariş teslim kanıtı (kendi ADR dilimidir); eski içerik sütunları sonraki sürümde düşürülür |
+| Taşıma | Destek ekleri, teklif PDF'i, sözleşme belgeleri, imza dosyaları, taahhüt kanıtları ve sipariş teslim kanıtları bu depodadır (K9 ve ekleri). Kalan: eski içerik sütunları sonraki sürümde düşürülür |
 
 ### K8 — Silinen kaydın ekleri ve yetim içerik (dilim 3, 15 Kasım 2026)
 
@@ -151,6 +150,13 @@ Bu karar yalnızca sözleşmeyi ekler. Destek eklerinin taşınması ayrı dilim
 - Eski satırları aynı `contracts.document-move` işi (tablo başına tur başına 10) `ILegacyFileImport` ile taramadan kopyalar (`NotScanned`). `Storage:MaxFileBytes`'ı aşan satır taşınmaz; tur özetinde uyarı olarak sayılır ve sütundan okunmayı sürdürür.
 - Geri dönüş ve kademeli geçişte önceki sürüm yeni dosyaları boş görür (çift yazma yoktur); dağıtım tek adımda yapılır.
 - Tarayıcı açıkken önceden kabul edilen bir yükleme reddedilebilir (zararlı imza ya da `Reject` politikasında tarayıcıya ulaşılamaması).
+
+**Ek: sipariş teslim kanıtı (25 Aralık 2026).** `orders.DeliveryEvidence` boş geçilebilir `FileId` alır; dosya `orders.delivery` kaydına bağlı, modüle aittir.
+
+- Yeni yükleme: izin, teslimat durumu, dosya doğrulaması, sayı sınırı ve `Storage:MaxFileBytes` denetiminden sonra, işlem açılmadan önce taranır. Ret 422 ve `file` alan hatasıdır; kanıt, tarihçe ve sürüm değişmez. Kabul edilen içerik depoya yazılır, `Content` boş kalır; üst veri kanıt satırı, teslimat dokunuşu ve tarihçeyle aynı işlemdedir. Depo, `core.file` denetim satırına dosya adını, boyutu ve özeti yazar (içerik yazılmaz).
+- Okuma: teslimat görünürlüğünden sonra `FileId` doluysa depodan (içerik yoksa 404, sütuna düşülmez), boşsa sütundan.
+- Eski satırları `orders.evidence-move` işi (300 sn, tur başına 10; `Jobs:orders.evidence-move:Enabled|IntervalSeconds`) `ILegacyFileImport` ile taramadan kopyalar (`NotScanned`); yalnız `FileId` yazılır, teslimat sürümü ve sipariş tarihçesi değişmez. `Storage:MaxFileBytes`'ı aşan ya da içeriği boş satır taşınmaz, tur uyarısında sayılır. Salt okunur ya da kapalı modülde taşınmaz.
+- Geri dönüş ve kademeli geçişte önceki sürüm yeni kanıtları 0 bayt indirir (çift yazma yoktur); dağıtım tek adımda yapılır. `Content` sütunu ancak taşınmamış satır sayısı 0 olduktan sonraki bir sürümde düşürülür.
 
 ## Sonuçlar
 

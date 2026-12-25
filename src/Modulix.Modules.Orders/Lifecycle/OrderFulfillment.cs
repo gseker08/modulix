@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Orders.Domain;
@@ -77,6 +78,9 @@ internal sealed class OrderFulfillment(
     OrderReader reader,
     OrdersStoreContext storeContext,
     ITransactionLock transactionLock,
+    IModuleFiles files,
+    IFileScanGate scanGate,
+    IFileLimits limits,
     TimeProvider time) : IOrderFulfillment
 {
     private const string Permission = OrdersModule.Permissions.FulfillmentRecord;
@@ -487,21 +491,38 @@ internal sealed class OrderFulfillment(
             return Invalid<DeliveryView>("file", OrdersMessages.FulfillmentService.EvidenceMax(OrderDeliveryEvidence.MaxPerDelivery));
         }
 
+        // Depo sınırı modül kuralından küçük olabilir; aşan dosya tarayıcıya ve depoya gitmeden reddedilir.
+        if (content.Length > limits.MaxFileBytes)
+        {
+            return Invalid<DeliveryView>("file", ServerMessages.File.TooLarge(FormatSize(limits.MaxFileBytes)));
+        }
+
         var order = (await reader.OrderAsync(delivery.OrderId, cancellationToken))!;
         var type = contentType!.Split(';')[0].Trim().ToLowerInvariant();
+        var name = fileName!.Trim();
+        // Tarama bütün denetimlerden sonra ve işlem açılmadan önce (ağ çağrısı); ret halinde hiçbir şey yazılmaz.
+        var scan = await scanGate.ScanAsync(new RecordRef(OrdersModule.Entities.Delivery, deliveryId), name, content, cancellationToken);
+        if (scan.Content is not { } scanned)
+        {
+            return Invalid<DeliveryView>("file", scan.Error!);
+        }
+
         return await pipeline.RunAtomicAsync(async ct =>
         {
             await LockOrderAsync(delivery.OrderId, ct);
+            // İçerik ortak depoya modüle ait dosya olarak yazılır (ADR-0040); üst verisi kanıt satırıyla aynı işlemde kesinleşir.
+            var stored = await files.AddAsync(new RecordRef(OrdersModule.Entities.Delivery, deliveryId), name, type, scanned, ct);
             storeContext.Data.Set<OrderDeliveryEvidence>().Add(new OrderDeliveryEvidence
             {
                 DeliveryId = deliveryId,
                 OrderId = delivery.OrderId,
-                FileName = fileName!.Trim(),
+                FileName = name,
                 ContentType = type,
-                SizeBytes = content.Length,
-                Sha256 = EvidenceRules.Sha256(content),
+                SizeBytes = scanned.Content.Length,
+                Sha256 = EvidenceRules.Sha256(scanned.Content.ToArray()),
                 Description = Normalize(description),
-                Content = content,
+                Content = [],
+                FileId = stored.Id,
                 UploadedBy = storeContext.CurrentUserId,
             });
             // Teslimat kaydı sürüm denetimiyle dokunulur; kanıt eklendi bilgisi sipariş tarihçesine yazılır (dosya içeriği ya da adı günlüğe yazılmaz).
@@ -525,10 +546,30 @@ internal sealed class OrderFulfillment(
             return Fail<EvidenceFile>(loaded.Error!);
         }
 
-        return await reader.EvidenceAsync(deliveryId, evidenceId, cancellationToken) is { } file
-            ? RecordResult<EvidenceFile>.Ok(new EvidenceFile(file.FileName, file.ContentType, file.Content, file.Sha256))
-            : RecordResult<EvidenceFile>.Fail(RecordErrorCode.NotFound, OrdersMessages.FulfillmentService.EvidenceNotFound);
+        if (await reader.EvidenceAsync(deliveryId, evidenceId, cancellationToken) is not { } file)
+        {
+            return RecordResult<EvidenceFile>.Fail(RecordErrorCode.NotFound, OrdersMessages.FulfillmentService.EvidenceNotFound);
+        }
+
+        if (file.FileId is not { } fileId)
+        {
+            return RecordResult<EvidenceFile>.Ok(new EvidenceFile(file.FileName, file.ContentType, file.Content, file.Sha256));
+        }
+
+        // Depodaki içerik yoksa eski sütuna düşülmez.
+        await using var stored = await files.OpenAsync(fileId, OrdersModule.Entities.Delivery, cancellationToken);
+        if (stored is null)
+        {
+            return RecordResult<EvidenceFile>.Fail(RecordErrorCode.NotFound, ServerMessages.File.ContentNotFound);
+        }
+
+        using var buffer = new MemoryStream();
+        await stored.Content.CopyToAsync(buffer, cancellationToken);
+        return RecordResult<EvidenceFile>.Ok(new EvidenceFile(file.FileName, file.ContentType, buffer.ToArray(), file.Sha256));
     }
+
+    private static string FormatSize(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MB" : $"{bytes / 1024} KB";
 
     // ---- Hizmet başlangıcı
 

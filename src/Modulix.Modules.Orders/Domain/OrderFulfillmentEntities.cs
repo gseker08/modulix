@@ -60,8 +60,9 @@ public sealed class OrderDeliveryLine : OrdersEntity
 }
 
 /// <summary>
-/// Teslim kanıtı (imzalı tutanak, fotoğraf): küçük, sınırlı ve tenant'a bağlı kayıt. Genel dosya deposu (Ç4) olmadığından içerik bu tabloda tutulur; boyut ve tür
-/// sınırlıdır, içerik özeti (SHA-256) saklanır, indirme yetki ve kapsam denetiminden geçer ve her zaman ek olarak sunulur. İçerik günlüklere yazılmaz.
+/// Teslim kanıtı (imzalı tutanak, fotoğraf): küçük, sınırlı ve tenant'a bağlı kayıt. İçerik ortak dosya deposunda modüle ait dosyadır (ADR-0040,
+/// <see cref="FileId"/>); eski satırlarda <see cref="Content"/> sütununda durur ve <c>orders.evidence-move</c> işiyle taşınır. Boyut ve tür sınırlıdır,
+/// içerik özeti (SHA-256) saklanır, indirme yetki ve kapsam denetiminden geçer ve her zaman ek olarak sunulur. İçerik günlüklere yazılmaz.
 /// </summary>
 public sealed class OrderDeliveryEvidence : OrdersEntity
 {
@@ -82,7 +83,11 @@ public sealed class OrderDeliveryEvidence : OrdersEntity
 
     public string? Description { get; internal set; }
 
+    /// <summary>Eski satırların içeriği; dosya deposuna yazılan yeni satırda boştur.</summary>
     public byte[] Content { get; internal set; } = [];
+
+    /// <summary>İçeriğin ortak dosya deposundaki kimliği; boşsa içerik <see cref="Content"/> sütunundan okunur.</summary>
+    public Guid? FileId { get; internal set; }
 
     public Guid? UploadedBy { get; internal set; }
 }

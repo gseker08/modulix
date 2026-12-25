@@ -19651,6 +19651,7 @@
   "sysjobs.job.accounting.e-documents": "E-sənədləri göndər",
   "sysjobs.job.marketing.send": "Marketinq göndərişlərini icra et",
   "sysjobs.job.marketing.journey-entry": "Səyahət girişlərini emal et",
+  "sysjobs.job.orders.evidence-move": "Köhnə təhvil sübutlarını fayl anbarına köçür",
   "sysjobs.job.orders.jobs": "Sifariş həyat dövrü işləri",
   "sysjobs.job.support.jobs": "Dəstək sorğusu müddət və xatırlatma işləri",
   "sysjobs.server.not-found": "İş tapılmadı.",

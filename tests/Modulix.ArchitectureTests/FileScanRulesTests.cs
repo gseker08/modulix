@@ -5,14 +5,18 @@ namespace Modulix.ArchitectureTests;
 /// <summary>
 /// ADR-0040 K3: modül, tarama kapısından geçmeden dosya yazamaz. Kapıyı atlayan tek yol eski içerik taşımasıdır (<c>ILegacyFileImport</c>);
 /// kullanan dosyaların listesi sabittir ve yalnızca küçülür
-/// (tek ekleme: sözleşme imza dosyası ve taahhüt kanıtının taşınması, kullanıcı onayı 24 Aralık 2026). Sistemin ürettiği dosyayı yazan <c>IGeneratedModuleFiles</c> da sabit listelidir.
+/// (eklemeler: sözleşme imza dosyası ve taahhüt kanıtının taşınması, kullanıcı onayı 24 Aralık 2026; sipariş teslim kanıtının taşınması,
+/// kullanıcı onayı 25 Aralık 2026). Sistemin ürettiği dosyayı yazan <c>IGeneratedModuleFiles</c> da sabit listelidir.
 /// </summary>
 public class FileScanRulesTests
 {
     private const string Marker = "ILegacyFileImport";
 
     private static readonly string[] AllowedLegacyImports =
-        ["Modulix.Modules.Contracts/Lifecycle/ContractDocumentMove.cs", "Modulix.Modules.Support/Records/SlaScheduler.cs"];
+    [
+        "Modulix.Modules.Contracts/Lifecycle/ContractDocumentMove.cs", "Modulix.Modules.Orders/Lifecycle/DeliveryEvidenceMove.cs",
+        "Modulix.Modules.Support/Records/SlaScheduler.cs",
+    ];
 
     private static readonly string[] AllowedGeneratedWriters =
     [

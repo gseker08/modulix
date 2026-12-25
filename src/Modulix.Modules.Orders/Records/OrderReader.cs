@@ -132,6 +132,15 @@ internal sealed class OrderReader(IModuleData data)
     public Task<int> EvidenceCountAsync(Guid deliveryId, CancellationToken cancellationToken) =>
         data.Set<OrderDeliveryEvidence>().AsNoTracking().CountAsync(e => e.DeliveryId == deliveryId, cancellationToken);
 
+    /// <summary>İçeriği hâlâ satırda duran ve yükleme sınırını aşmayan teslim kanıtları (izlenir; taşıma işi dosya kimliğini işler).</summary>
+    public async Task<List<OrderDeliveryEvidence>> UnmovedEvidenceAsync(int take, long maxBytes, CancellationToken cancellationToken) =>
+        await data.Set<OrderDeliveryEvidence>().Where(e => e.FileId == null && e.SizeBytes > 0 && e.SizeBytes <= maxBytes)
+            .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).Take(take).ToListAsync(cancellationToken);
+
+    /// <summary>Yükleme sınırını aştığı için taşınmayan teslim kanıtı sayısı.</summary>
+    public Task<int> OversizedEvidenceCountAsync(long maxBytes, CancellationToken cancellationToken) =>
+        data.Set<OrderDeliveryEvidence>().CountAsync(e => e.FileId == null && e.SizeBytes > maxBytes, cancellationToken);
+
     public async Task<List<OrderServiceStart>> ServiceStartsOfOrderAsync(Guid orderId, CancellationToken cancellationToken) =>
         await data.Set<OrderServiceStart>().AsNoTracking().Where(s => s.OrderId == orderId).ToListAsync(cancellationToken);
 

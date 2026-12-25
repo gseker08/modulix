@@ -58,6 +58,7 @@ internal sealed class OrderDeliveryEvidenceConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.Description).HasMaxLength(SalesOrder.ReasonMaxLength);
         builder.Property(e => e.Content).IsRequired();
         builder.HasIndex(e => new { e.TenantId, e.DeliveryId });
+        builder.HasIndex(e => new { e.TenantId, e.CreatedAt }).HasFilter("[FileId] IS NULL").HasDatabaseName("IX_DeliveryEvidence_Unmoved");
         builder.ToTable(t => t.HasCheckConstraint("CK_DeliveryEvidence_Size", $"[SizeBytes] > 0 AND [SizeBytes] <= {OrderDeliveryEvidence.MaxBytes}"));
 
         builder.HasOne<OrderDelivery>().WithMany().HasForeignKey(e => new { e.TenantId, e.DeliveryId })
