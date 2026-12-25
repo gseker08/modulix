@@ -12,6 +12,7 @@ using Modulix.Modules.Accounting.EDocuments;
 using Modulix.Modules.Accounting.Endpoints;
 using Modulix.Modules.Accounting.Records;
 using Modulix.Modules.Accounting.Reporting;
+using Modulix.Modules.Orders.Contracts.Billing;
 
 namespace Modulix.Modules.Accounting;
 
@@ -601,6 +602,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<IReturnableLines, ReturnableLines>();
         services.AddScoped<IInvoiceWorkflow, InvoiceWorkflow>();
         services.AddScoped<IOrderInvoicing, OrderInvoicing>();
+        services.AddScoped<IOrderBillingGuard, OrderBillingGuard>();
         services.AddScoped<IRecordStore, ReceiptRecordStore>();
         services.AddScoped<IRecordStore, DisbursementRecordStore>();
         services.AddScoped<IRecordStore, SalesRefundRecordStore>();

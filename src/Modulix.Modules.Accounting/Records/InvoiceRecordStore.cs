@@ -171,6 +171,22 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             || accounts.Contains(i.AccountId));
     }
 
+    // Siparişten oluşan satış taslağının kalemleri değişirken sipariş kilidi alınır (sipariş iptali ve miktar azaltmayla yarışmasın).
+    protected override async Task BeforeLoadForUpdateAsync(Guid id, JsonObject values, CancellationToken cancellationToken)
+    {
+        if (Kind != Invoice.Kinds.Sales || !values.ContainsKey("lines"))
+        {
+            return;
+        }
+
+        Guid? orderId = await Restrict(Context.Data.Set<Invoice>().AsNoTracking()).Where(i => i.Id == id)
+            .Select(i => i.SourceOrderId).SingleOrDefaultAsync(cancellationToken);
+        if (orderId is { } source)
+        {
+            await Context.LockOrderBillingAsync(source, cancellationToken);
+        }
+    }
+
     protected override void BeforeUpdate(Invoice entity, JsonObject values)
     {
         if (!Context.Gate.IsOpen && !InvoiceRules.IsEditable(entity.Status))

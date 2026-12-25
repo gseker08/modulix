@@ -221,6 +221,13 @@ internal static class OrdersMessages
             ServerMessage.Of("orders.server.transition.nothing-remaining", "Gerçekleşme tamamlandı; zorla kapatma gerekmez, normal kapatın.");
     }
 
+    /// <summary>Faturalanmış miktarın korunması. İletide tutar, cari ve fatura numarası yer almaz.</summary>
+    public static class Billing
+    {
+        public static ServerMessage BilledQuantity(string name, string billed) =>
+            ServerMessage.Of("orders.server.billing.billed-quantity", "Bu siparişte faturalanmış miktar var ({0}: {1}). Önce taslak faturayı silin ya da kesilmiş faturayı iptal edin.", name, billed);
+    }
+
     /// <summary>Sipariş değişiklik talebi doğrulaması.</summary>
     public static class ChangeRule
     {

@@ -80,6 +80,34 @@ internal sealed class AccountingStoreContext(
             : order;
     }
 
+    /// <summary>
+    /// Sipariş başına faturalama kilidi (sipariş iptali ve değişiklik onayıyla ortak). İşlem içinde ve izlenen kayıt yüklenmeden ya da eklenmeden
+    /// önce çağrılır: kilit değişiklik izleyiciyi temizler.
+    /// </summary>
+    public Task LockOrderBillingAsync(Guid orderId, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ITransactionLock>().AcquireAsync(
+            OrderBillingLock.Resource(tenant.Current?.TenantId ?? throw new InvalidOperationException("Aktif tenant yok."), orderId), cancellationToken);
+
+    /// <summary>
+    /// Kesim denetimi: kaynak sipariş doğrulanamıyorsa, taslak ya da onay bekliyorsa ya da bir kalemde faturalanan miktar etkin miktarı aşıyorsa
+    /// çakışma fırlatır. Siparişler modülünün açık olmasına ve kullanıcının sipariş iznine bakılmaz.
+    /// </summary>
+    public async Task EnsureSourceOrderBillableAsync(Guid? orderId, IReadOnlyDictionary<Guid, decimal> quantities, CancellationToken cancellationToken)
+    {
+        IOrderBillingState? reader = services.GetService<IOrderBillingState>();
+        if (reader is null || orderId is not { } id || await reader.GetAsync(id, cancellationToken) is not { } state
+            || state.Status is "Draft" or "PendingApproval")
+        {
+            throw new RecordConflictException(AccountingMessages.OrderBilling.SourceOrderChanged);
+        }
+
+        Dictionary<Guid, decimal> billed = await Billing.BilledAsync(id, cancellationToken);
+        if (quantities.Any(q => Math.Max(billed.GetValueOrDefault(q.Key), q.Value) > state.EffectiveQuantities.GetValueOrDefault(q.Key)))
+        {
+            throw new RecordConflictException(AccountingMessages.OrderBilling.SourceOrderChanged);
+        }
+    }
+
     /// <summary>İsteği yapan kullanıcı; aktif tenant yoksa null.</summary>
     public Guid? CurrentUserId => tenant.Current?.UserId;
 }

@@ -175,17 +175,27 @@ public static class OrderChangeRules
                 {
                     errors.Add(new ChangeError("lines", OrdersMessages.ChangeRule.LineDelivered(line.Name, OrdersMessages.Q(line.Delivered))));
                 }
+                else if (quantity < line.Billed)
+                {
+                    errors.Add(new ChangeError("lines", OrdersMessages.Billing.BilledQuantity(line.Name, OrdersMessages.Q(line.Billed))));
+                }
             }
         }
 
         var expanded = errors.Count == 0 ? WithComponents(effective, lines) : effective;
         foreach (var change in expanded.Lines)
         {
-            if (change.Quantity is { } quantity && lines.FirstOrDefault(l => l.LineId == change.LineId) is { PackageLineId: not null } component
-                && quantity < component.Delivered)
+            if (change.Quantity is { } quantity && lines.FirstOrDefault(l => l.LineId == change.LineId) is { PackageLineId: not null } component)
             {
-                errors.Add(new ChangeError("lines", OrdersMessages.ChangeRule.ComponentDelivered(
-                    component.Name, OrdersMessages.Q(component.Delivered), OrdersMessages.Q(quantity))));
+                if (quantity < component.Delivered)
+                {
+                    errors.Add(new ChangeError("lines", OrdersMessages.ChangeRule.ComponentDelivered(
+                        component.Name, OrdersMessages.Q(component.Delivered), OrdersMessages.Q(quantity))));
+                }
+                else if (quantity < component.Billed)
+                {
+                    errors.Add(new ChangeError("lines", OrdersMessages.Billing.BilledQuantity(component.Name, OrdersMessages.Q(component.Billed))));
+                }
             }
         }
 
