@@ -93,8 +93,10 @@ public static class StartupSafetyChecks
     public static void ConfigureHsts(HstsOptions options, IConfiguration configuration)
     {
         IConfigurationSection section = configuration.GetSection("Security:Hsts");
-        options.MaxAge = TimeSpan.FromDays(Math.Max(0, section.GetValue("MaxAgeDays", DefaultHstsMaxAgeDays)));
-        options.IncludeSubDomains = section.GetValue("IncludeSubDomains", false);
-        options.Preload = section.GetValue("Preload", false);
+        // Bozuk ya da aşırı değer açılışı düşürmez: sayı değilse varsayılan, aralık 0..3650 gün.
+        int days = int.TryParse(section["MaxAgeDays"], out int configured) ? configured : DefaultHstsMaxAgeDays;
+        options.MaxAge = TimeSpan.FromDays(Math.Clamp(days, 0, 3650));
+        options.IncludeSubDomains = bool.TryParse(section["IncludeSubDomains"], out bool includeSubDomains) && includeSubDomains;
+        options.Preload = bool.TryParse(section["Preload"], out bool preload) && preload;
     }
 }

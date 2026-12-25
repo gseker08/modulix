@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.HttpsPolicy;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -136,6 +137,25 @@ public sealed class StartupSafetyChecksTests(ModulixApiFactory factory) : IClass
         Assert.Equal(TimeSpan.FromDays(30), configured.MaxAge);
         Assert.True(configured.IncludeSubDomains);
         Assert.True(configured.Preload);
+    }
+
+    [Theory]
+    [InlineData("2147483647", 3650)]
+    [InlineData("-5", 0)]
+    [InlineData("abc", 365)]
+    public void Hsts_BadValuesDoNotThrow(string value, int expectedDays)
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Security:Hsts:MaxAgeDays"] = value,
+                ["Security:Hsts:Preload"] = "belki",
+            })
+            .Build();
+        HstsOptions options = new();
+        StartupSafetyChecks.ConfigureHsts(options, configuration);
+        Assert.Equal(TimeSpan.FromDays(expectedDays), options.MaxAge);
+        Assert.False(options.Preload);
     }
 
     private static string NewEmail() => $"demo-denetim-{Guid.NewGuid():N}@test.local";

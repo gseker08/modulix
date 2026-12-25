@@ -68,7 +68,7 @@ Konteynerde `tenant-export` için `--dir App_Data/exports/<slug>` verin (`/app` 
 
 Development dışında web sunucusu açılırken (komut satırı komutlarında değil) aşağıdakiler günlüğe yazılır; açılış engellenmez.
 
-- **Demo hesapları (hata düzeyi):** demo seed'in e-postalarından birine sahip, kilitli olmayan ve şifresi olan hesap varsa hesap sayısı ve platform yöneticisi olup olmadığı yazılır. Demo şifresi herkesçe bilinir; hesapları kilitleyin ya da silin.
+- **Demo hesapları (hata düzeyi):** demo seed'in e-postalarından birine sahip, şifresi olan ve 30 günden uzun süreyle kilitlenmemiş hesap varsa (hatalı giriş kilidi kendiliğinden kalktığı için sayılır) hesap sayısı ve platform yöneticisi olup olmadığı yazılır. Demo şifresi herkesçe bilinir; hesapları kilitleyin ya da silin.
 - **AllowedHosts (uyarı):** boş ya da `*` ise yazılır. Gerçek alan adlarını verin, ör. `AllowedHosts=erp.ornek.com` (birden fazlası `;` ile).
 - **HSTS:** `Security:Hsts:MaxAgeDays` (varsayılan 365), `Security:Hsts:IncludeSubDomains` (varsayılan `false`), `Security:Hsts:Preload` (varsayılan `false`). Alt alan adlarının hepsi HTTPS sunmuyorsa `IncludeSubDomains` açmayın; tarayıcı bu kararı süre boyunca saklar.
 
