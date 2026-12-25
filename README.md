@@ -1208,6 +1208,14 @@ Dış yapay zekâ asistanları `POST /api/mcp` (durumsuz Streamable HTTP, MCP SD
 - Sınırlar: araçlar yalnızca okur; anahtar yönetimi `/api/account/access-keys`.
 - Firma yönetimi: `core.settings.manage` izinli yöneticiler (bu izin başkalarının anahtarını iptal etmeyi de kapsar) Yönetim > Yapay zekâ erişimi sayfasında firmadaki bütün anahtarları `GET /api/tenant/access-keys` ile listeler, `DELETE /api/tenant/access-keys/{id}` ile iptal eder. İptal denetim kaydına `byAdmin` ile yazılır ve anahtar sahibine e-posta gider; destek üyelikleri iptal edemez. Anahtar üretilince de sahibine e-posta gider (anahtarın kendisi asla gönderilmez).
 
+## Yapay zekâ geçidi ([ADR-0047](docs/adr/0047-yapay-zeka-ajan-kurallari.md) dilim 1, sağlayıcısız iskelet)
+
+`ai` modülü (`src/Modulix.AI`) Modulix'in kendi model çağırması için altyapıdır; gerçek model sağlayıcısı, uç, ekran ve çağıran **yoktur**, hiçbir veri dışarı gitmez. Modül katalogda satılabilir bir modül olarak görünür ama hiçbir firmada kendiliğinden açılmaz. Dış asistan bağlayıcısından (`core.ai-connector.*`) bağımsızdır.
+
+- Geçit (`IAiGateway`) sırayla denetler: tenant bağlamı (erişim anahtarının salt okunur bağlamı reddedilir), modül lisansı (salt okunurda da reddedilir), etkin üyelik (destek üyeliği sayılmaz), `ai.assistant.use` izni, firma ayarı (`core.ai.enabled`, "Yapay zekâ özellikleri açık"; varsayılan kapalı), sağlayıcı, kota.
+- Kota tenant başınadır ve UTC gün/ay ile sayılır: `Ai:Quota:DailyCalls` (100), `MonthlyCalls` (2000), `DailyTokens` (200000), `MonthlyTokens` (3000000). Ayırma tenant başına veritabanı kilidi altında yapılır; model çağrısı işlemin dışındadır (süre sınırı 30 sn). Yarıda kalan çağrının bekleyen satırı kotadan sayılmaya devam eder.
+- Her çağrı kullanım defterine (`core.AiUsage`) ve denetim kaydına yazılır; istem, yanıt ve sağlayıcı hata metni yazılmaz.
+
 ## Onay merkezi (Ç6a, [ADR-0027](docs/adr/0027-kural-ve-is-akisi-altyapisi.md) Dilim 4a)
 
 Firma kendi onay süreçlerini `/yonetim/onay-surecleri` ekranından tanımlar; kullanıcılar `/onaylar` ekranından talep açar, kararlarını verir ve ilerlemeyi izler. API `/api/approvals` altındadır (`definitions`, `overview`, `requests`, `requests/{id}/approve|reject|withdraw|reassign`). İzinler `core.approvals.request`, `core.approvals.decide`, `core.approvals.manage`; karar için izin yetmez, kişi etkin adımın onaycısı olmalıdır ve talep sahibi kendi talebine karar veremez. Teklif ve sözleşme onayları kendi ekranlarında kalır.

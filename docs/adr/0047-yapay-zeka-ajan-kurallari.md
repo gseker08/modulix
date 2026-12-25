@@ -111,6 +111,14 @@ Mimari testler: `Modulix.AI` için proje başvuru kuralı (yalnızca sözleşme 
 
 Her dilim kendi PR'ında, dört + beşinci testle teslim edilir.
 
+**Dilim 1 notu (25 Aralık 2026, kullanıcı kararı: önce sağlayıcısız iskelet):**
+
+- `Modulix.AI` içinde `ai` modülü (izin `ai.assistant.use`), sözleşmeler `Modulix.Core.Contracts.Ai` (`IAiGateway`, `IAiModelProvider`, `IAiUsageLedger`), defter `core.AiUsage`. Varsayılan sağlayıcı yapılandırılmamıştır (`NoAiModelProvider`); gerçek sağlayıcı, HTTP istemcisi, uç, ekran ve çağıran yoktur.
+- ADR-0027'deki `AutomationUsage` ayrıca yazılmaz; yapay zekâ karşılığı `core.AiUsage`'dır.
+- Aç/kapa için yeni ayar yoktur: geçit çekirdeğin mevcut `core.ai.enabled` ayarını ister.
+- KVKK: bugünkü "Evet" yurt dışı aktarım onayı sayılmaz. Gerçek sağlayıcı dilimi ayrı bir onay kaydı ister (Kural 5).
+- Araç beyanı, onay merdiveni ve arayüz bu dilimde yoktur.
+
 ## Açık sorular
 
 1. **Model sağlayıcı ve bölge:** hangi sağlayıcı, hangi veri merkezi, sözleşmede eğitim yasağı. Yurt dışı aktarım için açık rıza mı, standart sözleşme mi (hukuk kararı)?

@@ -25,7 +25,7 @@
 | `Modulix.Shared` | API DTOs + validation rules (only reference of `Modulix.Web`) |
 | `Modulix.Api` | Host; `ModulixModules.cs` registers modules; platform/admin endpoints in feature folders |
 | `Modulix.Web` | Blazor WASM UI |
-| `Modulix.AI` | Project exists but contains **no .cs files** (placeholder) |
+| `Modulix.AI` | `ai` module: model gateway, default "not configured" provider (ADR-0047 slice 1); ledger in `Infrastructure/Ai` |
 
 ## Modules (`IModule`, registered in `src/Modulix.Api/ModulixModules.cs`)
 | Key | Project | Contracts project |
@@ -39,6 +39,7 @@
 | `warehouse` | `Modulix.Modules.Warehouse` | `Modulix.Modules.Warehouse.Contracts` |
 | `fleet` | `Modulix.Modules.Fleet` | `Modulix.Modules.Fleet.Contracts` |
 | `hr` | `Modulix.Modules.Hr` | – |
+| `ai` | `Modulix.AI` (skeleton only; contracts in `Modulix.Core.Contracts.Ai`) | – |
 
 Module endpoints: `IModuleEndpoints` inside the module project (examples `Modulix.Modules.Warehouse/Endpoints`,
 `Modulix.Modules.Hr/Endpoints`). Jobs: `IModule.Jobs` → `IModuleJob` (example `Modulix.Modules.Orders/Lifecycle/OrderJobs`).
@@ -84,5 +85,5 @@ UI pages per module: `src/Modulix.Web/Pages/<Crm|Orders|Support|...>`.
 - `docs/yol-haritasi.md`, `docs/oncelikli-isler.md`, `docs/envanter.md`.
 
 ## Not found / not detected
-- No MVC/Razor Pages, no `.resx`, no E2E tests, no code in `Modulix.AI`.
+- No MVC/Razor Pages, no `.resx`, no E2E tests, no real AI model provider.
 - No `.claude/settings.json` (only `.claude/launch.json` with two API run configs).

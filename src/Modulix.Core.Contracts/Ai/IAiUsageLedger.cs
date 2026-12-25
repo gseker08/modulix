@@ -1,0 +1,36 @@
+namespace Modulix.Core.Contracts.Ai;
+
+/// <summary>Defter satırının durumu.</summary>
+public enum AiCallStatus
+{
+    /// <summary>Kota ayrıldı, sonuç henüz yazılmadı (ya da süreç yarıda kaldı); kotadan sayılır.</summary>
+    Pending = 1,
+
+    Ok = 2,
+    Timeout = 3,
+    ProviderError = 4,
+
+    /// <summary>Çağıran vazgeçti.</summary>
+    Cancelled = 5,
+}
+
+/// <summary>Kota ayırma isteği; <paramref name="ReservedTokens"/> sonuç yazılana kadar kotadan sayılır.</summary>
+public sealed record AiUsageReservation(string Purpose, string Model, int ReservedTokens);
+
+public sealed record AiUsageResult(AiCallStatus Status, int InputTokens, int OutputTokens, int DurationMs);
+
+/// <summary>
+/// Kullanım defterinin kalıcılık portu (ADR-0047 Kural 6 ve 8). Aktif tenant ve üyelik oturumdan okunur. İstem, yanıt ya da sağlayıcı hata
+/// metni bu porta verilmez.
+/// </summary>
+public interface IAiUsageLedger
+{
+    /// <summary>
+    /// Firma kotasında yer varsa bekleyen satırı yazar ve kimliğini döndürür; yoksa <c>null</c>. Kendi işlemini açar: çağıranın bekleyen
+    /// değişikliği ya da açık işlemi varsa <see cref="InvalidOperationException"/>.
+    /// </summary>
+    Task<Guid?> TryReserveAsync(AiUsageReservation reservation, CancellationToken cancellationToken);
+
+    /// <summary>Sonucu ve denetim kaydını tek işlemde yazar.</summary>
+    Task CompleteAsync(Guid usageId, AiUsageResult result, CancellationToken cancellationToken);
+}
