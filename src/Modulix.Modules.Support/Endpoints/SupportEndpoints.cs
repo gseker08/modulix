@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Support.Lifecycle;
 using Modulix.Shared.Support;
@@ -63,6 +64,11 @@ internal static class SupportEndpoints
         }).RequirePermission(SupportModule.Permissions.TicketsRead);
         group.MapPut("/priority-matrix", async (SavePriorityMatrixRequest r, IPriorityMatrixService matrix, CancellationToken ct) =>
         {
+            if (r.Cells is null || r.Cells.Any(c => c is null))
+            {
+                return LocalizedProblems.ValidationProblem("cells", ServerMessages.Validation.Required, StatusCodes.Status422UnprocessableEntity);
+            }
+
             var result = await matrix.SaveAsync([.. r.Cells.Select(c => new PriorityCell(c.Impact, c.Urgency, c.Priority))], ct);
             return result.IsSuccess ? Results.Ok(Map<List<PriorityCellDto>>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(SupportModule.Permissions.SettingsManage);

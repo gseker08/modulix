@@ -259,11 +259,56 @@ public static class AutomationJson
             return JsonSerializer.Deserialize<AutomationDefinition>(json, Options)
                 ?? throw new FormatException("Kural tanımı boş.");
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
+            // NotSupportedException: "type" ayracı olmayan tetikleyici ya da koşul nesnesi.
             throw new FormatException("Kural tanımı çözülemedi: biçim geçersiz.");
         }
     }
 
-    public static AutomationDefinition Deserialize(JsonElement element) => Deserialize(element.GetRawText());
+    /// <summary>
+    /// İstek gövdesinden gelen tanımı çözer. Yalnızca özetin ve doğrulayıcının işleyemeyeceği eksik ya da <c>null</c> parçalar
+    /// <see cref="FormatException"/> olur; yarım taslak (ör. tetikleyicisiz ya da hedef değersiz) kabul edilmeye devam eder ve
+    /// eksiği taslak sorunu olarak görünür.
+    /// </summary>
+    public static AutomationDefinition Deserialize(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            throw new FormatException("Kural tanımı boş.");
+        }
+
+        AutomationDefinition definition = Deserialize(element.GetRawText());
+        if (!IsProcessable(definition))
+        {
+            throw new FormatException("Kural tanımında eksik ya da boş bırakılmış alan var.");
+        }
+
+        return definition;
+    }
+
+    private static bool IsProcessable(AutomationDefinition definition) =>
+        definition.Trigger switch
+        {
+            FieldChangedTrigger changed => changed.Fields is not null && changed.Fields.All(f => f is not null),
+            StatusTransitionTrigger transition => transition.Field is not null,
+            DateRelativeTrigger relative => relative.Field is not null,
+            InactivityTrigger inactivity => inactivity.Relation is not null,
+            _ => true,
+        }
+        && IsProcessable(definition.Condition, inSummary: true)
+        && definition.Actions is not null
+        && definition.Actions.All(step =>
+            step is { Id: not null, Action: not null } && IsProcessable(step.When, inSummary: false));
+
+    // Boş (null) düğümü doğrulayıcı sorun olarak raporlar. Özete yalnızca kural koşulu girer: değer listesi ("değişti" dışında)
+    // ve ilişkinin alt koşulu orada şarttır; adım koşulunda bunları doğrulayıcı sorun olarak gösterir.
+    private static bool IsProcessable(ConditionNode? node, bool inSummary) => node switch
+    {
+        ConditionGroup group => group.Items is not null && group.Items.All(i => IsProcessable(i, inSummary)),
+        ConditionLeaf leaf => leaf.Field is not null
+            && (!inSummary || leaf.Values is not null || leaf.Operator == AutomationOperator.Changed),
+        ConditionRelation relation => relation.Relation is not null && (!inSummary || IsProcessable(relation.Where, inSummary)),
+        _ => true,
+    };
 }

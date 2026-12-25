@@ -136,7 +136,7 @@ public sealed partial class AutomationDefinitionValidator(
                 break;
 
             case ScheduledTrigger scheduled:
-                if (!TimeOfDayPattern().IsMatch(scheduled.TimeOfDay))
+                if (!TimeOfDayPattern().IsMatch(scheduled.TimeOfDay ?? string.Empty))
                 {
                     issues.Add(new("trigger.timeOfDay", "Saat 'SS:dd' biçiminde olmalı (ör. 06:00)."));
                 }

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -184,6 +185,25 @@ public class SectorCatalogApiTests(ModulixApiFactory factory) : IClassFixture<Mo
         // Platform yöneticisi firma bağlamı olmadan tenant seçim uçlarına giremez (firma verisi platformdan görülmez).
         Assert.False((await platform.GetAsync("/api/sectors/selection")).IsSuccessStatusCode);
         Assert.False((await platform.PutAsJsonAsync("/api/sectors/selection", new ActivityIdsRequest([activity.Id]))).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task A_selection_body_without_node_ids_is_a_validation_error_and_permission_is_checked_first()
+    {
+        var (tenant, admin) = await CreateTenantAdminAsync();
+        using var client = await LoginAsync(admin);
+
+        foreach (var body in new[] { "{}", """{"nodeIds":null}""" })
+        {
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            var response = await client.PostAsync("/api/sectors/selection/preview", content);
+            Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{body} => {(int)response.StatusCode}");
+        }
+
+        var nobody = await factory.CreateUserAsync(tenant);
+        using var nobodyClient = await LoginAsync(nobody);
+        using var empty = new StringContent("{}", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.Forbidden, (await nobodyClient.PostAsync("/api/sectors/selection/preview", empty)).StatusCode);
     }
 
     private static string NewCode() => $"t-{Guid.NewGuid():N}"[..14];

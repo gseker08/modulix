@@ -3,6 +3,7 @@ using Modulix.Api.Access;
 using Modulix.Api.Platform;
 using Modulix.Api.Tenancy;
 using Modulix.Api.Users;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Modules;
 using Modulix.Core.Sectors;
 using Modulix.Shared.Sectors;
@@ -111,7 +112,9 @@ public static class SectorEndpoints
         selection.MapGet("/catalog", async (ISectorCatalog service, CancellationToken ct) => ToDto(await service.GetAsync(ct)));
         selection.MapGet("/selection", async (ITenantActivitySelection service, CancellationToken ct) => ToDto(await service.GetAsync(ct)));
         selection.MapPost("/selection/preview", async (ActivityIdsRequest request, ITenantActivitySelection service, CancellationToken ct) =>
-            ToDto(await service.PreviewAsync(request.NodeIds, ct)));
+            request.NodeIds is null
+                ? LocalizedProblems.ValidationProblem("nodeIds", ServerMessages.Validation.Required, StatusCodes.Status400BadRequest)
+                : Results.Ok(ToDto(await service.PreviewAsync(request.NodeIds, ct))));
         selection.MapPut("/selection", (ActivityIdsRequest request, ITenantActivitySelection service, CancellationToken ct) =>
             Run(async () => Results.Ok(ToDto(await service.SaveAsync(request.NodeIds, ct)))));
 
