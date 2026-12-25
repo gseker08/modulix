@@ -75,14 +75,15 @@ internal sealed class TeamService(
         }
 
         // Varsayılan ekibin adı departmandan gelir (ADR-0068); açıklaması değiştirilebilir.
-        if (team.IsDepartmentDefault && !string.Equals(name.Trim(), team.Name, StringComparison.Ordinal))
+        // Ad hiç gönderilmediyse Rename "Ekip adı zorunludur" doğrulama hatasını verir.
+        if (team.IsDepartmentDefault && name is not null && !string.Equals(name.Trim(), team.Name, StringComparison.Ordinal))
         {
             throw DefaultTeamConflict("Departmanın varsayılan ekibi yeniden adlandırılamaz; ad departman adından gelir.");
         }
 
         var members = await MembersAsync(team.Id, cancellationToken);
         var before = Snapshot(team, members);
-        team.Rename(name);
+        team.Rename(name!);
         team.Describe(description);
         await EnsureUniqueNameAsync(team.Name, team.Id, cancellationToken);
         var after = Snapshot(team, members);

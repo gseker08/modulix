@@ -69,6 +69,11 @@ public static class AutomationEndpoints
         group.MapPost("/rules", (CreateAutomationRuleRequest request, IAutomationRuleService service, CancellationToken ct) => RunAsync(async () =>
         {
             var content = ToContent(request.Name, request.Description, request.Priority, request.StopProcessing, request.ActiveFrom, request.ActiveUntil, request.Definition);
+            if (MissingKeys(request.ModuleKey, request.EntityKey) is { } missing)
+            {
+                return missing;
+            }
+
             var detail = await service.CreateAsync(request.ModuleKey, request.EntityKey, content, ct);
             return Results.Created($"/api/automation/rules/{detail.Rule.Id}", ToDto(detail));
         })).RequirePermission(CoreModule.Permissions.ManageAutomation);
@@ -94,6 +99,11 @@ public static class AutomationEndpoints
         group.MapPost("/preview", (PreviewAutomationRequest request, IAutomationPreview preview, CancellationToken ct) => RunAsync(async () =>
         {
             var definition = AutomationJson.Deserialize(request.Definition);
+            if (MissingKeys(request.ModuleKey, request.EntityKey) is { } missing)
+            {
+                return missing;
+            }
+
             var changes = request.Changes is { ValueKind: JsonValueKind.Object } element ? JsonNode.Parse(element.GetRawText())!.AsObject() : null;
             var result = await preview.PreviewAsync(new AutomationPreviewRequest(request.ModuleKey, request.EntityKey, definition, request.RecordId, changes), ct);
             return result.IsSuccess ? Results.Ok(ToDto(result.Value!)) : ToProblem(result.Error!);
@@ -186,6 +196,12 @@ public static class AutomationEndpoints
                 HostMessages.Automation.FixRule);
         }
     }
+
+    // Gövdede modül ya da kayıt türü anahtarı yoksa alan hatası döner.
+    private static IResult? MissingKeys(string? moduleKey, string? entityKey) =>
+        moduleKey is null ? LocalizedProblems.ValidationProblem("moduleKey", ServerMessages.Validation.Required, StatusCodes.Status400BadRequest)
+        : entityKey is null ? LocalizedProblems.ValidationProblem("entityKey", ServerMessages.Validation.Required, StatusCodes.Status400BadRequest)
+        : null;
 
     private static IResult RuleNotFound() => LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Automation.RuleNotFound);
 

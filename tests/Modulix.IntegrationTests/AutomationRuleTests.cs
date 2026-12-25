@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
@@ -311,6 +312,91 @@ public class AutomationRuleTests(AutomationFixture fixture) : IClassFixture<Auto
         Assert.Equal(0, await fixture.Factory.ScalarAsync<int>(tenantB.Id, Sql, id));
         Assert.Equal(0, await fixture.Factory.ScalarAsync<int>(tenantB.Id, VersionSql, id));
         Assert.Equal(0, await fixture.Factory.ScalarAsync<int>(null, Sql, id));
+    }
+
+    [Fact]
+    public async Task Missing_or_null_body_parts_are_validation_errors_and_permission_is_checked_first()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var rule = await CreateRuleAsync(client, Create("Gövde denetimi"));
+        const string Trigger = """{"type":"recordCreated"}""";
+        const string Actions = $$$"""[{"id":"note","action":"{{{NoteAction}}}","parameters":{"text":"x"}}]""";
+        string WithCondition(string condition) => $$"""{"trigger":{{Trigger}},"condition":{{condition}},"actions":{{Actions}}}""";
+        string WithTrigger(string trigger) => $$"""{"trigger":{{trigger}},"actions":{{Actions}}}""";
+        string WithActions(string actions) => $$"""{"trigger":{{Trigger}},"actions":{{actions}}}""";
+        string[] definitions =
+        [
+            "null",
+            "{}",
+            """{"conditions":null}""",
+            WithTrigger("null"),
+            WithTrigger("{}"),
+            WithTrigger("""{"type":"fieldChanged"}"""),
+            WithTrigger("""{"type":"fieldChanged","fields":[null]}"""),
+            WithTrigger("""{"type":"statusTransition"}"""),
+            WithTrigger("""{"type":"scheduled","timeOfDay":null}"""),
+            WithTrigger("""{"type":"dateRelative"}"""),
+            WithTrigger("""{"type":"inactivity"}"""),
+            $$"""{"trigger":{{Trigger}}}""",
+            WithActions("null"),
+            WithActions("[null]"),
+            WithActions("[{}]"),
+            WithCondition("{}"),
+            WithCondition("""{"type":"group","logic":"and"}"""),
+            WithCondition("""{"type":"group","logic":"and","items":[null]}"""),
+            WithCondition("""{"type":"leaf"}"""),
+            WithCondition("""{"type":"leaf","field":"logistics.shipment.status","operator":"eq"}"""),
+            WithCondition("""{"type":"leaf","field":"logistics.shipment.status","operator":"eq","values":[null]}"""),
+            WithCondition("""{"type":"relation","quantifier":"exists"}"""),
+            WithActions($$$"""[{"id":"note","action":"{{{NoteAction}}}","parameters":{"text":"x"},"when":{"type":"group","logic":"and"}}]"""),
+        ];
+
+        var failures = new List<string>();
+        async Task ExpectInvalidAsync(HttpMethod method, string url, string body)
+        {
+            using var request = new HttpRequestMessage(method, url) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            var response = await client.SendAsync(request);
+            if (response.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity))
+            {
+                failures.Add($"{method} {url} {body} => {(int)response.StatusCode}");
+            }
+        }
+
+        const string Keys = $"\"moduleKey\":\"{Logistics}\",\"entityKey\":\"{Shipment}\"";
+        var targets = new (HttpMethod Method, string Url, string Prefix)[]
+        {
+            (HttpMethod.Post, "/api/automation/rules", $"{Keys},\"name\":\"n\","),
+            (HttpMethod.Put, $"/api/automation/rules/{rule.Rule.Id}", "\"name\":\"n\","),
+            (HttpMethod.Post, "/api/automation/preview", $"{Keys},"),
+        };
+        foreach (var (method, url, prefix) in targets)
+        {
+            await ExpectInvalidAsync(method, url, "{}");
+            await ExpectInvalidAsync(method, url, $$"""{{{prefix}}"priority":1}""");
+            foreach (var definition in definitions)
+            {
+                await ExpectInvalidAsync(method, url, $$"""{{{prefix}}"definition":{{definition}}}""");
+            }
+        }
+
+        var valid = JsonSerializer.Serialize(Definition(), AutomationJson.Options);
+        await ExpectInvalidAsync(HttpMethod.Post, "/api/automation/rules", "{\"name\":\"n\",\"definition\":" + valid + "}");
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+
+        // Parametresi olmayan adım taslak olarak kabul edilmeye devam eder (eksik parametre yayında sorun olarak görünür).
+        var draft = await CreateRuleAsync(client, Create("Parametresiz") with
+        {
+            Definition = JsonDocument.Parse(WithActions($$$"""[{"id":"note","action":"{{{NoteAction}}}"}]""")).RootElement,
+        });
+        Assert.NotEmpty(draft.DraftIssues);
+
+        // Yetki denetimi gövde doğrulamasından önce kalır.
+        var reader = await fixture.Factory.CreateUserAsync(tenant);
+        await fixture.Factory.CreateRoleAsync(tenant.Id, ReadOnlyPermissions, reader);
+        using var readerClient = await LoginAsync(reader);
+        using var empty = new StringContent("{}", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsync("/api/automation/rules", empty)).StatusCode);
     }
 
     [Fact]

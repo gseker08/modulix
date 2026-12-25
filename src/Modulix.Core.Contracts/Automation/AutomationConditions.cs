@@ -259,11 +259,56 @@ public static class AutomationJson
             return JsonSerializer.Deserialize<AutomationDefinition>(json, Options)
                 ?? throw new FormatException("Kural tanımı boş.");
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
+            // NotSupportedException: "type" ayracı olmayan tetikleyici ya da koşul nesnesi.
             throw new FormatException("Kural tanımı çözülemedi: biçim geçersiz.");
         }
     }
 
-    public static AutomationDefinition Deserialize(JsonElement element) => Deserialize(element.GetRawText());
+    /// <summary>
+    /// İstek gövdesinden gelen tanımı çözer: eksik ya da <c>null</c> bırakılan iç nesne, liste ve metinler de
+    /// <see cref="FormatException"/> olur (doğrulayıcı ve özet bunların dolu olduğunu varsayar).
+    /// </summary>
+    public static AutomationDefinition Deserialize(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            throw new FormatException("Kural tanımı boş.");
+        }
+
+        AutomationDefinition definition = Deserialize(element.GetRawText());
+        if (!IsComplete(definition))
+        {
+            throw new FormatException("Kural tanımında eksik ya da boş bırakılmış alan var.");
+        }
+
+        return definition;
+    }
+
+    private static bool IsComplete(AutomationDefinition definition) =>
+        definition.Trigger is not null
+        && definition.Trigger switch
+        {
+            FieldChangedTrigger changed => IsFilled(changed.Fields),
+            StatusTransitionTrigger transition => transition.Field is not null && transition.To is not null,
+            ScheduledTrigger scheduled => scheduled.TimeOfDay is not null,
+            DateRelativeTrigger relative => relative.Field is not null,
+            InactivityTrigger inactivity => inactivity.Relation is not null,
+            _ => true,
+        }
+        && (definition.Condition is null || IsComplete(definition.Condition))
+        && definition.Actions is not null
+        && definition.Actions.All(step =>
+            step is { Id: not null, Action: not null } && (step.When is null || IsComplete(step.When)));
+
+    private static bool IsComplete(ConditionNode? node) => node switch
+    {
+        ConditionGroup group => group.Items is not null && group.Items.All(IsComplete),
+        ConditionLeaf leaf => leaf.Field is not null && IsFilled(leaf.Values),
+        ConditionRelation relation => relation.Relation is not null && (relation.Where is null || IsComplete(relation.Where)),
+        _ => false,
+    };
+
+    private static bool IsFilled(IReadOnlyList<string>? values) => values is not null && values.All(v => v is not null);
 }
