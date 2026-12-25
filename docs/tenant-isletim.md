@@ -104,8 +104,8 @@ kullanıcıyla (`APP_UID`, `src/Modulix.Api/Dockerfile`) çalışır; dosyayı o
 yalnızca oluşturan kullanıcıya açık yazar, bu yüzden sahipliği konteyner kullanıcısına verin:
 
 ```bash
-mkdir -m 755 certs
-mv modulix-dp.pfx certs/
+sudo mkdir -p certs && sudo chmod 755 certs   # klasörü Docker daha önce root olarak oluşturmuş olabilir
+sudo mv modulix-dp.pfx certs/
 app_uid=$(docker run --rm mcr.microsoft.com/dotnet/aspnet:10.0 printenv APP_UID)
 sudo chown "$app_uid" certs/modulix-dp.pfx
 sudo chmod 400 certs/modulix-dp.pfx

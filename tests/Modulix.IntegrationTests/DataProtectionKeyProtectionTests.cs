@@ -371,11 +371,12 @@ public sealed class DataProtectionKeyProtectionTests(ModulixApiFactory factory) 
     /// Komut satırı komutları Production'da sertifikasız ve kaçışsız çalışır (web sunucusu başlamaz). İkisi de veritabanını değiştirmez:
     /// şifreleme komutu sertifikasız reddeder; var olmayan kişinin yöneticiliğini kaldırmak işlemsizdir.
     /// </summary>
+    // Beklenen parçalar ASCII: alt sürecin konsol kodlaması (Windows) Türkçe harfleri bozabilir.
     [Theory]
-    [InlineData(1, "hiçbir anahtar değiştirilmedi", "dataprotection-encrypt-keys")]
-    [InlineData(0, "değişiklik yapılmadı", "platform-admin", "kimse-yok@ornek.invalid", "--remove")]
+    [InlineData(1, "CertificatePath", "dataprotection-encrypt-keys")]
+    [InlineData(0, "kimse-yok@ornek.invalid", "platform-admin", "kimse-yok@ornek.invalid", "--remove")]
     // Yüklenemeyen sertifika: uygulama kurulurken hata verir (çıkış kodu işletim sistemine göre değişir, sıfır değildir).
-    [InlineData(null, "bulunamadı", "dataprotection-encrypt-keys", "--DataProtection:CertificatePath=/yok/modulix.pfx")]
+    [InlineData(null, "modulix.pfx", "dataprotection-encrypt-keys", "--DataProtection:CertificatePath=/yok/modulix.pfx")]
     public async Task Command_line_runs_in_production_without_certificate(int? exitCode, string expected, params string[] args)
     {
         var options = factory.Services.GetRequiredService<ModulixDatabaseOptions>();
