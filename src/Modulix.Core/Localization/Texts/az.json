@@ -593,7 +593,7 @@
   "account.accessKeys.guide.address": "MCP ünvanı:",
   "account.accessKeys.guide.noAddress": "Ünvan konfiqurasiya edilməyib, administratora müraciət edin.",
   "account.accessKeys.guide.header": "Sorğu başlığı:",
-  "account.accessKeys.guide.reads": "Köməkçi açıq modullarınızda oxumaq icazəniz olan qeydləri oxuya bilər: CRM (şirkət, şəxs, potensial müştəri, fürsət, fəaliyyət, təklif, məhsul, rəqib), Logistika (daşıma sorğusu, göndəriş, reys, marşrut), dəstək sorğusu, sifariş və təhvil, stok qələmi və anbar obyekti, nəqliyyat vasitəsi və texniki xidmət qeydi, kampaniya. Mühasibat və HR qeydlərini oxuya bilməz. Yalnız oxuyur və sizin səlahiyyətinizlə məhdudlaşır.",
+  "account.accessKeys.guide.reads": "Köməkçi açıq modullarınızda oxumaq icazəniz olan qeydləri oxuya bilər: CRM (şirkət, şəxs, potensial müştəri, fürsət, fəaliyyət, təklif, məhsul, rəqib), Logistika (daşıma sorğusu, göndəriş, reys, marşrut), sifariş və təhvil, stok qələmi və anbar obyekti, nəqliyyat vasitəsi və texniki xidmət qeydi, kampaniya. Dəstək sorğularını, Mühasibat və HR qeydlərini oxuya bilməz. Yalnız oxuyur və sizin səlahiyyətinizlə məhdudlaşır.",
   "account.accessKeys.guide.step1": "Köməkçinizdə \"MCP serveri / xüsusi bağlayıcı əlavə et\" seçimini seçin.",
   "account.accessKeys.guide.step2": "Yuxarıdakı ünvanı və Authorization başlığını daxil edin.",
   "account.accessKeys.guide.step3": "Bağlantını list_record_types ilə yoxlayın.",

@@ -20,7 +20,6 @@ using Modulix.Shared.Marketing;
 using Modulix.Shared.Orders;
 using Modulix.Shared.Records;
 using Modulix.Shared.Settings;
-using Modulix.Shared.Support;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -116,7 +115,7 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
 
     private static readonly string[] AddedTypes =
     [
-        "crm.quote", "crm.product", "crm.competitor", "logistics.trip", "logistics.lane", "support.ticket", "orders.order", "orders.delivery",
+        "crm.quote", "crm.product", "crm.competitor", "logistics.trip", "logistics.lane", "orders.order", "orders.delivery",
         "warehouse.stock-item", "warehouse.facility", "fleet.vehicle", "fleet.maintenance", "marketing.campaign",
     ];
 
@@ -137,6 +136,8 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         var all = await CallAsync(s.Keyed, s.Key, "list_record_types", new JsonObject());
         // Eklenen her tür listede.
         Assert.Subset(TypeKeys(all.Json!).ToHashSet(), AddedTypes.ToHashSet());
+        // Destek modülü açıkken de talep türü beyanlı değildir.
+        Assert.DoesNotContain("support.ticket", TypeKeys(all.Json!));
 
         var (_, key) = await MemberKeyAsync(s, [LeadsRead], Scope.All);
         var limited = await CallAsync(s.Keyed, key, "list_record_types", new JsonObject());
@@ -144,20 +145,15 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
     }
 
     [Fact]
-    public async Task Added_crm_and_support_records_are_found_by_search_and_get()
+    public async Task Added_crm_records_are_found_by_search_and_get()
     {
-        var s = await StartAsync(modules: ["crm", "support"]);
-        CompanyDto company = await CreateCompanyAsync(s.Admin, $"Destek {Guid.NewGuid():N}"[..20]);
+        var s = await StartAsync();
         ProductDto product = await CreateProductAsync(s.Admin);
         var competitor = await s.Admin.PostAsJsonAsync("/api/crm/competitors", new SaveCompetitorRequest($"Rakip {Guid.NewGuid():N}"[..20]));
         Assert.True(competitor.StatusCode == HttpStatusCode.Created, await competitor.Content.ReadAsStringAsync());
-        Guid partyId = await factory.ScalarAsync<Guid>(s.Tenant.Id, "SELECT PartyId FROM crm.Companies WHERE Id = @id", ("@id", company.Id));
-        var ticket = await s.Admin.PostAsJsonAsync("/api/support/tickets", new SaveTicketRequest(Subject: "Cihaz açılmıyor", PartyId: partyId));
-        Assert.True(ticket.StatusCode == HttpStatusCode.Created, await ticket.Content.ReadAsStringAsync());
 
         await AssertSearchAndGetAsync(s, "crm.product", product.Id);
         await AssertSearchAndGetAsync(s, "crm.competitor", (await competitor.Content.ReadFromJsonAsync<CompetitorDto>())!.Id);
-        await AssertSearchAndGetAsync(s, "support.ticket", (await ticket.Content.ReadFromJsonAsync<TicketDto>())!.Id);
     }
 
     [Fact]
@@ -309,22 +305,20 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
     }
 
     [Theory]
-    [InlineData("support.ticket")]
+    [InlineData("crm.competitor")]
     [InlineData("warehouse.stock-item")]
     [InlineData("fleet.maintenance")]
     public async Task Member_without_read_permission_cannot_search_or_get_added_types(string type)
     {
-        var s = await StartAsync(modules: ["crm", "support", "warehouse", "fleet"]);
+        var s = await StartAsync(modules: ["crm", "warehouse", "fleet"]);
         string marker = $"Gizli {Guid.NewGuid():N}"[..20];
         Guid id;
         switch (type)
         {
-            case "support.ticket":
-                CompanyDto company = await CreateCompanyAsync(s.Admin, $"Destek {Guid.NewGuid():N}"[..20]);
-                Guid partyId = await factory.ScalarAsync<Guid>(s.Tenant.Id, "SELECT PartyId FROM crm.Companies WHERE Id = @id", ("@id", company.Id));
-                var ticket = await s.Admin.PostAsJsonAsync("/api/support/tickets", new SaveTicketRequest(Subject: marker, PartyId: partyId));
-                Assert.True(ticket.StatusCode == HttpStatusCode.Created, await ticket.Content.ReadAsStringAsync());
-                id = (await ticket.Content.ReadFromJsonAsync<TicketDto>())!.Id;
+            case "crm.competitor":
+                var competitor = await s.Admin.PostAsJsonAsync("/api/crm/competitors", new SaveCompetitorRequest(marker));
+                Assert.True(competitor.StatusCode == HttpStatusCode.Created, await competitor.Content.ReadAsStringAsync());
+                id = (await competitor.Content.ReadFromJsonAsync<CompetitorDto>())!.Id;
                 break;
             case "warehouse.stock-item":
                 id = (await PostRecordAsync(s.Admin, "/api/records/warehouse.stock-item",
@@ -424,6 +418,7 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
 
     [Theory]
     [InlineData("core.tenant-setting")]
+    [InlineData("support.ticket")]
     [InlineData("crm.quote-line")]
     [InlineData("warehouse.stock-balance")]
     [InlineData("marketing.segment")]
