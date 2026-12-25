@@ -196,7 +196,7 @@ public sealed class RecordPipeline(
 
         // Reddedilen oluşturmanın hazırladığı satırlar (kayıt, denetim, olay) bekleyenlerde kalmamalı: aynı kapsamdaki sonraki bir kaydetme
         // (içe aktarmanın sıradaki satırı, toplu işlem) onları da yazardı.
-        using IPendingAdditions additions = unitOfWork.TrackAdditions();
+        using IPendingChanges changes = unitOfWork.TrackChanges();
         bool saved = false;
         try
         {
@@ -245,7 +245,7 @@ public sealed class RecordPipeline(
         {
             if (!saved)
             {
-                additions.Discard();
+                changes.Discard();
             }
         }
     }
@@ -323,6 +323,10 @@ public sealed class RecordPipeline(
         // Güncelleme de belge numarası alabilir (ör. fişi kesinleştirme, ADR-0049): sayaç kayıtla aynı işlemde kesinleşir. Kaydetme çakışırsa
         // (aynı kayıt aynı anda iki kez güncellenirse) işlem commit edilmeden atılır ve numara boşa harcanmaz. Dış işlem varsa yenisi açılmaz.
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+
+        // Reddedilen güncellemenin değiştirdiği satırlar da bekleyenlerde kalmamalı; depo kaydı bu çağrıdan sonra yükleyip değiştirir.
+        using IPendingChanges changes = unitOfWork.TrackChanges();
+        bool saved = false;
         try
         {
             var updated = await store.UpdateAsync(id, values, command.ExpectedVersion, cancellationToken);
@@ -354,6 +358,7 @@ public sealed class RecordPipeline(
                 await transaction.CommitAsync(cancellationToken);
             }
 
+            saved = true;
             return RecordResult<RecordData>.Ok(Present(updated, hidden, custom));
         }
         catch (RecordValidationException invalid)
@@ -368,6 +373,13 @@ public sealed class RecordPipeline(
         catch (RecordConflictException conflict)
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, conflict.ServerMessage);
+        }
+        finally
+        {
+            if (!saved)
+            {
+                changes.Discard();
+            }
         }
     }
 
@@ -388,6 +400,8 @@ public sealed class RecordPipeline(
 
         RecordData before = found!;
 
+        using IPendingChanges changes = unitOfWork.TrackChanges();
+        bool saved = false;
         try
         {
             if (!await store.DeleteAsync(record.Id, expectedVersion, cancellationToken))
@@ -398,6 +412,7 @@ public sealed class RecordPipeline(
             await RemoveSharesAsync(tenant!, store, record.Id, cancellationToken);
             Record(tenant!, source, before.EntityKey, before.Id, AuditAction.Deleted, DomainEventTypes.RecordDeleted, before.Values, after: null, before.Version + 1, reason: null, CompanyIdOf(store, before.Values));
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            saved = true;
             return RecordResult<bool>.Ok(true);
         }
         catch (RecordAccessDeniedException denied)
@@ -408,6 +423,13 @@ public sealed class RecordPipeline(
         catch (RecordConflictException conflict)
         {
             return RecordResult<bool>.Fail(RecordErrorCode.Conflict, conflict.ServerMessage);
+        }
+        finally
+        {
+            if (!saved)
+            {
+                changes.Discard();
+            }
         }
     }
 
@@ -451,6 +473,8 @@ public sealed class RecordPipeline(
         }
 
         var (tenant, store, mergeable) = (prepared.Tenant!, prepared.Store!, prepared.Mergeable!);
+        using IPendingChanges changes = unitOfWork.TrackChanges();
+        bool saved = false;
         try
         {
             // Çözülemeyen bağlılık varsa hiçbir şey hazırlanmaz (kısmi birleştirme olmaz).
@@ -484,6 +508,7 @@ public sealed class RecordPipeline(
                 outcome.SourceBefore.Values, gone, outcome.SourceBefore.Version + 1, reason: null, CompanyIdOf(store, outcome.SourceBefore.Values));
             await RemoveSharesAsync(tenant, store, request.SourceId, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            saved = true;
             return RecordResult<MergeResult>.Ok(new MergeResult(outcome.TargetAfter, request.SourceId, [.. outcome.Impacts, .. plan.Impacts]));
         }
         catch (RecordValidationException invalid)
@@ -493,6 +518,13 @@ public sealed class RecordPipeline(
         catch (RecordConflictException conflict)
         {
             return RecordResult<MergeResult>.Fail(RecordErrorCode.Conflict, conflict.ServerMessage);
+        }
+        finally
+        {
+            if (!saved)
+            {
+                changes.Discard();
+            }
         }
     }
 

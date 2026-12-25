@@ -1,6 +1,7 @@
 using Modulix.Core.Contracts.Authorization;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Events;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Customization;
@@ -260,6 +261,93 @@ public class RecordPipelineTests
         Assert.True(result.IsSuccess);
         Assert.Equal(0, _unitOfWork.Discards);
     }
+
+    [Fact]
+    public async Task An_update_that_moves_the_record_out_of_scope_discards_its_changes()
+    {
+        Guid id = await CreatedIdAsync();
+        _inScope = false;
+        _store.VisibleTexts = ["a"];
+
+        var result = await Pipeline().UpdateAsync(new RecordCommand(Entity, id, new JsonObject { ["text"] = "b" }), default);
+
+        Assert.Equal(RecordErrorCode.ValidationFailed, result.Error!.Code);
+        Assert.Equal(1, _unitOfWork.Discards);
+    }
+
+    [Theory]
+    [InlineData("conflict", RecordErrorCode.Conflict)]
+    [InlineData("validation", RecordErrorCode.ValidationFailed)]
+    [InlineData("denied", RecordErrorCode.PermissionDenied)]
+    public async Task A_rejected_update_or_delete_discards_what_it_prepared(string failure, RecordErrorCode expected)
+    {
+        Guid id = await CreatedIdAsync();
+        if (failure == "conflict")
+        {
+            _unitOfWork.FailWith = new RecordConflictException("çakışma");
+        }
+        else
+        {
+            _store.FailWith = failure == "validation"
+                ? new RecordValidationException([new RecordFieldError("text", "geçersiz")])
+                : new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+
+        var update = await Pipeline().UpdateAsync(new RecordCommand(Entity, id, new JsonObject { ["text"] = "b" }), default);
+        Assert.Equal(expected, update.Error!.Code);
+        Assert.Equal(1, _unitOfWork.Discards);
+
+        // Silme doğrulama hatasını sonuca çevirmez (istisna yükselir); hazırlanan değişiklikler yine atılır.
+        if (failure == "validation")
+        {
+            await Assert.ThrowsAsync<RecordValidationException>(() => Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default));
+        }
+        else
+        {
+            var delete = await Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default);
+            Assert.Equal(expected, delete.Error!.Code);
+        }
+
+        Assert.Equal(2, _unitOfWork.Discards);
+    }
+
+    [Fact]
+    public async Task A_delete_that_finds_nothing_to_delete_discards_what_it_prepared()
+    {
+        Guid id = await CreatedIdAsync();
+        _store.DeleteMisses = true;
+
+        var result = await Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default);
+
+        Assert.Equal(RecordErrorCode.NotFound, result.Error!.Code);
+        Assert.Equal(1, _unitOfWork.Discards);
+    }
+
+    [Fact]
+    public async Task An_unexpected_failure_also_discards_what_it_prepared()
+    {
+        Guid id = await CreatedIdAsync();
+        _unitOfWork.FailWith = new InvalidOperationException("beklenmeyen");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Pipeline().UpdateAsync(new RecordCommand(Entity, id, new JsonObject { ["text"] = "b" }), default));
+
+        Assert.Equal(1, _unitOfWork.Discards);
+    }
+
+    [Fact]
+    public async Task A_saved_update_and_delete_discard_nothing()
+    {
+        Guid id = await CreatedIdAsync();
+
+        Assert.True((await Pipeline().UpdateAsync(new RecordCommand(Entity, id, new JsonObject { ["text"] = "b" }), default)).IsSuccess);
+        Assert.True((await Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default)).IsSuccess);
+
+        Assert.Equal(0, _unitOfWork.Discards);
+    }
+
+    private async Task<Guid> CreatedIdAsync() =>
+        (await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "a" }), default)).Value!.Id;
 
     [Fact]
     public async Task Record_out_of_scope_looks_like_not_found()
@@ -697,6 +785,17 @@ public class RecordPipelineTests
 
         public RecordQuery? LastQuery { get; private set; }
 
+        /// <summary>Güncelleme ve silmede depo bu hatayı atar.</summary>
+        public Exception? FailWith { get; set; }
+
+        public bool DeleteMisses { get; set; }
+
+        /// <summary>Sahip kapsamı uygulanırken görünen kayıtların metni; null ise hiçbiri.</summary>
+        public HashSet<string>? VisibleTexts { get; set; }
+
+        public Task<bool> IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+            Task.FromResult(VisibleTexts?.Contains(record.Values["text"]!.GetValue<string>()) == true);
+
         public IReadOnlyList<RecordFieldError> Validate(RecordOperation operation, JsonObject values) =>
             values.ContainsKey("text") ? [] : [new RecordFieldError("text", "Zorunlu.")];
 
@@ -718,6 +817,11 @@ public class RecordPipelineTests
 
         public Task<RecordData?> UpdateAsync(Guid id, JsonObject values, long? expectedVersion, CancellationToken cancellationToken)
         {
+            if (FailWith is not null)
+            {
+                throw FailWith;
+            }
+
             if (!Records.TryGetValue(id, out var current))
             {
                 return Task.FromResult<RecordData?>(null);
@@ -735,8 +839,15 @@ public class RecordPipelineTests
             return Task.FromResult<RecordData?>(updated);
         }
 
-        public Task<bool> DeleteAsync(Guid id, long? expectedVersion, CancellationToken cancellationToken) =>
-            Task.FromResult(Records.Remove(id));
+        public Task<bool> DeleteAsync(Guid id, long? expectedVersion, CancellationToken cancellationToken)
+        {
+            if (FailWith is not null)
+            {
+                throw FailWith;
+            }
+
+            return Task.FromResult(!DeleteMisses && Records.Remove(id));
+        }
     }
 
     private sealed class FakeAudit : IAuditWriter
@@ -772,9 +883,9 @@ public class RecordPipelineTests
 
         public int Discards { get; private set; }
 
-        public IPendingAdditions TrackAdditions() => new Additions(this);
+        public IPendingChanges TrackChanges() => new Changes(this);
 
-        private sealed class Additions(FakeUnitOfWork owner) : IPendingAdditions
+        private sealed class Changes(FakeUnitOfWork owner) : IPendingChanges
         {
             public void Discard() => owner.Discards++;
 
