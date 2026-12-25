@@ -242,23 +242,25 @@ public interface IUnitOfWork
     Task<IUnitOfWorkTransaction?> BeginTransactionAsync(CancellationToken cancellationToken) => Task.FromResult<IUnitOfWorkTransaction?>(null);
 
     /// <summary>
-    /// Bu çağrıdan sonra yazılmak üzere eklenen yeni satırları (kayıt, denetim, olay) izlemeye başlar. İşlem başarısız olursa
-    /// <see cref="IPendingAdditions.Discard"/> bunları bekleyenlerden çıkarır; yoksa aynı kapsamdaki sonraki bir kaydetme reddedilen
-    /// kaydı da yazardı. Varsayılan: bekleyen satır tutmayan birim (testler).
+    /// Bu çağrıdan sonra bekleyenlerde oluşan değişiklikleri (ekleme, güncelleme, silme; kayıt, denetim, olay) izlemeye başlar. İşlem
+    /// başarısız olursa <see cref="IPendingChanges.Discard"/> bunları geri alır; yoksa aynı kapsamdaki sonraki bir kaydetme reddedilen
+    /// işlemi de yazardı. Varsayılan: bekleyen satır tutmayan birim (testler).
     /// </summary>
-    IPendingAdditions TrackAdditions() => NoPendingAdditions.Instance;
+    IPendingChanges TrackChanges() => NoPendingChanges.Instance;
 }
 
-/// <summary><see cref="IUnitOfWork.TrackAdditions"/> ile başlayan izleme; atılınca izleme biter.</summary>
-public interface IPendingAdditions : IDisposable
+/// <summary><see cref="IUnitOfWork.TrackChanges"/> ile başlayan izleme; atılınca izleme biter.</summary>
+public interface IPendingChanges : IDisposable
 {
-    /// <summary>İzleme başladığından beri eklenen ve henüz yazılmamış satırları bekleyenlerden çıkarır.</summary>
+    /// <summary>
+    /// İzleme başladığından beri oluşan ve henüz yazılmamış değişiklikleri geri alır; izleme öncesinde bekleyen değişiklikler kalır.
+    /// </summary>
     void Discard();
 }
 
-internal sealed class NoPendingAdditions : IPendingAdditions
+internal sealed class NoPendingChanges : IPendingChanges
 {
-    public static readonly NoPendingAdditions Instance = new();
+    public static readonly NoPendingChanges Instance = new();
 
     public void Discard()
     {

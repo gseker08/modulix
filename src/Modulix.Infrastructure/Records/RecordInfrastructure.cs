@@ -224,47 +224,124 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
         public ValueTask DisposeAsync() => transaction.DisposeAsync();
     }
 
-    public IPendingAdditions TrackAdditions() => new PendingAdditions(db);
+    public IPendingChanges TrackChanges() => new PendingChanges(db);
 
     /// <summary>
-    /// İzleme süresince bağlama eklenen (Added) satırları toplar. <see cref="Discard"/> hâlâ yazılmamış olanları izleyiciden çıkarır;
-    /// izleme başlamadan önce bekleyen ya da yüklenmiş varlıklara dokunmaz.
+    /// İzleme süresince oluşan değişiklikleri <see cref="Discard"/> ile geri alır. İlk kez izlenen satırlar izleyiciden çıkarılır (sonraki
+    /// okuma veritabanından taze yükler); önceden izlenen satırlar yerinde eski haline döner (çağıran referans tutuyor olabilir).
+    /// İzleme öncesinde bekleyen ekleme, güncelleme ve silmeler başlangıçtaki halleriyle kalır.
     /// </summary>
-    private sealed class PendingAdditions : IPendingAdditions
+    private sealed class PendingChanges : IPendingChanges
     {
         private readonly ModulixDbContext _db;
-        private readonly List<EntityEntry> _added = [];
+        private readonly List<Dirty> _dirty;
+        private readonly List<EntityEntry> _tracked = [];
 
-        public PendingAdditions(ModulixDbContext db)
+        public PendingChanges(ModulixDbContext db)
         {
             _db = db;
+
+            // Zaten bekleyen satırlar işlem tarafından yeniden değiştirilirse durum olayı doğmaz; başlangıç halleri kopyalanır.
+            _dirty = [.. db.ChangeTracker.Entries()
+                .Where(e => e.State != EntityState.Unchanged)
+                .Select(e => new Dirty(
+                    e,
+                    e.State,
+                    e.OriginalValues.Clone(),
+                    e.CurrentValues.Clone(),
+                    [.. e.Properties.Where(p => p.IsModified).Select(p => p.Metadata.Name)]))];
             _db.ChangeTracker.Tracked += OnTracked;
-            _db.ChangeTracker.StateChanged += OnStateChanged;
         }
 
         public void Discard()
         {
-            HashSet<EntityEntry> done = [];
-            foreach (EntityEntry entry in _added)
+            // Geri alma sırasında EF bağımlı satırları kendiliğinden silmesin ya da ilişkiyi kopmuş saymasın.
+            CascadeTiming cascade = _db.ChangeTracker.CascadeDeleteTiming;
+            CascadeTiming orphans = _db.ChangeTracker.DeleteOrphansTiming;
+            _db.ChangeTracker.CascadeDeleteTiming = CascadeTiming.Never;
+            _db.ChangeTracker.DeleteOrphansTiming = CascadeTiming.Never;
+            try
             {
-                Detach(entry, done);
+                // Depo DetectChanges'ten önce hata atmış olabilir: değişen varlık henüz Unchanged görünür.
+                _db.ChangeTracker.DetectChanges();
+
+                HashSet<object> dirty = new(_dirty.Select(d => d.Entry.Entity), ReferenceEqualityComparer.Instance);
+                HashSet<EntityEntry> done = [];
+                foreach (EntityEntry entry in _tracked)
+                {
+                    if (!dirty.Contains(entry.Entity))
+                    {
+                        Detach(entry, done);
+                    }
+                }
+
+                _tracked.Clear();
+
+                foreach (EntityEntry entry in _db.ChangeTracker.Entries().ToList())
+                {
+                    if (entry.State != EntityState.Unchanged && !dirty.Contains(entry.Entity))
+                    {
+                        entry.CurrentValues.SetValues(entry.OriginalValues);
+                        entry.State = EntityState.Unchanged;
+                    }
+                }
+
+                foreach (Dirty before in _dirty)
+                {
+                    Restore(before);
+                }
+            }
+            catch
+            {
+                // Geri alma yarıda kalırsa (depo izleyiciyi tutarsız bıraktıysa) reddedilen değişiklik bekleyenlerde kalmamalı: izleyici
+                // bütünüyle boşaltılır ve hata çağırana yükselir; sessizce devam edilmez.
+                _db.ChangeTracker.Clear();
+                throw;
+            }
+            finally
+            {
+                _db.ChangeTracker.CascadeDeleteTiming = cascade;
+                _db.ChangeTracker.DeleteOrphansTiming = orphans;
+            }
+        }
+
+        private static void Restore(Dirty before)
+        {
+            EntityEntry entry = before.Entry;
+            if (before.State == EntityState.Modified)
+            {
+                // Özgün değerler korunur: yalnız başlangıçta değişmiş olan alanlar yeniden değişmiş sayılır.
+                entry.State = EntityState.Unchanged;
+                entry.OriginalValues.SetValues(before.Original);
+                entry.CurrentValues.SetValues(before.Current);
+                entry.State = EntityState.Modified;
+                foreach (PropertyEntry property in entry.Properties)
+                {
+                    if (!before.Modified.Contains(property.Metadata.Name) && property.IsModified)
+                    {
+                        property.IsModified = false;
+                    }
+                }
+
+                return;
             }
 
-            _added.Clear();
+            entry.CurrentValues.SetValues(before.Current);
+            entry.State = before.State;
         }
 
         // Sahibi çıkarılan bağımlı satır hâlâ izleniyorsa EF zorunlu ilişkiyi koparılmış sayıp hata verir (ör. Party → Company);
-        // bu yüzden bir satırdan önce, bu izlemede eklenip ona yabancı anahtarla bağlanan satırlar çıkarılır.
+        // bu yüzden bir satırdan önce, bu izlemede izlenmeye başlayıp ona yabancı anahtarla bağlanan satırlar çıkarılır.
         private void Detach(EntityEntry entry, HashSet<EntityEntry> done)
         {
-            if (!done.Add(entry) || entry.State != EntityState.Added)
+            if (!done.Add(entry) || entry.State == EntityState.Detached)
             {
                 return;
             }
 
-            foreach (EntityEntry other in _added)
+            foreach (EntityEntry other in _tracked)
             {
-                if (!done.Contains(other) && other.State == EntityState.Added && DependsOn(other, entry))
+                if (!done.Contains(other) && other.State != EntityState.Detached && DependsOn(other, entry))
                 {
                     Detach(other, done);
                 }
@@ -288,28 +365,12 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
             return false;
         }
 
-        public void Dispose()
-        {
-            _db.ChangeTracker.Tracked -= OnTracked;
-            _db.ChangeTracker.StateChanged -= OnStateChanged;
-        }
+        public void Dispose() => _db.ChangeTracker.Tracked -= OnTracked;
 
-        private void OnTracked(object? sender, EntityTrackedEventArgs e)
-        {
-            if (e.Entry.State == EntityState.Added)
-            {
-                _added.Add(e.Entry);
-            }
-        }
+        private void OnTracked(object? sender, EntityTrackedEventArgs e) => _tracked.Add(e.Entry);
 
-        private void OnStateChanged(object? sender, EntityStateChangedEventArgs e)
-        {
-            // Önce iliştirilip sonra eklenen (ör. gezinti düzeltmesiyle) varlıklar.
-            if (e.NewState == EntityState.Added)
-            {
-                _added.Add(e.Entry);
-            }
-        }
+        private sealed record Dirty(
+            EntityEntry Entry, EntityState State, PropertyValues Original, PropertyValues Current, HashSet<string> Modified);
     }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)

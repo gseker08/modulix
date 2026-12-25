@@ -16191,7 +16191,7 @@
   "server.import.required-value": "{0} cannot be empty.",
   "server.import.number-expected": "{0} must be a number; use a comma for decimals (e.g. 1.234,56).",
   "server.import.date-expected": "{0} must be in dd.mm.yyyy format.",
-  "server.import.yes-no-expected": "{0} must be Evet (yes) or Hayır (no).",
+  "server.import.yes-no-expected": "{0} must be Yes or No.",
   "server.import.choice-unknown": "The {0} value is not in the list.",
   "server.import.choices-unknown": "One of the {0} values is not in the list.",
   "server.import.column-repeated": "The '{0}' column appears more than once in the file.",

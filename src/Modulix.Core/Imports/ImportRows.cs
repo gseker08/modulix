@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Localization;
+using Modulix.Core.Settings;
 
 namespace Modulix.Core.Imports;
 
@@ -24,6 +26,25 @@ public sealed record ImportRowProblem(string? ColumnKey, string Code, ImportIssu
 public static partial class ImportRows
 {
     private static readonly string[] DateFormats = ["dd.MM.yyyy", "d.M.yyyy", "yyyy-MM-dd"];
+
+    // Evet/hayır hücresi desteklenen her dilde yazılabilir: sözcükler sözlüklerden gelir (sütun başlıkları gibi, dosyayı hazırlayanın dili
+    // koşuyu başlatanınkinden farklı olabilir). Kısaltmalar ve true/false, 1/0 dilden bağımsızdır.
+    private static readonly Lazy<HashSet<string>> YesWords = new(() => Answers("common.yes", "e", "y", "true", "1"));
+    private static readonly Lazy<HashSet<string>> NoWords = new(() => Answers("common.no", "h", "n", "false", "0"));
+
+    private static HashSet<string> Answers(string key, params string[] neutral)
+    {
+        HashSet<string> words = new(neutral, StringComparer.Ordinal);
+        foreach (string language in LanguageOptions.Languages.Select(l => l.Value))
+        {
+            if (TextCatalog.Load(language).TryGetValue(key, out string? word))
+            {
+                words.Add(ImportColumns.Name(word));
+            }
+        }
+
+        return words;
+    }
 
     public static (JsonObject Values, IReadOnlyList<ImportRowProblem> Problems) Build(IReadOnlyList<ImportColumn> columns, ImportFileRow row)
     {
@@ -105,12 +126,10 @@ public static partial class ImportRows
                     ? (JsonValue.Create(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), null, null)
                     : (null, ImportIssueCodes.FormatInvalid, ServerMessages.Import.DateExpected(field.Label));
             case ImportFieldType.YesNo:
-                return ImportColumns.Name(text) switch
-                {
-                    "evet" or "e" or "true" or "1" => (JsonValue.Create(true), null, null),
-                    "hayır" or "h" or "false" or "0" => (JsonValue.Create(false), null, null),
-                    _ => (null, ImportIssueCodes.FormatInvalid, ServerMessages.Import.YesNoExpected(field.Label)),
-                };
+                string answer = ImportColumns.Name(text);
+                return YesWords.Value.Contains(answer) ? (JsonValue.Create(true), null, null)
+                    : NoWords.Value.Contains(answer) ? (JsonValue.Create(false), null, null)
+                    : (null, ImportIssueCodes.FormatInvalid, ServerMessages.Import.YesNoExpected(field.Label));
             case ImportFieldType.Choice:
                 return Option(field, text) is { } key
                     ? (JsonValue.Create(key), null, null)

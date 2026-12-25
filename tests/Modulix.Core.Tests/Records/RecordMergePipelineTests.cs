@@ -50,6 +50,7 @@ public class RecordMergePipelineTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(1, _unit.Saves);
+        Assert.Equal(0, _unit.Discards);
         Assert.Equal(1, _store.Merges);
         Assert.Equal(1, _references.Applied);
         Assert.Equal([_store.TargetId, _store.SourceId], _audit.Entries.Select(e => e.RecordId));
@@ -118,6 +119,7 @@ public class RecordMergePipelineTests
         Assert.Contains("sevkiyat", result.Error.FieldErrors!.Single().Message);
         Assert.Equal(0, _store.Merges);
         Assert.Equal(0, _references.Applied);
+        Assert.Equal(1, _unit.Discards);
         AssertNothingWritten();
 
         var preview = await Pipeline().PreviewMergeAsync(Entity, Request(), default);
@@ -135,6 +137,7 @@ public class RecordMergePipelineTests
         var invalid = await Pipeline().MergeAsync(Entity, Request(), default);
         Assert.Equal(RecordErrorCode.ValidationFailed, invalid.Error!.Code);
 
+        Assert.Equal(2, _unit.Discards);
         AssertNothingWritten();
     }
 
@@ -147,6 +150,7 @@ public class RecordMergePipelineTests
 
         Assert.Equal(RecordErrorCode.Conflict, result.Error!.Code);
         Assert.Equal(0, _unit.Saves);
+        Assert.Equal(1, _unit.Discards);
     }
 
     [Fact]
@@ -328,6 +332,10 @@ public class RecordMergePipelineTests
 
         public Exception? FailWith { get; set; }
 
+        public int Discards { get; private set; }
+
+        public IPendingChanges TrackChanges() => new Changes(this);
+
         public Task SaveChangesAsync(CancellationToken cancellationToken)
         {
             if (FailWith is not null)
@@ -337,6 +345,15 @@ public class RecordMergePipelineTests
 
             Saves++;
             return Task.CompletedTask;
+        }
+
+        private sealed class Changes(Unit owner) : IPendingChanges
+        {
+            public void Discard() => owner.Discards++;
+
+            public void Dispose()
+            {
+            }
         }
     }
 }
