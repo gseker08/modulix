@@ -498,6 +498,30 @@ public static class HostMessages
         public static ServerMessage SessionNotFound =>
             ServerMessage.Of("host.server.account.session-not-found", "Oturum bulunamadı veya zaten kapalı.");
 
+        public static ServerMessage ProposalNotFound =>
+            ServerMessage.Of("host.server.account.proposal-not-found", "Öneri bulunamadı.");
+
+        public static ServerMessage ProposalDisabled =>
+            ServerMessage.Of("host.server.account.proposal-disabled", "Yapay zekâ önerileri bu firmada kapalı.");
+
+        public static ServerMessage ProposalForbidden =>
+            ServerMessage.Of("host.server.account.proposal-forbidden", "Bu öneri işlemi için yetkiniz yok.");
+
+        public static ServerMessage ProposalInvalid =>
+            ServerMessage.Of("host.server.account.proposal-invalid", "Öneri uygulanamıyor.");
+
+        public static ServerMessage ProposalLimit =>
+            ServerMessage.Of("host.server.account.proposal-limit", "En fazla 20 bekleyen öneri olabilir; önce bekleyenlere karar verin.");
+
+        public static ServerMessage ProposalExpired =>
+            ServerMessage.Of("host.server.account.proposal-expired", "Önerinin süresi dolmuş.");
+
+        public static ServerMessage ProposalDecided =>
+            ServerMessage.Of("host.server.account.proposal-decided", "Bu öneriye zaten karar verilmiş.");
+
+        public static ServerMessage ProposalChanged =>
+            ServerMessage.Of("host.server.account.proposal-changed", "Öneri ya da kayıt değişti; güncel hali görüp yeniden onaylayın.");
+
         public static ServerMessage AccessKeyNotFound =>
             ServerMessage.Of("host.server.account.access-key-not-found", "Erişim anahtarı bulunamadı.");
 

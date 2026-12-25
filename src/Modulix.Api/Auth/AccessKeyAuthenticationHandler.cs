@@ -20,8 +20,11 @@ public static class AccessKeyAuthentication
     /// <summary>Anahtarla doğrulanan yol; çerez bu yolda geçmez, anahtar başka yolda geçmez.</summary>
     public const string PathPrefix = "/api/mcp";
 
-    /// <summary>Anahtarın tek kapsamı: yalnızca okuma.</summary>
-    public const string ReadScope = "mcp.read";
+    /// <summary>Yalnızca okuma kapsamı.</summary>
+    public const string ReadScope = Modulix.Infrastructure.Identity.AccessKeyScopes.McpRead;
+
+    /// <summary>Okuma ve öneri bırakma kapsamı (ADR-0047 dilim 4); kayıt yazdırmaz.</summary>
+    public const string ProposeScope = Modulix.Infrastructure.Identity.AccessKeyScopes.McpPropose;
 
     /// <summary>Başarısız anahtar aramasının (özet) ve IP başına sayacın bellekte tutulduğu süre.</summary>
     public static readonly TimeSpan FailureWindow = TimeSpan.FromSeconds(60);

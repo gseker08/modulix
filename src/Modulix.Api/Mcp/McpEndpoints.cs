@@ -101,8 +101,8 @@ public sealed class McpAccessHandler : AuthorizationHandler<McpAccessRequirement
             return;
         }
 
-        // (f) Tek kapsam: yalnızca okuma.
-        if (http.User.FindFirstValue(ModulixClaimTypes.AccessKeyScope) != AccessKeyAuthentication.ReadScope)
+        // (f) Bilinen kapsamlar: okuma ya da okuma + öneri. Hiçbiri kayıt yazdırmaz.
+        if (http.User.FindFirstValue(ModulixClaimTypes.AccessKeyScope) is not (AccessKeyAuthentication.ReadScope or AccessKeyAuthentication.ProposeScope))
         {
             return;
         }

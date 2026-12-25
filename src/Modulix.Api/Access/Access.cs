@@ -27,6 +27,7 @@ public static class AccessEndpoints
         tenant.MapGet("/features", GetFeaturesAsync);
 
         app.MapTenantAccessKeyEndpoints();
+        app.MapAiProposalEndpoints();
 
         var roles = app.MapGroup("/api/roles")
             .RequireAuthorization()

@@ -382,6 +382,11 @@ public sealed class CoreModule : IModule
         /// <summary>Dış yapay zekâ asistanı bağlayıcısı (ADR-0047 Ek A); kapalıysa kişisel erişim anahtarı üretilemez ve mevcut anahtarlar çalışmaz.</summary>
         public const string AiConnectorEnabled = "core.ai-connector.enabled";
 
+        /// <summary>
+        /// Bağlayıcı asistanı öneri bırakabilsin mi (ADR-0047 dilim 4; varsayılan kapalı). <see cref="AiConnectorEnabled"/> de açık olmalıdır.
+        /// </summary>
+        public const string AiProposalsEnabled = "core.ai-connector.proposals.enabled";
+
         /// <summary>Firmanın vurgu rengi, açık ve koyu tema (E8); kurallar <see cref="Settings.AccentColor"/>'tadır. Boşsa varsayılan marka rengi.</summary>
         public const string AccentLight = "core.appearance.accent-light";
 
@@ -529,6 +534,14 @@ public sealed class CoreModule : IModule
         {
             Description = "Açılırsa üyeler kişisel erişim anahtarı üretip kendi yetkileriyle kayıtları okuyan bir dış yapay zekâ asistanı bağlayabilir. "
                 + "Okunan veri kullanıcının seçtiği asistan sağlayıcısına gider. Kapatılınca bütün anahtarlar çalışmaz.",
+            Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
+        },
+
+        // ADR-0047 dilim 4: asistan öneri bırakır, kişi arayüzde onaylar; varsayılan kapalı.
+        new(SettingKeys.AiProposalsEnabled, "Yapay zekâ asistanı öneri bırakabilsin", SecurityGroup, SettingType.Choice, SettingValues.No)
+        {
+            Description = "Açılırsa bağlı asistan kayıt yazmaz, yalnızca öneri bırakır; öneriyi asistanı bağlayan kullanıcı kendi yetkisiyle onaylarsa uygulanır. "
+                + "Yapay zekâ asistan bağlantısı da açık olmalıdır.",
             Options = [new(SettingValues.No, "Hayır"), new(SettingValues.Yes, "Evet")],
         },
 
