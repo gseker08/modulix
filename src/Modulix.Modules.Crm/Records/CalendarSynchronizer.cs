@@ -810,7 +810,8 @@ internal sealed class CalendarSynchronizer(
 
     /// <summary>
     /// Yamaların başlangıcını zamana göre kaydırır: kalıcı reddedilenler her turda başta kalıp diğerlerini engellemesin. Saniyenin
-    /// çarpımsal karması, tur aralığı liste boyunun katı olsa da aynı başlangıca takılmaz; rastgelelik yoktur.
+    /// çarpımsal karması başlangıcı turdan tura dağıtır (tur aralığı liste boyunun katı olsa da çoğu turda farklı yerden başlar; kesin
+    /// güvence değildir, kalıcı imleç tutulmaz); rastgelelik yoktur.
     /// </summary>
     private IEnumerable<T> Rotate<T>(IReadOnlyList<T> items)
     {

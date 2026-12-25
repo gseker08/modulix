@@ -85,6 +85,10 @@ public class SalesDocumentTests(ModulixApiFactory factory) : IClassFixture<Modul
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await client.PostAsJsonAsync(Links, new SaveSalesDocumentLinkRequest(doc.Id, "Competitor", fresh.Id))).StatusCode);
         await PostAsync<SalesDocumentLinkDto>(client, Links, new SaveSalesDocumentLinkRequest(doc.Id, "Product", product.Id));
+        // Güncelleme bağı başka hedefe çeviremez (alanlar yalnız oluşturma anında yazılır): kapalı bölüm denetimi güncellemeyle aşılamaz.
+        await client.PutAsJsonAsync($"{Links}/{oldLink.Id}", new SaveSalesDocumentLinkRequest(doc.Id, "Competitor", fresh.Id, oldLink.Version));
+        oldLink = (await client.GetFromJsonAsync<SalesDocumentLinkDto>($"{Links}/{oldLink.Id}"))!;
+        Assert.Equal(linked.Id, oldLink.TargetId);
         // Mevcut rakip bağı silinebilir.
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{Links}/{oldLink.Id}?version={oldLink.Version}")).StatusCode);
     }
