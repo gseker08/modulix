@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
 using Modulix.Infrastructure.Identity;
@@ -205,7 +206,134 @@ public class RecordTrackerCleanupTests(ModulixApiFactory factory) : IClassFixtur
         Assert.Equal(["kg", "ton"], units.Select(u => u.Code).Order());
     }
 
-    private static ModulixDbContext Db(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+    [Fact]
+    public async Task Row_tracked_before_tracking_and_removed_later_is_not_deleted()
+    {
+        (Tenant tenant, _, _) = await SetUpAsync(Scope.All);
+        Guid groupId = await SeedGroupAsync(tenant, "Silinmeyecek", "kg");
+
+        using (IServiceScope scope = factory.OpenScope(tenant.Id))
+        {
+            ModulixDbContext db = Db(scope);
+            UnitGroup group = await db.Set<UnitGroup>().Include(g => g.Units).SingleAsync(g => g.Id == groupId);
+            MeasureUnit unit = group.Units.Single();
+
+            using IPendingChanges changes = scope.ServiceProvider.GetRequiredService<IUnitOfWork>().TrackChanges();
+            db.Set<UnitGroup>().Remove(group);
+            Assert.Equal(EntityState.Deleted, db.Entry(group).State);
+            changes.Discard();
+
+            Assert.Equal(EntityState.Unchanged, db.Entry(group).State);
+            Assert.Equal(EntityState.Unchanged, db.Entry(unit).State);
+            Assert.Equal(0, await db.SaveChangesAsync());
+        }
+
+        using IServiceScope check = factory.OpenScope(tenant.Id);
+        Assert.True(await Db(check).Set<UnitGroup>().AnyAsync(g => g.Id == groupId));
+        Assert.Equal(1, await Db(check).Set<MeasureUnit>().CountAsync(u => u.UnitGroupId == groupId));
+    }
+
+    [Fact]
+    public async Task Discarding_an_inner_tracking_keeps_the_changes_of_the_outer_one()
+    {
+        (Tenant tenant, _, _) = await SetUpAsync(Scope.All);
+        Guid sharedId = await SeedGroupAsync(tenant, "Ortak", "kg");
+        Guid innerOnlyId = await SeedGroupAsync(tenant, "Yalnız iç", "lt");
+        Guid outerAddedId;
+
+        using (IServiceScope scope = factory.OpenScope(tenant.Id))
+        {
+            ModulixDbContext db = Db(scope);
+            IUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            UnitGroup shared = await db.Set<UnitGroup>().SingleAsync(g => g.Id == sharedId);
+            UnitGroup innerOnly = await db.Set<UnitGroup>().SingleAsync(g => g.Id == innerOnlyId);
+
+            using IPendingChanges outer = unitOfWork.TrackChanges();
+            Set(db, shared, "Name", "Dış pencerenin adı");
+            UnitGroup outerAdded = NewGroup(db, "Dış pencerenin grubu");
+            outerAddedId = outerAdded.Id;
+
+            UnitGroup innerAdded;
+            using (IPendingChanges inner = unitOfWork.TrackChanges())
+            {
+                Set(db, shared, "Name", "İç pencerenin adı");
+                Set(db, shared, "IsActive", false);
+                Set(db, innerOnly, "Name", "İç pencerenin değiştirdiği");
+                Set(db, outerAdded, "Name", "İç pencerenin değiştirdiği ek");
+                innerAdded = NewGroup(db, "İç pencerenin grubu");
+                inner.Discard();
+            }
+
+            Assert.Equal("Dış pencerenin adı", shared.Name);
+            Assert.True(shared.IsActive);
+            Assert.Equal(EntityState.Modified, db.Entry(shared).State);
+            Assert.False(db.Entry(shared).Property(g => g.IsActive).IsModified);
+            Assert.Equal("Yalnız iç", innerOnly.Name);
+            Assert.Equal(EntityState.Unchanged, db.Entry(innerOnly).State);
+            Assert.Equal(EntityState.Added, db.Entry(outerAdded).State);
+            Assert.Equal("Dış pencerenin grubu", outerAdded.Name);
+            Assert.Equal(EntityState.Detached, db.Entry(innerAdded).State);
+            await db.SaveChangesAsync();
+        }
+
+        using IServiceScope check = factory.OpenScope(tenant.Id);
+        List<UnitGroup> stored = await Db(check).Set<UnitGroup>().ToListAsync();
+        Assert.Equal("Dış pencerenin adı", stored.Single(g => g.Id == sharedId).Name);
+        Assert.True(stored.Single(g => g.Id == sharedId).IsActive);
+        Assert.Equal("Yalnız iç", stored.Single(g => g.Id == innerOnlyId).Name);
+        Assert.Equal("Dış pencerenin grubu", stored.Single(g => g.Id == outerAddedId).Name);
+        Assert.DoesNotContain(stored, g => g.Name == "İç pencerenin grubu");
+    }
+
+    [Fact]
+    public async Task Row_first_loaded_while_tracking_is_detached_and_read_again_from_the_database()
+    {
+        (Tenant tenant, _, _) = await SetUpAsync(Scope.All);
+        Guid groupId = await SeedGroupAsync(tenant, "Pencerede okunan", "kg");
+
+        using IServiceScope scope = factory.OpenScope(tenant.Id);
+        ModulixDbContext db = Db(scope);
+        using IPendingChanges changes = scope.ServiceProvider.GetRequiredService<IUnitOfWork>().TrackChanges();
+        UnitGroup loaded = await db.Set<UnitGroup>().SingleAsync(g => g.Id == groupId);
+        Assert.Equal(EntityState.Unchanged, db.Entry(loaded).State);
+        changes.Discard();
+
+        Assert.Equal(EntityState.Detached, db.Entry(loaded).State);
+        Assert.NotSame(loaded, await db.Set<UnitGroup>().SingleAsync(g => g.Id == groupId));
+    }
+
+    [Fact]
+    public async Task Rejected_company_creation_detaches_both_party_and_company()
+    {
+        (Tenant tenant, ModulixUser rep, ModulixUser other) = await SetUpAsync(Scope.Own);
+
+        using (IServiceScope scope = await OpenScopeAsync(tenant, rep))
+        {
+            ModulixDbContext db = Db(scope);
+            IRecordPipeline pipeline = scope.ServiceProvider.GetRequiredService<IRecordPipeline>();
+            List<(object Entity, EntityState State)> tracked = [];
+            db.ChangeTracker.Tracked += (_, e) => tracked.Add((e.Entry.Entity, e.Entry.State));
+
+            // Sorumlu kapsam dışıdır: ret, depo Party ile Company satırlarını hazırladıktan sonra gelir.
+            RecordResult<RecordData> denied = await pipeline.CreateAsync(
+                new RecordCommand(Entity, null, new JsonObject { ["name"] = "Reddedilen firma", ["ownerId"] = other.Id.ToString() }),
+                CancellationToken.None);
+            Assert.Equal(RecordErrorCode.ValidationFailed, denied.Error!.Code);
+
+            object party = Assert.Single(tracked, t => t.Entity is Party && t.State == EntityState.Added).Entity;
+            object company = Assert.Single(tracked, t => t.Entity is Company && t.State == EntityState.Added).Entity;
+            Assert.Equal(EntityState.Detached, db.Entry(party).State);
+            Assert.Equal(EntityState.Detached, db.Entry(company).State);
+
+            await CreateInPipelineAsync(pipeline, "Sonraki firma");
+        }
+
+        using IServiceScope check = factory.OpenScope(tenant.Id);
+        Assert.Equal(["Sonraki firma"], await Db(check).Set<Party>().Select(p => p.Name).ToListAsync());
+        Assert.Equal(1, await Db(check).Set<Company>().CountAsync());
+    }
+
+    private static ModulixDbContext Db(IServiceScope scope) =>scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
 
     private static void Set(ModulixDbContext db, object entity, string property, object? value) =>
         db.Entry(entity).Property(property).CurrentValue = value;

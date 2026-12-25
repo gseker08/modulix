@@ -291,6 +291,13 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
                     Restore(before);
                 }
             }
+            catch
+            {
+                // Geri alma yarıda kalırsa (depo izleyiciyi tutarsız bıraktıysa) reddedilen değişiklik bekleyenlerde kalmamalı: izleyici
+                // bütünüyle boşaltılır ve hata çağırana yükselir; sessizce devam edilmez.
+                _db.ChangeTracker.Clear();
+                throw;
+            }
             finally
             {
                 _db.ChangeTracker.CascadeDeleteTiming = cascade;
