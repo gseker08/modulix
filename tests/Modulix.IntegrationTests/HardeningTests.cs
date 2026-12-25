@@ -34,9 +34,10 @@ public class HardeningTests(ModulixApiFactory factory) : IClassFixture<ModulixAp
 
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("SAMEORIGIN", response.Headers.GetValues("X-Frame-Options").Single());
-        Assert.Contains("frame-ancestors 'self'", response.Headers.GetValues("Content-Security-Policy").Single());
+        var policy = response.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains("frame-ancestors 'self'", policy);
         Assert.True(response.Headers.Contains("Referrer-Policy"));
-        Assert.Contains("script-src 'self' 'wasm-unsafe-eval'", response.Headers.GetValues("Content-Security-Policy-Report-Only").Single());
+        Assert.Contains("script-src 'self' 'wasm-unsafe-eval'", policy);
     }
 
     [Fact]

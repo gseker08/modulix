@@ -21,7 +21,7 @@
         <div class="alert alert-warning" role="status">
             <p class="mb-2"><strong>@Texts.Get("admin.webhooks.secretTitle")</strong> @Texts.Get("admin.webhooks.secretHelp")</p>
             <label class="visually-hidden" for="webhook-secret">@Texts.Get("admin.webhooks.secret")</label>
-            <input id="webhook-secret" class="form-control" readonly value="@createdSecret" onclick="this.select()" />
+            <input id="webhook-secret" class="form-control" readonly value="@createdSecret" data-select-on-click />
             <div class="form-actions">
                 <button type="button" class="btn btn-outline-secondary" @onclick="() => createdSecret = null">@Texts.Get("admin.webhooks.secretSaved")</button>
             </div>

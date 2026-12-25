@@ -44,7 +44,7 @@ Bağlantıyı yalnızca `migrate`, `tenant-export`, `tenant-delete` ve `audit-ar
 iş yapmadan sıfır dışı kodla çıkar. Komutu, `ConnectionStrings__ModulixMigrations` değişkeni yalnızca o süreçte tanımlı olacak
 şekilde çalıştırın.
 
-Compose'da `api` servisinde bu bağlantı yoktur; komutlar `tools` profilindeki `api-cli` servisiyle çalıştırılır:
+Compose'da yerel kurulum kolaylığı için `api` servisi bağlantıyı varsayılan olarak alır (eski `docker compose run --rm api migrate` çalışmaya devam eder). Sunucu kurulumunda `.env` dosyasına `MODULIX_API_MIGRATIONS_CONNECTION=` (boş) yazın: web süreci bağlantıyı almaz ve komutlar `tools` profilindeki `api-cli` servisiyle çalıştırılır:
 
 ```bash
 docker compose run --rm api-cli migrate
@@ -71,6 +71,15 @@ Development dışında web sunucusu açılırken (komut satırı komutlarında d
 - **Demo hesapları (hata düzeyi):** demo seed'in e-postalarından birine sahip, şifresi olan ve 30 günden uzun süreyle kilitlenmemiş hesap varsa (hatalı giriş kilidi kendiliğinden kalktığı için sayılır) hesap sayısı ve platform yöneticisi olup olmadığı yazılır. Demo şifresi herkesçe bilinir; hesapları kilitleyin ya da silin.
 - **AllowedHosts (uyarı):** boş ya da `*` ise yazılır. Gerçek alan adlarını verin, ör. `AllowedHosts=erp.ornek.com` (birden fazlası `;` ile).
 - **HSTS:** `Security:Hsts:MaxAgeDays` (varsayılan 365), `Security:Hsts:IncludeSubDomains` (varsayılan `false`), `Security:Hsts:Preload` (varsayılan `false`). Alt alan adlarının hepsi HTTPS sunmuyorsa `IncludeSubDomains` açmayın; tarayıcı bu kararı süre boyunca saklar.
+
+### İçerik güvenlik politikası
+
+Her yanıtta zorunlu `Content-Security-Policy` gönderilir: betikler ve ağ istekleri yalnızca aynı kaynaktan; görseller ayrıca `data:` ve `https:` (e-posta şablonu ve imza önizlemeleri). Arayüzün satır içi import map'i, sunulan `index.html`'den açılışta hesaplanan SHA-256 karmasıyla izinlidir.
+
+- `index.html` değiştirilirse sunucuyu yeniden başlatın; karma açılışta bir kez hesaplanır.
+- Ters vekil ya da CDN `index.html`'i değiştiriyorsa (satır içi betik ekleyen analiz, bot koruması, betik küçültme/erteleme hizmetleri) karma tutmaz ya da eklenen betik engellenir; bu özellikleri kapatın.
+- Açılışta `index.html` okunamazsa uyarı yazılır ve politika karmasız gönderilir; arayüz bu durumda açılmaz, uyarının nedenini giderin.
+- **Geri dönüş:** `Security:Csp:ReportOnly=true` (ortam değişkeni `Security__Csp__ReportOnly`) verip yeniden başlatın. Yalnızca gömme/form/temel adres/eklenti kısıtları uygulanır, tam politika `Content-Security-Policy-Report-Only` ile raporlanır.
 
 Demo seed yalnızca Development ortamında çalışır. **Development ortamını internete açmayın**; compose `api` servisi varsayılan olarak Development'tır ve yalnızca 127.0.0.1'e bağlanır.
 
@@ -354,7 +363,7 @@ dotnet run --project src/Modulix.Api -- audit-archive
 Tablolar koddan değil veritabanı kataloğundan bulunur (`TenantId` kolonu taşıyan her tablo: tenant şemaları ve platform
 şemasındaki üyelik, modül hakkı, e-posta, outbox, teslim); yeni tablo kendiliğinden kapsama girer. `tenant.json` tenant kaydını,
 `manifest.json` tablo ve satır sayılarını içerir. Migration kullanıcısıyla, oturum tenant'ı yazılarak çalışır (RLS ikinci katman);
-`tenant-export` ve `tenant-delete` migrator bağlantısı ister (compose'da `api-cli`; web sürecine vermeyin).
+`tenant-export` ve `tenant-delete` migrator bağlantısı ister (web sürecine vermeyin; compose'da sunucu kurulumunda `MODULIX_API_MIGRATIONS_CONNECTION=` ile `api` servisinden kaldırıp `api-cli` kullanın, yukarıdaki "bağlantılar" bölümü).
 
 ```bash
 dotnet run --project src/Modulix.Api -- tenant-export acme --dir exports/acme

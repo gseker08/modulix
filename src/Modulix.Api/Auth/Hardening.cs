@@ -114,19 +114,20 @@ public static class Hardening
         return app;
     }
 
-    /// <summary>Zorunlu CSP: gömme, form hedefi, temel adres ve eklenti kısıtları.</summary>
+    /// <summary>Geri dönüş modunda (<see cref="ContentSecurityPolicy.ReportOnlyKey"/>) zorunlu kalan dar CSP: gömme, form hedefi, temel adres ve eklenti kısıtları.</summary>
     public const string EnforcedCsp = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'";
 
     /// <summary>
-    /// Raporlanan CSP: betikler yalnızca aynı kaynaktan (WebAssembly derlemesi için <c>'wasm-unsafe-eval'</c>), ağ istekleri
-    /// yalnızca aynı kaynağa. Arayüz dış kaynak kullanmaz.
+    /// Güvenlik başlıkları. Tam içerik güvenlik politikası (<see cref="ContentSecurityPolicy"/>) zorunludur;
+    /// <c>Security:Csp:ReportOnly=true</c> ise yalnızca dar politika uygulanır, tam politika raporlanır.
+    /// Uç noktanın kendi koyduğu başlık (ör. imzalı belge yanıtlarının CSP'si) ezilmez.
     /// </summary>
-    public const string ReportOnlyCsp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
+    public static IApplicationBuilder UseModulixSecurityHeaders(this WebApplication app)
+    {
+        var reportOnly = app.Configuration.GetValue(ContentSecurityPolicy.ReportOnlyKey, false);
+        var policy = ContentSecurityPolicy.Build(
+            ContentSecurityPolicy.ReadScriptHashes(app.Environment, app.Logger), app.Environment.IsDevelopment());
 
-    /// <summary>
-    /// Güvenlik başlıkları. Uç noktanın kendi koyduğu başlık (ör. imzalı belge yanıtlarının CSP'si) ezilmez.
-    /// </summary>
-    public static IApplicationBuilder UseModulixSecurityHeaders(this IApplicationBuilder app) =>
         app.Use(async (context, next) =>
         {
             context.Response.OnStarting(() =>
@@ -136,14 +137,22 @@ public static class Hardening
                 headers.TryAdd("X-Frame-Options", "SAMEORIGIN");
                 headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
                 headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
-                headers.TryAdd("Content-Security-Policy", EnforcedCsp);
+                if (reportOnly)
+                {
+                    headers.TryAdd("Content-Security-Policy", EnforcedCsp);
+                    headers.TryAdd("Content-Security-Policy-Report-Only", policy);
+                }
+                else
+                {
+                    headers.TryAdd("Content-Security-Policy", policy);
+                }
 
-                // Betik ve bağlantı kısıtı önce yalnızca raporlanır: arayüzün satır içi import map'i (Blazor parmak izi)
-                // tarayıcı konsolunda ihlal olarak görünür; karma (hash) ile izin verilip zorunlu hale getirilmesi sonraki adımdır.
-                headers.TryAdd("Content-Security-Policy-Report-Only", ReportOnlyCsp);
                 return Task.CompletedTask;
             });
 
             await next(context);
         });
+
+        return app;
+    }
 }
