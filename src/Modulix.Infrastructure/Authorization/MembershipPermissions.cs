@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Authorization;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Teams;
@@ -119,7 +120,8 @@ internal sealed class MembershipPermissions
     /// <summary>
     /// İşlem başına etkin düzey (yalnızca bu yöntem hücreleri okur). Okuma: bugünkü hesap (tür istisnası, yoksa rol kapsamı).
     /// Güncelleme/silme/atama: her etkin rol için (rol, tür, işlem) hücresi; yoksa (atamada) güncelleme hücresi; o da yoksa rolün
-    /// okuma düzeyi. Roller arası birleşimi çağıran yapar. Okumayla kesişim burada değil <see cref="MembershipDataScope"/>'ta uygulanır.
+    /// okuma düzeyi. Güncelleme/silme/atamaya yalnızca <see cref="WriteScopeRules"/> uyarınca katkı veren roller girer.
+    /// Roller arası birleşimi çağıran yapar. Okumayla kesişim burada değil <see cref="MembershipDataScope"/>'ta uygulanır.
     /// Yönetici ve rolü olmayan üyelik için hücre yoktur (sabit kapsam).
     /// </summary>
     public async Task<(bool IsAdministrator, IReadOnlyDictionary<string, IReadOnlyList<RecordScope>> ScopesByType)> GetScopesForTypesAsync(
@@ -160,7 +162,11 @@ internal sealed class MembershipPermissions
 
         foreach (var key in entityKeys)
         {
-            byType[key] = ScopesOf(false, effective.Select(r =>
+            // Yazma işlemlerinde türün modülünde okuma dışı izni olmayan rol birleşime girmez.
+            IReadOnlyList<GrantingRole> contributing = operation == RecordScopeOperation.Read
+                ? effective
+                : WriteScopeRules.Contributors(key, effective, r => r.IsSystem, r => r.Permissions);
+            byType[key] = ScopesOf(false, contributing.Select(r =>
             {
                 if (operation != RecordScopeOperation.Read)
                 {
