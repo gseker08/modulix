@@ -93,12 +93,15 @@ internal sealed class CreateFollowUpAction(CrmFollowUpActivities followUps, IRec
             return Failed(result.Unavailable ? "Aktivite modülü bu firma için kapalı." : result.Error ?? "Aktivite açılamadı.");
         }
 
+        // Öneride yeniden onay: aktivite önceden açılmışsa bağı da kurulmuş mu diye bakılır (diğer çağıranlarda ek sorgu yoktur).
+        var unlinked = result.LinkFailed
+            || (agent && result.AlreadyExisted && !await followUps.IsLinkedAsync(activityId, target.EntityKey, target.Id, cancellationToken));
         return new AutomationActionResult(
             result.AlreadyExisted ? AutomationActionStatus.Skipped : AutomationActionStatus.Succeeded,
             result.AlreadyExisted ? "Takip aktivitesi zaten açılmıştı." : "Takip aktivitesi açıldı.")
         {
             Effect = new RecordRef(CrmModule.Entities.Activity, activityId),
-            Warning = result.LinkFailed ? "Aktivite açıldı ancak kayda bağlanamadı." : null,
+            Warning = unlinked ? "Aktivite açıldı ancak kayda bağlanamadı." : null,
         };
     }
 

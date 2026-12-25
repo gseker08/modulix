@@ -81,8 +81,11 @@ public sealed class AiProposalService(
             return Fail(AiProposalError.Invalid, "Bu aksiyon için öneri bırakılamaz.");
         }
 
+        // Hedef türü çağırandan gelir: yalnızca beyan edilmiş tür denetime yazılır.
+        string? auditEntity = definition.AiProposalTargets.Contains(request.Target.EntityKey, StringComparer.Ordinal) ? request.Target.EntityKey : null;
         if (await GuardAsync(tenant, registration.ModuleKey, definition, cancellationToken) is { } blocked)
         {
+            await AuditDeniedAsync(tenant, "proposal.create", auditEntity, null, request.AccessKeyId, blocked.Error!.Value, cancellationToken);
             return blocked;
         }
 
@@ -93,6 +96,7 @@ public sealed class AiProposalService(
             cancellationToken);
         if (!keyValid)
         {
+            await AuditDeniedAsync(tenant, "proposal.create", auditEntity, null, request.AccessKeyId, AiProposalError.Forbidden, cancellationToken);
             return Fail(AiProposalError.Forbidden, "Erişim anahtarı öneri bırakamaz.");
         }
 
@@ -181,6 +185,8 @@ public sealed class AiProposalService(
 
         if (await GuardAsync(tenant, registration.ModuleKey, definition, cancellationToken) is { } blocked)
         {
+            await AuditDeniedAsync(
+                tenant, "proposal.approve", proposal.TargetEntityKey, proposal.Id, proposal.AccessKeyId, blocked.Error!.Value, cancellationToken);
             return blocked;
         }
 
@@ -230,10 +236,21 @@ public sealed class AiProposalService(
         };
         proposal.Complete(status, result.Effect?.EntityKey, result.Effect?.Id, result.Warning ?? (status == AiProposalStatus.Failed ? result.Summary : null), time.GetUtcNow());
         Audit(tenant, "proposal.approve", proposal, status.ToString());
-        return await TrySaveAsync(cancellationToken) ? new AiProposalResult(proposal) : Fail(AiProposalError.Changed);
+        if (await TrySaveAsync(cancellationToken))
+        {
+            return new AiProposalResult(proposal);
+        }
+
+        // Aksiyon çalıştı ama satır bu arada değişti: atılan denetim girdisinin yerine çakışma kaydı yazılır.
+        Audit(tenant, "proposal.approve", proposal, "conflict");
+        await db.SaveChangesAsync(cancellationToken);
+        return Fail(AiProposalError.Changed);
     }
 
-    /// <summary>Yalnızca bekleyen öneri reddedilir: uygulanmaya başlanmış olan iş yapılmış olabilir. Ayarlar kapalıyken de reddedilebilir.</summary>
+    /// <summary>
+    /// Bekleyen öneri reddedilir. Yarıda kalan (<see cref="AiProposalStatus.Applying"/>) öneri de kapatılabilir ama iş yapılmış olabileceği için
+    /// reddedilmiş değil <see cref="AiProposalStatus.Unknown"/> olur. Ayarlar ya da izinler kapalıyken de çalışır.
+    /// </summary>
     public async Task<AiProposalResult> RejectAsync(Guid id, byte[] rowVersion, CancellationToken cancellationToken)
     {
         var tenant = Tenant();
@@ -243,13 +260,22 @@ public sealed class AiProposalService(
             return stop;
         }
 
-        if (proposal!.Status != AiProposalStatus.Pending)
+        if (!proposal!.IsOpen)
         {
             return Fail(AiProposalError.AlreadyDecided, current: proposal);
         }
 
-        proposal.Reject(time.GetUtcNow());
-        Audit(tenant, "proposal.reject", proposal, "ok");
+        if (proposal.Status == AiProposalStatus.Applying)
+        {
+            proposal.Abandon("Uygulama yarıda kaldı: sonuç belirsiz. İşlem yapılmış olabilir, kayıttan kontrol edin.", time.GetUtcNow());
+            Audit(tenant, "proposal.reject", proposal, nameof(AiProposalStatus.Unknown));
+        }
+        else
+        {
+            proposal.Reject(time.GetUtcNow());
+            Audit(tenant, "proposal.reject", proposal, "ok");
+        }
+
         return await TrySaveAsync(cancellationToken) ? new AiProposalResult(proposal) : Fail(AiProposalError.Changed);
     }
 
@@ -389,15 +415,27 @@ public sealed class AiProposalService(
         }
     }
 
+    /// <summary>Yetki, ayar, lisans ya da üyelik nedeniyle reddedilen deneme de denetime yazılır (sonuç = hata kodu).</summary>
+    private async Task AuditDeniedAsync(
+        TenantContext tenant, string tool, string? entityKey, Guid? proposalId, Guid accessKeyId, AiProposalError error,
+        CancellationToken cancellationToken)
+    {
+        Audit(tenant, tool, entityKey, proposalId, accessKeyId, error.ToString());
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private void Audit(TenantContext tenant, string tool, AiProposal proposal, string result) =>
+        Audit(tenant, tool, proposal.TargetEntityKey, proposal.Id, proposal.AccessKeyId, result);
+
     // Konu ve açıklama denetim kaydına yazılmaz; yalnızca öneri kimliği, anahtar ve sonuç.
-    private void Audit(TenantContext tenant, string tool, AiProposal proposal, string result)
+    private void Audit(TenantContext tenant, string tool, string? entityKey, Guid? proposalId, Guid accessKeyId, string result)
     {
         var details = new JsonObject
         {
             ["tool"] = tool,
-            ["entity"] = proposal.TargetEntityKey,
-            ["proposalId"] = proposal.Id.ToString(),
-            ["accessKeyId"] = proposal.AccessKeyId.ToString(),
+            ["entity"] = entityKey,
+            ["proposalId"] = proposalId?.ToString(),
+            ["accessKeyId"] = accessKeyId.ToString(),
             ["result"] = result,
         };
         audit.Add(new AuditEntry(

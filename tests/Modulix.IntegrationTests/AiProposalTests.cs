@@ -74,7 +74,6 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         var first = (await ProposeAsync(env)).Proposal!;
         await ExecuteAsync(env.Tenant, $"UPDATE core.AiProposals SET Status = 2 WHERE Id = '{first.Id}'");
         var stuck = (await env.Client.GetFromJsonAsync<AiProposalDto>($"{Proposals}/{first.Id}"))!;
-        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, stuck, "reject")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await DecideAsync(env.Client, stuck, "approve")).StatusCode);
         Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
 
@@ -84,6 +83,47 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal("Rejected", (await rejected.Content.ReadFromJsonAsync<AiProposalDto>())!.Status);
         Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, await DtoAsync(env, second.Id), "approve")).StatusCode);
         Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
+    }
+
+    [Fact]
+    public async Task Retrying_an_interrupted_approval_reports_the_missing_link_as_partial()
+    {
+        var env = await StartAsync();
+        var dto = await DtoAsync(env, (await ProposeAsync(env)).Proposal!.Id);
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(env.Client, dto, "approve")).StatusCode);
+
+        // Aktivite açıldıktan sonra, bağ kurulmadan kesilmiş ilk denemeye denk durum.
+        await ExecuteAsync(env.Tenant, $"DELETE FROM crm.ActivityLinks WHERE TenantId = '{env.Tenant.Id}'");
+        await ExecuteAsync(env.Tenant, $"UPDATE core.AiProposals SET Status = 2 WHERE Id = '{dto.Id}'");
+        var response = await DecideAsync(env.Client, await DtoAsync(env, dto.Id), "approve");
+
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var retried = (await response.Content.ReadFromJsonAsync<AiProposalDto>())!;
+        Assert.Equal("AppliedPartially", retried.Status);
+        Assert.NotNull(retried.Note);
+        Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
+        Assert.Equal(0, await CountAsync(env.Tenant, "crm.ActivityLinks"));
+    }
+
+    [Fact]
+    public async Task A_stuck_proposal_that_cannot_be_approved_is_closed_as_unknown_not_rejected()
+    {
+        var env = await StartAsync();
+        var first = (await ProposeAsync(env)).Proposal!;
+        await ExecuteAsync(env.Tenant, $"UPDATE core.AiProposals SET Status = 2, ExpiresAt = DATEADD(day, -1, SYSUTCDATETIME()) WHERE Id = '{first.Id}'");
+        var stuck = await DtoAsync(env, first.Id);
+        Assert.Equal("Unknown", stuck.Status);
+        await SetSettingAsync(env.Client, Suggestions, "false");
+
+        var response = await DecideAsync(env.Client, stuck, "reject");
+
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var closed = (await response.Content.ReadFromJsonAsync<AiProposalDto>())!;
+        Assert.Equal("Unknown", closed.Status);
+        Assert.NotNull(closed.DecidedAt);
+        Assert.NotNull(closed.Note);
+        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, closed, "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, closed, "reject")).StatusCode);
     }
 
     // ---- Doğrulama ----
@@ -268,6 +308,28 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(AiProposalError.Forbidden, (await ProposeAsync(supportEnv)).Error);
         Assert.Equal(1, await CountAsync(env.Tenant, "core.AiProposals"));
         Assert.Equal(0, await CountAsync(env.Tenant, "crm.Activities"));
+    }
+
+    [Fact]
+    public async Task Denied_proposals_and_approvals_are_audited_without_their_text()
+    {
+        var env = await StartAsync();
+        var dto = await DtoAsync(env, (await ProposeAsync(env)).Proposal!.Id);
+        await SetSettingAsync(env.Client, Suggestions, "false");
+
+        Assert.Equal(AiProposalError.Disabled, (await ProposeAsync(env)).Error);
+        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, dto, "approve")).StatusCode);
+        await SetSettingAsync(env.Client, Suggestions, "true");
+        var (readKey, _) = await IssueKeyAsync(env.Tenant, env.User, AccessKeyScopes.McpRead);
+        Assert.Equal(AiProposalError.Forbidden, (await ProposeAsync(env with { KeyId = readKey })).Error);
+
+        var audit = (await factory.ScalarAsync<string>(
+            env.Tenant.Id, "SELECT STRING_AGG(CAST(Changes AS nvarchar(max)), '|') FROM core.AuditLog WHERE TenantId = @t AND Action = 22",
+            ("@t", env.Tenant.Id)))!;
+        var entries = audit.Split('|');
+        Assert.Equal(2, entries.Count(e => e.Contains("Disabled", StringComparison.Ordinal)));
+        Assert.Single(entries, e => e.Contains("Forbidden", StringComparison.Ordinal));
+        Assert.DoesNotContain("Fiyatı", audit, StringComparison.Ordinal);
     }
 
     // ---- Yardımcılar ----

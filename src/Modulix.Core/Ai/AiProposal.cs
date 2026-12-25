@@ -15,6 +15,12 @@ public enum AiProposalStatus
     AppliedPartially = 4,
     Failed = 5,
     Rejected = 6,
+
+    /// <summary>
+    /// Uygulama yarıda kaldı ve sahibi öneriyi kapattı: iş yapılmış da yapılmamış da olabilir. <see cref="Applying"/> satırı süresi dolunca da
+    /// böyle gösterilir.
+    /// </summary>
+    Unknown = 7,
 }
 
 /// <summary>
@@ -112,6 +118,9 @@ public sealed class AiProposal : ITenantEntity, ICompanyShared
         ResultNote = note is { Length: > NoteMaxLength } ? note[..NoteMaxLength] : note;
         DecidedAt = now;
     }
+
+    /// <summary>Yarıda kalan öneriyi kapatır; reddedilmiş sayılmaz.</summary>
+    public void Abandon(string note, DateTimeOffset now) => Complete(AiProposalStatus.Unknown, null, null, note, now);
 
     public void Reject(DateTimeOffset now)
     {

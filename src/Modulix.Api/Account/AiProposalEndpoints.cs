@@ -84,6 +84,9 @@ public static class AiProposalEndpoints
     private static AiProposalDto ToDto(AiProposal p, DateTimeOffset now) => new(
         p.Id, p.ActionKey, p.TargetEntityKey, p.TargetRecordId,
         JsonSerializer.Deserialize<List<AiProposalChangeDto>>(p.PlanJson, JsonSerializerOptions.Web) ?? [],
-        p.IsOpen && p.ExpiresAt <= now ? "Expired" : p.Status.ToString(),
+        // Yarıda kalan öneri süresi dolsa da "süresi doldu" görünmez: iş yapılmış olabilir.
+        p.IsOpen && p.ExpiresAt <= now
+            ? p.Status == AiProposalStatus.Applying ? nameof(AiProposalStatus.Unknown) : "Expired"
+            : p.Status.ToString(),
         p.CreatedAt, p.ExpiresAt, p.DecidedAt, p.ResultEntityKey, p.ResultRecordId, p.ResultNote, Convert.ToBase64String(p.RowVersion));
 }

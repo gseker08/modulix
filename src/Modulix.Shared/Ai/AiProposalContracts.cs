@@ -4,7 +4,7 @@ namespace Modulix.Shared.Ai;
 public sealed record AiProposalChangeDto(string Field, string? Before, string? After);
 
 /// <summary>
-/// Yapay zekâ önerisi (ADR-0047 dilim 4). <see cref="Status"/>: Pending, Applying, Applied, AppliedPartially, Failed, Rejected ya da Expired.
+/// Yapay zekâ önerisi (ADR-0047 dilim 4). <see cref="Status"/>: Pending, Applying, Applied, AppliedPartially, Failed, Rejected, Expired ya da Unknown (sonuç belirsiz).
 /// <see cref="Version"/> onay ve ret isteğinde geri gönderilir.
 /// </summary>
 public sealed record AiProposalDto(

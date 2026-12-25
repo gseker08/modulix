@@ -89,6 +89,14 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
         return new FollowUpResult(created.Value.Id, null, LinkFailed: !linked.IsSuccess);
     }
 
+    /// <summary>Aktivite istenen kayda bağlı mı? İlk deneme bağ kurulmadan kesilmiş olabilir; bağ burada onarılmaz (ADR-0022).</summary>
+    public async Task<bool> IsLinkedAsync(Guid activityId, string entityKey, Guid recordId, CancellationToken cancellationToken)
+    {
+        var (key, id) = await ResolveLinkAsync(entityKey, recordId, cancellationToken);
+        return await data.Set<ActivityLink>().AsNoTracking()
+            .AnyAsync(l => l.ActivityId == activityId && l.EntityKey == key && l.RecordId == id, cancellationToken);
+    }
+
     /// <summary>Ortak firma/kişi kimliğini (core.party, core.person) CRM firma/kişi kaydına çevirir; bulunamazsa ya da başka anahtarsa olduğu gibi bırakır.</summary>
     private async Task<(string Key, Guid Id)> ResolveLinkAsync(string key, Guid id, CancellationToken cancellationToken)
     {
