@@ -196,6 +196,28 @@ public class SupportReporterPermissionTests(ModulixApiFactory factory) : IClassF
         AssertNoReporterValue(await merged.Content.ReadAsStringAsync(), email);
     }
 
+    // Belgeleme: kategori başvuran e-postasını zorunlu kılıyorsa, alanı yazamayan izinsiz kullanıcı müşteri seçse de talep açamaz.
+    [Fact]
+    public async Task Category_requiring_reporter_email_blocks_creation_without_permission()
+    {
+        var s = await SetUpAsync();
+        var manager = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id, [.. Permitted, SettingsManage], Scope.All, manager);
+        using var managerClient = await LoginAsync(manager);
+        using var client = await LoginAsync(s.Unpermitted);
+        var categoryResponse = await managerClient.PostAsJsonAsync("/api/support/categories", new SaveCategoryRequest(Name: "E-posta şart", RequiredFields: "reporterEmail"));
+        Assert.True(categoryResponse.IsSuccessStatusCode, await categoryResponse.Content.ReadAsStringAsync());
+        var category = (await categoryResponse.Content.ReadFromJsonAsync<CategoryDto>())!;
+        var request = new SaveTicketRequest(Subject: "Zorunlu alan", PartyId: s.PartyId, CategoryId: category.Id);
+
+        var blank = await client.PostAsJsonAsync("/api/support/tickets", request);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, blank.StatusCode);
+        Assert.Contains("reporterEmail", await blank.Content.ReadAsStringAsync());
+        var filled = await client.PostAsJsonAsync("/api/support/tickets", request with { ReporterEmail = NewAddress() });
+        Assert.Equal(HttpStatusCode.Forbidden, filled.StatusCode);
+        await CreateAsync(managerClient, request with { ReporterEmail = NewAddress() });
+    }
+
     [Fact]
     public async Task Search_duplicates_and_merge_stay_inside_the_tenant()
     {
