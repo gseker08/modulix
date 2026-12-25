@@ -31,12 +31,13 @@ public sealed class InboundMailBccTargetTests(ModulixApiFactory factory) : IClas
 {
     private const string Box = "eposta@kutu.example";
 
-    private readonly BccReader reader = new();
+    // Sunucu sınıf başına bir kez kurulur (SharedHost); okuyucu bu yüzden sınıf düzeyindedir. Senaryolar her testte yeni üretilen IMAP sunucu adıyla ayrışır.
+    private static readonly BccReader SharedReader = new();
 
-    private WebApplicationFactory<Program>? host;
+    private readonly BccReader reader = SharedReader;
 
-    private WebApplicationFactory<Program> Host => host ??= factory.WithWebHostBuilder(
-        b => b.ConfigureTestServices(services => services.AddSingleton<IImapReader>(reader)));
+    private WebApplicationFactory<Program> Host => factory.SharedHost(
+        "inbound-mail-bcc-target", b => b.ConfigureTestServices(services => services.AddSingleton<IImapReader>(SharedReader)));
 
     private sealed record Env(Guid TenantId, Guid MailboxId, string ImapHost, ModulixUser Owner, string Token, Scope Scope);
 

@@ -25,12 +25,13 @@ public sealed class InboundMailLeadTargetTests(ModulixApiFactory factory) : ICla
 {
     private const string Own = "firsat@musteri.example";
 
-    private readonly FakeReader reader = new();
+    // Sunucu sınıf başına bir kez kurulur (SharedHost); okuyucu bu yüzden sınıf düzeyindedir. Senaryolar her testte yeni üretilen IMAP sunucu adıyla ayrışır.
+    private static readonly FakeReader SharedReader = new();
 
-    private WebApplicationFactory<Program>? host;
+    private readonly FakeReader reader = SharedReader;
 
-    private WebApplicationFactory<Program> Host => host ??= factory.WithWebHostBuilder(
-        b => b.ConfigureTestServices(services => services.AddSingleton<IImapReader>(reader)));
+    private WebApplicationFactory<Program> Host => factory.SharedHost(
+        "inbound-mail-lead-target", b => b.ConfigureTestServices(services => services.AddSingleton<IImapReader>(SharedReader)));
 
     private sealed record Box(Guid TenantId, Guid MailboxId, string Host, Guid MembershipId);
 
