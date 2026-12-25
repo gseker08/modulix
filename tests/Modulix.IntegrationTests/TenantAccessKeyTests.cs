@@ -21,7 +21,7 @@ namespace Modulix.IntegrationTests;
 /// Yönetici erişim anahtarı uçları (ADR-0047 Ek A): GET/DELETE /api/tenant/access-keys. Yönetici başkasının anahtarını listeler ve iptal eder,
 /// tenant izolasyonu, yetki, ikinci iptalde 404, denetim satırı ve sahibe giden e-posta (ham anahtar içermez).
 /// </summary>
-public sealed class TenantAccessKeyTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public sealed class TenantAccessKeyTests : IClassFixture<ModulixApiFactory>
 {
     private const string Own = "/api/account/access-keys";
     private const string Admin = "/api/tenant/access-keys";
@@ -35,12 +35,8 @@ public sealed class TenantAccessKeyTests : IClassFixture<ModulixApiFactory>, IAs
     public TenantAccessKeyTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("tenant-access-key", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     [Fact]
     public async Task Admin_lists_member_keys_and_revokes_one_then_key_is_unauthorized()

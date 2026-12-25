@@ -8,7 +8,7 @@ using Modulix.Shared.Settings;
 namespace Modulix.IntegrationTests;
 
 /// <summary>Bağlayıcı durum ucu (ADR-0047 Ek A): ayar durumu, adres, sınır, tenant izolasyonu ve oturum şartı.</summary>
-public sealed class AccessKeyStatusTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public sealed class AccessKeyStatusTests : IClassFixture<ModulixApiFactory>
 {
     private const string Status = "/api/account/access-keys/status";
     private const string SettingKey = "core.ai-connector.enabled";
@@ -19,12 +19,8 @@ public sealed class AccessKeyStatusTests : IClassFixture<ModulixApiFactory>, IAs
     public AccessKeyStatusTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("access-key-status", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     [Fact]
     public async Task Setting_off_reports_disabled()

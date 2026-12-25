@@ -20,7 +20,7 @@ namespace Modulix.IntegrationTests;
 /// ADR-0025 dilim 14: iletişim konuları. Konu yalnızca daraltır (pazarlama izni vermez). Dört test türü: mutlu yol (tanım, tercih merkezinde çıkış/dönüş, konulu karar),
 /// hata/doğrulama (anahtar, bilinmeyen ve kapalı konu, izin vermeme, firma kaydı, süresi dolmuş bağlantı), tenant izolasyonu ve yetki.
 /// </summary>
-public class CommunicationTopicTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public class CommunicationTopicTests : IClassFixture<ModulixApiFactory>
 {
     private const string Address = "ayse.demir@b.test";
 
@@ -30,12 +30,8 @@ public class CommunicationTopicTests : IClassFixture<ModulixApiFactory>, IAsyncL
     public CommunicationTopicTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("communication-topic", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     // ---- Mutlu yol ----
 
