@@ -141,6 +141,27 @@ public class ImportFileRulesTests
         Assert.Equal(ImportIssueCodes.CustomFieldInvalid, Assert.Single(Row(yesNo, "belki").Problems).Code);
     }
 
+    [Theory]
+    [InlineData("Evet", true)]
+    [InlineData("HAYIR", false)]
+    [InlineData("Yes", true)]
+    [InlineData("no", false)]
+    [InlineData("Bəli", true)]
+    [InlineData("Xeyr", false)]
+    [InlineData("e", true)]
+    [InlineData("N", false)]
+    [InlineData("TRUE", true)]
+    [InlineData("0", false)]
+    public void Yes_no_cell_is_read_in_every_supported_language(string cell, bool expected)
+    {
+        var yesNo = new ImportField("halfDay", "Yarım gün", ImportFieldType.YesNo);
+
+        var row = Row(yesNo, cell);
+
+        Assert.Empty(row.Problems);
+        Assert.Equal(expected, row.Values["halfDay"]!.GetValue<bool>());
+    }
+
     [Fact]
     public void Multi_choice_values_are_split_by_pipe()
     {
