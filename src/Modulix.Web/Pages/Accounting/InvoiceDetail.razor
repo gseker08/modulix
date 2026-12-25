@@ -274,7 +274,7 @@
                         <div class="form-actions">
                             @if (invoice is not null && Session.Can(Kind.Write))
                             {
-                                <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get("accounting.invoice.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                                <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get(Kind.IsReturn ? "accounting.invoice.return-delete-question" : "accounting.invoice.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
                             }
                             <a class="btn btn-outline-secondary" href="@Kind.Route">@Texts.Get("common.cancel")</a>
                             <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">@Texts.Get("common.save")</button>
