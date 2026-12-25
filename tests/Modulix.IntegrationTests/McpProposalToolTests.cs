@@ -85,7 +85,9 @@ public sealed class McpProposalToolTests : IClassFixture<ModulixApiFactory>
         using var keyOnly = NewClient(cookies: false);
         keyOnly.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", env.Key);
         Assert.Equal(HttpStatusCode.Unauthorized, (await keyOnly.PostAsJsonAsync($"{Proposals}/{proposalId}/approve", decision)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await keyOnly.PostAsJsonAsync($"{Proposals}/{proposalId}/reject", decision)).StatusCode);
         Assert.Equal(0, await CountAsync(env.Tenant, "crm.Activities"));
+        Assert.Equal("Pending", (await env.Client.GetFromJsonAsync<AiProposalDto>($"{Proposals}/{proposalId}"))!.Status);
 
         var approved = await env.Client.PostAsJsonAsync($"{Proposals}/{proposalId}/approve", decision);
         Assert.True(approved.StatusCode == HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());

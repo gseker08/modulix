@@ -414,7 +414,9 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
 
         await ExecuteAsync(env.Tenant, $"DELETE FROM platform.AccessKeys WHERE Id = '{env.KeyId}'");
-        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, orphan, "approve")).StatusCode);
+        var refused = await DecideAsync(env.Client, orphan, "approve");
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("KeyRevoked", (string?)(await refused.Content.ReadFromJsonAsync<JsonObject>())!["code"]);
         Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
     }
 
