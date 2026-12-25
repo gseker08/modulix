@@ -593,7 +593,7 @@
   "account.accessKeys.guide.address": "MCP address:",
   "account.accessKeys.guide.noAddress": "The address is not configured; contact your administrator.",
   "account.accessKeys.guide.header": "Request header:",
-  "account.accessKeys.guide.reads": "The assistant can read company, person, lead, opportunity, activity, transport request and shipment records. It is read-only and limited to your permissions.",
+  "account.accessKeys.guide.reads": "The assistant can read records you are allowed to read in your enabled modules: CRM (company, person, lead, opportunity, activity, quote, product, competitor), Logistics (transport request, shipment, trip, lane), orders and deliveries, stock items and warehouse facilities, vehicles and maintenance records, campaigns. It cannot read support tickets, Accounting or HR records. It is read-only and limited to your permissions.",
   "account.accessKeys.guide.step1": "In your assistant, choose \"Add MCP server / custom connector\".",
   "account.accessKeys.guide.step2": "Enter the address above and the Authorization header.",
   "account.accessKeys.guide.step3": "Test the connection with list_record_types.",

@@ -128,6 +128,8 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
     [
         new(Entities.TransportRequest, "Taşıma talebi: müşterinin istediği taşıma işi"),
         new(Entities.Shipment, "Sevkiyat: taşıma talebinden oluşan, takip edilen yük"),
+        new(Entities.Trip, "Sefer: sevkiyatları taşıyan araç ve sürücü planı"),
+        new(Entities.Lane, "Güzergâh: çıkış ve varış arasındaki düzenli taşıma hattı"),
     ];
 
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =

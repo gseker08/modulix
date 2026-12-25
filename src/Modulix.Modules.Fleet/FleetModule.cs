@@ -75,6 +75,13 @@ public sealed class FleetModule : IModule
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde bakım kayıtları"),
     ];
 
+    /// <summary>Dış yapay zekâ asistanına okunabilir Filo kayıt türleri (ADR-0047 Ek A).</summary>
+    IReadOnlyList<AiReadableRecord> IModule.AiReadableRecords { get; } =
+    [
+        new(Entities.Vehicle, "Araç: filodaki araç ve bakım durumu özeti"),
+        new(Entities.Maintenance, "Bakım kaydı: araca yapılan bakım ve sonraki bakım tarihi"),
+    ];
+
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.VehiclesRead, "Araçları görüntüler", "Araçlar"),
