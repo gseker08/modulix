@@ -267,8 +267,9 @@ public static class AutomationJson
     }
 
     /// <summary>
-    /// İstek gövdesinden gelen tanımı çözer: eksik ya da <c>null</c> bırakılan iç nesne, liste ve metinler de
-    /// <see cref="FormatException"/> olur (doğrulayıcı ve özet bunların dolu olduğunu varsayar).
+    /// İstek gövdesinden gelen tanımı çözer. Yalnızca özetin ve doğrulayıcının işleyemeyeceği eksik ya da <c>null</c> parçalar
+    /// <see cref="FormatException"/> olur; yarım taslak (ör. tetikleyicisiz ya da hedef değersiz) kabul edilmeye devam eder ve
+    /// eksiği taslak sorunu olarak görünür.
     /// </summary>
     public static AutomationDefinition Deserialize(JsonElement element)
     {
@@ -278,7 +279,7 @@ public static class AutomationJson
         }
 
         AutomationDefinition definition = Deserialize(element.GetRawText());
-        if (!IsComplete(definition))
+        if (!IsProcessable(definition))
         {
             throw new FormatException("Kural tanımında eksik ya da boş bırakılmış alan var.");
         }
@@ -286,29 +287,28 @@ public static class AutomationJson
         return definition;
     }
 
-    private static bool IsComplete(AutomationDefinition definition) =>
-        definition.Trigger is not null
-        && definition.Trigger switch
+    private static bool IsProcessable(AutomationDefinition definition) =>
+        definition.Trigger switch
         {
-            FieldChangedTrigger changed => IsFilled(changed.Fields),
-            StatusTransitionTrigger transition => transition.Field is not null && transition.To is not null,
-            ScheduledTrigger scheduled => scheduled.TimeOfDay is not null,
+            FieldChangedTrigger changed => changed.Fields is not null && changed.Fields.All(f => f is not null),
+            StatusTransitionTrigger transition => transition.Field is not null,
             DateRelativeTrigger relative => relative.Field is not null,
             InactivityTrigger inactivity => inactivity.Relation is not null,
             _ => true,
         }
-        && (definition.Condition is null || IsComplete(definition.Condition))
+        && IsProcessable(definition.Condition, inSummary: true)
         && definition.Actions is not null
         && definition.Actions.All(step =>
-            step is { Id: not null, Action: not null } && (step.When is null || IsComplete(step.When)));
+            step is { Id: not null, Action: not null } && IsProcessable(step.When, inSummary: false));
 
-    private static bool IsComplete(ConditionNode? node) => node switch
+    // Boş (null) düğümü doğrulayıcı sorun olarak raporlar. Özete yalnızca kural koşulu girer: değer listesi ("değişti" dışında)
+    // ve ilişkinin alt koşulu orada şarttır; adım koşulunda bunları doğrulayıcı sorun olarak gösterir.
+    private static bool IsProcessable(ConditionNode? node, bool inSummary) => node switch
     {
-        ConditionGroup group => group.Items is not null && group.Items.All(IsComplete),
-        ConditionLeaf leaf => leaf.Field is not null && IsFilled(leaf.Values),
-        ConditionRelation relation => relation.Relation is not null && (relation.Where is null || IsComplete(relation.Where)),
-        _ => false,
+        ConditionGroup group => group.Items is not null && group.Items.All(i => IsProcessable(i, inSummary)),
+        ConditionLeaf leaf => leaf.Field is not null
+            && (!inSummary || leaf.Values is not null || leaf.Operator == AutomationOperator.Changed),
+        ConditionRelation relation => relation.Relation is not null && (!inSummary || IsProcessable(relation.Where, inSummary)),
+        _ => true,
     };
-
-    private static bool IsFilled(IReadOnlyList<string>? values) => values is not null && values.All(v => v is not null);
 }

@@ -43,7 +43,7 @@ public interface ITeamService
     Task<TeamDetail> CreateAsync(string name, string? description, CancellationToken cancellationToken);
 
     /// <summary>Ekip yoksa null.</summary>
-    Task<TeamDetail?> UpdateAsync(Guid teamId, string name, string? description, CancellationToken cancellationToken);
+    Task<TeamDetail?> UpdateAsync(Guid teamId, string? name, string? description, CancellationToken cancellationToken);
 
     Task<bool> DeleteAsync(Guid teamId, CancellationToken cancellationToken);
 

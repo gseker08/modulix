@@ -330,12 +330,10 @@ public class AutomationRuleTests(AutomationFixture fixture) : IClassFixture<Auto
             "null",
             "{}",
             """{"conditions":null}""",
-            WithTrigger("null"),
             WithTrigger("{}"),
             WithTrigger("""{"type":"fieldChanged"}"""),
             WithTrigger("""{"type":"fieldChanged","fields":[null]}"""),
             WithTrigger("""{"type":"statusTransition"}"""),
-            WithTrigger("""{"type":"scheduled","timeOfDay":null}"""),
             WithTrigger("""{"type":"dateRelative"}"""),
             WithTrigger("""{"type":"inactivity"}"""),
             $$"""{"trigger":{{Trigger}}}""",
@@ -344,10 +342,8 @@ public class AutomationRuleTests(AutomationFixture fixture) : IClassFixture<Auto
             WithActions("[{}]"),
             WithCondition("{}"),
             WithCondition("""{"type":"group","logic":"and"}"""),
-            WithCondition("""{"type":"group","logic":"and","items":[null]}"""),
             WithCondition("""{"type":"leaf"}"""),
             WithCondition("""{"type":"leaf","field":"logistics.shipment.status","operator":"eq"}"""),
-            WithCondition("""{"type":"leaf","field":"logistics.shipment.status","operator":"eq","values":[null]}"""),
             WithCondition("""{"type":"relation","quantifier":"exists"}"""),
             WithActions($$$"""[{"id":"note","action":"{{{NoteAction}}}","parameters":{"text":"x"},"when":{"type":"group","logic":"and"}}]"""),
         ];
@@ -383,6 +379,31 @@ public class AutomationRuleTests(AutomationFixture fixture) : IClassFixture<Auto
         var valid = JsonSerializer.Serialize(Definition(), AutomationJson.Options);
         await ExpectInvalidAsync(HttpMethod.Post, "/api/automation/rules", "{\"name\":\"n\",\"definition\":" + valid + "}");
         Assert.True(failures.Count == 0, string.Join("\n", failures));
+
+        // Geçerli tanım ve eskiden de kabul edilen yarım taslaklar (tetikleyicisiz, saatsiz, hedef değersiz) reddedilmez.
+        string[] accepted =
+        [
+            valid,
+            WithTrigger("null"),
+            $$"""{"actions":{{Actions}}}""",
+            WithTrigger("""{"type":"scheduled","timeOfDay":null}"""),
+            WithTrigger("""{"type":"statusTransition","field":"logistics.shipment.status"}"""),
+            WithCondition("""{"type":"group","logic":"and","items":[null]}"""),
+        ];
+        foreach (var definition in accepted)
+        {
+            foreach (var (method, url, prefix) in targets)
+            {
+                // Önizleme saatsiz zamanlamayı da sorun listesiyle yanıtlar.
+                using var request = new HttpRequestMessage(method, url)
+                {
+                    Content = new StringContent($$"""{{{prefix}}"definition":{{definition}}}""", Encoding.UTF8, "application/json"),
+                };
+                var response = await client.SendAsync(request);
+                var expected = url.EndsWith("/rules", StringComparison.Ordinal) ? HttpStatusCode.Created : HttpStatusCode.OK;
+                Assert.True(response.StatusCode == expected, $"{method} {url} {definition} => {(int)response.StatusCode}");
+            }
+        }
 
         // Parametresi olmayan adım taslak olarak kabul edilmeye devam eder (eksik parametre yayında sorun olarak görünür).
         var draft = await CreateRuleAsync(client, Create("Parametresiz") with

@@ -99,9 +99,10 @@ public static class AutomationEndpoints
         group.MapPost("/preview", (PreviewAutomationRequest request, IAutomationPreview preview, CancellationToken ct) => RunAsync(async () =>
         {
             var definition = AutomationJson.Deserialize(request.Definition);
-            if (MissingKeys(request.ModuleKey, request.EntityKey) is { } missing)
+            // Modül anahtarı eksikse önizleme eskisi gibi "kayıt türü bulunamadı" döner.
+            if (request.EntityKey is null)
             {
-                return missing;
+                return LocalizedProblems.ValidationProblem("entityKey", ServerMessages.Validation.Required, StatusCodes.Status400BadRequest);
             }
 
             var changes = request.Changes is { ValueKind: JsonValueKind.Object } element ? JsonNode.Parse(element.GetRawText())!.AsObject() : null;

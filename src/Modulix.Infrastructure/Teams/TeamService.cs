@@ -65,7 +65,7 @@ internal sealed class TeamService(
         return new TeamDetail(team.Id, team.Name, team.Description, [], []);
     }
 
-    public async Task<TeamDetail?> UpdateAsync(Guid teamId, string name, string? description, CancellationToken cancellationToken)
+    public async Task<TeamDetail?> UpdateAsync(Guid teamId, string? name, string? description, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
         var team = await db.Teams.SingleOrDefaultAsync(t => t.Id == teamId, cancellationToken);
@@ -83,7 +83,7 @@ internal sealed class TeamService(
 
         var members = await MembersAsync(team.Id, cancellationToken);
         var before = Snapshot(team, members);
-        team.Rename(name!);
+        team.Rename(name ?? string.Empty);
         team.Describe(description);
         await EnsureUniqueNameAsync(team.Name, team.Id, cancellationToken);
         var after = Snapshot(team, members);

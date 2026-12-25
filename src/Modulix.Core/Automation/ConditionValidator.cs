@@ -63,19 +63,21 @@ public static class ConditionValidator
                     return;
                 }
 
-                if (group.Items.Count == 0)
+                // Adım koşulunun ilişki alt koşulunda liste ya da alan boş gelebilir; boş sayılıp sorun yazılır.
+                IReadOnlyList<ConditionNode> items = group.Items ?? [];
+                if (items.Count == 0)
                 {
                     issues.Add(new(path, "Boş koşul grubu geçersiz; en az bir koşul ekleyin ya da grubu kaldırın."));
                 }
 
-                if (group.Items.Count > MaxGroupItems)
+                if (items.Count > MaxGroupItems)
                 {
                     issues.Add(new(path, $"Bir grupta en çok {MaxGroupItems} koşul olabilir."));
                 }
 
-                for (var i = 0; i < group.Items.Count; i++)
+                for (var i = 0; i < items.Count; i++)
                 {
-                    Walk(group.Items[i], fields, options, $"{path}.items[{i}]", depth + 1, allowRelation, issues, ref leaves);
+                    Walk(items[i], fields, options, $"{path}.items[{i}]", depth + 1, allowRelation, issues, ref leaves);
                 }
 
                 break;
@@ -134,7 +136,7 @@ public static class ConditionValidator
 
     private static void ValidateLeaf(ConditionLeaf leaf, AutomationFieldSet fields, ConditionOptions options, string path, List<AutomationIssue> issues)
     {
-        var field = fields.Find(leaf.Field);
+        var field = fields.Find(leaf.Field ?? string.Empty);
         if (field is null)
         {
             issues.Add(new(path, $"Bilinmeyen alan: '{leaf.Field}'."));
@@ -168,8 +170,10 @@ public static class ConditionValidator
                 : "Eski değer yalnızca kayıt güncelleme tetikleyicilerinde (alan değişince, durum geçişi) kullanılabilir."));
         }
 
+        // Taslakta değer listesi hiç gönderilmemiş olabilir; boş liste sayılır.
+        IReadOnlyList<string> values = leaf.Values ?? [];
         var (min, max) = AutomationOperators.ValueCount(leaf.Operator);
-        if (leaf.Values.Count < min || leaf.Values.Count > max)
+        if (values.Count < min || values.Count > max)
         {
             issues.Add(new(path, min == max ? $"Bu işlem {min} değer ister." : $"Bu işlem {min}-{max} değer ister."));
             return;
@@ -177,7 +181,7 @@ public static class ConditionValidator
 
         if (field.Type == AutomationFieldType.Money)
         {
-            if (leaf.Values.Count > 0 && !AutomationValues.IsCurrencyCode(leaf.Currency))
+            if (values.Count > 0 && !AutomationValues.IsCurrencyCode(leaf.Currency))
             {
                 issues.Add(new(path, "Para alanında üç harfli para birimi (ör. TRY) gerekir; farklı para birimleri karşılaştırılmaz."));
                 return;
@@ -188,14 +192,14 @@ public static class ConditionValidator
             issues.Add(new(path, "Para birimi yalnızca para alanında verilir."));
         }
 
-        if (leaf.Values.Count == 0)
+        if (values.Count == 0)
         {
             return;
         }
 
         if (leaf.Operator is AutomationOperator.WithinNextDays or AutomationOperator.WithinLastDays or AutomationOperator.OlderThanDays)
         {
-            if (!AutomationValues.TryParseDays(leaf.Values[0], out _))
+            if (!AutomationValues.TryParseDays(values[0], out _))
             {
                 issues.Add(new(path, $"Gün sayısı 0-{AutomationValues.MaxDays} arasında bir tam sayı olmalı."));
             }
@@ -204,9 +208,9 @@ public static class ConditionValidator
         }
 
         var parsed = new List<object?>();
-        foreach (var text in leaf.Values)
+        foreach (var text in values)
         {
-            if (!AutomationValues.TryParse(field.Type, field.Options, field.LookupKey, text, leaf.Currency, out var value, out var error))
+            if (!AutomationValues.TryParse(field.Type, field.Options, field.LookupKey, text ?? string.Empty, leaf.Currency, out var value, out var error))
             {
                 issues.Add(new(path, error!));
                 return;
