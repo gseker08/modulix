@@ -415,6 +415,10 @@ public sealed class RecordPipeline(
             saved = true;
             return RecordResult<bool>.Ok(true);
         }
+        catch (RecordValidationException invalid)
+        {
+            return Invalid<bool>(invalid.Errors);
+        }
         catch (RecordAccessDeniedException denied)
         {
             return RecordResult<bool>.Fail(RecordErrorCode.PermissionDenied, denied.ServerMessage);
@@ -551,14 +555,30 @@ public sealed class RecordPipeline(
     public async Task<RecordResult<T>> RunAtomicAsync<T>(Func<CancellationToken, Task<RecordResult<T>>> work, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var result = await work(cancellationToken);
-        if (transaction is not null && result.IsSuccess)
-        {
-            await transaction.CommitAsync(cancellationToken);
-        }
 
-        // Başarısız sonuçta (ya da istisnada) işlem commit edilmeden atılır: tüm yazımlar geri alınır.
-        return result;
+        // Dış işlem varsa (null) geri alma onu açanındır: izleyiciye burada dokunulmaz.
+        using IPendingChanges? changes = transaction is null ? null : unitOfWork.TrackChanges();
+        bool committed = false;
+        try
+        {
+            var result = await work(cancellationToken);
+            if (transaction is not null && result.IsSuccess)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                committed = true;
+            }
+
+            // Başarısız sonuçta (ya da istisnada) işlem commit edilmeden atılır: tüm yazımlar geri alınır.
+            return result;
+        }
+        finally
+        {
+            // Geri alınan işlemde kaydedilmiş satırlar izleyicide yazılmış görünmeye devam etmemeli.
+            if (!committed)
+            {
+                changes?.Discard();
+            }
+        }
     }
 
     private sealed record PreparedMerge<T>(RecordResult<T>? Gate, TenantContext? Tenant, IRecordStore? Store, IMergeableRecordStore? Mergeable);

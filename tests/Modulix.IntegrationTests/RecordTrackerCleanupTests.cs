@@ -333,6 +333,102 @@ public class RecordTrackerCleanupTests(ModulixApiFactory factory) : IClassFixtur
         Assert.Equal(1, await Db(check).Set<Company>().CountAsync());
     }
 
+    [Fact]
+    public async Task Rows_saved_in_a_rejected_atomic_run_are_forgotten_and_pending_rows_are_restored()
+    {
+        (Tenant tenant, _, _) = await SetUpAsync(Scope.All);
+        Guid savedId = await SeedGroupAsync(tenant, "Eski ad", "kg");
+        Guid dirtyId = await SeedGroupAsync(tenant, "Bekleyen", "lt");
+        Guid createdId = Guid.Empty;
+
+        using (IServiceScope scope = factory.OpenScope(tenant.Id))
+        {
+            ModulixDbContext db = Db(scope);
+            UnitGroup saved = await db.Set<UnitGroup>().Include(g => g.Units).SingleAsync(g => g.Id == savedId);
+            MeasureUnit unit = saved.Units.Single();
+            UnitGroup dirty = await db.Set<UnitGroup>().SingleAsync(g => g.Id == dirtyId);
+            Set(db, dirty, "Name", "İşlem öncesi ad");
+
+            RecordResult<bool> result = await scope.ServiceProvider.GetRequiredService<IRecordPipeline>().RunAtomicAsync<bool>(
+                async ct =>
+                {
+                    Set(db, saved, "Name", "Geri alınacak ad");
+                    Set(db, unit, "Name", "Geri alınacak birim");
+                    createdId = NewGroup(db, "Geri alınacak grup").Id;
+                    await db.SaveChangesAsync(ct);
+                    return RecordResult<bool>.Fail(RecordErrorCode.Conflict, "ret");
+                },
+                CancellationToken.None);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(EntityState.Detached, db.Entry(saved).State);
+            Assert.Equal(EntityState.Detached, db.Entry(unit).State);
+            Assert.Equal(EntityState.Modified, db.Entry(dirty).State);
+            Assert.Equal("İşlem öncesi ad", dirty.Name);
+            Assert.DoesNotContain(db.ChangeTracker.Entries<UnitGroup>(), e => e.Entity.Id == createdId || e.Entity.Id == savedId);
+            Assert.Equal("Eski ad", (await db.Set<UnitGroup>().SingleAsync(g => g.Id == savedId)).Name);
+
+            // Yalnız işlemden önce bekleyen satır yazılır.
+            Assert.Equal(1, await db.SaveChangesAsync());
+        }
+
+        using IServiceScope check = factory.OpenScope(tenant.Id);
+        List<UnitGroup> stored = await Db(check).Set<UnitGroup>().ToListAsync();
+        Assert.Equal("Eski ad", stored.Single(g => g.Id == savedId).Name);
+        Assert.Equal("İşlem öncesi ad", stored.Single(g => g.Id == dirtyId).Name);
+        Assert.DoesNotContain(stored, g => g.Id == createdId);
+        Assert.Equal("kg", (await Db(check).Set<MeasureUnit>().SingleAsync(u => u.UnitGroupId == savedId)).Name);
+    }
+
+    [Fact]
+    public async Task A_saved_child_of_a_tracked_parent_is_not_written_again_after_a_rejected_atomic_run()
+    {
+        (Tenant tenant, _, _) = await SetUpAsync(Scope.All);
+        Guid groupId = await SeedGroupAsync(tenant, "Ağırlık", "kg");
+
+        using IServiceScope scope = factory.OpenScope(tenant.Id);
+        ModulixDbContext db = Db(scope);
+        UnitGroup group = await db.Set<UnitGroup>().Include(g => g.Units).SingleAsync(g => g.Id == groupId);
+        MeasureUnit unit = group.Units.Single();
+
+        await scope.ServiceProvider.GetRequiredService<IRecordPipeline>().RunAtomicAsync<bool>(
+            async ct =>
+            {
+                Set(db, unit, "Name", "Geri alınacak birim");
+                await db.SaveChangesAsync(ct);
+                return RecordResult<bool>.Fail(RecordErrorCode.Conflict, "ret");
+            },
+            CancellationToken.None);
+
+        Assert.Equal(EntityState.Detached, db.Entry(unit).State);
+        Assert.Equal(EntityState.Unchanged, db.Entry(group).State);
+        Assert.Equal(0, await db.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task A_saved_parent_of_a_tracked_child_is_detached_without_breaking_the_tracker()
+    {
+        (Tenant tenant, _, _) = await SetUpAsync(Scope.All);
+        Guid groupId = await SeedGroupAsync(tenant, "Hacim", "lt");
+
+        using IServiceScope scope = factory.OpenScope(tenant.Id);
+        ModulixDbContext db = Db(scope);
+        UnitGroup group = await db.Set<UnitGroup>().Include(g => g.Units).SingleAsync(g => g.Id == groupId);
+
+        await scope.ServiceProvider.GetRequiredService<IRecordPipeline>().RunAtomicAsync<bool>(
+            async ct =>
+            {
+                Set(db, group, "Name", "Geri alınacak ad");
+                await db.SaveChangesAsync(ct);
+                return RecordResult<bool>.Fail(RecordErrorCode.Conflict, "ret");
+            },
+            CancellationToken.None);
+
+        Assert.Equal(EntityState.Detached, db.Entry(group).State);
+        Assert.Equal(0, await db.SaveChangesAsync());
+        Assert.Equal("Hacim", (await db.Set<UnitGroup>().SingleAsync(g => g.Id == groupId)).Name);
+    }
+
     private static ModulixDbContext Db(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
 
     private static void Set(ModulixDbContext db, object entity, string property, object? value) =>
