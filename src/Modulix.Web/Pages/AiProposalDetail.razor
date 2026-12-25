@@ -1,0 +1,300 @@
+@page "/hesabim/yapay-zeka-onerileri/{Id:guid}"
+@using Modulix.Shared.Ai
+@inject ApiClient Api
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@(proposal is null ? Texts.Get("ai.proposals.title") : AiProposalText.ActionLabel(proposal.ActionKey)) · Modulix</PageTitle>
+
+@* Öneri ayrıntısı: "Önce → Sonra" tablosu, onay ve ret (ADR-0047 dilim 4). Onayda kişinin gördüğü sürüm gönderilir; öneri değiştiyse güncel
+   hali yüklenir ve yeniden onay istenir (kendiliğinden onaylanmaz). Yapay zekâ üretimi metin yalnızca Razor kodlamasıyla basılır. *@
+<AuthGate>
+    <a class="back-link" href="hesabim/yapay-zeka-onerileri">← @Texts.Get("ai.proposals.title")</a>
+
+    @if (error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+    @if (approveBlocked)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("ai.proposals.disabled")</div>
+    }
+    @if (stale)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("ai.proposals.stale")</div>
+    }
+
+    @if (proposal is null)
+    {
+        @if (loading)
+        {
+            <LoadingState />
+        }
+    }
+    else
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        string status = AiProposalText.EffectiveStatus(proposal.Status, proposal.ExpiresAt, now);
+
+        <PageHeader Title="@AiProposalText.ActionLabel(proposal.ActionKey)" Icon="zap" />
+        <div class="header-meta mb-3">
+            <span class="badge tag">@Texts.Get("ai.proposals.badge")</span>
+        </div>
+
+        <FormSection Title="@Texts.Get("common.field.status")" Icon="info">
+            <dl class="detail-grid">
+                <div>
+                    <dt>@Texts.Get("common.field.status")</dt>
+                    <dd>
+                        <span class="badge @AiProposalText.StatusBadge(status)">@AiProposalText.StatusLabel(status)</span>
+                        <div>@AiProposalText.StatusDescription(status)</div>
+                        @if (AiProposalText.VisibleNote(proposal) is { } note)
+                        {
+                            <div class="text-muted small" lang="tr">@note</div>
+                        }
+                    </dd>
+                </div>
+                <div>
+                    <dt>@Texts.Get("ai.proposals.col.target")</dt>
+                    <dd>
+                        @RecordValue(proposal.TargetEntityKey, proposal.TargetRecordId)
+                        <div class="text-muted small">@AiProposalText.EntityLabel(proposal.TargetEntityKey)</div>
+                    </dd>
+                </div>
+                <div><dt>@Texts.Get("ai.proposals.col.created")</dt><dd>@CrmLabels.Time(proposal.CreatedAt)</dd></div>
+                <div><dt>@Texts.Get("ai.proposals.col.expires")</dt><dd>@CrmLabels.Time(proposal.ExpiresAt)</dd></div>
+            </dl>
+        </FormSection>
+
+        <FormSection Title="@Texts.Get("ai.proposals.detail.changes")" Icon="list">
+            <table class="table record-table">
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("ai.proposals.detail.field")</th>
+                        <th scope="col">@Texts.Get("ai.proposals.detail.before")</th>
+                        <th scope="col">@Texts.Get("ai.proposals.detail.after")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (AiProposalChangeDto change in proposal.Changes)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("ai.proposals.detail.field")" class="primary"><strong>@AiProposalText.FieldLabel(change.Field)</strong></td>
+                            <td data-label="@Texts.Get("ai.proposals.detail.before")">@ChangeValue(change.Field, change.Before)</td>
+                            <td data-label="@Texts.Get("ai.proposals.detail.after")">@ChangeValue(change.Field, change.After)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </FormSection>
+
+        @if (AiProposalText.TabOf(proposal.Status) == AiProposalTab.Applied)
+        {
+            <FormSection Title="@Texts.Get("ai.proposals.detail.result")" Icon="check-circle">
+                <div class="form-actions">
+                    @if (names.RecordLink(proposal.TargetEntityKey, proposal.TargetRecordId) is { } targetPath)
+                    {
+                        <a class="btn btn-outline-secondary" href="@targetPath">@Texts.Get("ai.proposals.detail.openTarget")</a>
+                    }
+                    @if (proposal.ResultEntityKey == AiProposalText.ActivityKey)
+                    {
+                        <a class="btn btn-outline-secondary" href="crm/aktiviteler">@Texts.Get("ai.proposals.detail.openActivities")</a>
+                    }
+                </div>
+            </FormSection>
+        }
+
+        AiProposalActions actions = AiProposalText.Actions(proposal.Status, proposal.ExpiresAt, now, stale);
+        if (actions.CanApprove || actions.CanReject)
+        {
+            <div class="form-actions justify-content-end">
+                @if (actions.CanReject)
+                {
+                    <ConfirmAction @key="@proposal.Version" Class="btn btn-outline-danger" Disabled="@busy"
+                                   Question="@(actions.CloseOnly ? Texts.Get("ai.proposals.closeQuestion") : Texts.Get("ai.proposals.rejectQuestion"))"
+                                   OnConfirm="RejectAsync">
+                        @(actions.CloseOnly ? Texts.Get("common.close") : Texts.Get("ai.proposals.reject"))
+                    </ConfirmAction>
+                }
+                @if (actions.CanCancel)
+                {
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancel">@Texts.Get("common.confirm.cancel")</button>
+                }
+                @if (actions.CanApprove)
+                {
+                    <button type="button" class="btn btn-primary" disabled="@(busy || !namesReady || approveBlocked)" aria-busy="@(busy ? "true" : "false")" @onclick="ApproveAsync">@Texts.Get("ai.proposals.approve")</button>
+                }
+            </div>
+        }
+    }
+</AuthGate>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private AiProposalNames names = default!;
+    private AiProposalDto? proposal;
+    private Guid loadedId;
+    private string? error;
+    private bool loading;
+    private bool busy;
+    private bool namesReady;
+    private bool stale;
+
+    // Firma ayarı sayfa açıkken kapalı çıktıysa onay, sayfa ömrünce kapalı kalır.
+    private bool approveBlocked;
+
+    private string Url => $"/api/account/ai-proposals/{Id}";
+
+    protected override void OnInitialized() => names = new AiProposalNames(Api);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedId == Id)
+        {
+            return;
+        }
+
+        loadedId = Id;
+        (proposal, error, busy, namesReady, stale, loading) = (null, null, false, false, false, true);
+        Guid requested = Id;
+        ApiResult<AiProposalDto> result = await Api.GetAsync<AiProposalDto>(Url);
+        if (requested != Id)
+        {
+            return;
+        }
+
+        (error, loading) = (result.Error, false);
+        if (result.Value is { } loaded)
+        {
+            await ShowAsync(loaded);
+        }
+    }
+
+    // Adlar çözülene kadar onay düğmesi kapalıdır; çözülemeyen ad onayı engellemez.
+    private async Task ShowAsync(AiProposalDto shown)
+    {
+        (proposal, namesReady, stale) = (shown, false, false);
+        StateHasChanged();
+        await names.ResolveAsync([shown], includeChanges: true);
+        if (ReferenceEquals(proposal, shown))
+        {
+            namesReady = true;
+        }
+    }
+
+    private Task ApproveAsync() => DecideAsync("approve");
+
+    private Task RejectAsync() => DecideAsync("reject");
+
+    private async Task DecideAsync(string decision)
+    {
+        if (busy || proposal is null)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        Guid requested = Id;
+        bool closing = proposal.Status == "Applying";
+        ApiResult<AiProposalDto> result = await Api.PostAsync<AiProposalDto>($"{Url}/{decision}", new AiProposalDecisionRequest(proposal.Version));
+        if (requested != Id)
+        {
+            // Kullanıcı bu arada başka öneriye geçti: yanıt o sayfaya yazılmaz, düğmeler de kilitli kalmaz.
+            busy = false;
+            return;
+        }
+
+        if (result.Value is { } decided)
+        {
+            Notify(decision, closing, decided.Status);
+            await ShowAsync(decided);
+        }
+        else
+        {
+            await HandleFailureAsync(result, requested);
+        }
+
+        busy = false;
+    }
+
+    private async Task HandleFailureAsync(ApiResult<AiProposalDto> result, Guid requested)
+    {
+        AiProposalFailure failure = AiProposalText.FailureOf(result.Code);
+        string message = result.Error ?? Texts.Get("api.error.unexpected");
+        if (failure.BlockApprove)
+        {
+            approveBlocked = true;
+            Toasts.Error(message);
+            return;
+        }
+
+        error = message;
+        if (!failure.Reload)
+        {
+            return;
+        }
+
+        ApiResult<AiProposalDto> current = await Api.GetAsync<AiProposalDto>(Url);
+        if (requested != Id)
+        {
+            return;
+        }
+
+        if (current.Value is not { } reloaded)
+        {
+            stale = true;
+            return;
+        }
+
+        // Yönlendirme yalnızca güncel hal yüklendiyse ve öneri değiştiyse eklenir.
+        if (failure.AddChangedHint)
+        {
+            error = $"{message} {Texts.Get("ai.proposals.changed.hint")}";
+        }
+
+        await ShowAsync(reloaded);
+    }
+
+    private void Notify(string decision, bool closing, string status)
+    {
+        if (decision == "reject")
+        {
+            Toasts.Success(closing ? Texts.Get("ai.proposals.toast.closed") : Texts.Get("ai.proposals.toast.rejected"));
+        }
+        else if (status == "Failed")
+        {
+            Toasts.Error(Texts.Get("ai.proposals.toast.failed"));
+        }
+        else
+        {
+            Toasts.Success(status == "AppliedPartially" ? Texts.Get("ai.proposals.toast.partially") : Texts.Get("ai.proposals.toast.applied"));
+        }
+    }
+
+    private void Cancel() => Navigation.NavigateTo("hesabim/yapay-zeka-onerileri");
+
+    private RenderFragment RecordValue(string entityKey, Guid id) => names.RecordLink(entityKey, id) is { } path
+        ? @<a href="@path">@names.RecordName(entityKey, id)</a>
+        : @<span>@names.RecordName(entityKey, id)</span>;
+
+    private RenderFragment ChangeValue(string field, string? value)
+    {
+        if (field == AiProposalText.LinkField && AiProposalText.TryParseLink(value, out string entity, out Guid recordId))
+        {
+            return RecordValue(entity, recordId);
+        }
+
+        // Ham kimlik hiçbir zaman gösterilmez.
+        if (field is AiProposalText.AssigneeField or AiProposalText.LinkField && !string.IsNullOrWhiteSpace(value))
+        {
+            string text = field != AiProposalText.AssigneeField ? Texts.Get("ai.proposals.target.unavailable")
+                : !Guid.TryParse(value, out Guid userId) ? Texts.Get("ai.proposals.user.unknown")
+                : namesReady ? names.UserName(userId) : "…";
+            return @<span>@text</span>;
+        }
+
+        return @<span class="preline">@AiProposalText.PlainValue(field, value)</span>;
+    }
+}
