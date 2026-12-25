@@ -472,7 +472,7 @@
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("crm.company.general")), new(TabRelations, Texts.Get("crm.company.tab.relations"), Session.Can(CrmAccess.ContactsRead) ? (int?)contactTotal : null)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record")), new(TabRelations, Texts.Get("crm.company.tab.relations"), Session.Can(CrmAccess.ContactsRead) ? (int?)contactTotal : null)];
             if (Session.Can(CrmAccess.OpportunitiesRead) || Session.Can(CrmAccess.LeadsRead))
             {
                 list.Add(new(TabSales, Texts.Get("crm.company.tab.sales"), Session.Can(CrmAccess.OpportunitiesRead) ? (int?)opportunityTotal : null));

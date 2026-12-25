@@ -63,7 +63,8 @@
     else
     {
 
-    @if (loading && report is null)
+    @* İlk yükte izleyiciler ve üyeler beklenirken de iskelet görünür (rapor isteği henüz başlamamıştır). *@
+    @if (report is null && error is null)
     {
         <LoadingState />
     }
