@@ -34,7 +34,7 @@
     <div class="list-toolbar">
         <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
             <label class="visually-hidden" for="ticket-search">@Texts.Get("support.tickets.searchLabel")</label>
-            <input id="ticket-search" class="form-control" type="search" placeholder="@Texts.Get("support.tickets.searchPlaceholder")" @bind="search" />
+            <input id="ticket-search" class="form-control" type="search" placeholder="@Texts.Get(Session.Can(SupportAccess.TicketReportersRead) ? "support.tickets.searchPlaceholder" : "support.tickets.searchPlaceholderNoReporter")" @bind="search" />
         </form>
         <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
         <GridColumnPicker State="grid" Changed="@(() => Task.CompletedTask)" />
@@ -409,7 +409,7 @@
             <a href="destek/talepler/@t.Id">@t.Subject</a>
             <small class="text-muted">@t.Number</small>
         </text>,
-        "customer" => @<text>@(t.PartyId is null ? Texts.Get("support.tickets.undefinedCustomer", t.CustomerName ?? t.ReporterName ?? "—") : t.CustomerName ?? t.ReporterName ?? "—")</text>,
+        "customer" => @<text>@(t.PartyId is null ? (t.CustomerName ?? t.ReporterName) is { } applicant ? Texts.Get("support.tickets.undefinedCustomer", applicant) : Texts.Get("support.tickets.undefinedCustomerOnly") : t.CustomerName ?? t.ReporterName ?? "—")</text>,
         "type" => @<text>@Lookups.Label(SupportLabels.TicketTypeList, t.TypeKey)</text>,
         "priority" => @<span class="badge stage-@SupportLabels.PriorityBadge(t.Priority)">@SupportLabels.Label(SupportLabels.Priorities, t.Priority)</span>,
         "status" => @<span class="badge stage-@SupportLabels.StatusBadge(t.Status)">@SupportLabels.Label(SupportLabels.Statuses, t.Status)</span>,
