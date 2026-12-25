@@ -65,6 +65,9 @@ builder.AddModulixObservability();
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+
+// HSTS yalnızca Development dışında gönderilir (aşağıda UseHsts); süre ve kapsam Security:Hsts ile ayarlanır.
+builder.Services.AddHsts(options => StartupSafetyChecks.ConfigureHsts(options, builder.Configuration));
 builder.Services.AddModulixPersistence(
     RequiredConnectionString(builder.Configuration, PersistenceSetup.AppConnectionName),
     // Migration bağlantısı web sunucusu için isteğe bağlıdır; isteyen komutlar aşağıda ayrıca denetler.
@@ -244,6 +247,9 @@ await DataProtectionSetup.EnsureKeysProtectedAsync(app);
 // Yüksek yetkili migration bağlantısı web sürecine verilmişse (Development dışında) uyarılır; engellenmez.
 MigrationsConnectionCheck.WarnIfExposed(
     app.Environment.IsDevelopment(), app.Services.GetRequiredService<ModulixDatabaseOptions>(), app.Logger);
+
+// Development dışında demo hesapları ve sınırsız AllowedHosts günlüğe yazılır; engellenmez.
+await StartupSafetyChecks.RunAsync(app);
 
 // Gövdesiz API hata yanıtları (401, 403, 404, 405, 429…) da ProblemDetails taşır; arayüz sayfaları etkilenmez.
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api => api.UseStatusCodePages());

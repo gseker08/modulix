@@ -64,6 +64,16 @@ Konteynerde `tenant-export` için `--dir App_Data/exports/<slug>` verin (`/app` 
 - Şifreler `.env` + user-secrets/ortam değişkeninde; kodda, logda veya PR'da yer almaz. Üretimde secret yöneticisi
   (ör. Key Vault) referansı tercih edilir; yerel ve üretim yapılandırması ayrıdır.
 
+## Açılış uyarıları ve HSTS
+
+Development dışında web sunucusu açılırken (komut satırı komutlarında değil) aşağıdakiler günlüğe yazılır; açılış engellenmez.
+
+- **Demo hesapları (hata düzeyi):** demo seed'in e-postalarından birine sahip, kilitli olmayan ve şifresi olan hesap varsa hesap sayısı ve platform yöneticisi olup olmadığı yazılır. Demo şifresi herkesçe bilinir; hesapları kilitleyin ya da silin.
+- **AllowedHosts (uyarı):** boş ya da `*` ise yazılır. Gerçek alan adlarını verin, ör. `AllowedHosts=erp.ornek.com` (birden fazlası `;` ile).
+- **HSTS:** `Security:Hsts:MaxAgeDays` (varsayılan 365), `Security:Hsts:IncludeSubDomains` (varsayılan `false`), `Security:Hsts:Preload` (varsayılan `false`). Alt alan adlarının hepsi HTTPS sunmuyorsa `IncludeSubDomains` açmayın; tarayıcı bu kararı süre boyunca saklar.
+
+Demo seed yalnızca Development ortamında çalışır. **Development ortamını internete açmayın**; compose `api` servisi varsayılan olarak Development'tır ve yalnızca 127.0.0.1'e bağlanır.
+
 ## Data Protection anahtarlarının şifrelenmesi
 
 Oturum çerezi, davet ve şifre sıfırlama belirteçleri ile saklı sırlar (firma SMTP/IMAP şifresi, webhook sırrı, takvim yenileme
