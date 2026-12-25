@@ -64,10 +64,18 @@ public class AiProposalScreenTests
     [InlineData("AlreadyDecided", true, false, false)]
     [InlineData("Expired", true, false, false)]
     [InlineData("Disabled", false, false, true)]
+    [InlineData("KeyRevoked", false, false, true)]
     [InlineData("LimitReached", false, false, false)]
     [InlineData(null, false, false, false)]
     public void HataKodunaGoreYapilacaklar(string? code, bool reload, bool hint, bool blockApprove) =>
         Assert.Equal(new AiProposalFailure(reload, hint, blockApprove), AiProposalText.FailureOf(code));
+
+    [Fact]
+    public void KaliciUyari_IptalEdilmisAnahtardaKendiMetni()
+    {
+        Assert.Equal("anahtar iptal", AiProposalText.BlockedWarning("KeyRevoked", "anahtar iptal"));
+        Assert.NotEqual("kapalı", AiProposalText.BlockedWarning("Disabled", "kapalı"));
+    }
 
     [Fact]
     public void BaglantiAyristirma_GecerliBozukVeBilinmeyenTur()
@@ -143,9 +151,9 @@ public class AiProposalScreenTests
 
         string detail = File.ReadAllText(pages[1]);
         Assert.Contains("new AiProposalDecisionRequest(proposal.Version)", detail);
-        Assert.Contains("disabled=\"@(busy || !namesReady || approveBlocked)\"", detail);
+        Assert.Contains("disabled=\"@(busy || !namesReady || approveWarning is not null)\"", detail);
         Assert.Contains("aria-busy=\"@(busy ? \"true\" : \"false\")\"", detail);
-        Assert.Contains("approveBlocked = true;", detail);
+        Assert.Contains("approveWarning = AiProposalText.BlockedWarning(result.Code, message);", detail);
         Assert.Contains("failure.AddChangedHint", detail);
         Assert.Contains("ai.proposals.changed.hint", detail);
 

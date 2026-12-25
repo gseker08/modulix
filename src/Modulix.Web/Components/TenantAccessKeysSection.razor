@@ -32,6 +32,7 @@
                             <span class="badge ms-1">@Texts.Get("admin.aiAccess.keys.mine")</span>
                         }
                         <span class="badge @StateClass(key) ms-1">@StateText(key)</span>
+                        <span class="badge ms-1">@Texts.Get(key.Scope == AccessKeyScopeNames.Propose ? "account.accessKeys.scope.propose" : "account.accessKeys.scope.read")</span>
                         <div class="text-muted small">
                             @key.OwnerName@(string.IsNullOrWhiteSpace(key.OwnerEmail) ? null : $" ({key.OwnerEmail})") ·
                             <code>mxk_…@key.Hint</code> ·

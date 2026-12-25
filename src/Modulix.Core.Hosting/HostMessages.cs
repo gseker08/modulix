@@ -522,6 +522,9 @@ public static class HostMessages
         public static ServerMessage ProposalChanged =>
             ServerMessage.Of("host.server.account.proposal-changed", "Öneri ya da kayıt değişti; güncel hali görüp yeniden onaylayın.");
 
+        public static ServerMessage ProposalKeyRevoked =>
+            ServerMessage.Of("host.server.account.proposal-key-revoked", "Bu öneriyi bırakan erişim anahtarı iptal edilmiş. Öneri onaylanamaz; reddedebilirsiniz.");
+
         public static ServerMessage AccessKeyNotFound =>
             ServerMessage.Of("host.server.account.access-key-not-found", "Erişim anahtarı bulunamadı.");
 
@@ -539,6 +542,12 @@ public static class HostMessages
 
         public static ServerMessage AccessKeyInvalidDays =>
             ServerMessage.Of("host.server.account.access-key-invalid-days", "Geçerlilik süresi 30, 90 ya da 365 gün olmalı.");
+
+        public static ServerMessage AccessKeyInvalidScope =>
+            ServerMessage.Of("host.server.account.access-key-invalid-scope", "Anahtar kapsamı geçersiz.");
+
+        public static ServerMessage AccessKeyProposalsDisabled =>
+            ServerMessage.Of("host.server.account.access-key-proposals-disabled", "Yapay zekâ önerileri bu firmada kapalı; yalnız okuma anahtarı üretilebilir.");
 
         public static ServerMessage AccessKeyLimit =>
             ServerMessage.Of("host.server.account.access-key-limit", "En fazla 5 etkin erişim anahtarı olabilir; önce birini iptal edin.");

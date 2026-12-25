@@ -40,6 +40,7 @@ public sealed class AccessKeyStatusTests : IClassFixture<ModulixApiFactory>
 
         AccessKeyStatusDto status = (await response.Content.ReadFromJsonAsync<AccessKeyStatusDto>())!;
         Assert.True(status.Enabled);
+        Assert.False(status.ProposalsEnabled);
         Assert.Equal(5, status.MaxActive);
         Assert.StartsWith("http", status.McpUrl, StringComparison.Ordinal);
         Assert.EndsWith("/api/mcp", status.McpUrl, StringComparison.Ordinal);

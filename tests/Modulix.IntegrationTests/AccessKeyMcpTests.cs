@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Api.Auth;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Tenancy;
 using Modulix.Infrastructure.Identity;
@@ -39,6 +40,16 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>
     }
 
     // ---- 1. Mutlu yol ----
+
+    // Kapsam sabitleri üç yerde durur (Web yalnızca Shared'a başvurabilir); ayrışırsa anahtar sessizce yanlış yetkiyle davranır.
+    [Fact]
+    public void Scope_constants_are_identical_in_shared_infrastructure_and_api()
+    {
+        Assert.Equal(AccessKeyScopes.McpRead, AccessKeyScopeNames.Read);
+        Assert.Equal(AccessKeyScopes.McpPropose, AccessKeyScopeNames.Propose);
+        Assert.Equal(AccessKeyScopes.McpRead, AccessKeyAuthentication.ReadScope);
+        Assert.Equal(AccessKeyScopes.McpPropose, AccessKeyAuthentication.ProposeScope);
+    }
 
     [Fact]
     public async Task Happy_path_lists_tools_calls_whoami_audits_and_marks_last_use()
@@ -80,7 +91,7 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>
     }
 
     [Fact]
-    public async Task Propose_scope_key_reads_over_mcp_but_has_no_proposal_tool_and_unknown_scope_is_forbidden()
+    public async Task Only_propose_scope_key_lists_the_proposal_tool_and_unknown_scope_is_forbidden()
     {
         var (tenant, user, client) = await StartAsync();
         string raw;
@@ -94,17 +105,18 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>
         using var keyClient = NewKeyClient();
         var list = await McpCallAsync(keyClient, raw, "tools/list", new JsonObject());
         Assert.Equal(HttpStatusCode.OK, list.Status);
-        Assert.DoesNotContain("propose", list.Body!.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("propose_follow_up", list.Body!.ToJsonString(), StringComparison.Ordinal);
 
         // Arayüzden üretilen anahtar salt okuma kapsamındadır; kapsam yükseltilmez.
         var created = await CreateKeyAsync(client, "Okuma", 30);
         Assert.Equal("mcp.read", await factory.ScalarAsync<string>(tenant.Id, "SELECT Scope FROM platform.AccessKeys WHERE Id = @i", ("@i", created.Id)));
 
-        // mcp.propose dışarıdan istenemez: gövdedeki kapsam alanı yok sayılır.
-        var asked = await client.PostAsJsonAsync(Keys, new { name = "İstenen", days = 30, scope = "mcp.propose" });
-        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
-        Guid askedId = (await asked.Content.ReadFromJsonAsync<CreateAccessKeyResponse>())!.Id;
-        Assert.Equal("mcp.read", await factory.ScalarAsync<string>(tenant.Id, "SELECT Scope FROM platform.AccessKeys WHERE Id = @i", ("@i", askedId)));
+        var readList = await McpCallAsync(keyClient, created.Key, "tools/list", new JsonObject());
+        Assert.DoesNotContain("propose_follow_up", readList.Body!.ToJsonString(), StringComparison.Ordinal);
+
+        // Öneri ayarı kapalıyken (varsayılan) mcp.propose anahtarı üretilemez.
+        var asked = await client.PostAsJsonAsync(Keys, new CreateAccessKeyRequest("İstenen", 30, "mcp.propose"));
+        Assert.Equal(HttpStatusCode.Conflict, asked.StatusCode);
 
         using (var scope = factory.OpenScope(tenant.Id))
         {

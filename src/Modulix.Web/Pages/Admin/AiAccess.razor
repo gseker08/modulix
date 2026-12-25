@@ -93,9 +93,53 @@
                 </div>
             </form>
         }
+
+        @* Asistan önerileri (core.ai-connector.proposals.enabled): bağlayıcı kapalıyken etkisizdir ve pasif çizilir. *@
+        @if (connector is not null && proposals is not null)
+        {
+            <form class="record-form settings-group" novalidate @onsubmit="SaveProposalsAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("admin.aiAccess.proposals.title")</h2>
+                @if (proposalsNotice is not null)
+                {
+                    <div class="alert alert-success" role="status">@proposalsNotice</div>
+                }
+                @if (proposalsMessage is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@proposalsMessage</div>
+                }
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="ai-proposals-enabled">@proposals.Label</label>
+                        <select id="ai-proposals-enabled" class="form-select" value="@proposalsValue" disabled="@(connector.Value != "true")"
+                                @onchange="e => proposalsValue = e.Value as string ?? proposals.Value">
+                            @foreach (var option in proposals.Options)
+                            {
+                                <option value="@option.Value">@option.Label</option>
+                            }
+                        </select>
+                        @if (proposals.Description is { } proposalsDescription)
+                        {
+                            <div class="form-text">@proposalsDescription</div>
+                        }
+                        <FieldError Field="@proposals.Key" Errors="proposalsErrors" />
+                    </div>
+                </div>
+                @if (connector.Value != "true")
+                {
+                    <div class="alert alert-info" role="status">@Texts.Get("admin.aiAccess.proposals.needsConnector")</div>
+                }
+                else if (proposalsValue == "true")
+                {
+                    <div class="alert alert-warning" role="note">@Texts.Get("admin.aiAccess.proposals.warning")</div>
+                }
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-tonal" disabled="@(proposalsBusy || connector.Value != "true" || proposalsValue == proposals.Value)" aria-busy="@(proposalsBusy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            </form>
+        }
     }
 
-    @* Firmadaki kişisel erişim anahtarları: yukarıdaki iki bloğun durumundan bağımsızdır. *@
+    @* Firmadaki kişisel erişim anahtarları: yukarıdaki ayar bloklarının durumundan bağımsızdır. *@
     <TenantAccessKeysSection />
 </AuthGate>
 
@@ -116,6 +160,13 @@
     private IReadOnlyDictionary<string, string[]>? connectorErrors;
     private bool connectorBusy;
 
+    private SettingDto? proposals;
+    private string proposalsValue = string.Empty;
+    private string? proposalsNotice;
+    private string? proposalsMessage;
+    private IReadOnlyDictionary<string, string[]>? proposalsErrors;
+    private bool proposalsBusy;
+
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
@@ -127,26 +178,54 @@
         }
     }
 
-    /// <summary>Yalnızca kaydedilen bölümün seçimini sunucudan yeniler; öbür bölümün kaydedilmemiş seçimi korunur.</summary>
-    private void Load(SettingsResponse response, bool main = true, bool connectorBlock = true)
+    /// <summary>
+    /// Yalnızca kaydedilen bölümün (<paramref name="savedKey"/>; boşsa hepsi) seçimini sunucudan yeniler; öbür bölümlerin kaydedilmemiş
+    /// seçimi korunur. Öbürlerinin sürümü yine yenilenir ki sonraki kayıt eski sürümle çakışmasın.
+    /// </summary>
+    private void Load(SettingsResponse response, string? savedKey = null)
     {
-        if (main)
+        SettingDto? Find(string key) => response.Settings.FirstOrDefault(s => s.Key == key);
+
+        if (savedKey is null || savedKey == Key)
         {
-            setting = response.Settings.FirstOrDefault(s => s.Key == Key);
+            setting = Find(Key);
             value = setting?.Value ?? string.Empty;
             message ??= setting is null ? Texts.Get("admin.aiAccess.notFound") : null;
         }
-
-        if (connectorBlock)
+        else
         {
-            connector = response.Settings.FirstOrDefault(s => s.Key == SettingKeys.AiConnectorEnabled);
+            setting = Find(Key) ?? setting;
+        }
+
+        if (savedKey is null || savedKey == SettingKeys.AiConnectorEnabled)
+        {
+            connector = Find(SettingKeys.AiConnectorEnabled);
             connectorValue = connector?.Value ?? string.Empty;
         }
-        else if (response.Settings.FirstOrDefault(s => s.Key == SettingKeys.AiConnectorEnabled) is { } latest && connector is not null)
+        else
         {
-            // Sürüm yenilenir ki sonraki kayıt eski sürümle çakışmasın; seçim (connectorValue) olduğu gibi kalır.
-            connector = latest;
+            connector = Find(SettingKeys.AiConnectorEnabled) ?? connector;
         }
+
+        if (savedKey is null || savedKey == SettingKeys.AiProposalsEnabled)
+        {
+            proposals = Find(SettingKeys.AiProposalsEnabled);
+            proposalsValue = proposals?.Value ?? string.Empty;
+        }
+        else
+        {
+            proposals = Find(SettingKeys.AiProposalsEnabled) ?? proposals;
+        }
+    }
+
+    private void ClearMessages()
+    {
+        notice = null;
+        message = null;
+        connectorNotice = null;
+        connectorMessage = null;
+        proposalsNotice = null;
+        proposalsMessage = null;
     }
 
     private async Task SaveAsync()
@@ -157,10 +236,7 @@
         }
 
         busy = true;
-        notice = null;
-        message = null;
-        connectorNotice = null;
-        connectorMessage = null;
+        ClearMessages();
         var result = await Api.PutAsync<SettingsResponse>("/api/settings",
             new SaveSettingsRequest(new Dictionary<string, SettingWriteDto> { [Key] = new(value, setting.Version) }));
         busy = false;
@@ -168,7 +244,7 @@
 
         if (result.Value is { } saved)
         {
-            Load(saved, main: true, connectorBlock: false);
+            Load(saved, Key);
             notice = Texts.Get("common.saved");
         }
         else
@@ -185,10 +261,7 @@
         }
 
         connectorBusy = true;
-        notice = null;
-        message = null;
-        connectorNotice = null;
-        connectorMessage = null;
+        ClearMessages();
         var result = await Api.PutAsync<SettingsResponse>("/api/settings",
             new SaveSettingsRequest(new Dictionary<string, SettingWriteDto> { [SettingKeys.AiConnectorEnabled] = new(connectorValue, connector.Version) }));
         connectorBusy = false;
@@ -196,12 +269,37 @@
 
         if (result.Value is { } saved)
         {
-            Load(saved, main: false, connectorBlock: true);
+            Load(saved, SettingKeys.AiConnectorEnabled);
             connectorNotice = Texts.Get("common.saved");
         }
         else
         {
             connectorMessage = result.Error;
+        }
+    }
+
+    private async Task SaveProposalsAsync()
+    {
+        if (proposals is null || proposalsValue == proposals.Value)
+        {
+            return;
+        }
+
+        proposalsBusy = true;
+        ClearMessages();
+        var result = await Api.PutAsync<SettingsResponse>("/api/settings",
+            new SaveSettingsRequest(new Dictionary<string, SettingWriteDto> { [SettingKeys.AiProposalsEnabled] = new(proposalsValue, proposals.Version) }));
+        proposalsBusy = false;
+        proposalsErrors = result.FieldErrors;
+
+        if (result.Value is { } saved)
+        {
+            Load(saved, SettingKeys.AiProposalsEnabled);
+            proposalsNotice = Texts.Get("common.saved");
+        }
+        else
+        {
+            proposalsMessage = result.Error;
         }
     }
 }

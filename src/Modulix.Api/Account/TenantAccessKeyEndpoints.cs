@@ -48,7 +48,7 @@ public static class TenantAccessKeyEndpoints
         IReadOnlyList<TenantAccessKeyInfo> list = await keys.ListForTenantAsync(current.TenantId, ct);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(list.Select(k => new TenantAccessKeyDto(
-            k.Id, k.Name, k.Hint, k.OwnerName, k.OwnerEmail, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.Revoked, k.UserId == userId)).ToList());
+            k.Id, k.Name, k.Hint, k.OwnerName, k.OwnerEmail, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.Revoked, k.UserId == userId, k.Scope)).ToList());
     }
 
     private static async Task<IResult> RevokeAsync(
@@ -96,7 +96,7 @@ public sealed class AccessKeyMails(
     /// <summary>İstek kapsamından oluşturur (ayrı servis kaydı gerekmez).</summary>
     public static AccessKeyMails Create(HttpContext http) => ActivatorUtilities.CreateInstance<AccessKeyMails>(http.RequestServices);
 
-    public async Task SendCreatedAsync(ModulixUser owner, string keyName, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    public async Task SendCreatedAsync(ModulixUser owner, string keyName, DateTimeOffset expiresAt, string scope, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(owner.Email))
         {
@@ -107,10 +107,12 @@ public sealed class AccessKeyMails(
         {
             LocalizedTexts t = await languages.ForUserAsync(owner.Id, cancellationToken);
             string expires = expiresAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            bool propose = scope == AccessKeyScopeNames.Propose;
             await EnqueueAsync(t, owner.Email, owner.DisplayName, "email.accessKey.created.subject",
                 $"<p>{t.Get("email.common.greeting", WebUtility.HtmlEncode(owner.DisplayName))}</p>"
                 + $"<p>{t.Get("email.accessKey.created.body-html", WebUtility.HtmlEncode(keyName), WebUtility.HtmlEncode(expires))}</p>"
-                + $"<p>{WebUtility.HtmlEncode(t.Get("email.accessKey.created.hint"))}</p>",
+                + $"<p>{WebUtility.HtmlEncode(t.Get(propose ? "email.accessKey.created.scope.propose" : "email.accessKey.created.scope.read"))}</p>"
+                + $"<p>{WebUtility.HtmlEncode(t.Get(propose ? "email.accessKey.created.hint.propose" : "email.accessKey.created.hint"))}</p>",
                 "email.accessKey.created.link", $"core.access-key-created:{owner.Id:N}", cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

@@ -22,6 +22,13 @@ internal static class McpAudit
     /// <summary>Geçersiz araç argümanı (sayfa, kimlik, uzunluk sınırı).</summary>
     public const string InvalidArgument = "invalid-argument";
 
+    /// <summary>Öneri bırakma ret sonuçları: firma ayarı kapalı, yetki yok, bekleyen öneri sınırı dolu.</summary>
+    public const string Disabled = "disabled";
+
+    public const string Forbidden = "forbidden";
+
+    public const string LimitReached = "limit-reached";
+
     /// <summary>Boru hattı hatasının denetim sonucu: <see cref="RecordErrorCode"/> adı.</summary>
     public static string ResultOf(RecordError error) => error.Code.ToString();
 
