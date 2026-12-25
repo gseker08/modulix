@@ -363,7 +363,7 @@ dotnet run --project src/Modulix.Api -- audit-archive
 Tablolar koddan değil veritabanı kataloğundan bulunur (`TenantId` kolonu taşıyan her tablo: tenant şemaları ve platform
 şemasındaki üyelik, modül hakkı, e-posta, outbox, teslim); yeni tablo kendiliğinden kapsama girer. `tenant.json` tenant kaydını,
 `manifest.json` tablo ve satır sayılarını içerir. Migration kullanıcısıyla, oturum tenant'ı yazılarak çalışır (RLS ikinci katman);
-`tenant-export` ve `tenant-delete` migrator bağlantısı ister (compose'da `api-cli`; web sürecine vermeyin).
+`tenant-export` ve `tenant-delete` migrator bağlantısı ister (web sürecine vermeyin; compose'da sunucu kurulumunda `MODULIX_API_MIGRATIONS_CONNECTION=` ile `api` servisinden kaldırıp `api-cli` kullanın, yukarıdaki "bağlantılar" bölümü).
 
 ```bash
 dotnet run --project src/Modulix.Api -- tenant-export acme --dir exports/acme
