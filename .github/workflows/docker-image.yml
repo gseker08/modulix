@@ -7,6 +7,8 @@
 #   (compose ile: image satirini bu etikete cevirip `docker compose pull api && docker compose up -d api`)
 #   Test ortami Development ile calistirilmaz: ASPNETCORE_ENVIRONMENT=Staging ve App__PublicUrl verilmelidir
 #   (Development e-posta baglantilarini istek basligindaki Host ile kurar ve OpenAPI/hata sayfasini acar).
+#   Staging'de ayrica DataProtection__CertificatePath (+CertificatePassword) ya da bilincli kacis
+#   DataProtection__AllowUnprotectedKeys=true verilmelidir; yoksa uygulama acilmaz (docs/tenant-isletim.md).
 # Etiketler: <dal adi> (main secilirse "main"; hep o dalin en son imaji) ve sha-<kisa commit> (geri donus icin degismez).
 # Gizli bilgi imaja girmez; yapilandirma calisma aninda ortam degiskenleriyle verilir (tek imaj ilkesi).
 

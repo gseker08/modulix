@@ -202,6 +202,20 @@ if (args.Contains("test-email", StringComparer.OrdinalIgnoreCase))
     return;
 }
 
+// "dataprotection-encrypt-keys" komutu: sertifika verilmeden önce yazılmış şifresiz Data Protection anahtarlarını şifreler.
+//   dotnet run --project src/Modulix.Api -- dataprotection-encrypt-keys
+if (DataProtectionEncryptKeysCommand.Matches(args))
+{
+    var (encryptOutput, encrypted) = await DataProtectionEncryptKeysCommand.RunAsync(app.Services);
+    Console.WriteLine(encryptOutput);
+    if (!encrypted)
+    {
+        Environment.ExitCode = 1;
+    }
+
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -220,7 +234,8 @@ if (!app.Environment.IsDevelopment())
 // İstemcinin iptal ettiği isteğin istisnası hata sayılmaz; hata işleyicisinin içinde, diğer ara katmanların önünde durur.
 app.UseMiddleware<Modulix.Api.Observability.RequestAbortedMiddleware>();
 
-DataProtectionSetup.WarnIfKeysUnprotected(app);
+// Geliştirme dışında anahtarlar sertifikasız açıkta kalacaksa sunucu başlamaz; yukarıdaki komutlar bu denetime girmez.
+await DataProtectionSetup.EnsureKeysProtectedAsync(app);
 
 // Gövdesiz API hata yanıtları (401, 403, 404, 405, 429…) da ProblemDetails taşır; arayüz sayfaları etkilenmez.
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api => api.UseStatusCodePages());
