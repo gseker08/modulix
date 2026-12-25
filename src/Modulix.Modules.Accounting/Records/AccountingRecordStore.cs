@@ -169,6 +169,7 @@ internal abstract class AccountingRecordStore<TEntity>(AccountingStoreContext co
 
     public async Task<RecordData?> UpdateAsync(Guid id, JsonObject values, long? expectedVersion, CancellationToken cancellationToken)
     {
+        await BeforeLoadForUpdateAsync(id, values, cancellationToken);
         TEntity? entity = await Load(Restrict(Data.Set<TEntity>())).SingleOrDefaultAsync(e => e.Id == id, cancellationToken);
         if (entity is null)
         {
@@ -213,6 +214,9 @@ internal abstract class AccountingRecordStore<TEntity>(AccountingStoreContext co
 
     /// <summary>Kayıt silinmeden önce (silme kuralını denetlemek için).</summary>
     protected virtual Task BeforeDeleteAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Güncellenecek kayıt izlenerek yüklenmeden önce, güncellemenin işlemi içinde (ör. işlem kilidi almak için).</summary>
+    protected virtual Task BeforeLoadForUpdateAsync(Guid id, JsonObject values, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Alanlar yazılmadan önce (ör. kilitli kaydı reddetmek için); yalnızca güncellemede çağrılır.</summary>
     protected virtual void BeforeUpdate(TEntity entity, JsonObject values)

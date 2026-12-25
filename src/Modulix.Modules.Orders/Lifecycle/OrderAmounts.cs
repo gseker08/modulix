@@ -6,6 +6,9 @@ public sealed record LineAmounts(Guid LineId, string Name, decimal Quantity, dec
     /// <summary>Paketin otomatik bileşeniyse paket kaleminin kimliği; değilse boş.</summary>
     public Guid? PackageLineId { get; init; }
 
+    /// <summary>Faturalanan miktar (taslak ve kesilmiş fatura); etkin miktar bunun altına indirilemez.</summary>
+    public decimal Billed { get; init; }
+
     public decimal Effective => Quantity - Cancelled;
 
     public decimal EffectiveNet => OrderAmounts.Effective(Net, Quantity, Cancelled);

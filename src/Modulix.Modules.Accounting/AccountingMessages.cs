@@ -18,6 +18,9 @@ internal static class AccountingMessages
     /// <summary>Siparişten fatura (dilim 5).</summary>
     public static class OrderBilling
     {
+        public static ServerMessage SourceOrderChanged =>
+            ServerMessage.Of("accounting.server.order-billing.source-order-changed", "Kaynak sipariş iptal edilmiş ya da miktarı azalmış; fatura kesilemez.");
+
         public static ServerMessage OrdersUnavailable =>
             ServerMessage.Of("accounting.server.order-billing.orders-unavailable", "Siparişler modülü kapalı ya da kullanılamıyor; siparişten fatura oluşturulamaz.");
 

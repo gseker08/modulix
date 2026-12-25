@@ -40,6 +40,14 @@ internal sealed class InvoiceWorkflow(
 
         return await pipeline.RunAtomicAsync(async ct =>
         {
+            // Sipariş kaynaklı satış faturasında sipariş kilidi, izlenen kayıt yüklenmeden önce alınır (izleyiciyi temizler).
+            if (entityKey == AccountingModule.Entities.SalesInvoice
+                && await context.Data.Set<Invoice>().AsNoTracking().Where(i => i.Id == id && i.Kind == Invoice.Kinds.Sales)
+                    .Select(i => i.SourceOrderId).SingleOrDefaultAsync(ct) is { } orderId)
+            {
+                await context.LockOrderBillingAsync(orderId, ct);
+            }
+
             RecordResult<RecordData> loaded = await pipeline.GetAsync(new RecordRef(entityKey, id), ct);
             if (!loaded.IsSuccess)
             {
@@ -209,6 +217,12 @@ internal sealed class InvoiceWorkflow(
             await ReturnWorkflow.IssueAsync(store, invoice, cancellationToken);
             await store.AutoJournal.ReturnIssuedAsync(store, invoice, cancellationToken);
             return;
+        }
+
+        // Kaynak sipariş, numara ve fişten önce yeniden denetlenir (iptal edilmiş ya da miktarı azalmış olabilir).
+        if (invoice.Kind == Invoice.Kinds.Sales && BillingMath.SumBySource(invoice.Lines) is { Count: > 0 } sources)
+        {
+            await store.EnsureSourceOrderBillableAsync(invoice.SourceOrderId, sources, cancellationToken);
         }
 
         Account account = await store.Data.Set<Account>().AsNoTracking().SingleAsync(a => a.Id == invoice.AccountId, cancellationToken);

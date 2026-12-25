@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
+using Modulix.Modules.Orders.Contracts.Billing;
 using Modulix.Modules.Orders.Domain;
 using Modulix.Modules.Orders.Records;
 using Modulix.Core.Contracts.Localization;
@@ -48,7 +50,9 @@ internal sealed class OrderChangeRequests(
     ICurrentAccess access,
     OrderReader reader,
     OrdersStoreContext storeContext,
-    IOrderPolicyProvider? policy = null) : IOrderChangeRequests
+    ITransactionLock transactionLock,
+    IOrderPolicyProvider? policy = null,
+    IOrderBillingGuard? billing = null) : IOrderChangeRequests
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -170,6 +174,12 @@ internal sealed class OrderChangeRequests(
         var order = (await reader.OrderAsync(request.OrderId, cancellationToken))!;
         return await pipeline.RunAtomicAsync(async ct =>
         {
+            if (approve)
+            {
+                // Faturalanan miktar kilit altında okunur; kilit izleyiciyi temizlediği için tarihçe eklenmeden önce alınır.
+                await transactionLock.AcquireAsync(OrderBillingLock.Resource(storeContext.TenantId, order.Id), ct);
+            }
+
             var kind = approve ? OrderEventKinds.ChangeApplied : OrderEventKinds.ChangeRejected;
             using var _ = gate.Open([OrdersModule.Permissions.OrdersApprove], kind, $"Talep #{request.Sequence}" + (text is null ? string.Empty : $": {text}"));
             if (approve)
@@ -247,7 +257,7 @@ internal sealed class OrderChangeRequests(
     private async Task<RecordResult<OrderChangeRequestView>?> ApplyAsync(OrderChangeRequest request, SalesOrder order, CancellationToken cancellationToken)
     {
         var lines = await reader.LinesAsync(order.Id, cancellationToken);
-        var amounts = ChangeAmounts(lines);
+        var amounts = await BilledAmountsAsync(order.Id, lines, cancellationToken);
         var set = Parse(request.Changes);
         var state = HeaderState(order);
         var errors = OrderChangeRules.Validate(set, state, amounts);
@@ -325,7 +335,7 @@ internal sealed class OrderChangeRequests(
 
         var order = (await reader.OrderAsync(orderId, cancellationToken))!;
         var lines = await reader.LinesAsync(orderId, cancellationToken);
-        var amounts = ChangeAmounts(lines);
+        var amounts = await BilledAmountsAsync(orderId, lines, cancellationToken);
         var state = HeaderState(order);
         var requested = new OrderChangeSet(input.Header ?? new Dictionary<string, string?>(), input.Lines ?? []);
         var effective = OrderChangeRules.Effective(requested, state, amounts, lines.ToDictionary(l => l.Id, l => l.PlannedDate));
@@ -336,6 +346,19 @@ internal sealed class OrderChangeRequests(
         }
 
         return new(new Prepared(order, effective, OrderChangeRules.Impact(effective, state, amounts)), null);
+    }
+
+    /// <summary>Kalem durumlarına faturalanan miktarı ekler; muhasebe sözleşmesi yoksa sıfır kalır.</summary>
+    private async Task<List<LineAmounts>> BilledAmountsAsync(Guid orderId, IReadOnlyList<SalesOrderLine> lines, CancellationToken cancellationToken)
+    {
+        var amounts = ChangeAmounts(lines);
+        if (billing is null)
+        {
+            return amounts;
+        }
+
+        var billed = await billing.BilledQuantitiesAsync(orderId, cancellationToken);
+        return [.. amounts.Select(a => a with { Billed = billed.GetValueOrDefault(a.LineId) })];
     }
 
     /// <summary>

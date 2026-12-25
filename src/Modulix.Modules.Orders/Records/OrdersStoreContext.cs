@@ -35,6 +35,9 @@ internal sealed class OrdersStoreContext(
 
     /// <summary>İsteği yapan kullanıcı; aktif tenant yoksa null.</summary>
     public Guid? CurrentUserId => tenant.Current?.UserId;
+
+    /// <summary>Aktif tenant (kilit kaynağı için); kayıt okunduktan sonra her zaman vardır.</summary>
+    public Guid TenantId => tenant.Current!.TenantId;
 }
 
 /// <summary>

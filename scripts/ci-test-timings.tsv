@@ -238,6 +238,7 @@ OpportunityLineTests	40.8
 OpportunityServiceScopeTests	46.9
 OpportunitySortTests	43.1
 OpportunityTests	93.1
+OrderBillingIntegrityTests	100.0
 OrderFromQuoteTests	28.0
 OrderFulfillmentTests	58.4
 OrderHandoverTests	27.7

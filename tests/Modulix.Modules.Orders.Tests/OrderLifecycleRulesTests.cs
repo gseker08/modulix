@@ -172,6 +172,24 @@ public class OrderChangeRulesTests
         Assert.Empty(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, 2m)), State(), Lines(deliveredA: 2m)));
     }
 
+    [Fact]
+    public void Quantity_can_equal_but_not_go_below_the_billed_amount()
+    {
+        IReadOnlyList<LineAmounts> lines = [.. Lines().Select(l => l.LineId == LineA ? l with { Billed = 2m } : l)];
+
+        Assert.Empty(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, 2m)), State(), lines));
+        Assert.Contains(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, 1.999m)), State(), lines), e => e.Field == "lines" && e.Message.Text.Contains("faturalanmış"));
+    }
+
+    [Fact]
+    public void Changes_without_a_quantity_are_not_blocked_by_billing()
+    {
+        IReadOnlyList<LineAmounts> lines = [.. Lines().Select(l => l with { Billed = 100m })];
+
+        Assert.Empty(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, null, new DateOnly(2026, 12, 20))), State(), lines));
+        Assert.Empty(OrderChangeRules.Validate(Set(new() { ["location"] = "Kocaeli" }), State(), lines));
+    }
+
     private static readonly Guid Component = Guid.NewGuid();
 
     private static IReadOnlyList<LineAmounts> PackageLines(decimal deliveredComponent = 0m) =>
@@ -208,6 +226,15 @@ public class OrderChangeRulesTests
         Assert.Contains(OrderChangeRules.Validate(Set(new() { ["plannedDeliveryDate"] = "2026-11-01" }), State(), Lines()), e => e.Message.Text.Contains("önce olamaz"));
         Assert.Contains(OrderChangeRules.Validate(Set(null, new OrderLineChange(Guid.NewGuid(), 1m)), State(), Lines()), e => e.Message.Text.Contains("bu siparişte yok"));
         Assert.Contains(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, 0m), new OrderLineChange(LineB, 0m)), State(), Lines()), e => e.Message.Text.Contains("iptal edin"));
+    }
+
+    [Fact]
+    public void A_package_reduction_cannot_take_a_component_below_its_billed_amount()
+    {
+        IReadOnlyList<LineAmounts> lines = [.. PackageLines().Select(l => l.LineId == Component ? l with { Billed = 12m } : l)];
+
+        Assert.Empty(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, 6m)), State(), lines));
+        Assert.Contains(OrderChangeRules.Validate(Set(null, new OrderLineChange(LineA, 5m)), State(), lines), e => e.Message.Text.Contains("faturalanmış") && e.Message.Text.Contains("Bileşen"));
     }
 
     [Fact]

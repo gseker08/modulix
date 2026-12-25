@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
+using Modulix.Modules.Orders.Contracts.Billing;
 using Modulix.Modules.Orders.Domain;
 using Modulix.Modules.Orders.Records;
 using Modulix.Core.Contracts.Localization;
@@ -28,7 +30,8 @@ public interface IOrderPolicyProvider
 /// Sipariş ticari durum iş akışı (ADR-0023, dilim 2). Tek yazma yolu: iş akışı kapısı eylemin izniyle açılır ve kayıt boru hattı üzerinden
 /// güncelleme yapılır; kapsam, hassas alan, audit, olay ve sürüm denetimi (409) depoda uygulanır. Her eylem kaydın sürümünü ister. Ön koşullar
 /// <see cref="OrderTransitions"/> ile arayüzle ortaktır. İptal, kalemlerin teslim edilmemiş kısmını iptal eder ve tüketim defterinden serbest
-/// bırakır (teslim edilen miktar ve kayıtları korunur); iptal iade değildir. Bekleyen değişiklik talebi iptalde geri çekilir.
+/// bırakır (teslim edilen miktar ve kayıtları korunur); iptal iade değildir. Bekleyen değişiklik talebi iptalde geri çekilir. İptal sonrası kalacak
+/// miktar faturalanan miktarın altındaysa iptal reddedilir (<see cref="IOrderBillingGuard"/>).
 /// </summary>
 public interface IOrderWorkflow
 {
@@ -44,7 +47,9 @@ internal sealed class OrderWorkflow(
     ICurrentAccess access,
     OrderReader reader,
     OrdersStoreContext storeContext,
-    IOrderPolicyProvider? policy = null) : IOrderWorkflow
+    ITransactionLock transactionLock,
+    IOrderPolicyProvider? policy = null,
+    IOrderBillingGuard? billing = null) : IOrderWorkflow
 {
     private const string Key = OrdersModule.Entities.Order;
 
@@ -76,6 +81,11 @@ internal sealed class OrderWorkflow(
             if (rule.Allowed && OrderAction.IsDecision(action) && await SelfApprovalBlockedAsync(id, cancellationToken))
             {
                 rule = OrderRuleResult.Deny("self-approval", OrdersMessages.Workflow.SelfApproval);
+            }
+
+            if (rule.Allowed && action == OrderAction.Cancel && await BilledBlockAsync(id, cancellationToken) is { } billed)
+            {
+                rule = OrderRuleResult.Deny("billed", billed);
             }
 
             list.Add(new OrderActionState(action, rule.Allowed, rule.Code, rule.Message?.Text, OrderTransitions.RequiresReason(action)));
@@ -135,10 +145,50 @@ internal sealed class OrderWorkflow(
         Func<OrdersStoreContext, SalesOrder, CancellationToken, Task>? effect = action == OrderAction.Cancel ? CancelEffectAsync : null;
 
         // Geçiş, kalem iptali ve tüketim defteri serbest bırakma tek kaydetmede yazılır; sürüm çakışmasında hiçbiri yazılmaz.
-        using (gate.Open([permission], kind, text, effect))
+        async Task<RecordResult<RecordData>> ApplyAsync(CancellationToken ct)
         {
-            return await pipeline.UpdateAsync(new RecordCommand(Key, id, values, version) { Reason = $"order.{kind}" }, cancellationToken);
+            using (gate.Open([permission], kind, text, effect))
+            {
+                return await pipeline.UpdateAsync(new RecordCommand(Key, id, values, version) { Reason = $"order.{kind}" }, ct);
+            }
         }
+
+        if (action != OrderAction.Cancel)
+        {
+            return await ApplyAsync(cancellationToken);
+        }
+
+        return await pipeline.RunAtomicAsync(async ct =>
+        {
+            // Kilit, faturalananı okumadan ve izlenen kayıt yüklenmeden önce alınır (izleyiciyi temizler).
+            await transactionLock.AcquireAsync(OrderBillingLock.Resource(storeContext.TenantId, id), ct);
+            if (await BilledBlockAsync(id, ct) is { } billed)
+            {
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, billed, [new RecordFieldError("billed", billed)]);
+            }
+
+            return await ApplyAsync(ct);
+        }, cancellationToken);
+    }
+
+    /// <summary>İptalden sonra kalacak miktar (teslim edilen) faturalananın altında kalan ilk kalemin iletisi; engel yoksa null.</summary>
+    private async Task<ServerMessage?> BilledBlockAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        if (billing is null)
+        {
+            return null;
+        }
+
+        var billed = await billing.BilledQuantitiesAsync(orderId, cancellationToken);
+        foreach (var line in await reader.LinesForBillingAsync(orderId, cancellationToken))
+        {
+            if (billed.TryGetValue(line.Id, out var quantity) && quantity > line.DeliveredQuantity)
+            {
+                return OrdersMessages.Billing.BilledQuantity(line.Name, OrdersMessages.Q(quantity));
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

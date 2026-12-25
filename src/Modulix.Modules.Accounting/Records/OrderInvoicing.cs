@@ -57,6 +57,8 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
     public async Task<RecordResult<RecordData>> CreateAsync(FromOrderRequest request, CancellationToken cancellationToken) =>
         await pipeline.RunAtomicAsync(async ct =>
         {
+            // Kilit, sipariş ve defter okunmadan ve izlenen kayıt eklenmeden önce alınır (izleyiciyi temizler).
+            await context.LockOrderBillingAsync(request.OrderId, ct);
             RecordResult<Plan> planned = await PlanAsync(request, ct);
             if (!planned.IsSuccess)
             {
