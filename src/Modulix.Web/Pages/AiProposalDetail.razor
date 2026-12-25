@@ -201,6 +201,8 @@
         ApiResult<AiProposalDto> result = await Api.PostAsync<AiProposalDto>($"{Url}/{decision}", new AiProposalDecisionRequest(proposal.Version));
         if (requested != Id)
         {
+            // Kullanıcı bu arada başka öneriye geçti: yanıt o sayfaya yazılmaz, düğmeler de kilitli kalmaz.
+            busy = false;
             return;
         }
 
@@ -212,10 +214,6 @@
         else
         {
             await HandleFailureAsync(result, requested);
-            if (requested != Id)
-            {
-                return;
-            }
         }
 
         busy = false;
