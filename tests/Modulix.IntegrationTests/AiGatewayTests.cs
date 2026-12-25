@@ -64,7 +64,7 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
 
         Assert.Equal(AiResultCode.Ok, response.Code);
         Assert.Contains(ReplyMarker, response.Text!, StringComparison.Ordinal);
-        Assert.Equal(1, await CountAsync(env.Tenant, "Status = 2 AND InputTokens = 11 AND OutputTokens = 7 AND Model = 'sahte-1' AND Purpose = 'test.summary' AND CompletedAt IS NOT NULL"));
+        Assert.Equal(1, await CountAsync(env.Tenant, "Status = 2 AND InputTokens = 11 AND OutputTokens = 7 AND Model = 'sahte-1' AND Purpose = 'test.summary' AND DurationMs IS NOT NULL AND CompletedAt IS NOT NULL"));
         string audit = await AuditAsync(env.Tenant);
         Assert.Contains("model.complete", audit, StringComparison.Ordinal);
         Assert.Contains("sahte-1", audit, StringComparison.Ordinal);
@@ -107,6 +107,33 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
         }
 
         Assert.Equal(1, await CountAsync(env.Tenant, "Status = 5"));
+    }
+
+    [Theory]
+    [InlineData("fail")]
+    [InlineData("hang")]
+    [InlineData("cancel")]
+    public async Task An_unsuccessful_call_writes_only_its_ledger_row_and_audit_entry(string mode)
+    {
+        Env env = await StartAsync();
+        const string audits = "SELECT COUNT(*) FROM core.AuditLog WHERE TenantId = @t";
+        const string events = "SELECT COUNT(*) FROM platform.OutboxMessages WHERE TenantId = @t";
+        int auditsBefore = await factory.ScalarAsync<int>(env.Tenant.Id, audits, ("@t", env.Tenant.Id));
+        int eventsBefore = await factory.ScalarAsync<int>(env.Tenant.Id, events, ("@t", env.Tenant.Id));
+
+        if (mode == "cancel")
+        {
+            await LeaveReservationAsync(env, AiCallStatus.Cancelled, 100);
+        }
+        else
+        {
+            Assert.NotEqual(AiResultCode.Ok, (await CallAsync(env, mode)).Code);
+        }
+
+        Assert.Equal(1, await CountAsync(env.Tenant, "1 = 1"));
+        Assert.Equal(1, await CountAsync(env.Tenant, "Status <> 1 AND DurationMs IS NOT NULL AND CompletedAt IS NOT NULL"));
+        Assert.Equal(auditsBefore + 1, await factory.ScalarAsync<int>(env.Tenant.Id, audits, ("@t", env.Tenant.Id)));
+        Assert.Equal(eventsBefore, await factory.ScalarAsync<int>(env.Tenant.Id, events, ("@t", env.Tenant.Id)));
     }
 
     [Fact]
@@ -200,8 +227,10 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
     {
         Env env = await StartAsync();
         await SetSettingAsync(env.Client, CoreAiSetting, "false");
+        string input = $"kapali-{Guid.NewGuid():N}";
 
-        Assert.Equal(AiResultCode.Disabled, (await CallAsync(env, "echo")).Code);
+        Assert.Equal(AiResultCode.Disabled, (await CallAsync(env, "echo", input)).Code);
+        Assert.DoesNotContain(Provider.Requests, r => r.Input == input);
         Assert.Equal(0, await CountAsync(env.Tenant, "1 = 1"));
     }
 
@@ -209,20 +238,22 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
     public async Task A_missing_or_read_only_license_and_a_read_only_request_are_refused()
     {
         Env env = await StartAsync();
+        string input = $"lisans-{Guid.NewGuid():N}";
 
         using (IServiceScope scope = OpenScope(env))
         {
             var accessor = scope.ServiceProvider.GetRequiredService<HttpTenantContextAccessor>();
             accessor.Current = accessor.Current! with { ReadOnly = true };
             var gateway = scope.ServiceProvider.GetRequiredService<IAiGateway>();
-            Assert.Equal(AiResultCode.Forbidden, (await gateway.CompleteAsync(Request("echo"), CancellationToken.None)).Code);
+            Assert.Equal(AiResultCode.Forbidden, (await gateway.CompleteAsync(Request("echo", input), CancellationToken.None)).Code);
         }
 
         await factory.SetEntitlementEndAsync(env.Tenant.Id, AiModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-400));
-        Assert.Equal(AiResultCode.NotLicensed, (await CallAsync(env, "echo")).Code);
+        Assert.Equal(AiResultCode.NotLicensed, (await CallAsync(env, "echo", input)).Code);
         await factory.SetEntitlementEndAsync(env.Tenant.Id, AiModule.ModuleKey, null);
         await factory.SetModuleAsync(env.Tenant.Id, AiModule.ModuleKey, enabled: false);
-        Assert.Equal(AiResultCode.NotLicensed, (await CallAsync(env, "echo")).Code);
+        Assert.Equal(AiResultCode.NotLicensed, (await CallAsync(env, "echo", input)).Code);
+        Assert.DoesNotContain(Provider.Requests, r => r.Input == input);
         Assert.Equal(0, await CountAsync(env.Tenant, "1 = 1"));
     }
 
@@ -293,6 +324,29 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(0, await factory.ScalarAsync<int>(b.Tenant.Id, "SELECT COUNT(*) FROM core.AiUsage WHERE TenantId = @t", ("@t", a.Tenant.Id)));
         AiModelRequest sent = Assert.Single(Provider.Requests, r => r.Input == inputB);
         Assert.DoesNotContain(inputA, sent.Instructions + sent.Input, StringComparison.Ordinal);
+        Assert.Equal(new AiModelRequest($"echo {InstructionMarker}", inputB, 100), sent);
+    }
+
+    [Fact]
+    public async Task One_tenant_cannot_complete_anothers_usage_row()
+    {
+        Env a = await StartAsync();
+        Env b = await StartAsync();
+        Guid id;
+        using (IServiceScope scope = OpenScope(a))
+        {
+            id = (await scope.ServiceProvider.GetRequiredService<IAiUsageLedger>()
+                .TryReserveAsync(new AiUsageReservation("test.summary", "sahte-1", 100), CancellationToken.None))!.Value;
+        }
+
+        using (IServiceScope scope = OpenScope(b))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IAiUsageLedger>()
+                .CompleteAsync(id, new AiUsageResult(AiCallStatus.Ok, 11, 7, 1), CancellationToken.None));
+        }
+
+        Assert.Equal(1, await CountAsync(a.Tenant, "Status = 1 AND InputTokens = 0 AND CompletedAt IS NULL"));
+        Assert.Equal(0, await CountAsync(b.Tenant, "1 = 1"));
     }
 
     // ---- Yardımcılar ----
