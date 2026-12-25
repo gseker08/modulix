@@ -89,14 +89,14 @@ internal sealed class AccountingStoreContext(
             OrderBillingLock.Resource(tenant.Current?.TenantId ?? throw new InvalidOperationException("Aktif tenant yok."), orderId), cancellationToken);
 
     /// <summary>
-    /// Kesim denetimi: kaynak sipariş doğrulanamıyorsa, taslak ya da onay bekliyorsa ya da bir kalemde faturalanan miktar etkin miktarı aşıyorsa
+    /// Kesim denetimi: kaynak sipariş doğrulanamıyorsa, onaylı ya da kapalı değilse (iptal edilmiş dahil) ya da bir kalemde faturalanan miktar etkin miktarı aşıyorsa
     /// çakışma fırlatır. Siparişler modülünün açık olmasına ve kullanıcının sipariş iznine bakılmaz.
     /// </summary>
     public async Task EnsureSourceOrderBillableAsync(Guid? orderId, IReadOnlyDictionary<Guid, decimal> quantities, CancellationToken cancellationToken)
     {
         IOrderBillingState? reader = services.GetService<IOrderBillingState>();
         if (reader is null || orderId is not { } id || await reader.GetAsync(id, cancellationToken) is not { } state
-            || state.Status is "Draft" or "PendingApproval")
+            || state.Status is not ("Approved" or "Closed"))
         {
             throw new RecordConflictException(AccountingMessages.OrderBilling.SourceOrderChanged);
         }

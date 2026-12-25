@@ -315,18 +315,24 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
     // ---- AC11: kısmi teslim
 
     [Theory]
-    [InlineData(1, true)]
-    [InlineData(2, false)]
-    public async Task Ac11_partial_delivery_allows_cancel_only_when_billed_does_not_exceed_delivered(int billed, bool allowed)
+    [InlineData(1, true, false)]
+    [InlineData(1, true, true)]
+    [InlineData(2, false, false)]
+    public async Task Ac11_partial_delivery_allows_cancel_only_when_billed_does_not_exceed_delivered(int billed, bool allowed, bool issueFirst)
     {
         Setup s = await SetUpAsync();
         using HttpClient admin = await LoginAsync(s.Admin);
+        await EnableAutoPostingAsync(admin);
         using HttpClient approver = await LoginAsync(s.Approver);
         OrderDto order = await ApprovedOrderAsync(s, admin);
         await AcceptHandoverAsync(s, admin, approver, order.Id);
         OrderLineDto server = (await LinesAsync(admin, order.Id)).Single(l => l.Name == "Sunucu");
         await DeliverAsync(admin, order.Id, server.Id, 1m);
         RecordResponse draft = await BillAsync(s, admin, order, new FromOrderLineRequest(server.Id, billed));
+        if (issueFirst)
+        {
+            await IssueOkAsync(admin, draft);
+        }
 
         HttpResponseMessage response = await CancelAsync(approver, await GetOrderAsync(admin, order.Id));
 
@@ -338,7 +344,15 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
 
         Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         Assert.Equal("Cancelled", (await GetOrderAsync(admin, order.Id)).Status);
-        Assert.Equal("issued", (await IssueOkAsync(admin, draft)).Values["status"]!.GetValue<string>());
+        if (issueFirst)
+        {
+            Assert.Equal("issued", (await admin.GetFromJsonAsync<RecordResponse>($"{Sales}/{draft.Id}"))!.Values["status"]!.GetValue<string>());
+            return;
+        }
+
+        // İptal edilmiş siparişin faturası, teslim edilen kadar olsa da kesilemez.
+        await AssertConflictAsync(await IssueAsync(admin, draft), SourceChangedText);
+        await AssertUntouchedDraftAsync(s, admin, draft);
     }
 
     // ---- AC12: eşzamanlılık
@@ -431,7 +445,7 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         using HttpClient admin = await LoginAsync(s.Admin);
         using HttpClient approver = await LoginAsync(s.Approver);
 
-        // 2: tamamı faturalı, teslimatsız (iptal reddedilmeli). 1: faturalanan = teslim edilen (iptal de kesim de geçerli).
+        // 2: tamamı faturalı, teslimatsız (iptal reddedilmeli, kesim geçerli). 1: faturalanan = teslim edilen (iptal geçerli; kesim yalnız iptalden önce işlerse).
         bool cancellable = billed == 1;
         for (int round = 0; round < 4; round++)
         {
@@ -454,18 +468,23 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
             HttpResponseMessage[] results = await Task.WhenAll(CancelAsync(approver, current), IssueAsync(admin, draft));
 
             await AssertRaceAsync(s, order.Id, results, onlyOneWins: !cancellable);
-            Assert.True(results[1].StatusCode == HttpStatusCode.OK, await results[1].Content.ReadAsStringAsync());
+            bool issued = results[1].StatusCode == HttpStatusCode.OK;
             if (cancellable)
             {
                 Assert.True(results[0].StatusCode == HttpStatusCode.OK, await results[0].Content.ReadAsStringAsync());
+                if (!issued)
+                {
+                    await AssertConflictAsync(results[1], SourceChangedText);
+                }
             }
             else
             {
+                Assert.True(issued, await results[1].Content.ReadAsStringAsync());
                 await AssertConflictAsync(results[0], BilledText);
             }
 
             Assert.Equal(cancellable ? "Cancelled" : "Approved", (await GetOrderAsync(admin, order.Id)).Status);
-            Assert.Equal("issued", (await admin.GetFromJsonAsync<RecordResponse>($"{Sales}/{draft.Id}"))!.Values["status"]!.GetValue<string>());
+            Assert.Equal(issued ? "issued" : "draft", (await admin.GetFromJsonAsync<RecordResponse>($"{Sales}/{draft.Id}"))!.Values["status"]!.GetValue<string>());
         }
     }
 
