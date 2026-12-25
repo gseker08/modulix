@@ -101,6 +101,13 @@
         return true;
     }
 
+    // Tıklanınca içeriği seçilen alanlar (ör. bir kez gösterilen webhook sırrı). Satır içi onclick içerik güvenlik politikasına takılır.
+    document.addEventListener('click', event => {
+        if (event.target instanceof HTMLInputElement && event.target.hasAttribute('data-select-on-click')) {
+            event.target.select();
+        }
+    });
+
     window.modulixShell = {
         focusById: focusById,
         setAccent: (light, dark) => applyAccent(light, dark),

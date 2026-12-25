@@ -72,6 +72,15 @@ Development dışında web sunucusu açılırken (komut satırı komutlarında d
 - **AllowedHosts (uyarı):** boş ya da `*` ise yazılır. Gerçek alan adlarını verin, ör. `AllowedHosts=erp.ornek.com` (birden fazlası `;` ile).
 - **HSTS:** `Security:Hsts:MaxAgeDays` (varsayılan 365), `Security:Hsts:IncludeSubDomains` (varsayılan `false`), `Security:Hsts:Preload` (varsayılan `false`). Alt alan adlarının hepsi HTTPS sunmuyorsa `IncludeSubDomains` açmayın; tarayıcı bu kararı süre boyunca saklar.
 
+### İçerik güvenlik politikası
+
+Her yanıtta zorunlu `Content-Security-Policy` gönderilir: betikler ve ağ istekleri yalnızca aynı kaynaktan; görseller ayrıca `data:` ve `https:` (e-posta şablonu ve imza önizlemeleri). Arayüzün satır içi import map'i, sunulan `index.html`'den açılışta hesaplanan SHA-256 karmasıyla izinlidir.
+
+- `index.html` değiştirilirse sunucuyu yeniden başlatın; karma açılışta bir kez hesaplanır.
+- Ters vekil ya da CDN `index.html`'i değiştiriyorsa (satır içi betik ekleyen analiz, bot koruması, betik küçültme/erteleme hizmetleri) karma tutmaz ya da eklenen betik engellenir; bu özellikleri kapatın.
+- Açılışta `index.html` okunamazsa uyarı yazılır ve politika karmasız gönderilir; arayüz bu durumda açılmaz, uyarının nedenini giderin.
+- **Geri dönüş:** `Security:Csp:ReportOnly=true` (ortam değişkeni `Security__Csp__ReportOnly`) verip yeniden başlatın. Yalnızca gömme/form/temel adres/eklenti kısıtları uygulanır, tam politika `Content-Security-Policy-Report-Only` ile raporlanır.
+
 Demo seed yalnızca Development ortamında çalışır. **Development ortamını internete açmayın**; compose `api` servisi varsayılan olarak Development'tır ve yalnızca 127.0.0.1'e bağlanır.
 
 ## Data Protection anahtarlarının şifrelenmesi
