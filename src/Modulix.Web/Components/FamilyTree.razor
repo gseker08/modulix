@@ -135,7 +135,7 @@ else
                 <span class="unit-tree-spacer" aria-hidden="true"></span>
             }
             <button type="button" class="unit-tree-select" aria-current="@(active ? "true" : null)" @onclick="() => OnSelect.InvokeAsync(family.Id)">
-                <span>@family.Name</span>
+                <span title="@family.Name">@family.Name</span>
                 @if (ProductCounts is not null && ProductCounts.TryGetValue(family.Id, out int productCount) && productCount > 0)
                 {
                     <span class="badge status-info">@Texts.Get("crm.productFamilies.productCount", productCount)</span>
