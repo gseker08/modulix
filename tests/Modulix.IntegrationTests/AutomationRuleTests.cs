@@ -418,6 +418,10 @@ public class AutomationRuleTests(AutomationFixture fixture) : IClassFixture<Auto
         using var readerClient = await LoginAsync(reader);
         using var empty = new StringContent("{}", Encoding.UTF8, "application/json");
         Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsync("/api/automation/rules", empty)).StatusCode);
+        using var emptyUpdate = new StringContent("{}", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PutAsync($"/api/automation/rules/{rule.Rule.Id}", emptyUpdate)).StatusCode);
+        using var emptyPreview = new StringContent("{}", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsync("/api/automation/preview", emptyPreview)).StatusCode);
     }
 
     [Fact]
