@@ -481,7 +481,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 Permissions.SequencesRead, Permissions.SequencesManage,
                 Permissions.AssignmentRulesRead, Permissions.AssignmentRulesManage,
                 Permissions.QuickCampaignsRead, Permissions.QuickCampaignsRun,
-                Permissions.ActivitiesRead, Permissions.ActivitiesManageCalendar, Permissions.EmailBccUse,
+                // Aktivite yazma: hızlı kampanya çalıştırmak ve takvimden gelen olayı aktiviteye çevirmek bu izni de ister.
+                Permissions.ActivitiesRead, Permissions.ActivitiesWrite, Permissions.ActivitiesManageCalendar, Permissions.EmailBccUse,
                 Permissions.SalesReportsRead, Permissions.SalesTargetsRead, Permissions.SalesTargetsManage,
                 Permissions.ForecastsRead, Permissions.ForecastsWrite, Permissions.ForecastsSubmit, Permissions.ForecastsLock, Permissions.ForecastsReopen,
             ])
