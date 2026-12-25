@@ -229,13 +229,15 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
     /// <summary>
     /// İzleme süresince oluşan değişiklikleri <see cref="Discard"/> ile geri alır. İlk kez izlenen satırlar izleyiciden çıkarılır (sonraki
     /// okuma veritabanından taze yükler); önceden izlenen satırlar yerinde eski haline döner (çağıran referans tutuyor olabilir).
-    /// İzleme öncesinde bekleyen ekleme, güncelleme ve silmeler başlangıçtaki halleriyle kalır.
+    /// İzleme öncesinde bekleyen ekleme, güncelleme ve silmeler başlangıçtaki halleriyle kalır. Önceden izlenip izleme süresince kaydedilen
+    /// (işlem sonradan geri alınan) satırlar da izleyiciden çıkarılır: özgün değerleri kaydetmeyle kaybolmuştur.
     /// </summary>
     private sealed class PendingChanges : IPendingChanges
     {
         private readonly ModulixDbContext _db;
         private readonly List<Dirty> _dirty;
         private readonly List<EntityEntry> _tracked = [];
+        private readonly List<EntityEntry> _saved = [];
 
         public PendingChanges(ModulixDbContext db)
         {
@@ -251,10 +253,14 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
                     e.CurrentValues.Clone(),
                     [.. e.Properties.Where(p => p.IsModified).Select(p => p.Metadata.Name)]))];
             _db.ChangeTracker.Tracked += OnTracked;
+            _db.ChangeTracker.StateChanged += OnStateChanged;
         }
 
         public void Discard()
         {
+            // Geri almanın kendi durum değişiklikleri listelere eklenmemeli (liste gezilirken değişirdi).
+            Unsubscribe();
+
             // Geri alma sırasında EF bağımlı satırları kendiliğinden silmesin ya da ilişkiyi kopmuş saymasın.
             CascadeTiming cascade = _db.ChangeTracker.CascadeDeleteTiming;
             CascadeTiming orphans = _db.ChangeTracker.DeleteOrphansTiming;
@@ -267,7 +273,8 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
 
                 HashSet<object> dirty = new(_dirty.Select(d => d.Entry.Entity), ReferenceEqualityComparer.Instance);
                 HashSet<EntityEntry> done = [];
-                foreach (EntityEntry entry in _tracked)
+                // Kaydedilmiş satırlar özgün değere döndürme döngüsünden önce çıkarılır; başlangıçta bekleyenleri aşağıda Restore geri koyar.
+                foreach (EntityEntry entry in _tracked.Concat(_saved))
                 {
                     if (!dirty.Contains(entry.Entity))
                     {
@@ -276,6 +283,7 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
                 }
 
                 _tracked.Clear();
+                _saved.Clear();
 
                 foreach (EntityEntry entry in _db.ChangeTracker.Entries().ToList())
                 {
@@ -365,9 +373,23 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
             return false;
         }
 
-        public void Dispose() => _db.ChangeTracker.Tracked -= OnTracked;
+        public void Dispose() => Unsubscribe();
+
+        private void Unsubscribe()
+        {
+            _db.ChangeTracker.Tracked -= OnTracked;
+            _db.ChangeTracker.StateChanged -= OnStateChanged;
+        }
 
         private void OnTracked(object? sender, EntityTrackedEventArgs e) => _tracked.Add(e.Entry);
+
+        private void OnStateChanged(object? sender, EntityStateChangedEventArgs e)
+        {
+            if (e.OldState is EntityState.Added or EntityState.Modified && e.NewState == EntityState.Unchanged)
+            {
+                _saved.Add(e.Entry);
+            }
+        }
 
         private sealed record Dirty(
             EntityEntry Entry, EntityState State, PropertyValues Original, PropertyValues Current, HashSet<string> Modified);

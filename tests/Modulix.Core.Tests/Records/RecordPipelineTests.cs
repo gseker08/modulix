@@ -297,16 +297,8 @@ public class RecordPipelineTests
         Assert.Equal(expected, update.Error!.Code);
         Assert.Equal(1, _unitOfWork.Discards);
 
-        // Silme doğrulama hatasını sonuca çevirmez (istisna yükselir); hazırlanan değişiklikler yine atılır.
-        if (failure == "validation")
-        {
-            await Assert.ThrowsAsync<RecordValidationException>(() => Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default));
-        }
-        else
-        {
-            var delete = await Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default);
-            Assert.Equal(expected, delete.Error!.Code);
-        }
+        var delete = await Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default);
+        Assert.Equal(expected, delete.Error!.Code);
 
         Assert.Equal(2, _unitOfWork.Discards);
     }
@@ -343,6 +335,62 @@ public class RecordPipelineTests
         Assert.True((await Pipeline().UpdateAsync(new RecordCommand(Entity, id, new JsonObject { ["text"] = "b" }), default)).IsSuccess);
         Assert.True((await Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default)).IsSuccess);
 
+        Assert.Equal(0, _unitOfWork.Discards);
+    }
+
+    [Fact]
+    public async Task A_delete_rejected_by_validation_returns_the_field_errors()
+    {
+        Guid id = await CreatedIdAsync();
+        _store.FailWith = new RecordValidationException([new RecordFieldError("text", "silinemez")]);
+
+        var result = await Pipeline().DeleteAsync(new RecordRef(Entity, id), null, default);
+
+        Assert.Equal(RecordErrorCode.ValidationFailed, result.Error!.Code);
+        Assert.Equal("text", Assert.Single(result.Error.FieldErrors!).Field);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_atomic_run_that_is_not_committed_discards_the_tracker(bool throws)
+    {
+        _unitOfWork.OwnsTransaction = true;
+        Task<RecordResult<bool>> Run() => Pipeline().RunAtomicAsync<bool>(
+            _ => throws ? throw new InvalidOperationException("beklenmeyen") : Task.FromResult(RecordResult<bool>.Fail(RecordErrorCode.Conflict, "ret")),
+            default);
+
+        if (throws)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(Run);
+        }
+        else
+        {
+            Assert.False((await Run()).IsSuccess);
+        }
+
+        Assert.Equal(1, _unitOfWork.Discards);
+        Assert.Equal(0, _unitOfWork.Commits);
+    }
+
+    [Fact]
+    public async Task A_committed_atomic_run_discards_nothing()
+    {
+        _unitOfWork.OwnsTransaction = true;
+
+        var result = await Pipeline().RunAtomicAsync(_ => Task.FromResult(RecordResult<bool>.Ok(true)), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal((1, 0), (_unitOfWork.Commits, _unitOfWork.Discards));
+    }
+
+    [Fact]
+    public async Task An_atomic_run_inside_an_outer_transaction_leaves_the_tracker_to_its_owner()
+    {
+        var result = await Pipeline().RunAtomicAsync(
+            _ => Task.FromResult(RecordResult<bool>.Fail(RecordErrorCode.Conflict, "ret")), default);
+
+        Assert.False(result.IsSuccess);
         Assert.Equal(0, _unitOfWork.Discards);
     }
 
@@ -883,7 +931,26 @@ public class RecordPipelineTests
 
         public int Discards { get; private set; }
 
+        /// <summary>Kapalıyken dış işlem varmış gibi davranır (BeginTransactionAsync null döner).</summary>
+        public bool OwnsTransaction { get; set; }
+
+        public int Commits { get; private set; }
+
+        public Task<IUnitOfWorkTransaction?> BeginTransactionAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IUnitOfWorkTransaction?>(OwnsTransaction ? new Transaction(this) : null);
+
         public IPendingChanges TrackChanges() => new Changes(this);
+
+        private sealed class Transaction(FakeUnitOfWork owner) : IUnitOfWorkTransaction
+        {
+            public Task CommitAsync(CancellationToken cancellationToken)
+            {
+                owner.Commits++;
+                return Task.CompletedTask;
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
 
         private sealed class Changes(FakeUnitOfWork owner) : IPendingChanges
         {
