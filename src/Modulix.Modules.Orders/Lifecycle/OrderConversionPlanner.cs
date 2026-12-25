@@ -44,7 +44,7 @@ public sealed record ConversionPlan(IReadOnlyList<PlannedOrderLine> Lines, PlanE
 /// Kabul edilmiş tekliften sipariş kalemlerinin hesabı (saf kural; veritabanına dokunmaz). Varsayılan dönüşüm teklifin tamamıdır: her kalem
 /// tüm miktarıyla, tek siparişte. Kısmi dönüşüm ayrı ve açık bir iş kuralıdır: kalem bazında miktar verilir, toplam dönüştürülen miktar kabul
 /// edilen miktarı aşamaz. Kalemin son kalan miktarı alınırken tutarlar kuruş farkı kalmayacak şekilde kalan tutardır.
-/// Paketin otomatik bileşeni (<see cref="AcceptedQuoteLine.IsPackageComponent"/>) istenmez: miktarı alınan paket miktarından türetilir.
+/// Paket alt kalemi (otomatik ya da elle eklenen; <see cref="AcceptedQuoteLine.IsPackageComponent"/>) istenmez: miktarı alınan paket miktarından türetilir.
 /// </summary>
 public static class OrderConversionPlanner
 {

@@ -29,7 +29,7 @@ public sealed record AcceptedQuoteLine(
     public Guid? ParentStableKey { get; init; }
 
     /// <summary>
-    /// Paketle otomatik gelen zorunlu bileşen satırı: tutarları ve birim fiyatı 0'dır (tutar paket satırındadır), paket
+    /// Paket alt kalemi (otomatik bileşen ya da elle eklenen) satırı: tutarları ve birim fiyatı 0'dır (tutar paket satırındadır), paket
     /// <see cref="ParentStableKey"/> ile bulunur. Yalnızca teslimatı/ifayı izleyen tüketici (sipariş) kullanır; diğerleri süzer.
     /// </summary>
     public bool IsPackageComponent { get; init; }
@@ -49,7 +49,7 @@ public sealed record AcceptedQuoteLine(
 
 /// <summary>
 /// Kabul edilmiş teklif sürümünün değişmez görünümü. Ana toplama giren kalemler (opsiyonel ve alternatifler seçilmişse dahil) ve bu kalemler
-/// arasındaki paketlerin tutarsız otomatik bileşenleri (<see cref="AcceptedQuoteLine.IsPackageComponent"/>) bulunur; maliyet ve iç not yoktur. <see cref="DocumentSha256"/> müşterinin gördüğü sabit belgenin özetidir (kabul bu özete bağlıdır).
+/// arasındaki paketlerin tutarsız alt kalemleri (otomatik ya da elle eklenen; <see cref="AcceptedQuoteLine.IsPackageComponent"/>) bulunur; maliyet ve iç not yoktur. <see cref="DocumentSha256"/> müşterinin gördüğü sabit belgenin özetidir (kabul bu özete bağlıdır).
 /// </summary>
 public sealed record AcceptedQuote(
     Guid QuoteId,
