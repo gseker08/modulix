@@ -79,8 +79,17 @@
 | `modulix.webhooks.delivery.duration` | histogram (`s`) | `outcome` | Yalnızca taşıyıcıya giden gönderim; iptal ve gönderim öncesi hata girmez |
 | `modulix.webhooks.endpoints.auto_disabled` | sayaç | yok | Uç nokta ardışık hatayla otomatik kapatıldığında |
 | `modulix.webhooks.deliveries.enqueued` | sayaç | yok | Olaydan teslim satırı açıldığında (test teslimi sayılmaz) |
+| `modulix.webhooks.deliveries.pending` | gauge | yok | Bekleyen (`Pending`) teslim sayısı; ileri tarihli yeniden denemeler ve test teslimleri dahil |
+| `modulix.webhooks.deliveries.pending.age` | gauge (`s`) | yok | En eski bekleyen teslimin açılışından bu yana geçen süre (gözlem anında hesaplanır) |
 
-Sayaçlar kayıttan önce artar: veritabanı kaydı geri alınırsa iş sonraki turda yinelenir ve yeniden sayılır. Kuyruk derinliği ve yaş ölçümü yoktur (iş tenant başına döner; tenant'lar arası toplam ayrı sorgu ister).
+Sayaçlar kayıttan önce artar: veritabanı kaydı geri alınırsa iş sonraki turda yinelenir ve yeniden sayılır.
+
+Bekleyen ölçerleri: teslim işi (`core.webhooks-dispatch`) her tenant'ı kendi bağlamında ölçer ve değeri bellekte tutar; RLS'i aşan sorgu yoktur. Sınırlar:
+
+- Birden çok uygulama örneğinde her örnek yalnızca kendi ölçtüğünü bildirir ve aynı tenant birden çok örnekte görünebilir: örnekler arasında toplanmaz, en büyüğü alınır.
+- Yeniden başlatmadan sonra tenant'ın ilk turuna kadar değer 0'dır.
+- Askıya alınan ya da silinen tenant'ın son değeri en çok 1 saat kalır (yenilenmeyen bildirim düşer).
+- Yaş teslimin açılışından ölçülür: geri çekilmeli yeniden denemeler yaşa girer; yeniden gönderime alınan teslim açılış tarihini korur.
 
 ## Sonuçlar
 

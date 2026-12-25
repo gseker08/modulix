@@ -171,6 +171,7 @@ internal sealed class WebhookDispatcher(
         due = [.. due.Take(batchSize)];
         if (due.Count == 0)
         {
+            await ReportBacklogAsync(tenantId, due, cancellationToken);
             return (0, false);
         }
 
@@ -204,6 +205,34 @@ internal sealed class WebhookDispatcher(
             }
         }
 
+        await ReportBacklogAsync(tenantId, due, cancellationToken);
         return (sent, hasMore);
+    }
+
+    // Bu turun sonuçları henüz kaydedilmedi (zamanlayıcı kaydeder): işlenenler veritabanından değil bellekten sayılır.
+    private async Task ReportBacklogAsync(Guid tenantId, List<WebhookDelivery> due, CancellationToken cancellationToken)
+    {
+        try
+        {
+            List<Guid> dueIds = [.. due.Select(d => d.Id)];
+            var rest = await db.WebhookDeliveries.AsNoTracking()
+                .Where(d => d.Status == WebhookDeliveryStatus.Pending && !dueIds.Contains(d.Id))
+                .GroupBy(d => 1)
+                .Select(g => new { Count = g.LongCount(), Oldest = g.Min(d => d.CreatedAt) })
+                .SingleOrDefaultAsync(cancellationToken);
+            List<DateTimeOffset> kept = [.. due.Where(d => d.Status == WebhookDeliveryStatus.Pending).Select(d => d.CreatedAt)];
+            long count = (rest?.Count ?? 0) + kept.Count;
+            if (rest is not null)
+            {
+                kept.Add(rest.Oldest);
+            }
+
+            metrics.ReportBacklog(tenantId, count, kept.Count == 0 ? null : kept.Min());
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Ölçüm yan iştir; hatası işi düşürmez ve gönderim sonuçlarının kaydını engellemez.
+            logger.LogWarning(exception, "Bekleyen webhook teslimleri ölçülemedi (tenant {TenantId}).", tenantId);
+        }
     }
 }

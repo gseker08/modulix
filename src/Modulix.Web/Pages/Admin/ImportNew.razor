@@ -152,7 +152,8 @@
         result = null;
         var query = $"entityKey={Uri.EscapeDataString(entityKey)}&fileName={Uri.EscapeDataString(fileName)}";
         var response = await Api.PostBytesAsync<ImportRunDetailDto>($"/api/imports{(dryRun ? "/preview" : string.Empty)}?{query}", bytes, fileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv");
-        message = response.IsSuccess ? null : response.Error;
+        // Tarama reddi "file" alan hatasıdır (ADR-0040 K3); somut ileti gösterilir.
+        message = response.IsSuccess ? null : response.FieldErrors.GetValueOrDefault("file")?.FirstOrDefault() ?? response.Error;
         if (response.Value is { } started)
         {
             if (!dryRun)

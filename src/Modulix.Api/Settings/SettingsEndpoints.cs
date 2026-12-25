@@ -4,6 +4,7 @@ using Modulix.Api.Tenancy;
 using Modulix.Api.Users;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Hosting;
 using Modulix.Core.Modules;
 using Modulix.Core.Settings;
 using Modulix.Shared.Settings;
@@ -92,6 +93,10 @@ public static class SettingsEndpoints
         {
             var info = await logo.SaveAsync(buffer.ToArray(), ct);
             return Results.Ok(ToDto(info));
+        }
+        catch (TenantLogoRejectedException ex)
+        {
+            return LocalizedProblems.ValidationProblem("logo", ex.Localized, StatusCodes.Status422UnprocessableEntity);
         }
         catch (ArgumentException ex)
         {
