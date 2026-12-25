@@ -17003,6 +17003,7 @@
   "accounting.invoice.delete-question": "Taslak fatura silinsin mi?",
   "accounting.invoice.document": "Belge",
   "accounting.invoice.draft-title": "Taslak fatura",
+  "accounting.invoice.return-draft-title": "Taslak iade",
   "accounting.invoice.due-hint": "Boş bırakılırsa carinin vadesiyle hesaplanır.",
   "accounting.invoice.gross": "Genel toplam",
   "accounting.invoice.gross-local": "Genel toplam (yerel)",
