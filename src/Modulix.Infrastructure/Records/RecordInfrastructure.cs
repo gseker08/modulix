@@ -230,7 +230,8 @@ internal sealed class EfUnitOfWork(ModulixDbContext db) : IUnitOfWork
     /// İzleme süresince oluşan değişiklikleri <see cref="Discard"/> ile geri alır. İlk kez izlenen satırlar izleyiciden çıkarılır (sonraki
     /// okuma veritabanından taze yükler); önceden izlenen satırlar yerinde eski haline döner (çağıran referans tutuyor olabilir).
     /// İzleme öncesinde bekleyen ekleme, güncelleme ve silmeler başlangıçtaki halleriyle kalır. Önceden izlenip izleme süresince kaydedilen
-    /// (işlem sonradan geri alınan) satırlar da izleyiciden çıkarılır: özgün değerleri kaydetmeyle kaybolmuştur.
+    /// satırlar da izleyiciden çıkarılır: işlem geri alındıysa özgün değerleri kaydetmeyle kaybolmuştur; işlemsiz yolda gerçekten yazılmış
+    /// olsalar da (ya da iç içe bir geri almayla Unchanged'a dönmüş olsalar da) çıkarmak zararsızdır, sonraki okuma veritabanından yükler.
     /// </summary>
     private sealed class PendingChanges : IPendingChanges
     {
