@@ -131,7 +131,7 @@ public sealed class FileCleanupTests(ModulixApiFactory factory) : IClassFixture<
         {
             using var scope = factory.OpenScope(tenantId);
             var result = await scope.ServiceProvider.GetRequiredService<EventDispatcher>().RunOnceAsync(CancellationToken.None);
-            if (result.Dispatched == 0 && result.Delivered == 0)
+            if (await EventDrain.IsIdleAsync(scope, result))
             {
                 return;
             }

@@ -372,7 +372,7 @@ public sealed class ShipmentTrackingNotifyTests : IClassFixture<ModulixApiFactor
         {
             using IServiceScope scope = OpenScope(tenantId);
             var round = await scope.ServiceProvider.GetRequiredService<EventDispatcher>().RunOnceAsync(CancellationToken.None);
-            if (round.Dispatched == 0 && round.Delivered == 0)
+            if (await EventDrain.IsIdleAsync(scope, round))
             {
                 return;
             }

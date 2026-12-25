@@ -16,28 +16,27 @@ namespace Modulix.IntegrationTests;
 /// Sistem işleri çalıştırıcısı: duraklatma (firma bazında, duraklatılamaz iş hariç), geçmiş sıkıştırma (boş tur satır yazmaz, hata/iş/elle yazar),
 /// hata metninin güvenli saklanması, geçmiş yazımı hatasının işi bozmaması ve geçmiş temizleme. Sayaçlı sahte kur beslemesi gerçek bir işi (core.exchange-rates) sürer.
 /// </summary>
-public class SystemJobsRunnerTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public class SystemJobsRunnerTests : IClassFixture<ModulixApiFactory>
 {
     private const string JobKey = "core.exchange-rates";
     private const string CleanupKey = JobHistoryCleanupJob.JobKey;
 
     private readonly ModulixApiFactory factory;
     private readonly WebApplicationFactory<Program> host;
-    private readonly CountingFeed feed = new();
+    // Sunucu sınıf başına bir kez kurulur (SharedHost); sahte kur kaynağı bu yüzden sınıf düzeyindedir ve her testin başında sıfırlanır.
+    private static readonly CountingFeed SharedFeed = new();
+
+    private readonly CountingFeed feed = SharedFeed.Reset();
 
     public SystemJobsRunnerTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        host = factory.SharedHost("system-jobs-runner", builder => builder.ConfigureServices(services =>
         {
             services.RemoveAll<ICentralBankFeed>();
-            services.AddSingleton<ICentralBankFeed>(feed);
+            services.AddSingleton<ICentralBankFeed>(SharedFeed);
         }));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     [Fact]
     public async Task A_paused_job_is_skipped_and_runs_again_after_resume()
@@ -206,6 +205,13 @@ public class SystemJobsRunnerTests : IClassFixture<ModulixApiFactory>, IAsyncLif
         public int Calls => calls;
 
         public Exception? Failure { get; set; }
+
+        public CountingFeed Reset()
+        {
+            Interlocked.Exchange(ref calls, 0);
+            Failure = null;
+            return this;
+        }
 
         public Task<CentralBankSnapshot?> FetchAsync(CancellationToken cancellationToken)
         {

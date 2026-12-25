@@ -13,7 +13,7 @@ namespace Modulix.IntegrationTests;
 /// Merkez bankası kur işi (ADR-0049 dilim 5d): bülten firmanın kur defterine <c>CentralBank</c> kaynağıyla yazılır, tekrar çalışmak kur çoğaltmaz,
 /// elle girilmiş kur ezilmez, kaynak kapalıyken hiçbir şey yazılmaz ve başka firmanın defteri etkilenmez. Dış ağ yoktur: bülten sahte beslemeden gelir.
 /// </summary>
-public class CentralBankRateJobTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public class CentralBankRateJobTests : IClassFixture<ModulixApiFactory>
 {
     private const string JobKey = "core.exchange-rates";
 
@@ -21,21 +21,20 @@ public class CentralBankRateJobTests : IClassFixture<ModulixApiFactory>, IAsyncL
 
     private readonly ModulixApiFactory factory;
     private readonly WebApplicationFactory<Program> host;
-    private readonly FakeFeed feed = new();
+    // Sunucu sınıf başına bir kez kurulur (SharedHost); sahte kur kaynağı bu yüzden sınıf düzeyindedir ve her testin başında sıfırlanır.
+    private static readonly FakeFeed SharedFeed = new();
+
+    private readonly FakeFeed feed = SharedFeed.Reset();
 
     public CentralBankRateJobTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        host = factory.SharedHost("central-bank-rate-job", builder => builder.ConfigureServices(services =>
         {
             services.RemoveAll<ICentralBankFeed>();
-            services.AddSingleton<ICentralBankFeed>(feed);
+            services.AddSingleton<ICentralBankFeed>(SharedFeed);
         }));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     [Fact]
     public async Task The_bulletin_is_written_once_updated_when_it_changes_and_never_over_a_manual_rate()
@@ -125,6 +124,12 @@ public class CentralBankRateJobTests : IClassFixture<ModulixApiFactory>, IAsyncL
     private sealed class FakeFeed : ICentralBankFeed
     {
         public CentralBankSnapshot? Snapshot { get; set; }
+
+        public FakeFeed Reset()
+        {
+            Snapshot = null;
+            return this;
+        }
 
         public Task<CentralBankSnapshot?> FetchAsync(CancellationToken cancellationToken) => Task.FromResult(Snapshot);
     }

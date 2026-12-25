@@ -27,15 +27,17 @@ public sealed class EmailSmtpAdminTests(ModulixApiFactory factory) : IClassFixtu
 
     private sealed record Setup(Guid TenantId, ModulixUser Admin, HttpClient Client);
 
-    private readonly FakeSender sender = new();
+    // Sunucu sınıf başına bir kez kurulur (SharedHost); sahte gönderici bu yüzden sınıf düzeyindedir ve her testin başında boşaltılır.
+    private static readonly FakeSender SharedSender = new();
 
-    private WebApplicationFactory<Program>? host;
+    private readonly FakeSender sender = SharedSender.Reset();
 
-    private WebApplicationFactory<Program> Host => host ??= factory.WithWebHostBuilder(
+    private WebApplicationFactory<Program> Host => factory.SharedHost(
+        "email-smtp-admin",
         b =>
         {
             b.UseSetting("Email:FromAddress", PlatformFrom);
-            b.ConfigureTestServices(services => services.AddSingleton<ITenantSmtpSender>(sender));
+            b.ConfigureTestServices(services => services.AddSingleton<ITenantSmtpSender>(SharedSender));
         });
 
     private const string PlatformFrom = "platform@modulix-platform.example";
@@ -322,6 +324,12 @@ public sealed class EmailSmtpAdminTests(ModulixApiFactory factory) : IClassFixtu
     private sealed class FakeSender : ITenantSmtpSender
     {
         public ConcurrentQueue<SentMail> Sent { get; } = new();
+
+        public FakeSender Reset()
+        {
+            Sent.Clear();
+            return this;
+        }
 
         public Task SendAsync(OutgoingEmail email, TenantSmtpConnection smtp, CancellationToken cancellationToken)
         {

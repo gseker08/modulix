@@ -35,6 +35,13 @@ public sealed class RecordingWebhookTransport : IWebhookTransport
 
     public int StatusCode { get; set; } = 200;
 
+    public RecordingWebhookTransport Reset()
+    {
+        Requests.Clear();
+        StatusCode = 200;
+        return this;
+    }
+
     public Task<(int? StatusCode, string? Error)> PostAsync(Uri url, IReadOnlyDictionary<string, string> headers, string body, CancellationToken cancellationToken)
     {
         Requests.Enqueue(new Sent(url, headers, body));
@@ -48,14 +55,17 @@ public sealed class RecordingWebhookTransport : IWebhookTransport
 /// sınıf olay koleksiyonunda sırayla koşar.
 /// </summary>
 [Collection(EventTestCollection.Name)]
-public sealed class WebhookTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public sealed class WebhookTests : IClassFixture<ModulixApiFactory>
 {
     private const string Api = "/api/webhooks";
     private const string Won = CrmModule.Events.OpportunityWon;
 
     private readonly ModulixApiFactory factory;
     private readonly WebApplicationFactory<Program> host;
-    private readonly RecordingWebhookTransport transport = new();
+    // Sunucu sınıf başına bir kez kurulur (SharedHost); sahte taşıyıcı bu yüzden sınıf düzeyindedir ve her testin başında sıfırlanır.
+    private static readonly RecordingWebhookTransport SharedTransport = new();
+
+    private readonly RecordingWebhookTransport transport = SharedTransport.Reset();
     private readonly List<Guid> tenantIds = [];
 
     private sealed record Setup(Guid TenantId, ModulixUser User, HttpClient Client);
@@ -63,13 +73,9 @@ public sealed class WebhookTests : IClassFixture<ModulixApiFactory>, IAsyncLifet
     public WebhookTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.Replace(ServiceDescriptor.Singleton<IWebhookTransport>(transport))));
+        host = factory.SharedHost("webhook", builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IWebhookTransport>(SharedTransport))));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     [Fact]
     public async Task A_won_opportunity_is_sent_once_signed_without_hidden_amounts()

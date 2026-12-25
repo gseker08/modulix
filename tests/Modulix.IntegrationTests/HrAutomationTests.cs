@@ -353,7 +353,7 @@ public class HrAutomationTests(CrmAutomationFixture fixture) : IClassFixture<Crm
             using var scope = fixture.Extended.Services.CreateScope();
             scope.ServiceProvider.GetRequiredService<HttpTenantContextAccessor>().Current = new TenantContext(tenantId, Guid.NewGuid(), Guid.NewGuid());
             var round = await scope.ServiceProvider.GetRequiredService<EventDispatcher>().RunOnceAsync(CancellationToken.None);
-            if (round.Dispatched == 0 && round.Delivered == 0)
+            if (await EventDrain.IsIdleAsync(scope, round))
             {
                 break;
             }

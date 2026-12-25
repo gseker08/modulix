@@ -8,10 +8,36 @@ using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Notifications;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Records;
+using Modulix.Infrastructure.Events;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Crm;
 
 namespace Modulix.IntegrationTests;
+
+/// <summary>
+/// Olay boşaltan test döngülerinin "iş bitti" sorusu. Dağıtım tek bir genel uygulama kilidiyle yapılır ve kilit başka bir
+/// dağıtıcıdayken tur 0 döner; paralel koşan başka bir test sınıfı o anda kilidi tutuyorsa "0 dağıtıldı, 0 teslim edildi"
+/// işin bittiğini göstermez. Tur boşsa ve bu tenant'ın dağıtılmamış olayı kalmışsa kısa bir süre bekleyip yeniden denenir.
+/// </summary>
+internal static class EventDrain
+{
+    public static async Task<bool> IsIdleAsync(IServiceScope scope, EventRound round)
+    {
+        if (round.Dispatched != 0 || round.Delivered != 0)
+        {
+            return false;
+        }
+
+        ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        if (!await db.OutboxMessages.AsNoTracking().AnyAsync(o => o.DispatchedAt == null))
+        {
+            return true;
+        }
+
+        await Task.Delay(100);
+        return false;
+    }
+}
 
 /// <summary>
 /// Olay testleri sırayla ve diğer testlerden sonra çalışır: işleyici veritabanındaki bütün olayları ve teslimleri işler;

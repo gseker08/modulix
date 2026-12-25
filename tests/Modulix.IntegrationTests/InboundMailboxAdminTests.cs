@@ -29,12 +29,13 @@ public sealed class InboundMailboxAdminTests(ModulixApiFactory factory) : IClass
 
     private sealed record Setup(Guid TenantId, ModulixUser Admin, Guid MembershipId, HttpClient Client);
 
-    private readonly FakeProbe probe = new();
+    // Sunucu sınıf başına bir kez kurulur (SharedHost); sahte sınayıcı bu yüzden sınıf düzeyindedir ve her testin başında boşaltılır.
+    private static readonly FakeProbe SharedProbe = new();
 
-    private WebApplicationFactory<Program>? host;
+    private readonly FakeProbe probe = SharedProbe.Reset();
 
-    private WebApplicationFactory<Program> Host => host ??= factory.WithWebHostBuilder(
-        b => b.ConfigureTestServices(services => services.AddSingleton<IImapProbe>(probe)));
+    private WebApplicationFactory<Program> Host => factory.SharedHost(
+        "inbound-mailbox-admin", b => b.ConfigureTestServices(services => services.AddSingleton<IImapProbe>(SharedProbe)));
 
     private static SaveInboundMailboxRequest Save(
         Guid responsible, string address = "destek@musteri.example", string host = "imap.musteri.example", int port = 993,
@@ -332,6 +333,12 @@ public sealed class InboundMailboxAdminTests(ModulixApiFactory factory) : IClass
     private sealed class FakeProbe : IImapProbe
     {
         public ConcurrentQueue<Probed> Probed { get; } = new();
+
+        public FakeProbe Reset()
+        {
+            Probed.Clear();
+            return this;
+        }
 
         public Task ProbeAsync(ImapConnection connection, CancellationToken cancellationToken)
         {
