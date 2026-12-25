@@ -337,7 +337,7 @@ public class QuotePostAcceptTests(ModulixApiFactory factory) : IClassFixture<Mod
         {
             using var scope = factory.OpenScope(tenantId);
             var round = await scope.ServiceProvider.GetRequiredService<EventDispatcher>().RunOnceAsync(CancellationToken.None);
-            if (round.Dispatched == 0 && round.Delivered == 0)
+            if (await EventDrain.IsIdleAsync(scope, round))
             {
                 return;
             }

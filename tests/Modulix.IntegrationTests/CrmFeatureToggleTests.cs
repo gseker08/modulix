@@ -180,7 +180,7 @@ public class CrmFeatureToggleTests(ModulixApiFactory factory) : IClassFixture<Mo
             using var scope = factory.Services.CreateScope();
             scope.ServiceProvider.GetRequiredService<HttpTenantContextAccessor>().Current = new TenantContext(tenant.Id, Guid.Empty, Guid.Empty);
             var round = await scope.ServiceProvider.GetRequiredService<EventDispatcher>().RunOnceAsync(CancellationToken.None);
-            if (round.Dispatched == 0 && round.Delivered == 0)
+            if (await EventDrain.IsIdleAsync(scope, round))
             {
                 break;
             }
