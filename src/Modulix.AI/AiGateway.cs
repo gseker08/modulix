@@ -10,7 +10,8 @@ namespace Modulix.AI;
 
 /// <summary>
 /// Model geçidi (ADR-0047 dilim 1). Sıra: tenant bağlamı, lisans, etkin üyelik, izin, firma ayarı, sağlayıcı, kota ayırma, çağrı,
-/// sonuç ve denetim. Kota ayrılmadan önceki retler defter satırı yazmaz. Sağlayıcının hata metni hiçbir yere yazılmaz.
+/// sonuç ve denetim. Kota ayrılmadan önceki retler defter satırı yazmaz; lisans, yetki ve
+/// firma ayarı retleri yalnızca denetime yazılır. Sağlayıcının hata metni hiçbir yere yazılmaz.
 /// </summary>
 internal sealed partial class AiGateway(
     ITenantContextAccessor tenantAccessor,
@@ -41,10 +42,25 @@ internal sealed partial class AiGateway(
 
         if (await GuardAsync(cancellationToken) is { } refused)
         {
+            // Sağlayıcısız kurulum denetime yazılmaz: çağıran yokken yalnızca gürültü olur. İstek iptal edilse de ret yazılır.
+            if (refused != AiResultCode.NotConfigured)
+            {
+                await ledger.AuditRefusedAsync(purpose, provider.Model, refused, CancellationToken.None);
+            }
+
             return new AiResponse(refused);
         }
 
-        Guid? usageId = await ledger.TryReserveAsync(new AiUsageReservation(purpose, provider.Model, request.MaxOutputTokens), cancellationToken);
+        Guid? usageId;
+        try
+        {
+            usageId = await ledger.TryReserveAsync(new AiUsageReservation(purpose, provider.Model, request.MaxOutputTokens), cancellationToken);
+        }
+        catch (AiUsageBusyException)
+        {
+            return new AiResponse(AiResultCode.Busy);
+        }
+
         if (usageId is not { } reserved)
         {
             return new AiResponse(AiResultCode.QuotaExceeded);

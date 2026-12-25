@@ -75,6 +75,14 @@ public static class AiProposalText
         _ => "stage-cancelled",
     };
 
+    /// <summary>Değişiklik tablosunun başlığı: uygulanan öneride geçmiş, kapanmış öneride "önerilen", açık öneride "yapılacak".</summary>
+    public static string ChangesTitle(string status) => TabOf(status) switch
+    {
+        AiProposalTab.Applied => Texts.GetOr("ai.proposals.detail.changesApplied", "Yapılan değişiklik"),
+        AiProposalTab.Closed => Texts.GetOr("ai.proposals.detail.changesProposed", "Önerilen değişiklik"),
+        _ => Texts.GetOr("ai.proposals.detail.changes", "Yapılacak değişiklik"),
+    };
+
     /// <summary>Sunucunun notu (Türkçe) yalnızca uygulanamayan ve kısmen uygulanan öneride gösterilir.</summary>
     public static string? VisibleNote(AiProposalDto proposal) =>
         proposal.Status is "Failed" or "AppliedPartially" && !string.IsNullOrWhiteSpace(proposal.Note) ? proposal.Note : null;

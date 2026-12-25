@@ -1,7 +1,10 @@
 using System.Text.Json.Nodes;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Modulix.Core.Ai;
 using Modulix.Core.Contracts.Ai;
 using Modulix.Core.Contracts.Records;
@@ -9,6 +12,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Infrastructure.Records;
 
 namespace Modulix.Infrastructure.Ai;
 
@@ -21,8 +25,14 @@ internal sealed class AiUsageLedger(
     ITenantContextAccessor tenantAccessor,
     IAuditWriter audit,
     IConfiguration configuration,
-    TimeProvider time) : IAiUsageLedger
+    TimeProvider time,
+    ILogger<AiUsageLedger> logger) : IAiUsageLedger
 {
+    private const string Tool = "model.complete";
+
+    // Kilit alınamadığında aşağıdaki SQL'in fırlattığı hata numarası.
+    private const int LockNotAcquired = 51000;
+
     public async Task<Guid?> TryReserveAsync(AiUsageReservation reservation, CancellationToken cancellationToken)
     {
         TenantContext tenant = Tenant();
@@ -37,9 +47,16 @@ internal sealed class AiUsageLedger(
         return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            await db.Database.ExecuteSqlRawAsync(
-                "DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource = {0}, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 15000; IF @r < 0 THROW 51000, 'Kaynak kilidi alinamadi.', 1;",
-                [$"ai-quota:{tenant.TenantId:N}"], cancellationToken);
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource = {0}, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 15000; IF @r < 0 THROW 51000, 'Kaynak kilidi alinamadi.', 1;",
+                    [$"ai-quota:{tenant.TenantId:N}"], cancellationToken);
+            }
+            catch (SqlException ex) when (ex.Number == LockNotAcquired)
+            {
+                throw new AiUsageBusyException(ex);
+            }
 
             DateTimeOffset now = time.GetUtcNow();
             if (!AiQuotaRules.Allows(limits, await TotalsAsync(now, cancellationToken), reservation.ReservedTokens))
@@ -78,16 +95,57 @@ internal sealed class AiUsageLedger(
         usage.Complete(result, time.GetUtcNow());
 
         // İstem, yanıt ve sağlayıcı hata metni yazılmaz.
-        var details = new JsonObject
+        Audit(tenant, new JsonObject
         {
-            ["tool"] = "model.complete",
+            ["tool"] = Tool,
             ["usageId"] = usage.Id.ToString(),
             ["purpose"] = usage.Purpose,
             ["model"] = usage.Model,
             ["inputTokens"] = usage.InputTokens,
             ["outputTokens"] = usage.OutputTokens,
             ["result"] = usage.Status.ToString(),
-        };
+        });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task AuditRefusedAsync(string purpose, string model, AiResultCode code, CancellationToken cancellationToken)
+    {
+        if (tenantAccessor.Current is not { } tenant)
+        {
+            return;
+        }
+
+        try
+        {
+            // Çağıranın yarım işi denetimle birlikte yazılmamalı; açık işlemi geri alınırsa satır da gider.
+            if (db.Database.CurrentTransaction is not null || db.ChangeTracker.HasChanges())
+            {
+                logger.LogWarning("Yapay zekâ reddi ({Code}) denetime yazılamadı: bekleyen değişiklik ya da açık işlem var.", code);
+                return;
+            }
+
+            Audit(tenant, new JsonObject
+            {
+                ["tool"] = Tool,
+                ["purpose"] = purpose,
+                ["model"] = model,
+                ["result"] = code.ToString(),
+            });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // Yazılamayan satır çağıranın sonraki kaydına karışmasın.
+            foreach (EntityEntry<AuditLogEntry> entry in db.ChangeTracker.Entries<AuditLogEntry>().Where(e => e.State == EntityState.Added).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            logger.LogError(ex, "Yapay zekâ reddi ({Code}) denetime yazılamadı.", code);
+        }
+    }
+
+    private void Audit(TenantContext tenant, JsonObject details) =>
         audit.Add(new AuditEntry(
             tenant.TenantId,
             tenant.UserId,
@@ -97,8 +155,6 @@ internal sealed class AiUsageLedger(
             RecordDiff.Compute(null, details),
             ExecutionSource.AiTool,
             System.Diagnostics.Activity.Current?.TraceId.ToString()));
-        await db.SaveChangesAsync(cancellationToken);
-    }
 
     private async Task<AiUsageTotals> TotalsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
