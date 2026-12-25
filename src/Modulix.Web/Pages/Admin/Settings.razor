@@ -355,7 +355,10 @@
         await e.File.OpenReadStream(TenantLogoDto.MaxBytes).CopyToAsync(stream);
         var result = await Api.PutBytesAsync<TenantLogoDto>("/api/settings/logo", stream.ToArray(), e.File.ContentType);
         busy = false;
-        (logoMessage, logoFailed) = result.IsSuccess ? (Texts.Get("admin.settings.logoSaved"), false) : (result.Error, true);
+        // Tarama reddi "logo" alan hatasıdır (ADR-0040 K3); somut ileti gösterilir.
+        (logoMessage, logoFailed) = result.IsSuccess
+            ? (Texts.Get("admin.settings.logoSaved"), false)
+            : (result.FieldErrors.GetValueOrDefault("logo")?.FirstOrDefault() ?? result.Error, true);
         await Session.RefreshAsync();
     }
 

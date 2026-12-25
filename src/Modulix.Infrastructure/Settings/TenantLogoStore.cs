@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
@@ -10,7 +11,8 @@ using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Settings;
 
-internal sealed class TenantLogoStore(ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit) : ITenantLogo
+internal sealed class TenantLogoStore(ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit, IFileScanGate scanGate)
+    : ITenantLogo
 {
     public async Task<TenantLogoInfo?> GetInfoAsync(CancellationToken cancellationToken) =>
         await db.TenantLogos.AsNoTracking()
@@ -26,10 +28,24 @@ internal sealed class TenantLogoStore(ModulixDbContext db, ITenantContextAccesso
     public async Task<TenantLogoInfo> SaveAsync(byte[] data, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (TenantLogo.DetectContentType(data) is null)
+        if (TenantLogo.DetectContentType(data) is not { } contentType)
         {
             throw new ArgumentException(TenantLogo.InvalidMessage, "logo");
         }
+
+        // Tür ve boyut denetiminden sonra, veritabanına dokunmadan önce taranır; yazılan bayt taranan bayttır.
+        var tenant = tenantAccessor.Current ?? throw new InvalidOperationException("Aktif tenant olmadan logo değiştirilemez.");
+        var scan = await scanGate.ScanAsync(
+            new RecordRef(CoreModule.AuditedEntityKeys.Tenant, tenant.TenantId),
+            contentType == TenantLogo.Png ? "logo.png" : "logo.jpg",
+            data,
+            cancellationToken);
+        if (scan.Content is not { } scanned)
+        {
+            throw new TenantLogoRejectedException(scan.Error!);
+        }
+
+        data = scanned.Content.ToArray();
 
         var logo = await db.TenantLogos.SingleOrDefaultAsync(cancellationToken);
         var before = logo?.Describe();

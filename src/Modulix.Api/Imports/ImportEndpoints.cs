@@ -2,7 +2,9 @@ using Modulix.Api.Access;
 using Modulix.Api.Records;
 using Modulix.Api.Tenancy;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Files;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Imports;
 using Modulix.Core.Contracts.Modules;
@@ -17,7 +19,7 @@ namespace Modulix.Api.Imports;
 public sealed class ImportContext(
     ModuleCatalog catalog, ImportSchema schema, ImportRunner runner, ImportErrorReports reports, IImportLog log, ICurrentAccess access,
     IModuleLicense license, ITenantContextAccessor tenant, ICompanyContextAccessor company, IImportDesignStore designs,
-    IRequestLanguage language, ITextCatalog texts)
+    IRequestLanguage language, ITextCatalog texts, IFileScanGate scanGate)
 {
     public ModuleCatalog Catalog => catalog;
 
@@ -32,6 +34,8 @@ public sealed class ImportContext(
     public ITenantContextAccessor Tenant => tenant;
 
     public ICompanyContextAccessor Company => company;
+
+    public IFileScanGate ScanGate => scanGate;
 
     /// <summary>İsteğin dilindeki sözlük: tanım ve kayıt türü adları (ADR-0034, dilim 18c-5).</summary>
     public async Task<IReadOnlyDictionary<string, string>> BundleAsync(CancellationToken cancellationToken) =>
@@ -140,7 +144,14 @@ public static class ImportEndpoints
             return problem!;
         }
 
-        var runId = await context.Runner.StartAsync(found.Definition, mode, name, content, context.Tenant.Current!, context.Company.Current);
+        // Koşu açılmadan ve kilit alınmadan önce taranır (ADR-0040 K3); dosya depoya yazılmaz, sahibi kayıt türüdür.
+        var scan = await context.ScanGate.ScanAsync(new RecordRef(found.Definition.EntityKey, Guid.Empty), name, content, ct);
+        if (scan.Content is not { } scanned)
+        {
+            return LocalizedProblems.ValidationProblem("file", scan.Error!, StatusCodes.Status422UnprocessableEntity);
+        }
+
+        var runId = await context.Runner.StartAsync(found.Definition, mode, name, scanned.Content.ToArray(), context.Tenant.Current!, context.Company.Current);
         if (runId is not { } id)
         {
             return LocalizedProblems.Problem(StatusCodes.Status409Conflict, HostMessages.Imports.AlreadyRunning);

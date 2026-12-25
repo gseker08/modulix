@@ -6,15 +6,22 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Files;
+using Modulix.Core.Imports;
 using Modulix.Core.Platform;
+using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Crm;
+using Modulix.Modules.Crm.Domain;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Files;
+using Modulix.Shared.Imports;
+using Modulix.Shared.Settings;
 using Modulix.Shared.Templates;
+using static Modulix.Core.Modules.CoreModule.Permissions;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 
 namespace Modulix.IntegrationTests;
@@ -136,7 +143,7 @@ internal sealed class FakeClamd
 }
 
 /// <summary>
-/// ADR-0040 K3: yüklemede zararlı içerik taraması (genel dosya uçları, sistem üretimi belge, ayar doğrulaması). Destek eki
+/// ADR-0040 K3: yüklemede zararlı içerik taraması (genel dosya uçları, firma logosu, içe aktarma dosyası, sistem üretimi belge, ayar doğrulaması). Destek eki
 /// <see cref="SupportChannelTests"/>, e-posta şablonu eki <see cref="EmailTemplateUseTests"/> içindedir.
 /// </summary>
 public sealed class FileScanTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
@@ -397,6 +404,164 @@ public sealed class FileScanTests(ModulixApiFactory factory) : IClassFixture<Mod
 
         Assert.Contains(expected, error.ToString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_clean_logo_and_a_clean_import_file_are_scanned_and_accepted()
+    {
+        var s = await StartUploaderAsync(Scanning);
+        byte[] logo = Logo();
+        byte[] csv = Csv("Temiz");
+
+        var saved = await PutLogoAsync(s.Client, logo);
+        Assert.True(saved.StatusCode == HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+        Assert.Equal(logo, await s.Client.GetByteArrayAsync("/api/settings/logo"));
+        await ImportOkAsync(s.Client, "/api/imports/preview", csv);
+        await ImportOkAsync(s.Client, "/api/imports", csv);
+
+        Assert.Contains(Clamd.Streams, sent => sent.AsSpan().SequenceEqual(logo));
+        Assert.Equal(2, Clamd.Streams.Count(sent => sent.AsSpan().SequenceEqual(csv)));
+    }
+
+    [Fact]
+    public async Task An_infected_logo_keeps_the_previous_one_and_only_the_rejection_is_audited()
+    {
+        var a = await StartUploaderAsync(Scanning);
+        var b = await StartUploaderAsync(Scanning);
+        byte[] first = Logo();
+        byte[] other = Logo();
+        Assert.Equal(HttpStatusCode.OK, (await PutLogoAsync(a.Client, first)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PutLogoAsync(b.Client, other)).StatusCode);
+        long version = await LogoVersionAsync(a.Client);
+        int audited = await TenantAuditCountAsync(a.TenantId);
+
+        var response = await PutLogoAsync(a.Client, Logo(FakeClamd.Infected));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"logo\"", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeClamd.Signature, body, StringComparison.Ordinal);
+        Assert.Equal(first, await a.Client.GetByteArrayAsync("/api/settings/logo"));
+        Assert.Equal(version, await LogoVersionAsync(a.Client));
+        Assert.Equal(audited, await TenantAuditCountAsync(a.TenantId));
+        Assert.Equal(1, await RejectionCountAsync(a.TenantId));
+
+        // Başka firmanın logosu ve denetimi etkilenmez.
+        Assert.Equal(0, await RejectionCountAsync(b.TenantId));
+        Assert.Equal(other, await b.Client.GetByteArrayAsync("/api/settings/logo"));
+    }
+
+    [Theory]
+    [InlineData("/api/imports/preview")]
+    [InlineData("/api/imports")]
+    public async Task An_infected_import_file_starts_no_run_and_writes_nothing(string url)
+    {
+        var s = await StartUploaderAsync(Scanning);
+
+        var response = await ImportAsync(s.Client, url, Csv(FakeClamd.Infected));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("\"file\"", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal((0, 0), await ImportCountsAsync(s.TenantId));
+        Assert.Equal(1, await RejectionCountAsync(s.TenantId));
+    }
+
+    [Fact]
+    public async Task Unscannable_logo_and_import_files_follow_the_unavailable_policy()
+    {
+        int port = FakeClamd.ClosedPort();
+        var reject = await StartUploaderAsync(FakeClamd.Host(factory, "scan-down", port));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PutLogoAsync(reject.Client, Logo())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await reject.Client.GetAsync("/api/settings/logo")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await ImportAsync(reject.Client, "/api/imports", Csv("Kapali"))).StatusCode);
+        Assert.Equal((0, 0), await ImportCountsAsync(reject.TenantId));
+        Assert.Equal(0, await RejectionCountAsync(reject.TenantId));
+
+        var allow = await StartUploaderAsync(FakeClamd.Host(factory, "scan-down-allow", port, onUnavailable: "Allow"));
+        Assert.Equal(HttpStatusCode.OK, (await PutLogoAsync(allow.Client, Logo())).StatusCode);
+        await ImportOkAsync(allow.Client, "/api/imports", Csv("Acik"));
+    }
+
+    [Fact]
+    public async Task Unauthorised_or_read_only_logo_and_import_requests_never_reach_the_scanner()
+    {
+        var s = await StartUploaderAsync(Scanning);
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, CrmModule.ModuleKey, enabled: true);
+        var reader = await factory.CreateUserAsync(tenant);
+        var noCreate = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [ReadImports, LeadsRead], RecordScope.All, reader);
+        await factory.CreateRoleAsync(tenant.Id, [RunImports, LeadsRead], RecordScope.All, noCreate);
+        using var readerClient = await FakeClamd.LoginAsync(Scanning, reader.Email!);
+        using var noCreateClient = await FakeClamd.LoginAsync(Scanning, noCreate.Email!);
+        byte[] logo = Logo();
+        byte[] csv = Csv("Yetkisiz");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await PutLogoAsync(readerClient, logo)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ImportAsync(readerClient, "/api/imports", csv)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ImportAsync(noCreateClient, "/api/imports/preview", csv)).StatusCode);
+
+        // Salt okunur modülün türü içe aktarılamaz.
+        await factory.SetEntitlementEndAsync(s.TenantId, CrmModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-400));
+        using var expired = await FakeClamd.LoginAsync(Scanning, s.Email);
+        Assert.Equal(HttpStatusCode.NotFound, (await ImportAsync(expired, "/api/imports", csv)).StatusCode);
+
+        Assert.DoesNotContain(Clamd.Streams, sent => sent.AsSpan().SequenceEqual(logo) || sent.AsSpan().SequenceEqual(csv));
+    }
+
+    private sealed record Uploader(Guid TenantId, string Email, HttpClient Client);
+
+    private async Task<Uploader> StartUploaderAsync(WebApplicationFactory<Program> host)
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, CrmModule.ModuleKey, enabled: true);
+        var user = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [ManageSettings, RunImports, LeadsRead, LeadsCreate], RecordScope.All, user);
+        return new Uploader(tenant.Id, user.Email!, await FakeClamd.LoginAsync(host, user.Email!));
+    }
+
+    private static byte[] Logo(string marker = "") =>
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. Encoding.ASCII.GetBytes($"{marker} {Guid.NewGuid():N}")];
+
+    private static byte[] Csv(string marker) => Encoding.UTF8.GetBytes($"Konu;Soyad\r\n{marker} {Guid.NewGuid():N};Kaya\r\n");
+
+    private static Task<HttpResponseMessage> PutLogoAsync(HttpClient client, byte[] data)
+    {
+        ByteArrayContent content = new(data);
+        content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        return client.PutAsync("/api/settings/logo", content);
+    }
+
+    private static Task<HttpResponseMessage> ImportAsync(HttpClient client, string url, byte[] csv) =>
+        client.PostAsync($"{url}?entityKey={CrmModule.Entities.Lead}&fileName=liste.csv", new ByteArrayContent(csv));
+
+    private static async Task ImportOkAsync(HttpClient client, string url, byte[] csv)
+    {
+        var response = await ImportAsync(client, url, csv);
+        Assert.True(response.StatusCode == HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
+        var detail = (await response.Content.ReadFromJsonAsync<ImportRunDetailDto>())!;
+
+        // Koşu bitmeden ikincisi başlatılamaz (firma başına tek koşu).
+        for (var attempt = 0; detail.Run.Status is "Pending" or "Running"; attempt++)
+        {
+            Assert.True(attempt < 1200, "İçe aktarma bitmedi.");
+            await Task.Delay(100);
+            detail = (await client.GetFromJsonAsync<ImportRunDetailDto>($"/api/imports/{detail.Run.Id}"))!;
+        }
+    }
+
+    private async Task<(int Runs, int Leads)> ImportCountsAsync(Guid tenantId)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        return (await db.Set<ImportRun>().CountAsync(), await db.Set<Lead>().CountAsync());
+    }
+
+    private static async Task<long> LogoVersionAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Logo!.Version;
+
+    private Task<int> TenantAuditCountAsync(Guid tenantId) =>
+        factory.ScalarAsync<int>(tenantId, "SELECT COUNT(*) FROM core.AuditLog WHERE EntityKey = 'core.tenant'");
 
     private static async Task<T> CreatedAsync<T>(HttpClient client, string path, object body)
     {

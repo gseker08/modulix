@@ -203,7 +203,7 @@ Storage__Scan__OnUnavailable=Reject
 ```
 
 - Yerelde `docker compose --profile clamav up -d clamav` (port yalnızca `127.0.0.1:3310`; `Host=127.0.0.1`). İlk açılışta imza veritabanı indirilir; birkaç dakika sürebilir ve bu sırada yüklemeler reddedilir.
-- `clamd.conf` içindeki `StreamMaxLength` değeri `Storage:MaxFileBytes`'tan küçük olmamalıdır; küçükse büyük dosyalar "taranamadı" sonucunu verir (günlükte uyarı).
+- `clamd.conf` içindeki `StreamMaxLength` değeri `Storage:MaxFileBytes`'tan küçük olmamalıdır; küçükse büyük dosyalar "taranamadı" sonucunu verir (günlükte uyarı). İçe aktarma dosyaları da taranır (en çok 10 MB): `Storage:MaxFileBytes` daha küçük ayarlansa bile `StreamMaxLength` 10 MB'ı karşılamalıdır.
 - `clamd` TCP portu kimlik doğrulaması ve şifreleme yapmaz: yalnızca iç ağda açılır. İmzalar `freshclam` ile güncel tutulur (resmî imaj bunu yapar).
 - `OnUnavailable=Allow` tarayıcı kesintisinde dosyaları taranmadan (`NotScanned`) kabul eder; sonradan taranmazlar. Varsayılan `Reject`.
 - Geriye dönük tarama yoktur. Parolalı arşiv ve belgeler "temiz" görünebilir. Sipariş kanıtı, logo ve içe aktarma dosyaları taranmaz; taşınan eski imza ve taahhüt dosyaları da taranmaz.
