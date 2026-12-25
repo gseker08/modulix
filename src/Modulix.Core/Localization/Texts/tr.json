@@ -19964,5 +19964,7 @@
   "ai.proposals.toast.rejected": "Öneri reddedildi.",
   "ai.proposals.toast.closed": "Öneri kapatıldı.",
   "ai.proposals.badge": "Yapay zekâ önerisi",
-  "ai.proposals.changed.hint": "Güncel hali aşağıda. İnceleyip yeniden onaylayabilirsiniz."
+  "ai.proposals.changed.hint": "Güncel hali aşağıda. İnceleyip yeniden onaylayabilirsiniz.",
+  "ai.proposals.disabled": "Öneriler bu firmada kapalı. Yöneticiniz açana kadar onaylanamaz.",
+  "ai.proposals.stale": "Güncel hali yüklenemedi. Sayfayı yenileyin."
 }

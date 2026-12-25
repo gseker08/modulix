@@ -15,6 +15,14 @@
     {
         <div class="alert alert-danger" role="alert">@error</div>
     }
+    @if (approveBlocked)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("ai.proposals.disabled")</div>
+    }
+    @if (stale)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("ai.proposals.stale")</div>
+    }
 
     @if (proposal is null)
     {
@@ -25,6 +33,9 @@
     }
     else
     {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        string status = AiProposalText.EffectiveStatus(proposal.Status, proposal.ExpiresAt, now);
+
         <PageHeader Title="@AiProposalText.ActionLabel(proposal.ActionKey)" Icon="zap" />
         <div class="header-meta mb-3">
             <span class="badge tag">@Texts.Get("ai.proposals.badge")</span>
@@ -35,8 +46,8 @@
                 <div>
                     <dt>@Texts.Get("common.field.status")</dt>
                     <dd>
-                        <span class="badge @AiProposalText.StatusBadge(proposal.Status)">@AiProposalText.StatusLabel(proposal.Status)</span>
-                        <div>@AiProposalText.StatusDescription(proposal.Status)</div>
+                        <span class="badge @AiProposalText.StatusBadge(status)">@AiProposalText.StatusLabel(status)</span>
+                        <div>@AiProposalText.StatusDescription(status)</div>
                         @if (AiProposalText.VisibleNote(proposal) is { } note)
                         {
                             <div class="text-muted small" lang="tr">@note</div>
@@ -93,7 +104,7 @@
             </FormSection>
         }
 
-        AiProposalActions actions = AiProposalText.Actions(proposal.Status);
+        AiProposalActions actions = AiProposalText.Actions(proposal.Status, proposal.ExpiresAt, now, stale);
         if (actions.CanApprove || actions.CanReject)
         {
             <div class="form-actions justify-content-end">
@@ -111,7 +122,7 @@
                 }
                 @if (actions.CanApprove)
                 {
-                    <button type="button" class="btn btn-primary" disabled="@(busy || !namesReady)" aria-busy="@(busy ? "true" : "false")" @onclick="ApproveAsync">@Texts.Get("ai.proposals.approve")</button>
+                    <button type="button" class="btn btn-primary" disabled="@(busy || !namesReady || approveBlocked)" aria-busy="@(busy ? "true" : "false")" @onclick="ApproveAsync">@Texts.Get("ai.proposals.approve")</button>
                 }
             </div>
         }
@@ -128,6 +139,10 @@
     private bool loading;
     private bool busy;
     private bool namesReady;
+    private bool stale;
+
+    // Firma ayarı sayfa açıkken kapalı çıktıysa onay, sayfa ömrünce kapalı kalır.
+    private bool approveBlocked;
 
     private string Url => $"/api/account/ai-proposals/{Id}";
 
@@ -141,7 +156,7 @@
         }
 
         loadedId = Id;
-        (proposal, error, busy, namesReady, loading) = (null, null, false, false, true);
+        (proposal, error, busy, namesReady, stale, loading) = (null, null, false, false, false, true);
         Guid requested = Id;
         ApiResult<AiProposalDto> result = await Api.GetAsync<AiProposalDto>(Url);
         if (requested != Id)
@@ -159,7 +174,7 @@
     // Adlar çözülene kadar onay düğmesi kapalıdır; çözülemeyen ad onayı engellemez.
     private async Task ShowAsync(AiProposalDto shown)
     {
-        (proposal, namesReady) = (shown, false);
+        (proposal, namesReady, stale) = (shown, false, false);
         StateHasChanged();
         await names.ResolveAsync([shown], includeChanges: true);
         if (ReferenceEquals(proposal, shown))
@@ -182,7 +197,7 @@
         busy = true;
         error = null;
         Guid requested = Id;
-        bool closing = AiProposalText.Actions(proposal.Status).CloseOnly;
+        bool closing = proposal.Status == "Applying";
         ApiResult<AiProposalDto> result = await Api.PostAsync<AiProposalDto>($"{Url}/{decision}", new AiProposalDecisionRequest(proposal.Version));
         if (requested != Id)
         {
@@ -194,35 +209,54 @@
             Notify(decision, closing, decided.Status);
             await ShowAsync(decided);
         }
-        else if (result.Code == "Disabled")
-        {
-            Toasts.Error(result.Error!);
-        }
         else
         {
-            error = result.Error;
-            if (result.Code is "Changed" or "AlreadyDecided" or "Expired")
+            await HandleFailureAsync(result, requested);
+            if (requested != Id)
             {
-                ApiResult<AiProposalDto> current = await Api.GetAsync<AiProposalDto>(Url);
-                if (requested != Id)
-                {
-                    return;
-                }
-
-                if (current.Value is { } reloaded)
-                {
-                    // Yönlendirme yalnızca güncel hal yüklendiyse ve öneri değiştiyse eklenir.
-                    if (result.Code == "Changed")
-                    {
-                        error = $"{result.Error} {Texts.Get("ai.proposals.changed.hint")}";
-                    }
-
-                    await ShowAsync(reloaded);
-                }
+                return;
             }
         }
 
         busy = false;
+    }
+
+    private async Task HandleFailureAsync(ApiResult<AiProposalDto> result, Guid requested)
+    {
+        AiProposalFailure failure = AiProposalText.FailureOf(result.Code);
+        string message = result.Error ?? Texts.Get("api.error.unexpected");
+        if (failure.BlockApprove)
+        {
+            approveBlocked = true;
+            Toasts.Error(message);
+            return;
+        }
+
+        error = message;
+        if (!failure.Reload)
+        {
+            return;
+        }
+
+        ApiResult<AiProposalDto> current = await Api.GetAsync<AiProposalDto>(Url);
+        if (requested != Id)
+        {
+            return;
+        }
+
+        if (current.Value is not { } reloaded)
+        {
+            stale = true;
+            return;
+        }
+
+        // Yönlendirme yalnızca güncel hal yüklendiyse ve öneri değiştiyse eklenir.
+        if (failure.AddChangedHint)
+        {
+            error = $"{message} {Texts.Get("ai.proposals.changed.hint")}";
+        }
+
+        await ShowAsync(reloaded);
     }
 
     private void Notify(string decision, bool closing, string status)
@@ -257,9 +291,9 @@
         // Ham kimlik hiçbir zaman gösterilmez.
         if (field is AiProposalText.AssigneeField or AiProposalText.LinkField && !string.IsNullOrWhiteSpace(value))
         {
-            string text = Guid.TryParse(value, out Guid userId) && field == AiProposalText.AssigneeField
-                ? namesReady ? names.UserName(userId) : "…"
-                : Texts.Get("ai.proposals.target.unavailable");
+            string text = field != AiProposalText.AssigneeField ? Texts.Get("ai.proposals.target.unavailable")
+                : !Guid.TryParse(value, out Guid userId) ? Texts.Get("ai.proposals.user.unknown")
+                : namesReady ? names.UserName(userId) : "…";
             return @<span>@text</span>;
         }
 

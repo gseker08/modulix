@@ -19964,5 +19964,7 @@
   "ai.proposals.toast.rejected": "Təklif rədd edildi.",
   "ai.proposals.toast.closed": "Təklif bağlandı.",
   "ai.proposals.badge": "Süni intellekt təklifi",
-  "ai.proposals.changed.hint": "Cari vəziyyət aşağıdadır. Nəzərdən keçirib yenidən təsdiq edə bilərsiniz."
+  "ai.proposals.changed.hint": "Cari vəziyyət aşağıdadır. Nəzərdən keçirib yenidən təsdiq edə bilərsiniz.",
+  "ai.proposals.disabled": "Bu şirkətdə təkliflər söndürülüb. Administratorunuz aktiv edənə qədər təsdiq edilə bilməz.",
+  "ai.proposals.stale": "Cari vəziyyət yüklənmədi. Səhifəni yeniləyin."
 }

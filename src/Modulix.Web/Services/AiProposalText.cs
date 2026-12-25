@@ -16,6 +16,9 @@ public enum AiProposalTab
 /// <summary>Ayrıntı sayfasında yapılabilecekler. <see cref="CloseOnly"/>: ret düğmesi "Kapat" olur (yarıda kalan öneri).</summary>
 public sealed record AiProposalActions(bool CanApprove, bool CanReject, bool CanCancel, bool CloseOnly);
 
+/// <summary>Başarısız onay ya da retten sonra ekranın yapacakları.</summary>
+public sealed record AiProposalFailure(bool Reload, bool AddChangedHint, bool BlockApprove);
+
 /// <summary>Yapay zekâ önerisi ekranlarının etiketleri ve saf yardımcıları (ADR-0047 dilim 4).</summary>
 public static class AiProposalText
 {
@@ -76,11 +79,33 @@ public static class AiProposalText
     public static string? VisibleNote(AiProposalDto proposal) =>
         proposal.Status is "Failed" or "AppliedPartially" && !string.IsNullOrWhiteSpace(proposal.Note) ? proposal.Note : null;
 
-    public static AiProposalActions Actions(string status) => status switch
+    /// <summary>
+    /// Sayfa açıkken süresi geçen açık öneri sunucudaki gibi sunulur: bekleyen "süresi doldu", yarıda kalan (iş yapılmış olabilir)
+    /// "sonuç belirsiz".
+    /// </summary>
+    public static string EffectiveStatus(string status, DateTimeOffset expiresAt, DateTimeOffset now) => status switch
     {
-        "Pending" => new(CanApprove: true, CanReject: true, CanCancel: true, CloseOnly: false),
-        "Applying" => new(CanApprove: true, CanReject: true, CanCancel: false, CloseOnly: true),
-        _ => new(CanApprove: false, CanReject: false, CanCancel: false, CloseOnly: false),
+        "Pending" when expiresAt <= now => "Expired",
+        "Applying" when expiresAt <= now => "Unknown",
+        _ => status,
+    };
+
+    /// <summary><paramref name="stale"/>: güncel hal yüklenemedi; eski sürümle işlem yapılamaz.</summary>
+    public static AiProposalActions Actions(string status, DateTimeOffset expiresAt, DateTimeOffset now, bool stale = false) =>
+        (stale ? null : EffectiveStatus(status, expiresAt, now)) switch
+        {
+            "Pending" => new(CanApprove: true, CanReject: true, CanCancel: true, CloseOnly: false),
+            "Applying" => new(CanApprove: true, CanReject: true, CanCancel: false, CloseOnly: true),
+            _ => new(CanApprove: false, CanReject: false, CanCancel: false, CloseOnly: false),
+        };
+
+    /// <summary>Onay ve ret ucunun hata koduna (409) karşılık ekranın yapacakları.</summary>
+    public static AiProposalFailure FailureOf(string? code) => code switch
+    {
+        "Changed" => new(Reload: true, AddChangedHint: true, BlockApprove: false),
+        "AlreadyDecided" or "Expired" => new(Reload: true, AddChangedHint: false, BlockApprove: false),
+        "Disabled" => new(Reload: false, AddChangedHint: false, BlockApprove: true),
+        _ => new(Reload: false, AddChangedHint: false, BlockApprove: false),
     };
 
     /// <summary>Bilinmeyen aksiyon ham anahtarıyla gösterilir.</summary>

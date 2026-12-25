@@ -19964,5 +19964,7 @@
   "ai.proposals.toast.rejected": "Proposal rejected.",
   "ai.proposals.toast.closed": "Proposal closed.",
   "ai.proposals.badge": "AI proposal",
-  "ai.proposals.changed.hint": "The current version is below. You can review it and approve again."
+  "ai.proposals.changed.hint": "The current version is below. You can review it and approve again.",
+  "ai.proposals.disabled": "Proposals are turned off for this company. They cannot be approved until your administrator turns them on.",
+  "ai.proposals.stale": "The current version could not be loaded. Refresh the page."
 }

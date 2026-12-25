@@ -93,7 +93,13 @@
     private ViewOption Tab(AiProposalTab key, string label, string icon) =>
         new(key.ToString(), label, Icon: icon, Count: proposals?.Count(p => AiProposalText.InTab(key, p.Status)));
 
-    private void ChooseTab(string key) => tab = Enum.Parse<AiProposalTab>(key);
+    private void ChooseTab(string key)
+    {
+        if (Enum.TryParse(key, out AiProposalTab chosen))
+        {
+            tab = chosen;
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {

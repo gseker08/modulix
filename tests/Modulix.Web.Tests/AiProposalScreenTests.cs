@@ -34,7 +34,39 @@ public class AiProposalScreenTests
     [InlineData("Expired", false, false, false, false)]
     [InlineData("Unknown", false, false, false, false)]
     public void EylemMatrisi(string status, bool approve, bool reject, bool cancel, bool closeOnly) =>
-        Assert.Equal(new AiProposalActions(approve, reject, cancel, closeOnly), AiProposalText.Actions(status));
+        Assert.Equal(
+            new AiProposalActions(approve, reject, cancel, closeOnly),
+            AiProposalText.Actions(status, DateTimeOffset.UnixEpoch.AddSeconds(1), DateTimeOffset.UnixEpoch));
+
+    [Theory]
+    [InlineData("Pending", "Expired")]
+    [InlineData("Applying", "Unknown")]
+    [InlineData("Applied", "Applied")]
+    public void SuresiGecenOnerideEylemYok(string status, string shown)
+    {
+        DateTimeOffset now = DateTimeOffset.UnixEpoch;
+        Assert.Equal(shown, AiProposalText.EffectiveStatus(status, now, now));
+        Assert.Equal(status, AiProposalText.EffectiveStatus(status, now.AddSeconds(1), now));
+        Assert.Equal(new AiProposalActions(false, false, false, false), AiProposalText.Actions(status, now, now));
+    }
+
+    [Theory]
+    [InlineData("Pending")]
+    [InlineData("Applying")]
+    public void GuncelHalYuklenemediyseEylemYok(string status) =>
+        Assert.Equal(
+            new AiProposalActions(false, false, false, false),
+            AiProposalText.Actions(status, DateTimeOffset.UnixEpoch.AddSeconds(1), DateTimeOffset.UnixEpoch, stale: true));
+
+    [Theory]
+    [InlineData("Changed", true, true, false)]
+    [InlineData("AlreadyDecided", true, false, false)]
+    [InlineData("Expired", true, false, false)]
+    [InlineData("Disabled", false, false, true)]
+    [InlineData("LimitReached", false, false, false)]
+    [InlineData(null, false, false, false)]
+    public void HataKodunaGoreYapilacaklar(string? code, bool reload, bool hint, bool blockApprove) =>
+        Assert.Equal(new AiProposalFailure(reload, hint, blockApprove), AiProposalText.FailureOf(code));
 
     [Fact]
     public void BaglantiAyristirma_GecerliBozukVeBilinmeyenTur()
