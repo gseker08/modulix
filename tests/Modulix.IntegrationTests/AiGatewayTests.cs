@@ -26,6 +26,7 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
 {
     private const string CoreAiSetting = "core.ai.enabled";
     private const int DailyCalls = 3;
+    private const int DailyTokens = 1000;
 
     // ASCII: denetim JSON'unda kaçışlanmaz, "metin yazılmadı" iddiası boşa geçmez.
     private const string InstructionMarker = "TALIMAT-ISARETI-71";
@@ -41,6 +42,7 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
     private WebApplicationFactory<Program> Host => factory.SharedHost("ai", builder =>
     {
         builder.UseSetting("Ai:Quota:DailyCalls", DailyCalls.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("Ai:Quota:DailyTokens", DailyTokens.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.ConfigureTestServices(services =>
         {
             services.AddLogging(logging => logging.AddProvider(Logs).AddFilter<CapturingLogs>(null, LogLevel.Trace));
@@ -153,6 +155,42 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(10 - DailyCalls, responses.Count(r => r.Code == AiResultCode.QuotaExceeded));
         Assert.Equal(DailyCalls, Provider.Requests.Count(r => r.Input == input));
         Assert.Equal(DailyCalls, await CountAsync(env.Tenant, "1 = 1"));
+    }
+
+    [Theory]
+    [InlineData(AiCallStatus.Pending)]
+    [InlineData(AiCallStatus.Timeout)]
+    [InlineData(AiCallStatus.Cancelled)]
+    public async Task The_daily_token_quota_counts_reported_usage_and_kept_reservations(AiCallStatus kept)
+    {
+        const int reservation = 500;
+        const int reported = 11 + 7;
+        Env env = await StartAsync();
+        Assert.Equal(AiResultCode.Ok, (await CallAsync(env, "echo")).Code);
+        await LeaveReservationAsync(env, kept, reservation);
+        Assert.Equal(1, await CountAsync(env.Tenant, $"Status = {(int)kept} AND ReservedTokens = {reservation} AND InputTokens + OutputTokens = 0"));
+
+        string input = $"token-{Guid.NewGuid():N}";
+        int free = DailyTokens - reported - reservation;
+        Assert.Equal(AiResultCode.QuotaExceeded, (await CallAsync(env, "echo", input, maxOutputTokens: free + 1)).Code);
+        Assert.DoesNotContain(Provider.Requests, r => r.Input == input);
+
+        Assert.Equal(AiResultCode.Ok, (await CallAsync(env, "echo", input, maxOutputTokens: free)).Code);
+    }
+
+    [Fact]
+    public async Task A_finished_row_cannot_be_completed_again()
+    {
+        Env env = await StartAsync();
+        using IServiceScope scope = OpenScope(env);
+        var ledger = scope.ServiceProvider.GetRequiredService<IAiUsageLedger>();
+        Guid id = (await ledger.TryReserveAsync(new AiUsageReservation("test.summary", "sahte-1", 100), CancellationToken.None))!.Value;
+        await ledger.CompleteAsync(id, new AiUsageResult(AiCallStatus.Ok, 11, 7, 1), CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ledger.CompleteAsync(id, new AiUsageResult(AiCallStatus.ProviderError, 0, 0, 1), CancellationToken.None));
+
+        Assert.Equal(1, await CountAsync(env.Tenant, "Status = 2 AND InputTokens = 11 AND OutputTokens = 7"));
     }
 
     // ---- Kapalı ----
@@ -278,14 +316,44 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
         return scope;
     }
 
-    private static AiRequest Request(string mode, string? input = null, string purpose = "test.summary") =>
-        new(purpose, $"{mode} {InstructionMarker}", input ?? InputMarker, MaxOutputTokens: 100);
+    // Ayrılan token'ı kotada kalan bir satır bırakır: yarıda kalmış, zaman aşımına uğramış ya da vazgeçilmiş çağrı.
+    private async Task LeaveReservationAsync(Env env, AiCallStatus status, int tokens)
+    {
+        if (status == AiCallStatus.Pending)
+        {
+            using IServiceScope scope = OpenScope(env);
+            Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IAiUsageLedger>()
+                .TryReserveAsync(new AiUsageReservation("test.summary", "sahte-1", tokens), CancellationToken.None));
+        }
+        else if (status == AiCallStatus.Timeout)
+        {
+            Assert.Equal(AiResultCode.Timeout, (await CallAsync(env, "hang", maxOutputTokens: tokens)).Code);
+        }
+        else
+        {
+            using var cancellation = new CancellationTokenSource();
+            Provider.OnHang = cancellation.Cancel;
+            try
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => CallAsync(env, "hang", maxOutputTokens: tokens, cancellationToken: cancellation.Token));
+            }
+            finally
+            {
+                Provider.OnHang = null;
+            }
+        }
+    }
+
+    private static AiRequest Request(string mode, string? input = null, string purpose = "test.summary", int maxOutputTokens = 100) =>
+        new(purpose, $"{mode} {InstructionMarker}", input ?? InputMarker, maxOutputTokens);
 
     private async Task<AiResponse> CallAsync(
-        Env env, string mode, string? input = null, string purpose = "test.summary", CancellationToken cancellationToken = default)
+        Env env, string mode, string? input = null, string purpose = "test.summary", int maxOutputTokens = 100,
+        CancellationToken cancellationToken = default)
     {
         using IServiceScope scope = OpenScope(env);
-        return await scope.ServiceProvider.GetRequiredService<IAiGateway>().CompleteAsync(Request(mode, input, purpose), cancellationToken);
+        return await scope.ServiceProvider.GetRequiredService<IAiGateway>().CompleteAsync(Request(mode, input, purpose, maxOutputTokens), cancellationToken);
     }
 
     private async Task<int> CountAsync(Tenant tenant, string where) =>

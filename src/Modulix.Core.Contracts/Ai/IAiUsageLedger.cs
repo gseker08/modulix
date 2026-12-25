@@ -14,7 +14,7 @@ public enum AiCallStatus
     Cancelled = 5,
 }
 
-/// <summary>Kota ayırma isteği; <paramref name="ReservedTokens"/> sonuç yazılana kadar kotadan sayılır.</summary>
+/// <summary>Kota ayırma isteği; <paramref name="ReservedTokens"/> sonuç yazılana kadar, zaman aşımı ve iptalde sonrasında da kotadan sayılır.</summary>
 public sealed record AiUsageReservation(string Purpose, string Model, int ReservedTokens);
 
 public sealed record AiUsageResult(AiCallStatus Status, int InputTokens, int OutputTokens, int DurationMs);
@@ -31,6 +31,6 @@ public interface IAiUsageLedger
     /// </summary>
     Task<Guid?> TryReserveAsync(AiUsageReservation reservation, CancellationToken cancellationToken);
 
-    /// <summary>Sonucu ve denetim kaydını tek işlemde yazar.</summary>
+    /// <summary>Sonucu ve denetim kaydını tek işlemde yazar. Satır bekleyen durumda değilse <see cref="InvalidOperationException"/>.</summary>
     Task CompleteAsync(Guid usageId, AiUsageResult result, CancellationToken cancellationToken);
 }

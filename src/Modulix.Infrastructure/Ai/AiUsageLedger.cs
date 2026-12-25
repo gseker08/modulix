@@ -69,6 +69,12 @@ internal sealed class AiUsageLedger(
     {
         TenantContext tenant = Tenant();
         AiUsage usage = await db.AiUsages.SingleAsync(u => u.Id == usageId && u.MembershipId == tenant.MembershipId, cancellationToken);
+        if (usage.Status != AiCallStatus.Pending)
+        {
+            // Yazılmış sonuç ve ayrılan kota sonradan değiştirilemez.
+            throw new InvalidOperationException("Yapay zekâ kullanım satırının sonucu zaten yazılmış.");
+        }
+
         usage.Complete(result, time.GetUtcNow());
 
         // İstem, yanıt ve sağlayıcı hata metni yazılmaz.
@@ -98,12 +104,13 @@ internal sealed class AiUsageLedger(
     {
         DateTimeOffset dayStart = AiQuotaRules.DayStart(now);
         DateTimeOffset monthStart = AiQuotaRules.MonthStart(now);
+        IReadOnlyList<AiCallStatus> reserved = AiQuotaRules.ReservedStatuses;
         var rows = await db.AiUsages.AsNoTracking()
             .Where(u => u.CreatedAt >= monthStart)
             .Select(u => new
             {
                 Today = u.CreatedAt >= dayStart,
-                Tokens = (long)(u.Status == AiCallStatus.Pending ? u.ReservedTokens : u.InputTokens + u.OutputTokens),
+                Tokens = (long)(reserved.Contains(u.Status) ? u.ReservedTokens : u.InputTokens + u.OutputTokens),
             })
             .GroupBy(u => u.Today)
             .Select(g => new { Today = g.Key, Calls = g.LongCount(), Tokens = g.Sum(u => u.Tokens) })

@@ -1,3 +1,5 @@
+using Modulix.Core.Contracts.Ai;
+
 namespace Modulix.Core.Ai;
 
 /// <summary>Tenant başına yapay zekâ kotası (ADR-0047 Kural 8); platform yapılandırmasıdır (<c>Ai:Quota</c>). Sıfır hiç çağrıya izin vermez.</summary>
@@ -10,6 +12,12 @@ public static class AiQuotaRules
 {
     /// <summary>Sağlayıcının bildirdiği token sayısı bu sınıra çekilir (toplamlar taşmasın).</summary>
     public const int MaxTokensPerCall = 10_000_000;
+
+    /// <summary>
+    /// Kotada ayrılan token'ı sayılan durumlar: sonuç henüz yok ya da sağlayıcı isteği almış olabilir ama kullanım bildirmedi.
+    /// Diğerlerinde bildirilen giriş ve çıkış token toplamı sayılır.
+    /// </summary>
+    public static IReadOnlyList<AiCallStatus> ReservedStatuses { get; } = [AiCallStatus.Pending, AiCallStatus.Timeout, AiCallStatus.Cancelled];
 
     public static DateTimeOffset DayStart(DateTimeOffset now)
     {

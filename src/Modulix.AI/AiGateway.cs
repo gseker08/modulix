@@ -122,6 +122,6 @@ internal sealed partial class AiGateway(
                 status, completion?.InputTokens ?? 0, completion?.OutputTokens ?? 0, (int)Math.Min(Stopwatch.GetElapsedTime(started).TotalMilliseconds, int.MaxValue)),
             CancellationToken.None);
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9.-]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9.-]*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex PurposePattern();
 }

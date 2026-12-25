@@ -117,6 +117,7 @@ Her dilim kendi PR'ında, dört + beşinci testle teslim edilir.
 - ADR-0027'deki `AutomationUsage` ayrıca yazılmaz; yapay zekâ karşılığı `core.AiUsage`'dır.
 - Aç/kapa için yeni ayar yoktur: geçit çekirdeğin mevcut `core.ai.enabled` ayarını ister.
 - KVKK: bugünkü "Evet" yurt dışı aktarım onayı sayılmaz. Gerçek sağlayıcı dilimi ayrı bir onay kaydı ister (Kural 5).
+- Token kotası: zaman aşımı ve iptalde sağlayıcı isteği almış olabileceğinden ayrılan token sayılmaya devam eder; sağlayıcı hatasında yalnızca bildirilen kullanım (bildirilmediyse 0) sayılır.
 - Araç beyanı, onay merdiveni ve arayüz bu dilimde yoktur.
 
 ## Açık sorular

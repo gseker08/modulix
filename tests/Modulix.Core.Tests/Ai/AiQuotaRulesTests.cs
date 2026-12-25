@@ -1,4 +1,5 @@
 using Modulix.Core.Ai;
+using Modulix.Core.Contracts.Ai;
 
 namespace Modulix.Core.Tests.Ai;
 
@@ -21,6 +22,15 @@ public class AiQuotaRulesTests
     [Fact]
     public void A_zero_limit_allows_nothing() =>
         Assert.False(AiQuotaRules.Allows(Limits with { DailyCalls = 0 }, new AiUsageTotals(0, 0, 0, 0), 1));
+
+    [Theory]
+    [InlineData(AiCallStatus.Pending, true)]
+    [InlineData(AiCallStatus.Ok, false)]
+    [InlineData(AiCallStatus.Timeout, true)]
+    [InlineData(AiCallStatus.ProviderError, false)]
+    [InlineData(AiCallStatus.Cancelled, true)]
+    public void Unreported_calls_that_may_have_reached_the_provider_keep_the_reservation(AiCallStatus status, bool reserved) =>
+        Assert.Equal(reserved, AiQuotaRules.ReservedStatuses.Contains(status));
 
     [Fact]
     public void Day_and_month_start_at_utc_midnight()
