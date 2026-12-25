@@ -151,6 +151,12 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde destek talepleri"),
     ];
 
+    /// <summary>Dış yapay zekâ asistanına okunabilir Destek kayıt türleri (ADR-0047 Ek A).</summary>
+    IReadOnlyList<AiReadableRecord> IModule.AiReadableRecords { get; } =
+    [
+        new(Entities.Ticket, "Destek talebi: müşterinin ilettiği istek ya da sorun"),
+    ];
+
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.TicketsRead, "Destek taleplerini, tarihçesini ve müşteriye görünen mesajlarını görüntüler", "Destek talepleri"),

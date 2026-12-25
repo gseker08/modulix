@@ -117,6 +117,13 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Kabul edilmiş tekliften sipariş oluşturma ve takip aktivitesi"),
     ];
 
+    /// <summary>Dış yapay zekâ asistanına okunabilir Sipariş kayıt türleri (ADR-0047 Ek A).</summary>
+    IReadOnlyList<AiReadableRecord> IModule.AiReadableRecords { get; } =
+    [
+        new(Entities.Order, "Sipariş: kabul edilen tekliften oluşan müşteri siparişi"),
+        new(Entities.Delivery, "Teslimat: siparişe bağlı planlanan ya da yapılan teslim"),
+    ];
+
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.OrdersRead, "Siparişleri, kalemlerini ve tarihçesini görüntüler", "Siparişler"),

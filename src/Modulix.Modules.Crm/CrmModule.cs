@@ -429,6 +429,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.Lead, "Müşteri adayı: henüz fırsata dönüşmemiş potansiyel müşteri"),
         new(Entities.Opportunity, "Fırsat: aşaması ve tutarı olan satış fırsatı"),
         new(Entities.Activity, "Aktivite: görev, görüşme, toplantı gibi yapılacak ya da yapılmış iş"),
+        new(Entities.Quote, "Teklif: müşteriye sunulan fiyat teklifi ve durumu"),
+        new(Entities.Product, "Ürün: satışı yapılan ürün ya da hizmet"),
+        new(Entities.Competitor, "Rakip: satışta karşılaşılan rakip firma"),
     ];
 
     /// <summary>Devre dışı bırakılan kişinin firmaları, açık fırsatları ve açık aktiviteleri devredilir.</summary>

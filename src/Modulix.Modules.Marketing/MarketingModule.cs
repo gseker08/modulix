@@ -141,6 +141,12 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         new ModuleDependency("crm", ModuleDependencyKind.Required, "Kampanya alıcıları, segment alanları ve yanıttan müşteri adayı"),
     ];
 
+    /// <summary>Dış yapay zekâ asistanına okunabilir Pazarlama kayıt türleri (ADR-0047 Ek A).</summary>
+    IReadOnlyList<AiReadableRecord> IModule.AiReadableRecords { get; } =
+    [
+        new(Entities.Campaign, "Kampanya: hedef kitleye yönelik pazarlama çalışması"),
+    ];
+
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.SegmentsRead, "Segmentleri ve sürümlerini görüntüler; koşul önizlemesinde sayı alır", "Segmentler"),

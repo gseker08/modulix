@@ -115,6 +115,13 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde gümrük beyannameleri ve partiler"),
     ];
 
+    /// <summary>Dış yapay zekâ asistanına okunabilir Antrepo kayıt türleri (ADR-0047 Ek A).</summary>
+    IReadOnlyList<AiReadableRecord> IModule.AiReadableRecords { get; } =
+    [
+        new(Entities.StockItem, "Stok kalemi: depoda takip edilen mal tanımı (miktar içermez)"),
+        new(Entities.Facility, "Depo tesisi: antrepo ya da depo tanımı"),
+    ];
+
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.FacilitiesRead, "Tesisleri görüntüler", "Tesisler"),

@@ -11,11 +11,16 @@ using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
+using Modulix.Modules.Orders;
+using Modulix.Modules.Orders.Domain;
 using Modulix.Shared.Account;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Marketing;
+using Modulix.Shared.Orders;
 using Modulix.Shared.Records;
 using Modulix.Shared.Settings;
+using Modulix.Shared.Support;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -103,6 +108,136 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         var search = await CallAsync(s.Keyed, s.Key, "search_records", new JsonObject { ["type"] = "logistics.transport-request" });
         Assert.False(search.IsError, search.Text);
         Assert.Contains(Records(search.Json!), r => Prop(r, "id")!.GetValue<string>() == request.Id.ToString());
+    }
+
+    // ---- 2b. Genişletilen türler (ADR-0047 dilim 6) ----
+
+    private static readonly string[] AllModules = ["crm", "logistics", "fleet", "support", "orders", "warehouse", "marketing"];
+
+    private static readonly string[] AddedTypes =
+    [
+        "crm.quote", "crm.product", "crm.competitor", "logistics.trip", "logistics.lane", "support.ticket", "orders.order", "orders.delivery",
+        "warehouse.stock-item", "warehouse.facility", "fleet.vehicle", "fleet.maintenance", "marketing.campaign",
+    ];
+
+    [Fact]
+    public async Task Added_types_are_listed_only_when_their_module_is_enabled_and_readable()
+    {
+        var s = await StartAsync();
+        var before = await CallAsync(s.Keyed, s.Key, "list_record_types", new JsonObject());
+        string[] crmOnly = TypeKeys(before.Json!);
+        Assert.Contains("crm.quote", crmOnly);
+        Assert.DoesNotContain(crmOnly, t => !t.StartsWith("crm.", StringComparison.Ordinal));
+
+        foreach (string module in AllModules)
+        {
+            await factory.SetModuleAsync(s.Tenant.Id, module, enabled: true);
+        }
+
+        var all = await CallAsync(s.Keyed, s.Key, "list_record_types", new JsonObject());
+        Assert.Subset(TypeKeys(all.Json!).ToHashSet(), AddedTypes.ToHashSet());
+
+        var (_, key) = await MemberKeyAsync(s, [LeadsRead], Scope.All);
+        var limited = await CallAsync(s.Keyed, key, "list_record_types", new JsonObject());
+        Assert.Empty(TypeKeys(limited.Json!).Intersect(AddedTypes));
+    }
+
+    [Fact]
+    public async Task Added_crm_and_support_records_are_found_by_search_and_get()
+    {
+        var s = await StartAsync(modules: ["crm", "support"]);
+        CompanyDto company = await CreateCompanyAsync(s.Admin, $"Destek {Guid.NewGuid():N}"[..20]);
+        ProductDto product = await CreateProductAsync(s.Admin);
+        var competitor = await s.Admin.PostAsJsonAsync("/api/crm/competitors", new SaveCompetitorRequest($"Rakip {Guid.NewGuid():N}"[..20]));
+        Assert.True(competitor.StatusCode == HttpStatusCode.Created, await competitor.Content.ReadAsStringAsync());
+        Guid partyId = await factory.ScalarAsync<Guid>(s.Tenant.Id, "SELECT PartyId FROM crm.Companies WHERE Id = @id", ("@id", company.Id));
+        var ticket = await s.Admin.PostAsJsonAsync("/api/support/tickets", new SaveTicketRequest(Subject: "Cihaz açılmıyor", PartyId: partyId));
+        Assert.True(ticket.StatusCode == HttpStatusCode.Created, await ticket.Content.ReadAsStringAsync());
+
+        await AssertSearchAndGetAsync(s, "crm.product", product.Id);
+        await AssertSearchAndGetAsync(s, "crm.competitor", (await competitor.Content.ReadFromJsonAsync<CompetitorDto>())!.Id);
+        await AssertSearchAndGetAsync(s, "support.ticket", (await ticket.Content.ReadFromJsonAsync<TicketDto>())!.Id);
+    }
+
+    [Fact]
+    public async Task Added_operation_records_are_found_by_search_and_get()
+    {
+        var s = await StartAsync(modules: ["crm", "logistics", "fleet", "warehouse", "marketing"]);
+        var customer = await PostRecordAsync(s.Admin, "/api/records/core.party", new JsonObject
+        {
+            ["name"] = $"Müşteri {Guid.NewGuid():N}"[..20], ["taxNumber"] = Guid.NewGuid().ToString("N")[..10], ["relationshipRoles"] = new JsonArray("musteri"),
+        });
+        var lane = await PostRecordAsync(s.Admin, "/api/records/logistics.lane", new JsonObject
+        {
+            ["partyId"] = customer.Id.ToString(), ["role"] = "customer", ["originCity"] = "Bursa", ["destinationCity"] = "Ankara",
+        });
+        var facility = await PostRecordAsync(s.Admin, "/api/records/warehouse.facility",
+            new JsonObject { ["code"] = "ANT", ["name"] = "Mersin Antrepo", ["countryCode"] = "TR" });
+        var vehicle = await PostRecordAsync(s.Admin, "/api/records/fleet.vehicle", new JsonObject { ["plate"] = "34MCP001" });
+        var campaign = await s.Admin.PostAsJsonAsync("/api/marketing/campaigns", new SaveCampaignRequest(
+            Code: "MCP-1", Name: "Bahar kampanyası", Target: "Company", Channel: "Email", RecipientRule: "PrimaryContact", CostCurrency: "EUR"));
+        Assert.True(campaign.StatusCode == HttpStatusCode.Created, await campaign.Content.ReadAsStringAsync());
+
+        await AssertSearchAndGetAsync(s, "logistics.lane", lane.Id);
+        await AssertSearchAndGetAsync(s, "warehouse.facility", facility.Id);
+        await AssertSearchAndGetAsync(s, "fleet.vehicle", vehicle.Id);
+        await AssertSearchAndGetAsync(s, "marketing.campaign", (await campaign.Content.ReadFromJsonAsync<CampaignDto>())!.Id);
+
+        // Başka firmanın anahtarı yeni türlerde de kaydı göremez.
+        var other = await StartAsync(modules: ["warehouse"]);
+        var get = await CallAsync(other.Keyed, other.Key, "get_record", new JsonObject { ["type"] = "warehouse.facility", ["id"] = facility.Id.ToString() });
+        Assert.True(get.IsError);
+        Assert.DoesNotContain("Mersin Antrepo", get.Text, StringComparison.Ordinal);
+        var search = await CallAsync(other.Keyed, other.Key, "search_records", new JsonObject { ["type"] = "warehouse.facility" });
+        Assert.False(search.IsError, search.Text);
+        Assert.Empty(Records(search.Json!));
+    }
+
+    // Teslimat satırı doğrudan veritabanına eklenir: genel uçtan oluşturulamaz, planlama akışı devir teslim ister ve burada yalnız okuma sınanır.
+    [Fact]
+    public async Task Own_scope_member_sees_only_own_orders_and_their_deliveries()
+    {
+        var s = await StartAsync(modules: ["crm", "orders"]);
+        CompanyDto company = await CreateCompanyAsync(s.Admin, $"Sipariş {Guid.NewGuid():N}"[..20]);
+        OrderDto others = await CreateOrderAsync(s.Admin, company.Id);
+        var (client, key) = await MemberKeyAsync(s,
+            [CompaniesRead, CompaniesWrite, QuotesRead, QuotesWrite, QuotesPresent, QuotesRecordDecision, QuotesManualPrice,
+             OrdersModule.Permissions.OrdersRead, OrdersModule.Permissions.OrdersCreate, OrdersModule.Permissions.OrdersWrite, OrdersModule.Permissions.FinancialsRead],
+            Scope.Own);
+        CompanyDto ownCompany = await CreateCompanyAsync(client, $"Kendi {Guid.NewGuid():N}"[..20]);
+        OrderDto own = await CreateOrderAsync(client, ownCompany.Id);
+        Guid othersDelivery = await AddDeliveryAsync(s.Tenant.Id, others.Id);
+        Guid ownDelivery = await AddDeliveryAsync(s.Tenant.Id, own.Id);
+
+        foreach (var (type, visible, hidden) in new[] { ("orders.order", own.Id, others.Id), ("orders.delivery", ownDelivery, othersDelivery) })
+        {
+            var search = await CallAsync(s.Keyed, key, "search_records", new JsonObject { ["type"] = type });
+            Assert.False(search.IsError, search.Text);
+            Assert.Equal([visible.ToString()], Records(search.Json!).Select(r => Prop(r, "id")!.GetValue<string>()));
+            var get = await CallAsync(s.Keyed, key, "get_record", new JsonObject { ["type"] = type, ["id"] = visible.ToString() });
+            Assert.False(get.IsError, get.Text);
+            var denied = await CallAsync(s.Keyed, key, "get_record", new JsonObject { ["type"] = type, ["id"] = hidden.ToString() });
+            Assert.True(denied.IsError);
+        }
+    }
+
+    [Fact]
+    public async Task Sensitive_product_cost_is_not_returned_without_the_cost_permission()
+    {
+        var s = await StartAsync();
+        ProductDto product = await CreateProductAsync(s.Admin, cost: 4321m);
+        var (_, clerkKey) = await MemberKeyAsync(s, [ProductsRead], Scope.All);
+
+        var get = await CallAsync(s.Keyed, clerkKey, "get_record", new JsonObject { ["type"] = "crm.product", ["id"] = product.Id.ToString() });
+        Assert.False(get.IsError, get.Text);
+        JsonNode values = Prop(get.Json!, "values")!;
+        Assert.Null(Prop(values, "cost"));
+        Assert.Null(Prop(values, "standardCost"));
+        var search = await CallAsync(s.Keyed, clerkKey, "search_records", new JsonObject { ["type"] = "crm.product" });
+        Assert.All(Records(search.Json!), r => Assert.Null(Prop(Prop(r, "values")!, "cost")));
+
+        var adminGet = await CallAsync(s.Keyed, s.Key, "get_record", new JsonObject { ["type"] = "crm.product", ["id"] = product.Id.ToString() });
+        Assert.NotNull(Prop(Prop(adminGet.Json!, "values")!, "cost"));
     }
 
     // ---- 3. list_record_types ve kapalı modül ----
@@ -224,7 +359,11 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
 
     [Theory]
     [InlineData("core.tenant-setting")]
-    [InlineData("crm.quote")]
+    [InlineData("crm.quote-line")]
+    [InlineData("warehouse.stock-balance")]
+    [InlineData("marketing.segment")]
+    [InlineData("hr.employee")]
+    [InlineData("accounting.invoice")]
     [InlineData("yok.boyle")]
     public async Task Undeclared_type_is_a_tool_error(string type)
     {
@@ -304,14 +443,14 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
 
         var ok = await CallAsync(s.Keyed, s.Key, "search_records", new JsonObject { ["type"] = "crm.company", ["search"] = secret });
         Assert.False(ok.IsError, ok.Text);
-        var bad = await CallAsync(s.Keyed, s.Key, "search_records", new JsonObject { ["type"] = "crm.quote", ["search"] = secret });
+        var bad = await CallAsync(s.Keyed, s.Key, "search_records", new JsonObject { ["type"] = "crm.quote-line", ["search"] = secret });
         Assert.True(bad.IsError);
 
         Assert.True(await CountAsync(s.Tenant.Id, baselineSql, "search_records") >= 2);
         Assert.True(await CountAsync(s.Tenant.Id, baselineSql, "unknown-type") >= 1);
         Assert.True(await CountAsync(s.Tenant.Id, baselineSql, "crm.company") >= 1);
         Assert.Equal(0, await CountAsync(s.Tenant.Id, baselineSql, secret));
-        Assert.Equal(0, await CountAsync(s.Tenant.Id, baselineSql, "crm.quote"));
+        Assert.Equal(0, await CountAsync(s.Tenant.Id, baselineSql, "crm.quote-line"));
     }
 
     // ---- 11. Salt okunur tenant bayrağı ----
@@ -411,6 +550,61 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         var response = await client.PostAsJsonAsync(url, new RecordWriteRequest(values));
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<RecordResponse>())!;
+    }
+
+    private async Task AssertSearchAndGetAsync(Started s, string type, Guid id)
+    {
+        var search = await CallAsync(s.Keyed, s.Key, "search_records", new JsonObject { ["type"] = type, ["pageSize"] = 50 });
+        Assert.False(search.IsError, $"{type}: {search.Text}");
+        Assert.Contains(Records(search.Json!), r => Prop(r, "id")!.GetValue<string>() == id.ToString());
+        var get = await CallAsync(s.Keyed, s.Key, "get_record", new JsonObject { ["type"] = type, ["id"] = id.ToString() });
+        Assert.False(get.IsError, $"{type}: {get.Text}");
+        Assert.Equal(type, Prop(get.Json!, "type")!.GetValue<string>());
+    }
+
+    private static async Task<ProductDto> CreateProductAsync(HttpClient client, decimal? cost = null)
+    {
+        var unitResponse = await client.PostAsJsonAsync("/api/crm/units", new SaveMeasureUnitRequest("ADET", "Adet", "count"));
+        Assert.True(unitResponse.StatusCode == HttpStatusCode.Created, await unitResponse.Content.ReadAsStringAsync());
+        MeasureUnitDto unit = (await unitResponse.Content.ReadFromJsonAsync<MeasureUnitDto>())!;
+        var response = await client.PostAsJsonAsync("/api/crm/products",
+            new SaveProductRequest("MCP-001", "Bağlayıcı ürünü", unit.Id, Cost: cost, StandardCost: cost));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ProductDto>())!;
+    }
+
+    // Kabul edilmiş tekliften sipariş; siparişin sorumlusu işlemi yapan kullanıcıdır.
+    private static async Task<OrderDto> CreateOrderAsync(HttpClient client, Guid companyId)
+    {
+        var created = await client.PostAsJsonAsync("/api/crm/quotes", new SaveQuoteRequest("Cihaz teklifi", companyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        QuoteDto quote = (await created.Content.ReadFromJsonAsync<QuoteDto>())!;
+        var line = await client.PostAsJsonAsync("/api/crm/quote-lines",
+            new SaveQuoteLineRequest(quote.Id, "Cihaz", "Free", null, 1m, 100m, null, "None", 0m, 20m, null, "Standard"));
+        Assert.True(line.StatusCode == HttpStatusCode.Created, await line.Content.ReadAsStringAsync());
+        foreach (string action in new[] { "present", "record-accepted" })
+        {
+            QuoteDto current = (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!;
+            var moved = await client.PostAsJsonAsync($"/api/crm/quotes/{quote.Id}/{action}", new QuoteTransitionRequest(current.Version));
+            Assert.True(moved.StatusCode == HttpStatusCode.OK, $"{action}: {await moved.Content.ReadAsStringAsync()}");
+        }
+
+        var order = await client.PostAsJsonAsync($"/api/orders/from-quote/{quote.Id}", new CreateOrderFromQuoteRequest());
+        Assert.True(order.StatusCode == HttpStatusCode.Created, await order.Content.ReadAsStringAsync());
+        return (await order.Content.ReadFromJsonAsync<OrderDto>())!;
+    }
+
+    private async Task<Guid> AddDeliveryAsync(Guid tenantId, Guid orderId)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<Modulix.Infrastructure.Persistence.ModulixDbContext>();
+        var delivery = new OrderDelivery();
+        var entry = db.Add(delivery);
+        entry.Property(d => d.OrderId).CurrentValue = orderId;
+        entry.Property(d => d.Number).CurrentValue = $"TS-{Guid.NewGuid():N}"[..20];
+        entry.Property(d => d.PlannedDate).CurrentValue = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3));
+        await db.SaveChangesAsync();
+        return delivery.Id;
     }
 
     private Task<int> CountAsync(Guid tenantId, string sql, string needle) =>
