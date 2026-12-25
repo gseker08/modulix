@@ -73,7 +73,7 @@ public sealed class BusinessEventRecorder : IEventSubscriber
 /// Olay işleyicisi bütün tenant'ların olaylarını işlediği için sınıf olay koleksiyonunda sırayla koşar.
 /// </summary>
 [Collection(EventTestCollection.Name)]
-public sealed class BusinessEventTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public sealed class BusinessEventTests : IClassFixture<ModulixApiFactory>
 {
     private const string Won = CrmModule.Events.OpportunityWon;
 
@@ -93,17 +93,13 @@ public sealed class BusinessEventTests : IClassFixture<ModulixApiFactory>, IAsyn
     {
         this.factory = factory;
         BusinessEventRecorder.Received.Clear();
-        host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        host = factory.SharedHost("business-event", builder => builder.ConfigureTestServices(services =>
         {
             var module = new BusinessEventTestModule();
             services.AddSingleton(ModuleCatalog.Create(new CrmModule(), new LogisticsModule(), module));
             module.ConfigureServices(services);
         }));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     [Fact]
     public async Task Winning_publishes_one_versioned_event_in_the_same_transaction_and_a_domain_event_rule_runs_once()
