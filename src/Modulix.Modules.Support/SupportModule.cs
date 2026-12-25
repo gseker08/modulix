@@ -40,6 +40,12 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
     {
         public const string TicketsRead = "support.tickets.read";
 
+        /// <summary>
+        /// Başvuranın adı, e-postası ve telefonu (hassas alan). Olmayan kişi (ve platform destek erişimi) bu değerleri görmez, yazamaz;
+        /// arama, süzgeç, mükerrer denetimi, dışa aktarım ve denetim görünümü de sızdırmaz.
+        /// </summary>
+        public const string TicketReportersRead = "support.ticket-reporters.read";
+
         /// <summary>Yeni talep açar (kayıt, kanal girişi, hızlı kayıt). Düzenlemeden ayrıdır.</summary>
         public const string TicketsCreate = "support.tickets.create";
 
@@ -154,6 +160,7 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.TicketsRead, "Destek taleplerini, tarihçesini ve müşteriye görünen mesajlarını görüntüler", "Destek talepleri"),
+        new(Permissions.TicketReportersRead, "Başvuran adı, e-postası ve telefonunu görür ve düzenler", "Destek talepleri"),
         new(Permissions.TicketsCreate, "Yeni destek talebi, şikâyet, bilgi talebi ya da hizmet isteği açar", "Destek talepleri"),
         new(Permissions.TicketsWrite, "Talebin alanlarını düzenler; sınıflandırır, işleme alır, bekletir ve sürdürür", "Destek talepleri"),
         new(Permissions.TicketsAssign, "Talebi kullanıcıya ya da kuyruğa atar; ekipler arası devreder", "Destek talepleri"),
@@ -174,6 +181,12 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
         new(Permissions.ComplaintsManage, "Şikâyetlerin düzeltici aksiyonlarını açar, tamamlar, iptal eder", "Destek talepleri"),
         new(Permissions.SlaManage, "SLA politikalarını ve iş takvimlerini yönetir; politika önizlemesi yapar", "Destek yönetimi"),
         new(Permissions.SlaRecalculate, "Talebin açık SLA örneklerini gerekçeyle yeniden hesaplar", "Destek talepleri"),
+    ];
+
+    /// <summary>Başvuranın kişisel verisi ayrı izne bağlıdır (kayıt boru hattı: okuma, yazma, süzgeç, sıralama, denetim, olay).</summary>
+    IReadOnlyList<SensitiveFields> IModule.SensitiveFields { get; } =
+    [
+        new(Entities.Ticket, Permissions.TicketReportersRead, ["reporterName", "reporterEmail", "reporterPhone"]),
     ];
 
     IReadOnlyList<SettingDefinition> IModule.Settings { get; } =
@@ -236,7 +249,7 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
             "Destek temsilcisi",
             "Talepleri görüntüler, açar, üzerine alır, yanıtlar, iç not yazar ve çözer. Kendi ve ekibinin taleplerini ve atanmamış talepleri görür.",
             [
-                Permissions.TicketsRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.TicketsTake, Permissions.TicketsResolve,
+                Permissions.TicketsRead, Permissions.TicketReportersRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.TicketsTake, Permissions.TicketsResolve,
                 Permissions.MessagesReply, Permissions.NotesWrite, Permissions.InternalRead,
             ])
         {
@@ -247,7 +260,7 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
             "Destek ekip lideri",
             "Temsilcinin yetkilerine ek olarak atar, devreder, kapatır, yeniden açar, iptal eder ve önceliği gerekçeyle değiştirir.",
             [
-                Permissions.TicketsRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.TicketsAssign, Permissions.TicketsTake,
+                Permissions.TicketsRead, Permissions.TicketReportersRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.TicketsAssign, Permissions.TicketsTake,
                 Permissions.TicketsResolve, Permissions.TicketsClose, Permissions.TicketsReopen, Permissions.TicketsCancel, Permissions.PriorityOverride,
                 Permissions.MessagesReply, Permissions.NotesWrite, Permissions.InternalRead, Permissions.SlaRecalculate, Permissions.TicketsMerge, Permissions.TicketsExport, Permissions.ReportsRead, Permissions.ComplaintsManage,
             ])
@@ -259,7 +272,7 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
             "Destek yöneticisi",
             "Bütün talepleri yönetir; kuyruk ve kategori ayarlarını yapar.",
             [
-                Permissions.TicketsRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.TicketsAssign, Permissions.TicketsTake,
+                Permissions.TicketsRead, Permissions.TicketReportersRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.TicketsAssign, Permissions.TicketsTake,
                 Permissions.TicketsResolve, Permissions.TicketsClose, Permissions.TicketsReopen, Permissions.TicketsCancel, Permissions.PriorityOverride,
                 Permissions.MessagesReply, Permissions.NotesWrite, Permissions.InternalRead, Permissions.SettingsManage, Permissions.SlaManage, Permissions.SlaRecalculate, Permissions.TicketsMerge, Permissions.TicketsExport, Permissions.ReportsRead, Permissions.ComplaintsManage,
             ])
@@ -270,7 +283,7 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
             "support.integration",
             "Destek kanal entegrasyonu",
             "Gelen kanal adaptörü (e-posta, web formu) için servis kullanıcısı: talep açar ve talebe mesaj ekler; başka bir şey yapamaz. Kapsam tümü olmalıdır.",
-            [Permissions.TicketsRead, Permissions.TicketsCreate, Permissions.MessagesReply, Permissions.InboundIngest])
+            [Permissions.TicketsRead, Permissions.TicketReportersRead, Permissions.TicketsCreate, Permissions.MessagesReply, Permissions.InboundIngest])
         {
             Scope = RecordScope.All,
         },
@@ -278,7 +291,7 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
             "support.viewer",
             "Destek izleyici",
             "Talepleri ve müşteriye görünen mesajları görüntüler; iç notları görmez.",
-            [Permissions.TicketsRead])
+            [Permissions.TicketsRead, Permissions.TicketReportersRead])
         {
             Scope = RecordScope.All,
         },
@@ -428,7 +441,7 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
             },
             new(Entities.Ticket, "ownerId", "Sorumlu", AutomationFieldType.Lookup) { LookupKey = SupportLookupDefinitions.TicketOwner },
             new(Entities.Ticket, "customerName", "Müşteri adı", AutomationFieldType.Text),
-            new(Entities.Ticket, "reporterName", "Başvuran", AutomationFieldType.Text),
+            new(Entities.Ticket, "reporterName", "Başvuran", AutomationFieldType.Text) { ReadPermission = Permissions.TicketReportersRead },
             new(Entities.Ticket, "resolutionDueAt", "Çözüm hedefi", AutomationFieldType.DateTime),
         ],
     };
@@ -489,7 +502,8 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
             [DomainEventTypes.RecordDeleted],
             [Entities.Ticket],
             // Mesaj eklemek talebi okur ve son hareketini günceller: okuma ve yazma izni de gerekir; atama, kapatma ve iç not yoktur.
-            [Permissions.TicketsRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.MessagesReply]),
+            // Talep başvuran adı ve e-postasıyla açıldığı için başvuran bilgisi izni de gerekir.
+            [Permissions.TicketsRead, Permissions.TicketReportersRead, Permissions.TicketsCreate, Permissions.TicketsWrite, Permissions.MessagesReply]),
         EventSubscription.For<SupportSchedulerAnchor>(
             SupportJobs.Identity,
             [DomainEventTypes.RecordDeleted],

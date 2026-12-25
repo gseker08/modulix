@@ -11368,6 +11368,8 @@
   "meta.module.support": "Support",
   "meta.permission.support.tickets.read": "Views support tickets, their history and customer-visible messages",
   "meta.permission.support.tickets.read.resource": "Support tickets",
+  "meta.permission.support.ticket-reporters.read": "Views and edits the reporter's name, email and phone",
+  "meta.permission.support.ticket-reporters.read.resource": "Support tickets",
   "meta.permission.support.tickets.create": "Creates a new support ticket, complaint, information request or service request",
   "meta.permission.support.tickets.create.resource": "Support tickets",
   "meta.permission.support.tickets.write": "Edits ticket fields; classifies, starts working on, puts on hold and resumes tickets",

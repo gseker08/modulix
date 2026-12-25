@@ -27,10 +27,10 @@ namespace Modulix.IntegrationTests;
 /// </summary>
 public class SupportChannelTests : IClassFixture<ModulixApiFactory>
 {
-    private static readonly string[] AgentPermissions = [TicketsRead, TicketsCreate, TicketsWrite, TicketsTake, TicketsResolve, MessagesReply, NotesWrite, InternalRead];
+    private static readonly string[] AgentPermissions = [TicketsRead, TicketReportersRead, TicketsCreate, TicketsWrite, TicketsTake, TicketsResolve, MessagesReply, NotesWrite, InternalRead];
     private static readonly string[] LeadPermissions = [.. AgentPermissions, TicketsAssign, TicketsClose, TicketsReopen, TicketsCancel, PriorityOverride, SlaRecalculate, TicketsMerge];
     private static readonly string[] ManagerPermissions = [.. LeadPermissions, SettingsManage, SlaManage, TicketsExport, "core.settings.manage"];
-    private static readonly string[] IntegrationPermissions = [TicketsRead, TicketsCreate, MessagesReply, InboundIngest];
+    private static readonly string[] IntegrationPermissions = [TicketsRead, TicketReportersRead, TicketsCreate, MessagesReply, InboundIngest];
 
     private readonly ModulixApiFactory factory;
     private readonly WebApplicationFactory<Program> host;

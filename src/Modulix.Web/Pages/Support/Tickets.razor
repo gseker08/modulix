@@ -273,8 +273,9 @@
     protected override async Task OnInitializedAsync()
     {
         views = new PersonalGridViews(Api, "support.tickets");
-        grid.Define(Columns);
         await Session.EnsureLoadedAsync();
+        // Başvuran sütunu yalnızca başvuran bilgisi iznine sahip olana sunulur (sunucu da değeri göndermez).
+        grid.Define([.. Columns.Where(c => c.Key != "reporter" || Session.Can(SupportAccess.TicketReportersRead))]);
         if (Session.Can(SupportAccess.TicketsRead))
         {
             await Lookups.LoadAsync();

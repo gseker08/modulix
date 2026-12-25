@@ -11368,6 +11368,8 @@
   "meta.module.support": "Destek",
   "meta.permission.support.tickets.read": "Destek taleplerini, tarihçesini ve müşteriye görünen mesajlarını görüntüler",
   "meta.permission.support.tickets.read.resource": "Destek talepleri",
+  "meta.permission.support.ticket-reporters.read": "Başvuran adı, e-postası ve telefonunu görür ve düzenler",
+  "meta.permission.support.ticket-reporters.read.resource": "Destek talepleri",
   "meta.permission.support.tickets.create": "Yeni destek talebi, şikâyet, bilgi talebi ya da hizmet isteği açar",
   "meta.permission.support.tickets.create.resource": "Destek talepleri",
   "meta.permission.support.tickets.write": "Talebin alanlarını düzenler; sınıflandırır, işleme alır, bekletir ve sürdürür",

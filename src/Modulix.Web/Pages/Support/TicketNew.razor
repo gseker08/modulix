@@ -97,7 +97,7 @@
                         <LookupPicker Id="f-person" LookupKey="support.ticket.person" @bind-Value="form.PersonId" ParentId="form.PartyId" Placeholder="@Texts.Get("support.new.searchPerson")" Invalid="@Has("personId")" />
                         <FieldError Field="personId" Errors="errors" />
                     </div>
-                    @if (form.PartyId is null)
+                    @if (form.PartyId is null && Session.Can(SupportAccess.TicketReportersRead))
                     {
                         <div class="span-12"><p class="small text-muted mb-0">@Texts.Get("support.new.reporterNeeded")</p></div>
                         <div class="span-4">
@@ -114,6 +114,11 @@
                             <label class="form-label" for="f-rphone">@Texts.Get("support.reporterPhone")</label>
                             <input id="f-rphone" class="form-control" maxlength="30" @bind="form.ReporterPhone" />
                         </div>
+                    }
+                    else if (form.PartyId is null)
+                    {
+                        @* Başvuran bilgisi izni yoksa girdiler çizilmez; müşteri ya da kişi seçilmeden gönderimin hatası yine görünür. *@
+                        <div class="span-12"><FieldError Field="reporterName" Errors="errors" /></div>
                     }
                 </div>
             </TabPanel>

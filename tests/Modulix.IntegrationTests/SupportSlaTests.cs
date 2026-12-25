@@ -23,7 +23,7 @@ namespace Modulix.IntegrationTests;
 /// </summary>
 public class SupportSlaTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
-    private static readonly string[] AgentPermissions = [TicketsRead, TicketsCreate, TicketsWrite, TicketsTake, TicketsResolve, MessagesReply, NotesWrite, InternalRead];
+    private static readonly string[] AgentPermissions = [TicketsRead, TicketReportersRead, TicketsCreate, TicketsWrite, TicketsTake, TicketsResolve, MessagesReply, NotesWrite, InternalRead];
     private static readonly string[] LeadPermissions = [.. AgentPermissions, TicketsAssign, TicketsClose, TicketsReopen, TicketsCancel, PriorityOverride, SlaRecalculate];
     private static readonly string[] ManagerPermissions = [.. LeadPermissions, SettingsManage, SlaManage];
 

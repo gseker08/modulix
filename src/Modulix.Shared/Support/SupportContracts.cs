@@ -117,6 +117,7 @@ public static class SupportAccess
 {
     public const string ModuleKey = "support";
     public const string TicketsRead = "support.tickets.read";
+    public const string TicketReportersRead = "support.ticket-reporters.read";
     public const string TicketsCreate = "support.tickets.create";
     public const string TicketsWrite = "support.tickets.write";
     public const string TicketsAssign = "support.tickets.assign";

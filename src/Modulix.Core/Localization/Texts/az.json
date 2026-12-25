@@ -11368,6 +11368,8 @@
   "meta.module.support": "Dəstək",
   "meta.permission.support.tickets.read": "Dəstək sorğularına, onların tarixçəsinə və müştəriyə görünən mesajlarına baxır",
   "meta.permission.support.tickets.read.resource": "Dəstək sorğuları",
+  "meta.permission.support.ticket-reporters.read": "Müraciət edənin adını, e-poçtunu və telefonunu görür və redaktə edir",
+  "meta.permission.support.ticket-reporters.read.resource": "Dəstək sorğuları",
   "meta.permission.support.tickets.create": "Yeni dəstək sorğusu, şikayət, məlumat sorğusu və ya xidmət tələbi açır",
   "meta.permission.support.tickets.create.resource": "Dəstək sorğuları",
   "meta.permission.support.tickets.write": "Sorğunun sahələrini redaktə edir; təsnif edir, işə götürür, gözlətir və davam etdirir",

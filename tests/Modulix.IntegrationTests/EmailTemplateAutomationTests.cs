@@ -86,7 +86,7 @@ public sealed class EmailTemplateAutomationTests(CrmAutomationFixture fixture) :
         Setup s = await SetUpAsync();
         TemplateDto template = await CreateTemplateAsync(s.Client, "Talep", Ticket,
             new TemplateTextDto("tr", "Talep {{alan.number}}", "<p>{{alan.subject}} / {{alan.status}} / {{alan.reporterName}}</p>"));
-        ModulixUser agent = await MemberAsync(s, [SupportModule.Permissions.TicketsRead]);
+        ModulixUser agent = await MemberAsync(s, [SupportModule.Permissions.TicketsRead, SupportModule.Permissions.TicketReportersRead]);
         await PublishAsync(s, SupportModule.ModuleKey, Ticket, new FieldChangedTrigger([$"{Ticket}.subject"]), template.Id, agent.Id);
         TicketDto ticket = await ReadAsync<TicketDto>(
             await s.Client.PostAsJsonAsync("/api/support/tickets", new SaveTicketRequest(Subject: "Arıza", ReporterName: "Ali Veli")),

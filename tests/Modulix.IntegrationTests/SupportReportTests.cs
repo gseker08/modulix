@@ -24,7 +24,7 @@ namespace Modulix.IntegrationTests;
 /// </summary>
 public class SupportReportTests : IClassFixture<ModulixApiFactory>
 {
-    private static readonly string[] AgentPermissions = [TicketsRead, TicketsCreate, TicketsWrite, TicketsTake, TicketsResolve, MessagesReply, NotesWrite, InternalRead];
+    private static readonly string[] AgentPermissions = [TicketsRead, TicketReportersRead, TicketsCreate, TicketsWrite, TicketsTake, TicketsResolve, MessagesReply, NotesWrite, InternalRead];
     private static readonly string[] LeadPermissions = [.. AgentPermissions, TicketsAssign, TicketsClose, TicketsReopen, TicketsCancel];
     private static readonly string[] ManagerPermissions = [.. LeadPermissions, SettingsManage, SlaManage, ReportsRead, ComplaintsManage, "core.settings.manage"];
 
