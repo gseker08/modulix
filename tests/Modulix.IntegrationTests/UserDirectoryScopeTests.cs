@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Access;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Users;
@@ -125,9 +128,9 @@ public class UserDirectoryScopeTests(ModulixApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.BadRequest, addOutsider.StatusCode);
         Assert.Contains("membershipIds", await addOutsider.Content.ReadAsStringAsync());
 
-        // Yönetici kapsam dışı bir kullanıcıyı ekipte tutuyorsa, yönetici olmayan onu listeden çıkarıp kaydedemez.
+        // Yönetici ekibe kapsam dışı bir kullanıcı eklerse ekip yönetici olmayan için yoktur: onu listeden çıkarıp kaydedemez.
         Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/teams/{team.Id}/members", new SetTeamMembersRequest([a2, b1]))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await manager.PutAsJsonAsync($"/api/teams/{team.Id}/members", new SetTeamMembersRequest([a2]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.PutAsJsonAsync($"/api/teams/{team.Id}/members", new SetTeamMembersRequest([a2]))).StatusCode);
         Assert.Equal(2, (await admin.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{team.Id}"))!.Members.Count);
     }
 
@@ -153,6 +156,199 @@ public class UserDirectoryScopeTests(ModulixApiFactory factory) : IClassFixture<
         var plain = await factory.CreateUserAsync(t.Tenant);
         using var plainClient = await LoginAsync(plain);
         Assert.Equal(HttpStatusCode.Forbidden, (await plainClient.GetAsync("/api/users")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_unrestricted_admin_lists_fills_and_deletes_any_team()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        var self = await factory.GetMembershipIdAsync(t.Admin.Id, t.Tenant.Id);
+        var b1 = await factory.GetMembershipIdAsync(t.B1.Id, t.Tenant.Id);
+        var team = await CreateTeamAsync(admin, "Merkez ekibi");
+
+        await SetMembersAsync(admin, team, self, b1);
+        Assert.Contains((await admin.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!, x => x.Id == team);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/users/{self}/teams", new SetMembershipTeamsRequest([]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/users/{self}/teams", new SetMembershipTeamsRequest([team]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/teams/{team}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_restricted_manager_cannot_add_himself_to_a_team_but_can_leave_it()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        using var manager = await LoginAsync(t.UnitManager);
+        var self = await factory.GetMembershipIdAsync(t.UnitManager.Id, t.Tenant.Id);
+        var a2 = await factory.GetMembershipIdAsync(t.A2.Id, t.Tenant.Id);
+        var team = await CreateTeamAsync(admin, "Bayi ekibi");
+        await SetMembersAsync(admin, team, a2);
+
+        // Ekip yönetilebilir olsa da iki uçtan da kendini ekleyemez.
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PutAsJsonAsync($"/api/teams/{team}/members", new SetTeamMembersRequest([a2, self]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PutAsJsonAsync($"/api/users/{self}/teams", new SetMembershipTeamsRequest([team]))).StatusCode);
+        Assert.Single((await admin.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{team}"))!.Members);
+
+        // Yönetici eklediyse iki uçtan da kendini çıkarabilir.
+        await SetMembersAsync(admin, team, a2, self);
+        Assert.Equal(HttpStatusCode.OK, (await manager.PutAsJsonAsync($"/api/teams/{team}/members", new SetTeamMembersRequest([a2]))).StatusCode);
+        await SetMembersAsync(admin, team, a2, self);
+        Assert.Equal(HttpStatusCode.NoContent, (await manager.PutAsJsonAsync($"/api/users/{self}/teams", new SetMembershipTeamsRequest([]))).StatusCode);
+        Assert.Single((await admin.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{team}"))!.Members);
+    }
+
+    [Fact]
+    public async Task A_team_with_members_outside_the_scope_is_invisible_to_a_restricted_manager()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        using var manager = await LoginAsync(t.UnitManager);
+        var a2 = await factory.GetMembershipIdAsync(t.A2.Id, t.Tenant.Id);
+        var b1 = await factory.GetMembershipIdAsync(t.B1.Id, t.Tenant.Id);
+        var hidden = await CreateTeamAsync(admin, "Karma ekip");
+        await SetMembersAsync(admin, hidden, a2, b1);
+        var own = await CreateTeamAsync(manager, "Kendi ekibim");
+        await SetMembersAsync(manager, own, a2);
+
+        var listed = (await manager.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!;
+        Assert.Contains(listed, x => x.Id == own);
+        Assert.DoesNotContain(listed, x => x.Id == hidden);
+        var csv = await manager.GetStringAsync("/api/teams/export");
+        Assert.Contains("Kendi ekibim", csv);
+        Assert.DoesNotContain("Karma ekip", csv);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync($"/api/teams/{hidden}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync($"/api/teams/{hidden}/roles")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.PutAsJsonAsync($"/api/teams/{hidden}/roles", new SetTeamRolesRequest([]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.PutAsJsonAsync($"/api/teams/{hidden}", new SaveTeamRequest("Yeni ad", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.DeleteAsync($"/api/teams/{hidden}")).StatusCode);
+        Assert.Equal("Karma ekip", (await admin.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{hidden}"))!.Name);
+
+        // Kapsamındaki üyenin kartında bütün ekipleri görünür.
+        var memberTeams = (await manager.GetFromJsonAsync<List<TeamDto>>($"/api/users/{a2}/teams"))!;
+        Assert.Contains(memberTeams, x => x.Id == hidden);
+
+        // Kendi departmanının ekibini yönetir.
+        Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync($"/api/teams/{own}/roles")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await manager.PutAsJsonAsync($"/api/teams/{own}", new SaveTeamRequest("Kendi ekibim 2", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync($"/api/teams/{own}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_restricted_manager_cannot_add_users_to_an_unmanageable_team_but_can_remove_them()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        using var manager = await LoginAsync(t.UnitManager);
+        var a2 = await factory.GetMembershipIdAsync(t.A2.Id, t.Tenant.Id);
+        var b1 = await factory.GetMembershipIdAsync(t.B1.Id, t.Tenant.Id);
+        var hidden = await CreateTeamAsync(admin, "Karma ekip");
+        await SetMembersAsync(admin, hidden, b1);
+
+        var add = await manager.PutAsJsonAsync($"/api/users/{a2}/teams", new SetMembershipTeamsRequest([hidden]));
+        Assert.Equal(HttpStatusCode.BadRequest, add.StatusCode);
+        Assert.Contains("teamIds", await add.Content.ReadAsStringAsync());
+        Assert.Single((await admin.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{hidden}"))!.Members);
+
+        // Zaten üye olunan ekip istekte kalınca korunur.
+        await SetMembersAsync(admin, hidden, a2, b1);
+        var own = await CreateTeamAsync(manager, "Kendi ekibim");
+        Assert.Equal(HttpStatusCode.NoContent, (await manager.PutAsJsonAsync($"/api/users/{a2}/teams", new SetMembershipTeamsRequest([hidden, own]))).StatusCode);
+        Assert.Equal(2, (await admin.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{hidden}"))!.Members.Count);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await manager.PutAsJsonAsync($"/api/users/{a2}/teams", new SetMembershipTeamsRequest([own]))).StatusCode);
+        Assert.Single((await admin.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{hidden}"))!.Members);
+    }
+
+    [Fact]
+    public async Task A_team_with_a_member_without_a_department_is_invisible_to_a_restricted_manager()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        using var manager = await LoginAsync(t.UnitManager);
+        var a2 = await factory.GetMembershipIdAsync(t.A2.Id, t.Tenant.Id);
+        var team = await CreateTeamAsync(admin, "Departmansız üyeli ekip");
+        await SetMembersAsync(admin, team, a2);
+        Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync($"/api/teams/{team}")).StatusCode);
+
+        // Gerçek akışlar her üyeliği bir departmana bağlar; departmansız durum doğrudan veritabanında kurulur.
+        using (var scope = factory.OpenScope(t.Tenant.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            Assert.Equal(1, await db.BusinessUnitMembers.Where(m => m.MembershipId == a2).ExecuteDeleteAsync());
+        }
+
+        Assert.DoesNotContain((await manager.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!, x => x.Id == team);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync($"/api/teams/{team}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.DeleteAsync($"/api/teams/{team}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/api/teams/{team}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Department_teams_and_sub_department_members_follow_the_managers_scope()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        using var unitManager = await LoginAsync(t.UnitManager);
+        using var treeManager = await LoginAsync(t.TreeManager);
+        var a1Sub = await factory.GetMembershipIdAsync(t.A1Sub.Id, t.Tenant.Id);
+        var units = (await admin.GetFromJsonAsync<List<BusinessUnitDto>>("/api/business-units"))!;
+        var teams = (await admin.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!;
+        Guid DepartmentTeam(string unit) => teams.Single(x => x.BusinessUnitId == units.Single(u => u.Name == unit).Id).Id;
+
+        Assert.Equal(HttpStatusCode.OK, (await unitManager.GetAsync($"/api/teams/{DepartmentTeam("Bayi A")}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await unitManager.GetAsync($"/api/teams/{DepartmentTeam("Bayi B")}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await unitManager.DeleteAsync($"/api/teams/{DepartmentTeam("Bayi B")}")).StatusCode);
+
+        // Kapsamındaki kullanıcıyı başka departmanın varsayılan ekibine ekleyemez.
+        var a2 = await factory.GetMembershipIdAsync(t.A2.Id, t.Tenant.Id);
+        var otherDepartmentTeam = DepartmentTeam("Bayi B");
+        var add = await unitManager.PutAsJsonAsync($"/api/users/{a2}/teams", new SetMembershipTeamsRequest([otherDepartmentTeam]));
+        Assert.Equal(HttpStatusCode.BadRequest, add.StatusCode);
+        Assert.Contains("teamIds", await add.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(
+            (await admin.GetFromJsonAsync<TeamDetailDto>($"/api/teams/{otherDepartmentTeam}"))!.Members,
+            m => m.MembershipId == a2);
+
+        // Alt departman üyeli ekibi "departman ve altı" yöneticisi yönetir, yalnızca departman yöneticisi görmez.
+        var team = await CreateTeamAsync(admin, "Alt bayi ekibi");
+        await SetMembersAsync(admin, team, a1Sub);
+        Assert.Equal(HttpStatusCode.NotFound, (await unitManager.GetAsync($"/api/teams/{team}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await treeManager.PutAsJsonAsync($"/api/teams/{team}", new SaveTeamRequest("Alt bayi", null))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_tenants_team_is_not_found_and_team_endpoints_require_the_permission()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        var team = await CreateTeamAsync(admin, "Bizim ekip");
+
+        var other = await factory.CreateTenantAsync();
+        var otherAdmin = await factory.CreateUserAsync(other);
+        await factory.MakeAdministratorAsync(other.Id, otherAdmin);
+        using var otherClient = await LoginAsync(otherAdmin);
+        Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync($"/api/teams/{team}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync($"/api/teams/{team}/roles")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await otherClient.DeleteAsync($"/api/teams/{team}")).StatusCode);
+
+        using var plain = await LoginAsync(await factory.CreateUserAsync(t.Tenant));
+        Assert.Equal(HttpStatusCode.Forbidden, (await plain.GetAsync("/api/teams")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await plain.PutAsJsonAsync($"/api/teams/{team}/members", new SetTeamMembersRequest([]))).StatusCode);
+    }
+
+    private static async Task<Guid> CreateTeamAsync(HttpClient client, string name)
+    {
+        var response = await client.PostAsJsonAsync("/api/teams", new SaveTeamRequest(name, null));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<TeamDetailDto>())!.Id;
+    }
+
+    private static async Task SetMembersAsync(HttpClient client, Guid teamId, params Guid[] membershipIds)
+    {
+        var response = await client.PutAsJsonAsync($"/api/teams/{teamId}/members", new SetTeamMembersRequest(membershipIds));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
     }
 
     private sealed record Setup(
