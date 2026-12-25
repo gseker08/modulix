@@ -48,6 +48,77 @@ komutu içindir.
 - Şifreler `.env` + user-secrets/ortam değişkeninde; kodda, logda veya PR'da yer almaz. Üretimde secret yöneticisi
   (ör. Key Vault) referansı tercih edilir; yerel ve üretim yapılandırması ayrıdır.
 
+## Data Protection anahtarlarının şifrelenmesi
+
+Oturum çerezi, davet ve şifre sıfırlama belirteçleri ile saklı sırlar (firma SMTP/IMAP şifresi, webhook sırrı, takvim yenileme
+belirteci) `platform.DataProtectionKeys` tablosundaki anahtarlarla korunur. Anahtarlar şifresizse veritabanını ya da yedeğini
+okuyan biri oturum üretebilir ve bu sırları çözebilir. Bu yüzden **Development dışında (Staging dahil) sertifika verilmezse web
+sunucusu açılmaz.** `migrate`, `tenant-*`, `audit-archive` gibi komut satırı komutları bu denetime girmez.
+
+| Ayar (ortam değişkeninde `:` yerine `__`) | Anlamı |
+|---|---|
+| `DataProtection:CertificatePath` | RSA özel anahtarlı PFX dosyası; yeni anahtarlar bununla şifrelenir. |
+| `DataProtection:CertificatePassword` | PFX şifresi (ortam değişkeni ya da gizli bilgi deposu; repoya yazılmaz). |
+| `DataProtection:PreviousCertificates:0:Path` / `:Password` | Eski sertifikalar (0, 1, …); yalnızca okumada kullanılır. Compose'da yalnız 0 ve 1 geçirilir (aşağıya bakın). |
+| `DataProtection:AllowUnprotectedKeys` | `true`: sertifikasız açılışa bilinçli izin (uyarı yazılır). Tabloda şifreli anahtar varsa işe yaramaz. |
+
+**Sertifika üretme** (kendi imzalı RSA yeterlidir; süre dolunca anahtarlar okunmaya devam eder ama açılışta uyarı yazılır):
+
+```bash
+openssl req -x509 -newkey rsa:3072 -sha256 -days 1825 -nodes -subj "/CN=Modulix Data Protection" -keyout dp.key -out dp.crt
+openssl pkcs12 -export -inkey dp.key -in dp.crt -out modulix-dp.pfx   # şifreyi sorar
+rm dp.key dp.crt
+```
+
+**Sertifikayı ve şifresini yedekleyin; veritabanı yedeğinden ayrı yerde saklayın.** Kaybolursa şifreli anahtarlar okunamaz.
+
+**Geçiş sırası (çalışan kurulum):**
+
+1. Veritabanını ve sertifikayı (şifresiyle) yedekleyin.
+2. Sertifikayı **bütün** örneklere verin ve hepsini yeniden başlatın. Sertifikası olmayan örnek, şifreli anahtarları okuyamaz.
+   Açılışta "anahtar hâlâ şifresiz" uyarısı beklenir.
+3. Eski anahtarları şifreleyin. Komut, sunucuyla aynı sertifika ayarıyla çalıştırılmalıdır:
+
+```bash
+dotnet run --project src/Modulix.Api -- dataprotection-encrypt-keys   # yerel (launchSettings ile Development)
+dotnet Modulix.Api.dll dataprotection-encrypt-keys                    # sunucu (yayımlanmış uygulama)
+docker compose run --rm api dataprotection-encrypt-keys               # compose
+```
+
+Komut anahtar kimliğini ve değerini değiştirmez (oturumlar ve saklı sırlar geçerli kalır), satır silmez, kaç satır şifrelediğini
+yazar; tekrar çalıştırmak ya da yarıda kesildikten sonra yeniden çalıştırmak güvenlidir. Sertifika yoksa ya da yüklenemiyorsa
+hiçbir satırı değiştirmeden sıfır dışı kodla çıkar. **Geçişten önce alınmış yedekler anahtarları açık içerir**; saklama süresi
+dolunca silin ve erişimlerini kısıtlı tutun.
+
+**Sertifika değişimi:** yenisini `CertificatePath`'e, eskisini `PreviousCertificates` listesine koyup bütün örnekleri yeniden
+başlatın. Mevcut satırlar yeniden şifrelenmez: eski sertifika, onunla şifrelenmiş satır kaldıkça listede kalmalıdır (çıkarılırsa
+uygulama açılmaz).
+
+**Sertifika kaybında kurtarma:** tek yol şifreli anahtar satırlarını silmektir. Bütün oturumlar düşer, bekleyen davet ve şifre
+sıfırlama bağlantıları geçersiz olur ve saklı sırlar çözülemez (SMTP/IMAP şifreleri, webhook sırları ve takvim bağlantıları yeniden
+girilmelidir).
+
+**Compose:** PFX dosyasını `./certs` (ya da `DATAPROTECTION_CERT_DIR`) klasörüne koyun ve `.env`'de
+`DATAPROTECTION_CERT_PATH=/app/certs/modulix-dp.pfx` ile `DATAPROTECTION_CERT_PASSWORD` verin. Konteyner root olmayan
+kullanıcıyla (`APP_UID`, `src/Modulix.Api/Dockerfile`) çalışır; dosyayı okuyabilmelidir. Linux sunucuda `openssl` dosyayı
+yalnızca oluşturan kullanıcıya açık yazar, bu yüzden sahipliği konteyner kullanıcısına verin:
+
+```bash
+mkdir -m 755 certs
+mv modulix-dp.pfx certs/
+app_uid=$(docker run --rm mcr.microsoft.com/dotnet/aspnet:10.0 printenv APP_UID)
+sudo chown "$app_uid" certs/modulix-dp.pfx
+sudo chmod 400 certs/modulix-dp.pfx
+```
+
+Eski sertifikalar için `.env`'de `DATAPROTECTION_PREVIOUS_CERT_PATH` / `_PASSWORD` ve `DATAPROTECTION_PREVIOUS_CERT_PATH_2` /
+`_PASSWORD_2` vardır; dosyaları aynı klasöre aynı izinlerle koyun. İkiden fazla eski sertifika gerekiyorsa `compose.yaml`'daki
+`api` servisine yeni indeksi (`DataProtection__PreviousCertificates__2__Path` / `__Password`) ekleyin; eklenmeyen indeks
+konteynere ulaşmaz.
+
+`scripts/db-up.ps1`, `.env`'de eksik bir ayar bulup dosyayı yeniden yazarsa yalnızca kendi ayarlarını (port ve şifreler) bırakır:
+`DATAPROTECTION_*` satırları silinir, sonra yeniden ekleyin.
+
 ## Yeni tenant açılışı
 
 Platform yönetimi yeni tenant açarken (`POST /api/platform/tenants` veya `IPlatformAdministration.CreateTenantAsync`):
