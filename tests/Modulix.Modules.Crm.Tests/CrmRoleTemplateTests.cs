@@ -18,10 +18,14 @@ public class CrmRoleTemplateTests
     }
 
     [Fact]
-    public void Sales_manager_writes_activities_but_not_core_records()
+    public void Sales_manager_writes_and_assigns_activities_but_not_core_records()
     {
         RoleTemplate manager = Assert.Single(Module.RoleTemplates, t => t.Key == "crm.sales-manager");
         Assert.Contains(CrmModule.Permissions.ActivitiesWrite, manager.Permissions);
+        // Yönetici ekibine aktivite atar; temsilci yalnız kendine alır (atama izni temsilci şablonunda yoktur).
+        Assert.Contains(CrmModule.Permissions.ActivitiesAssign, manager.Permissions);
+        RoleTemplate rep = Assert.Single(Module.RoleTemplates, t => t.Key == "crm.sales-rep");
+        Assert.DoesNotContain(CrmModule.Permissions.ActivitiesAssign, rep.Permissions);
         Assert.DoesNotContain(CrmModule.Permissions.CompaniesWrite, manager.Permissions);
         Assert.DoesNotContain(CrmModule.Permissions.OpportunitiesWrite, manager.Permissions);
         Assert.DoesNotContain(CrmModule.Permissions.ActivitiesViewPrivate, manager.Permissions);
