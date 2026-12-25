@@ -37,8 +37,24 @@ Yeni bir modül şeması eklenince (ör. `contracts`, ADR-0022; `orders`, ADR-00
 
 Bağlantı cümleleri `db-up.ps1` tarafından user-secrets'a yazılır (kod deposuna şifre girmez); CI'da ortam
 değişkenlerinden gelir. İki ad kullanılır: `ConnectionStrings:Modulix` (app) ve `ConnectionStrings:ModulixMigrations`
-(migrator). Uygulama süreci veri erişimi için yalnızca app bağlantısını kullanır; migrator bağlantısı `migrate`
-komutu içindir.
+(migrator). Uygulama süreci veri erişimi için yalnızca app bağlantısını kullanır.
+
+**Migrator bağlantısını web sürecine vermeyin.** Web sunucusu onsuz açılır; verilmişse Development dışında uyarı yazar.
+Bağlantıyı yalnızca `migrate`, `tenant-export`, `tenant-delete` ve `audit-archive` komutları ister; verilmemişse komut hiçbir
+iş yapmadan sıfır dışı kodla çıkar. Komutu, `ConnectionStrings__ModulixMigrations` değişkeni yalnızca o süreçte tanımlı olacak
+şekilde çalıştırın.
+
+Compose'da `api` servisinde bu bağlantı yoktur; komutlar `tools` profilindeki `api-cli` servisiyle çalıştırılır:
+
+```bash
+docker compose run --rm api-cli migrate
+docker compose run --rm api-cli audit-archive
+docker compose run --rm api-cli tenant-export acme --dir App_Data/exports/acme
+docker compose run --rm api-cli tenant-delete acme --confirm acme
+```
+
+Konteynerde `tenant-export` için `--dir App_Data/exports/<slug>` verin (`/app` konteyner kullanıcısı için yazılabilir değildir).
+Çıktı `api-data` volume'ünde kalır ve tenant'ın bütün verisini içerir: dışarı alın, sonra volume'den silin.
 
 ## Gizli ve yetki yapılandırması
 
@@ -314,7 +330,7 @@ dışa aktarma ile silme kapsamındadır.
 
 **Sözleşme verisi (dilim 9):** kullanıcıların kaydettiği liste görünümleri ortak `core.GridViews` tablosundadır (ADR-0036; eski `contracts.ContractSavedViews` tablosu `ContractSavedViewsToGridViews` migration'ıyla taşınıp kaldırıldı), `TenantId` taşır; tenant dışa aktarma ve silme kapsamındadır. Sözleşme listesi CSV çıkışı (`contracts.contracts.export` izni) uygulama içinden yapılır ve her çıkış denetim kaydına (`Exported`: kim, kaç satır, hangi süzgeç) yazılır; tenant verisinin bütünüyle alınması için `tenant-export` kullanılır.
 
-**Denetim kaydı arşivi (`audit-archive`, ADR-0052):** `core.AuditLog` aylık bölümlüdür. Komut ayda bir zamanlanmış görev olarak çalıştırılır (ör. her ayın 2'si gece). Migrator bağlantısıyla çalışır ve şu işleri yapar:
+**Denetim kaydı arşivi (`audit-archive`, ADR-0052):** `core.AuditLog` aylık bölümlüdür. Komut ayda bir zamanlanmış görev olarak çalıştırılır (ör. her ayın 2'si gece). Migrator bağlantısıyla çalışır (compose'da `api-cli`; web sürecine vermeyin) ve şu işleri yapar:
 - Sıcak saklama süresinden (`AuditArchive:HotMonths`, varsayılan 24) eski her dolu bölüm için tenant başına gzip'li JSON Lines dosyasını nesne deposuna, kaydını `core.AuditArchives`'e yazar ve bölümü boşaltır.
 - Boş eski sınırları birleştirir, ileriye `AuditArchive:FutureMonths` (24) ay sınır açar.
 
@@ -327,7 +343,8 @@ dotnet run --project src/Modulix.Api -- audit-archive
 **Dışa aktarma (`tenant-export`):** bir tenant'ın bütün satırlarını `TenantId` ile tablo başına bir JSON dosyasına yazar.
 Tablolar koddan değil veritabanı kataloğundan bulunur (`TenantId` kolonu taşıyan her tablo: tenant şemaları ve platform
 şemasındaki üyelik, modül hakkı, e-posta, outbox, teslim); yeni tablo kendiliğinden kapsama girer. `tenant.json` tenant kaydını,
-`manifest.json` tablo ve satır sayılarını içerir. Migration kullanıcısıyla, oturum tenant'ı yazılarak çalışır (RLS ikinci katman).
+`manifest.json` tablo ve satır sayılarını içerir. Migration kullanıcısıyla, oturum tenant'ı yazılarak çalışır (RLS ikinci katman);
+`tenant-export` ve `tenant-delete` migrator bağlantısı ister (compose'da `api-cli`; web sürecine vermeyin).
 
 ```bash
 dotnet run --project src/Modulix.Api -- tenant-export acme --dir exports/acme
