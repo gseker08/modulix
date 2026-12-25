@@ -99,7 +99,7 @@ public static class AutomationEndpoints
         group.MapPost("/preview", (PreviewAutomationRequest request, IAutomationPreview preview, CancellationToken ct) => RunAsync(async () =>
         {
             var definition = AutomationJson.Deserialize(request.Definition);
-            // Modül anahtarı eksikse önizleme eskisi gibi "kayıt türü bulunamadı" döner.
+            // Kayıt türü anahtarı eksikse alan hatası; modül anahtarı eksikse önizleme eskisi gibi "kayıt türü bulunamadı" (404) döner.
             if (request.EntityKey is null)
             {
                 return LocalizedProblems.ValidationProblem("entityKey", ServerMessages.Validation.Required, StatusCodes.Status400BadRequest);
