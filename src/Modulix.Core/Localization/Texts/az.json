@@ -17003,6 +17003,7 @@
   "accounting.invoice.delete-question": "Qaralama faktura silinsin?",
   "accounting.invoice.document": "Sənəd",
   "accounting.invoice.draft-title": "Qaralama faktura",
+  "accounting.invoice.return-draft-title": "Qaralama qaytarma",
   "accounting.invoice.due-hint": "Boş qalarsa carinin ödəniş müddəti ilə hesablanır.",
   "accounting.invoice.gross": "Ümumi cəm",
   "accounting.invoice.gross-local": "Ümumi cəm (yerli)",

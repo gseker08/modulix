@@ -253,7 +253,7 @@
                                     @foreach (var item in returns)
                                     {
                                         <tr>
-                                            <td data-label="@Texts.Get("accounting.invoices.col.number")" class="primary"><a href="@($"{listKind.Route}/{item.Id}")">@(WarehouseLabels.Text(item, "number") is { Length: > 0 } itemNumber ? itemNumber : Texts.Get("accounting.invoice.draft-title"))</a></td>
+                                            <td data-label="@Texts.Get("accounting.invoices.col.number")" class="primary"><a href="@($"{listKind.Route}/{item.Id}")">@(WarehouseLabels.Text(item, "number") is { Length: > 0 } itemNumber ? itemNumber : Texts.Get("accounting.invoice.return-draft-title"))</a></td>
                                             <td data-label="@Texts.Get("accounting.invoices.col.date")">@AccountingLabels.Date(WarehouseLabels.Text(item, "invoiceDate"))</td>
                                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @AccountingLabels.InvoiceBadge(WarehouseLabels.Text(item, "status"))">@AccountingLabels.InvoiceStatus(WarehouseLabels.Text(item, "status"))</span></td>
                                             <td data-label="@Texts.Get("accounting.invoices.col.total")">@AccountingLabels.Money(AccountingLabels.Amount(item, "grossTotal"), Currency)</td>
@@ -321,7 +321,7 @@
     private string Heading => invoice is null
         ? Kind.Text("new")
         : WarehouseLabels.Text(invoice, Kind.NumberField) is { Length: > 0 } number ? number
-        : Texts.Get("accounting.invoice.draft-title");
+        : Texts.Get(Kind.IsReturn ? "accounting.invoice.return-draft-title" : "accounting.invoice.draft-title");
 
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(Kind.EntityKey)];
 
