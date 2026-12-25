@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Modulix.Shared.Ai;
 using Modulix.Web.Services;
 
@@ -123,5 +124,53 @@ public class AiProposalScreenTests
         Assert.Equal("Not", AiProposalText.VisibleNote(proposal));
         Assert.Equal("Not", AiProposalText.VisibleNote(proposal with { Status = "AppliedPartially" }));
         Assert.Null(AiProposalText.VisibleNote(proposal with { Status = "Unknown" }));
+    }
+
+    [Fact]
+    public void Ekran_YapayZekaMetniHamBasilmaz_BaglantilarSabitYol()
+    {
+        string web = WebRoot();
+        string[] pages =
+        [
+            Path.Combine(web, "Pages", "AiProposals.razor"),
+            Path.Combine(web, "Pages", "AiProposalDetail.razor"),
+        ];
+
+        foreach (string page in pages)
+        {
+            Assert.DoesNotContain("MarkupString", File.ReadAllText(page));
+        }
+
+        string detail = File.ReadAllText(pages[1]);
+        Assert.Contains("new AiProposalDecisionRequest(proposal.Version)", detail);
+        Assert.Contains("disabled=\"@(busy || !namesReady || approveBlocked)\"", detail);
+        Assert.Contains("aria-busy=\"@(busy ? \"true\" : \"false\")\"", detail);
+        Assert.Contains("approveBlocked = true;", detail);
+        Assert.Contains("failure.AddChangedHint", detail);
+        Assert.Contains("ai.proposals.changed.hint", detail);
+
+        string list = File.ReadAllText(pages[0]);
+        Assert.Matches(new Regex("href=\"hesabim/yapay-zeka-onerileri/@proposal\\.Id\""), list);
+    }
+
+    [Fact]
+    public void Onay_IstegiSurumTasir_VeRetSurumIleYapilir()
+    {
+        string detail = File.ReadAllText(Path.Combine(WebRoot(), "Pages", "AiProposalDetail.razor"));
+        Assert.Contains("Api.PostAsync<AiProposalDto>($\"{Url}/{decision}\", new AiProposalDecisionRequest(proposal.Version))", detail);
+        Assert.Contains("ConfirmAction @key=\"@proposal.Version\"", detail);
+        Assert.Contains("OnConfirm=\"RejectAsync\"", detail);
+    }
+
+    private static string WebRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Modulix.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        return Path.Combine(directory.FullName, "src", "Modulix.Web");
     }
 }
