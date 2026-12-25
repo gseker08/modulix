@@ -82,6 +82,10 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Modulix: "Server=sqlserver,1433;Database=Modulix;User Id=modulix_app;Password=${MODULIX_APP_PASSWORD:?MODULIX_APP_PASSWORD eksik};TrustServerCertificate=True"
+      # Migration baglantisi yerel kurulumda (ve eski "run --rm api migrate" aliskanligi icin) varsayilan olarak verilir.
+      # Sunucu kurulumunda .env'e MODULIX_API_MIGRATIONS_CONNECTION= (bos) yazin: web sureci yuksek yetkili sifreyi almaz,
+      # komutlar api-cli servisiyle calisir (docs/tenant-isletim.md).
+      ConnectionStrings__ModulixMigrations: "${MODULIX_API_MIGRATIONS_CONNECTION-Server=sqlserver,1433;Database=Modulix;User Id=modulix_migrator;Password=${MODULIX_MIGRATOR_PASSWORD:-};TrustServerCertificate=True}"
       # Data Protection anahtar sifrelemesi (docs/tenant-isletim.md). Development disinda sertifika (ya da bilincli kacis) zorunlu.
       # CertificatePath konteyner icindeki yoldur, ornek: /app/certs/modulix-dp.pfx
       DataProtection__CertificatePath: ${DATAPROTECTION_CERT_PATH:-}
@@ -101,7 +105,7 @@ services:
         condition: service_healthy
 
   # Komut satiri komutlari (migrate, tenant-export, tenant-delete, audit-archive): docker compose run --rm api-cli migrate
-  # Yuksek yetkili migration baglantisi yalnizca buradadir; web servisine (api) verilmez. "up" ile baslamaz.
+  # Web servisinden (api) baglanti kaldirildiginda (MODULIX_API_MIGRATIONS_CONNECTION bos) komutlar buradan calisir. "up" ile baslamaz.
   api-cli:
     <<: *api
     profiles: ["tools"]

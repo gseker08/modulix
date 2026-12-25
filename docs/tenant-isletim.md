@@ -44,7 +44,7 @@ Bağlantıyı yalnızca `migrate`, `tenant-export`, `tenant-delete` ve `audit-ar
 iş yapmadan sıfır dışı kodla çıkar. Komutu, `ConnectionStrings__ModulixMigrations` değişkeni yalnızca o süreçte tanımlı olacak
 şekilde çalıştırın.
 
-Compose'da `api` servisinde bu bağlantı yoktur; komutlar `tools` profilindeki `api-cli` servisiyle çalıştırılır:
+Compose'da yerel kurulum kolaylığı için `api` servisi bağlantıyı varsayılan olarak alır (eski `docker compose run --rm api migrate` çalışmaya devam eder). Sunucu kurulumunda `.env` dosyasına `MODULIX_API_MIGRATIONS_CONNECTION=` (boş) yazın: web süreci bağlantıyı almaz ve komutlar `tools` profilindeki `api-cli` servisiyle çalıştırılır:
 
 ```bash
 docker compose run --rm api-cli migrate

@@ -18,12 +18,20 @@ public static partial class ContentSecurityPolicy
 
     /// <summary>
     /// Politikayı kurar. <paramref name="scriptHashes"/> <c>'sha256-…'</c> biçimindedir. <paramref name="development"/>
-    /// ise <c>dotnet watch</c> tarayıcı yenilemesinin yerel WebSocket bağlantısına izin verilir.
+    /// ise yerel geliştirme araçlarının (tarayıcı yenileme, Browser Link) localhost betik ve bağlantılarına izin verilir.
     /// </summary>
     public static string Build(IEnumerable<string> scriptHashes, bool development)
     {
+        // Geliştirmede Visual Studio / dotnet watch araçları (tarayıcı yenileme, Browser Link) başka bir yerel porttan
+        // betik yükler ve WebSocket açar; yalnız Development'ta ve yalnız localhost için izin verilir.
+        const string LocalTools = "http://localhost:* https://localhost:* ws://localhost:* wss://localhost:*";
         string script = string.Join(' ', ["'self'", "'wasm-unsafe-eval'", .. scriptHashes]);
-        string connect = development ? "'self' ws://localhost:* wss://localhost:*" : "'self'";
+        if (development)
+        {
+            script += " http://localhost:* https://localhost:*";
+        }
+
+        string connect = development ? $"'self' {LocalTools}" : "'self'";
 
         // img-src https: e-posta şablonu ve imza önizlemeleri dış adresli görsel gösterebilir (HtmlSanitizer izin verir).
         return $"default-src 'self'; script-src {script}; connect-src {connect}; img-src 'self' data: https:; "

@@ -26,7 +26,8 @@ public class ContentSecurityPolicyTests(ModulixApiFactory factory) : IClassFixtu
         Assert.NotEmpty(importMap);
 
         var policy = response.Headers.GetValues("Content-Security-Policy").Single();
-        Assert.Contains($"script-src 'self' 'wasm-unsafe-eval' {Hash(importMap.Replace("\r\n", "\n"))};", policy);
+        // Test host'u Development'tır: karmadan sonra yalnız yerel geliştirme araçları için localhost izni gelir.
+        Assert.Contains($"script-src 'self' 'wasm-unsafe-eval' {Hash(importMap.Replace("\r\n", "\n"))} http://localhost:* https://localhost:*;", policy);
         Assert.Contains("default-src 'self'", policy);
         Assert.Contains("connect-src 'self'", policy);
         Assert.DoesNotContain("'unsafe-eval'", policy);
@@ -62,6 +63,7 @@ public class ContentSecurityPolicyTests(ModulixApiFactory factory) : IClassFixtu
     {
         Assert.Contains("connect-src 'self';", ContentSecurityPolicy.Build([], development: false));
         Assert.DoesNotContain("ws:", ContentSecurityPolicy.Build([], development: false));
+        Assert.DoesNotContain("localhost", ContentSecurityPolicy.Build([], development: false));
         Assert.Contains("ws://localhost:*", ContentSecurityPolicy.Build([], development: true));
     }
 
