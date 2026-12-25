@@ -17007,6 +17007,7 @@
   "accounting.invoice.document": "Document",
   "accounting.invoice.draft-title": "Draft invoice",
   "accounting.invoice.return-draft-title": "Draft return",
+  "accounting.invoice.return-delete-question": "Delete this draft return?",
   "accounting.invoice.due-hint": "If empty, it is calculated with the account's payment term.",
   "accounting.invoice.gross": "Grand total",
   "accounting.invoice.gross-local": "Grand total (local)",
