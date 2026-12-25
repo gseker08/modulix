@@ -333,7 +333,7 @@ public class RecordTrackerCleanupTests(ModulixApiFactory factory) : IClassFixtur
         Assert.Equal(1, await Db(check).Set<Company>().CountAsync());
     }
 
-    private static ModulixDbContext Db(IServiceScope scope) =>scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+    private static ModulixDbContext Db(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
 
     private static void Set(ModulixDbContext db, object entity, string property, object? value) =>
         db.Entry(entity).Property(property).CurrentValue = value;
