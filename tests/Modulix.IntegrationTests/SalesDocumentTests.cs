@@ -238,6 +238,8 @@ public class SalesDocumentTests(ModulixApiFactory factory) : IClassFixture<Modul
 
         Assert.Equal(HttpStatusCode.OK, (await readerClient.GetAsync(Documents)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await readerClient.GetAsync($"{Links}?salesDocumentId={doc.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await readerClient.PutAsJsonAsync($"{Links}/{link.Id}", new SaveSalesDocumentLinkRequest(doc.Id, "Competitor", competitor.Id, link.Version))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync(Documents, new SaveSalesDocumentRequest("Yasak"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PutAsJsonAsync($"{Documents}/{doc.Id}", new SaveSalesDocumentRequest("Yasak", Version: doc.Version))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync(Links, new SaveSalesDocumentLinkRequest(doc.Id, "Competitor", competitor.Id))).StatusCode);
