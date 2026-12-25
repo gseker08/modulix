@@ -21,7 +21,7 @@ public class CreateFollowUpActionTests
     }
 
     // Yazma yoluna girmeyen testlerde bağımlılıklar kullanılmaz.
-    private static CreateFollowUpAction Action() => new(null!, null!, new FixedClock());
+    private static CreateFollowUpAction Action() => new(null!, null!, new FixedClock(), null!);
 
     private static AutomationActionRequest Request(JsonObject parameters, bool withTarget = true, bool dryRun = false) =>
         new(CrmAutomation.FollowUpAction, parameters, withTarget ? new RecordRef(CrmModule.Entities.Lead, Guid.NewGuid()) : null, "anahtar", dryRun);

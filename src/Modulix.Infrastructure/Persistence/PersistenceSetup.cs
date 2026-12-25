@@ -274,6 +274,7 @@ public static class PersistenceSetup
         services.AddScoped<AccountAudit>();
         services.AddScoped<UserSessions>();
         services.AddScoped<PersonalAccessKeys>();
+        services.AddScoped<Modulix.Infrastructure.Ai.AiProposalService>();
         services.AddScoped<AccountSecurity>();
         services.AddScoped<TwoFactorAccounts>();
         services.AddScoped<RecordHandover>();

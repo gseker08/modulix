@@ -79,14 +79,14 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
         }
 
         var (linkKey, linkId) = await ResolveLinkAsync(request.LinkedEntityKey, request.LinkedRecordId, cancellationToken);
-        await pipeline.CreateAsync(new RecordCommand(CrmModule.Entities.ActivityLink, null, new JsonObject
+        var linked = await pipeline.CreateAsync(new RecordCommand(CrmModule.Entities.ActivityLink, null, new JsonObject
         {
             ["activityId"] = created.Value!.Id.ToString(),
             ["entityKey"] = linkKey,
             ["recordId"] = linkId.ToString(),
             ["isPrimary"] = false,
         }), cancellationToken);
-        return new FollowUpResult(created.Value.Id, null);
+        return new FollowUpResult(created.Value.Id, null, LinkFailed: !linked.IsSuccess);
     }
 
     /// <summary>Ortak firma/kişi kimliğini (core.party, core.person) CRM firma/kişi kaydına çevirir; bulunamazsa ya da başka anahtarsa olduğu gibi bırakır.</summary>

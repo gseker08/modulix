@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Automation;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
@@ -12,9 +13,13 @@ namespace Modulix.Modules.Crm.Automation;
 /// yani kayıt boru hattıyla açar (izin, kapsam, audit, olay); işleyici <c>DbContext</c>'e yazmaz. Idempotency anahtarı aktiviteye <c>externalId</c> olarak yazılır:
 /// aynı adımın ikinci denemesi ya da teslimi ikinci aktivite açmaz, mevcut olan <see cref="AutomationActionStatus.Skipped"/> ile bildirilir.
 /// Atanan verilmezse hedef kaydın sorumlusuna atanır; sorumlu da yoksa aktivite açılmaz ve neden yazılır (sahipsiz aktivite üretilmez).
-/// Dry-run hiçbir şey yazmaz, planı döner. Özet kişisel veri taşımaz (konu metni yazılmaz).
+/// Dry-run hiçbir şey yazmaz, planı alan alan döner. Özet kişisel veri taşımaz (konu metni yazılmaz).
+/// <para>
+/// <b>Yapay zekâ önerisi</b> (<see cref="AutomationCallerKind.Agent"/>, ADR-0047 dilim 4): kayıt çağıranca okunabilir olmalıdır; sorumlu boşsa aktivite
+/// çağırana açılır; başkasına atanıyorsa dry-run'da da yazmada da "aktivite atama" izni aranır.
+/// </para>
 /// </summary>
-internal sealed class CreateFollowUpAction(CrmFollowUpActivities followUps, IRecordPipeline pipeline, ITenantClock clock) : IAutomationAction
+internal sealed class CreateFollowUpAction(CrmFollowUpActivities followUps, IRecordPipeline pipeline, ITenantClock clock, ICurrentAccess access) : IAutomationAction
 {
     private const int DefaultDueInDays = 1;
     private const int MaxDueInDays = 365;
@@ -39,21 +44,49 @@ internal sealed class CreateFollowUpAction(CrmFollowUpActivities followUps, IRec
         }
 
         var assignee = Guid.TryParse(Text(request.Parameters["assigneeId"]), out var given) && given != Guid.Empty ? given : (Guid?)null;
-        assignee ??= await OwnerOfAsync(target, cancellationToken);
+        var agent = context.Kind == AutomationCallerKind.Agent;
+        if (assignee is null)
+        {
+            var (found, owner) = await OwnerOfAsync(target, cancellationToken);
+            if (agent && !found)
+            {
+                return Failed("Hedef kayıt bulunamadı.");
+            }
+
+            assignee = owner ?? (agent ? context.UserId : null);
+        }
+
         if (assignee is null)
         {
             return Failed("Atanacak kullanıcı yok: kaydın sorumlusu boş ve parametre verilmemiş.");
         }
 
+        if (agent && assignee != context.UserId && !await access.HasPermissionAsync(CrmModule.Permissions.ActivitiesAssign, cancellationToken))
+        {
+            return Failed("Aktiviteyi başka kullanıcıya atama yetkiniz yok.");
+        }
+
         var due = (await clock.GetAsync(cancellationToken)).Today.AddDays(days);
+        var description = Text(request.Parameters["description"]);
         if (request.DryRun)
         {
-            return new AutomationActionResult(AutomationActionStatus.Planned, $"Takip aktivitesi açılacak (son tarih {due.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}).");
+            var day = due.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return new AutomationActionResult(AutomationActionStatus.Planned, $"Takip aktivitesi açılacak (son tarih {day}).")
+            {
+                Changes =
+                [
+                    new AutomationChange("subject", null, subject.Trim()),
+                    new AutomationChange("description", null, string.IsNullOrWhiteSpace(description) ? null : description),
+                    new AutomationChange("dueDate", null, day),
+                    new AutomationChange("assigneeId", null, assignee.Value.ToString()),
+                    new AutomationChange("link", null, $"{target.EntityKey}:{target.Id}"),
+                ],
+            };
         }
 
         var result = await followUps.CreateAsync(
             new Modulix.Modules.Crm.Contracts.Activities.FollowUpRequest(
-                subject.Trim(), Text(request.Parameters["description"]), due, assignee, target.EntityKey, target.Id, request.IdempotencyKey),
+                subject.Trim(), description, due, assignee, target.EntityKey, target.Id, request.IdempotencyKey),
             cancellationToken);
         if (result.ActivityId is not { } activityId)
         {
@@ -65,13 +98,14 @@ internal sealed class CreateFollowUpAction(CrmFollowUpActivities followUps, IRec
             result.AlreadyExisted ? "Takip aktivitesi zaten açılmıştı." : "Takip aktivitesi açıldı.")
         {
             Effect = new RecordRef(CrmModule.Entities.Activity, activityId),
+            Warning = result.LinkFailed ? "Aktivite açıldı ancak kayda bağlanamadı." : null,
         };
     }
 
-    private async Task<Guid?> OwnerOfAsync(RecordRef target, CancellationToken cancellationToken)
+    private async Task<(bool Found, Guid? Owner)> OwnerOfAsync(RecordRef target, CancellationToken cancellationToken)
     {
         var record = await pipeline.GetAsync(target, cancellationToken);
-        return record.IsSuccess && Guid.TryParse(Text(record.Value!.Values["ownerId"]), out var owner) && owner != Guid.Empty ? owner : null;
+        return (record.IsSuccess, record.IsSuccess && Guid.TryParse(Text(record.Value!.Values["ownerId"]), out var owner) && owner != Guid.Empty ? owner : null);
     }
 
     private static AutomationActionResult Failed(string summary) => new(AutomationActionStatus.Failed, summary);

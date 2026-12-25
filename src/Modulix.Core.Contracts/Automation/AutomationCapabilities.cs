@@ -148,7 +148,20 @@ public sealed record AutomationActionDefinition(
     IReadOnlyList<string> RequiredModules,
     AutomationSideEffect SideEffect,
     bool SupportsDryRun,
-    AutomationIdempotency Idempotency = AutomationIdempotency.Derived);
+    AutomationIdempotency Idempotency = AutomationIdempotency.Derived)
+{
+    /// <summary>
+    /// Yapay zekâ bu aksiyon için öneri bırakabilir mi (ADR-0047 dilim 4)? Varsayılan hayır: açık izin listesi budur. Öneri yazmaz;
+    /// aksiyon yalnızca kişi arayüzde onayladığında, onun yetkisiyle çalışır. Açan aksiyon <see cref="SupportsDryRun"/> olmalıdır.
+    /// </summary>
+    public bool AllowsAiProposal { get; init; }
+
+    /// <summary>Öneride verilebilen parametreler (beyaz liste); listede olmayan parametre reddedilir.</summary>
+    public IReadOnlyList<string> AiProposalParameters { get; init; } = [];
+
+    /// <summary>Öneride hedef olabilen kayıt türleri.</summary>
+    public IReadOnlyList<string> AiProposalTargets { get; init; } = [];
+}
 
 public sealed record AutomationActionRegistration(AutomationActionDefinition Definition, Type Handler)
 {
@@ -264,6 +277,9 @@ public enum AutomationActionStatus
     Waiting = 5,
 }
 
+/// <summary>Dry-run planının bir alanı: <see cref="Field"/> için önceki ve yazılacak değer (yeni kayıtta <see cref="Before"/> boştur).</summary>
+public sealed record AutomationChange(string Field, string? Before, string? After);
+
 /// <summary>Aksiyon sonucu. <see cref="Summary"/> kullanıcıya gösterilir; kişisel veri taşımaz.</summary>
 public sealed record AutomationActionResult(AutomationActionStatus Status, string Summary)
 {
@@ -280,6 +296,12 @@ public sealed record AutomationActionResult(AutomationActionStatus Status, strin
     /// <see cref="Summary"/> çalışmanın notu olur.
     /// </summary>
     public bool StopFlow { get; init; }
+
+    /// <summary>Dry-run'da alan alan plan (destekleyen aksiyonlarda); kişiye onay için gösterilir.</summary>
+    public IReadOnlyList<AutomationChange> Changes { get; init; } = [];
+
+    /// <summary>İş yapıldı ama bir parçası tamamlanamadı (ör. aktivite açıldı, kayda bağlanamadı).</summary>
+    public string? Warning { get; init; }
 }
 
 /// <summary>
