@@ -1,5 +1,5 @@
 @* Cari hesap ekleme/düzenleme formu; Cari hesaplar ekranı kullanır. Düzen firmanın form düzenine (ADR-0021) göre çizilir. Kayıt genel kayıt
-   uçlarından (/api/records/accounting.account) yapılır. Firma başına tek cari, kod benzersizliği, en az bir rol ve faturası olan carinin para
+   uçlarından (/api/records/accounting.account) yapılır. Firma ve para birimi başına tek cari, kod benzersizliği, en az bir rol ve faturası olan carinin para
    birimi kuralı sunucudadır; ileti alanın altında gösterilir. Faturası olan cari silinmez, durumu "Pasif" yapılır. *@
 @using System.Text.Json.Nodes
 @inject ApiClient Api

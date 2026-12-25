@@ -49,9 +49,20 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
                 line.Quantity, line.UnitPrice, line.Source.TaxRatePercent, amounts.Net, amounts.Tax, amounts.Gross));
         }
 
+        // Kur yokken taslak yine oluşur (kur kesimde zorunlu); önizleme yalnızca uyarır.
+        List<string> warnings = [.. plan.Warnings];
+        if (plan.Order.Currency != InvoiceRules.LocalCurrency)
+        {
+            DateOnly date = request.InvoiceDate ?? (await context.Clock.GetAsync(cancellationToken)).Today;
+            if (await context.Rates.FindForInvoiceAsync(plan.Order.Currency, InvoiceRules.LocalCurrency, date, cancellationToken) is null)
+            {
+                warnings.Add(AccountingMessages.OrderBilling.NoRate(plan.Order.Currency).Text);
+            }
+        }
+
         return RecordResult<FromOrderPreviewDto>.Ok(new FromOrderPreviewDto(
             plan.Order.Id, plan.Order.Number, plan.Account.Id, plan.AccountName, plan.Order.Currency, lines,
-            plan.Totals.Net, plan.Totals.Tax, plan.Totals.Gross, plan.Warnings));
+            plan.Totals.Net, plan.Totals.Tax, plan.Totals.Gross, warnings));
     }
 
     public async Task<RecordResult<RecordData>> CreateAsync(FromOrderRequest request, CancellationToken cancellationToken) =>
@@ -130,13 +141,15 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
         BillableOrder order = loaded.Value!;
         List<RecordFieldError> errors = [];
 
-        // Cari: siparişin firması ve seçilen şirket (şirket süzgeci erişilemeyen şirketin carisini göstermez).
+        // Cari: siparişin firması, seçilen şirket ve siparişin para birimi (şirket süzgeci erişilemeyen şirketin carisini göstermez).
+        // Eşleşen cari pasif ya da müşteri değilse başka para birimindeki cariye düşülmez.
         Account? account = await context.Data.Set<Account>().AsNoTracking()
-            .Where(a => a.CompanyId == request.CompanyId && a.PartyId == order.PartyId).SingleOrDefaultAsync(cancellationToken);
+            .Where(a => a.CompanyId == request.CompanyId && a.PartyId == order.PartyId && a.Currency == order.Currency)
+            .SingleOrDefaultAsync(cancellationToken);
         if (account is null)
         {
             return RecordResult<Plan>.Fail(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed,
-                [new RecordFieldError("companyId", AccountingMessages.OrderBilling.AccountNotFound)]);
+                [new RecordFieldError("companyId", AccountingMessages.OrderBilling.AccountNotFound(order.Currency))]);
         }
 
         if (account.Status != Account.Statuses.Active)
@@ -146,11 +159,6 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
         else if (!account.IsCustomer)
         {
             errors.Add(new RecordFieldError("companyId", AccountingMessages.Invoice.AccountNotCustomer));
-        }
-
-        if (!string.Equals(account.Currency, order.Currency, StringComparison.OrdinalIgnoreCase))
-        {
-            errors.Add(new RecordFieldError("companyId", AccountingMessages.OrderBilling.CurrencyMismatch(order.Currency, account.Currency)));
         }
 
         if (await context.Billing.BilledInOtherCompanyAsync(order.Id, request.CompanyId, cancellationToken))

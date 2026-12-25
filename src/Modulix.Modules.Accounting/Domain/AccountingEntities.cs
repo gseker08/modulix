@@ -46,7 +46,7 @@ public abstract class AccountingEntity : ITenantEntity, ICompanyScoped
 
 /// <summary>
 /// Cari hesap (yol haritası M5.1): ortak taraf kartının (<c>core.Party</c>, ADR-0006) bir işletici şirketteki muhasebe uzantısı. Aynı taraf
-/// farklı şirketlerde ayrı cariye bağlanabilir; bir şirkette bir tarafın tek carisi vardır. Faturası olan carinin para birimi değişmez;
+/// farklı şirketlerde ayrı cariye bağlanabilir; bir şirkette bir tarafın para birimi başına bir carisi vardır. Faturası olan carinin para birimi değişmez;
 /// cari silinmez, pasife alınır (pasif cariye yeni fatura kesilmez).
 /// </summary>
 public sealed class Account : AccountingEntity

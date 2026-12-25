@@ -16,7 +16,7 @@
             {
                 string currency = WarehouseLabels.Text(account, "currency");
                 <div class="summary-item">
-                    <span>@(WarehouseLabels.Text(account, "name") is { Length: > 0 } accountName ? accountName : Texts.Get("accounting.related.balance-title"))</span>
+                    <span>@(WarehouseLabels.Text(account, "name") is { Length: > 0 } accountName ? accountName : Texts.Get("accounting.related.balance-title")) · @currency</span>
                     <strong>@AccountingLabels.Money(Amount(account, "balance"), currency)</strong>
                     <small><a href="muhasebe/cariler/@account.Id/ekstre">@Texts.Get("accounting.statement.open")</a></small>
                 </div>

@@ -24,11 +24,11 @@ internal static class AccountingMessages
         public static ServerMessage OrdersUnavailable =>
             ServerMessage.Of("accounting.server.order-billing.orders-unavailable", "Siparişler modülü kapalı ya da kullanılamıyor; siparişten fatura oluşturulamaz.");
 
-        public static ServerMessage AccountNotFound =>
-            ServerMessage.Of("accounting.server.order-billing.account-not-found", "Siparişin firması için bu şirkette cari hesap yok; önce cari hesap açın.");
+        public static ServerMessage AccountNotFound(string currency) =>
+            ServerMessage.Of("accounting.server.order-billing.account-not-found", "Siparişin firması için bu şirkette {0} cari hesabı yok; önce {0} cari açın.", currency);
 
-        public static ServerMessage CurrencyMismatch(string orderCurrency, string accountCurrency) =>
-            ServerMessage.Of("accounting.server.order-billing.currency-mismatch", "Siparişin para birimi ({0}) carinin para biriminden ({1}) farklı.", orderCurrency, accountCurrency);
+        public static ServerMessage NoRate(string currency) =>
+            ServerMessage.Of("accounting.server.order-billing.no-rate", "{0} için fatura tarihine uygun kur yok; taslak oluşur ama kur girilmeden kesilemez.", currency);
 
         public static ServerMessage NoBillableLines =>
             ServerMessage.Of("accounting.server.order-billing.no-billable-lines", "Faturalanacak kalan sipariş kalemi yok.");
@@ -67,8 +67,8 @@ internal static class AccountingMessages
         public static ServerMessage PartyNotFound =>
             ServerMessage.Of("accounting.server.account.party-not-found", "Firma bulunamadı.");
 
-        public static ServerMessage PartyTaken =>
-            ServerMessage.Of("accounting.server.account.party-taken", "Bu firmanın bu şirkette zaten bir cari hesabı var.");
+        public static ServerMessage PartyTaken(string currency) =>
+            ServerMessage.Of("accounting.server.account.party-taken", "Bu firmanın bu şirkette zaten {0} cari hesabı var.", currency);
 
         public static ServerMessage CodeTaken =>
             ServerMessage.Of("accounting.server.account.code-taken", "Bu cari kodu başka bir cari hesapta kullanılıyor.");

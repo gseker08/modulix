@@ -5974,12 +5974,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_Accounts_Code")
                         .HasFilter("[Code] IS NOT NULL");
 
-                    b.HasIndex("TenantId", "CompanyId", "PartyId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Accounts_Party");
-
                     b.HasIndex("TenantId", "CompanyId", "Status")
                         .HasDatabaseName("IX_Accounts_Status");
+
+                    b.HasIndex("TenantId", "CompanyId", "PartyId", "Currency")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Accounts_PartyCurrency");
 
                     b.ToTable("Accounts", "accounting");
                 });

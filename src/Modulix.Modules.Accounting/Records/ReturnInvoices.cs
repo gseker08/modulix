@@ -138,8 +138,7 @@ internal abstract class ReturnInvoiceRecordStore(AccountingStoreContext context)
         if (HasCounterpartyDocument && entity.SupplierDocumentNo is { } documentNo && entity.AccountId != Guid.Empty)
         {
             string kind = entity.Kind;
-            if (await Context.Data.Set<Invoice>().AsNoTracking()
-                    .AnyAsync(i => i.Id != entity.Id && i.AccountId == entity.AccountId && i.Kind == kind && i.SupplierDocumentNo == documentNo, cancellationToken))
+            if (await DocumentNumberTakenAsync(entity, kind, documentNo, cancellationToken))
             {
                 errors.Add(new RecordFieldError("supplierDocumentNo", AccountingMessages.Invoice.CustomerDocumentTaken));
             }

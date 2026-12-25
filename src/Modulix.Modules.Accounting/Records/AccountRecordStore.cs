@@ -9,8 +9,8 @@ using Modulix.Modules.Accounting.Domain;
 namespace Modulix.Modules.Accounting.Records;
 
 /// <summary>
-/// Cari hesaplar (yol haritası M5.1). Firma (ortak taraf) ve şirket oluştururken seçilir, sonra değişmez; bir şirkette bir firmanın tek carisi
-/// olur. Cari müşteri, tedarikçi ya da ikisi birden olmalıdır. Faturası olan carinin para birimi değişmez ve cari silinmez (pasife alınır).
+/// Cari hesaplar (yol haritası M5.1). Firma (ortak taraf) ve şirket oluştururken seçilir, sonra değişmez; bir şirkette bir firmanın para birimi başına
+/// tek carisi olur (pasifler de sayılır). Cari müşteri, tedarikçi ya da ikisi birden olmalıdır. Faturası olan carinin para birimi değişmez ve cari silinmez (pasife alınır).
 /// </summary>
 internal sealed partial class AccountRecordStore(AccountingStoreContext context) : AccountingRecordStore<Account>(context)
 {
@@ -161,10 +161,11 @@ internal sealed partial class AccountRecordStore(AccountingStoreContext context)
             errors.Add(new RecordFieldError("currency", AccountingMessages.Account.CurrencyLocked));
         }
 
-        if (isNew && await Context.Data.Set<Account>().AsNoTracking()
-                .AnyAsync(a => a.CompanyId == entity.CompanyId && a.PartyId == entity.PartyId, cancellationToken))
+        // Firma + şirket + para birimi tekildir; güncellemede yalnızca para birimi gönderilirse denetlenir.
+        if ((isNew || values.ContainsKey("currency")) && await Context.Data.Set<Account>().AsNoTracking()
+                .AnyAsync(a => a.Id != entity.Id && a.CompanyId == entity.CompanyId && a.PartyId == entity.PartyId && a.Currency == entity.Currency, cancellationToken))
         {
-            errors.Add(new RecordFieldError("partyId", AccountingMessages.Account.PartyTaken));
+            errors.Add(new RecordFieldError(isNew ? "partyId" : "currency", AccountingMessages.Account.PartyTaken(entity.Currency)));
         }
 
         if (entity.Code is { } code && await Context.Data.Set<Account>().AsNoTracking()

@@ -8,9 +8,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Currency;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Modules.Accounting;
 using Modulix.Shared.Accounting;
 using Modulix.Shared.Audit;
 using Modulix.Shared.Auth;
+using Modulix.Shared.Lookups;
 using Modulix.Shared.Records;
 using Modulix.Shared.Settings;
 using static Modulix.Modules.Accounting.AccountingModule.Permissions;
@@ -169,6 +171,62 @@ public class AccountingInvoiceTests(ModulixApiFactory factory) : IClassFixture<M
     }
 
     [Fact]
+    public async Task An_organization_has_one_account_per_currency_in_each_company()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        RecordResponse lira = await CreateAccountAsync(admin, "Çok Dövizli Ltd.");
+        JsonNode partyId = lira.Values["partyId"]!;
+        JsonObject Values(string currency) => new() { ["partyId"] = partyId.DeepClone(), ["isCustomer"] = true, ["currency"] = currency };
+
+        // Başka para biriminde cari açılır; aynı para birimi (küçük harfle de) ikinci kez açılmaz.
+        RecordResponse dollar = await PostAsync(admin, Accounts, Values("USD"));
+        foreach (string currency in new[] { "USD", "usd" })
+        {
+            ValidationProblemDetails duplicate = await ValidationProblemAsync(await admin.PostAsJsonAsync(Accounts, new RecordWriteRequest(Values(currency))));
+            Assert.True(duplicate.Errors.ContainsKey("partyId"));
+        }
+
+        // Cari seçicide etiket para birimini taşır; aynı firmanın carileri ayırt edilir.
+        LookupPageDto lookup = (await admin.GetFromJsonAsync<LookupPageDto>($"/api/lookups/{AccountingLookupDefinitions.SalesInvoiceAccount}/search?q=dövizli"))!;
+        Assert.Equal(["Çok Dövizli Ltd. TRY", "Çok Dövizli Ltd. USD"], lookup.Items.Select(i => i.Label).Order(StringComparer.Ordinal));
+
+        // Carinin para birimi, firmanın zaten carisi olan para birimine güncellenemez; kayıt değişmez.
+        ValidationProblemDetails taken = await ValidationProblemAsync(await admin.PutAsJsonAsync($"{Accounts}/{dollar.Id}",
+            new RecordWriteRequest(new JsonObject { ["currency"] = "TRY" }, dollar.Version)));
+        Assert.True(taken.Errors.ContainsKey("currency"));
+        RecordResponse unchanged = await GetAsync(admin, $"{Accounts}/{dollar.Id}");
+        Assert.Equal(("USD", dollar.Version), (unchanged.Values["currency"]!.GetValue<string>(), unchanged.Version));
+
+        // Kendi para birimini yeniden göndermek ve boş bir para birimine geçmek serbesttir.
+        HttpResponseMessage same = await admin.PutAsJsonAsync($"{Accounts}/{dollar.Id}",
+            new RecordWriteRequest(new JsonObject { ["currency"] = "USD", ["notes"] = "döviz" }, dollar.Version));
+        Assert.True(same.StatusCode == HttpStatusCode.OK, await same.Content.ReadAsStringAsync());
+        RecordResponse saved = (await same.Content.ReadFromJsonAsync<RecordResponse>())!;
+        HttpResponseMessage moved = await admin.PutAsJsonAsync($"{Accounts}/{dollar.Id}",
+            new RecordWriteRequest(new JsonObject { ["currency"] = "EUR" }, saved.Version));
+        Assert.True(moved.StatusCode == HttpStatusCode.OK, await moved.Content.ReadAsStringAsync());
+
+        // Cari pasifken de aynı para biriminde yenisi açılmaz.
+        HttpResponseMessage passive = await admin.PutAsJsonAsync($"{Accounts}/{lira.Id}",
+            new RecordWriteRequest(new JsonObject { ["status"] = "passive" }, lira.Version));
+        Assert.True(passive.StatusCode == HttpStatusCode.OK, await passive.Content.ReadAsStringAsync());
+        Assert.True((await ValidationProblemAsync(await admin.PostAsJsonAsync(Accounts, new RecordWriteRequest(Values("TRY"))))).Errors.ContainsKey("partyId"));
+
+        // Başka tenant'ta aynı ünvan ve para birimi bundan etkilenmez.
+        Setup other = await SetUpAsync();
+        using HttpClient adminB = await LoginAsync(other.Admin);
+        await CreateAccountAsync(adminB, "Çok Dövizli Ltd.");
+
+        // Eşzamanlı iki aynı para birimli oluşturmada yalnız biri başarılı olur.
+        HttpResponseMessage[] parallel = await Task.WhenAll(Enumerable.Range(0, 2)
+            .Select(_ => admin.PostAsJsonAsync(Accounts, new RecordWriteRequest(Values("GBP")))));
+        Assert.Equal(1, parallel.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.All(parallel.Where(r => r.StatusCode != HttpStatusCode.Created),
+            r => Assert.True(r.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity, r.StatusCode.ToString()));
+    }
+
+    [Fact]
     public async Task Purchase_invoices_need_the_suppliers_document_number_once_per_supplier_and_get_no_series_number()
     {
         Setup s = await SetUpAsync();
@@ -202,6 +260,27 @@ public class AccountingInvoiceTests(ModulixApiFactory factory) : IClassFixture<M
 
         // Alış ve satış ayrı kayıt türleridir: alış faturası satış ucundan görünmez.
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{Sales}/{draft.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_suppliers_document_number_is_unique_across_the_suppliers_currency_accounts()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        RecordResponse lira = await CreateAccountAsync(admin, "İki Dövizli Tedarik", customer: false, supplier: true);
+        RecordResponse dollar = await PostAsync(admin, Accounts, new JsonObject
+        {
+            ["partyId"] = lira.Values["partyId"]!.DeepClone(), ["isSupplier"] = true, ["currency"] = "USD",
+        });
+        RecordResponse other = await CreateAccountAsync(admin, "Başka Tedarik", "USD", customer: false, supplier: true);
+        JsonObject Values(Guid accountId) => new() { ["accountId"] = accountId.ToString(), ["invoiceDate"] = Iso(Today), ["supplierDocumentNo"] = "DVZ-1" };
+        await PostAsync(admin, Purchases, Values(lira.Id));
+
+        ValidationProblemDetails taken = await ValidationProblemAsync(await admin.PostAsJsonAsync(Purchases, new RecordWriteRequest(Values(dollar.Id))));
+        Assert.True(taken.Errors.ContainsKey("supplierDocumentNo"));
+
+        // Başka firma aynı belge numarasını kullanabilir.
+        await PostAsync(admin, Purchases, Values(other.Id));
     }
 
     [Fact]
@@ -265,6 +344,12 @@ public class AccountingInvoiceTests(ModulixApiFactory factory) : IClassFixture<M
 
         using HttpClient reader = await LoginAsync(s.Reader);
         Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync($"{Sales}/{draft.Id}")).StatusCode);
+
+        // Cari yazma izni olmayan cari açamaz (boş bir para biriminde de).
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(Accounts, new RecordWriteRequest(new JsonObject
+        {
+            ["partyId"] = account.Values["partyId"]!.DeepClone(), ["isCustomer"] = true, ["currency"] = "USD",
+        }))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(Sales, new RecordWriteRequest(new JsonObject
         {
             ["accountId"] = account.Id.ToString(), ["invoiceDate"] = Iso(Today),
