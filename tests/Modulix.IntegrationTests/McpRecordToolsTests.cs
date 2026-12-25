@@ -135,6 +135,7 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         }
 
         var all = await CallAsync(s.Keyed, s.Key, "list_record_types", new JsonObject());
+        // Eklenen her tür listede.
         Assert.Subset(TypeKeys(all.Json!).ToHashSet(), AddedTypes.ToHashSet());
 
         var (_, key) = await MemberKeyAsync(s, [LeadsRead], Scope.All);
@@ -222,6 +223,27 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
     }
 
     [Fact]
+    public async Task Own_scope_member_sees_only_own_quotes()
+    {
+        var s = await StartAsync();
+        CompanyDto company = await CreateCompanyAsync(s.Admin, $"Teklif {Guid.NewGuid():N}"[..20]);
+        string othersTitle = $"Başkasının {Guid.NewGuid():N}"[..24];
+        QuoteDto others = await CreateQuoteAsync(s.Admin, company.Id, othersTitle);
+        var (client, key) = await MemberKeyAsync(s, [CompaniesRead, CompaniesWrite, QuotesRead, QuotesWrite], Scope.Own);
+        CompanyDto ownCompany = await CreateCompanyAsync(client, $"Kendi {Guid.NewGuid():N}"[..20]);
+        QuoteDto own = await CreateQuoteAsync(client, ownCompany.Id, "Kendi teklifim");
+
+        var search = await CallAsync(s.Keyed, key, "search_records", new JsonObject { ["type"] = "crm.quote" });
+        Assert.False(search.IsError, search.Text);
+        Assert.Equal([own.Id.ToString()], Records(search.Json!).Select(r => Prop(r, "id")!.GetValue<string>()));
+        var get = await CallAsync(s.Keyed, key, "get_record", new JsonObject { ["type"] = "crm.quote", ["id"] = own.Id.ToString() });
+        Assert.False(get.IsError, get.Text);
+        var denied = await CallAsync(s.Keyed, key, "get_record", new JsonObject { ["type"] = "crm.quote", ["id"] = others.Id.ToString() });
+        Assert.True(denied.IsError);
+        Assert.DoesNotContain(othersTitle, denied.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Sensitive_product_cost_is_not_returned_without_the_cost_permission()
     {
         var s = await StartAsync();
@@ -284,6 +306,49 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         var get = await CallAsync(s.Keyed, key, "get_record", new JsonObject { ["type"] = "crm.company", ["id"] = company.Id.ToString() });
         Assert.True(get.IsError);
         Assert.DoesNotContain(company.Name, get.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("support.ticket")]
+    [InlineData("warehouse.stock-item")]
+    [InlineData("fleet.maintenance")]
+    public async Task Member_without_read_permission_cannot_search_or_get_added_types(string type)
+    {
+        var s = await StartAsync(modules: ["crm", "support", "warehouse", "fleet"]);
+        string marker = $"Gizli {Guid.NewGuid():N}"[..20];
+        Guid id;
+        switch (type)
+        {
+            case "support.ticket":
+                CompanyDto company = await CreateCompanyAsync(s.Admin, $"Destek {Guid.NewGuid():N}"[..20]);
+                Guid partyId = await factory.ScalarAsync<Guid>(s.Tenant.Id, "SELECT PartyId FROM crm.Companies WHERE Id = @id", ("@id", company.Id));
+                var ticket = await s.Admin.PostAsJsonAsync("/api/support/tickets", new SaveTicketRequest(Subject: marker, PartyId: partyId));
+                Assert.True(ticket.StatusCode == HttpStatusCode.Created, await ticket.Content.ReadAsStringAsync());
+                id = (await ticket.Content.ReadFromJsonAsync<TicketDto>())!.Id;
+                break;
+            case "warehouse.stock-item":
+                id = (await PostRecordAsync(s.Admin, "/api/records/warehouse.stock-item",
+                    new JsonObject { ["code"] = "MCP-STK", ["name"] = marker, ["unitKey"] = "Piece" })).Id;
+                break;
+            default:
+                var vehicle = await PostRecordAsync(s.Admin, "/api/records/fleet.vehicle", new JsonObject { ["plate"] = "34MCP002" });
+                id = (await PostRecordAsync(s.Admin, "/api/records/fleet.maintenance", new JsonObject
+                {
+                    ["vehicleId"] = vehicle.Id.ToString(), ["performedOn"] = DateTime.UtcNow.Date.AddDays(-1).ToString("yyyy-MM-dd"), ["description"] = marker,
+                })).Id;
+                break;
+        }
+
+        // Kayıt yönetici anahtarıyla okunuyor; aşağıdaki ret yalnız izinden gelir.
+        await AssertSearchAndGetAsync(s, type, id);
+        var (_, key) = await MemberKeyAsync(s, [LeadsRead], Scope.All);
+
+        var search = await CallAsync(s.Keyed, key, "search_records", new JsonObject { ["type"] = type });
+        Assert.True(search.IsError);
+        Assert.Null(search.Json);
+        var get = await CallAsync(s.Keyed, key, "get_record", new JsonObject { ["type"] = type, ["id"] = id.ToString() });
+        Assert.True(get.IsError);
+        Assert.DoesNotContain(marker, get.Text, StringComparison.Ordinal);
     }
 
     // ---- 5. Kayıt kapsamı ----
@@ -573,12 +638,17 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         return (await response.Content.ReadFromJsonAsync<ProductDto>())!;
     }
 
+    private static async Task<QuoteDto> CreateQuoteAsync(HttpClient client, Guid companyId, string title)
+    {
+        var response = await client.PostAsJsonAsync("/api/crm/quotes", new SaveQuoteRequest(title, companyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<QuoteDto>())!;
+    }
+
     // Kabul edilmiş tekliften sipariş; siparişin sorumlusu işlemi yapan kullanıcıdır.
     private static async Task<OrderDto> CreateOrderAsync(HttpClient client, Guid companyId)
     {
-        var created = await client.PostAsJsonAsync("/api/crm/quotes", new SaveQuoteRequest("Cihaz teklifi", companyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
-        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
-        QuoteDto quote = (await created.Content.ReadFromJsonAsync<QuoteDto>())!;
+        QuoteDto quote = await CreateQuoteAsync(client, companyId, "Cihaz teklifi");
         var line = await client.PostAsJsonAsync("/api/crm/quote-lines",
             new SaveQuoteLineRequest(quote.Id, "Cihaz", "Free", null, 1m, 100m, null, "None", 0m, 20m, null, "Standard"));
         Assert.True(line.StatusCode == HttpStatusCode.Created, await line.Content.ReadAsStringAsync());
