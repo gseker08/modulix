@@ -80,7 +80,8 @@ public partial class ModuleRegistrationTests
 
         // Desen hiçbir şey bulamazsa test boşuna yeşil kalmasın: beyanı bilinen modüllerde en az bir tür bulunmalı.
         if (projectName is "Modulix.Modules.Crm" or "Modulix.Modules.Logistics" or "Modulix.Modules.Orders"
-            or "Modulix.Modules.Warehouse" or "Modulix.Modules.Fleet" or "Modulix.Modules.Marketing")
+            or "Modulix.Modules.Warehouse" or "Modulix.Modules.Fleet" or "Modulix.Modules.Marketing"
+            or "Modulix.Modules.Support")
         {
             Assert.NotEmpty(keys);
         }

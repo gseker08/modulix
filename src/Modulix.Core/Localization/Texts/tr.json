@@ -593,7 +593,7 @@
   "account.accessKeys.guide.address": "MCP adresi:",
   "account.accessKeys.guide.noAddress": "Adres yapılandırılmamış, yöneticinize başvurun.",
   "account.accessKeys.guide.header": "İstek başlığı:",
-  "account.accessKeys.guide.reads": "Asistan, açık modüllerinde okuma iznin olan kayıtları okuyabilir: CRM (firma, kişi, müşteri adayı, fırsat, aktivite, teklif, ürün, rakip), Lojistik (taşıma talebi, sevkiyat, sefer, güzergâh), sipariş ve teslimat, stok kalemi ve depo tesisi, araç ve bakım kaydı, kampanya. Destek taleplerini, Muhasebe ve İK kayıtlarını okuyamaz. Yalnız okur ve senin yetkinle sınırlıdır.",
+  "account.accessKeys.guide.reads": "Asistan, açık modüllerinde okuma iznin olan kayıtları okuyabilir: CRM (firma, kişi, müşteri adayı, fırsat, aktivite, teklif, ürün, rakip), Lojistik (taşıma talebi, sevkiyat, sefer, güzergâh), sipariş ve teslimat, stok kalemi ve depo tesisi, araç ve bakım kaydı, kampanya, destek talebi. Muhasebe ve İK kayıtlarını okuyamaz. Yalnız okur ve senin yetkinle sınırlıdır.",
   "account.accessKeys.guide.step1": "Asistanında \"MCP sunucusu / özel bağlayıcı ekle\" seçeneğini seç.",
   "account.accessKeys.guide.step2": "Yukarıdaki adresi ve Authorization başlığını gir.",
   "account.accessKeys.guide.step3": "list_record_types ile bağlantıyı dene.",
