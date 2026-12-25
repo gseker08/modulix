@@ -161,7 +161,10 @@
                         <div class="list-toolbar">
                             <select class="form-select" aria-label="@Texts.Get("crm.salesDocs.links.type")" @onchange="ChooseLinkType">
                                 <option value="@ProductType" selected="@(newLinkType == ProductType)">@Texts.Get("crm.salesDocs.links.product")</option>
-                                <option value="@CompetitorType" selected="@(newLinkType == CompetitorType)">@Texts.Get("crm.salesDocs.links.competitor")</option>
+                                @if (CanLinkCompetitor)
+                                {
+                                    <option value="@CompetitorType" selected="@(newLinkType == CompetitorType)">@Texts.Get("crm.salesDocs.links.competitor")</option>
+                                }
                             </select>
                             <LookupPicker @key="newLinkType" Id="sd-link-target" LookupKey="@(newLinkType == ProductType ? ProductLookup : CompetitorLookup)" @bind-Value="newTarget" ExcludeIds="@LinkedTargetIds" Placeholder="@Texts.Get("crm.salesDocs.links.choose")" />
                             <button type="button" class="btn btn-outline-secondary" disabled="@(busy || newTarget is null)" aria-busy="@(busy ? "true" : "false")" @onclick="AddLinkAsync">@Texts.Get("common.add")</button>
@@ -194,6 +197,7 @@
     private const string ProductType = "Product";
     private const string CompetitorType = "Competitor";
     private const string OtherType = "Other";
+    private const string OpportunitiesFeature = "crm.opportunities";
     private const string ProductLookup = "crm.sales-document-link.product";
     private const string CompetitorLookup = "crm.sales-document-link.competitor";
     private static readonly string[] DocumentTypes = ["Brochure", "PriceSheet", "Presentation", "CompetitorComparison", "Other"];
@@ -223,6 +227,9 @@
     private bool IsArchived => document?.Status == "Archived";
 
     private bool CanEdit => Session.Can(CrmAccess.SalesDocumentsWrite) && !IsArchived;
+
+    // Rakip bağı Fırsatlar bölümüne aittir (ADR-0062); bölüm kapalıyken yeni bağda seçilemez, mevcut bağlar listede kalır.
+    private bool CanLinkCompetitor => Session.IsFeatureOpen(OpportunitiesFeature);
 
     private string DisplayState => document is null ? SalesDocumentRules.Active : SalesDocumentRules.DisplayStatus(document, DateOnly.FromDateTime(DateTime.Today));
 
@@ -298,6 +305,11 @@
         products.Clear();
         competitors.Clear();
         newTarget = null;
+        if (!CanLinkCompetitor)
+        {
+            newLinkType = ProductType;
+        }
+
         if (Id is not { } id)
         {
             document = null;

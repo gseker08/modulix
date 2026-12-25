@@ -375,7 +375,7 @@ internal sealed class CalendarSynchronizer(
         await ReleaseAsync(plan, cancellationToken);
 
         int rejections = 0;
-        foreach (CalendarEventLink link in plan.Deletes)
+        foreach (CalendarEventLink link in Rotate(plan.Deletes))
         {
             if (!budget.TryTake())
             {
@@ -462,7 +462,7 @@ internal sealed class CalendarSynchronizer(
         }
 
         rejections = 0;
-        foreach (CalendarEventPayload outgoing in plan.Inserts)
+        foreach (CalendarEventPayload outgoing in Rotate(plan.Inserts))
         {
             CalendarInsert insert = await provider.InsertEventAsync(accessToken, outgoing, budget.TryTake, cancellationToken);
             if (insert.OutOfBudget)
@@ -809,7 +809,7 @@ internal sealed class CalendarSynchronizer(
     }
 
     /// <summary>
-    /// Yamaların başlangıcını zamana göre kaydırır: kalıcı reddedilenler her turda başta kalıp diğerlerini engellemesin. Saniyenin
+    /// Silme, yama ve ekleme döngülerinin başlangıcını zamana göre kaydırır: kalıcı reddedilenler her turda başta kalıp diğerlerini engellemesin. Saniyenin
     /// çarpımsal karması başlangıcı turdan tura dağıtır (tur aralığı liste boyunun katı olsa da çoğu turda farklı yerden başlar; kesin
     /// güvence değildir, kalıcı imleç tutulmaz); rastgelelik yoktur.
     /// </summary>

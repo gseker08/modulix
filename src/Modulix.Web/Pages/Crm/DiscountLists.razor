@@ -23,7 +23,7 @@
     }
     else
     {
-        <div class="side-layout">
+        <div class="unit-split">
             <div class="section-card">
                 <div class="section-card-body">
                     <input class="form-control" type="search" aria-label="@Texts.Get("crm.discountLists.search")" placeholder="@Texts.Get("crm.discountLists.search")" @bind="search" @bind:event="oninput" />
@@ -43,7 +43,7 @@
                             @foreach (var item in VisibleLists())
                             {
                                 <button type="button" class="side-tab @(selected?.Id == item.Id ? "active" : null)" @onclick="() => SelectAsync(item)">
-                                    <span>@item.Name</span>
+                                    <span class="text-truncate" title="@item.Name">@item.Name</span>
                                     <span class="badge status-info ms-auto">@KindLabel(item.Kind)</span>
                                     @if (!item.IsActive)
                                     {
