@@ -320,6 +320,22 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
             new JsonObject { ["type"] = "support.ticket", ["filters"] = new JsonObject { ["reporterEmail"] = email } });
         Assert.True(filtered.IsError, filtered.Text);
 
+        // Başvuran adı ve telefonu da yanıtta yok ve aramada eşleşme vermez.
+        foreach (string text in new[] { get.Text, search.Text })
+        {
+            Assert.DoesNotContain(ReporterName, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(ReporterPhone, text, StringComparison.Ordinal);
+        }
+        var byName = await CallAsync(s.Keyed, key, "search_records", new JsonObject { ["type"] = "support.ticket", ["search"] = ReporterName });
+        Assert.False(byName.IsError, byName.Text);
+        Assert.Empty(Records(byName.Json!));
+        var byPhone = await CallAsync(s.Keyed, key, "search_records", new JsonObject { ["type"] = "support.ticket", ["search"] = ReporterPhone });
+        Assert.False(byPhone.IsError, byPhone.Text);
+        Assert.Empty(Records(byPhone.Json!));
+        var filteredPhone = await CallAsync(s.Keyed, key, "search_records",
+            new JsonObject { ["type"] = "support.ticket", ["filters"] = new JsonObject { ["reporterPhone"] = ReporterPhone } });
+        Assert.True(filteredPhone.IsError, filteredPhone.Text);
+
         // Talep okuma izni olmayan üye türü hiç okuyamaz.
         var (_, outsiderKey) = await MemberKeyAsync(s, [LeadsRead], Scope.All);
         var denied = await CallAsync(s.Keyed, outsiderKey, "get_record", new JsonObject { ["type"] = "support.ticket", ["id"] = ticket.Id.ToString() });
