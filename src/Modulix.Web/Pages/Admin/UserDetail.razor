@@ -189,7 +189,7 @@
                 {
                     <FormSection Title="@Texts.Get("nav.app.admin.teams")" Icon="users">
                         <div class="assigned-tags">
-                            @foreach (var team in teams.Where(t => savedTeams.Contains(t.Id)))
+                            @foreach (var team in memberTeams)
                             {
                                 <span class="badge tag">@team.Name · @Texts.Get("admin.userDetail.memberCount", team.MemberCount)</span>
                             }
@@ -356,7 +356,7 @@
                     </button>
                 }
             </div>
-            @if (teams.Count == 0)
+            @if (teams.Count == 0 && memberTeams.Count == 0)
             {
                 <p class="text-muted">@((MarkupString)Texts.Get("admin.userDetail.noTeams", "<a href=\"yonetim/ekipler\">", "</a>"))</p>
             }
@@ -370,7 +370,7 @@
                 else
                 {
                     <div class="assigned-tags">
-                        @foreach (var team in teams.Where(t => savedTeams.Contains(t.Id)))
+                        @foreach (var team in memberTeams)
                         {
                             <span class="badge tag">@team.Name · @Texts.Get("admin.userDetail.memberCount", team.MemberCount)</span>
                         }
@@ -381,7 +381,7 @@
                     <p class="text-muted small">@Texts.Get("admin.userDetail.primaryTeamHelp")</p>
                     @* Birincil ekip tek seçimli atama penceresinde seçilir; seçim uygulanınca hemen kaydedilir. *@
                     <PickField TKey="Guid" Id="primary-team" Single="true" Title="@Texts.Get("admin.userDetail.primaryTeamTitle")" Icon="users" Disabled="busy"
-                               Items="@([.. teams.Where(t => savedTeams.Contains(t.Id)).Select(t => new PickItem<Guid>(t.Id, Texts.Get("admin.userDetail.primaryTeam", t.Name)))])"
+                               Items="@([.. memberTeams.Select(t => new PickItem<Guid>(t.Id, Texts.Get("admin.userDetail.primaryTeam", t.Name)))])"
                                Selected="@(primaryTeam is { } current ? new[] { current } : [])" SelectedChanged="SetPrimaryTeamByKeyAsync" />
                 }
             }
@@ -486,6 +486,9 @@
     private UserDto? user;
     private IReadOnlyList<RoleDto> roles = [];
     private IReadOnlyList<TeamDto> teams = [];
+    // Üyenin bütün ekipleri: etiketler buradan çizilir. `teams` yalnız oturumdaki yöneticinin yönetebildiği
+    // ekipleri taşır (atama penceresi); kısıtlı yönetici üyenin öbür ekiplerini de görmelidir.
+    private IReadOnlyList<TeamDto> memberTeams = [];
     private HashSet<Guid> savedTeams = [];
     private Guid? primaryTeam;
     private IReadOnlyList<BusinessUnitDto> units = [];
@@ -894,7 +897,8 @@
     private async Task LoadTeamsAsync()
     {
         teams = (await Api.GetAsync<List<TeamDto>>("/api/teams")).Value ?? [];
-        var mine = (await Api.GetAsync<List<TeamDto>>($"/api/users/{MembershipId}/teams")).Value ?? [];
+        List<TeamDto> mine = (await Api.GetAsync<List<TeamDto>>($"/api/users/{MembershipId}/teams")).Value ?? [];
+        memberTeams = mine;
         savedTeams = mine.Select(t => t.Id).ToHashSet();
         primaryTeam = mine.FirstOrDefault(t => t.IsPrimary)?.Id;
     }
