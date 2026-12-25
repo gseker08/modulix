@@ -18,7 +18,7 @@ using Modulix.Modules.Warehouse;
 /// </summary>
 internal static class ModulixModules
 {
-    public static IModule[] Create() => [new CrmModule(), new LogisticsModule(), new ContractsModule(), new OrdersModule(), new SupportModule(), new MarketingModule(), new WarehouseModule(), new FleetModule(), new HrModule(), new AccountingModule()];
+    public static IModule[] Create() => [new CrmModule(), new LogisticsModule(), new ContractsModule(), new OrdersModule(), new SupportModule(), new MarketingModule(), new WarehouseModule(), new FleetModule(), new HrModule(), new AccountingModule(), new Modulix.AI.AiModule()];
 }
 
 /// <summary>

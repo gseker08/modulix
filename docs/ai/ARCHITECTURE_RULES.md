@@ -67,7 +67,7 @@ marked "only shrinks" may be shortened).
 35. If a documented behaviour changes, update `README.md`.
 
 ## Target / not yet (NOT binding for agents)
-- `Modulix.AI` LLM layer and tool contract: project is empty.
+- `Modulix.AI`: only the provider-less skeleton exists (gateway, usage ledger, quota; ADR-0047 slice 1). No real provider, tool contract, endpoint or caller.
 - E2E tests (`tests/Modulix.E2ETests` is empty).
 - Personal saved list views (grid template "slice 2"); all grids migrated to the `Companies.razor` template.
 - `ApiModuleFolderRulesTests.PendingCleanup` list reaching zero.

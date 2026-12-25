@@ -160,6 +160,8 @@ public class ModulixDbContext(
 
     public DbSet<AiProposal> AiProposals => Set<AiProposal>();
 
+    public DbSet<AiUsage> AiUsages => Set<AiUsage>();
+
     /// <summary>Platform sistem duyuruları (ADR-0073); firmaya görünürlük <c>SystemAnnouncementVisibility</c> ile çözülür.</summary>
     public DbSet<Modulix.Core.Announcements.SystemAnnouncement> SystemAnnouncements => Set<Modulix.Core.Announcements.SystemAnnouncement>();
 

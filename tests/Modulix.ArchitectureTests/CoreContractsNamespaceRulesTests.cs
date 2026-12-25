@@ -15,6 +15,7 @@ public partial class CoreContractsNamespaceRulesTests
     /// <summary>Her modülün kullanabildiği çekirdek sözleşme ad alanları.</summary>
     private static readonly string[] SharedNamespaces =
     [
+        "Modulix.Core.Contracts.Ai", // model geçidi, sağlayıcı soyutlaması ve kullanım defteri (ADR-0047 dilim 1)
         "Modulix.Core.Contracts.Approvals",
         "Modulix.Core.Contracts.Authorization",
         "Modulix.Core.Contracts.Automation",
