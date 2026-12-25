@@ -22,7 +22,7 @@ namespace Modulix.IntegrationTests;
 /// ADR-0024 dilim 6: raporlar (hacim, birikim yaşı, süreler, SLA uyumu, yeniden açılma, memnuniyet) ve şikâyet inceleme (tekrarlayan neden, düzeltici aksiyon). Veriler sabit zamanlarla
 /// kurulur (talep ve SLA zamanları SQL ile geriye alınır); her sayı kırılım süzgeciyle listeye açılıp aynı sayıyı vermelidir. Yetki, veri kapsamı ve tenant izolasyonu sınanır.
 /// </summary>
-public class SupportReportTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public class SupportReportTests : IClassFixture<ModulixApiFactory>
 {
     private static readonly string[] AgentPermissions = [TicketsRead, TicketsCreate, TicketsWrite, TicketsTake, TicketsResolve, MessagesReply, NotesWrite, InternalRead];
     private static readonly string[] LeadPermissions = [.. AgentPermissions, TicketsAssign, TicketsClose, TicketsReopen, TicketsCancel];
@@ -34,12 +34,8 @@ public class SupportReportTests : IClassFixture<ModulixApiFactory>, IAsyncLifeti
     public SupportReportTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("support-report", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     private sealed record Setup(Tenant Tenant, Guid PartyId, ModulixUser Manager, ModulixUser Lead, ModulixUser Reporter, ModulixUser Viewer);
 

@@ -18,7 +18,7 @@ namespace Modulix.IntegrationTests;
 /// ADR-0025 dilim 12: gönderim günlüğü temizliği. Süresi dolmasının üstünden 365 gün geçmiş bağlantı belirteçleri ve 7 günden eski sıklık pencereleri silinir; yakın zamanda
 /// süresi dolan belirteç (çıkış hâlâ kabul edilir) ve bugünün pencereleri kalır. Dört test türü: mutlu yol, hata/doğrulama, tenant izolasyonu, yetki.
 /// </summary>
-public class CommunicationCleanupTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public class CommunicationCleanupTests : IClassFixture<ModulixApiFactory>
 {
     private readonly ModulixApiFactory factory;
     private readonly WebApplicationFactory<Program> host;
@@ -26,12 +26,8 @@ public class CommunicationCleanupTests : IClassFixture<ModulixApiFactory>, IAsyn
     public CommunicationCleanupTests(ModulixApiFactory factory)
     {
         this.factory = factory;
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
+        host = factory.SharedHost("communication-cleanup", builder => builder.UseSetting("App:PublicUrl", "https://app.modulix.test"));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     private CommunicationCleanupRunner Runner => host.Services.GetRequiredService<CommunicationCleanupRunner>();
 

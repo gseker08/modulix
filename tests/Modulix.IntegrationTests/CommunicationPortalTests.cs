@@ -18,7 +18,7 @@ namespace Modulix.IntegrationTests;
 /// ADR-0025 dilim 6: abonelikten çıkma bağlantısı ve oturumsuz tercih merkezi. Dört test türü: mutlu yol (çıkış, tekrar güvenli, geri alma, tek tıkla çıkış), hata/doğrulama
 /// (geçersiz belirteç, firma kaydı ve engel, süre), tenant izolasyonu (belirteç yalnızca kendi tenant'ında çalışır) ve yetki (uçlar yalnızca POST, belirteç başka yetki vermez).
 /// </summary>
-public class CommunicationPortalTests : IClassFixture<ModulixApiFactory>, IAsyncLifetime
+public class CommunicationPortalTests : IClassFixture<ModulixApiFactory>
 {
     private const string PublicUrl = "https://app.modulix.test";
 
@@ -30,12 +30,8 @@ public class CommunicationPortalTests : IClassFixture<ModulixApiFactory>, IAsync
         this.factory = factory;
 
         // Bağlantı genel adresle kurulur; testte adres ayarlıdır.
-        host = factory.WithWebHostBuilder(builder => builder.UseSetting("App:PublicUrl", PublicUrl));
+        host = factory.SharedHost("communication-portal", builder => builder.UseSetting("App:PublicUrl", PublicUrl));
     }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync() => await host.DisposeAsync();
 
     // ---- Mutlu yol ----
 
