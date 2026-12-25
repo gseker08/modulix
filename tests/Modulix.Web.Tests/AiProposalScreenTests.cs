@@ -26,6 +26,17 @@ public class AiProposalScreenTests
     }
 
     [Theory]
+    [InlineData("Pending", "Yapılacak değişiklik")]
+    [InlineData("Applying", "Yapılacak değişiklik")]
+    [InlineData("Applied", "Yapılan değişiklik")]
+    [InlineData("AppliedPartially", "Yapılan değişiklik")]
+    [InlineData("Rejected", "Önerilen değişiklik")]
+    [InlineData("Failed", "Önerilen değişiklik")]
+    [InlineData("Expired", "Önerilen değişiklik")]
+    [InlineData("Unknown", "Önerilen değişiklik")]
+    public void DegisiklikTablosuBasligi(string status, string title) => Assert.Equal(title, AiProposalText.ChangesTitle(status));
+
+    [Theory]
     [InlineData("Pending", true, true, true, false)]
     [InlineData("Applying", true, true, false, true)]
     [InlineData("Applied", false, false, false, false)]

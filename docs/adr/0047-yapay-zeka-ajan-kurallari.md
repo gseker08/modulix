@@ -119,6 +119,7 @@ Her dilim kendi PR'ında, dört + beşinci testle teslim edilir.
 - KVKK: bugünkü "Evet" yurt dışı aktarım onayı sayılmaz. Gerçek sağlayıcı dilimi ayrı bir onay kaydı ister (Kural 5).
 - Token kotası: zaman aşımı ve iptalde sağlayıcı isteği almış olabileceğinden ayrılan token sayılmaya devam eder; sağlayıcı hatasında yalnızca bildirilen kullanım (bildirilmediyse 0) sayılır.
 - Araç beyanı, onay merdiveni ve arayüz bu dilimde yoktur.
+- Kota ayrılmadan önceki lisans, yetki ve firma ayarı retleri metinsiz olarak denetime yazılır (Kural 6); defter satırı yazılmaz, kota etkilenmez. Sağlayıcı yapılandırılmamışsa yazılmaz. Kota kilidi süresinde alınamazsa geçit `Busy` döner, sağlayıcı çağrılmaz.
 
 ## Açık sorular
 

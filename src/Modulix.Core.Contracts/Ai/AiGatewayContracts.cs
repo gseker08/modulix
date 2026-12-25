@@ -21,6 +21,9 @@ public enum AiResultCode
 
     Timeout = 7,
     ProviderError = 8,
+
+    /// <summary>Firmanın kota sayacı başka çağrılarca meşgul (kilit zaman aşımı); hiçbir şey yazılmadı, yeniden denenebilir.</summary>
+    Busy = 9,
 }
 
 /// <summary>
@@ -43,7 +46,7 @@ public sealed record AiResponse(AiResultCode Code, string? Text = null, int Inpu
 
 /// <summary>
 /// Modüllerin modele giden tek yolu (ADR-0047). Lisans, üyelik, izin, firma ayarı ve kota denetlenir; her çağrı kullanım defterine ve denetim
-/// kaydına yazılır. Çağıranın bekleyen veritabanı değişikliği ya da açık işlemi olmamalıdır.
+/// kaydına yazılır. Lisans, yetki ve firma ayarı retleri yalnızca denetime yazılır. Çağıranın bekleyen veritabanı değişikliği ya da açık işlemi olmamalıdır.
 /// </summary>
 public interface IAiGateway
 {

@@ -232,6 +232,48 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(AiResultCode.Disabled, (await CallAsync(env, "echo", input)).Code);
         Assert.DoesNotContain(Provider.Requests, r => r.Input == input);
         Assert.Equal(0, await CountAsync(env.Tenant, "1 = 1"));
+        await AssertRefusalsAuditedAsync(env.Tenant, AiResultCode.Disabled, 1, input);
+    }
+
+    [Fact]
+    public async Task A_refusal_does_not_save_the_callers_pending_changes()
+    {
+        Env env = await StartAsync();
+        await SetSettingAsync(env.Client, CoreAiSetting, "false");
+        using IServiceScope scope = OpenScope(env);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        var role = await db.Roles.FirstAsync();
+        db.Entry(role).State = EntityState.Modified;
+
+        AiResponse response = await scope.ServiceProvider.GetRequiredService<IAiGateway>().CompleteAsync(Request("echo"), CancellationToken.None);
+
+        Assert.Equal(AiResultCode.Disabled, response.Code);
+        Assert.Equal(EntityState.Modified, db.Entry(role).State);
+        Assert.Equal(0, await RefusalCountAsync(env.Tenant, AiResultCode.Disabled));
+    }
+
+    // ---- Meşgul ----
+
+    [Fact]
+    public async Task A_quota_lock_timeout_returns_busy_without_calling_or_writing()
+    {
+        Env env = await StartAsync();
+        string input = $"mesgul-{Guid.NewGuid():N}";
+        using IServiceScope holderScope = OpenScope(env);
+        var holder = holderScope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        await holder.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            // Aynı kilidi ayrı bağlantıda tutar; geçit kendi zaman aşımını (15 sn) bekler.
+            await using var transaction = await holder.Database.BeginTransactionAsync();
+            await holder.Database.ExecuteSqlRawAsync(
+                "EXEC sys.sp_getapplock @Resource = {0}, @LockMode = N'Exclusive', @LockOwner = N'Transaction';", $"ai-quota:{env.Tenant.Id:N}");
+
+            Assert.Equal(AiResultCode.Busy, (await CallAsync(env, "echo", input)).Code);
+        });
+
+        Assert.DoesNotContain(Provider.Requests, r => r.Input == input);
+        Assert.Equal(0, await CountAsync(env.Tenant, "1 = 1"));
+        Assert.Equal(AiResultCode.Ok, (await CallAsync(env, "echo", input)).Code);
     }
 
     [Fact]
@@ -248,6 +290,8 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
             Assert.Equal(AiResultCode.Forbidden, (await gateway.CompleteAsync(Request("echo", input), CancellationToken.None)).Code);
         }
 
+        await AssertRefusalsAuditedAsync(env.Tenant, AiResultCode.Forbidden, 1, input);
+
         await factory.SetEntitlementEndAsync(env.Tenant.Id, AiModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-400));
         Assert.Equal(AiResultCode.NotLicensed, (await CallAsync(env, "echo", input)).Code);
         await factory.SetEntitlementEndAsync(env.Tenant.Id, AiModule.ModuleKey, null);
@@ -255,6 +299,7 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(AiResultCode.NotLicensed, (await CallAsync(env, "echo", input)).Code);
         Assert.DoesNotContain(Provider.Requests, r => r.Input == input);
         Assert.Equal(0, await CountAsync(env.Tenant, "1 = 1"));
+        await AssertRefusalsAuditedAsync(env.Tenant, AiResultCode.NotLicensed, 2, input);
     }
 
     [Fact]
@@ -269,6 +314,7 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
 
         Assert.Equal(AiResultCode.NotConfigured, response.Code);
         Assert.Equal(0, await CountAsync(env.Tenant, "1 = 1"));
+        Assert.Equal(0, await RefusalCountAsync(env.Tenant, AiResultCode.NotConfigured));
     }
 
     // ---- Yetki ----
@@ -281,6 +327,7 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
         var member = await factory.CreateUserAsync(env.Tenant);
         Env without = env with { UserId = member.Id, MembershipId = await factory.GetMembershipIdAsync(member.Id, env.Tenant.Id) };
         Assert.Equal(AiResultCode.Forbidden, (await CallAsync(without, "echo")).Code);
+        await AssertRefusalsAuditedAsync(env.Tenant, AiResultCode.Forbidden, 1, InputMarker);
         await factory.CreateRoleAsync(env.Tenant.Id, [AiModule.Permissions.AssistantUse], member);
         Assert.Equal(AiResultCode.Ok, (await CallAsync(without, "echo")).Code);
 
@@ -417,6 +464,22 @@ public sealed class AiGatewayTests(ModulixApiFactory factory) : IClassFixture<Mo
         (await factory.ScalarAsync<string>(
             tenant.Id, "SELECT STRING_AGG(CAST(Changes AS nvarchar(max)), '|') FROM core.AuditLog WHERE TenantId = @t AND Action = 22",
             ("@t", tenant.Id)))!;
+
+    private async Task<int> RefusalCountAsync(Tenant tenant, AiResultCode code) =>
+        await factory.ScalarAsync<int>(
+            tenant.Id,
+            "SELECT COUNT(*) FROM core.AuditLog WHERE TenantId = @t AND Action = 22 AND Changes LIKE '%model.complete%' AND Changes LIKE @code",
+            ("@t", tenant.Id), ("@code", $"%\"{code}\"%"));
+
+    // Ret denetime yazılır; istem ve girdi metni yazılmaz.
+    private async Task AssertRefusalsAuditedAsync(Tenant tenant, AiResultCode code, int expected, string input)
+    {
+        Assert.Equal(expected, await RefusalCountAsync(tenant, code));
+        string audit = await AuditAsync(tenant);
+        Assert.Contains("test.summary", audit, StringComparison.Ordinal);
+        Assert.DoesNotContain(InstructionMarker, audit, StringComparison.Ordinal);
+        Assert.DoesNotContain(input, audit, StringComparison.Ordinal);
+    }
 
     // Defter, denetim ve loglarda istem, yanıt ve sağlayıcı hata metni yoktur.
     private async Task AssertNoTextStoredAsync(Tenant tenant)

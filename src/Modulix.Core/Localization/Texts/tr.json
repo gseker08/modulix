@@ -19967,6 +19967,8 @@
   "ai.proposals.target.unavailable": "Kayda erişilemiyor",
   "ai.proposals.user.unknown": "Bilinmeyen kullanıcı",
   "ai.proposals.detail.changes": "Yapılacak değişiklik",
+  "ai.proposals.detail.changesApplied": "Yapılan değişiklik",
+  "ai.proposals.detail.changesProposed": "Önerilen değişiklik",
   "ai.proposals.detail.field": "Alan",
   "ai.proposals.detail.before": "Önce",
   "ai.proposals.detail.after": "Sonra",
