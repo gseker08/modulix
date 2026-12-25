@@ -231,6 +231,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// İstemcinin iptal ettiği isteğin istisnası hata sayılmaz; hata işleyicisinin içinde, diğer ara katmanların önünde durur.
+app.UseMiddleware<Modulix.Api.Observability.RequestAbortedMiddleware>();
+
 // Geliştirme dışında anahtarlar sertifikasız açıkta kalacaksa sunucu başlamaz; yukarıdaki komutlar bu denetime girmez.
 await DataProtectionSetup.EnsureKeysProtectedAsync(app);
 

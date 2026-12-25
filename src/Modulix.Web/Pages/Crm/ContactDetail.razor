@@ -314,7 +314,7 @@
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("crm.company.general")), new(TabCompanies, Texts.Get("crm.contact.companies.title"), links?.Count)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record")), new(TabCompanies, Texts.Get("crm.contact.companies.title"), links?.Count)];
             if (Session.Can(CrmAccess.ActivitiesRead))
             {
                 list.Add(new(TabActivities, Texts.Get("crm.activities.title"), activityTotal));

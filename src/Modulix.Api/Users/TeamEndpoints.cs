@@ -56,10 +56,11 @@ public static class TeamEndpoints
         }));
 
         // Ekibe atanmış roller (ekip rolleri, ADR-0068): ekibin her üyesi rolün izinlerini ve kapsamını alır.
-        teams.MapGet("/{teamId:guid}/roles", async (Guid teamId, IRoleService roles, CancellationToken ct) =>
-            await roles.GetTeamRolesAsync(teamId, ct) is { } list ? Results.Ok(list.Select(ToDto).ToList()) : TeamNotFound());
-        teams.MapPut("/{teamId:guid}/roles", (Guid teamId, SetTeamRolesRequest request, IRoleService roles, ITenantContextAccessor tenant, CancellationToken ct) => RunAsync(async () =>
-            await roles.SetTeamRolesAsync(teamId, request.RoleIds ?? [], ct, tenant.Current!.MembershipId) is { } list
+        // Ekip servisi yönetilemeyen ekibi "yok" sayar (ADR-0026); rol uçları da aynı denetimden geçer.
+        teams.MapGet("/{teamId:guid}/roles", async (Guid teamId, ITeamService service, IRoleService roles, CancellationToken ct) =>
+            await service.GetAsync(teamId, ct) is not null && await roles.GetTeamRolesAsync(teamId, ct) is { } list ? Results.Ok(list.Select(ToDto).ToList()) : TeamNotFound());
+        teams.MapPut("/{teamId:guid}/roles", (Guid teamId, SetTeamRolesRequest request, ITeamService service, IRoleService roles, ITenantContextAccessor tenant, CancellationToken ct) => RunAsync(async () =>
+            await service.GetAsync(teamId, ct) is not null && await roles.SetTeamRolesAsync(teamId, request.RoleIds ?? [], ct, tenant.Current!.MembershipId) is { } list
                 ? Results.Ok(list.Select(ToDto).ToList())
                 : TeamNotFound()));
 

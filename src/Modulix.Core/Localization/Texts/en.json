@@ -532,6 +532,7 @@
   "common.sort.desc": "{0}: descending",
   "common.tab.invalid": "{0} invalid {0:plural:field|fields}",
   "common.tab.dirty": "Unsaved changes",
+  "common.tab.record": "Record details",
   "common.view": "View",
   "common.view.add": "View",
   "common.view.cancel": "Cancel",

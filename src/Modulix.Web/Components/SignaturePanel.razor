@@ -209,7 +209,8 @@ else
         var settingsTask = Api.GetAsync<SettingsResponse>("/api/settings");
         await Task.WhenAll(orgTask, mineTask, settingsTask);
         var org = await orgTask;
-        organization = org.Status == HttpStatusCode.NotFound ? null : org.Value;
+        // Kuruluş imzası tanımlı değilse uç 204 döner; değer boştur.
+        organization = org.Value;
         var list = await mineTask;
         mine.Clear();
         mine.AddRange(list.Value ?? []);
