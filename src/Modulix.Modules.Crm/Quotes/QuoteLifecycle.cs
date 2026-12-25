@@ -500,8 +500,8 @@ internal sealed class AcceptedQuoteSource(IRecordPipeline pipeline, QuoteReader 
         var allLines = await reader.LinesAsync(quoteId, cancellationToken);
         var includedKeys = allLines.Where(l => l.Included).Select(l => l.StableKey).ToHashSet();
 
-        // Paketin otomatik (tanımdan gelen) bileşeni ana toplama girmez ama teslim edilir; paketi ana toplamdaysa tutarsız satır olarak devredilir.
-        bool IsComponent(QuoteLine l) => !l.Included && l.Role == QuotePackageLines.ChildRole && l.SourceComponentId is not null && l.Quantity > 0m
+        // Paketin alt kalemi (otomatik ya da elle eklenen) ana toplama girmez ama teslim edilir; paketi ana toplamdaysa tutarsız satır olarak devredilir.
+        bool IsComponent(QuoteLine l) => !l.Included && l.Role == QuotePackageLines.ChildRole && l.Quantity > 0m
             && l.ParentStableKey is { } parent && includedKeys.Contains(parent);
 
         var lines = allLines.Where(l => l.Included || IsComponent(l))

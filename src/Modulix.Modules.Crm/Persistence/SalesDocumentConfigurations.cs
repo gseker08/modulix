@@ -16,6 +16,7 @@ internal sealed class SalesDocumentConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(d => d.Status).HasMaxLength(SalesDocument.StatusMaxLength).IsUnicode(false).IsRequired();
         builder.HasIndex(d => new { d.TenantId, d.Status, d.DocumentType });
         builder.HasIndex(d => new { d.TenantId, d.ValidTo });
+        builder.Ignore(d => d.LinkCount);
     }
 }
 

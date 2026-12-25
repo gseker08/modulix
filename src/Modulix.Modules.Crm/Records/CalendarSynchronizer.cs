@@ -48,7 +48,7 @@ internal sealed class CalendarSynchronizer(
     public const string CalendarCreateError = "modulix-calendar-failed";
     public const string CalendarMissingError = "modulix-calendar-missing";
 
-    /// <summary>Art arda bu kadar olay reddedilirse bağlantı o turda bırakılır.</summary>
+    /// <summary>Bir aşamada (silme, yama, ekleme) art arda bu kadar olay reddedilirse o turda yalnız o aşama bırakılır.</summary>
     private const int MaxConsecutiveRejections = 5;
 
     private static readonly TimeSpan MaxRunDuration = TimeSpan.FromSeconds(120);
@@ -214,7 +214,12 @@ internal sealed class CalendarSynchronizer(
         if (plan is not null && plan.Deletes.Count + plan.Patches.Count + plan.Inserts.Count == 0 && !stale)
         {
             await ReleaseAsync(plan, cancellationToken);
-            await FinishAsync(connection.Id, null, synced: true, cancellationToken);
+            if (plan.Skipped)
+            {
+                run.Failed++;
+            }
+
+            await FinishAsync(connection.Id, plan.Skipped ? EventRejectedError : null, synced: true, cancellationToken);
             return;
         }
 
@@ -358,6 +363,8 @@ internal sealed class CalendarSynchronizer(
         }
 
         plan ??= await PlanAsync(tenantId, connection, provider, busy, cancellationToken);
+        // Atlanan aktivite reddedilen olay gibi görünür; diğerleri eşitlenir.
+        rejected |= plan.Skipped;
         if (partial || readError is not null)
         {
             // Okunmamış bir takvim değişikliğinin üstüne yazılmaz.
@@ -394,13 +401,14 @@ internal sealed class CalendarSynchronizer(
                 rejected = true;
                 if (++rejections >= MaxConsecutiveRejections)
                 {
-                    await FailAsync(connection.Id, EventRejectedError, run, cancellationToken);
-                    return;
+                    // Yalnız bu aşama bırakılır: kalıcı reddedilen olaylar sonraki aşamaları engellemez. Tur sonunda event-rejected yazılır.
+                    break;
                 }
             }
         }
 
-        foreach ((CalendarEventLink link, CalendarEventPayload outgoing) in plan.Patches)
+        rejections = 0;
+        foreach ((CalendarEventLink link, CalendarEventPayload outgoing) in Rotate(plan.Patches))
         {
             if (!budget.TryTake())
             {
@@ -447,12 +455,13 @@ internal sealed class CalendarSynchronizer(
                 rejected = true;
                 if (++rejections >= MaxConsecutiveRejections)
                 {
-                    await FailAsync(connection.Id, EventRejectedError, run, cancellationToken);
-                    return;
+                    // Yalnız bu aşama bırakılır: kalıcı reddedilen olaylar sonraki aşamaları engellemez. Tur sonunda event-rejected yazılır.
+                    break;
                 }
             }
         }
 
+        rejections = 0;
         foreach (CalendarEventPayload outgoing in plan.Inserts)
         {
             CalendarInsert insert = await provider.InsertEventAsync(accessToken, outgoing, budget.TryTake, cancellationToken);
@@ -495,8 +504,8 @@ internal sealed class CalendarSynchronizer(
                 rejected = true;
                 if (++rejections >= MaxConsecutiveRejections)
                 {
-                    await FailAsync(connection.Id, EventRejectedError, run, cancellationToken);
-                    return;
+                    // Yalnız bu aşama bırakılır: kalıcı reddedilen olaylar sonraki aşamaları engellemez. Tur sonunda event-rejected yazılır.
+                    break;
                 }
             }
         }
@@ -717,13 +726,25 @@ internal sealed class CalendarSynchronizer(
         foreach (CalendarEventLink link in links)
         {
             if (!linked.TryGetValue(link.ActivityId, out CalendarActivityRow? row) || row.Status == ActivityStatus.Cancelled
-                || row.OwnerId != connection.UserId || CalendarActivitySource.Project(row, busy) is not { } item)
+                || row.OwnerId != connection.UserId)
             {
                 plan.Deletes.Add(link);
                 continue;
             }
 
-            CalendarEventPayload outgoing = Outgoing(provider, tenantId, connection.UserId, item);
+            if (!TryBuildEvent(row, tenantId, connection.UserId, provider, busy, out CalendarEventPayload? outgoing))
+            {
+                // Hazırlanamayan aktivitenin bağına dokunulmaz (silinmez).
+                plan.Skipped = true;
+                continue;
+            }
+
+            if (outgoing is null)
+            {
+                plan.Deletes.Add(link);
+                continue;
+            }
+
             if (link.DetachedAt is not null)
             {
                 // Takvimde silinen olay ancak aktivitenin takvim alanları değişirse yeniden yazılır: bağ bırakılır, sonraki tur ekler.
@@ -745,13 +766,63 @@ internal sealed class CalendarSynchronizer(
             .ToListAsync(cancellationToken);
         foreach (CalendarActivityRow row in window)
         {
-            if (!known.Contains(row.Id) && CalendarActivitySource.Project(row, busy) is { } item)
+            if (known.Contains(row.Id))
             {
-                plan.Inserts.Add(Outgoing(provider, tenantId, connection.UserId, item));
+                continue;
+            }
+
+            if (!TryBuildEvent(row, tenantId, connection.UserId, provider, busy, out CalendarEventPayload? outgoing))
+            {
+                plan.Skipped = true;
+            }
+            else if (outgoing is not null)
+            {
+                plan.Inserts.Add(outgoing);
             }
         }
 
         return plan;
+    }
+
+    /// <summary>
+    /// Aktivitenin takvim olayını hazırlar (zamanı yoksa <paramref name="outgoing"/> null). Hata yalnız o aktiviteyi bu tur atlatır:
+    /// bağlantının turu sürer. İleti ya da gövde aktivite verisi taşıyabilir, günlüğe yalnız kimlik ve tür adı yazılır.
+    /// </summary>
+    private bool TryBuildEvent(
+        CalendarActivityRow row, Guid tenantId, Guid userId, ICalendarProvider provider, string busy, out CalendarEventPayload? outgoing)
+    {
+        outgoing = null;
+        try
+        {
+            if (CalendarActivitySource.Project(row, busy) is { } item)
+            {
+                outgoing = Outgoing(provider, tenantId, userId, item);
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            log.LogWarning("Aktivite {ActivityId} takvim olayına çevrilemedi ({ErrorType}).", row.Id, exception.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Yamaların başlangıcını zamana göre kaydırır: kalıcı reddedilenler her turda başta kalıp diğerlerini engellemesin. Saniyenin
+    /// çarpımsal karması başlangıcı turdan tura dağıtır (tur aralığı liste boyunun katı olsa da çoğu turda farklı yerden başlar; kesin
+    /// güvence değildir, kalıcı imleç tutulmaz); rastgelelik yoktur.
+    /// </summary>
+    private IEnumerable<T> Rotate<T>(IReadOnlyList<T> items)
+    {
+        if (items.Count < 2)
+        {
+            return items;
+        }
+
+        ulong mixed = unchecked((ulong)time.GetUtcNow().ToUnixTimeSeconds() * 0x9E3779B97F4A7C15UL) >> 32;
+        int start = (int)(mixed % (ulong)items.Count);
+        return items.Skip(start).Concat(items.Take(start));
     }
 
     private async Task ReleaseAsync(Plan plan, CancellationToken cancellationToken)
@@ -876,7 +947,11 @@ internal sealed class CalendarSynchronizer(
 
     private sealed record Plan(
         List<CalendarEventLink> Deletes, List<(CalendarEventLink Link, CalendarEventPayload Event)> Patches, List<CalendarEventPayload> Inserts,
-        List<CalendarEventLink> Releases);
+        List<CalendarEventLink> Releases)
+    {
+        /// <summary>Olayı hazırlanamadığı için bu tur atlanan aktivite var.</summary>
+        public bool Skipped { get; set; }
+    }
 
     private sealed class Totals
     {

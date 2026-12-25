@@ -9563,6 +9563,7 @@
   "meta.field.crm.sales-document.validFrom": "Etibarlılıq başlanğıcı",
   "meta.field.crm.sales-document.validTo": "Etibarlılıq bitməsi",
   "meta.field.crm.sales-document.status": "Status",
+  "meta.field.crm.sales-document.linkCount": "Bağlantı sayı",
   "meta.field.crm.sales-document-link.salesDocumentId": "Satış sənədi",
   "meta.field.crm.sales-document-link.linkType": "Bağ növü",
   "meta.field.crm.sales-document-link.targetId": "Hədəf",

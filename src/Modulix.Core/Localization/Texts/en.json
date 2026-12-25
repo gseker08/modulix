@@ -9563,6 +9563,7 @@
   "meta.field.crm.sales-document.validFrom": "Valid from",
   "meta.field.crm.sales-document.validTo": "Valid to",
   "meta.field.crm.sales-document.status": "Status",
+  "meta.field.crm.sales-document.linkCount": "Link count",
   "meta.field.crm.sales-document-link.salesDocumentId": "Sales document",
   "meta.field.crm.sales-document-link.linkType": "Link type",
   "meta.field.crm.sales-document-link.targetId": "Target",

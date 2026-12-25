@@ -192,6 +192,54 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
     }
 
     [Fact]
+    public async Task Rejected_patches_drop_only_their_phase_and_new_activities_are_still_added()
+    {
+        var env = await StartAsync();
+        for (int i = 0; i < 7; i++)
+        {
+            await CreateAsync(env, $"Aktivite {i}", DateTimeOffset.UtcNow.AddDays(1).AddHours(2 * i));
+        }
+
+        await RunAsync(env.Tenant.Id);
+        Assert.Equal(7, env.Events.Count);
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [Subject] = [Subject] + N' (yeni)' WHERE [TenantId] = {env.Tenant.Id}");
+        await CreateAsync(env, "Sonradan eklenen", DateTimeOffset.UtcNow.AddDays(3));
+        Google.RejectedPatches[env.Code] = true;
+
+        await RunAsync(env.Tenant.Id);
+
+        // Yama aşaması beşinci rette bırakılır, ekleme aşaması yine çalışır.
+        Assert.Equal(5, env.Requests.Count(r => r.Method == "PATCH"));
+        Assert.Equal(8, env.Events.Count);
+        Assert.NotNull(env.Event("Sonradan eklenen"));
+        Assert.Equal("event-rejected", (await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+
+        Google.RejectedPatches.TryRemove(env.Code, out _);
+        await RunAsync(env.Tenant.Id);
+        Assert.Equal(7, env.Events.Values.Count(e => e["summary"]!.GetValue<string>().EndsWith(" (yeni)", StringComparison.Ordinal)));
+        Assert.Null((await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+    }
+
+    [Fact]
+    public async Task Activity_that_cannot_be_converted_is_skipped_and_the_others_are_synced()
+    {
+        var env = await StartAsync();
+        ActivityDto broken = await CreateAsync(env, "Bozulacak", DateTimeOffset.UtcNow.AddDays(1));
+        await RunAsync(env.Tenant.Id);
+        // Bitişi olmayan bu başlangıç, varsayılan süre eklenince tarih sınırını aşar.
+        DateTimeOffset limit = DateTimeOffset.MaxValue.AddMinutes(-1);
+        await SqlAsync(env.Tenant.Id, $"UPDATE [crm].[Activities] SET [StartAt] = {limit}, [EndAt] = NULL, [DueAt] = NULL WHERE [Id] = {broken.Id}");
+        await CreateAsync(env, "Sağlam", DateTimeOffset.UtcNow.AddDays(2));
+
+        await RunAsync(env.Tenant.Id);
+
+        // Bağlı olay silinmez, diğer aktivite eklenir.
+        Assert.Equal(2, env.Events.Count);
+        Assert.Equal(2, await LinkCountAsync(env.Tenant.Id));
+        Assert.Equal("event-rejected", (await env.Client.GetFromJsonAsync<CalendarSyncStatusDto>(Sync))!.LastSyncError);
+    }
+
+    [Fact]
     public async Task Broken_connection_does_not_stop_the_others()
     {
         var first = await StartAsync();
@@ -479,6 +527,9 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
 
         public ConcurrentDictionary<string, bool> Forbidden { get; } = new();
 
+        /// <summary>Yama çağrısı kalıcı hatayla (400) döner.</summary>
+        public ConcurrentDictionary<string, bool> RejectedPatches { get; } = new();
+
         /// <summary>Taşıma hatası sayılmayan bir istisna fırlatır.</summary>
         public ConcurrentDictionary<string, bool> Broken { get; } = new();
 
@@ -748,6 +799,11 @@ public sealed class CrmCalendarSyncJobTests : IClassFixture<ModulixApiFactory>
             }
 
             PatchBodies.GetOrAdd(code, _ => new()).Enqueue(body);
+            if (RejectedPatches.ContainsKey(code))
+            {
+                return new HttpResponseMessage(HttpStatusCode.BadRequest);
+            }
+
             JsonNode patched = JsonNode.Parse(body)!;
             if (separate)
             {

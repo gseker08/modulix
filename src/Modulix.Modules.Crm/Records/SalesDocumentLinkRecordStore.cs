@@ -64,6 +64,13 @@ internal sealed class SalesDocumentLinkRecordStore(CrmStoreContext context) : Cr
             throw new RecordValidationException([new RecordFieldError("linkType", ServerMessages.Validation.Required)]);
         }
 
+        // Rakip kaydı Fırsatlar bölümüne aittir (ADR-0062): bölüm kapalıyken rakip "yok" sayılır. Ürün bağı etkilenmez, mevcut bağ silinebilir.
+        if (linkType == SalesDocumentLinkType.Competitor
+            && !await Context.IsFeatureOpenAsync(CrmModule.Features.Opportunities, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError("targetId", CrmMessages.SalesDocuments.TargetNotFound)]);
+        }
+
         string? status = await Context.Data.Set<SalesDocument>().AsNoTracking().Where(d => d.Id == documentId.Value)
             .Select(d => d.Status).SingleOrDefaultAsync(cancellationToken);
         if (status is null)

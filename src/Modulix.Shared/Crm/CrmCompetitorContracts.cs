@@ -36,7 +36,7 @@ public static class CompetitorSummaryLimits
 
 public sealed record SalesDocumentDto(
     Guid Id, long Version, string Name, string DocumentType, string? Subject, string? Description,
-    DateOnly? ValidFrom, DateOnly? ValidTo, string Status);
+    DateOnly? ValidFrom, DateOnly? ValidTo, string Status, int LinkCount = 0);
 
 public sealed record SaveSalesDocumentRequest(
     string Name, string? DocumentType = null, string? Subject = null, string? Description = null,

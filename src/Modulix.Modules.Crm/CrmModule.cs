@@ -1228,7 +1228,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.SalesDocument, "Satış belgesi (CRM)", Permissions.SalesDocumentsRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["documentType"] = "Tür", ["subject"] = "Konu", ["description"] = "Açıklama",
-            ["validFrom"] = "Geçerlilik başlangıcı", ["validTo"] = "Geçerlilik bitişi", ["status"] = "Durum",
+            ["validFrom"] = "Geçerlilik başlangıcı", ["validTo"] = "Geçerlilik bitişi", ["status"] = "Durum", ["linkCount"] = "Bağ sayısı",
         }, "name"),
         new(Entities.SalesDocumentLink, "Satış belgesi bağı (CRM)", Permissions.SalesDocumentsRead, new Dictionary<string, string>
         {

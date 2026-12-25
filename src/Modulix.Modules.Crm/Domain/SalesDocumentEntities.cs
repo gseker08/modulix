@@ -59,6 +59,9 @@ public sealed class SalesDocument : CrmEntity
     public DateOnly? ValidTo { get; internal set; }
 
     public string Status { get; internal set; } = SalesDocumentStatus.Active;
+
+    /// <summary>Ürün ve rakip bağı sayısı; tabloda tutulmaz, okurken doldurulur.</summary>
+    internal int LinkCount { get; set; }
 }
 
 /// <summary>

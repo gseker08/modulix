@@ -30,7 +30,7 @@ public class OrderPackageComponentTests(ModulixApiFactory factory) : IClassFixtu
         QuoteDto quote = await AcceptedPackageQuoteAsync(admin, s.CompanyId, "A", 2m);
 
         AcceptedQuoteDto handover = (await admin.GetFromJsonAsync<AcceptedQuoteDto>($"/api/crm/quotes/{quote.Id}/handover"))!;
-        Assert.Equal(2, handover.Lines.Count(l => l.IsPackageComponent));
+        Assert.Equal(3, handover.Lines.Count(l => l.IsPackageComponent));
         Assert.All(handover.Lines.Where(l => l.IsPackageComponent), l => Assert.Equal((0m, 0m, 0m, 0m), (l.UnitPrice, l.Net, l.Tax, l.Gross)));
 
         OrderSourceDto preview = (await admin.GetFromJsonAsync<OrderSourceDto>($"/api/orders/from-quote/{quote.Id}"))!;
@@ -40,8 +40,10 @@ public class OrderPackageComponentTests(ModulixApiFactory factory) : IClassFixtu
         OrderDto order = await CreateOrderAsync(admin, quote.Id);
         Assert.Equal((quote.NetTotal, quote.TaxTotal, quote.GrossTotal), (order.NetTotal, order.TaxTotal, order.GrossTotal));
         List<OrderLineDto> lines = await OrderLinesAsync(admin, order.Id);
-        // Elle eklenen (tanımdan gelmeyen) PackageChild satırı siparişe girmez.
-        Assert.Equal(new[] { 2m, 2m, 10m }, lines.Select(l => l.Quantity).OrderBy(q => q).ToArray());
+        // Elle eklenen (tanımdan gelmeyen) PackageChild satırı da kendi fiyatı devredilmeden, 0 tutarla siparişe girer.
+        Assert.Equal(new[] { 2m, 2m, 7m, 10m }, lines.Select(l => l.Quantity).OrderBy(q => q).ToArray());
+        OrderLineDto manual = lines.Single(l => l.Name == "Elle");
+        Assert.Equal((0m, 0m, 0m), (manual.UnitPrice, manual.Net, manual.Gross));
         Assert.All(lines.Where(l => l.ParentSourceLineKey is not null), l => Assert.Equal((0m, 0m, 0m), (l.UnitPrice, l.Net, l.Gross)));
 
         OrderSourceDto after = (await admin.GetFromJsonAsync<OrderSourceDto>($"/api/orders/from-quote/{quote.Id}"))!;
@@ -64,14 +66,14 @@ public class OrderPackageComponentTests(ModulixApiFactory factory) : IClassFixtu
         Assert.Empty((await admin.GetFromJsonAsync<PagedResult<OrderDto>>($"/api/orders/orders?sourceQuoteId={quote.Id}"))!.Items);
 
         OrderDto first = await CreateOrderAsync(admin, quote.Id, new CreateOrderFromQuoteRequest("Partial", [new(package, 3m)]));
-        Assert.Equal(new[] { 3m, 3m, 15m }, await QuantitiesAsync(admin, first.Id));
+        Assert.Equal(new[] { 2.1m, 3m, 3m, 15m }, await QuantitiesAsync(admin, first.Id));
         OrderDto second = await CreateOrderAsync(admin, quote.Id, new CreateOrderFromQuoteRequest("Partial", [new(package, 7m)]));
-        Assert.Equal(new[] { 7m, 7m, 35m }, await QuantitiesAsync(admin, second.Id));
+        Assert.Equal(new[] { 4.9m, 7m, 7m, 35m }, await QuantitiesAsync(admin, second.Id));
         Assert.Equal(quote.GrossTotal, first.GrossTotal + second.GrossTotal);
 
         await TransitionAsync(admin, second.Id, "cancel", "Vazgeçildi");
         OrderDto again = await CreateOrderAsync(admin, quote.Id, new CreateOrderFromQuoteRequest("Partial", [new(package, 7m)]));
-        Assert.Equal(new[] { 7m, 7m, 35m }, await QuantitiesAsync(admin, again.Id));
+        Assert.Equal(new[] { 4.9m, 7m, 7m, 35m }, await QuantitiesAsync(admin, again.Id));
     }
 
     [Fact]
@@ -99,12 +101,12 @@ public class OrderPackageComponentTests(ModulixApiFactory factory) : IClassFixtu
 
         HttpResponseMessage applied = await approver.PostAsJsonAsync($"/api/orders/change-requests/{request.Id}/approve", new DecideOrderChangeRequest(request.Version));
         Assert.True(applied.StatusCode == HttpStatusCode.OK, await applied.Content.ReadAsStringAsync());
-        Assert.Equal(new[] { 5m, 5m, 25m },
+        Assert.Equal(new[] { 3.5m, 5m, 5m, 25m },
             (await OrderLinesAsync(admin, order.Id)).Select(l => l.Quantity - l.CancelledQuantity).OrderBy(q => q).ToArray());
 
         // Azaltmayla deftere serbest kalan 5 paket, bileşenleriyle orantılı olarak yeniden alınabilir.
         OrderDto released = await CreateOrderAsync(admin, quote.Id, new CreateOrderFromQuoteRequest("Partial", [new(package.SourceQuoteLineKey, 5m)]));
-        Assert.Equal(new[] { 5m, 5m, 25m }, await QuantitiesAsync(admin, released.Id));
+        Assert.Equal(new[] { 3.5m, 5m, 5m, 25m }, await QuantitiesAsync(admin, released.Id));
         Assert.True((await admin.GetFromJsonAsync<OrderSourceDto>($"/api/orders/from-quote/{quote.Id}"))!.FullyConverted);
     }
 
@@ -144,11 +146,11 @@ public class OrderPackageComponentTests(ModulixApiFactory factory) : IClassFixtu
         using HttpClient admin = await LoginAsync(s.Admin);
         QuoteDto quote = await AcceptedPackageQuoteAsync(admin, s.CompanyId, "G", 2m, optionalPackages: 3m);
 
-        // Tanım gereği opsiyonel paketin de bileşenleri teklifte vardır (2 + 2 bileşen), yalnız seçili paketinkiler devredilir.
+        // Tanım gereği opsiyonel paketin de bileşenleri teklifte vardır (2 + 2 otomatik, 1 + 1 elle bileşen), yalnız seçili paketinkiler devredilir.
         AcceptedQuoteDto handover = (await admin.GetFromJsonAsync<AcceptedQuoteDto>($"/api/crm/quotes/{quote.Id}/handover"))!;
-        Assert.Equal(2, handover.Lines.Count(l => l.IsPackageComponent));
+        Assert.Equal(3, handover.Lines.Count(l => l.IsPackageComponent));
         OrderDto order = await CreateOrderAsync(admin, quote.Id);
-        Assert.Equal(new[] { 2m, 2m, 10m }, await QuantitiesAsync(admin, order.Id));
+        Assert.Equal(new[] { 2m, 2m, 7m, 10m }, await QuantitiesAsync(admin, order.Id));
     }
 
     [Fact]
@@ -209,13 +211,16 @@ public class OrderPackageComponentTests(ModulixApiFactory factory) : IClassFixtu
         QuoteDto quote = await PostAsync<QuoteDto>(client, "/api/crm/quotes", new SaveQuoteRequest("Teklif", companyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
         QuoteLineDto line = await PostAsync<QuoteLineDto>(client, QuoteLines,
             new SaveQuoteLineRequest(quote.Id, "Kalem", "Product", package.Id, packages, 100m, null, TaxRatePercent: 20m));
+        ProductDto extra = await ProductAsync($"EK-{tag}");
         if (optionalPackages is { } optional)
         {
-            await PostAsync<QuoteLineDto>(client, QuoteLines,
+            QuoteLineDto unselected = await PostAsync<QuoteLineDto>(client, QuoteLines,
                 new SaveQuoteLineRequest(quote.Id, "Opsiyonel", "Product", package.Id, optional, 100m, null, TaxRatePercent: 20m, Role: "Optional"));
+            await PostAsync<QuoteLineDto>(client, QuoteLines,
+                new SaveQuoteLineRequest(quote.Id, "Seçilmemiş elle", "Product", extra.Id, 4m, 10m, null, TaxRatePercent: 20m, Role: "PackageChild",
+                    ParentStableKey: unselected.StableKey));
         }
 
-        ProductDto extra = await ProductAsync($"EK-{tag}");
         await PostAsync<QuoteLineDto>(client, QuoteLines,
             new SaveQuoteLineRequest(quote.Id, "Elle", "Product", extra.Id, 7m, 10m, null, TaxRatePercent: 20m, Role: "PackageChild", ParentStableKey: line.StableKey));
 

@@ -33,9 +33,9 @@
         </div>
 
         <ul id="@ListId" class="lookup-list" role="listbox" aria-label="@AccessibleName" hidden="@(!open)">
-            @for (var i = 0; i < items.Count; i++)
+            @for (var i = 0; i < Visible.Count; i++)
             {
-                var item = items[i];
+                var item = Visible[i];
                 var index = i;
                 <li id="@OptionId(index)" role="option" class="lookup-option @(index == active ? "is-active" : null)"
                     aria-selected="@(item.Id == current ? "true" : "false")"
@@ -62,7 +62,7 @@
             {
                 <li class="lookup-note text-muted" role="presentation">@hint</li>
             }
-            else if (open && items.Count == 0)
+            else if (open && Visible.Count == 0)
             {
                 <li class="lookup-note text-muted" role="presentation">@Texts.Get("lookup.noResults")</li>
             }
@@ -136,6 +136,11 @@
 
     [Parameter] public string? Placeholder { get; set; }
 
+    /// <summary>Sonuç listesinde gösterilmeyecek kimlikler (ör. zaten bağlı hedefler). Yalnızca görünümdür; sunucu kendi denetimini yapar.</summary>
+    [Parameter] public IReadOnlyCollection<Guid>? ExcludeIds { get; set; }
+
+    private IReadOnlyList<LookupItemDto> Visible => ExcludeIds is { Count: > 0 } excluded ? [.. items.Where(i => !excluded.Contains(i.Id))] : items;
+
     private bool Searchable => info?.Searchable ?? true;
 
     private int MinLength => info?.MinSearchLength ?? 2;
@@ -146,7 +151,7 @@
 
     private string OptionId(int index) => $"{Id}-opt-{index}";
 
-    private string? ActiveOptionId => open && active >= 0 && active < items.Count ? OptionId(active) : null;
+    private string? ActiveOptionId => open && active >= 0 && active < Visible.Count ? OptionId(active) : null;
 
     private string SelectedText => selected is null
         ? string.Empty
@@ -369,19 +374,19 @@
                 {
                     await OpenAsync();
                 }
-                else if (items.Count > 0)
+                else if (Visible.Count > 0)
                 {
-                    active = Math.Min(active + 1, items.Count - 1);
+                    active = Math.Min(active + 1, Visible.Count - 1);
                     revealPending = true;
                 }
 
                 break;
-            case "ArrowUp" when open && items.Count > 0:
+            case "ArrowUp" when open && Visible.Count > 0:
                 active = Math.Max(active - 1, 0);
                 revealPending = true;
                 break;
-            case "Enter" when open && active >= 0 && active < items.Count:
-                await SelectAsync(items[active]);
+            case "Enter" when open && active >= 0 && active < Visible.Count:
+                await SelectAsync(Visible[active]);
                 break;
             case "Escape" when open:
                 Close();
