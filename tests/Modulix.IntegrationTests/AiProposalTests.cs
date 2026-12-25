@@ -373,6 +373,51 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.DoesNotContain(Marker, audit, StringComparison.Ordinal);
     }
 
+    // ---- İptal edilen anahtar ----
+
+    [Fact]
+    public async Task A_proposal_left_by_a_revoked_key_cannot_be_approved_but_can_be_rejected()
+    {
+        var env = await StartAsync();
+        var dto = await DtoAsync(env, (await ProposeAsync(env)).Proposal!.Id);
+        Assert.Equal(HttpStatusCode.NoContent, (await env.Client.DeleteAsync($"/api/account/access-keys/{env.KeyId}")).StatusCode);
+
+        var response = await DecideAsync(env.Client, dto, "approve");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("KeyRevoked", (string?)problem["code"]);
+        Assert.Equal(0, await CountAsync(env.Tenant, "crm.Activities"));
+        Assert.Equal("Pending", (await DtoAsync(env, dto.Id)).Status);
+
+        var rejected = await DecideAsync(env.Client, await DtoAsync(env, dto.Id), "reject");
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        Assert.Equal("Rejected", (await rejected.Content.ReadFromJsonAsync<AiProposalDto>())!.Status);
+
+        var audit = (await factory.ScalarAsync<string>(
+            env.Tenant.Id, "SELECT STRING_AGG(CAST(Changes AS nvarchar(max)), ' ') FROM core.AuditLog WHERE TenantId = @t AND Action = 22",
+            ("@t", env.Tenant.Id)))!;
+        Assert.Contains("KeyRevoked", audit, StringComparison.Ordinal);
+        Assert.DoesNotContain(Marker, audit, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_expired_key_does_not_block_approval_but_a_missing_key_does()
+    {
+        var env = await StartAsync();
+        var expired = await DtoAsync(env, (await ProposeAsync(env)).Proposal!.Id);
+        var orphan = await DtoAsync(env, (await ProposeAsync(env)).Proposal!.Id);
+        await ExecuteAsync(env.Tenant, $"UPDATE platform.AccessKeys SET ExpiresAt = DATEADD(day, -1, SYSUTCDATETIME()) WHERE Id = '{env.KeyId}'");
+
+        var response = await DecideAsync(env.Client, expired, "approve");
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
+
+        await ExecuteAsync(env.Tenant, $"DELETE FROM platform.AccessKeys WHERE Id = '{env.KeyId}'");
+        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, orphan, "approve")).StatusCode);
+        Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
+    }
+
     // ---- Yardımcılar ----
 
     private async Task<Env> StartAsync(bool suggestions = true)

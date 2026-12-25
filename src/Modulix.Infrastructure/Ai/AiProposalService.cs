@@ -39,6 +39,9 @@ public enum AiProposalError
     /// <summary>Hedef, plan ya da öneri değişti; güncel hali görüp yeniden onaylayın.</summary>
     Changed = 7,
     AlreadyDecided = 8,
+
+    /// <summary>Öneriyi bırakan erişim anahtarı iptal edilmiş (kaydı yoksa da öyle sayılır); öneri yalnızca reddedilebilir.</summary>
+    KeyRevoked = 9,
 }
 
 /// <summary>İşlemin sonucu: başarıda <see cref="Proposal"/>, hatada <see cref="Error"/> ve varsa aksiyonun açıklaması <see cref="Reason"/>.</summary>
@@ -188,6 +191,16 @@ public sealed class AiProposalService(
             await AuditDeniedAsync(
                 tenant, "proposal.approve", proposal.TargetEntityKey, proposal.Id, proposal.AccessKeyId, blocked.Error!.Value, cancellationToken);
             return blocked;
+        }
+
+        // Sızan anahtarın bıraktığı öneri iptalden sonra onaylanamaz. Süresi dolan anahtar engel değildir; kaydı bulunamayan anahtar iptal sayılır.
+        if (!await db.AccessKeys.AsNoTracking().AnyAsync(
+                k => k.Id == proposal.AccessKeyId && k.UserId == tenant.UserId && k.TenantId == tenant.TenantId && k.RevokedAt == null,
+                cancellationToken))
+        {
+            await AuditDeniedAsync(
+                tenant, "proposal.approve", proposal.TargetEntityKey, proposal.Id, proposal.AccessKeyId, AiProposalError.KeyRevoked, cancellationToken);
+            return Fail(AiProposalError.KeyRevoked, current: proposal);
         }
 
         var target = new RecordRef(proposal.TargetEntityKey, proposal.TargetRecordId);

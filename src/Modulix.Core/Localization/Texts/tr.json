@@ -16424,6 +16424,7 @@
   "host.server.account.proposal-expired": "Önerinin süresi dolmuş.",
   "host.server.account.proposal-decided": "Bu öneriye zaten karar verilmiş.",
   "host.server.account.proposal-changed": "Öneri ya da kayıt değişti; güncel hali görüp yeniden onaylayın.",
+  "host.server.account.proposal-key-revoked": "Bu öneriyi bırakan erişim anahtarı iptal edilmiş. Öneri onaylanamaz; reddedebilirsiniz.",
   "host.server.account.access-key-connector-disabled": "Yapay zekâ asistan bağlantısı bu firmada kapalı.",
   "host.server.account.access-key-support": "Destek erişimiyle erişim anahtarı üretilemez.",
   "host.server.account.access-key-support-revoke": "Destek erişimiyle erişim anahtarı iptal edilemez.",

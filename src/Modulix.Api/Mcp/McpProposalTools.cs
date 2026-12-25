@@ -15,8 +15,9 @@ namespace Modulix.Api.Mcp;
 
 /// <summary>
 /// MCP öneri aracı (ADR-0047 dilim 4). Erişim anahtarı hiçbir iş kaydı yazmaz: araç yalnız <see cref="AiProposalService.ProposeAsync"/>
-/// çağırır, öneriyi anahtarın sahibi Modulix'te kendi oturumuyla onaylar. Tenant ve kullanıcı parametresi alınmaz. Her çağrı (hata dahil)
-/// denetime yazılır; öneri metni yazılmaz.
+/// çağırır, öneriyi anahtarın sahibi Modulix'te kendi oturumuyla onaylar. Tenant ve kullanıcı parametresi alınmaz. Aracın içine ulaşan
+/// çağrının sonucu (başarı ve beklenen retler) denetime yazılır; SDK'nın argüman bağlama hataları ve beklenmeyen istisnalar araç içinde
+/// denetlenmez. Öneri metni yazılmaz.
 /// </summary>
 [McpServerToolType]
 public sealed class McpProposalTools

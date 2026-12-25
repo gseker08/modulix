@@ -522,6 +522,9 @@ public static class HostMessages
         public static ServerMessage ProposalChanged =>
             ServerMessage.Of("host.server.account.proposal-changed", "Öneri ya da kayıt değişti; güncel hali görüp yeniden onaylayın.");
 
+        public static ServerMessage ProposalKeyRevoked =>
+            ServerMessage.Of("host.server.account.proposal-key-revoked", "Bu öneriyi bırakan erişim anahtarı iptal edilmiş. Öneri onaylanamaz; reddedebilirsiniz.");
+
         public static ServerMessage AccessKeyNotFound =>
             ServerMessage.Of("host.server.account.access-key-not-found", "Erişim anahtarı bulunamadı.");
 

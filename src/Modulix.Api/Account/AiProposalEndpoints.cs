@@ -69,6 +69,7 @@ public static class AiProposalEndpoints
             AiProposalError.Invalid => (StatusCodes.Status422UnprocessableEntity, HostMessages.Account.ProposalInvalid),
             AiProposalError.LimitReached => (StatusCodes.Status409Conflict, HostMessages.Account.ProposalLimit),
             AiProposalError.Expired => (StatusCodes.Status409Conflict, HostMessages.Account.ProposalExpired),
+            AiProposalError.KeyRevoked => (StatusCodes.Status409Conflict, HostMessages.Account.ProposalKeyRevoked),
             AiProposalError.AlreadyDecided => (StatusCodes.Status409Conflict, HostMessages.Account.ProposalDecided),
             _ => (StatusCodes.Status409Conflict, HostMessages.Account.ProposalChanged),
         };

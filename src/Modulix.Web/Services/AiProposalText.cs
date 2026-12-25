@@ -104,9 +104,13 @@ public static class AiProposalText
     {
         "Changed" => new(Reload: true, AddChangedHint: true, BlockApprove: false),
         "AlreadyDecided" or "Expired" => new(Reload: true, AddChangedHint: false, BlockApprove: false),
-        "Disabled" => new(Reload: false, AddChangedHint: false, BlockApprove: true),
+        "Disabled" or "KeyRevoked" => new(Reload: false, AddChangedHint: false, BlockApprove: true),
         _ => new(Reload: false, AddChangedHint: false, BlockApprove: false),
     };
+
+    /// <summary>Onayı kapatan hatanın sayfada kalan uyarısı: iptal edilmiş anahtarda sunucunun iletisi, aksi halde firma ayarı metni.</summary>
+    public static string BlockedWarning(string? code, string message) =>
+        code == "KeyRevoked" ? message : Texts.GetOr("ai.proposals.disabled", "Öneriler bu firmada kapalı. Yöneticiniz açana kadar onaylanamaz.");
 
     /// <summary>Bilinmeyen aksiyon ham anahtarıyla gösterilir.</summary>
     public static string ActionLabel(string key) => key switch

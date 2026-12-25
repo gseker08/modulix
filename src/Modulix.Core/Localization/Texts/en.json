@@ -16424,6 +16424,7 @@
   "host.server.account.proposal-expired": "The suggestion has expired.",
   "host.server.account.proposal-decided": "This suggestion has already been decided.",
   "host.server.account.proposal-changed": "The suggestion or the record has changed; review the current version and approve again.",
+  "host.server.account.proposal-key-revoked": "The access key that left this suggestion has been revoked. The suggestion cannot be approved; you can reject it.",
   "host.server.account.access-key-connector-disabled": "The AI assistant connection is turned off for this company.",
   "host.server.account.access-key-support": "Access keys cannot be created with support access.",
   "host.server.account.access-key-support-revoke": "Access keys cannot be revoked with support access.",

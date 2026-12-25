@@ -15,9 +15,9 @@
     {
         <div class="alert alert-danger" role="alert">@error</div>
     }
-    @if (approveBlocked)
+    @if (approveWarning is not null)
     {
-        <div class="alert alert-warning" role="alert">@Texts.Get("ai.proposals.disabled")</div>
+        <div class="alert alert-warning" role="alert">@approveWarning</div>
     }
     @if (stale)
     {
@@ -122,7 +122,7 @@
                 }
                 @if (actions.CanApprove)
                 {
-                    <button type="button" class="btn btn-primary" disabled="@(busy || !namesReady || approveBlocked)" aria-busy="@(busy ? "true" : "false")" @onclick="ApproveAsync">@Texts.Get("ai.proposals.approve")</button>
+                    <button type="button" class="btn btn-primary" disabled="@(busy || !namesReady || approveWarning is not null)" aria-busy="@(busy ? "true" : "false")" @onclick="ApproveAsync">@Texts.Get("ai.proposals.approve")</button>
                 }
             </div>
         }
@@ -141,8 +141,8 @@
     private bool namesReady;
     private bool stale;
 
-    // Firma ayarı sayfa açıkken kapalı çıktıysa onay, sayfa ömrünce kapalı kalır.
-    private bool approveBlocked;
+    // Firma ayarı kapalı ya da anahtar iptal edilmiş çıktıysa onay, bu öneri açık kaldıkça kapalıdır; metin kalıcı uyarıdır.
+    private string? approveWarning;
 
     private string Url => $"/api/account/ai-proposals/{Id}";
 
@@ -157,6 +157,7 @@
 
         loadedId = Id;
         (proposal, error, busy, namesReady, stale, loading) = (null, null, false, false, false, true);
+        approveWarning = null;
         Guid requested = Id;
         ApiResult<AiProposalDto> result = await Api.GetAsync<AiProposalDto>(Url);
         if (requested != Id)
@@ -225,7 +226,7 @@
         string message = result.Error ?? Texts.Get("api.error.unexpected");
         if (failure.BlockApprove)
         {
-            approveBlocked = true;
+            approveWarning = AiProposalText.BlockedWarning(result.Code, message);
             Toasts.Error(message);
             return;
         }

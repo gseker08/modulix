@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Api.Auth;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Tenancy;
 using Modulix.Infrastructure.Identity;
@@ -39,6 +40,16 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>
     }
 
     // ---- 1. Mutlu yol ----
+
+    // Kapsam sabitleri üç yerde durur (Web yalnızca Shared'a başvurabilir); ayrışırsa anahtar sessizce yanlış yetkiyle davranır.
+    [Fact]
+    public void Scope_constants_are_identical_in_shared_infrastructure_and_api()
+    {
+        Assert.Equal(AccessKeyScopes.McpRead, AccessKeyScopeNames.Read);
+        Assert.Equal(AccessKeyScopes.McpPropose, AccessKeyScopeNames.Propose);
+        Assert.Equal(AccessKeyScopes.McpRead, AccessKeyAuthentication.ReadScope);
+        Assert.Equal(AccessKeyScopes.McpPropose, AccessKeyAuthentication.ProposeScope);
+    }
 
     [Fact]
     public async Task Happy_path_lists_tools_calls_whoami_audits_and_marks_last_use()

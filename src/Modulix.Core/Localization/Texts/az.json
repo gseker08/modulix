@@ -16424,6 +16424,7 @@
   "host.server.account.proposal-expired": "Təklifin müddəti bitib.",
   "host.server.account.proposal-decided": "Bu təklif barədə artıq qərar verilib.",
   "host.server.account.proposal-changed": "Təklif və ya qeyd dəyişib; cari halı yoxlayıb yenidən təsdiqləyin.",
+  "host.server.account.proposal-key-revoked": "Bu təklifi göndərən giriş açarı ləğv edilib. Təklif təsdiqlənə bilməz; onu rədd edə bilərsiniz.",
   "host.server.account.access-key-connector-disabled": "Süni intellekt köməkçisi bağlantısı bu şirkətdə söndürülüb.",
   "host.server.account.access-key-support": "Dəstək girişi ilə giriş açarı yaradıla bilməz.",
   "host.server.account.access-key-support-revoke": "Dəstək girişi ilə giriş açarı ləğv edilə bilməz.",
