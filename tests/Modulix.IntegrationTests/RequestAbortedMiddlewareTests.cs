@@ -4,27 +4,48 @@ using Modulix.Api.Observability;
 
 namespace Modulix.IntegrationTests;
 
-/// <summary>İstemcinin iptal ettiği isteğin istisnası yutulur (499); iptal edilmemiş isteğinki aynen yükselir. Veritabanı istemez.</summary>
+/// <summary>
+/// İstemcinin iptal ettiği isteğin iptal kaynaklı istisnası yutulur (499); iptal edilmemiş isteğinki ve iptalle açıklanamayan
+/// istisna aynen yükselir. Veritabanı istemez.
+/// </summary>
 public sealed class RequestAbortedMiddlewareTests
 {
     [Fact]
-    public async Task An_exception_on_an_aborted_request_becomes_499()
+    public async Task A_cancellation_on_an_aborted_request_becomes_499()
     {
-        var context = new DefaultHttpContext { RequestAborted = new CancellationToken(canceled: true) };
+        DefaultHttpContext context = new() { RequestAborted = new CancellationToken(canceled: true) };
 
-        await Middleware().InvokeAsync(context);
+        await Middleware(new OperationCanceledException()).InvokeAsync(context);
 
         Assert.Equal(StatusCodes.Status499ClientClosedRequest, context.Response.StatusCode);
     }
 
     [Fact]
-    public async Task An_exception_on_a_live_request_is_rethrown()
+    public async Task A_broken_connection_on_an_aborted_request_becomes_499()
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new() { RequestAborted = new CancellationToken(canceled: true) };
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Middleware().InvokeAsync(context));
+        await Middleware(new InvalidOperationException("Sarmalanmış", new IOException("Bağlantı koptu."))).InvokeAsync(context);
+
+        Assert.Equal(StatusCodes.Status499ClientClosedRequest, context.Response.StatusCode);
     }
 
-    private static RequestAbortedMiddleware Middleware() =>
-        new(_ => throw new InvalidOperationException("Operation cancelled by user."), NullLogger<RequestAbortedMiddleware>.Instance);
+    [Fact]
+    public async Task An_unrelated_exception_on_an_aborted_request_is_rethrown()
+    {
+        DefaultHttpContext context = new() { RequestAborted = new CancellationToken(canceled: true) };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Middleware(new InvalidOperationException("Gerçek hata.")).InvokeAsync(context));
+    }
+
+    [Fact]
+    public async Task An_exception_on_a_live_request_is_rethrown()
+    {
+        DefaultHttpContext context = new();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Middleware(new OperationCanceledException()).InvokeAsync(context));
+    }
+
+    private static RequestAbortedMiddleware Middleware(Exception exception) =>
+        new(_ => throw exception, NullLogger<RequestAbortedMiddleware>.Instance);
 }

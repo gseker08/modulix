@@ -66,7 +66,7 @@ else if (Session.IsSignedIn)
 
         if (twoFactorRefused is null)
         {
-            var probe = await Api.GetAsync<System.Text.Json.JsonElement>("/api/platform/modules");
+            ApiResult<System.Text.Json.JsonElement> probe = await Api.GetAsync<System.Text.Json.JsonElement>("/api/platform/modules");
             twoFactorRefused = probe.Code == "two-factor-required";
         }
     }
