@@ -13,6 +13,7 @@ using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
 using Modulix.Modules.Orders;
 using Modulix.Modules.Orders.Domain;
+using Modulix.Modules.Support;
 using Modulix.Shared.Account;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
@@ -20,6 +21,7 @@ using Modulix.Shared.Marketing;
 using Modulix.Shared.Orders;
 using Modulix.Shared.Records;
 using Modulix.Shared.Settings;
+using Modulix.Shared.Support;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -116,7 +118,7 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
     private static readonly string[] AddedTypes =
     [
         "crm.quote", "crm.product", "crm.competitor", "logistics.trip", "logistics.lane", "orders.order", "orders.delivery",
-        "warehouse.stock-item", "warehouse.facility", "fleet.vehicle", "fleet.maintenance", "marketing.campaign",
+        "warehouse.stock-item", "warehouse.facility", "fleet.vehicle", "fleet.maintenance", "marketing.campaign", "support.ticket",
     ];
 
     [Fact]
@@ -136,8 +138,6 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         var all = await CallAsync(s.Keyed, s.Key, "list_record_types", new JsonObject());
         // Eklenen her tür listede.
         Assert.Subset(TypeKeys(all.Json!).ToHashSet(), AddedTypes.ToHashSet());
-        // Destek modülü açıkken de talep türü beyanlı değildir.
-        Assert.DoesNotContain("support.ticket", TypeKeys(all.Json!));
 
         var (_, key) = await MemberKeyAsync(s, [LeadsRead], Scope.All);
         var limited = await CallAsync(s.Keyed, key, "list_record_types", new JsonObject());
@@ -256,6 +256,94 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
 
         var adminGet = await CallAsync(s.Keyed, s.Key, "get_record", new JsonObject { ["type"] = "crm.product", ["id"] = product.Id.ToString() });
         Assert.NotNull(Prop(Prop(adminGet.Json!, "values")!, "cost"));
+    }
+
+    // ---- 2c. Destek talebi: başvuran bilgisi ayrı izne bağlı ----
+
+    [Fact]
+    public async Task Support_ticket_is_found_and_returned_with_reporter_fields_but_without_internal_notes()
+    {
+        var s = await StartAsync(modules: ["support"]);
+        string email = NewReporterAddress();
+        TicketDto ticket = await CreateTicketAsync(s.Admin, email);
+        string note = $"ICNOT{Guid.NewGuid():N}";
+        var added = await s.Admin.PostAsJsonAsync($"/api/support/tickets/{ticket.Id}/messages", new AddTicketMessageRequest("note", note));
+        Assert.True(added.IsSuccessStatusCode, await added.Content.ReadAsStringAsync());
+        // Not gerçekten kayıtlı; aşağıdaki yokluk denetimi boşa geçmez.
+        Assert.Contains(note, await s.Admin.GetStringAsync($"/api/support/tickets/{ticket.Id}/messages"), StringComparison.Ordinal);
+
+        await AssertSearchAndGetAsync(s, "support.ticket", ticket.Id);
+        var search = await CallAsync(s.Keyed, s.Key, "search_records", new JsonObject { ["type"] = "support.ticket", ["search"] = email });
+        Assert.False(search.IsError, search.Text);
+        Assert.Single(Records(search.Json!));
+        var get = await CallAsync(s.Keyed, s.Key, "get_record", new JsonObject { ["type"] = "support.ticket", ["id"] = ticket.Id.ToString() });
+        Assert.False(get.IsError, get.Text);
+        JsonNode values = Prop(get.Json!, "values")!;
+        Assert.Equal(ReporterName, Prop(values, "reporterName")!.GetValue<string>());
+        Assert.Equal(email, Prop(values, "reporterEmail")!.GetValue<string>());
+        Assert.Equal(ReporterPhone, Prop(values, "reporterPhone")!.GetValue<string>());
+        Assert.Equal(TicketDescription, Prop(values, "description")!.GetValue<string>());
+        Assert.DoesNotContain(note, get.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(note, search.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Support_reporter_fields_are_hidden_without_the_reporter_permission()
+    {
+        var s = await StartAsync(modules: ["support"]);
+        string email = NewReporterAddress();
+        TicketDto ticket = await CreateTicketAsync(s.Admin, email);
+        var (_, key) = await MemberKeyAsync(s, [SupportModule.Permissions.TicketsRead], Scope.All);
+
+        var get = await CallAsync(s.Keyed, key, "get_record", new JsonObject { ["type"] = "support.ticket", ["id"] = ticket.Id.ToString() });
+        Assert.False(get.IsError, get.Text);
+        var search = await CallAsync(s.Keyed, key, "search_records", new JsonObject { ["type"] = "support.ticket" });
+        Assert.False(search.IsError, search.Text);
+        Assert.Single(Records(search.Json!));
+        foreach (string text in new[] { get.Text, search.Text })
+        {
+            Assert.DoesNotContain(email, text, StringComparison.Ordinal);
+        }
+
+        foreach (JsonNode values in new[] { Prop(get.Json!, "values")!, Prop(Records(search.Json!).Single(), "values")! })
+        {
+            Assert.Null(Prop(values, "reporterName"));
+            Assert.Null(Prop(values, "reporterEmail"));
+            Assert.Null(Prop(values, "reporterPhone"));
+        }
+
+        // Arama ve süzgeç değeri ele vermez.
+        var byEmail = await CallAsync(s.Keyed, key, "search_records", new JsonObject { ["type"] = "support.ticket", ["search"] = email });
+        Assert.False(byEmail.IsError, byEmail.Text);
+        Assert.Empty(Records(byEmail.Json!));
+        var filtered = await CallAsync(s.Keyed, key, "search_records",
+            new JsonObject { ["type"] = "support.ticket", ["filters"] = new JsonObject { ["reporterEmail"] = email } });
+        Assert.True(filtered.IsError, filtered.Text);
+
+        // Talep okuma izni olmayan üye türü hiç okuyamaz.
+        var (_, outsiderKey) = await MemberKeyAsync(s, [LeadsRead], Scope.All);
+        var denied = await CallAsync(s.Keyed, outsiderKey, "get_record", new JsonObject { ["type"] = "support.ticket", ["id"] = ticket.Id.ToString() });
+        Assert.True(denied.IsError);
+        Assert.DoesNotContain(TicketSubject, denied.Text, StringComparison.Ordinal);
+        var deniedSearch = await CallAsync(s.Keyed, outsiderKey, "search_records", new JsonObject { ["type"] = "support.ticket" });
+        Assert.True(deniedSearch.IsError);
+        Assert.Null(deniedSearch.Json);
+    }
+
+    [Fact]
+    public async Task Another_tenants_key_cannot_get_or_search_a_support_ticket()
+    {
+        var a = await StartAsync(modules: ["support"]);
+        var b = await StartAsync(modules: ["support"]);
+        string email = NewReporterAddress();
+        TicketDto ticketB = await CreateTicketAsync(b.Admin, email);
+
+        var get = await CallAsync(a.Keyed, a.Key, "get_record", new JsonObject { ["type"] = "support.ticket", ["id"] = ticketB.Id.ToString() });
+        Assert.True(get.IsError);
+        Assert.DoesNotContain(TicketSubject, get.Text, StringComparison.Ordinal);
+        var search = await CallAsync(a.Keyed, a.Key, "search_records", new JsonObject { ["type"] = "support.ticket", ["search"] = email });
+        Assert.False(search.IsError, search.Text);
+        Assert.Empty(Records(search.Json!));
     }
 
     // ---- 3. list_record_types ve kapalı modül ----
@@ -418,7 +506,6 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
 
     [Theory]
     [InlineData("core.tenant-setting")]
-    [InlineData("support.ticket")]
     [InlineData("crm.quote-line")]
     [InlineData("warehouse.stock-balance")]
     [InlineData("marketing.segment")]
@@ -620,6 +707,21 @@ public sealed class McpRecordToolsTests : IClassFixture<ModulixApiFactory>
         var get = await CallAsync(s.Keyed, s.Key, "get_record", new JsonObject { ["type"] = type, ["id"] = id.ToString() });
         Assert.False(get.IsError, $"{type}: {get.Text}");
         Assert.Equal(type, Prop(get.Json!, "type")!.GetValue<string>());
+    }
+
+    private const string TicketSubject = "Bağlayıcı kargo gecikmesi";
+    private const string TicketDescription = "Sipariş edilen ürün henüz ulaşmadı.";
+    private const string ReporterName = "Zübeyde Başvuran";
+    private const string ReporterPhone = "+90 555 987 65 43";
+
+    private static string NewReporterAddress() => $"basvuran-{Guid.NewGuid():N}@musteri.example.test";
+
+    private static async Task<TicketDto> CreateTicketAsync(HttpClient client, string email)
+    {
+        var response = await client.PostAsJsonAsync("/api/support/tickets", new SaveTicketRequest(
+            Subject: TicketSubject, Description: TicketDescription, ReporterName: ReporterName, ReporterEmail: email, ReporterPhone: ReporterPhone));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<TicketDto>())!;
     }
 
     private static async Task<ProductDto> CreateProductAsync(HttpClient client, decimal? cost = null)
