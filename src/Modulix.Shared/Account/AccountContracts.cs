@@ -48,18 +48,25 @@ public sealed record RecoveryCodesResponse(IReadOnlyList<string> Codes);
 // Kişisel erişim anahtarı (ADR-0047 Ek A): dış yapay zekâ asistanı bağlayıcısı için /api/account/access-keys.
 
 /// <summary>Listedeki anahtar. Ham anahtar ve özeti hiçbir zaman dönmez; <see cref="Hint"/> son 4 karakterdir.</summary>
-public sealed record AccessKeyDto(Guid Id, string Name, string Hint, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked);
+public sealed record AccessKeyDto(Guid Id, string Name, string Hint, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked, string Scope);
 
 /// <summary>Yönetici görünümü: firmadaki bir erişim anahtarı (özet ve ham değer yoktur; ipucu son 4 karakterdir).</summary>
 public sealed record TenantAccessKeyDto(
     Guid Id, string Name, string Hint, string OwnerName, string? OwnerEmail, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
-    DateTimeOffset? LastUsedAt, bool Revoked, bool IsMine);
+    DateTimeOffset? LastUsedAt, bool Revoked, bool IsMine, string Scope);
 
 /// <summary>Bağlayıcı durumu: firma ayarı açık mı, MCP adresi, kişi başına etkin anahtar sınırı. <see cref="McpUrl"/> boşsa adres yapılandırılmamıştır.</summary>
-public sealed record AccessKeyStatusDto(bool Enabled, string McpUrl, int MaxActive);
+public sealed record AccessKeyStatusDto(bool Enabled, string McpUrl, int MaxActive, bool ProposalsEnabled);
 
-/// <summary><see cref="Days"/>: 30, 90 ya da 365.</summary>
-public sealed record CreateAccessKeyRequest(string Name, int Days);
+/// <summary>Erişim anahtarı kapsamları. İkisi de iş kaydı yazdırmaz; <see cref="Propose"/> ek olarak öneri bırakabilir.</summary>
+public static class AccessKeyScopeNames
+{
+    public const string Read = "mcp.read";
+    public const string Propose = "mcp.propose";
+}
+
+/// <summary><see cref="Days"/>: 30, 90 ya da 365. <see cref="Scope"/>: <see cref="AccessKeyScopeNames"/> değeri; boşsa yalnız okuma.</summary>
+public sealed record CreateAccessKeyRequest(string Name, int Days, string? Scope = null);
 
 /// <summary><see cref="Key"/> ham anahtardır; yalnızca bu yanıtta görünür.</summary>
 public sealed record CreateAccessKeyResponse(Guid Id, string Key, DateTimeOffset ExpiresAt);

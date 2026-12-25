@@ -59,6 +59,7 @@ public sealed class TenantAccessKeyTests : IClassFixture<ModulixApiFactory>
         Assert.Equal(first.Key[^4..], dto.Hint);
         Assert.Equal(member.Email, dto.OwnerEmail);
         Assert.False(dto.IsMine);
+        Assert.Equal("mcp.read", dto.Scope);
         Assert.Contains(list, k => k.Id == second.Id);
 
         using var keyClient = NewKeyClient();

@@ -37,7 +37,19 @@ public static class McpEndpoints
         services.AddMcpServer()
             .WithHttpTransport(options => options.Stateless = true)
             .WithTools<ModulixMcpTools>()
-            .WithTools<McpRecordTools>();
+            .WithTools<McpRecordTools>()
+            .WithTools<McpProposalTools>()
+            // Öneri aracı yalnız öneri kapsamlı anahtara listelenir. Bu yetki denetimi değildir: doğrudan çağrıyı servis reddeder.
+            .WithRequestFilters(filters => filters.AddListToolsFilter(next => async (context, cancellationToken) =>
+            {
+                var result = await next(context, cancellationToken);
+                if (context.User?.FindFirstValue(ModulixClaimTypes.AccessKeyScope) != AccessKeyAuthentication.ProposeScope)
+                {
+                    result.Tools = [.. result.Tools.Where(t => t.Name != McpProposalTools.ProposeFollowUpName)];
+                }
+
+                return result;
+            }));
 
         services.AddSingleton<IAuthorizationHandler, McpAccessHandler>();
         services.AddAuthorizationBuilder().AddPolicy(AuthorizationPolicy, policy => policy
@@ -165,7 +177,7 @@ public sealed class McpAccessHandler : AuthorizationHandler<McpAccessRequirement
     }
 }
 
-/// <summary>MCP araçları. Hepsi salt okunurdur; her çağrı denetim kaydına yazılır (girdi ve yanıt metni yazılmaz).</summary>
+/// <summary>Kimlik aracı (salt okunur). Hiçbir MCP aracı iş kaydı yazmaz (<see cref="McpProposalTools"/> yalnız öneri bırakır); her çağrı denetim kaydına yazılır (girdi ve yanıt metni yazılmaz).</summary>
 [McpServerToolType]
 public sealed class ModulixMcpTools
 {

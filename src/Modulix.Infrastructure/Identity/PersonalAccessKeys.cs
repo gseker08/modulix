@@ -8,12 +8,12 @@ using Modulix.Infrastructure.Persistence;
 namespace Modulix.Infrastructure.Identity;
 
 /// <summary>Anahtar listesi satırı; özet ve ham değer içermez.</summary>
-public sealed record AccessKeyInfo(Guid Id, string Name, string Hint, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked);
+public sealed record AccessKeyInfo(Guid Id, string Name, string Hint, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked, string Scope);
 
 /// <summary>Yönetici listesi satırı: sahibin görünen adı ve e-postası dahil; özet ve ham değer içermez.</summary>
 public sealed record TenantAccessKeyInfo(
     Guid Id, Guid UserId, string Name, string Hint, string OwnerName, string? OwnerEmail,
-    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked);
+    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt, bool Revoked, string Scope);
 
 /// <summary>Yönetici iptalinin sonucu: anahtarın sahibi ve adı (bildirim ve denetim için).</summary>
 public sealed record RevokedAccessKey(Guid UserId, string Name, string OwnerName, string? OwnerEmail);
@@ -157,7 +157,7 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
                 join u in db.Users.AsNoTracking() on k.UserId equals u.Id
                 where k.TenantId == tenantId
                 orderby k.CreatedAt descending
-                select new TenantAccessKeyInfo(k.Id, k.UserId, k.Name, k.Hint, u.DisplayName, u.Email, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.RevokedAt != null))
+                select new TenantAccessKeyInfo(k.Id, k.UserId, k.Name, k.Hint, u.DisplayName, u.Email, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.RevokedAt != null, k.Scope))
             .Take(200)
             .ToListAsync(cancellationToken);
         return list;
@@ -218,5 +218,5 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
     }
 
     private AccessKeyInfo ToInfo(AccessKey k) =>
-        new(k.Id, k.Name, k.Hint, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.RevokedAt is not null);
+        new(k.Id, k.Name, k.Hint, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.RevokedAt is not null, k.Scope);
 }

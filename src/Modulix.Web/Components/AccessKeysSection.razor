@@ -27,7 +27,7 @@
         {
             <div class="alert alert-info" role="note">
                 <p>@Texts.Get("account.accessKeys.kvkk")</p>
-                <p class="mb-0">@Texts.Get("account.accessKeys.safety")</p>
+                <p class="mb-0">@Texts.Get(status.ProposalsEnabled ? "account.accessKeys.safety.proposals" : "account.accessKeys.safety")</p>
             </div>
 
             @if (createdKey is not null)
@@ -56,7 +56,22 @@
                             </select>
                             <FieldError Field="days" Errors="errors" />
                         </div>
+                        @if (status.ProposalsEnabled)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label" for="akScope">@Texts.Get("account.accessKeys.scope")</label>
+                                <select id="akScope" class="form-select" @bind="scope">
+                                    <option value="@AccessKeyScopeNames.Read">@Texts.Get("account.accessKeys.scope.read")</option>
+                                    <option value="@AccessKeyScopeNames.Propose">@Texts.Get("account.accessKeys.scope.propose")</option>
+                                </select>
+                                <FieldError Field="scope" Errors="errors" />
+                            </div>
+                        }
                     </div>
+                    @if (status.ProposalsEnabled && scope == AccessKeyScopeNames.Propose)
+                    {
+                        <div class="alert alert-warning" role="note">@Texts.Get("account.accessKeys.scope.proposeNote")</div>
+                    }
                     <div class="form-text mb-2">@Texts.Get("account.accessKeys.limit", status.MaxActive)</div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary" disabled="@(busy || name.Trim().Length == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("account.accessKeys.create")</button>
@@ -85,6 +100,7 @@
                         <div>
                             <strong>@key.Name</strong>
                             <span class="badge @StateClass(key) ms-1">@StateText(key)</span>
+                            <span class="badge ms-1">@Texts.Get(key.Scope == AccessKeyScopeNames.Propose ? "account.accessKeys.scope.propose" : "account.accessKeys.scope.read")</span>
                             <div class="text-muted small">
                                 <code>mxk_…@key.Hint</code> ·
                                 @Texts.Get("account.accessKeys.meta", CrmLabels.Time(key.CreatedAt), CrmLabels.Time(key.ExpiresAt),
@@ -117,7 +133,7 @@
                     }
                 </p>
                 <p>@Texts.Get("account.accessKeys.guide.header") <code>Authorization: Bearer &lt;anahtar&gt;</code></p>
-                <p>@Texts.Get("account.accessKeys.guide.reads")</p>
+                <p>@Texts.Get("account.accessKeys.guide.reads") @Texts.Get(status.ProposalsEnabled ? "account.accessKeys.guide.proposals" : "account.accessKeys.guide.readOnly")</p>
                 <ol class="setup-steps">
                     <li>@Texts.Get("account.accessKeys.guide.step1")</li>
                     <li>@Texts.Get("account.accessKeys.guide.step2")</li>
@@ -134,6 +150,7 @@
     private string? createdKey;
     private string name = string.Empty;
     private int days = 90;
+    private string scope = AccessKeyScopeNames.Read;
     private string? notice;
     private bool failed;
     private bool busy;
@@ -166,13 +183,14 @@
     {
         busy = true;
         notice = null;
-        ApiResult<CreateAccessKeyResponse> result = await Api.PostAsync<CreateAccessKeyResponse>("/api/account/access-keys", new CreateAccessKeyRequest(name.Trim(), days));
+        ApiResult<CreateAccessKeyResponse> result = await Api.PostAsync<CreateAccessKeyResponse>("/api/account/access-keys", new CreateAccessKeyRequest(name.Trim(), days, status?.ProposalsEnabled == true ? scope : null));
         busy = false;
         errors = result.FieldErrors;
         if (result.Value is { } created)
         {
             createdKey = created.Key;
             name = string.Empty;
+            scope = AccessKeyScopeNames.Read;
             await LoadKeysAsync();
         }
         else

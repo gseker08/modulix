@@ -41,7 +41,7 @@ public static class AccessKeyEndpoints
         }
 
         IReadOnlyList<AccessKeyInfo> list = await keys.ListAsync(userId, current.TenantId, ct);
-        return Results.Ok(list.Select(k => new AccessKeyDto(k.Id, k.Name, k.Hint, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.Revoked)).ToList());
+        return Results.Ok(list.Select(k => new AccessKeyDto(k.Id, k.Name, k.Hint, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, k.Revoked, k.Scope)).ToList());
     }
 
     // Salt okunur durum: destek üyeliği de okuyabilir. Firma yalnızca oturumdaki tenant bağlamından gelir.
@@ -53,6 +53,9 @@ public static class AccessKeyEndpoints
         }
 
         bool enabled = await settings.GetValueAsync(CoreModule.SettingKeys.AiConnectorEnabled, ct) == CoreModule.SettingValues.Yes;
+
+        bool proposals = enabled
+            && await settings.GetValueAsync(CoreModule.SettingKeys.AiProposalsEnabled, ct) == CoreModule.SettingValues.Yes;
 
         string mcpUrl;
         try
@@ -66,7 +69,7 @@ public static class AccessKeyEndpoints
         }
 
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new AccessKeyStatusDto(enabled, mcpUrl, PersonalAccessKeys.MaxActivePerUser));
+        return Results.Ok(new AccessKeyStatusDto(enabled, mcpUrl, PersonalAccessKeys.MaxActivePerUser, proposals));
     }
 
     private static async Task<IResult> CreateAsync(
@@ -90,10 +93,23 @@ public static class AccessKeyEndpoints
             return LocalizedProblems.Problem(StatusCodes.Status409Conflict, HostMessages.Account.AccessKeyConnectorDisabled);
         }
 
+        // Kapsam yalnız üretimde seçilir; mevcut anahtar sonradan yükseltilmez.
+        string scope = request.Scope ?? AccessKeyScopeNames.Read;
+        if (scope is not (AccessKeyScopeNames.Read or AccessKeyScopeNames.Propose))
+        {
+            return LocalizedProblems.Problem(StatusCodes.Status422UnprocessableEntity, HostMessages.Account.AccessKeyInvalidScope);
+        }
+
+        if (scope == AccessKeyScopeNames.Propose
+            && await settings.GetValueAsync(CoreModule.SettingKeys.AiProposalsEnabled, ct) != CoreModule.SettingValues.Yes)
+        {
+            return LocalizedProblems.Problem(StatusCodes.Status409Conflict, HostMessages.Account.AccessKeyProposalsDisabled);
+        }
+
         IssuedAccessKey issued;
         try
         {
-            issued = await keys.IssueAsync(user.Id, current.TenantId, request.Name, request.Days, ct);
+            issued = await keys.IssueAsync(user.Id, current.TenantId, request.Name, request.Days, scope, ct);
         }
         catch (AccessKeyException ex)
         {
@@ -106,10 +122,10 @@ public static class AccessKeyEndpoints
         }
 
         await audit.RecordAsync(user, AuditAction.AccessKeyCreated, [current.TenantId], AuthEndpoints.Client(http), ct,
-            details: new JsonObject { ["accessKeyId"] = issued.Key.Id, ["name"] = issued.Key.Name, ["days"] = request.Days });
+            details: new JsonObject { ["accessKeyId"] = issued.Key.Id, ["name"] = issued.Key.Name, ["days"] = request.Days, ["scope"] = scope });
 
         // Bildirim e-postası ham anahtarı içermez; hata anahtarı bozmaz.
-        await AccessKeyMails.Create(http).SendCreatedAsync(user, issued.Key.Name, issued.Key.ExpiresAt, ct);
+        await AccessKeyMails.Create(http).SendCreatedAsync(user, issued.Key.Name, issued.Key.ExpiresAt, issued.Key.Scope, ct);
 
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new CreateAccessKeyResponse(issued.Key.Id, issued.RawKey, issued.Key.ExpiresAt));
