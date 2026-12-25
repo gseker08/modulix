@@ -53,7 +53,7 @@ korunur: EF global query filter + SQL Server Row-Level Security. İşletim ayrı
 
 Tek EF bağlamı vardır: `ModulixDbContext` (kimlik ve platform tabloları dahil). Her bağlantı açılışında aktif tenant oturuma yazılır, RLS onu uygular; aktif tenant yoksa hiçbir tenant satırı görünmez ve yazılamaz; istemci tenant seçemez. `MembershipId` taşıyan tenant tabloları (`core.MembershipRoles`, `core.TeamMembers`, `core.MembershipCompanies`) `platform.Memberships`'e bileşik yabancı anahtarla bağlıdır.
 
-Şifreler repo kökündeki `.env` dosyasındadır. Bu dosya ilk çalıştırmada rastgele şifrelerle oluşturulur ve git'e gönderilmez. Uygulama bağlantı cümlelerini `dotnet user-secrets` üzerinden okur (`Modulix` = app, `ModulixMigrations` = migrator); kod deposunda şifre bulunmaz.
+Şifreler repo kökündeki `.env` dosyasındadır. Bu dosya ilk çalıştırmada rastgele şifrelerle oluşturulur ve git'e gönderilmez. Uygulama bağlantı cümlelerini `dotnet user-secrets` üzerinden okur (`Modulix` = app, `ModulixMigrations` = migrator); kod deposunda şifre bulunmaz. Migrator bağlantısını web sürecine vermeyin: sunucu onsuz açılır, onu yalnızca `migrate`, `tenant-export`, `tenant-delete` ve `audit-archive` komutları ister. Compose'da bu komutlar `api-cli` servisiyle çalışır (`docker compose run --rm api-cli migrate`; ayrıntı `docs/tenant-isletim.md`).
 
 **SSMS ile bağlanmak:** Sunucu `localhost,14333`, SQL Server Authentication, kullanıcı `sa`, şifre `.env` içindeki `MSSQL_SA_PASSWORD`. Bağlantı penceresinde "Trust server certificate" seçin.
 

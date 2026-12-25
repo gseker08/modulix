@@ -50,7 +50,7 @@ var builder = WebApplication.CreateBuilder(args);
 if (args.Contains("migrate", StringComparer.OrdinalIgnoreCase))
 {
     // Platform ve tenant zincirleri aynı veritabanına uygulanır (ADR-0020); modül tabloları modele girsin diye katalog verilir.
-    var migrationsConnection = RequiredConnectionString(builder.Configuration, PersistenceSetup.MigrationsConnectionName);
+    var migrationsConnection = MigrationsConnectionCheck.Require(builder.Configuration);
     await PersistenceSetup.MigrateAsync(migrationsConnection, ModuleCatalog.Create(ModulixModules.Create()));
     Console.WriteLine("Migration'lar uygulandı.");
 
@@ -67,7 +67,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddModulixPersistence(
     RequiredConnectionString(builder.Configuration, PersistenceSetup.AppConnectionName),
-    RequiredConnectionString(builder.Configuration, PersistenceSetup.MigrationsConnectionName));
+    // Migration bağlantısı web sunucusu için isteğe bağlıdır; isteyen komutlar aşağıda ayrıca denetler.
+    builder.Configuration.GetConnectionString(PersistenceSetup.MigrationsConnectionName));
 // Özelleştirme sınırları (ADR-0041 K7): yapılandırma verilmezse sınırsız; sınır gerekirse "Customization:Limits" altına yazılır.
 builder.Services.AddSingleton(builder.Configuration.GetSection("Customization:Limits").Get<Modulix.Core.Customization.CustomizationLimits>()
     ?? new Modulix.Core.Customization.CustomizationLimits());
@@ -166,6 +167,8 @@ if (args.Contains(PlatformAdministratorCommand.Name, StringComparer.OrdinalIgnor
 //   dotnet run --project src/Modulix.Api -- tenant-delete acme --confirm acme
 if (TenantDataCommand.Matches(args))
 {
+    // Komut dizin oluşturmadan ya da veri okumadan önce denetlenir.
+    MigrationsConnectionCheck.Require(app.Configuration);
     Console.WriteLine(await TenantDataCommand.RunAsync(app.Services, args));
     return;
 }
@@ -174,6 +177,7 @@ if (TenantDataCommand.Matches(args))
 //   dotnet run --project src/Modulix.Api -- audit-archive
 if (AuditArchiveCommand.Matches(args))
 {
+    MigrationsConnectionCheck.Require(app.Configuration);
     var (archiveOutput, archived) = await AuditArchiveCommand.RunAsync(app.Services);
     Console.WriteLine(archiveOutput);
     if (!archived)
@@ -236,6 +240,10 @@ app.UseMiddleware<Modulix.Api.Observability.RequestAbortedMiddleware>();
 
 // Geliştirme dışında anahtarlar sertifikasız açıkta kalacaksa sunucu başlamaz; yukarıdaki komutlar bu denetime girmez.
 await DataProtectionSetup.EnsureKeysProtectedAsync(app);
+
+// Yüksek yetkili migration bağlantısı web sürecine verilmişse (Development dışında) uyarılır; engellenmez.
+MigrationsConnectionCheck.WarnIfExposed(
+    app.Environment.IsDevelopment(), app.Services.GetRequiredService<ModulixDatabaseOptions>(), app.Logger);
 
 // Gövdesiz API hata yanıtları (401, 403, 404, 405, 429…) da ProblemDetails taşır; arayüz sayfaları etkilenmez.
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api => api.UseStatusCodePages());
@@ -324,7 +332,7 @@ if (seedCertificate is not null)
 app.Run();
 
 static string RequiredConnectionString(IConfiguration configuration, string name) =>
-    configuration.GetConnectionString(name) is { Length: > 0 } value
+    configuration.GetConnectionString(name) is { } value && !string.IsNullOrWhiteSpace(value)
         ? value
         : throw new InvalidOperationException(
             $"ConnectionStrings:{name} bulunamadı. Önce scripts\\db-up.ps1 çalıştırın.");
