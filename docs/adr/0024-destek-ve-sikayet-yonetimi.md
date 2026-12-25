@@ -123,6 +123,7 @@ Müşteriye görünen yanıt (`Public/Outbound`), müşteriden gelen mesaj kayd�
 | İzin | Anlam | Temsilci | Lider | Yönetici | İzleyici |
 |---|---|:-:|:-:|:-:|:-:|
 | `support.tickets.read` | Talepleri, tarihçeyi, dış mesajları görür | ✓ | ✓ | ✓ | ✓ |
+| `support.ticket-reporters.read` | Başvuran adı, e-postası ve telefonunu görür ve düzenler | ✓ | ✓ | ✓ | ✓ |
 | `support.tickets.create` | Talep açar | ✓ | ✓ | ✓ | |
 | `support.tickets.write` | Düzenler, sınıflandırır, işleme alır, bekletir | ✓ | ✓ | ✓ | |
 | `support.tickets.take` | Atanmamışı üzerine alır | ✓ | ✓ | ✓ | |
@@ -136,6 +137,8 @@ Müşteriye görünen yanıt (`Public/Outbound`), müşteriden gelen mesaj kayd�
 | `support.notes.write` | İç not yazar | ✓ | ✓ | ✓ | |
 | `support.internal.read` | İç notları okur | ✓ | ✓ | ✓ | |
 | `support.settings.manage` | Kuyruk/kategori yönetimi | | | ✓ | |
+
+**Başvuran bilgisi (hassas alan, 25 Aralık 2026):** `reporterName`, `reporterEmail`, `reporterPhone` `support.ticket-reporters.read` iznine bağlıdır (temsilci, lider, yönetici, izleyici, `support.integration` ve gelen posta sistem kimliği taşır; migration `SupportReporterPermission` izni `support.tickets.read` veren mevcut rollere ekler). İzni olmayan kullanıcıya değerler liste, detay, dışa aktarma ve denetim görünümünde dönmez; serbest arama başvuran adı/e-postasında yapılmaz, `reporterEmail`/`reporterPhone` süzgeci reddedilir, mükerrer denetimi yalnızca müşteri eşleşmesi döner; dolu değer yazmak reddedilir, boş gönderim kayıtlı değeri korur. Bu yüzden izinsiz kullanıcı müşterisiz ve kişisiz talep açamaz. Platform destek erişimi hassas izinleri almadığından bu alanları göremez. Birleştirme "aynı başvuran" kuralını sunucuda uygular, değerleri göstermez.
 
 Rol şablonları: `support.agent` (kapsam Ekip), `support.lead` (Ekip), `support.manager` (Tümü), `support.viewer` (Tümü, iç not yok). "Tenant yöneticisi" sistem rolüyle tüm izinleri alır. Portal müşterisi ve dışa aktarma/silme/birleştirme izinleri ilgili dilimlerde eklenir. Platform yöneticisine talep içeriği erişimi **verilmez**: modül yalnızca tenant üyeliği ve RLS ile çalışır, mevcut denetlenebilir destek erişimi modeline (Y1.3) dokunulmamıştır.
 

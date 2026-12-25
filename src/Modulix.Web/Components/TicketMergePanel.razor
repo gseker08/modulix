@@ -60,8 +60,11 @@
         loadedFor = Ticket.Id;
         var query = new List<string> { $"excludeId={Ticket.Id}", $"subject={Uri.EscapeDataString(Ticket.Subject)}" };
         if (Ticket.PartyId is { } party) { query.Add($"partyId={party}"); }
-        if (!string.IsNullOrWhiteSpace(Ticket.ReporterEmail)) { query.Add($"reporterEmail={Uri.EscapeDataString(Ticket.ReporterEmail)}"); }
-        if (!string.IsNullOrWhiteSpace(Ticket.ReporterPhone)) { query.Add($"reporterPhone={Uri.EscapeDataString(Ticket.ReporterPhone)}"); }
+        if (Session.Can(SupportAccess.TicketReportersRead))
+        {
+            if (!string.IsNullOrWhiteSpace(Ticket.ReporterEmail)) { query.Add($"reporterEmail={Uri.EscapeDataString(Ticket.ReporterEmail)}"); }
+            if (!string.IsNullOrWhiteSpace(Ticket.ReporterPhone)) { query.Add($"reporterPhone={Uri.EscapeDataString(Ticket.ReporterPhone)}"); }
+        }
         candidates = (await Api.GetAsync<List<TicketDuplicateDto>>($"/api/support/tickets/duplicates?{string.Join('&', query)}")).Value ?? [];
     }
 

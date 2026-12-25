@@ -51,7 +51,7 @@ internal sealed class TicketMerge(IRecordPipeline pipeline, TicketWorkflowGate g
             return Invalid("targetId", SupportMessages.Merge.TargetUnavailable);
         }
 
-        var rule = MergeRules.Can(FactsOf(source.Value!), FactsOf(target.Value!));
+        var rule = MergeRules.Can(await FactsOfAsync(sourceId, cancellationToken), await FactsOfAsync(targetId, cancellationToken));
         if (!rule.Allowed)
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, rule.Message ?? SupportMessages.Rule.MergeNotAllowed, [new RecordFieldError(rule.Code ?? "status", rule.Message ?? SupportMessages.Rule.MergeNotAllowed)]);
@@ -97,8 +97,14 @@ internal sealed class TicketMerge(IRecordPipeline pipeline, TicketWorkflowGate g
         }
     }
 
-    private static MergeFacts FactsOf(RecordData t) =>
-        new(t.Id, TicketWorkflow.Text(t, "status") ?? TicketStatus.New, TicketWorkflow.Id(t, "partyId"), TicketWorkflow.Text(t, "reporterEmail"), TicketWorkflow.Text(t, "reporterPhone"));
+    /// <summary>
+    /// "Aynı başvuran" kuralı varlıktan okur: boru hattının kaydında başvuran alanları izni olmayana maskelidir. Kayıtların görünürlüğü
+    /// çağıran tarafından önceden boru hattıyla doğrulanmıştır; değerler yanıta ya da hata iletisine girmez.
+    /// </summary>
+    private Task<MergeFacts> FactsOfAsync(Guid id, CancellationToken cancellationToken) =>
+        context.Data.Set<SupportTicket>().AsNoTracking().Where(t => t.Id == id)
+            .Select(t => new MergeFacts(t.Id, t.Status, t.PartyId, t.ReporterEmail, t.ReporterPhone))
+            .SingleAsync(cancellationToken);
 
     private static string Truncate(string value) => value.Length > SupportTicket.ReasonMaxLength ? value[..SupportTicket.ReasonMaxLength] : value;
 

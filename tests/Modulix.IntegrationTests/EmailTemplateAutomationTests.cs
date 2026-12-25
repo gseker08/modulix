@@ -86,7 +86,7 @@ public sealed class EmailTemplateAutomationTests(CrmAutomationFixture fixture) :
         Setup s = await SetUpAsync();
         TemplateDto template = await CreateTemplateAsync(s.Client, "Talep", Ticket,
             new TemplateTextDto("tr", "Talep {{alan.number}}", "<p>{{alan.subject}} / {{alan.status}} / {{alan.reporterName}}</p>"));
-        ModulixUser agent = await MemberAsync(s, [SupportModule.Permissions.TicketsRead]);
+        ModulixUser agent = await MemberAsync(s, [SupportModule.Permissions.TicketsRead, SupportModule.Permissions.TicketReportersRead]);
         await PublishAsync(s, SupportModule.ModuleKey, Ticket, new FieldChangedTrigger([$"{Ticket}.subject"]), template.Id, agent.Id);
         TicketDto ticket = await ReadAsync<TicketDto>(
             await s.Client.PostAsJsonAsync("/api/support/tickets", new SaveTicketRequest(Subject: "Arıza", ReporterName: "Ali Veli")),
@@ -101,6 +101,27 @@ public sealed class EmailTemplateAutomationTests(CrmAutomationFixture fixture) :
         Assert.Contains("Ali Veli", queued.HtmlBody);
         Assert.Equal(2, (await RunsAsync(s)).Count);
         Assert.All(await RunsAsync(s), r => Assert.Equal(AutomationRunStatus.Succeeded, r.Status));
+    }
+
+    [Fact]
+    public async Task The_reporter_name_stays_empty_for_a_recipient_without_the_reporter_permission()
+    {
+        Setup s = await SetUpAsync();
+        TemplateDto template = await CreateTemplateAsync(s.Client, "Talep", Ticket,
+            new TemplateTextDto("tr", "Talep {{alan.number}}", "<p>{{alan.subject}} / Başvuran [{{alan.reporterName}}]</p>"));
+        ModulixUser agent = await MemberAsync(s, [SupportModule.Permissions.TicketsRead]);
+        await PublishAsync(s, SupportModule.ModuleKey, Ticket, new FieldChangedTrigger([$"{Ticket}.subject"]), template.Id, agent.Id);
+        TicketDto ticket = await ReadAsync<TicketDto>(
+            await s.Client.PostAsJsonAsync("/api/support/tickets", new SaveTicketRequest(Subject: "Arıza", ReporterName: "Ali Veli")),
+            HttpStatusCode.Created);
+
+        await ChangeSubjectAsync(s, ticket.Id, "Arıza bir");
+
+        QueuedEmail queued = Assert.Single(await QueuedAsync(s));
+        Assert.Equal(agent.Email, queued.ToAddress);
+        Assert.Contains("[]", queued.HtmlBody);
+        Assert.DoesNotContain("Ali Veli", queued.HtmlBody);
+        Assert.DoesNotContain("Ali Veli", queued.TextBody);
     }
 
     [Fact]

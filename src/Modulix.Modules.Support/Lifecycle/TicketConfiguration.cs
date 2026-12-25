@@ -36,6 +36,13 @@ internal sealed class TicketDuplicates(IRecordPipeline pipeline, SupportStoreCon
             return RecordResult<IReadOnlyList<DuplicateCandidate>>.Fail(RecordErrorCode.ValidationFailed, SupportMessages.Duplicate.ProbeRequired, [new RecordFieldError("partyId", SupportMessages.Duplicate.ApplicantRequired)]);
         }
 
+        // Başvuran bilgisini göremeyen çağıran e-posta/telefonla eşleştiremez (eşleşme değeri sezdirir); yalnızca müşteri eşleşmesi döner.
+        if (!await context.Permissions.HasPermissionAsync(SupportModule.Permissions.TicketReportersRead, cancellationToken))
+        {
+            email = null;
+            phone = null;
+        }
+
         var found = new Dictionary<Guid, (RecordData Data, string Reason)>();
         foreach (var (filter, value, reason) in new[]
         {

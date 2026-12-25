@@ -9,6 +9,7 @@ using Modulix.Core.Email;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Email;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Modules.Support.Domain;
 
 namespace Modulix.IntegrationTests;
 
@@ -54,6 +55,19 @@ public sealed class InboundMailReceiverTests(ModulixApiFactory factory) : IClass
         Assert.Equal(1, second.ProcessedCount);
         Assert.Equal(0, second.ConsecutiveFailures);
         Assert.NotNull(second.LastSyncAt);
+    }
+
+    [Fact]
+    public async Task The_mail_system_identity_stores_the_reporter_name_and_address()
+    {
+        Box box = await EstablishedBoxAsync();
+        reader.Script(box.Host, validity: 7).Add(1, Mail("b-1", "basvuran@musteri.example", "Kargom gelmedi"));
+
+        await RunAsync(box.TenantId);
+
+        using IServiceScope scope = factory.OpenScope(box.TenantId);
+        SupportTicket ticket = await scope.ServiceProvider.GetRequiredService<ModulixDbContext>().Set<SupportTicket>().AsNoTracking().SingleAsync();
+        Assert.Equal(("Müşteri", "basvuran@musteri.example"), (ticket.ReporterName, ticket.ReporterEmail));
     }
 
     [Fact]

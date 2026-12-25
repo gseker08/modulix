@@ -163,6 +163,12 @@ internal sealed class SupportTicketRecordStore(SupportStoreContext context) : Su
         source.Where(t => t.Subject.Contains(term) || t.Number.Contains(term)
             || (t.ReporterName != null && t.ReporterName.Contains(term)) || (t.ReporterEmail != null && t.ReporterEmail.Contains(term)));
 
+    /// <summary>Başvuran bilgisini göremeyen çağıranın araması yalnızca konu ve numarada yapılır; eşleşme de değeri ele vermez.</summary>
+    protected override async Task<IQueryable<SupportTicket>> SearchAsync(IQueryable<SupportTicket> source, string term, CancellationToken cancellationToken) =>
+        await Context.Permissions.HasPermissionAsync(SupportModule.Permissions.TicketReportersRead, cancellationToken)
+            ? Search(source, term)
+            : source.Where(t => t.Subject.Contains(term) || t.Number.Contains(term));
+
     /// <summary>Atanmamış talep (sorumlusuz) kuyrukta herkes tarafından görünür; sahipli talep sahibin veri kapsamına göre görünür.</summary>
     protected override IQueryable<SupportTicket> ScopeToOwners(IQueryable<SupportTicket> source, IReadOnlySet<Guid> owners)
     {

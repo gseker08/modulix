@@ -130,7 +130,7 @@ internal abstract class SupportRecordStore<TEntity>(SupportStoreContext context)
 
         if (query.Search is { } term)
         {
-            source = Search(source, term);
+            source = await SearchAsync(source, term, cancellationToken);
         }
 
         foreach (var (key, value) in query.CustomFilters ?? new Dictionary<string, string>())
@@ -257,6 +257,10 @@ internal abstract class SupportRecordStore<TEntity>(SupportStoreContext context)
     }
 
     protected abstract IQueryable<TEntity> Search(IQueryable<TEntity> source, string term);
+
+    /// <summary>Arama çağıranın iznine göre daralacaksa (hassas alanda arama değeri sezdirir) alt sınıf bunu ezer.</summary>
+    protected virtual Task<IQueryable<TEntity>> SearchAsync(IQueryable<TEntity> source, string term, CancellationToken cancellationToken) =>
+        Task.FromResult(Search(source, term));
 
     private IQueryable<TEntity> ApplyFilters(IQueryable<TEntity> source, IReadOnlyDictionary<string, string>? filters)
     {

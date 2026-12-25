@@ -154,7 +154,10 @@
                         }
                         else
                         {
-                            <span>@(ticket.ReporterName ?? "—") <span class="badge stage-open">@Texts.Get("support.detail.customerUndefined")</span></span>
+                            <span>
+                                @if (Session.Can(SupportAccess.TicketReportersRead)) { @(ticket.ReporterName ?? "—") }
+                                <span class="badge stage-open">@Texts.Get("support.detail.customerUndefined")</span>
+                            </span>
                         }
                     </dd>
                     @if (ticket.ReporterEmail is { Length: > 0 }) { <dt>@Texts.Get("support.reporterEmail")</dt><dd>@ticket.ReporterEmail</dd> }
