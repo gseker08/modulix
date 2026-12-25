@@ -217,6 +217,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// İstemcinin iptal ettiği isteğin istisnası hata sayılmaz; hata işleyicisinin içinde, diğer ara katmanların önünde durur.
+app.UseMiddleware<Modulix.Api.Observability.RequestAbortedMiddleware>();
+
 DataProtectionSetup.WarnIfKeysUnprotected(app);
 
 // Gövdesiz API hata yanıtları (401, 403, 404, 405, 429…) da ProblemDetails taşır; arayüz sayfaları etkilenmez.

@@ -47,7 +47,10 @@ public sealed class SessionState
     /// <summary>Platform ekibini yönetebilir (Owner); yalnızca menüyü ve düğmeleri gizlemek içindir, sunucu her istekte denetler.</summary>
     public bool IsPlatformOwner => User?.PlatformRoles?.Contains(PlatformRoleNames.Owner) == true;
 
-    /// <summary>Platform hesabı iki adımlı doğrulama açmadan platform uçlarını kullanamaz (sunucuda zorunlu).</summary>
+    /// <summary>
+    /// Platform hesabının iki adımlı doğrulaması kapalı. Sunucu zorunlu tutuyorsa platform uçlarını kullanamaz; zorunlu olup
+    /// olmadığını <c>PlatformGate</c> sunucunun yanıtından öğrenir.
+    /// </summary>
     public bool PlatformNeedsTwoFactor => IsPlatformAdministrator && User?.TwoFactorEnabled != true;
 
     /// <summary>

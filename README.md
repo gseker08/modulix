@@ -145,7 +145,7 @@ Geçerli izin = kullanıcının rollerindeki izinler ∩ tenant için açık mod
 | `GET /api/roles/scope-types` | Kapsamı ayarlanabilen kayıt türleri ve platformun koyduğu tavan (`maxScope`, yoksa `null`) | `core.roles.manage` |
 | `GET`/`PUT /api/memberships/{id}/roles` | Bir üyeliğin rolleri (yönetici olmayan, izinleri ve kapsamı kendisinde olmayan rolü veremez ya da alamaz; davette de aynı kural, 403) | `core.users.manage` |
 
-Örnek veride her iki firmada da bütün modüller açıktır (Beta, Acme üyelerinin yerine geçen kendi üyeleriyle aynı bölümlerden geçer); örnek kullanıcıların hepsi kendi tenant'larında "Yönetici" (sistem) rolündedir, yalnızca Beta'daki murat@ (Sürücü), esra@ (Muhasebe) ve okan@ (Depo Görevlisi) yönetici değildir ve dar yetkili kendi rollerini taşır.
+Örnek veride her iki firmada da bütün modüller açıktır (Beta, Acme üyelerinin yerine geçen kendi üyeleriyle aynı bölümlerden geçer); örnek kullanıcıların hepsi kendi tenant'larında "Yönetici" (sistem) rolündedir, yalnızca Beta'daki murat@ (Sürücü), esra@ (Muhasebe) ve okan@ (Depo Görevlisi) yönetici değildir ve dar yetkili kendi rollerini taşır. Firma kurulumu her demo firmasında yalnızca rol menüsündeki kayıt türlerini okuyabilen bir saha rolü de oluşturur (Acme "Saha Personeli", Beta "Sürücü Koordinatörü", Boyss "Depo Görevlisi", hepsi salt okuma) ve bunu kök departmana değil, alt departmanlara miras açık olarak "Operasyon" departmanına bağlar; eski kurulumda kök departmanda duran geniş yetkili rol `seed` yeniden çalıştırılınca düzeltilir.
 
 ### Kullanım ve plan
 
@@ -1076,7 +1076,7 @@ Kayıttan PDF belge üretmek için ayrı şablon türü (e-posta şablonundan ba
 ### E-posta imzaları — dilim d1b (sunucu)
 
 - **İmza türleri:** firmada tek **kuruluş imzası** ve kullanıcı başına çok (en çok 10) **kullanıcı imzası**; kullanıcının biri varsayılandır (ilk imza kendiliğinden varsayılan olur). Gövde HTML'i yazarken temizlenir; imzada yalnızca `{{gonderen.ad}}` ve `{{gonderen.eposta}}` kullanılabilir (başka alan 400).
-- **Uçlar** (`/api/templates/signatures`): `GET|PUT|DELETE /organization` (okuma `core.templates.read`, yazma `core.signatures.manage`; `PUT` yoksa oluşturur, varsa gövdede `version` ister, `DELETE ?version=`); kendi imzalarım `GET|POST /mine`, `PUT|DELETE /mine/{id}`, `PUT /mine/{id}/default` (`core.templates.read`, etkin üyelik ve ayar; başkasının imzası 404, eski sürüm ve eşzamanlı varsayılan çakışması 409). Yeni varsayılan aynı işlemde eskisini kaldırır.
+- **Uçlar** (`/api/templates/signatures`): `GET|PUT|DELETE /organization` (okuma `core.templates.read`, yazma `core.signatures.manage`; imza tanımlı değilse `GET` 204 döner; `PUT` yoksa oluşturur, varsa gövdede `version` ister, `DELETE ?version=`); kendi imzalarım `GET|POST /mine`, `PUT|DELETE /mine/{id}`, `PUT /mine/{id}/default` (`core.templates.read`, etkin üyelik ve ayar; başkasının imzası 404, eski sürüm ve eşzamanlı varsayılan çakışması 409). Yeni varsayılan aynı işlemde eskisini kaldırır.
 - **Ayar:** "Kullanıcılar kendi imzasını tanımlayabilsin" (`core.signatures.user-enabled`, varsayılan Evet). Hayır iken kullanıcı imzası yazılamaz (403) ve e-postalara eklenmez; kayıtlar silinmez, ayar açılınca geçerli olur.
 - **Kullanım:** doldurma sırasında kullanıcının varsayılan imzası (ayar açıksa), yoksa kuruluş imzası eklenir; `{{gonderen.imza}}` varsa orada, yoksa gövdenin sonunda. İmzadaki gönderen alanları kodlanarak doldurulur.
 - **Denetim:** yazmalar `core.email-signature` kaydına (gövde içeriği olmadan); deneme e-postası gönderimi de şablonun denetim kaydına yazılır.

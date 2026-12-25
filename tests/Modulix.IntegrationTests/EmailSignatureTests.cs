@@ -30,7 +30,7 @@ public sealed class EmailSignatureTests(ModulixApiFactory factory) : IClassFixtu
     public async Task Organization_signature_is_created_updated_read_and_deleted()
     {
         Setup setup = await SetUpAsync();
-        Assert.Equal(HttpStatusCode.NotFound, (await setup.Client.GetAsync($"{Api}/organization")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await setup.Client.GetAsync($"{Api}/organization")).StatusCode);
 
         SignatureDto created = await ReadAsync<SignatureDto>(await setup.Client.PutAsJsonAsync($"{Api}/organization",
             new SaveSignatureRequest(null, "<p>Saygılarımla, {{gonderen.ad}}</p>")), HttpStatusCode.OK);
@@ -44,7 +44,7 @@ public sealed class EmailSignatureTests(ModulixApiFactory factory) : IClassFixtu
 
         Assert.Equal(updated.Id, (await ReadAsync<SignatureDto>(await setup.Client.GetAsync($"{Api}/organization"), HttpStatusCode.OK)).Id);
         Assert.Equal(HttpStatusCode.NoContent, (await setup.Client.DeleteAsync($"{Api}/organization?version={updated.Version}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await setup.Client.GetAsync($"{Api}/organization")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await setup.Client.GetAsync($"{Api}/organization")).StatusCode);
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public sealed class EmailSignatureTests(ModulixApiFactory factory) : IClassFixtu
         await a.Client.PutAsJsonAsync($"{Api}/organization", new SaveSignatureRequest(null, "<p>A kuruluş</p>"));
 
         Assert.Empty(await ReadAsync<List<SignatureDto>>(await b.Client.GetAsync($"{Api}/mine"), HttpStatusCode.OK));
-        Assert.Equal(HttpStatusCode.NotFound, (await b.Client.GetAsync($"{Api}/organization")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await b.Client.GetAsync($"{Api}/organization")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.Client.PutAsync($"{Api}/mine/{mine.Id}/default", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.Client.DeleteAsync($"{Api}/mine/{mine.Id}?version={mine.Version}")).StatusCode);
 

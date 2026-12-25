@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject SessionState Session
 @inject NavigationManager Navigation
+@inject ApiClient Api
 
 @if (!Session.IsLoaded)
 {
@@ -14,15 +15,18 @@ else if (Session.IsSignedIn)
     {
         <div class="alert alert-warning">@Texts.Get("platform.gate.denied")</div>
     }
+    else if (Session.PlatformNeedsTwoFactor && twoFactorRefused is null)
+    {
+        <LoadingState />
+    }
+    else if (Session.PlatformNeedsTwoFactor && twoFactorRefused == true)
+    {
+        <div class="alert alert-warning" role="alert">
+            @((MarkupString)Texts.Get("platform.gate.twoFactor", "<a href=\"hesabim\">", "</a>"))
+        </div>
+    }
     else
     {
-        @if (Session.PlatformNeedsTwoFactor)
-        {
-            <div class="alert alert-warning" role="alert">
-                @((MarkupString)Texts.Get("platform.gate.twoFactor", "<a href=\"hesabim\">", "</a>"))
-            </div>
-        }
-
         @ChildContent
     }
 }
@@ -30,17 +34,41 @@ else if (Session.IsSignedIn)
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
+    // Sunucu iki adımlı doğrulaması kapalı hesabı reddediyor mu (null: henüz bilinmiyor). Zorunluluk sunucu yapılandırmasıdır
+    // (Platform:RequireTwoFactor); istemci bunu ucuz bir platform okumasının yanıtından öğrenir.
+    private bool? twoFactorRefused;
+
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += OnChanged;
         await Session.EnsureLoadedAsync();
         Redirect();
+        await ProbeTwoFactorAsync();
     }
 
     private void OnChanged()
     {
         Redirect();
-        InvokeAsync(StateHasChanged);
+        InvokeAsync(async () =>
+        {
+            await ProbeTwoFactorAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task ProbeTwoFactorAsync()
+    {
+        if (!Session.IsLoaded || !Session.PlatformNeedsTwoFactor)
+        {
+            twoFactorRefused = null;
+            return;
+        }
+
+        if (twoFactorRefused is null)
+        {
+            var probe = await Api.GetAsync<System.Text.Json.JsonElement>("/api/platform/modules");
+            twoFactorRefused = probe.Code == "two-factor-required";
+        }
     }
 
     private void Redirect()
