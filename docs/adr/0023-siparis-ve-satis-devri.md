@@ -21,7 +21,7 @@ Etiketler: **Var** (kodda ve testte doğrulandı), **Kısmen var**, **Yok**, **D
 | Teslimat ve hizmet başlangıcı | **Yok** | — | — | `Fulfillment` kayıtları: kalem bazlı teslimat, hizmet başlangıcı, ayrı izleme | Operasyon işi |
 | Müşteri kazanımı sonrası onboarding | **Yok** | `grep onboarding`: yalnızca bir yorum/metin eşleşmesi; modül, tablo, şablon yok | Sahiplik tanımsız | Onboarding bu epic'te **kurulmaz**; sahiplik kuralı: sipariş devrinden doğan operasyon görevleri operasyon işine aittir, müşteriye yönelik eğitim/belge toplama ileride onboarding modülünün işidir | Yok |
 | Aktivite altyapısı | Var | `CRM Activities`, `IFollowUpActivities` (`Core.Contracts/Activities`), `IActivityLinkTarget`, `ContractLinkTarget` | Sipariş bağlantı hedefi yok | `OrderLinkTarget`, devir/gecikme takip aktiviteleri işaret satırıyla bir kez | Sipariş modülü |
-| Belge/dosya | **Yok** (genel depo) | Teklif ve sözleşme PDF'i veritabanında `byte[]` (`QuoteDocument`, sözleşme belgeleri); genel dosya eki altyapısı yok (yol haritası Ç4) | Teslim kanıtı için dosya yükleme yok | Teslim kanıtı: belge **özeti (SHA-256) ve adı** kaydedilir, içerik sipariş modülünde küçük bir kanıt tablosuna konur (boyut sınırı, tenant'a bağlı); genel dosya deposu Ç4'e bırakılır ve bu sınırlama belgelenir | Teslimat |
+| Belge/dosya | **Yok** (genel depo) | Teklif ve sözleşme PDF'i veritabanında `byte[]` (`QuoteDocument`, sözleşme belgeleri); genel dosya eki altyapısı yok (yol haritası Ç4) | Teslim kanıtı için dosya yükleme yok | Teslim kanıtı: belge **özeti (SHA-256) ve adı** kaydedilir, içerik sipariş modülünde küçük bir kanıt tablosuna konur (boyut sınırı, tenant'a bağlı); genel dosya deposu Ç4'e bırakılır ve bu sınırlama belgelenir (sonradan ADR-0040 ile içerik ortak depoya alındı) | Teslimat |
 | Bildirim | Kısmen var | `IEmailQueue`, `AssignmentEmailSubscriber`; uygulama içi bildirim merkezi yok | Uygulama içi bildirim yok | Aktivite + e-posta kuyruğu kullanılır; yeni bildirim kanalı kurulmaz | Yok |
 | Raporlama | Kısmen var | `QuoteReport`, `ContractDashboard` örnek | Sipariş raporu yok | `OrderDashboard`: para birimi bazında ayrı toplam | Sipariş modülü |
 | Katalog, paket, fiyat listesi | Var | `CatalogEntities.cs` (`Product.Kind` Product/Service, `ChargeType`, `DeliveryMode`, `ServiceDurationMinutes`), `PricingEntities.cs`, `QuoteLine.ParentStableKey/Role` | `AcceptedQuoteLine` ürün türünü, paket üst anahtarını, indirimi taşımaz | Sözleşmeyi genişlet: kalem türü (ürün/hizmet), üst kalem, liste/indirim bilgisi | Yok |
@@ -91,7 +91,7 @@ Geçişler sunucuda doğrulanır (`OrderTransitions.Can`); arayüz aynı kuralı
 
 ## 3. Sınırlamalar (baştan bilinen)
 
-- Genel dosya depolama (Ç4) yoktur; teslim kanıtı küçük, sınırlı bir tabloda tutulur.
+- Teslim kanıtının üst verisi küçük, sınırlı bir tabloda, içeriği ortak dosya deposunda tutulur (ADR-0040; eski satırlar taşınana kadar sütundadır).
 - Sözleşme bağlantısı kimlik ve numara referansıdır; çapraz modül doğrulaması yoktur.
 - Onboarding, destek, finans ve stok bağlantıları kurulmaz.
 - Kur dönüşümü yoktur; farklı para birimleri ayrı gösterilir, toplanmaz.
@@ -164,7 +164,7 @@ Dilim 6 doğrulaması: 3 yeni birim testi (ortalama hesabı), 3 yeni entegrasyon
 
 - İstisnai (geçerliliği dolmuş teklifin) dönüşümü ve özel yetkisi desteklenmez.
 - Siparişe ekip ve business unit aktarımı yoktur (satış sorumlusu ve firma kapsamı vardır); operasyon ekibi serbest metindir (ekip lookup'ı yok).
-- Operasyon işine belge eklenmez; genel dosya deposu (Ç4) olmadığından yalnızca teslim kanıtı küçük bir tabloda tutulur.
+- Operasyon işine belge eklenmez; yalnızca teslim kanıtı eklenir (içerik ortak dosya deposunda, ADR-0040).
 - Kur dönüşümü yoktur; farklı para birimleri ayrı gösterilir, toplanmaz.
 - Arayüz metinleri yalnızca Türkçedir (TR/EN altyapısı ayrı iş kalemidir).
 - Başlangıç ön koşulları hizmet şablonunun ilk üç görevinden okunur; müşteri başlangıç onayı serbest metin kişidir.

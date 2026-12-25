@@ -450,7 +450,7 @@
             await stream.CopyToAsync(buffer);
             var url = $"/api/orders/deliveries/{d.Id}/evidence?fileName={Uri.EscapeDataString(file.Name)}";
             var result = await Api.PutBytesAsync<DeliveryViewDto>(url, buffer.ToArray(), file.ContentType);
-            Report(result.IsSuccess, Texts.Get("orders.fulfillment-page.msg.evidence-added"), result.Error);
+            Report(result.IsSuccess, Texts.Get("orders.fulfillment-page.msg.evidence-added"), result.FieldErrors.GetValueOrDefault("file")?.FirstOrDefault() ?? result.Error);
         }
         catch (IOException)
         {

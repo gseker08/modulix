@@ -19648,6 +19648,7 @@
   "sysjobs.job.accounting.e-documents": "Send e-documents",
   "sysjobs.job.marketing.send": "Run marketing sends",
   "sysjobs.job.marketing.journey-entry": "Process journey entries",
+  "sysjobs.job.orders.evidence-move": "Move old delivery evidence to file storage",
   "sysjobs.job.orders.jobs": "Order lifecycle jobs",
   "sysjobs.job.support.jobs": "Support ticket SLA and reminder jobs",
   "sysjobs.server.not-found": "Job not found.",
