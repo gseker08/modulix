@@ -245,21 +245,42 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
 
             try
             {
+                await EnsureOrderAccountAsync(api, order, companyId, ct);
                 JsonNode draft = (await api.PostAsync($"{Api}/sales-invoices/from-order", new
                 {
                     orderId = order["id"]!.GetValue<Guid>(), companyId, invoiceDate = context.Today.AddDays(-2 - created), notes = "Siparişten oluşturuldu.",
                 }, ct))!;
-                if (created == 0)
+                // Kur yoksa dövizli kesim başarısız olabilir; taslak kalır ve sayıya dahildir.
+                if (created++ == 0)
                 {
                     await api.PostAsync($"{Api}/sales-invoices/{Id(draft)}/issue", new { version = Version(draft) }, ct);
                 }
-
-                created++;
             }
             catch (DemoSeedException)
             {
-                // Siparişin firması bu şirkette cari değil ya da faturalanacak kalem kalmamış: sıradaki sipariş denenir.
+                // Cari açılamadı, faturalanacak kalem kalmamış ya da kur yok: sıradaki sipariş denenir.
             }
+        }
+    }
+
+    /// <summary>Siparişin firmasının bu şirkette sipariş para biriminde carisi yoksa o para biriminde müşteri carisi açar.</summary>
+    private static async Task EnsureOrderAccountAsync(DemoApi api, JsonNode order, Guid companyId, CancellationToken ct)
+    {
+        string partyId = order["values"]!["partyId"]!.GetValue<string>();
+        string currency = order["values"]!["currency"]!.GetValue<string>();
+        JsonNode accounts = (await api.GetAsync($"/api/records/{AccountKey}?partyId={partyId}&pageSize=50", ct))!;
+        bool exists = accounts["items"]!.AsArray().Any(a =>
+            a!["values"]!["currency"]!.GetValue<string>() == currency && Guid.Parse(a["values"]!["companyId"]!.GetValue<string>()) == companyId);
+        if (!exists)
+        {
+            await WriteAsync(api, AccountKey, new JsonObject
+            {
+                ["partyId"] = partyId,
+                ["companyId"] = companyId.ToString(),
+                ["currency"] = currency,
+                ["isCustomer"] = true,
+                ["paymentTermDays"] = 30,
+            }, ct);
         }
     }
 

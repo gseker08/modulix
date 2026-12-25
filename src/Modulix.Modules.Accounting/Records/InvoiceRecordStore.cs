@@ -269,8 +269,7 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
         }
 
         string kind = entity.Kind;
-        if (IsPurchase && entity.SupplierDocumentNo is { } documentNo && await Context.Data.Set<Invoice>().AsNoTracking()
-                .AnyAsync(i => i.Id != entity.Id && i.AccountId == entity.AccountId && i.Kind == kind && i.SupplierDocumentNo == documentNo, cancellationToken))
+        if (IsPurchase && entity.SupplierDocumentNo is { } documentNo && await DocumentNumberTakenAsync(entity, kind, documentNo, cancellationToken))
         {
             errors.Add(new RecordFieldError("supplierDocumentNo", AccountingMessages.Invoice.SupplierDocumentTaken));
         }
@@ -286,6 +285,20 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
         }
 
         Recalculate(entity);
+    }
+
+    /// <summary>
+    /// Karşı tarafın belge numarası cariye değil firmaya göre tektir: aynı şirkette firmanın bütün carilerine (para birimi başına bir cari)
+    /// bakılır. Veritabanı dizini yalnız cari bazındadır.
+    /// </summary>
+    protected Task<bool> DocumentNumberTakenAsync(Invoice entity, string kind, string documentNo, CancellationToken cancellationToken)
+    {
+        IQueryable<Account> accounts = Context.Data.Set<Account>().AsNoTracking();
+        IQueryable<Guid> siblings = accounts
+            .Where(a => a.CompanyId == entity.CompanyId && accounts.Any(own => own.Id == entity.AccountId && own.PartyId == a.PartyId))
+            .Select(a => a.Id);
+        return Context.Data.Set<Invoice>().AsNoTracking()
+            .AnyAsync(i => i.Id != entity.Id && siblings.Contains(i.AccountId) && i.Kind == kind && i.SupplierDocumentNo == documentNo, cancellationToken);
     }
 
     /// <summary>

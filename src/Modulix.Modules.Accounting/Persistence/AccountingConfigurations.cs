@@ -46,7 +46,7 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         builder.HasOne<Party>().WithMany().HasForeignKey(a => new { a.TenantId, a.PartyId })
             .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(a => new { a.TenantId, a.CompanyId, a.PartyId }).IsUnique().HasDatabaseName("UX_Accounts_Party");
+        builder.HasIndex(a => new { a.TenantId, a.CompanyId, a.PartyId, a.Currency }).IsUnique().HasDatabaseName("UX_Accounts_PartyCurrency");
         builder.HasIndex(a => new { a.TenantId, a.CompanyId, a.Code }).IsUnique().HasFilter("[Code] IS NOT NULL").HasDatabaseName("UX_Accounts_Code");
         builder.HasIndex(a => new { a.TenantId, a.CompanyId, a.Status }).HasDatabaseName("IX_Accounts_Status");
     }

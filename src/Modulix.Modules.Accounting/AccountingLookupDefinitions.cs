@@ -29,8 +29,8 @@ public static class AccountingLookupDefinitions
 
     private static readonly string[] PartyLabel = ["name"];
     private static readonly string[] PartySecondary = ["city", "taxNumber"];
-    private static readonly string[] AccountLabel = ["name"];
-    private static readonly string[] AccountSecondary = ["code", "currency"];
+    private static readonly string[] AccountLabel = ["name", "currency"];
+    private static readonly string[] AccountSecondary = ["code"];
 
     public static IReadOnlyList<LookupDefinition> All { get; } =
     [

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
+using Modulix.Core.Contracts.Currency;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Accounting;
 using Modulix.Shared.Auth;
@@ -219,6 +220,95 @@ public class AccountingFromOrderTests(ModulixApiFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task The_account_is_chosen_by_the_order_currency()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto dollarOrder = await ApprovedOrderAsync(admin, s, "USD");
+        OrderDto liraOrder = await ApprovedOrderAsync(admin, s);
+        RecordResponse lira = await CreateAccountAsync(admin, dollarOrder.PartyId);
+
+        // Yalnız TRY carisi varken USD sipariş faturalanmaz; defter değişmez.
+        ValidationProblemDetails missing = await ValidationProblemAsync(await admin.PostAsJsonAsync(FromOrder, new FromOrderRequest(dollarOrder.Id, s.CompanyId)));
+        string message = Assert.Single(missing.Errors["companyId"]);
+        Assert.Contains("USD", message);
+        Assert.Contains("cari açın", message);
+        Assert.Empty((await admin.GetFromJsonAsync<RecordPageResponse>(Sales))!.Items);
+
+        // Erişilemeyen (başka) şirketteki USD cari seçilmez.
+        await CreateAccountAsync(admin, dollarOrder.PartyId, s.OtherCompanyId, "USD");
+        using HttpClient biller = await LoginAsync(s.Biller);
+        Assert.Contains("USD", Assert.Single((await ValidationProblemAsync(await biller.PostAsJsonAsync(FromOrder, new FromOrderRequest(dollarOrder.Id, s.CompanyId)))).Errors["companyId"]));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await biller.PostAsJsonAsync(FromOrder, new FromOrderRequest(dollarOrder.Id, s.OtherCompanyId))).StatusCode);
+
+        RecordResponse dollar = await CreateAccountAsync(admin, dollarOrder.PartyId, currency: "USD");
+        FromOrderPreviewDto preview = await PreviewAsync(admin, new FromOrderRequest(dollarOrder.Id, s.CompanyId));
+        Assert.Equal((dollar.Id, "USD"), (preview.AccountId, preview.Currency));
+        Assert.Contains(preview.Warnings, w => w.Contains("kur"));
+        Assert.Equal(2, preview.Lines.Count);
+        // Reddedilen denemeler deftere yazmamıştır: faturalanan 0, kalan sipariş miktarı kadardır.
+        Assert.All(preview.Lines, l => Assert.Equal((0m, l.OrderedQuantity), (l.BilledQuantity, l.RemainingQuantity)));
+
+        FromOrderPreviewDto liraPreview = await PreviewAsync(admin, new FromOrderRequest(liraOrder.Id, s.CompanyId));
+        Assert.Equal((lira.Id, "TRY"), (liraPreview.AccountId, liraPreview.Currency));
+        Assert.Empty(liraPreview.Warnings);
+
+        // Kur yokken taslak oluşur ama kesilemez; kur girilince kesilir ve yerel tutar dolar.
+        RecordResponse draft = await CreateAsync(admin, new FromOrderRequest(dollarOrder.Id, s.CompanyId));
+        Assert.Equal((dollar.Id.ToString(), "USD"), (draft.Values["accountId"]!.GetValue<string>(), draft.Values["currency"]!.GetValue<string>()));
+        string issue = $"/api/accounting/sales-invoices/{draft.Id}/issue";
+        Assert.True((await ValidationProblemAsync(await admin.PostAsJsonAsync(issue, new IssueInvoiceRequest(draft.Version)))).Errors.ContainsKey("currency"));
+        HttpResponseMessage rate = await admin.PostAsJsonAsync("/api/records/" + CurrencyEntities.ExchangeRate, new RecordWriteRequest(new JsonObject
+        {
+            ["fromCurrency"] = "USD", ["toCurrency"] = "TRY", ["rate"] = 40m,
+            ["validOn"] = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-7)), ["source"] = ExchangeRateSources.Manual,
+        }));
+        Assert.True(rate.StatusCode == HttpStatusCode.Created, await rate.Content.ReadAsStringAsync());
+        HttpResponseMessage issued = await admin.PostAsJsonAsync(issue, new IssueInvoiceRequest(draft.Version));
+        Assert.True(issued.StatusCode == HttpStatusCode.OK, await issued.Content.ReadAsStringAsync());
+        RecordResponse invoice = (await issued.Content.ReadFromJsonAsync<IssueInvoiceResponse>())!.Invoice;
+        Assert.Equal(40m, invoice.Values["exchangeRate"]!.GetValue<decimal>());
+        Assert.Equal(110400m, invoice.Values["grossTotalLocal"]!.GetValue<decimal>());
+
+        // USD faturaya tahsilat yalnız USD cariden; TRY carinin bakiyesi ve ekstresi etkilenmez.
+        JsonObject Receipt(Guid accountId) => new()
+        {
+            ["accountId"] = accountId.ToString(), ["amount"] = 1000m, ["allocations"] = new JsonArray(new JsonObject { ["invoiceId"] = invoice.Id.ToString(), ["amount"] = 1000m }),
+            ["paymentDate"] = Iso(DateOnly.Parse(invoice.Values["invoiceDate"]!.GetValue<string>(), CultureInfo.InvariantCulture)), ["method"] = "bank",
+        };
+        string payments = "/api/records/" + AccountingAccess.ReceiptEntityKey;
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync(payments, new RecordWriteRequest(Receipt(lira.Id)))).StatusCode);
+        HttpResponseMessage paid = await admin.PostAsJsonAsync(payments, new RecordWriteRequest(Receipt(dollar.Id)));
+        Assert.True(paid.StatusCode == HttpStatusCode.Created, await paid.Content.ReadAsStringAsync());
+        Assert.Equal(0m, (await admin.GetFromJsonAsync<RecordResponse>($"{Accounts}/{lira.Id}"))!.Values["balance"]!.GetValue<decimal>());
+        Assert.Equal(1760m, (await admin.GetFromJsonAsync<RecordResponse>($"{Accounts}/{dollar.Id}"))!.Values["balance"]!.GetValue<decimal>());
+    }
+
+    [Fact]
+    public async Task No_account_or_an_unusable_account_in_the_order_currency_is_rejected()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto order = await ApprovedOrderAsync(admin, s, "USD");
+
+        ValidationProblemDetails none = await ValidationProblemAsync(await admin.PostAsJsonAsync(FromOrder + "/preview", new FromOrderRequest(order.Id, s.CompanyId)));
+        Assert.Contains("USD", Assert.Single(none.Errors["companyId"]));
+
+        // Kullanılabilir TRY cari olsa bile pasif ya da müşteri olmayan USD cari yerine ona düşülmez.
+        await CreateAccountAsync(admin, order.PartyId);
+        RecordResponse dollar = await CreateAccountAsync(admin, order.PartyId, currency: "USD");
+        foreach (JsonObject change in new JsonObject[] { new() { ["status"] = "passive" }, new() { ["status"] = "active", ["isCustomer"] = false, ["isSupplier"] = true } })
+        {
+            HttpResponseMessage updated = await admin.PutAsJsonAsync($"{Accounts}/{dollar.Id}", new RecordWriteRequest(change, dollar.Version));
+            Assert.True(updated.StatusCode == HttpStatusCode.OK, await updated.Content.ReadAsStringAsync());
+            dollar = (await updated.Content.ReadFromJsonAsync<RecordResponse>())!;
+            Assert.True((await ValidationProblemAsync(await admin.PostAsJsonAsync(FromOrder, new FromOrderRequest(order.Id, s.CompanyId)))).Errors.ContainsKey("companyId"));
+        }
+
+        Assert.Empty((await admin.GetFromJsonAsync<RecordPageResponse>(Sales))!.Items);
+    }
+
+    [Fact]
     public async Task Another_tenant_cannot_invoice_the_order()
     {
         Setup a = await SetUpAsync();
@@ -301,9 +391,9 @@ public class AccountingFromOrderTests(ModulixApiFactory factory) : IClassFixture
         return line;
     }
 
-    private static async Task<RecordResponse> CreateAccountAsync(HttpClient client, Guid partyId, Guid? companyId = null)
+    private static async Task<RecordResponse> CreateAccountAsync(HttpClient client, Guid partyId, Guid? companyId = null, string currency = "TRY")
     {
-        JsonObject values = new() { ["partyId"] = partyId.ToString(), ["isCustomer"] = true, ["currency"] = "TRY" };
+        JsonObject values = new() { ["partyId"] = partyId.ToString(), ["isCustomer"] = true, ["currency"] = currency };
         if (companyId is { } id)
         {
             values["companyId"] = id.ToString();
@@ -334,17 +424,26 @@ public class AccountingFromOrderTests(ModulixApiFactory factory) : IClassFixture
         return (await response.Content.ReadFromJsonAsync<ValidationProblemDetails>())!;
     }
 
-    private async Task<OrderDto> ApprovedOrderAsync(HttpClient client, Setup s, params (string Name, decimal Quantity, decimal Price)[] lines)
+    private Task<OrderDto> ApprovedOrderAsync(HttpClient client, Setup s, params (string Name, decimal Quantity, decimal Price)[] lines) =>
+        ApproveAsync(client, s, CreateOrderAsync(client, s.CrmCompanyId, lines));
+
+    private Task<OrderDto> ApprovedOrderAsync(HttpClient client, Setup s, string currency) =>
+        ApproveAsync(client, s, CreateOrderAsync(client, s.CrmCompanyId, currency));
+
+    private async Task<OrderDto> ApproveAsync(HttpClient client, Setup s, Task<OrderDto> created)
     {
-        OrderDto order = await CreateOrderAsync(client, s.CrmCompanyId, lines);
+        OrderDto order = await created;
         await TransitionAsync(client, order.Id, "submit-for-approval");
         using HttpClient approver = await LoginAsync(s.Approver);
         return await TransitionAsync(approver, order.Id, "approve");
     }
 
-    private static async Task<OrderDto> CreateOrderAsync(HttpClient client, Guid crmCompanyId, params (string Name, decimal Quantity, decimal Price)[] lines)
+    private static Task<OrderDto> CreateOrderAsync(HttpClient client, Guid crmCompanyId, params (string Name, decimal Quantity, decimal Price)[] lines) =>
+        CreateOrderAsync(client, crmCompanyId, "TRY", lines);
+
+    private static async Task<OrderDto> CreateOrderAsync(HttpClient client, Guid crmCompanyId, string currency, params (string Name, decimal Quantity, decimal Price)[] lines)
     {
-        HttpResponseMessage create = await client.PostAsJsonAsync("/api/crm/quotes", new SaveQuoteRequest("Cihaz ve kurulum teklifi", crmCompanyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        HttpResponseMessage create = await client.PostAsJsonAsync("/api/crm/quotes", new SaveQuoteRequest("Cihaz ve kurulum teklifi", crmCompanyId, Currency: currency, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         QuoteDto quote = (await create.Content.ReadFromJsonAsync<QuoteDto>())!;
         foreach ((string name, decimal quantity, decimal price) in lines.Length > 0 ? lines : [("Sunucu", 2m, 1000m), ("Kurulum", 1m, 300m)])
