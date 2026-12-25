@@ -7,6 +7,7 @@ using Modulix.Modules.Crm;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Files;
+using Modulix.Shared.Settings;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -66,6 +67,49 @@ public class SalesDocumentTests(ModulixApiFactory factory) : IClassFixture<Modul
         Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
         Assert.Equal("Active", (await restored.Content.ReadFromJsonAsync<SalesDocumentDto>())!.Status);
         Assert.NotEqual(Guid.Empty, competitorLink.Id);
+    }
+
+    [Fact]
+    public async Task Competitor_links_are_rejected_while_opportunities_are_closed_but_product_links_work()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var doc = await PostAsync<SalesDocumentDto>(client, Documents, new SaveSalesDocumentRequest("Bölüm belgesi"));
+        var linked = await PostAsync<CompetitorDto>(client, "/api/crm/competitors", new SaveCompetitorRequest("Eski rakip"));
+        var fresh = await PostAsync<CompetitorDto>(client, "/api/crm/competitors", new SaveCompetitorRequest("Yeni rakip"));
+        var product = await ProductAsync(client);
+        var oldLink = await PostAsync<SalesDocumentLinkDto>(client, Links, new SaveSalesDocumentLinkRequest(doc.Id, "Competitor", linked.Id));
+
+        await CloseFeaturesAsync(tenant, "crm.opportunities");
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await client.PostAsJsonAsync(Links, new SaveSalesDocumentLinkRequest(doc.Id, "Competitor", fresh.Id))).StatusCode);
+        await PostAsync<SalesDocumentLinkDto>(client, Links, new SaveSalesDocumentLinkRequest(doc.Id, "Product", product.Id));
+        // Mevcut rakip bağı silinebilir.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{Links}/{oldLink.Id}?version={oldLink.Version}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task List_returns_link_counts_of_the_own_tenant_only()
+    {
+        var (_, admin) = await SetUpAsync();
+        var (_, adminB) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        using var b = await LoginAsync(adminB);
+        var linked = await PostAsync<SalesDocumentDto>(client, Documents, new SaveSalesDocumentRequest("Bağlı"));
+        var empty = await PostAsync<SalesDocumentDto>(client, Documents, new SaveSalesDocumentRequest("Boş"));
+        var competitor = await PostAsync<CompetitorDto>(client, "/api/crm/competitors", new SaveCompetitorRequest("Sayaç rakibi"));
+        var product = await ProductAsync(client);
+        await PostAsync<SalesDocumentLinkDto>(client, Links, new SaveSalesDocumentLinkRequest(linked.Id, "Competitor", competitor.Id));
+        await PostAsync<SalesDocumentLinkDto>(client, Links, new SaveSalesDocumentLinkRequest(linked.Id, "Product", product.Id));
+        var other = await PostAsync<SalesDocumentDto>(b, Documents, new SaveSalesDocumentRequest("B belgesi"));
+
+        var page = (await client.GetFromJsonAsync<CrmPage<SalesDocumentDto>>(Documents))!;
+        Assert.Equal(2, page.Items.Single(d => d.Id == linked.Id).LinkCount);
+        Assert.Equal(0, page.Items.Single(d => d.Id == empty.Id).LinkCount);
+        Assert.Equal(2, (await client.GetFromJsonAsync<SalesDocumentDto>($"{Documents}/{linked.Id}"))!.LinkCount);
+        var foreign = Assert.Single((await b.GetFromJsonAsync<CrmPage<SalesDocumentDto>>(Documents))!.Items);
+        Assert.Equal((other.Id, 0), (foreign.Id, foreign.LinkCount));
     }
 
     [Fact]
@@ -293,6 +337,18 @@ public class SalesDocumentTests(ModulixApiFactory factory) : IClassFixture<Modul
         var admin = await factory.CreateUserAsync(tenant);
         await factory.CreateRoleAsync(tenant.Id, AdminPermissions, Scope.All, admin);
         return (tenant, admin);
+    }
+
+    private async Task CloseFeaturesAsync(Core.Platform.Tenant tenant, string closed)
+    {
+        const string key = "crm.features.disabled";
+        var owner = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, owner);
+        using var client = await LoginAsync(owner);
+        SettingDto setting = (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(s => s.Key == key);
+        var response = await client.PutAsJsonAsync("/api/settings", new SaveSettingsRequest(
+            new Dictionary<string, SettingWriteDto> { [key] = new(closed, setting.Version) }));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
     }
 
     private async Task<HttpClient> LoginAsync(ModulixUser user)

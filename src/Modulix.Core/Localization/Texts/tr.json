@@ -9563,6 +9563,7 @@
   "meta.field.crm.sales-document.validFrom": "Geçerlilik başlangıcı",
   "meta.field.crm.sales-document.validTo": "Geçerlilik bitişi",
   "meta.field.crm.sales-document.status": "Durum",
+  "meta.field.crm.sales-document.linkCount": "Bağ sayısı",
   "meta.field.crm.sales-document-link.salesDocumentId": "Satış belgesi",
   "meta.field.crm.sales-document-link.linkType": "Bağ türü",
   "meta.field.crm.sales-document-link.targetId": "Hedef",

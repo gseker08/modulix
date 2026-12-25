@@ -87,7 +87,6 @@
     ];
 
     private readonly GridViewState grid = new("crm.salesDocuments", "name");
-    private readonly Dictionary<Guid, int> linkCounts = [];
     private CrmPage<SalesDocumentDto>? page;
     private string? message;
     private string? search;
@@ -195,27 +194,7 @@
         var result = await Api.GetAsync<CrmPage<SalesDocumentDto>>(url);
         page = result.Value;
         message = result.Error;
-        if (page is not null)
-        {
-            await LoadLinkCountsAsync(page.Items);
-        }
-
         await counts;
-    }
-
-    // Bağ sayısı liste ucunda gelmez; sayfadaki belgeler için bağ listesinin toplamı sorulur (pageSize=1).
-    private async Task LoadLinkCountsAsync(IReadOnlyList<SalesDocumentDto> items)
-    {
-        var results = await Task.WhenAll(items.Select(async d =>
-        {
-            var r = await Api.GetAsync<CrmPage<SalesDocumentLinkDto>>($"/api/crm/sales-document-links?salesDocumentId={d.Id}&page=1&pageSize=1");
-            return (d.Id, Count: r.Value?.TotalCount ?? 0);
-        }));
-        linkCounts.Clear();
-        foreach (var (id, count) in results)
-        {
-            linkCounts[id] = count;
-        }
     }
 
     private async Task ArchiveAsync(SalesDocumentDto document)
@@ -240,7 +219,7 @@
         "name" => @<a href="crm/satis-belgeleri/@document.Id">@document.Name</a>,
         "type" => @<span class="badge tag">@Texts.Get(SalesDocumentRules.TypeTextKey(document.DocumentType))</span>,
         "subject" => @<text>@document.Subject</text>,
-        "links" => @<text>@Texts.Get("crm.salesDocs.links.count", linkCounts.GetValueOrDefault(document.Id))</text>,
+        "links" => @<text>@Texts.Get("crm.salesDocs.links.count", document.LinkCount)</text>,
         "validity" => @<text>@(document.ValidTo is { } to ? CrmLabels.Date(to) : "—")</text>,
         "status" => StatusBadge(document),
         _ => @<text></text>,

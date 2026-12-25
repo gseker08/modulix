@@ -163,7 +163,7 @@
                                 <option value="@ProductType" selected="@(newLinkType == ProductType)">@Texts.Get("crm.salesDocs.links.product")</option>
                                 <option value="@CompetitorType" selected="@(newLinkType == CompetitorType)">@Texts.Get("crm.salesDocs.links.competitor")</option>
                             </select>
-                            <LookupPicker @key="newLinkType" Id="sd-link-target" LookupKey="@(newLinkType == ProductType ? ProductLookup : CompetitorLookup)" @bind-Value="newTarget" Placeholder="@Texts.Get("crm.salesDocs.links.choose")" />
+                            <LookupPicker @key="newLinkType" Id="sd-link-target" LookupKey="@(newLinkType == ProductType ? ProductLookup : CompetitorLookup)" @bind-Value="newTarget" ExcludeIds="@LinkedTargetIds" Placeholder="@Texts.Get("crm.salesDocs.links.choose")" />
                             <button type="button" class="btn btn-outline-secondary" disabled="@(busy || newTarget is null)" aria-busy="@(busy ? "true" : "false")" @onclick="AddLinkAsync">@Texts.Get("common.add")</button>
                         </div>
                     }
@@ -260,6 +260,9 @@
 
         dirty = true;
     }
+
+    // Seçili türde zaten bağlı hedefler seçicide gösterilmez; yinelenme denetimi sunucuda kalır.
+    private IReadOnlyCollection<Guid> LinkedTargetIds => links.Where(l => l.LinkType == newLinkType).Select(l => l.TargetId).ToHashSet();
 
     private static string LinkHref(SalesDocumentLinkDto link) => link.LinkType == ProductType ? "crm/urunler" : "crm/rakipler/" + link.TargetId;
 

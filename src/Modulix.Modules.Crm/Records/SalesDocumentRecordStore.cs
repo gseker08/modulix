@@ -30,6 +30,7 @@ internal sealed class SalesDocumentRecordStore(CrmStoreContext context) : CrmRec
         Field.Date<SalesDocument>("validFrom", d => d.ValidFrom, (d, v) => d.ValidFrom = v),
         Field.Date<SalesDocument>("validTo", d => d.ValidTo, (d, v) => d.ValidTo = v),
         Field.Choice<SalesDocument>("status", SalesDocumentStatus.All, d => d.Status, (d, v) => d.Status = v),
+        CatalogFields.ReadOnlyCount<SalesDocument>("linkCount", d => d.LinkCount),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<SalesDocument>> Filters { get; } =
@@ -69,6 +70,21 @@ internal sealed class SalesDocumentRecordStore(CrmStoreContext context) : CrmRec
 
         var links = ctx.Data.Set<SalesDocumentLink>();
         return source.Where(d => links.Any(l => l.SalesDocumentId == d.Id && l.LinkType == linkType && l.TargetId == id));
+    }
+
+    // Ürün ve rakip bağı sayısı: sayfadaki bütün belgeler için tek GROUP BY sorgusu.
+    protected override async Task LoadDerivedAsync(IReadOnlyList<SalesDocument> items, CancellationToken cancellationToken)
+    {
+        List<Guid> ids = items.Select(d => d.Id).ToList();
+        Dictionary<Guid, int> counts = await Context.Data.Set<SalesDocumentLink>().AsNoTracking()
+            .Where(l => ids.Contains(l.SalesDocumentId))
+            .GroupBy(l => l.SalesDocumentId)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Id, g => g.Count, cancellationToken);
+        foreach (SalesDocument document in items)
+        {
+            document.LinkCount = counts.GetValueOrDefault(document.Id);
+        }
     }
 
     protected override IOrderedQueryable<SalesDocument> Order(IQueryable<SalesDocument> source) => source.OrderBy(d => d.Name);
