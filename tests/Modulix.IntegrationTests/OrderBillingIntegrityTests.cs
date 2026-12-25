@@ -8,6 +8,7 @@ using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Accounting.Domain;
 using Modulix.Modules.Orders.Domain;
+using Modulix.Shared.Access;
 using Modulix.Shared.Accounting;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
@@ -105,6 +106,27 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         await AssertUntouchedDraftAsync(s, admin, draft);
     }
 
+    [Theory]
+    [InlineData("Draft")]
+    [InlineData("PendingApproval")]
+    public async Task Rule01_issuing_over_a_draft_or_pending_order_is_refused_without_side_effects(string status)
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        await EnableAutoPostingAsync(admin);
+        OrderDto order = await ApprovedOrderAsync(s, admin);
+        RecordResponse draft = await BillAsync(s, admin, order);
+        await CorruptOrderStatusAsync(s.TenantId, order.Id, status);
+
+        await AssertConflictAsync(await IssueAsync(admin, draft), SourceChangedText);
+        await AssertUntouchedDraftAsync(s, admin, draft);
+
+        // Ret yalnız sipariş durumundan: durum düzelince aynı taslak kesilir ve fiş oluşur.
+        await CorruptOrderStatusAsync(s.TenantId, order.Id, "Approved");
+        await IssueOkAsync(admin, draft);
+        Assert.Equal(1, await JournalCountAsync(s.TenantId, draft.Id));
+    }
+
     // ---- AC5, AC6: iptal
 
     [Fact]
@@ -121,6 +143,7 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         Assert.True(planned.StatusCode == HttpStatusCode.Created, await planned.Content.ReadAsStringAsync());
         await CreateChangeRequestAsync(admin, order.Id, new OrderChangeRequestInputDto("Adres", new Dictionary<string, string?> { ["location"] = "Kocaeli" }));
         await BillAsync(s, admin, order);
+        Assert.NotEmpty((await admin.GetFromJsonAsync<PagedResult<OperationJobDto>>($"/api/orders/operation-jobs?orderId={order.Id}"))!.Items);
         string before = await SnapshotAsync(admin, order);
         Assert.Contains("Planned", before);
         Assert.Contains("Pending", before);
@@ -319,6 +342,7 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
     }
 
     // ---- AC12: eşzamanlılık
+    // Her yarıştan önce yarışan yazma isteği tek başına denenir: her turda reddedilen bir istek testi boşa geçirmesin.
 
     [Fact]
     public async Task Ac12_parallel_cancel_and_from_order_never_leave_billed_above_effective()
@@ -326,6 +350,7 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         Setup s = await SetUpAsync();
         using HttpClient admin = await LoginAsync(s.Admin);
         using HttpClient approver = await LoginAsync(s.Approver);
+        await AssertFromOrderSucceedsAloneAsync(s, admin, await ApprovedOrderAsync(s, admin));
         for (int round = 0; round < 8; round++)
         {
             OrderDto order = await ApprovedOrderAsync(s, admin);
@@ -335,7 +360,7 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
             HttpResponseMessage[] results = await Task.WhenAll(
                 CancelAsync(approver, current), admin.PostAsJsonAsync(FromOrder, new FromOrderRequest(order.Id, s.CompanyId)));
 
-            await AssertRaceAsync(s, order.Id, results);
+            await AssertRaceAsync(s, order.Id, results, onlyOneWins: true);
         }
     }
 
@@ -345,6 +370,7 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         Setup s = await SetUpAsync();
         using HttpClient admin = await LoginAsync(s.Admin);
         using HttpClient approver = await LoginAsync(s.Approver);
+        await AssertFromOrderSucceedsAloneAsync(s, admin, await ApprovedOrderAsync(s, admin, ("Cihaz", 10m, 100m)));
         for (int round = 0; round < 6; round++)
         {
             OrderDto order = await ApprovedOrderAsync(s, admin, ("Cihaz", 10m, 100m));
@@ -356,7 +382,8 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
                 approver.PostAsJsonAsync($"/api/orders/change-requests/{request.Id}/approve", new DecideOrderChangeRequest(request.Version)),
                 admin.PostAsJsonAsync(FromOrder, new FromOrderRequest(order.Id, s.CompanyId)));
 
-            await AssertRaceAsync(s, order.Id, results);
+            // Onay önce işlerse fatura azaltılmış miktarla açılır: ikisi birden başarılı olabilir.
+            await AssertRaceAsync(s, order.Id, results, onlyOneWins: false);
         }
     }
 
@@ -366,26 +393,86 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         Setup s = await SetUpAsync();
         using HttpClient admin = await LoginAsync(s.Admin);
         using HttpClient approver = await LoginAsync(s.Approver);
-        for (int round = 0; round < 6; round++)
+
+        // Taslak teslim edilen 1 adetle açılır (iptal serbest); yazma isteği miktarı 2'ye çıkarır.
+        async Task<(OrderDto Order, RecordResponse Draft, RecordWriteRequest Increase)> ArrangeAsync()
         {
             OrderDto order = await ApprovedOrderAsync(s, admin);
             await AcceptHandoverAsync(s, admin, approver, order.Id);
             OrderLineDto server = (await LinesAsync(admin, order.Id)).Single(l => l.Name == "Sunucu");
-            OrderLineDto setupLine = (await LinesAsync(admin, order.Id)).Single(l => l.Name == "Kurulum");
             await DeliverAsync(admin, order.Id, server.Id, 1m);
-
-            // Taslak teslim edilen 1 adetle açılır (iptal serbest); paralelde 2'ye çıkarılır.
             RecordResponse draft = await BillAsync(s, admin, order, new FromOrderLineRequest(server.Id, 1m));
             JsonArray lines = [Line("Sunucu", 2m, 1000m, server.Id.ToString())];
-            Assert.Equal(0m, setupLine.DeliveredQuantity);
-            OrderDto current = await GetOrderAsync(admin, order.Id);
+            return (await GetOrderAsync(admin, order.Id), draft, new RecordWriteRequest(new JsonObject { ["lines"] = lines }, draft.Version));
+        }
+
+        var alone = await ArrangeAsync();
+        HttpResponseMessage accepted = await admin.PutAsJsonAsync($"{Sales}/{alone.Draft.Id}", alone.Increase);
+        Assert.True(accepted.StatusCode == HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync());
+        Assert.Equal(2m, (await LedgerAsync(s.TenantId, alone.Order.Id)).Values.Sum());
+
+        for (int round = 0; round < 6; round++)
+        {
+            var race = await ArrangeAsync();
 
             HttpResponseMessage[] results = await Task.WhenAll(
-                CancelAsync(approver, current),
-                admin.PutAsJsonAsync($"{Sales}/{draft.Id}", new RecordWriteRequest(new JsonObject { ["lines"] = lines }, draft.Version)));
+                CancelAsync(approver, race.Order), admin.PutAsJsonAsync($"{Sales}/{race.Draft.Id}", race.Increase));
 
-            await AssertRaceAsync(s, order.Id, results);
+            await AssertRaceAsync(s, race.Order.Id, results, onlyOneWins: true);
         }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(1)]
+    public async Task Ac12_parallel_cancel_and_issue_end_in_a_consistent_state(int billed)
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        using HttpClient approver = await LoginAsync(s.Approver);
+
+        // 2: tamamı faturalı, teslimatsız (iptal reddedilmeli). 1: faturalanan = teslim edilen (iptal de kesim de geçerli).
+        bool cancellable = billed == 1;
+        for (int round = 0; round < 4; round++)
+        {
+            OrderDto order = await ApprovedOrderAsync(s, admin);
+            RecordResponse draft;
+            if (cancellable)
+            {
+                await AcceptHandoverAsync(s, admin, approver, order.Id);
+                OrderLineDto server = (await LinesAsync(admin, order.Id)).Single(l => l.Name == "Sunucu");
+                await DeliverAsync(admin, order.Id, server.Id, 1m);
+                draft = await BillAsync(s, admin, order, new FromOrderLineRequest(server.Id, 1m));
+            }
+            else
+            {
+                draft = await BillAsync(s, admin, order);
+            }
+
+            OrderDto current = await GetOrderAsync(admin, order.Id);
+
+            HttpResponseMessage[] results = await Task.WhenAll(CancelAsync(approver, current), IssueAsync(admin, draft));
+
+            await AssertRaceAsync(s, order.Id, results, onlyOneWins: !cancellable);
+            Assert.True(results[1].StatusCode == HttpStatusCode.OK, await results[1].Content.ReadAsStringAsync());
+            if (cancellable)
+            {
+                Assert.True(results[0].StatusCode == HttpStatusCode.OK, await results[0].Content.ReadAsStringAsync());
+            }
+            else
+            {
+                await AssertConflictAsync(results[0], BilledText);
+            }
+
+            Assert.Equal(cancellable ? "Cancelled" : "Approved", (await GetOrderAsync(admin, order.Id)).Status);
+            Assert.Equal("issued", (await admin.GetFromJsonAsync<RecordResponse>($"{Sales}/{draft.Id}"))!.Values["status"]!.GetValue<string>());
+        }
+    }
+
+    private async Task AssertFromOrderSucceedsAloneAsync(Setup s, HttpClient admin, OrderDto order)
+    {
+        await EnsureAccountAsync(admin, order.PartyId);
+        await PostCreatedAsync<RecordResponse>(admin, FromOrder, new FromOrderRequest(order.Id, s.CompanyId));
     }
 
     // ---- AC13: tenant izolasyonu
@@ -475,6 +562,10 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         OrderLineDto line = (await LinesAsync(admin, order.Id)).Single(l => l.Name == "Sunucu");
         RecordResponse invoice = await IssueOkAsync(admin, await BillAsync(s, admin, order, s.OtherCompanyId));
         using HttpClient sales = await LoginAsync(s.OrderOnly);
+        MyAccessResponse access = (await sales.GetFromJsonAsync<MyAccessResponse>("/api/tenant/access"))!;
+        Assert.Equal(s.CompanyId, Assert.Single(access.Companies!).Id);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await sales.PostAsJsonAsync("/api/auth/active-company", new SelectCompanyRequest(s.OtherCompanyId))).StatusCode);
 
         HttpResponseMessage cancel = await CancelAsync(sales, await GetOrderAsync(sales, order.Id));
         string body = await cancel.Content.ReadAsStringAsync();
@@ -812,8 +903,11 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         Assert.Equal(0, await JournalCountAsync(s.TenantId, draft.Id));
     }
 
-    /// <summary>Yarış sonucu: sunucu hatası yok, taraflardan en az biri başarılı, hiçbir kalemde faturalanan etkin miktarı aşmıyor.</summary>
-    private async Task AssertRaceAsync(Setup s, Guid orderId, HttpResponseMessage[] results)
+    /// <summary>
+    /// Yarış sonucu: en az bir taraf başarılı; kaybeden yalnızca 409 (ikinci istek için 422 de olabilir); hiçbir kalemde faturalanan etkin
+    /// miktarı aşmıyor. İlk istek sipariş işlemi (iptal/onay), ikincisi fatura yazmasıdır.
+    /// </summary>
+    private async Task AssertRaceAsync(Setup s, Guid orderId, HttpResponseMessage[] results, bool onlyOneWins)
     {
         List<string> outcomes = [];
         foreach (HttpResponseMessage result in results)
@@ -822,8 +916,10 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         }
 
         string summary = string.Join(" || ", outcomes);
-        Assert.True(results.All(r => (int)r.StatusCode < 500), summary);
-        Assert.True(results.Any(r => r.IsSuccessStatusCode), summary);
+        Assert.True(results[0].IsSuccessStatusCode || results[0].StatusCode == HttpStatusCode.Conflict, summary);
+        Assert.True(results[1].IsSuccessStatusCode || results[1].StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity, summary);
+        int winners = results.Count(r => r.IsSuccessStatusCode);
+        Assert.True(onlyOneWins ? winners == 1 : winners >= 1, summary);
         Dictionary<Guid, decimal> billed = await LedgerAsync(s.TenantId, orderId);
         using IServiceScope scope = factory.OpenScope(s.TenantId);
         ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
