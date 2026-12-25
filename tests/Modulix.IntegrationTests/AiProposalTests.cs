@@ -29,6 +29,9 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
     private const string Connector = "core.ai-connector.enabled";
     private const string Suggestions = "core.ai-connector.proposals.enabled";
 
+    // ASCII: denetim JSON'unda kaçışlanmaz, "metin yazılmadı" iddiası boşa geçmez.
+    private const string Marker = "GIZLI-ISARET-42";
+
     private sealed record Env(Tenant Tenant, ModulixUser User, HttpClient Client, Guid MembershipId, Guid KeyId, LeadDto Lead);
 
     // ---- Mutlu yol ----
@@ -44,7 +47,7 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
 
         var listed = Assert.Single((await env.Client.GetFromJsonAsync<List<AiProposalDto>>(Proposals))!);
         Assert.Equal("Pending", listed.Status);
-        Assert.Equal("Fiyatı sor", listed.Changes.Single(c => c.Field == "subject").After);
+        Assert.Equal(Marker, listed.Changes.Single(c => c.Field == "subject").After);
         Assert.Equal(env.User.Id.ToString(), listed.Changes.Single(c => c.Field == "assigneeId").After);
 
         var response = await DecideAsync(env.Client, listed, "approve");
@@ -54,6 +57,10 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.NotNull(applied.ResultRecordId);
         Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
         Assert.Equal(1, await CountAsync(env.Tenant, "crm.ActivityLinks"));
+        Assert.Equal(1, await factory.ScalarAsync<int>(
+            env.Tenant.Id,
+            "SELECT COUNT(*) FROM crm.ActivityLinks WHERE TenantId = @t AND ActivityId = @a AND EntityKey = 'crm.lead' AND RecordId = @r",
+            ("@t", env.Tenant.Id), ("@a", applied.ResultRecordId!.Value), ("@r", env.Lead.Id)));
 
         Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, listed, "approve")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, applied, "approve")).StatusCode);
@@ -64,7 +71,26 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
             env.Tenant.Id, "SELECT STRING_AGG(CAST(Changes AS nvarchar(max)), ' ') FROM core.AuditLog WHERE TenantId = @t AND Action = 22", ("@t", env.Tenant.Id));
         Assert.Contains("proposal.create", audit!, StringComparison.Ordinal);
         Assert.Contains("proposal.approve", audit!, StringComparison.Ordinal);
-        Assert.DoesNotContain("Fiyatı", audit!, StringComparison.Ordinal);
+        Assert.DoesNotContain(Marker, audit!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Retrying_an_interrupted_approval_with_the_link_in_place_reports_applied()
+    {
+        var env = await StartAsync();
+        var dto = await DtoAsync(env, (await ProposeAsync(env)).Proposal!.Id);
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(env.Client, dto, "approve")).StatusCode);
+
+        // Aktivite ve bağ kurulduktan sonra, sonuç yazılamadan kesilmiş denemeye denk durum.
+        await ExecuteAsync(env.Tenant, $"UPDATE core.AiProposals SET Status = 2 WHERE Id = '{dto.Id}'");
+        var response = await DecideAsync(env.Client, await DtoAsync(env, dto.Id), "approve");
+
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var retried = (await response.Content.ReadFromJsonAsync<AiProposalDto>())!;
+        Assert.Equal("Applied", retried.Status);
+        Assert.Null(retried.Note);
+        Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
+        Assert.Equal(1, await CountAsync(env.Tenant, "crm.ActivityLinks"));
     }
 
     [Fact]
@@ -83,6 +109,12 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Equal("Rejected", (await rejected.Content.ReadFromJsonAsync<AiProposalDto>())!.Status);
         Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, await DtoAsync(env, second.Id), "approve")).StatusCode);
         Assert.Equal(1, await CountAsync(env.Tenant, "crm.Activities"));
+
+        var audit = (await factory.ScalarAsync<string>(
+            env.Tenant.Id, "SELECT STRING_AGG(CAST(Changes AS nvarchar(max)), ' ') FROM core.AuditLog WHERE TenantId = @t AND Action = 22",
+            ("@t", env.Tenant.Id)))!;
+        Assert.Contains("proposal.reject", audit, StringComparison.Ordinal);
+        Assert.DoesNotContain(Marker, audit, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -135,7 +167,9 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
 
         Assert.Equal(AiProposalError.Invalid, (await ProposeAsync(env, action: "core.notify")).Error);
         Assert.Equal(AiProposalError.Invalid, (await ProposeAsync(env, action: "yok.boyle")).Error);
-        Assert.Equal(AiProposalError.Invalid, (await ProposeAsync(env, target: new RecordRef(CrmModule.Entities.Company, Guid.NewGuid()))).Error);
+        var wrongType = await ProposeAsync(env, target: new RecordRef(CrmModule.Entities.Company, Guid.NewGuid()));
+        Assert.Equal(AiProposalError.Invalid, wrongType.Error);
+        Assert.Contains("kayıt türü", wrongType.Reason!, StringComparison.Ordinal);
         Assert.Equal(AiProposalError.Invalid, (await ProposeAsync(env, target: new RecordRef(CrmModule.Entities.Lead, Guid.NewGuid()))).Error);
         foreach (var parameters in new[]
         {
@@ -169,6 +203,9 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         await SetSettingAsync(env.Client, Connector, "true");
         var dto = await DtoAsync(env, (await ProposeAsync(env)).Proposal!.Id);
         await SetSettingAsync(env.Client, Suggestions, "false");
+        Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, dto, "approve")).StatusCode);
+        await SetSettingAsync(env.Client, Suggestions, "true");
+        await SetSettingAsync(env.Client, Connector, "false");
         Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(env.Client, dto, "approve")).StatusCode);
         Assert.Equal(0, await CountAsync(env.Tenant, "crm.Activities"));
     }
@@ -235,12 +272,16 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.Empty((await other.GetFromJsonAsync<List<AiProposalDto>>(Proposals))!);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"{Proposals}/{dto.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await DecideAsync(other, dto, "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await DecideAsync(other, dto, "reject")).StatusCode);
 
         // Erişim anahtarı onay veremez: uç anahtarı tanımaz; salt okunur bağlam serviste de reddedilir.
         var (keyId, raw) = await IssueKeyAsync(env.Tenant, env.User, AccessKeyScopes.McpPropose);
         using var keyClient = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost"), HandleCookies = false, AllowAutoRedirect = false });
         keyClient.DefaultRequestHeaders.Authorization = new("Bearer", raw);
         Assert.Equal(HttpStatusCode.Unauthorized, (await DecideAsync(keyClient, dto, "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await DecideAsync(keyClient, dto, "reject")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await keyClient.GetAsync(Proposals)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await keyClient.GetAsync($"{Proposals}/{dto.Id}")).StatusCode);
         using (var scope = KeyScope(env))
         {
             var service = scope.ServiceProvider.GetRequiredService<AiProposalService>();
@@ -329,7 +370,7 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         var entries = audit.Split('|');
         Assert.Equal(2, entries.Count(e => e.Contains("Disabled", StringComparison.Ordinal)));
         Assert.Single(entries, e => e.Contains("Forbidden", StringComparison.Ordinal));
-        Assert.DoesNotContain("Fiyatı", audit, StringComparison.Ordinal);
+        Assert.DoesNotContain(Marker, audit, StringComparison.Ordinal);
     }
 
     // ---- Yardımcılar ----
@@ -383,7 +424,7 @@ public sealed class AiProposalTests(ModulixApiFactory factory) : IClassFixture<M
         return await scope.ServiceProvider.GetRequiredService<AiProposalService>().ProposeAsync(
             new AiProposalRequest(
                 env.KeyId, action, target ?? new RecordRef(CrmModule.Entities.Lead, env.Lead.Id),
-                parameters ?? new JsonObject { ["subject"] = "Fiyatı sor", ["dueInDays"] = 2 }),
+                parameters ?? new JsonObject { ["subject"] = Marker, ["dueInDays"] = 2 }),
             CancellationToken.None);
     }
 

@@ -100,6 +100,12 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>
         var created = await CreateKeyAsync(client, "Okuma", 30);
         Assert.Equal("mcp.read", await factory.ScalarAsync<string>(tenant.Id, "SELECT Scope FROM platform.AccessKeys WHERE Id = @i", ("@i", created.Id)));
 
+        // mcp.propose dışarıdan istenemez: gövdedeki kapsam alanı yok sayılır.
+        var asked = await client.PostAsJsonAsync(Keys, new { name = "İstenen", days = 30, scope = "mcp.propose" });
+        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
+        Guid askedId = (await asked.Content.ReadFromJsonAsync<CreateAccessKeyResponse>())!.Id;
+        Assert.Equal("mcp.read", await factory.ScalarAsync<string>(tenant.Id, "SELECT Scope FROM platform.AccessKeys WHERE Id = @i", ("@i", askedId)));
+
         using (var scope = factory.OpenScope(tenant.Id))
         {
             var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
