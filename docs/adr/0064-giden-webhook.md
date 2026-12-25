@@ -89,6 +89,7 @@ Bekleyen ölçerleri: teslim işi (`core.webhooks-dispatch`) her tenant'ı kendi
 - Birden çok uygulama örneğinde her örnek yalnızca kendi ölçtüğünü bildirir ve aynı tenant birden çok örnekte görünebilir: örnekler arasında toplanmaz, en büyüğü alınır.
 - Yeniden başlatmadan sonra tenant'ın ilk turuna kadar değer 0'dır.
 - Askıya alınan ya da silinen tenant'ın son değeri en çok 1 saat kalır (yenilenmeyen bildirim düşer).
+- Aynı nedenle teslim işi bir tenant için tamamen durursa (iş kapalı, lisans, işçi çalışmıyor) kuyruğu 1 saat sonra 0 görünür: duran iş bu ölçerle değil iş ölçümleriyle (`modulix.jobs.last_completed_turn.age`) izlenir.
 - Yaş teslimin açılışından ölçülür: geri çekilmeli yeniden denemeler yaşa girer; yeniden gönderime alınan teslim açılış tarihini korur.
 
 ## Sonuçlar
