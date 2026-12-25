@@ -7,6 +7,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Core.Teams;
+using Modulix.Infrastructure.Authorization;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Teams;
@@ -14,11 +15,21 @@ namespace Modulix.Infrastructure.Teams;
 /// <summary>
 /// Ekipler (Y8). Ekip üyeliği değişikliği ekibin kaydı olarak denetime yazılır (<c>members</c>: üye adları), böylece
 /// "kim, ne zaman, hangi ekibe eklendi" ekibin geçmişinde görünür.
+/// Departmanla kısıtlı işlemi yapan (ADR-0026) yalnızca yönetebildiği ekipleri görür ve değiştirir: departman ekibinde departman,
+/// elle kurulan ekipte bütün üyelerin departmanı görünür kümede olmalıdır. Kendini hiçbir ekibe ekleyemez.
 /// </summary>
 internal sealed class TeamService(
-    ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit, IRoleService roleService) : ITeamService
+    ModulixDbContext db, ITenantContextAccessor tenantAccessor, IAuditWriter audit, IRoleService roleService,
+    MembershipPermissions permissions) : ITeamService
 {
     public async Task<IReadOnlyList<TeamSummary>> ListAsync(CancellationToken cancellationToken)
+    {
+        var unmanageable = await UnmanageableTeamIdsAsync(cancellationToken);
+        return (await ListAllAsync(cancellationToken)).Where(t => !unmanageable.Contains(t.Id)).ToList();
+    }
+
+    // Süzgeçsiz liste: kullanıcı kartındaki ekipler, hedef üyenin bütün ekiplerini gösterir.
+    private async Task<IReadOnlyList<TeamSummary>> ListAllAsync(CancellationToken cancellationToken)
     {
         var teams = await db.Teams.AsNoTracking().OrderBy(t => t.Name).ToListAsync(cancellationToken);
         var counts = await db.TeamMembers.AsNoTracking()
@@ -40,7 +51,7 @@ internal sealed class TeamService(
     public async Task<TeamDetail?> GetAsync(Guid teamId, CancellationToken cancellationToken)
     {
         var team = await db.Teams.AsNoTracking().SingleOrDefaultAsync(t => t.Id == teamId, cancellationToken);
-        return team is null ? null : new TeamDetail(team.Id, team.Name, team.Description, await MembersAsync(team.Id, cancellationToken), await RolesAsync(team.Id, cancellationToken), team.BusinessUnitId);
+        return team is null || (await UnmanageableTeamIdsAsync(cancellationToken)).Contains(team.Id) ? null : new TeamDetail(team.Id, team.Name, team.Description, await MembersAsync(team.Id, cancellationToken), await RolesAsync(team.Id, cancellationToken), team.BusinessUnitId);
     }
 
     public async Task<TeamDetail> CreateAsync(string name, string? description, CancellationToken cancellationToken)
@@ -54,24 +65,25 @@ internal sealed class TeamService(
         return new TeamDetail(team.Id, team.Name, team.Description, [], []);
     }
 
-    public async Task<TeamDetail?> UpdateAsync(Guid teamId, string name, string? description, CancellationToken cancellationToken)
+    public async Task<TeamDetail?> UpdateAsync(Guid teamId, string? name, string? description, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
         var team = await db.Teams.SingleOrDefaultAsync(t => t.Id == teamId, cancellationToken);
-        if (team is null)
+        if (team is null || (await UnmanageableTeamIdsAsync(cancellationToken)).Contains(team.Id))
         {
             return null;
         }
 
         // Varsayılan ekibin adı departmandan gelir (ADR-0068); açıklaması değiştirilebilir.
-        if (team.IsDepartmentDefault && !string.Equals(name.Trim(), team.Name, StringComparison.Ordinal))
+        // Ad hiç gönderilmediyse Rename "Ekip adı zorunludur" doğrulama hatasını verir.
+        if (team.IsDepartmentDefault && name is not null && !string.Equals(name.Trim(), team.Name, StringComparison.Ordinal))
         {
             throw DefaultTeamConflict("Departmanın varsayılan ekibi yeniden adlandırılamaz; ad departman adından gelir.");
         }
 
         var members = await MembersAsync(team.Id, cancellationToken);
         var before = Snapshot(team, members);
-        team.Rename(name);
+        team.Rename(name ?? string.Empty);
         team.Describe(description);
         await EnsureUniqueNameAsync(team.Name, team.Id, cancellationToken);
         var after = Snapshot(team, members);
@@ -88,7 +100,7 @@ internal sealed class TeamService(
     {
         var tenant = RequireTenant();
         var team = await db.Teams.SingleOrDefaultAsync(t => t.Id == teamId, cancellationToken);
-        if (team is null)
+        if (team is null || (await UnmanageableTeamIdsAsync(cancellationToken)).Contains(team.Id))
         {
             return false;
         }
@@ -115,7 +127,7 @@ internal sealed class TeamService(
         ArgumentNullException.ThrowIfNull(membershipIds);
         var tenant = RequireTenant();
         var team = await db.Teams.AsNoTracking().SingleOrDefaultAsync(t => t.Id == teamId, cancellationToken);
-        if (team is null)
+        if (team is null || (await UnmanageableTeamIdsAsync(cancellationToken)).Contains(team.Id))
         {
             return null;
         }
@@ -130,6 +142,11 @@ internal sealed class TeamService(
 
         var before = await MembersAsync(team.Id, cancellationToken);
         var current = await db.TeamMembers.Where(tm => tm.TeamId == team.Id).ToListAsync(cancellationToken);
+
+        if (wanted.Contains(tenant.MembershipId) && current.All(tm => tm.MembershipId != tenant.MembershipId))
+        {
+            await EnsureActorMayAddSelfAsync(tenant, cancellationToken);
+        }
 
         // Rollü ekibe üye eklemek ya da çıkarmak rol vermek/almaktır; yükseltme korumasına tabidir.
         if (!current.Select(tm => tm.MembershipId).ToHashSet().SetEquals(wanted))
@@ -170,7 +187,7 @@ internal sealed class TeamService(
         // Seçilmiş birincil ekip yoksa en önce katıldığı ekip birincildir (TeamDirectory ile aynı kural); varsayılan ekip birincil olmaz.
         var manual = rows.Where(r => !defaultIds.Contains(r.TeamId)).ToList();
         var primaryId = (manual.FirstOrDefault(r => r.IsPrimary) ?? manual.OrderBy(r => r.Id).FirstOrDefault())?.TeamId;
-        return (await ListAsync(cancellationToken)).Where(t => rows.Any(r => r.TeamId == t.Id)).Select(t => t with { IsPrimary = t.Id == primaryId }).ToList();
+        return (await ListAllAsync(cancellationToken)).Where(t => rows.Any(r => r.TeamId == t.Id)).Select(t => t with { IsPrimary = t.Id == primaryId }).ToList();
     }
 
     public async Task<bool> SetMembershipTeamsAsync(Guid membershipId, IReadOnlyCollection<Guid> teamIds, CancellationToken cancellationToken)
@@ -190,6 +207,15 @@ internal sealed class TeamService(
             throw new ArgumentException("Bu firmada bulunmayan ekip seçildi.", nameof(teamIds));
         }
 
+        // Yönetilemeyen ekibe yeni üye eklenemez; ekibin varlığı belli edilmesin diye olmayan ekiple aynı hata verilir.
+        // Zaten üye olunan ekip istekte kalabilir.
+        var memberOf = await db.TeamMembers.AsNoTracking().Where(tm => tm.MembershipId == membershipId).Select(tm => tm.TeamId).ToListAsync(cancellationToken);
+        var unmanageable = await UnmanageableTeamIdsAsync(cancellationToken);
+        if (wanted.Except(memberOf).Any(unmanageable.Contains))
+        {
+            throw new ArgumentException("Bu firmada bulunmayan ekip seçildi.", nameof(teamIds));
+        }
+
         // Departman varsayılan ekipleri kullanıcının departmanından gelir (ADR-0068): istekte olsalar da eklenmez, olmasalar da silinmez.
         wanted.ExceptWith(teams.Where(t => t.IsDepartmentDefault).Select(t => t.Id));
         var defaultIds = await DefaultTeamIdsAsync(cancellationToken);
@@ -200,6 +226,11 @@ internal sealed class TeamService(
         if (changedTeams.Count == 0)
         {
             return true;
+        }
+
+        if (membershipId == tenant.MembershipId && wanted.Except(current.Select(tm => tm.TeamId)).Any())
+        {
+            await EnsureActorMayAddSelfAsync(tenant, cancellationToken);
         }
 
         await EnsureActorMayAssignTeamRolesAsync(tenant, changedTeams, cancellationToken);
@@ -293,6 +324,46 @@ internal sealed class TeamService(
 
     private async Task<IReadOnlySet<Guid>> DefaultTeamIdsAsync(CancellationToken cancellationToken) =>
         (await db.Teams.AsNoTracking().Where(t => t.BusinessUnitId != null).Select(t => t.Id).ToListAsync(cancellationToken)).ToHashSet();
+
+    /// <summary>
+    /// İşlemi yapanın yönetemediği ekipler; departmanla kısıtlı değilse boştur. Departman ekibinde departman görünür değilse,
+    /// elle kurulan ekipte en az bir üyenin departmanı görünür değilse (departmansız üye dahil) ekip yönetilemez.
+    /// Üyesiz elle ekip yönetilebilir.
+    /// </summary>
+    private async Task<IReadOnlySet<Guid>> UnmanageableTeamIdsAsync(CancellationToken cancellationToken)
+    {
+        if (await permissions.GetVisibleUnitIdsAsync(RequireTenant().MembershipId, cancellationToken) is not { } visible)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var departmentTeams = await db.Teams.AsNoTracking()
+            .Where(t => t.BusinessUnitId != null)
+            .Select(t => new { t.Id, t.BusinessUnitId })
+            .ToListAsync(cancellationToken);
+        var members = await (
+            from member in db.TeamMembers.AsNoTracking()
+            join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
+            join unitMember in db.BusinessUnitMembers.AsNoTracking() on member.MembershipId equals unitMember.MembershipId into units
+            from unit in units.DefaultIfEmpty()
+            where team.BusinessUnitId == null
+            select new { member.TeamId, UnitId = (Guid?)unit.BusinessUnitId })
+            .ToListAsync(cancellationToken);
+
+        return departmentTeams.Where(t => !visible.Contains(t.BusinessUnitId!.Value)).Select(t => t.Id)
+            .Concat(members.Where(m => m.UnitId is not { } unitId || !visible.Contains(unitId)).Select(m => m.TeamId))
+            .ToHashSet();
+    }
+
+    // Departmanla kısıtlı işlemi yapan kendini ekibe ekleyerek "ekibinin kayıtları" görünürlüğünü genişletemez; çıkmak serbesttir.
+    private async Task EnsureActorMayAddSelfAsync(TenantContext tenant, CancellationToken cancellationToken)
+    {
+        if (await permissions.GetVisibleUnitIdsAsync(tenant.MembershipId, cancellationToken) is not null)
+        {
+            throw new Core.Platform.UserAdministrationException(
+                Core.Platform.UserAdministrationError.PermissionDenied, "Kendinizi ekibe ekleyemezsiniz; bu işlemi bir yöneticiden isteyin.");
+        }
+    }
 
     // Varsayılan ekip kuralı çatışması: API 409 döner.
     private static Core.Platform.UserAdministrationException DefaultTeamConflict(string message) =>

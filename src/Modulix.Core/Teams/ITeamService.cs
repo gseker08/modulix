@@ -27,6 +27,10 @@ public sealed record TeamDetail(
 /// kayıtlar kişiye bağlı olduğu için onlara dokunulmaz. Departmanın varsayılan ekibi (<see cref="TeamSummary.IsDepartmentDefault"/>) elle yeniden
 /// adlandırılamaz, silinemez, üyesi elle değiştirilemez (<see cref="Platform.UserAdministrationException"/> Conflict); kullanıcının ekiplerini
 /// değiştiren yöntemler varsayılan ekipleri yok sayar.
+/// Departmanla kısıtlı işlemi yapan (ADR-0026) için yönetilemeyen ekip (elle ekipte en az bir üyesi, departman ekibinde departmanı
+/// kapsam dışında) listede yer almaz ve tek ekip işlemlerinde yokmuş gibi (null/false) döner; kullanıcıya eklenmek istenirse olmayan
+/// ekiple aynı <see cref="ArgumentException"/> verilir. Kendini ekibe ekleyemez (<see cref="Platform.UserAdministrationException"/>
+/// PermissionDenied). <see cref="GetMembershipTeamsAsync"/> üyenin bütün ekiplerini döndürür.
 /// </summary>
 public interface ITeamService
 {
@@ -39,7 +43,7 @@ public interface ITeamService
     Task<TeamDetail> CreateAsync(string name, string? description, CancellationToken cancellationToken);
 
     /// <summary>Ekip yoksa null.</summary>
-    Task<TeamDetail?> UpdateAsync(Guid teamId, string name, string? description, CancellationToken cancellationToken);
+    Task<TeamDetail?> UpdateAsync(Guid teamId, string? name, string? description, CancellationToken cancellationToken);
 
     Task<bool> DeleteAsync(Guid teamId, CancellationToken cancellationToken);
 

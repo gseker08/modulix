@@ -212,7 +212,7 @@
 
     private string Title(RecordResponse invoice) =>
         WarehouseLabels.Text(invoice, Kind.NumberField) is { Length: > 0 } number ? number
-        : Texts.Get("accounting.invoice.draft-title");
+        : Texts.Get(Kind.IsReturn ? "accounting.invoice.return-draft-title" : "accounting.invoice.draft-title");
 
     private RenderFragment Cell(GridColumnDef column, RecordResponse invoice) =>
         @<td data-label="@column.Label" class="@(column.Locked ? "primary" : null)">@CellContent(column.Key, invoice)</td>;

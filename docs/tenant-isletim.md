@@ -37,8 +37,24 @@ Yeni bir modül şeması eklenince (ör. `contracts`, ADR-0022; `orders`, ADR-00
 
 Bağlantı cümleleri `db-up.ps1` tarafından user-secrets'a yazılır (kod deposuna şifre girmez); CI'da ortam
 değişkenlerinden gelir. İki ad kullanılır: `ConnectionStrings:Modulix` (app) ve `ConnectionStrings:ModulixMigrations`
-(migrator). Uygulama süreci veri erişimi için yalnızca app bağlantısını kullanır; migrator bağlantısı `migrate`
-komutu içindir.
+(migrator). Uygulama süreci veri erişimi için yalnızca app bağlantısını kullanır.
+
+**Migrator bağlantısını web sürecine vermeyin.** Web sunucusu onsuz açılır; verilmişse Development dışında uyarı yazar.
+Bağlantıyı yalnızca `migrate`, `tenant-export`, `tenant-delete` ve `audit-archive` komutları ister; verilmemişse komut hiçbir
+iş yapmadan sıfır dışı kodla çıkar. Komutu, `ConnectionStrings__ModulixMigrations` değişkeni yalnızca o süreçte tanımlı olacak
+şekilde çalıştırın.
+
+Compose'da `api` servisinde bu bağlantı yoktur; komutlar `tools` profilindeki `api-cli` servisiyle çalıştırılır:
+
+```bash
+docker compose run --rm api-cli migrate
+docker compose run --rm api-cli audit-archive
+docker compose run --rm api-cli tenant-export acme --dir App_Data/exports/acme
+docker compose run --rm api-cli tenant-delete acme --confirm acme
+```
+
+Konteynerde `tenant-export` için `--dir App_Data/exports/<slug>` verin (`/app` konteyner kullanıcısı için yazılabilir değildir).
+Çıktı `api-data` volume'ünde kalır ve tenant'ın bütün verisini içerir: dışarı alın, sonra volume'den silin.
 
 ## Gizli ve yetki yapılandırması
 
@@ -47,6 +63,77 @@ komutu içindir.
 - `modulix_migrator`: `db_owner`. Sunucu düzeyinde `dbcreator` gerekmez.
 - Şifreler `.env` + user-secrets/ortam değişkeninde; kodda, logda veya PR'da yer almaz. Üretimde secret yöneticisi
   (ör. Key Vault) referansı tercih edilir; yerel ve üretim yapılandırması ayrıdır.
+
+## Data Protection anahtarlarının şifrelenmesi
+
+Oturum çerezi, davet ve şifre sıfırlama belirteçleri ile saklı sırlar (firma SMTP/IMAP şifresi, webhook sırrı, takvim yenileme
+belirteci) `platform.DataProtectionKeys` tablosundaki anahtarlarla korunur. Anahtarlar şifresizse veritabanını ya da yedeğini
+okuyan biri oturum üretebilir ve bu sırları çözebilir. Bu yüzden **Development dışında (Staging dahil) sertifika verilmezse web
+sunucusu açılmaz.** `migrate`, `tenant-*`, `audit-archive` gibi komut satırı komutları bu denetime girmez.
+
+| Ayar (ortam değişkeninde `:` yerine `__`) | Anlamı |
+|---|---|
+| `DataProtection:CertificatePath` | RSA özel anahtarlı PFX dosyası; yeni anahtarlar bununla şifrelenir. |
+| `DataProtection:CertificatePassword` | PFX şifresi (ortam değişkeni ya da gizli bilgi deposu; repoya yazılmaz). |
+| `DataProtection:PreviousCertificates:0:Path` / `:Password` | Eski sertifikalar (0, 1, …); yalnızca okumada kullanılır. Compose'da yalnız 0 ve 1 geçirilir (aşağıya bakın). |
+| `DataProtection:AllowUnprotectedKeys` | `true`: sertifikasız açılışa bilinçli izin (uyarı yazılır). Tabloda şifreli anahtar varsa işe yaramaz. |
+
+**Sertifika üretme** (kendi imzalı RSA yeterlidir; süre dolunca anahtarlar okunmaya devam eder ama açılışta uyarı yazılır):
+
+```bash
+openssl req -x509 -newkey rsa:3072 -sha256 -days 1825 -nodes -subj "/CN=Modulix Data Protection" -keyout dp.key -out dp.crt
+openssl pkcs12 -export -inkey dp.key -in dp.crt -out modulix-dp.pfx   # şifreyi sorar
+rm dp.key dp.crt
+```
+
+**Sertifikayı ve şifresini yedekleyin; veritabanı yedeğinden ayrı yerde saklayın.** Kaybolursa şifreli anahtarlar okunamaz.
+
+**Geçiş sırası (çalışan kurulum):**
+
+1. Veritabanını ve sertifikayı (şifresiyle) yedekleyin.
+2. Sertifikayı **bütün** örneklere verin ve hepsini yeniden başlatın. Sertifikası olmayan örnek, şifreli anahtarları okuyamaz.
+   Açılışta "anahtar hâlâ şifresiz" uyarısı beklenir.
+3. Eski anahtarları şifreleyin. Komut, sunucuyla aynı sertifika ayarıyla çalıştırılmalıdır:
+
+```bash
+dotnet run --project src/Modulix.Api -- dataprotection-encrypt-keys   # yerel (launchSettings ile Development)
+dotnet Modulix.Api.dll dataprotection-encrypt-keys                    # sunucu (yayımlanmış uygulama)
+docker compose run --rm api dataprotection-encrypt-keys               # compose
+```
+
+Komut anahtar kimliğini ve değerini değiştirmez (oturumlar ve saklı sırlar geçerli kalır), satır silmez, kaç satır şifrelediğini
+yazar; tekrar çalıştırmak ya da yarıda kesildikten sonra yeniden çalıştırmak güvenlidir. Sertifika yoksa ya da yüklenemiyorsa
+hiçbir satırı değiştirmeden sıfır dışı kodla çıkar. **Geçişten önce alınmış yedekler anahtarları açık içerir**; saklama süresi
+dolunca silin ve erişimlerini kısıtlı tutun.
+
+**Sertifika değişimi:** yenisini `CertificatePath`'e, eskisini `PreviousCertificates` listesine koyup bütün örnekleri yeniden
+başlatın. Mevcut satırlar yeniden şifrelenmez: eski sertifika, onunla şifrelenmiş satır kaldıkça listede kalmalıdır (çıkarılırsa
+uygulama açılmaz).
+
+**Sertifika kaybında kurtarma:** tek yol şifreli anahtar satırlarını silmektir. Bütün oturumlar düşer, bekleyen davet ve şifre
+sıfırlama bağlantıları geçersiz olur ve saklı sırlar çözülemez (SMTP/IMAP şifreleri, webhook sırları ve takvim bağlantıları yeniden
+girilmelidir).
+
+**Compose:** PFX dosyasını `./certs` (ya da `DATAPROTECTION_CERT_DIR`) klasörüne koyun ve `.env`'de
+`DATAPROTECTION_CERT_PATH=/app/certs/modulix-dp.pfx` ile `DATAPROTECTION_CERT_PASSWORD` verin. Konteyner root olmayan
+kullanıcıyla (`APP_UID`, `src/Modulix.Api/Dockerfile`) çalışır; dosyayı okuyabilmelidir. Linux sunucuda `openssl` dosyayı
+yalnızca oluşturan kullanıcıya açık yazar, bu yüzden sahipliği konteyner kullanıcısına verin:
+
+```bash
+sudo mkdir -p certs && sudo chmod 755 certs   # klasörü Docker daha önce root olarak oluşturmuş olabilir
+sudo mv modulix-dp.pfx certs/
+app_uid=$(docker run --rm mcr.microsoft.com/dotnet/aspnet:10.0 printenv APP_UID)
+sudo chown "$app_uid" certs/modulix-dp.pfx
+sudo chmod 400 certs/modulix-dp.pfx
+```
+
+Eski sertifikalar için `.env`'de `DATAPROTECTION_PREVIOUS_CERT_PATH` / `_PASSWORD` ve `DATAPROTECTION_PREVIOUS_CERT_PATH_2` /
+`_PASSWORD_2` vardır; dosyaları aynı klasöre aynı izinlerle koyun. İkiden fazla eski sertifika gerekiyorsa `compose.yaml`'daki
+`api` servisine yeni indeksi (`DataProtection__PreviousCertificates__2__Path` / `__Password`) ekleyin; eklenmeyen indeks
+konteynere ulaşmaz.
+
+`scripts/db-up.ps1`, `.env`'de eksik bir ayar bulup dosyayı yeniden yazarsa yalnızca kendi ayarlarını (port ve şifreler) bırakır:
+`DATAPROTECTION_*` satırları silinir, sonra yeniden ekleyin.
 
 ## Yeni tenant açılışı
 
@@ -243,7 +330,7 @@ dışa aktarma ile silme kapsamındadır.
 
 **Sözleşme verisi (dilim 9):** kullanıcıların kaydettiği liste görünümleri ortak `core.GridViews` tablosundadır (ADR-0036; eski `contracts.ContractSavedViews` tablosu `ContractSavedViewsToGridViews` migration'ıyla taşınıp kaldırıldı), `TenantId` taşır; tenant dışa aktarma ve silme kapsamındadır. Sözleşme listesi CSV çıkışı (`contracts.contracts.export` izni) uygulama içinden yapılır ve her çıkış denetim kaydına (`Exported`: kim, kaç satır, hangi süzgeç) yazılır; tenant verisinin bütünüyle alınması için `tenant-export` kullanılır.
 
-**Denetim kaydı arşivi (`audit-archive`, ADR-0052):** `core.AuditLog` aylık bölümlüdür. Komut ayda bir zamanlanmış görev olarak çalıştırılır (ör. her ayın 2'si gece). Migrator bağlantısıyla çalışır ve şu işleri yapar:
+**Denetim kaydı arşivi (`audit-archive`, ADR-0052):** `core.AuditLog` aylık bölümlüdür. Komut ayda bir zamanlanmış görev olarak çalıştırılır (ör. her ayın 2'si gece). Migrator bağlantısıyla çalışır (compose'da `api-cli`; web sürecine vermeyin) ve şu işleri yapar:
 - Sıcak saklama süresinden (`AuditArchive:HotMonths`, varsayılan 24) eski her dolu bölüm için tenant başına gzip'li JSON Lines dosyasını nesne deposuna, kaydını `core.AuditArchives`'e yazar ve bölümü boşaltır.
 - Boş eski sınırları birleştirir, ileriye `AuditArchive:FutureMonths` (24) ay sınır açar.
 
@@ -256,7 +343,8 @@ dotnet run --project src/Modulix.Api -- audit-archive
 **Dışa aktarma (`tenant-export`):** bir tenant'ın bütün satırlarını `TenantId` ile tablo başına bir JSON dosyasına yazar.
 Tablolar koddan değil veritabanı kataloğundan bulunur (`TenantId` kolonu taşıyan her tablo: tenant şemaları ve platform
 şemasındaki üyelik, modül hakkı, e-posta, outbox, teslim); yeni tablo kendiliğinden kapsama girer. `tenant.json` tenant kaydını,
-`manifest.json` tablo ve satır sayılarını içerir. Migration kullanıcısıyla, oturum tenant'ı yazılarak çalışır (RLS ikinci katman).
+`manifest.json` tablo ve satır sayılarını içerir. Migration kullanıcısıyla, oturum tenant'ı yazılarak çalışır (RLS ikinci katman);
+`tenant-export` ve `tenant-delete` migrator bağlantısı ister (compose'da `api-cli`; web sürecine vermeyin).
 
 ```bash
 dotnet run --project src/Modulix.Api -- tenant-export acme --dir exports/acme

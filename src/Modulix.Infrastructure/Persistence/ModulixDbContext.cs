@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Authorization;
 using Modulix.Core.Approvals;
+using Modulix.Core.Ai;
 using Modulix.Core.Notifications;
 using Modulix.Core.Automation;
 using Modulix.Core.Communication;
@@ -156,6 +157,10 @@ public class ModulixDbContext(
     public DbSet<ApprovalDelegation> ApprovalDelegations => Set<ApprovalDelegation>();
 
     public DbSet<Notification> Notifications => Set<Notification>();
+
+    public DbSet<AiProposal> AiProposals => Set<AiProposal>();
+
+    public DbSet<AiUsage> AiUsages => Set<AiUsage>();
 
     /// <summary>Platform sistem duyuruları (ADR-0073); firmaya görünürlük <c>SystemAnnouncementVisibility</c> ile çözülür.</summary>
     public DbSet<Modulix.Core.Announcements.SystemAnnouncement> SystemAnnouncements => Set<Modulix.Core.Announcements.SystemAnnouncement>();

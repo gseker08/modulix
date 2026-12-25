@@ -75,6 +75,14 @@
                                         <AppIcon Name="user" Size="18" /> @Texts.Get("shell.profile.account")
                                     </a>
                                 </li>
+                                @if (Session.HasActiveTenant)
+                                {
+                                    <li role="none">
+                                        <a role="menuitem" href="hesabim/yapay-zeka-onerileri" @onclick="CloseProfile">
+                                            <AppIcon Name="zap" Size="18" /> @Texts.Get("shell.profile.aiProposals")
+                                        </a>
+                                    </li>
+                                }
                                 @if (Session.User.Memberships.Count > 1)
                                 {
                                     <li role="none">

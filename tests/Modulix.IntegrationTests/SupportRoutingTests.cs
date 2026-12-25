@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.SharedRecords;
@@ -170,6 +171,24 @@ public class SupportRoutingTests(ModulixApiFactory factory) : IClassFixture<Modu
         var foreignTicket = await TicketAsync(foreign, other, "Yabancı", impact: "Low", urgency: "Low");
         Assert.Equal("Low", foreignTicket.Priority);
         Assert.Equal("Low", (await foreign.GetFromJsonAsync<List<PriorityCellDto>>("/api/support/priority-matrix"))!.Single(c => c.Impact == "Low" && c.Urgency == "Low").Priority);
+    }
+
+    [Fact]
+    public async Task A_priority_matrix_body_without_cells_is_a_validation_error_and_permission_is_checked_first()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var agent = await LoginAsync(s.Agent);
+
+        foreach (var body in new[] { "{}", """{"cells":null}""", """{"cells":[null]}""", """{"cells":[{}]}""" })
+        {
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            var response = await manager.PutAsync("/api/support/priority-matrix", content);
+            Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{body} => {(int)response.StatusCode}");
+        }
+
+        using var empty = new StringContent("{}", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.Forbidden, (await agent.PutAsync("/api/support/priority-matrix", empty)).StatusCode);
     }
 
     // ---- Yönlendirme kuralları

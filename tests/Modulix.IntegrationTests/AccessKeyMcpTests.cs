@@ -79,6 +79,43 @@ public sealed class AccessKeyMcpTests : IClassFixture<ModulixApiFactory>
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
     }
 
+    [Fact]
+    public async Task Propose_scope_key_reads_over_mcp_but_has_no_proposal_tool_and_unknown_scope_is_forbidden()
+    {
+        var (tenant, user, client) = await StartAsync();
+        string raw;
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            var issued = await scope.ServiceProvider.GetRequiredService<PersonalAccessKeys>()
+                .IssueAsync(user.Id, tenant.Id, "Öneri", 30, AccessKeyScopes.McpPropose, CancellationToken.None);
+            raw = issued.RawKey;
+        }
+
+        using var keyClient = NewKeyClient();
+        var list = await McpCallAsync(keyClient, raw, "tools/list", new JsonObject());
+        Assert.Equal(HttpStatusCode.OK, list.Status);
+        Assert.DoesNotContain("propose", list.Body!.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+
+        // Arayüzden üretilen anahtar salt okuma kapsamındadır; kapsam yükseltilmez.
+        var created = await CreateKeyAsync(client, "Okuma", 30);
+        Assert.Equal("mcp.read", await factory.ScalarAsync<string>(tenant.Id, "SELECT Scope FROM platform.AccessKeys WHERE Id = @i", ("@i", created.Id)));
+
+        // mcp.propose dışarıdan istenemez: gövdedeki kapsam alanı yok sayılır.
+        var asked = await client.PostAsJsonAsync(Keys, new { name = "İstenen", days = 30, scope = "mcp.propose" });
+        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
+        Guid askedId = (await asked.Content.ReadFromJsonAsync<CreateAccessKeyResponse>())!.Id;
+        Assert.Equal("mcp.read", await factory.ScalarAsync<string>(tenant.Id, "SELECT Scope FROM platform.AccessKeys WHERE Id = @i", ("@i", askedId)));
+
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            Guid id = created.Id;
+            Assert.Equal(1, await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE [platform].[AccessKeys] SET [Scope] = 'mcp.write' WHERE [Id] = {id}"));
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await McpCallAsync(keyClient, created.Key, "tools/list", new JsonObject())).Status);
+    }
+
     // ---- 2. 401'ler ----
 
     [Fact]

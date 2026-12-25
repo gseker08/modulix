@@ -58,7 +58,7 @@ public static class PersistenceSetup
     /// <summary>Uygulama bağlantısı (modulix_app): veri okur/yazar, şema değiştiremez.</summary>
     public const string AppConnectionName = "Modulix";
 
-    /// <summary>Migration bağlantısı (modulix_migrator): yalnızca 'migrate' komutu kullanır.</summary>
+    /// <summary>Migration bağlantısı (modulix_migrator): yalnızca komut satırı komutları kullanır; web sunucusu için isteğe bağlıdır.</summary>
     public const string MigrationsConnectionName = "ModulixMigrations";
 
     private const string MigrationsHistoryTable = "__EFMigrationsHistory";
@@ -67,10 +67,9 @@ public static class PersistenceSetup
     private const string MigrationsHistorySchema = DatabaseSchemas.Platform;
 
     public static IServiceCollection AddModulixPersistence(
-        this IServiceCollection services, string appConnectionString, string migrationsConnectionString)
+        this IServiceCollection services, string appConnectionString, string? migrationsConnectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appConnectionString);
-        ArgumentException.ThrowIfNullOrWhiteSpace(migrationsConnectionString);
 
         services.AddMemoryCache();
         services.AddSingleton<AccessCache>();
@@ -274,6 +273,8 @@ public static class PersistenceSetup
         services.AddScoped<AccountAudit>();
         services.AddScoped<UserSessions>();
         services.AddScoped<PersonalAccessKeys>();
+        services.AddScoped<Modulix.Infrastructure.Ai.AiProposalService>();
+        services.AddScoped<Modulix.Core.Contracts.Ai.IAiUsageLedger, Modulix.Infrastructure.Ai.AiUsageLedger>();
         services.AddScoped<AccountSecurity>();
         services.AddScoped<TwoFactorAccounts>();
         services.AddScoped<RecordHandover>();

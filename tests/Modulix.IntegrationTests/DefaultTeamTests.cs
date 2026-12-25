@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Modules;
@@ -98,6 +99,30 @@ public class DefaultTeamTests(ModulixApiFactory factory) : IClassFixture<Modulix
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/users/{s.MemberMembershipId}/teams", new SetMembershipTeamsRequest([]))).StatusCode);
         Assert.Contains((await GetTeamAsync(admin, teamId)).Members, m => m.MembershipId == s.MemberMembershipId);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/users/{s.MemberMembershipId}/teams/primary", new SetPrimaryTeamRequest(teamId))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_team_update_without_name_is_a_validation_error_and_permission_is_checked_first()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var member = await LoginAsync(s.Member);
+        var unit = await CreateUnitAsync(admin, s.RootId, "Adsız Güncelleme");
+        var manual = await admin.PostAsJsonAsync("/api/teams", new SaveTeamRequest("Elle Ekip", null));
+        var manualId = (await manual.Content.ReadFromJsonAsync<TeamDetailDto>())!.Id;
+
+        foreach (var teamId in new[] { manualId, unit.DefaultTeamId!.Value })
+        {
+            foreach (var body in new[] { "{}", """{"name":null}""" })
+            {
+                using var content = new StringContent(body, Encoding.UTF8, "application/json");
+                var response = await admin.PutAsync($"/api/teams/{teamId}", content);
+                Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{teamId == manualId} {body} => {(int)response.StatusCode}");
+            }
+        }
+
+        using var empty = new StringContent("{}", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PutAsync($"/api/teams/{manualId}", empty)).StatusCode);
     }
 
     [Fact]

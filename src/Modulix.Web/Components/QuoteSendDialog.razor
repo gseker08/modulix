@@ -154,7 +154,7 @@
         fillError = list.Error;
         var language = await Api.GetAsync<QuoteEmailLanguageDto>($"/api/crm/quotes/{Quote.Id}/share-links/email-language");
 
-        // Kuruluş imzası yoksa uç 404 verir; liste o zaman yalnız kendi imzalarıdır.
+        // Kuruluş imzası yoksa uç 204 döner (değer boş); liste o zaman yalnız kendi imzalarıdır.
         var organization = (await Api.GetAsync<SignatureDto>("/api/templates/signatures/organization")).Value;
         var mine = (await Api.GetAsync<List<SignatureDto>>("/api/templates/signatures/mine")).Value ?? [];
         var settings = (await Api.GetAsync<SettingsResponse>("/api/settings")).Value;

@@ -1003,7 +1003,7 @@
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("crm.company.general")), new(TabContacts, Texts.Get("crm.contacts.title"), contacts?.Count), new(TabCompetitors, Texts.Get("crm.opp.competitors"), competitors?.Count), new(TabProducts, Texts.Get("crm.opp.lines.tab"), oppLines?.Count)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record")), new(TabContacts, Texts.Get("crm.contacts.title"), contacts?.Count), new(TabCompetitors, Texts.Get("crm.opp.competitors"), competitors?.Count), new(TabProducts, Texts.Get("crm.opp.lines.tab"), oppLines?.Count)];
             if (Session.Can(CrmAccess.QuotesRead))
             {
                 list.Add(new(TabQuotes, Texts.Get("crm.quotes.title"), quotes?.Count));

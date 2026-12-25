@@ -10,6 +10,10 @@ namespace Modulix.Api.Development.Demo;
 /// </summary>
 public sealed partial class OrganizationDemoPart : IDemoSeedPart
 {
+    // Saha rolünün bağlandığı departman (kökün altında); ad İK bölümündeki departmanla aynıdır.
+    private const string FieldUnitName = "Operasyon";
+    private const string FieldUnitCode = "OPR";
+
     public string Name => "Firma kurulumu (profil, şube, ekip, rol, kur, tatil, özelleştirme)";
 
     public string? ModuleKey => null;
@@ -19,14 +23,22 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
     public bool AppliesTo(DemoSeedContext context) => true;
 
     public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
-        await HasTeamsAsync(context, cancellationToken) && !await HasPendingStartersAsync(context, cancellationToken);
+        await HasTeamsAsync(context, cancellationToken)
+        && !await HasPendingStartersAsync(context, cancellationToken)
+        && !await FieldRoleNeedsFixAsync(context, Setup.For(context.Tenant.Slug), cancellationToken);
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
         Setup setup = Setup.For(context.Tenant.Slug);
         if (await HasTeamsAsync(context, cancellationToken))
         {
-            // Kurulum daha önce yazılmış; yalnızca sonradan açılan modüllerle kullanılabilir hale gelen sektör alt profilleri eklenir.
+            // Kurulum daha önce yazılmış; yalnızca eski (geniş yetkili, kök departmana bağlı) saha rolü düzeltilir ve sonradan
+            // açılan modüllerle kullanılabilir hale gelen sektör alt profilleri eklenir.
+            if (await FieldRoleNeedsFixAsync(context, setup, cancellationToken))
+            {
+                await AlignFieldRoleAsync(context, setup, (await FindFieldRoleAsync(context, setup, cancellationToken))!, cancellationToken);
+            }
+
             await SeedSectorAsync(context, setup, cancellationToken);
             return;
         }
@@ -124,7 +136,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
 
     /// <summary>
     /// Hazır rol şablonlarından roller oluşturur ve üyelere görevlerine uyan rolü (Yönetici rolüne ek olarak) atar. Bir role menü
-    /// düzeni ve kayıt türüne özel kapsam verilir; kök departmana da bir rol bağlanır.
+    /// düzeni ve kayıt türüne özel kapsam verilir; bir alt departmana da rol bağlanır.
     /// </summary>
     private static async Task SeedRolesAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
     {
@@ -175,39 +187,130 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
             await context.Api.PutAsync($"/api/memberships/{user.MembershipId}/roles", new { roleIds = new[] { adminRoleId, roleId } }, ct);
         }
 
-        // Saha rolü: her modülde yalnızca okuma, kayıtlarda "ekibinin kayıtları"; iki kayıt türünde daha dar kapsam ve sade bir menü.
-        JsonArray permissions = (await context.Api.GetAsync("/api/roles/permissions", ct))!.AsArray();
-        string[] readOnly =
-        [
-            .. permissions.Select(p => p!["key"]!.GetValue<string>()).Where(k => k.EndsWith(".read", StringComparison.Ordinal) && !k.StartsWith("core.", StringComparison.Ordinal)),
-        ];
-        JsonObject overrides = [];
-        foreach (JsonNode? type in scopeTypes.Take(2))
+        // Saha rolü: yalnızca menüsündeki kayıt türlerini okur, kayıtlarda "ekibinin kayıtları"; iki kayıt türünde daha dar kapsam
+        // ve sade bir menü.
+        if (await FindFieldRoleAsync(context, setup, ct) is null)
         {
-            overrides[type!["entityKey"]!.GetValue<string>()] = 3; // RecordScope.Own
+            JsonArray permissions = (await context.Api.GetAsync("/api/roles/permissions", ct))!.AsArray();
+            string[] readOnly = [.. permissions.Select(p => p!["key"]!.GetValue<string>()).Where(k => IsFieldPermission(setup, k))];
+            JsonObject overrides = [];
+            foreach (JsonNode? type in scopeTypes.Take(2))
+            {
+                overrides[type!["entityKey"]!.GetValue<string>()] = 3; // RecordScope.Own
+            }
+
+            await context.Api.CreateAsync("/api/roles", new JsonObject
+            {
+                ["name"] = setup.FieldRoleName,
+                ["permissions"] = new JsonArray([.. readOnly.Select(p => (JsonNode?)JsonValue.Create(p))]),
+                ["scope"] = 2, // RecordScope.Team
+                ["assignLevel"] = 3, // RoleAssignLevel.Both: kullanıcıya ve departmana atanabilir
+                ["scopeOverrides"] = overrides,
+            }, ct);
         }
 
-        Guid fieldRoleId = await context.Api.CreateAsync("/api/roles", new JsonObject
-        {
-            ["name"] = setup.FieldRoleName,
-            ["permissions"] = new JsonArray([.. readOnly.Select(p => (JsonNode?)JsonValue.Create(p))]),
-            ["scope"] = 2, // RecordScope.Team
-            ["assignLevel"] = 3, // RoleAssignLevel.Both: kullanıcıya ve departmana atanabilir
-            ["scopeOverrides"] = overrides,
-        }, ct);
-
+        JsonNode fieldRole = (await FindFieldRoleAsync(context, setup, ct))!;
         string[] menuKeys = setup.FieldRoleMenu;
-        await context.Api.PutAsync($"/api/roles/{fieldRoleId}/menu", new
+        await context.Api.PutAsync($"/api/roles/{fieldRole["id"]!.GetValue<Guid>()}/menu", new
         {
             items = menuKeys.Select((key, index) => new { itemKey = key, order = (int?)(index + 1), hidden = false }).ToArray(),
         }, ct);
 
+        await AlignFieldRoleAsync(context, setup, fieldRole, ct);
+    }
+
+    /// <summary>İzin, saha rolünün menüsündeki bir kayıt türünün okuma izni mi? (menü anahtarı + ".read")</summary>
+    private static bool IsFieldPermission(Setup setup, string permission) =>
+        setup.FieldRoleMenu.Any(menu => permission == $"{menu}.read");
+
+    private static async Task<JsonNode?> FindFieldRoleAsync(DemoSeedContext context, Setup setup, CancellationToken ct) =>
+        (await context.Api.GetAsync("/api/roles", ct))!.AsArray().FirstOrDefault(r => r!["name"]!.GetValue<string>() == setup.FieldRoleName);
+
+    /// <summary>Eski kurulumdan kalan saha rolü: menüsünün dışında izni var ya da kök departmana bağlı (herkes miras alır).</summary>
+    private static async Task<bool> FieldRoleNeedsFixAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
+    {
+        if (await FindFieldRoleAsync(context, setup, ct) is not { } role)
+        {
+            return false;
+        }
+
+        if (role["permissions"]!.AsArray().Any(p => !IsFieldPermission(setup, p!.GetValue<string>())))
+        {
+            return true;
+        }
+
         JsonArray units = (await context.Api.GetAsync("/api/business-units", ct))!.AsArray();
         Guid rootId = units.First(u => u!["parentId"] is null)!["id"]!.GetValue<Guid>();
-        await context.Api.PutAsync($"/api/business-units/{rootId}/roles", new
+        JsonArray rootRoles = (await context.Api.GetAsync($"/api/business-units/{rootId}/roles", ct))!.AsArray();
+        Guid roleId = role["id"]!.GetValue<Guid>();
+        return rootRoles.Any(r => r!["roleId"]!.GetValue<Guid>() == roleId);
+    }
+
+    /// <summary>
+    /// Saha rolünü hedef hâline getirir (tekrar çalıştırılabilir): izinleri menüsüne daraltır, saha departmanına alt departmanlara
+    /// mirasla bağlar, kök departmandaki atamayı kaldırır. Kökte duran saha üyeleri de bu departmana alınır; İK bölümü aynı adlı
+    /// departmanı kullanır.
+    /// </summary>
+    private static async Task AlignFieldRoleAsync(DemoSeedContext context, Setup setup, JsonNode role, CancellationToken ct)
+    {
+        Guid roleId = role["id"]!.GetValue<Guid>();
+        string[] current = [.. role["permissions"]!.AsArray().Select(p => p!.GetValue<string>())];
+        string[] allowed = [.. current.Where(p => IsFieldPermission(setup, p))];
+        if (allowed.Length != current.Length)
         {
-            roles = new[] { new { roleId = fieldRoleId, inheritToChildren = true } },
-        }, ct);
+            await context.Api.PutAsync($"/api/roles/{roleId}", new { name = setup.FieldRoleName, permissions = allowed }, ct);
+        }
+
+        JsonArray units = (await context.Api.GetAsync("/api/business-units", ct))!.AsArray();
+        Guid rootId = units.First(u => u!["parentId"] is null)!["id"]!.GetValue<Guid>();
+        Guid unitId;
+        if (units.FirstOrDefault(u => u!["parentId"] is not null && u["name"]!.GetValue<string>() == FieldUnitName) is { } unit)
+        {
+            unitId = unit["id"]!.GetValue<Guid>();
+        }
+        else
+        {
+            bool codeTaken = units.Any(u => u!["code"]?.GetValue<string>() == FieldUnitCode);
+            JsonNode created = (await context.Api.PostAsync(
+                "/api/business-units", new { parentId = rootId, name = FieldUnitName, code = codeTaken ? null : FieldUnitCode, kind = "Other" }, ct))!;
+            unitId = created["unit"]!["id"]!.GetValue<Guid>();
+        }
+
+        // Önce yeni departmana bağlanır, sonra kökten kaldırılır: yarıda kalırsa düzeltme yeniden denenir.
+        await SetUnitRoleAsync(context, unitId, roleId, assigned: true, ct);
+        await SetUnitRoleAsync(context, rootId, roleId, assigned: false, ct);
+
+        foreach (string userKey in setup.FieldMembers)
+        {
+            string url = $"/api/users/{context.User(userKey).MembershipId}/business-unit";
+            JsonNode? membershipUnit = await context.Api.GetAsync(url, ct);
+            if (membershipUnit?["id"]?.GetValue<Guid>() == rootId)
+            {
+                await context.Api.PutAsync(url, new { businessUnitId = unitId, reason = "Saha departmanı kuruldu", moveRecordsWithUser = true }, ct);
+            }
+        }
+    }
+
+    /// <summary>Departmanın öteki rollerine dokunmadan bir rolü ekler (mirasla) ya da kaldırır.</summary>
+    private static async Task SetUnitRoleAsync(DemoSeedContext context, Guid unitId, Guid roleId, bool assigned, CancellationToken ct)
+    {
+        string url = $"/api/business-units/{unitId}/roles";
+        JsonArray existing = (await context.Api.GetAsync(url, ct))!.AsArray();
+        if (existing.Any(r => r!["roleId"]!.GetValue<Guid>() == roleId) == assigned)
+        {
+            return;
+        }
+
+        var roles = existing
+            .Select(r => new { roleId = r!["roleId"]!.GetValue<Guid>(), inheritToChildren = r["inheritToChildren"]!.GetValue<bool>() })
+            .Where(r => r.roleId != roleId)
+            .ToList();
+        if (assigned)
+        {
+            roles.Add(new { roleId, inheritToChildren = true });
+        }
+
+        await context.Api.PutAsync(url, new { roles }, ct);
     }
 
     /// <summary>Son 45 günün iş günleri için USD, EUR ve GBP → TRY kurları (uydurma ama tutarlı, hafif dalgalı seri).</summary>

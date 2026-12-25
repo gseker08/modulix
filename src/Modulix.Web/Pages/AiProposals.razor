@@ -1,0 +1,117 @@
+@page "/hesabim/yapay-zeka-onerileri"
+@using Modulix.Shared.Ai
+@inject ApiClient Api
+
+<PageTitle>@Texts.Get("ai.proposals.title") · Modulix</PageTitle>
+
+@* Kişinin kendi yapay zekâ önerileri (ADR-0047 dilim 4). Sunucu en çok 100 kayıt döner; arama, sıralama ve sayfalama yoktur.
+   Onay ve ret yalnızca ayrıntı sayfasındadır. Yapay zekâ üretimi metin yalnızca Razor kodlamasıyla basılır. *@
+<AuthGate>
+    <PageHeader Title="@Texts.Get("ai.proposals.title")" Icon="zap" Subtitle="@Texts.Get("ai.proposals.subtitle")" />
+
+    @if (error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+    else if (proposals is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else
+    {
+        <ViewTabs Items="Tabs" Value="@tab.ToString()" ValueChanged="ChooseTab" Label="@Texts.Get("ai.proposals.tabs.label")" />
+
+        if (Visible.Count == 0)
+        {
+            <EmptyState Icon="zap" Title="@Texts.Get("ai.proposals.empty.title")" Text="@Texts.Get("ai.proposals.empty.text")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("ai.proposals.col.proposal")</th>
+                        <th scope="col">@Texts.Get("ai.proposals.col.target")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col">@Texts.Get("ai.proposals.col.created")</th>
+                        <th scope="col">@Texts.Get("ai.proposals.col.expires")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (AiProposalDto proposal in Visible)
+                    {
+                        <tr @key="proposal.Id">
+                            <td data-label="@Texts.Get("ai.proposals.col.proposal")" class="primary">
+                                <a class="text-break" href="hesabim/yapay-zeka-onerileri/@proposal.Id">@AiProposalText.ProposalName(proposal)</a>
+                                <div class="text-muted small">@AiProposalText.ActionLabel(proposal.ActionKey)</div>
+                                <span class="badge tag">@Texts.Get("ai.proposals.badge")</span>
+                            </td>
+                            <td data-label="@Texts.Get("ai.proposals.col.target")">
+                                @if (names.RecordLink(proposal.TargetEntityKey, proposal.TargetRecordId) is { } path)
+                                {
+                                    <a href="@path">@names.RecordName(proposal.TargetEntityKey, proposal.TargetRecordId)</a>
+                                }
+                                else
+                                {
+                                    <span>@names.RecordName(proposal.TargetEntityKey, proposal.TargetRecordId)</span>
+                                }
+                                <div class="text-muted small">@AiProposalText.EntityLabel(proposal.TargetEntityKey)</div>
+                            </td>
+                            <td data-label="@Texts.Get("common.field.status")">
+                                <span class="badge @AiProposalText.StatusBadge(proposal.Status)">@AiProposalText.StatusLabel(proposal.Status)</span>
+                                @if (AiProposalText.VisibleNote(proposal) is { } note)
+                                {
+                                    <div class="text-muted small" lang="tr">@note</div>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("ai.proposals.col.created")">@CrmLabels.Time(proposal.CreatedAt)</td>
+                            <td data-label="@Texts.Get("ai.proposals.col.expires")">@CrmLabels.Time(proposal.ExpiresAt)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</AuthGate>
+
+@code {
+    private AiProposalNames names = default!;
+    private List<AiProposalDto>? proposals;
+    private string? error;
+    private AiProposalTab tab = AiProposalTab.Open;
+
+    private List<AiProposalDto> Visible => proposals?.Where(p => AiProposalText.InTab(tab, p.Status)).ToList() ?? [];
+
+    private IReadOnlyList<ViewOption> Tabs =>
+    [
+        Tab(AiProposalTab.Open, Texts.Get("ai.proposals.tab.open"), "clock"),
+        Tab(AiProposalTab.Applied, Texts.Get("ai.proposals.tab.applied"), "check-circle"),
+        Tab(AiProposalTab.Closed, Texts.Get("ai.proposals.tab.closed"), "x"),
+        Tab(AiProposalTab.All, Texts.Get("ai.proposals.tab.all"), "list"),
+    ];
+
+    private ViewOption Tab(AiProposalTab key, string label, string icon) =>
+        new(key.ToString(), label, Icon: icon, Count: proposals?.Count(p => AiProposalText.InTab(key, p.Status)));
+
+    private void ChooseTab(string key)
+    {
+        if (Enum.TryParse(key, out AiProposalTab chosen))
+        {
+            tab = chosen;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        names = new AiProposalNames(Api);
+        ApiResult<List<AiProposalDto>> result = await Api.GetAsync<List<AiProposalDto>>("/api/account/ai-proposals");
+        (proposals, error) = (result.Value, result.Error);
+        if (proposals is null)
+        {
+            return;
+        }
+
+        StateHasChanged();
+        await names.ResolveAsync(proposals, includeChanges: false);
+    }
+}

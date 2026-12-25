@@ -215,7 +215,13 @@ public static class CrmAutomation
                 [CrmModule.Permissions.ActivitiesWrite],
                 [CrmModule.ModuleKey],
                 AutomationSideEffect.Write,
-                SupportsDryRun: true)),
+                SupportsDryRun: true)
+            {
+                // Yapay zekâ yalnızca öneri bırakır (ADR-0047 dilim 4): atanan önerilemez, sorumlu kayıttan gelir.
+                AllowsAiProposal = true,
+                AiProposalParameters = ["subject", "description", "dueInDays"],
+                AiProposalTargets = [CrmModule.Entities.Lead, CrmModule.Entities.Opportunity],
+            }),
         ],
         Templates = CrmAutomationTemplates.All,
     };

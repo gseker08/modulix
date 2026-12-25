@@ -5,10 +5,13 @@ using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Identity;
 
-/// <summary>Anahtarın kapsamları (ADR-0047 Ek A). Şimdilik yalnızca okuma araçları.</summary>
+/// <summary>Anahtarın kapsamları (ADR-0047 Ek A). Hiçbir kapsam kayıt yazmaz.</summary>
 public static class AccessKeyScopes
 {
     public const string McpRead = "mcp.read";
+
+    /// <summary>Okuma ve ayrıca öneri bırakma (ADR-0047 dilim 4); öneriyi kişi arayüzde onaylar.</summary>
+    public const string McpPropose = "mcp.propose";
 }
 
 /// <summary>

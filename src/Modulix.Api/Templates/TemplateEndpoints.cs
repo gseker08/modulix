@@ -167,8 +167,9 @@ public static class TemplateEndpoints
     /// </summary>
     private static void MapSignatures(RouteGroupBuilder group)
     {
+        // Kuruluş imzasının henüz tanımlanmamış olması olağan durumdur: hata (404) değil, gövdesiz 204 döner.
         group.MapGet("/signatures/organization", async (ISignatureAdministration admin, CancellationToken ct) =>
-            await admin.GetOrganizationAsync(ct) is { } view ? Results.Ok(ToDto(view)) : SignatureNotFound())
+            await admin.GetOrganizationAsync(ct) is { } view ? Results.Ok(ToDto(view)) : Results.NoContent())
             .RequirePermission(CoreModule.Permissions.ReadTemplates);
 
         group.MapPut("/signatures/organization", (SaveSignatureRequest request, ISignatureAdministration admin, CancellationToken ct) => RunAsync(async () =>

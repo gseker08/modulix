@@ -76,8 +76,18 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
         return true;
     }
 
-    public async Task<IssuedAccessKey> IssueAsync(Guid userId, Guid tenantId, string name, int days, CancellationToken cancellationToken)
+    public Task<IssuedAccessKey> IssueAsync(Guid userId, Guid tenantId, string name, int days, CancellationToken cancellationToken) =>
+        IssueAsync(userId, tenantId, name, days, AccessKeyScopes.McpRead, cancellationToken);
+
+    /// <summary><paramref name="scope"/> <see cref="AccessKeyScopes"/> değerlerinden biridir; mevcut anahtarın kapsamı sonradan değişmez.</summary>
+    public async Task<IssuedAccessKey> IssueAsync(
+        Guid userId, Guid tenantId, string name, int days, string scope, CancellationToken cancellationToken)
     {
+        if (scope is not (AccessKeyScopes.McpRead or AccessKeyScopes.McpPropose))
+        {
+            throw new ArgumentOutOfRangeException(nameof(scope));
+        }
+
         string trimmed = (name ?? string.Empty).Trim();
         if (trimmed.Length == 0 || trimmed.Length > AccessKey.NameMaxLength)
         {
@@ -108,7 +118,7 @@ public sealed class PersonalAccessKeys(ModulixDbContext db, TimeProvider time)
         }
 
         string raw = Prefix + Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(RandomBytes));
-        var key = new AccessKey(userId, tenantId, trimmed, Hash(raw), raw[^AccessKey.HintLength..], AccessKeyScopes.McpRead, now, now.AddDays(days));
+        var key = new AccessKey(userId, tenantId, trimmed, Hash(raw), raw[^AccessKey.HintLength..], scope, now, now.AddDays(days));
         db.AccessKeys.Add(key);
         await db.SaveChangesAsync(cancellationToken);
         if (transaction is not null)

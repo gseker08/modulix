@@ -71,24 +71,44 @@ services:
     volumes:
       - clamav-data:/var/lib/clamav
 
-  api:
+  api: &api
     build:
       context: .
       dockerfile: src/Modulix.Api/Dockerfile
     image: modulix:local
     ports:
       - "127.0.0.1:8080:8080"
-    environment:
+    environment: &api-env
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Modulix: "Server=sqlserver,1433;Database=Modulix;User Id=modulix_app;Password=${MODULIX_APP_PASSWORD:?MODULIX_APP_PASSWORD eksik};TrustServerCertificate=True"
-      ConnectionStrings__ModulixMigrations: "Server=sqlserver,1433;Database=Modulix;User Id=modulix_migrator;Password=${MODULIX_MIGRATOR_PASSWORD:?MODULIX_MIGRATOR_PASSWORD eksik};TrustServerCertificate=True"
+      # Data Protection anahtar sifrelemesi (docs/tenant-isletim.md). Development disinda sertifika (ya da bilincli kacis) zorunlu.
+      # CertificatePath konteyner icindeki yoldur, ornek: /app/certs/modulix-dp.pfx
+      DataProtection__CertificatePath: ${DATAPROTECTION_CERT_PATH:-}
+      DataProtection__CertificatePassword: ${DATAPROTECTION_CERT_PASSWORD:-}
+      DataProtection__AllowUnprotectedKeys: ${DATAPROTECTION_ALLOW_UNPROTECTED:-false}
+      DataProtection__PreviousCertificates__0__Path: ${DATAPROTECTION_PREVIOUS_CERT_PATH:-}
+      DataProtection__PreviousCertificates__0__Password: ${DATAPROTECTION_PREVIOUS_CERT_PASSWORD:-}
+      DataProtection__PreviousCertificates__1__Path: ${DATAPROTECTION_PREVIOUS_CERT_PATH_2:-}
+      DataProtection__PreviousCertificates__1__Password: ${DATAPROTECTION_PREVIOUS_CERT_PASSWORD_2:-}
     volumes:
+      # Sertifika dosyalari (PFX) salt okunur baglanir; konteyner kullanicisi (APP_UID) okuyabilmelidir.
+      - ${DATAPROTECTION_CERT_DIR:-./certs}:/app/certs:ro
       # Yerel dosya deposu: yuklenen dosyalar konteyner yenilense de kalir (imajdaki App_Data APP_UID'e aittir).
       - api-data:/app/App_Data
     depends_on:
       sqlserver:
         condition: service_healthy
+
+  # Komut satiri komutlari (migrate, tenant-export, tenant-delete, audit-archive): docker compose run --rm api-cli migrate
+  # Yuksek yetkili migration baglantisi yalnizca buradadir; web servisine (api) verilmez. "up" ile baslamaz.
+  api-cli:
+    <<: *api
+    profiles: ["tools"]
+    ports: []
+    environment:
+      <<: *api-env
+      ConnectionStrings__ModulixMigrations: "Server=sqlserver,1433;Database=Modulix;User Id=modulix_migrator;Password=${MODULIX_MIGRATOR_PASSWORD:?MODULIX_MIGRATOR_PASSWORD eksik};TrustServerCertificate=True"
 
 volumes:
   sqlserver-data:

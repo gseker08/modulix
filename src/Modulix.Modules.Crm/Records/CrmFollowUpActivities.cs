@@ -79,14 +79,22 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
         }
 
         var (linkKey, linkId) = await ResolveLinkAsync(request.LinkedEntityKey, request.LinkedRecordId, cancellationToken);
-        await pipeline.CreateAsync(new RecordCommand(CrmModule.Entities.ActivityLink, null, new JsonObject
+        var linked = await pipeline.CreateAsync(new RecordCommand(CrmModule.Entities.ActivityLink, null, new JsonObject
         {
             ["activityId"] = created.Value!.Id.ToString(),
             ["entityKey"] = linkKey,
             ["recordId"] = linkId.ToString(),
             ["isPrimary"] = false,
         }), cancellationToken);
-        return new FollowUpResult(created.Value.Id, null);
+        return new FollowUpResult(created.Value.Id, null, LinkFailed: !linked.IsSuccess);
+    }
+
+    /// <summary>Aktivite istenen kayda bağlı mı? İlk deneme bağ kurulmadan kesilmiş olabilir; bağ burada onarılmaz (ADR-0022).</summary>
+    public async Task<bool> IsLinkedAsync(Guid activityId, string entityKey, Guid recordId, CancellationToken cancellationToken)
+    {
+        var (key, id) = await ResolveLinkAsync(entityKey, recordId, cancellationToken);
+        return await data.Set<ActivityLink>().AsNoTracking()
+            .AnyAsync(l => l.ActivityId == activityId && l.EntityKey == key && l.RecordId == id, cancellationToken);
     }
 
     /// <summary>Ortak firma/kişi kimliğini (core.party, core.person) CRM firma/kişi kaydına çevirir; bulunamazsa ya da başka anahtarsa olduğu gibi bırakır.</summary>
