@@ -1208,6 +1208,8 @@ Dış yapay zekâ asistanları `POST /api/mcp` (durumsuz Streamable HTTP, MCP SD
 - Sınırlar: araçlar yalnızca okur; anahtar yönetimi `/api/account/access-keys`.
 - Firma yönetimi: `core.settings.manage` izinli yöneticiler (bu izin başkalarının anahtarını iptal etmeyi de kapsar) Yönetim > Yapay zekâ erişimi sayfasında firmadaki bütün anahtarları `GET /api/tenant/access-keys` ile listeler, `DELETE /api/tenant/access-keys/{id}` ile iptal eder. İptal denetim kaydına `byAdmin` ile yazılır ve anahtar sahibine e-posta gider; destek üyelikleri iptal edemez. Anahtar üretilince de sahibine e-posta gider (anahtarın kendisi asla gönderilmez).
 
+**Öneri onay ekranı (ADR-0047 dilim 4).** Asistanın bıraktığı öneriler profil menüsünden ya da Hesabım'daki erişim anahtarları bölümünden `/hesabim/yapay-zeka-onerileri` sayfasında açılır (kişinin yalnızca kendi önerileri, en çok 100; sekmeler: Bekleyen, Uygulanan, Kapanan, Tümü). Ayrıntı sayfası alan alan "Önce, Sonra" değerlerini gösterir; onay ve ret yalnızca buradadır. Onayda ekranda görülen sürüm gönderilir: öneri değiştiyse güncel hali yüklenir ve yeniden onay istenir. Yarıda kalan öneri yeniden onaylanabilir ya da "sonuç belirsiz" olarak kapatılabilir. Erişilemeyen kayıt ve bilinmeyen kullanıcı kimlik yerine açıklama metniyle gösterilir. Uçlar: `GET /api/account/ai-proposals`, `GET .../{id}`, `POST .../{id}/approve|reject`.
+
 ## Yapay zekâ geçidi ([ADR-0047](docs/adr/0047-yapay-zeka-ajan-kurallari.md) dilim 1, sağlayıcısız iskelet)
 
 `ai` modülü (`src/Modulix.AI`) Modulix'in kendi model çağırması için altyapıdır; gerçek model sağlayıcısı, uç, ekran ve çağıran **yoktur**, hiçbir veri dışarı gitmez. Modül katalogda satılabilir bir modül olarak görünür ama hiçbir firmada kendiliğinden açılmaz. Dış asistan bağlayıcısından (`core.ai-connector.*`) bağımsızdır.
@@ -1215,8 +1217,6 @@ Dış yapay zekâ asistanları `POST /api/mcp` (durumsuz Streamable HTTP, MCP SD
 - Geçit (`IAiGateway`) sırayla denetler: tenant bağlamı (erişim anahtarının salt okunur bağlamı reddedilir), modül lisansı (salt okunurda da reddedilir), etkin üyelik (destek üyeliği sayılmaz), `ai.assistant.use` izni, firma ayarı (`core.ai.enabled`, "Yapay zekâ özellikleri açık"; varsayılan kapalı), sağlayıcı, kota.
 - Kota tenant başınadır ve UTC gün/ay ile sayılır: `Ai:Quota:DailyCalls` (100), `MonthlyCalls` (2000), `DailyTokens` (200000), `MonthlyTokens` (3000000). Ayırma tenant başına veritabanı kilidi altında yapılır; model çağrısı işlemin dışındadır (süre sınırı 30 sn). Yarıda kalan çağrının bekleyen satırı kotadan sayılmaya devam eder.
 - Her çağrı kullanım defterine (`core.AiUsage`) ve denetim kaydına yazılır; istem, yanıt ve sağlayıcı hata metni yazılmaz.
-
-**Öneri onay ekranı (ADR-0047 dilim 4).** Asistanın bıraktığı öneriler profil menüsünden ya da Hesabım'daki erişim anahtarları bölümünden `/hesabim/yapay-zeka-onerileri` sayfasında açılır (kişinin yalnızca kendi önerileri, en çok 100; sekmeler: Bekleyen, Uygulanan, Kapanan, Tümü). Ayrıntı sayfası alan alan "Önce, Sonra" değerlerini gösterir; onay ve ret yalnızca buradadır. Onayda ekranda görülen sürüm gönderilir: öneri değiştiyse güncel hali yüklenir ve yeniden onay istenir. Yarıda kalan öneri yeniden onaylanabilir ya da "sonuç belirsiz" olarak kapatılabilir. Erişilemeyen kayıt ve bilinmeyen kullanıcı kimlik yerine açıklama metniyle gösterilir. Uçlar: `GET /api/account/ai-proposals`, `GET .../{id}`, `POST .../{id}/approve|reject`.
 
 ## Onay merkezi (Ç6a, [ADR-0027](docs/adr/0027-kural-ve-is-akisi-altyapisi.md) Dilim 4a)
 
