@@ -769,6 +769,15 @@ Karar: kabul edilmiş CRM teklifinden Lojistik'te "Yeni" durumunda taşıma tale
 
 **Kapsam dışı (bilerek):** güzergâh/tarife önerisi, teklif kalemlerinden palet/ağırlık çıkarımı, mevcut talebi tekliften güncelleme.
 
+## 32. Siparişten taşıma talebi (26 Aralık 2026)
+
+Karar: onaylı siparişin planlı teslimatından Lojistik'te "Yeni" taşıma talebi açılır (depo ve sevkiyat bağının ilk dilimi; tekliften talep deseni, bölüm 31). Migration yok.
+
+- **Sözleşme Sipariş modülünde:** `Modulix.Modules.Orders.Contracts.Shipping.IShippableDeliverySource` (tutar taşımaz). Lojistik yalnızca bu sözleşmeye başvurur (bağımlılık `orders`, isteğe bağlı); Sipariş modülü Lojistik'e başvurmaz.
+- **Bağ Lojistik'te:** `source = "order"`, `externalRef = {orderId:N}/{deliveryId:N}/{ek:N}`. Benzersiz indeks durum süzmediği için her talebe ayrı ek verilir. `source=order` genel uçtan yazılamaz (422).
+- **Teslimat başına tek etkin talep:** etkin = yeni, ya da onaylı ve sevkiyatı iptal edilmemiş. Denetim tenant genelidir ve `ITransactionLock` kilidi altında yapılır (eşzamanlı iki istek tek kayıt, ikincisi 409).
+- **Bilerek sonraya:** teslimin siparişe geri dönüşü, depo çıkışı, muhasebe; sipariş iptalinde ve yeniden planlamada açık talebin kendiliğinden iptali.
+
 ## Güzergâh kaydı (dilim 2a)
 
 `logistics.lane` firma başına müşteri ya da taşıyıcı güzergâhını tutar (izinler `logistics.lanes.read|write`, lookup `logistics.lane.party`, arayüz `/lojistik/guzergahlar`).
