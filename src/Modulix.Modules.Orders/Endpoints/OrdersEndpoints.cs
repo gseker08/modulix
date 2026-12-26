@@ -59,7 +59,7 @@ internal static class OrdersEndpoints
         {
             var result = await queries.HistoryAsync(id, ct);
             return result.IsSuccess
-                ? Results.Ok(result.Value!.Select(e => new OrderHistoryDto(e.Id, e.Kind, e.At, e.ActorId, e.FromStatus, e.ToStatus, e.Reason)).ToList())
+                ? Results.Ok(result.Value!.Select(e => new OrderHistoryDto(e.Id, e.Kind, e.At, e.ActorId, e.FromStatus, e.ToStatus, e.Reason, e.ShipmentNotice)).ToList())
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(OrdersModule.Permissions.OrdersRead);
 

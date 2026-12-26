@@ -8,6 +8,7 @@ using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Orders.Domain;
 using Modulix.Modules.Orders.Records;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Shared.Orders;
 
 namespace Modulix.Modules.Orders.Lifecycle;
 
@@ -20,7 +21,7 @@ public sealed record FulfillmentActionState(string Action, bool Allowed, string?
 public sealed record DeliveryView(
     Guid Id, long Version, Guid OrderId, Guid? JobId, string Number, string Status, DateOnly PlannedDate, DateOnly? ActualDate, string? ReceiverName, string? ReceiverNote,
     string? FailureReason, Guid? RescheduledFromId, string? RescheduleReason, string? Notes, DateTimeOffset? DeliveredAt, Guid? DeliveredBy, bool IsOverdue,
-    IReadOnlyList<DeliveryLineView> Lines, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<FulfillmentActionState> Actions);
+    IReadOnlyList<DeliveryLineView> Lines, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<FulfillmentActionState> Actions, ShipmentNoticeDto? ShipmentNotice = null);
 
 /// <summary>Ürün kaleminin teslimat özeti: sipariş edilen, etkin (iptal/azaltma sonrası), teslim edilen, kalan ve açık teslimatlarda planlanan miktar.</summary>
 public sealed record ProductLineView(Guid LineId, string Name, string? Unit, decimal Ordered, decimal Effective, decimal Delivered, decimal Remaining, decimal PlannedOpen);
@@ -117,6 +118,9 @@ internal sealed class OrderFulfillment(
             .ToList();
         var lineById = (await reader.LinesAsync(orderId, cancellationToken)).ToDictionary(l => l.Id);
 
+        // Teslimat başına son sevkiyat teslim bildirimi (tarihçeden).
+        var notices = DeliveryNoticeRules.LatestByDelivery(
+            (await reader.HistoryAsync(orderId, cancellationToken)).Where(e => e.Kind == FulfillmentEventKinds.ShipmentNotice).Select(e => e.Reason));
         var deliveryViews = new List<DeliveryView>();
         foreach (var d in deliveries)
         {
@@ -136,7 +140,7 @@ internal sealed class OrderFulfillment(
                 d.Id, d.Version, d.OrderId, d.JobId, d.Number, d.Status, d.PlannedDate, d.ActualDate, d.ReceiverName, d.ReceiverNote, d.FailureReason, d.RescheduledFromId,
                 d.RescheduleReason, d.Notes, d.DeliveredAt, d.DeliveredBy, d.Status == DeliveryStatus.Planned && d.PlannedDate < today,
                 [.. deliveryLines.Where(l => l.DeliveryId == d.Id).Select(l => new DeliveryLineView(l.OrderLineId, lineById.TryGetValue(l.OrderLineId, out var ol) ? ol.Name : "—", lineById.TryGetValue(l.OrderLineId, out var ol2) ? ol2.UnitName : null, l.PlannedQuantity, l.DeliveredQuantity))],
-                evidence, actions));
+                evidence, actions, notices.GetValueOrDefault(d.Id)));
         }
 
         var handover = await reader.HandoverOfOrderAsync(orderId, cancellationToken);

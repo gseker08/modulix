@@ -1,4 +1,5 @@
 using System.Globalization;
+using Modulix.Shared.Orders;
 
 namespace Modulix.Web.Services;
 
@@ -200,8 +201,28 @@ public static class OrderLabels
         "ServiceConfirmed" => "Müşteri başlangıcı onayladı",
         "ServiceCompleted" => "Hizmet tamamlandı",
         "FulfillmentChanged" => "Gerçekleşme durumu değişti",
+        "ShipmentNotice" => "Sevkiyat teslim bildirimi",
         _ => kind,
     });
+
+    /// <summary>Sevkiyat teslim bildiriminin okunur metni: sonuç, teslim alan, hasar, eksik ve neden.</summary>
+    public static string ShipmentNotice(ShipmentNoticeDto notice)
+    {
+        List<string> parts =
+        [
+            notice.Outcome switch
+            {
+                "partial" => Of("notice", "partial", "Sevkiyat kısmen teslim edildi"),
+                "failed" => Of("notice", "failed", "Sevkiyat teslim edilemedi"),
+                _ => Of("notice", "delivered", "Sevkiyat teslim edildi"),
+            },
+        ];
+        if (!string.IsNullOrEmpty(notice.ReceivedBy)) { parts.Add(Texts.Get("orders.notice.receiver", notice.ReceivedBy)); }
+        if (notice.Damaged) { parts.Add(Texts.Get("orders.notice.damaged")); }
+        if (notice.Shortage) { parts.Add(Texts.Get("orders.notice.shortage")); }
+        if (!string.IsNullOrEmpty(notice.FailureReason)) { parts.Add(Texts.Get("orders.notice.reason", notice.FailureReason)); }
+        return string.Join(" · ", parts);
+    }
 
     /// <summary>Tutar; izin yoksa (null) gizli olduğu söylenir. Para birimleri karıştırılmaz: her tutar kendi para biriminde gösterilir.</summary>
     public static string Money(decimal? amount, string currency) =>

@@ -56,6 +56,9 @@ public static class FulfillmentEventKinds
     public const string ServiceConfirmed = "ServiceConfirmed";
     public const string ServiceCompleted = "ServiceCompleted";
     public const string FulfillmentChanged = "FulfillmentChanged";
+
+    /// <summary>Lojistik sevkiyatının teslim sonucu (bilgi satırı; teslimatı kullanıcı onaylar).</summary>
+    public const string ShipmentNotice = "ShipmentNotice";
 }
 
 /// <summary>Gerçekleşme hesabı için etkin sipariş kalemi durumu.</summary>

@@ -77,6 +77,8 @@ public class LogisticsDeliveryTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.True(payload["damaged"]!.GetValue<bool>());
         Assert.Equal(s.CustomerId.ToString(), payload["customerPartyId"]!.GetValue<string>());
         Assert.All(payload.Select(p => p.Key), key => Assert.Contains(key, LogisticsModule.Events.ShipmentDeliveredFields));
+        // Sipariş kaynaklı olmayan sevkiyatın yükünde sipariş kimliği yoktur.
+        Assert.All(LogisticsModule.Events.SourceFields, field => Assert.False(payload.ContainsKey(field)));
         Assert.Empty(await OutboxAsync(s.TenantId, shipment.Id, LogisticsModule.Events.ShipmentDeliveryFailed));
 
         // Fotoğraf ve imza kanıta Core dosya deposuyla eklenir.

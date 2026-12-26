@@ -117,6 +117,21 @@
                             @if (d.RescheduledFromId is not null) { <dt>@Texts.Get("orders.fulfillment-page.rescheduled")</dt><dd>@d.RescheduleReason</dd> }
                             @if (!string.IsNullOrEmpty(d.Notes)) { <dt>@Texts.Get("orders.fulfillment-page.note")</dt><dd>@d.Notes</dd> }
                         </dl>
+                        @if (d.ShipmentNotice is { } notice)
+                        {
+                            <div class="alert @(notice.Outcome == "delivered" && !notice.Damaged && !notice.Shortage ? "alert-info" : "alert-warning")" role="status">
+                                <strong>@OrderLabels.ShipmentNotice(notice)</strong>
+                                <span> · @CrmLabels.Time(notice.ReceivedAt)</span>
+                                @if (d.Status == "Planned" && notice.Outcome != "failed")
+                                {
+                                    <div>@Texts.Get("orders.notice.confirm")</div>
+                                    @if (NeedsQuantityCheck(notice))
+                                    {
+                                        <div>@Texts.Get("orders.notice.check-quantities")</div>
+                                    }
+                                }
+                            </div>
+                        }
                         <ul>
                             @foreach (var l in d.Lines)
                             {
@@ -440,7 +455,16 @@
         rescheduleDate = null;
         quantities.Clear();
         foreach (var l in d.Lines) { quantities[l.OrderLineId] = l.Planned; }
+
+        // Sevkiyat teslim bildirimi öneridir: teslim alan ve gerçekleşen tarih ön dolar; kaydı kullanıcı onaylar.
+        if (action == "deliver" && d.ShipmentNotice is { } notice && notice.Outcome != "failed")
+        {
+            receiver = notice.ReceivedBy ?? string.Empty;
+            actualDate = DateOnly.FromDateTime(notice.ReceivedAt.UtcDateTime);
+        }
     }
+
+    private static bool NeedsQuantityCheck(ShipmentNoticeDto notice) => notice.Outcome == "partial" || notice.Damaged || notice.Shortage;
 
     private void CancelForm()
     {
