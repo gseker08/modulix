@@ -14697,6 +14697,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<int?>("OdometerKm")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Ownership")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -14747,6 +14750,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "NextMaintenanceDate")
                         .HasDatabaseName("IX_Vehicles_NextMaintenance");
+
+                    b.HasIndex("TenantId", "OwnerId")
+                        .HasDatabaseName("IX_Vehicles_Owner");
 
                     b.HasIndex("TenantId", "Plate")
                         .IsUnique()

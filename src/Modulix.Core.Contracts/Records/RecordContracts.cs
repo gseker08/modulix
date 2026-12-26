@@ -84,6 +84,12 @@ public sealed record RecordQuery(
     public bool Bulk { get; init; }
 
     /// <summary>
+    /// Sorumlu kapsamı uygulanmaz; izin, lisans, şirket kapsamı ve hassas alan kuralları kalır. Yalnız lookup servisi kurar
+    /// (<c>LookupDefinition.IgnoresOwnerScope</c>, ADR-0080); istemci girdisinden doldurulmaz.
+    /// </summary>
+    public bool IgnoreOwnerScope { get; init; }
+
+    /// <summary>
     /// Veri kapsamı (Y8): doluysa yalnızca sorumlusu bu kullanıcılardan biri olan kayıtlar döner; sorumlusu boş kayıt
     /// dönmez. Boru hattı doldurur (çağıranın verdiği değer yok sayılır); sorumlu alanı olmayan depo bunu yok sayar.
     /// </summary>
@@ -224,6 +230,13 @@ public sealed class RecordResult<T>
 public interface IRecordPipeline
 {
     Task<RecordResult<RecordData>> GetAsync(RecordRef record, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <see cref="GetAsync"/> ile aynı, sorumlu kapsamı olmadan (<see cref="RecordQuery.IgnoreOwnerScope"/>); yalnız lookup servisi.
+    /// Uygulamayan boru hattında kapsamlı okumaya düşer.
+    /// </summary>
+    Task<RecordResult<RecordData>> GetIgnoringOwnerScopeAsync(RecordRef record, CancellationToken cancellationToken) =>
+        GetAsync(record, cancellationToken);
 
     Task<RecordResult<RecordPage>> QueryAsync(RecordQuery query, CancellationToken cancellationToken);
 

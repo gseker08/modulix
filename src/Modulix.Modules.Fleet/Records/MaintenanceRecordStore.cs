@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
@@ -14,7 +15,8 @@ namespace Modulix.Modules.Fleet.Records;
 /// Bakım kayıtları (ADR-0038 dilim 1b). Araç yalnızca oluştururken seçilir. Bakım tarihi ileri bir gün olamaz; sonraki bakım tarihi bakım
 /// tarihinden, sonraki bakım kilometresi bakım kilometresinden büyük olmalıdır; tutar verilirse para birimi zorunludur. Her yazma ve silmede
 /// aracın türetilmiş bakım alanları (son bakım, kilometre, sonraki bakım tarihi ve kilometresi) en son bakım kaydından yeniden hesaplanır;
-/// değişiklik bakım kaydıyla aynı işlemde kaydedilir (depodaki defter → bakiye kalıbı).
+/// değişiklik bakım kaydıyla aynı işlemde kaydedilir (depodaki defter → bakiye kalıbı). Kayıt kapsamı aracı izler (ADR-0080): araç
+/// okunamıyorsa bakım "bulunamadı", okunup güncellenemiyorsa yazma 403. Aracın türetilmiş alanları kapsamsız hesaplanır.
 /// </summary>
 internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, IServiceProvider services) : FleetRecordStore<MaintenanceRecord>(context)
 {
@@ -23,6 +25,29 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
     protected override string ReadPermission => FleetModule.Permissions.MaintenanceRead;
 
     protected override string WritePermission => FleetModule.Permissions.MaintenanceWrite;
+
+    protected override string OwnerScopeKey => FleetModule.Entities.Vehicle;
+
+    protected override bool ChecksScopeOnCreate => true;
+
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(record.Values["vehicleId"]?.GetValue<string>(), out var vehicleId))
+        {
+            return false;
+        }
+
+        return await FleetOwnerScope.Restrict(Context.Data.Set<Vehicle>().AsNoTracking(), owners).AnyAsync(v => v.Id == vehicleId, cancellationToken);
+    }
+
+    protected override IQueryable<MaintenanceRecord> ScopeToOwners(IQueryable<MaintenanceRecord> source, IReadOnlySet<Guid> owners)
+    {
+        var vehicles = FleetOwnerScope.Restrict(Context.Data.Set<Vehicle>().AsNoTracking(), owners).Select(v => v.Id);
+        return source.Where(m => vehicles.Contains(m.VehicleId));
+    }
+
+    protected override Task<bool> CanWriteAsync(MaintenanceRecord entity, CancellationToken cancellationToken) =>
+        FleetOwnerScope.CanUpdateVehicleAsync(Context, entity.VehicleId, cancellationToken);
 
     protected override IReadOnlyList<RecordField<MaintenanceRecord>> Fields { get; } =
     [

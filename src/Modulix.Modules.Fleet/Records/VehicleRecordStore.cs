@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Credentials;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
@@ -11,10 +13,34 @@ namespace Modulix.Modules.Fleet.Records;
 /// <summary>
 /// Araç kayıtları (ADR-0038 K1, dilim 1a). Plaka boşluksuz büyük harfe çevrilir ve tenant içinde benzersizdir; şasi numarası verilirse
 /// 17 karakterdir ve benzersizdir. Taşeron araçta taşıyıcı firma zorunludur ve firmanın "Taşıyıcı" ilişki rolü olmalıdır; diğer mülkiyet
-/// türlerinde taşıyıcı seçilmez. Araç silinmez (K12): kullanım dışı araç "Pasif" yapılır.
+/// türlerinde taşıyıcı seçilmez. Araç silinmez (K12): kullanım dışı araç "Pasif" yapılır. Aracın belgeleri aracın kayıt kapsamını izler
+/// (<see cref="ICredentialOwnerAccess"/>, ADR-0080). Plaka ve şasi tekilliği kapsamsızdır.
 /// </summary>
-internal sealed partial class VehicleRecordStore(FleetStoreContext context) : FleetRecordStore<Vehicle>(context), IRecordLabelProvider
+internal sealed partial class VehicleRecordStore(FleetStoreContext context)
+    : FleetRecordStore<Vehicle>(context), IRecordLabelProvider, ICredentialOwnerAccess
 {
+    protected override string OwnerScopeKey => FleetModule.Entities.Vehicle;
+
+    public async Task<IQueryable<Guid>?> OwnerIdsAsync(RecordOperation operation, CancellationToken cancellationToken)
+    {
+        var scope = operation == RecordOperation.Read ? RecordScopeOperation.Read : RecordScopeOperation.Update;
+        return await FleetOwnerScope.OwnersAsync(Context.Access, scope, cancellationToken) is { } owners
+            ? FleetOwnerScope.Restrict(Context.Data.Set<Vehicle>(), owners).Select(v => v.Id)
+            : null;
+    }
+
+    protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        Task.FromResult(Guid.TryParse(record.Values[Field.OwnerName]?.GetValue<string>(), out var owner) && owners.Contains(owner));
+
+    protected override IQueryable<Vehicle> ScopeToOwners(IQueryable<Vehicle> source, IReadOnlySet<Guid> owners) =>
+        FleetOwnerScope.Restrict(source, owners);
+
+    protected override IQueryable<Vehicle>? FilterByOwner(IQueryable<Vehicle> source, Guid ownerId) => source.Where(v => v.OwnerId == ownerId);
+
+    protected override async Task<bool> CanWriteAsync(Vehicle entity, CancellationToken cancellationToken) =>
+        await FleetOwnerScope.OwnersAsync(Context.Access, RecordScopeOperation.Update, cancellationToken) is not { } owners
+        || (entity.OwnerId is { } owner && owners.Contains(owner));
+
     /// <summary>Aracı başka listelerde (süreli belge) plakasıyla tanıtır.</summary>
     public async Task<IReadOnlyDictionary<Guid, string>> LabelsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
@@ -44,6 +70,7 @@ internal sealed partial class VehicleRecordStore(FleetStoreContext context) : Fl
         Field.Integer<Vehicle>("palletCapacity", v => v.PalletCapacity, (v, x) => v.PalletCapacity = x, 0, 100),
         Field.Choice<Vehicle>("status", Vehicle.Statuses.All, v => v.Status, (v, x) => v.Status = x),
         Field.Text<Vehicle>("notes", Vehicle.NotesMaxLength, v => v.Notes, (v, x) => v.Notes = x),
+        Field.Owner<Vehicle>(v => v.OwnerId, (v, x) => v.OwnerId = x),
 
         // Bakım kayıtlarından türetilir (dilim 1b); genel uçtan gelen değer yok sayılır.
         Field.Computed<Vehicle>("lastMaintenanceOn", v => Day(v.LastMaintenanceOn)),
@@ -54,7 +81,10 @@ internal sealed partial class VehicleRecordStore(FleetStoreContext context) : Fl
 
     protected override IReadOnlyDictionary<string, RecordFilter<Vehicle>> Filters { get; } = new Dictionary<string, RecordFilter<Vehicle>>
     {
-        ["status"] = (q, v) => Vehicle.Statuses.All.Contains(v) ? q.Where(x => x.Status == v) : null,
+        // Virgülle birden çok durum verilebilir (kayıt devri: pasif olmayan araçlar).
+        ["status"] = (q, v) => v.Split(',', StringSplitOptions.TrimEntries).ToList() is var states && states.All(Vehicle.Statuses.All.Contains)
+            ? q.Where(x => states.Contains(x.Status))
+            : null,
         ["ownership"] = (q, v) => Vehicle.Ownerships.All.Contains(v) ? q.Where(x => x.Ownership == v) : null,
         ["kindKey"] = (q, v) => v.Length is > 0 and <= 100 ? q.Where(x => x.KindKey == v) : null,
         ["carrierPartyId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(x => x.CarrierPartyId == id) : null,
