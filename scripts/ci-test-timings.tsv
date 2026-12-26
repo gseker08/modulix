@@ -327,6 +327,7 @@ ServiceScopeFilterTests	36.5
 SettingsTests	20.3
 SharedRecordHidingTests	65.9
 SharedRecordTests	50.8
+ShipmentDeliveryNoticeTests	45.0
 ShipmentTrackingNotifyTests	66.8
 ShipmentTrackingTests	78.3
 StarterPackageRetireTests	18.1

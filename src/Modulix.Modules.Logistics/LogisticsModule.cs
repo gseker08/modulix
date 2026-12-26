@@ -526,12 +526,15 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         public static IReadOnlyList<string> ShipmentFields { get; } =
             ["customerPartyId", "senderPartyId", "receiverPartyId", "tripId", "transportModeKey", "deliveryCity", "weightKg", "volumeM3", "palletCount", "status"];
 
+        /// <summary>Kaynağı sipariş olan talebin sevkiyatında yüke konan kaynak kimlikleri (sipariş ve teslimat); diğer sevkiyatlarda yükte yoktur.</summary>
+        public static IReadOnlyList<string> SourceFields { get; } = ["sourceOrderId", "sourceDeliveryId"];
+
         /// <summary>Teslim ve kısmi teslim: sevkiyat alanları + teslim kanıtından türetilen alanlar (kayıtta karşılığı yok, hassas sayılmaz).</summary>
         public static IReadOnlyList<string> ShipmentDeliveredFields { get; } =
-            [.. ShipmentFields, "proofId", "outcome", "receivedAt", "receivedBy", "damaged", "shortage"];
+            [.. ShipmentFields, "proofId", "outcome", "receivedAt", "receivedBy", "damaged", "shortage", .. SourceFields];
 
         public static IReadOnlyList<string> ShipmentDeliveryFailedFields { get; } =
-            [.. ShipmentFields, "proofId", "outcome", "receivedAt", "failureReason"];
+            [.. ShipmentFields, "proofId", "outcome", "receivedAt", "failureReason", .. SourceFields];
     }
 
     /// <summary>

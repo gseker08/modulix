@@ -379,6 +379,12 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
             [DomainEventTypes.RecordDeleted],
             [Entities.Delivery],
             [Permissions.OrdersRead]),
+        // Sipariş kaynaklı sevkiyatın teslim sonucu sipariş tarihçesine bildirim olarak düşer; teslimatı kullanıcı onaylar.
+        EventSubscription.For<ShipmentNoticeSubscriber>(
+            ShipmentNoticeSubscriber.Identity,
+            [ShipmentNoticeSubscriber.ShipmentDelivered, ShipmentNoticeSubscriber.ShipmentDeliveryFailed],
+            [ShipmentNoticeSubscriber.ShipmentEntity],
+            [Permissions.OrdersRead, Permissions.FulfillmentRecord]),
     ];
 
     /// <summary>
@@ -398,6 +404,7 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddScoped<OrderJobs>();
+        services.AddScoped<ShipmentNoticeSubscriber>();
         services.AddScoped<DeliveryEvidenceMove>();
         services.AddScoped<DeliveryEvidenceMoveAnchor>();
         services.AddScoped<IOrderPolicyProvider, OrderPolicyProvider>();

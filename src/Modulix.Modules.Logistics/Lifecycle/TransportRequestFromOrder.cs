@@ -48,6 +48,12 @@ internal static class TransportRequestFromOrderRules
     public static Guid? DeliveryIdOf(string? externalRef) =>
         externalRef?.Split('/') is [_, var delivery, _] && Guid.TryParseExact(delivery, "N", out Guid id) ? id : null;
 
+    /// <summary>Dış referanstaki sipariş ve teslimat kimliği; biçim uymuyorsa boş.</summary>
+    public static (Guid OrderId, Guid DeliveryId)? SourceOf(string? externalRef) =>
+        externalRef?.Split('/') is [var order, _, _] && Guid.TryParseExact(order, "N", out Guid orderId) && DeliveryIdOf(externalRef) is { } deliveryId
+            ? (orderId, deliveryId)
+            : null;
+
     public static string LockName(Guid tenantId, Guid deliveryId) =>
         string.Create(CultureInfo.InvariantCulture, $"logistics.order-delivery:{tenantId:N}:{deliveryId:N}");
 
