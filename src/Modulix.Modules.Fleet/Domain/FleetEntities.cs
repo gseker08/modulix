@@ -141,6 +141,9 @@ public sealed class MaintenanceRecord : FleetEntity
 
     public Guid VehicleId { get; internal set; }
 
+    /// <summary>Masrafın ait olduğu şirket (ADR-0077 K5); boşsa muhasebe yedek kuralı uygular. Görünürlüğü etkilemez.</summary>
+    public Guid? CompanyId { get; internal set; }
+
     /// <summary>Bakım türü (Y9b seçim listesi <c>fleet.maintenance-kind</c>).</summary>
     public string KindKey { get; internal set; } = string.Empty;
 

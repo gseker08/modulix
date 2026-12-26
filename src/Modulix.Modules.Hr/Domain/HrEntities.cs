@@ -264,6 +264,9 @@ public sealed class ExpenseClaim : HrEntity
 
     public Guid EmployeeId { get; internal set; }
 
+    /// <summary>Masrafın ait olduğu şirket (ADR-0077 K5); boşsa muhasebe yedek kuralı uygular. Görünürlüğü etkilemez.</summary>
+    public Guid? CompanyId { get; internal set; }
+
     public string Title { get; internal set; } = string.Empty;
 
     /// <summary>ISO 4217 para birimi; satırlar beyanın para birimindedir.</summary>

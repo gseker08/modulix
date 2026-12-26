@@ -121,6 +121,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
     [
         new ModuleDependency("fleet", ModuleDependencyKind.Optional, "Seferde ve sürücüde araç ve dorse seçimi"),
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde taşıma talepleri ve sevkiyatlar"),
+        new ModuleDependency("accounting", ModuleDependencyKind.Optional, "Sefer masrafı fişi"),
         new ModuleDependency("orders", ModuleDependencyKind.Optional, "Planlanan teslimattan taşıma talebi açma"),
     ];
 

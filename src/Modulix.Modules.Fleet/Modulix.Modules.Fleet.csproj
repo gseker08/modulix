@@ -4,6 +4,8 @@
     <ProjectReference Include="..\Modulix.Core.Contracts\Modulix.Core.Contracts.csproj" />
     <ProjectReference Include="..\Modulix.Modules.Fleet.Contracts\Modulix.Modules.Fleet.Contracts.csproj" />
     <ProjectReference Include="..\Modulix.Modules.Crm.Contracts\Modulix.Modules.Crm.Contracts.csproj" />
+    <!-- Masraf fişi sözleşmesi (ADR-0044): yalnızca Muhasebe'nin sözleşme projesi. -->
+    <ProjectReference Include="..\Modulix.Modules.Accounting.Contracts\Modulix.Modules.Accounting.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

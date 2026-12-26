@@ -186,6 +186,14 @@ internal sealed class TenantSettingRecordStore(
         {
             throw new RecordValidationException([new RecordFieldError(ValueField, error)]);
         }
+
+        // Şirket ayarı yalnız bu firmanın şirketini gösterebilir (sorgu süzgeci ve RLS başka firmanınkini döndürmez).
+        if (found.Definition.Type == SettingType.Company && Guid.TryParse(value, out Guid companyId)
+            && !await db.Companies.AsNoTracking().AnyAsync(c => c.Id == companyId, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError(ValueField, ServerMessages.Setting.Choice)]);
+        }
+
         // ADR-0062: bölüm tercihinde bilinmeyen bölüm ya da açık kalan bölümün bağlı olduğu bölümü kapatma reddedilir.
         if (FeatureDependencyRules.ModuleOfSettingKey(key) is { } featureModule
             && FeatureDependencyRules.Validate(catalog, featureModule, value, await features.UnlicensedFeaturesAsync(cancellationToken)) is { } featureError)

@@ -379,6 +379,42 @@ internal static class AccountingMessages
         public static ServerMessage AutoNoExchangeRate(string currency) =>
             ServerMessage.Of("accounting.server.journal.auto-no-exchange-rate", "Otomatik fiş için {0} kuru bulunamadı; önce kur girin.", currency);
 
+        public static ServerMessage ExpenseSkippedModule =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-module", "Muhasebe modülü kapalı ya da salt okunur.");
+
+        public static ServerMessage ExpenseSkippedLedgerClosed =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-ledger-closed", "Genel muhasebe bölümü kapalı.");
+
+        public static ServerMessage ExpenseSkippedAutoPostOff =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-auto-post-off", "Otomatik yevmiye fişi ayarı kapalı.");
+
+        public static ServerMessage ExpenseSkippedSourceOff =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-source-off", "Bu masraf türü için fiş ayarı kapalı.");
+
+        public static ServerMessage ExpenseSkippedCurrency =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-currency", "Yalnızca TRY tutarlar için fiş yazılır.");
+
+        public static ServerMessage ExpenseSkippedZero =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-zero", "Tutar olmadığı için fiş yazılmadı.");
+
+        public static ServerMessage ExpenseSkippedNoChart =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-no-chart", "Şirkette hesap planı yüklü değil.");
+
+        public static ServerMessage ExpenseSkippedNoCompany =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-no-company", "Fişin yazılacağı şirket belirlenemedi. Muhasebe ayarlarından masraf fişi şirketini seçin.");
+
+        public static ServerMessage ExpenseSkippedNoPrior =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-no-prior", "Kayıt için daha önce fiş yazılmadığından yeni fiş yazılmadı.");
+
+        public static ServerMessage ExpenseNothingToReverse =>
+            ServerMessage.Of("accounting.server.journal.expense-nothing-to-reverse", "Kayıt için ters kaydı alınacak fiş yok.");
+
+        public static ServerMessage ExpenseReplaced =>
+            ServerMessage.Of("accounting.server.journal.expense-replaced", "Masraf kaydı değişti.");
+
+        public static ServerMessage ExpenseAmountInvalid =>
+            ServerMessage.Of("accounting.server.journal.expense-amount-invalid", "Masraf fişi yazılamadı: tutar ya da KDV geçersiz.");
+
         public static ServerMessage PayrollDescription =>
             ServerMessage.Of("accounting.server.journal.payroll-description", "Bordro tahakkuku");
 

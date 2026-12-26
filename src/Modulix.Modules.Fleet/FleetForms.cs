@@ -55,6 +55,7 @@ public static class FleetForms
             new("supplierPartyId", "Servis firması", "maliyet", 12),
             new("cost", "Tutar", "maliyet", 8),
             new("currency", "Para birimi", "maliyet", 4),
+            new("companyId", "Şirket", "maliyet", 12),
             new("nextDueDate", "Sonraki bakım tarihi", "sonraki", 6),
             new("nextDueKm", "Sonraki bakım kilometresi", "sonraki", 6),
             new("description", "Açıklama", "aciklama", 12),

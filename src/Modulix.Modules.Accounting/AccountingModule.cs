@@ -210,6 +210,18 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         public const string MapPayrollTax = "accounting.journal.map.payroll-tax";
         public const string MapPayrollSgk = "accounting.journal.map.payroll-sgk";
         public const string MapPayrollDeduction = "accounting.journal.map.payroll-deduction";
+
+        /// <summary>Masraf fişi: kaynak başına aç/kapa, gider ve karşı hesap eşlemeleri ve fişin yazılacağı şirket.</summary>
+        public const string ExpenseHr = "accounting.journal.expense.hr";
+        public const string ExpenseTrip = "accounting.journal.expense.trip";
+        public const string ExpenseFleet = "accounting.journal.expense.fleet";
+        public const string ExpenseCompany = "accounting.journal.expense-company";
+        public const string MapExpenseHr = "accounting.journal.map.expense-hr";
+        public const string MapExpenseHrCounter = "accounting.journal.map.expense-hr-counter";
+        public const string MapExpenseTrip = "accounting.journal.map.expense-trip";
+        public const string MapExpenseTripCounter = "accounting.journal.map.expense-trip-counter";
+        public const string MapExpenseFleet = "accounting.journal.map.expense-fleet";
+        public const string MapExpenseFleetCounter = "accounting.journal.map.expense-fleet-counter";
     }
 
     private const string JournalSettingsGroup = "Muhasebe Yevmiye";
@@ -221,6 +233,13 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             MaxLength = Domain.LedgerAccount.CodeMaxLength,
             Pattern = Domain.LedgerAccount.CodePattern,
             PatternMessage = "Hesap kodu girin (ör. 120 ya da 120.01).",
+        };
+
+    private static SettingDefinition ExpenseSetting(string key, string displayName, string defaultValue, string description) =>
+        new(key, displayName, JournalSettingsGroup, SettingType.Choice, defaultValue)
+        {
+            Description = description,
+            Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         };
 
     IReadOnlyList<SettingDefinition> IModule.Settings { get; } =
@@ -257,6 +276,22 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         MapSetting(SettingKeys.MapPayrollTax, "Hesap eşlemesi: ödenecek vergiler", "360", "Bordro tahakkuk fişinde gelir vergisi ve damga vergisi."),
         MapSetting(SettingKeys.MapPayrollSgk, "Hesap eşlemesi: ödenecek SGK primleri", "361", "Bordro tahakkuk fişinde işçi ve işveren SGK ile işsizlik primleri."),
         MapSetting(SettingKeys.MapPayrollDeduction, "Hesap eşlemesi: bordro kesintileri (isteğe bağlı)", "", "Boşsa kesintiler ödenecek ücretler hesabına yazılır; doluysa (ör. 196) kesintiler bu hesaba alacak yazılır."),
+        ExpenseSetting(SettingKeys.ExpenseHr, "İK masraf fişi", "true",
+            "Evet seçilirse onaylanan İK masrafı yevmiye fişi yazar (otomatik yevmiye fişi açık olmalı)."),
+        ExpenseSetting(SettingKeys.ExpenseTrip, "Sefer masraf fişi", "false",
+            "Evet seçilirse onaylanan sefer masrafı yevmiye fişi yazar. Aynı gider alış faturası olarak da giriliyorsa çifte kayıt olur."),
+        ExpenseSetting(SettingKeys.ExpenseFleet, "Filo bakım fişi", "false",
+            "Evet seçilirse filo bakım kaydı yevmiye fişi yazar. Aynı gider alış faturası olarak da giriliyorsa çifte kayıt olur."),
+        new(SettingKeys.ExpenseCompany, "Masraf fişi şirketi", JournalSettingsGroup, SettingType.Company)
+        {
+            Description = "Şirketi boş İK masrafı ve filo bakım kayıtlarında, hesap planı birden çok şirkette yüklüyse fişin yazılacağı şirket.",
+        },
+        MapSetting(SettingKeys.MapExpenseHr, "Hesap eşlemesi: İK masraf gideri", "770", "İK masraf fişinin borç tarafı (KDV hariç tutar)."),
+        MapSetting(SettingKeys.MapExpenseHrCounter, "Hesap eşlemesi: İK masraf borcu", "335", "İK masraf fişinin alacak tarafı."),
+        MapSetting(SettingKeys.MapExpenseTrip, "Hesap eşlemesi: sefer masraf gideri", "740", "Sefer masraf fişinin borç tarafı (KDV hariç tutar)."),
+        MapSetting(SettingKeys.MapExpenseTripCounter, "Hesap eşlemesi: sefer masraf borcu", "336", "Sefer masraf fişinin alacak tarafı."),
+        MapSetting(SettingKeys.MapExpenseFleet, "Hesap eşlemesi: filo bakım gideri", "740", "Filo bakım fişinin borç tarafı (KDV hariç tutar)."),
+        MapSetting(SettingKeys.MapExpenseFleetCounter, "Hesap eşlemesi: filo bakım borcu", "320", "Filo bakım fişinin alacak tarafı."),
     ];
 
     IReadOnlyList<ModuleFeature> IModule.OptionalFeatures { get; } =
@@ -618,6 +653,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<ILedgerTemplateLoader, LedgerTemplateLoader>();
         services.AddScoped<AutoJournal>();
         services.AddScoped<Modulix.Modules.Accounting.Contracts.IPayrollJournalPoster, PayrollJournalPoster>();
+        services.AddScoped<Modulix.Modules.Accounting.Contracts.IExpenseJournalPoster, ExpenseJournalPoster>();
         services.AddScoped<Modulix.Modules.Accounting.Contracts.IPayrollPaymentJournalPoster, PayrollPaymentJournalPoster>();
         services.AddScoped<EDocumentGate>();
         services.AddScoped<IRecordStore, EDocumentRecordStore>();

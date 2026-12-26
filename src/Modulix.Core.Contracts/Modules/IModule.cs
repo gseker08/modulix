@@ -286,6 +286,9 @@ public enum SettingType
 
     /// <summary>Değer <see cref="SettingDefinition.Options"/>'tan biri olmalıdır.</summary>
     Choice = 5,
+
+    /// <summary>Firmanın işletici şirketlerinden birinin kimliği (boş: seçilmemiş).</summary>
+    Company = 6,
 }
 
 /// <summary>Seçenekli ayarda bir seçenek: kaydedilen değer ve görünen adı.</summary>

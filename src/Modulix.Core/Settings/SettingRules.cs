@@ -47,6 +47,7 @@ public static partial class SettingRules
         return definition.Type switch
         {
             SettingType.Choice when definition.Options.All(o => o.Value != value) => ServerMessages.Setting.Choice,
+            SettingType.Company when !Guid.TryParse(value, out _) => ServerMessages.Setting.Choice,
             SettingType.Email when !IsEmail(value) => ServerMessages.Validation.Email,
             SettingType.Phone when !PhonePattern().IsMatch(value) => ServerMessages.Validation.Phone,
             _ when definition.Pattern is { } pattern && !Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)) =>

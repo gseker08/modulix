@@ -195,6 +195,12 @@ internal static class Field
         };
 
     /// <summary>
+    /// Kaydın şirketi (boş olabilir). Erişim denetimi burada değil depodadır: değişmeyen erişilemez değer kabul edilir.
+    /// </summary>
+    public static RecordField<T> CompanyRef<T>(string name, Func<T, Guid?> get, Action<T, Guid?> set) =>
+        new(name, required: false, nullable: true, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v));
+
+    /// <summary>
     /// Yalnızca sunucunun yazdığı (hesapladığı) alan: okunur, genel uçtan gelen değer sessizce yok sayılır. Hareketin zamanı, kullanıcısı ve bakiye miktarı gibi
     /// istemcinin belirleyemeyeceği değerler içindir.
     /// </summary>

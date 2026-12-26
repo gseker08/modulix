@@ -32,6 +32,10 @@
     </div>
 
     <dl class="summary-facts mt-3">
+        @if (Session.HasMultipleCompanies && WarehouseLabels.Id(Claim, "companyId") is { } companyId)
+        {
+            <div><dt>@Texts.Get("common.field.company")</dt><dd>@(Session.Companies.FirstOrDefault(c => c.Id == companyId)?.Name ?? Texts.Get("common.field.otherCompany"))</dd></div>
+        }
         <div><dt>@Texts.Get("hr.leave.col.approver")</dt><dd>@(WarehouseLabels.Id(Claim, "approverUserId") is { } approver ? Lookups.MemberName(approver) : Status == "draft" ? Texts.Get("hr.expense-card.approver-on-submit") : Texts.Get("hr.leave.hr"))</dd></div>
         @if (WarehouseLabels.Text(Claim, "decisionReason") is { Length: > 0 } reason)
         {
