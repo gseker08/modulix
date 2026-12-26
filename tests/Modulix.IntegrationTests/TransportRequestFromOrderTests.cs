@@ -183,6 +183,14 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         RecordResponse request = (await response.Content.ReadFromJsonAsync<RecordResponse>())!;
         Assert.Equal((string.Empty, string.Empty), (Text(request, "deliveryAddress"), Text(request, "notes")));
+
+        // İstekte adres hiç yoksa (null) siparişin adresi yazılır. Teslimatta tek etkin talep olduğundan ilki önce reddedilir.
+        using HttpClient admin = await LoginAsync(s.Admin);
+        await ActAsync(admin, "requests", request, "reject", "Araç yok");
+        CreateTransportRequestFromOrderRequest defaults = Full();
+        Assert.Null(defaults.DeliveryAddress);
+        RecordResponse prefilled = await CreateAsync(planner, delivery.Id);
+        Assert.Equal("Gebze depo", Text(prefilled, "deliveryAddress"));
     }
 
     [Fact]
@@ -209,7 +217,14 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
         using HttpClient noWrite = await LoginAsync(s.NoWrite);
         using HttpClient noOrders = await LoginAsync(s.NoOrders);
         using HttpClient own = await LoginAsync(s.Own);
-        (_, DeliveryViewDto delivery) = await PlannedDeliveryAsync(s);
+        (OrderDto order, DeliveryViewDto delivery) = await PlannedDeliveryAsync(s);
+
+        // Siparişin talep listesi logistics.requests.read ister; yazma izni okuma yerine geçmez.
+        ModulixUser noRead = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id, [RequestsWrite, OrdersRead], Scope.All, noRead);
+        using HttpClient noReadClient = await LoginAsync(noRead);
+        Assert.Equal(HttpStatusCode.Forbidden, (await noReadClient.GetAsync(ListUrl(order.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await noWrite.GetAsync(ListUrl(order.Id))).StatusCode);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await noWrite.GetAsync(PreviewUrl(delivery.Id))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await noWrite.PostAsJsonAsync(CreateUrl(delivery.Id), Full())).StatusCode);
