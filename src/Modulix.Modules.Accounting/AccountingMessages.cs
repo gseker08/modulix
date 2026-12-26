@@ -42,6 +42,15 @@ internal static class AccountingMessages
         public static ServerMessage QuantityExceeds(decimal remaining) =>
             ServerMessage.Of("accounting.server.order-billing.quantity-exceeds", "Miktar kalemin kalan faturalanabilir miktarını ({0}) aşıyor.", remaining);
 
+        public static ServerMessage DeliveredExceeds(decimal remaining) =>
+            ServerMessage.Of("accounting.server.order-billing.delivered-exceeds", "Miktar kalemin teslim edilmiş ve faturalanmamış miktarını ({0}) aşıyor.", remaining);
+
+        public static ServerMessage NothingDelivered =>
+            ServerMessage.Of("accounting.server.order-billing.nothing-delivered", "Teslim edilmiş ve faturalanmamış miktar yok.");
+
+        public static ServerMessage DeliveredNotReached =>
+            ServerMessage.Of("accounting.server.order-billing.delivered-not-reached", "Faturalanan miktar (diğer taslaklar dahil) teslim edilen miktarı aşıyor; fatura kesilemez.");
+
         public static ServerMessage OtherCompany =>
             ServerMessage.Of("accounting.server.order-billing.other-company", "Bu sipariş başka bir şirkette faturalanmış; kalanı da aynı şirkette faturalayın.");
 

@@ -13,7 +13,11 @@ public sealed record BillableOrderLine(
     decimal Net,
     decimal TaxRatePercent,
     Guid? ParentLineId,
-    bool IsBillable);
+    bool IsBillable)
+{
+    /// <summary>Teslimata göre faturalanabilecek en çok toplam miktar (ürün kalemi ya da ürün bileşenli paket); null ise teslim sınırı yoktur.</summary>
+    public decimal? DeliveredLimit { get; init; }
+}
 
 /// <summary>Faturalanabilir sipariş görünümü (yalnız Onaylı ve Kapalı siparişler).</summary>
 public sealed record BillableOrder(

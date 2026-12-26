@@ -50,6 +50,7 @@ internal sealed class BillableOrderSource(IRecordPipeline pipeline, ICurrentAcce
     internal static IReadOnlyList<BillableOrderLine> ToLines(IReadOnlyList<SalesOrderLine> lines)
     {
         Dictionary<Guid, SalesOrderLine> byKey = lines.GroupBy(l => l.SourceQuoteLineKey).ToDictionary(g => g.Key, g => g.First());
+        IReadOnlyDictionary<Guid, decimal> delivered = DeliveredBillingLimits.Calculate(lines);
         List<BillableOrderLine> result = [];
         foreach (SalesOrderLine line in lines)
         {
@@ -60,7 +61,10 @@ internal sealed class BillableOrderSource(IRecordPipeline pipeline, ICurrentAcce
                 && OrderAmounts.Effective(parent.Net, parent.Quantity, parent.CancelledQuantity) > 0m;
             bool billable = !line.IsCancelled && effective > 0m && net > 0m && !parentPriced;
             result.Add(new BillableOrderLine(
-                line.Id, line.Position, line.Name, line.ProductCode, line.UnitName, effective, net, line.TaxRatePercent, parent?.Id, billable));
+                line.Id, line.Position, line.Name, line.ProductCode, line.UnitName, effective, net, line.TaxRatePercent, parent?.Id, billable)
+            {
+                DeliveredLimit = delivered.TryGetValue(line.Id, out decimal limit) ? limit : null,
+            });
         }
 
         return result;

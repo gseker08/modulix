@@ -185,6 +185,10 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
 
         /// <summary>Otomatik yevmiye fişi (dilim 3): "true" ise fatura, tahsilat ve ödemeden fiş yazılır.</summary>
         public const string AutoPost = "accounting.journal.auto-post";
+
+        /// <summary>Siparişten faturada teslim sınırı: "true" ise ürün kalemi teslim edilenden fazla faturalanamaz.</summary>
+        public const string DeliveredOnlyBilling = "accounting.order-billing.delivered-only";
+
         public const string MapReceivable = "accounting.journal.map.receivable";
         public const string MapSales = "accounting.journal.map.sales";
         public const string MapSalesTax = "accounting.journal.map.sales-tax";
@@ -254,6 +258,11 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         new(SettingKeys.AutoPost, "Otomatik yevmiye fişi", JournalSettingsGroup, SettingType.Choice, "false")
         {
             Description = "Evet seçilirse fatura kesimi, tahsilat ve ödeme kaydı yevmiye fişini kendiliğinden yazar; iptalde fiş ters kayıtla sıfırlanır. Yalnızca hesap planı yüklenmiş şirkette çalışır.",
+            Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
+        },
+        new(SettingKeys.DeliveredOnlyBilling, "Siparişten faturada yalnızca teslim edilen", "Muhasebe Faturalama", SettingType.Choice, "false")
+        {
+            Description = "Evet seçilirse siparişten oluşan satış faturasında ürün kalemi teslim edilen miktarı aşamaz; taslakta ve kesimde denetlenir. Hizmet ve serbest kalemler sipariş miktarıyla sınırlı kalır.",
             Options = [new SettingOption("false", "Hayır"), new SettingOption("true", "Evet")],
         },
         MapSetting(SettingKeys.MapReceivable, "Hesap eşlemesi: alıcılar", "120", "Satış faturası ve tahsilatta müşteri cari hesabı."),
