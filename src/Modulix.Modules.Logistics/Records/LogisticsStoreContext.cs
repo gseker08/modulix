@@ -14,9 +14,13 @@ namespace Modulix.Modules.Logistics.Records;
 internal sealed class LogisticsStoreContext(
     IModuleData data, IChoiceLists choiceLists, IVehicleDirectory vehicles, LogisticsWorkflowGate gate,
     Modulix.Core.Contracts.Numbering.IDocumentNumbers numbers, ICompanyContextAccessor companies, ITenantMembers members, ITenantContextAccessor tenant,
+    Core.Contracts.Records.IRecordAccess access,
     Lifecycle.ILogisticsPolicyProvider? policy = null)
 {
     public ITenantMembers Members => members;
+
+    /// <summary>İsteği yapan kullanıcının erişim bilgisi (ADR-0010).</summary>
+    public Core.Contracts.Records.IRecordAccess Access => access;
 
     /// <summary>
     /// Sorumlusu verilmeyen yeni kaydın sorumlusu: işlemi yapan kullanıcı, yalnız etkin üyeyse (destek üyeliği ve kullanıcısız sistem işi boş kalır).

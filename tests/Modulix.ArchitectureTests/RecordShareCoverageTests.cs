@@ -46,6 +46,7 @@ public class RecordShareCoverageTests
         ["src/Modulix.Modules.Contracts/Records/ContractCommitmentStore.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
         ["src/Modulix.Modules.Contracts/Records/ContractLinkTarget.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
         ["src/Modulix.Modules.Contracts/Records/ContractRecordStore.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
+        ["src/Modulix.Modules.Logistics/Records/LogisticsOwnerScope.cs"] = "Yalnızca okuyanın sefer kapsamının kısıtsız olup olmadığına bakar (sürücü-kullanıcı bağı); lojistikte paylaşım yok.",
         ["src/Modulix.Modules.Marketing/Records/SegmentEngine.cs"] = "Segment hesabı sahip kapsamıyla sınırlı kalır.",
         ["src/Modulix.Modules.Orders/Records/OrderLinkTarget.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",
         ["src/Modulix.Modules.Support/Records/SupportReader.cs"] = "İlk sürüm yalnızca CRM sahipli türleri (ADR-0069).",

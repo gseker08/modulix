@@ -11,6 +11,8 @@ namespace Modulix.Modules.Logistics.Records;
 /// Sürücü kartları (ADR-0038 K2, dilim 3). Kişi yalnızca oluştururken seçilir ve bir kişinin tek sürücü kartı olur. Taşeron sürücüde
 /// "Taşıyıcı" rollü firma zorunludur, kadrolu sürücüde taşıyıcı seçilmez. Varsayılan araç Filo'dan okunur (<see cref="Modulix.Modules.Fleet.Contracts.IVehicleDirectory"/>):
 /// araç bu tenant'ta olmalı, motorlu (dorse/römork değil) ve pasif olmamalıdır; Filo kapalıysa araç seçilemez. Sürücü silinmez (K12).
+/// Kart isteğe bağlı olarak bir kullanıcı hesabına bağlanır (<c>userId</c>): etkin üye, en çok bir kart; bağı yalnız sefer okuma kapsamı
+/// "Tümü" olan kullanıcı kurar, değiştirir ya da kaldırır.
 /// Liste kişinin adına göre sıralanır ve kişinin adı, soyadı, telefonu ve e-postasıyla aranır.
 /// </summary>
 internal sealed class DriverRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<Driver>(context), IRecordLabelProvider
@@ -33,6 +35,7 @@ internal sealed class DriverRecordStore(LogisticsStoreContext context) : Logisti
     protected override IReadOnlyList<RecordField<Driver>> Fields { get; } =
     [
         Field.PersonRef<Driver>("personId", LogisticsMessages.NotFound.Person, d => d.PersonId, (d, v) => d.PersonId = v!.Value, required: true, createOnly: true),
+        Field.Id<Driver>("userId", d => d.UserId, (d, v) => d.UserId = v),
         Field.Choice<Driver>("driverType", Driver.Types.All, d => d.DriverType, (d, v) => d.DriverType = v),
         Field.PartyRef<Driver>("carrierPartyId", LogisticsMessages.NotFound.Carrier, d => d.CarrierPartyId, (d, v) => d.CarrierPartyId = v),
         Field.Id<Driver>("defaultVehicleId", d => d.DefaultVehicleId, (d, v) => d.DefaultVehicleId = v),
@@ -81,6 +84,11 @@ internal sealed class DriverRecordStore(LogisticsStoreContext context) : Logisti
     protected override async Task AppliedAsync(Driver entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
         var errors = new List<RecordFieldError>();
+
+        if (values.ContainsKey("userId"))
+        {
+            await CheckUserLinkAsync(entity, isNew, errors, cancellationToken);
+        }
 
         if (isNew && await Context.Data.Set<Driver>().AsNoTracking().AnyAsync(d => d.PersonId == entity.PersonId && d.Id != entity.Id, cancellationToken))
         {
@@ -134,6 +142,39 @@ internal sealed class DriverRecordStore(LogisticsStoreContext context) : Logisti
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
+        }
+    }
+
+    /// <summary>
+    /// Kullanıcı bağı yalnız değiştiğinde denetlenir: değişmeyen değer, kullanıcı sonradan devre dışı kalmış olsa da kabul edilir. Kurmak,
+    /// değiştirmek ve kaldırmak bütün seferleri görmeyi gerektirir; yoksa kısıtlı kullanıcı kendini bağlayıp erişimini genişletebilirdi.
+    /// </summary>
+    private async Task CheckUserLinkAsync(Driver entity, bool isNew, List<RecordFieldError> errors, CancellationToken cancellationToken)
+    {
+        var drivers = Context.Data.Set<Driver>().AsNoTracking();
+        Guid? previous = isNew ? null : await drivers.Where(d => d.Id == entity.Id).Select(d => d.UserId).SingleOrDefaultAsync(cancellationToken);
+        if (entity.UserId == previous)
+        {
+            return;
+        }
+
+        if (!await LogisticsOwnerScope.SeesAllTripsAsync(Context.Access, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(LogisticsMessages.Driver.UserLinkForbidden);
+        }
+
+        if (entity.UserId is not { } user)
+        {
+            return;
+        }
+
+        if (!await Context.Members.IsActiveMemberAsync(user, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("userId", ServerMessages.Validation.NotMember));
+        }
+        else if (await drivers.AnyAsync(d => d.UserId == user && d.Id != entity.Id, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("userId", LogisticsMessages.Driver.UserTaken));
         }
     }
 
