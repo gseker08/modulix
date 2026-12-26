@@ -30,6 +30,25 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
 
     protected override string WritePermission => LogisticsModule.Permissions.ExpensesWrite;
 
+    protected override string? OwnerScopeKey => LogisticsModule.Entities.Trip;
+
+    protected override bool ChecksScopeOnCreate => true;
+
+    /// <summary>Sürücü masraf açar, bekleyen ya da reddedilmiş masrafı ve fişini düzenler; karar komutları seferin sorumlusuna aittir.</summary>
+    protected override Task<bool> CanWriteAsync(TripExpense entity, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.CanUpdateTripAsync(Context, entity.TripId, cancellationToken);
+
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        record.Values["tripId"] is { } trip
+        && await LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Trip>().Where(t => t.Id == Guid.Parse(trip.GetValue<string>())), owners)
+            .AnyAsync(cancellationToken);
+
+    protected override IQueryable<TripExpense> ScopeToOwners(IQueryable<TripExpense> source, IReadOnlySet<Guid> owners)
+    {
+        var trips = LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Trip>(), owners).Select(t => t.Id);
+        return source.Where(e => trips.Contains(e.TripId));
+    }
+
     protected override IReadOnlyList<RecordField<TripExpense>> Fields => fields ??=
     [
         Field.Company<TripExpense>(e => e.CompanyId, (e, v) => e.CompanyId = v),
@@ -102,6 +121,11 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
         {
             if (Context.Gate.Status is { } status)
             {
+                if (!Context.Gate.Cascade && !await LogisticsOwnerScope.OwnsTripAsync(Context, entity.TripId, cancellationToken))
+                {
+                    throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+                }
+
                 entity.Status = status;
                 entity.StatusReason = Context.Gate.Reason;
             }
@@ -214,6 +238,16 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
 
         // Hedef sefer erişilebilir şirketlerden olmalı (kapsam dışı sefer "bulunamadı" sayılır) ve masrafla aynı şirkette olmalıdır.
         var target = await Context.ScopedSet<Trip>().Where(t => t.Id == targetTrip).Select(t => new { t.Status, t.CompanyId }).SingleOrDefaultAsync(cancellationToken);
+        // Okunamayan hedef "bulunamadı"; okunup güncellenemeyen hedefe aktarım yapılamaz (sürücü bağı yetmez).
+        if (target is not null && !await LogisticsOwnerScope.CanReadTripAsync(Context, targetTrip, cancellationToken))
+        {
+            target = null;
+        }
+        else if (target is not null && !await LogisticsOwnerScope.OwnsTripAsync(Context, targetTrip, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+
         ServerMessage? error = target is null ? LogisticsMessages.NotFound.Trip
             : target.CompanyId != entity.CompanyId ? LogisticsMessages.Expense.TransferOtherCompany
             : target.Status == Trip.Statuses.Cancelled ? LogisticsMessages.Expense.TransferTargetCancelled

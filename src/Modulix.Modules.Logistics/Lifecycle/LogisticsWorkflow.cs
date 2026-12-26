@@ -129,7 +129,10 @@ internal sealed class LogisticsWorkflow(
         var granted = await access.GetPermissionsAsync(cancellationToken);
         var status = StatusOf(record.Value!);
         var actions = new List<LogisticsActionState>();
-        foreach (var t in LogisticsTransitions.All.Where(t => t.EntityKey == entityKey && granted.Contains(t.Permission)))
+
+        // Kaydı okuyup değiştiremeyene (ör. sürücü, yalnız okuma hiyerarşisi) 403 alacağı eylem sunulmaz.
+        var writable = await CanActAsync(entityKey, id, cancellationToken);
+        foreach (var t in LogisticsTransitions.All.Where(t => writable && t.EntityKey == entityKey && granted.Contains(t.Permission)))
         {
             var denied = !t.From.Contains(status) ? t.DeniedMessage : await PreconditionAsync(entityKey, id, t.Action, cancellationToken);
             var reasonRequired = t.RequiresReason || await ReasonRequiredAsync(entityKey, id, t.Action, cancellationToken);
@@ -154,7 +157,8 @@ internal sealed class LogisticsWorkflow(
             return record;
         }
 
-        if (!await access.HasPermissionAsync(transition.Permission, cancellationToken))
+        // Kademeli etkiler birincil kayıttan önce yazılır; yetki (izin ve kayıt kapsamı) baştan denetlenir.
+        if (!await access.HasPermissionAsync(transition.Permission, cancellationToken) || !await CanActAsync(entityKey, id, cancellationToken))
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Workflow.NotAllowed);
         }
@@ -238,6 +242,11 @@ internal sealed class LogisticsWorkflow(
             return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Workflow.NotAllowed);
         }
 
+        if (!await CanActAsync(LogisticsModule.Entities.Trip, id, cancellationToken))
+        {
+            return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Workflow.NotAllowed);
+        }
+
         if (record.Value!.Values["status"]?.GetValue<string>() == Trip.Statuses.Cancelled)
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, LogisticsMessages.Trip.CostAllocationCancelled);
@@ -268,6 +277,7 @@ internal sealed class LogisticsWorkflow(
 
         // Özel alanlar türe özgüdür; talebinkiler sevkiyata taşınmaz.
         RecordResult<RecordData> shipment;
+        // Sevkiyat onayın kademeli etkisidir: sorumlusu onaylayanın atama kapsamı dışında olabilir.
         using (gate.Open(transition.Permission, status: null, reason: null, cascade: true))
         {
             shipment = await pipeline.CreateAsync(new RecordCommand(LogisticsModule.Entities.Shipment, null, values), cancellationToken);
@@ -440,15 +450,16 @@ internal sealed class LogisticsWorkflow(
                 .Where(s => s.TripId == id && s.Status == Shipment.Statuses.Planned).Select(s => s.Id).ToListAsync(ct);
             foreach (var shipmentId in planned)
             {
-                var shipment = await pipeline.GetAsync(new RecordRef(LogisticsModule.Entities.Shipment, shipmentId), ct);
-                if (!shipment.IsSuccess)
-                {
-                    return shipment;
-                }
-
+                // İptalin kademeli etkisi: sevkiyatlar başkasının olsa da (kapsam dışı) planlamaya döner.
                 RecordResult<RecordData> released;
-                using (gate.Open(LogisticsModule.Permissions.TripsWrite, Shipment.Statuses.Pending, reason: null))
+                using (gate.Open(LogisticsModule.Permissions.TripsWrite, Shipment.Statuses.Pending, reason: null, cascade: true))
                 {
+                    var shipment = await pipeline.GetAsync(new RecordRef(LogisticsModule.Entities.Shipment, shipmentId), ct);
+                    if (!shipment.IsSuccess)
+                    {
+                        return shipment;
+                    }
+
                     released = await pipeline.UpdateAsync(new RecordCommand(
                         LogisticsModule.Entities.Shipment, shipmentId, new JsonObject { ["status"] = Shipment.Statuses.Pending }, shipment.Value!.Version), ct);
                 }
@@ -489,7 +500,7 @@ internal sealed class LogisticsWorkflow(
         foreach (var expense in pending)
         {
             RecordResult<RecordData> rejected;
-            using (gate.Open(LogisticsModule.Permissions.TripsWrite, TripExpense.Statuses.Rejected, expenseReason))
+            using (gate.Open(LogisticsModule.Permissions.TripsWrite, TripExpense.Statuses.Rejected, expenseReason, cascade: true))
             {
                 rejected = await pipeline.UpdateAsync(new RecordCommand(
                     LogisticsModule.Entities.TripExpense, expense.Id, new JsonObject { ["status"] = TripExpense.Statuses.Rejected }, expense.Version), cancellationToken);
@@ -502,6 +513,29 @@ internal sealed class LogisticsWorkflow(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Kullanıcı bu kaydın eylemlerini yapabilir mi: talep, sevkiyat ve seferde yalnız sorumlu üzerinden güncelleme kapsamı; masrafta seferin
+    /// sorumlusu (sürücü karar veremez).
+    /// </summary>
+    private async Task<bool> CanActAsync(string entityKey, Guid id, CancellationToken cancellationToken)
+    {
+        if (entityKey == LogisticsModule.Entities.TripExpense)
+        {
+            var tripId = await context.ScopedSet<TripExpense>().Where(e => e.Id == id).Select(e => e.TripId).SingleOrDefaultAsync(cancellationToken);
+            return await LogisticsOwnerScope.OwnsTripAsync(context, tripId, cancellationToken);
+        }
+
+        var owner = entityKey switch
+        {
+            LogisticsModule.Entities.TransportRequest =>
+                await context.ScopedSet<TransportRequest>().Where(r => r.Id == id).Select(r => r.OwnerId).SingleOrDefaultAsync(cancellationToken),
+            LogisticsModule.Entities.Shipment =>
+                await context.ScopedSet<Shipment>().Where(s => s.Id == id).Select(s => s.OwnerId).SingleOrDefaultAsync(cancellationToken),
+            _ => await context.ScopedSet<Trip>().Where(t => t.Id == id).Select(t => t.OwnerId).SingleOrDefaultAsync(cancellationToken),
+        };
+        return await LogisticsOwnerScope.OwnsAsync(context.Access, entityKey, owner, RecordScopeOperation.Update, cancellationToken);
     }
 
     private static string StatusOf(RecordData record) => record.Values["status"]?.GetValue<string>() ?? string.Empty;

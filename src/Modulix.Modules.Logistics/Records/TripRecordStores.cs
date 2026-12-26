@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
@@ -23,6 +24,24 @@ internal sealed class TripRecordStore(LogisticsStoreContext context) : Logistics
     protected override string ReadPermission => LogisticsModule.Permissions.TripsRead;
 
     protected override string WritePermission => LogisticsModule.Permissions.TripsWrite;
+
+    protected override string? OwnerScopeKey => EntityKey;
+
+    protected override bool ChecksNewOwner => true;
+
+    /// <summary>Sürücü seferini okur ama değiştiremez: yazma yalnız sorumlu üzerinden.</summary>
+    protected override Task<bool> CanWriteAsync(Trip entity, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.OwnsAsync(Context.Access, EntityKey, entity.OwnerId, RecordScopeOperation.Update, cancellationToken);
+
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        (record.Values[Field.OwnerName] is { } owner && owners.Contains(Guid.Parse(owner.GetValue<string>())))
+        || await LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Trip>().Where(t => t.Id == record.Id), owners)
+            .AnyAsync(cancellationToken);
+
+    protected override IQueryable<Trip> ScopeToOwners(IQueryable<Trip> source, IReadOnlySet<Guid> owners) =>
+        LogisticsOwnerScope.Restrict(Context, source, owners);
+
+    protected override IQueryable<Trip>? FilterByOwner(IQueryable<Trip> source, Guid ownerId) => source.Where(t => t.OwnerId == ownerId);
 
     protected override IReadOnlyList<RecordField<Trip>> Fields { get; } =
     [
@@ -92,7 +111,7 @@ internal sealed class TripRecordStore(LogisticsStoreContext context) : Logistics
                 entity.StatusReason = Context.Gate.Reason;
             }
         }
-        else if (!isNew && entity.Status != Trip.Statuses.Planning)
+        else if (!isNew && !OwnerOnlyChange && entity.Status != Trip.Statuses.Planning)
         {
             throw new RecordConflictException(LogisticsMessages.Trip.PlannedOnlyEdit);
         }
@@ -207,6 +226,33 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
 
     protected override string WritePermission => LogisticsModule.Permissions.TripsWrite;
 
+    protected override string? OwnerScopeKey => LogisticsModule.Entities.Trip;
+
+    protected override bool ChecksScopeOnCreate => true;
+
+    /// <summary>Sürücü varış, not ve durak dosyası yazar; plan, ekleme ve silme seferin sorumlusuna aittir (<see cref="EnsureOwnsTripAsync"/>).</summary>
+    protected override Task<bool> CanWriteAsync(TripStop entity, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.CanUpdateTripAsync(Context, entity.TripId, cancellationToken);
+
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        record.Values["tripId"] is { } trip
+        && await LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Trip>().Where(t => t.Id == Guid.Parse(trip.GetValue<string>())), owners)
+            .AnyAsync(cancellationToken);
+
+    protected override IQueryable<TripStop> ScopeToOwners(IQueryable<TripStop> source, IReadOnlySet<Guid> owners)
+    {
+        var trips = LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Trip>(), owners).Select(t => t.Id);
+        return source.Where(s => trips.Contains(s.TripId));
+    }
+
+    private async Task EnsureOwnsTripAsync(Guid tripId, CancellationToken cancellationToken)
+    {
+        if (!Context.Gate.Cascade && !await LogisticsOwnerScope.OwnsTripAsync(Context, tripId, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+    }
+
     protected override IReadOnlyList<RecordField<TripStop>> Fields { get; } =
     [
         Field.Company<TripStop>(s => s.CompanyId, (s, v) => s.CompanyId = v),
@@ -249,6 +295,7 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
 
         if (isNew)
         {
+            await EnsureOwnsTripAsync(entity.TripId, cancellationToken);
             if (trip.Status != Trip.Statuses.Planning)
             {
                 throw new RecordConflictException(LogisticsMessages.Trip.StopPlannedOnly);
@@ -277,6 +324,12 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
                 || before.Address != entity.Address || before.PlannedAt != entity.PlannedAt;
             var arrivalChanged = before.ArrivedAt != entity.ArrivedAt;
             var notesChanged = before.Notes != entity.Notes;
+
+            // Sürücü yalnız varış saatini ve notu yazar; plan ve özel alanlar sorumluya aittir.
+            if (planChanged || !JsonNode.DeepEquals(Parsed(before.CustomFields), Parsed(entity.CustomFields)))
+            {
+                await EnsureOwnsTripAsync(entity.TripId, cancellationToken);
+            }
 
             if ((planChanged || arrivalChanged || notesChanged) && trip.Status is Trip.Statuses.Completed or Trip.Statuses.Cancelled)
             {
@@ -310,8 +363,11 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
         }
     }
 
+    private static JsonNode? Parsed(string? json) => json is null ? null : JsonNode.Parse(json);
+
     protected override async Task BeforeDeleteAsync(TripStop entity, CancellationToken cancellationToken)
     {
+        await EnsureOwnsTripAsync(entity.TripId, cancellationToken);
         var status = await Context.Data.Set<Trip>().AsNoTracking().Where(t => t.Id == entity.TripId).Select(t => t.Status).SingleAsync(cancellationToken);
         if (status != Trip.Statuses.Planning)
         {
