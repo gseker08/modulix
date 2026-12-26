@@ -362,6 +362,124 @@ public class HrPayrollPaymentTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(3, (await EntriesAsync(s)).Count);
     }
 
+    [Fact]
+    public async Task Generating_with_a_broken_mapping_conflicts_and_a_successful_generation_is_audited()
+    {
+        var s = await SetUpAsync(accounting: true);
+        using var admin = await LoginAsync(s.Admin);
+        await PrepareAccountingAsync(admin, autoPost: false);
+        var period = await LockedPeriodAsync(admin, s);
+        Assert.Equal(HttpStatusCode.OK, (await PayAsync(admin, period.Id, await VersionAsync(admin, period.Id), PayDay, "bank")).StatusCode);
+        await SetSettingAsync(admin, AutoPost, "true");
+        long version = await VersionAsync(admin, period.Id);
+        int audits = await AuditCountAsync(admin, period.Id);
+
+        // Ödeme eşlemesi bozukken tahakkuk fişi de yazılmaz (işlem bütündür).
+        await SetSettingAsync(admin, "accounting.journal.map.bank", "999");
+        var failed = await admin.PostAsync($"{Api}/periods/{period.Id}/journal", null);
+        Assert.Equal(HttpStatusCode.Conflict, failed.StatusCode);
+        Assert.Empty(await EntriesAsync(s));
+        Assert.Equal(version, await VersionAsync(admin, period.Id));
+
+        await SetSettingAsync(admin, "accounting.journal.map.bank", "102");
+        await GenerateAsync(admin, period.Id);
+        Assert.Equal(2, (await EntriesAsync(s)).Count);
+        Assert.All(await EntriesAsync(s), e => Assert.Equal(e.TotalDebit, e.TotalCredit));
+        Assert.Equal(audits + 1, await AuditCountAsync(admin, period.Id));
+    }
+
+    [Fact]
+    public async Task Date_boundaries_are_accepted_and_tomorrow_and_a_cancelled_period_are_rejected()
+    {
+        var s = await SetUpAsync(accounting: false);
+        using var admin = await LoginAsync(s.Admin);
+        var period = await LockedPeriodAsync(admin, s);
+        DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Europe/Istanbul"));
+
+        var tomorrow = await PayAsync(admin, period.Id, await VersionAsync(admin, period.Id), today.AddDays(1), "bank");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, tomorrow.StatusCode);
+        foreach (DateOnly boundary in new[] { new DateOnly(2026, 1, 1), today })
+        {
+            var paid = await PayAsync(admin, period.Id, await VersionAsync(admin, period.Id), boundary, "bank");
+            Assert.True(paid.StatusCode == HttpStatusCode.OK, await paid.Content.ReadAsStringAsync());
+            Assert.Equal(boundary, (await StatusAsync(admin, period.Id)).PaidOn);
+            Assert.Equal(HttpStatusCode.OK, (await UndoAsync(admin, period.Id, await VersionAsync(admin, period.Id), "Sınır")).StatusCode);
+        }
+
+        var cancel = await admin.PostAsJsonAsync($"{Api}/periods/{period.Id}/cancel", new { version = await VersionAsync(admin, period.Id), reason = "Hata" });
+        Assert.True(cancel.StatusCode == HttpStatusCode.OK, await cancel.Content.ReadAsStringAsync());
+        var onCancelled = await PayAsync(admin, period.Id, await VersionAsync(admin, period.Id), PayDay, "bank");
+        Assert.Equal(HttpStatusCode.Conflict, onCancelled.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_zero_net_line_is_not_on_the_bank_list_and_export_permission_is_required()
+    {
+        var s = await SetUpAsync(accounting: false);
+        using var admin = await LoginAsync(s.Admin);
+        var period = await LockedPeriodAsync(admin, s, deduction: Net);
+
+        string csv = await admin.GetStringAsync($"{Api}/periods/{period.Id}/bank-list.csv");
+        Assert.Single(csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
+
+        using var noExport = await LoginAsync(await UserAsync(s, s.CompanyId, [EmployeesRead, PayrollView, EmployeesPersonal]));
+        Assert.Equal(HttpStatusCode.Forbidden, (await noExport.GetAsync($"{Api}/periods/{period.Id}/bank-list.csv")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_tenant_cannot_change_a_paid_period_with_missing_entries()
+    {
+        var a = await SetUpAsync(accounting: true);
+        var b = await SetUpAsync(accounting: true);
+        using var adminA = await LoginAsync(a.Admin);
+        using var adminB = await LoginAsync(b.Admin);
+        await PrepareAccountingAsync(adminA, autoPost: false);
+        await PrepareAccountingAsync(adminB, autoPost: true);
+        var period = await LockedPeriodAsync(adminA, a);
+        Assert.Equal(HttpStatusCode.OK, (await PayAsync(adminA, period.Id, await VersionAsync(adminA, period.Id), PayDay, "bank")).StatusCode);
+        await SetSettingAsync(adminA, AutoPost, "true");
+        long version = await VersionAsync(adminA, period.Id);
+
+        Assert.All(await CallAllAsync(adminB, period.Id, version), r => Assert.Equal(HttpStatusCode.NotFound, r.StatusCode));
+
+        Assert.Equal(version, await VersionAsync(adminA, period.Id));
+        Assert.Equal(PayDay, (await StatusAsync(adminA, period.Id)).PaidOn);
+        Assert.Empty(await EntriesAsync(a));
+        Assert.Empty(await EntriesAsync(b));
+    }
+
+    [Fact]
+    public async Task A_manually_reversed_payment_entry_can_be_generated_again_and_undo_still_succeeds()
+    {
+        var s = await SetUpAsync(accounting: true);
+        using var admin = await LoginAsync(s.Admin);
+        await PrepareAccountingAsync(admin, autoPost: true);
+        var period = await LockedPeriodAsync(admin, s);
+        Assert.Equal(HttpStatusCode.OK, (await PayAsync(admin, period.Id, await VersionAsync(admin, period.Id), PayDay, "bank")).StatusCode);
+
+        async Task ReverseByHandAsync()
+        {
+            var entry = await PostedAsync(s, period.Id, JournalEntry.Sources.PayrollPayment);
+            var record = (await admin.GetFromJsonAsync<RecordResponse>($"/api/records/accounting.journal-entry/{entry.Id}"))!;
+            var response = await admin.PostAsJsonAsync(
+                $"/api/accounting/journal-entries/{entry.Id}/reverse", new ReverseJournalRequest(record.Version, "Elle ters kayıt"));
+            Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        }
+
+        await ReverseByHandAsync();
+        var status = await StatusAsync(admin, period.Id);
+        Assert.Null(status.Payment);
+        Assert.True(status.CanGenerate);
+        Assert.Equal("posted", (await GenerateAsync(admin, period.Id)).Payment!.Status);
+        Assert.NotNull((await StatusAsync(admin, period.Id)).Payment);
+
+        await ReverseByHandAsync();
+        var undo = await UndoAsync(admin, period.Id, await VersionAsync(admin, period.Id), "Elle terslenmişti");
+        Assert.True(undo.StatusCode == HttpStatusCode.OK, await undo.Content.ReadAsStringAsync());
+        Assert.Equal("skipped", await JournalStatusAsync(undo));
+        Assert.Null((await StatusAsync(admin, period.Id)).PaidOn);
+    }
+
     // --- yardımcılar ---
 
     private static Task<HttpResponseMessage> PayAsync(HttpClient client, Guid periodId, long version, DateOnly? paidOn, string method) =>
