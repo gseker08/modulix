@@ -125,8 +125,9 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
     }
 
     /// <summary>
-    /// Muhasebe masraf fişi (isteğe bağlı bağımlılık), kayıtla aynı işlemde: yeni tutarlı kayıtta yazılır; tutar, para birimi ya da tarih
-    /// değişince eski fiş terslenip yenisi yazılır (tutar kalmadıysa yalnızca ters kayıt).
+    /// Muhasebe masraf fişi (isteğe bağlı bağımlılık), kayıtla aynı işlemde: yeni tutarlı kayıtta ya da tutar ilk kez girilince yazılır;
+    /// tutar, para birimi ya da tarih değişince eski fiş terslenip yenisi yazılır (tutar kalmadıysa yalnızca ters kayıt; hiç fişi olmamış kayıtta
+    /// bir şey yazılmaz).
     /// </summary>
     private async Task PostJournalAsync(MaintenanceRecord entity, bool isNew, CancellationToken cancellationToken)
     {
@@ -153,7 +154,10 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
             .Select(m => new { m.Cost, m.Currency, m.PerformedOn }).SingleAsync(cancellationToken);
         if (saved.Cost != entity.Cost || saved.Currency != entity.Currency || saved.PerformedOn != entity.PerformedOn)
         {
-            EnsureJournal(await poster.ReplaceAsync(request, cancellationToken));
+            // Tutar ilk kez giriliyorsa fiş yazılır; aksi halde yalnızca daha önce fişi olan kayıtta yenilenir.
+            EnsureJournal((saved.Cost ?? 0m) == 0m && entity.Cost > 0m
+                ? await poster.PostAsync(request, cancellationToken)
+                : await poster.ReplaceAsync(request, cancellationToken));
         }
     }
 

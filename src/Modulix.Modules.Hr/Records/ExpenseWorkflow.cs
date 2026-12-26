@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Hr.Domain;
 
@@ -129,9 +130,11 @@ internal sealed class ExpenseWorkflow(IRecordPipeline pipeline, HrStoreContext c
             var claim = await context.Data.Set<ExpenseClaim>().AsNoTracking().Where(c => c.Id == id)
                 .Select(c => new { c.Currency, c.TotalAmount }).SingleAsync(ct);
             decimal vat = await context.Data.Set<ExpenseLine>().AsNoTracking().Where(l => l.ClaimId == id).SumAsync(l => l.VatAmount ?? 0m, ct);
+            // Fiş tarihi firma saatiyle bugündür.
+            DateOnly today = (await services.GetRequiredService<ITenantClock>().GetAsync(ct)).Today;
             journal = await poster.PostAsync(
                 new ExpenseJournalRequest(
-                    ExpenseJournalSources.HrExpense, id, SourceNumber: null, CompanyId: null, DateOnly.FromDateTime(DateTime.UtcNow),
+                    ExpenseJournalSources.HrExpense, id, SourceNumber: null, CompanyId: null, today,
                     claim.Currency, claim.TotalAmount, vat),
                 ct);
             if (journal.Outcome == ExpenseJournalOutcome.Failed)

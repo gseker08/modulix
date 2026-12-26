@@ -17476,6 +17476,7 @@
   "accounting.server.journal.expense-skipped-zero": "Tutar olmadığı için fiş yazılmadı.",
   "accounting.server.journal.expense-skipped-no-chart": "Şirkette hesap planı yüklü değil.",
   "accounting.server.journal.expense-skipped-no-company": "Fişin yazılacağı şirket belirlenemedi. Muhasebe ayarlarından masraf fişi şirketini seçin.",
+  "accounting.server.journal.expense-skipped-no-prior": "Kayıt için daha önce fiş yazılmadığından yeni fiş yazılmadı.",
   "accounting.server.journal.expense-nothing-to-reverse": "Kayıt için ters kaydı alınacak fiş yok.",
   "accounting.server.journal.expense-replaced": "Masraf kaydı değişti.",
   "accounting.server.journal.expense-amount-invalid": "Masraf fişi yazılamadı: tutar ya da KDV geçersiz.",

@@ -17476,6 +17476,7 @@
   "accounting.server.journal.expense-skipped-zero": "No journal entry was written because there is no amount.",
   "accounting.server.journal.expense-skipped-no-chart": "The company has no chart of accounts.",
   "accounting.server.journal.expense-skipped-no-company": "The company for the journal entry could not be determined. Select the expense journal company in Accounting settings.",
+  "accounting.server.journal.expense-skipped-no-prior": "No new journal entry was written because none had been written for this record before.",
   "accounting.server.journal.expense-nothing-to-reverse": "There is no journal entry to reverse for this record.",
   "accounting.server.journal.expense-replaced": "The expense record changed.",
   "accounting.server.journal.expense-amount-invalid": "The expense journal entry could not be written: the amount or VAT is invalid.",

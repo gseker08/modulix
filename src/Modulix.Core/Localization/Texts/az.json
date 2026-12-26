@@ -17476,6 +17476,7 @@
   "accounting.server.journal.expense-skipped-zero": "Məbləğ olmadığı üçün jurnal yazılışı yazılmadı.",
   "accounting.server.journal.expense-skipped-no-chart": "Şirkətdə hesablar planı yüklənməyib.",
   "accounting.server.journal.expense-skipped-no-company": "Jurnal yazılışının şirkəti müəyyən edilmədi. Mühasibat parametrlərində xərc jurnalı şirkətini seçin.",
+  "accounting.server.journal.expense-skipped-no-prior": "Bu qeyd üçün əvvəllər jurnal yazılmadığından yeni jurnal yazılmadı.",
   "accounting.server.journal.expense-nothing-to-reverse": "Bu qeyd üçün ləğv ediləcək jurnal yazılışı yoxdur.",
   "accounting.server.journal.expense-replaced": "Xərc qeydi dəyişdi.",
   "accounting.server.journal.expense-amount-invalid": "Xərc jurnalı yazılmadı: məbləğ və ya ƏDV yanlışdır.",

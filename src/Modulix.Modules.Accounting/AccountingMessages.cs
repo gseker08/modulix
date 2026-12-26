@@ -403,6 +403,9 @@ internal static class AccountingMessages
         public static ServerMessage ExpenseSkippedNoCompany =>
             ServerMessage.Of("accounting.server.journal.expense-skipped-no-company", "Fişin yazılacağı şirket belirlenemedi. Muhasebe ayarlarından masraf fişi şirketini seçin.");
 
+        public static ServerMessage ExpenseSkippedNoPrior =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-no-prior", "Kayıt için daha önce fiş yazılmadığından yeni fiş yazılmadı.");
+
         public static ServerMessage ExpenseNothingToReverse =>
             ServerMessage.Of("accounting.server.journal.expense-nothing-to-reverse", "Kayıt için ters kaydı alınacak fiş yok.");
 

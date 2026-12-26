@@ -12,6 +12,7 @@ public interface IExpenseJournalPoster
     /// <summary>
     /// Kaydın geçerli fişlerini asıl fiş tarihiyle tersler, sonra yenisini yazar. Yenisi atlanabilir (<c>Skipped</c>); ters kayıt yine kalır.
     /// Aynı işlemde bir kayıt için bir kez çağrılır.
+    /// Kayıt için hiç fiş yazılmamışsa (geçerli ya da terslenmiş) hiçbir şey yazmaz ve <c>Skipped</c> döner.
     /// </summary>
     Task<ExpenseJournalResult> ReplaceAsync(ExpenseJournalRequest request, CancellationToken cancellationToken);
 

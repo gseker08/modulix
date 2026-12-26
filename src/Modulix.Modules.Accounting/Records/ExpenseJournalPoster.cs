@@ -36,6 +36,14 @@ internal sealed class ExpenseJournalPoster(
             return Skip(AccountingMessages.Journal.ExpenseSkippedModule);
         }
 
+        // Hiç fişi olmamış kayda (özellikten önce girilmiş ya da fişi atlanmış) değişiklikle geriye dönük fiş yazılmaz.
+        bool everWritten = await store.Data.Set<JournalEntry>().AsNoTracking()
+            .AnyAsync(e => e.Source == request.Source && e.SourceId == request.SourceId && e.ReversalOfId == null, cancellationToken);
+        if (!everWritten)
+        {
+            return Skip(AccountingMessages.Journal.ExpenseSkippedNoPrior);
+        }
+
         await ReverseEntriesAsync(request.Source, request.SourceId, AccountingMessages.Journal.ExpenseReplaced.Text, cancellationToken);
 
         // Ters kayıt henüz kaydedilmedi: "geçerli fiş var mı" sorgusu onu göremeyeceği için yapılmaz.
