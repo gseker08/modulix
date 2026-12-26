@@ -25,6 +25,7 @@ Birincil renk beyaz metinle çok yüksek kontrast verir (AA üstü); koyu temada
 | `--mx-surface` | `#FFFFFF` | `#171718` |
 | `--mx-surface-muted` | `#F4F4F5` (seçili menü, hafif vurgu) | `#1F1F21` |
 | `--mx-surface-control` | `#EBEBED` (ikincil düğme dolgusu, avatar, geçerli sayfa düğmesi) | `#29292C` |
+| `--mx-surface-control-hover` | `#DCDCE0` (ikincil düğme hover/basılı) | `#3A3A3F` |
 | `--mx-surface-hover` | `#F7F7F8` | `#1B1B1D` |
 | `--mx-border` | `#E4E4E7` | `#2C2C30` |
 | `--mx-border-strong` | `#C4C4C9` | `#48484E` |
