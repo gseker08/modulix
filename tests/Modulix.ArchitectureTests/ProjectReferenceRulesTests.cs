@@ -33,7 +33,7 @@ public class ProjectReferenceRulesTests
         ["Modulix.Core"] = [CoreContracts],
         ["Modulix.Infrastructure"] = ["Modulix.Core", CoreContracts],
         ["Modulix.Modules.Crm"] = [CoreContracts, CoreHosting, Shared, CrmContracts, MarketingContracts],
-        ["Modulix.Modules.Logistics"] = [CoreContracts, CoreHosting, Shared, FleetContracts, CrmContracts],
+        ["Modulix.Modules.Logistics"] = [CoreContracts, CoreHosting, Shared, FleetContracts, CrmContracts, OrdersContracts],
         ["Modulix.Modules.Contracts"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
         ["Modulix.Modules.Orders"] = [CoreContracts, CoreHosting, Shared, CrmContracts, OrdersContracts],
         ["Modulix.Modules.Support"] = [CoreContracts, CoreHosting, Shared, CrmContracts],

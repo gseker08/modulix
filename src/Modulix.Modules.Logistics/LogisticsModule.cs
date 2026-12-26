@@ -121,6 +121,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
     [
         new ModuleDependency("fleet", ModuleDependencyKind.Optional, "Seferde ve sürücüde araç ve dorse seçimi"),
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde taşıma talepleri ve sevkiyatlar"),
+        new ModuleDependency("orders", ModuleDependencyKind.Optional, "Planlanan teslimattan taşıma talebi açma"),
     ];
 
     /// <summary>Dış yapay zekâ asistanına okunabilir Lojistik kayıt türleri (ADR-0047 Ek A).</summary>
@@ -773,6 +774,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<Lifecycle.ITripPlanner, Lifecycle.TripPlanner>();
         services.AddScoped<Lifecycle.ILogisticsWorkflow, Lifecycle.LogisticsWorkflow>();
         services.AddScoped<Lifecycle.ITransportRequestFromQuote, Lifecycle.TransportRequestFromQuote>();
+        services.AddScoped<Lifecycle.ITransportRequestFromOrder, Lifecycle.TransportRequestFromOrder>();
         services.AddScoped<Dashboard.ILogisticsDashboard, Dashboard.LogisticsDashboardService>();
         services.AddScoped<LogisticsAutomationRecordSource>();
     }

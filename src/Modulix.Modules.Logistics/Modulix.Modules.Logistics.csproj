@@ -8,6 +8,8 @@
     <ProjectReference Include="..\Modulix.Modules.Fleet.Contracts\Modulix.Modules.Fleet.Contracts.csproj" />
     <!-- Müşteri zaman çizelgesi kaynağı sözleşmesi (ADR-0053): yalnızca CRM'in sözleşme projesi. -->
     <ProjectReference Include="..\Modulix.Modules.Crm.Contracts\Modulix.Modules.Crm.Contracts.csproj" />
+    <!-- Teslimattan taşıma talebi köprüsü (ADR-0044): yalnızca Sipariş'in sözleşme projesi. -->
+    <ProjectReference Include="..\Modulix.Modules.Orders.Contracts\Modulix.Modules.Orders.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

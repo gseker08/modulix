@@ -294,7 +294,7 @@ public abstract class CargoEntity : LogisticsCompanyEntity
 }
 
 /// <summary>
-/// Taşıma talebi (ADR-0038 K6): müşterinin taşıma isteği; elle ya da API'den açılır (web ve sipariş köprüsü sonraki dilimlerde). Onay iş akışından
+/// Taşıma talebi (ADR-0038 K6): müşterinin taşıma isteği; elle ya da API'den açılır (teklif ve sipariş teslimatı köprüleriyle de). Onay iş akışından
 /// geçer: Yeni → Onaylandı (aynı işlemde sevkiyat açılır) / Reddedildi (gerekçeli); yeni talep iptal edilebilir. Silinmez (K12).
 /// </summary>
 public sealed class TransportRequest : CargoEntity
@@ -319,7 +319,10 @@ public sealed class TransportRequest : CargoEntity
         /// <summary>Kabul edilmiş CRM teklifinden açılan talep; yalnızca köprü servisi yazar, <c>ExternalRef</c> = <c>{quoteId:N}/{istekAnahtarı}</c>.</summary>
         public const string Quote = "quote";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, Api, Quote];
+        /// <summary>Sipariş teslimatından açılan talep; yalnızca köprü servisi yazar, <c>ExternalRef</c> = <c>{orderId:N}/{deliveryId:N}/{ek:N}</c>.</summary>
+        public const string Order = "order";
+
+        public static IReadOnlyList<string> All { get; } = [Manual, Api, Quote, Order];
     }
 
     public TransportRequest() => Status = Statuses.New;

@@ -231,10 +231,15 @@ internal sealed class TransportRequestRecordStore(LogisticsStoreContext context)
         ["externalRef"] = (q, v) => q.Where(r => r.ExternalRef == v),
         // Tekliften açılan talepler (köprü ön eki: "{quoteId:N}/"); yalnızca geçerli Guid süzgeç olur.
         ["quoteId"] = (q, v) => FilterValue.Id(v) is { } id ? FromQuote(q, id.ToString("N") + "/") : null,
+        // Siparişin teslimatlarından açılan talepler (köprü ön eki: "{orderId:N}/").
+        ["orderId"] = (q, v) => FilterValue.Id(v) is { } id ? FromOrder(q, Lifecycle.TransportRequestFromOrderRules.OrderPrefix(id)) : null,
     };
 
     private static IQueryable<TransportRequest> FromQuote(IQueryable<TransportRequest> query, string prefix) =>
         query.Where(r => r.Source == TransportRequest.Sources.Quote && r.ExternalRef != null && r.ExternalRef.StartsWith(prefix));
+
+    private static IQueryable<TransportRequest> FromOrder(IQueryable<TransportRequest> query, string prefix) =>
+        query.Where(r => r.Source == TransportRequest.Sources.Order && r.ExternalRef != null && r.ExternalRef.StartsWith(prefix));
 
     protected override async Task CargoAppliedAsync(TransportRequest entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
@@ -255,11 +260,45 @@ internal sealed class TransportRequestRecordStore(LogisticsStoreContext context)
             throw new RecordValidationException([new RecordFieldError("source", LogisticsMessages.Cargo.SourceQuoteViaBridge)]);
         }
 
+        // Sipariş kaynağı da yalnızca köprüden yazılır; teslimatta en çok bir etkin talep olur (tenant geneli, köprü kilit altında çağırır).
+        if (isNew && entity.Source == TransportRequest.Sources.Order)
+        {
+            if (!Context.Gate.IsOpen || entity.ExternalRef is not { Length: > Lifecycle.TransportRequestFromOrderRules.DeliveryPrefixLength } orderRef)
+            {
+                throw new RecordValidationException([new RecordFieldError("source", LogisticsMessages.FromOrder.SourceViaBridge)]);
+            }
+
+            string prefix = orderRef[..Lifecycle.TransportRequestFromOrderRules.DeliveryPrefixLength];
+            if ((await OrderTransportRequests.ActiveIdsAsync(Context, prefix, cancellationToken)).Count > 0)
+            {
+                throw new RecordConflictException(LogisticsMessages.FromOrder.ActiveExists);
+            }
+        }
+
         if (entity.ExternalRef is { } reference && await Context.Data.Set<TransportRequest>().AsNoTracking()
                 .AnyAsync(r => r.Id != entity.Id && r.Source == entity.Source && r.ExternalRef == reference, cancellationToken))
         {
             throw new RecordValidationException([new RecordFieldError("externalRef", LogisticsMessages.Cargo.ExternalRefExists)]);
         }
+    }
+}
+
+/// <summary>
+/// Siparişten açılan taleplerin etkinliği: "Yeni" ya da onaylanmış ve sevkiyatı iptal edilmemiş. Denetim bilerek tenant genelidir (şirket ve veri
+/// kapsamıyla süzülmez): aynı teslimat iki şirkette iki kez taşınmaya verilmez. Yalnızca kimlik döner.
+/// </summary>
+internal static class OrderTransportRequests
+{
+    public static async Task<HashSet<Guid>> ActiveIdsAsync(LogisticsStoreContext context, string prefix, CancellationToken cancellationToken)
+    {
+        var shipments = context.Data.Set<Shipment>().AsNoTracking();
+        return [.. await context.Data.Set<TransportRequest>().AsNoTracking()
+            .Where(r => r.Source == TransportRequest.Sources.Order && r.ExternalRef != null && r.ExternalRef.StartsWith(prefix)
+                && (r.Status == TransportRequest.Statuses.New
+                    || (r.Status == TransportRequest.Statuses.Approved
+                        && !shipments.Any(s => s.Id == r.ShipmentId && s.Status == Shipment.Statuses.Cancelled))))
+            .Select(r => r.Id)
+            .ToListAsync(cancellationToken)];
     }
 }
 

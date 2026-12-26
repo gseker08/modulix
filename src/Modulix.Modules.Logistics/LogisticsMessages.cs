@@ -501,6 +501,31 @@ internal static class LogisticsMessages
             ServerMessage.Of("logistics.server.from-quote.already-created", "Bu istekle tekliften zaten bir taşıma talebi açıldı.");
     }
 
+    /// <summary>Sipariş teslimatından taşıma talebi.</summary>
+    public static class FromOrder
+    {
+        public static ServerMessage PermissionNeeded(string permission) =>
+            ServerMessage.Of("logistics.server.from-order.permission-needed", "Siparişten taşıma talebi açmak için '{0}' izni gerekir.", permission);
+
+        public static ServerMessage SourceUnavailable =>
+            ServerMessage.Of("logistics.server.from-order.source-unavailable", "Sipariş kaynağı kullanılamıyor; teslimat bulunamadı.");
+
+        public static ServerMessage SourceViaBridge =>
+            ServerMessage.Of("logistics.server.from-order.source-via-bridge", "Kaynağı sipariş olan talep yalnızca sipariş teslimatından açılır.");
+
+        public static ServerMessage OrderNotApproved =>
+            ServerMessage.Of("logistics.server.from-order.order-not-approved", "Taşıma talebi yalnızca onaylı siparişten açılır.");
+
+        public static ServerMessage DeliveryNotPlanned =>
+            ServerMessage.Of("logistics.server.from-order.delivery-not-planned", "Taşıma talebi yalnızca planlı teslimattan açılır.");
+
+        public static ServerMessage PartyMissing =>
+            ServerMessage.Of("logistics.server.from-order.party-missing", "Siparişin müşterisi bulunamadı; taşıma talebi açılamaz.");
+
+        public static ServerMessage ActiveExists =>
+            ServerMessage.Of("logistics.server.from-order.active-exists", "Bu teslimat için süren bir taşıma talebi zaten var.");
+    }
+
     /// <summary>Operasyon panosu.</summary>
     public static class Dashboard
     {

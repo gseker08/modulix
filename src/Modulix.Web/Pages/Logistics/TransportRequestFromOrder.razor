@@ -1,0 +1,344 @@
+@page "/lojistik/talepler/siparisten/{DeliveryId:guid}"
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject NavigationManager Navigation
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("logistics.fromorder.page-title") · Modulix</PageTitle>
+
+@* Sipariş teslimatından taşıma talebi (ADR-0038, köprü). Müşteri siparişten gelir ve salt okunurdur; tutar bu ekranda hiç yer almaz.
+   Talep "Yeni" durumunda açılır; sipariş ve teslimat durumu değişmez. *@
+<AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@LogisticsAccess.RequestsWrite">
+    <div class="page-header">
+        <div>
+            <h1>@Texts.Get("logistics.fromorder.title")</h1>
+            <p class="text-muted mb-0">@Texts.Get("logistics.fromorder.intro")</p>
+        </div>
+        @if (preview is not null)
+        {
+            <div class="header-actions">
+                <a class="btn btn-outline-secondary" href="siparisler/@preview.OrderId/teslimat">@Texts.Get("logistics.fromorder.back")</a>
+            </div>
+        }
+    </div>
+
+    @if (notFound)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("logistics.fromorder.not-found") <a href="siparisler">@Texts.Get("orders.detail.back-to-list")</a></div>
+    }
+    else if (loadError is not null && preview is null)
+    {
+        <Notice Text="@loadError" Failed="true" />
+    }
+    else if (preview is null)
+    {
+        <LoadingState />
+    }
+    else
+    {
+        <Notice Text="@message" Failed="true" />
+
+        @if (!preview.OrderApproved)
+        {
+            <div class="alert alert-warning" role="alert">@Texts.Get("logistics.fromorder.order-not-approved")</div>
+        }
+        else if (!preview.DeliveryPlanned)
+        {
+            <div class="alert alert-warning" role="alert">@Texts.Get("logistics.fromorder.delivery-not-planned")</div>
+        }
+        else if (preview.HasActiveRequest)
+        {
+            <div class="alert alert-warning" role="alert">@Texts.Get("logistics.fromorder.active-exists")</div>
+        }
+        else if (preview.CustomerPartyId is null)
+        {
+            <div class="alert alert-danger" role="alert">@Texts.Get("logistics.fromorder.customer-missing")</div>
+        }
+
+        @if (preview.ExistingRequests.Count > 0)
+        {
+            <div class="alert alert-info" role="status">
+                @Texts.Get("logistics.fromorder.existing")
+                <ul class="mb-0">
+                    @foreach (var existing in preview.ExistingRequests)
+                    {
+                        <li>
+                            @if (Session.Can(LogisticsAccess.RequestsRead))
+                            {
+                                <a href="lojistik/talepler?ac=@existing.Id">@(existing.PickupCity ?? "—") → @(existing.DeliveryCity ?? "—")</a>
+                            }
+                            else
+                            {
+                                <span>@(existing.PickupCity ?? "—") → @(existing.DeliveryCity ?? "—")</span>
+                            }
+                            · @(existing.PickupDate?.ToString("dd.MM.yyyy") ?? "—") · @LogisticsLabels.CargoStatus(LogisticsLabels.Requests, existing.Status)
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <section aria-labelledby="order-summary-title">
+            <h2 id="order-summary-title">@Texts.Get("logistics.fromorder.summary")</h2>
+            <dl class="detail-list">
+                <dt>@Texts.Get("logistics.fromorder.order")</dt><dd><strong>@preview.OrderNumber</strong></dd>
+                <dt>@Texts.Get("logistics.fromorder.delivery")</dt><dd>@preview.DeliveryNumber · @OrderLabels.Date(preview.PlannedDate)</dd>
+                <dt>@Texts.Get("logistics.fromquote.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd>
+            </dl>
+        </section>
+
+        @if (preview.OrderApproved && preview.DeliveryPlanned && !preview.HasActiveRequest)
+        {
+            <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+                <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("logistics.fromquote.tabs-label")" />
+                <fieldset disabled="@(busy || preview.CustomerPartyId is null)">
+                    <legend class="visually-hidden">@Texts.Get("logistics.fromquote.legend")</legend>
+                    <TabPanel State="tabs" Key="form-guzergah">
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="f-mode">@Texts.Get("logistics.fromquote.field.mode")</label>
+                                <select id="f-mode" class="form-select" required aria-required="true" @bind="transportModeKey">
+                                    @foreach (var mode in Lookups.Choices(LogisticsAccess.TransportModeList, transportModeKey))
+                                    {
+                                        <option value="@mode.Key">@mode.Label</option>
+                                    }
+                                </select>
+                                <FieldError Field="transportModeKey" Errors="errors" />
+                                <small class="text-muted">@Texts.Get("logistics.cargo-editor.mode-help")</small>
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-pickup-date">@Texts.Get("logistics.fromquote.field.pickup-date")</label>
+                                <input id="f-pickup-date" class="form-control" type="date" required aria-required="true" @bind="pickupDate" />
+                                <FieldError Field="pickupDate" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-pickup-city">@Texts.Get("logistics.fromquote.field.pickup-city")</label>
+                                <input id="f-pickup-city" class="form-control" maxlength="100" required aria-required="true" @bind="pickupCity" />
+                                <FieldError Field="pickupCity" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-pickup-country">@Texts.Get("logistics.fromquote.field.pickup-country")</label>
+                                <select id="f-pickup-country" class="form-select" @bind="pickupCountry">
+                                    @foreach (var country in CountryCatalog.All)
+                                    {
+                                        <option value="@country.Code">@country.NameTr (@country.Code)</option>
+                                    }
+                                </select>
+                                <FieldError Field="pickupCountry" Errors="errors" />
+                            </div>
+                            <div class="span-12">
+                                <label class="form-label" for="f-pickup-address">@Texts.Get("logistics.fromquote.field.pickup-address")</label>
+                                <textarea id="f-pickup-address" class="form-control" rows="2" maxlength="500" @bind="pickupAddress"></textarea>
+                                <FieldError Field="pickupAddress" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-delivery-city">@Texts.Get("logistics.fromquote.field.delivery-city")</label>
+                                <input id="f-delivery-city" class="form-control" maxlength="100" required aria-required="true" @bind="deliveryCity" />
+                                <FieldError Field="deliveryCity" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-delivery-country">@Texts.Get("logistics.fromquote.field.delivery-country")</label>
+                                <select id="f-delivery-country" class="form-select" @bind="deliveryCountry">
+                                    @foreach (var country in CountryCatalog.All)
+                                    {
+                                        <option value="@country.Code">@country.NameTr (@country.Code)</option>
+                                    }
+                                </select>
+                                <FieldError Field="deliveryCountry" Errors="errors" />
+                            </div>
+                            <div class="span-12">
+                                <label class="form-label" for="f-delivery-address">@Texts.Get("logistics.fromquote.field.delivery-address")</label>
+                                <textarea id="f-delivery-address" class="form-control" rows="2" maxlength="500" @bind="deliveryAddress"></textarea>
+                                <small class="text-muted">@Texts.Get("logistics.fromorder.address-note")</small>
+                                <FieldError Field="deliveryAddress" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-delivery-by">@Texts.Get("logistics.fromquote.field.delivery-by")</label>
+                                <input id="f-delivery-by" class="form-control" type="date" @bind="deliveryBy" />
+                                <FieldError Field="deliveryBy" Errors="errors" />
+                            </div>
+                        </div>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="form-yuk">
+                        <div class="form-grid">
+                            <div class="span-12">
+                                <label class="form-label" for="f-cargo">@Texts.Get("logistics.fromquote.field.cargo")</label>
+                                <textarea id="f-cargo" class="form-control" rows="3" maxlength="2000" required aria-required="true" @bind="cargoDescription"></textarea>
+                                <small class="text-muted">@Texts.Get("logistics.fromorder.cargo-note")</small>
+                                <FieldError Field="cargoDescription" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-kg">@Texts.Get("logistics.fromquote.field.weight")</label>
+                                <input id="f-kg" class="form-control" type="number" min="0" step="0.01" @bind="weightKg" />
+                                <FieldError Field="weightKg" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-m3">@Texts.Get("logistics.fromquote.field.volume")</label>
+                                <input id="f-m3" class="form-control" type="number" min="0" step="0.01" @bind="volumeM3" />
+                                <FieldError Field="volumeM3" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-pallets">@Texts.Get("logistics.fromquote.field.pallets")</label>
+                                <input id="f-pallets" class="form-control" type="number" min="0" step="1" @bind="palletCount" />
+                                <FieldError Field="palletCount" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-ldm">@Texts.Get("logistics.fromquote.field.ldm")</label>
+                                <input id="f-ldm" class="form-control" type="number" min="0" max="100" step="0.01" @bind="loadingMeters" />
+                                <FieldError Field="loadingMeters" Errors="errors" />
+                            </div>
+                            <div class="span-12">
+                                <SegmentedChoice Id="f-hazardous" Label="@Texts.Get("logistics.fromquote.field.hazardous")" Options="HazardousOptions" @bind-Value="hazardous" />
+                                <FieldError Field="hazardous" Errors="errors" />
+                            </div>
+                        </div>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="form-taraflar">
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="f-sender">@Texts.Get("logistics.fromquote.field.sender")</label>
+                                <LookupPicker Id="f-sender" LookupKey="@LogisticsAccess.RequestSenderLookup" @bind-Value="senderPartyId" Placeholder="@Texts.Get("logistics.cargo-editor.sender-placeholder")" Invalid="@(errors?.ContainsKey("senderPartyId") == true)" />
+                                <FieldError Field="senderPartyId" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="f-receiver">@Texts.Get("logistics.fromquote.field.receiver")</label>
+                                <LookupPicker Id="f-receiver" LookupKey="@LogisticsAccess.RequestReceiverLookup" @bind-Value="receiverPartyId" Placeholder="@Texts.Get("logistics.cargo-editor.receiver-placeholder")" Invalid="@(errors?.ContainsKey("receiverPartyId") == true)" />
+                                <FieldError Field="receiverPartyId" Errors="errors" />
+                            </div>
+                            <div class="span-12">
+                                <label class="form-label" for="f-notes">@Texts.Get("logistics.fromquote.field.notes")</label>
+                                <textarea id="f-notes" class="form-control" rows="2" maxlength="2000" @bind="notes"></textarea>
+                                <FieldError Field="notes" Errors="errors" />
+                            </div>
+                        </div>
+                    </TabPanel>
+                </fieldset>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || preview.CustomerPartyId is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("logistics.fromorder.submit")</button>
+                </div>
+            </form>
+        }
+    }
+</AuthGate>
+
+@code {
+    [Parameter] public Guid DeliveryId { get; set; }
+
+    private static IReadOnlyList<SegmentOption<bool>> HazardousOptions => [new(false, Texts.Get("common.no")), new(true, Texts.Get("common.yes"))];
+
+    private TransportRequestFromOrderPreviewDto? preview;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool notFound;
+    private string? loadError;
+    private bool busy;
+
+    private readonly TabState tabs = new("form-guzergah");
+    private string transportModeKey = string.Empty;
+    private DateOnly? pickupDate;
+    private DateOnly? deliveryBy;
+    private string pickupCity = string.Empty;
+    private string pickupCountry = CountryCatalog.DefaultCode;
+    private string pickupAddress = string.Empty;
+    private string deliveryCity = string.Empty;
+    private string deliveryCountry = CountryCatalog.DefaultCode;
+    private string deliveryAddress = string.Empty;
+    private string cargoDescription = string.Empty;
+    private decimal? weightKg;
+    private decimal? volumeM3;
+    private int? palletCount;
+    private decimal? loadingMeters;
+    private bool hazardous;
+    private Guid? senderPartyId;
+    private Guid? receiverPartyId;
+    private string notes = string.Empty;
+
+    private int ErrorCount(params string[] fields) => errors is null ? 0 : fields.Count(errors.ContainsKey);
+
+    private IReadOnlyList<TabItem> FormTabs =>
+    [
+        new("form-guzergah", Texts.Get("logistics.fromquote.tab.route"),
+            Errors: ErrorCount("transportModeKey", "pickupDate", "pickupCity", "pickupCountry", "pickupAddress", "deliveryCity", "deliveryCountry", "deliveryAddress", "deliveryBy")),
+        new("form-yuk", Texts.Get("logistics.fromquote.tab.cargo"), Errors: ErrorCount("cargoDescription", "weightKg", "volumeM3", "palletCount", "loadingMeters", "hazardous")),
+        new("form-taraflar", Texts.Get("logistics.fromquote.tab.parties"), Errors: ErrorCount("senderPartyId", "receiverPartyId", "notes")),
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(LogisticsAccess.RequestsWrite))
+        {
+            return;
+        }
+
+        await Lookups.LoadAsync();
+        transportModeKey = Lookups.DefaultOf(LogisticsAccess.TransportModeList)
+            ?? Lookups.Choices(LogisticsAccess.TransportModeList, null).Select(m => m.Key).FirstOrDefault() ?? string.Empty;
+        await LoadPreviewAsync();
+        if (preview is not null)
+        {
+            // Ön dolum: teslimat adresi, yük tanımı ve not siparişten; teslim günü planlanan gündür. Yükleme günü yarın, teslim günü daha
+            // yakınsa o gündür (form kendiliğinden "teslim yüklemeden önce" hatasıyla açılmasın). Planlanan gün geçmişse geçmiş tarih
+            // önerilmez: yükleme yarın, teslim günü boştur.
+            DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+            DateOnly tomorrow = today.AddDays(1);
+            bool past = preview.PlannedDate < today;
+            deliveryBy = past ? null : preview.PlannedDate;
+            pickupDate = !past && preview.PlannedDate < tomorrow ? preview.PlannedDate : tomorrow;
+            deliveryAddress = preview.DeliveryAddress ?? string.Empty;
+            cargoDescription = preview.CargoDescription;
+            notes = preview.Notes;
+        }
+    }
+
+    private async Task LoadPreviewAsync()
+    {
+        var result = await Api.GetAsync<TransportRequestFromOrderPreviewDto>($"/api/logistics/requests/from-order/deliveries/{DeliveryId}/preview");
+        notFound = false;
+        loadError = null;
+        if (!result.IsSuccess)
+        {
+            // Bulunamadı ve yetkisiz aynı iletiyle gösterilir; diğer hatalarda sunucunun iletisi.
+            notFound = result.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden;
+            loadError = notFound ? null : result.Error;
+            return;
+        }
+
+        preview = result.Value;
+    }
+
+    private async Task CreateAsync()
+    {
+        if (busy || preview is null) { return; }
+        busy = true;
+        message = null;
+        errors = null;
+        // Teslimat adresi ve not boşaltıldıysa boş dize gönderilir; null gönderilseydi sunucu siparişten yeniden doldururdu.
+        var request = new CreateTransportRequestFromOrderRequest(
+            Blank(transportModeKey), Blank(pickupCity), pickupCountry, Blank(pickupAddress), Blank(deliveryCity), deliveryCountry, deliveryAddress.Trim(),
+            pickupDate, deliveryBy, senderPartyId, receiverPartyId, Blank(cargoDescription), weightKg, volumeM3, palletCount, loadingMeters, hazardous, notes.Trim());
+        var result = await Api.PostAsync<RecordResponse>($"/api/logistics/requests/from-order/deliveries/{DeliveryId}", request);
+        busy = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("logistics.fromorder.created"));
+            Navigation.NavigateTo(Session.Can(LogisticsAccess.RequestsRead)
+                ? $"lojistik/talepler?ac={result.Value!.Id}"
+                : $"siparisler/{preview.OrderId}/teslimat");
+            return;
+        }
+
+        errors = result.FieldErrors;
+        tabs.RevealFirstFailing(FormTabs);
+        message = result.Error;
+
+        // Bu arada talep açılmış ya da teslimat değişmiş olabilir: güncel durum görünsün.
+        if (result.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            await LoadPreviewAsync();
+        }
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

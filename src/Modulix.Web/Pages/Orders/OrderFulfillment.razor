@@ -1,5 +1,6 @@
 @page "/siparisler/{Id:guid}/teslimat"
 @using Microsoft.AspNetCore.Components.Forms
+@using Modulix.Shared.Logistics
 @inject ApiClient Api
 @inject SessionState Session
 
@@ -122,6 +123,17 @@
                                 <li>@Texts.Get("orders.fulfillment-page.line-planned", l.Name, OrderLabels.Quantity(l.Planned, l.Unit))@(d.Status == "Delivered" ? Texts.Get("orders.fulfillment-page.line-delivered", OrderLabels.Quantity(l.Delivered, l.Unit)) : null)</li>
                             }
                         </ul>
+
+                        @if (transportRequests is not null)
+                        {
+                            <DeliveryTransportRequests Requests="RequestsOf(d.Id)" DeliveryStatus="@d.Status" />
+                        }
+                        @if (CanRequestTransport(d))
+                        {
+                            <div class="mb-2">
+                                <a class="btn btn-tonal" href="lojistik/talepler/siparisten/@d.Id">@Texts.Get("logistics.fromorder.submit")</a>
+                            </div>
+                        }
 
                         <h4 class="h6">@Texts.Get("orders.fulfillment-page.evidence")</h4>
                         @if (d.Evidence.Count == 0) { <p class="text-muted small">@Texts.Get("orders.fulfillment-page.no-evidence")</p> }
@@ -327,11 +339,40 @@
 
     private bool CanRecord => Session.Can(OrderFulfillmentAccess.FulfillmentRecord);
 
+    // Teslimatlardan açılmış taşıma talepleri (ADR-0038): yalnızca Lojistik açık ve talep okuma izni varsa, sipariş başına bir kez yüklenir.
+    private IReadOnlyList<OrderTransportRequestDto>? transportRequests;
+    private Guid? transportRequestsOrderId;
+
+    private bool CanReadTransport => Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.RequestsRead);
+
+    private IReadOnlyList<OrderTransportRequestDto> RequestsOf(Guid deliveryId) => [.. (transportRequests ?? []).Where(r => r.DeliveryId == deliveryId)];
+
+    private bool CanRequestTransport(DeliveryViewDto d) =>
+        d.Status == "Planned"
+        && Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.RequestsWrite) && Session.Can(OrdersAccess.OrdersRead)
+        && (!CanReadTransport || (transportRequests is not null && !RequestsOf(d.Id).Any(r => r.IsActive)));
+
+    private async Task LoadTransportRequestsAsync()
+    {
+        if (view is null || !CanReadTransport || transportRequestsOrderId == Id)
+        {
+            return;
+        }
+
+        transportRequestsOrderId = Id;
+        transportRequests = null;
+        var result = await Api.GetAsync<IReadOnlyList<OrderTransportRequestDto>>($"/api/logistics/requests/from-order/{Id}");
+
+        // Hata (ör. Sipariş modülü kapalıyken 404) sessizce boş sayılır.
+        transportRequests = result.IsSuccess ? result.Value ?? [] : [];
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         await Session.EnsureLoadedAsync();
         if (!Session.Can(OrdersAccess.OrdersRead)) { return; }
         await LoadAsync();
+        await LoadTransportRequestsAsync();
     }
 
     private async Task LoadAsync()
