@@ -154,7 +154,7 @@ internal static class LogisticsEndpoints
                 : Results.Ok(result);
         });
 
-        // Firma kartı müşteri sevkiyat özeti (dilim 4): yalnız aggregate, tutar yok; bilinmeyen müşteri için 200 ve boş özet. Sevkiyat ve teslim kanıtı şirket kapsamlıdır (ICompanyScoped): özet yalnızca kullanıcının erişebildiği şirketlerin kayıtlarını sayar (ScopedSet); sahip/takım kapsamı yoktur, görünürlük sevkiyat listesiyle aynıdır (logistics.shipments.read).
+        // Firma kartı müşteri sevkiyat özeti (dilim 4): yalnız aggregate, tutar yok; bilinmeyen müşteri için 200 ve boş özet. Sevkiyat ve teslim kanıtı şirket kapsamlıdır (ICompanyScoped): özet yalnızca kullanıcının erişebildiği şirketlerdeki ve veri kapsamındaki kayıtlarını sayar; görünürlük sevkiyat listesiyle aynıdır (logistics.shipments.read).
         group.MapGet("/customers/{partyId:guid}/summary", async (Guid partyId, Modulix.Modules.Logistics.Customers.ICustomerShipmentSummary summary, CancellationToken ct) =>
             Results.Ok(await summary.GetAsync(partyId, ct)))
             .RequirePermission(LogisticsModule.Permissions.ShipmentsRead);

@@ -15,7 +15,7 @@ using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 namespace Modulix.IntegrationTests;
 
 /// <summary>
-/// Lojistik talep, sevkiyat ve seferin sorumlusu (kayıt kapsamının ilk adımı; görünürlük bu adımda değişmez). Mutlu yol (verilmeyen sorumlu
+/// Lojistik talep, sevkiyat ve seferin sorumlusu. Mutlu yol (verilmeyen sorumlu
 /// oluşturandır, onayla açılan sevkiyat talebin sorumlusunu devralır), doğrulama (etkin üye olmayan, devre dışı ya da destek üyesi sorumlu olamaz),
 /// tenant izolasyonu (başka tenant'ın kullanıcısı sorumlu yapılamaz) ve yetki (yazma izni olmayan sorumluyu değiştiremez).
 /// </summary>
@@ -138,10 +138,8 @@ public class LogisticsOwnerTests(ModulixApiFactory factory) : IClassFixture<Modu
         Assert.Equal(s.Manager.Id, Owner(changed));
     }
 
-    // Bu adımda görünürlük DEĞİŞMEZ: kapsamı "Kendi" olan kullanıcı başkasının kayıtlarını hâlâ görür.
-    // Kapsamın uygulandığı sonraki PR'da bu test tersine çevrilecek (liste boş, tekil okuma 404).
     [Fact]
-    public async Task An_own_scoped_user_still_sees_another_users_records()
+    public async Task An_own_scoped_user_does_not_see_another_users_records()
     {
         var s = await SetUpAsync();
         using var operations = await LoginAsync(s.Operations);
@@ -155,8 +153,9 @@ public class LogisticsOwnerTests(ModulixApiFactory factory) : IClassFixture<Modu
         foreach (var (url, record) in new[] { (Requests, request), (Shipments, shipment), (Trips, trip) })
         {
             var page = (await own.GetFromJsonAsync<RecordPageResponse>(url))!;
-            Assert.Contains(page.Items, i => i.Id == record.Id && Owner(i) == s.Operations.Id);
-            Assert.Equal(HttpStatusCode.OK, (await own.GetAsync($"{url}/{record.Id}")).StatusCode);
+            Assert.Empty(page.Items);
+            Assert.Equal(0, page.TotalCount);
+            Assert.Equal(HttpStatusCode.NotFound, (await own.GetAsync($"{url}/{record.Id}")).StatusCode);
         }
     }
 

@@ -22,7 +22,8 @@ internal sealed class CustomerShipmentSummaryService(LogisticsStoreContext conte
     {
         var day = await clock.GetAsync(cancellationToken);
         var today = day.Today;
-        var shipments = context.ScopedSet<Shipment>().Where(s => s.CustomerPartyId == partyId);
+        // Sevkiyat listesiyle aynı veri kapsamı; teslim sonuçları yalnız bu sevkiyatlarla birleştirilir.
+        var shipments = (await LogisticsOwnerScope.ReadableShipmentsAsync(context, cancellationToken)).Where(s => s.CustomerPartyId == partyId);
 
         var total = await shipments.CountAsync(cancellationToken);
         if (total == 0)

@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
@@ -14,6 +15,8 @@ namespace Modulix.Modules.Logistics.Records;
 /// Tenant filtresi ve RLS <see cref="IModuleData"/> üzerinden uygulanır. Şirket kapsamlı kayıtlar (<see cref="LogisticsCompanyEntity"/>) ayrıca şirket
 /// kapsamındadır (<see cref="IRecordStore.CompanyField"/>, ADR-0008): liste erişilebilir şirketlerle süzülür, şirket oluştururken belirlenir (durak,
 /// kanıt ve masraf bağlı olduğu seferden ya da sevkiyattan devralır, <see cref="InheritCompanyAsync"/>) ve sonra değişmez (boru hattı denetler).
+/// Veri kapsamı (<see cref="LogisticsOwnerScope"/>): talep, sevkiyat ve sefer kendi sorumlusuyla, alt kayıtlar üst kaydıyla süzülür
+/// (<see cref="OwnerScopeKey"/>). Kademeli etkide (<see cref="LogisticsWorkflowGate.Cascade"/>) kapsam uygulanmaz.
 /// </summary>
 internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext context) : IRecordStore, IRecordWriteGuard
     where TEntity : LogisticsEntityBase, new()
@@ -32,14 +35,71 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
     /// <summary>Şirket kapsamlı türde şirket alanının adı; şirketler arasında ortak türde (sürücü, güzergâh) yok.</summary>
     string? IRecordStore.CompanyField => LogisticsCompanyScope.IsScoped<TEntity>() ? CompanyField : null;
 
+    /// <summary>Veri kapsamının çözüldüğü kayıt türü (alt kayıtta üst tür); <c>null</c> ise tür kapsamsızdır.</summary>
+    protected virtual string? OwnerScopeKey => null;
+
+    string? IRecordStore.OwnerField => OwnerScopeKey == EntityKey ? Field.OwnerName : null;
+
+    bool IRecordStore.UsesOwnerScope => OwnerScopeKey is not null && !context.Gate.Cascade;
+
+    string IRecordStore.ScopeEntityKey => OwnerScopeKey ?? EntityKey;
+
+    Task<bool> IRecordStore.IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        IsInScopeAsync(record, owners, cancellationToken);
+
+    /// <summary>Kayıt (henüz kaydedilmemiş olabilir) kapsamda mı; kapsamlı her tür ezer.</summary>
+    protected virtual Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>Listeye kapsamı sorguda uygular (sayfalama ve toplam doğru kalır).</summary>
+    protected virtual IQueryable<TEntity> ScopeToOwners(IQueryable<TEntity> source, IReadOnlySet<Guid> owners) => source;
+
+    /// <summary><c>ownerId</c> süzgeci; sorumlusu olmayan türde <c>null</c> (bilinmeyen süzgeç).</summary>
+    protected virtual IQueryable<TEntity>? FilterByOwner(IQueryable<TEntity> source, Guid ownerId) => null;
+
+    /// <summary>
+    /// Kapsamda okunan kayıt yazılabilir mi (boru hattı depoya işlemi söylemediği için güncelleme, silme ve dosya yazmada depo ayrıca sorar).
+    /// Talep, sevkiyat ve seferde yalnız sorumlu üzerinden; alt kayıtta üst kaydın güncelleme kapsamıyla.
+    /// </summary>
+    protected virtual Task<bool> CanWriteAsync(TEntity entity, CancellationToken cancellationToken) => Task.FromResult(true);
+
+    /// <summary>Alt kayıt: oluştururken de üst kaydın güncelleme kapsamı denetlenir.</summary>
+    protected virtual bool ChecksScopeOnCreate => false;
+
+    /// <summary>
+    /// Sürücü bağı boru hattının atama denetimini genişlettiği için (sefer ve sevkiyat) yeni sorumlunun atama kapsamında olduğu ayrıca denetlenir.
+    /// </summary>
+    protected virtual bool ChecksNewOwner => false;
+
+    /// <summary>Güncellemede sorumludan başka hiçbir değer değişmedi: kilitli durumda da kabul edilir.</summary>
+    protected bool OwnerOnlyChange { get; private set; }
+
+    private async Task<bool> MayWriteAsync(TEntity entity, CancellationToken cancellationToken) =>
+        context.Gate.Cascade || await CanWriteAsync(entity, cancellationToken);
+
+    private async Task EnsureCanWriteAsync(TEntity entity, CancellationToken cancellationToken)
+    {
+        if (!await MayWriteAsync(entity, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+    }
+
     /// <summary>
     /// Kayıt düzeyinde yan yazma kuralı (ADR-0040 K2, ADR-0038 bölüm 24): kayda dosya eklemek ve silmek, tür izninden sonra kaydın kendi kuralına da
     /// uymalıdır. Kural <see cref="FileWriteDeniedAsync"/>'tedir; kayıt bulunamazsa karar okuma denetimine kalır.
     /// </summary>
-    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken) =>
-        await Data.Set<TEntity>().AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is { } entity
+    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (await Data.Set<TEntity>().AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is not { } entity)
+        {
+            return null;
+        }
+
+        // Dosya deposu okuma kapsamı ve tür iznine bakar; güncelleme kapsamı burada denetlenir.
+        return await MayWriteAsync(entity, cancellationToken)
             ? await FileWriteDeniedAsync(entity, cancellationToken)
-            : null;
+            : ServerMessages.Record.PermissionDenied;
+    }
 
     protected abstract string ReadPermission { get; }
 
@@ -118,6 +178,11 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
 
         // Şirket kapsamı (ADR-0008): yalnızca erişilebilir şirketlerin kayıtları; null = süzgeç yok (bütün şirketler ya da arka plan).
         source = LogisticsCompanyScope.Restrict(source, query.Companies);
+        if (query.Owners is { } owners)
+        {
+            source = ScopeToOwners(source, owners);
+        }
+
         if (query.Search is { } term)
         {
             source = Search(source, term);
@@ -151,7 +216,7 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
             field.Write(entity, list.DefaultValue?.Key);
         }
 
-        await ApplyAsync(entity, values, isNew: true, cancellationToken);
+        await ApplyAsync(entity, values, before: null, cancellationToken);
         await DefaultOwnerAsync(entity, cancellationToken);
 
         // Şirketsiz kayıt olmaz: boru hattı şirket bağlamı yoksa (arka plan) değeri doldurmaz; bağlı kayıttan devralınan şirket değeri üstten ezer.
@@ -182,10 +247,11 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
             return null;
         }
 
+        await EnsureCanWriteAsync(entity, cancellationToken);
         EnsureVersion(entity, expectedVersion);
         await PrepareAsync([entity], cancellationToken);
         var before = ToData(entity).Values;
-        await ApplyAsync(entity, values, isNew: false, cancellationToken);
+        await ApplyAsync(entity, values, before, cancellationToken);
         if (!JsonNode.DeepEquals(before, ToData(entity).Values))
         {
             entity.Touch();
@@ -207,6 +273,7 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
             return false;
         }
 
+        await EnsureCanWriteAsync(entity, cancellationToken);
         EnsureVersion(entity, expectedVersion);
         await BeforeDeleteAsync(entity, cancellationToken);
         Data.Set<TEntity>().Remove(entity);
@@ -312,6 +379,22 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
                 continue;
             }
 
+            if (name == Field.OwnerName && OwnerScopeKey == EntityKey)
+            {
+                // "me" isteği yapan kullanıcıdır.
+                Guid? owner = string.Equals(value, "me", StringComparison.OrdinalIgnoreCase) ? context.CurrentUserId : FilterValue.Id(value);
+                if (owner is { } ownerId && FilterByOwner(source, ownerId) is { } owned)
+                {
+                    source = owned;
+                }
+                else
+                {
+                    errors.Add(new RecordFieldError(name, ServerMessages.Validation.InvalidFilterValue));
+                }
+
+                continue;
+            }
+
             if (!Filters.TryGetValue(name, out var filter))
             {
                 errors.Add(new RecordFieldError(name, ServerMessages.Validation.UnknownFilter));
@@ -342,8 +425,10 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
     }
 
     /// <summary>Yalnızca verilen alanları yazar (kısmi güncelleme). Değerler <see cref="Validate"/>'ten geçmiştir.</summary>
-    private async Task ApplyAsync(TEntity entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
+    private async Task ApplyAsync(TEntity entity, JsonObject values, JsonObject? before, CancellationToken cancellationToken)
     {
+        var isNew = before is null;
+        OwnerOnlyChange = false;
         var errors = new List<RecordFieldError>();
         foreach (var (name, node) in values)
         {
@@ -370,7 +455,9 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
                 continue;
             }
 
-            if (field.Exists is { } exists && value is Guid id && !await exists(context, id, cancellationToken))
+            // Değişmeyen sorumlu yeniden denetlenmez: sonradan devre dışı kalmış olabilir (oku-değiştir-yaz PUT'u geçerli kalır).
+            var sameOwner = !isNew && name == Field.OwnerName && value is Guid current && field.Read(entity)?.GetValue<string>() == current.ToString();
+            if (!sameOwner && field.Exists is { } exists && value is Guid id && !await exists(context, id, cancellationToken))
             {
                 // Başka tenant'ın kaydı da "bulunamadı" sayılır; varlığı belli edilmez.
                 errors.Add(new RecordFieldError(name, field.NotFoundMessage ?? ServerMessages.Record.NotFound));
@@ -398,7 +485,45 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
             throw new RecordValidationException(errors);
         }
 
+        if (isNew)
+        {
+            // Üst kayıt okunamıyorsa yukarıda "bulunamadı" verildi; okunup güncellenemiyorsa 403.
+            if (ChecksScopeOnCreate)
+            {
+                await EnsureCanWriteAsync(entity, cancellationToken);
+            }
+        }
+        else
+        {
+            await ApplyOwnerRulesAsync(entity, before!, cancellationToken);
+        }
+
         await AppliedAsync(entity, values, isNew, cancellationToken);
+    }
+
+    private async Task ApplyOwnerRulesAsync(TEntity entity, JsonObject before, CancellationToken cancellationToken)
+    {
+        if (OwnerScopeKey != EntityKey)
+        {
+            return;
+        }
+
+        var after = ToData(entity).Values;
+        if (JsonNode.DeepEquals(before[Field.OwnerName], after[Field.OwnerName]))
+        {
+            return;
+        }
+
+        // İki yönde karşılaştırılır: önceki kayıtta hiç bulunmayan bir anahtar (ör. yeni doldurulan özel alan) da değişikliktir.
+        OwnerOnlyChange = before.All(p => p.Key == Field.OwnerName || JsonNode.DeepEquals(p.Value, after[p.Key]))
+            && after.All(p => p.Key == Field.OwnerName || JsonNode.DeepEquals(p.Value, before[p.Key]));
+
+        Guid? owner = after[Field.OwnerName] is { } node ? Guid.Parse(node.GetValue<string>()) : null;
+        if (ChecksNewOwner && !context.Gate.Cascade
+            && !await LogisticsOwnerScope.OwnsAsync(context.Access, EntityKey, owner, RecordScopeOperation.Assign, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError(Field.OwnerName, ServerMessages.Record.OwnerOutOfScope)]);
+        }
     }
 
     private static void EnsureVersion(TEntity entity, long? expectedVersion)

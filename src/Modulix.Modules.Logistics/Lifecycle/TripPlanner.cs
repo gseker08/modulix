@@ -405,8 +405,11 @@ internal sealed class TripPlanner(
                 .. vehicles.Where(v => v.Id == other.VehicleId || v.Id == other.TrailerId).Select(v => v.Plate),
                 .. drivers.Where(d => d.Id == other.DriverId || d.Id == other.CoDriverId).Select(d => d.Name),
             ];
-            // Sürücü ve araç şirketler arasında ortaktır: çakışma tenant genelinde aranır, ama erişilemeyen şirketin sefer numarası verilmez.
-            string where = context.CanSeeCompany(other.CompanyId) ? $"{other.Number} seferinde" : "başka bir şirketin seferinde";
+            // Sürücü ve araç şirketler arasında ortaktır: çakışma tenant genelinde aranır, ama erişilemeyen şirketin ya da kullanıcının
+            // kapsamı dışındaki seferin numarası verilmez.
+            string where = !context.CanSeeCompany(other.CompanyId) ? "başka bir şirketin seferinde"
+                : await LogisticsOwnerScope.CanReadTripAsync(context, other.Id, cancellationToken) ? $"{other.Number} seferinde"
+                : "başka bir seferde";
             issues.Add(new TripCheckIssue("overlap", $"{string.Join(", ", names)} aynı tarihlerde {where}.", false));
         }
     }
@@ -421,6 +424,13 @@ internal sealed class TripPlanner(
         }
 
         if (!await access.HasPermissionAsync(LogisticsModule.Permissions.TripsWrite, cancellationToken))
+        {
+            return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Planner.NotAllowed);
+        }
+
+        // Planı yalnız seferin sorumlusu değiştirir (ADR-0078 K4): seferi yalnız sürücü olarak okuyan kullanıcı sevkiyat ekleyip çıkaramaz.
+        // Durak depoları da aynı kuralı uygular; burada açıkça denetlenir ki durağı olmayan bir sevkiyat bağında da geçerli olsun.
+        if (!await LogisticsOwnerScope.OwnsTripAsync(context, tripId, cancellationToken))
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Planner.NotAllowed);
         }

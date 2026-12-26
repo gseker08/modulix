@@ -19,6 +19,9 @@ internal sealed class LogisticsStoreContext(
 {
     public ITenantMembers Members => members;
 
+    /// <summary>İsteği yapan kullanıcı; kullanıcısız sistem işinde boş.</summary>
+    public Guid? CurrentUserId => tenant.Current?.UserId;
+
     /// <summary>İsteği yapan kullanıcının erişim bilgisi (ADR-0010).</summary>
     public Core.Contracts.Records.IRecordAccess Access => access;
 
@@ -96,16 +99,21 @@ internal sealed class LogisticsWorkflowGate
     /// <summary>Geçişle bağlanan kayıt (talep onayında açılan sevkiyat).</summary>
     public Guid? LinkedId { get; private set; }
 
+    /// <summary>Sürücünün de yapabildiği komut mu (teslim): sevkiyat deposu yalnız-sorumlu kuralını aramaz; kapsam boru hattında uygulanır.</summary>
+    public bool DriverAllowed { get; private set; }
+
     public bool IsOpen => Permission is not null;
 
     /// <summary>
-    /// Birincil işlemin kademeli etkisi mi (ör. onayın açtığı sevkiyat): sorumlu sistemce devralınır; üyelik denetimi ve varsayılan sorumlu uygulanmaz.
+    /// Birincil işlemin kademeli etkisi mi (ör. onayın açtığı sevkiyat): sorumlu sistemce devralınır; üyelik denetimi ve varsayılan sorumlu uygulanmaz,
+    /// veri kapsamı aranmaz (birincil kayıt zaten yetkiyle değiştirilir).
     /// </summary>
     public bool Cascade { get; private set; }
 
-    public IDisposable Open(string permission, string? status, string? reason, Guid? linkedId = null, bool cascade = false)
+    public IDisposable Open(string permission, string? status, string? reason, Guid? linkedId = null, bool cascade = false, bool driverAllowed = false)
     {
         Cascade = cascade;
+        DriverAllowed = driverAllowed;
         Permission = permission;
         Status = status;
         Reason = reason;
@@ -122,6 +130,7 @@ internal sealed class LogisticsWorkflowGate
             gate.Reason = null;
             gate.LinkedId = null;
             gate.Cascade = false;
+            gate.DriverAllowed = false;
         }
     }
 }

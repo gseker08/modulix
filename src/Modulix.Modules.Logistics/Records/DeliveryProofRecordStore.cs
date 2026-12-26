@@ -26,6 +26,25 @@ internal sealed class DeliveryProofRecordStore(LogisticsStoreContext context) : 
 
     protected override ServerMessage? CreateBlockedMessage => Context.Gate.IsOpen ? null : LogisticsMessages.Proof.ViaDelivery;
 
+    protected override string? OwnerScopeKey => LogisticsModule.Entities.Shipment;
+
+    protected override bool ChecksScopeOnCreate => true;
+
+    /// <summary>Kanıt ve dosyaları sevkiyatın güncelleme kapsamıyla yazılır; sürücü de yazar (teslim komutu).</summary>
+    protected override Task<bool> CanWriteAsync(DeliveryProof entity, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.CanUpdateShipmentAsync(Context, entity.ShipmentId, cancellationToken);
+
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        record.Values["shipmentId"] is { } shipment
+        && await LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Shipment>().Where(s => s.Id == Guid.Parse(shipment.GetValue<string>())), owners)
+            .AnyAsync(cancellationToken);
+
+    protected override IQueryable<DeliveryProof> ScopeToOwners(IQueryable<DeliveryProof> source, IReadOnlySet<Guid> owners)
+    {
+        var shipments = LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Shipment>(), owners).Select(s => s.Id);
+        return source.Where(p => shipments.Contains(p.ShipmentId));
+    }
+
     protected override IReadOnlyList<RecordField<DeliveryProof>> Fields { get; } =
     [
         Field.Company<DeliveryProof>(p => p.CompanyId, (p, v) => p.CompanyId = v),
