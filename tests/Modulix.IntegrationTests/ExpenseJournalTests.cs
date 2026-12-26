@@ -420,10 +420,235 @@ public class ExpenseJournalTests(ModulixApiFactory factory) : IClassFixture<Modu
         await AssertNetZeroAsync(entries);
     }
 
+    // --- Şirket alanı (ADR-0077 K5) ---
+
+    [Fact]
+    public async Task The_claims_company_wins_over_the_expense_company_setting()
+    {
+        var s = await SetUpAsync();
+        using var admin = await AccountingAdminAsync(s);
+        var other = await SecondCompanyAsync(s, admin, chart: true, s.Staff);
+        await SetSettingAsync(admin, ExpenseCompany, s.CompanyId.ToString());
+
+        var claim = await ClaimAsync(s, extra: new JsonObject { ["companyId"] = other.ToString() });
+        Assert.Equal(other.ToString(), CompanyOf(claim));
+        using var manager = await LoginAsync(s.Manager);
+        var approved = await OkAsync(await ApproveClaimAsync(manager, claim));
+
+        Assert.Equal("posted", approved.Values["journal"]!["status"]!.GetValue<string>());
+        Assert.Equal(other, Assert.Single(await EntriesAsync(s, claim.Id)).CompanyId);
+    }
+
+    [Fact]
+    public async Task The_maintenance_company_wins_over_the_expense_company_setting()
+    {
+        var s = await SetUpAsync();
+        using var admin = await FleetAccountingAsync(s);
+        var other = await SecondCompanyAsync(s, admin, chart: true);
+        await SetSettingAsync(admin, ExpenseCompany, s.CompanyId.ToString());
+
+        var record = await MaintenanceAsync(admin, Today, 500m, new JsonObject { ["companyId"] = other.ToString() });
+
+        Assert.Equal(other.ToString(), CompanyOf(record));
+        Assert.Equal(other, Assert.Single(await EntriesAsync(s, record.Id)).CompanyId);
+    }
+
+    [Fact]
+    public async Task An_explicit_null_company_uses_the_configured_company()
+    {
+        var s = await SetUpAsync();
+        using var admin = await FleetAccountingAsync(s);
+        var other = await SecondCompanyAsync(s, admin, chart: true, s.Staff);
+        await SetSettingAsync(admin, ExpenseCompany, other.ToString());
+
+        var claim = await ClaimAsync(s, extra: new JsonObject { ["companyId"] = null });
+        Assert.Null(CompanyOf(claim));
+        using var manager = await LoginAsync(s.Manager);
+        await OkAsync(await ApproveClaimAsync(manager, claim));
+        Assert.Equal(other, Assert.Single(await EntriesAsync(s, claim.Id)).CompanyId);
+
+        var record = await MaintenanceAsync(admin, Today, 100m, new JsonObject { ["companyId"] = null });
+        Assert.Null(CompanyOf(record));
+        Assert.Equal(other, Assert.Single(await EntriesAsync(s, record.Id)).CompanyId);
+    }
+
+    [Fact]
+    public async Task With_one_accessible_company_an_omitted_company_is_filled_in()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+
+        var claim = await ClaimAsync(s);
+        var record = await MaintenanceAsync(admin, Today, 100m);
+        Assert.Equal(s.CompanyId.ToString(), CompanyOf(claim));
+        Assert.Equal(s.CompanyId.ToString(), CompanyOf(record));
+
+        // Açıkça null boş kalır; çok şirkette anahtar yoksa da boş kalır.
+        Assert.Null(CompanyOf(await MaintenanceAsync(admin, Today, 100m, new JsonObject { ["companyId"] = null })));
+        await factory.CreateCompanyAsync(s.TenantId);
+        using var again = await LoginAsync(s.Admin);
+        Assert.Null(CompanyOf(await MaintenanceAsync(again, Today, 100m)));
+    }
+
+    [Fact]
+    public async Task A_company_without_a_chart_skips_the_entry_instead_of_using_another_company()
+    {
+        var s = await SetUpAsync();
+        using var admin = await FleetAccountingAsync(s);
+        var other = await SecondCompanyAsync(s, admin, chart: false, s.Staff);
+        await SetSettingAsync(admin, ExpenseCompany, s.CompanyId.ToString());
+
+        var claim = await ClaimAsync(s, extra: new JsonObject { ["companyId"] = other.ToString() });
+        using var manager = await LoginAsync(s.Manager);
+        var approved = await OkAsync(await ApproveClaimAsync(manager, claim));
+        Assert.Equal("approved", approved.Values["status"]!.GetValue<string>());
+        AssertSkipped(approved);
+        Assert.Empty(await EntriesAsync(s, claim.Id));
+
+        var record = await MaintenanceAsync(admin, Today, 100m, new JsonObject { ["companyId"] = other.ToString() });
+        Assert.Empty(await EntriesAsync(s, record.Id));
+    }
+
+    [Fact]
+    public async Task Changing_the_maintenance_company_reverses_and_posts_to_the_new_company()
+    {
+        var s = await SetUpAsync();
+        using var admin = await FleetAccountingAsync(s);
+        var other = await SecondCompanyAsync(s, admin, chart: true);
+        var record = await MaintenanceAsync(admin, Today, 700m, new JsonObject { ["companyId"] = s.CompanyId.ToString() });
+        var first = Assert.Single(await EntriesAsync(s, record.Id));
+        Assert.Equal(s.CompanyId, first.CompanyId);
+
+        await UpdateAsync(admin, record, new JsonObject { ["companyId"] = other.ToString() });
+
+        var entries = await EntriesAsync(s, record.Id);
+        Assert.Equal(3, entries.Count);
+        Assert.Equal(s.CompanyId, Assert.Single(entries, e => e.ReversalOfId == first.Id).CompanyId);
+        var current = Assert.Single(entries, e => e.ReversalOfId is null && e.Status == JournalEntry.Statuses.Posted);
+        Assert.Equal((other, 700m), (current.CompanyId, current.TotalDebit));
+    }
+
+    [Fact]
+    public async Task Another_tenants_or_unknown_company_is_rejected_with_a_company_field_error()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var admin = await LoginAsync(a.Admin);
+        using var staff = await LoginAsync(a.Staff);
+        var claim = await PostAsync(staff, Claims, ClaimValues(a));
+        var record = await MaintenanceAsync(admin, Today, 100m);
+        var vehicle = await PostAsync(admin, Vehicles, new JsonObject { ["plate"] = "34SRK01" });
+
+        foreach (Guid foreign in new[] { b.CompanyId, Guid.NewGuid() })
+        {
+            var values = ClaimValues(a);
+            values["companyId"] = foreign.ToString();
+            await AssertCompanyErrorAsync(await staff.PostAsJsonAsync(Claims, new RecordWriteRequest(values)));
+            await AssertCompanyErrorAsync(await staff.PutAsJsonAsync($"{Claims}/{claim.Id}",
+                new RecordWriteRequest(new JsonObject { ["companyId"] = foreign.ToString() }, claim.Version)));
+
+            var maintenance = MaintenanceValues(vehicle.Id, Today, 100m);
+            maintenance["companyId"] = foreign.ToString();
+            await AssertCompanyErrorAsync(await admin.PostAsJsonAsync(Maintenance, new RecordWriteRequest(maintenance)));
+            await AssertCompanyErrorAsync(await admin.PutAsJsonAsync($"{Maintenance}/{record.Id}",
+                new RecordWriteRequest(new JsonObject { ["companyId"] = foreign.ToString() }, record.Version)));
+        }
+
+        Assert.Single((await admin.GetFromJsonAsync<RecordPageResponse>($"{Claims}?employeeId={a.StaffEmployee}"))!.Items);
+        Assert.Empty((await admin.GetFromJsonAsync<RecordPageResponse>($"{Maintenance}?vehicleId={vehicle.Id}"))!.Items);
+        Assert.Equal(a.CompanyId.ToString(), CompanyOf(await GetAsync(admin, $"{Claims}/{claim.Id}")));
+        Assert.Equal(a.CompanyId.ToString(), CompanyOf(await GetAsync(admin, $"{Maintenance}/{record.Id}")));
+    }
+
+    [Fact]
+    public async Task A_user_cannot_select_an_inaccessible_company_but_may_keep_or_clear_it()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        Guid other = (await factory.CreateCompanyAsync(s.TenantId)).Id;
+        var writer = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.TenantId, [Fleet.MaintenanceRead, Fleet.MaintenanceWrite, Fleet.VehiclesRead], writer);
+        await AssignAsync(s, writer, s.CompanyId);
+        await AssignAsync(s, s.Staff, s.CompanyId);
+
+        using var staff = await LoginAsync(s.Staff);
+        var claimValues = ClaimValues(s);
+        claimValues["companyId"] = other.ToString();
+        await AssertCompanyErrorAsync(await staff.PostAsJsonAsync(Claims, new RecordWriteRequest(claimValues)));
+        var claim = await PostAsync(staff, Claims, ClaimValues(s));
+        await AssertCompanyErrorAsync(await staff.PutAsJsonAsync($"{Claims}/{claim.Id}",
+            new RecordWriteRequest(new JsonObject { ["companyId"] = other.ToString() }, claim.Version)));
+
+        // Yöneticinin atadığı erişilemez şirket: değişmeden gönderilebilir, temizlenebilir.
+        var record = await MaintenanceAsync(admin, Today, 100m, new JsonObject { ["companyId"] = other.ToString() });
+        using var client = await LoginAsync(writer);
+        var values = MaintenanceValues(Guid.Parse(record.Values["vehicleId"]!.GetValue<string>()), Today, 100m);
+        values["companyId"] = other.ToString();
+        await AssertCompanyErrorAsync(await client.PostAsJsonAsync(Maintenance, new RecordWriteRequest(values)));
+        record = await UpdateAsync(client, record, new JsonObject { ["companyId"] = other.ToString(), ["description"] = "Balata" });
+        Assert.Equal(other.ToString(), CompanyOf(record));
+        record = await UpdateAsync(client, record, new JsonObject { ["companyId"] = null });
+        Assert.Null(CompanyOf(record));
+        await AssertCompanyErrorAsync(await client.PutAsJsonAsync($"{Maintenance}/{record.Id}",
+            new RecordWriteRequest(new JsonObject { ["companyId"] = other.ToString() }, record.Version)));
+    }
+
+    [Fact]
+    public async Task The_company_of_a_submitted_claim_cannot_be_changed()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var claim = await ClaimAsync(s);
+        using var staff = await LoginAsync(s.Staff);
+
+        var response = await staff.PutAsJsonAsync($"{Claims}/{claim.Id}",
+            new RecordWriteRequest(new JsonObject { ["companyId"] = null }, claim.Version));
+
+        Assert.True((int)response.StatusCode is >= 400 and < 500, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        var after = await GetAsync(admin, $"{Claims}/{claim.Id}");
+        Assert.Equal((s.CompanyId.ToString(), claim.Version), (CompanyOf(after), after.Version));
+    }
+
     // --- yardımcılar ---
 
+    private static string? CompanyOf(RecordResponse record) => record.Values["companyId"]?.GetValue<string>();
+
+    private static JsonObject ClaimValues(Setup s, string currency = "TRY") =>
+        new() { ["employeeId"] = s.StaffEmployee.ToString(), ["title"] = "Gizli beyan", ["currency"] = currency };
+
+    private static async Task AssertCompanyErrorAsync(HttpResponseMessage response)
+    {
+        string body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{(int)response.StatusCode} {body}");
+        Assert.Equal(["companyId"], JsonNode.Parse(body)!["errors"]!.AsObject().Select(e => e.Key));
+    }
+
+    private async Task AssignAsync(Setup s, ModulixUser user, Guid companyId) =>
+        await factory.AssignCompanyAsync(s.TenantId, await factory.GetMembershipIdAsync(user.Id, s.TenantId), companyId);
+
+    /// <summary>İkinci şirketi açar; verilen kullanıcıları her iki şirkette görevlendirir (çok şirkette görevsiz üye hiçbirine erişemez).</summary>
+    private async Task<Guid> SecondCompanyAsync(Setup s, HttpClient admin, bool chart, params ModulixUser[] assigned)
+    {
+        Guid other = (await factory.CreateCompanyAsync(s.TenantId)).Id;
+        if (chart)
+        {
+            await LoadTemplateAsync(admin, other);
+        }
+
+        foreach (ModulixUser user in assigned)
+        {
+            await AssignAsync(s, user, s.CompanyId);
+            await AssignAsync(s, user, other);
+        }
+
+        return other;
+    }
+
     private sealed record Setup(
-        Guid TenantId, Guid CompanyId, ModulixUser Admin, ModulixUser Manager, ModulixUser Staff, Guid StaffEmployee);
+        Modulix.Core.Platform.Tenant Tenant, Guid CompanyId, ModulixUser Admin, ModulixUser Manager, ModulixUser Staff, Guid StaffEmployee)
+    {
+        public Guid TenantId => Tenant.Id;
+    }
 
     private async Task<Setup> SetUpAsync(bool accounting = true)
     {
@@ -450,7 +675,7 @@ public class ExpenseJournalTests(ModulixApiFactory factory) : IClassFixture<Modu
         using var client = await LoginAsync(admin);
         var managerCard = await EmployeeAsync(client, "Melek", "Yönetir", manager.Id, null);
         var staffCard = await EmployeeAsync(client, "Sinan", "Çalışır", staff.Id, managerCard);
-        return new Setup(tenant.Id, company.Id, admin, manager, staff, staffCard);
+        return new Setup(tenant, company.Id, admin, manager, staff, staffCard);
     }
 
     /// <summary>Hesap planı varsayılan şirkete yüklü, otomatik fiş açık yönetici istemcisi.</summary>
@@ -481,10 +706,12 @@ public class ExpenseJournalTests(ModulixApiFactory factory) : IClassFixture<Modu
     /// <summary>Çalışanın 1.200 brüt / 200 KDV tutarlı, onaya gönderilmiş beyanı.</summary>
     private Task<RecordResponse> SubmittedClaimAsync(Setup s, string currency = "TRY") => ClaimAsync(s, currency);
 
-    private async Task<RecordResponse> ClaimAsync(Setup s, string currency = "TRY")
+    private async Task<RecordResponse> ClaimAsync(Setup s, string currency = "TRY", JsonObject? extra = null)
     {
         using var staff = await LoginAsync(s.Staff);
-        var claim = await PostAsync(staff, Claims, new JsonObject { ["employeeId"] = s.StaffEmployee.ToString(), ["title"] = "Gizli beyan", ["currency"] = currency });
+        var values = ClaimValues(s, currency);
+        Merge(values, extra);
+        var claim = await PostAsync(staff, Claims, values);
         await PostAsync(staff, ClaimLines, new JsonObject
         {
             ["claimId"] = claim.Id.ToString(), ["expenseDate"] = "2026-11-10", ["expenseTypeKey"] = "Hotel", ["amount"] = 1200m, ["vatAmount"] = 200m,
@@ -522,10 +749,20 @@ public class ExpenseJournalTests(ModulixApiFactory factory) : IClassFixture<Modu
         return values;
     }
 
-    private static async Task<RecordResponse> MaintenanceAsync(HttpClient client, DateOnly performedOn, decimal? cost)
+    private static void Merge(JsonObject values, JsonObject? extra)
+    {
+        foreach (var (key, value) in extra ?? [])
+        {
+            values[key] = value?.DeepClone();
+        }
+    }
+
+    private static async Task<RecordResponse> MaintenanceAsync(HttpClient client, DateOnly performedOn, decimal? cost, JsonObject? extra = null)
     {
         var vehicle = await PostAsync(client, Vehicles, new JsonObject { ["plate"] = $"34M{Guid.NewGuid().GetHashCode() & 0xFFFF:D5}" });
-        return await PostAsync(client, Maintenance, MaintenanceValues(vehicle.Id, performedOn, cost));
+        var values = MaintenanceValues(vehicle.Id, performedOn, cost);
+        Merge(values, extra);
+        return await PostAsync(client, Maintenance, values);
     }
 
     private static async Task<RecordResponse> UpdateAsync(HttpClient client, RecordResponse record, JsonObject values) =>
