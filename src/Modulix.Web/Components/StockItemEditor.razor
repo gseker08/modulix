@@ -5,6 +5,7 @@
 @inject ApiClient Api
 @inject FormLayouts Layouts
 @inject ToastService Toasts
+@inject SessionState Session
 
 <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
     <div class="form-toolbar">
@@ -55,7 +56,8 @@
         </aside>
 
         <div class="record-main">
-            <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("warehouse.stockItemEditor.tabs")">
+            <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("warehouse.stockItemEditor.tabs")"
+                        Shows="@(f => f.Key != "productId" || ShowsProduct)">
                 <Field Context="f">
                     @switch (f.Key)
                     {
@@ -91,6 +93,13 @@
                             <small class="text-muted">@Texts.Get("warehouse.stockItemEditor.gtipHelp")</small>
                             @* Katalog denetimi yalnızca bilgidir (ADR-0032 K9): bulunamayan kod uyarı üretir, kaydı engellemez. *@
                             <GtipCheckHint Code="@form.Gtip" />
+                            break;
+                        case "productId":
+                            <label class="@f.LabelClass()" for="stock-product">@f.Label</label>
+                            <LookupPicker Id="stock-product" LookupKey="@WarehouseAccess.StockItemProductLookup" @bind-Value="form.ProductId" Required="f.Required" Placeholder="—"
+                                          Invalid="@(errors?.ContainsKey("productId") == true)" />
+                            <FieldError Field="productId" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("warehouse.stockItemEditor.productHelp")</small>
                             break;
                         case "description":
                             <label class="@f.LabelClass()" for="stock-description">@f.Label</label>
@@ -140,6 +149,10 @@
 
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
 
+    // CRM ürün bağı yalnızca CRM açık ve ürün okunabiliyorsa gösterilir ve gönderilir; aksi halde kayıtlı değer olduğu gibi kalır.
+    private bool ShowsProduct =>
+        Session.IsModuleEnabled(CrmAccess.ModuleKey) && Session.Can(CrmAccess.ProductsRead) && Session.IsEntityOpen("crm.product");
+
     protected override async Task OnInitializedAsync()
     {
         layout = await Layouts.ForAsync(EntityKey);
@@ -161,6 +174,7 @@
             {
                 Id = r.Id, Version = r.Version, Code = WarehouseLabels.Text(r, "code"), Name = WarehouseLabels.Text(r, "name"),
                 UnitKey = WarehouseLabels.Text(r, "unitKey"), Gtip = WarehouseLabels.Text(r, "gtip"), Description = WarehouseLabels.Text(r, "description"),
+                ProductId = WarehouseLabels.Id(r, "productId"),
                 IsActive = WarehouseLabels.Flag(r, "isActive", true), Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
             }
             : new ItemForm { UnitKey = Lookups.DefaultOf(WarehouseAccess.StockUnitList) ?? string.Empty };
@@ -181,6 +195,11 @@
             ["isActive"] = form.IsActive,
             ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
         };
+
+        if (ShowsProduct)
+        {
+            values["productId"] = form.ProductId?.ToString();
+        }
 
         var request = new RecordWriteRequest(values, form.Version);
         var result = form.Id is { } id
@@ -232,6 +251,8 @@
         public string UnitKey { get; set; } = string.Empty;
 
         public string? Gtip { get; set; }
+
+        public Guid? ProductId { get; set; }
 
         public string? Description { get; set; }
 

@@ -22543,6 +22543,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -22565,6 +22568,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_StockItems_Code");
 
                     b.HasIndex("TenantId", "Gtip");
+
+                    b.HasIndex("TenantId", "ProductId");
 
                     b.ToTable("StockItems", "warehouse");
                 });

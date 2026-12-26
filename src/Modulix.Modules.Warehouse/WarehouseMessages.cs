@@ -247,6 +247,9 @@ internal static class WarehouseMessages
     {
         public static ServerMessage CodeTaken =>
             ServerMessage.Of("warehouse.server.stock-item.code-taken", "Bu kod başka bir stok kartında kullanılıyor.");
+
+        public static ServerMessage ProductNotFound =>
+            ServerMessage.Of("warehouse.server.stock-item.product-not-found", "Ürün bulunamadı.");
     }
 
     /// <summary>Parti kayıtları.</summary>

@@ -258,6 +258,12 @@ public sealed class StockItem : WarehouseEntity
     /// </summary>
     public string? Gtip { get; internal set; }
 
+    /// <summary>
+    /// İsteğe bağlı CRM ürün bağı (<c>crm.product</c>); bir ürüne birden çok kart bağlanabilir. Modüller arası olduğu için yabancı anahtar
+    /// yoktur: varlığı yalnızca değer değiştiğinde kayıt boru hattından doğrulanır. CRM kapansa da değer korunur.
+    /// </summary>
+    public Guid? ProductId { get; internal set; }
+
     /// <summary>Pasif kart yeni işlem almaz; geçmiş kayıtları korunur.</summary>
     public bool IsActive { get; internal set; } = true;
 }

@@ -95,6 +95,7 @@ public static class WarehouseForms
             new("name", "Ad", "temel", 8, Required: true, Fixed: true),
             new("unitKey", "Birim", "temel", 4, Required: true, Fixed: true),
             new("isActive", "Etkin", "temel", 4, Fixed: true),
+            new("productId", "CRM ürünü", "temel", 4),
             new("gtip", "GTİP (varsayılan)", "gtip", 6),
             new("description", "Açıklama", "aciklama", 12),
         ]),

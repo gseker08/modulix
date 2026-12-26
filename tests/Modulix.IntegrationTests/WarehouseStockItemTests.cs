@@ -6,6 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
+using Modulix.Shared.Crm;
+using Modulix.Shared.Lookups;
 using Modulix.Shared.Records;
 using static Modulix.Modules.Warehouse.WarehouseModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
@@ -19,6 +21,7 @@ namespace Modulix.IntegrationTests;
 public class WarehouseStockItemTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
     private const string Items = "/api/records/warehouse.stock-item";
+    private const string ProductLookup = "warehouse.stock-item.product";
 
     [Fact]
     public async Task Stock_item_is_created_with_default_unit_and_normalized_gtip_listed_filtered_updated_and_deleted()
@@ -128,10 +131,116 @@ public class WarehouseStockItemTests(ModulixApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.OK, (await facilityOnly.GetAsync("/api/records/warehouse.facility")).StatusCode);
     }
 
-    private async Task<(ModulixUser Admin, ModulixUser Reader, ModulixUser Writer, ModulixUser FacilityOnly)> SetUpAsync()
+    [Fact]
+    public async Task Stock_item_product_link_is_added_shared_by_cards_and_removed()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var product = await CreateProductAsync(admin, "URN-1");
+
+        var first = await PostAsync(admin, new JsonObject { ["code"] = "BAG-1", ["name"] = "Bağlı kart", ["productId"] = product.ToString() });
+        Assert.Equal(product.ToString(), first.Values["productId"]!.GetValue<string>());
+        var second = await PostAsync(admin, new JsonObject { ["code"] = "BAG-2", ["name"] = "Aynı ürün", ["productId"] = product.ToString() });
+        Assert.Equal(product.ToString(), second.Values["productId"]!.GetValue<string>());
+        var plain = await PostAsync(admin, new JsonObject { ["code"] = "BAG-3", ["name"] = "Bağsız kart" });
+        Assert.Null(plain.Values["productId"]);
+
+        var found = (await admin.GetFromJsonAsync<LookupPageDto>($"/api/lookups/{ProductLookup}/search?q=URN"))!;
+        Assert.Equal([product], found.Items.Select(i => i.Id));
+
+        var removed = await PutAsync(admin, first, new JsonObject { ["productId"] = null });
+        Assert.Null(removed.Values["productId"]);
+        var added = await PutAsync(admin, plain, new JsonObject { ["productId"] = product.ToString() });
+        Assert.Equal(product.ToString(), added.Values["productId"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Stock_item_product_link_rejects_unknown_and_other_tenants_products()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var adminA = await LoginAsync(a.Admin);
+        using var adminB = await LoginAsync(b.Admin);
+        var productB = await CreateProductAsync(adminB, "B-URN");
+        var item = await PostAsync(adminA, new JsonObject { ["code"] = "RET-1", ["name"] = "Kart" });
+
+        foreach (var id in new[] { productB, Guid.NewGuid() })
+        {
+            var created = await ValidationProblemAsync(await adminA.PostAsJsonAsync(Items, new RecordWriteRequest(new JsonObject { ["code"] = "RET-2", ["name"] = "Ret", ["productId"] = id.ToString() })));
+            Assert.Equal(["Ürün bulunamadı."], created.Errors["productId"]);
+            var updated = await ValidationProblemAsync(await adminA.PutAsJsonAsync($"{Items}/{item.Id}", new RecordWriteRequest(new JsonObject { ["productId"] = id.ToString() }, item.Version)));
+            Assert.Equal(["Ürün bulunamadı."], updated.Errors["productId"]);
+        }
+
+        var malformed = await ValidationProblemAsync(await adminA.PostAsJsonAsync(Items, new RecordWriteRequest(new JsonObject { ["code"] = "RET-3", ["name"] = "Ret", ["productId"] = "x" })));
+        Assert.Contains("productId", malformed.Errors.Keys);
+        Assert.Equal([item.Id], (await ListAsync(adminA, null)).Select(i => i.Id));
+        Assert.Null((await adminA.GetFromJsonAsync<RecordResponse>($"{Items}/{item.Id}"))!.Values["productId"]);
+        Assert.Empty((await adminA.GetFromJsonAsync<LookupPageDto>($"/api/lookups/{ProductLookup}/search?q=B-URN"))!.Items);
+    }
+
+    [Fact]
+    public async Task Stock_item_product_link_needs_product_read_permission_for_a_new_value_only()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var writer = await LoginAsync(s.Writer);
+        var product = await CreateProductAsync(admin, "IZN-URN");
+        var other = await CreateProductAsync(admin, "IZN-URN-2");
+        var linked = await PostAsync(admin, new JsonObject { ["code"] = "IZN-1", ["name"] = "Bağlı", ["productId"] = product.ToString() });
+
+        var created = await ValidationProblemAsync(await writer.PostAsJsonAsync(Items, new RecordWriteRequest(new JsonObject { ["code"] = "IZN-2", ["name"] = "Yeni", ["productId"] = product.ToString() })));
+        Assert.Contains("productId", created.Errors.Keys);
+        var changed = await ValidationProblemAsync(await writer.PutAsJsonAsync($"{Items}/{linked.Id}", new RecordWriteRequest(new JsonObject { ["productId"] = other.ToString() }, linked.Version)));
+        Assert.Contains("productId", changed.Errors.Keys);
+        Assert.Equal(HttpStatusCode.Forbidden, (await writer.GetAsync($"/api/lookups/{ProductLookup}/search")).StatusCode);
+
+        // Değişmeyen değer yeniden denetlenmez; kart düzenlenebilir.
+        var renamed = await PutAsync(writer, linked, new JsonObject { ["name"] = "Yeni ad", ["productId"] = product.ToString() });
+        Assert.Equal(product.ToString(), renamed.Values["productId"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Stock_item_product_link_is_kept_when_crm_is_closed_and_the_card_stays_editable()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var product = await CreateProductAsync(admin, "KPL-URN");
+        var other = await CreateProductAsync(admin, "KPL-URN-2");
+        var linked = await PostAsync(admin, new JsonObject { ["code"] = "KPL-1", ["name"] = "Bağlı", ["productId"] = product.ToString() });
+
+        await factory.SetModuleAsync(s.TenantId, "crm", enabled: false);
+
+        var renamed = await PutAsync(admin, linked, new JsonObject { ["name"] = "Yeni ad" });
+        Assert.Equal(product.ToString(), renamed.Values["productId"]!.GetValue<string>());
+        var resent = await PutAsync(admin, renamed, new JsonObject { ["productId"] = product.ToString() });
+        var rejected = await ValidationProblemAsync(await admin.PutAsJsonAsync($"{Items}/{linked.Id}", new RecordWriteRequest(new JsonObject { ["productId"] = other.ToString() }, resent.Version)));
+        Assert.Contains("productId", rejected.Errors.Keys);
+        await PostAsync(admin, new JsonObject { ["code"] = "KPL-2", ["name"] = "Bağsız" });
+    }
+
+    private static async Task<Guid> CreateProductAsync(HttpClient client, string code)
+    {
+        var unitResponse = await client.PostAsJsonAsync("/api/crm/units", new SaveMeasureUnitRequest("B" + code, "Birim " + code, "count"));
+        Assert.True(unitResponse.IsSuccessStatusCode, await unitResponse.Content.ReadAsStringAsync());
+        var unit = (await unitResponse.Content.ReadFromJsonAsync<MeasureUnitDto>())!;
+        var response = await client.PostAsJsonAsync("/api/crm/products", new SaveProductRequest(code, "Ürün " + code, unit.Id, "Product", "Active"));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ProductDto>())!.Id;
+    }
+
+    private static async Task<RecordResponse> PutAsync(HttpClient client, RecordResponse item, JsonObject values)
+    {
+        var response = await client.PutAsJsonAsync($"{Items}/{item.Id}", new RecordWriteRequest(values, item.Version));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<RecordResponse>())!;
+    }
+
+    private async Task<(ModulixUser Admin, ModulixUser Reader, ModulixUser Writer, ModulixUser FacilityOnly, Guid TenantId)> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();
         await factory.SetModuleAsync(tenant.Id, "warehouse", enabled: true);
+        await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
         var admin = await factory.CreateUserAsync(tenant);
         var reader = await factory.CreateUserAsync(tenant);
         var writer = await factory.CreateUserAsync(tenant);
@@ -146,7 +255,7 @@ public class WarehouseStockItemTests(ModulixApiFactory factory) : IClassFixture<
         await factory.CreateRoleAsync(tenant.Id, [StockItemsRead], Scope.All, reader);
         await factory.CreateRoleAsync(tenant.Id, [StockItemsRead, StockItemsWrite], Scope.All, writer);
         await factory.CreateRoleAsync(tenant.Id, [FacilitiesRead], Scope.All, facilityOnly);
-        return (admin, reader, writer, facilityOnly);
+        return (admin, reader, writer, facilityOnly, tenant.Id);
     }
 
     private async Task<HttpClient> LoginAsync(ModulixUser user)

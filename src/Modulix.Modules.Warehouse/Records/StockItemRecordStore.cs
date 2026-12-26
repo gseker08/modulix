@@ -11,9 +11,12 @@ namespace Modulix.Modules.Warehouse.Records;
 /// <summary>
 /// Stok kartı kayıtları. Kod tenant içinde benzersizdir (büyük/küçük harf farkı yok sayılır). Birim firmanın birim listesinden gelir
 /// (Y9b). GTİP varsayılan önerisidir: rakamlardan oluşur, metin saklanır (<see cref="GtipRules"/>); katalogda bulunmaması engellemez.
+/// CRM ürün bağı isteğe bağlıdır; yeni değer, çağıran ürünü boru hattından okuyabiliyorsa kabul edilir.
 /// </summary>
-internal sealed partial class StockItemRecordStore(WarehouseStoreContext context) : WarehouseRecordStore<StockItem>(context)
+internal sealed partial class StockItemRecordStore(WarehouseStoreContext context, IServiceProvider services) : WarehouseRecordStore<StockItem>(context)
 {
+    private const string ProductEntityKey = "crm.product";
+
     public override string EntityKey => WarehouseModule.Entities.StockItem;
 
     protected override string ReadPermission => WarehouseModule.Permissions.StockItemsRead;
@@ -29,6 +32,7 @@ internal sealed partial class StockItemRecordStore(WarehouseStoreContext context
         Field.Text<StockItem>("gtip", 40, s => s.Gtip, (s, v) => s.Gtip = v),
         Field.Text<StockItem>("description", StockItem.DescriptionMaxLength, s => s.Description, (s, v) => s.Description = v),
         Field.Flag<StockItem>("isActive", s => s.IsActive, (s, v) => s.IsActive = v),
+        Field.ExternalRef<StockItem>("productId", s => s.ProductId, (s, v) => s.ProductId = v),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<StockItem>> Filters { get; } = new Dictionary<string, RecordFilter<StockItem>>
@@ -86,10 +90,33 @@ internal sealed partial class StockItemRecordStore(WarehouseStoreContext context
             entity.Gtip = gtip;
         }
 
+        if (entity.ProductId is { } productId && !await IsProductAcceptedAsync(entity.Id, productId, cancellationToken))
+        {
+            errors.Add(new RecordFieldError("productId", WarehouseMessages.StockItem.ProductNotFound));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
         }
+    }
+
+    /// <summary>
+    /// Kayıtlı değer aynı kaldıysa yeniden denetlenmez (CRM sonradan kapansa da kart düzenlenebilir). Yeni değer için ürün çağıranın
+    /// yetkisiyle okunur: başka tenant'ın ürünü, olmayan ürün, kapalı CRM ve izinsiz okuma aynı "bulunamadı" sonucunu verir.
+    /// </summary>
+    private async Task<bool> IsProductAcceptedAsync(Guid itemId, Guid productId, CancellationToken cancellationToken)
+    {
+        var stored = await Context.Data.Set<StockItem>().AsNoTracking().Where(s => s.Id == itemId).Select(s => s.ProductId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (stored == productId)
+        {
+            return true;
+        }
+
+        // Boru hattı kayıt depolarına bağlı olduğundan burada geç çözülür (kurucuda istenirse bağımlılık döngüsü olur).
+        var pipeline = (IRecordPipeline)services.GetService(typeof(IRecordPipeline))!;
+        return (await pipeline.GetAsync(new RecordRef(ProductEntityKey, productId), cancellationToken)).IsSuccess;
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9\-_./]*$")]

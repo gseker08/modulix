@@ -112,7 +112,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
     /// <summary>CRM olmadan Depo çalışır; firma kartının zaman çizelgesi beyannameleri ve partileri gösterir (ADR-0053).</summary>
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
-        new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde gümrük beyannameleri ve partiler"),
+        new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde gümrük beyannameleri ve partiler; stok kartında isteğe bağlı CRM ürün bağı"),
     ];
 
     /// <summary>Dış yapay zekâ asistanına okunabilir Antrepo kayıt türleri (ADR-0047 Ek A).</summary>
@@ -194,6 +194,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         new(Entities.StockItem, "Stok kartı", Permissions.StockItemsRead, new Dictionary<string, string>
         {
             ["code"] = "Stok kodu", ["name"] = "Ad", ["unitKey"] = "Birim", ["gtip"] = "GTİP", ["description"] = "Açıklama", ["isActive"] = "Etkin",
+            ["productId"] = "CRM ürünü",
         }, "code"),
         new(Entities.CustomsDeclaration, "Gümrük beyannamesi", Permissions.DeclarationsRead, new Dictionary<string, string>
         {

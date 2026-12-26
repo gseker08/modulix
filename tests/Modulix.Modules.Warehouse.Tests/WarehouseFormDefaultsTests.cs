@@ -68,7 +68,8 @@ public class WarehouseFormDefaultsTests
         {
             Assert.Contains(lookup.SourceEntityKey, entities);
             Assert.True(
-                entities.Contains(lookup.TargetEntityKey!) || lookup.TargetEntityKey == Modulix.Core.Contracts.SharedRecords.SharedEntities.Party,
+                entities.Contains(lookup.TargetEntityKey!) || lookup.TargetEntityKey == Modulix.Core.Contracts.SharedRecords.SharedEntities.Party
+                || (lookup.Key == WarehouseLookupDefinitions.StockItemProduct && lookup.TargetEntityKey == "crm.product"),
                 $"Bilinmeyen hedef: {lookup.TargetEntityKey}");
             Assert.StartsWith(WarehouseModule.ModuleKey + ".", lookup.Key, StringComparison.Ordinal);
         });
@@ -135,6 +136,7 @@ public class WarehouseFormDefaultsTests
                 WarehouseAccess.LocationParentLookup, WarehouseAccess.LocationZoneLookup,
                 WarehouseAccess.AttorneyImporterLookup, WarehouseAccess.AttorneyBrokerLookup,
                 WarehouseAccess.DeclarationImporterLookup, WarehouseAccess.DeclarationBrokerLookup,
+                WarehouseAccess.StockItemProductLookup,
                 WarehouseAccess.LotStockItemLookup, WarehouseAccess.LotOwnerLookup, WarehouseAccess.LotBillToLookup,
                 WarehouseAccess.MovementLotLookup, WarehouseAccess.MovementFromLocationLookup, WarehouseAccess.MovementToLocationLookup,
             }.Order());

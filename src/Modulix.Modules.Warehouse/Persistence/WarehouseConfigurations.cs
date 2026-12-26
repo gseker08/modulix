@@ -149,6 +149,9 @@ internal sealed class StockItemConfiguration : IEntityTypeConfiguration<StockIte
 
         builder.HasIndex(s => new { s.TenantId, s.Code }).IsUnique().HasDatabaseName("UX_StockItems_Code");
         builder.HasIndex(s => new { s.TenantId, s.Gtip });
+
+        // CRM ürün bağı (yabancı anahtar yok: modüller arası).
+        builder.HasIndex(s => new { s.TenantId, s.ProductId });
     }
 }
 
