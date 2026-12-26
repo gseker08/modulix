@@ -55,23 +55,31 @@ internal static class LogisticsOwnerScope
         return source.Where(s => ids.Contains(s.OwnerId));
     }
 
+    /// <summary>Boru hattı dışı okumalar için: erişilebilir şirketlerin ve okuma kapsamının talepleri.</summary>
+    public static async Task<IQueryable<TransportRequest>> ReadableRequestsAsync(LogisticsStoreContext context, CancellationToken cancellationToken) =>
+        await OwnersAsync(context.Access, LogisticsModule.Entities.TransportRequest, RecordScopeOperation.Read, cancellationToken) is { } owners
+            ? Restrict(context.ScopedSet<TransportRequest>(), owners)
+            : context.ScopedSet<TransportRequest>();
+
+    /// <summary>Boru hattı dışı okumalar için: okunabilir seferler (sürücü dahil).</summary>
+    public static async Task<IQueryable<Trip>> ReadableTripsAsync(LogisticsStoreContext context, CancellationToken cancellationToken) =>
+        await OwnersAsync(context.Access, LogisticsModule.Entities.Trip, RecordScopeOperation.Read, cancellationToken) is { } owners
+            ? Restrict(context, context.ScopedSet<Trip>(), owners)
+            : context.ScopedSet<Trip>();
+
+    /// <summary>Boru hattı dışı okumalar için: okunabilir sevkiyatlar (sürülen seferdekiler dahil).</summary>
+    public static async Task<IQueryable<Shipment>> ReadableShipmentsAsync(LogisticsStoreContext context, CancellationToken cancellationToken) =>
+        await OwnersAsync(context.Access, LogisticsModule.Entities.Shipment, RecordScopeOperation.Read, cancellationToken) is { } owners
+            ? Restrict(context, context.ScopedSet<Shipment>(), owners)
+            : context.ScopedSet<Shipment>();
+
     /// <summary>Sefer erişilebilir şirkette ve okuma kapsamında mı (sürücü dahil)?</summary>
-    public static async Task<bool> CanReadTripAsync(LogisticsStoreContext context, Guid tripId, CancellationToken cancellationToken)
-    {
-        var trips = context.ScopedSet<Trip>().Where(t => t.Id == tripId);
-        return await OwnersAsync(context.Access, LogisticsModule.Entities.Trip, RecordScopeOperation.Read, cancellationToken) is { } owners
-            ? await Restrict(context, trips, owners).AnyAsync(cancellationToken)
-            : await trips.AnyAsync(cancellationToken);
-    }
+    public static async Task<bool> CanReadTripAsync(LogisticsStoreContext context, Guid tripId, CancellationToken cancellationToken) =>
+        await (await ReadableTripsAsync(context, cancellationToken)).AnyAsync(t => t.Id == tripId, cancellationToken);
 
     /// <summary>Sevkiyat erişilebilir şirkette ve okuma kapsamında mı (sürülen sefer dahil)?</summary>
-    public static async Task<bool> CanReadShipmentAsync(LogisticsStoreContext context, Guid shipmentId, CancellationToken cancellationToken)
-    {
-        var shipments = context.ScopedSet<Shipment>().Where(s => s.Id == shipmentId);
-        return await OwnersAsync(context.Access, LogisticsModule.Entities.Shipment, RecordScopeOperation.Read, cancellationToken) is { } owners
-            ? await Restrict(context, shipments, owners).AnyAsync(cancellationToken)
-            : await shipments.AnyAsync(cancellationToken);
-    }
+    public static async Task<bool> CanReadShipmentAsync(LogisticsStoreContext context, Guid shipmentId, CancellationToken cancellationToken) =>
+        await (await ReadableShipmentsAsync(context, cancellationToken)).AnyAsync(s => s.Id == shipmentId, cancellationToken);
 
     /// <summary>Seferin sorumlusu güncelleme kapsamında mı (sürücü bağı sayılmaz)?</summary>
     public static async Task<bool> OwnsTripAsync(LogisticsStoreContext context, Guid tripId, CancellationToken cancellationToken)

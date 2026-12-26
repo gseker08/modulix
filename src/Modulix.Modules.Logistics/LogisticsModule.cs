@@ -161,6 +161,24 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
     ];
 
     /// <summary>
+    /// Devre dışı bırakılan kişinin açık talep, sevkiyat ve seferleri devredilir (ADR-0004); kapananlar geçmiş olarak eski sorumlusunda kalır.
+    /// Alt kayıtlar (durak, masraf, teslim kanıtı, takip bağlantısı) üst kaydı izler.
+    /// </summary>
+    IReadOnlyList<OwnedRecordType> IModule.OwnedRecords { get; } =
+    [
+        new(Entities.TransportRequest, "açık taşıma talebi", new Dictionary<string, string> { ["status"] = Domain.TransportRequest.Statuses.New }),
+        new(Entities.Shipment, "açık sevkiyat", new Dictionary<string, string>
+        {
+            ["status"] = string.Join(',', Domain.Shipment.Statuses.Pending, Domain.Shipment.Statuses.Planned, Domain.Shipment.Statuses.Loading,
+                Domain.Shipment.Statuses.InTransit),
+        }),
+        new(Entities.Trip, "açık sefer", new Dictionary<string, string>
+        {
+            ["status"] = string.Join(',', Domain.Trip.Statuses.Planning, Domain.Trip.Statuses.Ready, Domain.Trip.Statuses.InProgress),
+        }),
+    ];
+
+    /// <summary>
     /// Masraf onaya gönderilebilir (ADR-0027 Dilim 4c): tutar ve para birimi kayıttan okunur. Firma masrafın onaylanmasını bir onay sürecine
     /// bağlayabilir (Ç6a.3); iş akışı onaylamadan önce onay kapısına sorar. Kayıt zaten kararla kilitlendiği için tutar onaydan sonra değişmez.
     /// </summary>

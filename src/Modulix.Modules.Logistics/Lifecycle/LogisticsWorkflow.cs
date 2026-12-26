@@ -131,9 +131,13 @@ internal sealed class LogisticsWorkflow(
         var actions = new List<LogisticsActionState>();
 
         // Kaydı okuyup değiştiremeyene (ör. sürücü, yalnız okuma hiyerarşisi) 403 alacağı eylem sunulmaz.
-        var writable = await CanActAsync(entityKey, id, cancellationToken);
-        foreach (var t in LogisticsTransitions.All.Where(t => writable && t.EntityKey == entityKey && granted.Contains(t.Permission)))
+        foreach (var t in LogisticsTransitions.All.Where(t => t.EntityKey == entityKey && granted.Contains(t.Permission)))
         {
+            if (!await CanActAsync(entityKey, id, t.Action, cancellationToken))
+            {
+                continue;
+            }
+
             var denied = !t.From.Contains(status) ? t.DeniedMessage : await PreconditionAsync(entityKey, id, t.Action, cancellationToken);
             var reasonRequired = t.RequiresReason || await ReasonRequiredAsync(entityKey, id, t.Action, cancellationToken);
             var warning = denied is null ? await WarningAsync(entityKey, id, t.Action, granted, cancellationToken) : null;
@@ -158,7 +162,7 @@ internal sealed class LogisticsWorkflow(
         }
 
         // Kademeli etkiler birincil kayıttan önce yazılır; yetki (izin ve kayıt kapsamı) baştan denetlenir.
-        if (!await access.HasPermissionAsync(transition.Permission, cancellationToken) || !await CanActAsync(entityKey, id, cancellationToken))
+        if (!await access.HasPermissionAsync(transition.Permission, cancellationToken) || !await CanActAsync(entityKey, id, transition.Action, cancellationToken))
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Workflow.NotAllowed);
         }
@@ -210,7 +214,9 @@ internal sealed class LogisticsWorkflow(
             return record;
         }
 
-        if (!await access.HasPermissionAsync(LogisticsModule.Permissions.ExpensesWrite, cancellationToken))
+        // Aktarım seferin sorumlusunun işidir; sürücü bağı yetmez.
+        if (!await access.HasPermissionAsync(LogisticsModule.Permissions.ExpensesWrite, cancellationToken)
+            || !await CanActAsync(LogisticsModule.Entities.TripExpense, id, action: null, cancellationToken))
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Workflow.NotAllowed);
         }
@@ -242,7 +248,7 @@ internal sealed class LogisticsWorkflow(
             return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Workflow.NotAllowed);
         }
 
-        if (!await CanActAsync(LogisticsModule.Entities.Trip, id, cancellationToken))
+        if (!await CanActAsync(LogisticsModule.Entities.Trip, id, action: null, cancellationToken))
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Workflow.NotAllowed);
         }
@@ -519,12 +525,15 @@ internal sealed class LogisticsWorkflow(
     /// Kullanıcı bu kaydın eylemlerini yapabilir mi: talep, sevkiyat ve seferde yalnız sorumlu üzerinden güncelleme kapsamı; masrafta seferin
     /// sorumlusu (sürücü karar veremez).
     /// </summary>
-    private async Task<bool> CanActAsync(string entityKey, Guid id, CancellationToken cancellationToken)
+    private async Task<bool> CanActAsync(string entityKey, Guid id, string? action, CancellationToken cancellationToken)
     {
         if (entityKey == LogisticsModule.Entities.TripExpense)
         {
             var tripId = await context.ScopedSet<TripExpense>().Where(e => e.Id == id).Select(e => e.TripId).SingleOrDefaultAsync(cancellationToken);
-            return await LogisticsOwnerScope.OwnsTripAsync(context, tripId, cancellationToken);
+            // Reddedilen masrafı yeniden onaya göndermek sürücünün de işidir; karar ve aktarım seferin sorumlusunundur.
+            return action == LogisticsActions.Resubmit
+                ? await LogisticsOwnerScope.CanUpdateTripAsync(context, tripId, cancellationToken)
+                : await LogisticsOwnerScope.OwnsTripAsync(context, tripId, cancellationToken);
         }
 
         var owner = entityKey switch

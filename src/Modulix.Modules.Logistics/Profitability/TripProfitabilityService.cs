@@ -329,7 +329,8 @@ internal sealed class TripProfitabilityService(
                 [new RecordFieldError("to", LogisticsMessages.Profitability.RangeTooLong(ProfitabilityRange.MaxDays.ToString(CultureInfo.InvariantCulture)).Text)]));
         }
 
-        IQueryable<Trip> trips = context.ScopedSet<Trip>()
+        // Rapora okunabilen seferler (sürücü dahil) girer; görünen seferin navlun ve masraf toplamları bölünmez.
+        IQueryable<Trip> trips = (await LogisticsOwnerScope.ReadableTripsAsync(context, cancellationToken))
             .Where(t => t.Status == Trip.Statuses.Completed && t.PlannedStart >= from && t.PlannedStart <= to);
 
         List<TripHead> heads = await trips

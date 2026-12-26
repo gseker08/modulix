@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using System.Net.Mail;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Contracts.Tenancy;
@@ -50,9 +51,12 @@ internal sealed class TrackingLinks(
             return RecordResult<TrackingLinkStatusDto>.Fail(shipment.Error!);
         }
 
-        var active = await context.Data.Set<ShipmentTrackingLink>().AsNoTracking()
-            .Where(l => l.ShipmentId == shipmentId && l.RevokedAt == null && l.NotifiedStatus == null)
-            .Select(l => new { l.CreatedAt, l.NotifyEmail }).FirstOrDefaultAsync(cancellationToken);
+        // Bağlantı yalnız sevkiyatın sorumlusuna görünür: sevkiyatı başka yoldan okuyana (sürücü) "etkin bağlantı yok" denir.
+        var active = !await OwnsShipmentAsync(shipment.Value!, RecordScopeOperation.Read, cancellationToken)
+            ? null
+            : await context.Data.Set<ShipmentTrackingLink>().AsNoTracking()
+                .Where(l => l.ShipmentId == shipmentId && l.RevokedAt == null && l.NotifiedStatus == null)
+                .Select(l => new { l.CreatedAt, l.NotifyEmail }).FirstOrDefaultAsync(cancellationToken);
         bool notifyEnabled = active?.NotifyEmail is not null;
 
         // Adres kişisel veridir: yalnız sevkiyat yazma iznine sahip olana döner; okuyana yalnız bildirimin açık olduğu söylenir.
@@ -73,6 +77,11 @@ internal sealed class TrackingLinks(
         if (!shipment.IsSuccess)
         {
             return RecordResult<TrackingLinkIssuedDto>.Fail(shipment.Error!);
+        }
+
+        if (!await OwnsShipmentAsync(shipment.Value!, RecordScopeOperation.Update, cancellationToken))
+        {
+            return RecordResult<TrackingLinkIssuedDto>.Fail(RecordErrorCode.PermissionDenied, ServerMessages.Record.PermissionDenied);
         }
 
         if (!await TrackingSetting.IsEnabledAsync(settings, cancellationToken))
@@ -132,6 +141,12 @@ internal sealed class TrackingLinks(
             return RecordResult<bool>.Fail(shipment.Error!);
         }
 
+        // Bağlantının var olup olmadığı yanıttan anlaşılmaz: sorumlu kapsamında olmayan baştan reddedilir.
+        if (!await OwnsShipmentAsync(shipment.Value!, RecordScopeOperation.Update, cancellationToken))
+        {
+            return RecordResult<bool>.Fail(RecordErrorCode.PermissionDenied, ServerMessages.Record.PermissionDenied);
+        }
+
         try
         {
             return await pipeline.RunAtomicAsync(async ct =>
@@ -166,6 +181,12 @@ internal sealed class TrackingLinks(
             return RecordResult<bool>.Fail(shipment.Error!);
         }
 
+        // Bağlantının var olup olmadığı yanıttan anlaşılmaz: sorumlu kapsamında olmayan baştan reddedilir.
+        if (!await OwnsShipmentAsync(shipment.Value!, RecordScopeOperation.Update, cancellationToken))
+        {
+            return RecordResult<bool>.Fail(RecordErrorCode.PermissionDenied, ServerMessages.Record.PermissionDenied);
+        }
+
         try
         {
             return await pipeline.RunAtomicAsync(ct => RevokeCoreAsync(shipmentId, ct), cancellationToken);
@@ -175,6 +196,12 @@ internal sealed class TrackingLinks(
             slot.Clear();
         }
     }
+
+    /// <summary>Sevkiyatın sorumlusu (sürücü bağı hariç) işlemin kapsamında mı?</summary>
+    private Task<bool> OwnsShipmentAsync(RecordData shipment, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.OwnsAsync(
+            context.Access, LogisticsModule.Entities.Shipment,
+            Guid.TryParse(shipment.Values["ownerId"]?.GetValue<string>(), out Guid owner) ? owner : null, operation, cancellationToken);
 
     /// <summary>Sevkiyatın bütün etkin bağlantılarını (ana ve e-posta bildirimi) boru hattıyla iptal eder.</summary>
     private async Task<RecordResult<bool>> RevokeCoreAsync(Guid shipmentId, CancellationToken cancellationToken)

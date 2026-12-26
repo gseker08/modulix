@@ -34,7 +34,10 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
 
     protected override bool ChecksScopeOnCreate => true;
 
-    /// <summary>Sürücü masraf açar, bekleyen ya da reddedilmiş masrafı ve fişini düzenler; karar komutları seferin sorumlusuna aittir.</summary>
+    /// <summary>
+    /// Sürücü masraf açar, bekleyen ya da reddedilmiş masrafı ve fişini düzenler, reddedileni yeniden onaya gönderir; onay, ret ve aktarım seferin
+    /// sorumlusuna aittir.
+    /// </summary>
     protected override Task<bool> CanWriteAsync(TripExpense entity, CancellationToken cancellationToken) =>
         LogisticsOwnerScope.CanUpdateTripAsync(Context, entity.TripId, cancellationToken);
 
@@ -121,7 +124,9 @@ internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : Lo
         {
             if (Context.Gate.Status is { } status)
             {
-                if (!Context.Gate.Cascade && !await LogisticsOwnerScope.OwnsTripAsync(Context, entity.TripId, cancellationToken))
+                // "Beklemede"ye dönüş yeniden göndermedir ve sürücüye de açıktır (güncelleme kapsamı yukarıda denetlendi).
+                if (!Context.Gate.Cascade && status != TripExpense.Statuses.Pending
+                    && !await LogisticsOwnerScope.OwnsTripAsync(Context, entity.TripId, cancellationToken))
                 {
                     throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
                 }
