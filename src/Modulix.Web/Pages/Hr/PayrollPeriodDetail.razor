@@ -151,20 +151,20 @@
                                 </div>
                             </div>
 
-                            <table class="table record-table">
+                            <table class="table record-table mt-3">
                                 <caption class="visually-hidden">@Texts.Get("hr.payroll.payment.new")</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col"><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.all")" checked="@AllPicked" disabled="@busy" @onchange="e => PickAll((bool)(e.Value ?? false))" /></th>
-                                        <th scope="col">@Texts.Get("hr.leave.col.employee")</th>
-                                        <th scope="col">@Texts.Get("hr.payroll.payment.payable")</th>
-                                        <th scope="col">@Texts.Get("hr.payroll.payment.paid-amount")</th>
-                                        <th scope="col">@Texts.Get("hr.payroll.payment.remaining")</th>
-                                        <th scope="col">@Texts.Get("hr.payroll.payment.this-amount")</th>
+                                        <th scope="col"><AppIcon Name="user" Size="14" /> @Texts.Get("hr.leave.col.employee")</th>
+                                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.payment.payable")</th>
+                                        <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("hr.payroll.payment.paid-amount")</th>
+                                        <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("hr.payroll.payment.remaining")</th>
+                                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.payment.this-amount")</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach (var row in payRows)
+                                    @foreach (var row in payRows.Where(r => r.Line.Remaining > 0m))
                                     {
                                         <tr @key="row">
                                             <td><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.row", row.Line.EmployeeName)" checked="@row.Selected" disabled="@(busy || !row.Payable)" @onchange="e => row.Selected = (bool)(e.Value ?? false)" /></td>
@@ -193,6 +193,10 @@
                                     }
                                 </tbody>
                             </table>
+                            @if (payRows.Count(r => r.Line.Remaining == 0m && r.Line.Paid > 0m) is > 0 and var completed)
+                            {
+                                <p class="text-muted">@Texts.Get("hr.payroll.payment.completed-count", completed)</p>
+                            }
                             <FieldError Field="lines" Errors="paymentErrors" />
                             <p role="status" aria-live="polite">@Texts.Get("hr.payroll.payment.selected-total", PayrollLabels.Money(payRows.Where(r => r.Selected).Sum(r => r.Amount ?? 0m)), payRows.Count(r => r.Selected))</p>
                             <div class="list-toolbar">
@@ -212,15 +216,15 @@
                                 <caption class="visually-hidden">@Texts.Get("hr.payroll.payment.history")</caption>
                                 <thead>
                                     <tr>
-                                        <th scope="col">@Texts.Get("hr.payroll.payment.date")</th>
-                                        <th scope="col">@Texts.Get("hr.payroll.payment.method")</th>
-                                        <th scope="col">@Texts.Get("hr.payroll.payment.people")</th>
-                                        <th scope="col">@Texts.Get("hr.payroll.col.amount")</th>
+                                        <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("hr.payroll.payment.date")</th>
+                                        <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("hr.payroll.payment.method")</th>
+                                        <th scope="col"><AppIcon Name="users" Size="14" /> @Texts.Get("hr.payroll.payment.people")</th>
+                                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.col.amount")</th>
                                         @if (payment.AccountingAvailable)
                                         {
-                                            <th scope="col">@Texts.Get("hr.payroll.payment.payment-entry")</th>
+                                            <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("hr.payroll.payment.payment-entry")</th>
                                         }
-                                        <th scope="col">@Texts.Get("common.field.status")</th>
+                                        <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("common.field.status")</th>
                                         <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                     </tr>
                                 </thead>
@@ -264,7 +268,7 @@
 
                         @if (payment.Payments.FirstOrDefault(p => p.Id == undoingId && !p.Cancelled) is { } undoEntry)
                         {
-                            <div class="form-grid">
+                            <div class="form-grid mt-3">
                                 <div class="span-6">
                                     <label class="form-label required" for="pd-undo-reason">@Texts.Get("hr.payroll.payment.undo-reason")</label>
                                     <input id="pd-undo-reason" class="form-control" maxlength="500" @bind="undoReason" @bind:event="oninput" />

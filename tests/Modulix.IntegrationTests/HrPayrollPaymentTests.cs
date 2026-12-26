@@ -726,6 +726,36 @@ public class HrPayrollPaymentTests(ModulixApiFactory factory) : IClassFixture<Mo
     }
 
     [Fact]
+    public async Task A_partly_paid_period_marked_paid_by_an_older_version_cannot_be_overpaid()
+    {
+        var s = await SetUpAsync(accounting: false);
+        using var admin = await LoginAsync(s.Admin);
+        var (period, bora, _) = await TwoLinePeriodAsync(admin, s);
+        Guid partId = await PaymentIdAsync(await PayAsync(admin, period.Id, period.Version, PayDay, "bank", new PayrollPaymentLineAmount(bora, 100m)));
+        decimal total = (await StatusAsync(admin, period.Id)).Total;
+
+        // Yayın penceresi: eski sürüm kayıtlı kısmi ödemeyi görmeden dönemi ödenmiş işaretler.
+        using (IServiceScope scope = factory.OpenScope(s.TenantId))
+        {
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            await db.Set<PayrollPeriod>().Where(p => p.Id == period.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(p => p.PaidOn, PayDay).SetProperty(p => p.PaymentMethod, "bank"));
+        }
+
+        var status = await StatusAsync(admin, period.Id);
+        Assert.Equal(("paid", 0m), (status.State, status.Remaining));
+        Assert.Equal((total - 100m, true), (status.Payments.Single(p => p.Legacy).Amount, status.Payments.Single(p => p.Legacy).Id == period.Id));
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await PayAsync(admin, period.Id, status.Version, PayDay, "bank", new PayrollPaymentLineAmount(bora, 1m))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await UndoAsync(admin, period.Id, status.Version, "Kısmi", partId)).StatusCode);
+
+        var undo = await UndoAsync(admin, period.Id, status.Version, "Eski", period.Id);
+        Assert.True(undo.StatusCode == HttpStatusCode.OK, await undo.Content.ReadAsStringAsync());
+        var after = await StatusAsync(admin, period.Id);
+        Assert.Equal(("partial", 100m, total - 100m), (after.State, after.Paid, after.Remaining));
+    }
+
+    [Fact]
     public async Task The_bank_list_follows_remaining_amounts_and_each_payment()
     {
         var s = await SetUpAsync(accounting: false);
@@ -749,15 +779,46 @@ public class HrPayrollPaymentTests(ModulixApiFactory factory) : IClassFixture<Mo
 
         // Satır denetiminde kilit sonuçları (tutarlar) zaten vardır; burada liste indirmeleri ve ödeme kayıtları denetlenir.
         var lineAudit = (await admin.GetFromJsonAsync<AuditPageResponse>("/api/audit?entityKey=hr.payroll-line&pageSize=100"))!.Items;
-        var downloads = lineAudit.Where(e => e.Changes.Any(c => c.Field == "format")).Select(e => JsonSerializer.Serialize(e)).ToList();
+        var downloads = lineAudit.Where(e => e.Changes.Any(c => c.Field == "format")).ToList();
         Assert.Equal(2, downloads.Count);
         var paymentAudit = (await admin.GetFromJsonAsync<AuditPageResponse>("/api/audit?entityKey=hr.payroll-payment&pageSize=100"))!.Items;
         Assert.NotEmpty(paymentAudit);
-        string audit = string.Join('\n', downloads.Concat(paymentAudit.Select(e => JsonSerializer.Serialize(e.Changes))));
-        Assert.DoesNotContain(Iban, audit, StringComparison.Ordinal);
-        Assert.DoesNotContain("75.5", audit, StringComparison.Ordinal);
-        Assert.DoesNotContain("28075", audit, StringComparison.Ordinal);
-        Assert.DoesNotContain("amount", audit, StringComparison.OrdinalIgnoreCase);
+        Assert.All(downloads.Concat(paymentAudit), e => AssertNoAmountOrIban(JsonSerializer.SerializeToNode(e.Changes)));
+    }
+
+    /// <summary>Alan adlarında tutar, değerlerde tutar ya da IBAN aranır; kimlik ve zaman damgaları (rastlantısal rakam dizileri) atlanır.</summary>
+    private static void AssertNoAmountOrIban(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject values:
+                foreach ((string name, JsonNode? value) in values)
+                {
+                    Assert.DoesNotContain("amount", name, StringComparison.OrdinalIgnoreCase);
+                    AssertNoAmountOrIban(value);
+                }
+
+                break;
+            case JsonArray items:
+                foreach (JsonNode? item in items)
+                {
+                    AssertNoAmountOrIban(item);
+                }
+
+                break;
+            case JsonValue value:
+                string text = value.ToString();
+                if (!Guid.TryParse(text, out _) && !DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, out _))
+                {
+                    Assert.DoesNotContain(Iban, text, StringComparison.Ordinal);
+                    Assert.DoesNotContain("amount", text, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("28075", text, StringComparison.Ordinal);
+                    Assert.DoesNotContain("75.5", text, StringComparison.Ordinal);
+                    Assert.DoesNotContain("75,5", text, StringComparison.Ordinal);
+                }
+
+                break;
+        }
     }
 
     [Fact]
@@ -787,7 +848,7 @@ public class HrPayrollPaymentTests(ModulixApiFactory factory) : IClassFixture<Mo
         ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
         var events = await db.Set<OutboxMessage>().AsNoTracking().Where(m => m.EntityKey == "hr.payroll-payment").ToListAsync();
         Assert.NotEmpty(events);
-        Assert.All(events, m => Assert.False(m.Payload.Contains("28075") || m.Payload.Contains(Iban) || m.Payload.Contains("amount")));
+        Assert.All(events, m => AssertNoAmountOrIban(JsonNode.Parse(m.Payload)));
     }
 
     [Fact]

@@ -134,13 +134,21 @@ public sealed class PayrollDemoPart : IDemoSeedPart
         // Ödeme günü izleyen ayın beşidir; henüz gelmediyse bugün.
         DateOnly today = DateOnly.Parse(status["today"]!.GetValue<string>(), CultureInfo.InvariantCulture);
         DateOnly payDay = month.AddMonths(1).AddDays(4);
-        await payer.PostAsync($"{url}/payments", new
+        try
         {
-            version = status["version"]!.GetValue<long>(),
-            paidOn = (payDay > today ? today : payDay).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            method = "bank",
-            lines,
-        }, ct);
+            await payer.PostAsync($"{url}/payments", new
+            {
+                version = status["version"]!.GetValue<long>(),
+                paidOn = (payDay > today ? today : payDay).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                method = "bank",
+                lines,
+            }, ct);
+        }
+        catch (DemoSeedException exception)
+        {
+            // Ödeme yazılamazsa örnek dönem ödenmemiş kalır; veri yüklemesi sürer.
+            context.Services.GetRequiredService<ILogger<PayrollDemoPart>>().LogWarning("Örnek bordro ödemesi yazılamadı: {Reason}", exception.Message);
+        }
     }
 
     private static bool HasOwnDue(JsonNode status) =>

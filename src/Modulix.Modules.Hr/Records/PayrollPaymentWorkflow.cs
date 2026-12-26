@@ -64,6 +64,8 @@ internal static class PayrollPaymentWorkflowMessages
 
     public static ServerMessage AlreadyCancelled => ServerMessage.Of("hr.server.payroll.payment-already-cancelled", "Bu ödeme zaten geri alınmış.");
 
+    public static ServerMessage LegacyFirst => ServerMessage.Of("hr.server.payroll.payment-legacy-first", "Önce eski ödemeyi geri alın.");
+
     public static ServerMessage WorkflowOnly => ServerMessage.Of("hr.server.payroll.payment-workflow-only", "Bordro ödemesi yalnızca ödeme ve geri alma işlemleriyle değişir.");
 
     public static ServerMessage BankListCash => ServerMessage.Of("hr.server.payroll.bank-list-cash", "Kasa ödemesinin banka listesi alınamaz.");
@@ -77,31 +79,38 @@ internal static class PayrollPaymentWorkflowMessages
 internal sealed partial class PayrollWorkflow
 {
     /// <summary>
-    /// Dönemin ödeme görünümü: bordro satırları, bütün ödemeler ve satırları. "Eski tam ödeme": dönem ödenmiş işaretli ama geçerli ödeme kaydı yok;
-    /// o zaman her ödenebilir satır tamamen ödenmiş sayılır.
+    /// Dönemin ödeme görünümü: bordro satırları, bütün ödemeler ve satırları. Ödenmiş işaretli (PaidOn dolu) dönemde kalan yoktur; geçerli ödeme
+    /// kayıtlarının karşılamadığı tutar "eski ödeme"dir (kayıt öncesi ya da eski sürümün toplu işaretlemesi).
     /// </summary>
     private sealed record PaymentState(PayrollPeriod Period, List<PayrollLine> Lines, List<PayrollPayment> Payments, List<PayrollPaymentLine> PaymentLines)
     {
-        public bool Legacy => Period.PaidOn is not null && !Payments.Any(p => p.Status == PayrollPayment.Statuses.Active);
+        /// <summary>Geçerli ödeme kayıtlarının satır başına toplamı (bir kez hesaplanır).</summary>
+        private Dictionary<Guid, decimal> Recorded { get; } = PaymentLines
+            .Where(l => Payments.Any(p => p.Id == l.PaymentId && p.Status == PayrollPayment.Statuses.Active))
+            .GroupBy(l => l.PayrollLineId)
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
+
+        private bool MarkedPaid => Period.PaidOn is not null;
+
+        private bool HasActive => Payments.Any(p => p.Status == PayrollPayment.Statuses.Active);
+
+        public bool Legacy => MarkedPaid && (!HasActive || Lines.Any(l => Due(l) > Recorded.GetValueOrDefault(l.Id)));
+
+        /// <summary>Eski ödemenin satır tutarları: ödenebilirden kayıtlı ödemeler düşülür.</summary>
+        public Dictionary<Guid, decimal> LegacyAmounts() => Lines
+            .Select(l => (l.Id, Amount: Due(l) - Recorded.GetValueOrDefault(l.Id)))
+            .Where(l => l.Amount > 0m)
+            .ToDictionary(l => l.Id, l => l.Amount);
 
         public static decimal Due(PayrollLine line) => Math.Max(line.NetPay, 0m);
 
-        public decimal PaidOf(PayrollLine line)
-        {
-            if (Legacy)
-            {
-                return Due(line);
-            }
-
-            HashSet<Guid> active = [.. Payments.Where(p => p.Status == PayrollPayment.Statuses.Active).Select(p => p.Id)];
-            return PaymentLines.Where(l => l.PayrollLineId == line.Id && active.Contains(l.PaymentId)).Sum(l => l.Amount);
-        }
+        public decimal PaidOf(PayrollLine line) => MarkedPaid ? Due(line) : Recorded.GetValueOrDefault(line.Id);
 
         public decimal Remaining(PayrollLine line) => Math.Max(Due(line) - PaidOf(line), 0m);
 
         /// <summary>Ödeme durumu: <c>none</c>, <c>partial</c> ya da <c>paid</c>.</summary>
-        public string State => Legacy ? "paid"
-            : !Payments.Any(p => p.Status == PayrollPayment.Statuses.Active) ? "none"
+        public string State => MarkedPaid ? "paid"
+            : !HasActive ? "none"
             : Lines.All(l => Remaining(l) == 0m) ? "paid" : "partial";
     }
 
@@ -143,14 +152,15 @@ internal sealed partial class PayrollWorkflow
             p.Status == PayrollPayment.Statuses.Cancelled, p.CancelReason, numbers.GetValueOrDefault(p.Id)?.Number, false))];
         if (state.Legacy)
         {
+            Dictionary<Guid, decimal> legacyAmounts = state.LegacyAmounts();
             payments.Add(new PayrollPaymentEntryDto(
-                period.Id, period.PaidOn!.Value, period.PaymentMethod!, state.Lines.Count(l => PaymentState.Due(l) > 0m), state.Lines.Sum(PaymentState.Due),
+                period.Id, period.PaidOn!.Value, period.PaymentMethod!, legacyAmounts.Count, legacyAmounts.Values.Sum(),
                 false, null, journals.Payment?.Number, true));
         }
 
         string? paymentNumber = payments.LastOrDefault(p => !p.Cancelled)?.JournalNumber;
         bool missingEntry = state.Payments.Any(p => p.Status == PayrollPayment.Statuses.Active && !numbers.ContainsKey(p.Id))
-            || (state.Legacy && journals.Payment is null && state.Lines.Any(l => PaymentState.Due(l) > 0m));
+            || (state.Legacy && journals.Payment is null && state.LegacyAmounts().Count > 0);
         bool canGenerate = locked && journals.Available && (journals.Accrual is null || missingEntry)
             && await context.Access.HasPermissionAsync(HrModule.Permissions.PayrollManage, cancellationToken);
 
@@ -225,7 +235,7 @@ internal sealed partial class PayrollWorkflow
                 (Guid?)p.Id, p.PaidOn, p.Method, state.PaymentLines.Where(l => l.PaymentId == p.Id).Sum(l => l.Amount), written.GetValueOrDefault(p.Id))));
             if (state.Legacy)
             {
-                targets.Add((null, period.PaidOn!.Value, period.PaymentMethod!, state.Lines.Sum(PaymentState.Due), journals.Payment));
+                targets.Add((null, period.PaidOn!.Value, period.PaymentMethod!, state.LegacyAmounts().Values.Sum(), journals.Payment));
             }
 
             bool anyNewEntry = journals.Accrual is null && accrual.Outcome == PayrollJournalOutcome.Posted;
@@ -438,8 +448,14 @@ internal sealed partial class PayrollWorkflow
                 return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, ServerMessages.Record.ConcurrencyVersion(version, period.Version));
             }
 
+            // Eski ödeme dururken kayıtlı ödeme geri alınamaz: dönemin "ödendi" işareti silinir ve eski ödemenin tutarı yeniden ödenebilir olurdu.
+            if (!legacy && state.Legacy)
+            {
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollPaymentWorkflowMessages.LegacyFirst);
+            }
+
             Dictionary<Guid, decimal> amounts = legacy
-                ? state.Lines.Where(l => PaymentState.Due(l) > 0m).ToDictionary(l => l.Id, PaymentState.Due)
+                ? state.LegacyAmounts()
                 : state.PaymentLines.Where(l => l.PaymentId == paymentId).ToDictionary(l => l.PayrollLineId, l => l.Amount);
             if ((await OwnLineIdsAsync(periodId, ct)).Overlaps(amounts.Keys))
             {
@@ -508,7 +524,7 @@ internal sealed partial class PayrollWorkflow
             }
 
             amounts = legacy
-                ? state.Lines.Where(l => PaymentState.Due(l) > 0m).ToDictionary(l => l.Id, PaymentState.Due)
+                ? state.LegacyAmounts()
                 : state.PaymentLines.Where(l => l.PaymentId == id).ToDictionary(l => l.PayrollLineId, l => l.Amount);
         }
 
