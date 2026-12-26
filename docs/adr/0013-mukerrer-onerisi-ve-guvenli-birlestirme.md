@@ -117,6 +117,9 @@ Birleştirme **sözleşmesi** çekirdekte (`IMergeableRecordStore`, `MergeReques
 
 - Mükerrer önerisi yalnızca CRM kayıtlarını ve (vergi numarası için) ortak taraf kaydını arar; kişi için ortak kişi (CRM'siz) araması yoktur, o yüzden arayüzde kişi için "Bu kaydı kullan" yoktur (API'de `personId` ile mümkün).
 - Ünvan benzerliği basit bir ön-ek/eşitlik kuralıdır (bulanık/yazım hatası eşleşmesi yok); olası eşleşmeler kaçabilir, yanlış pozitifler kullanıcı kararına bırakılır. Arama, ünvandaki en uzun sözcükle yapılır.
+- İletişim tercihindeki "son bilinen" taraf/kişi kimliği (`CommunicationEntities`) birleştirmede eski kimlikte kalır; izin kararı adres üzerinden verildiği için davranış değişmez.
+- Aynı sözleşmede kaynak ve hedef ayrı taraf satırlarıysa birleştirme sonrası aynı taraf iki satırda görünür (benzersiz dizin yok, tekilleştirilmez).
+- Engel ve etki metinleri, ilgili modülde yetkisi olmayan birleştiriciye kayıt türünü ve sayısını söyler (ör. iki kişinin de çalışan kartı var); ad, tutar ve kayıt içeriği verilmez. Bilinçli kabul: engelin anlaşılması için gereklidir, birleştirme izni hazır hiçbir role verilmez.
 - Başvuru taşımada hedefin eksik ilişki rolü (taşıyıcı, ithalatçı...) eklenmez; taşınan kayıt sonraki düzenlemede rol denetimine takılabilir.
 - Önizleme/plan ile kayıt arasında kaynağa açılan yeni başvuru taşınmaz; yabancı anahtar varsa birleştirme 409 ile reddedilir, yoksa (ör. pazarlama teslimatı) eski kimlikte kalır.
 - Taşınan kayıt başına audit satırı ve olay yoktur.

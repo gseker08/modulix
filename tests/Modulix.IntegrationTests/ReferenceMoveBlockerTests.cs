@@ -1,16 +1,22 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
+using Modulix.Shared.Accounting;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Logistics;
 using Modulix.Shared.Records;
+using Modulix.Shared.Settings;
+using CrmPermissions = Modulix.Modules.Crm.CrmModule.Permissions;
+using RecordScope = Modulix.Core.Contracts.Authorization.RecordScope;
 
 namespace Modulix.IntegrationTests;
 
@@ -56,7 +62,7 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
             await RecordAsync(client, "logistics.transport-request", Cargo(pair.From)),
         };
 
-        await AssertBlockedAsync(client, Companies, pair.Source.Id, pair.Target.Id, records,
+        await AssertBlockedAsync(client, client, Companies, pair.Source.Id, pair.Target.Id, records,
             "Cari hesap: 1 cari", "Güzergâh: 1 etkin", "Taşıyıcı anlaşması: 1 anlaşma", "Vekâlet: 1 kayıtta", "Gümrük beyannamesi: 1 kayıtta");
     }
 
@@ -72,7 +78,7 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
             await TermsAsync(client, pair.To, "2026-01-01", number: "kn-1"),
         };
 
-        await AssertBlockedAsync(client, Companies, pair.Source.Id, pair.Target.Id, records, "Taşıyıcı anlaşması: 1 anlaşma");
+        await AssertBlockedAsync(client, client, Companies, pair.Source.Id, pair.Target.Id, records, "Taşıyıcı anlaşması: 1 anlaşma");
     }
 
     [Fact]
@@ -89,7 +95,7 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
             records.Add(await RecordAsync(client, "logistics.driver", new JsonObject { ["personId"] = person.ToString() }));
         }
 
-        await AssertBlockedAsync(client, Contacts, source.Id, target.Id, records, "Çalışan kartı:", "Sürücü kartı:");
+        await AssertBlockedAsync(client, client, Contacts, source.Id, target.Id, records, "Çalışan kartı:", "Sürücü kartı:");
     }
 
     [Fact]
@@ -102,7 +108,8 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
         var employee = await EmployeeAsync(client, source.PersonId!.Value);
         var driver = await RecordAsync(client, "logistics.driver", new JsonObject { ["personId"] = source.PersonId.ToString() });
 
-        await MergeAsync(client, Contacts, source.Id, target.Id);
+        var preview = await MergeAsync(client, Contacts, source.Id, target.Id);
+        AssertImpacts(preview, ("çalışan kartı", 1), ("sürücü kartı", 1));
 
         foreach (var record in new[] { employee, driver })
         {
@@ -127,6 +134,14 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
         var foreignPair = await PairAsync(foreign, "Yabancı");
         var foreignRecords = new[] { await AccountAsync(foreign, foreignPair.From), await LaneAsync(foreign, foreignPair.From) };
 
+        // Otomatik yevmiye: kesilen fatura ve tahsilat fiş üretir; birleştirme bunlara dokunmaz.
+        var setting = (await client.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(x => x.Key == "accounting.journal.auto-post");
+        var saved = await client.PutAsJsonAsync("/api/settings",
+            new SaveSettingsRequest(new Dictionary<string, SettingWriteDto> { [setting.Key] = new("true", setting.Version) }));
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        var template = await client.PostAsJsonAsync("/api/accounting/ledger-accounts/load-template", new LoadLedgerTemplateRequest(null));
+        Assert.True(template.StatusCode == HttpStatusCode.OK, await template.Content.ReadAsStringAsync());
+
         // Aynı para birimi farklı şirkette, aynı şirkette farklı para biriminde cari çakışmaz.
         var account = await AccountAsync(client, pair.From);
         await AccountAsync(client, pair.To, "USD");
@@ -134,7 +149,22 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
         var invoice = await RecordAsync(client, "accounting.sales-invoice", new JsonObject
         {
             ["accountId"] = account.Id.ToString(), ["invoiceDate"] = "2026-03-10",
+            ["lines"] = new JsonArray(new JsonObject { ["name"] = "Hizmet", ["quantity"] = 1m, ["unitPrice"] = 100m, ["taxRatePercent"] = 20m }),
         });
+        var issued = await client.PostAsJsonAsync($"/api/accounting/sales-invoices/{invoice.Id}/issue", new IssueInvoiceRequest(invoice.Version));
+        Assert.True(issued.StatusCode == HttpStatusCode.OK, await issued.Content.ReadAsStringAsync());
+        invoice = (await issued.Content.ReadFromJsonAsync<IssueInvoiceResponse>())!.Invoice;
+        var receipt = await RecordAsync(client, "accounting.receipt", new JsonObject
+        {
+            ["accountId"] = account.Id.ToString(), ["paymentDate"] = "2026-03-11", ["amount"] = 120m, ["method"] = "bank",
+            ["allocations"] = new JsonArray(new JsonObject { ["invoiceId"] = invoice.Id.ToString(), ["amount"] = 120m }),
+        });
+        var financial = new List<RecordResponse> { receipt };
+        foreach (var sourceId in new[] { invoice.Id, receipt.Id })
+        {
+            financial.Add(Assert.Single(
+                (await client.GetFromJsonAsync<RecordPageResponse>($"/api/records/accounting.journal-entry?sourceId={sourceId}"))!.Items));
+        }
 
         // Pasif güzergâh ve kesişmeyen anlaşma dönemi engel değildir.
         var lane = await LaneAsync(client, pair.From);
@@ -145,6 +175,10 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
         await LaneAsync(client, pair.To);
         var terms = await TermsAsync(client, pair.From, "2024-01-01", "2024-12-31", "A-1");
         await TermsAsync(client, pair.To, "2026-01-01", number: "A-2");
+        var passiveTerms = await TermsAsync(client, pair.From, "2026-02-01", number: "A-3");
+        var deactivated = await client.PutAsJsonAsync($"/api/records/logistics.carrier-terms/{passiveTerms.Id}",
+            new RecordWriteRequest(new JsonObject { ["isActive"] = false }, passiveTerms.Version));
+        Assert.True(deactivated.IsSuccessStatusCode, await deactivated.Content.ReadAsStringAsync());
 
         var cargo = Cargo(pair.From);
         cargo["senderPartyId"] = pair.From.ToString();
@@ -166,6 +200,8 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
             new JsonObject { ["personId"] = person.Id.ToString(), ["carrierPartyId"] = pair.From.ToString(), ["driverType"] = "subcontracted" });
         var attorney = await AttorneyAsync(client, pair.From, third.From);
         var declaration = await DeclarationAsync(client, "TASI-1", third.From, pair.From);
+        var brokerAttorney = await AttorneyAsync(client, third.From, pair.From);
+        var importerDeclaration = await DeclarationAsync(client, "TASI-2", pair.From, third.From);
         var item = await RecordAsync(client, "warehouse.stock-item", new JsonObject { ["code"] = "BIR-1", ["name"] = "Ürün" });
         var lot = await RecordAsync(client, "warehouse.lot", new JsonObject
         {
@@ -179,6 +215,7 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
             (shipment, ["customerPartyId", "senderPartyId", "receiverPartyId"]),
             (trip, ["carrierPartyId"]), (expense, ["supplierPartyId"]), (driver, ["carrierPartyId"]),
             (attorney, ["importerPartyId"]), (declaration, ["brokerPartyId"]), (lot, ["ownerPartyId", "billToPartyId"]),
+            (passiveTerms, ["carrierPartyId"]), (brokerAttorney, ["brokerPartyId"]), (importerDeclaration, ["importerPartyId"]),
         ];
         var before = new List<RecordResponse>();
         foreach (var (record, _) in moved)
@@ -187,9 +224,19 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
         }
 
         invoice = await ReadAsync(client, invoice);
+        for (var i = 0; i < financial.Count; i++)
+        {
+            financial[i] = await ReadAsync(client, financial[i]);
+        }
 
         var preview = await MergeAsync(client, Companies, pair.Source.Id, pair.Target.Id);
-        Assert.Contains(preview.Impacts, i => i.Label == "cari hesap başvurusu yeni kayda taşınır" && i.Count == 1);
+        AssertImpacts(preview,
+            ("cari hesap", 1), ("güzergâh", 1), ("taşıyıcı anlaşması", 2),
+            ("taşıma talebi (müşteri)", 1), ("taşıma talebi (gönderen)", 1), ("taşıma talebi (alıcı)", 1),
+            ("sevkiyat (müşteri)", 1), ("sevkiyat (gönderen)", 1), ("sevkiyat (alıcı)", 1),
+            ("sefer (taşıyıcı)", 1), ("sefer masrafı (tedarikçi)", 1), ("sürücü (taşıyıcı)", 1),
+            ("vekâlet (ithalatçı)", 1), ("vekâlet (müşavir)", 1), ("gümrük beyannamesi (ithalatçı)", 1),
+            ("gümrük beyannamesi (müşavir)", 1), ("parti (malik)", 1), ("parti (faturalanan taraf)", 1));
 
         for (var i = 0; i < moved.Length; i++)
         {
@@ -205,6 +252,12 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
         var invoiceAfter = await ReadAsync(client, invoice);
         Assert.Equal(invoice.Version, invoiceAfter.Version);
         Assert.True(JsonNode.DeepEquals(invoice.Values, invoiceAfter.Values), invoiceAfter.Values.ToJsonString());
+        foreach (var record in financial)
+        {
+            var after = await ReadAsync(client, record);
+            Assert.Equal(record.Version, after.Version);
+            Assert.True(JsonNode.DeepEquals(record.Values, after.Values), $"{record.EntityKey} değişmiş");
+        }
 
         foreach (var record in foreignRecords)
         {
@@ -212,6 +265,83 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
             Assert.Equal(record.Version, after.Version);
             Assert.Equal(foreignPair.From.ToString(), after.Values["partyId"]!.GetValue<string>());
         }
+    }
+
+    // ADR-0013: taşıma çağıranın şirket erişiminden ve kayıt kapsamından bağımsızdır. Birleştiren yalnız varsayılan şirkete atanmıştır,
+    // modül izni yoktur ve CRM kapsamı "kendi"dir; modül kayıtlarını yönetici ikinci şirkette açar.
+    [Fact]
+    public async Task Moves_and_blocks_cover_companies_and_records_the_caller_cannot_access()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        var home = await factory.CreateCompanyAsync(tenant.Id, "Ana Şirket", isDefault: true);
+        var other = await factory.CreateCompanyAsync(tenant.Id, "Erişilemeyen Şirket");
+        var merger = await factory.CreateUserAsync(tenant);
+        await factory.AssignCompanyAsync(tenant.Id, await factory.GetMembershipIdAsync(merger.Id, tenant.Id), home.Id);
+        await factory.CreateRoleAsync(tenant.Id,
+            [
+                CrmPermissions.CompaniesRead, CrmPermissions.CompaniesWrite, CrmPermissions.CompaniesMerge, CrmPermissions.ContactsRead,
+                CrmPermissions.ContactsWrite, CrmPermissions.ContactsMerge, CrmPermissions.OpportunitiesRead, CrmPermissions.OpportunitiesWrite,
+                CrmPermissions.ActivitiesRead, CrmPermissions.ActivitiesWrite,
+            ],
+            RecordScope.Own, merger);
+        using var client = await LoginAsync(admin);
+        using var mergerClient = await LoginAsync(merger);
+
+        async Task<Pair> OwnPairAsync(string name) => new(
+            await CreateAsync<CompanyDto>(mergerClient, Companies, new SaveCompanyRequest($"{name} Kaynak A.Ş.")),
+            await CreateAsync<CompanyDto>(mergerClient, Companies, new SaveCompanyRequest($"{name} Hedef A.Ş.")));
+
+        var pair = await OwnPairAsync("Gizli");
+        var account = await AccountAsync(client, pair.From, companyId: other.Id);
+        var cargo = Cargo(pair.From);
+        cargo["senderPartyId"] = pair.From.ToString();
+        cargo["receiverPartyId"] = pair.From.ToString();
+        cargo["companyId"] = other.Id.ToString();
+        var request = await RecordAsync(client, "logistics.transport-request", cargo);
+        var approval = await client.PostAsJsonAsync($"/api/logistics/requests/{request.Id}/actions", new RunLogisticsActionRequest("approve", request.Version, null));
+        Assert.True(approval.StatusCode == HttpStatusCode.OK, await approval.Content.ReadAsStringAsync());
+        request = (await approval.Content.ReadFromJsonAsync<RecordResponse>())!;
+        var shipment = (await client.GetFromJsonAsync<RecordResponse>($"/api/records/logistics.shipment/{request.Values["shipmentId"]!.GetValue<string>()}"))!;
+        foreach (var record in new[] { account, request, shipment })
+        {
+            Assert.Equal(other.Id.ToString(), record.Values["companyId"]!.GetValue<string>());
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await mergerClient.GetAsync($"/api/records/accounting.account/{account.Id}")).StatusCode);
+
+        var preview = await MergeAsync(mergerClient, Companies, pair.Source.Id, pair.Target.Id);
+
+        string[] labels =
+        [
+            "cari hesap",
+            "taşıma talebi (müşteri)", "taşıma talebi (gönderen)", "taşıma talebi (alıcı)",
+            "sevkiyat (müşteri)", "sevkiyat (gönderen)", "sevkiyat (alıcı)",
+        ];
+        foreach (var label in labels)
+        {
+            Assert.Equal(1, Assert.Single(preview.Impacts, i => i.Label == $"{label} başvurusu yeni kayda taşınır").Count);
+        }
+
+        Assert.Equal(pair.To.ToString(), (await ReadAsync(client, account)).Values["partyId"]!.GetValue<string>());
+        foreach (var record in new[] { request, shipment })
+        {
+            var after = await ReadAsync(client, record);
+            foreach (var field in new[] { "customerPartyId", "senderPartyId", "receiverPartyId" })
+            {
+                Assert.True(pair.To.ToString() == after.Values[field]?.GetValue<string>(), $"{after.EntityKey}.{field} taşınmadı");
+            }
+
+            Assert.True(after.Version > record.Version, $"{after.EntityKey} sürümü artmadı");
+        }
+
+        // Erişilemeyen şirketteki cari çakışması da engeller.
+        var clash = await OwnPairAsync("Çakışan");
+        var clashing = new List<RecordResponse>
+        {
+            await AccountAsync(client, clash.From, companyId: other.Id),
+            await AccountAsync(client, clash.To, companyId: other.Id),
+        };
+        await AssertBlockedAsync(mergerClient, client, Companies, clash.Source.Id, clash.Target.Id, clashing, "Cari hesap: 1 cari");
     }
 
     // Yeni bir modül ortak kayda başvuru bildirirse deposu taşıyıcı olmalı; aksi halde birleştirme o başvuruda sürekli engellenir.
@@ -238,13 +368,61 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
         }
     }
 
+    // Plan çakışma görmez, çakışma kayıt anında benzersiz dizinde çıkar: hedefin cari para birimi henüz onaylanmamış bir işlemde
+    // kaynağınkine çevrilir (READ_COMMITTED_SNAPSHOT nedeniyle plan eski değeri okur, yazma ise bekler).
+    [Fact]
+    public async Task A_unique_clash_at_save_time_moves_nothing_and_is_not_a_server_error()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var pair = await PairAsync(client, "Yarış");
+        var lane = await LaneAsync(client, pair.From);
+        var account = await AccountAsync(client, pair.From);
+        var other = await AccountAsync(client, pair.To, "USD");
+        var request = await RequestAsync(client, Companies, pair.Source.Id, pair.Target.Id);
+
+        HttpResponseMessage response;
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            Assert.Equal(1, await db.Database.ExecuteSqlAsync($"UPDATE accounting.Accounts SET Currency = 'TRY' WHERE Id = {other.Id}"));
+            var merging = client.PostAsJsonAsync($"{Companies}/{pair.Target.Id}/merge", request);
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            await transaction.CommitAsync();
+            response = await merging;
+        }
+
+        // Olağan sırada plan çakışmayı görmez ve kayıt benzersiz dizinde bekler (409). Yavaş ortamda istek plana commit'ten sonra
+        // ulaşırsa çakışmayı plan yakalar (422). İkisinde de sunucu hatası olmamalı ve hiçbir başvuru taşınmamalıdır.
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity,
+            $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Companies}/{pair.Source.Id}")).StatusCode);
+        foreach (var record in new[] { lane, account })
+        {
+            var after = await ReadAsync(client, record);
+            Assert.Equal(record.Version, after.Version);
+            Assert.Equal(pair.From.ToString(), after.Values["partyId"]!.GetValue<string>());
+        }
+    }
+
+    private static void AssertImpacts(MergePreviewDto preview, params (string Label, int Count)[] expected)
+    {
+        foreach (var (label, count) in expected)
+        {
+            Assert.Equal(count, Assert.Single(preview.Impacts, i => i.Label == $"{label} başvurusu yeni kayda taşınır").Count);
+        }
+    }
+
     private static async Task AssertBlockedAsync(
-        HttpClient client, string url, Guid sourceId, Guid targetId, IReadOnlyList<RecordResponse> records, params string[] blockers)
+        HttpClient client, HttpClient reader, string url, Guid sourceId, Guid targetId, IReadOnlyList<RecordResponse> records,
+        params string[] blockers)
     {
         var before = new List<RecordResponse>();
         foreach (var record in records)
         {
-            before.Add(await ReadAsync(client, record));
+            before.Add(await ReadAsync(reader, record));
         }
 
         var request = await RequestAsync(client, url, sourceId, targetId);
@@ -262,7 +440,7 @@ public class ReferenceMoveBlockerTests(ModulixApiFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{url}/{sourceId}")).StatusCode);
         foreach (var record in before)
         {
-            var after = await ReadAsync(client, record);
+            var after = await ReadAsync(reader, record);
             Assert.Equal(record.Version, after.Version);
             Assert.True(JsonNode.DeepEquals(record.Values, after.Values), $"{record.EntityKey} değişmiş");
         }

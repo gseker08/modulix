@@ -6,7 +6,8 @@ namespace Modulix.ArchitectureTests;
 /// Lojistikte talep, sevkiyat, sefer, durak, teslim kanıtı ve masraf şirket kapsamlıdır (ADR-0008, ADR-0038). Boru hattını atlayan okuma
 /// <c>Context.Data.Set&lt;T&gt;()</c> ile yapılırsa şirket süzgeci uygulanmaz ve başka şirketin kaydı sızar. Bu test yeni bir ham
 /// <c>Set&lt;T&gt;</c> kullanımını yakalar: okuma <c>LogisticsStoreContext.ScopedSet&lt;T&gt;()</c> ile yapılır ya da kullanım (kimlikle bulunan üst kayıt,
-/// kayıt zaten kapsamdan geçmiş, bilerek tenant geneli birleştirme taşıyıcısı) gerekçesiyle <see cref="Allowed"/> listesine eklenir. Liste yalnızca küçülür.
+/// kayıt zaten kapsamdan geçmiş, bilerek tenant geneli birleştirme taşıyıcısı) gerekçesiyle <see cref="Allowed"/> listesine eklenir. Liste yalnızca küçülür; tek istisna birleştirme taşıyıcılarıdır
+/// (<c>*.Merge.cs</c>, ADR-0013): bu dosyalar yalnız başvuru sayar ve taraf kimliğini değiştirir, başka okuma eklenmez.
 /// </summary>
 public class LogisticsCompanyScopeRulesTests
 {
