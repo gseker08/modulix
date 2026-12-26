@@ -23,7 +23,9 @@ namespace Modulix.IntegrationTests;
 /// Sevkiyat teslim bildirimi (<c>orders.shipment-notice</c>): sipariş kaynaklı sevkiyatın sonucu sipariş tarihçesine bir kez bildirim olarak düşer,
 /// teslimatın durumu ve miktarı hiç değişmez (her zaman insan onaylar). Tam, kısmi, hasarlı, eksik ve başarısız sonuç, tekrar teslim, elle teslimle
 /// sıra ve eşzamanlılık, iptal edilen teslimat, kapalı ve salt okunur modül, tenant yalıtımı ve yetki.
+/// Olay işleyicisini doğrudan çalıştırdığı için olay testleri koleksiyonunda, sırayla koşar (paralel sınıfların olaylarıyla kilitlenmesin).
 /// </summary>
+[Collection(EventTestCollection.Name)]
 public class ShipmentDeliveryNoticeTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
     private const string Requests = "/api/records/logistics.transport-request";
