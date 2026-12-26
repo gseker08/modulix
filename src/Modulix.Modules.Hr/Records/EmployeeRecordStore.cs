@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Credentials;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
@@ -18,7 +19,8 @@ namespace Modulix.Modules.Hr.Records;
 /// "Ayrıldı" durumunda ayrılış tarihi zorunludur ve işe giriş tarihinden önce olamaz. Kart silinmez (K9). Unvan, departman, yönetici ve çalışma şekli
 /// değişiklikleri görev geçmişine dönem olarak yazılır (<see cref="EmployeePositions"/>, bölüm 20).
 /// </summary>
-internal sealed partial class EmployeeRecordStore(HrStoreContext context) : HrRecordStore<Employee>(context), IRecordLabelProvider
+internal sealed partial class EmployeeRecordStore(HrStoreContext context)
+    : HrRecordStore<Employee>(context), IRecordLabelProvider, ICredentialOwnerAccess
 {
     /// <summary>Yönetici zincirinde en çok bu kadar basamak izlenir (döngü denetimi; gerçek şemalarda derinlik çok daha azdır).</summary>
     private const int MaxChainDepth = 100;
@@ -42,6 +44,30 @@ internal sealed partial class EmployeeRecordStore(HrStoreContext context) : HrRe
         return await Context.Data.Set<Employee>().AsNoTracking().Where(e => wanted.Contains(e.Id))
             .Join(People, e => e.PersonId, p => p.Id, (e, p) => new { e.Id, Name = p.FirstName + " " + p.LastName })
             .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+    }
+
+    /// <summary>
+    /// Özlük belgeleri (ADR-0079): özlük izni olan hepsini okur ve yazar. Olmayan yalnızca kendi kartının (kullanıcısına bağlı, etkin üyelik;
+    /// destek erişimi sayılmaz) belgelerini okur, hiçbirini yazamaz. Kural ve arka plan (sistem) kimliğinde kullanıcı yoktur
+    /// (<see cref="Guid.Empty"/>): okuma sınırlanmaz, yoksa belge süresi işi özlük belgelerini atlar. Sorguda AsNoTracking yoktur: alt sorgudaki ayar belge sorgusunun tümüne geçer.
+    /// </summary>
+    public async Task<IQueryable<Guid>?> OwnerIdsAsync(RecordOperation operation, CancellationToken cancellationToken)
+    {
+        if (await Context.Access.HasPermissionAsync(HrModule.Permissions.EmployeesPersonal, cancellationToken))
+        {
+            return null;
+        }
+
+        if (operation == RecordOperation.Read && Context.CurrentUserId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var cards = Context.Data.Set<Employee>();
+        return operation == RecordOperation.Read && Context.CurrentUserId is { } user
+            && await Context.Members.IsActiveMemberAsync(user, cancellationToken)
+                ? cards.Where(e => e.UserId == user).Select(e => e.Id)
+                : cards.Where(e => false).Select(e => e.Id);
     }
 
     protected override IReadOnlyList<RecordField<Employee>> Fields => fields ??=

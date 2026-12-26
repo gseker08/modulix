@@ -20,9 +20,13 @@
         @if (selected is not null)
         {
             <EmployeePositionHistory @key="(selected.Id, selected.Version)" EmployeeId="selected.Id" Lookups="Lookups" />
-            <CredentialsPanel OwnerEntityKey="@HrAccess.EmployeeEntityKey" OwnerId="selected.Id" Category="@CredentialAccess.Employee" Lookups="Lookups"
-                              CanWrite="@Session.Can(HrAccess.EmployeesWrite)" Title="@Texts.Get("hr.employees.credentials")"
-                              EmptyText="@Texts.Get("hr.employees.credentials-empty")" />
+            @* Özlük belgeleri yalnızca özlük izniyle ve kendi kartında (ADR-0079); asıl denetim sunucudadır. *@
+            @if (Session.Can(HrAccess.EmployeesPersonal) || IsOwnCard(selected))
+            {
+                <CredentialsPanel OwnerEntityKey="@HrAccess.EmployeeEntityKey" OwnerId="selected.Id" Category="@CredentialAccess.Employee" Lookups="Lookups"
+                                  CanWrite="@(Session.Can(HrAccess.EmployeesWrite) && Session.Can(HrAccess.EmployeesPersonal))" Title="@Texts.Get("hr.employees.credentials")"
+                                  EmptyText="@Texts.Get("hr.employees.credentials-empty")" />
+            }
             @if (Session.Can(HrAccess.AssetsRead))
             {
                 <AssetAssignmentList Title="@Texts.Get("hr.employees.assignments")" EmptyText="@Texts.Get("hr.employees.assignments-empty")" Query="@($"employeeId={selected.Id}")" ShowEmployee="false" />
@@ -315,6 +319,9 @@
     }
 
     private void Close() => editing = false;
+
+    private bool IsOwnCard(RecordResponse employee) =>
+        Session.User is { } user && WarehouseLabels.Id(employee, "userId") == user.UserId;
 
     private async Task SavedAsync()
     {
