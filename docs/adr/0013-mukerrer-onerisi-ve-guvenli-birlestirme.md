@@ -87,6 +87,10 @@ Taşıyıcı olmayan depoda başvuru varsa birleştirme **engellenir** ("N sevki
 
 Bütün modüller taşır; tamlık testi her modül bildiriminin taşıyıcısı olduğunu denetler.
 
+### Notlar ve dosyalar
+
+Kaynağın notları (`core.RecordNotes`) ve dosyaları (`StoredFile`) hedefe taşınır: hem uzantı kimliğine (`crm.company`, `crm.contact`) hem ortak kayda (`core.party`, `core.person`) bağlı olanlar. Çekirdek bunu `IRecordAttachmentMover` ile aynı işlemde yapar; önizleme ve yanıt "Not taşınır" / "Dosya taşınır" sayılarını verir. Yalnızca bağlı kayıt kimliği değişir: notun yazarı, tarihi ve sürümü, dosyanın depo anahtarı ve içeriği aynı kalır. Not ekleri nota bağlı olduğundan notla gelir. Modüle ait (`ModuleOwned`) dosyalar da taşınır, ama sayıya girmez. İki tarafta aynı içerikli dosya varsa ikisi de kalır. Satır başına denetim kaydı yazılmaz.
+
 ### Çakışma engelleri
 
 Benzersizlik ya da iş kuralını bozacak taşıma yapılmaz; engeller birlikte listelenir, engel varsa hiçbir şey yazılmaz.
@@ -123,7 +127,8 @@ Birleştirme **sözleşmesi** çekirdekte (`IMergeableRecordStore`, `MergeReques
 - Başvuru taşımada hedefin eksik ilişki rolü (taşıyıcı, ithalatçı...) eklenmez; taşınan kayıt sonraki düzenlemede rol denetimine takılabilir.
 - Önizleme/plan ile kayıt arasında kaynağa açılan yeni başvuru taşınmaz; yabancı anahtar varsa birleştirme 409 ile reddedilir, yoksa (ör. pazarlama teslimatı) eski kimlikte kalır.
 - Taşınan kayıt başına audit satırı ve olay yoktur.
-- Kaynağın notları (`core.RecordNotes`) ve dosya ekleri hedefe taşınmaz (açık takip).
+- Not ve dosya taşımada hedefte kayıt başına dosya sınırı (20) aşılabilir; sınır yalnızca yeni yüklemede denetlenir.
+- Bu özellikten önce yapılmış birleştirmelerde eski kimlikte kalan yetim not ve dosyalar geri gelmez.
 - Teklif paylaşım belgesindeki vergi numarası ve şehir ile kabul anlık görüntüsündeki adres canlı okunur; birleştirme sonrası hedef firmanın bilgisi görünebilir.
 - İki firmanın da müşteriye özel fiyat listesi varsa hedefte iki liste oluşur.
 - Lokasyon kodu çakışması ve döngü kullanıcıya engel olarak gösterilir ama arayüzde çözüm aracı yoktur (kullanıcı kodu yeniden adlandırır / ilişkiyi kaldırır, sonra tekrar dener).

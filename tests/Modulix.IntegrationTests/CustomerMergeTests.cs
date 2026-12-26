@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,6 +10,7 @@ using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Files;
 using Modulix.Shared.Orders;
 using Modulix.Shared.Records;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
@@ -645,6 +648,186 @@ public class CustomerMergeTests(ModulixApiFactory factory) : IClassFixture<Modul
         Assert.Equal(personId, contact.PersonId);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await client.PostAsJsonAsync(Contacts, new SaveContactRequest("Ortak", "Kişi", PersonId: personId))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("company")]
+    [InlineData("contact")]
+    public async Task Merge_moves_notes_and_files_of_the_extension_and_the_shared_record(string kind)
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var (url, target, source) = await CreatePairAsync(client, kind, "Ek");
+        var kept = new List<SeededAttachments>();
+        foreach (var (key, id, targetId) in new[] { (source.Key, source.Id, target.Id), (source.SharedKey, source.SharedId, target.SharedId) })
+        {
+            kept.Add(await SeedAttachmentsAsync(client, key, id, targetId));
+        }
+
+        var request = await RequestAsync(client, url, source.Id, target.Id);
+        var preview = await PostAsync<MergePreviewDto>(client, $"{url}/{target.Id}/merge/preview", request);
+        Assert.Equal(2, Assert.Single(preview.Impacts, i => i.Label == "Not taşınır").Count);
+        Assert.Equal(2, Assert.Single(preview.Impacts, i => i.Label == "Dosya taşınır").Count);
+
+        var merged = await PostAsync<MergeResultDto>(client, $"{url}/{target.Id}/merge", request);
+        Assert.Equal(2, Assert.Single(merged.Impacts, i => i.Label == "Not taşınır").Count);
+        Assert.Equal(2, Assert.Single(merged.Impacts, i => i.Label == "Dosya taşınır").Count);
+
+        foreach (var item in kept)
+        {
+            // Not hedefte listelenir; yazarı ve tarihi aynıdır.
+            var note = Assert.Single(await NotesAsync(client, item.Key, item.TargetId));
+            Assert.Equal(item.Note.Id, note.Id);
+            Assert.Equal(item.Note.Values["createdByUserId"]!.GetValue<string>(), note.Values["createdByUserId"]!.GetValue<string>());
+            Assert.Equal(item.Note.Values["createdAt"]!.GetValue<string>(), note.Values["createdAt"]!.GetValue<string>());
+            Assert.Equal(item.Note.Version, note.Version);
+
+            // Dosya ve not eki indirilir.
+            var file = Assert.Single(await FilesAsync(client, item.Key, item.TargetId));
+            Assert.Equal(item.File.Id, file.Id);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/files/{file.Id}/content")).StatusCode);
+            var attachment = Assert.Single(await FilesAsync(client, "core.note", note.Id));
+            Assert.Equal(item.NoteFile.Id, attachment.Id);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/files/{attachment.Id}/content")).StatusCode);
+        }
+
+        Assert.Equal((0, 0), await CountAttachmentsAsync(tenant.Id, source.Id, source.SharedId));
+        Assert.Equal((2, 2), await CountAttachmentsAsync(tenant.Id, target.Id, target.SharedId));
+    }
+
+    [Fact]
+    public async Task Preview_and_a_stale_merge_leave_notes_and_files_on_the_source()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var (url, target, source) = await CreatePairAsync(client, "company", "Eski");
+        await SeedAttachmentsAsync(client, source.Key, source.Id, target.Id);
+        await SeedAttachmentsAsync(client, source.SharedKey, source.SharedId, target.SharedId);
+
+        var request = await RequestAsync(client, url, source.Id, target.Id);
+        await PostAsync<MergePreviewDto>(client, $"{url}/{target.Id}/merge/preview", request);
+        Assert.Equal((2, 2), await CountAttachmentsAsync(tenant.Id, source.Id, source.SharedId));
+
+        var stale = await client.PostAsJsonAsync($"{url}/{target.Id}/merge", request with { SourceVersion = request.SourceVersion - 1 });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal((2, 2), await CountAttachmentsAsync(tenant.Id, source.Id, source.SharedId));
+        Assert.Equal((0, 0), await CountAttachmentsAsync(tenant.Id, target.Id, target.SharedId));
+    }
+
+    [Fact]
+    public async Task Notes_and_files_do_not_move_without_merge_permission_or_from_another_tenant()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        var writer = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [CompaniesRead, CompaniesWrite], Scope.All, writer);
+        using var client = await LoginAsync(admin);
+        using var writerClient = await LoginAsync(writer);
+        var (url, target, source) = await CreatePairAsync(client, "company", "Yetki");
+        await SeedAttachmentsAsync(client, source.Key, source.Id, target.Id);
+        await SeedAttachmentsAsync(client, source.SharedKey, source.SharedId, target.SharedId);
+        var request = await RequestAsync(client, url, source.Id, target.Id);
+
+        var (foreign, foreignAdmin) = await SetUpAsync();
+        using var foreignClient = await LoginAsync(foreignAdmin);
+        var (_, foreignTarget, foreignSource) = await CreatePairAsync(foreignClient, "company", "Yabancı");
+        await SeedAttachmentsAsync(foreignClient, foreignSource.Key, foreignSource.Id, foreignTarget.Id);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await writerClient.PostAsJsonAsync($"{url}/{target.Id}/merge", request)).StatusCode);
+        var foreignRequest = await RequestAsync(foreignClient, url, foreignSource.Id, foreignTarget.Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await foreignClient.PostAsJsonAsync($"{url}/{foreignTarget.Id}/merge",
+            request with { TargetVersion = foreignRequest.TargetVersion })).StatusCode);
+        Assert.Equal((2, 2), await CountAttachmentsAsync(tenant.Id, source.Id, source.SharedId));
+        Assert.Equal((0, 0), await CountAttachmentsAsync(tenant.Id, target.Id, target.SharedId));
+
+        // Bir tenant'taki birleştirme ötekinin not ve dosyalarına dokunmaz.
+        await PostAsync<MergeResultDto>(client, $"{url}/{target.Id}/merge", request);
+        Assert.Equal((1, 1), await CountAttachmentsAsync(foreign.Id, foreignSource.Id, foreignSource.SharedId));
+        Assert.Equal((0, 0), await CountAttachmentsAsync(foreign.Id, foreignTarget.Id, foreignTarget.SharedId));
+    }
+
+    [Fact]
+    public async Task Merge_keeps_both_files_when_the_two_records_hold_the_same_content()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var (url, target, source) = await CreatePairAsync(client, "company", "Aynı");
+        var content = Guid.NewGuid().ToString();
+        var first = await UploadAsync(client, target.Key, target.Id, "Sözleşme.pdf", content);
+        var second = await UploadAsync(client, source.Key, source.Id, "Sözleşme.pdf", content);
+        Assert.Equal(first.Sha256, second.Sha256);
+
+        await PostAsync<MergeResultDto>(client, $"{url}/{target.Id}/merge", await RequestAsync(client, url, source.Id, target.Id));
+
+        var files = await FilesAsync(client, target.Key, target.Id);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), files.Select(f => f.Id).Order());
+    }
+
+    private sealed record MergeSide(string Key, Guid Id, string SharedKey, Guid SharedId);
+
+    private sealed record SeededAttachments(string Key, Guid TargetId, RecordResponse Note, StoredFileDto File, StoredFileDto NoteFile);
+
+    private static async Task<(string Url, MergeSide Target, MergeSide Source)> CreatePairAsync(HttpClient client, string kind, string prefix)
+    {
+        if (kind == "company")
+        {
+            var target = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest($"{prefix} Hedef A.Ş."));
+            var source = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest($"{prefix} Kaynak A.Ş."));
+            return (Companies, Side(target.Id, target.PartyId!.Value), Side(source.Id, source.PartyId!.Value));
+        }
+
+        var targetContact = await CreateAsync<ContactDto>(client, Contacts, new SaveContactRequest(prefix, "Hedef"));
+        var sourceContact = await CreateAsync<ContactDto>(client, Contacts, new SaveContactRequest(prefix, "Kaynak"));
+        return (Contacts,
+            new MergeSide("crm.contact", targetContact.Id, "core.person", targetContact.PersonId!.Value),
+            new MergeSide("crm.contact", sourceContact.Id, "core.person", sourceContact.PersonId!.Value));
+
+        static MergeSide Side(Guid id, Guid partyId) => new("crm.company", id, "core.party", partyId);
+    }
+
+    // Kaynak kayda bir not, bir dosya ve nota bir ek.
+    private static async Task<SeededAttachments> SeedAttachmentsAsync(HttpClient client, string key, Guid id, Guid targetId)
+    {
+        var response = await client.PostAsJsonAsync("/api/records/core.note", new RecordWriteRequest(new JsonObject
+        {
+            ["parentEntityKey"] = key,
+            ["parentId"] = id.ToString(),
+            ["body"] = $"{key} notu",
+        }));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var note = (await response.Content.ReadFromJsonAsync<RecordResponse>())!;
+        note = (await client.GetFromJsonAsync<RecordResponse>($"/api/records/core.note/{note.Id}"))!;
+        var file = await UploadAsync(client, key, id, "Belge.pdf", Guid.NewGuid().ToString());
+        var noteFile = await UploadAsync(client, "core.note", note.Id, "Ek.pdf", Guid.NewGuid().ToString());
+        return new SeededAttachments(key, targetId, note, file, noteFile);
+    }
+
+    private static async Task<StoredFileDto> UploadAsync(HttpClient client, string key, Guid id, string fileName, string content)
+    {
+        var file = new ByteArrayContent(Encoding.ASCII.GetBytes($"%PDF-1.7\n{content}\n"));
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(key), "entityKey" },
+            { new StringContent(id.ToString()), "recordId" },
+            { file, "file", fileName },
+        };
+        var response = await client.PostAsync("/api/files", form);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<StoredFileDto>())!;
+    }
+
+    private static async Task<IReadOnlyList<RecordResponse>> NotesAsync(HttpClient client, string key, Guid id) =>
+        (await client.GetFromJsonAsync<RecordPageResponse>($"/api/records/core.note?parentEntityKey={key}&parentId={id}"))!.Items;
+
+    private static async Task<List<StoredFileDto>> FilesAsync(HttpClient client, string key, Guid id) =>
+        (await client.GetFromJsonAsync<List<StoredFileDto>>($"/api/files?entityKey={key}&recordId={id}"))!;
+
+    // Verilen kimliklere bakan not ve dosya satırı sayısı (not ekleri nota bağlı olduğundan sayılmaz).
+    private async Task<(int Notes, int Files)> CountAttachmentsAsync(Guid tenantId, params Guid[] ids)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        return (await db.RecordNotes.CountAsync(n => ids.Contains(n.ParentId)), await db.StoredFiles.CountAsync(f => ids.Contains(f.RecordId)));
     }
 
     private static async Task<MergeRecordsRequest> RequestAsync(HttpClient client, string url, Guid sourceId, Guid targetId)
