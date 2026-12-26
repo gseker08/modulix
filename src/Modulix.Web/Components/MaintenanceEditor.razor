@@ -5,6 +5,7 @@
 @inject ApiClient Api
 @inject FormLayouts Layouts
 @inject ToastService Toasts
+@inject SessionState Session
 
 <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
     <div class="form-toolbar">
@@ -99,6 +100,21 @@
                             <input id="maintenance-cost" class="form-control" type="number" min="0" step="0.01" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Cost" />
                             <FieldError Field="cost" Errors="errors" />
                             break;
+                        case "companyId":
+                            <label class="@f.LabelClass()" for="maintenance-company">@f.Label</label>
+                            <select id="maintenance-company" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.CompanyId">
+                                <option value="">—</option>
+                                @foreach (OperatingCompanyDto company in Session.Companies)
+                                {
+                                    <option value="@company.Id">@company.Name</option>
+                                }
+                                @if (form.CompanyId is { } current && !Session.Companies.Any(c => c.Id == current))
+                                {
+                                    <option value="@current">@Texts.Get("common.field.otherCompany")</option>
+                                }
+                            </select>
+                            <FieldError Field="companyId" Errors="errors" />
+                            break;
                         case "currency":
                             <label class="@f.LabelClass()" for="maintenance-currency">@f.Label</label>
                             <input id="maintenance-currency" class="form-control" maxlength="3" placeholder="TRY" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Currency" />
@@ -163,6 +179,9 @@
 
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
 
+    /// <summary>Yeni kayıtta ön seçili şirket: etkin şirket (listede yoksa boş).</summary>
+    private Guid? DefaultCompanyId => Session.Companies.FirstOrDefault(c => c.Id == Session.ActiveCompanyId)?.Id;
+
     protected override async Task OnInitializedAsync()
     {
         layout = await Layouts.ForAsync(EntityKey);
@@ -187,6 +206,7 @@
                 SupplierPartyId = WarehouseLabels.Id(r, "supplierPartyId"), Cost = r.Values["cost"]?.GetValue<decimal>(),
                 Currency = WarehouseLabels.Text(r, "currency"), NextDueDate = FleetLabels.Day(WarehouseLabels.Text(r, "nextDueDate")),
                 NextDueKm = r.Values["nextDueKm"]?.GetValue<int>(), Description = WarehouseLabels.Text(r, "description"),
+                CompanyId = WarehouseLabels.Id(r, "companyId"),
                 Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
             }
             : new MaintenanceForm
@@ -194,6 +214,7 @@
                 KindKey = Lookups.DefaultOf(FleetAccess.MaintenanceKindList) ?? string.Empty,
                 PerformedOn = DateOnly.FromDateTime(DateTime.Now),
                 Currency = "TRY",
+                CompanyId = DefaultCompanyId,
             };
         errors = null;
         message = null;
@@ -213,6 +234,7 @@
             ["nextDueDate"] = form.NextDueDate?.ToString("yyyy-MM-dd"),
             ["nextDueKm"] = form.NextDueKm,
             ["description"] = string.IsNullOrWhiteSpace(form.Description) ? null : form.Description.Trim(),
+            ["companyId"] = form.CompanyId?.ToString(),
             ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
         };
         if (form.Id is null)
@@ -265,6 +287,8 @@
         public long? Version { get; init; }
 
         public Guid? VehicleId { get; set; }
+
+        public Guid? CompanyId { get; set; }
 
         public string KindKey { get; set; } = string.Empty;
 

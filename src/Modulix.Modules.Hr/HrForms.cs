@@ -85,6 +85,7 @@ public static class HrForms
             new("employeeId", "Çalışan", "beyan", 6, Required: true, Fixed: true),
             new("title", "Başlık", "beyan", 3, Required: true, Fixed: true),
             new("currency", "Para birimi", "beyan", 3),
+            new("companyId", "Şirket", "beyan", 6),
             new("description", "Açıklama", "aciklama", 12),
         ]),
 

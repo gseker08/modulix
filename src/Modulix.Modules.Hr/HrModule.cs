@@ -146,7 +146,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
 
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
-        new ModuleDependency("accounting", ModuleDependencyKind.Optional, "Bordro tahakkuk fişi"),
+        new ModuleDependency("accounting", ModuleDependencyKind.Optional, "Bordro tahakkuk fişi ve masraf beyanı fişi"),
     ];
 
     /// <summary>Modüle özel uç noktalar (ADR-0046); genel kayıt uçları host'ta <c>OwnedRecords</c>'tan üretilir.</summary>
@@ -230,7 +230,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
         },
         new(Entities.ExpenseClaim, "Masraf beyanı", Permissions.ExpensesRead, new Dictionary<string, string>
         {
-            ["employeeId"] = "Çalışan", ["title"] = "Başlık", ["currency"] = "Para birimi", ["description"] = "Açıklama", ["totalAmount"] = "Toplam",
+            ["employeeId"] = "Çalışan", ["companyId"] = "Şirket", ["title"] = "Başlık", ["currency"] = "Para birimi", ["description"] = "Açıklama", ["totalAmount"] = "Toplam",
             ["lineCount"] = "Satır sayısı", ["status"] = "Durum", ["approverUserId"] = "Onaylayan", ["decidedByUserId"] = "Karar veren",
             ["decisionReason"] = "Gerekçe", ["paidByUserId"] = "Ödemeyi işaretleyen", ["paymentReference"] = "Ödeme referansı",
         }, "title")

@@ -9,6 +9,7 @@ public enum SettingKind
     Email = 3,
     Phone = 4,
     Choice = 5,
+    Company = 6,
 }
 
 public sealed record SettingOptionDto(string Value, string Label);

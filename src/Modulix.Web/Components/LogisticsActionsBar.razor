@@ -3,6 +3,7 @@
    görünür. Gerekçe isteyen eylem (ret, iptal; iptal edilen seferin masrafının onayı) önce gerekçe sorar; sunucunun uyarısı (ör. seferin bekleyen
    masrafları) bu adımda gösterilir (ADR-0038 bölüm 26). Kararı sunucu verir; sürüm değiştiyse 409 iletisi gösterilir. *@
 @inject ApiClient Api
+@inject ToastService Toasts
 
 @if (actions is { Count: > 0 })
 {
@@ -94,6 +95,25 @@
 
         pending = null;
         reason = null;
+        ShowJournalNote(result.Value!);
         await Changed.InvokeAsync(result.Value!);
+    }
+
+    /// <summary>Onay yanıtındaki muhasebe fişi bilgisini bildirir (yanıtta "journal" yoksa fiş akışı yoktur).</summary>
+    private void ShowJournalNote(RecordResponse record)
+    {
+        if (record.Values["journal"] is not System.Text.Json.Nodes.JsonObject info)
+        {
+            return;
+        }
+
+        if ((string?)info["status"] == "posted")
+        {
+            Toasts.Info(Texts.Get("hr.payroll.lock.journal-posted", (string?)info["number"] ?? string.Empty));
+            return;
+        }
+
+        string note = (string?)info["reasonKey"] is { } key ? Texts.GetOr(key, (string?)info["reason"] ?? string.Empty) : (string?)info["reason"] ?? string.Empty;
+        Toasts.Info(Texts.Get("hr.payroll.lock.journal-skipped", note));
     }
 }

@@ -1,9 +1,11 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Approvals;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Logistics.Domain;
 using Modulix.Modules.Logistics.Records;
 
@@ -107,7 +109,7 @@ public static class LogisticsTransitions
 
 internal sealed class LogisticsWorkflow(
     IRecordPipeline pipeline, LogisticsWorkflowGate gate, ICurrentAccess access, ITripPlanner planner, LogisticsStoreContext context,
-    IApprovalGate approvalGate, ILogisticsPolicyProvider? policy = null) : ILogisticsWorkflow
+    IApprovalGate approvalGate, IServiceProvider services, ILogisticsPolicyProvider? policy = null) : ILogisticsWorkflow
 {
     /// <summary>Talepten sevkiyata kopyalanan alanlar (yük, güzergâh, taraflar).</summary>
     private static readonly string[] CargoKeys =
@@ -182,6 +184,13 @@ internal sealed class LogisticsWorkflow(
         if (entityKey == LogisticsModule.Entities.Trip)
         {
             return await RunTripAsync(id, transition, version, trimmed, cancellationToken);
+        }
+
+        // Masraf onayında muhasebe masraf fişi (isteğe bağlı bağımlılık) aynı işlemde yazılır.
+        if (entityKey == LogisticsModule.Entities.TripExpense && transition.Action == LogisticsActions.Approve
+            && services.GetService<IExpenseJournalPoster>() is { } poster)
+        {
+            return await ApproveExpenseAsync(poster, id, transition, version, trimmed, cancellationToken);
         }
 
         return transition.Action == LogisticsActions.Approve && entityKey == LogisticsModule.Entities.TransportRequest
@@ -270,6 +279,53 @@ internal sealed class LogisticsWorkflow(
         }
 
         return await TransitionAsync(request.EntityKey, request.Id, transition, version, reason: null, shipment.Value!.Id, cancellationToken);
+    }
+
+    /// <summary>Fiş ve onay tek işlemdedir: fiş yazılamazsa (Failed) 409 döner ve masraf onaylanmaz.</summary>
+    private async Task<RecordResult<RecordData>> ApproveExpenseAsync(
+        IExpenseJournalPoster poster, Guid id, LogisticsTransitions.Transition transition, long version, string? reason, CancellationToken cancellationToken)
+    {
+        ExpenseJournalResult? journal = null;
+        RecordResult<RecordData> approved = await pipeline.RunAtomicAsync(async ct =>
+        {
+            var expense = await context.ScopedSet<TripExpense>().AsNoTracking().Where(e => e.Id == id)
+                .Select(e => new { e.CompanyId, e.DocumentNo, e.ExpenseDate, e.Currency, e.Amount, e.VatAmount }).SingleAsync(ct);
+            journal = await poster.PostAsync(
+                new ExpenseJournalRequest(
+                    ExpenseJournalSources.TripExpense, id, expense.DocumentNo, expense.CompanyId, expense.ExpenseDate,
+                    expense.Currency, expense.Amount, expense.VatAmount),
+                ct);
+            if (journal.Outcome == ExpenseJournalOutcome.Failed)
+            {
+                ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey, [.. journal.MessageArgs]);
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
+            }
+
+            return await TransitionAsync(LogisticsModule.Entities.TripExpense, id, transition, version, reason, linkedId: null, ct);
+        }, cancellationToken);
+        return approved.IsSuccess && journal is not null ? RecordResult<RecordData>.Ok(WithJournal(approved.Value!, journal)) : approved;
+    }
+
+    /// <summary>
+    /// Yanıta "journal" bilgisi eklenir (tablo alanı değildir; yalnızca bu yanıtta): status = posted/skipped, number (yazıldıysa), reason ve reasonKey
+    /// (atlandıysa). Arayüz bunu toast'ta gösterir. Tutar taşımaz.
+    /// </summary>
+    private static RecordData WithJournal(RecordData data, ExpenseJournalResult journal)
+    {
+        JsonObject values = (JsonObject)data.Values.DeepClone();
+        JsonObject info = new() { ["status"] = journal.Outcome == ExpenseJournalOutcome.Posted ? "posted" : "skipped" };
+        if (journal.Outcome == ExpenseJournalOutcome.Posted)
+        {
+            info["number"] = journal.Number;
+        }
+        else
+        {
+            info["reason"] = journal.Message;
+            info["reasonKey"] = journal.MessageKey;
+        }
+
+        values["journal"] = info;
+        return data with { Values = values };
     }
 
     private async Task<RecordResult<RecordData>> TransitionAsync(

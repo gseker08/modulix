@@ -8,8 +8,12 @@ namespace Modulix.Modules.Hr.Records;
 /// <summary>Kayıt depolarının ihtiyaç duyduğu servisler. Tenant filtresi ve RLS <see cref="IModuleData"/> üzerinden uygulanır.</summary>
 internal sealed class HrStoreContext(
     IModuleData data, IChoiceLists choiceLists, ITenantMembers members, ITenantContextAccessor tenant, ICurrentAccess access, HrWorkflowGate gate,
-    IBusinessUnitDirectory businessUnits, Modulix.Core.Contracts.Calendar.IHolidayCalendar holidays, Modulix.Core.Contracts.Calendar.ITenantWorkCalendar workCalendar)
+    IBusinessUnitDirectory businessUnits, Modulix.Core.Contracts.Calendar.IHolidayCalendar holidays, Modulix.Core.Contracts.Calendar.ITenantWorkCalendar workCalendar,
+    Modulix.Core.Contracts.Tenancy.ICompanyContextAccessor companies)
 {
+    /// <summary>İsteğin şirket bağlamı; masraf beyanının şirketi bununla doldurulur ve doğrulanır.</summary>
+    public Modulix.Core.Contracts.Tenancy.CompanyContext? Company => companies.Current;
+
     /// <summary>Firmanın çalışma günleri ve mesai saatleri (Core, ADR-0049 dilim 6c); izin gün sayısı bunlara göre hesaplanır.</summary>
     public Modulix.Core.Contracts.Calendar.ITenantWorkCalendar WorkCalendar => workCalendar;
 

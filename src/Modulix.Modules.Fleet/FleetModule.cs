@@ -73,6 +73,7 @@ public sealed class FleetModule : IModule
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde bakım kayıtları"),
+        new ModuleDependency("accounting", ModuleDependencyKind.Optional, "Bakım kaydı masraf fişi"),
     ];
 
     /// <summary>Dış yapay zekâ asistanına okunabilir Filo kayıt türleri (ADR-0047 Ek A).</summary>
@@ -107,7 +108,7 @@ public sealed class FleetModule : IModule
         {
             ["vehicleId"] = "Araç", ["kindKey"] = "Bakım türü", ["performedOn"] = "Bakım tarihi", ["odometerKm"] = "Kilometre",
             ["supplierPartyId"] = "Servis firması", ["cost"] = "Tutar", ["currency"] = "Para birimi", ["nextDueDate"] = "Sonraki bakım tarihi",
-            ["nextDueKm"] = "Sonraki bakım kilometresi", ["description"] = "Açıklama",
+            ["nextDueKm"] = "Sonraki bakım kilometresi", ["description"] = "Açıklama", ["companyId"] = "Şirket",
         }, "performedOn")
         {
             References = new Dictionary<string, string> { ["vehicleId"] = Entities.Vehicle, ["supplierPartyId"] = SharedEntities.Party },

@@ -226,6 +226,21 @@
                     }
                 </select>
                 break;
+            case SettingKind.Company:
+                <select id="@id" class="form-select" disabled="@(!canEdit)"
+                        value="@values[setting.Key]" @onchange="e => Set(setting, e.Value)">
+                    <option value="">@Texts.Get("admin.settings.companyNone")</option>
+                    @foreach (OperatingCompanyDto company in Session.Companies)
+                    {
+                        <option value="@company.Id.ToString()">@company.Name</option>
+                    }
+                    @* Kullanıcının erişemediği şirket seçiliyse değer boş görünmesin. *@
+                    @if (values[setting.Key].Length > 0 && !Session.Companies.Any(c => c.Id.ToString() == values[setting.Key]))
+                    {
+                        <option value="@values[setting.Key]">@Texts.Get("admin.settings.companyOther")</option>
+                    }
+                </select>
+                break;
             case SettingKind.MultilineText:
                 <textarea id="@id" class="form-control" rows="3" maxlength="@setting.MaxLength" disabled="@(!canEdit)"
                           value="@values[setting.Key]" @onchange="e => Set(setting, e.Value)"></textarea>

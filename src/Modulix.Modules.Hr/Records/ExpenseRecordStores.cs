@@ -40,6 +40,7 @@ internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : 
     protected override IReadOnlyList<RecordField<ExpenseClaim>> Fields => fields ??=
     [
         Field.Reference<ExpenseClaim, Employee>("employeeId", HrMessages.NotFound.Employee, c => c.EmployeeId, (c, v) => c.EmployeeId = v!.Value, required: true, createOnly: true),
+        Field.CompanyRef<ExpenseClaim>("companyId", c => c.CompanyId, (c, v) => c.CompanyId = v),
         Field.Text<ExpenseClaim>("title", ExpenseClaim.TitleMaxLength, c => c.Title, (c, v) => c.Title = v!, required: true),
         Field.Text<ExpenseClaim>("currency", 3, c => c.Currency, (c, v) => c.Currency = v ?? "TRY", upperCase: true),
         Field.Text<ExpenseClaim>("description", ExpenseClaim.TextMaxLength, c => c.Description, (c, v) => c.Description = v),
@@ -148,6 +149,12 @@ internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : 
             }
 
             entity.OwnerId = employee.UserId;
+
+            // Anahtar hiç gönderilmediyse ve tek erişilebilir şirket varsa o yazılır; açıkça null boş bırakır.
+            if (!values.ContainsKey("companyId") && Context.Company is { AccessibleCompanyIds.Count: 1 } company)
+            {
+                entity.CompanyId = company.AccessibleCompanyIds.Single();
+            }
         }
         else
         {
@@ -166,6 +173,13 @@ internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : 
             {
                 errors.Add(new RecordFieldError("currency", HrMessages.Expense.LineCurrencyLocked));
             }
+        }
+
+        // Yalnızca yeni ya da değişen şirket denetlenir; değişmeyen erişilemez değer kalabilir.
+        if (entity.CompanyId is { } companyId && !(Context.Company?.CanAccess(companyId) ?? false)
+            && (isNew || !await Context.Data.Set<ExpenseClaim>().AsNoTracking().AnyAsync(c => c.Id == entity.Id && c.CompanyId == companyId, cancellationToken)))
+        {
+            errors.Add(new RecordFieldError("companyId", ServerMessages.Record.CompanyDenied));
         }
 
         if (errors.Count > 0)

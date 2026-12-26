@@ -1,8 +1,11 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Tenancy;
+using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Fleet.Domain;
 
 namespace Modulix.Modules.Fleet.Records;
@@ -13,7 +16,7 @@ namespace Modulix.Modules.Fleet.Records;
 /// aracın türetilmiş bakım alanları (son bakım, kilometre, sonraki bakım tarihi ve kilometresi) en son bakım kaydından yeniden hesaplanır;
 /// değişiklik bakım kaydıyla aynı işlemde kaydedilir (depodaki defter → bakiye kalıbı).
 /// </summary>
-internal sealed partial class MaintenanceRecordStore(FleetStoreContext context) : FleetRecordStore<MaintenanceRecord>(context)
+internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, IServiceProvider services) : FleetRecordStore<MaintenanceRecord>(context)
 {
     public override string EntityKey => FleetModule.Entities.Maintenance;
 
@@ -24,6 +27,7 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context) 
     protected override IReadOnlyList<RecordField<MaintenanceRecord>> Fields { get; } =
     [
         Field.Reference<MaintenanceRecord, Vehicle>("vehicleId", FleetMessages.NotFound.Vehicle, m => m.VehicleId, (m, v) => m.VehicleId = v!.Value, required: true, createOnly: true),
+        Field.CompanyRef<MaintenanceRecord>("companyId", m => m.CompanyId, (m, v) => m.CompanyId = v),
         Field.ListChoice<MaintenanceRecord>("kindKey", FleetModule.Lists.MaintenanceKind, m => m.KindKey, (m, v) => m.KindKey = v ?? string.Empty),
         Field.Date<MaintenanceRecord>("performedOn", m => m.PerformedOn, (m, v) => m.PerformedOn = v!.Value, required: true),
         Field.Integer<MaintenanceRecord>("odometerKm", m => m.OdometerKm, (m, v) => m.OdometerKm = v, 0, MaintenanceRecord.MaxKm),
@@ -104,16 +108,86 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context) 
             errors.Add(new RecordFieldError("currency", FleetMessages.Maintenance.CurrencyRequired));
         }
 
+        var company = services.GetRequiredService<ICompanyContextAccessor>().Current;
+
+        // Anahtar hiç gönderilmediyse ve tek erişilebilir şirket varsa o yazılır; açıkça null boş bırakır.
+        if (isNew && !values.ContainsKey("companyId") && company is { AccessibleCompanyIds.Count: 1 })
+        {
+            entity.CompanyId = company.AccessibleCompanyIds.Single();
+        }
+
+        // Yalnızca yeni ya da değişen şirket denetlenir; değişmeyen erişilemez değer kalabilir.
+        if (entity.CompanyId is { } companyId && !(company?.CanAccess(companyId) ?? false)
+            && (isNew || !await Context.Data.Set<MaintenanceRecord>().AsNoTracking().AnyAsync(m => m.Id == entity.Id && m.CompanyId == companyId, cancellationToken)))
+        {
+            errors.Add(new RecordFieldError("companyId", ServerMessages.Record.CompanyDenied));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
         }
 
         await RefreshVehicleAsync(entity.VehicleId, entity, null, cancellationToken);
+        await PostJournalAsync(entity, isNew, cancellationToken);
     }
 
-    protected override Task BeforeDeleteAsync(MaintenanceRecord entity, CancellationToken cancellationToken) =>
-        RefreshVehicleAsync(entity.VehicleId, null, entity.Id, cancellationToken);
+    protected override async Task BeforeDeleteAsync(MaintenanceRecord entity, CancellationToken cancellationToken)
+    {
+        await RefreshVehicleAsync(entity.VehicleId, null, entity.Id, cancellationToken);
+        if (services.GetService<IExpenseJournalPoster>() is { } poster)
+        {
+            EnsureJournal(await poster.ReverseAsync(ExpenseJournalSources.FleetMaintenance, entity.Id, "Bakım kaydı silindi.", cancellationToken));
+        }
+    }
+
+    /// <summary>
+    /// Muhasebe masraf fişi (isteğe bağlı bağımlılık), kayıtla aynı işlemde: yeni tutarlı kayıtta ya da tutar ilk kez girilince yazılır;
+    /// tutar, para birimi, tarih ya da şirket değişince eski fiş terslenip yenisi yazılır (tutar kalmadıysa yalnızca ters kayıt; hiç fişi olmamış kayıtta
+    /// bir şey yazılmaz).
+    /// </summary>
+    private async Task PostJournalAsync(MaintenanceRecord entity, bool isNew, CancellationToken cancellationToken)
+    {
+        if (services.GetService<IExpenseJournalPoster>() is not { } poster)
+        {
+            return;
+        }
+
+        var request = new ExpenseJournalRequest(
+            ExpenseJournalSources.FleetMaintenance, entity.Id, SourceNumber: null, entity.CompanyId, entity.PerformedOn,
+            entity.Currency ?? "TRY", entity.Cost ?? 0m, VatAmount: null);
+        if (isNew)
+        {
+            if (entity.Cost > 0m)
+            {
+                EnsureJournal(await poster.PostAsync(request, cancellationToken));
+            }
+
+            return;
+        }
+
+        // Eski değerler veritabanından okunur: izlenen kayıt yeni değerleri taşır.
+        var saved = await Context.Data.Set<MaintenanceRecord>().AsNoTracking().Where(m => m.Id == entity.Id)
+            .Select(m => new { m.CompanyId, m.Cost, m.Currency, m.PerformedOn }).SingleAsync(cancellationToken);
+        if (saved.Cost != entity.Cost || saved.Currency != entity.Currency || saved.PerformedOn != entity.PerformedOn
+            || saved.CompanyId != entity.CompanyId)
+        {
+            // Tutar ilk kez giriliyorsa fiş yazılır; aksi halde yalnızca daha önce fişi olan kayıtta yenilenir.
+            EnsureJournal((saved.Cost ?? 0m) == 0m && entity.Cost > 0m
+                ? await poster.PostAsync(request, cancellationToken)
+                : await poster.ReplaceAsync(request, cancellationToken));
+        }
+    }
+
+    /// <summary>Fiş yazılamadıysa bakım kaydı işlemi de geri alınır; atlanan fiş sessiz geçer.</summary>
+    private static void EnsureJournal(ExpenseJournalResult journal)
+    {
+        if (journal.Outcome == ExpenseJournalOutcome.Failed)
+        {
+            ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey, [.. journal.MessageArgs]);
+            throw new RecordValidationException([new RecordFieldError(journal.Field ?? "journal", message)]);
+        }
+    }
 
     /// <summary>
     /// Aracın türetilmiş bakım alanlarını yeniden hesaplar: en son bakım (tarih, sonra kayıt anı) son bakım ve sonraki bakım değerlerini,

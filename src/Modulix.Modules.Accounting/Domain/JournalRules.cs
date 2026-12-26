@@ -121,6 +121,7 @@ public static class LedgerTemplate
         ("690", "Dönem Kârı veya Zararı"),
         ("691", "Dönem Kârı Vergi ve Diğer Yasal Yükümlülük Karşılıkları (-)"),
         ("692", "Dönem Net Kârı veya Zararı"),
+        ("740", "Hizmet Üretim Maliyeti"),
         ("760", "Pazarlama, Satış ve Dağıtım Giderleri"),
         ("770", "Genel Yönetim Giderleri"),
         ("780", "Finansman Giderleri"),
