@@ -654,6 +654,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
         services.AddScoped<AutoJournal>();
         services.AddScoped<Modulix.Modules.Accounting.Contracts.IPayrollJournalPoster, PayrollJournalPoster>();
         services.AddScoped<Modulix.Modules.Accounting.Contracts.IExpenseJournalPoster, ExpenseJournalPoster>();
+        services.AddScoped<Modulix.Modules.Accounting.Contracts.IPayrollPaymentJournalPoster, PayrollPaymentJournalPoster>();
         services.AddScoped<EDocumentGate>();
         services.AddScoped<IRecordStore, EDocumentRecordStore>();
         services.AddScoped<IRecordStore, EDocumentProfileRecordStore>();

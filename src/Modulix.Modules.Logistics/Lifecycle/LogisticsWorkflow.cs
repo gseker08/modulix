@@ -263,9 +263,12 @@ internal sealed class LogisticsWorkflow(
             }
         }
 
+        // Sevkiyat talebin sorumlusunu devralır (onaylayanı değil); boşsa boş kalır, bu yüzden boş değer de gönderilir.
+        values[Field.OwnerName] = request.Values[Field.OwnerName]?.DeepClone();
+
         // Özel alanlar türe özgüdür; talebinkiler sevkiyata taşınmaz.
         RecordResult<RecordData> shipment;
-        using (gate.Open(transition.Permission, status: null, reason: null))
+        using (gate.Open(transition.Permission, status: null, reason: null, cascade: true))
         {
             shipment = await pipeline.CreateAsync(new RecordCommand(LogisticsModule.Entities.Shipment, null, values), cancellationToken);
         }

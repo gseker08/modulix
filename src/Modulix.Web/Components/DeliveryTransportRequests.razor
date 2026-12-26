@@ -1,0 +1,29 @@
+@* Teslimattan açılmış taşıma talepleri (ADR-0038, köprü). Listeyi Sipariş teslimat ekranı sayfa başına bir kez yükler; bileşen istek yapmaz.
+   İptal edilen ya da başarısız teslimatta süren talep kendiliğinden iptal edilmez, uyarı gösterilir. *@
+@using Modulix.Shared.Logistics
+
+@if (Requests.Count > 0)
+{
+    <h4 class="h6">@Texts.Get("logistics.fromorder.linked")</h4>
+    @if (DeliveryStatus is "Cancelled" or "Failed" && Requests.Any(r => r.IsActive))
+    {
+        <div class="alert alert-warning" role="status">@Texts.Get("logistics.fromorder.open-after-cancel")</div>
+    }
+    <ul class="small">
+        @foreach (var request in Requests)
+        {
+            <li>
+                <a href="lojistik/talepler?ac=@request.Id">@(request.PickupCity ?? "—") → @(request.DeliveryCity ?? "—")</a>
+                <span class="text-muted"> · @(request.PickupDate?.ToString("dd.MM.yyyy") ?? "—")</span>
+                <span class="badge @LogisticsLabels.CargoStatusBadge(request.Status)">@LogisticsLabels.CargoStatus(LogisticsLabels.Requests, request.Status)</span>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<OrderTransportRequestDto> Requests { get; set; } = [];
+
+    /// <summary>Teslimatın durumu (<c>Planned</c>, <c>Delivered</c>, <c>Failed</c>, <c>Cancelled</c>).</summary>
+    [Parameter] public string DeliveryStatus { get; set; } = string.Empty;
+}

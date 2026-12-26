@@ -141,6 +141,9 @@ internal static class LogisticsEndpoints
                 : RecordProblems.ToProblem(result.Error!);
         });
 
+        // Sipariş teslimatından taşıma talebi (köprü).
+        LogisticsOrderEndpoints.MapEndpoints(group);
+
         // Sefer planlama (dilim 5): uygunluk denetimi, sevkiyat ekleme ve çıkarma. Yazma izni ve sefer durumu serviste denetlenir.
         // Operasyon panosu (dilim 9a): bölümler okuma iznine göre gelir; hiçbir bölümü okuyamayan için 403.
         group.MapGet("/dashboard", async (Modulix.Modules.Logistics.Dashboard.ILogisticsDashboard dashboard, CancellationToken ct) =>

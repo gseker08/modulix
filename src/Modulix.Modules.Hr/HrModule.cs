@@ -388,6 +388,8 @@ public sealed class HrModule : IModule, IModuleEndpoints
         {
             ["year"] = "Yıl", ["month"] = "Ay", ["status"] = "Durum", ["notes"] = "Notlar", ["lockedAt"] = "Kilit zamanı",
             ["parameterSetId"] = "Mevzuat tablosu", ["cancelReason"] = "İptal gerekçesi",
+            ["paidOn"] = "Ödeme tarihi", ["paymentMethod"] = "Ödeme yöntemi", ["journalRequestedAt"] = "Fiş üretme zamanı",
+            ["paymentUndoReason"] = "Ödeme geri alma gerekçesi",
         }, "year")
         {
             References = new Dictionary<string, string> { ["parameterSetId"] = Entities.PayrollParameterSet },
@@ -397,6 +399,10 @@ public sealed class HrModule : IModule, IModuleEndpoints
                 ["status"] = new Dictionary<string, string>
                 {
                     [Domain.PayrollPeriod.Statuses.Draft] = "Taslak", [Domain.PayrollPeriod.Statuses.Locked] = "Kilitli", [Domain.PayrollPeriod.Statuses.Cancelled] = "İptal edildi",
+                },
+                ["paymentMethod"] = new Dictionary<string, string>
+                {
+                    [Domain.PayrollPeriod.PaymentMethods.Bank] = "Banka", [Domain.PayrollPeriod.PaymentMethods.Cash] = "Kasa",
                 },
             },
         },

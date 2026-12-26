@@ -13,8 +13,17 @@ namespace Modulix.Modules.Logistics.Records;
 /// </summary>
 internal sealed class LogisticsStoreContext(
     IModuleData data, IChoiceLists choiceLists, IVehicleDirectory vehicles, LogisticsWorkflowGate gate,
-    Modulix.Core.Contracts.Numbering.IDocumentNumbers numbers, ICompanyContextAccessor companies, Lifecycle.ILogisticsPolicyProvider? policy = null)
+    Modulix.Core.Contracts.Numbering.IDocumentNumbers numbers, ICompanyContextAccessor companies, ITenantMembers members, ITenantContextAccessor tenant,
+    Lifecycle.ILogisticsPolicyProvider? policy = null)
 {
+    public ITenantMembers Members => members;
+
+    /// <summary>
+    /// Sorumlusu verilmeyen yeni kaydın sorumlusu: işlemi yapan kullanıcı, yalnız etkin üyeyse (destek üyeliği ve kullanıcısız sistem işi boş kalır).
+    /// </summary>
+    public async Task<Guid?> DefaultOwnerAsync(CancellationToken cancellationToken) =>
+        tenant.Current?.UserId is { } userId && await members.IsActiveMemberAsync(userId, cancellationToken) ? userId : null;
+
     /// <summary>Ortak belge numaralama (ADR-0049).</summary>
     public Modulix.Core.Contracts.Numbering.IDocumentNumbers Numbers => numbers;
 
@@ -85,8 +94,14 @@ internal sealed class LogisticsWorkflowGate
 
     public bool IsOpen => Permission is not null;
 
-    public IDisposable Open(string permission, string? status, string? reason, Guid? linkedId = null)
+    /// <summary>
+    /// Birincil işlemin kademeli etkisi mi (ör. onayın açtığı sevkiyat): sorumlu sistemce devralınır; üyelik denetimi ve varsayılan sorumlu uygulanmaz.
+    /// </summary>
+    public bool Cascade { get; private set; }
+
+    public IDisposable Open(string permission, string? status, string? reason, Guid? linkedId = null, bool cascade = false)
     {
+        Cascade = cascade;
         Permission = permission;
         Status = status;
         Reason = reason;
@@ -102,6 +117,7 @@ internal sealed class LogisticsWorkflowGate
             gate.Status = null;
             gate.Reason = null;
             gate.LinkedId = null;
+            gate.Cascade = false;
         }
     }
 }

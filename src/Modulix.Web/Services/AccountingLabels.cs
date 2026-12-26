@@ -145,6 +145,7 @@ public static class AccountingLabels
         ("hr-expense", Texts.Get("accounting.journal.source.hr-expense")),
         ("trip-expense", Texts.Get("accounting.journal.source.trip-expense")),
         ("fleet-maintenance", Texts.Get("accounting.journal.source.fleet-maintenance")),
+        ("payroll-payment", Texts.Get("accounting.journal.source.payroll-payment")),
         ("reversal", Texts.Get("accounting.journal.source.reversal")),
         ("fx-revaluation", Texts.Get("accounting.journal.source.fx-revaluation")),
         ("fx-revaluation-reversal", Texts.Get("accounting.journal.source.fx-revaluation-reversal")),

@@ -122,6 +122,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         new ModuleDependency("fleet", ModuleDependencyKind.Optional, "Seferde ve sürücüde araç ve dorse seçimi"),
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde taşıma talepleri ve sevkiyatlar"),
         new ModuleDependency("accounting", ModuleDependencyKind.Optional, "Sefer masrafı fişi"),
+        new ModuleDependency("orders", ModuleDependencyKind.Optional, "Planlanan teslimattan taşıma talebi açma"),
     ];
 
     /// <summary>Dış yapay zekâ asistanına okunabilir Lojistik kayıt türleri (ADR-0047 Ek A).</summary>
@@ -589,10 +590,11 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         {
             ["number"] = "Sefer no", ["plannedStart"] = "Planlanan başlangıç", ["plannedEnd"] = "Planlanan bitiş", ["vehicleId"] = "Araç",
             ["trailerId"] = "Dorse", ["driverId"] = "Sürücü", ["coDriverId"] = "İkinci sürücü", ["carrierPartyId"] = "Taşıyıcı firma",
-            ["settlementAmount"] = "Hakediş", ["settlementCurrency"] = "Hakediş para birimi",
+            ["settlementAmount"] = "Hakediş", ["settlementCurrency"] = "Hakediş para birimi", ["ownerId"] = "Sorumlu",
             ["costAllocation"] = "Maliyet dağıtım tipi", ["notes"] = "Notlar", ["status"] = "Durum", ["statusReason"] = "Not / gerekçe",
         }, "number")
         {
+            UserFields = ["ownerId"],
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
             {
                 ["status"] = TripStatusLabels,
@@ -655,9 +657,10 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
             ["deliveryCity"] = "Teslim şehri", ["deliveryCountry"] = "Teslim ülkesi", ["deliveryAddress"] = "Teslim adresi",
             ["pickupDate"] = "Yükleme günü", ["deliveryBy"] = "En geç teslim", ["cargoDescription"] = "Yük tanımı", ["weightKg"] = "Ağırlık (kg)",
             ["volumeM3"] = "Hacim (m³)", ["palletCount"] = "Palet", ["loadingMeters"] = "Yükleme metresi (LDM)", ["hazardous"] = "Tehlikeli madde",
-            ["notes"] = "Notlar", ["status"] = "Durum", ["statusReason"] = "Gerekçe",
+            ["notes"] = "Notlar", ["status"] = "Durum", ["statusReason"] = "Gerekçe", ["ownerId"] = "Sorumlu",
         }, "cargoDescription")
         {
+            UserFields = ["ownerId"],
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["status"] = statuses },
             References = new Dictionary<string, string>
             {
@@ -774,6 +777,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<Lifecycle.ITripPlanner, Lifecycle.TripPlanner>();
         services.AddScoped<Lifecycle.ILogisticsWorkflow, Lifecycle.LogisticsWorkflow>();
         services.AddScoped<Lifecycle.ITransportRequestFromQuote, Lifecycle.TransportRequestFromQuote>();
+        services.AddScoped<Lifecycle.ITransportRequestFromOrder, Lifecycle.TransportRequestFromOrder>();
         services.AddScoped<Dashboard.ILogisticsDashboard, Dashboard.LogisticsDashboardService>();
         services.AddScoped<LogisticsAutomationRecordSource>();
     }

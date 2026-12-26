@@ -46,6 +46,14 @@ internal static class PayrollMessages
 
     public static ServerMessage PeriodDraftOnly => ServerMessage.Of("hr.server.payroll.period-draft-only", "Yalnızca taslak bordro dönemi değiştirilebilir.");
 
+    public static ServerMessage PeriodLockedOnly => ServerMessage.Of("hr.server.payroll.period-locked-only", "Bu işlem yalnızca kilitli bordro döneminde yapılır.");
+
+    public static ServerMessage AlreadyPaid => ServerMessage.Of("hr.server.payroll.already-paid", "Bu dönem zaten ödendi olarak işaretlenmiş.");
+
+    public static ServerMessage NotPaid => ServerMessage.Of("hr.server.payroll.not-paid", "Bu dönem ödendi olarak işaretlenmemiş.");
+
+    public static ServerMessage PaidCancel => ServerMessage.Of("hr.server.payroll.paid-cancel", "Ödenmiş bordro dönemi iptal edilemez; önce ödemeyi geri alın.");
+
     public static ServerMessage PeriodNotFound => ServerMessage.Of("hr.server.payroll.period-not-found", "Bordro dönemi bulunamadı.");
 
     public static ServerMessage LineNotFound => ServerMessage.Of("hr.server.payroll.line-not-found", "Bordro satırı bulunamadı.");
@@ -86,6 +94,19 @@ internal sealed class PayrollFreeze
     public Guid? ParameterSetId { get; set; }
 
     public Dictionary<Guid, FrozenPayrollLine> Lines { get; } = [];
+
+    /// <summary>Ödendi işaretlemesinde dönem deposuna giden tarih ve yöntem.</summary>
+    public PayrollPaymentDecision? Payment { get; set; }
+}
+
+internal sealed record PayrollPaymentDecision(DateOnly PaidOn, string Method);
+
+/// <summary>Dönem durumu olmayan komut adımları (kapının "durum" değeri).</summary>
+internal static class PayrollGateSteps
+{
+    public const string Paid = "paid";
+    public const string Unpaid = "unpaid";
+    public const string Journal = "journal";
 }
 
 internal sealed record FrozenPayrollLine(Guid SalaryCardId, decimal MonthlyGross, PayrollResult Result);
@@ -694,6 +715,10 @@ internal sealed class PayrollPeriodRecordStore(HrStoreContext context, PayrollFr
         Field.Computed<PayrollPeriod>("lockedByUserId", p => p.LockedByUserId?.ToString()),
         Field.Computed<PayrollPeriod>("parameterSetId", p => p.ParameterSetId?.ToString()),
         Field.Computed<PayrollPeriod>("cancelReason", p => p.CancelReason),
+        Field.Computed<PayrollPeriod>("paidOn", p => p.PaidOn?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+        Field.Computed<PayrollPeriod>("paymentMethod", p => p.PaymentMethod),
+        Field.Computed<PayrollPeriod>("paymentUndoReason", p => p.PaymentUndoReason),
+        Field.Computed<PayrollPeriod>("journalRequestedAt", p => p.JournalRequestedAt?.ToString("O")),
     ];
 
     private IReadOnlyList<RecordField<PayrollPeriod>>? fields;
@@ -755,7 +780,7 @@ internal sealed class PayrollPeriodRecordStore(HrStoreContext context, PayrollFr
         }
     }
 
-    /// <summary>Komutla gelen durum değişikliği (kapı açık): kilit ya da iptal.</summary>
+    /// <summary>Komutla gelen değişiklik (kapı açık): kilit, iptal, ödeme, ödemeyi geri alma ve fiş üretme.</summary>
     private async Task ApplyDecisionAsync(PayrollPeriod entity, CancellationToken cancellationToken)
     {
         if (Context.Gate.Status is not { } status)
@@ -789,13 +814,53 @@ internal sealed class PayrollPeriodRecordStore(HrStoreContext context, PayrollFr
                     throw new RecordConflictException(PayrollMessages.CancelLaterLocked);
                 }
 
+                if (entity.PaidOn is not null)
+                {
+                    throw new RecordConflictException(PayrollMessages.PaidCancel);
+                }
+
                 entity.CancelReason = Context.Gate.Reason;
                 break;
+            // Aşağıdaki üç adım dönemin durumunu değiştirmez (ödenmiş dönem kilitli kalır).
+            case PayrollGateSteps.Paid:
+                EnsureLocked(entity);
+                if (entity.PaidOn is not null || freeze.Payment is not { } payment)
+                {
+                    throw new RecordConflictException(PayrollMessages.AlreadyPaid);
+                }
+
+                entity.PaidOn = payment.PaidOn;
+                entity.PaymentMethod = payment.Method;
+                entity.PaymentUndoReason = null;
+                return;
+            case PayrollGateSteps.Unpaid:
+                EnsureLocked(entity);
+                if (entity.PaidOn is null)
+                {
+                    throw new RecordConflictException(PayrollMessages.NotPaid);
+                }
+
+                entity.PaidOn = null;
+                entity.PaymentMethod = null;
+                entity.PaymentUndoReason = Context.Gate.Reason;
+                return;
+            case PayrollGateSteps.Journal:
+                EnsureLocked(entity);
+                entity.JournalRequestedAt = DateTimeOffset.UtcNow;
+                return;
             default:
                 return;
         }
 
         entity.Status = status;
+    }
+
+    private static void EnsureLocked(PayrollPeriod entity)
+    {
+        if (entity.Status != PayrollPeriod.Statuses.Locked)
+        {
+            throw new RecordConflictException(PayrollMessages.PeriodLockedOnly);
+        }
     }
 }
 
