@@ -188,6 +188,7 @@ public static class OrderLabels
         "ChangeApplied" => "Değişiklik talebi onaylandı ve uygulandı",
         "ChangeRejected" => "Değişiklik talebi reddedildi",
         "ChangeWithdrawn" => "Değişiklik talebi geri çekildi",
+        "HandoverChanged" => "Satış devri durumu değişti",
         "DeliveryPlanned" => "Teslimat planlandı",
         "Delivered" => "Teslimat kaydedildi",
         "DeliveryFailed" => "Teslimat başarısız",

@@ -3808,6 +3808,7 @@
   "orders.history.changeapplied": "Dəyişiklik tələbi təsdiqləndi və tətbiq edildi",
   "orders.history.changerejected": "Dəyişiklik tələbi rədd edildi",
   "orders.history.changewithdrawn": "Dəyişiklik tələbi geri çəkildi",
+  "orders.history.handoverchanged": "Satış təhvili vəziyyəti dəyişdi",
   "orders.history.deliveryplanned": "Çatdırılma planlaşdırıldı",
   "orders.history.delivered": "Çatdırılma qeyd edildi",
   "orders.history.deliveryfailed": "Çatdırılma uğursuz oldu",

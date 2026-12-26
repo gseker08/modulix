@@ -31,14 +31,34 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
 
     public bool AppliesTo(DemoSeedContext context) => true;
 
-    public Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
-        context.Api.AnyRecordAsync(AccountKey, cancellationToken);
+    public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken) =>
+        await context.Api.AnyRecordAsync(AccountKey, cancellationToken)
+        && (await MissingOrderAccountsAsync(context, cancellationToken)).Count == 0;
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
         // Muhasebe kayıtlarını mali işler sorumlusu girer.
         DemoApi finance = await context.AsAsync(context.UserOrAdmin("deniz").Key);
         CancellationToken ct = cancellationToken;
+        if (await context.Api.AnyRecordAsync(AccountKey, ct))
+        {
+            // Muhasebe daha önce yazılmış (para birimi başına cari kuralından önceki demo): yalnızca dövizli siparişlerin eksik
+            // carileri açılır ki sipariş faturaya dönüştürülebilsin; başka kayıt yazılmaz.
+            foreach ((string partyId, string currency, string accountCompanyId) in await MissingOrderAccountsAsync(context, ct))
+            {
+                await WriteAsync(finance, AccountKey, new JsonObject
+                {
+                    ["partyId"] = partyId,
+                    ["companyId"] = accountCompanyId,
+                    ["currency"] = currency,
+                    ["isCustomer"] = true,
+                    ["paymentTermDays"] = 30,
+                }, ct);
+            }
+
+            return;
+        }
+
         DemoBooks books = BooksFor(context);
 
         await finance.PostAsync($"{Api}/ledger-accounts/load-template", new { companyId = (Guid?)null }, ct);
@@ -261,6 +281,42 @@ public sealed partial class AccountingDemoPart : IDemoSeedPart
                 // Cari açılamadı, faturalanacak kalem kalmamış ya da kur yok: sıradaki sipariş denenir.
             }
         }
+    }
+
+    /// <summary>
+    /// Onaylı ya da kapanmış siparişlerden, firmasının carisi olup sipariş para biriminde carisi olmayanlar (firma, para birimi,
+    /// şirket). Şirket firmanın var olan carisinden alınır; hiç carisi olmayan firma listeye girmez.
+    /// </summary>
+    private static async Task<List<(string PartyId, string Currency, string CompanyId)>> MissingOrderAccountsAsync(DemoSeedContext context, CancellationToken ct)
+    {
+        List<(string PartyId, string Currency, string CompanyId)> missing = [];
+        if (!context.HasModule("orders"))
+        {
+            return missing;
+        }
+
+        JsonNode page = (await context.Api.GetAsync("/api/records/orders.order?pageSize=100", ct))!;
+        HashSet<(string, string)> seen = [];
+        foreach (JsonNode? order in page["items"]!.AsArray())
+        {
+            string status = order!["values"]?["status"]?.GetValue<string>() ?? string.Empty;
+            string? partyId = order["values"]?["partyId"]?.GetValue<string>();
+            string? currency = order["values"]?["currency"]?.GetValue<string>();
+            if (partyId is null || currency is null
+                || !(status.Contains("approv", StringComparison.OrdinalIgnoreCase) || status.Contains("clos", StringComparison.OrdinalIgnoreCase))
+                || !seen.Add((partyId, currency)))
+            {
+                continue;
+            }
+
+            JsonArray accounts = (await context.Api.GetAsync($"/api/records/{AccountKey}?partyId={partyId}&pageSize=50", ct))!["items"]!.AsArray();
+            if (accounts.Count > 0 && accounts.All(a => a!["values"]!["currency"]!.GetValue<string>() != currency))
+            {
+                missing.Add((partyId, currency, accounts[0]!["values"]!["companyId"]!.GetValue<string>()));
+            }
+        }
+
+        return missing;
     }
 
     /// <summary>Siparişin firmasının bu şirkette sipariş para biriminde carisi yoksa o para biriminde müşteri carisi açar.</summary>

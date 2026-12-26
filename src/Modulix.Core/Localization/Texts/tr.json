@@ -3808,6 +3808,7 @@
   "orders.history.changeapplied": "Değişiklik talebi onaylandı ve uygulandı",
   "orders.history.changerejected": "Değişiklik talebi reddedildi",
   "orders.history.changewithdrawn": "Değişiklik talebi geri çekildi",
+  "orders.history.handoverchanged": "Satış devri durumu değişti",
   "orders.history.deliveryplanned": "Teslimat planlandı",
   "orders.history.delivered": "Teslimat kaydedildi",
   "orders.history.deliveryfailed": "Teslimat başarısız",
