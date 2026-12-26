@@ -67,6 +67,24 @@ public class StockIssueNoticeTests(ModulixApiFactory factory) : IClassFixture<Mo
     }
 
     [Fact]
+    public async Task Every_movement_of_a_multi_line_issue_gets_its_own_line_even_when_replayed()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient keeper = await LoginAsync(s.Keeper);
+        using HttpClient admin = await LoginAsync(s.Admin);
+        World w = await WorldAsync(s, admin);
+
+        OrderStockIssueResultDto issued = await IssueAsync(keeper, w.Delivery.Id,
+            new OrderStockIssueLineRequest(w.Line, w.Lot1, w.A, 0.5m), new OrderStockIssueLineRequest(w.Line, w.Lot2, w.B, 0.5m));
+        await DrainAsync(s.Tenant.Id);
+        await ReplayAsync(s.Tenant.Id);
+
+        Assert.Equal(2, issued.MovementIds.Count);
+        List<OrderHistoryDto> rows = await NoticesAsync(admin, w.Order.Id);
+        Assert.Equal(issued.MovementIds.Order(), rows.Select(h => h.StockIssue!.MovementId).Order());
+    }
+
+    [Fact]
     public async Task A_rejected_issue_and_an_unlinked_movement_publish_nothing()
     {
         Setup s = await SetUpAsync();
