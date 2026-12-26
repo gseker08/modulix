@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Fleet.Domain;
 
@@ -26,6 +27,7 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
     protected override IReadOnlyList<RecordField<MaintenanceRecord>> Fields { get; } =
     [
         Field.Reference<MaintenanceRecord, Vehicle>("vehicleId", FleetMessages.NotFound.Vehicle, m => m.VehicleId, (m, v) => m.VehicleId = v!.Value, required: true, createOnly: true),
+        Field.CompanyRef<MaintenanceRecord>("companyId", m => m.CompanyId, (m, v) => m.CompanyId = v),
         Field.ListChoice<MaintenanceRecord>("kindKey", FleetModule.Lists.MaintenanceKind, m => m.KindKey, (m, v) => m.KindKey = v ?? string.Empty),
         Field.Date<MaintenanceRecord>("performedOn", m => m.PerformedOn, (m, v) => m.PerformedOn = v!.Value, required: true),
         Field.Integer<MaintenanceRecord>("odometerKm", m => m.OdometerKm, (m, v) => m.OdometerKm = v, 0, MaintenanceRecord.MaxKm),
@@ -106,6 +108,21 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
             errors.Add(new RecordFieldError("currency", FleetMessages.Maintenance.CurrencyRequired));
         }
 
+        var company = services.GetRequiredService<ICompanyContextAccessor>().Current;
+
+        // Anahtar hiç gönderilmediyse ve tek erişilebilir şirket varsa o yazılır; açıkça null boş bırakır.
+        if (isNew && !values.ContainsKey("companyId") && company is { AccessibleCompanyIds.Count: 1 })
+        {
+            entity.CompanyId = company.AccessibleCompanyIds.Single();
+        }
+
+        // Yalnızca yeni ya da değişen şirket denetlenir; değişmeyen erişilemez değer kalabilir.
+        if (entity.CompanyId is { } companyId && !(company?.CanAccess(companyId) ?? false)
+            && (isNew || !await Context.Data.Set<MaintenanceRecord>().AsNoTracking().AnyAsync(m => m.Id == entity.Id && m.CompanyId == companyId, cancellationToken)))
+        {
+            errors.Add(new RecordFieldError("companyId", ServerMessages.Record.CompanyDenied));
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
@@ -126,7 +143,7 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
 
     /// <summary>
     /// Muhasebe masraf fişi (isteğe bağlı bağımlılık), kayıtla aynı işlemde: yeni tutarlı kayıtta ya da tutar ilk kez girilince yazılır;
-    /// tutar, para birimi ya da tarih değişince eski fiş terslenip yenisi yazılır (tutar kalmadıysa yalnızca ters kayıt; hiç fişi olmamış kayıtta
+    /// tutar, para birimi, tarih ya da şirket değişince eski fiş terslenip yenisi yazılır (tutar kalmadıysa yalnızca ters kayıt; hiç fişi olmamış kayıtta
     /// bir şey yazılmaz).
     /// </summary>
     private async Task PostJournalAsync(MaintenanceRecord entity, bool isNew, CancellationToken cancellationToken)
@@ -137,7 +154,7 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
         }
 
         var request = new ExpenseJournalRequest(
-            ExpenseJournalSources.FleetMaintenance, entity.Id, SourceNumber: null, CompanyId: null, entity.PerformedOn,
+            ExpenseJournalSources.FleetMaintenance, entity.Id, SourceNumber: null, entity.CompanyId, entity.PerformedOn,
             entity.Currency ?? "TRY", entity.Cost ?? 0m, VatAmount: null);
         if (isNew)
         {
@@ -151,8 +168,9 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
 
         // Eski değerler veritabanından okunur: izlenen kayıt yeni değerleri taşır.
         var saved = await Context.Data.Set<MaintenanceRecord>().AsNoTracking().Where(m => m.Id == entity.Id)
-            .Select(m => new { m.Cost, m.Currency, m.PerformedOn }).SingleAsync(cancellationToken);
-        if (saved.Cost != entity.Cost || saved.Currency != entity.Currency || saved.PerformedOn != entity.PerformedOn)
+            .Select(m => new { m.CompanyId, m.Cost, m.Currency, m.PerformedOn }).SingleAsync(cancellationToken);
+        if (saved.Cost != entity.Cost || saved.Currency != entity.Currency || saved.PerformedOn != entity.PerformedOn
+            || saved.CompanyId != entity.CompanyId)
         {
             // Tutar ilk kez giriliyorsa fiş yazılır; aksi halde yalnızca daha önce fişi olan kayıtta yenilenir.
             EnsureJournal((saved.Cost ?? 0m) == 0m && entity.Cost > 0m

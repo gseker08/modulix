@@ -108,7 +108,7 @@ public sealed class FleetModule : IModule
         {
             ["vehicleId"] = "Araç", ["kindKey"] = "Bakım türü", ["performedOn"] = "Bakım tarihi", ["odometerKm"] = "Kilometre",
             ["supplierPartyId"] = "Servis firması", ["cost"] = "Tutar", ["currency"] = "Para birimi", ["nextDueDate"] = "Sonraki bakım tarihi",
-            ["nextDueKm"] = "Sonraki bakım kilometresi", ["description"] = "Açıklama",
+            ["nextDueKm"] = "Sonraki bakım kilometresi", ["description"] = "Açıklama", ["companyId"] = "Şirket",
         }, "performedOn")
         {
             References = new Dictionary<string, string> { ["vehicleId"] = Entities.Vehicle, ["supplierPartyId"] = SharedEntities.Party },

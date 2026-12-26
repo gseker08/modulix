@@ -128,13 +128,13 @@ internal sealed class ExpenseWorkflow(IRecordPipeline pipeline, HrStoreContext c
         RecordResult<RecordData> approved = await pipeline.RunAtomicAsync(async ct =>
         {
             var claim = await context.Data.Set<ExpenseClaim>().AsNoTracking().Where(c => c.Id == id)
-                .Select(c => new { c.Currency, c.TotalAmount }).SingleAsync(ct);
+                .Select(c => new { c.CompanyId, c.Currency, c.TotalAmount }).SingleAsync(ct);
             decimal vat = await context.Data.Set<ExpenseLine>().AsNoTracking().Where(l => l.ClaimId == id).SumAsync(l => l.VatAmount ?? 0m, ct);
             // Fiş tarihi firma saatiyle bugündür.
             DateOnly today = (await services.GetRequiredService<ITenantClock>().GetAsync(ct)).Today;
             journal = await poster.PostAsync(
                 new ExpenseJournalRequest(
-                    ExpenseJournalSources.HrExpense, id, SourceNumber: null, CompanyId: null, today,
+                    ExpenseJournalSources.HrExpense, id, SourceNumber: null, claim.CompanyId, today,
                     claim.Currency, claim.TotalAmount, vat),
                 ct);
             if (journal.Outcome == ExpenseJournalOutcome.Failed)

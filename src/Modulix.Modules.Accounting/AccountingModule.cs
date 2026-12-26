@@ -284,7 +284,7 @@ public sealed class AccountingModule : IModule, IModuleEndpoints
             "Evet seçilirse filo bakım kaydı yevmiye fişi yazar. Aynı gider alış faturası olarak da giriliyorsa çifte kayıt olur."),
         new(SettingKeys.ExpenseCompany, "Masraf fişi şirketi", JournalSettingsGroup, SettingType.Company)
         {
-            Description = "Hesap planı birden çok şirkette yüklüyse İK masrafı ve filo bakım fişinin yazılacağı şirket.",
+            Description = "Şirketi boş İK masrafı ve filo bakım kayıtlarında, hesap planı birden çok şirkette yüklüyse fişin yazılacağı şirket.",
         },
         MapSetting(SettingKeys.MapExpenseHr, "Hesap eşlemesi: İK masraf gideri", "770", "İK masraf fişinin borç tarafı (KDV hariç tutar)."),
         MapSetting(SettingKeys.MapExpenseHrCounter, "Hesap eşlemesi: İK masraf borcu", "335", "İK masraf fişinin alacak tarafı."),
