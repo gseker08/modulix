@@ -189,6 +189,42 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         Assert.True(again.StatusCode == HttpStatusCode.Created, await again.Content.ReadAsStringAsync());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_an_invoice_with_an_inconsistent_billing_ledger_is_refused_without_server_error(bool issued)
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto order = await ApprovedOrderAsync(s, admin);
+        RecordResponse invoice = await BillAsync(s, admin, order);
+        if (issued)
+        {
+            invoice = await IssueOkAsync(admin, invoice);
+        }
+
+        using (IServiceScope scope = factory.OpenScope(s.TenantId))
+        {
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            foreach (OrderLineBilling row in await db.Set<OrderLineBilling>().Where(b => b.OrderId == order.Id).ToListAsync())
+            {
+                db.Entry(row).Property(b => b.BilledQuantity).CurrentValue = 0m;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        HttpResponseMessage response = issued
+            ? await admin.PostAsJsonAsync($"/api/accounting/sales-invoices/{invoice.Id}/cancel", new CancelInvoiceRequest(invoice.Version, "Yanlış"))
+            : await admin.DeleteAsync($"{Sales}/{invoice.Id}?version={invoice.Version}");
+
+        string body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{response.StatusCode}: {body}");
+        Assert.Contains("Sipariş faturalama kaydı bu faturayla tutarsız", System.Text.RegularExpressions.Regex.Unescape(body));
+        RecordResponse now = (await admin.GetFromJsonAsync<RecordResponse>($"{Sales}/{invoice.Id}"))!;
+        Assert.Equal(invoice.Version, now.Version);
+    }
+
     // ---- AC7, AC8, AC9: azaltma
 
     [Fact]

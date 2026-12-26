@@ -82,7 +82,7 @@ internal sealed class PayrollPaymentJournalPoster(
         if (request.NetPay < 0m)
         {
             ServerMessage unbalanced = AccountingMessages.Journal.Unbalanced(request.NetPay, request.NetPay);
-            return PayrollJournalResult.Failed(AutoJournal.ErrorField, unbalanced.Text, unbalanced.Key);
+            return PayrollJournalResult.Failed(AutoJournal.ErrorField, unbalanced.Text, unbalanced.Key, unbalanced.Args);
         }
 
         if (request.NetPay == 0m)
@@ -109,7 +109,7 @@ internal sealed class PayrollPaymentJournalPoster(
         }
         catch (RecordValidationException ex)
         {
-            return PayrollJournalResult.Failed(AutoJournal.ErrorField, ex.Errors[0].Message, ex.Errors[0].MessageKey);
+            return PayrollJournalResult.Failed(AutoJournal.ErrorField, ex.Errors[0].Message, ex.Errors[0].MessageKey, ex.Errors[0].MessageArgs);
         }
     }
 

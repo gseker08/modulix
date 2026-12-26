@@ -21,6 +21,9 @@ internal static class AccountingMessages
         public static ServerMessage SourceOrderChanged =>
             ServerMessage.Of("accounting.server.order-billing.source-order-changed", "Kaynak sipariş iptal edilmiş ya da miktarı azalmış; fatura kesilemez.");
 
+        public static ServerMessage LedgerMismatch =>
+            ServerMessage.Of("accounting.server.order-billing.ledger-mismatch", "Sipariş faturalama kaydı bu faturayla tutarsız; işlem yapılmadı. Sistem yöneticinize bildirin.");
+
         public static ServerMessage OrdersUnavailable =>
             ServerMessage.Of("accounting.server.order-billing.orders-unavailable", "Siparişler modülü kapalı ya da kullanılamıyor; siparişten fatura oluşturulamaz.");
 

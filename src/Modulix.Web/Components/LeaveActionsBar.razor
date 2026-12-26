@@ -107,11 +107,11 @@
 
         if ((string?)info["status"] == "posted")
         {
-            Toasts.Info(Texts.Get("hr.payroll.lock.journal-posted", (string?)info["number"] ?? string.Empty));
+            Toasts.Info(Texts.Get("common.journal.posted", (string?)info["number"] ?? string.Empty));
             return;
         }
 
         string note = (string?)info["reasonKey"] is { } key ? Texts.GetOr(key, (string?)info["reason"] ?? string.Empty) : (string?)info["reason"] ?? string.Empty;
-        Toasts.Info(Texts.Get("hr.payroll.lock.journal-skipped", note));
+        Toasts.Info(Texts.Get("common.journal.skipped", note));
     }
 }

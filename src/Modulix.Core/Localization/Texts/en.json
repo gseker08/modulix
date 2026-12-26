@@ -1,4 +1,6 @@
 {
+  "common.journal.posted": "Accounting entry posted: {0}",
+  "common.journal.skipped": "Accounting entry not posted: {0}",
   "common.save": "Save",
   "common.saved": "Saved.",
   "common.deleted": "Deleted.",
@@ -17186,6 +17188,7 @@
   "accounting.server.invoice.return-other-company": "A return is opened in the company of the original invoice.",
   "accounting.server.invoice.return-date-before-original": "The return date cannot be earlier than the original invoice date.",
   "accounting.server.order-billing.orders-unavailable": "The Orders module is disabled or unavailable; an invoice cannot be created from an order.",
+  "accounting.server.order-billing.ledger-mismatch": "The order billing record is inconsistent with this invoice; nothing was changed. Notify your system administrator.",
   "accounting.server.order-billing.account-not-found": "There is no {0} account for the order's company in this legal entity; create a {0} account first.",
   "accounting.server.order-billing.no-rate": "There is no {0} exchange rate for the invoice date; the draft is created but cannot be issued until a rate is entered.",
   "accounting.server.order-billing.no-billable-lines": "There are no remaining billable order lines.",

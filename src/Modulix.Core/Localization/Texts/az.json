@@ -1,4 +1,6 @@
 {
+  "common.journal.posted": "Mühasibat qeydi yazıldı: {0}",
+  "common.journal.skipped": "Mühasibat qeydi yazılmadı: {0}",
   "common.save": "Yadda saxla",
   "common.saved": "Yadda saxlanıldı.",
   "common.deleted": "Silindi.",
@@ -17186,6 +17188,7 @@
   "accounting.server.invoice.return-other-company": "Qaytarma əsas qaimənin şirkətində açılır.",
   "accounting.server.invoice.return-date-before-original": "Qaytarma tarixi əsas qaimənin tarixindən əvvəl ola bilməz.",
   "accounting.server.order-billing.orders-unavailable": "Sifarişlər modulu bağlıdır və ya əlçatan deyil; sifarişdən qaimə yaratmaq olmur.",
+  "accounting.server.order-billing.ledger-mismatch": "Sifariş üzrə faktura qeydi bu faktura ilə uyğun gəlmir; əməliyyat aparılmadı. Sistem administratorunuza bildirin.",
   "accounting.server.order-billing.account-not-found": "Sifarişin firması üçün bu şirkətdə {0} cari hesabı yoxdur; əvvəlcə {0} cari açın.",
   "accounting.server.order-billing.no-rate": "{0} üçün qaimə tarixinə uyğun məzənnə yoxdur; qaralama yaradılır, lakin məzənnə daxil edilmədən kəsilə bilməz.",
   "accounting.server.order-billing.no-billable-lines": "Qaiməyə salınacaq qalan sifariş sətri yoxdur.",
