@@ -755,8 +755,143 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
         Assert.Equal(issued.Version, now.Version);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Sales_return_cannot_be_cancelled_after_the_fully_returned_order_is_reduced_or_cancelled(bool cancelOrder)
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        using HttpClient approver = await LoginAsync(s.Approver);
+        OrderDto order = await ApprovedOrderAsync(s, admin, ("Sunucu", 10m, 100m));
+        Guid orderLine = (await LinesAsync(admin, order.Id)).Single().Id;
+        RecordResponse invoice = await IssueOkAsync(admin, await BillAsync(s, admin, order));
+        RecordResponse issued = await IssuedReturnAsync(admin, invoice, 10m);
+        Assert.Equal(0m, (await LedgerAsync(s.TenantId, order.Id))[orderLine]);
+
+        if (cancelOrder)
+        {
+            HttpResponseMessage cancelled = await CancelAsync(approver, await GetOrderAsync(admin, order.Id));
+            Assert.True(cancelled.StatusCode == HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
+        }
+        else
+        {
+            OrderChangeRequestDto request = await CreateChangeRequestAsync(admin, order.Id, Reduce(orderLine, 4m));
+            HttpResponseMessage applied = await approver.PostAsJsonAsync($"/api/orders/change-requests/{request.Id}/approve", new DecideOrderChangeRequest(request.Version));
+            Assert.True(applied.StatusCode == HttpStatusCode.OK, await applied.Content.ReadAsStringAsync());
+        }
+
+        HttpResponseMessage refused = await CancelReturnAsync(admin, issued);
+
+        Assert.True(refused.StatusCode == HttpStatusCode.UnprocessableEntity, $"{refused.StatusCode}: {await refused.Content.ReadAsStringAsync()}");
+        Assert.Equal(0m, (await LedgerAsync(s.TenantId, order.Id))[orderLine]);
+        RecordResponse now = (await admin.GetFromJsonAsync<RecordResponse>($"{SalesReturns}/{issued.Id}"))!;
+        Assert.Equal(("issued", issued.Version), (now.Values["status"]!.GetValue<string>(), now.Version));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Two_partial_returns_keep_the_ledger_equal_to_billed_minus_issued_returns(bool cancelFirstFirst)
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto order = await ApprovedOrderAsync(s, admin, ("Sunucu", 10m, 100m));
+        Guid orderLine = (await LinesAsync(admin, order.Id)).Single().Id;
+        RecordResponse invoice = await IssueOkAsync(admin, await BillAsync(s, admin, order));
+        async Task<decimal> BilledAsync() => (await LedgerAsync(s.TenantId, order.Id))[orderLine];
+
+        RecordResponse first = await IssuedReturnAsync(admin, invoice, 3m);
+        Assert.Equal(7m, await BilledAsync());
+        RecordResponse second = await IssuedReturnAsync(admin, invoice, 2m);
+        Assert.Equal(5m, await BilledAsync());
+
+        HttpResponseMessage one = await CancelReturnAsync(admin, cancelFirstFirst ? first : second);
+        Assert.True(one.StatusCode == HttpStatusCode.OK, await one.Content.ReadAsStringAsync());
+        Assert.Equal(cancelFirstFirst ? 8m : 7m, await BilledAsync());
+        HttpResponseMessage two = await CancelReturnAsync(admin, cancelFirstFirst ? second : first);
+        Assert.True(two.StatusCode == HttpStatusCode.OK, await two.Content.ReadAsStringAsync());
+        Assert.Equal(10m, await BilledAsync());
+    }
+
+    [Fact]
+    public async Task Draft_sales_return_and_purchase_return_do_not_change_the_billing_ledger()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto order = await ApprovedOrderAsync(s, admin, ("Sunucu", 10m, 100m));
+        Guid orderLine = (await LinesAsync(admin, order.Id)).Single().Id;
+        RecordResponse account = await PostCreatedAsync<RecordResponse>(admin, Accounts, new RecordWriteRequest(new JsonObject
+        {
+            ["partyId"] = order.PartyId.ToString(), ["isCustomer"] = true, ["isSupplier"] = true, ["currency"] = "TRY", ["companyId"] = s.CompanyId.ToString(),
+        }));
+        RecordResponse invoice = await IssueOkAsync(admin, await BillAsync(s, admin, order));
+
+        await DraftReturnAsync(admin, invoice, 3m);
+        Assert.Equal(10m, (await LedgerAsync(s.TenantId, order.Id))[orderLine]);
+
+        RecordResponse purchaseDraft = await PostCreatedAsync<RecordResponse>(admin, "/api/records/" + AccountingAccess.PurchaseInvoiceEntityKey,
+            new RecordWriteRequest(new JsonObject
+            {
+                ["accountId"] = account.Id.ToString(), ["companyId"] = s.CompanyId.ToString(), ["supplierDocumentNo"] = "ALIS-1",
+                ["invoiceDate"] = invoice.Values["invoiceDate"]!.GetValue<string>(),
+                ["lines"] = new JsonArray(new JsonObject { ["name"] = "Hammadde", ["quantity"] = 5m, ["unitPrice"] = 200m, ["taxRatePercent"] = 20m }),
+            }));
+        HttpResponseMessage purchaseResponse = await admin.PostAsJsonAsync($"/api/accounting/purchase-invoices/{purchaseDraft.Id}/issue",
+            new IssueInvoiceRequest(purchaseDraft.Version));
+        Assert.True(purchaseResponse.StatusCode == HttpStatusCode.OK, await purchaseResponse.Content.ReadAsStringAsync());
+        RecordResponse purchase = (await purchaseResponse.Content.ReadFromJsonAsync<IssueInvoiceResponse>())!.Invoice;
+        ReturnableLinesDto lines = (await admin.GetFromJsonAsync<ReturnableLinesDto>($"/api/accounting/purchase-invoices/{purchase.Id}/returnable-lines"))!;
+        RecordResponse returnDraft = await PostCreatedAsync<RecordResponse>(admin, "/api/records/" + AccountingAccess.PurchaseReturnEntityKey,
+            new RecordWriteRequest(new JsonObject
+            {
+                ["originalInvoiceId"] = purchase.Id.ToString(), ["companyId"] = s.CompanyId.ToString(),
+                ["invoiceDate"] = invoice.Values["invoiceDate"]!.GetValue<string>(),
+                ["lines"] = new JsonArray(new JsonObject { ["originalLineId"] = lines.Lines.Single().LineId.ToString(), ["quantity"] = 2m }),
+            }));
+        HttpResponseMessage issuedReturn = await admin.PostAsJsonAsync($"/api/accounting/purchase-returns/{returnDraft.Id}/issue",
+            new IssueInvoiceRequest(returnDraft.Version));
+        Assert.True(issuedReturn.StatusCode == HttpStatusCode.OK, await issuedReturn.Content.ReadAsStringAsync());
+        Assert.Equal(10m, (await LedgerAsync(s.TenantId, order.Id))[orderLine]);
+    }
+
+    [Fact]
+    public async Task Return_issue_and_cancel_need_permission_and_stay_in_their_tenant()
+    {
+        Setup a = await SetUpAsync();
+        Setup b = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(a.Admin);
+        using HttpClient adminB = await LoginAsync(b.Admin);
+        using HttpClient reader = await LoginAsync(a.Reader);
+        OrderDto order = await ApprovedOrderAsync(a, admin, ("Sunucu", 10m, 100m));
+        Guid orderLine = (await LinesAsync(admin, order.Id)).Single().Id;
+        RecordResponse invoice = await IssueOkAsync(admin, await BillAsync(a, admin, order));
+        RecordResponse draft = await DraftReturnAsync(admin, invoice, 3m);
+        string issueUrl = $"/api/accounting/sales-returns/{draft.Id}/issue";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(issueUrl, new IssueInvoiceRequest(draft.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.PostAsJsonAsync(issueUrl, new IssueInvoiceRequest(draft.Version))).StatusCode);
+        Assert.Equal(10m, (await LedgerAsync(a.TenantId, order.Id))[orderLine]);
+
+        HttpResponseMessage response = await admin.PostAsJsonAsync(issueUrl, new IssueInvoiceRequest(draft.Version));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        RecordResponse issued = (await response.Content.ReadFromJsonAsync<IssueInvoiceResponse>())!.Invoice;
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await CancelReturnAsync(reader, issued)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await CancelReturnAsync(adminB, issued)).StatusCode);
+        Assert.Equal(7m, (await LedgerAsync(a.TenantId, order.Id))[orderLine]);
+    }
+
     /// <summary>Tek kalemli faturaya verilen miktarda satıştan iade açar ve keser.</summary>
     private static async Task<RecordResponse> IssuedReturnAsync(HttpClient client, RecordResponse invoice, decimal quantity)
+    {
+        RecordResponse draft = await DraftReturnAsync(client, invoice, quantity);
+        HttpResponseMessage response = await client.PostAsJsonAsync($"/api/accounting/sales-returns/{draft.Id}/issue", new IssueInvoiceRequest(draft.Version));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<IssueInvoiceResponse>())!.Invoice;
+    }
+
+    private static async Task<RecordResponse> DraftReturnAsync(HttpClient client, RecordResponse invoice, decimal quantity)
     {
         ReturnableLinesDto returnable = (await client.GetFromJsonAsync<ReturnableLinesDto>($"/api/accounting/sales-invoices/{invoice.Id}/returnable-lines"))!;
         JsonObject values = new()
@@ -767,10 +902,7 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
             ["companyId"] = invoice.Values["companyId"]!.GetValue<string>(),
             ["lines"] = new JsonArray(new JsonObject { ["originalLineId"] = returnable.Lines.Single().LineId.ToString(), ["quantity"] = quantity }),
         };
-        RecordResponse draft = await PostCreatedAsync<RecordResponse>(client, SalesReturns, new RecordWriteRequest(values));
-        HttpResponseMessage response = await client.PostAsJsonAsync($"/api/accounting/sales-returns/{draft.Id}/issue", new IssueInvoiceRequest(draft.Version));
-        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        return (await response.Content.ReadFromJsonAsync<IssueInvoiceResponse>())!.Invoice;
+        return await PostCreatedAsync<RecordResponse>(client, SalesReturns, new RecordWriteRequest(values));
     }
 
     private static Task<HttpResponseMessage> CancelReturnAsync(HttpClient client, RecordResponse issued) =>

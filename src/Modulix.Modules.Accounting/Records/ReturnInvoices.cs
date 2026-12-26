@@ -484,6 +484,11 @@ internal static class ReturnWorkflow
         }
 
         Guid companyId = invoice.CompanyId;
+
+        // Defter satırları hedeften (fatura kalemleri) önce ve izlenerek okunur: arada kaydedilen değişiklik sürüm belirtecine takılır.
+        Dictionary<Guid, decimal> billed = await store.Data.Set<OrderLineBilling>().Where(b => b.OrderId == orderId)
+            .ToDictionaryAsync(b => b.OrderLineId, b => b.BilledQuantity, cancellationToken);
+
         IQueryable<Guid> sales = store.Data.Set<Invoice>().AsNoTracking()
             .Where(i => i.SourceOrderId == orderId && i.Kind == Invoice.Kinds.Sales && i.CompanyId == companyId && i.Status != Invoice.Statuses.Cancelled)
             .Select(i => i.Id);
@@ -507,11 +512,6 @@ internal static class ReturnWorkflow
         {
             throw new RecordValidationException([new RecordFieldError("lines", AccountingMessages.OrderBilling.ReturnCancelExceeds)]);
         }
-
-        // Defter satırları hedeften önce ve izlenerek okunur: eşzamanlı değişiklik sürüm belirtecine takılır.
-        List<Guid> ids = [.. own.Keys];
-        Dictionary<Guid, decimal> billed = await store.Data.Set<OrderLineBilling>().Where(b => ids.Contains(b.OrderLineId))
-            .ToDictionaryAsync(b => b.OrderLineId, b => b.BilledQuantity, cancellationToken);
 
         var returnLines = await store.Data.Set<Invoice>().AsNoTracking()
             .Where(i => i.Kind == Invoice.Kinds.SalesReturn && i.Status == Invoice.Statuses.Issued && i.Id != invoice.Id
