@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
@@ -99,6 +100,23 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         public const string Controlled = "controlled";
         public const string Free = "free";
     }
+
+    /// <summary>İş olayı türleri ve payload alanları (ADR-0039); yayıncı aynı listeyi kullanır. Fiyat ve tutar yoktur.</summary>
+    public static class Events
+    {
+        public const string StockOrderIssued = "warehouse.stock.order-issued";
+        public const string StockOrderIssueReversed = "warehouse.stock.order-issue-reversed";
+
+        public static IReadOnlyList<string> StockOrderIssueFields { get; } =
+            ["orderId", "deliveryId", "orderLineId", "movementId", "stockItemCode", "stockItemName", "quantity", "unitName", "lotNo"];
+    }
+
+    /// <summary>Siparişe bağlı depo çıkışı ve ters kaydı (Sipariş modülü tarihçeye bilgi satırı yazar).</summary>
+    IReadOnlyList<BusinessEventDefinition> IModule.BusinessEvents { get; } =
+    [
+        new(Events.StockOrderIssued, 1, Entities.StockMovement, "Siparişe depodan çıkış yapıldı", Events.StockOrderIssueFields),
+        new(Events.StockOrderIssueReversed, 1, Entities.StockMovement, "Siparişin depo çıkışı geri alındı", Events.StockOrderIssueFields),
+    ];
 
     public string Key => ModuleKey;
 

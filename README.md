@@ -1191,6 +1191,8 @@ Bu kurallar `tests/Modulix.ArchitectureTests` ile her test çalışmasında dene
 
 **Sevkiyat teslim bildirimi** (migration yok): kaynağı sipariş olan talebin sevkiyatı teslim edilince, kısmen teslim edilince ya da teslim edilemeyince olay yükü `sourceOrderId` ve `sourceDeliveryId` taşır; Sipariş modülünün abonesi (`orders.shipment-notice`) siparişin tarihçesine aynı teslim kanıtı için bir kez "sevkiyat teslim bildirimi" yazar. **Teslimatın durumu ve miktarı hiçbir sonuçta kendiliğinden değişmez; teslimatı `orders.fulfillment.record` izni olan kullanıcı onaylar.** Teslimat ekranı son bildirimi gösterir, teslim formu teslim alan ve tarihle (alındığı anın UTC günü) ön dolar; kısmi, hasarlı ya da eksik bildirimde miktar kontrol uyarısı çıkar. Sipariş modülü kapalı ya da salt okunursa bildirim yazılmaz ve sonradan işlenmez. Bildirim kullanıcının eriştiği `orders.orders.read` izni ve kapsamıyla görünür.
 
+**Depo çıkışı bildirimi** (migration yok): siparişe bağlı depo çıkışı ve geri alınması (ters kayıt) sipariş tarihçesine "Depodan çıkış: kart miktar birim · teslimat no" ve "Depo çıkışı geri alındı: …" satırı olarak düşer (`warehouse.stock.order-issued` / `order-issue-reversed` olayları, abone `orders.stock-issue-notice`; hareket başına bir satır). Teslimatın durumu ve teslim edilen miktar değişmez; Sipariş modülü kapalı ya da salt okunurken gelen olay yazılmaz. Sipariş tarihçesindeki çıkış bildirimi (kart kodu ve adı, miktar) sipariş okuma izniyle görünür; anlık kayıttır, depo izni aranmaz (bilinçli karar).
+
 ## Sorun giderme
 
 - **"A compatible .NET SDK was not found"**: `global.json` .NET 10 SDK istiyor. `dotnet --list-sdks` ile kurulu sürümleri kontrol edin.

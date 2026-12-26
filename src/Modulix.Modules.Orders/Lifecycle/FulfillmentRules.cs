@@ -59,6 +59,9 @@ public static class FulfillmentEventKinds
 
     /// <summary>Lojistik sevkiyatının teslim sonucu (bilgi satırı; teslimatı kullanıcı onaylar).</summary>
     public const string ShipmentNotice = "ShipmentNotice";
+
+    /// <summary>Siparişe bağlı depo çıkışı ya da geri alınması (bilgi satırı; teslimat değişmez).</summary>
+    public const string StockIssueNotice = "StockIssueNotice";
 }
 
 /// <summary>Gerçekleşme hesabı için etkin sipariş kalemi durumu.</summary>

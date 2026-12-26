@@ -73,6 +73,13 @@ public sealed record DeliveryViewDto(
 public sealed record ShipmentNoticeDto(
     Guid DeliveryId, Guid ProofId, string DeliveryNumber, string Outcome, DateTimeOffset ReceivedAt, string? ReceivedBy, bool Damaged, bool Shortage, string? FailureReason);
 
+/// <summary>
+/// Siparişe bağlı depo çıkışı (<c>Reversed</c> ise geri alınması). Bilgidir: teslimatı ve teslim edilen miktarı değiştirmez; fiyat ve tutar yoktur.
+/// </summary>
+public sealed record StockIssueNoticeDto(
+    Guid DeliveryId, string DeliveryNumber, Guid OrderLineId, Guid MovementId, string StockItemCode, string StockItemName, decimal Quantity, string UnitName,
+    string LotNo, bool Reversed);
+
 public sealed record ProductLineDto(Guid LineId, string Name, string? Unit, decimal Ordered, decimal Effective, decimal Delivered, decimal Remaining, decimal PlannedOpen);
 
 public sealed record ServiceStartViewDto(

@@ -8,6 +8,8 @@ internal sealed record IssueItem(Guid Id, string Code, string Name, string UnitK
 
 internal sealed record IssueLot(Guid Id, Guid StockItemId, bool Bonded, string UnitKey, bool ItemActive);
 
+internal sealed record IssueLotLabel(string LotNo, string StockItemCode, string StockItemName, string UnitKey);
+
 internal sealed record IssueSource(Guid LotId, string LotNo, Guid OwnerPartyId, Guid LocationId, string LocationCode, decimal Quantity);
 
 /// <summary>
@@ -45,6 +47,14 @@ internal sealed class OrderIssueQueries(WarehouseStoreContext context)
                where lotIds.Contains(l.Id)
                select new IssueLot(l.Id, i.Id, l.DeclarationLineId != null, i.UnitKey, i.IsActive))
             .ToDictionaryAsync(l => l.Id, cancellationToken);
+
+    /// <summary>Hareketin partisinin ve stok kartının görünen bilgileri (iş olayı için).</summary>
+    public Task<IssueLotLabel> LotLabelAsync(Guid lotId, CancellationToken cancellationToken) =>
+        (from l in context.Data.Set<Lot>().AsNoTracking()
+         join i in context.Data.Set<StockItem>().AsNoTracking() on l.StockItemId equals i.Id
+         where l.Id == lotId
+         select new IssueLotLabel(l.LotNo, i.Code, i.Name, i.UnitKey))
+            .SingleAsync(cancellationToken);
 
     /// <summary>Kartın çıkış yapılabilecek kaynakları: bakiyesi olan, partisi etkin ve beyannamesiz (K12) parti/lokasyonlar.</summary>
     public async Task<List<IssueSource>> SourcesAsync(Guid stockItemId, CancellationToken cancellationToken) =>

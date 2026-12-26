@@ -12,7 +12,8 @@ namespace Modulix.Core.Events;
 /// İş olayı yayıncısı (ADR-0039). Olayı kayıt olaylarıyla aynı outbox'a, aynı zarfla yazar: tür ve sürüm modülün beyanından, tenant
 /// oturumdan, kişi ve kaynak denetim kaydıyla aynı, correlation isteğin izi; bir abonenin içinden yayınlanıyorsa tetikleyen olaya
 /// bağlanır (<see cref="EventHandlingScope"/>: causation, derinlik + 1, kaynak arka plan işi). Çağıran komut, durum değişikliğini ve
-/// yayını <c>IRecordPipeline.RunAtomicAsync</c> içinde yapar; yayıncı iş birimini kaydeder, işlemi dış kapsam onaylar.
+/// yayını <c>IRecordPipeline.RunAtomicAsync</c> içinde yapar; <see cref="PublishAsync"/> iş birimini kaydeder, işlemi dış kapsam onaylar.
+/// <see cref="Stage"/> kaydetmez: olay çağıranın iş biriminin kaydedilmesiyle yazılır.
 /// Beyansız tür, beyan dışı alan, boş tenant ya da boş kayıt kimliği programlama hatasıdır ve istisnayla reddedilir.
 /// </summary>
 public sealed class BusinessEventPublisher(
@@ -23,6 +24,12 @@ public sealed class BusinessEventPublisher(
     EventHandlingScope? handling = null) : IBusinessEventPublisher
 {
     public async Task PublishAsync(BusinessEvent businessEvent, CancellationToken cancellationToken)
+    {
+        Stage(businessEvent);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public void Stage(BusinessEvent businessEvent)
     {
         ArgumentNullException.ThrowIfNull(businessEvent);
         var tenant = tenantAccessor.Current
@@ -55,6 +62,5 @@ public sealed class BusinessEventPublisher(
             Depth = cause is null ? 0 : cause.Depth + 1,
             Reason = businessEvent.Reason,
         });
-        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

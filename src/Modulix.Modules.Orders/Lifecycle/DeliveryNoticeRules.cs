@@ -13,7 +13,7 @@ namespace Modulix.Modules.Orders.Lifecycle;
 public static class DeliveryNoticeRules
 {
     // Türkçe karakterler kaçışlanmadan yazılır (sütun sınırı dardır); metin HTML'e doğrudan basılmaz.
-    private static readonly JsonSerializerOptions Options = new()
+    internal static readonly JsonSerializerOptions Options = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -73,7 +73,7 @@ public static class DeliveryNoticeRules
             .ToDictionary(g => g.Key, g => g.OrderBy(n => n.ReceivedAt).Last());
 
     // Kaçışlanan karakterler birden çok yer tuttuğu için döngü sığana dek küçük adımlarla yinelenir; vekil çifti ortadan bölünmez.
-    private static string Shorten(string text, int excess)
+    internal static string Shorten(string text, int excess)
     {
         string body = text.TrimEnd('…');
         int length = body.Length - Math.Clamp(excess, 1, Math.Max(1, body.Length / 8));
