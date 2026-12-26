@@ -773,7 +773,7 @@
         }
 
         ShowOutcome(generated.Accrual, "hr.payroll.lock.journal-posted", "hr.payroll.lock.journal-skipped");
-        if (generated.Payment is { } paymentOutcome)
+        foreach (PayrollJournalOutcomeDto paymentOutcome in generated.Payments)
         {
             ShowOutcome(paymentOutcome, "hr.payroll.payment.journal-posted", "hr.payroll.payment.journal-skipped");
         }

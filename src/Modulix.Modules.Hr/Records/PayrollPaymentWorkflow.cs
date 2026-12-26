@@ -13,23 +13,25 @@ using Modulix.Shared.Hr;
 namespace Modulix.Modules.Hr.Records;
 
 /// <summary>
-/// Dönem maaş ödemesi komutları (ADR-0063 dilim 4): fiş durumu, eksik fişleri üretme, ödendi işaretleme, ödemeyi geri alma ve banka ödeme listesi.
-/// Yazan komutlar dönem başına kilit alır (iptal ile ortak) ve dönemi kilitten sonra yeniden okur; dönem güncellemesi boru hattından geçer, muhasebe
-/// fişi aynı işlemde onunla birlikte yazılır. Denetime IBAN ve tutar yazılmaz.
+/// Dönem maaş ödemesi komutları (ADR-0063): ödeme durumu, toplu ya da seçili/kısmi ödeme, ödemeyi geri alma, eksik fişleri üretme ve banka ödeme
+/// listesi. Yazan komutlar dönem başına kilit alır (iptal ile ortak) ve dönemi, ödemeleri, kalanı kilitten sonra okur; ödeme kaydı, satırları,
+/// muhasebe fişi ve dönem güncellemesi aynı işlemdedir. Denetime IBAN ve tutar yazılmaz.
 /// </summary>
 internal partial interface IPayrollWorkflow
 {
     Task<RecordResult<PayrollPaymentDto>> PaymentStatusAsync(Guid periodId, CancellationToken cancellationToken);
 
-    /// <summary>Kilitli dönemin eksik tahakkuk fişini, ödenmişse eksik ödeme fişini bu sırayla üretir.</summary>
+    /// <summary>Kilitli dönemin eksik tahakkuk fişini, sonra fişi eksik her geçerli ödemenin fişini üretir.</summary>
     Task<RecordResult<PayrollJournalGenerationDto>> GenerateJournalsAsync(Guid periodId, CancellationToken cancellationToken);
 
-    Task<RecordResult<RecordData>> PayAsync(Guid periodId, long version, DateOnly? paidOn, string? method, CancellationToken cancellationToken);
+    /// <summary><paramref name="lines"/> null ise bütün kalanlar ödenir.</summary>
+    Task<RecordResult<RecordData>> PayAsync(
+        Guid periodId, long version, DateOnly? paidOn, string? method, IReadOnlyList<PayrollPaymentLineAmount>? lines, CancellationToken cancellationToken);
 
-    Task<RecordResult<RecordData>> CancelPaymentAsync(Guid periodId, long version, string? reason, CancellationToken cancellationToken);
+    Task<RecordResult<RecordData>> CancelPaymentAsync(Guid periodId, Guid paymentId, long version, string? reason, CancellationToken cancellationToken);
 
-    /// <summary>Kilitli dönemin banka ödeme listesi (net ücreti sıfırdan büyük satırlar: çalışan, IBAN, net tutar).</summary>
-    Task<RecordResult<PayrollCsvFile>> BankListAsync(Guid periodId, CancellationToken cancellationToken);
+    /// <summary>Banka ödeme listesi: ödeme kimliği verilmezse kalanlar, verilirse o ödemenin satır ve tutarları.</summary>
+    Task<RecordResult<PayrollCsvFile>> BankListAsync(Guid periodId, Guid? paymentId, CancellationToken cancellationToken);
 }
 
 /// <summary>Ödeme komutlarının sunucu iletileri.</summary>
@@ -43,12 +45,72 @@ internal static class PayrollPaymentWorkflowMessages
 
     public static ServerMessage NoAccrual => ServerMessage.Of("hr.server.payroll.payment-no-accrual", "Dönemin tahakkuk fişi olmadığı için ödeme fişi yazılmadı.");
 
+    public static ServerMessage LinesRequired => ServerMessage.Of("hr.server.payroll.payment-lines-required", "Ödenecek en az bir çalışan seçin.");
+
+    public static ServerMessage LineInvalid => ServerMessage.Of("hr.server.payroll.payment-line-invalid", "Seçilen satır bu döneme ait değil.");
+
+    public static ServerMessage LineDuplicate => ServerMessage.Of("hr.server.payroll.payment-line-duplicate", "Aynı çalışan ödemede bir kez yer alabilir.");
+
+    public static ServerMessage Amount => ServerMessage.Of("hr.server.payroll.payment-amount", "Tutar sıfırdan büyük ve en çok 2 ondalıklı olmalıdır.");
+
+    public static ServerMessage AmountOver => ServerMessage.Of("hr.server.payroll.payment-amount-over", "Tutar kalan tutarı aşamaz.");
+
+    public static ServerMessage NothingDue => ServerMessage.Of("hr.server.payroll.payment-nothing-due", "Dönemde ödenecek tutar yok.");
+
+    public static ServerMessage OwnLine => ServerMessage.Of(
+        "hr.server.payroll.payment-own-line", "Ödemede kendi bordro satırınız var; kendi satırınızı seçmeden diğer çalışanları ödeyin.");
+
+    public static ServerMessage NotFound => ServerMessage.Of("hr.server.payroll.payment-not-found", "Bordro ödemesi bulunamadı.");
+
+    public static ServerMessage AlreadyCancelled => ServerMessage.Of("hr.server.payroll.payment-already-cancelled", "Bu ödeme zaten geri alınmış.");
+
+    public static ServerMessage WorkflowOnly => ServerMessage.Of("hr.server.payroll.payment-workflow-only", "Bordro ödemesi yalnızca ödeme ve geri alma işlemleriyle değişir.");
+
+    public static ServerMessage BankListCash => ServerMessage.Of("hr.server.payroll.bank-list-cash", "Kasa ödemesinin banka listesi alınamaz.");
+
+    public static ServerMessage BankListCancelled => ServerMessage.Of("hr.server.payroll.bank-list-cancelled", "Geri alınmış ödemenin banka listesi alınamaz.");
+
     public static ServerMessage BankListPermission =>
         ServerMessage.Of("hr.server.payroll.bank-list-permission", "Banka ödeme listesi için bordro görüntüleme ve özlük bilgisi izni gerekir.");
 }
 
 internal sealed partial class PayrollWorkflow
 {
+    /// <summary>
+    /// Dönemin ödeme görünümü: bordro satırları, bütün ödemeler ve satırları. "Eski tam ödeme": dönem ödenmiş işaretli ama geçerli ödeme kaydı yok;
+    /// o zaman her ödenebilir satır tamamen ödenmiş sayılır.
+    /// </summary>
+    private sealed record PaymentState(PayrollPeriod Period, List<PayrollLine> Lines, List<PayrollPayment> Payments, List<PayrollPaymentLine> PaymentLines)
+    {
+        public bool Legacy => Period.PaidOn is not null && !Payments.Any(p => p.Status == PayrollPayment.Statuses.Active);
+
+        public static decimal Due(PayrollLine line) => Math.Max(line.NetPay, 0m);
+
+        public decimal PaidOf(PayrollLine line)
+        {
+            if (Legacy)
+            {
+                return Due(line);
+            }
+
+            HashSet<Guid> active = [.. Payments.Where(p => p.Status == PayrollPayment.Statuses.Active).Select(p => p.Id)];
+            return PaymentLines.Where(l => l.PayrollLineId == line.Id && active.Contains(l.PaymentId)).Sum(l => l.Amount);
+        }
+
+        public decimal Remaining(PayrollLine line) => Math.Max(Due(line) - PaidOf(line), 0m);
+
+        /// <summary>Ödeme durumu: <c>none</c>, <c>partial</c> ya da <c>paid</c>.</summary>
+        public string State => Legacy ? "paid"
+            : !Payments.Any(p => p.Status == PayrollPayment.Statuses.Active) ? "none"
+            : Lines.All(l => Remaining(l) == 0m) ? "paid" : "partial";
+    }
+
+    private async Task<PaymentState> LoadStateAsync(PayrollPeriod period, CancellationToken cancellationToken) => new(
+        period,
+        await Set<PayrollLine>().Where(l => l.PeriodId == period.Id).ToListAsync(cancellationToken),
+        await Set<PayrollPayment>().Where(p => p.PeriodId == period.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken),
+        await Set<PayrollPaymentLine>().Where(l => l.PeriodId == period.Id).ToListAsync(cancellationToken));
+
     public async Task<RecordResult<PayrollPaymentDto>> PaymentStatusAsync(Guid periodId, CancellationToken cancellationToken)
     {
         (PayrollPeriod? period, RecordError? error) = await LoadPeriodAsync(periodId, cancellationToken);
@@ -58,18 +120,46 @@ internal sealed partial class PayrollWorkflow
         }
 
         bool locked = period.Status == PayrollPeriod.Statuses.Locked;
-        PayrollPeriodJournals journals = services.GetService<IPayrollPaymentJournalPoster>() is { } poster
-            ? await poster.FindAsync(periodId, cancellationToken)
-            : new PayrollPeriodJournals(false, null, null);
-        bool canGenerate = locked && journals.Available && (journals.Accrual is null || (period.PaidOn is not null && journals.Payment is null
-                && await Payable(Set<PayrollLine>().Where(l => l.PeriodId == periodId)).AnyAsync(cancellationToken)))
+        PaymentState state = await LoadStateAsync(period, cancellationToken);
+        PayrollPeriodJournals journals = new(false, null, null);
+        IReadOnlyDictionary<Guid, PayrollJournalRef> numbers = new Dictionary<Guid, PayrollJournalRef>();
+        if (services.GetService<IPayrollPaymentJournalPoster>() is { } poster)
+        {
+            journals = await poster.FindAsync(periodId, cancellationToken);
+            numbers = await poster.FindPaymentsAsync([.. state.Payments.Select(p => p.Id)], cancellationToken);
+        }
+
+        Dictionary<Guid, string> names = [];
+        await EmployeeNames.LoadAsync(context, state.Lines.Select(l => l.EmployeeId), names, cancellationToken);
+        HashSet<Guid> own = await OwnLineIdsAsync(periodId, cancellationToken);
+        List<PayrollPaymentLineDto> lines = locked
+            ? [.. state.Lines.Select(l => new PayrollPaymentLineDto(
+                    l.Id, names.GetValueOrDefault(l.EmployeeId) ?? string.Empty, PaymentState.Due(l), state.PaidOf(l), state.Remaining(l), own.Contains(l.Id)))
+                .OrderBy(l => l.EmployeeName, StringComparer.CurrentCulture)]
+            : [];
+
+        List<PayrollPaymentEntryDto> payments = [.. state.Payments.OrderBy(p => p.PaidOn).ThenBy(p => p.CreatedAt).Select(p => new PayrollPaymentEntryDto(
+            p.Id, p.PaidOn, p.Method, p.PeopleCount, state.PaymentLines.Where(l => l.PaymentId == p.Id).Sum(l => l.Amount),
+            p.Status == PayrollPayment.Statuses.Cancelled, p.CancelReason, numbers.GetValueOrDefault(p.Id)?.Number, false))];
+        if (state.Legacy)
+        {
+            payments.Add(new PayrollPaymentEntryDto(
+                period.Id, period.PaidOn!.Value, period.PaymentMethod!, state.Lines.Count(l => PaymentState.Due(l) > 0m), state.Lines.Sum(PaymentState.Due),
+                false, null, journals.Payment?.Number, true));
+        }
+
+        string? paymentNumber = payments.LastOrDefault(p => !p.Cancelled)?.JournalNumber;
+        bool missingEntry = state.Payments.Any(p => p.Status == PayrollPayment.Statuses.Active && !numbers.ContainsKey(p.Id))
+            || (state.Legacy && journals.Payment is null && state.Lines.Any(l => PaymentState.Due(l) > 0m));
+        bool canGenerate = locked && journals.Available && (journals.Accrual is null || missingEntry)
             && await context.Access.HasPermissionAsync(HrModule.Permissions.PayrollManage, cancellationToken);
 
         List<string>? missingIban = null;
         if (locked && await CanListBankAsync(cancellationToken)
             && await context.Access.HasPermissionAsync(HrModule.Permissions.PayrollExport, cancellationToken))
         {
-            missingIban = [.. (await BankRowsAsync(periodId, cancellationToken)).Where(r => string.IsNullOrWhiteSpace(r.Iban)).Select(r => r.Name)];
+            missingIban = [.. (await BankRowsAsync(periodId, RemainingAmounts(state), cancellationToken))
+                .Where(r => string.IsNullOrWhiteSpace(r.Iban)).Select(r => r.Name)];
         }
 
         return RecordResult<PayrollPaymentDto>.Ok(new PayrollPaymentDto(
@@ -78,10 +168,18 @@ internal sealed partial class PayrollWorkflow
             period.PaymentMethod,
             journals.Available,
             journals.Accrual is { } accrual ? new PayrollJournalRefDto(accrual.Number) : null,
-            journals.Payment is { } payment ? new PayrollJournalRefDto(payment.Number) : null,
+            paymentNumber is null ? null : new PayrollJournalRefDto(paymentNumber),
             canGenerate,
             missingIban,
-            (await clock.GetAsync(cancellationToken)).Today));
+            (await clock.GetAsync(cancellationToken)).Today,
+            state.State,
+            period.Version,
+            period.PaymentRevision,
+            lines.Sum(l => l.Payable),
+            lines.Sum(l => l.Paid),
+            lines.Sum(l => l.Remaining),
+            lines,
+            payments));
     }
 
     public async Task<RecordResult<PayrollJournalGenerationDto>> GenerateJournalsAsync(Guid periodId, CancellationToken cancellationToken)
@@ -108,34 +206,47 @@ internal sealed partial class PayrollWorkflow
 
             IPayrollJournalPoster accrualPoster = services.GetRequiredService<IPayrollJournalPoster>();
             IPayrollPaymentJournalPoster paymentPoster = services.GetRequiredService<IPayrollPaymentJournalPoster>();
+            PaymentState state = await LoadStateAsync(period, ct);
             PayrollPeriodJournals journals = await paymentPoster.FindAsync(periodId, ct);
-            List<PayrollLine> lines = await Set<PayrollLine>().Where(l => l.PeriodId == periodId).ToListAsync(ct);
 
             PayrollJournalResult accrual = journals.Accrual is { } existing
                 ? PayrollJournalResult.Posted(existing.EntryId, existing.Number)
-                : await accrualPoster.PostPayrollAsync(JournalRequest(period, lines.Select(FromLine)), ct);
+                : await accrualPoster.PostPayrollAsync(JournalRequest(period, state.Lines.Select(FromLine)), ct);
             if (accrual.Outcome == PayrollJournalOutcome.Failed)
             {
                 return GenerationFailure(accrual);
             }
 
-            PayrollJournalResult? payment = null;
-            if (period.PaidOn is { } paidOn)
+            // Fişi beklenen ödemeler: geçerli ödeme kayıtları (kendi kimlikleriyle) ya da eski tam ödeme (dönem kimliğiyle).
+            List<(Guid? PaymentId, DateOnly PaidOn, string Method, decimal Amount, PayrollJournalRef? Written)> targets = [];
+            List<PayrollPayment> active = [.. state.Payments.Where(p => p.Status == PayrollPayment.Statuses.Active).OrderBy(p => p.PaidOn).ThenBy(p => p.CreatedAt)];
+            IReadOnlyDictionary<Guid, PayrollJournalRef> written = await paymentPoster.FindPaymentsAsync([.. active.Select(p => p.Id)], ct);
+            targets.AddRange(active.Select(p => (
+                (Guid?)p.Id, p.PaidOn, p.Method, state.PaymentLines.Where(l => l.PaymentId == p.Id).Sum(l => l.Amount), written.GetValueOrDefault(p.Id))));
+            if (state.Legacy)
             {
-                payment = journals.Payment is { } written
-                    ? PayrollJournalResult.Posted(written.EntryId, written.Number)
+                targets.Add((null, period.PaidOn!.Value, period.PaymentMethod!, state.Lines.Sum(PaymentState.Due), journals.Payment));
+            }
+
+            bool anyNewEntry = journals.Accrual is null && accrual.Outcome == PayrollJournalOutcome.Posted;
+            List<PayrollJournalOutcomeDto> outcomes = [];
+            foreach ((Guid? paymentId, DateOnly paidOn, string method, decimal amount, PayrollJournalRef? entry) in targets)
+            {
+                PayrollJournalResult result = entry is not null
+                    ? PayrollJournalResult.Posted(entry.EntryId, entry.Number)
                     : await PostPaymentAsync(
-                        paymentPoster, period, lines, paidOn, period.PaymentMethod!, journals.Available, accrual.Outcome == PayrollJournalOutcome.Posted, ct);
-                if (payment.Outcome == PayrollJournalOutcome.Failed)
+                        paymentPoster, period, paymentId, amount, paidOn, method, journals.Available, accrual.Outcome == PayrollJournalOutcome.Posted, ct);
+                if (result.Outcome == PayrollJournalOutcome.Failed)
                 {
-                    return GenerationFailure(payment);
+                    return GenerationFailure(result);
                 }
+
+                anyNewEntry |= entry is null && result.Outcome == PayrollJournalOutcome.Posted;
+                outcomes.Add(Outcome(result));
             }
 
             // Yeni fiş yazılmadıysa döneme dokunulmaz (sürüm artmaz). Yazıldıysa fişler değişiklik izleyicidedir; dönem güncellemesi
             // onları aynı işlemde kaydeder.
-            bool anyNewEntry = (journals.Accrual is null && accrual.Outcome == PayrollJournalOutcome.Posted)
-                || (journals.Payment is null && payment?.Outcome == PayrollJournalOutcome.Posted);
             if (anyNewEntry)
             {
                 RecordResult<RecordData> saved = await ApplyStepAsync(period, PayrollGateSteps.Journal, period.Version, ct);
@@ -145,11 +256,12 @@ internal sealed partial class PayrollWorkflow
                 }
             }
 
-            return RecordResult<PayrollJournalGenerationDto>.Ok(new PayrollJournalGenerationDto(Outcome(accrual), payment is null ? null : Outcome(payment)));
+            return RecordResult<PayrollJournalGenerationDto>.Ok(new PayrollJournalGenerationDto(Outcome(accrual), outcomes));
         }, cancellationToken);
     }
 
-    public async Task<RecordResult<RecordData>> PayAsync(Guid periodId, long version, DateOnly? paidOn, string? method, CancellationToken cancellationToken)
+    public async Task<RecordResult<RecordData>> PayAsync(
+        Guid periodId, long version, DateOnly? paidOn, string? method, IReadOnlyList<PayrollPaymentLineAmount>? lines, CancellationToken cancellationToken)
     {
         (PayrollPeriod? found, RecordError? missing) = await LoadPeriodAsync(periodId, cancellationToken);
         if (found is null)
@@ -158,6 +270,7 @@ internal sealed partial class PayrollWorkflow
         }
 
         PayrollJournalResult? journal = null;
+        Guid paymentId = Guid.Empty;
         RecordResult<RecordData> paid = await pipeline.RunAtomicAsync(async ct =>
         {
             await LockPeriodAsync(periodId, ct);
@@ -172,19 +285,21 @@ internal sealed partial class PayrollWorkflow
                 return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollMessages.PeriodLockedOnly);
             }
 
-            if (period.PaidOn is not null)
-            {
-                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollMessages.AlreadyPaid);
-            }
-
             if (version != period.Version)
             {
                 return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, ServerMessages.Record.ConcurrencyVersion(version, period.Version));
             }
 
-            if (await HasOwnLineAsync(periodId, ct))
+            PaymentState state = await LoadStateAsync(period, ct);
+            Dictionary<Guid, decimal> remaining = RemainingAmounts(state);
+            if (state.State == "paid")
             {
-                return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, PayrollMessages.OwnRecord);
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollMessages.AlreadyPaid);
+            }
+
+            if (remaining.Count == 0)
+            {
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollPaymentWorkflowMessages.NothingDue);
             }
 
             if (paidOn is not { } date)
@@ -202,24 +317,81 @@ internal sealed partial class PayrollWorkflow
                 return Invalid("method", PayrollPaymentWorkflowMessages.Method);
             }
 
+            // Bir geçersiz satır bütün ödemeyi reddeder.
+            Dictionary<Guid, decimal> selected = remaining;
+            if (lines is not null)
+            {
+                if (lines.Count == 0)
+                {
+                    return Invalid("lines", PayrollPaymentWorkflowMessages.LinesRequired);
+                }
+
+                selected = [];
+                foreach (PayrollPaymentLineAmount line in lines)
+                {
+                    if (line is null || !state.Lines.Any(l => l.Id == line.LineId))
+                    {
+                        return Invalid("lines", PayrollPaymentWorkflowMessages.LineInvalid);
+                    }
+
+                    if (line.Amount <= 0m || decimal.Round(line.Amount, 2) != line.Amount)
+                    {
+                        return Invalid("lines", PayrollPaymentWorkflowMessages.Amount);
+                    }
+
+                    if (line.Amount > remaining.GetValueOrDefault(line.LineId))
+                    {
+                        return Invalid("lines", PayrollPaymentWorkflowMessages.AmountOver);
+                    }
+
+                    if (!selected.TryAdd(line.LineId, line.Amount))
+                    {
+                        return Invalid("lines", PayrollPaymentWorkflowMessages.LineDuplicate);
+                    }
+                }
+            }
+
+            // Görev ayrımı: kendi satırı sessizce atlanmaz, ödeme açık iletiyle reddedilir.
+            if ((await OwnLineIdsAsync(periodId, ct)).Overlaps(selected.Keys))
+            {
+                return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, PayrollPaymentWorkflowMessages.OwnLine);
+            }
+
+            RecordResult<RecordData> created = await CreatePaymentAsync(
+                period, date, method, selected, PayrollGateSteps.PaymentCreate, null, ct);
+            if (!created.IsSuccess)
+            {
+                return created;
+            }
+
+            paymentId = created.Value!.Id;
             if (services.GetService<IPayrollPaymentJournalPoster>() is { } poster)
             {
                 PayrollPeriodJournals journals = await poster.FindAsync(periodId, ct);
-                List<PayrollLine> lines = await Set<PayrollLine>().Where(l => l.PeriodId == periodId).ToListAsync(ct);
-                journal = await PostPaymentAsync(poster, period, lines, date, method, journals.Available, journals.Accrual is not null, ct);
+                journal = await PostPaymentAsync(
+                    poster, period, paymentId, selected.Values.Sum(), date, method, journals.Available, journals.Accrual is not null, ct);
                 if (journal.Outcome == PayrollJournalOutcome.Failed)
                 {
                     return JournalFailure(journal);
                 }
             }
 
-            freeze.Payment = new PayrollPaymentDecision(date, method);
+            // Özet alanlar yalnız bütün kalanlar sıfırlanınca dolar (en geç tarih, son ödemenin yöntemi).
+            bool full = remaining.All(r => selected.GetValueOrDefault(r.Key) == r.Value);
+            DateOnly latest = state.Payments.Where(p => p.Status == PayrollPayment.Statuses.Active).Select(p => p.PaidOn).Append(date).Max();
+            freeze.Payment = full ? new PayrollPaymentDecision(latest, method) : new PayrollPaymentDecision(null, null);
             return await ApplyStepAsync(period, PayrollGateSteps.Paid, version, ct);
         }, cancellationToken);
+        if (paid.IsSuccess)
+        {
+            paid = RecordResult<RecordData>.Ok(WithPayment(paid.Value!, paymentId));
+        }
+
         return paid.IsSuccess && journal is not null ? RecordResult<RecordData>.Ok(WithJournal(paid.Value!, journal)) : paid;
     }
 
-    public async Task<RecordResult<RecordData>> CancelPaymentAsync(Guid periodId, long version, string? reason, CancellationToken cancellationToken)
+    public async Task<RecordResult<RecordData>> CancelPaymentAsync(
+        Guid periodId, Guid paymentId, long version, string? reason, CancellationToken cancellationToken)
     {
         (PayrollPeriod? found, RecordError? missing) = await LoadPeriodAsync(periodId, cancellationToken);
         if (found is null)
@@ -248,9 +420,17 @@ internal sealed partial class PayrollWorkflow
                 return RecordResult<RecordData>.Fail(error!);
             }
 
-            if (period.PaidOn is null)
+            PaymentState state = await LoadStateAsync(period, ct);
+            bool legacy = paymentId == periodId && state.Legacy;
+            PayrollPayment? payment = state.Payments.SingleOrDefault(p => p.Id == paymentId);
+            if (!legacy && payment is null)
             {
-                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollMessages.NotPaid);
+                return RecordResult<RecordData>.Fail(RecordErrorCode.NotFound, PayrollPaymentWorkflowMessages.NotFound);
+            }
+
+            if (payment?.Status == PayrollPayment.Statuses.Cancelled)
+            {
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, PayrollPaymentWorkflowMessages.AlreadyCancelled);
             }
 
             if (version != period.Version)
@@ -258,26 +438,33 @@ internal sealed partial class PayrollWorkflow
                 return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, ServerMessages.Record.ConcurrencyVersion(version, period.Version));
             }
 
-            if (await HasOwnLineAsync(periodId, ct))
+            Dictionary<Guid, decimal> amounts = legacy
+                ? state.Lines.Where(l => PaymentState.Due(l) > 0m).ToDictionary(l => l.Id, PaymentState.Due)
+                : state.PaymentLines.Where(l => l.PaymentId == paymentId).ToDictionary(l => l.PayrollLineId, l => l.Amount);
+            if ((await OwnLineIdsAsync(periodId, ct)).Overlaps(amounts.Keys))
             {
                 return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, PayrollMessages.OwnRecord);
             }
 
             if (services.GetService<IPayrollPaymentJournalPoster>() is { } poster)
             {
-                journal = await poster.ReversePaymentAsync(periodId, trimmed, ct);
+                // Eski tam ödemenin fişi dönem kimliğiyle yazılmıştır (paymentId == periodId).
+                journal = await poster.ReversePaymentAsync(paymentId, trimmed, ct);
                 if (journal.Outcome == PayrollJournalOutcome.Failed)
                 {
                     return JournalFailure(journal);
                 }
             }
 
-            return await ApplyStepAsync(period, PayrollGateSteps.Unpaid, version, ct, trimmed);
+            RecordResult<RecordData> reverted = legacy
+                ? await CreatePaymentAsync(period, period.PaidOn!.Value, period.PaymentMethod!, amounts, PayrollGateSteps.PaymentLegacy, trimmed, ct)
+                : await CancelPaymentRecordAsync(payment!, trimmed, ct);
+            return reverted.IsSuccess ? await ApplyStepAsync(period, PayrollGateSteps.Unpaid, version, ct, trimmed) : reverted;
         }, cancellationToken);
         return cancelled.IsSuccess && journal is not null ? RecordResult<RecordData>.Ok(WithJournal(cancelled.Value!, journal)) : cancelled;
     }
 
-    public async Task<RecordResult<PayrollCsvFile>> BankListAsync(Guid periodId, CancellationToken cancellationToken)
+    public async Task<RecordResult<PayrollCsvFile>> BankListAsync(Guid periodId, Guid? paymentId, CancellationToken cancellationToken)
     {
         (PayrollPeriod? period, RecordError? error) = await LoadPeriodAsync(periodId, cancellationToken);
         if (period is null)
@@ -295,36 +482,73 @@ internal sealed partial class PayrollWorkflow
             return RecordResult<PayrollCsvFile>.Fail(RecordErrorCode.Conflict, PayrollWorkflowMessages.ExportOnlyLocked);
         }
 
-        List<BankRow> rows = await BankRowsAsync(periodId, cancellationToken);
+        PaymentState state = await LoadStateAsync(period, cancellationToken);
+        Dictionary<Guid, decimal> amounts;
+        if (paymentId is not { } id)
+        {
+            amounts = RemainingAmounts(state);
+        }
+        else
+        {
+            bool legacy = id == periodId && state.Legacy;
+            PayrollPayment? payment = state.Payments.SingleOrDefault(p => p.Id == id);
+            if (!legacy && payment is null)
+            {
+                return RecordResult<PayrollCsvFile>.Fail(RecordErrorCode.NotFound, PayrollPaymentWorkflowMessages.NotFound);
+            }
+
+            if (payment?.Status == PayrollPayment.Statuses.Cancelled)
+            {
+                return RecordResult<PayrollCsvFile>.Fail(RecordErrorCode.Conflict, PayrollPaymentWorkflowMessages.BankListCancelled);
+            }
+
+            if ((payment?.Method ?? period.PaymentMethod) != PayrollPeriod.PaymentMethods.Bank)
+            {
+                return RecordResult<PayrollCsvFile>.Fail(RecordErrorCode.Conflict, PayrollPaymentWorkflowMessages.BankListCash);
+            }
+
+            amounts = legacy
+                ? state.Lines.Where(l => PaymentState.Due(l) > 0m).ToDictionary(l => l.Id, PaymentState.Due)
+                : state.PaymentLines.Where(l => l.PaymentId == id).ToDictionary(l => l.PayrollLineId, l => l.Amount);
+        }
+
+        List<BankRow> rows = await BankRowsAsync(periodId, amounts, cancellationToken);
         StringBuilder csv = new();
         csv.Append(string.Join(';', new[] { "Çalışan", "IBAN", "Net tutar" }.Select(Cell))).Append("\r\n");
         foreach (BankRow row in rows)
         {
-            csv.Append(string.Join(';', Cell(row.Name), Cell(row.Iban), Num(row.NetPay))).Append("\r\n");
+            csv.Append(string.Join(';', Cell(row.Name), Cell(row.Iban), Num(row.Amount))).Append("\r\n");
         }
 
         // Denetim kaydı yalnızca kişi sayısını ve liste türünü yazar.
+        Dictionary<string, string> filters = new() { ["periodId"] = periodId.ToString() };
+        if (paymentId is { } listed)
+        {
+            filters["paymentId"] = listed.ToString();
+        }
+
         await exportAudit.RecordAsync(
-            HrModule.Entities.PayrollLine, rows.Count, new Dictionary<string, string> { ["periodId"] = periodId.ToString() },
-            new JsonObject { ["format"] = "bank-list" }, cancellationToken);
+            HrModule.Entities.PayrollLine, rows.Count, filters, new JsonObject { ["format"] = "bank-list" }, cancellationToken);
 
         byte[] content = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(csv.ToString())];
         return RecordResult<PayrollCsvFile>.Ok(new PayrollCsvFile(
             string.Create(CultureInfo.InvariantCulture, $"banka-odeme-{period.Year}-{period.Month:00}.csv"), content));
     }
 
-    private sealed record BankRow(string Name, string? Iban, decimal NetPay);
+    private sealed record BankRow(string Name, string? Iban, decimal Amount);
 
-    /// <summary>Ödenecek satırlar (net ücreti sıfırdan büyük): banka listesi ve ödeme fişi tutarı aynı kümeyi kullanır.</summary>
-    private static IQueryable<PayrollLine> Payable(IQueryable<PayrollLine> lines) => lines.Where(l => l.NetPay > 0m);
+    /// <summary>Kalanı olan satırlar ve kalan tutarları.</summary>
+    private static Dictionary<Guid, decimal> RemainingAmounts(PaymentState state) =>
+        state.Lines.Select(l => (l.Id, Amount: state.Remaining(l))).Where(l => l.Amount > 0m).ToDictionary(l => l.Id, l => l.Amount);
 
-    private async Task<List<BankRow>> BankRowsAsync(Guid periodId, CancellationToken cancellationToken)
+    private async Task<List<BankRow>> BankRowsAsync(Guid periodId, Dictionary<Guid, decimal> amounts, CancellationToken cancellationToken)
     {
-        List<PayrollLine> lines = await Payable(Set<PayrollLine>().Where(l => l.PeriodId == periodId)).ToListAsync(cancellationToken);
+        List<PayrollLine> lines = [.. (await Set<PayrollLine>().Where(l => l.PeriodId == periodId).ToListAsync(cancellationToken))
+            .Where(l => amounts.ContainsKey(l.Id))];
         var people = (await Set<Employee>().Where(e => Set<PayrollLine>().Any(l => l.PeriodId == periodId && l.EmployeeId == e.Id))
             .Join(Set<Person>(), e => e.PersonId, p => p.Id, (e, p) => new { e.Id, e.Iban, Name = (p.FirstName + " " + p.LastName).Trim() })
             .ToListAsync(cancellationToken)).ToDictionary(p => p.Id);
-        return [.. lines.Select(l => new BankRow(people.GetValueOrDefault(l.EmployeeId)?.Name ?? string.Empty, people.GetValueOrDefault(l.EmployeeId)?.Iban, l.NetPay))
+        return [.. lines.Select(l => new BankRow(people.GetValueOrDefault(l.EmployeeId)?.Name ?? string.Empty, people.GetValueOrDefault(l.EmployeeId)?.Iban, amounts[l.Id]))
             .OrderBy(r => r.Name, StringComparer.CurrentCulture)];
     }
 
@@ -336,15 +560,69 @@ internal sealed partial class PayrollWorkflow
     private Task LockPeriodAsync(Guid periodId, CancellationToken cancellationToken) =>
         locks.AcquireAsync(string.Create(CultureInfo.InvariantCulture, $"hr.payroll-period:{periodId:N}"), cancellationToken);
 
-    /// <summary>Görev ayrımı: kendi satırı olan dönemde ödeme işaretlenemez ve geri alınamaz.</summary>
-    private async Task<bool> HasOwnLineAsync(Guid periodId, CancellationToken cancellationToken) =>
-        context.CurrentUserId is { } me && await Set<Employee>().AnyAsync(
-            e => e.UserId == me && Set<PayrollLine>().Any(l => l.PeriodId == periodId && l.EmployeeId == e.Id), cancellationToken);
+    /// <summary>Oturum kullanıcısının kendi bordro satırları (görev ayrımı: kendine ödeme yapamaz, geri alamaz).</summary>
+    private async Task<HashSet<Guid>> OwnLineIdsAsync(Guid periodId, CancellationToken cancellationToken)
+    {
+        if (context.CurrentUserId is not { } me)
+        {
+            return [];
+        }
+
+        return [.. await Set<PayrollLine>().Where(l => l.PeriodId == periodId && Set<Employee>().Any(e => e.Id == l.EmployeeId && e.UserId == me))
+            .Select(l => l.Id).ToListAsync(cancellationToken)];
+    }
+
+    /// <summary>Ödeme kaydı boru hattından, satırları aynı işlemde doğrudan eklenir (satırlar sonraki boru hattı yazımıyla kalıcı olur).</summary>
+    private async Task<RecordResult<RecordData>> CreatePaymentAsync(
+        PayrollPeriod period, DateOnly paidOn, string method, Dictionary<Guid, decimal> amounts, string step, string? reason,
+        CancellationToken cancellationToken)
+    {
+        RecordResult<RecordData> created;
+        using (context.Gate.Open(HrModule.Permissions.PayrollManage, step, reason))
+        {
+            created = await pipeline.CreateAsync(new RecordCommand(HrModule.Entities.PayrollPayment, null, new JsonObject
+            {
+                [PayrollFields.CompanyField] = period.CompanyId.ToString(),
+                ["periodId"] = period.Id.ToString(),
+                ["paidOn"] = paidOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["method"] = method,
+                ["peopleCount"] = amounts.Count,
+            }), cancellationToken);
+        }
+
+        if (created.IsSuccess)
+        {
+            foreach ((Guid lineId, decimal amount) in amounts)
+            {
+                context.Data.Set<PayrollPaymentLine>().Add(new PayrollPaymentLine
+                {
+                    CompanyId = period.CompanyId,
+                    CreatedBy = context.CurrentUserId,
+                    UpdatedBy = context.CurrentUserId,
+                    PaymentId = created.Value!.Id,
+                    PeriodId = period.Id,
+                    PayrollLineId = lineId,
+                    Amount = amount,
+                });
+            }
+        }
+
+        return created;
+    }
+
+    private async Task<RecordResult<RecordData>> CancelPaymentRecordAsync(PayrollPayment payment, string reason, CancellationToken cancellationToken)
+    {
+        using (context.Gate.Open(HrModule.Permissions.PayrollManage, PayrollGateSteps.PaymentCancel, reason))
+        {
+            return await pipeline.UpdateAsync(
+                new RecordCommand(HrModule.Entities.PayrollPayment, payment.Id, new JsonObject(), payment.Version), cancellationToken);
+        }
+    }
 
     /// <summary>Tahakkuk fişi yoksa ödeme fişi yazılmaz; muhasebe bağlı değilse atlama nedenini muhasebe verir.</summary>
     private static async Task<PayrollJournalResult> PostPaymentAsync(
-        IPayrollPaymentJournalPoster poster, PayrollPeriod period, List<PayrollLine> lines, DateOnly paidOn, string method, bool available, bool accrued,
-        CancellationToken cancellationToken)
+        IPayrollPaymentJournalPoster poster, PayrollPeriod period, Guid? paymentId, decimal amount, DateOnly paidOn, string method, bool available,
+        bool accrued, CancellationToken cancellationToken)
     {
         if (available && !accrued)
         {
@@ -352,8 +630,18 @@ internal sealed partial class PayrollWorkflow
         }
 
         return await poster.PostPaymentAsync(new PayrollPaymentJournalRequest(
-            period.CompanyId, period.Id, string.Create(CultureInfo.InvariantCulture, $"{period.Year}/{period.Month:00}"), paidOn, method,
-            Payable(lines.AsQueryable()).Sum(l => l.NetPay)), cancellationToken);
+            period.CompanyId, period.Id, string.Create(CultureInfo.InvariantCulture, $"{period.Year}/{period.Month:00}"), paidOn, method, amount)
+        {
+            PaymentId = paymentId,
+        }, cancellationToken);
+    }
+
+    /// <summary>Yanıta oluşturulan ödemenin kimliği eklenir (dönem alanı değildir; yalnızca bu yanıtta).</summary>
+    private static RecordData WithPayment(RecordData data, Guid paymentId)
+    {
+        JsonObject values = (JsonObject)data.Values.DeepClone();
+        values["paymentId"] = paymentId.ToString();
+        return data with { Values = values };
     }
 
     private async Task<RecordResult<RecordData>> ApplyStepAsync(
