@@ -219,12 +219,100 @@ public class WarehouseStockItemTests(ModulixApiFactory factory) : IClassFixture<
         await PostAsync(admin, new JsonObject { ["code"] = "KPL-2", ["name"] = "Bağsız" });
     }
 
-    private static async Task<Guid> CreateProductAsync(HttpClient client, string code)
+    [Fact]
+    public async Task Stock_item_product_lookup_resolve_does_not_leak_other_tenants_product_names()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var adminA = await LoginAsync(a.Admin);
+        using var adminB = await LoginAsync(b.Admin);
+        var productA = await CreateProductAsync(adminA, "A-COZ");
+        var productB = await CreateProductAsync(adminB, "B-COZ");
+
+        var response = await adminA.PostAsJsonAsync($"/api/lookups/{ProductLookup}/resolve", new ResolveLookupRequest([productA, productB]));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        Assert.DoesNotContain("B-COZ", await response.Content.ReadAsStringAsync());
+        var items = (await response.Content.ReadFromJsonAsync<LookupResolveDto>())!.Items;
+
+        var own = Assert.Single(items, i => i.Id == productA);
+        Assert.False(own.Unavailable);
+        Assert.NotNull(own.Label);
+        // Başka tenant'ın kimliği ya hiç dönmez ya da adsız ve erişilemez döner.
+        Assert.All(items.Where(i => i.Id == productB), i =>
+        {
+            Assert.True(i.Unavailable);
+            Assert.Null(i.Label);
+            Assert.Null(i.Secondary);
+        });
+    }
+
+    [Fact]
+    public async Task Stock_item_product_lookup_is_rejected_when_crm_is_closed()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var product = await CreateProductAsync(admin, "ARA-URN");
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/api/lookups/{ProductLookup}/search?q=ARA")).StatusCode);
+
+        await factory.SetModuleAsync(s.TenantId, "crm", enabled: false);
+
+        var search = await admin.GetAsync($"/api/lookups/{ProductLookup}/search?q=ARA");
+        Assert.Equal(HttpStatusCode.Forbidden, search.StatusCode);
+        Assert.DoesNotContain("ARA-URN", await search.Content.ReadAsStringAsync());
+        var resolve = await admin.PostAsJsonAsync($"/api/lookups/{ProductLookup}/resolve", new ResolveLookupRequest([product]));
+        Assert.DoesNotContain("ARA-URN", await resolve.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Stock_item_linked_to_a_deleted_product_is_still_read_and_edited()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        // Yalnız taslak ürün silinebilir.
+        var product = await CreateProductAsync(admin, "SIL-URN", "Draft");
+        var linked = await PostAsync(admin, new JsonObject { ["code"] = "SIL-1", ["name"] = "Bağlı", ["productId"] = product.ToString() });
+        var current = (await admin.GetFromJsonAsync<ProductDto>($"/api/crm/products/{product}"))!;
+        var deleted = await admin.DeleteAsync($"/api/crm/products/{product}?version={current.Version}");
+        Assert.True(deleted.StatusCode == HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
+
+        var read = (await admin.GetFromJsonAsync<RecordResponse>($"{Items}/{linked.Id}"))!;
+        Assert.Equal(product.ToString(), read.Values["productId"]!.GetValue<string>());
+        Assert.Contains(await ListAsync(admin, null), i => i.Id == linked.Id);
+
+        var renamed = await PutAsync(admin, read, new JsonObject { ["name"] = "Yeni ad" });
+        Assert.Equal(product.ToString(), renamed.Values["productId"]!.GetValue<string>());
+        // Form değişmeyen değeri geri gönderir.
+        var resent = await PutAsync(admin, renamed, new JsonObject { ["description"] = "not", ["productId"] = product.ToString() });
+        Assert.Equal(product.ToString(), resent.Values["productId"]!.GetValue<string>());
+        var removed = await PutAsync(admin, resent, new JsonObject { ["productId"] = null });
+        Assert.Null(removed.Values["productId"]);
+        var again = await ValidationProblemAsync(await admin.PutAsJsonAsync($"{Items}/{linked.Id}", new RecordWriteRequest(new JsonObject { ["productId"] = product.ToString() }, removed.Version)));
+        Assert.Contains("productId", again.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task Stock_item_product_link_survives_an_update_by_a_user_without_product_read_permission()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var writer = await LoginAsync(s.Writer);
+        var product = await CreateProductAsync(admin, "KOR-URN");
+        var linked = await PostAsync(admin, new JsonObject { ["code"] = "KOR-1", ["name"] = "Bağlı", ["productId"] = product.ToString() });
+
+        // Alan hiç gönderilmez (arayüz izinsiz kullanıcıda böyle davranır).
+        await PutAsync(writer, linked, new JsonObject { ["name"] = "Yazıcının adı" });
+
+        var stored = (await admin.GetFromJsonAsync<RecordResponse>($"{Items}/{linked.Id}"))!;
+        Assert.Equal("Yazıcının adı", stored.Values["name"]!.GetValue<string>());
+        Assert.Equal(product.ToString(), stored.Values["productId"]!.GetValue<string>());
+    }
+
+    private static async Task<Guid> CreateProductAsync(HttpClient client, string code, string status = "Active")
     {
         var unitResponse = await client.PostAsJsonAsync("/api/crm/units", new SaveMeasureUnitRequest("B" + code, "Birim " + code, "count"));
         Assert.True(unitResponse.IsSuccessStatusCode, await unitResponse.Content.ReadAsStringAsync());
         var unit = (await unitResponse.Content.ReadFromJsonAsync<MeasureUnitDto>())!;
-        var response = await client.PostAsJsonAsync("/api/crm/products", new SaveProductRequest(code, "Ürün " + code, unit.Id, "Product", "Active"));
+        var response = await client.PostAsJsonAsync("/api/crm/products", new SaveProductRequest(code, "Ürün " + code, unit.Id, "Product", status));
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<ProductDto>())!.Id;
     }
