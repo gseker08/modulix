@@ -215,6 +215,9 @@ public sealed partial class ModuleCatalog
             RegisterFeatures(module);
         }
 
+        // Sağlayıcı modül sonradan kaydolabildiği için bağımlı şablon izinleri bütün modüller okununca denetlenir (ADR-0005).
+        ValidateTemplateDependencies(sensitiveFields.Values.SelectMany(l => l).Select(s => s.Permission).ToHashSet(StringComparer.Ordinal));
+
         // Okuma denetimi ayarı (ADR-0075): okuma denetimine girebilen kayıt türü olan her modüle üretilir. Ayar adlarının denetim kaydında
         // görünmesi için aşağıdaki seçenek üretiminden önce eklenir.
         foreach (var module in this.modules.Values.Where(m => ReadAuditRules.AuditableTypes(m).Count > 0))
@@ -545,7 +548,15 @@ public sealed partial class ModuleCatalog
     {
         ArgumentNullException.ThrowIfNull(enabledModules);
         var open = Modules.Where(m => !IsAlwaysEnabled(m.Key) && IsEnabled(m.Key, enabledModules)).ToList();
-        var templates = open.SelectMany(m => m.RoleTemplates).ToList();
+        var templates = open.SelectMany(m => m.RoleTemplates)
+            .Select(t => t with
+            {
+                Permissions = t.Permissions
+                    .Concat(t.DependencyPermissions.Where(p => ContainsPermission(p) && IsEnabled(AccessKeys.ModuleOf(p), enabledModules)))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList(),
+            })
+            .ToList();
 
         var reads = open.SelectMany(m => m.Permissions).Select(p => p.Key)
             .Where(k => k.EndsWith(".read", StringComparison.Ordinal))
@@ -705,7 +716,31 @@ public sealed partial class ModuleCatalog
         }
     }
 
-    // Şablon anahtarı modülle başlar; izinleri modülün kendi izinleridir (modüller birbirinin iznini bilmez).
+    // Bağımlı izin (ADR-0005): beyan edilen bağımlılığın hassas olmayan görüntüleme izni. Sağlayıcı kayıtlı değilse (isteğe bağlı)
+    // izin denetlenmeden geçilir; şablona da katılmaz.
+    private void ValidateTemplateDependencies(IReadOnlySet<string> sensitivePermissions)
+    {
+        foreach (var module in modules.Values)
+        {
+            foreach (var template in module.RoleTemplates)
+            {
+                foreach (var permission in template.DependencyPermissions)
+                {
+                    if (!AccessKeys.IsValidPermissionKey(permission)
+                        || module.Dependencies.All(d => d.ModuleKey != AccessKeys.ModuleOf(permission))
+                        || !permission.EndsWith(".read", StringComparison.Ordinal)
+                        || (ContainsModule(AccessKeys.ModuleOf(permission))
+                            && (!ContainsPermission(permission) || sensitivePermissions.Contains(permission))))
+                    {
+                        throw new InvalidOperationException(
+                            $"'{template.Key}' şablonunda geçersiz bağımlı izin: '{permission}'. İzin beyan edilen bağımlılığın tanımladığı, hassas olmayan bir görüntüleme izni (.read) olmalı.");
+                    }
+                }
+            }
+        }
+    }
+
+    // Şablon anahtarı modülle başlar; Permissions modülün kendi izinleridir (bağımlı izinler ayrı listededir).
     private static void ValidateTemplates(IModule module)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);

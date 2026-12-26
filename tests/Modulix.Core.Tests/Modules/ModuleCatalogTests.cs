@@ -139,6 +139,77 @@ public class ModuleCatalogTests
     }
 
     [Fact]
+    public void Dependency_read_permissions_join_the_template_only_while_the_provider_is_enabled_and_only_once()
+    {
+        var sales = new TestModule("sales", ["sales.orders.read"]);
+        var stock = new TestModule("stock", ["stock.items.read"],
+            [new RoleTemplate("stock.keeper", "Depo", "", ["stock.items.read"]) { DependencyPermissions = ["sales.orders.read", "sales.orders.read"] }])
+        {
+            Dependencies = [new ModuleDependency("sales", ModuleDependencyKind.Optional, "Sipariş görüntüleme")],
+        };
+
+        // Sağlayıcı tüketiciden sonra kaydolsa da denetim bütün modüller okununca yapılır.
+        var catalog = ModuleCatalog.Create(stock, sales);
+
+        var closed = catalog.TemplatesFor(new HashSet<string> { "stock" }).Single(t => t.Key == "stock.keeper");
+        Assert.Equal(["stock.items.read"], closed.Permissions);
+
+        var open = catalog.TemplatesFor(new HashSet<string> { "stock", "sales" });
+        Assert.Equal(["stock.items.read", "sales.orders.read"], open.Single(t => t.Key == "stock.keeper").Permissions);
+        var readOnly = open.Single(t => t.Key == ModuleCatalog.ReadOnlyTemplateKey).Permissions;
+        Assert.Equal(readOnly.Distinct(StringComparer.Ordinal).Count(), readOnly.Count);
+    }
+
+    [Theory]
+    [InlineData(false, "sales.orders.read")] // beyan edilmemiş modülün izni
+    [InlineData(true, "sales.returns.read")] // sağlayıcıda tanımsız
+    [InlineData(true, "sales.orders.write")] // görüntüleme izni değil
+    [InlineData(true, "sales.financials.read")] // hassas alan izni
+    [InlineData(true, "stock.items.read")] // kendi izni bağımlı listede
+    [InlineData(true, "sales")] // biçimsiz
+    public void Invalid_dependency_permission_is_rejected(bool declared, string permission)
+    {
+        var sales = new TestModule("sales", ["sales.orders.read", "sales.orders.write", "sales.financials.read"])
+        {
+            SensitiveFields = [new SensitiveFields("sales.order", "sales.financials.read", ["total"])],
+        };
+        var stock = new TestModule("stock", ["stock.items.read"],
+            [new RoleTemplate("stock.keeper", "Depo", "", ["stock.items.read"]) { DependencyPermissions = [permission] }])
+        {
+            Dependencies = declared ? [new ModuleDependency("sales", ModuleDependencyKind.Optional, "Sipariş görüntüleme")] : [],
+        };
+
+        Assert.Throws<InvalidOperationException>(() => ModuleCatalog.Create(sales, stock));
+    }
+
+    [Fact]
+    public void Foreign_permission_in_the_own_list_is_rejected_even_when_the_dependency_is_declared()
+    {
+        var sales = new TestModule("sales", ["sales.orders.read"]);
+        var stock = new TestModule("stock", ["stock.items.read"], [new RoleTemplate("stock.keeper", "Depo", "", ["sales.orders.read"])])
+        {
+            Dependencies = [new ModuleDependency("sales", ModuleDependencyKind.Optional, "Sipariş görüntüleme")],
+        };
+
+        Assert.Throws<InvalidOperationException>(() => ModuleCatalog.Create(sales, stock));
+    }
+
+    [Fact]
+    public void Unregistered_optional_provider_does_not_stop_startup_and_adds_nothing()
+    {
+        var stock = new TestModule("stock", ["stock.items.read"],
+            [new RoleTemplate("stock.keeper", "Depo", "", ["stock.items.read"]) { DependencyPermissions = ["sales.orders.read"] }])
+        {
+            Dependencies = [new ModuleDependency("sales", ModuleDependencyKind.Optional, "Sipariş görüntüleme")],
+        };
+
+        var catalog = ModuleCatalog.Create(stock);
+
+        var template = catalog.TemplatesFor(new HashSet<string> { "stock", "sales" }).Single(t => t.Key == "stock.keeper");
+        Assert.Equal(["stock.items.read"], template.Permissions);
+    }
+
+    [Fact]
     public void Sensitive_fields_are_hidden_without_their_permission()
     {
         var sales = new TestModule("sales", ["sales.orders.read", "sales.order-prices.read"])
@@ -337,6 +408,8 @@ public class ModuleCatalogTests
         public IReadOnlyList<RoleTemplate> RoleTemplates { get; } = templates ?? [];
 
         public IReadOnlyList<SensitiveFields> SensitiveFields { get; init; } = [];
+
+        public IReadOnlyList<ModuleDependency> Dependencies { get; init; } = [];
 
         public IReadOnlyList<SharedRecordAccess> SharedRecordAccess { get; init; } = [];
 

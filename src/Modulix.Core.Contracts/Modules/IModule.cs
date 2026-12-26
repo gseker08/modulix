@@ -241,12 +241,21 @@ public sealed record ChoiceValueDefinition(string Key, string Label, string? Cat
 
 /// <summary>
 /// Hazır rol önerisi (ADR-0005). <see cref="Key"/> modül anahtarıyla başlar (ör. "crm.sales-rep") ve değişmez;
-/// <see cref="Permissions"/> modülün kendi izinleridir. Şablondan oluşturulan rol sıradan bir roldür; şablona bağlı kalmaz.
+/// <see cref="Permissions"/> modülün kendi izinleridir. <see cref="DependencyPermissions"/> yalnızca beyan edilen bağımlılığın
+/// (<see cref="IModule.Dependencies"/>) hassas olmayan görüntüleme izinleridir. Şablondan oluşturulan rol sıradan bir roldür;
+/// şablona bağlı kalmaz.
 /// </summary>
 public sealed record RoleTemplate(string Key, string Name, string Description, IReadOnlyList<string> Permissions)
 {
     /// <summary>Önerilen kayıt kapsamı (Y8); rol oluşturulurken kullanılır.</summary>
     public Authorization.RecordScope Scope { get; init; } = Authorization.RecordScope.All;
+
+    /// <summary>
+    /// Başka modülden, sağlayıcı firmada açıksa şablona katılan görüntüleme izinleri (ADR-0005). Sağlayıcı
+    /// <see cref="IModule.Dependencies"/> ile beyan edilmiş olmalı; izin ".read" ile bitmeli ve hassas alan izni olmamalı.
+    /// Yalnızca yeni rol kurulurken uygulanır.
+    /// </summary>
+    public IReadOnlyList<string> DependencyPermissions { get; init; } = [];
 }
 
 /// <summary>

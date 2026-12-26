@@ -5,16 +5,19 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
+using Modulix.Core.Modules;
 using Modulix.Core.Organization;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Shared.Access;
 using Modulix.Shared.Audit;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Logistics;
 using Modulix.Shared.Orders;
 using Modulix.Shared.Records;
+using Modulix.Shared.Reporting;
 using static Modulix.Modules.Logistics.LogisticsModule.Permissions;
 using static Modulix.Modules.Orders.OrdersModule.Permissions;
 using Crm = Modulix.Modules.Crm.CrmModule.Permissions;
@@ -282,6 +285,129 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.NotFound, (await planner.PostAsJsonAsync(CreateUrl(delivery.Id), Full())).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await planner.GetAsync(ListUrl(order.Id))).StatusCode);
         Assert.Equal("order", Text((await planner.GetFromJsonAsync<RecordResponse>($"{Requests}/{request.Id}"))!, "source"));
+    }
+
+    [Fact]
+    public async Task The_logistics_role_built_from_the_template_opens_a_request_and_reads_orders_without_amounts_or_order_actions()
+    {
+        Setup s = await SetUpAsync();
+        Setup b = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        using HttpClient sales = await LoginAsync(s.Sales);
+        (OrderDto order, DeliveryViewDto delivery) = await PlannedDeliveryAsync(s);
+
+        // Onay bekleyen ikinci sipariş: onaylama yetkisi denetlenir.
+        QuoteDto quote = await AcceptedQuoteAsync(sales, s.CompanyId);
+        HttpResponseMessage fromQuote = await sales.PostAsJsonAsync($"/api/orders/from-quote/{quote.Id}", new CreateOrderFromQuoteRequest());
+        Assert.True(fromQuote.StatusCode == HttpStatusCode.Created, await fromQuote.Content.ReadAsStringAsync());
+        OrderDto pending = await TransitionAsync(sales, (await fromQuote.Content.ReadFromJsonAsync<OrderDto>())!.Id, "submit-for-approval");
+
+        List<RoleTemplateDto> templates = (await admin.GetFromJsonAsync<List<RoleTemplateDto>>("/api/roles/templates"))!;
+        foreach (string key in new[] { "logistics.operations", "logistics.manager" })
+        {
+            RoleTemplateDto template = templates.Single(t => t.Key == key);
+            ModulixUser user = await factory.CreateUserAsync(s.Tenant);
+            await factory.CreateRoleAsync(s.Tenant.Id, template.Permissions, (Scope)template.Scope, user);
+            using HttpClient client = await LoginAsync(user);
+
+            HttpResponseMessage preview = await client.GetAsync(PreviewUrl(delivery.Id));
+            string previewJson = await preview.Content.ReadAsStringAsync();
+            Assert.True(preview.StatusCode == HttpStatusCode.OK, previewJson);
+            AssertNoAmount(previewJson);
+
+            HttpResponseMessage created = await client.PostAsJsonAsync(CreateUrl(delivery.Id), Full());
+            string createdJson = await created.Content.ReadAsStringAsync();
+            Assert.True(created.StatusCode == HttpStatusCode.Created, createdJson);
+            AssertNoAmount(createdJson);
+
+            // Teslimatta tek etkin talep olduğundan sonraki şablon için reddedilir.
+            await ActAsync(admin, "requests", (await created.Content.ReadFromJsonAsync<RecordResponse>())!, "reject", "Araç yok");
+
+            await AssertNoOrderAmountsAsync(client, order.Id);
+
+            JsonNode job = (await client.GetFromJsonAsync<JsonNode>($"/api/orders/operation-jobs?orderId={order.Id}"))!["items"]![0]!;
+            using ByteArrayContent file = new([0x25, 0x50, 0x44, 0x46]);
+            file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
+            ProductLineDto line = (await FulfillmentAsync(client, order.Id)).Products.Single();
+            (string Action, HttpResponseMessage Response)[] attempts =
+            [
+                ("oluştur", await client.PostAsJsonAsync("/api/orders/orders", new SaveOrderRequest(0, Title: "Yeni"))),
+                ("düzenle", await client.PutAsJsonAsync($"/api/orders/orders/{order.Id}", new SaveOrderRequest(order.Version, Title: "Değişti"))),
+                ("onayla", await client.PostAsJsonAsync($"/api/orders/orders/{pending.Id}/approve", new OrderTransitionRequest(pending.Version))),
+                ("teslimat planla", await client.PostAsJsonAsync($"/api/orders/orders/{order.Id}/deliveries",
+                    new PlanDeliveryRequest(Tomorrow.AddDays(6), [new QuantityDto(line.LineId, 1m)]))),
+                ("teslimat eylemi", await client.PostAsJsonAsync($"/api/orders/deliveries/{delivery.Id}/fail", new DeliveryActionRequest(delivery.Version, Reason: "Adres kapalı"))),
+                ("kanıt yükle", await client.PutAsync($"/api/orders/deliveries/{delivery.Id}/evidence?fileName=kanit.pdf", file)),
+                ("iş eylemi", await client.PostAsJsonAsync($"/api/orders/operation-jobs/{job["id"]!.GetValue<Guid>()}/start",
+                    new OperationJobActionRequest(job["version"]!.GetValue<long>()))),
+            ];
+            Assert.All(attempts, a => Assert.True(a.Response.StatusCode == HttpStatusCode.Forbidden, $"{a.Action}: {(int)a.Response.StatusCode}"));
+        }
+
+        // Denetimin boşa geçmediği: tutar izni olan kullanıcı aynı değeri görür.
+        Assert.Contains("20690.19", await sales.GetStringAsync($"/api/orders/orders/{order.Id}"));
+
+        // Rapor merkezi izni de olan Lojistik kullanıcısı sipariş tutarlarını raporla da okuyamaz.
+        ModulixUser reporter = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id,
+            [.. templates.Single(t => t.Key == "logistics.manager").Permissions, CoreModule.Permissions.ReadReports], reporter);
+        using HttpClient reportClient = await LoginAsync(reporter);
+        foreach (ReportSpecDto spec in new ReportSpecDto[]
+        {
+            new() { Dataset = "orders.orders", Columns = ["number", "netTotal", "grossTotal"] },
+            new() { Dataset = "orders.orders", Columns = ["number"] },
+            new() { Dataset = "orders.orders", Groups = [new() { Field = "status" }], Measures = [new() { Field = "grossTotal", Aggregation = "sum" }] },
+        })
+        {
+            HttpResponseMessage report = await reportClient.PostAsJsonAsync("/api/reports/run", new RunReportRequest(spec, null, 1, 50));
+            string reportJson = await report.Content.ReadAsStringAsync();
+            Assert.True(report.StatusCode == HttpStatusCode.OK, reportJson);
+            AssertNoAmountValue(reportJson);
+            if (spec.Columns is ["number"])
+            {
+                ReportResultDto result = (await report.Content.ReadFromJsonAsync<ReportResultDto>())!;
+                Assert.Equal("ok", result.Status);
+                Assert.NotEmpty(result.Rows);
+            }
+        }
+
+        // Başka firmanın Lojistik kullanıcısı aynı şablonla A'nın sipariş ve teslimatına erişemez.
+        using HttpClient adminB = await LoginAsync(b.Admin);
+        RoleTemplateDto templateB = (await adminB.GetFromJsonAsync<List<RoleTemplateDto>>("/api/roles/templates"))!.Single(t => t.Key == "logistics.operations");
+        ModulixUser userB = await factory.CreateUserAsync(b.Tenant);
+        await factory.CreateRoleAsync(b.Tenant.Id, templateB.Permissions, userB);
+        using HttpClient clientB = await LoginAsync(userB);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync($"/api/orders/orders/{order.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync(PreviewUrl(delivery.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.PostAsJsonAsync(CreateUrl(delivery.Id), Full())).StatusCode);
+    }
+
+    private static async Task AssertNoOrderAmountsAsync(HttpClient client, Guid orderId)
+    {
+        foreach (string url in new[]
+        {
+            "/api/orders/orders", $"/api/orders/orders/{orderId}", $"/api/records/orders.order/{orderId}", $"/api/orders/order-lines?orderId={orderId}",
+            $"/api/orders/orders/{orderId}/history", $"/api/orders/orders/{orderId}/fulfillment", $"/api/orders/orders/{orderId}/handover",
+            $"/api/orders/orders/{orderId}/change-requests",
+        })
+        {
+            HttpResponseMessage response = await client.GetAsync(url);
+            string json = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.OK, $"{url}: {(int)response.StatusCode} {json}");
+            AssertNoAmountValue(json);
+        }
+
+        OrderDto order = (await client.GetFromJsonAsync<OrderDto>($"/api/orders/orders/{orderId}"))!;
+        Assert.Equal((null, null, null), (order.NetTotal, order.TaxTotal, order.GrossTotal));
+    }
+
+    /// <summary>Teklifteki birim fiyatlar ile bunlardan doğan net ve genel toplam yanıtta hiç geçmez (alan adları boş değerle dönebilir).</summary>
+    private static void AssertNoAmountValue(string json)
+    {
+        foreach (string amount in new[] { "7431.29", "5827.61", "14862.58", "20690.19", "24828.2" })
+        {
+            Assert.DoesNotContain(amount, json, StringComparison.Ordinal);
+        }
     }
 
     private static DateOnly Tomorrow => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);

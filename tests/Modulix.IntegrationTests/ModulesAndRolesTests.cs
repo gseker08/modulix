@@ -127,6 +127,41 @@ public class ModulesAndRolesTests(ModulixApiFactory factory) : IClassFixture<Mod
     }
 
     [Fact]
+    public async Task Logistics_templates_include_order_read_only_in_tenants_with_orders_enabled()
+    {
+        var withOrders = await factory.CreateTenantAsync();
+        var withoutOrders = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(withOrders.Id, "logistics", enabled: true);
+        await factory.SetModuleAsync(withOrders.Id, "orders", enabled: true);
+        await factory.SetModuleAsync(withoutOrders.Id, "logistics", enabled: true);
+        var a = await factory.CreateUserAsync(withOrders);
+        var b = await factory.CreateUserAsync(withoutOrders);
+        await factory.MakeAdministratorAsync(withOrders.Id, a);
+        await factory.MakeAdministratorAsync(withoutOrders.Id, b);
+        using var clientA = await LoginAsync(a.Email!);
+        using var clientB = await LoginAsync(b.Email!);
+
+        var open = (await clientA.GetFromJsonAsync<List<RoleTemplateDto>>("/api/roles/templates"))!;
+        var closed = (await clientB.GetFromJsonAsync<List<RoleTemplateDto>>("/api/roles/templates"))!;
+
+        foreach (var key in new[] { "logistics.operations", "logistics.manager" })
+        {
+            Assert.Single(open.Single(t => t.Key == key).Permissions, p => p == "orders.orders.read");
+            Assert.DoesNotContain("orders.financials.read", open.Single(t => t.Key == key).Permissions);
+            Assert.DoesNotContain(closed.Single(t => t.Key == key).Permissions, p => p.StartsWith("orders.", StringComparison.Ordinal));
+        }
+
+        // Diğer modül şablonlarına başka modülün izni katılmaz; "Salt okur"da izin bir kez geçer.
+        Assert.All(open.Where(t => t.Key.StartsWith("orders.", StringComparison.Ordinal)), t => Assert.All(t.Permissions, p => Assert.StartsWith("orders.", p)));
+        Assert.Single(open.Single(t => t.Key == "core.read-only").Permissions, p => p == "orders.orders.read");
+
+        // Kurulan rol Sipariş kapalıyken de hatasız oluşur.
+        var operations = closed.Single(t => t.Key == "logistics.operations");
+        var created = await clientB.PostAsJsonAsync("/api/roles", new SaveRoleRequest("Operasyon", operations.Permissions));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+    }
+
+    [Fact]
     public async Task Duplicate_role_name_and_unknown_permission_are_rejected()
     {
         var tenant = await factory.CreateTenantAsync();

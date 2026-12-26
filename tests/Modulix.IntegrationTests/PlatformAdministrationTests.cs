@@ -115,6 +115,33 @@ public partial class PlatformAdministrationTests(ModulixApiFactory factory) : IC
         Assert.True(company.IsDefault);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Roles_created_while_opening_a_tenant_include_order_read_only_when_orders_is_selected(bool orders)
+    {
+        var platformAdmin = await CreatePlatformAdministratorAsync();
+        using var client = await LoginAsync(platformAdmin);
+        var slug = $"f-{Guid.NewGuid():N}"[..20];
+        var email = $"ilk-{Guid.NewGuid():N}@test.modulix";
+        string[] modules = orders ? ["crm", "orders", "logistics"] : ["logistics"];
+
+        var response = await client.PostAsJsonAsync("/api/platform/tenants", new CreateTenantRequest(
+            "Lojistik Firma", slug, modules, ["logistics.operations", "logistics.manager"], email, "Ilk Yonetici"));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var created = (await response.Content.ReadFromJsonAsync<CreateTenantResponse>())!;
+
+        using var scope = factory.OpenScope(created.Tenant.Tenant.Id);
+        var roles = await scope.ServiceProvider.GetRequiredService<IRoleService>().ListAsync(CancellationToken.None);
+        var templated = roles.Where(r => !r.IsSystem).ToList();
+        Assert.Equal(2, templated.Count);
+        Assert.All(templated, r =>
+        {
+            Assert.Equal(orders, r.Permissions.Contains("orders.orders.read"));
+            Assert.DoesNotContain("orders.financials.read", r.Permissions);
+        });
+    }
+
     [Fact]
     public async Task Failed_opening_creates_nothing_and_sends_no_email()
     {
