@@ -369,6 +369,7 @@ WarehouseFacilityTests	28.8
 WarehouseLocationLevelTests	46.8
 WarehouseLocationTests	31.3
 WarehouseLookupTests	20.5
+WarehouseOrderIssueTests	60.0
 WarehousePowerOfAttorneyTests	25.2
 WarehouseRegimeBindingTests	25.6
 WarehouseSortTests	33.0

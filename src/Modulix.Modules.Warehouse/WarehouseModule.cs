@@ -8,7 +8,9 @@ using Modulix.Modules.Warehouse.Contracts.Customs;
 using Modulix.Modules.Warehouse.Customs;
 using Modulix.Modules.Warehouse.Domain;
 using Modulix.Modules.Warehouse.Endpoints;
+using Modulix.Modules.Warehouse.Lifecycle;
 using Modulix.Modules.Warehouse.Records;
+using Modulix.Shared.Orders;
 
 namespace Modulix.Modules.Warehouse;
 
@@ -105,6 +107,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
     {
         WarehouseDashboardEndpoints.MapEndpoints(routes);
         CustomsEndpoints.MapEndpoints(routes);
+        WarehouseOrderIssueEndpoints.MapEndpoints(routes);
     }
 
     public string DisplayName => "Depo";
@@ -113,6 +116,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde gümrük beyannameleri ve partiler; stok kartında isteğe bağlı CRM ürün bağı"),
+        new ModuleDependency("orders", ModuleDependencyKind.Optional, "Sipariş teslimatından depodan çıkış ve sipariş ekranında çıkış bilgisi"),
     ];
 
     /// <summary>Dış yapay zekâ asistanına okunabilir Antrepo kayıt türleri (ADR-0047 Ek A).</summary>
@@ -239,7 +243,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
             ["typeKey"] = "Hareket türü", ["lotId"] = "Parti", ["fromLocationId"] = "Kaynak lokasyon", ["toLocationId"] = "Hedef lokasyon",
             ["quantity"] = "Miktar", ["reasonKey"] = "Neden", ["documentReference"] = "Belge", ["idempotencyKey"] = "Tekrar anahtarı",
             ["reversesMovementId"] = "Geri alınan hareket", ["occurredAt"] = "Zaman", ["userId"] = "Kullanıcı", ["membershipId"] = "Üyelik",
-            ["correlationId"] = "İşlem kimliği",
+            ["correlationId"] = "İşlem kimliği", ["orderId"] = "Sipariş", ["deliveryId"] = "Teslimat", ["orderLineId"] = "Sipariş kalemi",
         }, "typeKey")
         {
             References = new Dictionary<string, string>
@@ -451,7 +455,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         new(
             "warehouse.manager",
             "Depo sorumlusu",
-            "Tesisleri, alanları, lokasyonları, vekâletleri ve stok kartlarını görüntüler ve düzenler.",
+            "Tesisleri, alanları, lokasyonları, vekâletleri ve stok kartlarını görüntüler ve düzenler. Sipariş açıksa siparişleri görüntüler (tutarlar hariç).",
             [
                 Permissions.FacilitiesRead, Permissions.FacilitiesWrite,
                 Permissions.ZonesRead, Permissions.ZonesWrite,
@@ -461,7 +465,11 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
                 Permissions.StockItemsRead, Permissions.StockItemsWrite,
                 Permissions.LotsRead, Permissions.LotsWrite,
                 Permissions.MovementsRead, Permissions.MovementsWrite,
-            ]),
+            ])
+        {
+            // Teslimattan depo çıkışı siparişi okur (tutarlar ayrı izindedir).
+            DependencyPermissions = [OrdersAccess.OrdersRead],
+        },
         new(
             "warehouse.customs",
             "Gümrük sorumlusu",
@@ -493,6 +501,9 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, LotTimelineSource>();
         services.AddScoped<IRegistrationNoCheck, RegistrationNoCheck>();
         services.AddScoped<Dashboard.IWarehouseDashboard, WarehouseDashboard>();
+        services.AddScoped<OrderIssueGate>();
+        services.AddScoped<OrderIssueQueries>();
+        services.AddScoped<Lifecycle.IOrderStockIssue, Lifecycle.OrderStockIssue>();
 
         // Gümrük başvuru verisi (ADR-0046 bölüm 6): tenant okur, platform yönetir (yönetim uçları host'ta, /api/platform).
         services.AddScoped<GtipCatalogService>();

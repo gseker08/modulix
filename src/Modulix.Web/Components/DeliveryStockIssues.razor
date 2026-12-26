@@ -1,0 +1,32 @@
+@* Teslimat için depodan çıkan net miktarlar (ADR-0032, köprü). Listeyi Sipariş teslimat ekranı sayfa başına bir kez yükler; bileşen istek yapmaz.
+   Çıkış teslim sayılmaz. İptal edilen ya da başarısız teslimatta çıkış kendiliğinden geri alınmaz, uyarı gösterilir. *@
+
+@if (Issues.Count > 0)
+{
+    <h4 class="h6">@Texts.Get("warehouse.orderIssue.issued")</h4>
+    @if (DeliveryStatus is "Cancelled" or "Failed" && Issues.Any(i => i.Quantity > 0m))
+    {
+        <div class="alert alert-warning" role="status">@Texts.Get("warehouse.orderIssue.openAfterCancel")</div>
+    }
+    <ul class="small">
+        @foreach (var issue in Issues)
+        {
+            <li>
+                @(LineNames.GetValueOrDefault(issue.OrderLineId) ?? issue.StockItemName)
+                <span class="text-muted"> · @issue.StockItemCode</span>
+                · @OrderLabels.Quantity(issue.Quantity, issue.UnitName)
+                <span class="text-muted"> · @CrmLabels.Time(issue.LastIssuedAt)</span>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<OrderStockIssueSummaryDto> Issues { get; set; } = [];
+
+    /// <summary>Teslimat kalemlerinin adları (sipariş kalemi kimliğiyle).</summary>
+    [Parameter] public IReadOnlyDictionary<Guid, string> LineNames { get; set; } = new Dictionary<Guid, string>();
+
+    /// <summary>Teslimatın durumu (<c>Planned</c>, <c>Delivered</c>, <c>Failed</c>, <c>Cancelled</c>).</summary>
+    [Parameter] public string DeliveryStatus { get; set; } = string.Empty;
+}

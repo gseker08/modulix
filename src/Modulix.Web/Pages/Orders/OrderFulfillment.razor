@@ -143,10 +143,21 @@
                         {
                             <DeliveryTransportRequests Requests="RequestsOf(d.Id)" DeliveryStatus="@d.Status" />
                         }
-                        @if (CanRequestTransport(d))
+                        @if (stockIssues is not null)
                         {
-                            <div class="mb-2">
-                                <a class="btn btn-tonal" href="lojistik/talepler/siparisten/@d.Id">@Texts.Get("logistics.fromorder.submit")</a>
+                            <DeliveryStockIssues Issues="IssuesOf(d.Id)" LineNames="d.Lines.ToDictionary(l => l.OrderLineId, l => l.Name)" DeliveryStatus="@d.Status" />
+                        }
+                        @if (CanRequestTransport(d) || CanIssueStock(d))
+                        {
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                @if (CanRequestTransport(d))
+                                {
+                                    <a class="btn btn-tonal" href="lojistik/talepler/siparisten/@d.Id">@Texts.Get("logistics.fromorder.submit")</a>
+                                }
+                                @if (CanIssueStock(d))
+                                {
+                                    <a class="btn btn-tonal" href="depo/siparisten/@d.Id">@Texts.Get("warehouse.orderIssue.title")</a>
+                                }
                             </div>
                         }
 
@@ -382,12 +393,61 @@
         transportRequests = result.IsSuccess ? result.Value ?? [] : [];
     }
 
+    // Teslimatların depodan çıkışları (ADR-0032): yalnızca Depo açık ve hareket okuma izni varsa, sipariş başına bir kez yüklenir.
+    private IReadOnlyList<OrderStockIssueSummaryDto>? stockIssues;
+    private Guid? stockIssuesOrderId;
+
+    private bool CanReadStockIssues => Session.IsModuleEnabled(WarehouseAccess.ModuleKey) && Session.Can(WarehouseAccess.MovementsRead);
+
+    private IReadOnlyList<OrderStockIssueSummaryDto> IssuesOf(Guid deliveryId) => [.. (stockIssues ?? []).Where(i => i.DeliveryId == deliveryId)];
+
+    // Depodan çıkış yalnızca onaylı siparişten yapılır; sipariş durumu teslimat görünümünde olmadığından siparişten okunur.
+    private bool orderApproved;
+    private Guid? orderApprovedFor;
+
+    private bool HasStockIssuePermissions =>
+        Session.IsModuleEnabled(WarehouseAccess.ModuleKey) && Session.Can(WarehouseAccess.MovementsWrite) && Session.Can(WarehouseAccess.MovementsRead)
+        && Session.Can(WarehouseAccess.LotsRead) && Session.Can(WarehouseAccess.StockItemsRead) && Session.Can(WarehouseAccess.LocationsRead)
+        && Session.Can(OrdersAccess.OrdersRead);
+
+    private bool CanIssueStock(DeliveryViewDto d) => d.Status is "Planned" or "Delivered" && orderApproved && HasStockIssuePermissions;
+
+    private async Task LoadOrderApprovalAsync()
+    {
+        if (view is null || !HasStockIssuePermissions || orderApprovedFor == Id)
+        {
+            return;
+        }
+
+        orderApprovedFor = Id;
+        orderApproved = false;
+        var result = await Api.GetAsync<OrderDto>($"/api/orders/orders/{Id}");
+        orderApproved = result.IsSuccess && result.Value?.Status == "Approved";
+    }
+
+    private async Task LoadStockIssuesAsync()
+    {
+        if (view is null || !CanReadStockIssues || stockIssuesOrderId == Id)
+        {
+            return;
+        }
+
+        stockIssuesOrderId = Id;
+        stockIssues = null;
+        var result = await Api.GetAsync<IReadOnlyList<OrderStockIssueSummaryDto>>($"/api/warehouse/order-issues/{Id}");
+
+        // Hata (ör. Sipariş modülü kapalıyken 404) sessizce boş sayılır.
+        stockIssues = result.IsSuccess ? result.Value ?? [] : [];
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         await Session.EnsureLoadedAsync();
         if (!Session.Can(OrdersAccess.OrdersRead)) { return; }
         await LoadAsync();
         await LoadTransportRequestsAsync();
+        await LoadStockIssuesAsync();
+        await LoadOrderApprovalAsync();
     }
 
     private async Task LoadAsync()

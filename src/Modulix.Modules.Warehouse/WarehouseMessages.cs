@@ -122,6 +122,58 @@ internal static class WarehouseMessages
             ServerMessage.Of("warehouse.server.movement.shape.not-direct", "Bu hareket türü doğrudan kaydedilemez.");
     }
 
+    /// <summary>Sipariş teslimatından depodan çıkış.</summary>
+    public static class OrderIssue
+    {
+        public static ServerMessage LinkNotWritable =>
+            ServerMessage.Of("warehouse.server.order-issue.link-not-writable", "Sipariş bağı yalnızca teslimattan depo çıkışıyla yazılır.");
+
+        public static ServerMessage PermissionNeeded(string permission) =>
+            ServerMessage.Of("warehouse.server.order-issue.permission-needed", "Teslimattan depo çıkışı için '{0}' izni gerekir.", permission);
+
+        public static ServerMessage SourceUnavailable =>
+            ServerMessage.Of("warehouse.server.order-issue.source-unavailable", "Sipariş kaynağı kullanılamıyor; teslimat bulunamadı.");
+
+        public static ServerMessage OrderNotApproved =>
+            ServerMessage.Of("warehouse.server.order-issue.order-not-approved", "Depodan çıkış yalnızca onaylı siparişten yapılır.");
+
+        public static ServerMessage DeliveryClosed =>
+            ServerMessage.Of("warehouse.server.order-issue.delivery-closed", "Depodan çıkış yalnızca planlanan ya da teslim edilen teslimattan yapılır.");
+
+        public static ServerMessage KeyRequired =>
+            ServerMessage.Of("warehouse.server.order-issue.key-required", "Tekrar anahtarı zorunludur.");
+
+        public static ServerMessage AlreadyProcessed =>
+            ServerMessage.Of("warehouse.server.order-issue.already-processed", "Bu çıkış isteği zaten işlendi; tekrar kaydedilmedi.");
+
+        public static ServerMessage LinesRequired =>
+            ServerMessage.Of("warehouse.server.order-issue.lines-required", "En az bir çıkış satırı girilmelidir.");
+
+        public static ServerMessage TooManyLines(int max) =>
+            ServerMessage.Of("warehouse.server.order-issue.too-many-lines", "Bir çıkışta en fazla {0} satır olabilir.", max);
+
+        public static ServerMessage LineNotInDelivery =>
+            ServerMessage.Of("warehouse.server.order-issue.line-not-in-delivery", "Kalem bu teslimatta yok.");
+
+        public static ServerMessage LineNotDeliverable =>
+            ServerMessage.Of("warehouse.server.order-issue.line-not-deliverable", "Yalnızca ürün türündeki kalem depodan çıkar.");
+
+        public static ServerMessage LotBonded =>
+            ServerMessage.Of("warehouse.server.order-issue.lot-bonded", "Beyanname satırına bağlı (gümrük altındaki) parti bu akıştan çıkarılamaz.");
+
+        public static ServerMessage ItemMismatch =>
+            ServerMessage.Of("warehouse.server.order-issue.item-mismatch", "Kalemin ürününe bağlı stok kartı varken başka kartın partisi çıkarılamaz.");
+
+        public static ServerMessage ItemInactive =>
+            ServerMessage.Of("warehouse.server.order-issue.item-inactive", "Pasif stok kartından çıkış yapılamaz.");
+
+        public static ServerMessage OverPlanned(string planned, string issued) =>
+            ServerMessage.Of("warehouse.server.order-issue.over-planned", "Çıkış planlanan miktarı aşıyor (planlanan {0}, daha önce çıkan {1}).", planned, issued);
+
+        public static ServerMessage MovementTypeMissing =>
+            ServerMessage.Of("warehouse.server.order-issue.movement-type-missing", "Etkin bir çıkış hareket türü tanımlı değil.");
+    }
+
     /// <summary>Stok bakiyesi (türetilmiş kayıt).</summary>
     public static class Balance
     {

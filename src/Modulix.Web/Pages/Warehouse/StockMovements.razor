@@ -405,10 +405,20 @@
         "to" => @<text>@WarehouseLabels.NameOf(locationNames, WarehouseLabels.Id(movement, "toLocationId"))</text>,
         "quantity" => @<text>@WarehouseLabels.Number(WarehouseLabels.Decimal(movement, "quantity"))</text>,
         "reasonKey" => @<text>@(WarehouseLabels.Text(movement, "reasonKey") is { Length: > 0 } reason ? Lookups.Label(WarehouseAccess.MovementReasonList, reason) : "—")</text>,
-        "documentReference" => @<text>@(WarehouseLabels.Text(movement, "documentReference") is { Length: > 0 } document ? document : "—")</text>,
+        "documentReference" => DocumentContent(movement),
         "reverses" => @<text>@(WarehouseLabels.Id(movement, "reversesMovementId") is null ? "—" : Texts.Get("warehouse.stockMovements.reversal"))</text>,
         _ => @<text></text>,
     };
+
+    // Siparişe bağlı hareketin belgesi, Sipariş modülü açık ve okuma izni varsa siparişin teslimat ekranına bağlanır (kayıt kapsamı burada
+    // denetlenmez; kapsam dışı siparişte hedef ekran "bulunamadı" gösterir). Aksi halde düz metindir.
+    private RenderFragment DocumentContent(RecordResponse movement)
+    {
+        var document = WarehouseLabels.Text(movement, "documentReference") is { Length: > 0 } text ? text : null;
+        return WarehouseLabels.Id(movement, "orderId") is { } orderId && Session.IsModuleEnabled(OrdersAccess.ModuleKey) && Session.Can(OrdersAccess.OrdersRead)
+            ? @<a href="siparisler/@orderId/teslimat">@(document ?? Texts.Get("warehouse.orderIssue.orderLink"))</a>
+            : @<text>@(document ?? "—")</text>;
+    }
 
     private string TypeBadge(RecordResponse movement) =>
         WarehouseLabels.MovementBadge(Lookups.CategoryOf(WarehouseAccess.MovementTypeList, WarehouseLabels.Text(movement, "typeKey")));

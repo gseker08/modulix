@@ -240,6 +240,9 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_StockMovements_Quantity", "[Quantity] > 0");
+            t.HasCheckConstraint(
+                "CK_StockMovements_OrderLink",
+                "([OrderId] IS NULL AND [DeliveryId] IS NULL AND [OrderLineId] IS NULL) OR ([OrderId] IS NOT NULL AND [DeliveryId] IS NOT NULL AND [OrderLineId] IS NOT NULL)");
             t.HasTrigger(AppendOnlyTrigger);
         });
 
@@ -251,6 +254,8 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         builder.HasIndex(m => new { m.TenantId, m.LotId, m.OccurredAt });
         builder.HasIndex(m => new { m.TenantId, m.OccurredAt });
         builder.HasIndex(m => new { m.TenantId, m.CorrelationId });
+        builder.HasIndex(m => new { m.TenantId, m.OrderId });
+        builder.HasIndex(m => new { m.TenantId, m.DeliveryId });
 
         builder.HasOne<Lot>().WithMany().HasForeignKey(m => new { m.TenantId, m.LotId })
             .HasPrincipalKey(l => new { l.TenantId, l.Id }).OnDelete(DeleteBehavior.Restrict);

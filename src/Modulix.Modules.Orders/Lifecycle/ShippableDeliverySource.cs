@@ -10,7 +10,7 @@ using Modulix.Modules.Orders.Records;
 namespace Modulix.Modules.Orders.Lifecycle;
 
 /// <summary>
-/// Lojistik'in teslimattan taşıma talebi açarken okuduğu sözleşme uygulaması (ADR-0044). Modül kapalıysa izin denetlenmeden "bulunamadı"; teslimat
+/// Lojistik'in (taşıma talebi) ve Depo'nun (teslimattan çıkış) okuduğu sözleşme uygulaması (ADR-0044). Modül kapalıysa izin denetlenmeden "bulunamadı"; teslimat
 /// ve sipariş kayıt boru hattından okunur (izin, veri kapsamı, tenant). Tutar hiçbir alanda döndürülmez.
 /// </summary>
 internal sealed class ShippableDeliverySource(IRecordPipeline pipeline, ICurrentAccess access, OrderReader reader) : IShippableDeliverySource
@@ -43,7 +43,22 @@ internal sealed class ShippableDeliverySource(IRecordPipeline pipeline, ICurrent
         List<ShippableDeliveryLine> lines = [.. (await reader.DeliveryLinesOfOrderAsync(orderId, cancellationToken))
             .Where(l => l.DeliveryId == deliveryId && orderLines.ContainsKey(l.OrderLineId))
             .OrderBy(l => orderLines[l.OrderLineId].Position)
-            .Select(l => new ShippableDeliveryLine(orderLines[l.OrderLineId].Name, l.PlannedQuantity, orderLines[l.OrderLineId].UnitName))];
+            .Select(l => new ShippableDeliveryLine(orderLines[l.OrderLineId].Name, l.PlannedQuantity, orderLines[l.OrderLineId].UnitName)
+            {
+                OrderLineId = l.OrderLineId,
+                ProductId = orderLines[l.OrderLineId].ProductId,
+                Deliverable = LineKinds.IsDeliverable(orderLines[l.OrderLineId].Kind),
+            })];
+
+        // Yeniden planlama zinciri: döngüye karşı görülen teslimat ikinci kez izlenmez.
+        Dictionary<Guid, Guid?> previousOf = (await reader.DeliveriesOfOrderAsync(orderId, cancellationToken)).ToDictionary(d => d.Id, d => d.RescheduledFromId);
+        List<Guid> previous = [];
+        Guid current = deliveryId;
+        while (previousOf.GetValueOrDefault(current) is { } earlier && earlier != deliveryId && !previous.Contains(earlier))
+        {
+            previous.Add(earlier);
+            current = earlier;
+        }
 
         return RecordResult<ShippableDelivery>.Ok(new ShippableDelivery(
             orderId,
@@ -56,8 +71,16 @@ internal sealed class ShippableDeliverySource(IRecordPipeline pipeline, ICurrent
             Text(order.Value!, "customerName"),
             Text(order.Value!, "deliveryAddress"),
             DateOnly.TryParse(Text(delivery.Value!, "plannedDate"), CultureInfo.InvariantCulture, out DateOnly planned) ? planned : default,
-            lines));
+            lines)
+        {
+            DeliveryDelivered = Text(delivery.Value!, "status") == DeliveryStatus.Delivered,
+            PreviousDeliveryIds = previous,
+        });
     }
+
+    public async Task<bool> CanSeeOrderAsync(Guid orderId, CancellationToken cancellationToken) =>
+        await access.IsModuleEnabledAsync(OrdersModule.ModuleKey, cancellationToken)
+        && (await pipeline.GetAsync(new RecordRef(OrdersModule.Entities.Order, orderId), cancellationToken)).IsSuccess;
 
     private static RecordResult<ShippableDelivery> Fail(RecordError error) =>
         RecordResult<ShippableDelivery>.Fail(error.Code, error.Message, error.FieldErrors);

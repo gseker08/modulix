@@ -74,6 +74,16 @@ public sealed class StockMovement : WarehouseEntity
 
     /// <summary>Bu hareket hangi hareketin tersidir; bir hareket en çok bir kez geri alınır.</summary>
     public Guid? ReversesMovementId { get; internal set; }
+
+    /// <summary>
+    /// Sipariş teslimatından yapılan çıkışın bağı (sipariş, teslimat, sipariş kalemi): üçü birlikte dolu ya da boştur, yalnızca oluştururken
+    /// sunucuca yazılır; ters kayıt özgün hareketten kopyalar. Başka modülün tablosuna yabancı anahtar yoktur.
+    /// </summary>
+    public Guid? OrderId { get; internal set; }
+
+    public Guid? DeliveryId { get; internal set; }
+
+    public Guid? OrderLineId { get; internal set; }
 }
 
 /// <summary>
