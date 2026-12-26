@@ -4,8 +4,10 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Hr.Domain;
@@ -19,7 +21,7 @@ namespace Modulix.Modules.Hr.Records;
 /// satır dondurmada (kilit) ve ücret kartında vardır. Kilit tek işlemdedir: ya bütün satırlar dondurulup dönem kilitlenir ya da hiçbiri.
 /// Bu servis ücret ya da hesap sonucunu günlüğe yazmaz ve hata iletisine tutar koymaz.
 /// </summary>
-internal interface IPayrollWorkflow
+internal partial interface IPayrollWorkflow
 {
     /// <summary>Ayda çalışmış ve henüz satırı olmayan çalışanlar için taslak satır açar (kendi satırınız açılmaz).</summary>
     Task<RecordResult<PayrollFetchResult>> FetchEmployeesAsync(Guid periodId, CancellationToken cancellationToken);
@@ -101,7 +103,9 @@ internal static class PayrollWorkflowMessages
     public static string CardMissing => "Geçerli ücret kartı yok.";
 }
 
-internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext context, PayrollFreeze freeze, IRecordExportAudit exportAudit, IServiceProvider services) : IPayrollWorkflow
+internal sealed partial class PayrollWorkflow(
+    IRecordPipeline pipeline, HrStoreContext context, PayrollFreeze freeze, IRecordExportAudit exportAudit, ITransactionLock locks, ITenantClock clock,
+    IServiceProvider services) : IPayrollWorkflow
 {
     private static readonly NumberFormatInfo CsvNumbers = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = string.Empty };
 
@@ -363,8 +367,7 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
                 journal = await poster.PostPayrollAsync(JournalRequest(period, computed.Select(c => c.Result!)), ct);
                 if (journal.Outcome == PayrollJournalOutcome.Failed)
                 {
-                    ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
-                    return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
+                    return JournalFailure(journal);
                 }
             }
 
@@ -384,9 +387,9 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
 
     public async Task<RecordResult<RecordData>> CancelPeriodAsync(Guid periodId, long version, string? reason, CancellationToken cancellationToken)
     {
-        if (services.GetService<IPayrollJournalPoster>() is not { } poster || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > PayrollPeriod.CancelReasonMaxLength)
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > PayrollPeriod.CancelReasonMaxLength)
         {
-            // Gerekçe geçersizse CancelAsync doğrulama hatasını verir; muhasebe bağımlılığı yoksa eski yol.
+            // Gerekçe geçersizse CancelAsync doğrulama hatasını verir.
             return await CancelAsync(HrModule.Entities.PayrollPeriod, periodId, version, reason, PayrollPeriod.CancelReasonMaxLength, PayrollPeriod.Statuses.Cancelled, cancellationToken);
         }
 
@@ -394,25 +397,32 @@ internal sealed class PayrollWorkflow(IRecordPipeline pipeline, HrStoreContext c
         PayrollJournalResult? journal = null;
         RecordResult<RecordData> cancelled = await pipeline.RunAtomicAsync(async ct =>
         {
+            // Ödeme ve fiş üretme ile aynı kilit: ödenirken iptal edilemez.
+            await LockPeriodAsync(periodId, ct);
             (PayrollPeriod? period, RecordError? error) = await LoadPeriodAsync(periodId, ct);
             if (period is null)
             {
                 return RecordResult<RecordData>.Fail(error!);
             }
 
-            if (period.Status == PayrollPeriod.Statuses.Locked)
+            if (period.Status == PayrollPeriod.Statuses.Locked && services.GetService<IPayrollJournalPoster>() is { } poster)
             {
                 journal = await poster.ReversePayrollAsync(periodId, reason.Trim(), ct);
                 if (journal.Outcome == PayrollJournalOutcome.Failed)
                 {
-                    ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
-                    return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
+                    return JournalFailure(journal);
                 }
             }
 
             return await CancelAsync(HrModule.Entities.PayrollPeriod, periodId, version, reason, PayrollPeriod.CancelReasonMaxLength, PayrollPeriod.Statuses.Cancelled, ct);
         }, cancellationToken);
         return cancelled.IsSuccess && journal is not null ? RecordResult<RecordData>.Ok(WithJournal(cancelled.Value!, journal)) : cancelled;
+    }
+
+    private static RecordResult<RecordData> JournalFailure(PayrollJournalResult journal)
+    {
+        ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
+        return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
     }
 
     /// <summary>Dönem toplamları (dondurulan satır sonuçlarının toplamı) ve şirket; fiş tarihi ayın son günüdür.</summary>

@@ -155,6 +155,9 @@ internal static class CargoTables
 
         builder.HasIndex(e => new { e.TenantId, e.Status, e.PickupDate }).HasDatabaseName($"IX_{table}_Status");
         builder.HasIndex(e => new { e.TenantId, e.CustomerPartyId }).HasDatabaseName($"IX_{table}_Customer");
+
+        // Sorumlu platform kullanıcısıdır: yabancı anahtar kurulmaz (ayrılmış sorumlu kayıtta kalır, ADR-0026 K7).
+        builder.HasIndex(e => new { e.TenantId, e.OwnerId }).HasDatabaseName($"IX_{table}_Owner");
     }
 }
 
@@ -209,6 +212,7 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         builder.HasIndex(t => new { t.TenantId, t.Status, t.PlannedStart }).HasDatabaseName("IX_Trips_Status");
         builder.HasIndex(t => new { t.TenantId, t.VehicleId }).HasDatabaseName("IX_Trips_Vehicle");
         builder.HasIndex(t => new { t.TenantId, t.DriverId }).HasDatabaseName("IX_Trips_Driver");
+        builder.HasIndex(t => new { t.TenantId, t.OwnerId }).HasDatabaseName("IX_Trips_Owner");
         builder.HasOne<Driver>().WithMany().HasForeignKey(t => new { t.TenantId, t.DriverId })
             .HasPrincipalKey(d => new { d.TenantId, d.Id }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Driver>().WithMany().HasForeignKey(t => new { t.TenantId, t.CoDriverId })

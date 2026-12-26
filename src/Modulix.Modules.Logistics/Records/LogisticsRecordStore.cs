@@ -152,6 +152,7 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
         }
 
         await ApplyAsync(entity, values, isNew: true, cancellationToken);
+        await DefaultOwnerAsync(entity, cancellationToken);
 
         // Şirketsiz kayıt olmaz: boru hattı şirket bağlamı yoksa (arka plan) değeri doldurmaz; bağlı kayıttan devralınan şirket değeri üstten ezer.
         if (entity is LogisticsCompanyEntity scoped)
@@ -229,6 +230,15 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
     /// gönderdiği değer ezilir. Varsayılan bir şey yapmaz (talep ve sefer: boru hattının verdiği aktif şirket ya da istemcinin erişilebilir seçimi).
     /// </summary>
     protected virtual Task InheritCompanyAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Sorumlu alanı olan türde verilmeyen sorumlu işlemi yapana atanır; kademeli etkide devralınan (boş dahi) değer kalır.</summary>
+    private async Task DefaultOwnerAsync(TEntity entity, CancellationToken cancellationToken)
+    {
+        if (!context.Gate.Cascade && FieldsByName.TryGetValue(Field.OwnerName, out var owner) && owner.Read(entity) is null)
+        {
+            owner.Write(entity, await context.DefaultOwnerAsync(cancellationToken));
+        }
+    }
 
     /// <summary>Kayıt silinmeden önce (bağlı kayıtları denetlemek ya da kaldırmak için).</summary>
     protected virtual Task BeforeDeleteAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;

@@ -589,10 +589,11 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         {
             ["number"] = "Sefer no", ["plannedStart"] = "Planlanan başlangıç", ["plannedEnd"] = "Planlanan bitiş", ["vehicleId"] = "Araç",
             ["trailerId"] = "Dorse", ["driverId"] = "Sürücü", ["coDriverId"] = "İkinci sürücü", ["carrierPartyId"] = "Taşıyıcı firma",
-            ["settlementAmount"] = "Hakediş", ["settlementCurrency"] = "Hakediş para birimi",
+            ["settlementAmount"] = "Hakediş", ["settlementCurrency"] = "Hakediş para birimi", ["ownerId"] = "Sorumlu",
             ["costAllocation"] = "Maliyet dağıtım tipi", ["notes"] = "Notlar", ["status"] = "Durum", ["statusReason"] = "Not / gerekçe",
         }, "number")
         {
+            UserFields = ["ownerId"],
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
             {
                 ["status"] = TripStatusLabels,
@@ -655,9 +656,10 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
             ["deliveryCity"] = "Teslim şehri", ["deliveryCountry"] = "Teslim ülkesi", ["deliveryAddress"] = "Teslim adresi",
             ["pickupDate"] = "Yükleme günü", ["deliveryBy"] = "En geç teslim", ["cargoDescription"] = "Yük tanımı", ["weightKg"] = "Ağırlık (kg)",
             ["volumeM3"] = "Hacim (m³)", ["palletCount"] = "Palet", ["loadingMeters"] = "Yükleme metresi (LDM)", ["hazardous"] = "Tehlikeli madde",
-            ["notes"] = "Notlar", ["status"] = "Durum", ["statusReason"] = "Gerekçe",
+            ["notes"] = "Notlar", ["status"] = "Durum", ["statusReason"] = "Gerekçe", ["ownerId"] = "Sorumlu",
         }, "cargoDescription")
         {
+            UserFields = ["ownerId"],
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["status"] = statuses },
             References = new Dictionary<string, string>
             {

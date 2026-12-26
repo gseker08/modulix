@@ -63,7 +63,7 @@ public partial class HrMessagesTests
     {
         // Bordro ileti sınıfları HrMessages dışındadır (dilim 31a); aynı kapıdan geçer.
         var groups = typeof(HrMessages).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
-            .Concat([typeof(PayrollMessages), typeof(PayrollWorkflowMessages), typeof(PayslipMessages)]);
+            .Concat([typeof(PayrollMessages), typeof(PayrollWorkflowMessages), typeof(PayrollPaymentWorkflowMessages), typeof(PayslipMessages)]);
         foreach (var group in groups)
         {
             foreach (var property in group.GetProperties(BindingFlags.Public | BindingFlags.Static).Where(p => p.PropertyType == typeof(ServerMessage)))

@@ -26,6 +26,7 @@ internal abstract class CargoRecordStore<TEntity>(LogisticsStoreContext context)
     protected static IEnumerable<RecordField<TEntity>> CargoFields() =>
     [
         Field.Company<TEntity>(e => e.CompanyId, (e, v) => e.CompanyId = v),
+        Field.Owner<TEntity>(e => e.OwnerId, (e, v) => e.OwnerId = v),
         Field.PartyRef<TEntity>("customerPartyId", LogisticsMessages.NotFound.Customer, e => e.CustomerPartyId, (e, v) => e.CustomerPartyId = v!.Value, required: true),
         Field.PartyRef<TEntity>("senderPartyId", LogisticsMessages.NotFound.Sender, e => e.SenderPartyId, (e, v) => e.SenderPartyId = v),
         Field.PartyRef<TEntity>("receiverPartyId", LogisticsMessages.NotFound.Receiver, e => e.ReceiverPartyId, (e, v) => e.ReceiverPartyId = v),
