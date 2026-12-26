@@ -118,9 +118,51 @@ public class LogisticsOwnerTests(ModulixApiFactory factory) : IClassFixture<Modu
         Assert.Equal(s.Reader.Id, Owner(changed));
     }
 
+    [Fact]
+    public async Task A_shipment_owner_change_is_validated_like_the_others()
+    {
+        var s = await SetUpAsync();
+        var other = await SetUpAsync();
+        using var operations = await LoginAsync(s.Operations);
+        using var manager = await LoginAsync(s.Manager);
+        var shipment = await ApproveAsync(manager, await PostAsync(operations, Requests, Request(s.CustomerId)));
+
+        foreach (Guid owner in new[] { Guid.NewGuid(), other.Operations.Id })
+        {
+            var update = await operations.PutAsJsonAsync($"{Shipments}/{shipment.Id}",
+                new RecordWriteRequest(new JsonObject { ["ownerId"] = owner.ToString() }, shipment.Version));
+            Assert.Equal([NotMember], (await ValidationProblemAsync(update)).Errors["ownerId"]);
+        }
+
+        var changed = await PutAsync(operations, Shipments, shipment, new JsonObject { ["ownerId"] = s.Manager.Id.ToString() });
+        Assert.Equal(s.Manager.Id, Owner(changed));
+    }
+
+    // Bu adımda görünürlük DEĞİŞMEZ: kapsamı "Kendi" olan kullanıcı başkasının kayıtlarını hâlâ görür.
+    // Kapsamın uygulandığı sonraki PR'da bu test tersine çevrilecek (liste boş, tekil okuma 404).
+    [Fact]
+    public async Task An_own_scoped_user_still_sees_another_users_records()
+    {
+        var s = await SetUpAsync();
+        using var operations = await LoginAsync(s.Operations);
+        using var manager = await LoginAsync(s.Manager);
+        var request = await PostAsync(operations, Requests, Request(s.CustomerId));
+        var shipment = await ApproveAsync(manager, request);
+        var trip = await PostAsync(operations, Trips, Trip());
+        await factory.CreateRoleAsync(s.TenantId, [RequestsRead, ShipmentsRead, TripsRead], Scope.Own, s.OwnScoped);
+        using var own = await LoginAsync(s.OwnScoped);
+
+        foreach (var (url, record) in new[] { (Requests, request), (Shipments, shipment), (Trips, trip) })
+        {
+            var page = (await own.GetFromJsonAsync<RecordPageResponse>(url))!;
+            Assert.Contains(page.Items, i => i.Id == record.Id && Owner(i) == s.Operations.Id);
+            Assert.Equal(HttpStatusCode.OK, (await own.GetAsync($"{url}/{record.Id}")).StatusCode);
+        }
+    }
+
     // --- yardımcılar ---
 
-    private sealed record Setup(Guid TenantId, Guid CustomerId, ModulixUser Manager, ModulixUser Operations, ModulixUser Reader, ModulixUser Outsider);
+    private sealed record Setup(Guid TenantId, Guid CustomerId, ModulixUser Manager, ModulixUser Operations, ModulixUser Reader, ModulixUser Outsider, ModulixUser OwnScoped);
 
     private async Task<Setup> SetUpAsync()
     {
@@ -132,6 +174,7 @@ public class LogisticsOwnerTests(ModulixApiFactory factory) : IClassFixture<Modu
         var operations = await factory.CreateUserAsync(tenant);
         var reader = await factory.CreateUserAsync(tenant);
         var outsider = await factory.CreateUserAsync(tenant);
+        var ownScoped = await factory.CreateUserAsync(tenant); // rolünü yalnız kapsam testi verir
         await factory.MakeAdministratorAsync(tenant.Id, admin);
         string[] all = [RequestsRead, RequestsWrite, RequestsApprove, ShipmentsRead, ShipmentsWrite, TripsRead, TripsWrite];
         await factory.CreateRoleAsync(tenant.Id, all, Scope.All, manager, operations, outsider);
@@ -139,7 +182,7 @@ public class LogisticsOwnerTests(ModulixApiFactory factory) : IClassFixture<Modu
 
         using var adminClient = await LoginAsync(admin);
         var customer = await PostAsync(adminClient, Parties, new JsonObject { ["name"] = $"Müşteri {Guid.NewGuid():N}"[..20], ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] });
-        return new Setup(tenant.Id, customer.Id, manager, operations, reader, outsider);
+        return new Setup(tenant.Id, customer.Id, manager, operations, reader, outsider, ownScoped);
     }
 
     // Destek üyeliği (MembershipStatus.Support = 4): etkin üye sayılmaz. Platform tablosu Row-Level Security dışındadır.

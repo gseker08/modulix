@@ -29,10 +29,19 @@ public class LogisticsOwnerBackfillTests(ModulixApiFactory factory) : IClassFixt
         var b = await SetUpAsync();
         using var creator = await LoginAsync(a.Creator);
 
+        using var approver = await LoginAsync(a.Disabled);
+        using var supportClient = await LoginAsync(a.Support);
+        using var otherCreator = await LoginAsync(b.Creator);
+
+        // Onaylayan başka biridir: sevkiyat onaylayanın değil talebi oluşturanın sorumluluğunu alır.
         var request = await PostAsync(creator, Requests, Request(a.CustomerId));
-        var approve = await creator.PostAsJsonAsync($"/api/logistics/requests/{request.Id}/actions",
-            new Modulix.Shared.Logistics.RunLogisticsActionRequest("approve", request.Version, null));
-        Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
+        await ApproveAsync(approver, request);
+
+        // Talebin sorumlusu bulunamıyorsa (destek üyesi oluşturdu) sevkiyatı başkası açmış olsa da boş kalır.
+        var ownerless = await PostAsync(supportClient, Requests, Request(a.CustomerId));
+        await ApproveAsync(creator, ownerless);
+
+        var otherTrip = await PostAsync(otherCreator, Trips, new JsonObject { ["plannedStart"] = Tomorrow });
         var trip = await PostAsync(creator, Trips, new JsonObject { ["plannedStart"] = Tomorrow });
 
         // Denetim kaydı olmayan seferler (eski kayıt): her birine ayrı bir "oluşturuldu" satırı yazılır.
@@ -55,6 +64,7 @@ public class LogisticsOwnerBackfillTests(ModulixApiFactory factory) : IClassFixt
         foreach (string table in new[] { "TransportRequests", "Shipments", "Trips" })
         {
             await factory.ScalarAsync<int>(a.TenantId, $"UPDATE [logistics].[{table}] SET [OwnerId] = NULL; SELECT 1;");
+            await factory.ScalarAsync<int>(b.TenantId, $"UPDATE [logistics].[{table}] SET [OwnerId] = NULL; SELECT 1;");
         }
 
         const string versions = "SELECT CAST(SUM([Version]) AS int) FROM (SELECT [Version] FROM [logistics].[TransportRequests] " +
@@ -72,11 +82,23 @@ public class LogisticsOwnerBackfillTests(ModulixApiFactory factory) : IClassFixt
             Assert.Null(await OwnerAsync(a.TenantId, "Trips", id));
         }
 
+        Assert.Null(await OwnerAsync(a.TenantId, "TransportRequests", ownerless.Id));
+        Assert.Null(await ShipmentOwnerAsync(a.TenantId, ownerless.Id));
+        Assert.Equal(b.Creator.Id, await OwnerAsync(b.TenantId, "Trips", otherTrip.Id)); // her tenant kendi denetim kaydından dolar
         Assert.Equal(before, await factory.ScalarAsync<int>(a.TenantId, versions));
+
+        // Sonradan değiştirilmiş sorumlu yeniden koşuda ezilmez.
+        await factory.ScalarAsync<int>(a.TenantId, "UPDATE [logistics].[Trips] SET [OwnerId] = @u WHERE [Id] = @id; SELECT 1;",
+            ("@u", a.Disabled.Id), ("@id", trip.Id));
+        const string owners = "SELECT STRING_AGG(CONVERT(nvarchar(max), CONCAT([Id], ':', [OwnerId])), ',') WITHIN GROUP (ORDER BY [Id]) FROM (" +
+            "SELECT [Id], [OwnerId] FROM [logistics].[TransportRequests] UNION ALL SELECT [Id], [OwnerId] FROM [logistics].[Shipments] " +
+            "UNION ALL SELECT [Id], [OwnerId] FROM [logistics].[Trips]) AS o";
+        string? afterChange = await factory.ScalarAsync<string>(a.TenantId, owners);
 
         await RunAsync();
 
-        Assert.Equal(a.Creator.Id, await OwnerAsync(a.TenantId, "Trips", trip.Id));
+        Assert.Equal(a.Disabled.Id, await OwnerAsync(a.TenantId, "Trips", trip.Id));
+        Assert.Equal(afterChange, await factory.ScalarAsync<string>(a.TenantId, owners));
         Assert.Null(await OwnerAsync(a.TenantId, "Trips", unknown));
         Assert.Equal(before, await factory.ScalarAsync<int>(a.TenantId, versions));
     }
@@ -96,11 +118,18 @@ public class LogisticsOwnerBackfillTests(ModulixApiFactory factory) : IClassFixt
         var support = await factory.CreateUserAsync(tenant);
         await factory.MakeAdministratorAsync(tenant.Id, admin);
         await factory.CreateRoleAsync(
-            tenant.Id, [RequestsRead, RequestsWrite, RequestsApprove, ShipmentsRead, ShipmentsWrite, TripsRead, TripsWrite], Scope.All, creator);
+            tenant.Id, [RequestsRead, RequestsWrite, RequestsApprove, ShipmentsRead, ShipmentsWrite, TripsRead, TripsWrite], Scope.All, creator, disabled, support);
 
         using var adminClient = await LoginAsync(admin);
         var customer = await PostAsync(adminClient, Parties, new JsonObject { ["name"] = $"Müşteri {Guid.NewGuid():N}"[..20], ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] });
         return new Setup(tenant.Id, customer.Id, creator, disabled, support);
+    }
+
+    private static async Task ApproveAsync(HttpClient client, RecordResponse request)
+    {
+        var response = await client.PostAsJsonAsync($"/api/logistics/requests/{request.Id}/actions",
+            new Modulix.Shared.Logistics.RunLogisticsActionRequest("approve", request.Version, null));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
     }
 
     private Task RunAsync() => factory.ScalarAsync<int>(null, LogisticsOwnerBackfillSql.AllTenants + "\nSELECT 1;");
