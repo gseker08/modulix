@@ -13,6 +13,7 @@ using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Logistics;
 using Modulix.Shared.Access;
 using Modulix.Shared.Auth;
+using Modulix.Shared.Customization;
 using Modulix.Shared.Logistics;
 using Modulix.Shared.Records;
 using Modulix.Shared.Users;
@@ -366,8 +367,11 @@ public class LogisticsRecordScopeTests(ModulixApiFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.Forbidden, (await own.DeleteAsync($"{Stops}/{stop.Id}?version={stop.Version}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await own.DeleteAsync($"/api/logistics/trips/{trip.Id}/shipments/{shipment.Id}")).StatusCode);
         var spare = await ShipmentAsync(manager, manager, s);
-        Assert.Equal(HttpStatusCode.NotFound,
+        // Seferin sorumlusu olmayan sürücü önce seferde reddedilir; yanıt sevkiyatın var olup olmadığını belli etmez.
+        Assert.Equal(HttpStatusCode.Forbidden,
             (await own.PostAsJsonAsync($"/api/logistics/trips/{trip.Id}/shipments", new AssignShipmentRequest(spare.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await own.PostAsJsonAsync($"/api/logistics/trips/{trip.Id}/shipments", new AssignShipmentRequest(Guid.NewGuid()))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await own.PostAsJsonAsync($"/api/logistics/shipments/{shipment.Id}/tracking-link", new TrackingLinkIssueRequest(null))).StatusCode);
         Assert.Equal(0, (await PageAsync(own, Links)).TotalCount);
@@ -601,6 +605,174 @@ public class LogisticsRecordScopeTests(ModulixApiFactory factory) : IClassFixtur
         Assert.Equal(s.Own.Id, Owner(await GetAsync(manager, $"{Trips}/{chain.Trip.Id}")));
         // Kapanmış (onaylanmış) talep eski sorumlusunda kalır.
         Assert.Equal(s.Mate.Id, Owner(await GetAsync(manager, $"{Requests}/{chain.Request.Id}")));
+    }
+
+    [Fact]
+    public async Task Another_tenants_all_scope_user_reaches_none_of_the_records()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var managerA = await LoginAsync(a.Manager);
+        var chain = await ChainAsync(managerA, a);
+        await factory.ScalarAsync<int>(a.TenantId, "UPDATE [logistics].[Trips] SET [Status] = N'completed' WHERE [Id] = @id; SELECT @@ROWCOUNT;", ("@id", chain.Trip.Id));
+        await factory.CreateRoleAsync(b.TenantId, [.. AllPermissions, FreightRead], Scope.All, b.Manager);
+        using var managerB = await LoginAsync(b.Manager);
+
+        foreach (var (url, kind, record) in new[]
+        {
+            (Requests, "requests", chain.Request), (Shipments, "shipments", chain.Shipment), (Trips, "trips", chain.Trip),
+        })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await managerB.GetAsync($"{url}/{record.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await managerB.PutAsJsonAsync($"{url}/{record.Id}",
+                new RecordWriteRequest(new JsonObject { ["ownerId"] = b.Manager.Id.ToString() }, record.Version))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await managerB.GetAsync($"/api/logistics/{kind}/{record.Id}/actions")).StatusCode);
+            Assert.Equal(0, (await PageAsync(managerB, url)).TotalCount);
+        }
+
+        var board = (await managerB.GetFromJsonAsync<LogisticsDashboardDto>("/api/logistics/dashboard"))!;
+        Assert.Equal(0, board.Requests!.Awaiting);
+        Assert.Equal(0, board.Shipments!.ByStatus.Sum(x => x.Count));
+        Assert.Equal(0, board.Trips!.Planning + board.Trips.Ready + board.Trips.InProgress);
+        string range = $"from={DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}&to={DateTime.UtcNow.AddDays(1):yyyy-MM-dd}";
+        var report = (await managerB.GetFromJsonAsync<TripProfitabilityDto>($"/api/logistics/profitability/trips?{range}"))!;
+        Assert.Equal(0, report.TotalCount);
+        Assert.Empty(report.Items);
+
+        // A'nın kullanıcısı B'nin kaydına sorumlu yapılamaz: yeni kayıtta da güncellemede de alan hatası.
+        var values = Trip();
+        values["ownerId"] = a.Manager.Id.ToString();
+        Assert.Contains("ownerId", (await ValidationAsync(await managerB.PostAsJsonAsync(Trips, new RecordWriteRequest(values)))).Errors.Keys);
+        var own = await PostAsync(managerB, Trips, Trip());
+        Assert.Contains("ownerId", (await ValidationAsync(await managerB.PutAsJsonAsync($"{Trips}/{own.Id}",
+            new RecordWriteRequest(new JsonObject { ["ownerId"] = a.Manager.Id.ToString() }, own.Version)))).Errors.Keys);
+        Assert.Equal(b.Manager.Id, Owner(await GetAsync(managerB, $"{Trips}/{own.Id}")));
+    }
+
+    [Fact]
+    public async Task A_driver_who_owns_the_shipment_cannot_move_it_on_a_driven_trip_or_change_its_crew()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var manager = await LoginAsync(s.Manager);
+        using var own = await LoginAsync(s.Own);
+        var driver = await DriverAsync(admin, "Sürücü", s.Own.Id);
+        var other = await DriverAsync(admin, "Öbür", null);
+        var values = Trip();
+        values["driverId"] = driver.ToString();
+        var trip = await PostAsync(manager, Trips, values);
+        var mine = await ShipmentAsync(own, manager, s);
+        Assert.Equal(s.Own.Id, Owner(mine));
+
+        // Atama: sevkiyat kendisinin, sefer yalnız sürdüğü.
+        var assign = await own.PostAsJsonAsync($"/api/logistics/trips/{trip.Id}/shipments", new AssignShipmentRequest(mine.Id));
+        Assert.True(assign.StatusCode == HttpStatusCode.Forbidden, $"ata: {(int)assign.StatusCode} {await assign.Content.ReadAsStringAsync()}");
+        Assert.Null((await GetAsync(manager, $"{Shipments}/{mine.Id}")).Values["tripId"]);
+        Assert.Equal(0, (await PageAsync(manager, Stops)).TotalCount);
+
+        // Çıkarma: sorumlunun atadığı kendi sevkiyatını da seferden çıkaramaz.
+        var assigned = await manager.PostAsJsonAsync($"/api/logistics/trips/{trip.Id}/shipments", new AssignShipmentRequest(mine.Id));
+        Assert.Equal(HttpStatusCode.OK, assigned.StatusCode);
+        var unassign = await own.DeleteAsync($"/api/logistics/trips/{trip.Id}/shipments/{mine.Id}");
+        Assert.True(unassign.StatusCode == HttpStatusCode.Forbidden, $"çıkar: {(int)unassign.StatusCode} {await unassign.Content.ReadAsStringAsync()}");
+        Assert.Equal(trip.Id.ToString(), (await GetAsync(manager, $"{Shipments}/{mine.Id}")).Values["tripId"]!.GetValue<string>());
+        Assert.Equal(2, (await PageAsync(manager, Stops)).TotalCount);
+
+        var current = await GetAsync(manager, $"{Trips}/{trip.Id}");
+        foreach (var change in new[]
+        {
+            new JsonObject { ["driverId"] = other.ToString() }, new JsonObject { ["driverId"] = null },
+            new JsonObject { ["coDriverId"] = other.ToString() }, new JsonObject { ["ownerId"] = s.Own.Id.ToString() },
+        })
+        {
+            var response = await own.PutAsJsonAsync($"{Trips}/{trip.Id}", new RecordWriteRequest(change, current.Version));
+            Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"{change.ToJsonString()}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        }
+
+        var after = await GetAsync(manager, $"{Trips}/{trip.Id}");
+        Assert.Equal(driver.ToString(), after.Values["driverId"]!.GetValue<string>());
+        Assert.Null(after.Values["coDriverId"]);
+        Assert.Equal(s.Manager.Id, Owner(after));
+    }
+
+    [Fact]
+    public async Task A_driver_cannot_move_an_approved_expense_back_to_pending()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var manager = await LoginAsync(s.Manager);
+        using var own = await LoginAsync(s.Own);
+        var driver = await DriverAsync(admin, "Sürücü", s.Own.Id);
+        var chain = await ChainAsync(manager, s, driver: driver);
+        var approved = await ActAsync(manager, "expenses", chain.Expense, "approve");
+        string url = $"/api/logistics/expenses/{approved.Id}";
+
+        Assert.DoesNotContain((await own.GetFromJsonAsync<List<LogisticsActionDto>>($"{url}/actions"))!, x => x.Allowed);
+        var resubmit = await own.PostAsJsonAsync($"{url}/actions", new RunLogisticsActionRequest("resubmit", approved.Version, "x"));
+        Assert.True(resubmit.StatusCode == HttpStatusCode.Conflict, $"{(int)resubmit.StatusCode} {await resubmit.Content.ReadAsStringAsync()}");
+        foreach (var change in new[] { new JsonObject { ["status"] = "pending" }, new JsonObject { ["description"] = "x" } })
+        {
+            var response = await own.PutAsJsonAsync($"{Expenses}/{approved.Id}", new RecordWriteRequest(change, approved.Version));
+            Assert.False(response.IsSuccessStatusCode, $"{change.ToJsonString()}: {(int)response.StatusCode}");
+        }
+
+        foreach (string action in new[] { "approve", "reject" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await own.PostAsJsonAsync($"{url}/actions", new RunLogisticsActionRequest(action, approved.Version, "x"))).StatusCode);
+        }
+
+        Assert.Equal("approved", (await GetAsync(manager, $"{Expenses}/{approved.Id}")).Values["status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_driver_cannot_create_a_trip_for_an_owner_outside_the_assign_scope()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var manager = await LoginAsync(s.Manager);
+        using var own = await LoginAsync(s.Own);
+        var values = Trip();
+        values["driverId"] = (await DriverAsync(admin, "Sürücü", s.Own.Id)).ToString();
+        values["ownerId"] = s.Mate.Id.ToString();
+
+        var response = await own.PostAsJsonAsync(Trips, new RecordWriteRequest(values));
+
+        Assert.Contains("ownerId", (await ValidationAsync(response)).Errors.Keys);
+        Assert.Equal(0, (await PageAsync(manager, Trips)).TotalCount);
+    }
+
+    [Fact]
+    public async Task A_new_custom_value_sent_with_the_owner_keeps_a_locked_record_locked()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var manager = await LoginAsync(s.Manager);
+        var keys = new Dictionary<string, string>();
+        foreach (string entity in new[] { "logistics.transport-request", "logistics.shipment", "logistics.trip" })
+        {
+            var created = await admin.PostAsJsonAsync("/api/customization/fields", new SaveCustomFieldRequest(entity, "Kapanış notu", CustomFieldType.Text));
+            Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+            keys[entity] = (await created.Content.ReadFromJsonAsync<CustomFieldDto>())!.Key;
+        }
+
+        var chain = await ChainAsync(manager, s);
+        var request = await GetAsync(manager, $"{Requests}/{chain.Request.Id}");
+        var trip = await ActAsync(manager, "trips", chain.Trip, "cancel");
+        var shipment = await ActAsync(manager, "shipments", await GetAsync(manager, $"{Shipments}/{chain.Shipment.Id}"), "cancel");
+
+        foreach (var (url, record) in new[] { (Requests, request), (Shipments, shipment), (Trips, trip) })
+        {
+            string key = keys[url[(url.LastIndexOf('/') + 1)..]];
+            var mixed = new JsonObject { ["ownerId"] = s.Mate.Id.ToString(), ["custom"] = new JsonObject { [key] = "Sızdı" } };
+            var response = await manager.PutAsJsonAsync($"{url}/{record.Id}", new RecordWriteRequest(mixed, record.Version));
+            Assert.True(response.StatusCode == HttpStatusCode.Conflict, $"{url}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+            var kept = await GetAsync(manager, $"{url}/{record.Id}");
+            Assert.Equal(s.Manager.Id, Owner(kept));
+            Assert.DoesNotContain("Sızdı", kept.Values["custom"]?.ToJsonString() ?? string.Empty);
+
+            Assert.Equal(s.Mate.Id, Owner(await PutAsync(manager, url, kept, new JsonObject { ["ownerId"] = s.Mate.Id.ToString() })));
+        }
     }
 
     // --- yardımcılar ---

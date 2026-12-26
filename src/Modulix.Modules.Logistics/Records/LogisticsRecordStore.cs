@@ -514,7 +514,9 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
             return;
         }
 
-        OwnerOnlyChange = before.All(p => p.Key == Field.OwnerName || JsonNode.DeepEquals(p.Value, after[p.Key]));
+        // İki yönde karşılaştırılır: önceki kayıtta hiç bulunmayan bir anahtar (ör. yeni doldurulan özel alan) da değişikliktir.
+        OwnerOnlyChange = before.All(p => p.Key == Field.OwnerName || JsonNode.DeepEquals(p.Value, after[p.Key]))
+            && after.All(p => p.Key == Field.OwnerName || JsonNode.DeepEquals(p.Value, before[p.Key]));
 
         Guid? owner = after[Field.OwnerName] is { } node ? Guid.Parse(node.GetValue<string>()) : null;
         if (ChecksNewOwner && !context.Gate.Cascade

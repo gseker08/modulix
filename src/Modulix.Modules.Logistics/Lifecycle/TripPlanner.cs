@@ -428,6 +428,13 @@ internal sealed class TripPlanner(
             return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Planner.NotAllowed);
         }
 
+        // Planı yalnız seferin sorumlusu değiştirir (ADR-0078 K4): seferi yalnız sürücü olarak okuyan kullanıcı sevkiyat ekleyip çıkaramaz.
+        // Durak depoları da aynı kuralı uygular; burada açıkça denetlenir ki durağı olmayan bir sevkiyat bağında da geçerli olsun.
+        if (!await LogisticsOwnerScope.OwnsTripAsync(context, tripId, cancellationToken))
+        {
+            return RecordResult<RecordData>.Fail(RecordErrorCode.PermissionDenied, LogisticsMessages.Planner.NotAllowed);
+        }
+
         return Text(trip.Value!, "status") == Trip.Statuses.Planning
             ? null
             : RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, LogisticsMessages.Planner.TripPlannedOnly);
