@@ -8,7 +8,7 @@ public sealed record PayrollJournalRefDto(string? Number);
 
 /// <summary>
 /// Dönemin ödeme ve fiş durumu. <c>AccountingAvailable</c> false ise muhasebe bağlı değildir. <c>MissingIban</c> yalnızca banka listesi iznine
-/// sahip kullanıcıya döner (IBAN'ı eksik, net ücreti sıfırdan büyük çalışanların adları).
+/// sahip kullanıcıya döner (IBAN'ı eksik, net ücreti sıfırdan büyük çalışanların adları). <c>Today</c> tenant saat dilimine göre bugündür.
 /// </summary>
 public sealed record PayrollPaymentDto(
     string Status,
@@ -18,7 +18,8 @@ public sealed record PayrollPaymentDto(
     PayrollJournalRefDto? Accrual,
     PayrollJournalRefDto? Payment,
     bool CanGenerate,
-    IReadOnlyList<string>? MissingIban);
+    IReadOnlyList<string>? MissingIban,
+    DateOnly Today);
 
 /// <summary>Bir fişin üretme sonucu: <c>posted</c> (numarasıyla) ya da <c>skipped</c> (nedeniyle).</summary>
 public sealed record PayrollJournalOutcomeDto(string Status, string? Number, string? Reason, string? ReasonKey);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -128,6 +129,12 @@ public class HrPayrollPaymentTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(2, entries.Count);
         Assert.Equal(new DateOnly(2026, 1, 31), entries.Single(e => e.Source == JournalEntry.Sources.Payroll).EntryDate);
         Assert.Equal(PayDay, entries.Single(e => e.Source == JournalEntry.Sources.PayrollPayment).EntryDate);
+
+        // Sonradan üretilen tahakkuk fişi dengelidir ve borcu brüt + işveren paylarına eşittir.
+        var accrual = entries.Single(e => e.Source == JournalEntry.Sources.Payroll);
+        var line = Assert.Single((await admin.GetFromJsonAsync<RecordPageResponse>($"{Lines}?periodId={period.Id}"))!.Items);
+        decimal cost = Value(line, "totalGross") + Value(line, "sgkEmployer") + Value(line, "unemploymentEmployer");
+        Assert.Equal((cost, cost), (accrual.Lines.Sum(l => l.Debit), accrual.Lines.Sum(l => l.Credit)));
         Assert.False((await StatusAsync(admin, period.Id)).CanGenerate);
     }
 
@@ -427,6 +434,46 @@ public class HrPayrollPaymentTests(ModulixApiFactory factory) : IClassFixture<Mo
     }
 
     [Fact]
+    public async Task With_a_negative_net_line_the_payment_entry_equals_the_bank_list_total()
+    {
+        var s = await SetUpAsync(accounting: true);
+        using var admin = await LoginAsync(s.Admin);
+        await PrepareAccountingAsync(admin, autoPost: true);
+        var period = await DraftPeriodAsync(admin, s, Iban);
+
+        // İkinci çalışanın kesintisi netinden 1.000 fazladır.
+        var person = await PostAsync(admin, People, new JsonObject { ["firstName"] = "Cem", ["lastName"] = "Eksi" });
+        var employee = await PostAsync(admin, Employees, new JsonObject { ["personId"] = person.Id.ToString(), ["hireDate"] = "2020-01-01" });
+        await PostAsync(admin, Cards, new JsonObject
+        {
+            ["employeeId"] = employee.Id.ToString(), ["effectiveFrom"] = "2026-01-01", ["kind"] = "gross", ["amount"] = 33030m, ["currency"] = "TRY",
+        });
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"{Api}/periods/{period.Id}/fetch-employees", new { })).StatusCode);
+        var line = Assert.Single(
+            (await admin.GetFromJsonAsync<RecordPageResponse>($"{Lines}?periodId={period.Id}"))!.Items,
+            l => l.Values["employeeId"]!.ToString() == employee.Id.ToString());
+        await PostAsync(admin, Items, new JsonObject
+        {
+            ["lineId"] = line.Id.ToString(), ["kind"] = "deduction", ["description"] = "Avans", ["amount"] = Net + 1000m,
+        });
+        var locked = await admin.PostAsJsonAsync($"{Api}/periods/{period.Id}/lock", new { version = await VersionAsync(admin, period.Id) });
+        Assert.True(locked.StatusCode == HttpStatusCode.OK, await locked.Content.ReadAsStringAsync());
+        var lines = (await admin.GetFromJsonAsync<RecordPageResponse>($"{Lines}?periodId={period.Id}"))!.Items;
+        Assert.Equal([-1000m, Net], lines.Select(l => Value(l, "netPay")).Order());
+
+        var paid = await PayAsync(admin, period.Id, await VersionAsync(admin, period.Id), PayDay, "bank");
+        Assert.True(paid.StatusCode == HttpStatusCode.OK, await paid.Content.ReadAsStringAsync());
+        Assert.Equal("posted", await JournalStatusAsync(paid));
+
+        var entry = await PostedAsync(s, period.Id, JournalEntry.Sources.PayrollPayment);
+        string csv = await admin.GetStringAsync($"{Api}/periods/{period.Id}/bank-list.csv");
+        decimal listed = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1)
+            .Sum(r => decimal.Parse(r.Split(';')[2], CultureInfo.GetCultureInfo("tr-TR")));
+        var codes = await LedgerCodesAsync(s);
+        Assert.Equal((Net, Net), (listed, entry.Lines.Where(l => codes[l.LedgerAccountId] == "102").Sum(l => l.Credit)));
+    }
+
+    [Fact]
     public async Task Another_tenant_cannot_change_a_paid_period_with_missing_entries()
     {
         var a = await SetUpAsync(accounting: true);
@@ -481,6 +528,9 @@ public class HrPayrollPaymentTests(ModulixApiFactory factory) : IClassFixture<Mo
     }
 
     // --- yardımcılar ---
+
+    private static decimal Value(RecordResponse record, string field) =>
+        decimal.Parse(record.Values[field]!.ToString(), CultureInfo.InvariantCulture);
 
     private static Task<HttpResponseMessage> PayAsync(HttpClient client, Guid periodId, long version, DateOnly? paidOn, string method) =>
         client.PostAsJsonAsync($"{Api}/periods/{periodId}/payment", new PayrollPaymentRequest(version, paidOn, method));

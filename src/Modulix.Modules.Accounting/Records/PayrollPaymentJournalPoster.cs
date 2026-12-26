@@ -78,6 +78,18 @@ internal sealed class PayrollPaymentJournalPoster(
             return PayrollJournalResult.Posted(existing.Id, existing.Number);
         }
 
+        // Negatif tutar ters yönlü satır üretir; sıfırda yazılacak fiş yoktur.
+        if (request.NetPay < 0m)
+        {
+            ServerMessage unbalanced = AccountingMessages.Journal.Unbalanced(request.NetPay, request.NetPay);
+            return PayrollJournalResult.Failed(AutoJournal.ErrorField, unbalanced.Text, unbalanced.Key);
+        }
+
+        if (request.NetPay == 0m)
+        {
+            return Skip(AccountingMessages.Journal.PayrollSkippedZero);
+        }
+
         async Task<string> CodeAsync(string key, string fallback) =>
             (await settings.GetValueAsync(key, cancellationToken)).Trim() is { Length: > 0 } code ? code : fallback;
 

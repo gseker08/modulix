@@ -61,7 +61,8 @@ internal sealed partial class PayrollWorkflow
         PayrollPeriodJournals journals = services.GetService<IPayrollPaymentJournalPoster>() is { } poster
             ? await poster.FindAsync(periodId, cancellationToken)
             : new PayrollPeriodJournals(false, null, null);
-        bool canGenerate = locked && journals.Available && (journals.Accrual is null || (period.PaidOn is not null && journals.Payment is null))
+        bool canGenerate = locked && journals.Available && (journals.Accrual is null || (period.PaidOn is not null && journals.Payment is null
+                && await Payable(Set<PayrollLine>().Where(l => l.PeriodId == periodId)).AnyAsync(cancellationToken)))
             && await context.Access.HasPermissionAsync(HrModule.Permissions.PayrollManage, cancellationToken);
 
         List<string>? missingIban = null;
@@ -79,7 +80,8 @@ internal sealed partial class PayrollWorkflow
             journals.Accrual is { } accrual ? new PayrollJournalRefDto(accrual.Number) : null,
             journals.Payment is { } payment ? new PayrollJournalRefDto(payment.Number) : null,
             canGenerate,
-            missingIban));
+            missingIban,
+            (await clock.GetAsync(cancellationToken)).Today));
     }
 
     public async Task<RecordResult<PayrollJournalGenerationDto>> GenerateJournalsAsync(Guid periodId, CancellationToken cancellationToken)
@@ -313,9 +315,12 @@ internal sealed partial class PayrollWorkflow
 
     private sealed record BankRow(string Name, string? Iban, decimal NetPay);
 
+    /// <summary>Ödenecek satırlar (net ücreti sıfırdan büyük): banka listesi ve ödeme fişi tutarı aynı kümeyi kullanır.</summary>
+    private static IQueryable<PayrollLine> Payable(IQueryable<PayrollLine> lines) => lines.Where(l => l.NetPay > 0m);
+
     private async Task<List<BankRow>> BankRowsAsync(Guid periodId, CancellationToken cancellationToken)
     {
-        List<PayrollLine> lines = await Set<PayrollLine>().Where(l => l.PeriodId == periodId && l.NetPay > 0m).ToListAsync(cancellationToken);
+        List<PayrollLine> lines = await Payable(Set<PayrollLine>().Where(l => l.PeriodId == periodId)).ToListAsync(cancellationToken);
         var people = (await Set<Employee>().Where(e => Set<PayrollLine>().Any(l => l.PeriodId == periodId && l.EmployeeId == e.Id))
             .Join(Set<Person>(), e => e.PersonId, p => p.Id, (e, p) => new { e.Id, e.Iban, Name = (p.FirstName + " " + p.LastName).Trim() })
             .ToListAsync(cancellationToken)).ToDictionary(p => p.Id);
@@ -348,7 +353,7 @@ internal sealed partial class PayrollWorkflow
 
         return await poster.PostPaymentAsync(new PayrollPaymentJournalRequest(
             period.CompanyId, period.Id, string.Create(CultureInfo.InvariantCulture, $"{period.Year}/{period.Month:00}"), paidOn, method,
-            lines.Sum(l => l.NetPay)), cancellationToken);
+            Payable(lines.AsQueryable()).Sum(l => l.NetPay)), cancellationToken);
     }
 
     private async Task<RecordResult<RecordData>> ApplyStepAsync(
