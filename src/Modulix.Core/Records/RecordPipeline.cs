@@ -400,6 +400,9 @@ public sealed class RecordPipeline(
 
         RecordData before = found!;
 
+        // Silme de bağlı kayıt yazabilir (ör. muhasebe ters fişi ve belge numarası): hepsi silmeyle aynı işlemde kesinleşir. Dış işlem varsa yenisi açılmaz.
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+
         using IPendingChanges changes = unitOfWork.TrackChanges();
         bool saved = false;
         try
@@ -412,6 +415,11 @@ public sealed class RecordPipeline(
             await RemoveSharesAsync(tenant!, store, record.Id, cancellationToken);
             Record(tenant!, source, before.EntityKey, before.Id, AuditAction.Deleted, DomainEventTypes.RecordDeleted, before.Values, after: null, before.Version + 1, reason: null, CompanyIdOf(store, before.Values));
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
             saved = true;
             return RecordResult<bool>.Ok(true);
         }

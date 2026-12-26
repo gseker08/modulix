@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Hr.Domain;
 
 namespace Modulix.Modules.Hr.Records;
@@ -36,7 +38,7 @@ public static class ExpenseActions
     public const string Cancel = "cancel";
 }
 
-internal sealed class ExpenseWorkflow(IRecordPipeline pipeline, HrStoreContext context) : IExpenseWorkflow
+internal sealed class ExpenseWorkflow(IRecordPipeline pipeline, HrStoreContext context, IServiceProvider services) : IExpenseWorkflow
 {
     private static readonly (string Action, string Label, bool RequiresReason, bool Destructive, string To)[] Definitions =
     [
@@ -104,11 +106,68 @@ internal sealed class ExpenseWorkflow(IRecordPipeline pipeline, HrStoreContext c
         }
 
         var approver = action == ExpenseActions.Submit ? await ApproverAsync(record.Value!, cancellationToken) : null;
+        // Onayda muhasebe masraf fişi (isteğe bağlı bağımlılık) aynı işlemde yazılır.
+        if (action == ExpenseActions.Approve && services.GetService<IExpenseJournalPoster>() is { } poster)
+        {
+            return await ApproveWithJournalAsync(poster, id, permission, definition.To, version, cancellationToken);
+        }
+
         using (context.Gate.Open(permission, definition.To, trimmed, approver))
         {
             return await pipeline.UpdateAsync(
                 new RecordCommand(HrModule.Entities.ExpenseClaim, id, new JsonObject { ["status"] = definition.To }, version), cancellationToken);
         }
+    }
+
+    /// <summary>Fiş ve onay tek işlemdedir: fiş yazılamazsa (Failed) 409 döner ve beyan onaylanmaz. Fişe başlık ve çalışan adı gitmez.</summary>
+    private async Task<RecordResult<RecordData>> ApproveWithJournalAsync(
+        IExpenseJournalPoster poster, Guid id, string permission, string to, long version, CancellationToken cancellationToken)
+    {
+        ExpenseJournalResult? journal = null;
+        RecordResult<RecordData> approved = await pipeline.RunAtomicAsync(async ct =>
+        {
+            var claim = await context.Data.Set<ExpenseClaim>().AsNoTracking().Where(c => c.Id == id)
+                .Select(c => new { c.Currency, c.TotalAmount }).SingleAsync(ct);
+            decimal vat = await context.Data.Set<ExpenseLine>().AsNoTracking().Where(l => l.ClaimId == id).SumAsync(l => l.VatAmount ?? 0m, ct);
+            journal = await poster.PostAsync(
+                new ExpenseJournalRequest(
+                    ExpenseJournalSources.HrExpense, id, SourceNumber: null, CompanyId: null, DateOnly.FromDateTime(DateTime.UtcNow),
+                    claim.Currency, claim.TotalAmount, vat),
+                ct);
+            if (journal.Outcome == ExpenseJournalOutcome.Failed)
+            {
+                ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
+            }
+
+            using (context.Gate.Open(permission, to, reason: null))
+            {
+                return await pipeline.UpdateAsync(new RecordCommand(HrModule.Entities.ExpenseClaim, id, new JsonObject { ["status"] = to }, version), ct);
+            }
+        }, cancellationToken);
+        return approved.IsSuccess && journal is not null ? RecordResult<RecordData>.Ok(WithJournal(approved.Value!, journal)) : approved;
+    }
+
+    /// <summary>
+    /// Yanıta "journal" bilgisi eklenir (tablo alanı değildir; yalnızca bu yanıtta): status = posted/skipped, number (yazıldıysa), reason ve reasonKey
+    /// (atlandıysa). Arayüz bunu toast'ta gösterir. Tutar taşımaz.
+    /// </summary>
+    private static RecordData WithJournal(RecordData data, ExpenseJournalResult journal)
+    {
+        JsonObject values = (JsonObject)data.Values.DeepClone();
+        JsonObject info = new() { ["status"] = journal.Outcome == ExpenseJournalOutcome.Posted ? "posted" : "skipped" };
+        if (journal.Outcome == ExpenseJournalOutcome.Posted)
+        {
+            info["number"] = journal.Number;
+        }
+        else
+        {
+            info["reason"] = journal.Message;
+            info["reasonKey"] = journal.MessageKey;
+        }
+
+        values["journal"] = info;
+        return data with { Values = values };
     }
 
     /// <summary>Gönderim anındaki onaylayan: çalışanın ayrılmamış yöneticisinin kullanıcısı (çalışanın kendisi değilse).</summary>

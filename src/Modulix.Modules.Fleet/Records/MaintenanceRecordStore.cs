@@ -1,8 +1,10 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
+using Modulix.Modules.Accounting.Contracts;
 using Modulix.Modules.Fleet.Domain;
 
 namespace Modulix.Modules.Fleet.Records;
@@ -13,7 +15,7 @@ namespace Modulix.Modules.Fleet.Records;
 /// aracın türetilmiş bakım alanları (son bakım, kilometre, sonraki bakım tarihi ve kilometresi) en son bakım kaydından yeniden hesaplanır;
 /// değişiklik bakım kaydıyla aynı işlemde kaydedilir (depodaki defter → bakiye kalıbı).
 /// </summary>
-internal sealed partial class MaintenanceRecordStore(FleetStoreContext context) : FleetRecordStore<MaintenanceRecord>(context)
+internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, IServiceProvider services) : FleetRecordStore<MaintenanceRecord>(context)
 {
     public override string EntityKey => FleetModule.Entities.Maintenance;
 
@@ -110,10 +112,60 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context) 
         }
 
         await RefreshVehicleAsync(entity.VehicleId, entity, null, cancellationToken);
+        await PostJournalAsync(entity, isNew, cancellationToken);
     }
 
-    protected override Task BeforeDeleteAsync(MaintenanceRecord entity, CancellationToken cancellationToken) =>
-        RefreshVehicleAsync(entity.VehicleId, null, entity.Id, cancellationToken);
+    protected override async Task BeforeDeleteAsync(MaintenanceRecord entity, CancellationToken cancellationToken)
+    {
+        await RefreshVehicleAsync(entity.VehicleId, null, entity.Id, cancellationToken);
+        if (services.GetService<IExpenseJournalPoster>() is { } poster)
+        {
+            EnsureJournal(await poster.ReverseAsync(ExpenseJournalSources.FleetMaintenance, entity.Id, "Bakım kaydı silindi.", cancellationToken));
+        }
+    }
+
+    /// <summary>
+    /// Muhasebe masraf fişi (isteğe bağlı bağımlılık), kayıtla aynı işlemde: yeni tutarlı kayıtta yazılır; tutar, para birimi ya da tarih
+    /// değişince eski fiş terslenip yenisi yazılır (tutar kalmadıysa yalnızca ters kayıt).
+    /// </summary>
+    private async Task PostJournalAsync(MaintenanceRecord entity, bool isNew, CancellationToken cancellationToken)
+    {
+        if (services.GetService<IExpenseJournalPoster>() is not { } poster)
+        {
+            return;
+        }
+
+        var request = new ExpenseJournalRequest(
+            ExpenseJournalSources.FleetMaintenance, entity.Id, SourceNumber: null, CompanyId: null, entity.PerformedOn,
+            entity.Currency ?? "TRY", entity.Cost ?? 0m, VatAmount: null);
+        if (isNew)
+        {
+            if (entity.Cost > 0m)
+            {
+                EnsureJournal(await poster.PostAsync(request, cancellationToken));
+            }
+
+            return;
+        }
+
+        // Eski değerler veritabanından okunur: izlenen kayıt yeni değerleri taşır.
+        var saved = await Context.Data.Set<MaintenanceRecord>().AsNoTracking().Where(m => m.Id == entity.Id)
+            .Select(m => new { m.Cost, m.Currency, m.PerformedOn }).SingleAsync(cancellationToken);
+        if (saved.Cost != entity.Cost || saved.Currency != entity.Currency || saved.PerformedOn != entity.PerformedOn)
+        {
+            EnsureJournal(await poster.ReplaceAsync(request, cancellationToken));
+        }
+    }
+
+    /// <summary>Fiş yazılamadıysa bakım kaydı işlemi de geri alınır; atlanan fiş sessiz geçer.</summary>
+    private static void EnsureJournal(ExpenseJournalResult journal)
+    {
+        if (journal.Outcome == ExpenseJournalOutcome.Failed)
+        {
+            ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
+            throw new RecordValidationException([new RecordFieldError(journal.Field ?? "journal", message)]);
+        }
+    }
 
     /// <summary>
     /// Aracın türetilmiş bakım alanlarını yeniden hesaplar: en son bakım (tarih, sonra kayıt anı) son bakım ve sonraki bakım değerlerini,

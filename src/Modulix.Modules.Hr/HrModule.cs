@@ -146,7 +146,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
 
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
-        new ModuleDependency("accounting", ModuleDependencyKind.Optional, "Bordro tahakkuk fişi"),
+        new ModuleDependency("accounting", ModuleDependencyKind.Optional, "Bordro tahakkuk fişi ve masraf beyanı fişi"),
     ];
 
     /// <summary>Modüle özel uç noktalar (ADR-0046); genel kayıt uçları host'ta <c>OwnedRecords</c>'tan üretilir.</summary>
