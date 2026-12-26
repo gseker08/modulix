@@ -18,7 +18,7 @@ public sealed partial class LogisticsDemoPart
 
     private sealed record DriverRow(
         string FirstName, string LastName, string Phone, string City, string DocumentSeed, DriverCredential[] Credentials,
-        bool Subcontracted = false, string? Vehicle = null, string Status = "active", string? Notes = null);
+        bool Subcontracted = false, string? Vehicle = null, string Status = "active", string? Notes = null, string? UserKey = null);
 
     private sealed record CarrierTermsRow(
         string Title, string AgreementNo, int FromDaysAgo, int? ToInDays, string Currency, int PaymentTermDays, string RateNote, string? PerformanceNote,
@@ -269,7 +269,7 @@ public sealed partial class LogisticsDemoPart
                 Subcontracted: true, Notes: "Doğu Nakliyat sürücüsü; uluslararası sefer deneyimli."),
             new("Halil", "Karaca", "0537 555 41 05", "Erzurum", "25E5",
                 [new("DrivingLicense", 2050), new("Src", -35, "Süresi doldu; taşıyıcıdan güncel belge istendi."), new("Psychotechnical", 540)],
-                Subcontracted: true, Notes: "Doğu Nakliyat sürücüsü."),
+                Subcontracted: true, Notes: "Doğu Nakliyat sürücüsü.", UserKey: "murat"),
         ],
         CarrierTerms:
         [

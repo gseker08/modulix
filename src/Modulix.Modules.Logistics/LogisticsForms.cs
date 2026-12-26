@@ -24,6 +24,7 @@ public static class LogisticsForms
         [
             new("personId", "Kişi", "kimlik", 8, Required: true, Fixed: true),
             new("status", "Durum", "kimlik", 4, Fixed: true),
+            new("userId", "Kullanıcı hesabı", "kimlik", 8),
             new("driverType", "Sürücü tipi", "calisma", 6, Fixed: true),
             new("carrierPartyId", "Taşıyıcı firma", "calisma", 6, Fixed: true),
             new("defaultVehicleId", "Varsayılan araç", "arac", 6),

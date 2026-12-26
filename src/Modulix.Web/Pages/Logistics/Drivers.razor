@@ -101,6 +101,7 @@
     private static GridColumnDef[] BaseColumns =>
     [
         new("name", Texts.Get("logistics.drivers.col.name"), "user", "name", "-name", Locked: true),
+        new("user", Texts.Get("logistics.drivers.col.user"), "user"),
         new("driverType", Texts.Get("logistics.drivers.col.type"), "briefcase", "driverType", "-driverType"),
         new("carrier", Texts.Get("logistics.drivers.col.carrier"), "building"),
         new("vehicle", Texts.Get("logistics.drivers.col.vehicle"), "truck"),
@@ -242,6 +243,7 @@
     private RenderFragment CellContent(string key, RecordResponse driver) => key switch
     {
         "name" => @<text>@NameOf(driver)</text>,
+        "user" => @<OwnerCell Name="@Lookups.MemberName(WarehouseLabels.Id(driver, "userId"))" />,
         "driverType" => @<span class="badge @LogisticsLabels.TypeBadge(WarehouseLabels.Text(driver, "driverType"))">@LogisticsLabels.DriverType(WarehouseLabels.Text(driver, "driverType"))</span>,
         "carrier" => @<text>@(WarehouseLabels.Id(driver, "carrierPartyId") is { } carrier ? WarehouseLabels.NameOf(carrierNames, carrier) : "—")</text>,
         "vehicle" => @<text>@(WarehouseLabels.Id(driver, "defaultVehicleId") is { } vehicle ? WarehouseLabels.NameOf(vehiclePlates, vehicle) : "—")</text>,

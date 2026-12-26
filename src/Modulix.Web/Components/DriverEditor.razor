@@ -1,6 +1,6 @@
 @* Sürücü kartı ekleme/düzenleme formu; Sürücüler ekranı kullanır. Düzen firmanın form düzenine (ADR-0021) göre çizilir. Sürücü bir
    kişidir (ADR-0038 K2): yeni sürücüde kayıtlı kişi seçilir ya da ad, soyad ve telefonla yeni kişi açılır (ortak kişi kaydı, sürücü
-   yazma izniyle). Taşıyıcı rolü, tek kart kuralı ve Filo'daki aracın uygunluğu sunucuda denetlenir; ileti alanın altında gösterilir. *@
+   yazma izniyle). Kullanıcı hesabı bağı isteğe bağlıdır. Taşıyıcı rolü, tek kart kuralı ve Filo'daki aracın uygunluğu sunucuda denetlenir; ileti alanın altında gösterilir. *@
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 @inject SessionState Session
@@ -101,6 +101,12 @@
                                 <FieldError Field="personId" Errors="errors" />
                             }
                             break;
+                        case "userId":
+                            <label class="@f.LabelClass()" for="driver-user">@f.Label</label>
+                            <LookupPicker Id="driver-user" LookupKey="@DriverUserLookup" @bind-Value="form.UserId" Placeholder="@(form.UserId is null ? Texts.Get("logistics.driver-form.no-account") : Lookups.MemberName(form.UserId))" Invalid="@(errors?.ContainsKey("userId") == true)" />
+                            <FieldError Field="userId" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("logistics.driver-form.account-help")</small>
+                            break;
                         case "status":
                             <label class="@f.LabelClass()" for="driver-status">@f.Label</label>
                             <select id="driver-status" class="form-select" @bind="form.Status">
@@ -155,6 +161,7 @@
 @code {
     private bool dirty;
     private const string EntityKey = LogisticsAccess.DriverEntityKey;
+    private const string DriverUserLookup = "logistics.driver.user";
     private static readonly string Url = "/api/records/" + EntityKey;
     private static IReadOnlyList<SegmentOption<bool>> PersonModes => [new(false, Texts.Get("logistics.driver-form.mode-registered")), new(true, Texts.Get("logistics.driver-form.mode-new"))];
 
@@ -211,7 +218,7 @@
             {
                 Id = r.Id, Version = r.Version, PersonId = WarehouseLabels.Id(r, "personId"), DriverType = WarehouseLabels.Text(r, "driverType"),
                 CarrierPartyId = WarehouseLabels.Id(r, "carrierPartyId"), DefaultVehicleId = WarehouseLabels.Id(r, "defaultVehicleId"),
-                Status = WarehouseLabels.Text(r, "status"), Notes = WarehouseLabels.Text(r, "notes"),
+                UserId = WarehouseLabels.Id(r, "userId"), Status = WarehouseLabels.Text(r, "status"), Notes = WarehouseLabels.Text(r, "notes"),
                 Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
             }
             : new DriverForm();
@@ -266,6 +273,7 @@
 
         var values = new JsonObject
         {
+            ["userId"] = form.UserId?.ToString(),
             ["driverType"] = form.DriverType,
             ["carrierPartyId"] = IsSubcontracted ? form.CarrierPartyId?.ToString() : null,
             ["defaultVehicleId"] = form.DefaultVehicleId?.ToString(),
@@ -305,6 +313,8 @@
         public long? Version { get; init; }
 
         public Guid? PersonId { get; set; }
+
+        public Guid? UserId { get; set; }
 
         /// <summary>Bu formda açılan yeni kişi (sürücü kaydı başarısız olursa tekrar denemede kullanılır).</summary>
         public Guid? CreatedPersonId { get; set; }

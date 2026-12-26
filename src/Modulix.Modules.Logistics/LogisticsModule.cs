@@ -549,9 +549,10 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         new(Entities.Driver, "Sürücü", Permissions.DriversRead, new Dictionary<string, string>
         {
             ["personId"] = "Kişi", ["driverType"] = "Sürücü tipi", ["carrierPartyId"] = "Taşıyıcı firma",
-            ["defaultVehicleId"] = "Varsayılan araç", ["status"] = "Durum", ["notes"] = "Notlar",
+            ["defaultVehicleId"] = "Varsayılan araç", ["status"] = "Durum", ["notes"] = "Notlar", ["userId"] = "Kullanıcı hesabı",
         }, "personId")
         {
+            UserFields = ["userId"],
             References = new Dictionary<string, string> { ["personId"] = SharedEntities.Person, ["carrierPartyId"] = SharedEntities.Party },
         },
         new(Entities.CarrierTerms, "Taşıyıcı anlaşması", Permissions.CarriersRead, new Dictionary<string, string>
