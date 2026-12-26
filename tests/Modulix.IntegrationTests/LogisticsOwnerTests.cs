@@ -8,6 +8,7 @@ using Modulix.Core.Contracts.Records;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Logistics;
+using Modulix.Shared.Lookups;
 using Modulix.Shared.Records;
 using static Modulix.Modules.Logistics.LogisticsModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
@@ -156,6 +157,26 @@ public class LogisticsOwnerTests(ModulixApiFactory factory) : IClassFixture<Modu
             Assert.Empty(page.Items);
             Assert.Equal(0, page.TotalCount);
             Assert.Equal(HttpStatusCode.NotFound, (await own.GetAsync($"{url}/{record.Id}")).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task The_owner_lookup_offers_only_active_members_of_the_tenant()
+    {
+        var s = await SetUpAsync();
+        var other = await SetUpAsync();
+        await factory.DisableMembershipAsync(s.Reader.Id, s.TenantId);
+        await MakeSupportAsync(s.TenantId, s.Outsider.Id);
+        using var operations = await LoginAsync(s.Operations);
+
+        foreach (string key in new[] { LogisticsAccess.RequestOwnerLookup, LogisticsAccess.ShipmentOwnerLookup, LogisticsAccess.TripOwnerLookup })
+        {
+            var page = (await operations.GetFromJsonAsync<LookupPageDto>($"/api/lookups/{key}/search?pageSize=50"))!;
+            var ids = page.Items.Select(i => i.Id).ToHashSet();
+            Assert.Contains(s.Manager.Id, ids);
+            Assert.DoesNotContain(s.Reader.Id, ids);
+            Assert.DoesNotContain(s.Outsider.Id, ids);
+            Assert.DoesNotContain(other.Manager.Id, ids);
         }
     }
 

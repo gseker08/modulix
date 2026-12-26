@@ -71,6 +71,9 @@
     /// <summary>Değişince denetim yeniden yapılır (sefer, durak ya da sevkiyat değişti).</summary>
     [Parameter] public int Refresh { get; set; }
 
+    /// <summary>Denetim sonucu (gizli sevkiyat sayısı için).</summary>
+    [Parameter] public EventCallback<TripCheckDto?> Checked { get; set; }
+
     protected override async Task OnParametersSetAsync()
     {
         if (loadedFor == (TripId, Refresh))
@@ -82,6 +85,7 @@
         var result = await Api.GetAsync<TripCheckDto>($"/api/logistics/trips/{TripId}/check");
         check = result.Value;
         message = result.Error;
+        await Checked.InvokeAsync(check);
     }
 
     /// <summary>"12.000 / 24.000 kg"; kapasite yoksa "12.000 kg" ve "kapasite girilmemiş"; aşan ölçü tehlike tonunda.</summary>
