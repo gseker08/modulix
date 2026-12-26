@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Authorization;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
@@ -166,6 +167,7 @@ public class WarehouseOrderIssueTests(ModulixApiFactory factory) : IClassFixture
         Assert.Equal((w.Order.Id.ToString(), w.Delivery.Id.ToString(), w.Line.ToString()), (Text(reversal, "orderId"), Text(reversal, "deliveryId"), Text(reversal, "orderLineId")));
         Assert.Empty((await keeper.GetFromJsonAsync<OrderStockIssueSummaryDto[]>($"{Base}/{w.Order.Id}"))!);
         await IssueAsync(keeper, w.Delivery.Id, new OrderStockIssueLineRequest(w.Line, w.Lot1, w.A, 1.5m));
+        Assert.Equal(1.5m, Assert.Single((await keeper.GetFromJsonAsync<OrderStockIssueSummaryDto[]>($"{Base}/{w.Order.Id}"))!).Quantity);
 
         HttpResponseMessage failed = await ops.PostAsJsonAsync($"/api/orders/deliveries/{w.Delivery.Id}/fail", new DeliveryActionRequest(w.Delivery.Version, Reason: "Adres kapalı"));
         Assert.True(failed.StatusCode == HttpStatusCode.OK, await failed.Content.ReadAsStringAsync());
@@ -206,6 +208,7 @@ public class WarehouseOrderIssueTests(ModulixApiFactory factory) : IClassFixture
         Assert.Contains("lines[0].locationId", (await ValidationProblemAsync(await keeperA.PostAsJsonAsync(IssueUrl(wa.Delivery.Id),
             new CreateOrderStockIssueRequest(Guid.NewGuid(), [new(wa.Line, wa.Lot1, wb.A, 1m)])))).Errors.Keys);
         Assert.Empty((await keeperB.GetFromJsonAsync<OrderStockIssueSummaryDto[]>($"{Base}/{wb.Order.Id}"))!);
+        Assert.Empty(await ListAsync(adminB, Movements, $"orderId={wa.Order.Id}"));
         Assert.Equal(5m, await BalanceAsync(adminB, wb.Lot1, wb.A));
     }
 
@@ -232,6 +235,12 @@ public class WarehouseOrderIssueTests(ModulixApiFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.NotFound, (await own.GetAsync(PreviewUrl(w.Delivery.Id))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await own.PostAsJsonAsync(IssueUrl(w.Delivery.Id), request)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await own.GetAsync($"{Base}/{w.Order.Id}")).StatusCode);
+
+        // Depo hareketi okuma izni olmayan (sipariş gören) kullanıcıya canlı depo bilgisi dönmez.
+        using HttpClient ops = await LoginAsync(s.Ops);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ops.GetAsync($"{Base}/{w.Order.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ops.GetAsync(PreviewUrl(w.Delivery.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ops.PostAsJsonAsync(IssueUrl(w.Delivery.Id), request)).StatusCode);
         Assert.Empty(await ListAsync(admin, Movements, $"orderId={w.Order.Id}"));
     }
 
@@ -369,6 +378,126 @@ public class WarehouseOrderIssueTests(ModulixApiFactory factory) : IClassFixture
         Assert.Equal(5m, await BalanceAsync(admin, w.Lot1, w.A));
     }
 
+    [Fact]
+    public async Task An_owner_hidden_from_the_caller_is_listed_without_its_name()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        using HttpClient keeper = await LoginAsync(s.Keeper);
+        World w = await WorldAsync(s, admin);
+        HttpResponseMessage created = await admin.PostAsJsonAsync("/api/crm/companies", new SaveCompanyRequest("Gizli Malik A.Ş."));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        CompanyDto hidden = (await created.Content.ReadFromJsonAsync<CompanyDto>())!;
+        await SqlAsync(s.Tenant.Id, "UPDATE warehouse.Lots SET OwnerPartyId = {0} WHERE Id = {1}", hidden.PartyId!, w.Lot1);
+
+        // Kapsam dışı firmayı gizleyen rol (ADR-0026 K8): CRM firmasını yalnız kendi kayıtlarında görür.
+        ModulixUser limited = await factory.CreateUserAsync(s.Tenant);
+        HttpResponseMessage role = await admin.PostAsJsonAsync("/api/roles", new SaveRoleRequest(
+            "Sınırlı depocu", [MovementsRead, MovementsWrite, LotsRead, StockItemsRead, LocationsRead, OrdersRead, Crm.CompaniesRead],
+            Scope: Modulix.Shared.Access.RecordScope.Own, HideOutOfScopeShared: true));
+        Assert.True(role.IsSuccessStatusCode, await role.Content.ReadAsStringAsync());
+        await AssignAsync(s.Tenant.Id, limited, (await role.Content.ReadFromJsonAsync<RoleDto>())!.Id);
+        using HttpClient restricted = await LoginAsync(limited);
+
+        string url = $"{Base}/stock-items/{w.Item}/sources";
+        HttpResponseMessage response = await restricted.GetAsync(url);
+        string body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+        Assert.DoesNotContain("Gizli Malik", body, StringComparison.Ordinal);
+        OrderStockIssueSourcesDto sources = (await response.Content.ReadFromJsonAsync<OrderStockIssueSourcesDto>())!;
+        Assert.Null(sources.Sources.Single(x => x.LotId == w.Lot1).OwnerName);
+        Assert.Equal("Malik Ltd.", sources.Sources.Single(x => x.LotId == w.Lot2).OwnerName);
+
+        // Görebilen kullanıcıya ad döner.
+        OrderStockIssueSourcesDto visible = (await keeper.GetFromJsonAsync<OrderStockIssueSourcesDto>(url))!;
+        Assert.Equal("Gizli Malik A.Ş.", visible.Sources.Single(x => x.LotId == w.Lot1).OwnerName);
+    }
+
+    [Fact]
+    public async Task Every_issued_movement_is_written_to_the_audit_log()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient keeper = await LoginAsync(s.Keeper);
+        using HttpClient admin = await LoginAsync(s.Admin);
+        World w = await WorldAsync(s, admin);
+
+        OrderStockIssueResultDto result = await IssueAsync(keeper, w.Delivery.Id,
+            new(w.Line, w.Lot1, w.A, 1m), new(w.Line, w.Lot2, w.B, 1m));
+
+        Assert.Equal(2, result.MovementIds.Count);
+        foreach (Guid id in result.MovementIds)
+        {
+            AuditPageResponse history = (await admin.GetFromJsonAsync<AuditPageResponse>($"{Movements}/{id}/history"))!;
+            AuditEntryDto entry = Assert.Single(history.Items);
+            Assert.Equal(("warehouse.stock-movement", id, s.Keeper.Id), (entry.EntityKey, entry.RecordId, entry.UserId));
+        }
+    }
+
+    [Fact]
+    public async Task The_template_warehouse_manager_issues_but_cannot_change_the_order_or_see_amounts()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient keeper = await LoginAsync(s.Keeper);
+        using HttpClient admin = await LoginAsync(s.Admin);
+        using HttpClient approver = await LoginAsync(s.Approver);
+        World w = await WorldAsync(s, admin);
+        string[] amounts = ["7431.29", "5827.61", "14862.58", "20690.19", "24828.2", "1165.52"];
+        string lines = $"/api/orders/order-lines?orderId={w.Order.Id}";
+        // Denetimin boşa geçmediği: tutar izni olan aynı kalemlerde birim fiyatı görür.
+        Assert.Contains(amounts[0], await approver.GetStringAsync(lines), StringComparison.Ordinal);
+
+        HttpResponseMessage issued = await keeper.PostAsJsonAsync(IssueUrl(w.Delivery.Id),
+            new CreateOrderStockIssueRequest(Guid.NewGuid(), [new(w.Line, w.Lot1, w.A, 1m)]));
+        string result = await issued.Content.ReadAsStringAsync();
+        Assert.True(issued.StatusCode == HttpStatusCode.OK, result);
+
+        List<string> bridge = [result];
+        foreach (string url in new[] { PreviewUrl(w.Delivery.Id), $"{Base}/stock-items/{w.Item}/sources", $"{Base}/{w.Order.Id}", $"{Movements}?orderId={w.Order.Id}" })
+        {
+            bridge.Add(await keeper.GetStringAsync(url));
+        }
+
+        foreach (string json in bridge)
+        {
+            foreach (string word in new[] { "price", "total", "gross", "discount", "amount", "tax" })
+            {
+                // "totalCount" sayfa bilgisidir, tutar değil.
+                Assert.DoesNotContain(word, json.Replace("totalCount", string.Empty), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        foreach (string url in new[] { $"/api/orders/orders/{w.Order.Id}", lines, $"/api/orders/orders/{w.Order.Id}/fulfillment" })
+        {
+            bridge.Add(await keeper.GetStringAsync(url));
+        }
+
+        foreach (string json in bridge)
+        {
+            foreach (string amount in amounts)
+            {
+                Assert.DoesNotContain(amount, json, StringComparison.Ordinal);
+            }
+        }
+
+        // Sipariş yazma eylemleri kapalıdır.
+        DeliveryActionRequest action = new(w.Delivery.Version, Reason: "Deneme", ReceiverName: "Ali", ActualDate: DateOnly.FromDateTime(DateTime.UtcNow), PlannedDate: Tomorrow.AddDays(9));
+        foreach (string name in new[] { "deliver", "fail", "cancel", "reschedule" })
+        {
+            Assert.Equal((name, HttpStatusCode.Forbidden), (name, (await keeper.PostAsJsonAsync($"/api/orders/deliveries/{w.Delivery.Id}/{name}", action)).StatusCode));
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await keeper.PostAsJsonAsync($"/api/orders/orders/{w.Order.Id}/deliveries",
+            new PlanDeliveryRequest(Tomorrow.AddDays(6), [new QuantityDto(w.Line, 1m)]))).StatusCode);
+        foreach (string name in new[] { "cancel", "approve", "submit-for-approval" })
+        {
+            Assert.Equal((name, HttpStatusCode.Forbidden), (name, (await keeper.PostAsJsonAsync($"/api/orders/orders/{w.Order.Id}/{name}",
+                new OrderTransitionRequest(w.Order.Version, "Deneme"))).StatusCode));
+        }
+
+        FulfillmentDto fulfillment = await FulfillmentAsync(admin, w.Order.Id);
+        Assert.Equal("Planned", fulfillment.Deliveries.Single().Status);
+    }
+
     // ---- Yardımcılar ----
 
     private static string PreviewUrl(Guid delivery) => $"{Base}/deliveries/{delivery}/preview";
@@ -498,6 +627,14 @@ public class WarehouseOrderIssueTests(ModulixApiFactory factory) : IClassFixture
         var accepted = await ops.PostAsJsonAsync($"/api/orders/handovers/{sentDetail.Handover.Id}/accept", new HandoverActionRequest(sentDetail.Handover.Version, "Kabul"));
         Assert.True(accepted.StatusCode == HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync());
         return order;
+    }
+
+    private async Task AssignAsync(Guid tenantId, ModulixUser user, Guid roleId)
+    {
+        Guid membershipId = await factory.GetMembershipIdAsync(user.Id, tenantId);
+        using var scope = factory.OpenScope(tenantId);
+        var roles = scope.ServiceProvider.GetRequiredService<IRoleService>();
+        Assert.True(await roles.SetMembershipRolesAsync(membershipId, [roleId], CancellationToken.None));
     }
 
     private async Task SqlAsync(Guid tenantId, string sql, params object[] args)
