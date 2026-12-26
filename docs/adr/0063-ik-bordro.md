@@ -83,3 +83,13 @@ Bu hesap resmi bordro yerine geçmez; ekranda mali müşavir doğrulaması notu 
 - **Eşzamanlılık:** ödeme, geri alma, fiş üretme ve dönem iptali dönem başına işlem kilidi alır (`hr.payroll-period:{dönem}`) ve dönemi kilitten sonra yeniden okur.
 - **Ödeme tutarı:** ödeme tutarı pozitif netlerin toplamıdır; negatif netli satır ödenecek ücretler hesabında kalır (banka listesiyle aynı satırlar).
 - **Bilinen sınırlar:** dönemde yalnız son geri alma gerekçesi (`PaymentUndoReason`, en çok 500 karakter) tutulur ve yeniden ödemede temizlenir; geçmişi denetim kaydındadır. Ödeme fişi varsa gerekçe fişin ters kayıt gerekçesine de yazılır. Banka listesi banka dosyası biçimi değil, genel CSV'dir.
+
+## Ek: çalışan başına ve kısmi ödeme (26 Aralık 2026)
+
+Dilim 4'teki "çalışan başına ödeme yoktur" kararı kullanıcı isteğiyle değişti; aşağıdakiler o bölümün çelişen maddelerinin yerine geçer.
+
+- **Model:** `hr.PayrollPayments` (tarih, yöntem, kişi sayısı, durum, geri alma gerekçesi; tutarsız, kayıt boru hattından geçer) ve `hr.PayrollPaymentLines` (satır tutarları; iç tablo). `PayrollPeriods.PaymentRevision` her ödeme ve geri almada artar, böylece eski sürümle gelen istek 409 alır.
+- **Kurallar:** ödeme toplu, seçili ya da kısmi olabilir; kalan = `max(net, 0)` eksi geri alınmamış ödemeler. Ödeme düzenlenmez, yalnız bütünüyle geri alınır. `PaidOn` ve `PaymentMethod` artık özettir: yalnız bütün kalanlar sıfırlanınca dolar.
+- **Fiş:** ödeme başına bir fiş (kaynak kimliği ödeme kimliği). Ödeme kaydından önceki tam ödeme (dönem kimlikli fiş) veri taşınmadan tek ödeme sayılır ve geri alınırken kayda dönüştürülür.
+- **Gerekçe:** geri alma gerekçesi ödeme kaydında kalır ve geçmişte görünür.
+- **Yayın penceresi:** şema geriye uyumludur, ancak eski sürüm yeni ödeme kayıtlarını görmez (kısmen ödenmiş dönemi "ödenmedi" sayar, yeniden ödemeye ya da iptale izin verebilir). Sürümlerin birlikte çalışmaması için tek adımda dağıtım önerilir.

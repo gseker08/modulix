@@ -8,7 +8,8 @@
 <PageTitle>@Heading · Modulix</PageTitle>
 
 @* Bordro dönemi (ADR-0063): Genel (özet ve eylemler), Çalışanlar (satır girdileri, ek ödeme ve kesinti kalemleri), Hesap (brütten nete önizleme).
-   Kilitli dönemde Genel sekmesinde maaş ödemesi ve muhasebe fişleri vardır (ödenmiş dönem iptal edilemez; önce ödeme geri alınır).
+   Kilitli dönemde Ödemeler sekmesinde toplu, seçili ya da kısmi ödeme, ödeme geçmişi ve muhasebe fişleri vardır (geri alınmamış ödemesi olan
+   dönem iptal edilemez; önce ödemeler geri alınır).
    Yalnızca taslak dönem düzenlenir; kilitte ücret ve hesap sonuçları satıra donar. Kilit geri alınmaz, düzeltme iptal + yeni dönemledir.
    Hesap mevzuat tablosundaki değerlerle yapılır ve resmi bordro yerine geçmez. *@
 <AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollView">
@@ -47,11 +48,11 @@
             {
                 <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="DownloadPayslipsAsync"><AppIcon Name="download" Size="16" /> @Texts.Get("hr.payroll.action.payslips")</button>
             }
-            @if (Status == "locked" && CanListBank)
+            @if (Status == "locked" && CanListBank && payment is { Remaining: > 0m })
             {
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="DownloadBankListAsync"><AppIcon Name="download" Size="16" /> @Texts.Get("hr.payroll.payment.bank-list")</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => DownloadBankListAsync(null)"><AppIcon Name="download" Size="16" /> @Texts.Get("hr.payroll.payment.bank-list")</button>
             }
-            @if (Status != "cancelled" && CanManage && !cancelling && payment?.PaidOn is null)
+            @if (Status != "cancelled" && CanManage && !cancelling && (Status != "locked" || payment?.State == "none"))
             {
                 <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="StartCancel"><AppIcon Name="x" Size="16" /> @Texts.Get("hr.payroll.action.cancel")</button>
             }
@@ -95,35 +96,49 @@
                     }
                 </dl>
             </FormSection>
+        </TabPanel>
 
-            @if (Status == "locked" && payment is not null)
-            {
-                <FormSection Title="@Texts.Get("hr.payroll.payment.title")" Icon="coins">
-                    <dl class="summary-facts">
-                        <div>
-                            <dt>@Texts.Get("common.field.status")</dt>
-                            <dd><span class="badge @(payment.PaidOn is null ? "stage-negotiation" : "status-customer")">@Texts.Get(payment.PaidOn is null ? "hr.payroll.payment.unpaid" : "hr.payroll.payment.paid")</span></dd>
-                        </div>
-                        @if (payment.PaidOn is { } paidOn)
-                        {
-                            <div><dt>@Texts.Get("hr.payroll.payment.date")</dt><dd>@HrLabels.Date(paidOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))</dd></div>
-                            <div><dt>@Texts.Get("hr.payroll.payment.method")</dt><dd>@MethodLabel(payment.Method)</dd></div>
-                        }
-                        @if (payment.AccountingAvailable)
-                        {
-                            <div><dt>@Texts.Get("hr.payroll.payment.accrual-entry")</dt><dd>@EntryLabel(payment.Accrual)</dd></div>
-                            <div><dt>@Texts.Get("hr.payroll.payment.payment-entry")</dt><dd>@EntryLabel(payment.Payment)</dd></div>
-                        }
-                    </dl>
-
-                    @if (CanManage)
+        @if (ShowPayments)
+        {
+            <TabPanel State="tabs" Key="payments">
+                @if (payment is null)
+                {
+                    @if (paymentLoading)
                     {
-                        @if (payment.PaidOn is null)
+                        <LoadingState Kind="LoadingKind.Table" />
+                    }
+                }
+                else
+                {
+                    <FormSection Title="@Texts.Get("hr.payroll.payment.summary")" Icon="coins">
+                        <dl class="summary-facts">
+                            <div><dt>@Texts.Get("common.field.status")</dt><dd><span class="badge @StateBadge(payment.State)">@StateLabel(payment.State)</span></dd></div>
+                            @if (Status == "locked")
+                            {
+                                <div><dt>@Texts.Get("hr.payroll.payment.total")</dt><dd>@PayrollLabels.Money(payment.Total)</dd></div>
+                                <div><dt>@Texts.Get("hr.payroll.payment.paid-amount")</dt><dd>@PayrollLabels.Money(payment.Paid)</dd></div>
+                                <div><dt>@Texts.Get("hr.payroll.payment.remaining")</dt><dd><strong>@PayrollLabels.Money(payment.Remaining)</strong></dd></div>
+                            }
+                            @if (payment.AccountingAvailable)
+                            {
+                                <div><dt>@Texts.Get("hr.payroll.payment.accrual-entry")</dt><dd>@(payment.Accrual?.Number ?? Texts.Get("hr.payroll.payment.entry-none"))</dd></div>
+                            }
+                        </dl>
+                        @if (CanManage && payment.CanGenerate)
                         {
-                            <div class="form-grid mt-3">
+                            <div class="list-toolbar">
+                                <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="GenerateAsync"><AppIcon Name="file-text" Size="16" /> @Texts.Get("hr.payroll.payment.generate")</button>
+                            </div>
+                        }
+                    </FormSection>
+
+                    @if (CanManage && Status == "locked" && payment.Remaining > 0m)
+                    {
+                        <FormSection Title="@Texts.Get("hr.payroll.payment.new")" Icon="plus">
+                            <div class="form-grid">
                                 <div class="span-3">
                                     <label class="form-label required" for="pd-paid-on">@Texts.Get("hr.payroll.payment.date")</label>
-                                    <input id="pd-paid-on" class="form-control" type="date" required aria-required="true" max="@payment.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" @bind="paidOnInput" />
+                                    <input id="pd-paid-on" class="form-control" type="date" required aria-required="true" min="@PeriodStart" max="@Iso(payment.Today)" @bind="paidOnInput" />
                                     <FieldError Field="paidOn" Errors="paymentErrors" />
                                 </div>
                                 <div class="span-3">
@@ -135,38 +150,133 @@
                                     <FieldError Field="method" Errors="paymentErrors" />
                                 </div>
                             </div>
+
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("hr.payroll.payment.new")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col"><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.all")" checked="@AllPicked" disabled="@busy" @onchange="e => PickAll((bool)(e.Value ?? false))" /></th>
+                                        <th scope="col">@Texts.Get("hr.leave.col.employee")</th>
+                                        <th scope="col">@Texts.Get("hr.payroll.payment.payable")</th>
+                                        <th scope="col">@Texts.Get("hr.payroll.payment.paid-amount")</th>
+                                        <th scope="col">@Texts.Get("hr.payroll.payment.remaining")</th>
+                                        <th scope="col">@Texts.Get("hr.payroll.payment.this-amount")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in payRows)
+                                    {
+                                        <tr @key="row">
+                                            <td><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.row", row.Line.EmployeeName)" checked="@row.Selected" disabled="@(busy || !row.Payable)" @onchange="e => row.Selected = (bool)(e.Value ?? false)" /></td>
+                                            <td data-label="@Texts.Get("hr.leave.col.employee")" class="primary">
+                                                @row.Line.EmployeeName
+                                                @if (row.Line.IsOwn)
+                                                {
+                                                    <div class="text-muted">@Texts.Get("hr.payroll.payment.own-line")</div>
+                                                }
+                                            </td>
+                                            <td data-label="@Texts.Get("hr.payroll.payment.payable")">@PayrollLabels.Money(row.Line.Payable)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.payment.paid-amount")">@PayrollLabels.Money(row.Line.Paid)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.payment.remaining")">@PayrollLabels.Money(row.Line.Remaining)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.payment.this-amount")">
+                                                @if (row.Payable)
+                                                {
+                                                    <input class="form-control" type="number" min="0.01" max="@row.Line.Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.01" aria-label="@Texts.Get("hr.payroll.payment.amount-for", row.Line.EmployeeName)" disabled="@(busy || !row.Selected)" @bind="row.Amount" />
+                                                    <FieldError Field="@row.Line.LineId.ToString()" Errors="paymentErrors" />
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                            <FieldError Field="lines" Errors="paymentErrors" />
+                            <p role="status" aria-live="polite">@Texts.Get("hr.payroll.payment.selected-total", PayrollLabels.Money(payRows.Where(r => r.Selected).Sum(r => r.Amount ?? 0m)), payRows.Count(r => r.Selected))</p>
+                            <div class="list-toolbar">
+                                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="PayAsync"><AppIcon Name="check-circle" Size="16" /> @Texts.Get("hr.payroll.payment.save")</button>
+                            </div>
+                        </FormSection>
+                    }
+
+                    <FormSection Title="@Texts.Get("hr.payroll.payment.history")" Icon="history">
+                        @if (payment.Payments.Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.payment.history-empty")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("hr.payroll.payment.history")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@Texts.Get("hr.payroll.payment.date")</th>
+                                        <th scope="col">@Texts.Get("hr.payroll.payment.method")</th>
+                                        <th scope="col">@Texts.Get("hr.payroll.payment.people")</th>
+                                        <th scope="col">@Texts.Get("hr.payroll.col.amount")</th>
+                                        @if (payment.AccountingAvailable)
+                                        {
+                                            <th scope="col">@Texts.Get("hr.payroll.payment.payment-entry")</th>
+                                        }
+                                        <th scope="col">@Texts.Get("common.field.status")</th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var entry in payment.Payments)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("hr.payroll.payment.date")" class="primary">@Date(entry.PaidOn)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.payment.method")">@MethodLabel(entry.Method)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.payment.people")">@entry.PeopleCount</td>
+                                            <td data-label="@Texts.Get("hr.payroll.col.amount")">@PayrollLabels.Money(entry.Amount)</td>
+                                            @if (payment.AccountingAvailable)
+                                            {
+                                                <td data-label="@Texts.Get("hr.payroll.payment.payment-entry")">@(entry.JournalNumber ?? "—")</td>
+                                            }
+                                            <td data-label="@Texts.Get("common.field.status")">
+                                                <span class="badge @(entry.Cancelled ? "stage-lost" : "status-customer")">@Texts.Get(entry.Cancelled ? "hr.payroll.payment.status-cancelled" : "hr.payroll.payment.status-active")</span>
+                                                @if (entry.Cancelled && !string.IsNullOrEmpty(entry.CancelReason))
+                                                {
+                                                    <div class="text-muted">@entry.CancelReason</div>
+                                                }
+                                            </td>
+                                            <td class="actions">
+                                                @if (!entry.Cancelled)
+                                                {
+                                                    @if (entry.Method == "bank" && CanListBank && Status == "locked")
+                                                    {
+                                                        <IconAction Icon="download" Label="@Texts.Get("hr.payroll.payment.bank-list-row", Date(entry.PaidOn))" Disabled="busy" OnClick="() => DownloadBankListAsync(entry)" />
+                                                    }
+                                                    @if (CanManage)
+                                                    {
+                                                        <IconAction Icon="x" Label="@Texts.Get("hr.payroll.payment.undo-row", Date(entry.PaidOn))" Disabled="busy" OnClick="() => StartUndo(entry.Id)" />
+                                                    }
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
                         }
 
-                        @if (undoing)
+                        @if (payment.Payments.FirstOrDefault(p => p.Id == undoingId && !p.Cancelled) is { } undoEntry)
                         {
-                            <div class="form-grid mt-3">
+                            <div class="form-grid">
                                 <div class="span-6">
                                     <label class="form-label required" for="pd-undo-reason">@Texts.Get("hr.payroll.payment.undo-reason")</label>
                                     <input id="pd-undo-reason" class="form-control" maxlength="500" @bind="undoReason" @bind:event="oninput" />
-                                    <FieldError Field="reason" Errors="paymentErrors" />
+                                    <FieldError Field="reason" Errors="undoErrors" />
                                 </div>
                             </div>
-                            <ConfirmBox Text="@Texts.Get("hr.payroll.payment.undo-confirm", Heading)" ConfirmLabel="@Texts.Get("hr.payroll.payment.undo")" Busy="busy" Confirm="UndoPaymentAsync" Cancel="() => undoing = false" />
+                            <ConfirmBox @key="undoEntry.Id" Text="@Texts.Get("hr.payroll.payment.undo-confirm", Date(undoEntry.PaidOn), PayrollLabels.Money(undoEntry.Amount))" ConfirmLabel="@Texts.Get("hr.payroll.payment.undo")" Busy="busy" Confirm="UndoPaymentAsync" Cancel="() => undoingId = null" />
                         }
-
-                        <div class="list-toolbar">
-                            @if (payment.CanGenerate)
-                            {
-                                <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="GenerateAsync"><AppIcon Name="file-text" Size="16" /> @Texts.Get("hr.payroll.payment.generate")</button>
-                            }
-                            @if (payment.PaidOn is null)
-                            {
-                                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="PayAsync"><AppIcon Name="check-circle" Size="16" /> @Texts.Get("hr.payroll.payment.mark")</button>
-                            }
-                            else if (!undoing)
-                            {
-                                <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="StartUndo"><AppIcon Name="x" Size="16" /> @Texts.Get("hr.payroll.payment.undo")</button>
-                            }
-                        </div>
-                    }
-                </FormSection>
-            }
-        </TabPanel>
+                    </FormSection>
+                }
+            </TabPanel>
+        }
 
         <TabPanel State="tabs" Key="lines">
             @if (editing)
@@ -501,10 +611,13 @@
     private bool cancelling;
     private PayrollPaymentDto? payment;
     private IReadOnlyDictionary<string, string[]>? paymentErrors;
+    private IReadOnlyDictionary<string, string[]>? undoErrors;
+    private List<PayRow> payRows = [];
+    private bool paymentLoading;
     private DateOnly? paidOnInput;
     private string methodInput = "bank";
     private string? undoReason;
-    private bool undoing;
+    private Guid? undoingId;
 
     [Parameter] public Guid Id { get; set; }
 
@@ -519,12 +632,33 @@
 
     private string Heading => period is null ? Texts.Get("nav.app.hr.payroll-periods") : PayrollLabels.Period(WarehouseLabels.Number(period, "year"), WarehouseLabels.Number(period, "month"));
 
-    private IReadOnlyList<TabItem> Tabs =>
-    [
-        new("general", Texts.Get("form.general")),
-        new("lines", Texts.Get("hr.payroll.period.employees"), lines?.TotalCount),
-        new("calc", Texts.Get("hr.payroll.calc.title")),
-    ];
+    /// <summary>Ödemeler sekmesi kilitli dönemde ya da ödeme geçmişi varsa gösterilir.</summary>
+    private bool ShowPayments => Status == "locked" || payment is { Payments.Count: > 0 };
+
+    private IReadOnlyList<TabItem> Tabs
+    {
+        get
+        {
+            List<TabItem> list =
+            [
+                new("general", Texts.Get("form.general")),
+                new("lines", Texts.Get("hr.payroll.period.employees"), lines?.TotalCount),
+                new("calc", Texts.Get("hr.payroll.calc.title")),
+            ];
+            if (ShowPayments)
+            {
+                list.Add(new TabItem("payments", Texts.Get("hr.payroll.payment.tab"), payment?.Payments.Count(p => !p.Cancelled)));
+            }
+
+            return list;
+        }
+    }
+
+    private string PeriodStart => period is null
+        ? string.Empty
+        : Iso(new DateOnly((int)WarehouseLabels.Number(period, "year"), (int)WarehouseLabels.Number(period, "month"), 1));
+
+    private bool AllPicked => payRows.Any(r => r.Payable) && payRows.Where(r => r.Payable).All(r => r.Selected);
 
     private IReadOnlyList<TabItem> LineTabItems =>
     [
@@ -561,16 +695,37 @@
 
     private async Task LoadPaymentAsync()
     {
-        if (Status != "locked")
+        undoingId = null;
+        paymentErrors = null;
+        if (Status == "draft")
         {
             payment = null;
-            return;
+            payRows = [];
+        }
+        else
+        {
+            paymentLoading = true;
+            var result = await Api.GetAsync<PayrollPaymentDto>($"/api/hr/payroll/periods/{Id}/payment");
+            paymentLoading = false;
+            payment = result.Value;
+            paidOnInput ??= payment?.Today;
+            message = result.Error ?? message;
+            // Varsayılan seçim: ödenebilen her satır, kalanın tamamıyla.
+            payRows = payment is null ? [] : [.. payment.Lines.Select(l => new PayRow(l))];
         }
 
-        var result = await Api.GetAsync<PayrollPaymentDto>($"/api/hr/payroll/periods/{Id}/payment");
-        payment = result.Value;
-        paidOnInput ??= payment?.Today;
-        message = result.Error ?? message;
+        if (!ShowPayments && tabs.Active == "payments")
+        {
+            tabs.Select("general");
+        }
+    }
+
+    private void PickAll(bool value)
+    {
+        foreach (PayRow row in payRows.Where(r => r.Payable))
+        {
+            row.Selected = value;
+        }
     }
 
     private async Task LoadLinesAsync(int pageNumber)
@@ -701,16 +856,67 @@
 
     private static string MethodLabel(string? method) => Texts.Get(method == "cash" ? "hr.payroll.payment.method-cash" : "hr.payroll.payment.method-bank");
 
-    private static string EntryLabel(PayrollJournalRefDto? entry) =>
-        entry is null ? Texts.Get("hr.payroll.payment.entry-none") : Texts.Get("hr.payroll.payment.entry-exists", entry.Number ?? string.Empty);
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string Date(DateOnly date) => HrLabels.Date(Iso(date));
+
+    private static string StateBadge(string state) => state switch
+    {
+        "paid" => "status-customer",
+        "partial" => "stage-proposal",
+        _ => "stage-negotiation",
+    };
+
+    private static string StateLabel(string state) => Texts.Get(state switch
+    {
+        "paid" => "hr.payroll.payment.paid",
+        "partial" => "hr.payroll.payment.state-partial",
+        _ => "hr.payroll.payment.state-none",
+    });
+
+    /// <summary>Seçili satırların tutar denetimi; hata ilgili alanın yanında gösterilir.</summary>
+    private Dictionary<string, string[]> ValidatePayment(List<PayRow> picked)
+    {
+        Dictionary<string, string[]> found = [];
+        if (picked.Count == 0)
+        {
+            found["lines"] = [Texts.Get("hr.server.payroll.payment-lines-required")];
+        }
+
+        foreach (PayRow row in picked)
+        {
+            if (row.Amount is not { } amount || amount <= 0m || decimal.Round(amount, 2) != amount)
+            {
+                found[row.Line.LineId.ToString()] = [Texts.Get("hr.server.payroll.payment-amount")];
+            }
+            else if (amount > row.Line.Remaining)
+            {
+                found[row.Line.LineId.ToString()] = [Texts.Get("hr.server.payroll.payment-amount-over")];
+            }
+        }
+
+        return found;
+    }
 
     private async Task PayAsync()
     {
-        busy = true;
         message = null;
         paymentErrors = null;
+        List<PayRow> picked = [.. payRows.Where(r => r.Selected)];
+        Dictionary<string, string[]> invalid = ValidatePayment(picked);
+        if (invalid.Count > 0)
+        {
+            paymentErrors = invalid;
+            return;
+        }
+
+        // Kalanların tamamı seçiliyse satır listesi gönderilmez (toplu ödeme); kendi kalanı olan kullanıcı seçili satırları gönderir.
+        bool all = payRows.Where(r => r.Line.Remaining > 0m).All(r => r.Selected && r.Amount == r.Line.Remaining);
+        IReadOnlyList<PayrollPaymentLineAmount>? amounts = all ? null : [.. picked.Select(r => new PayrollPaymentLineAmount(r.Line.LineId, r.Amount!.Value))];
+
+        busy = true;
         var result = await Api.PostAsync<RecordResponse>(
-            $"/api/hr/payroll/periods/{Id}/payment", new PayrollPaymentRequest(period!.Version, paidOnInput, methodInput));
+            $"/api/hr/payroll/periods/{Id}/payments", new PayrollPaymentCreateRequest(payment!.Version, paidOnInput, methodInput, amounts));
         busy = false;
         if (result.IsSuccess)
         {
@@ -721,42 +927,66 @@
             return;
         }
 
+        if (result.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            await ReloadAfterConflictAsync(result.Error);
+            return;
+        }
+
         paymentErrors = result.FieldErrors;
         message = result.Error;
     }
 
-    private void StartUndo()
+    /// <summary>Dönem ya da ödemeler başka bir işlemle değiştiyse güncel durum yüklenir ve kullanıcı bilgilendirilir.</summary>
+    private async Task ReloadAfterConflictAsync(string? error)
     {
-        undoing = true;
+        Toasts.Error(error ?? Texts.Get("api.error.conflict"));
+        await ReloadPeriodAsync();
+    }
+
+    private void StartUndo(Guid paymentId)
+    {
+        undoingId = paymentId;
         undoReason = null;
-        paymentErrors = null;
+        undoErrors = null;
         message = null;
     }
 
     private async Task UndoPaymentAsync()
     {
+        if (undoingId is not { } paymentId)
+        {
+            return;
+        }
+
+        undoErrors = null;
         if (string.IsNullOrWhiteSpace(undoReason))
         {
-            message = Texts.Get("hr.payroll.reason-required");
+            undoErrors = new Dictionary<string, string[]> { ["reason"] = [Texts.Get("hr.payroll.reason-required")] };
             return;
         }
 
         busy = true;
         message = null;
         var result = await Api.PostAsync<RecordResponse>(
-            $"/api/hr/payroll/periods/{Id}/payment/cancel", new { version = period!.Version, reason = undoReason.Trim() });
+            $"/api/hr/payroll/periods/{Id}/payments/{paymentId}/cancel", new { version = payment!.Version, reason = undoReason.Trim() });
         busy = false;
         if (result.IsSuccess)
         {
             period = result.Value;
-            undoing = false;
             Toasts.Success(Texts.Get("hr.payroll.payment.undo-done"));
             ShowJournalNote("hr.payroll.payment.journal-reversed");
             await LoadPaymentAsync();
             return;
         }
 
-        paymentErrors = result.FieldErrors;
+        if (result.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            await ReloadAfterConflictAsync(result.Error);
+            return;
+        }
+
+        undoErrors = result.FieldErrors;
         message = result.Error;
     }
 
@@ -768,6 +998,12 @@
         busy = false;
         if (result.Value is not { } generated)
         {
+            if (result.Status == System.Net.HttpStatusCode.Conflict)
+            {
+                await ReloadAfterConflictAsync(result.Error);
+                return;
+            }
+
             message = result.Error;
             return;
         }
@@ -793,10 +1029,11 @@
         }
     }
 
-    private async Task DownloadBankListAsync()
+    /// <summary>Ödeme verilmezse kalanların, verilirse o ödemenin banka listesi indirilir.</summary>
+    private async Task DownloadBankListAsync(PayrollPaymentEntryDto? entry)
     {
         busy = true;
-        var file = await Api.GetAsync<byte[]>($"/api/hr/payroll/periods/{Id}/bank-list.csv");
+        var file = await Api.GetAsync<byte[]>($"/api/hr/payroll/periods/{Id}/bank-list.csv{(entry is null ? string.Empty : $"?paymentId={entry.Id}")}");
         busy = false;
         if (file.Value is not { } content)
         {
@@ -804,7 +1041,8 @@
             return;
         }
 
-        await Js.InvokeVoidAsync("modulixDownload", $"banka-odeme-{Heading.Replace(" / ", "-")}.csv", "text/csv", Convert.ToBase64String(content));
+        string suffix = entry is null ? string.Empty : $"-{Iso(entry.PaidOn)}";
+        await Js.InvokeVoidAsync("modulixDownload", $"banka-odeme-{Heading.Replace(" / ", "-")}{suffix}.csv", "text/csv", Convert.ToBase64String(content));
     }
 
     private void StartCancel()
@@ -832,8 +1070,8 @@
             editing = false;
             Toasts.Success(Texts.Get("hr.payroll.cancel.done"));
             ShowJournalNote("hr.payroll.cancel.journal-reversed");
-            payment = null;
             calc = null;
+            await LoadPaymentAsync();
             return;
         }
 
@@ -1013,6 +1251,18 @@
         }
 
         message = result.Error;
+    }
+
+    private sealed class PayRow(PayrollPaymentLineDto line)
+    {
+        public PayrollPaymentLineDto Line { get; } = line;
+
+        /// <summary>Kalanı olan ve kullanıcının kendisine ait olmayan satır ödenebilir.</summary>
+        public bool Payable => Line.Remaining > 0m && !Line.IsOwn;
+
+        public bool Selected { get; set; } = line.Remaining > 0m && !line.IsOwn;
+
+        public decimal? Amount { get; set; } = line.Remaining;
     }
 
     private sealed class LineForm

@@ -1,8 +1,5 @@
 namespace Modulix.Shared.Hr;
 
-/// <summary>Eski toplu ödeme gövdesi (ekran yenilenene kadar korunur; yeni uç <see cref="PayrollPaymentCreateRequest"/> ile aynı alanları okur).</summary>
-public sealed record PayrollPaymentRequest(long Version, DateOnly? PaidOn, string? Method);
-
 /// <summary>Ödemede bir bordro satırı ve ödenecek tutar.</summary>
 public sealed record PayrollPaymentLineAmount(Guid LineId, decimal Amount);
 
