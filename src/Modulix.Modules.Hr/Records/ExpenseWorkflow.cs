@@ -24,8 +24,11 @@ public interface IExpenseWorkflow
 {
     Task<RecordResult<IReadOnlyList<LeaveActionState>>> ActionsAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>Bilinmeyen eylem 422; yetkisi yoksa 403; durum ya da kural uygun değilse 409; gerekçe isteyen eylemde gerekçe zorunlu (422).</summary>
-    Task<RecordResult<RecordData>> RunAsync(Guid id, string action, long version, string? reason, CancellationToken cancellationToken);
+    /// <summary>
+    /// Bilinmeyen eylem 422; yetkisi yoksa 403; durum ya da kural uygun değilse 409; gerekçe isteyen eylemde gerekçe zorunlu (422). Ödeme yöntemi
+    /// yalnızca ödemede okunur (boşsa banka; geçersizse 422).
+    /// </summary>
+    Task<RecordResult<RecordData>> RunAsync(Guid id, string action, long version, string? reason, string? paymentMethod, CancellationToken cancellationToken);
 }
 
 /// <summary>Masraf eylem anahtarları (API ve arayüz bunları kullanır).</summary>
@@ -72,7 +75,7 @@ internal sealed class ExpenseWorkflow(IRecordPipeline pipeline, HrStoreContext c
         return RecordResult<IReadOnlyList<LeaveActionState>>.Ok([.. actions]);
     }
 
-    public async Task<RecordResult<RecordData>> RunAsync(Guid id, string action, long version, string? reason, CancellationToken cancellationToken)
+    public async Task<RecordResult<RecordData>> RunAsync(Guid id, string action, long version, string? reason, string? paymentMethod, CancellationToken cancellationToken)
     {
         if (Definitions.FirstOrDefault(d => d.Action == action) is not { Action: not null } definition)
         {
@@ -113,6 +116,18 @@ internal sealed class ExpenseWorkflow(IRecordPipeline pipeline, HrStoreContext c
             return await ApproveWithJournalAsync(poster, id, permission, definition.To, version, cancellationToken);
         }
 
+        if (action == ExpenseActions.Pay)
+        {
+            string method = string.IsNullOrWhiteSpace(paymentMethod) ? ExpenseClaim.PaymentMethods.Bank : paymentMethod.Trim();
+            if (!ExpenseClaim.PaymentMethods.All.Contains(method))
+            {
+                return RecordResult<RecordData>.Fail(RecordErrorCode.ValidationFailed, HrMessages.Expense.PaymentMethodInvalid,
+                    [new RecordFieldError("paymentMethod", HrMessages.Expense.PaymentMethodInvalid)]);
+            }
+
+            return await PayAsync(id, permission, definition.To, version, trimmed, method, cancellationToken);
+        }
+
         using (context.Gate.Open(permission, definition.To, trimmed, approver))
         {
             return await pipeline.UpdateAsync(
@@ -149,6 +164,45 @@ internal sealed class ExpenseWorkflow(IRecordPipeline pipeline, HrStoreContext c
             }
         }, cancellationToken);
         return approved.IsSuccess && journal is not null ? RecordResult<RecordData>.Ok(WithJournal(approved.Value!, journal)) : approved;
+    }
+
+    /// <summary>
+    /// Muhasebe kuruluysa ödeme fişi ve "ödendi" işareti tek işlemdedir: fiş yazılamazsa (Failed) 409 döner ve beyan onaylı kalır. Yöntem muhasebe
+    /// olmasa da saklanır.
+    /// </summary>
+    private async Task<RecordResult<RecordData>> PayAsync(
+        Guid id, string permission, string to, long version, string? reference, string method, CancellationToken cancellationToken)
+    {
+        IExpenseJournalPoster? poster = services.GetService<IExpenseJournalPoster>();
+        ExpenseJournalResult? journal = null;
+
+        async Task<RecordResult<RecordData>> UpdateAsync(CancellationToken ct)
+        {
+            using (context.Gate.Open(permission, to, reference, paymentMethod: method))
+            {
+                return await pipeline.UpdateAsync(new RecordCommand(HrModule.Entities.ExpenseClaim, id, new JsonObject { ["status"] = to }, version), ct);
+            }
+        }
+
+        if (poster is null)
+        {
+            return await UpdateAsync(cancellationToken);
+        }
+
+        RecordResult<RecordData> paid = await pipeline.RunAtomicAsync(async ct =>
+        {
+            // Fiş tarihi firma saatiyle bugündür.
+            DateOnly today = (await services.GetRequiredService<ITenantClock>().GetAsync(ct)).Today;
+            journal = await poster.PostPaymentAsync(new ExpensePaymentJournalRequest(ExpenseJournalSources.HrExpense, id, today, method), ct);
+            if (journal.Outcome == ExpenseJournalOutcome.Failed)
+            {
+                ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey, [.. journal.MessageArgs]);
+                return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
+            }
+
+            return await UpdateAsync(ct);
+        }, cancellationToken);
+        return paid.IsSuccess && journal is not null ? RecordResult<RecordData>.Ok(WithJournal(paid.Value!, journal)) : paid;
     }
 
     /// <summary>

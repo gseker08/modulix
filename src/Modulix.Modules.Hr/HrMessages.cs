@@ -351,6 +351,9 @@ internal static class HrMessages
         public static ServerMessage PayOnlyApproved =>
             ServerMessage.Of("hr.server.expense.pay-only-approved", "Yalnızca onaylanmış beyan ödendi olarak işaretlenir.");
 
+        public static ServerMessage PaymentMethodInvalid =>
+            ServerMessage.Of("hr.server.expense.payment-method-invalid", "Ödeme yöntemi banka ya da nakit olmalıdır.");
+
         public static ServerMessage SubmitOnlyDraft =>
             ServerMessage.Of("hr.server.expense.submit-only-draft", "Yalnızca taslak beyan onaya gönderilir.");
 

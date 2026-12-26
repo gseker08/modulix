@@ -65,14 +65,18 @@ internal sealed class HrWorkflowGate
     /// <summary>Gönderimde yazılacak onaylayan (masraf beyanı; gönderim anındaki yönetici).</summary>
     public Guid? ApproverUserId { get; private set; }
 
+    /// <summary>Ödendi işaretinde yazılacak ödeme yöntemi (masraf beyanı).</summary>
+    public string? PaymentMethod { get; private set; }
+
     public bool IsOpen => Permission is not null;
 
-    public IDisposable Open(string permission, string status, string? reason, Guid? approverUserId = null)
+    public IDisposable Open(string permission, string status, string? reason, Guid? approverUserId = null, string? paymentMethod = null)
     {
         Permission = permission;
         Status = status;
         Reason = reason;
         ApproverUserId = approverUserId;
+        PaymentMethod = paymentMethod;
         return new Closer(this);
     }
 
@@ -84,6 +88,7 @@ internal sealed class HrWorkflowGate
             gate.Status = null;
             gate.Reason = null;
             gate.ApproverUserId = null;
+            gate.PaymentMethod = null;
         }
     }
 }

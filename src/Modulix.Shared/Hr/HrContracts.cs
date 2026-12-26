@@ -217,7 +217,7 @@ public static class HrAccess
 public sealed record HrActionDto(string Action, string Label, bool Allowed, string? Message, bool RequiresReason, bool Destructive);
 
 /// <summary>Eylem isteği; sürüm eşzamanlı değişikliği yakalar (409).</summary>
-public sealed record RunHrActionRequest(string? Action, long Version, string? Reason);
+public sealed record RunHrActionRequest(string? Action, long Version, string? Reason, string? PaymentMethod = null);
 
 /// <summary>Gün sayısı önizlemesi isteği (yazmaz).</summary>
 public sealed record LeavePreviewRequest(Guid EmployeeId, string? LeaveTypeKey, DateOnly StartDate, DateOnly EndDate, bool HalfDay);

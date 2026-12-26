@@ -231,6 +231,39 @@ public class ExpenseJournalTests(ModulixApiFactory factory) : IClassFixture<Modu
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync($"{Journal}/{entry.Id}")).StatusCode);
     }
 
+    [Fact]
+    public async Task Paying_a_claim_posts_the_payment_entry_from_the_bank_by_default()
+    {
+        var s = await SetUpAsync();
+        using var admin = await AccountingAdminAsync(s);
+        var claim = await SubmittedClaimAsync(s);
+        using var manager = await LoginAsync(s.Manager);
+        var approved = await OkAsync(await ApproveClaimAsync(manager, claim));
+
+        var paid = await OkAsync(await PayClaimAsync(admin, approved, null));
+        Assert.Equal(("paid", "bank"), (paid.Values["status"]!.GetValue<string>(), paid.Values["paymentMethod"]!.GetValue<string>()));
+        Assert.Equal("posted", paid.Values["journal"]!["status"]!.GetValue<string>());
+
+        var entry = Assert.Single(await EntriesAsync(s, claim.Id), e => e.Source == "hr-expense-payment");
+        Assert.Equal((JournalEntry.Statuses.Posted, s.CompanyId), (entry.Status, entry.CompanyId));
+        await AssertLinesAsync(s, entry, ("335", 1200m, 0m), ("102", 0m, 1200m));
+    }
+
+    [Fact]
+    public async Task Paying_with_an_unknown_method_is_rejected_and_the_claim_stays_approved()
+    {
+        var s = await SetUpAsync();
+        using var admin = await AccountingAdminAsync(s);
+        var claim = await SubmittedClaimAsync(s);
+        using var manager = await LoginAsync(s.Manager);
+        var approved = await OkAsync(await ApproveClaimAsync(manager, claim));
+
+        var response = await PayClaimAsync(admin, approved, "cek");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("approved", (await GetAsync(admin, $"{Claims}/{claim.Id}")).Values["status"]!.GetValue<string>());
+        Assert.Single(await EntriesAsync(s, claim.Id));
+    }
+
     // --- Sefer ---
 
     [Fact]
@@ -722,6 +755,9 @@ public class ExpenseJournalTests(ModulixApiFactory factory) : IClassFixture<Modu
 
     private static Task<HttpResponseMessage> ApproveClaimAsync(HttpClient client, RecordResponse claim) =>
         client.PostAsJsonAsync($"/api/hr/expense-claims/{claim.Id}/actions", new RunHrActionRequest("approve", claim.Version, null));
+
+    private static Task<HttpResponseMessage> PayClaimAsync(HttpClient client, RecordResponse claim, string? method) =>
+        client.PostAsJsonAsync($"/api/hr/expense-claims/{claim.Id}/actions", new RunHrActionRequest("pay", claim.Version, null, method));
 
     private static async Task<RecordResponse> TripExpenseAsync(HttpClient client)
     {

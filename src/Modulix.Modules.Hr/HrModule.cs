@@ -233,6 +233,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
             ["employeeId"] = "Çalışan", ["companyId"] = "Şirket", ["title"] = "Başlık", ["currency"] = "Para birimi", ["description"] = "Açıklama", ["totalAmount"] = "Toplam",
             ["lineCount"] = "Satır sayısı", ["status"] = "Durum", ["approverUserId"] = "Onaylayan", ["decidedByUserId"] = "Karar veren",
             ["decisionReason"] = "Gerekçe", ["paidByUserId"] = "Ödemeyi işaretleyen", ["paymentReference"] = "Ödeme referansı",
+            ["paymentMethod"] = "Ödeme yöntemi",
         }, "title")
         {
             References = new Dictionary<string, string> { ["employeeId"] = Entities.Employee },
@@ -244,6 +245,10 @@ public sealed class HrModule : IModule, IModuleEndpoints
                     [Domain.ExpenseClaim.Statuses.Draft] = "Taslak", [Domain.ExpenseClaim.Statuses.Submitted] = "Onay bekliyor",
                     [Domain.ExpenseClaim.Statuses.Approved] = "Onaylandı", [Domain.ExpenseClaim.Statuses.Paid] = "Ödendi",
                     [Domain.ExpenseClaim.Statuses.Rejected] = "Reddedildi", [Domain.ExpenseClaim.Statuses.Cancelled] = "İptal edildi",
+                },
+                ["paymentMethod"] = new Dictionary<string, string>
+                {
+                    [Domain.ExpenseClaim.PaymentMethods.Bank] = "Banka", [Domain.ExpenseClaim.PaymentMethods.Cash] = "Nakit",
                 },
             },
         },

@@ -424,6 +424,12 @@ internal static class AccountingMessages
         public static ServerMessage ExpenseAmountInvalid =>
             ServerMessage.Of("accounting.server.journal.expense-amount-invalid", "Masraf fişi yazılamadı: tutar ya da KDV geçersiz.");
 
+        public static ServerMessage ExpensePaymentDescription =>
+            ServerMessage.Of("accounting.server.journal.expense-payment-description", "Masraf ödemesi");
+
+        public static ServerMessage ExpenseSkippedNoAccrual =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-no-accrual", "Masrafın tahakkuk fişi olmadığından ödeme fişi yazılmadı.");
+
         public static ServerMessage PayrollDescription =>
             ServerMessage.Of("accounting.server.journal.payroll-description", "Bordro tahakkuku");
 
