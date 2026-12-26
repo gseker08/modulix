@@ -100,6 +100,7 @@ internal sealed partial class CompanyRecordStore
         }
 
         await ActivityMergeSupport.MoveLinksAsync(data, EntityKey, source.Id, target.Id, impacts, cancellationToken);
+        await ReferenceMergeSupport.MoveCompanyAsync(data, EntityKey, source.Id, target.Id, impacts, cancellationToken);
 
         impacts = [.. impacts.GroupBy(i => i.Label).Select(g => new MergeImpact(g.Key, g.Sum(i => i.Count)))];
         target.Touch();
