@@ -14,7 +14,7 @@ namespace Modulix.Modules.Support.Records;
 /// silinemez. Durum, sorumlu, kuyruk, öncelik, çözüm ve zaman damgaları sistem alanıdır: genel uçlardan yazılamaz, yalnızca iş akışı kapısı
 /// açıkken (<see cref="TicketWorkflowGate"/>) değişir. Görünürlük veri kapsamını izler; atanmamış talep (sorumlusuz) kuyrukta görünür kalır.
 /// </summary>
-internal sealed class SupportTicketRecordStore(SupportStoreContext context) : SupportRecordStore<SupportTicket>(context)
+internal sealed partial class SupportTicketRecordStore(SupportStoreContext context) : SupportRecordStore<SupportTicket>(context)
 {
     public override string EntityKey => SupportModule.Entities.Ticket;
 

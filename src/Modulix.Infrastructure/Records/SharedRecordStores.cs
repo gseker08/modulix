@@ -179,7 +179,7 @@ internal abstract class SharedRecordStore<TEntity>(ModulixDbContext db, ModuleCa
         var usages = new List<(string Label, int Count)>();
         foreach (var reference in catalog.SharedReferencesTo(EntityKey))
         {
-            if (stores.Find(reference.EntityKey) is not { } store)
+            if (!reference.BlocksDelete || stores.Find(reference.EntityKey) is not { } store)
             {
                 continue;
             }
@@ -457,12 +457,7 @@ internal sealed class PersonRecordStore(ModulixDbContext db, ModuleCatalog catal
     /// <summary>Kişinin çalıştığı taraf başka bir tarafa birleştirilince kişiler yeni tarafa bağlanır (ADR-0013).</summary>
     public async Task<int> RepointAsync(string field, Guid fromId, Guid toId, CancellationToken cancellationToken)
     {
-        if (field != "partyId")
-        {
-            throw new NotSupportedException($"core.person.{field} taşınamaz.");
-        }
-
-        var people = await Set.Where(p => p.PartyId == fromId).ToListAsync(cancellationToken);
+        var people = await Referencing(field, fromId).ToListAsync(cancellationToken);
         foreach (var person in people)
         {
             person.PartyId = toId;
@@ -471,6 +466,13 @@ internal sealed class PersonRecordStore(ModulixDbContext db, ModuleCatalog catal
 
         return people.Count;
     }
+
+    public async Task<ReferenceMovePlan> PlanRepointAsync(string field, Guid fromId, Guid toId, CancellationToken cancellationToken) =>
+        new(await Referencing(field, fromId).CountAsync(cancellationToken), []);
+
+    // Kapsam gizlemesi (VisibleAsync) uygulanmaz: tenant'ın bütün kişileri taşınır.
+    private IQueryable<Person> Referencing(string field, Guid partyId) =>
+        field == "partyId" ? Set.Where(p => p.PartyId == partyId) : throw new NotSupportedException($"core.person.{field} taşınamaz.");
 
     public override string EntityKey => SharedEntities.Person;
 

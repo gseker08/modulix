@@ -462,7 +462,7 @@ public sealed class RecordPipeline(
                 return NotFound<MergePreview>();
             }
 
-            var plan = await PlanReferencesAsync(store, mergeable, request.SourceId, cancellationToken);
+            var plan = await PlanReferencesAsync(store, mergeable, request, cancellationToken);
             return RecordResult<MergePreview>.Ok(preview with
             {
                 Impacts = [.. preview.Impacts, .. plan.Impacts],
@@ -490,7 +490,7 @@ public sealed class RecordPipeline(
         try
         {
             // Çözülemeyen bağlılık varsa hiçbir şey hazırlanmaz (kısmi birleştirme olmaz).
-            var plan = await PlanReferencesAsync(store, mergeable, request.SourceId, cancellationToken);
+            var plan = await PlanReferencesAsync(store, mergeable, request, cancellationToken);
             if (plan.Blockers.Count > 0)
             {
                 return Invalid<MergeResult>([.. plan.Blockers.Select(b => new RecordFieldError("merge", b))]);
@@ -646,15 +646,16 @@ public sealed class RecordPipeline(
 
     // Modülün kendi başvuruları deposunca taşınır; ortak kayda başka modüllerden gelenler burada planlanır.
     private async Task<SharedReferencePlan> PlanReferencesAsync(
-        IRecordStore store, IMergeableRecordStore mergeable, Guid sourceId, CancellationToken cancellationToken)
+        IRecordStore store, IMergeableRecordStore mergeable, MergeRequest request, CancellationToken cancellationToken)
     {
         if (references is null || mergeable.SharedEntityKey is not { } sharedKey
-            || await mergeable.SharedIdOfAsync(sourceId, cancellationToken) is not { } sharedId)
+            || await mergeable.SharedIdOfAsync(request.SourceId, cancellationToken) is not { } sourceShared
+            || await mergeable.SharedIdOfAsync(request.TargetId, cancellationToken) is not { } targetShared)
         {
             return SharedReferencePlan.None;
         }
 
-        return await references.PlanAsync(sharedKey, OwnerPrefix(store), sharedId, cancellationToken);
+        return await references.PlanAsync(sharedKey, OwnerPrefix(store), sourceShared, targetShared, cancellationToken);
     }
 
     // Silinen (ya da birleştirmede kaynak) ana kaydın paylaşım satırları aynı SaveChanges içinde silinir (ADR-0069).

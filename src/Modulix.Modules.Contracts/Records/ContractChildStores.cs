@@ -11,7 +11,7 @@ namespace Modulix.Modules.Contracts.Records;
 /// Sözleşme tarafları ve ilgili kişileri. Görünürlük ve veri kapsamı üst sözleşmeyi izler; sözleşme içerik düzenlemesine kapalıysa
 /// taraf eklenemez, değiştirilemez, silinemez. Taraf ya da kişiden en az biri verilir; ikisi de verildiyse kişi tarafa bağlı olmalıdır.
 /// </summary>
-internal sealed class ContractPartyRecordStore(ContractsStoreContext context) : ContractsRecordStore<ContractParty>(context)
+internal sealed partial class ContractPartyRecordStore(ContractsStoreContext context) : ContractsRecordStore<ContractParty>(context)
 {
     public override string EntityKey => ContractsModule.Entities.ContractParty;
 

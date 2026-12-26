@@ -204,8 +204,10 @@ public sealed record SharedRecordAccess(string EntityKey, string ReadPermission,
 /// Ortak kayda başvuran bir alan (ör. CRM firmasının "partyId"si). Çekirdek, ortak kaydın nerede kullanıldığını bu
 /// bildirimlerle sayar (silme, birleştirme): kayıt deposu <see cref="Field"/> adında, kimlik değeri alan bir filtre
 /// sunmalıdır. <see cref="Label"/>: kullanım sayısında gösterilen ad (ör. "CRM firması").
+/// <see cref="BlocksDelete"/> false ise başvuru ortak kaydın silinmesini engellemez (ör. gönderim günlüğü); yalnızca birleştirmede
+/// taşınır ve filtre gerekmez, deposu <see cref="Records.IReferenceMover"/> uygulamalıdır.
 /// </summary>
-public sealed record SharedRecordReference(string SharedEntityKey, string EntityKey, string Field, string Label);
+public sealed record SharedRecordReference(string SharedEntityKey, string EntityKey, string Field, string Label, bool BlocksDelete = true);
 
 /// <summary>
 /// Ortak kaydın modül uzantısının kayıt kapsamı (ADR-0010). Genel ortak kayıt uçları (<c>core.party</c>, <c>core.person</c>)

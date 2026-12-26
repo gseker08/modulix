@@ -158,8 +158,8 @@ public enum AuditAction
 /// </summary>
 public interface ISharedReferenceMerger
 {
-    /// <summary>Kaynak ortak kayda başka modüllerden kaç başvuru var ve hepsi taşınabilir mi.</summary>
-    Task<SharedReferencePlan> PlanAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, CancellationToken cancellationToken);
+    /// <summary>Kaynak ortak kayda başka modüllerden kaç başvuru var ve hepsi hedefe taşınabilir mi.</summary>
+    Task<SharedReferencePlan> PlanAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, Guid toId, CancellationToken cancellationToken);
 
     /// <summary>Planlanan başvuruları hedefe çevirir (kaydetmez).</summary>
     Task ApplyAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, Guid toId, CancellationToken cancellationToken);

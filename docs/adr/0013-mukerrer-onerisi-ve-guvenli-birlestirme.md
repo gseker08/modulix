@@ -59,7 +59,23 @@ Hedef için `AuditAction.Merged` (değişen alanlar + `mergedFrom`) ve olay `Rec
 
 ### Başka modüllerin başvuruları: genişletilmiş başvuru sözleşmesi
 
-`SharedRecordReference` (ADR-0006) başvuruyu yalnızca saymak (silme koruması) içindi. Birleştirme için: başvuran kayıt deposu `IReferenceMover.RepointAsync(field, fromId, toId)` uygularsa başvuru yeni kayda taşınır (kaydetmeden; aynı işlemde). Uygulamıyorsa ve başvuru varsa birleştirme **engellenir** ("N sevkiyat bu kayda başvuruyor ve taşınamıyor"); eski kayda bakar kalan başvuru oluşmaz. Birleştiren modülün kendi başvuruları (`crm.*`) deposunca taşınır; yalnızca diğer modüllerinki bu mekanizmaya girer. Çekirdek bunu `ISharedReferenceMerger` ile yapar, kayıt türlerini ve tablolarını bilmez. Bugün tek taşıyıcı `core.person.partyId`'dir (kişinin çalıştığı taraf); Lojistik henüz ortak kayda başvuran bir alan bildirmiyor, o zaman `IReferenceMover` uygulamak onun sorumluluğundadır.
+`SharedRecordReference` (ADR-0006) başvuruyu yalnızca saymak (silme koruması) içindi. Birleştirme için başvuran kayıt deposu `IReferenceMover` uygular:
+
+- `PlanRepointAsync(field, fromId, toId)` yazmadan taşınacak sayıyı ve engelleri (`ReferenceMovePlan`) verir. Sayım ve engel yalnızca taşıyıcıdan gelir; çağıranın izni, veri kapsamı ve şirket süzgeci uygulanmaz (tenant süzgeci ve RLS geçerlidir), tenant'ın bütün şirketlerindeki kayıtlar taşınır. Modül kapalı ya da salt okunur olsa da taşınır. Engel metni yalnızca kayıt türünü, sayıyı ve yapılacak işi söyler.
+- `RepointAsync(field, fromId, toId)` başvuruyu hedefe çevirir (kaydetmez; birleştirmeyle aynı işlemde). Yalnızca kimlik değişir ve kaydın sürümü artar (kilitli ya da kapalı kayıt dahil); kopyalanmış bilgiler (sipariş müşteri adı ve adresleri, destek talebi müşteri adı, sözleşme anlık görüntüsü) eski haliyle kalır. Taşınan kayıtlar tek tek audit ve olay yazmaz; etki sayıları yanıttadır.
+
+Taşıyıcı olmayan depoda başvuru varsa birleştirme **engellenir** ("N sevkiyat bu kayda başvuruyor ve taşınamıyor"); eski kayda bakar kalan başvuru oluşmaz. `SharedRecordReference.BlocksDelete = false` bildirimi ortak kaydın silinmesini engellemez, yalnızca birleştirmede taşınır (pazarlama gönderim/yanıt izi). Birleştiren modülün kendi başvuruları (`crm.*`) deposunca taşınır; yalnızca diğerleri bu mekanizmaya girer. Çekirdek bunu `ISharedReferenceMerger` ile yapar, kayıt türlerini ve tablolarını bilmez.
+
+| Taşıyan | Alanlar |
+| --- | --- |
+| Çekirdek | `core.person.partyId` |
+| Destek | talep `partyId`/`personId`; SLA politikası ve yönlendirme kuralı `partyId` |
+| Sipariş | sipariş `partyId`/`personId` |
+| Sözleşme | sözleşme ve sözleşme tarafı `partyId`/`personId` |
+| Filo | araç `carrierPartyId`, bakım `supplierPartyId` |
+| Pazarlama | kampanya yanıtı ve teslimat satırı `personId` (`BlocksDelete = false`) |
+
+Henüz taşımayan (başvuru varsa birleştirme engellenir), sonraki PR'da: Muhasebe (cari), İK (çalışan), Lojistik, Depo.
 
 ### Çekirdek mi CRM mi
 
@@ -79,7 +95,10 @@ Birleştirme **sözleşmesi** çekirdekte (`IMergeableRecordStore`, `MergeReques
 
 - Mükerrer önerisi yalnızca CRM kayıtlarını ve (vergi numarası için) ortak taraf kaydını arar; kişi için ortak kişi (CRM'siz) araması yoktur, o yüzden arayüzde kişi için "Bu kaydı kullan" yoktur (API'de `personId` ile mümkün).
 - Ünvan benzerliği basit bir ön-ek/eşitlik kuralıdır (bulanık/yazım hatası eşleşmesi yok); olası eşleşmeler kaçabilir, yanlış pozitifler kullanıcı kararına bırakılır. Arama, ünvandaki en uzun sözcükle yapılır.
-- Çözülemeyen başvuru engeli, depo `IReferenceMover` uygulamadığı durumda boru hattı birim testleriyle doğrulandı; gerçek bir ikinci modülün başvuru bildirdiği uçtan uca senaryo yok (Lojistik henüz bildirmiyor).
+- Başvuru taşımada hedefin eksik ilişki rolü (taşıyıcı, ithalatçı...) eklenmez; taşınan kayıt sonraki düzenlemede rol denetimine takılabilir.
+- Önizleme/plan ile kayıt arasında kaynağa açılan yeni başvuru taşınmaz; yabancı anahtar varsa birleştirme 409 ile reddedilir, yoksa (ör. pazarlama teslimatı) eski kimlikte kalır.
+- Taşınan kayıt başına audit satırı ve olay yoktur.
+- Firma birleştirmesi CRM tekliflerini (`crm.Quotes`) henüz taşımaz: teklifi olan firma (dolayısıyla tekliften doğmuş siparişi olan firma) birleştirilemez (409, hiçbir şey yazılmaz).
 - Lokasyon kodu çakışması ve döngü kullanıcıya engel olarak gösterilir ama arayüzde çözüm aracı yoktur (kullanıcı kodu yeniden adlandırır / ilişkiyi kaldırır, sonra tekrar dener).
 - Birleştirmenin geri alınması ve toplu (arka plan) birleştirme yoktur.
 - Arayüz (öneri paneli, birleştirme sihirbazı) derlenir ve API'si entegrasyon testlerinden geçer; tarayıcıda elle denenmedi.

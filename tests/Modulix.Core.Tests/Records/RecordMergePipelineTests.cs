@@ -127,6 +127,15 @@ public class RecordMergePipelineTests
     }
 
     [Fact]
+    public async Task The_reference_plan_receives_both_the_source_and_the_target_shared_ids()
+    {
+        await Pipeline().PreviewMergeAsync(Entity, Request(), default);
+        await Pipeline().MergeAsync(Entity, Request(), default);
+
+        Assert.Equal([(_store.SourceId, _store.TargetId), (_store.SourceId, _store.TargetId)], _references.Planned);
+    }
+
+    [Fact]
     public async Task A_conflict_or_validation_error_from_the_store_writes_nothing()
     {
         _store.FailWith = new RecordConflictException("Kayıt siz düzenlerken değişti.");
@@ -235,8 +244,13 @@ public class RecordMergePipelineTests
 
         public int Applied { get; private set; }
 
-        public Task<SharedReferencePlan> PlanAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, CancellationToken cancellationToken) =>
-            Task.FromResult(new SharedReferencePlan([new MergeImpact("başvuru taşınır", 2)], Blockers));
+        public List<(Guid From, Guid To)> Planned { get; } = [];
+
+        public Task<SharedReferencePlan> PlanAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, Guid toId, CancellationToken cancellationToken)
+        {
+            Planned.Add((fromId, toId));
+            return Task.FromResult(new SharedReferencePlan([new MergeImpact("başvuru taşınır", 2)], Blockers));
+        }
 
         public Task ApplyAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, Guid toId, CancellationToken cancellationToken)
         {

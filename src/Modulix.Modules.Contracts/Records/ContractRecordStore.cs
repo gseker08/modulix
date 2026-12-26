@@ -13,7 +13,7 @@ namespace Modulix.Modules.Contracts.Records;
 /// akışı kapısı açıkken yazılır. İçerik yalnızca taslakta ve imzaya gitmemişken düzenlenir (<see cref="ContractRules.CanEditContent"/>).
 /// Müşteri ve kişi ortak kayıttır; kişi seçildiyse müşteri tarafına bağlı olmalıdır. Son bildirim tarihi sunucuda hesaplanır.
 /// </summary>
-internal sealed class ContractRecordStore(ContractsStoreContext context) : ContractsRecordStore<Contract>(context)
+internal sealed partial class ContractRecordStore(ContractsStoreContext context) : ContractsRecordStore<Contract>(context)
 {
     /// <summary>Düzenlenmesi "içerik değişikliği" sayılan alanlar; durum kuralına tabidir.</summary>
     private static readonly string[] ContentFields =
