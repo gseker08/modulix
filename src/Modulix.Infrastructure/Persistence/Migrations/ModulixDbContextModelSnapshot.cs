@@ -17177,6 +17177,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int?>("PalletCount")
                         .HasColumnType("int");
 
@@ -17253,6 +17256,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "CustomerPartyId")
                         .HasDatabaseName("IX_Shipments_Customer");
+
+                    b.HasIndex("TenantId", "OwnerId")
+                        .HasDatabaseName("IX_Shipments_Owner");
 
                     b.HasIndex("TenantId", "RequestId")
                         .IsUnique()
@@ -17396,6 +17402,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int?>("PalletCount")
                         .HasColumnType("int");
 
@@ -17479,6 +17488,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "CustomerPartyId")
                         .HasDatabaseName("IX_TransportRequests_Customer");
 
+                    b.HasIndex("TenantId", "OwnerId")
+                        .HasDatabaseName("IX_TransportRequests_Owner");
+
                     b.HasIndex("TenantId", "Source", "ExternalRef")
                         .IsUnique()
                         .HasDatabaseName("UX_TransportRequests_ExternalRef")
@@ -17528,6 +17540,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .IsUnicode(false)
                         .HasColumnType("varchar(30)");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateOnly?>("PlannedEnd")
                         .HasColumnType("date");
@@ -17584,6 +17599,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "Number")
                         .IsUnique()
                         .HasDatabaseName("UX_Trips_Number");
+
+                    b.HasIndex("TenantId", "OwnerId")
+                        .HasDatabaseName("IX_Trips_Owner");
 
                     b.HasIndex("TenantId", "VehicleId")
                         .HasDatabaseName("IX_Trips_Vehicle");

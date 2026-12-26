@@ -159,6 +159,20 @@ internal static class Field
             CreateOnly = true,
         };
 
+    /// <summary>
+    /// Kaydın sorumlusu: aktif tenant'ın etkin üyesi olan bir kullanıcı (destek üyeliği sayılmaz). Kademeli etkide (onayın açtığı sevkiyat)
+    /// değer sistemce devralınır ve denetlenmez: devralınan sorumlu sonradan devre dışı kalmış olabilir.
+    /// </summary>
+    public static RecordField<T> Owner<T>(Func<T, Guid?> get, Action<T, Guid?> set) =>
+        new(OwnerName, required: false, nullable: true, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v))
+        {
+            Exists = async (context, id, ct) => context.Gate.Cascade || await context.Members.IsActiveMemberAsync(id, ct),
+            NotFoundMessage = ServerMessages.Validation.NotMember,
+        };
+
+    /// <summary>Sorumlu alanının adı.</summary>
+    public const string OwnerName = "ownerId";
+
     /// <summary>Başka modülün kaydına kimlikle bağ (ör. Filo aracı): yalnızca biçim denetlenir; varlığı ve uygunluğu kayıt deposu modülün okuma sözleşmesiyle denetler.</summary>
     public static RecordField<T> Id<T>(string name, Func<T, Guid?> get, Action<T, Guid?> set) =>
         new(name, required: false, nullable: true, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v));
