@@ -15,7 +15,7 @@ namespace Modulix.Modules.Logistics.Records;
 /// seçilemez; ikinci sürücü birinci sürücüyle birlikte verilir. Taşeron seferin taşıyıcısı "Taşıyıcı" rollü firmadır. Durum ve not yalnızca iş
 /// akışı komutuyla yazılır; sefer yalnızca "Planlanıyor"ken düzenlenir (hazır seferi önce planlamaya geri alın). Silinmez (K12).
 /// </summary>
-internal sealed class TripRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<Trip>(context)
+internal sealed partial class TripRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<Trip>(context)
 {
     public const string NumberPrefix = "SF";
 

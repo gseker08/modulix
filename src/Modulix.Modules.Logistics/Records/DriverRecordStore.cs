@@ -15,7 +15,7 @@ namespace Modulix.Modules.Logistics.Records;
 /// "Tümü" olan kullanıcı kurar, değiştirir ya da kaldırır.
 /// Liste kişinin adına göre sıralanır ve kişinin adı, soyadı, telefonu ve e-postasıyla aranır.
 /// </summary>
-internal sealed class DriverRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<Driver>(context), IRecordLabelProvider
+internal sealed partial class DriverRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<Driver>(context), IRecordLabelProvider
 {
     /// <summary>Sürücüyü başka listelerde (süreli belge) kişinin adı soyadıyla tanıtır.</summary>
     public async Task<IReadOnlyDictionary<Guid, string>> LabelsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)

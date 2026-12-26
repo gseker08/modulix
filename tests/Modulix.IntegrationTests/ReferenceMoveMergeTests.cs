@@ -7,7 +7,6 @@ using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Modules.Fleet;
 using Modulix.Modules.Marketing.Domain;
-using Modulix.Modules.Orders.Domain;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Contracts;
 using Modulix.Shared.Crm;
@@ -23,8 +22,8 @@ namespace Modulix.IntegrationTests;
 
 /// <summary>
 /// ADR-0013: firma/kişi birleştirmede başka modüllerin ortak kayda başvuruları (Destek, Sipariş, Sözleşme, Filo; Pazarlama için
-/// aşağıdaki <see cref="CampaignRunTests"/> parçası) hedefe taşınır, sürüm artar, kopyalanmış bilgiler değişmez; taşıyıcısı olmayan
-/// modül başvurusu birleştirmeyi engeller.
+/// aşağıdaki <see cref="CampaignRunTests"/> parçası) hedefe taşınır, sürüm artar, kopyalanmış bilgiler değişmez. Muhasebe, İK,
+/// Lojistik ve Depo ile çakışma engelleri <see cref="ReferenceMoveBlockerTests"/> içindedir.
 /// </summary>
 public class ReferenceMoveMergeTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
@@ -49,12 +48,12 @@ public class ReferenceMoveMergeTests(ModulixApiFactory factory) : IClassFixture<
     {
         var (tenant, admin) = await SetUpAsync();
         using var client = await LoginAsync(admin);
-        var firms = await FirmsWithReferencesAsync(client, tenant.Id, "A");
+        var firms = await FirmsWithReferencesAsync(client, "A");
 
         // Başka tenant'ın aynı türden kayıtları ne sayılır ne değişir.
-        var (foreignTenant, foreignAdmin) = await SetUpAsync();
+        var (_, foreignAdmin) = await SetUpAsync();
         using var foreign = await LoginAsync(foreignAdmin);
-        var other = await FirmsWithReferencesAsync(foreign, foreignTenant.Id, "B");
+        var other = await FirmsWithReferencesAsync(foreign, "B");
         var foreignBefore = await ReadAllAsync(foreign, other.Refs);
 
         var before = await ReadAllAsync(client, firms.Refs);
@@ -113,7 +112,7 @@ public class ReferenceMoveMergeTests(ModulixApiFactory factory) : IClassFixture<
     {
         var (tenant, admin) = await SetUpAsync();
         using var client = await LoginAsync(admin);
-        var firms = await FirmsWithReferencesAsync(client, tenant.Id, "Y");
+        var firms = await FirmsWithReferencesAsync(client, "Y");
         var before = await ReadAllAsync(client, firms.Refs);
         var request = await MergeRequestAsync(client, Companies, firms.Source.Id, firms.Target.Id);
 
@@ -157,27 +156,7 @@ public class ReferenceMoveMergeTests(ModulixApiFactory factory) : IClassFixture<
         Assert.Contains("1 yönlendirme kuralı", body.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
     }
 
-    [Fact]
-    public async Task A_reference_from_a_module_without_a_mover_still_blocks_the_merge()
-    {
-        var (tenant, admin) = await SetUpAsync();
-        await factory.SetModuleAsync(tenant.Id, "accounting", enabled: true);
-        using var client = await LoginAsync(admin);
-        var firms = await FirmsWithReferencesAsync(client, tenant.Id, "E");
-        await CreateRecordAsync(client, "accounting.account", new JsonObject { ["partyId"] = firms.Source.PartyId.ToString(), ["isCustomer"] = true });
-        var before = await ReadAllAsync(client, firms.Refs);
-        var request = await MergeRequestAsync(client, Companies, firms.Source.Id, firms.Target.Id);
-
-        var preview = await PostAsync<MergePreviewDto>(client, $"{Companies}/{firms.Target.Id}/merge/preview", request);
-        Assert.Contains("taşınamıyor", Assert.Single(preview.Blockers));
-        var refused = await client.PostAsJsonAsync($"{Companies}/{firms.Target.Id}/merge", request);
-
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
-        AssertUnchanged(before, await ReadAllAsync(client, firms.Refs));
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Companies}/{firms.Source.Id}")).StatusCode);
-    }
-
-    private async Task<Firms> FirmsWithReferencesAsync(HttpClient client, Guid tenantId, string prefix)
+    private async Task<Firms> FirmsWithReferencesAsync(HttpClient client, string prefix)
     {
         var target = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest($"{prefix} Hedef A.Ş."));
         var source = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest($"{prefix} Kaynak A.Ş."));
@@ -185,7 +164,7 @@ public class ReferenceMoveMergeTests(ModulixApiFactory factory) : IClassFixture<
 
         var ticket = await CreateAsync<TicketDto>(client, "/api/support/tickets", new SaveTicketRequest(Subject: "Firma talebi", PartyId: party));
         var (sla, rule) = await CreateSlaAndRoutingAsync(client, party, prefix);
-        var order = await CreateOrderForPartyAsync(client, tenantId, party, prefix);
+        var order = await CreateOrderAsync(client, source.Id);
         var contract = await CreateAsync<ContractDto>(client, "/api/contracts/contracts", new SaveContractRequest("Firma sözleşmesi", party));
         var contractParty = await CreateAsync<ContractPartyDto>(client, "/api/contracts/contract-parties",
             new SaveContractPartyRequest(contract.Id, "Customer", PartyId: party));
@@ -224,22 +203,6 @@ public class ReferenceMoveMergeTests(ModulixApiFactory factory) : IClassFixture<
         var rule = await CreateAsync<RoutingRuleDto>(client, "/api/support/routing-rules",
             new SaveRoutingRuleRequest(Name: $"{prefix} kuralı", PartyId: partyId, QueueId: queue.Id));
         return (sla.Id, rule.Id);
-    }
-
-    /// <summary>
-    /// Kaynak firmaya bağlı sipariş. CRM firma birleştirmesi teklifleri henüz taşımadığı (teklifli firma birleşemediği) için teklif başka
-    /// bir firmada açılır, siparişin tarafı sonra doğrudan veritabanında kaynağa çevrilir.
-    /// </summary>
-    private async Task<OrderDto> CreateOrderForPartyAsync(HttpClient client, Guid tenantId, Guid partyId, string prefix)
-    {
-        var quoting = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest($"{prefix} Teklif A.Ş."));
-        var order = await CreateOrderAsync(client, quoting.Id);
-        using var scope = factory.OpenScope(tenantId);
-        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
-        var row = await db.Set<SalesOrder>().SingleAsync(o => o.Id == order.Id);
-        db.Entry(row).Property(o => o.PartyId).CurrentValue = partyId;
-        await db.SaveChangesAsync();
-        return order;
     }
 
     /// <summary>Sipariş yalnızca kabul edilmiş tekliften oluşur (ADR-0023).</summary>

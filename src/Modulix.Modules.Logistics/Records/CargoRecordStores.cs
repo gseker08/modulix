@@ -206,7 +206,7 @@ internal abstract class CargoRecordStore<TEntity>(LogisticsStoreContext context)
 /// Taşıma talebi deposu (ADR-0038 K6, dilim 4). Elle (kaynak <c>manual</c>) ya da API'den (<c>api</c>) açılır; dış referans kaynak içinde tekildir.
 /// Yalnızca "Yeni" talep düzenlenir; onay, ret ve iptal iş akışı komutudur (<see cref="Lifecycle.LogisticsWorkflow"/>).
 /// </summary>
-internal sealed class TransportRequestRecordStore(LogisticsStoreContext context) : CargoRecordStore<TransportRequest>(context)
+internal sealed partial class TransportRequestRecordStore(LogisticsStoreContext context) : CargoRecordStore<TransportRequest>(context)
 {
     public override string EntityKey => LogisticsModule.Entities.TransportRequest;
 
@@ -324,7 +324,7 @@ internal static class OrderTransportRequests
 /// Yükleme başlayana kadar (Planlama bekliyor, Planlandı) yük ve tarih alanları düzeltilebilir; durum iş akışı komutudur. Planlama sefer atamasıdır
 /// (dilim 5): atanan sevkiyat "Planlandı" olur ve sefere bağlanır, seferden çıkarılan "Planlama bekliyor"a döner.
 /// </summary>
-internal sealed class ShipmentRecordStore(LogisticsStoreContext context) : CargoRecordStore<Shipment>(context)
+internal sealed partial class ShipmentRecordStore(LogisticsStoreContext context) : CargoRecordStore<Shipment>(context)
 {
     public override string EntityKey => LogisticsModule.Entities.Shipment;
 
