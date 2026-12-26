@@ -61,6 +61,8 @@ internal sealed class PayrollPeriodConfiguration : IEntityTypeConfiguration<Payr
         builder.Property(p => p.Status).HasMaxLength(20).IsUnicode(false).IsRequired();
         builder.Property(p => p.Notes).HasMaxLength(PayrollPeriod.NotesMaxLength);
         builder.Property(p => p.CancelReason).HasMaxLength(PayrollPeriod.CancelReasonMaxLength);
+        builder.Property(p => p.PaymentMethod).HasMaxLength(10).IsUnicode(false);
+        builder.Property(p => p.PaymentUndoReason).HasMaxLength(PayrollPeriod.CancelReasonMaxLength);
         builder.ToTable(t => t.HasCheckConstraint("CK_PayrollPeriods_Month", "[Month] BETWEEN 1 AND 12"));
 
         builder.HasOne<PayrollParameterSet>().WithMany().HasForeignKey(p => new { p.TenantId, p.ParameterSetId })

@@ -60,6 +60,8 @@ internal static class PayrollEndpoints
             Respond(await workflow.CancelSalaryCardAsync(id, request.Version, request.Reason, ct)))
             .RequirePermission(HrModule.Permissions.PayrollManage);
 
+        PayrollPaymentEndpoints.Map(group);
+
         // Mevzuat şablonu: değerleri döner, kayıt açmaz; kullanıcı düzenleyip genel kayıt ucuyla kaydeder.
         group.MapPost("/parameter-sets/template/preview", (PayrollTemplateRequest request) =>
         {
@@ -124,7 +126,7 @@ internal static class PayrollEndpoints
             ? Results.File(result.Value!.Content, "application/pdf", result.Value.FileName)
             : RecordProblems.ToProblem(result.Error!);
 
-    private static IResult Respond<T>(RecordResult<T> result) =>
+    internal static IResult Respond<T>(RecordResult<T> result) =>
         result.IsSuccess
             ? result.Value is RecordData data
                 ? Results.Ok(new RecordResponse(data.EntityKey, data.Id, data.Version, data.Values))
