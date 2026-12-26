@@ -176,7 +176,7 @@ internal sealed class ExpenseJournalPoster(
         }
         catch (RecordValidationException ex)
         {
-            return ExpenseJournalResult.Failed(AutoJournal.ErrorField, ex.Errors[0].Message, ex.Errors[0].MessageKey);
+            return ExpenseJournalResult.Failed(AutoJournal.ErrorField, ex.Errors[0].Message, ex.Errors[0].MessageKey, ex.Errors[0].MessageArgs);
         }
     }
 
@@ -203,7 +203,7 @@ internal sealed class ExpenseJournalPoster(
     private static ExpenseJournalResult Skip(ServerMessage message) => ExpenseJournalResult.Skipped(message.Text, message.Key);
 
     private static ExpenseJournalResult Fail(ServerMessage message) =>
-        ExpenseJournalResult.Failed(AutoJournal.ErrorField, message.Text, message.Key);
+        ExpenseJournalResult.Failed(AutoJournal.ErrorField, message.Text, message.Key, message.Args);
 
     /// <summary>Fiş satırları: borç gider (brüt - KDV) ve indirilecek KDV, alacak karşı hesap (brüt); sıfır tutarlı satır yazılmaz.</summary>
     internal static IReadOnlyList<AutoLine> Lines(ExpenseJournalRequest r, string expense, string tax, string counter)

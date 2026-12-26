@@ -59,6 +59,9 @@ public sealed record ExpenseJournalResult
     /// <summary>İletinin sözlük anahtarı; boşsa ileti olduğu gibi gösterilir.</summary>
     public string? MessageKey { get; private init; }
 
+    /// <summary>Sözlük iletisindeki yer tutucuların değerleri (ör. eksik hesabın kodu); çağıran iletiyi yeniden kurarken birlikte verir.</summary>
+    public IReadOnlyList<object?> MessageArgs { get; private init; } = [];
+
     /// <summary>Failed: hatalı alan (ör. "journal").</summary>
     public string? Field { get; private init; }
 
@@ -68,8 +71,8 @@ public sealed record ExpenseJournalResult
     public static ExpenseJournalResult Skipped(string reason, string? messageKey = null) =>
         new() { Outcome = ExpenseJournalOutcome.Skipped, Message = reason, MessageKey = messageKey };
 
-    public static ExpenseJournalResult Failed(string field, string message, string? messageKey = null) =>
-        new() { Outcome = ExpenseJournalOutcome.Failed, Field = field, Message = message, MessageKey = messageKey };
+    public static ExpenseJournalResult Failed(string field, string message, string? messageKey = null, IReadOnlyList<object?>? messageArgs = null) =>
+        new() { Outcome = ExpenseJournalOutcome.Failed, Field = field, Message = message, MessageKey = messageKey, MessageArgs = messageArgs ?? [] };
 }
 
 public enum ExpenseJournalOutcome

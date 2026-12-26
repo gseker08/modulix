@@ -166,7 +166,7 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
     {
         if (journal.Outcome == ExpenseJournalOutcome.Failed)
         {
-            ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
+            ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey, [.. journal.MessageArgs]);
             throw new RecordValidationException([new RecordFieldError(journal.Field ?? "journal", message)]);
         }
     }
