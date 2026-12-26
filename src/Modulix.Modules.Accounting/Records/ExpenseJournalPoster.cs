@@ -26,6 +26,17 @@ internal sealed class ExpenseJournalPoster(
             return Skip(AccountingMessages.Journal.ExpenseSkippedModule);
         }
 
+        // Geçerli fiş başka tutar ya da tarihle duruyorsa (ör. tutar muhasebe yazılamıyorken silinmiş, ters kayıt atlanmış) eskisi terslenir, yenisi yazılır.
+        bool stale = await store.Data.Set<JournalEntry>().AsNoTracking().AnyAsync(
+            e => e.Source == request.Source && e.SourceId == request.SourceId && e.Status == JournalEntry.Statuses.Posted && e.ReversalOfId == null
+                && (e.TotalDebit != request.GrossAmount || e.EntryDate != request.EntryDate),
+            cancellationToken);
+        if (stale)
+        {
+            await ReverseEntriesAsync(request.Source, request.SourceId, AccountingMessages.Journal.ExpenseReplaced.Text, cancellationToken);
+            return await WriteAsync(request, checkExisting: false, cancellationToken);
+        }
+
         return await WriteAsync(request, checkExisting: true, cancellationToken);
     }
 
