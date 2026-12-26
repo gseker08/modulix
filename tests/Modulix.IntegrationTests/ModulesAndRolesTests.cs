@@ -159,6 +159,11 @@ public class ModulesAndRolesTests(ModulixApiFactory factory) : IClassFixture<Mod
         var operations = closed.Single(t => t.Key == "logistics.operations");
         var created = await clientB.PostAsJsonAsync("/api/roles", new SaveRoleRequest("Operasyon", operations.Permissions));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        // Sipariş sonradan açılsa da var olan role izin eklenmez (geri doldurma yok).
+        await factory.SetModuleAsync(withoutOrders.Id, "orders", enabled: true);
+        var existing = (await clientB.GetFromJsonAsync<List<RoleDto>>("/api/roles"))!.Single(r => r.Name == "Operasyon");
+        Assert.Equal(operations.Permissions.Order(StringComparer.Ordinal), existing.Permissions.Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -302,6 +302,15 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
         Assert.True(fromQuote.StatusCode == HttpStatusCode.Created, await fromQuote.Content.ReadAsStringAsync());
         OrderDto pending = await TransitionAsync(sales, (await fromQuote.Content.ReadFromJsonAsync<OrderDto>())!.Id, "submit-for-approval");
 
+        // Tutar farkı taşıyan gerçek bir değişiklik talebi: liste denetimleri boş veriyle geçmesin.
+        Guid removedLineId = await factory.ScalarAsync<Guid>(s.Tenant.Id,
+            "SELECT Id FROM orders.OrderLines WHERE TenantId = @t AND OrderId = @o AND Name = N'Kurulum'", ("@t", s.Tenant.Id), ("@o", order.Id));
+        HttpResponseMessage changeResponse = await sales.PostAsJsonAsync($"/api/orders/orders/{order.Id}/change-requests",
+            new OrderChangeRequestInputDto("Kurulum istenmiyor", Lines: [new OrderLineChangeDto(removedLineId, 0m)]));
+        Assert.True(changeResponse.StatusCode == HttpStatusCode.Created, await changeResponse.Content.ReadAsStringAsync());
+        OrderChangeRequestDto change = (await changeResponse.Content.ReadFromJsonAsync<OrderChangeRequestDto>())!;
+        Assert.Equal(-5827.61m, change.NetDelta);
+
         List<RoleTemplateDto> templates = (await admin.GetFromJsonAsync<List<RoleTemplateDto>>("/api/roles/templates"))!;
         foreach (string key in new[] { "logistics.operations", "logistics.manager" })
         {
@@ -325,6 +334,14 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
 
             await AssertNoOrderAmountsAsync(client, order.Id);
 
+            OrderChangeRequestDto seen = Assert.Single((await client.GetFromJsonAsync<List<OrderChangeRequestDto>>($"/api/orders/orders/{order.Id}/change-requests"))!);
+            Assert.Equal((change.Id, (decimal?)null, (decimal?)null), (seen.Id, seen.NetDelta, seen.TaxDelta));
+            Assert.Contains(change.Id.ToString(), await client.GetStringAsync("/api/records/orders.change-request"));
+
+            // Rapor merkezi izni olmayan şablon rolü CSV dışa aktaramaz.
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/reports/exports",
+                new ExportReportRequest(new() { Dataset = "orders.orders", Columns = ["number"] }, "Siparişler"))).StatusCode);
+
             JsonNode job = (await client.GetFromJsonAsync<JsonNode>($"/api/orders/operation-jobs?orderId={order.Id}"))!["items"]![0]!;
             using ByteArrayContent file = new([0x25, 0x50, 0x44, 0x46]);
             file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
@@ -334,6 +351,11 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
                 ("oluştur", await client.PostAsJsonAsync("/api/orders/orders", new SaveOrderRequest(0, Title: "Yeni"))),
                 ("düzenle", await client.PutAsJsonAsync($"/api/orders/orders/{order.Id}", new SaveOrderRequest(order.Version, Title: "Değişti"))),
                 ("onayla", await client.PostAsJsonAsync($"/api/orders/orders/{pending.Id}/approve", new OrderTransitionRequest(pending.Version))),
+                ("değişiklik önizleme", await client.PostAsJsonAsync($"/api/orders/orders/{order.Id}/change-requests/preview",
+                    new OrderChangeRequestInputDto("Deneme", Lines: [new OrderLineChangeDto(removedLineId, 0m)]))),
+                ("değişiklik talebi", await client.PostAsJsonAsync($"/api/orders/orders/{order.Id}/change-requests",
+                    new OrderChangeRequestInputDto("Deneme", Lines: [new OrderLineChangeDto(removedLineId, 0m)]))),
+                ("değişiklik onayı", await client.PostAsJsonAsync($"/api/orders/change-requests/{change.Id}/approve", new DecideOrderChangeRequest(change.Version))),
                 ("teslimat planla", await client.PostAsJsonAsync($"/api/orders/orders/{order.Id}/deliveries",
                     new PlanDeliveryRequest(Tomorrow.AddDays(6), [new QuantityDto(line.LineId, 1m)]))),
                 ("teslimat eylemi", await client.PostAsJsonAsync($"/api/orders/deliveries/{delivery.Id}/fail", new DeliveryActionRequest(delivery.Version, Reason: "Adres kapalı"))),
@@ -371,6 +393,36 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
             }
         }
 
+        // CSV dışa aktarma izni eklenen Lojistik kullanıcısı da dosyada tutar göremez.
+        ModulixUser exporter = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id,
+            [.. templates.Single(t => t.Key == "logistics.manager").Permissions, CoreModule.Permissions.ReadReports, CoreModule.Permissions.ExportReports], exporter);
+        ModulixUser financeExporter = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id,
+            [OrdersRead, FinancialsRead, CoreModule.Permissions.ReadReports, CoreModule.Permissions.ExportReports], financeExporter);
+        using HttpClient exportClient = await LoginAsync(exporter);
+        using HttpClient financeClient = await LoginAsync(financeExporter);
+        ReportSpecDto withAmounts = new() { Dataset = "orders.orders", Columns = ["number", "netTotal", "grossTotal"] };
+
+        // Denetimin boşa geçmediği: tutar izni olanın dosyasında aynı değer bulunur.
+        Assert.Contains("20690.19", await ExportCsvAsync(financeClient, withAmounts));
+        // Tutar sütunu ve tutar toplamı istenen dışa aktarma reddedilir; tutarsız sütunlarla dosya üretilir ve tutar içermez.
+        foreach (ReportSpecDto spec in new ReportSpecDto[]
+        {
+            withAmounts,
+            new() { Dataset = "orders.orders", Groups = [new() { Field = "status" }], Measures = [new() { Field = "grossTotal", Aggregation = "sum" }] },
+        })
+        {
+            HttpResponseMessage denied = await exportClient.PostAsJsonAsync("/api/reports/exports", new ExportReportRequest(spec, "Siparişler"));
+            string deniedJson = await denied.Content.ReadAsStringAsync();
+            Assert.True(denied.StatusCode == HttpStatusCode.Forbidden, deniedJson);
+            AssertNoAmountValue(deniedJson);
+        }
+
+        string csv = await ExportCsvAsync(exportClient, new() { Dataset = "orders.orders", Columns = ["number", "title", "status"] });
+        Assert.Contains(order.Number, csv);
+        AssertNoAmountValue(csv);
+
         // Başka firmanın Lojistik kullanıcısı aynı şablonla A'nın sipariş ve teslimatına erişemez.
         using HttpClient adminB = await LoginAsync(b.Admin);
         RoleTemplateDto templateB = (await adminB.GetFromJsonAsync<List<RoleTemplateDto>>("/api/roles/templates"))!.Single(t => t.Key == "logistics.operations");
@@ -388,7 +440,7 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
         {
             "/api/orders/orders", $"/api/orders/orders/{orderId}", $"/api/records/orders.order/{orderId}", $"/api/orders/order-lines?orderId={orderId}",
             $"/api/orders/orders/{orderId}/history", $"/api/orders/orders/{orderId}/fulfillment", $"/api/orders/orders/{orderId}/handover",
-            $"/api/orders/orders/{orderId}/change-requests",
+            $"/api/orders/orders/{orderId}/change-requests", "/api/records/orders.change-request", "/api/orders/summary",
         })
         {
             HttpResponseMessage response = await client.GetAsync(url);
@@ -401,10 +453,21 @@ public class TransportRequestFromOrderTests(ModulixApiFactory factory) : IClassF
         Assert.Equal((null, null, null), (order.NetTotal, order.TaxTotal, order.GrossTotal));
     }
 
+    /// <summary>CSV dışa aktarır ve indirir; ondalık ayırıcı tutar aramasında fark etmesin diye virgül noktaya çevrilir.</summary>
+    private static async Task<string> ExportCsvAsync(HttpClient client, ReportSpecDto spec)
+    {
+        HttpResponseMessage created = await client.PostAsJsonAsync("/api/reports/exports", new ExportReportRequest(spec, "Siparişler"));
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        ReportExportDto export = (await created.Content.ReadFromJsonAsync<ReportExportDto>())!;
+        HttpResponseMessage download = await client.GetAsync($"/api/reports/exports/{export.Id}/download");
+        Assert.True(download.StatusCode == HttpStatusCode.OK, await download.Content.ReadAsStringAsync());
+        return (await download.Content.ReadAsStringAsync()).Replace(',', '.');
+    }
+
     /// <summary>Teklifteki birim fiyatlar ile bunlardan doğan net ve genel toplam yanıtta hiç geçmez (alan adları boş değerle dönebilir).</summary>
     private static void AssertNoAmountValue(string json)
     {
-        foreach (string amount in new[] { "7431.29", "5827.61", "14862.58", "20690.19", "24828.2" })
+        foreach (string amount in new[] { "7431.29", "5827.61", "14862.58", "20690.19", "24828.2", "1165.52" })
         {
             Assert.DoesNotContain(amount, json, StringComparison.Ordinal);
         }
