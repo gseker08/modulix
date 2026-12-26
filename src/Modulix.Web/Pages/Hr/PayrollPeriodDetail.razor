@@ -8,6 +8,7 @@
 <PageTitle>@Heading · Modulix</PageTitle>
 
 @* Bordro dönemi (ADR-0063): Genel (özet ve eylemler), Çalışanlar (satır girdileri, ek ödeme ve kesinti kalemleri), Hesap (brütten nete önizleme).
+   Kilitli dönemde Genel sekmesinde maaş ödemesi ve muhasebe fişleri vardır (ödenmiş dönem iptal edilemez; önce ödeme geri alınır).
    Yalnızca taslak dönem düzenlenir; kilitte ücret ve hesap sonuçları satıra donar. Kilit geri alınmaz, düzeltme iptal + yeni dönemledir.
    Hesap mevzuat tablosundaki değerlerle yapılır ve resmi bordro yerine geçmez. *@
 <AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.PayrollView">
@@ -46,7 +47,11 @@
             {
                 <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="DownloadPayslipsAsync"><AppIcon Name="download" Size="16" /> @Texts.Get("hr.payroll.action.payslips")</button>
             }
-            @if (Status != "cancelled" && CanManage && !cancelling)
+            @if (Status == "locked" && CanListBank)
+            {
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="DownloadBankListAsync"><AppIcon Name="download" Size="16" /> @Texts.Get("hr.payroll.payment.bank-list")</button>
+            }
+            @if (Status != "cancelled" && CanManage && !cancelling && payment?.PaidOn is null)
             {
                 <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="StartCancel"><AppIcon Name="x" Size="16" /> @Texts.Get("hr.payroll.action.cancel")</button>
             }
@@ -61,6 +66,11 @@
                 </div>
             </div>
             <ConfirmBox Text="@Texts.Get("hr.payroll.cancel.confirm", Heading)" ConfirmLabel="@Texts.Get("hr.payroll.action.cancel")" Busy="busy" Confirm="CancelAsync" Cancel="() => cancelling = false" />
+        }
+
+        @if (payment?.MissingIban is { Count: > 0 } missingIban)
+        {
+            <div class="alert alert-warning" role="status">@Texts.Get("hr.payroll.payment.missing-iban", string.Join(", ", missingIban))</div>
         }
 
         <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("hr.payroll.period.sections")" Changed="TabChangedAsync" />
@@ -85,6 +95,77 @@
                     }
                 </dl>
             </FormSection>
+
+            @if (Status == "locked" && payment is not null)
+            {
+                <FormSection Title="@Texts.Get("hr.payroll.payment.title")" Icon="coins">
+                    <dl class="summary-facts">
+                        <div>
+                            <dt>@Texts.Get("common.field.status")</dt>
+                            <dd><span class="badge @(payment.PaidOn is null ? "stage-negotiation" : "status-customer")">@Texts.Get(payment.PaidOn is null ? "hr.payroll.payment.unpaid" : "hr.payroll.payment.paid")</span></dd>
+                        </div>
+                        @if (payment.PaidOn is { } paidOn)
+                        {
+                            <div><dt>@Texts.Get("hr.payroll.payment.date")</dt><dd>@HrLabels.Date(paidOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))</dd></div>
+                            <div><dt>@Texts.Get("hr.payroll.payment.method")</dt><dd>@MethodLabel(payment.Method)</dd></div>
+                        }
+                        @if (payment.AccountingAvailable)
+                        {
+                            <div><dt>@Texts.Get("hr.payroll.payment.accrual-entry")</dt><dd>@EntryLabel(payment.Accrual)</dd></div>
+                            <div><dt>@Texts.Get("hr.payroll.payment.payment-entry")</dt><dd>@EntryLabel(payment.Payment)</dd></div>
+                        }
+                    </dl>
+
+                    @if (CanManage)
+                    {
+                        @if (payment.PaidOn is null)
+                        {
+                            <div class="form-grid">
+                                <div class="span-3">
+                                    <label class="form-label required" for="pd-paid-on">@Texts.Get("hr.payroll.payment.date")</label>
+                                    <input id="pd-paid-on" class="form-control" type="date" required aria-required="true" @bind="paidOnInput" />
+                                    <FieldError Field="paidOn" Errors="paymentErrors" />
+                                </div>
+                                <div class="span-3">
+                                    <label class="form-label required" for="pd-method">@Texts.Get("hr.payroll.payment.method")</label>
+                                    <select id="pd-method" class="form-select" @bind="methodInput">
+                                        <option value="bank">@MethodLabel("bank")</option>
+                                        <option value="cash">@MethodLabel("cash")</option>
+                                    </select>
+                                    <FieldError Field="method" Errors="paymentErrors" />
+                                </div>
+                            </div>
+                        }
+
+                        @if (undoing)
+                        {
+                            <div class="form-grid">
+                                <div class="span-6">
+                                    <label class="form-label required" for="pd-undo-reason">@Texts.Get("hr.payroll.payment.undo-reason")</label>
+                                    <input id="pd-undo-reason" class="form-control" maxlength="500" @bind="undoReason" @bind:event="oninput" />
+                                    <FieldError Field="reason" Errors="paymentErrors" />
+                                </div>
+                            </div>
+                            <ConfirmBox Text="@Texts.Get("hr.payroll.payment.undo-confirm", Heading)" ConfirmLabel="@Texts.Get("hr.payroll.payment.undo")" Busy="busy" Confirm="UndoPaymentAsync" Cancel="() => undoing = false" />
+                        }
+
+                        <div class="list-toolbar">
+                            @if (payment.CanGenerate)
+                            {
+                                <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="GenerateAsync"><AppIcon Name="file-text" Size="16" /> @Texts.Get("hr.payroll.payment.generate")</button>
+                            }
+                            @if (payment.PaidOn is null)
+                            {
+                                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="PayAsync"><AppIcon Name="check-circle" Size="16" /> @Texts.Get("hr.payroll.payment.mark")</button>
+                            }
+                            else if (!undoing)
+                            {
+                                <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="StartUndo"><AppIcon Name="x" Size="16" /> @Texts.Get("hr.payroll.payment.undo")</button>
+                            }
+                        </div>
+                    }
+                </FormSection>
+            }
         </TabPanel>
 
         <TabPanel State="tabs" Key="lines">
@@ -418,6 +499,12 @@
     private bool dirty;
     private bool busy;
     private bool cancelling;
+    private PayrollPaymentDto? payment;
+    private IReadOnlyDictionary<string, string[]>? paymentErrors;
+    private DateOnly? paidOnInput = DateOnly.FromDateTime(DateTime.Today);
+    private string methodInput = "bank";
+    private string? undoReason;
+    private bool undoing;
 
     [Parameter] public Guid Id { get; set; }
 
@@ -426,6 +513,9 @@
     private bool Draft => Status == "draft";
 
     private bool CanManage => Session.Can(HrAccess.PayrollManage);
+
+    /// <summary>Banka listesi IBAN taşır: dışa aktarma, bordro okuma ve özlük izni birlikte gerekir.</summary>
+    private bool CanListBank => Session.Can(HrAccess.PayrollExport) && Session.Can(HrAccess.PayrollView) && Session.Can(HrAccess.EmployeesPersonal);
 
     private string Heading => period is null ? Texts.Get("nav.app.hr.payroll-periods") : PayrollLabels.Period(WarehouseLabels.Number(period, "year"), WarehouseLabels.Number(period, "month"));
 
@@ -466,6 +556,20 @@
         var result = await Api.GetAsync<RecordResponse>($"{PayrollLabels.PeriodUrl}/{Id}");
         period = result.Value;
         message = result.Error;
+        await LoadPaymentAsync();
+    }
+
+    private async Task LoadPaymentAsync()
+    {
+        if (Status != "locked")
+        {
+            payment = null;
+            return;
+        }
+
+        var result = await Api.GetAsync<PayrollPaymentDto>($"/api/hr/payroll/periods/{Id}/payment");
+        payment = result.Value;
+        message = result.Error ?? message;
     }
 
     private async Task LoadLinesAsync(int pageNumber)
@@ -562,7 +666,8 @@
             period = result.Value;
             editing = false;
             Toasts.Success(Texts.Get("hr.payroll.lock.done"));
-            ShowJournalNote("hr.payroll.lock.journal-posted");
+            ShowJournalNote("hr.payroll.lock.journal-posted", "hr.payroll.lock.journal-skipped");
+            await LoadPaymentAsync();
             await LoadLinesAsync(1);
             return;
         }
@@ -570,8 +675,11 @@
         message = result.Error;
     }
 
-    /// <summary>Kilit ve iptal yanıtındaki muhasebe fişi bilgisini bildirir (yanıtta "journal" yoksa muhasebe bağlı değildir).</summary>
-    private void ShowJournalNote(string postedKey)
+    /// <summary>
+    /// Kilit, iptal, ödeme ve geri alma yanıtındaki muhasebe fişi bilgisini bildirir (yanıtta "journal" yoksa muhasebe bağlı değildir).
+    /// Atlama metni verilmeyen eylemde (ters kayıt) yalnızca yazılan fiş bildirilir.
+    /// </summary>
+    private void ShowJournalNote(string postedKey, string? skippedKey = null)
     {
         if (period?.Values["journal"] is not System.Text.Json.Nodes.JsonObject info)
         {
@@ -582,11 +690,120 @@
         {
             Toasts.Info(Texts.Get(postedKey, (string?)info["number"] ?? string.Empty));
         }
-        else if (postedKey == "hr.payroll.lock.journal-posted")
+        else if (skippedKey is not null)
         {
-            string reason = (string?)info["reasonKey"] is { } key ? Texts.GetOr(key, (string?)info["reason"] ?? string.Empty) : (string?)info["reason"] ?? string.Empty;
-            Toasts.Info(Texts.Get("hr.payroll.lock.journal-skipped", reason));
+            Toasts.Info(Texts.Get(skippedKey, Reason((string?)info["reasonKey"], (string?)info["reason"])));
         }
+    }
+
+    private static string Reason(string? key, string? text) => key is not null ? Texts.GetOr(key, text ?? string.Empty) : text ?? string.Empty;
+
+    private static string MethodLabel(string? method) => Texts.Get(method == "cash" ? "hr.payroll.payment.method-cash" : "hr.payroll.payment.method-bank");
+
+    private static string EntryLabel(PayrollJournalRefDto? entry) =>
+        entry is null ? Texts.Get("hr.payroll.payment.entry-none") : Texts.Get("hr.payroll.payment.entry-exists", entry.Number ?? string.Empty);
+
+    private async Task PayAsync()
+    {
+        busy = true;
+        message = null;
+        paymentErrors = null;
+        var result = await Api.PostAsync<RecordResponse>(
+            $"/api/hr/payroll/periods/{Id}/payment", new PayrollPaymentRequest(period!.Version, paidOnInput, methodInput));
+        busy = false;
+        if (result.IsSuccess)
+        {
+            period = result.Value;
+            Toasts.Success(Texts.Get("hr.payroll.payment.done"));
+            ShowJournalNote("hr.payroll.payment.journal-posted", "hr.payroll.payment.journal-skipped");
+            await LoadPaymentAsync();
+            return;
+        }
+
+        paymentErrors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private void StartUndo()
+    {
+        undoing = true;
+        undoReason = null;
+        paymentErrors = null;
+        message = null;
+    }
+
+    private async Task UndoPaymentAsync()
+    {
+        if (string.IsNullOrWhiteSpace(undoReason))
+        {
+            message = Texts.Get("hr.payroll.reason-required");
+            return;
+        }
+
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<RecordResponse>(
+            $"/api/hr/payroll/periods/{Id}/payment/cancel", new { version = period!.Version, reason = undoReason.Trim() });
+        busy = false;
+        if (result.IsSuccess)
+        {
+            period = result.Value;
+            undoing = false;
+            Toasts.Success(Texts.Get("hr.payroll.payment.undo-done"));
+            ShowJournalNote("hr.payroll.payment.journal-reversed");
+            await LoadPaymentAsync();
+            return;
+        }
+
+        paymentErrors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private async Task GenerateAsync()
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<PayrollJournalGenerationDto>($"/api/hr/payroll/periods/{Id}/journal", new { });
+        busy = false;
+        if (result.Value is not { } generated)
+        {
+            message = result.Error;
+            return;
+        }
+
+        ShowOutcome(generated.Accrual, "hr.payroll.lock.journal-posted", "hr.payroll.lock.journal-skipped");
+        if (generated.Payment is { } paymentOutcome)
+        {
+            ShowOutcome(paymentOutcome, "hr.payroll.payment.journal-posted", "hr.payroll.payment.journal-skipped");
+        }
+
+        await ReloadPeriodAsync();
+    }
+
+    private void ShowOutcome(PayrollJournalOutcomeDto outcome, string postedKey, string skippedKey)
+    {
+        if (outcome.Status == "posted")
+        {
+            Toasts.Info(Texts.Get(postedKey, outcome.Number ?? string.Empty));
+        }
+        else
+        {
+            Toasts.Info(Texts.Get(skippedKey, Reason(outcome.ReasonKey, outcome.Reason)));
+        }
+    }
+
+    private async Task DownloadBankListAsync()
+    {
+        busy = true;
+        var file = await Api.GetAsync<byte[]>($"/api/hr/payroll/periods/{Id}/bank-list.csv");
+        busy = false;
+        if (file.Value is not { } content)
+        {
+            message = file.Error;
+            return;
+        }
+
+        await Js.InvokeVoidAsync("modulixDownload", $"banka-odeme-{Heading.Replace(" / ", "-")}.csv", "text/csv", Convert.ToBase64String(content));
     }
 
     private void StartCancel()
@@ -614,6 +831,7 @@
             editing = false;
             Toasts.Success(Texts.Get("hr.payroll.cancel.done"));
             ShowJournalNote("hr.payroll.cancel.journal-reversed");
+            payment = null;
             calc = null;
             return;
         }

@@ -75,3 +75,10 @@ Bu hesap resmi bordro yerine geçmez; ekranda mali müşavir doğrulaması notu 
 - **Satır şeması** (kodlar `accounting.journal.map.payroll-*` ayarlarıyla değişir): borç 770 (toplam brüt + işveren SGK ve işsizlik payı); alacak 335 (net ücret; kesinti hesabı eşlenmemişse net + kesintiler), 360 (gelir vergisi + damga vergisi), 361 (işçi ve işveren SGK ile işsizlik primleri), kesinti hesabı eşlenmişse (ör. 196) kesintiler o hesaba alacak. Sıfır tutarlı satır yazılmaz.
 - **İptal:** kilitli dönem iptal edilince tahakkuk fişi aynı işlemde ters kayıtla sıfırlanır (gerekçe ters kayıt gerekçesidir; yanıtta `journal.status = posted`); fiş yoksa bir şey yapılmaz. Ters kayıt başarısızsa iptal de geri alınır. Ters kayıt, faturadaki iptal gibi, muhasebe sonradan salt okunur ya da otomatik fiş kapalı olsa da yazılır (açık kalan fiş dönemle çelişmesin diye bilinçli).
 - **Bilinen sınırlar:** tek fiş dönem toplamıdır; çalışan, masraf merkezi ya da departman kırılımı yoktur. Kilitten sonra yeniden hesap olmadığı için fiş düzeltmesi yalnızca iptal + yeni dönem ile yapılır.
+
+## Dilim 4: maaş ödemesi, ödeme fişi ve banka listesi (26 Aralık 2026)
+
+- **Karar:** ödeme dönem toplamı için tek seferde işaretlenir (çalışan başına ödeme yoktur). `hr.PayrollPeriods`'a boş geçilebilir `PaidOn`, `PaymentMethod`, `PaymentUndoReason` ve `JournalRequestedAt` eklenir; dönem durumu "kilitli" kalır, bu yüzden kümülatif matrah, pusula ve CSV değişmez.
+- **Sözleşme:** yeni `IPayrollPaymentJournalPoster` (`Accounting.Contracts`; mevcut arayüz değişmedi). Ödeme fişi güncel 335 ve banka/kasa eşlemesiyle yazılır (kaynak `payroll-payment`); atlama koşulları tahakkukla aynıdır ve tahakkuk fişi yoksa ödeme fişi yazılmaz.
+- **Eşzamanlılık:** ödeme, geri alma, fiş üretme ve dönem iptali dönem başına işlem kilidi alır (`hr.payroll-period:{dönem}`) ve dönemi kilitten sonra yeniden okur.
+- **Bilinen sınırlar:** dönemde yalnız son geri alma gerekçesi (`PaymentUndoReason`, en çok 500 karakter) tutulur ve yeniden ödemede temizlenir; geçmişi denetim kaydındadır. Ödeme fişi varsa gerekçe fişin ters kayıt gerekçesine de yazılır. Banka listesi banka dosyası biçimi değil, genel CSV'dir.
