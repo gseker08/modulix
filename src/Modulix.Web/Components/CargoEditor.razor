@@ -50,6 +50,17 @@
         </p>
     }
 
+    @if (FromOrderId is { } fromOrder)
+    {
+        <p class="text-muted" role="status">
+            <span class="badge">@Texts.Get("logistics.cargo-editor.from-order")</span>
+            @if (CanOpenOrder)
+            {
+                <a href="siparisler/@fromOrder/teslimat">@Texts.Get("logistics.cargo-editor.from-order-open")</a>
+            }
+        </p>
+    }
+
     @if (Record is not null)
     {
         <LogisticsActionsBar Kind="@Kind" Record="Record" Changed="ActionDoneAsync" />
@@ -322,6 +333,16 @@
 
     /// <summary>Teklif no ve bağlantı yalnızca kaynak okunabiliyorsa (CRM açık ve teklif okuma izni) gösterilir; yoksa yalnızca etiket.</summary>
     private bool CanOpenQuote => Session.IsModuleEnabled(CrmAccess.ModuleKey) && Session.Can(CrmAccess.QuotesRead);
+
+    /// <summary>Kaynağı sipariş olan talepte siparişin kimliği (dış referans: <c>{orderId:N}/{deliveryId:N}/{ek:N}</c>); yoksa null.</summary>
+    private Guid? FromOrderId =>
+        IsRequest && Record is { } r && WarehouseLabels.Text(r, "source") == "order"
+        && WarehouseLabels.Text(r, "externalRef") is { } reference && reference.Split('/')[0] is { } head && Guid.TryParseExact(head, "N", out var id)
+            ? id
+            : null;
+
+    /// <summary>Sipariş bağlantısı yalnızca Sipariş modülü açık ve sipariş okuma izni varsa gösterilir; yoksa yalnızca etiket.</summary>
+    private bool CanOpenOrder => Session.IsModuleEnabled(OrdersAccess.ModuleKey) && Session.Can(OrdersAccess.OrdersRead);
 
     protected override async Task OnParametersSetAsync()
     {

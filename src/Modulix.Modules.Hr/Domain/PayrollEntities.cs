@@ -102,6 +102,14 @@ public sealed class PayrollPeriod : HrCompanyScopedEntity
         public static IReadOnlyList<string> All { get; } = [Draft, Locked, Cancelled];
     }
 
+    public static class PaymentMethods
+    {
+        public const string Bank = "bank";
+        public const string Cash = "cash";
+
+        public static IReadOnlyList<string> All { get; } = [Bank, Cash];
+    }
+
     public int Year { get; internal set; }
 
     public int Month { get; internal set; }
@@ -118,6 +126,18 @@ public sealed class PayrollPeriod : HrCompanyScopedEntity
     public Guid? ParameterSetId { get; internal set; }
 
     public string? CancelReason { get; internal set; }
+
+    /// <summary>Maaşların ödendiği gün; doluysa dönem ödenmiştir (durum kilitli kalır).</summary>
+    public DateOnly? PaidOn { get; internal set; }
+
+    /// <summary>Ödeme yöntemi (<see cref="PaymentMethods"/>).</summary>
+    public string? PaymentMethod { get; internal set; }
+
+    /// <summary>Son ödeme geri almanın gerekçesi; dönem yeniden ödendiğinde temizlenir (denetim farkında görünür).</summary>
+    public string? PaymentUndoReason { get; internal set; }
+
+    /// <summary>Komutla en son eksik muhasebe fişi üretildiği an.</summary>
+    public DateTimeOffset? JournalRequestedAt { get; internal set; }
 }
 
 /// <summary>

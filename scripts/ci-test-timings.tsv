@@ -353,6 +353,7 @@ TenantIsolationTests	19.8
 TenantUsageTests	22.2
 TextBundleTests	34.4
 TransactionalFlowsTests	16.5
+TransportRequestFromOrderTests	45.0
 TransportRequestFromQuoteTests	21.2
 TripProfitabilityTests	78.7
 TwoFactorTests	35.3

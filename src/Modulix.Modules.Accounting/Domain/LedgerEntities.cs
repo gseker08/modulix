@@ -73,13 +73,14 @@ public sealed class JournalEntry : AccountingEntity
 
         /// <summary>Bordro dönemi tahakkuk fişi (İK; <c>SourceId</c> = dönem kimliği).</summary>
         public const string Payroll = "payroll";
+        public const string PayrollPayment = "payroll-payment";
         public const string Reversal = "reversal";
 
         /// <summary>Dönem sonu kur değerlemesi fişi ve ertesi günkü otomatik tersi (<c>SourceId</c> = değerleme kimliği, <c>SourceNumber</c> = değerleme tarihi).</summary>
         public const string FxRevaluation = "fx-revaluation";
         public const string FxRevaluationReversal = "fx-revaluation-reversal";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, SalesRefund, PurchaseRefund, Payroll, Reversal, FxRevaluation, FxRevaluationReversal];
+        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, SalesRefund, PurchaseRefund, Payroll, PayrollPayment, Reversal, FxRevaluation, FxRevaluationReversal];
 
         /// <summary>Kur değerlemesi fişi mi? Ters kaydı elle alınmaz; değerleme iptal edilir.</summary>
         public static bool IsFxRevaluation(string source) => source is FxRevaluation or FxRevaluationReversal;
