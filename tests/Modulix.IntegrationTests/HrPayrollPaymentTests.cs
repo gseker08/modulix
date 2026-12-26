@@ -922,6 +922,115 @@ public class HrPayrollPaymentTests(ModulixApiFactory factory) : IClassFixture<Mo
         }
     }
 
+    [Fact]
+    public async Task A_line_of_another_period_an_exceeded_partial_remaining_and_a_negative_net_line_are_rejected()
+    {
+        var s = await SetUpAsync(accounting: false);
+        using var admin = await LoginAsync(s.Admin);
+        var (period, bora, cem) = await TwoLinePeriodAsync(admin, s);
+        var other = await PostAsync(admin, Periods, new JsonObject { ["companyId"] = s.CompanyId.ToString(), ["year"] = 2026, ["month"] = 2 });
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"{Api}/periods/{other.Id}/fetch-employees", new { })).StatusCode);
+        Guid foreign = (await admin.GetFromJsonAsync<RecordPageResponse>($"{Lines}?periodId={other.Id}"))!.Items.First().Id;
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PayAsync(admin, period.Id, period.Version, PayDay, "bank", new(bora, 1m), new(foreign, 1m))).StatusCode);
+        var untouched = await StatusAsync(admin, period.Id);
+        Assert.Equal(("none", period.Version, 0), (untouched.State, untouched.Version, untouched.Payments.Count));
+
+        Guid first = await PaymentIdAsync(await PayAsync(admin, period.Id, period.Version, PayDay, "bank", new(bora, Net - 10m), new(cem, Net)));
+        long version = await VersionAsync(admin, period.Id);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PayAsync(admin, period.Id, version, PayDay, "bank", new PayrollPaymentLineAmount(bora, 10.01m))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PayAsync(admin, period.Id, version, PayDay, "bank", new PayrollPaymentLineAmount(cem, 0.01m))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await UndoAsync(admin, period.Id, version, new string('x', 501), first)).StatusCode);
+        var status = await StatusAsync(admin, period.Id);
+        Assert.Equal((version, 1, 10m), (status.Version, status.Payments.Count, status.Remaining));
+    }
+
+    [Fact]
+    public async Task A_bulk_payment_covers_every_remaining_line_with_one_entry_and_skips_negative_net()
+    {
+        var s = await SetUpAsync(accounting: true);
+        using var admin = await LoginAsync(s.Admin);
+        await PrepareAccountingAsync(admin, autoPost: true);
+        var (period, _, _) = await TwoLinePeriodAsync(admin, s);
+
+        Assert.Equal(HttpStatusCode.OK, (await PayAsync(admin, period.Id, period.Version, PayDay, "bank")).StatusCode);
+
+        var status = await StatusAsync(admin, period.Id);
+        Assert.Equal(("paid", 2 * Net, 0m), (status.State, status.Paid, status.Remaining));
+        Assert.Equal(2, Assert.Single(status.Payments).PeopleCount);
+        var entry = Assert.Single(await EntriesAsync(s), e => e.Source == JournalEntry.Sources.PayrollPayment);
+        Assert.Equal(2 * Net, entry.TotalDebit);
+    }
+
+    [Fact]
+    public async Task Payments_made_while_accounting_is_disabled_get_their_entries_once_after_it_is_enabled()
+    {
+        var s = await SetUpAsync(accounting: false);
+        using var admin = await LoginAsync(s.Admin);
+        var (period, bora, cem) = await TwoLinePeriodAsync(admin, s);
+        Guid first = await PaymentIdAsync(await PayAsync(admin, period.Id, period.Version, PayDay, "bank", new PayrollPaymentLineAmount(bora, 100m)));
+        Guid second = await PaymentIdAsync(
+            await PayAsync(admin, period.Id, await VersionAsync(admin, period.Id), PayDay.AddDays(1), "cash", new PayrollPaymentLineAmount(cem, 200m)));
+        Assert.Empty(await EntriesAsync(s));
+
+        await factory.SetModuleAsync(s.TenantId, AccountingAccess.ModuleKey, enabled: true);
+        await PrepareAccountingAsync(admin, autoPost: true);
+        Assert.True((await StatusAsync(admin, period.Id)).CanGenerate);
+        await GenerateAsync(admin, period.Id);
+        await GenerateAsync(admin, period.Id);
+
+        var entries = await EntriesAsync(s);
+        Assert.Equal(3, entries.Count);
+        Assert.Single(entries, e => e.Source == JournalEntry.Sources.Payroll);
+        Assert.Equal((100m, PayDay), entries.Where(e => e.SourceId == first).Select(e => (e.TotalDebit, e.EntryDate)).Single());
+        Assert.Equal((200m, PayDay.AddDays(1)), entries.Where(e => e.SourceId == second).Select(e => (e.TotalDebit, e.EntryDate)).Single());
+    }
+
+    [Fact]
+    public async Task A_terminated_employee_can_still_be_paid()
+    {
+        var s = await SetUpAsync(accounting: false);
+        using var admin = await LoginAsync(s.Admin);
+        var period = await LockedPeriodAsync(admin, s);
+        var employee = Assert.Single((await admin.GetFromJsonAsync<RecordPageResponse>(Employees))!.Items);
+        var terminated = await admin.PutAsJsonAsync($"{Employees}/{employee.Id}",
+            new RecordWriteRequest(new JsonObject { ["status"] = "terminated", ["terminationDate"] = "2026-01-31" }, employee.Version));
+        Assert.True(terminated.StatusCode == HttpStatusCode.OK, await terminated.Content.ReadAsStringAsync());
+
+        await PaymentIdAsync(await PayAsync(admin, period.Id, period.Version, PayDay, "bank"));
+        Assert.Equal("paid", (await StatusAsync(admin, period.Id)).State);
+    }
+
+    [Fact]
+    public async Task Payment_and_undo_leave_no_amount_or_iban_in_any_new_audit_entry_or_event()
+    {
+        var s = await SetUpAsync(accounting: false);
+        using var admin = await LoginAsync(s.Admin);
+        var (period, bora, _) = await TwoLinePeriodAsync(admin, s);
+
+        async Task<List<AuditEntryDto>> AuditsAsync() => [.. (await admin.GetFromJsonAsync<AuditPageResponse>("/api/audit?pageSize=100"))!.Items];
+        async Task<List<OutboxMessage>> EventsAsync()
+        {
+            using IServiceScope scope = factory.OpenScope(s.TenantId);
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            return await db.Set<OutboxMessage>().AsNoTracking().Where(m => m.TenantId == s.TenantId).ToListAsync();
+        }
+
+        HashSet<Guid> oldAudits = [.. (await AuditsAsync()).Select(e => e.Id)];
+        HashSet<Guid> oldEvents = [.. (await EventsAsync()).Select(e => e.Id)];
+        Guid partial = await PaymentIdAsync(await PayAsync(admin, period.Id, period.Version, PayDay, "bank", new PayrollPaymentLineAmount(bora, 75.50m)));
+        await PaymentIdAsync(await PayAsync(admin, period.Id, await VersionAsync(admin, period.Id), PayDay, "bank"));
+        Assert.Equal(HttpStatusCode.OK, (await UndoAsync(admin, period.Id, await VersionAsync(admin, period.Id), "Geri", partial)).StatusCode);
+
+        var audits = (await AuditsAsync()).Where(e => !oldAudits.Contains(e.Id)).ToList();
+        var events = (await EventsAsync()).Where(e => !oldEvents.Contains(e.Id)).ToList();
+        Assert.NotEmpty(audits);
+        Assert.NotEmpty(events);
+        Assert.All(audits, e => AssertNoAmountOrIban(JsonSerializer.SerializeToNode(e.Changes)));
+        Assert.All(events, m => AssertNoAmountOrIban(JsonNode.Parse(m.Payload)));
+    }
+
     // --- yardımcılar ---
 
     private static async Task<Guid> PaymentIdAsync(HttpResponseMessage response)
