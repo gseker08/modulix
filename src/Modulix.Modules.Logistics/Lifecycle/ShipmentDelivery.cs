@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
@@ -28,7 +29,7 @@ public interface IShipmentDelivery
 }
 
 internal sealed class ShipmentDelivery(
-    IRecordPipeline pipeline, LogisticsWorkflowGate gate, ICurrentAccess access, IBusinessEventPublisher events) : IShipmentDelivery
+    IRecordPipeline pipeline, LogisticsWorkflowGate gate, ICurrentAccess access, IBusinessEventPublisher events, LogisticsStoreContext store) : IShipmentDelivery
 {
     public async Task<RecordResult<DeliveryResult>> RecordAsync(Guid shipmentId, long version, DeliveryCommand command, CancellationToken cancellationToken)
     {
@@ -95,13 +96,37 @@ internal sealed class ShipmentDelivery(
         }
 
         var failed = command.Outcome == DeliveryProof.Outcomes.Failed;
+        var payload = Payload(updated.Value!, proof.Value!, failed);
+        await AddSourceAsync(payload, shipment, cancellationToken);
         await events.PublishAsync(
-            new BusinessEvent(failed ? LogisticsModule.Events.ShipmentDeliveryFailed : LogisticsModule.Events.ShipmentDelivered, shipment.Id, Payload(updated.Value!, proof.Value!, failed))
+            new BusinessEvent(failed ? LogisticsModule.Events.ShipmentDeliveryFailed : LogisticsModule.Events.ShipmentDelivered, shipment.Id, payload)
             {
                 RecordVersion = updated.Value!.Version,
             }, cancellationToken);
 
         return RecordResult<DeliveryResult>.Ok(new DeliveryResult(updated.Value!, proof.Value!));
+    }
+
+    /// <summary>
+    /// Kaynağı sipariş olan talebin sevkiyatında olaya sipariş ve teslimat kimliğini ekler (Sipariş modülü teslim bildirimi için kullanır). Talep
+    /// yalnızca bu iki kimlik için okunur; teslimi kaydeden kişinin talep okuma izni gerekmez. Başka kaynaklı sevkiyatta alanlar yüke konmaz.
+    /// </summary>
+    private async Task AddSourceAsync(JsonObject payload, RecordData shipment, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(shipment.Values["requestId"]?.GetValue<string>(), out Guid requestId))
+        {
+            return;
+        }
+
+        string? externalRef = await store.ScopedSet<TransportRequest>()
+            .Where(r => r.Id == requestId && r.Source == TransportRequest.Sources.Order)
+            .Select(r => r.ExternalRef)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (TransportRequestFromOrderRules.SourceOf(externalRef) is { } source)
+        {
+            payload["sourceOrderId"] = source.OrderId.ToString();
+            payload["sourceDeliveryId"] = source.DeliveryId.ToString();
+        }
     }
 
     private static string StatusOf(string outcome) => outcome switch

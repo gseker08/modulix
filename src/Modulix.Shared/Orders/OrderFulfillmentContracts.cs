@@ -64,7 +64,14 @@ public sealed record FulfillmentActionDto(string Action, bool Allowed, string? C
 public sealed record DeliveryViewDto(
     Guid Id, long Version, Guid OrderId, Guid? JobId, string Number, string Status, DateOnly PlannedDate, DateOnly? ActualDate, string? ReceiverName, string? ReceiverNote,
     string? FailureReason, Guid? RescheduledFromId, string? RescheduleReason, string? Notes, DateTimeOffset? DeliveredAt, Guid? DeliveredBy, bool IsOverdue,
-    IReadOnlyList<DeliveryLineDto> Lines, IReadOnlyList<DeliveryEvidenceDto> Evidence, IReadOnlyList<FulfillmentActionDto> Actions);
+    IReadOnlyList<DeliveryLineDto> Lines, IReadOnlyList<DeliveryEvidenceDto> Evidence, IReadOnlyList<FulfillmentActionDto> Actions, ShipmentNoticeDto? ShipmentNotice = null);
+
+/// <summary>
+/// Sevkiyatın teslim bildirimi (Lojistik sonucu): <c>Outcome</c> delivered, partial ya da failed. Bildirim teslimatı değiştirmez; teslim alan ve
+/// alındığı an elle teslim kaydına öneridir.
+/// </summary>
+public sealed record ShipmentNoticeDto(
+    Guid DeliveryId, Guid ProofId, string DeliveryNumber, string Outcome, DateTimeOffset ReceivedAt, string? ReceivedBy, bool Damaged, bool Shortage, string? FailureReason);
 
 public sealed record ProductLineDto(Guid LineId, string Name, string? Unit, decimal Ordered, decimal Effective, decimal Delivered, decimal Remaining, decimal PlannedOpen);
 
