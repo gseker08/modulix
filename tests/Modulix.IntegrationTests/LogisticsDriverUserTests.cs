@@ -97,6 +97,31 @@ public class LogisticsDriverUserTests(ModulixApiFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task A_restricted_scope_writer_can_create_and_edit_cards_without_touching_the_link()
+    {
+        var s = await SetUpAsync();
+        using var writer = await LoginAsync(s.Writer);
+        using var restricted = await LoginAsync(s.Restricted);
+
+        // userId hiç gönderilmeden kart açılır ve düzenlenir.
+        var created = await PostAsync(restricted, Drivers, await DriverAsync(restricted, "Bir", null));
+        Assert.Null(User(created));
+        var edited = await PutAsync(restricted, created, new JsonObject { ["notes"] = "Gündüz hattı" });
+        Assert.Equal("Gündüz hattı", edited.Values["notes"]!.GetValue<string>());
+        Assert.Null(User(edited));
+
+        // Bağlı kartta userId gönderilmezse bağ korunur; aynı değerle gönderilirse de düzenleme geçer.
+        var linked = await PutAsync(writer, edited, new JsonObject { ["userId"] = s.Member.Id.ToString() });
+        var omitted = await PutAsync(restricted, linked, new JsonObject { ["notes"] = "Gece hattı" });
+        Assert.Equal("Gece hattı", omitted.Values["notes"]!.GetValue<string>());
+        Assert.Equal(s.Member.Id, User(omitted));
+
+        var unchanged = await PutAsync(restricted, omitted, new JsonObject { ["userId"] = s.Member.Id.ToString(), ["notes"] = "Hafta sonu" });
+        Assert.Equal("Hafta sonu", unchanged.Values["notes"]!.GetValue<string>());
+        Assert.Equal(s.Member.Id, User(unchanged));
+    }
+
+    [Fact]
     public async Task Another_tenant_can_neither_see_nor_link_the_driver()
     {
         var s = await SetUpAsync();
