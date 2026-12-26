@@ -339,6 +339,39 @@ public class BusinessUnitRoleTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Contains("affectedUsers", entry.Changes.ToString());
     }
 
+    [Fact]
+    public async Task Inherited_roles_are_listed_with_their_source_and_never_make_the_user_an_administrator()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        var own = await CreateRoleAsync(admin, "Kendi departmanı", [CompaniesRead], SharedScope.Unit, RoleAssignLevel.All);
+        var parent = await CreateRoleAsync(admin, "Merkezden", [CompaniesRead], SharedScope.Own, RoleAssignLevel.All);
+        var teamRole = await CreateRoleAsync(admin, "Departman ekibinden", [CompaniesRead], SharedScope.Own, RoleAssignLevel.All);
+        await AssignAsync(admin, t.UnitA.Id, (own.Id, false));
+        await AssignAsync(admin, t.Root.Id, (parent.Id, true));
+        var departmentTeam = (await admin.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!.Single(x => x.BusinessUnitId == t.UnitA.Id);
+        Assert.True((await admin.PutAsJsonAsync($"/api/teams/{departmentTeam.Id}/roles", new SetTeamRolesRequest([teamRole.Id]))).IsSuccessStatusCode);
+        var membershipId = await MembershipAsync(t.A1, t.Tenant);
+
+        var card = (await admin.GetFromJsonAsync<UserDto>($"/api/users/{membershipId}"))!;
+        Assert.Empty(card.Roles);
+        Assert.False(card.IsAdministrator);
+        Assert.Equal(
+            [
+                (teamRole.Id, UserRoleSourceKind.DepartmentTeam, "A Bayisi"),
+                (own.Id, UserRoleSourceKind.Department, "A Bayisi"),
+                (parent.Id, UserRoleSourceKind.Department, t.Root.Name),
+            ],
+            card.InheritedRoles!.OrderBy(r => r.Name, StringComparer.Ordinal).Select(r => (r.Id, r.Source, r.SourceName!)));
+        var listed = (await admin.GetFromJsonAsync<UserPageResponse>("/api/users?pageSize=100"))!.Items.Single(u => u.MembershipId == membershipId);
+        Assert.Equal(card.InheritedRoles!.Select(r => r.Id), listed.InheritedRoles!.Select(r => r.Id));
+
+        // Sistem rolü departmana atanamaz; yönetici için de devralınan sistem rolü listelenmez.
+        var system = (await admin.GetFromJsonAsync<List<RoleDto>>("/api/roles"))!.Single(r => r.IsSystem);
+        Assert.Equal(HttpStatusCode.Conflict, (await PutRoles(admin, t.UnitA.Id, (system.Id, false))).StatusCode);
+        Assert.DoesNotContain(card.InheritedRoles!, r => r.Id == system.Id);
+    }
+
     private async Task<Setup> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();

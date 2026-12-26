@@ -547,7 +547,12 @@
         "name" => @<text><a href="yonetim/kullanicilar/@user.MembershipId">@user.DisplayName</a>@if (user.IsCurrentUser) { <small class="text-muted"> @Texts.Get("admin.users.you")</small> }</text>,
         "email" => @<text>@user.Email</text>,
         "unit" => @<text>@(user.BusinessUnitName ?? "—")</text>,
-        "roles" => @<text>@RoleNames(user)</text>,
+        "roles" => @<text>@RoleNames(user)
+            @foreach (var role in user.InheritedRoles ?? [])
+            {
+                <span class="badge tag text-wrap text-start">@role.Name · @UserAccessPanel.SourceLabel(role.Source, role.SourceName)</span>
+            }
+        </text>,
         "manager" => @<text>@(user.ManagerName ?? "—")</text>,
         "position" => @<text>@(user.PositionName ?? "—")</text>,
         "status" => @<UserStatusBadge User="user" />,
@@ -557,5 +562,5 @@
     };
 
     private static string RoleNames(UserDto user) =>
-        user.Roles.Count == 0 ? "—" : string.Join(", ", user.Roles.Select(r => r.Name));
+        user.Roles.Count > 0 ? string.Join(", ", user.Roles.Select(r => r.Name)) : user.InheritedRoles is { Count: > 0 } ? string.Empty : "—";
 }

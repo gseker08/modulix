@@ -132,7 +132,9 @@ public static class AccessEndpoints
         var closedFeatures = await features.ClosedFeaturesAsync(ct);
         var permissions = (await access.GetPermissionsAsync(ct)).Order(StringComparer.Ordinal).ToList();
         var myRoles = await roles.GetMembershipRolesAsync(tenant.Current!.MembershipId, ct) ?? [];
+        // Yönetici yalnızca doğrudan atamayla olunur; menü ise departman ve ekipten gelenler dahil etkin rollerle kurulur.
         var isAdministrator = myRoles.Any(r => r.IsSystem);
+        var effectiveRoleIds = await roles.GetEffectiveRoleIdsAsync(tenant.Current!.MembershipId, ct);
 
         // Erişilebilir işletici şirketler ve aktif olanı (ADR-0008): şirket seçici ve kapsam göstergesi bunu kullanır.
         var companyAccess = await directory.GetAccessibleCompaniesAsync(tenant.Current!.MembershipId, ct);
@@ -152,10 +154,10 @@ public static class AccessEndpoints
             ClosedFeatures = [.. closedFeatures.Order(StringComparer.Ordinal)],
             ClosedEntities = [.. catalog.Features.Where(f => closedFeatures.Contains(f.Feature.Key)).SelectMany(f => f.Feature.EntityKeys).Distinct().Order(StringComparer.Ordinal)],
             // Yönetici menüyü her zaman tam görür: düzen satırı gönderilmez.
-            RoleIds = [.. myRoles.Select(r => r.Id)],
+            RoleIds = effectiveRoleIds,
             MenuLayout = isAdministrator
                 ? []
-                : [.. (await menus.GetForRolesAsync([.. myRoles.Select(r => r.Id)], ct)).Select(r => new RoleMenuRowDto(r.RoleId, r.ItemKey, r.Order, r.Hidden))],
+                : [.. (await menus.GetForRolesAsync(effectiveRoleIds, ct)).Select(r => new RoleMenuRowDto(r.RoleId, r.ItemKey, r.Order, r.Hidden))],
         });
     }
 

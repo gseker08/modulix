@@ -1,14 +1,36 @@
 namespace Modulix.Core.Platform;
 
+/// <summary>Rolün kullanıcıya nereden geldiği (ADR-0026, ADR-0068).</summary>
+public enum RoleSourceKind
+{
+    Direct = 0,
+    Department = 1,
+    Team = 2,
+    DepartmentTeam = 3,
+}
+
 /// <summary>Kullanıcı listesindeki veya detayındaki rol.</summary>
 public sealed record UserRole(Guid Id, string Name, bool IsSystem)
 {
-    /// <summary>Doluysa rol kullanıcıya doğrudan değil, bu departman üzerinden gelir (ADR-0026).</summary>
+    /// <summary>Departman kaynaklı rolde departman adı (ADR-0026); işlemi yapan departmanı göremiyorsa boştur.</summary>
     public string? ViaBusinessUnit { get; init; }
+
+    public RoleSourceKind Source { get; init; }
+
+    /// <summary>Kaynak departman ya da ekip adı; doğrudan atamada ve maskelenen departmanda boştur.</summary>
+    public string? SourceName { get; init; }
 }
 
-/// <summary>Kullanıcının etkin rolü, kayıt kapsamı ve kaynağı (doğrudan ya da departman).</summary>
-public sealed record UserRoleSource(Guid Id, string Name, bool IsSystem, Contracts.Authorization.RecordScope Scope, string? ViaBusinessUnit);
+/// <summary>Kullanıcının etkin rolü, kayıt kapsamı ve kaynağı.</summary>
+public sealed record UserRoleSource(Guid Id, string Name, bool IsSystem, Contracts.Authorization.RecordScope Scope, string? ViaBusinessUnit)
+{
+    public RoleSourceKind Source { get; init; }
+
+    public string? SourceName { get; init; }
+}
+
+/// <summary>Doğrudan atanmamış, devralınan rol; salt okunur gösterim içindir, atamada kullanılmaz.</summary>
+public sealed record InheritedRole(Guid Id, string Name, RoleSourceKind Source, string? SourceName);
 
 /// <summary>Aktif tenant'ın bir üyesi; kimlik <see cref="MembershipId"/>'dir (aynı kişi başka tenant'ta başka üyeliktir).</summary>
 public sealed record TenantUser(
@@ -25,6 +47,9 @@ public sealed record TenantUser(
     bool IsCurrentUser)
 {
     public bool IsAdministrator => Roles.Any(r => r.IsSystem);
+
+    /// <summary>Departman ve ekiplerden gelen roller; <see cref="Roles"/> yalnızca doğrudan atananlardır.</summary>
+    public IReadOnlyList<InheritedRole> InheritedRoles { get; init; } = [];
 
     /// <summary>Kullanıcının departmanı (ADR-0026); her üyelik bir departmandadır.</summary>
     public string? BusinessUnitName { get; init; }

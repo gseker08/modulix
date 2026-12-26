@@ -138,6 +138,7 @@ internal sealed class UserAdministration(
         var unitNames = await LoadBusinessUnitNamesAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
         var managers = await LoadManagersAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
         var positions = await LoadPositionsAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
+        var inherited = await LoadInheritedRolesAsync(rows.Select(r => r.Membership.Id).ToList(), cancellationToken);
         var items = rows
             .Select(r => ToUser(r.Membership, r.User, rolesByMembership, tenant) with
             {
@@ -146,6 +147,7 @@ internal sealed class UserAdministration(
                 ManagerName = managers.GetValueOrDefault(r.Membership.Id).Name,
                 PositionId = positions.GetValueOrDefault(r.Membership.Id).Id,
                 PositionName = positions.GetValueOrDefault(r.Membership.Id).Name,
+                InheritedRoles = inherited.GetValueOrDefault(r.Membership.Id) ?? [],
             })
             .ToList();
         return new UserPage(items, page, pageSize, total);
@@ -170,6 +172,7 @@ internal sealed class UserAdministration(
         var unitNames = await LoadBusinessUnitNamesAsync([membershipId], cancellationToken);
         var managers = await LoadManagersAsync([membershipId], cancellationToken);
         var positions = await LoadPositionsAsync([membershipId], cancellationToken);
+        var inherited = await LoadInheritedRolesAsync([membershipId], cancellationToken);
         return ToUser(row.Membership, row.User, rolesByMembership, tenant) with
         {
             BusinessUnitName = unitNames.GetValueOrDefault(membershipId),
@@ -177,6 +180,7 @@ internal sealed class UserAdministration(
             ManagerName = managers.GetValueOrDefault(membershipId).Name,
             PositionId = positions.GetValueOrDefault(membershipId).Id,
             PositionName = positions.GetValueOrDefault(membershipId).Name,
+            InheritedRoles = inherited.GetValueOrDefault(membershipId) ?? [],
         };
     }
 
@@ -442,10 +446,17 @@ internal sealed class UserAdministration(
         var access = await membershipPermissions.GetAsync(
             membershipId, await entitlements.GetEnabledAsync(tenant.TenantId, cancellationToken), cancellationToken);
 
+        var visible = await membershipPermissions.GetVisibleUnitIdsAsync(tenant.MembershipId, cancellationToken);
+        var effective = access.Roles.Select(r => Masked(r, visible)).ToDictionary(r => r.Id);
         var grants = access.Permissions
             .Order(StringComparer.Ordinal)
             .Select(p => new PermissionGrant(
-                p, access.RolesGranting(p).Select(r => new UserRole(r.Id, r.Name, r.IsSystem) { ViaBusinessUnit = r.ViaBusinessUnit }).ToList()))
+                p, access.RolesGranting(p).Select(r => effective[r.Id]).Select(r => new UserRole(r.Id, r.Name, r.IsSystem)
+                {
+                    ViaBusinessUnit = r.ViaBusinessUnit,
+                    Source = r.Source,
+                    SourceName = r.SourceName,
+                }).ToList()))
             .ToList();
         var unit = await membershipPermissions.GetUnitAsync(membershipId, cancellationToken);
         // Departman varsayılan ekibi kapsam açıklamasında yer almaz (ADR-0068): Team kapsamını yalnızca elle kurulan ekipler genişletir.
@@ -462,7 +473,9 @@ internal sealed class UserAdministration(
             Teams = teams,
             BusinessUnit = unit?.Name,
             Scopes = access.Scopes,
-            Roles = access.Roles.Select(r => new UserRoleSource(r.Id, r.Name, r.IsSystem, r.Scope, r.ViaBusinessUnit)).ToList(),
+            Roles = access.Roles.Select(r => effective[r.Id])
+                .Select(r => new UserRoleSource(r.Id, r.Name, r.IsSystem, r.Scope, r.ViaBusinessUnit) { Source = r.Source, SourceName = r.SourceName })
+                .ToList(),
         };
     }
 
@@ -906,6 +919,31 @@ internal sealed class UserAdministration(
 
         return assignments.GroupBy(a => a.MembershipId).ToDictionary(g => g.Key, g => g.Select(a => a.Role).ToList());
     }
+
+    /// <summary>Departman ve ekiplerden gelen roller; sistem rolü devralınmaz. Departman adları işlemi yapana göre maskelenir.</summary>
+    private async Task<Dictionary<Guid, List<InheritedRole>>> LoadInheritedRolesAsync(
+        IReadOnlyCollection<Guid> membershipIds, CancellationToken cancellationToken)
+    {
+        // Maskeleme önbellekten ve okumadan sonra, her istekte işlemi yapana göre uygulanır.
+        var visible = await membershipPermissions.GetVisibleUnitIdsAsync(RequireTenant().MembershipId, cancellationToken);
+        var roles = await membershipPermissions.GetRolesAsync(membershipIds, cancellationToken);
+        return roles.ToDictionary(
+            p => p.Key,
+            p => p.Value
+                .Where(r => r.Source != RoleSourceKind.Direct && !r.IsSystem)
+                .Select(r => Masked(r, visible))
+                .Select(r => new InheritedRole(r.Id, r.Name, r.Source, r.SourceName))
+                .ToList());
+    }
+
+    /// <summary>
+    /// Yönetici olmayan işlemi yapan kapsamı dışındaki departmanın adını göremez (ADR-0026): departman ve departman ekibi
+    /// kaynağında ad boşalır. Elle kurulan ekibin adı maskelenmez.
+    /// </summary>
+    private static GrantingRole Masked(GrantingRole role, IReadOnlySet<Guid>? visibleUnits) =>
+        visibleUnits is not null && role.SourceUnitId is { } unitId && !visibleUnits.Contains(unitId)
+            ? role with { SourceName = null }
+            : role;
 
     /// <summary>Davetin departmanı: verilmişse etkin olmalı, verilmemişse kök departman (ADR-0026 K4).</summary>
     private async Task<BusinessUnit> ResolveInviteBusinessUnitAsync(TenantContext tenant, Guid? businessUnitId, bool byPlatform, CancellationToken cancellationToken)
