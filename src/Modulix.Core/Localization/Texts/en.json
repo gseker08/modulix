@@ -3808,6 +3808,7 @@
   "orders.history.changeapplied": "Change request approved and applied",
   "orders.history.changerejected": "Change request rejected",
   "orders.history.changewithdrawn": "Change request withdrawn",
+  "orders.history.handoverchanged": "Sales handover status changed",
   "orders.history.deliveryplanned": "Delivery planned",
   "orders.history.delivered": "Delivery recorded",
   "orders.history.deliveryfailed": "Delivery failed",
