@@ -108,6 +108,21 @@ internal sealed class AccountingStoreContext(
         }
     }
 
+    /// <summary>
+    /// İade iptali: iade edilen miktarı deftere yeniden ekler. Siparişler modülünün açık olmasına ve kullanıcının sipariş iznine bakılmaz; sipariş
+    /// doğrulanamıyorsa, onaylı ya da kapalı değilse veya miktar kalan faturalanabilir miktarı aşıyorsa doğrulama hatası fırlatır.
+    /// </summary>
+    public async Task ReserveReturnedQuantityAsync(Guid companyId, Guid orderId, IReadOnlyDictionary<Guid, decimal> quantities, CancellationToken cancellationToken)
+    {
+        IOrderBillingState? reader = services.GetService<IOrderBillingState>();
+        if (reader is null || await reader.GetAsync(orderId, cancellationToken) is not { } state
+            || state.Status is not ("Approved" or "Closed")
+            || (await Billing.ReserveAsync(companyId, orderId, quantities, state.EffectiveQuantities, cancellationToken)).Count > 0)
+        {
+            throw new RecordValidationException([new RecordFieldError("lines", AccountingMessages.OrderBilling.ReturnCancelExceeds)]);
+        }
+    }
+
     /// <summary>İsteği yapan kullanıcı; aktif tenant yoksa null.</summary>
     public Guid? CurrentUserId => tenant.Current?.UserId;
 }

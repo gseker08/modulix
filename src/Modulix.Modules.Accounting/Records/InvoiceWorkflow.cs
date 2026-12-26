@@ -47,6 +47,10 @@ internal sealed class InvoiceWorkflow(
             {
                 await context.LockOrderBillingAsync(orderId, ct);
             }
+            else if (entityKey == AccountingModule.Entities.SalesReturn && await SourceOrderOfReturnAsync(id, ct) is { } returnedOrderId)
+            {
+                await context.LockOrderBillingAsync(returnedOrderId, ct);
+            }
 
             RecordResult<RecordData> loaded = await pipeline.GetAsync(new RecordRef(entityKey, id), ct);
             if (!loaded.IsSuccess)
@@ -147,7 +151,7 @@ internal sealed class InvoiceWorkflow(
                 }
             }
 
-            // Siparişten oluşan satış faturası iptal edilince faturalanan miktar siparişe geri verilir (dilim 5; iade defteri değiştirmez).
+            // Siparişten oluşan satış faturası iptal edilince faturalanan miktar siparişe geri verilir (dilim 5; iadenin etkisi ReturnWorkflow'dadır).
             if (invoice.Kind == Invoice.Kinds.Sales)
             {
                 await store.Billing.ReleaseAsync(BillingMath.SumBySource(invoice.Lines), ct);
@@ -181,6 +185,18 @@ internal sealed class InvoiceWorkflow(
             }
         }
 
+        // Siparişli faturanın satıştan iadesi iptal edilirken sipariş faturalama kilidi, izlenen kayıt yüklenmeden önce alınır.
+        if (entityKey == AccountingModule.Entities.SalesReturn && await SourceOrderOfReturnAsync(id, cancellationToken) is { } orderId)
+        {
+            return await pipeline.RunAtomicAsync(
+                async ct =>
+                {
+                    await context.LockOrderBillingAsync(orderId, ct);
+                    return await CancelCoreAsync(ct);
+                },
+                cancellationToken);
+        }
+
         // Satış faturasının iptali, şirketin e-belge gönderimiyle aynı kilidi alır (EDocumentWorkflow.SendAsync): iptal ile e-belge gönderimi
         // aynı anda geçemez; kilidi sonra alan, ötekinin yazdığını (iptal edilmiş faturayı ya da yeni e-belgeyi) görür.
         if (entityKey != AccountingModule.Entities.SalesInvoice || !Guid.TryParse(loaded.Value!.Values["companyId"]?.GetValue<string>(), out Guid companyId))
@@ -195,6 +211,17 @@ internal sealed class InvoiceWorkflow(
                 return await CancelCoreAsync(ct);
             },
             cancellationToken);
+    }
+
+    /// <summary>Satıştan iadenin asıl faturasının kaynak siparişi (izlenmeden okunur); siparişten oluşmadıysa null.</summary>
+    private async Task<Guid?> SourceOrderOfReturnAsync(Guid returnId, CancellationToken cancellationToken)
+    {
+        Guid? originalId = await context.Data.Set<Invoice>().AsNoTracking().Where(i => i.Id == returnId && i.Kind == Invoice.Kinds.SalesReturn)
+            .Select(i => i.OriginalInvoiceId).SingleOrDefaultAsync(cancellationToken);
+        return originalId is null
+            ? null
+            : await context.Data.Set<Invoice>().AsNoTracking().Where(i => i.Id == originalId && i.Kind == Invoice.Kinds.Sales)
+                .Select(i => i.SourceOrderId).SingleOrDefaultAsync(cancellationToken);
     }
 
     /// <summary>

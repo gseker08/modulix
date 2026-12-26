@@ -24,6 +24,9 @@ internal static class AccountingMessages
         public static ServerMessage LedgerMismatch =>
             ServerMessage.Of("accounting.server.order-billing.ledger-mismatch", "Sipariş faturalama kaydı bu faturayla tutarsız; işlem yapılmadı. Sistem yöneticinize bildirin.");
 
+        public static ServerMessage ReturnCancelExceeds =>
+            ServerMessage.Of("accounting.server.order-billing.return-cancel-exceeds", "İade edilen miktar yeniden faturalanmış ya da sipariş azaltılmış veya iptal edilmiş; iade iptal edilemez.");
+
         public static ServerMessage OrdersUnavailable =>
             ServerMessage.Of("accounting.server.order-billing.orders-unavailable", "Siparişler modülü kapalı ya da kullanılamıyor; siparişten fatura oluşturulamaz.");
 
@@ -181,6 +184,9 @@ internal static class AccountingMessages
 
         public static ServerMessage ReturnSiblingRefunded =>
             ServerMessage.Of("accounting.server.invoice.return-sibling-refunded", "Aynı faturanın diğer iadelerinden yapılan para iadesi bu iadeye dayanıyor; önce para iadesini iptal edin.");
+
+        public static ServerMessage ReturnAmountMismatch =>
+            ServerMessage.Of("accounting.server.invoice.return-amount-mismatch", "Asıl faturanın iade edilen tutarı bu iadeyle tutarsız; işlem yapılmadı. Sistem yöneticinize bildirin.");
 
         public static ServerMessage ReturnExceedsOriginal =>
             ServerMessage.Of("accounting.server.invoice.return-exceeds-original", "Kesilmiş iadelerin toplamı asıl faturanın genel toplamını aşıyor.");

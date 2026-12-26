@@ -71,4 +71,21 @@ public class OrderBillingLedgerTests
         Assert.Null(BillingMath.FinalSlice(100m, 3m, 1m, [(1m, 10m), (1m, 33.33m)]));
         Assert.Null(BillingMath.FinalSlice(100m, 3m, 1m, [(2m, 150m)]));
     }
+
+    [Theory]
+    [InlineData(10, 7, 3)]
+    [InlineData(10, 10, 0)]
+    [InlineData(10, 5, 5)]
+    [InlineData(4, 7, -3)]
+    public void Return_deduction_moves_the_ledger_to_the_target(int billed, int target, int expected) =>
+        Assert.Equal(expected, BillingMath.ReturnDeduction(billed, target));
+
+    [Theory]
+    [InlineData(7, 10, 3, 3)]
+    [InlineData(10, 10, 3, 0)]
+    [InlineData(10, 13, 3, 3)]
+    [InlineData(5, 10, 3, 3)]
+    [InlineData(10, 7, 3, 0)]
+    public void Return_restore_is_clamped_between_zero_and_the_cancelled_quantity(int billed, int target, int cancelled, int expected) =>
+        Assert.Equal(expected, BillingMath.ReturnRestore(billed, target, cancelled));
 }

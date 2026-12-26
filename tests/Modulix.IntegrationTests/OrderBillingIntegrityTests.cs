@@ -29,6 +29,7 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
 {
     private const string Accounts = "/api/records/" + AccountingAccess.AccountEntityKey;
     private const string Sales = "/api/records/" + AccountingAccess.SalesInvoiceEntityKey;
+    private const string SalesReturns = "/api/records/" + AccountingAccess.SalesReturnEntityKey;
     private const string FromOrder = "/api/accounting/sales-invoices/from-order";
     private const string BilledText = "faturalanmış miktar var";
     private const string SourceChangedText = "Kaynak sipariş iptal edilmiş ya da miktarı azalmış";
@@ -711,6 +712,69 @@ public class OrderBillingIntegrityTests(ModulixApiFactory factory) : IClassFixtu
     private sealed record Setup(
         Guid TenantId, ModulixUser Admin, ModulixUser Approver, ModulixUser Reader, ModulixUser OrderOnly, ModulixUser Issuer,
         Guid CompanyId, Guid OtherCompanyId, Guid CrmCompanyId);
+
+    // ---- Satıştan iade: faturalama defteri
+
+    [Fact]
+    public async Task Issued_sales_return_lowers_the_billing_ledger_and_cancelling_it_gives_the_quantity_back()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto order = await ApprovedOrderAsync(s, admin, ("Sunucu", 10m, 100m));
+        Guid orderLine = (await LinesAsync(admin, order.Id)).Single().Id;
+        RecordResponse invoice = await IssueOkAsync(admin, await BillAsync(s, admin, order));
+
+        RecordResponse issued = await IssuedReturnAsync(admin, invoice, 3m);
+        Assert.Equal(7m, (await LedgerAsync(s.TenantId, order.Id))[orderLine]);
+
+        HttpResponseMessage cancelled = await CancelReturnAsync(admin, issued);
+        Assert.True(cancelled.StatusCode == HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
+        Assert.Equal(10m, (await LedgerAsync(s.TenantId, order.Id))[orderLine]);
+    }
+
+    [Fact]
+    public async Task Sales_return_cannot_be_cancelled_after_the_returned_quantity_is_billed_again()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        OrderDto order = await ApprovedOrderAsync(s, admin, ("Sunucu", 10m, 100m));
+        Guid orderLine = (await LinesAsync(admin, order.Id)).Single().Id;
+        RecordResponse invoice = await IssueOkAsync(admin, await BillAsync(s, admin, order));
+        RecordResponse issued = await IssuedReturnAsync(admin, invoice, 3m);
+        await BillAsync(s, admin, order);
+        Assert.Equal(10m, (await LedgerAsync(s.TenantId, order.Id))[orderLine]);
+
+        HttpResponseMessage refused = await CancelReturnAsync(admin, issued);
+
+        string body = await refused.Content.ReadAsStringAsync();
+        Assert.True(refused.StatusCode == HttpStatusCode.UnprocessableEntity, $"{refused.StatusCode}: {body}");
+        Assert.Contains("iade iptal edilemez", System.Text.RegularExpressions.Regex.Unescape(body));
+        Assert.Equal(10m, (await LedgerAsync(s.TenantId, order.Id))[orderLine]);
+        RecordResponse now = (await admin.GetFromJsonAsync<RecordResponse>($"{SalesReturns}/{issued.Id}"))!;
+        Assert.Equal("issued", now.Values["status"]!.GetValue<string>());
+        Assert.Equal(issued.Version, now.Version);
+    }
+
+    /// <summary>Tek kalemli faturaya verilen miktarda satıştan iade açar ve keser.</summary>
+    private static async Task<RecordResponse> IssuedReturnAsync(HttpClient client, RecordResponse invoice, decimal quantity)
+    {
+        ReturnableLinesDto returnable = (await client.GetFromJsonAsync<ReturnableLinesDto>($"/api/accounting/sales-invoices/{invoice.Id}/returnable-lines"))!;
+        JsonObject values = new()
+        {
+            ["originalInvoiceId"] = invoice.Id.ToString(),
+            ["invoiceDate"] = invoice.Values["invoiceDate"]!.GetValue<string>(),
+            ["supplierDocumentNo"] = $"IADE-{Guid.NewGuid():N}"[..16],
+            ["companyId"] = invoice.Values["companyId"]!.GetValue<string>(),
+            ["lines"] = new JsonArray(new JsonObject { ["originalLineId"] = returnable.Lines.Single().LineId.ToString(), ["quantity"] = quantity }),
+        };
+        RecordResponse draft = await PostCreatedAsync<RecordResponse>(client, SalesReturns, new RecordWriteRequest(values));
+        HttpResponseMessage response = await client.PostAsJsonAsync($"/api/accounting/sales-returns/{draft.Id}/issue", new IssueInvoiceRequest(draft.Version));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<IssueInvoiceResponse>())!.Invoice;
+    }
+
+    private static Task<HttpResponseMessage> CancelReturnAsync(HttpClient client, RecordResponse issued) =>
+        client.PostAsJsonAsync($"/api/accounting/sales-returns/{issued.Id}/cancel", new CancelInvoiceRequest(issued.Version, "Yanlış iade"));
 
     private async Task<Setup> SetUpAsync(bool accounting = true)
     {
