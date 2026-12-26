@@ -103,7 +103,89 @@ public class ShipmentDeliveryNoticeTests(ModulixApiFactory factory) : IClassFixt
         await DrainAsync(s.Tenant.Id);
         DeliveryViewDto after = await DeliveryOfAsync(ops, cancelled);
         Assert.Equal(("Cancelled", 0m), (after.Status, after.Lines.Single().Delivered));
+        Assert.Single(await NoticesAsync(ops, cancelled.Order.Id));
         await AssertDeliveriesSucceededAsync(s.Tenant.Id);
+    }
+
+    [Theory]
+    [InlineData("fail")]
+    [InlineData("reschedule")]
+    public async Task A_failed_or_rescheduled_delivery_is_not_changed_and_the_notice_is_not_moved_to_a_new_delivery(string action)
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient ops = await LoginAsync(s.Ops);
+        Shipped shipped = await InTransitAsync(s);
+        await DeliverShipmentAsync(s, shipped, "delivered", "Ali");
+        DeliveryViewDto planned = await DeliveryOfAsync(ops, shipped);
+        await OkAsync(await ops.PostAsJsonAsync($"/api/orders/deliveries/{planned.Id}/fail", new DeliveryActionRequest(planned.Version, "Araç arızası")));
+        if (action == "reschedule")
+        {
+            // Yalnız başarısız teslimat yeniden planlanır: yeni bir teslimat doğar.
+            DeliveryViewDto failed = await DeliveryOfAsync(ops, shipped);
+            HttpResponseMessage rescheduled = await ops.PostAsJsonAsync($"/api/orders/deliveries/{planned.Id}/reschedule",
+                new DeliveryActionRequest(failed.Version, "Yeni tarih", PlannedDate: Tomorrow.AddDays(9)));
+            Assert.True(rescheduled.IsSuccessStatusCode, await rescheduled.Content.ReadAsStringAsync());
+            Assert.Equal(2, (await FulfillmentAsync(ops, shipped.Order.Id)).Deliveries.Count);
+        }
+
+        List<DeliveryViewDto> before = [.. (await FulfillmentAsync(ops, shipped.Order.Id)).Deliveries];
+        Assert.NotEqual("Planned", before.Single(d => d.Id == shipped.DeliveryId).Status);
+
+        await DrainAsync(s.Tenant.Id);
+
+        List<DeliveryViewDto> after = [.. (await FulfillmentAsync(ops, shipped.Order.Id)).Deliveries];
+        Assert.Equal(before.Select(State).Order(), after.Select(State).Order());
+        Assert.All(after.Where(d => d.Id != shipped.DeliveryId), d => Assert.Null(d.ShipmentNotice));
+        Assert.Equal(shipped.DeliveryId, Assert.Single(await NoticesAsync(ops, shipped.Order.Id)).ShipmentNotice!.DeliveryId);
+        await AssertDeliveriesSucceededAsync(s.Tenant.Id);
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("force-close")]
+    public async Task A_cancelled_or_closed_order_keeps_its_state_and_gets_only_one_notice(string action)
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient ops = await LoginAsync(s.Ops);
+        using HttpClient closer = await LoginAsync(action == "cancel" ? s.Approver : s.Admin);
+        Shipped shipped = await InTransitAsync(s);
+        await DeliverShipmentAsync(s, shipped, "delivered", "Ali");
+        await TransitionAsync(closer, shipped.Order.Id, action, "Müşteri vazgeçti");
+        string status = (await closer.GetFromJsonAsync<OrderDto>($"/api/orders/orders/{shipped.Order.Id}"))!.Status;
+        Assert.Equal(action == "cancel" ? "Cancelled" : "Closed", status);
+        DeliveryViewDto before = await DeliveryOfAsync(ops, shipped);
+
+        await DrainAsync(s.Tenant.Id);
+        await ReplayAsync(s.Tenant.Id);
+
+        Assert.Equal(State(before), State(await DeliveryOfAsync(ops, shipped)));
+        Assert.Equal(status, (await closer.GetFromJsonAsync<OrderDto>($"/api/orders/orders/{shipped.Order.Id}"))!.Status);
+        Assert.Single(await NoticesAsync(ops, shipped.Order.Id));
+        await AssertDeliveriesSucceededAsync(s.Tenant.Id);
+    }
+
+    [Fact]
+    public async Task A_delivery_that_does_not_belong_to_the_named_order_writes_nothing()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient ops = await LoginAsync(s.Ops);
+        Shipped shipped = await InTransitAsync(s);
+        (OrderDto otherOrder, DeliveryViewDto otherDelivery) = await PlannedDeliveryAsync(s);
+        // Aynı tenant: talep ilk siparişi, ama diğer siparişin teslimatını gösteriyor.
+        await SqlAsync(s.Tenant.Id, "UPDATE logistics.TransportRequests SET ExternalRef = {0} WHERE Id = {1}",
+            $"{shipped.Order.Id:N}/{otherDelivery.Id:N}/{Guid.NewGuid():N}", shipped.RequestId);
+        DeliveryViewDto mine = await DeliveryOfAsync(ops, shipped);
+
+        await DeliverShipmentAsync(s, shipped, "delivered", "Ali");
+        await DrainAsync(s.Tenant.Id);
+
+        await AssertDeliveriesSucceededAsync(s.Tenant.Id);
+        Assert.Empty(await NoticesAsync(ops, shipped.Order.Id));
+        Assert.Empty(await NoticesAsync(ops, otherOrder.Id));
+        DeliveryViewDto mineAfter = await DeliveryOfAsync(ops, shipped);
+        DeliveryViewDto otherAfter = (await FulfillmentAsync(ops, otherOrder.Id)).Deliveries.Single();
+        Assert.Equal((mine.Version, State(mine)), (mineAfter.Version, State(mineAfter)));
+        Assert.Equal((otherDelivery.Version, State(otherDelivery)), (otherAfter.Version, State(otherAfter)));
     }
 
     [Fact]
@@ -199,6 +281,17 @@ public class ShipmentDeliveryNoticeTests(ModulixApiFactory factory) : IClassFixt
     }
 
     // --- yardımcılar ---
+
+    /// <summary>Teslimatın olayla değişmemesi gereken alanları (sürüm dışında).</summary>
+    private static (Guid, string, DateOnly, DateOnly?, string?, decimal) State(DeliveryViewDto d) =>
+        (d.Id, d.Status, d.PlannedDate, d.ActualDate, d.ReceiverName, d.Lines.Sum(l => l.Delivered));
+
+    private static async Task TransitionAsync(HttpClient client, Guid orderId, string action, string reason)
+    {
+        OrderDto current = (await client.GetFromJsonAsync<OrderDto>($"/api/orders/orders/{orderId}"))!;
+        HttpResponseMessage response = await client.PostAsJsonAsync($"/api/orders/orders/{orderId}/{action}", new OrderTransitionRequest(current.Version, reason));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{action}: {await response.Content.ReadAsStringAsync()}");
+    }
 
     private sealed record Shipped(OrderDto Order, Guid DeliveryId, Guid RequestId, Guid ShipmentId);
 
