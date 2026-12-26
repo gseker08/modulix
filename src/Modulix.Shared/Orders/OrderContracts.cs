@@ -103,7 +103,8 @@ public sealed record OrderLineDto(
 
 public sealed record SaveOrderLineRequest(long Version, string? Description = null, DateOnly? PlannedDate = null);
 
-public sealed record OrderHistoryDto(Guid Id, string Kind, DateTimeOffset At, Guid? ActorId, string? FromStatus, string? ToStatus, string? Reason);
+public sealed record OrderHistoryDto(
+    Guid Id, string Kind, DateTimeOffset At, Guid? ActorId, string? FromStatus, string? ToStatus, string? Reason, ShipmentNoticeDto? ShipmentNotice = null);
 
 // ---- Tekliften sipariş
 

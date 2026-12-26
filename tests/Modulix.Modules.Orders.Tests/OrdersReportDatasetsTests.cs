@@ -1,4 +1,8 @@
 using System.Reflection;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Events;
+using Modulix.Core.Contracts.Modules;
+using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Modules;
 using Modulix.Modules.Orders.Lifecycle;
@@ -15,7 +19,8 @@ public class OrdersReportDatasetsTests
     [Fact]
     public void Catalog_accepts_the_dataset_with_its_ready_reports()
     {
-        var catalog = ModuleCatalog.Create(new OrdersModule());
+        // Sipariş modülü Lojistik iş olaylarına abonedir (ADR-0039): katalog yayıncı modülün taslağını da ister.
+        var catalog = ModuleCatalog.Create(new OrdersModule(), new LogisticsStub());
 
         var (moduleKey, dataset) = catalog.FindDataset("orders.orders")!.Value;
 
@@ -71,5 +76,27 @@ public class OrdersReportDatasetsTests
     {
         Assert.DoesNotContain(Dataset.Columns, c => c.Field.StartsWith("sourceQuote", StringComparison.Ordinal));
         Assert.All(Dataset.Columns.Where(c => c.Kind == DatasetColumnKind.Money), c => Assert.Equal("currency", c.CurrencyField));
+    }
+
+    private sealed class LogisticsStub : IModule
+    {
+        public string Key => "logistics";
+
+        public string DisplayName => "Lojistik";
+
+        IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
+            [new("logistics.shipment", "Sevkiyat", "logistics.shipments.read", new Dictionary<string, string> { ["status"] = "Durum" })];
+
+        IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } = [new("logistics.shipments.read", "Sevkiyat", "Lojistik")];
+
+        IReadOnlyList<BusinessEventDefinition> IModule.BusinessEvents { get; } =
+        [
+            new("logistics.shipment.delivered", 1, "logistics.shipment", "Teslim", ["outcome"]),
+            new("logistics.shipment.delivery-failed", 1, "logistics.shipment", "Teslim edilemedi", ["outcome"]),
+        ];
+
+        public void ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services)
+        {
+        }
     }
 }

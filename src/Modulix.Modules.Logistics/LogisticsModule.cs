@@ -10,6 +10,7 @@ using Modulix.Core.Hosting;
 using Modulix.Modules.Logistics.Endpoints;
 using Modulix.Modules.Logistics.Lifecycle;
 using Modulix.Modules.Logistics.Records;
+using Modulix.Shared.Orders;
 
 namespace Modulix.Modules.Logistics;
 
@@ -428,7 +429,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         new(
             "logistics.operations",
             "Operasyon",
-            "Taşıma taleplerini açar; sevkiyatları, seferleri, taşıyıcıları ve sürücü kartlarını görüntüler ve düzenler; maliyetleri görüntüler; sefer masrafı girer. Talep ve masraf onaylamaz.",
+            "Taşıma taleplerini açar; sevkiyatları, seferleri, taşıyıcıları ve sürücü kartlarını görüntüler ve düzenler; maliyetleri görüntüler; sefer masrafı girer. Talep ve masraf onaylamaz. Sipariş açıksa siparişleri görüntüler (tutarlar hariç).",
             [
                 Permissions.RequestsRead, Permissions.RequestsWrite,
                 Permissions.ShipmentsRead, Permissions.ShipmentsWrite,
@@ -440,11 +441,14 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
                 Permissions.ExpensesRead, Permissions.ExpensesWrite,
                 Permissions.DriversRead, Permissions.DriversWrite,
                 Permissions.PlacesWrite,
-            ]),
+            ])
+        {
+            DependencyPermissions = [OrdersAccess.OrdersRead],
+        },
         new(
             "logistics.manager",
             "Operasyon müdürü",
-            "Operasyonun bütün işleri, taşıma talebinin ve sefer masrafının onayı ya da reddi.",
+            "Operasyonun bütün işleri, taşıma talebinin ve sefer masrafının onayı ya da reddi. Sipariş açıksa siparişleri görüntüler (tutarlar hariç).",
             [
                 Permissions.RequestsRead, Permissions.RequestsWrite, Permissions.RequestsApprove,
                 Permissions.ShipmentsRead, Permissions.ShipmentsWrite,
@@ -457,7 +461,10 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
                 Permissions.FreightRead,
                 Permissions.ExpensesRead, Permissions.ExpensesWrite, Permissions.ExpensesApprove,
                 Permissions.PlacesWrite,
-            ]),
+            ])
+        {
+            DependencyPermissions = [OrdersAccess.OrdersRead],
+        },
     ];
 
     public static class Entities
@@ -545,12 +552,15 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         public static IReadOnlyList<string> ShipmentFields { get; } =
             ["customerPartyId", "senderPartyId", "receiverPartyId", "tripId", "transportModeKey", "deliveryCity", "weightKg", "volumeM3", "palletCount", "status"];
 
+        /// <summary>Kaynağı sipariş olan talebin sevkiyatında yüke konan kaynak kimlikleri (sipariş ve teslimat); diğer sevkiyatlarda yükte yoktur.</summary>
+        public static IReadOnlyList<string> SourceFields { get; } = ["sourceOrderId", "sourceDeliveryId"];
+
         /// <summary>Teslim ve kısmi teslim: sevkiyat alanları + teslim kanıtından türetilen alanlar (kayıtta karşılığı yok, hassas sayılmaz).</summary>
         public static IReadOnlyList<string> ShipmentDeliveredFields { get; } =
-            [.. ShipmentFields, "proofId", "outcome", "receivedAt", "receivedBy", "damaged", "shortage"];
+            [.. ShipmentFields, "proofId", "outcome", "receivedAt", "receivedBy", "damaged", "shortage", .. SourceFields];
 
         public static IReadOnlyList<string> ShipmentDeliveryFailedFields { get; } =
-            [.. ShipmentFields, "proofId", "outcome", "receivedAt", "failureReason"];
+            [.. ShipmentFields, "proofId", "outcome", "receivedAt", "failureReason", .. SourceFields];
     }
 
     /// <summary>

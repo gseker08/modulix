@@ -18,8 +18,10 @@ Yeni bir firma yöneticisi rol ekranını boş bir izin matrisiyle karşılar (Y
 ## Karar
 
 - `IModule.RoleTemplates`: anahtar (modül anahtarıyla başlar, ör. `crm.sales-rep`), ad, kısa açıklama ve izinler. Varsayılanı boştur.
-- Şablon yalnızca kendi modülünün izinlerini içerir; katalog açılışta bunu ve anahtarı denetler, uymazsa uygulama açılmaz.
-- Çekirdek her tenant için bir "Salt okur" şablonu (`core.read-only`) ekler: açık modüllerin tüm görüntüleme izinleri, yönetim izni olmadan. Modüller arası şablonun tek örneği budur ve kuraldan (".read" ile biten izinler) üretilir.
+- Şablonun `Permissions` listesi yalnızca kendi modülünün izinlerini içerir; katalog açılışta bunu ve anahtarı denetler, uymazsa uygulama açılmaz.
+- **Bağımlı görüntüleme izni (26 Aralık 2026):** şablon `DependencyPermissions` ile başka modülün iznini isteyebilir. Koşullar: sağlayıcı `IModule.Dependencies` ile beyan edilmiş, izin sağlayıcıda tanımlı, `.read` ile biter ve hiçbir hassas alan (`SensitiveFields`) izni değildir; aksi halde uygulama açılmaz. Sağlayıcı katalogda kayıtlı değilse (isteğe bağlı) izin atlanır. `ModuleCatalog.TemplatesFor` izni yalnız sağlayıcı firmada açıkken şablona katar. Kapsam rolün kapsamıdır. İlk kullanım: Lojistik şablonlarında `orders.orders.read`.
+- Şablon yalnız rol kurulurken uygulanır: var olan firmaların rolleri değişmez (geri doldurma ve migration yok). Sağlayıcı modül sonradan açılırsa önceden kurulan role izin eklenmez (rol ekranından verilir); kapatılırsa rolde kalan izin etkisizdir.
+- Çekirdek her tenant için bir "Salt okur" şablonu (`core.read-only`) ekler: açık modüllerin tüm görüntüleme izinleri, yönetim izni olmadan. Bütün modüllerin izinlerini birleştiren tek şablon budur ve kuraldan (".read" ile biten izinler) üretilir.
 - Şablon yalnızca formu doldurur: şablondan oluşturulan rol sıradan bir roldür, şablon sonradan değişirse rol değişmez. Yönetici olmayan kişi şablonu kullanırken kendinde olmayan izinler forma eklenmez (Y3 yetki kuralı).
 - İlk şablonlar: CRM "Satış temsilcisi" (tüm CRM kayıtları, görüntüleme ve düzenleme), Lojistik "Operasyon" (sevkiyat ve taşıyıcı düzenler, maliyet görüntüler).
 
