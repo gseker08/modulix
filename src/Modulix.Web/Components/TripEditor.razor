@@ -69,6 +69,13 @@
         <div class="alert alert-info" role="status">@LockedText</div>
     }
 
+    @if (ReadOnly && Record is not null && Session.Can(LogisticsAccess.TripsWrite))
+    {
+        <div @oninput:stopPropagation="true">
+            <LogisticsOwnerChange EntityKey="@LogisticsAccess.TripEntityKey" LookupKey="@LogisticsAccess.TripOwnerLookup" Record="Record" Changed="ActionDoneAsync" />
+        </div>
+    }
+
     <fieldset disabled="@ReadOnly">
         <LayoutForm Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("logistics.trip-form.tabs")">
             <Field Context="f">
@@ -123,6 +130,11 @@
                         <datalist id="trip-currencies"><option value="TRY"></option><option value="EUR"></option><option value="USD"></option><option value="GBP"></option></datalist>
                         <FieldError Field="settlementCurrency" Errors="errors" />
                         break;
+                    case "ownerId":
+                        <label class="@f.LabelClass()" for="trip-owner">@f.Label</label>
+                        <LookupPicker Id="trip-owner" LookupKey="@LogisticsAccess.TripOwnerLookup" @bind-Value="form.OwnerId" Required="f.Required" Placeholder="@(Record is null ? Texts.Get("common.me") : "—")" Invalid="@(errors?.ContainsKey("ownerId") == true)" />
+                        <FieldError Field="ownerId" Errors="errors" />
+                        break;
                     case "costAllocation":
                         <label class="@f.LabelClass()" for="trip-allocation">@f.Label</label>
                         <select id="trip-allocation" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.CostAllocation">
@@ -149,8 +161,8 @@
 
 @if (Record is not null)
 {
-    <TripCheckPanel TripId="Record.Id" Refresh="refresh" />
-    <TripStopsPanel Trip="Record" CanWrite="@Session.Can(LogisticsAccess.TripsWrite)" Changed="StopsChanged" />
+    <TripCheckPanel TripId="Record.Id" Refresh="refresh" Checked="c => shipmentCount = c?.Load.ShipmentCount" />
+    <TripStopsPanel Trip="Record" CanWrite="@Session.Can(LogisticsAccess.TripsWrite)" ShipmentCount="shipmentCount" Changed="StopsChanged" />
     @if (Session.Can(LogisticsAccess.ExpensesRead))
     {
         <TripExpensesPanel Trip="Record" Lookups="Lookups" CanWrite="@Session.Can(LogisticsAccess.ExpensesWrite)" />
@@ -168,6 +180,7 @@
     private RecordResponse? source;
     private bool initialized;
     private int refresh;
+    private int? shipmentCount;
     private string allocationChoice = string.Empty;
     private string? allocationError;
     private bool allocationBusy;
@@ -232,7 +245,7 @@
         form = Record is { } r
             ? new TripForm
             {
-                Id = r.Id, Version = r.Version, PlannedStart = FleetLabels.Day(WarehouseLabels.Text(r, "plannedStart")),
+                Id = r.Id, Version = r.Version, OwnerId = WarehouseLabels.Id(r, "ownerId"), PlannedStart = FleetLabels.Day(WarehouseLabels.Text(r, "plannedStart")),
                 PlannedEnd = FleetLabels.Day(WarehouseLabels.Text(r, "plannedEnd")), VehicleId = WarehouseLabels.Id(r, "vehicleId"),
                 TrailerId = WarehouseLabels.Id(r, "trailerId"), DriverId = WarehouseLabels.Id(r, "driverId"), CoDriverId = WarehouseLabels.Id(r, "coDriverId"),
                 CarrierPartyId = WarehouseLabels.Id(r, "carrierPartyId"), Notes = r.Values["notes"]?.GetValue<string>(),
@@ -245,6 +258,7 @@
         message = null;
         allocationChoice = form.CostAllocation;
         allocationError = null;
+        shipmentCount = null;
         refresh++;
     }
 
@@ -268,6 +282,8 @@
         busy = true;
         var values = new JsonObject
         {
+            // Yeni seferde boşsa sunucu işlemi yapanı yazar; değişmeyen sorumlu yeniden denetlenmez.
+            ["ownerId"] = form.OwnerId?.ToString(),
             ["plannedStart"] = form.PlannedStart?.ToString("yyyy-MM-dd"),
             ["plannedEnd"] = form.PlannedEnd?.ToString("yyyy-MM-dd"),
             ["vehicleId"] = form.VehicleId?.ToString(),
@@ -333,7 +349,12 @@
     private Task ActionDoneAsync(RecordResponse updated) => Saved.InvokeAsync(updated);
 
     /// <summary>Durak ya da sevkiyat değişince uygunluk denetimi yenilenir.</summary>
-    private void StopsChanged() => refresh++;
+    private void StopsChanged()
+    {
+        // Eski sayı yeni listeyle karşılaştırılmaz; denetim yenilenince gelir.
+        shipmentCount = null;
+        refresh++;
+    }
 
     private sealed class TripForm
     {
@@ -342,6 +363,8 @@
         public Guid? Id { get; init; }
 
         public long? Version { get; init; }
+
+        public Guid? OwnerId { get; set; }
 
         public DateOnly? PlannedStart { get; set; }
 

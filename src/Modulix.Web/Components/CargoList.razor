@@ -111,6 +111,7 @@
     private string? search;
     private string view = string.Empty;
     private string? status;
+    private bool mine;
     private string? company;
     private bool filtersOpen;
     private int? targetHours;
@@ -142,6 +143,7 @@
             ("new", Texts.Get("logistics.cargo-list.view.new"), "hourglass", "new"),
             ("approved", Texts.Get("logistics.cargo-list.view.approved"), "check-circle", "approved"),
             ("rejected", Texts.Get("logistics.cargo-list.view.rejected"), "x", "rejected,cancelled"),
+            (LogisticsOwnership.MineView, Texts.Get("logistics.cargo-list.view.mine-requests"), "user", null),
             ("all", Texts.Get("logistics.cargo-list.view.all-requests"), "inbox", null),
         ]
         :
@@ -150,6 +152,7 @@
             ("pending", Texts.Get("logistics.cargo-list.view.pending"), "hourglass", "pending"),
             ("road", Texts.Get("logistics.cargo-list.view.road"), "map-pin", "loading,inTransit"),
             ("closed", Texts.Get("logistics.cargo-list.view.closed"), "check-circle", "delivered,partial,failed,cancelled"),
+            (LogisticsOwnership.MineView, Texts.Get("logistics.cargo-list.view.mine-shipments"), "user", null),
             ("all", Texts.Get("logistics.cargo-list.view.all-shipments"), "list", null),
         ];
 
@@ -186,6 +189,7 @@
                 new("cargo", Texts.Get("logistics.cargo-list.col.cargo"), "package"),
                 new("weight", Texts.Get("logistics.cargo-list.col.weight"), "hash", DefaultVisible: false),
                 new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+                new("owner", Texts.Get("common.field.owner"), "user"),
                 .. (IsRequest ? new GridColumnDef[] { new("responseTime", Texts.Get("logistics.list.response-time"), "clock") } : []),
                 .. (Session.HasMultipleCompanies ? new GridColumnDef[] { new(LogisticsCompanyColumn.Key, Texts.Get("logistics.list.company"), "building") } : []),
             .. Lookups.FieldsOf(EntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList)),
@@ -219,12 +223,14 @@
         {
             grid.Apply(saved);
             status = GridFilters.Parse(saved.Filters).GetValueOrDefault("status");
+            mine = GridFilters.Parse(saved.Filters).GetValueOrDefault("ownerId") == LogisticsOwnership.Me;
             company = LogisticsCompanyColumn.FromView(Session.Companies, GridFilters.Parse(saved.Filters).GetValueOrDefault("companyId"));
         }
         else
         {
             grid.Reset();
             status = Views.FirstOrDefault(v => v.Key == key).Status;
+            mine = key == LogisticsOwnership.MineView;
             company = null;
         }
 
@@ -239,7 +245,7 @@
 
     private Task ColumnsChanged() => Task.CompletedTask;
 
-    private string? CurrentFilters => GridFilters.Build(status is { } s ? ("status", s) : null, company is { Length: > 0 } c ? ("companyId", c) : null);
+    private string? CurrentFilters => GridFilters.Build(mine ? ("ownerId", LogisticsOwnership.Me) : null, status is { } s ? ("status", s) : null, company is { Length: > 0 } c ? ("companyId", c) : null);
 
     private void StartNaming() => views.StartNaming(true);
 
@@ -282,7 +288,7 @@
             url += $"&status={Uri.EscapeDataString(status)}";
         }
 
-        url += LogisticsCompanyColumn.Query(company);
+        url += LogisticsOwnership.Query(mine) + LogisticsCompanyColumn.Query(company);
 
         var result = await Api.GetAsync<RecordPageResponse>(url);
         page = result.Value;
@@ -306,6 +312,7 @@
         "cargo" => @<text>@WarehouseLabels.Text(record, "cargoDescription")@(WarehouseLabels.Flag(record, "hazardous") ? " · ADR" : "")</text>,
         "weight" => @<text>@FleetLabels.Capacity(record.Values["weightKg"]?.GetValue<decimal>(), "kg")</text>,
         "responseTime" => ResponseCell(record),
+        "owner" => @<OwnerCell Name="@Lookups.MemberName(WarehouseLabels.Id(record, "ownerId"))" />,
         "company" => @<text>@LogisticsCompanyColumn.NameOf(Session, record)</text>,
         "status" => @<span class="badge @LogisticsLabels.CargoStatusBadge(WarehouseLabels.Text(record, "status"))">@LogisticsLabels.CargoStatus(Kind, WarehouseLabels.Text(record, "status"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(EntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>

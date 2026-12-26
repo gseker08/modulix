@@ -1,0 +1,63 @@
+@* Kilitli (kapanmış) talep, sevkiyat ve seferde yalnız sorumlu değişikliği (ADR-0078 K7): form salt okunur kalır, sorumlu buradan kaydedilir.
+   Sayfa içi küçük eylem olduğu için sekmesizdir. *@
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject ToastService Toasts
+
+<section class="list-toolbar" aria-label="@Texts.Get("common.field.owner")">
+    <label for="record-owner">@Texts.Get("common.field.owner")</label>
+    <LookupPicker Id="record-owner" LookupKey="@LookupKey" @bind-Value="owner" Placeholder="—" Invalid="@(error is not null)" />
+    <button type="button" class="btn btn-tonal" disabled="@(busy || owner == WarehouseLabels.Id(Record, "ownerId"))" aria-busy="@(busy ? "true" : "false")" @onclick="SaveAsync">
+        @Texts.Get("logistics.owner.save")
+    </button>
+</section>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@code {
+    private Guid? owner;
+    private string? error;
+    private bool busy;
+    private RecordResponse? source;
+
+    [Parameter, EditorRequired] public string EntityKey { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string LookupKey { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public RecordResponse Record { get; set; } = default!;
+
+    [Parameter] public EventCallback<RecordResponse> Changed { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(source, Record))
+        {
+            return;
+        }
+
+        source = Record;
+        owner = WarehouseLabels.Id(Record, "ownerId");
+        error = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        error = null;
+        var request = new RecordWriteRequest(new JsonObject { ["ownerId"] = owner?.ToString() }, Record.Version);
+        var result = await Api.PutAsync<RecordResponse>($"/api/records/{EntityKey}/{Record.Id}", request);
+        busy = false;
+
+        if (!result.IsSuccess)
+        {
+            error = result.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("common.saved"));
+        await Changed.InvokeAsync(result.Value!);
+    }
+}

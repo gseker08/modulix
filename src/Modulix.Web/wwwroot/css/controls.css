@@ -201,10 +201,10 @@ a, .btn-link {
     --bs-btn-bg: var(--mx-surface-control);
     --bs-btn-border-color: transparent;
     --bs-btn-hover-color: var(--mx-text-primary);
-    --bs-btn-hover-bg: var(--mx-border);
+    --bs-btn-hover-bg: var(--mx-surface-control-hover);
     --bs-btn-hover-border-color: transparent;
     --bs-btn-active-color: var(--mx-text-primary);
-    --bs-btn-active-bg: var(--mx-border);
+    --bs-btn-active-bg: var(--mx-surface-control-hover);
     --bs-btn-active-border-color: transparent;
     --bs-btn-disabled-color: var(--mx-text-secondary);
     --bs-btn-disabled-bg: var(--mx-surface-muted);
