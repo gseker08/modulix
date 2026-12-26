@@ -2,12 +2,14 @@ using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
+using Modulix.Modules.Fleet.Contracts;
 
 namespace Modulix.Modules.Fleet.Records;
 
 /// <summary>Kayıt depolarının ihtiyaç duyduğu servisler. Tenant filtresi ve RLS <see cref="IModuleData"/> üzerinden uygulanır.</summary>
 internal sealed class FleetStoreContext(
-    IModuleData data, IChoiceLists choiceLists, ITenantMembers members, ITenantContextAccessor tenant, IRecordAccess access)
+    IModuleData data, IChoiceLists choiceLists, ITenantMembers members, ITenantContextAccessor tenant, IRecordAccess access,
+    IEnumerable<IVehicleDriverAccess> drivers)
 {
     public ITenantMembers Members => members;
 
@@ -24,6 +26,18 @@ internal sealed class FleetStoreContext(
         tenant.Current?.UserId is { } userId && await members.IsActiveMemberAsync(userId, cancellationToken) ? userId : null;
 
     public IModuleData Data => data;
+
+    /// <summary>Verilen kullanıcıların sürdüğü araçlar (ADR-0080 D4); sağlayan modül yoksa ya da kapalıysa boş.</summary>
+    public async Task<IReadOnlyList<Guid>> DrivenVehicleIdsAsync(IReadOnlySet<Guid> userIds, CancellationToken cancellationToken)
+    {
+        var vehicles = new HashSet<Guid>();
+        foreach (var provider in drivers)
+        {
+            vehicles.UnionWith(await provider.VehicleIdsDrivenByAsync(userIds, cancellationToken));
+        }
+
+        return [.. vehicles];
+    }
 
     public IChoiceLists ChoiceLists => choiceLists;
 }

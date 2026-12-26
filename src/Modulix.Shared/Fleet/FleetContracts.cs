@@ -21,6 +21,7 @@ public static class FleetAccess
     public const string MaintenanceKindList = "fleet.maintenance-kind";
 
     public const string VehicleCarrierLookup = "fleet.vehicle.carrier";
+    public const string VehicleOwnerLookup = "fleet.vehicle.owner";
     public const string MaintenanceVehicleLookup = "fleet.maintenance.vehicle";
     public const string MaintenanceSupplierLookup = "fleet.maintenance.supplier";
 

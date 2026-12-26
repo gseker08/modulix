@@ -24,21 +24,41 @@ internal sealed partial class VehicleRecordStore(FleetStoreContext context)
     public async Task<IQueryable<Guid>?> OwnerIdsAsync(RecordOperation operation, CancellationToken cancellationToken)
     {
         var scope = operation == RecordOperation.Read ? RecordScopeOperation.Read : RecordScopeOperation.Update;
-        return await FleetOwnerScope.OwnersAsync(Context.Access, scope, cancellationToken) is { } owners
-            ? FleetOwnerScope.Restrict(Context.Data.Set<Vehicle>(), owners).Select(v => v.Id)
-            : null;
+        if (await FleetOwnerScope.OwnersAsync(Context.Access, scope, cancellationToken) is not { } owners)
+        {
+            return null;
+        }
+
+        var vehicles = scope == RecordScopeOperation.Read
+            ? await FleetOwnerScope.RestrictReadAsync(Context, Context.Data.Set<Vehicle>(), owners, cancellationToken)
+            : FleetOwnerScope.Restrict(Context.Data.Set<Vehicle>(), owners);
+        return vehicles.Select(v => v.Id);
     }
 
-    protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
-        Task.FromResult(Guid.TryParse(record.Values[Field.OwnerName]?.GetValue<string>(), out var owner) && owners.Contains(owner));
+    /// <summary>
+    /// Boru hattı bu soruyu okuma ve yazma için aynı yöntemle sorar; sürücü bağı burada sayılır, yazmayı depo <see cref="CanWriteAsync"/> ile
+    /// yalnız sorumluya bırakır.
+    /// </summary>
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        (Guid.TryParse(record.Values[Field.OwnerName]?.GetValue<string>(), out var owner) && owners.Contains(owner))
+        || (await Context.DrivenVehicleIdsAsync(owners, cancellationToken)).Contains(record.Id);
 
-    protected override IQueryable<Vehicle> ScopeToOwners(IQueryable<Vehicle> source, IReadOnlySet<Guid> owners) =>
-        FleetOwnerScope.Restrict(source, owners);
+    protected override Task<IQueryable<Vehicle>> ScopeToOwnersAsync(
+        IQueryable<Vehicle> source, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        FleetOwnerScope.RestrictReadAsync(Context, source, owners, cancellationToken);
+
+    protected override bool ChecksNewOwner => true;
 
     protected override IQueryable<Vehicle>? FilterByOwner(IQueryable<Vehicle> source, Guid ownerId) => source.Where(v => v.OwnerId == ownerId);
 
-    protected override async Task<bool> CanWriteAsync(Vehicle entity, CancellationToken cancellationToken) =>
-        await FleetOwnerScope.OwnersAsync(Context.Access, RecordScopeOperation.Update, cancellationToken) is not { } owners
+    protected override Task<bool> CanWriteAsync(Vehicle entity, CancellationToken cancellationToken) =>
+        OwnsAsync(entity, RecordScopeOperation.Update, cancellationToken);
+
+    protected override Task<bool> CanDeleteAsync(Vehicle entity, CancellationToken cancellationToken) =>
+        OwnsAsync(entity, RecordScopeOperation.Delete, cancellationToken);
+
+    private async Task<bool> OwnsAsync(Vehicle entity, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        await FleetOwnerScope.OwnersAsync(Context.Access, operation, cancellationToken) is not { } owners
         || (entity.OwnerId is { } owner && owners.Contains(owner));
 
     /// <summary>Aracı başka listelerde (süreli belge) plakasıyla tanıtır.</summary>

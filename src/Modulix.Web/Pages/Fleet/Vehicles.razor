@@ -113,6 +113,10 @@
     private static readonly string Url = "/api/records/" + FleetAccess.VehicleEntityKey;
 
     private const string AllViews = "all";
+    private const string MineView = "mine";
+
+    // Kayıtlı görünümde ve sorguda "isteği yapan kullanıcı" (ownerId=me).
+    private const string Me = "me";
     private const string ActiveView = "active";
     private const string MaintenanceView = "maintenance";
     private const string PassiveView = "passive";
@@ -131,6 +135,7 @@
         new("payloadKg", Texts.Get("fleet.vehicles.col.payload"), "package", "payloadKg", "-payloadKg"),
         new("nextMaintenanceDate", Texts.Get("fleet.vehicles.col.next-maintenance"), "wrench", "nextMaintenanceDate", "-nextMaintenanceDate"),
         new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+        new("owner", Texts.Get("common.field.owner"), "user"),
     ];
 
     private readonly GridViewState grid = new("fleet.vehicles", "plate");
@@ -144,6 +149,7 @@
     private string? search;
     private string view = AllViews;
     private string? status;
+    private bool mine;
     private string? viewOwnership;
     private string? maintenanceDueBy;
     private string kindKey = "";
@@ -178,9 +184,10 @@
 
     private GridViewDto? Active => views.Find(view);
 
-    // Görünümler yalnızca süzgeçtir (Tümü, Etkin, Bakımda, Pasif, Taşeron, kişisel); yetkiyi ve kapsamı sunucu uygular.
+    // Görünümler yalnızca süzgeçtir (Benim, Tümü, Etkin, Bakımda, Pasif, Taşeron, kişisel); yetkiyi ve kapsamı sunucu uygular.
     private IReadOnlyList<ViewOption> ViewOptions =>
     [
+        new(MineView, Texts.Get("fleet.vehicles.view.mine"), Icon: "user"),
         new(AllViews, Texts.Get("fleet.vehicles.view.all"), Icon: "truck"),
         new(ActiveView, Texts.Get("fleet.vehicles.view.active"), Icon: "check-circle"),
         new(MaintenanceDueView, Texts.Get("fleet.vehicles.view.maintenance-due"), Icon: "alert-circle"),
@@ -201,6 +208,7 @@
             var filters = GridFilters.Parse(saved.Filters);
             status = filters.GetValueOrDefault("status");
             viewOwnership = null;
+            mine = filters.GetValueOrDefault("ownerId") == Me;
             maintenanceDueBy = filters.GetValueOrDefault("maintenanceDueBy");
             ownership = filters.GetValueOrDefault("ownership") ?? "";
             kindKey = filters.GetValueOrDefault("kindKey") ?? "";
@@ -208,6 +216,7 @@
         else
         {
             grid.Reset();
+            mine = key == MineView;
             status = key switch { ActiveView => "active", MaintenanceView => "maintenance", PassiveView => "passive", _ => null };
             viewOwnership = key == SubcontractedView ? FleetAccess.Subcontracted : null;
             // Bakımı yaklaşan: sonraki bakım tarihi 30 gün içinde ya da geçmiş araçlar (görsel eşik; uyarı kuralları otomasyondadır).
@@ -230,6 +239,7 @@
     private string? EffectiveOwnership => viewOwnership ?? (ownership.Length > 0 ? ownership : null);
 
     private string? CurrentFilters => GridFilters.Build(
+        mine ? ("ownerId", Me) : null,
         status is { } s ? ("status", s) : null,
         EffectiveOwnership is { } o ? ("ownership", o) : null,
         kindKey.Length > 0 ? ("kindKey", kindKey) : null,
@@ -271,7 +281,7 @@
             url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
         }
 
-        foreach (var (name, value) in new[] { ("status", status), ("ownership", EffectiveOwnership), ("kindKey", kindKey.Length > 0 ? kindKey : null), ("maintenanceDueBy", maintenanceDueBy) })
+        foreach (var (name, value) in new[] { ("status", status), ("ownership", EffectiveOwnership), ("kindKey", kindKey.Length > 0 ? kindKey : null), ("maintenanceDueBy", maintenanceDueBy), ("ownerId", mine ? Me : null) })
         {
             if (value is not null)
             {
@@ -302,6 +312,7 @@
         "payloadKg" => @<text>@FleetLabels.Capacity(vehicle.Values["payloadKg"]?.GetValue<decimal>(), "kg")</text>,
         "nextMaintenanceDate" => NextMaintenance(vehicle),
         "status" => @<span class="badge @FleetLabels.StatusBadge(WarehouseLabels.Text(vehicle, "status"))">@FleetLabels.Status(WarehouseLabels.Text(vehicle, "status"))</span>,
+        "owner" => @<OwnerCell Name="@Lookups.MemberName(WarehouseLabels.Id(vehicle, "ownerId"))" />,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(FleetAccess.VehicleEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, vehicle.Values["custom"] as JsonObject)</text>,
         _ => @<text></text>,

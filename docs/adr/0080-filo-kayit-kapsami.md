@@ -21,7 +21,6 @@
 ## Bilinen sınırlar
 
 - Filoda paylaşım ucu (ADR-0069) yoktur.
-- Sürücünün kendi aracını görmesi ve ekranlardaki sorumlu alanı ile sütunu sonraki adımlardır.
 
 ## Ek notlar (inceleme, 27.12.2026)
 
@@ -29,3 +28,12 @@
 - Muaf araç seçicisinin metin araması şasi numarasında da eşleşir; sefer ya da sürücü yazma izni olan kullanıcı kapsamı dışındaki aracı şasi numarasının bir parçasıyla bulabilir. Yanıt yalnız plaka, marka ve modeli taşır. Kabul edilen sınırdır.
 - Muaf seçicilerin listesi `OwnerScopeBypassRulesTests` ile sabittir; yeni muafiyet bu listeye gerekçesiyle eklenir.
 - Filo'da kayıt paylaşımı (ADR-0069) yoktur; eklenirse depoların yazma denetimi paylaşımı da hesaba katmalıdır.
+
+## Ek: sürücünün kendi aracı (D4) ve ekranlar (D5)
+
+- **Kural:** Lojistik sürücü kartına bağlı kullanıcı (`logistics.Drivers.UserId`, ADR-0078) sürdüğü aracı salt okur. Sürülen araç: sürücünün varsayılan aracı ile sürücü ya da yardımcı sürücü olduğu açık (tamamlanmamış, iptal edilmemiş) seferlerin çekicisi ve dorsesi. Bakım, araç belgesi, dosya ve not okuması aracı izler.
+- **Kapsam kümesi:** araç okunur ⇔ sorumlusu okuma kapsamındadır **ya da** okuma kapsamındaki bir kullanıcı onu sürer (ekip lideri üyesinin sürdüğü aracı görür). Güncelleme yalnız sorumluya bakar; sürücü aracı, bakımı, belgeyi, dosyayı ve notu yazamaz (403).
+- **Silme ve atama:** sürücü bağı silme ve atama kapısını genişletmez; depo ilgili işlemin yalnız sorumlu kümesine bakar (Lojistik sefer ve sevkiyatta da aynı). Alt kaydın silinmesi üst kaydın güncellemesidir.
+- **Sözleşme:** `IVehicleDriverAccess` (`Modulix.Modules.Fleet.Contracts`); Lojistik uygular, Filo isteğe bağlı çözer. Lojistik kayıtlı değilse, kapalıysa ya da lisanssızsa boş döner (ADR-0044). Tenant filtresi ve RLS geçerlidir; seferler isteği yapanın erişebildiği şirketlerle sınırlıdır.
+- **Ekranlar:** araç formunda sorumlu alanı (yalnız etkin üyeler), listede "Sorumlu" sütunu ve "Benim araçlarım" görünümü (`ownerId=me`; yalnız sorumlusu olunan araçlar, sürülenler değil).
+- **Sınırlar:** sürücü kartının durumu (izinli, pasif) varsayılan araç görünürlüğünü etkilemez; erişimi kesmek için varsayılan araç ya da kullanıcı bağı kaldırılır. Sürücü bağının değişmesi hazırlanmış rapor dışa aktarımının erişim damgasını değiştirmez (Lojistik sürücü kuralıyla aynı).

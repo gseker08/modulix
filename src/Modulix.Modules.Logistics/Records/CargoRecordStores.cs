@@ -31,6 +31,9 @@ internal abstract class CargoRecordStore<TEntity>(LogisticsStoreContext context)
             ? Task.FromResult(true)
             : LogisticsOwnerScope.OwnsAsync(Context.Access, EntityKey, entity.OwnerId, RecordScopeOperation.Update, cancellationToken);
 
+    protected override Task<bool> CanDeleteAsync(TEntity entity, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.OwnsAsync(Context.Access, EntityKey, entity.OwnerId, RecordScopeOperation.Delete, cancellationToken);
+
     protected override IQueryable<TEntity>? FilterByOwner(IQueryable<TEntity> source, Guid ownerId) => source.Where(e => e.OwnerId == ownerId);
 
     protected static IEnumerable<RecordField<TEntity>> CargoFields() =>

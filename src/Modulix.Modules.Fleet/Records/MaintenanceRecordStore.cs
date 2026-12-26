@@ -37,12 +37,15 @@ internal sealed partial class MaintenanceRecordStore(FleetStoreContext context, 
             return false;
         }
 
-        return await FleetOwnerScope.Restrict(Context.Data.Set<Vehicle>().AsNoTracking(), owners).AnyAsync(v => v.Id == vehicleId, cancellationToken);
+        var vehicles = await FleetOwnerScope.RestrictReadAsync(Context, Context.Data.Set<Vehicle>().AsNoTracking(), owners, cancellationToken);
+        return await vehicles.AnyAsync(v => v.Id == vehicleId, cancellationToken);
     }
 
-    protected override IQueryable<MaintenanceRecord> ScopeToOwners(IQueryable<MaintenanceRecord> source, IReadOnlySet<Guid> owners)
+    protected override async Task<IQueryable<MaintenanceRecord>> ScopeToOwnersAsync(
+        IQueryable<MaintenanceRecord> source, IReadOnlySet<Guid> owners, CancellationToken cancellationToken)
     {
-        var vehicles = FleetOwnerScope.Restrict(Context.Data.Set<Vehicle>().AsNoTracking(), owners).Select(v => v.Id);
+        var readable = await FleetOwnerScope.RestrictReadAsync(Context, Context.Data.Set<Vehicle>().AsNoTracking(), owners, cancellationToken);
+        var vehicles = readable.Select(v => v.Id);
         return source.Where(m => vehicles.Contains(m.VehicleId));
     }
 
