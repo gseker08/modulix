@@ -233,6 +233,12 @@ public sealed class CarrierTerms : LogisticsEntity
 /// </summary>
 public abstract class CargoEntity : LogisticsCompanyEntity
 {
+    /// <summary>
+    /// Kaydın sorumlusu (kullanıcı). Verilmezse oluşturan etkin üyedir; onayla doğan sevkiyat talebin sorumlusunu devralır. Boş olabilir
+    /// (sistem oluşturması, oluşturanı bilinmeyen eski kayıt).
+    /// </summary>
+    public Guid? OwnerId { get; internal set; }
+
     public const int CityMaxLength = 100;
     public const int CountryLength = 2;
 
@@ -383,6 +389,9 @@ public sealed class Shipment : CargoEntity
 /// </summary>
 public sealed class Trip : LogisticsCompanyEntity
 {
+    /// <summary>Seferin sorumlusu (kullanıcı); sürücüden ayrıdır. Verilmezse oluşturan etkin üyedir; boş olabilir.</summary>
+    public Guid? OwnerId { get; internal set; }
+
     public const int NumberMaxLength = 30;
     public const int TextMaxLength = 2000;
     public const int ReasonMaxLength = 2000;

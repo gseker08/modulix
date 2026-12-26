@@ -27,6 +27,7 @@ internal sealed class TripRecordStore(LogisticsStoreContext context) : Logistics
     protected override IReadOnlyList<RecordField<Trip>> Fields { get; } =
     [
         Field.Company<Trip>(t => t.CompanyId, (t, v) => t.CompanyId = v),
+        Field.Owner<Trip>(t => t.OwnerId, (t, v) => t.OwnerId = v),
         Field.Computed<Trip>("number", t => t.Number),
         Field.Date<Trip>("plannedStart", t => t.PlannedStart, (t, v) => t.PlannedStart = v!.Value, required: true),
         Field.Date<Trip>("plannedEnd", t => t.PlannedEnd, (t, v) => t.PlannedEnd = v),
