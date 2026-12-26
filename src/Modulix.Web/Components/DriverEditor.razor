@@ -103,7 +103,7 @@
                             break;
                         case "userId":
                             <label class="@f.LabelClass()" for="driver-user">@f.Label</label>
-                            <LookupPicker Id="driver-user" LookupKey="@DriverUserLookup" @bind-Value="form.UserId" Placeholder="@(form.UserId is null ? Texts.Get("logistics.driver-form.no-account") : Lookups.MemberName(form.UserId))" Invalid="@(errors?.ContainsKey("userId") == true)" />
+                            <LookupPicker Id="driver-user" LookupKey="@LogisticsAccess.DriverUserLookup" @bind-Value="form.UserId" Placeholder="@(form.UserId is null ? Texts.Get("logistics.driver-form.no-account") : Lookups.MemberName(form.UserId))" Invalid="@(errors?.ContainsKey("userId") == true)" />
                             <FieldError Field="userId" Errors="errors" />
                             <small class="text-muted">@Texts.Get("logistics.driver-form.account-help")</small>
                             break;
@@ -161,7 +161,6 @@
 @code {
     private bool dirty;
     private const string EntityKey = LogisticsAccess.DriverEntityKey;
-    private const string DriverUserLookup = "logistics.driver.user";
     private static readonly string Url = "/api/records/" + EntityKey;
     private static IReadOnlyList<SegmentOption<bool>> PersonModes => [new(false, Texts.Get("logistics.driver-form.mode-registered")), new(true, Texts.Get("logistics.driver-form.mode-new"))];
 
