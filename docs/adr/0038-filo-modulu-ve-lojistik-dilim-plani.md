@@ -776,6 +776,7 @@ Karar: onaylı siparişin planlı teslimatından Lojistik'te "Yeni" taşıma tal
 - **Sözleşme Sipariş modülünde:** `Modulix.Modules.Orders.Contracts.Shipping.IShippableDeliverySource` (tutar taşımaz). Lojistik yalnızca bu sözleşmeye başvurur (bağımlılık `orders`, isteğe bağlı); Sipariş modülü Lojistik'e başvurmaz.
 - **Bağ Lojistik'te:** `source = "order"`, `externalRef = {orderId:N}/{deliveryId:N}/{ek:N}`. Benzersiz indeks durum süzmediği için her talebe ayrı ek verilir. `source=order` genel uçtan yazılamaz (422).
 - **Teslimat başına tek etkin talep:** etkin = yeni, ya da onaylı ve sevkiyatı iptal edilmemiş. Denetim tenant genelidir ve `ITransactionLock` kilidi altında yapılır (eşzamanlı iki istek tek kayıt, ikincisi 409).
+- **Rol şablonları:** Sipariş açıkken `logistics.operations` ve `logistics.manager` şablonlarıyla kurulan rol `orders.orders.read` alır (tutarlar hariç; ADR-0005). Var olan roller değişmez.
 - **Bilerek sonraya:** teslimin siparişe geri dönüşü, depo çıkışı, muhasebe; sipariş iptalinde ve yeniden planlamada açık talebin kendiliğinden iptali.
 
 ## Güzergâh kaydı (dilim 2a)

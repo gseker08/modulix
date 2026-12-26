@@ -3,6 +3,7 @@ using Modulix.Core.Modules;
 using Modulix.Modules.Logistics.Domain;
 using Modulix.Modules.Logistics.Lifecycle;
 using Modulix.Shared.Logistics;
+using Modulix.Shared.Orders;
 
 namespace Modulix.Modules.Logistics.Tests;
 
@@ -43,6 +44,18 @@ public class LogisticsShipmentModuleTests
         Assert.True(LogisticsTransitions.Find(LogisticsModule.Entities.TransportRequest, LogisticsActions.Reject)!.RequiresReason);
         Assert.DoesNotContain(LogisticsModule.Permissions.RequestsApprove, Module.RoleTemplates.Single(t => t.Key == "logistics.operations").Permissions);
         Assert.Contains(LogisticsModule.Permissions.RequestsApprove, Module.RoleTemplates.Single(t => t.Key == "logistics.manager").Permissions);
+    }
+
+    [Fact]
+    public void Role_templates_declare_order_read_as_a_dependency_permission_and_keep_their_own_list()
+    {
+        Assert.Contains(Module.Dependencies, d => d.ModuleKey == "orders" && d.Kind == ModuleDependencyKind.Optional);
+        Assert.Equal(["logistics.manager", "logistics.operations"], Module.RoleTemplates.Select(t => t.Key).Order(StringComparer.Ordinal));
+        Assert.All(Module.RoleTemplates, t =>
+        {
+            Assert.Equal([OrdersAccess.OrdersRead], t.DependencyPermissions);
+            Assert.All(t.Permissions, p => Assert.StartsWith("logistics.", p, StringComparison.Ordinal));
+        });
     }
 
     [Fact]
