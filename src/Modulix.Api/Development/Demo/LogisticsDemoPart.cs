@@ -166,6 +166,7 @@ public sealed partial class LogisticsDemoPart : IDemoSeedPart
             Guid driverId = await run.Planner.CreateRecordAsync(DriverKey, WithoutNulls(new JsonObject
             {
                 ["personId"] = personId.ToString(),
+                ["userId"] = run.Context.AllUsers.FirstOrDefault(u => u.Key == row.UserKey)?.UserId.ToString(),
                 ["driverType"] = row.Subcontracted ? "subcontracted" : "employee",
                 ["carrierPartyId"] = row.Subcontracted ? run.Carrier!.Value.ToString() : null,
                 ["defaultVehicleId"] = (await run.VehicleAsync(row.Vehicle))?.ToString(),

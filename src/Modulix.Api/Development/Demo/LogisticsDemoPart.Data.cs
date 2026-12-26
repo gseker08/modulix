@@ -18,7 +18,7 @@ public sealed partial class LogisticsDemoPart
 
     private sealed record DriverRow(
         string FirstName, string LastName, string Phone, string City, string DocumentSeed, DriverCredential[] Credentials,
-        bool Subcontracted = false, string? Vehicle = null, string Status = "active", string? Notes = null);
+        bool Subcontracted = false, string? Vehicle = null, string Status = "active", string? Notes = null, string? UserKey = null);
 
     private sealed record CarrierTermsRow(
         string Title, string AgreementNo, int FromDaysAgo, int? ToInDays, string Currency, int PaymentTermDays, string RateNote, string? PerformanceNote,
@@ -267,9 +267,9 @@ public sealed partial class LogisticsDemoPart
             new("Fikret", "Aydemir", "0536 555 41 04", "Erzurum", "25D4",
                 [new("DrivingLicense", 1480), new("Src", 720, Pdf: true), new("Psychotechnical", 90)],
                 Subcontracted: true, Notes: "Doğu Nakliyat sürücüsü; uluslararası sefer deneyimli."),
-            new("Halil", "Karaca", "0537 555 41 05", "Erzurum", "25E5",
+            new("Murat", "Yıldız", "0537 555 41 05", "Erzurum", "25E5",
                 [new("DrivingLicense", 2050), new("Src", -35, "Süresi doldu; taşıyıcıdan güncel belge istendi."), new("Psychotechnical", 540)],
-                Subcontracted: true, Notes: "Doğu Nakliyat sürücüsü."),
+                Subcontracted: true, Notes: "Doğu Nakliyat sürücüsü.", UserKey: "murat"),
         ],
         CarrierTerms:
         [
@@ -292,13 +292,13 @@ public sealed partial class LogisticsDemoPart
         Trips:
         [
             new("BT1", -18, 2, "completed", "Aydemir", [new("B01", "delivered")], Subcontracted: true, Settlement: 58_000m, Notes: "Taşeron: Doğu Nakliyat (tenteli TIR)."),
-            new("BT2", -9, 1, "completed", "Karaca", [new("B02", "delivered")], Subcontracted: true, Settlement: 46_500m, Notes: "Taşeron: Doğu Nakliyat (açık kasa dorse)."),
+            new("BT2", -9, 1, "completed", "Yıldız", [new("B02", "delivered")], Subcontracted: true, Settlement: 46_500m, Notes: "Taşeron: Doğu Nakliyat (açık kasa dorse)."),
             new("BT3", -4, 0, "completed", "Aydemir", [new("B03", "partial")], Subcontracted: true, Settlement: 21_000m),
-            new("BT4", -1, 1, "inProgress", "Karaca", [new("B04", "inTransit")], Subcontracted: true, Settlement: 39_000m, Notes: "Frigorifik dorse; +6 °C."),
+            new("BT4", -1, 1, "inProgress", "Yıldız", [new("B04", "inTransit")], Subcontracted: true, Settlement: 39_000m, Notes: "Frigorifik dorse; +6 °C."),
             new("BT5", 2, 7, "ready", "Aydemir", [new("B05")], Subcontracted: true, Settlement: 4_200m, SettlementCurrency: "EUR",
                 Extra: [new("border", "Edirne", "Kapıkule Sınır Kapısı", 15, "İhracat çıkış işlemleri.")]),
             new("BT6", 5, 2, "planning", "Tunç", [new("B06")], Notes: "Araç teyidi bekleniyor; taşıyıcıdan açık kasa dorse istenecek."),
-            new("BT7", 3, 1, "cancelled", "Karaca", [new("B10")], Subcontracted: true, Settlement: 30_000m, CancelReason: "Müşteri yüklemeyi erteledi; taşıyıcıya bildirildi."),
+            new("BT7", 3, 1, "cancelled", "Yıldız", [new("B10")], Subcontracted: true, Settlement: 30_000m, CancelReason: "Müşteri yüklemeyi erteledi; taşıyıcıya bildirildi."),
         ],
         Deliveries:
         [

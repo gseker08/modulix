@@ -88,6 +88,9 @@ public sealed class Driver : LogisticsEntity
     /// <summary>Sürücünün kişi kaydı; tenant içinde bir kişinin tek sürücü kartı olur.</summary>
     public Guid PersonId { get; internal set; }
 
+    /// <summary>Sürücünün kullanıcı hesabı (isteğe bağlı): tenant'ın etkin üyesi; bir kullanıcı en çok bir sürücü kartına bağlanır.</summary>
+    public Guid? UserId { get; set; }
+
     public string DriverType { get; internal set; } = Types.Employee;
 
     /// <summary>Taşeron sürücünün çalıştığı taşıyıcı firma; kadrolu sürücüde boştur.</summary>

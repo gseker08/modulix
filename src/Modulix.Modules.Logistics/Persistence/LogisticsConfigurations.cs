@@ -53,6 +53,7 @@ internal sealed class DriverConfiguration : IEntityTypeConfiguration<Driver>
         builder.Property(d => d.Notes).HasMaxLength(Driver.NotesMaxLength);
 
         builder.HasIndex(d => new { d.TenantId, d.PersonId }).IsUnique().HasDatabaseName("UX_Drivers_Person");
+        builder.HasIndex(d => new { d.TenantId, d.UserId }).IsUnique().HasFilter("[UserId] IS NOT NULL").HasDatabaseName("UX_Drivers_User");
         builder.HasIndex(d => new { d.TenantId, d.CarrierPartyId }).HasDatabaseName("IX_Drivers_Carrier");
         builder.HasIndex(d => new { d.TenantId, d.DefaultVehicleId }).HasDatabaseName("IX_Drivers_Vehicle");
     }

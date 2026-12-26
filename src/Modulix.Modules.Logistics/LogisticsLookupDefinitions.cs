@@ -12,6 +12,7 @@ public static class LogisticsLookupDefinitions
     public const string DriverPerson = "logistics.driver.person";
     public const string DriverCarrier = "logistics.driver.carrier";
     public const string DriverVehicle = "logistics.driver.vehicle";
+    public const string DriverUser = "logistics.driver.user";
     public const string TermsCarrier = "logistics.carrier-terms.carrier";
     public const string LaneParty = "logistics.lane.party";
     public const string TripVehicle = "logistics.trip.vehicle";
@@ -63,6 +64,7 @@ public static class LogisticsLookupDefinitions
             SecondaryFields = PersonSecondary,
             SearchDescription = "Ad, soyad ve e-posta",
         },
+        new(DriverUser, LogisticsModule.Entities.Driver, "userId", "Kullanıcı hesabı", LookupTargetKind.Member),
         new(DriverCarrier, LogisticsModule.Entities.Driver, "carrierPartyId", "Taşıyıcı firma", LookupTargetKind.Record, SharedEntities.Party)
         {
             LabelFields = PartyLabel,

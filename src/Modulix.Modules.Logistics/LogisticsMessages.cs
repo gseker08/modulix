@@ -156,6 +156,12 @@ internal static class LogisticsMessages
         public static ServerMessage Duplicate =>
             ServerMessage.Of("logistics.server.driver.duplicate", "Bu kişinin zaten bir sürücü kartı var.");
 
+        public static ServerMessage UserTaken =>
+            ServerMessage.Of("logistics.server.driver.user-taken", "Bu kullanıcı başka bir sürücü kartına bağlı.");
+
+        public static ServerMessage UserLinkForbidden =>
+            ServerMessage.Of("logistics.server.driver.link-forbidden", "Sürücünün kullanıcı bağını yalnız bütün seferleri görebilen kullanıcı değiştirebilir.");
+
         public static ServerMessage SubcontractNeedsCarrier =>
             ServerMessage.Of("logistics.server.driver.subcontract-needs-carrier", "Taşeron sürücüde taşıyıcı firma seçilmelidir.");
 

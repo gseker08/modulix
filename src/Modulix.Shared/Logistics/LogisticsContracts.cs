@@ -28,6 +28,7 @@ public static class LogisticsAccess
     public const string DriverPersonLookup = "logistics.driver.person";
     public const string DriverCarrierLookup = "logistics.driver.carrier";
     public const string DriverVehicleLookup = "logistics.driver.vehicle";
+    public const string DriverUserLookup = "logistics.driver.user";
     public const string TermsCarrierLookup = "logistics.carrier-terms.carrier";
     public const string LaneParty = "logistics.lane.party";
 
