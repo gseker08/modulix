@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
@@ -22,6 +23,15 @@ internal abstract class CargoRecordStore<TEntity>(LogisticsStoreContext context)
     protected abstract ServerMessage LockedMessage { get; }
 
     protected abstract ServerMessage DeleteMessage { get; }
+
+    protected override string? OwnerScopeKey => EntityKey;
+
+    protected override Task<bool> CanWriteAsync(TEntity entity, CancellationToken cancellationToken) =>
+        Context.Gate.DriverAllowed
+            ? Task.FromResult(true)
+            : LogisticsOwnerScope.OwnsAsync(Context.Access, EntityKey, entity.OwnerId, RecordScopeOperation.Update, cancellationToken);
+
+    protected override IQueryable<TEntity>? FilterByOwner(IQueryable<TEntity> source, Guid ownerId) => source.Where(e => e.OwnerId == ownerId);
 
     protected static IEnumerable<RecordField<TEntity>> CargoFields() =>
     [
@@ -115,7 +125,7 @@ internal abstract class CargoRecordStore<TEntity>(LogisticsStoreContext context)
                 entity.StatusReason = Context.Gate.Reason;
             }
         }
-        else if (!isNew && !EditableStatuses.Contains(entity.Status))
+        else if (!isNew && !OwnerOnlyChange && !EditableStatuses.Contains(entity.Status))
         {
             throw new RecordConflictException(LockedMessage);
         }
@@ -213,6 +223,12 @@ internal sealed class TransportRequestRecordStore(LogisticsStoreContext context)
     protected override bool IsClosed(TransportRequest entity) => entity.Status != TransportRequest.Statuses.New;
 
     protected override ServerMessage ClosedFilesMessage => LogisticsMessages.Cargo.RequestFilesClosed;
+
+    protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        Task.FromResult(record.Values[Field.OwnerName] is { } owner && owners.Contains(Guid.Parse(owner.GetValue<string>())));
+
+    protected override IQueryable<TransportRequest> ScopeToOwners(IQueryable<TransportRequest> source, IReadOnlySet<Guid> owners) =>
+        LogisticsOwnerScope.Restrict(source, owners);
 
     protected override IReadOnlyList<RecordField<TransportRequest>> Fields { get; } =
     [
@@ -328,6 +344,24 @@ internal sealed class ShipmentRecordStore(LogisticsStoreContext context) : Cargo
     protected override ServerMessage ClosedFilesMessage => LogisticsMessages.Cargo.ShipmentFilesClosed;
 
     protected override ServerMessage? CreateBlockedMessage => Context.Gate.IsOpen ? null : LogisticsMessages.Cargo.ShipmentViaRequest;
+
+    protected override bool ChecksNewOwner => true;
+
+    /// <summary>Sorumlusu kapsamda ya da kullanıcının sürdüğü seferde.</summary>
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken)
+    {
+        if (record.Values[Field.OwnerName] is { } owner && owners.Contains(Guid.Parse(owner.GetValue<string>())))
+        {
+            return true;
+        }
+
+        return record.Values["tripId"] is { } trip
+            && await LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Trip>().Where(t => t.Id == Guid.Parse(trip.GetValue<string>())), owners)
+                .AnyAsync(cancellationToken);
+    }
+
+    protected override IQueryable<Shipment> ScopeToOwners(IQueryable<Shipment> source, IReadOnlySet<Guid> owners) =>
+        LogisticsOwnerScope.Restrict(Context, source, owners);
 
     protected override IReadOnlyList<RecordField<Shipment>> Fields { get; } =
     [

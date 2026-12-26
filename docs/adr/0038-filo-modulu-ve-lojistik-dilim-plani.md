@@ -817,3 +817,7 @@ Talep, sevkiyat, sefer, durak, teslim kanıtı ve masraf `ICompanyScoped` oldu (
 - **Migration `LogisticsCompanyScope`:** boş sütun, tenant başına geri doldurma (varsayılan şirket), `NOT NULL` + `DEFAULT [logistics].[fn_DefaultCompanyId]()`, `(TenantId, CompanyId)` indeksi. DEFAULT yalnızca sütunu bilmeyen önceki sürüm kod içindir (tek veritabanı, kesintisiz geçiş): eski kodun eklediği satır varsayılan şirkete düşer. Varsayılan şirketi olmayan tenant (yalnızca şirketsiz kurulan test tenant'ı) `Guid.Empty` alır; bu satırı yalnızca yönetici ve bağlamsız arka plan işi görür.
 - **Sonraki sürüm (contract adımı):** DEFAULT kısıtı ve fonksiyon kaldırılır; aynı migration'da alt kayıt şirketi üst kaydınkiyle uzlaştırılır (eski kodun geçiş penceresinde eklediği satırlar için).
 - **Bilerek yapılmadı:** kaydı şirketler arasında taşıma; arayüzde şirket alanı ve sütunu (sonraki dilim).
+
+## Kayıt kapsamı (26 Aralık 2026)
+
+Talep, sevkiyat ve sefer kayıt kapsamına uyar; alt kayıtlar üst kaydı izler, bağlı sürücü atandığı seferi okur. Ayrıntı: [ADR-0078](0078-lojistik-kayit-kapsami.md).

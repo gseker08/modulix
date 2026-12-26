@@ -53,6 +53,26 @@ internal sealed class TrackingLinkRecordStore(LogisticsStoreContext context, Tra
 
     protected override ServerMessage? CreateBlockedMessage => slot.TokenHash is null ? LogisticsMessages.Tracking.ViaService : null;
 
+    protected override string? OwnerScopeKey => LogisticsModule.Entities.Shipment;
+
+    protected override bool ChecksScopeOnCreate => true;
+
+    /// <summary>Takip bağlantısı yalnız sevkiyatın sorumlusuna aittir (okuma ve yazma; sürücüye açılmaz).</summary>
+    protected override Task<bool> CanWriteAsync(ShipmentTrackingLink entity, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.OwnsShipmentAsync(Context, entity.ShipmentId, cancellationToken);
+
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        record.Values["shipmentId"] is { } shipment
+        && await LogisticsOwnerScope.RestrictToOwners(
+                Context.ScopedSet<Shipment>().Where(s => s.Id == Guid.Parse(shipment.GetValue<string>())), owners)
+            .AnyAsync(cancellationToken);
+
+    protected override IQueryable<ShipmentTrackingLink> ScopeToOwners(IQueryable<ShipmentTrackingLink> source, IReadOnlySet<Guid> owners)
+    {
+        var shipments = LogisticsOwnerScope.RestrictToOwners(Context.ScopedSet<Shipment>(), owners).Select(s => s.Id);
+        return source.Where(l => shipments.Contains(l.ShipmentId));
+    }
+
     protected override IReadOnlyList<RecordField<ShipmentTrackingLink>> Fields { get; } =
     [
         Field.Reference<ShipmentTrackingLink, Shipment>("shipmentId", LogisticsMessages.NotFound.Shipment, l => l.ShipmentId, (l, v) => l.ShipmentId = v!.Value, required: true, createOnly: true),

@@ -93,13 +93,15 @@ internal sealed class LogisticsDashboardService(
 
     private async Task<DashboardRequests> RequestsAsync(TenantDay day, CancellationToken cancellationToken)
     {
-        var waiting = context.ScopedSet<TransportRequest>().Where(r => r.Status == TransportRequest.Statuses.New);
+        // Sayılar kullanıcının listeleriyle aynı veri kapsamındadır.
+        var requests = await LogisticsOwnerScope.ReadableRequestsAsync(context, cancellationToken);
+        var waiting = requests.Where(r => r.Status == TransportRequest.Statuses.New);
         var count = await waiting.CountAsync(cancellationToken);
         var oldest = await waiting.MinAsync(r => (DateTimeOffset?)r.CreatedAt, cancellationToken);
 
         // Yanıt süresi: son 30 günde yanıtlanan talepler (en yeni 5000), ortalama dakika.
         DateTimeOffset since = day.UtcNow.AddDays(-30);
-        var answered = await context.ScopedSet<TransportRequest>()
+        var answered = await requests
             .Where(r => r.RespondedAt != null && r.RespondedAt >= since)
             .OrderByDescending(r => r.RespondedAt)
             .Take(5000)
@@ -130,7 +132,7 @@ internal sealed class LogisticsDashboardService(
 
     private async Task<DashboardShipments> ShipmentsAsync(DateOnly today, CancellationToken cancellationToken)
     {
-        var open = context.ScopedSet<Shipment>().Where(s => OpenShipments.Contains(s.Status));
+        var open = (await LogisticsOwnerScope.ReadableShipmentsAsync(context, cancellationToken)).Where(s => OpenShipments.Contains(s.Status));
         var byStatus = await open.GroupBy(s => s.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         var soon = today.AddDays(1);
         var pickupSoon = await open.CountAsync(s => s.Status == Shipment.Statuses.Pending && s.PickupDate <= soon, cancellationToken);
@@ -159,7 +161,7 @@ internal sealed class LogisticsDashboardService(
 
     private async Task<DashboardTrips> TripsAsync(DateOnly today, CancellationToken cancellationToken)
     {
-        var trips = context.ScopedSet<Trip>();
+        var trips = await LogisticsOwnerScope.ReadableTripsAsync(context, cancellationToken);
         var counts = await trips.Where(t => t.Status == Trip.Statuses.Planning || t.Status == Trip.Statuses.Ready || t.Status == Trip.Statuses.InProgress)
             .GroupBy(t => t.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         var startingToday = await trips.CountAsync(
@@ -194,7 +196,8 @@ internal sealed class LogisticsDashboardService(
     private async Task<DashboardDeliveries> DeliveriesAsync(TenantDay day, CancellationToken cancellationToken)
     {
         var from = day.StartOfDay(day.Today.AddDays(-(DeliveryWindowDays - 1)));
-        var proofs = await context.ScopedSet<DeliveryProof>().Where(p => p.ReceivedAt >= from)
+        var visible = (await LogisticsOwnerScope.ReadableShipmentsAsync(context, cancellationToken)).Select(s => s.Id);
+        var proofs = await context.ScopedSet<DeliveryProof>().Where(p => p.ReceivedAt >= from && visible.Contains(p.ShipmentId))
             .Select(p => new { p.Outcome, p.ReceivedAt, p.Damaged }).ToListAsync(cancellationToken);
         var delivered = proofs.Count(p => p.Outcome == DeliveryProof.Outcomes.Delivered);
         var partial = proofs.Count(p => p.Outcome == DeliveryProof.Outcomes.Partial);

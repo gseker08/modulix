@@ -144,7 +144,10 @@ internal static class Field
         where TTarget : LogisticsEntityBase =>
         new(name, required, nullable: !required, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v))
         {
-            Exists = (context, id, ct) => context.ScopedSet<TTarget>().AnyAsync(t => t.Id == id, ct),
+            // Sefer ve sevkiyata bağ, kapsam dışı üst kaydı da "bulunamadı" sayar.
+            Exists = (context, id, ct) => typeof(TTarget) == typeof(Trip) ? LogisticsOwnerScope.CanReadTripAsync(context, id, ct)
+                : typeof(TTarget) == typeof(Shipment) ? LogisticsOwnerScope.CanReadShipmentAsync(context, id, ct)
+                : context.ScopedSet<TTarget>().AnyAsync(t => t.Id == id, ct),
             NotFoundMessage = notFoundMessage,
             CreateOnly = createOnly,
         };

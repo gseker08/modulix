@@ -72,7 +72,8 @@ internal sealed class ShipmentDelivery(
         };
 
         RecordResult<RecordData> proof;
-        using (gate.Open(LogisticsModule.Permissions.ShipmentsWrite, status: null, reason: null))
+        // Teslim, sevkiyatı süren sürücünün de yapabildiği komuttur.
+        using (gate.Open(LogisticsModule.Permissions.ShipmentsWrite, status: null, reason: null, driverAllowed: true))
         {
             proof = await pipeline.CreateAsync(new RecordCommand(LogisticsModule.Entities.DeliveryProof, null, proofValues), cancellationToken);
         }
@@ -84,7 +85,7 @@ internal sealed class ShipmentDelivery(
 
         var status = StatusOf(command.Outcome);
         RecordResult<RecordData> updated;
-        using (gate.Open(LogisticsModule.Permissions.ShipmentsWrite, status, StatusReason(command)))
+        using (gate.Open(LogisticsModule.Permissions.ShipmentsWrite, status, StatusReason(command), driverAllowed: true))
         {
             updated = await pipeline.UpdateAsync(
                 new RecordCommand(LogisticsModule.Entities.Shipment, shipment.Id, new JsonObject { ["status"] = status }, version), cancellationToken);
