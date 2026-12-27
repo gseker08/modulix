@@ -12,7 +12,7 @@
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (Planning && CanWrite)
+    @if (Planning && CanWrite && CanPlan)
     {
         <div class="list-toolbar" aria-label="@Texts.Get("logistics.trip-stops.add-shipment-group")">
             <label class="visually-hidden" for="trip-add-shipment">@Texts.Get("logistics.trip-stops.pending-label")</label>
@@ -111,15 +111,15 @@
                             }
                         </td>
                         <td class="row-menu-cell actions">
-                            @if (CanWrite && Planning && shipment is not null && shipmentId is { } assigned)
+                            @if (CanWrite && CanPlan && Planning && shipment is not null && shipmentId is { } assigned)
                             {
                                 <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => UnassignAsync(assigned)">@Texts.Get("logistics.trip-stops.unassign")</button>
                             }
-                            else if (CanWrite && Planning && shipmentId is null)
+                            else if (CanWrite && CanPlan && Planning && shipmentId is null)
                             {
                                 <ConfirmAction Disabled="@busy" OnConfirm="() => RemoveStopAsync(stop)">@Texts.Get("logistics.trip-stops.remove")</ConfirmAction>
                             }
-                            else if (CanWrite && InProgress && arrived is null)
+                            else if (CanWrite && InProgress && arrived is null && RecordAllowed.CanUpdate(stopFlags, stop.Id))
                             {
                                 <button type="button" class="btn btn-tonal btn-sm" disabled="@busy" @onclick="() => ArriveAsync(stop)"><AppIcon Name="check" Size="16" /> @Texts.Get("logistics.trip-stops.arrived")</button>
                             }
@@ -138,6 +138,7 @@
 
 @code {
     private List<RecordResponse>? stops;
+    private IReadOnlyDictionary<Guid, RecordAllowedDto>? stopFlags;
     private List<RecordResponse> shipments = [];
     private List<RecordResponse> pending = [];
     private bool shipmentsLoaded;
@@ -151,6 +152,12 @@
     [Parameter, EditorRequired] public RecordResponse Trip { get; set; } = default!;
 
     [Parameter] public bool CanWrite { get; set; }
+
+    /// <summary>
+    /// Seferin kendisi güncellenebiliyor mu: sevkiyat ekleme/çıkarma ve durak ekleme/silme seferin sorumlusuna aittir. "Vardı" düğmesi buna değil
+    /// durağın kendi bayrağına bakar (sürücü de varış yazar).
+    /// </summary>
+    [Parameter] public bool CanPlan { get; set; } = true;
 
     /// <summary>Seferin kapsamsız sevkiyat sayısı (uygunluk denetiminden); bilinmiyorsa <c>null</c>.</summary>
     [Parameter] public int? ShipmentCount { get; set; }
@@ -191,6 +198,9 @@
         var stopPage = await Api.GetAsync<RecordPageResponse>($"/api/records/{LogisticsAccess.TripStopEntityKey}?tripId={Trip.Id}&pageSize=200");
         stops = stopPage.Value?.Items.ToList() ?? [];
         message = stopPage.Error;
+        stopFlags = CanWrite && InProgress
+            ? await RecordAllowed.LoadAsync(Api, LogisticsAccess.TripStopEntityKey, stops.Select(s => s.Id))
+            : null;
 
         var onTrip = await Api.GetAsync<RecordPageResponse>($"/api/records/{LogisticsAccess.ShipmentEntityKey}?tripId={Trip.Id}&pageSize=200");
         shipments = onTrip.Value?.Items.ToList() ?? [];

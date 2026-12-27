@@ -2,7 +2,7 @@
    kişidir (ADR-0042 K2): yeni çalışanda kayıtlı kişi seçilir ya da ad, soyad, iş telefonu ve iş e-postasıyla yeni kişi açılır (ortak kişi kaydı,
    çalışan yazma izniyle). Özlük alanları hassastır (K4): "Özlük bilgileri" izni olmayan kullanıcıya sunucu bu alanları göndermez; form onları
    çizmez ve kaydederken göndermez. Benzersizlik, T.C. kimlik no / IBAN denetimi ve yönetici döngüsü sunucuda denetlenir; ileti alanın altında
-   gösterilir. Yazma izni olmayan kullanıcı kartı salt okunur görür. *@
+   gösterilir. Yazma izni olmayan ya da kartı güncelleme kapsamında olmayan kullanıcı kartı salt okunur görür. *@
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 @inject SessionState Session
@@ -62,8 +62,7 @@
         </aside>
 
         <div class="record-main">
-            <fieldset disabled="@(!CanWrite)">
-            <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("hr.employee-form.sections")">
+            <LayoutForm ReadOnly="!CanWrite" Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("hr.employee-form.sections")">
                 <Field Context="f">
                     @if (HrAccess.PersonalFields.Contains(f.Key) && !CanSeePersonal)
                     {
@@ -247,7 +246,6 @@
                     }
                 </Field>
             </LayoutForm>
-            </fieldset>
 
             @if (CanWrite)
             {
@@ -293,9 +291,12 @@
 
     [Parameter] public EventCallback Cancelled { get; set; }
 
+    /// <summary>Kart güncellenebiliyor mu (<c>/api/records/hr.employee/allowed</c>); hayırsa salt okunur açılır. Yeni çalışanda bakılmaz.</summary>
+    [Parameter] public bool CanUpdate { get; set; } = true;
+
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
 
-    private bool CanWrite => Session.Can(HrAccess.EmployeesWrite);
+    private bool CanWrite => Session.Can(HrAccess.EmployeesWrite) && (Employee is null || CanUpdate);
 
     private bool CanSeePersonal => Session.Can(HrAccess.EmployeesPersonal);
 
