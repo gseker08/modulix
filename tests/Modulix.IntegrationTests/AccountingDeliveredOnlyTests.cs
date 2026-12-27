@@ -263,6 +263,51 @@ public class AccountingDeliveredOnlyTests(ModulixApiFactory factory) : IClassFix
         await IssueOkAsync(admin, await CreateAsync(admin, all));
     }
 
+    [Fact]
+    public async Task Issued_sales_return_reopens_delivered_quantity_until_it_is_cancelled()
+    {
+        Setup s = await SetUpAsync();
+        using HttpClient admin = await LoginAsync(s.Admin);
+        (OrderDto order, Guid server) = await OrderAsync(s, admin);
+        await SetDeliveredOnlyAsync(admin, "true");
+        await DeliverAsync(admin, order.Id, server, 4m);
+        FromOrderRequest all = new(order.Id, s.CompanyId);
+        RecordResponse invoice = await IssueOkAsync(admin, await CreateAsync(admin, all));
+        Assert.Equal(NothingText, await LineErrorAsync(admin, FromOrder + "/preview", all));
+
+        RecordResponse salesReturn = await IssuedReturnAsync(admin, invoice, 1m);
+
+        FromOrderPreviewLineDto line = Assert.Single((await PreviewAsync(admin, all)).Lines);
+        Assert.Equal((1m, 1m, 4m), (line.Quantity, line.RemainingQuantity, line.DeliveredQuantity));
+        Assert.Contains("(1", await LineErrorAsync(admin, FromOrder, all with { Lines = [new FromOrderLineRequest(server, 2m)] }));
+        Assert.Equal(1m, Assert.Single((await PreviewAsync(admin, all with { Lines = [new FromOrderLineRequest(server, 1m)] })).Lines).Quantity);
+
+        // Yeniden faturalamadan önce iade iptali kalanı yine sıfırlar.
+        HttpResponseMessage cancelled = await admin.PostAsJsonAsync($"/api/accounting/sales-returns/{salesReturn.Id}/cancel",
+            new CancelInvoiceRequest(salesReturn.Version, "Yanlış iade"));
+        Assert.True(cancelled.StatusCode == HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
+        Assert.Equal(NothingText, await LineErrorAsync(admin, FromOrder + "/preview", all));
+        Assert.Equal(NothingText, await LineErrorAsync(admin, FromOrder, all));
+    }
+
+    /// <summary>Tek kalemli kesilmiş faturaya verilen miktarda satıştan iade açar ve keser.</summary>
+    private static async Task<RecordResponse> IssuedReturnAsync(HttpClient client, RecordResponse invoice, decimal quantity)
+    {
+        ReturnableLinesDto returnable = (await client.GetFromJsonAsync<ReturnableLinesDto>($"/api/accounting/sales-invoices/{invoice.Id}/returnable-lines"))!;
+        JsonObject values = new()
+        {
+            ["originalInvoiceId"] = invoice.Id.ToString(),
+            ["invoiceDate"] = invoice.Values["invoiceDate"]!.GetValue<string>(),
+            ["supplierDocumentNo"] = $"IADE-{Guid.NewGuid():N}"[..16],
+            ["companyId"] = invoice.Values["companyId"]!.GetValue<string>(),
+            ["lines"] = new JsonArray(new JsonObject { ["originalLineId"] = returnable.Lines.Single().LineId.ToString(), ["quantity"] = quantity }),
+        };
+        RecordResponse draft = await PostCreatedAsync<RecordResponse>(client, "/api/records/" + AccountingAccess.SalesReturnEntityKey, new RecordWriteRequest(values));
+        HttpResponseMessage response = await client.PostAsJsonAsync($"/api/accounting/sales-returns/{draft.Id}/issue", new IssueInvoiceRequest(draft.Version));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<IssueInvoiceResponse>())!.Invoice;
+    }
+
     private sealed record Setup(Guid TenantId, ModulixUser Admin, ModulixUser Approver, ModulixUser Issuer, Guid CompanyId, Guid CrmCompanyId);
 
     private async Task<Setup> SetUpAsync()
