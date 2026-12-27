@@ -27,11 +27,15 @@
     {
         @if (creating)
         {
-            <ExpenseClaimEditor EmployeeId="employee.Id" EmployeeName="@HrLabels.Name(employee)" Lookups="Lookups" Saved="CreatedAsync" Cancelled="() => creating = false" />
+            <RecordDialog Message="@message">
+                <ExpenseClaimEditor EmployeeId="employee.Id" EmployeeName="@HrLabels.Name(employee)" Lookups="Lookups" Saved="CreatedAsync" Cancelled="() => creating = false" />
+            </RecordDialog>
         }
         else if (selected is not null)
         {
-            <ExpenseClaimCard Claim="selected" Lookups="Lookups" Changed="ChangedAsync" Closed="() => selected = null" />
+            <RecordDialog Message="@message">
+                <ExpenseClaimCard Claim="selected" Lookups="Lookups" Changed="ChangedAsync" Closed="() => selected = null" />
+            </RecordDialog>
         }
 
         <div class="list-toolbar">

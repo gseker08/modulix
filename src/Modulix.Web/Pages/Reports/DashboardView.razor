@@ -90,123 +90,127 @@
 
         @if (sharing && !editing)
         {
-            <section id="dash-share" class="report-builder-section" aria-labelledby="dash-share-title">
-                <h2 id="dash-share-title">@Texts.Get("reports.run.sharingTitle")</h2>
-                <p class="text-muted">@Texts.Get("reports.dashboards.sharingNote")</p>
-                <fieldset class="mb-3">
-                    <legend class="form-label">@Texts.Get("reports.run.whoCanSee")</legend>
-                    @foreach (var (key, label) in ReportCenterLabels.Visibilities)
-                    {
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="dash-visibility" id="dash-vis-@key" checked="@(shareVisibility == key)" @onchange="() => shareVisibility = key" />
-                            <label class="form-check-label" for="dash-vis-@key">@label</label>
-                        </div>
-                    }
-                </fieldset>
-
-                @if (shareVisibility == "users")
-                {
-                    <div class="mb-3">
-                        <label class="form-label" for="dash-members">@Texts.Get("reports.run.shareUsers")</label>
-                        @if (membersError is not null)
+            <RecordDialog Label="@Texts.Get("reports.run.sharingTitle")">
+                <section id="dash-share" class="report-builder-section" aria-labelledby="dash-share-title">
+                    <h2 id="dash-share-title">@Texts.Get("reports.run.sharingTitle")</h2>
+                    <p class="text-muted">@Texts.Get("reports.dashboards.sharingNote")</p>
+                    <fieldset class="mb-3">
+                        <legend class="form-label">@Texts.Get("reports.run.whoCanSee")</legend>
+                        @foreach (var (key, label) in ReportCenterLabels.Visibilities)
                         {
-                            <div class="alert alert-danger" role="alert">
-                                @membersError
-                                <button type="button" class="btn btn-outline-secondary btn-sm ms-2" @onclick="LoadMembersAsync">@Texts.Get("crm.sales.retry")</button>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="dash-visibility" id="dash-vis-@key" checked="@(shareVisibility == key)" @onchange="() => shareVisibility = key" />
+                                <label class="form-check-label" for="dash-vis-@key">@label</label>
                             </div>
                         }
-                        else if (members is null)
-                        {
-                            <LoadingState Rows="3" />
-                        }
-                        else
-                        {
-                            <PickField TKey="Guid" Id="dash-members" Title="@Texts.Get("reports.run.shareUsers")" Icon="users" SearchPlaceholder="@Texts.Get("reports.searchUser")"
-                                       Items="MemberItems" Selected="shareUsers" SelectedChanged="SetShareUsers" UnknownName="@(_ => Texts.Get("crm.sales.unknownUser"))" />
-                        }
-                        <FieldError Field="users" Errors="shareErrors" />
+                    </fieldset>
+
+                    @if (shareVisibility == "users")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label" for="dash-members">@Texts.Get("reports.run.shareUsers")</label>
+                            @if (membersError is not null)
+                            {
+                                <div class="alert alert-danger" role="alert">
+                                    @membersError
+                                    <button type="button" class="btn btn-outline-secondary btn-sm ms-2" @onclick="LoadMembersAsync">@Texts.Get("crm.sales.retry")</button>
+                                </div>
+                            }
+                            else if (members is null)
+                            {
+                                <LoadingState Rows="3" />
+                            }
+                            else
+                            {
+                                <PickField TKey="Guid" Id="dash-members" Title="@Texts.Get("reports.run.shareUsers")" Icon="users" SearchPlaceholder="@Texts.Get("reports.searchUser")"
+                                           Items="MemberItems" Selected="shareUsers" SelectedChanged="SetShareUsers" UnknownName="@(_ => Texts.Get("crm.sales.unknownUser"))" />
+                            }
+                            <FieldError Field="users" Errors="shareErrors" />
+                        </div>
+                        <ShareGroupPicker Selected="shareGroups" />
+                        <FieldError Field="groups" Errors="shareErrors" />
+                    }
+
+                    @if (shareError is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@shareError</div>
+                    }
+
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => sharing = false">@Texts.Get("common.dismiss")</button>
+                        <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveSharingAsync">@Texts.Get("reports.run.saveSharing")</button>
                     </div>
-                    <ShareGroupPicker Selected="shareGroups" />
-                    <FieldError Field="groups" Errors="shareErrors" />
-                }
-
-                @if (shareError is not null)
-                {
-                    <div class="alert alert-danger" role="alert">@shareError</div>
-                }
-
-                <div class="form-actions">
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => sharing = false">@Texts.Get("common.dismiss")</button>
-                    <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveSharingAsync">@Texts.Get("reports.run.saveSharing")</button>
-                </div>
-            </section>
+                </section>
+            </RecordDialog>
         }
 
         @if (editing)
         {
-            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                <div class="mb-3">
-                    <label class="form-label" for="dashboard-name">@Texts.Get("reports.dashboards.name")</label>
-                    <input id="dashboard-name" class="form-control" maxlength="120" @bind="name" @bind:event="oninput" />
-                    <FieldError Field="name" Errors="errors" />
-                </div>
-
-                <h2>@Texts.Get("reports.dashboards.widgets")</h2>
-                <FieldError Field="widgets" Errors="errors" />
-                @if (reports is { Count: 0 })
-                {
-                    <EmptyState Compact="true" Icon="file-text" Title="@Texts.Get("reports.dashboards.noReports")">
-                        <a class="btn btn-tonal btn-sm" href="raporlar">@Texts.Get("nav.app.reports")</a>
-                    </EmptyState>
-                }
-
-                @for (var i = 0; i < widgets.Count; i++)
-                {
-                    var index = i;
-                    var widget = widgets[index];
-                    <div class="form-grid" role="group" aria-label="@Texts.Get("reports.dashboards.widgetNumber", index + 1)">
-                        <div>
-                            <label class="form-label" for="widget-report-@index">@Texts.Get("reports.dashboards.widget.report")</label>
-                            <select id="widget-report-@index" class="form-select" @bind="widget.ReportId">
-                                @if (widget.ReportId == Guid.Empty)
-                                {
-                                    <option value="@Guid.Empty">@Texts.Get("support.choose")</option>
-                                }
-                                @foreach (var report in ReportOptions(widget))
-                                {
-                                    <option value="@report.Id">@report.Name</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="form-label" for="widget-kind-@index">@Texts.Get("reports.dashboards.widget.kind")</label>
-                            <select id="widget-kind-@index" class="form-select" @bind="widget.Kind">
-                                <option value="number">@Texts.Get("reports.dashboards.kind.number")</option>
-                                <option value="bar">@Texts.Get("reports.dashboards.kind.bar")</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="form-label" for="widget-title-@index">@Texts.Get("reports.dashboards.widget.title")</label>
-                            <input id="widget-title-@index" class="form-control" maxlength="120" @bind="widget.Title" />
-                        </div>
-                        <div class="form-actions">
-                            <button type="button" class="btn btn-ghost btn-sm" disabled="@(index == 0)" @onclick="() => Move(index, -1)">@Texts.Get("reports.dashboards.moveUp")</button>
-                            <button type="button" class="btn btn-ghost btn-sm" disabled="@(index == widgets.Count - 1)" @onclick="() => Move(index, 1)">@Texts.Get("reports.dashboards.moveDown")</button>
-                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => widgets.RemoveAt(index)">@Texts.Get("reports.dashboards.removeWidget")</button>
-                        </div>
+            <RecordDialog Message="@message">
+                <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <div class="mb-3">
+                        <label class="form-label" for="dashboard-name">@Texts.Get("reports.dashboards.name")</label>
+                        <input id="dashboard-name" class="form-control" maxlength="120" @bind="name" @bind:event="oninput" />
+                        <FieldError Field="name" Errors="errors" />
                     </div>
-                }
 
-                <div class="form-actions">
-                    <button type="button" class="btn btn-tonal" disabled="@(widgets.Count >= MaxWidgets || reports is not { Count: > 0 })" @onclick="AddWidget">@Texts.Get("reports.dashboards.addWidget")</button>
-                </div>
+                    <h2>@Texts.Get("reports.dashboards.widgets")</h2>
+                    <FieldError Field="widgets" Errors="errors" />
+                    @if (reports is { Count: 0 })
+                    {
+                        <EmptyState Compact="true" Icon="file-text" Title="@Texts.Get("reports.dashboards.noReports")">
+                            <a class="btn btn-tonal btn-sm" href="raporlar">@Texts.Get("nav.app.reports")</a>
+                        </EmptyState>
+                    }
 
-                <div class="form-actions">
-                    <ConfirmAction Class="btn btn-outline-danger" Question="@Texts.Get("reports.dashboards.deleteQuestion")" OnConfirm="DeleteAsync">@Texts.Get("reports.dashboards.delete")</ConfirmAction>
-                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit">@Texts.Get("common.cancel")</button>
-                    <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name) || widgets.Any(w => w.ReportId == Guid.Empty))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                </div>
-            </form>
+                    @for (var i = 0; i < widgets.Count; i++)
+                    {
+                        var index = i;
+                        var widget = widgets[index];
+                        <div class="form-grid" role="group" aria-label="@Texts.Get("reports.dashboards.widgetNumber", index + 1)">
+                            <div>
+                                <label class="form-label" for="widget-report-@index">@Texts.Get("reports.dashboards.widget.report")</label>
+                                <select id="widget-report-@index" class="form-select" @bind="widget.ReportId">
+                                    @if (widget.ReportId == Guid.Empty)
+                                    {
+                                        <option value="@Guid.Empty">@Texts.Get("support.choose")</option>
+                                    }
+                                    @foreach (var report in ReportOptions(widget))
+                                    {
+                                        <option value="@report.Id">@report.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label" for="widget-kind-@index">@Texts.Get("reports.dashboards.widget.kind")</label>
+                                <select id="widget-kind-@index" class="form-select" @bind="widget.Kind">
+                                    <option value="number">@Texts.Get("reports.dashboards.kind.number")</option>
+                                    <option value="bar">@Texts.Get("reports.dashboards.kind.bar")</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label" for="widget-title-@index">@Texts.Get("reports.dashboards.widget.title")</label>
+                                <input id="widget-title-@index" class="form-control" maxlength="120" @bind="widget.Title" />
+                            </div>
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-ghost btn-sm" disabled="@(index == 0)" @onclick="() => Move(index, -1)">@Texts.Get("reports.dashboards.moveUp")</button>
+                                <button type="button" class="btn btn-ghost btn-sm" disabled="@(index == widgets.Count - 1)" @onclick="() => Move(index, 1)">@Texts.Get("reports.dashboards.moveDown")</button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => widgets.RemoveAt(index)">@Texts.Get("reports.dashboards.removeWidget")</button>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-tonal" disabled="@(widgets.Count >= MaxWidgets || reports is not { Count: > 0 })" @onclick="AddWidget">@Texts.Get("reports.dashboards.addWidget")</button>
+                    </div>
+
+                    <div class="form-actions">
+                        <ConfirmAction Class="btn btn-outline-danger" Question="@Texts.Get("reports.dashboards.deleteQuestion")" OnConfirm="DeleteAsync">@Texts.Get("reports.dashboards.delete")</ConfirmAction>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name) || widgets.Any(w => w.ReportId == Guid.Empty))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    </div>
+                </form>
+            </RecordDialog>
         }
         else if (detail.Widgets.Count == 0)
         {

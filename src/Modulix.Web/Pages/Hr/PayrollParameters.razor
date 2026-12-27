@@ -20,101 +20,103 @@
 
     @if (editing)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
-            <div class="form-toolbar">
-                <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.params-form.new") : Texts.Get("hr.payroll.params-form.title"))</h2></div>
-                <div class="form-toolbar-actions">
-                    <UnsavedChanges IsDirty="() => dirty" />
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = false">@Texts.Get("common.cancel")</button>
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        <RecordDialog Message="@message">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+                <div class="form-toolbar">
+                    <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.params-form.new") : Texts.Get("hr.payroll.params-form.title"))</h2></div>
+                    <div class="form-toolbar-actions">
+                        <UnsavedChanges IsDirty="() => dirty" />
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = false">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    </div>
                 </div>
-            </div>
-            <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.params-form.sections")" />
-            <TabPanel State="tabs" Key="general">
-                @if (form.Id is null)
-                {
+                <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.params-form.sections")" />
+                <TabPanel State="tabs" Key="general">
+                    @if (form.Id is null)
+                    {
+                        <div class="form-grid">
+                            <div class="span-3">
+                                <label class="form-label" for="ps-template-year">@Texts.Get("hr.payroll.params-form.template-year")</label>
+                                <input id="ps-template-year" class="form-control" type="number" min="2000" max="2100" @bind="templateYear" />
+                            </div>
+                            <div class="span-6">
+                                <span class="form-label">&nbsp;</span>
+                                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="LoadTemplateAsync">@Texts.Get("hr.payroll.params-form.load-template", templateYear)</button>
+                            </div>
+                        </div>
+                    }
                     <div class="form-grid">
                         <div class="span-3">
-                            <label class="form-label" for="ps-template-year">@Texts.Get("hr.payroll.params-form.template-year")</label>
-                            <input id="ps-template-year" class="form-control" type="number" min="2000" max="2100" @bind="templateYear" />
+                            <label class="form-label required" for="ps-from">@Texts.Get("hr.payroll.col.effective-from")</label>
+                            <input id="ps-from" class="form-control" type="date" required aria-required="true" @bind="form.EffectiveFrom" />
+                            <FieldError Field="effectiveFrom" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("hr.payroll.params-form.first-of-month")</small>
                         </div>
-                        <div class="span-6">
-                            <span class="form-label">&nbsp;</span>
-                            <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="LoadTemplateAsync">@Texts.Get("hr.payroll.params-form.load-template", templateYear)</button>
+                        <div class="span-3">
+                            <label class="form-label required" for="ps-minwage">@Texts.Get("hr.payroll.params.min-wage")</label>
+                            <input id="ps-minwage" class="form-control" type="number" min="0.01" step="0.01" required aria-required="true" @bind="form.MinWageGross" />
+                            <FieldError Field="minWageGross" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label required" for="ps-ceiling">@Texts.Get("hr.payroll.params.ceiling")</label>
+                            <input id="ps-ceiling" class="form-control" type="number" min="1" max="100" step="0.01" required aria-required="true" @bind="form.SgkCeilingMultiplier" />
+                            <FieldError Field="sgkCeilingMultiplier" Errors="errors" />
+                        </div>
+                        <div class="span-12">
+                            <label class="form-label" for="ps-notes">@Texts.Get("hr.payroll.params.source")</label>
+                            <textarea id="ps-notes" class="form-control" rows="3" maxlength="2000" @bind="form.Notes"></textarea>
+                            <FieldError Field="notes" Errors="errors" />
                         </div>
                     </div>
-                }
-                <div class="form-grid">
-                    <div class="span-3">
-                        <label class="form-label required" for="ps-from">@Texts.Get("hr.payroll.col.effective-from")</label>
-                        <input id="ps-from" class="form-control" type="date" required aria-required="true" @bind="form.EffectiveFrom" />
-                        <FieldError Field="effectiveFrom" Errors="errors" />
-                        <small class="text-muted">@Texts.Get("hr.payroll.params-form.first-of-month")</small>
+                </TabPanel>
+                <TabPanel State="tabs" Key="rates">
+                    <div class="form-grid">
+                        @RateInput("ps-sgk-emp", "hr.payroll.params.sgk-employee", "sgkEmployeeRate", form.SgkEmployeeRate, v => form.SgkEmployeeRate = v)
+                        @RateInput("ps-unemp-emp", "hr.payroll.params.unemployment-employee", "unemploymentEmployeeRate", form.UnemploymentEmployeeRate, v => form.UnemploymentEmployeeRate = v)
+                        @RateInput("ps-sgk-er", "hr.payroll.params.sgk-employer", "sgkEmployerRate", form.SgkEmployerRate, v => form.SgkEmployerRate = v)
+                        @RateInput("ps-discount", "hr.payroll.params.employer-discount", "employerDiscountRate", form.EmployerDiscountRate, v => form.EmployerDiscountRate = v)
+                        @RateInput("ps-unemp-er", "hr.payroll.params.unemployment-employer", "unemploymentEmployerRate", form.UnemploymentEmployerRate, v => form.UnemploymentEmployerRate = v)
+                        @RateInput("ps-stamp", "hr.payroll.params.stamp", "stampTaxRate", form.StampTaxRate, v => form.StampTaxRate = v)
                     </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="ps-minwage">@Texts.Get("hr.payroll.params.min-wage")</label>
-                        <input id="ps-minwage" class="form-control" type="number" min="0.01" step="0.01" required aria-required="true" @bind="form.MinWageGross" />
-                        <FieldError Field="minWageGross" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="ps-ceiling">@Texts.Get("hr.payroll.params.ceiling")</label>
-                        <input id="ps-ceiling" class="form-control" type="number" min="1" max="100" step="0.01" required aria-required="true" @bind="form.SgkCeilingMultiplier" />
-                        <FieldError Field="sgkCeilingMultiplier" Errors="errors" />
-                    </div>
-                    <div class="span-12">
-                        <label class="form-label" for="ps-notes">@Texts.Get("hr.payroll.params.source")</label>
-                        <textarea id="ps-notes" class="form-control" rows="3" maxlength="2000" @bind="form.Notes"></textarea>
-                        <FieldError Field="notes" Errors="errors" />
-                    </div>
-                </div>
-            </TabPanel>
-            <TabPanel State="tabs" Key="rates">
-                <div class="form-grid">
-                    @RateInput("ps-sgk-emp", "hr.payroll.params.sgk-employee", "sgkEmployeeRate", form.SgkEmployeeRate, v => form.SgkEmployeeRate = v)
-                    @RateInput("ps-unemp-emp", "hr.payroll.params.unemployment-employee", "unemploymentEmployeeRate", form.UnemploymentEmployeeRate, v => form.UnemploymentEmployeeRate = v)
-                    @RateInput("ps-sgk-er", "hr.payroll.params.sgk-employer", "sgkEmployerRate", form.SgkEmployerRate, v => form.SgkEmployerRate = v)
-                    @RateInput("ps-discount", "hr.payroll.params.employer-discount", "employerDiscountRate", form.EmployerDiscountRate, v => form.EmployerDiscountRate = v)
-                    @RateInput("ps-unemp-er", "hr.payroll.params.unemployment-employer", "unemploymentEmployerRate", form.UnemploymentEmployerRate, v => form.UnemploymentEmployerRate = v)
-                    @RateInput("ps-stamp", "hr.payroll.params.stamp", "stampTaxRate", form.StampTaxRate, v => form.StampTaxRate = v)
-                </div>
-            </TabPanel>
-            <TabPanel State="tabs" Key="brackets">
-                <FormSection Title="@Texts.Get("hr.payroll.params.brackets")" Icon="percent" Description="@Texts.Get("hr.payroll.params.brackets-help")">
-                    <FieldError Field="incomeTaxBrackets" Errors="errors" />
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("hr.payroll.params.brackets")</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">@Texts.Get("hr.payroll.params.bracket-limit")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.params.bracket-rate")</th>
-                                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var i = 0; i < form.Brackets.Count; i++)
-                            {
-                                var row = form.Brackets[i];
-                                var index = i;
-                                var last = i == form.Brackets.Count - 1;
+                </TabPanel>
+                <TabPanel State="tabs" Key="brackets">
+                    <FormSection Title="@Texts.Get("hr.payroll.params.brackets")" Icon="percent" Description="@Texts.Get("hr.payroll.params.brackets-help")">
+                        <FieldError Field="incomeTaxBrackets" Errors="errors" />
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("hr.payroll.params.brackets")</caption>
+                            <thead>
                                 <tr>
-                                    <td data-label="@Texts.Get("hr.payroll.params.bracket-limit")">
-                                        <input class="form-control" type="number" min="0" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-limit-n", i + 1)"
-                                               placeholder="@(last ? Texts.Get("hr.payroll.params.bracket-unlimited") : null)" disabled="@last" @bind="row.UpTo" />
-                                    </td>
-                                    <td data-label="@Texts.Get("hr.payroll.params.bracket-rate")">
-                                        <input class="form-control" type="number" min="0" max="100" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-rate-n", i + 1)" @bind="row.RatePercent" />
-                                    </td>
-                                    <td class="row-menu-cell">
-                                        <IconAction Icon="x" Label="@Texts.Get("hr.payroll.params.bracket-remove", i + 1)" Disabled="@(form.Brackets.Count <= 1)" OnClick="() => RemoveBracket(index)" />
-                                    </td>
+                                    <th scope="col">@Texts.Get("hr.payroll.params.bracket-limit")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.params.bracket-rate")</th>
+                                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
-                    <button type="button" class="btn btn-tonal" @onclick="AddBracket"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.params.bracket-add")</button>
-                </FormSection>
-            </TabPanel>
-        </form>
+                            </thead>
+                            <tbody>
+                                @for (var i = 0; i < form.Brackets.Count; i++)
+                                {
+                                    var row = form.Brackets[i];
+                                    var index = i;
+                                    var last = i == form.Brackets.Count - 1;
+                                    <tr>
+                                        <td data-label="@Texts.Get("hr.payroll.params.bracket-limit")">
+                                            <input class="form-control" type="number" min="0" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-limit-n", i + 1)"
+                                                   placeholder="@(last ? Texts.Get("hr.payroll.params.bracket-unlimited") : null)" disabled="@last" @bind="row.UpTo" />
+                                        </td>
+                                        <td data-label="@Texts.Get("hr.payroll.params.bracket-rate")">
+                                            <input class="form-control" type="number" min="0" max="100" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-rate-n", i + 1)" @bind="row.RatePercent" />
+                                        </td>
+                                        <td class="row-menu-cell">
+                                            <IconAction Icon="x" Label="@Texts.Get("hr.payroll.params.bracket-remove", i + 1)" Disabled="@(form.Brackets.Count <= 1)" OnClick="() => RemoveBracket(index)" />
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <button type="button" class="btn btn-tonal" @onclick="AddBracket"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.params.bracket-add")</button>
+                    </FormSection>
+                </TabPanel>
+            </form>
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.payroll.params.views")" />

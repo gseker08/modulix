@@ -14,74 +14,76 @@
 
     @if (form is not null)
     {
-        @* Ayar niteliğinde küçük kayıt formu: tek bölümlü, FormTabs ile sekmeli (docs/design-system/form-standards.md). *@
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? Texts.Get("warehouse.locationLevels.new") : Texts.Get("warehouse.locationLevels.edit"))</h2>
-            <FormTabs Title="@Texts.Get("warehouse.locationLevels.formTitle")" Label="@Texts.Get("warehouse.locationLevels.tabs")">
-                <div class="form-grid">
-                    <div class="span-6">
-                        <label class="form-label required" for="level-facility">@Texts.Get("warehouse.facility")</label>
-                        <LookupPicker Id="level-facility" LookupKey="@WarehouseAccess.LocationLevelFacilityLookup" @bind-Value="form.FacilityId" Required="true" Disabled="@(form.Id is not null)" Placeholder="@Texts.Get("warehouse.chooseFacility")" Invalid="@(errors?.ContainsKey("facilityId") == true)" />
-                        <FieldError Field="facilityId" Errors="errors" />
+        <RecordDialog Message="@message">
+            @* Ayar niteliğinde küçük kayıt formu: tek bölümlü, FormTabs ile sekmeli (docs/design-system/form-standards.md). *@
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <h2>@(form.Id is null ? Texts.Get("warehouse.locationLevels.new") : Texts.Get("warehouse.locationLevels.edit"))</h2>
+                <FormTabs Title="@Texts.Get("warehouse.locationLevels.formTitle")" Label="@Texts.Get("warehouse.locationLevels.tabs")">
+                    <div class="form-grid">
+                        <div class="span-6">
+                            <label class="form-label required" for="level-facility">@Texts.Get("warehouse.facility")</label>
+                            <LookupPicker Id="level-facility" LookupKey="@WarehouseAccess.LocationLevelFacilityLookup" @bind-Value="form.FacilityId" Required="true" Disabled="@(form.Id is not null)" Placeholder="@Texts.Get("warehouse.chooseFacility")" Invalid="@(errors?.ContainsKey("facilityId") == true)" />
+                            <FieldError Field="facilityId" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label required" for="level-position">@Texts.Get("warehouse.locationLevels.position")</label>
+                            <input id="level-position" class="form-control" type="number" min="1" max="10" required aria-required="true" @bind="form.Position" />
+                            <FieldError Field="position" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("warehouse.locationLevels.positionHelp")</small>
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label required" for="level-key">@Texts.Get("warehouse.locationLevels.key")</label>
+                            <input id="level-key" class="form-control" maxlength="30" required aria-required="true" @bind="form.Key" />
+                            <FieldError Field="key" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("warehouse.locationLevels.keyHelp")</small>
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label required" for="level-name">@Texts.Get("common.field.name")</label>
+                            <input id="level-name" class="form-control" maxlength="100" required aria-required="true" @bind="form.Name" />
+                            <FieldError Field="name" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="level-set">@Texts.Get("warehouse.locationLevels.characterSet")</label>
+                            <select id="level-set" class="form-select" @bind="form.CharacterSet">
+                                @foreach (var (key, label) in WarehouseLabels.CharacterSets)
+                                {
+                                    <option value="@key">@label</option>
+                                }
+                            </select>
+                            <FieldError Field="characterSet" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label" for="level-min">@Texts.Get("warehouse.locationLevels.minLength")</label>
+                            <input id="level-min" class="form-control" type="number" min="1" max="20" @bind="form.MinLength" />
+                            <FieldError Field="minLength" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label" for="level-max">@Texts.Get("warehouse.locationLevels.maxLength")</label>
+                            <input id="level-max" class="form-control" type="number" min="1" max="20" @bind="form.MaxLength" />
+                            <FieldError Field="maxLength" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="level-separator">@Texts.Get("warehouse.locationLevels.separator")</label>
+                            <input id="level-separator" class="form-control" maxlength="3" @bind="form.Separator" />
+                            <FieldError Field="separator" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("warehouse.locationLevels.separatorHelp")</small>
+                        </div>
                     </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="level-position">@Texts.Get("warehouse.locationLevels.position")</label>
-                        <input id="level-position" class="form-control" type="number" min="1" max="10" required aria-required="true" @bind="form.Position" />
-                        <FieldError Field="position" Errors="errors" />
-                        <small class="text-muted">@Texts.Get("warehouse.locationLevels.positionHelp")</small>
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="level-key">@Texts.Get("warehouse.locationLevels.key")</label>
-                        <input id="level-key" class="form-control" maxlength="30" required aria-required="true" @bind="form.Key" />
-                        <FieldError Field="key" Errors="errors" />
-                        <small class="text-muted">@Texts.Get("warehouse.locationLevels.keyHelp")</small>
-                    </div>
-                    <div class="span-6">
-                        <label class="form-label required" for="level-name">@Texts.Get("common.field.name")</label>
-                        <input id="level-name" class="form-control" maxlength="100" required aria-required="true" @bind="form.Name" />
-                        <FieldError Field="name" Errors="errors" />
-                    </div>
-                    <div class="span-6">
-                        <label class="form-label" for="level-set">@Texts.Get("warehouse.locationLevels.characterSet")</label>
-                        <select id="level-set" class="form-select" @bind="form.CharacterSet">
-                            @foreach (var (key, label) in WarehouseLabels.CharacterSets)
-                            {
-                                <option value="@key">@label</option>
-                            }
-                        </select>
-                        <FieldError Field="characterSet" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label" for="level-min">@Texts.Get("warehouse.locationLevels.minLength")</label>
-                        <input id="level-min" class="form-control" type="number" min="1" max="20" @bind="form.MinLength" />
-                        <FieldError Field="minLength" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label" for="level-max">@Texts.Get("warehouse.locationLevels.maxLength")</label>
-                        <input id="level-max" class="form-control" type="number" min="1" max="20" @bind="form.MaxLength" />
-                        <FieldError Field="maxLength" Errors="errors" />
-                    </div>
-                    <div class="span-6">
-                        <label class="form-label" for="level-separator">@Texts.Get("warehouse.locationLevels.separator")</label>
-                        <input id="level-separator" class="form-control" maxlength="3" @bind="form.Separator" />
-                        <FieldError Field="separator" Errors="errors" />
-                        <small class="text-muted">@Texts.Get("warehouse.locationLevels.separatorHelp")</small>
-                    </div>
+                </FormTabs>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
+                    @if (form.Id is not null)
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
+                    }
                 </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
                 @if (form.Id is not null)
                 {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
+                    <p class="small text-muted">@Texts.Get("warehouse.locationLevels.lockedNote")</p>
                 }
-            </div>
-            @if (form.Id is not null)
-            {
-                <p class="small text-muted">@Texts.Get("warehouse.locationLevels.lockedNote")</p>
-            }
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     @* Tek görünüm vardır (tüm seviyeler); tesis seçimi "Filtrele" ile açılır. Kişisel görünümler sütun, sıralama ve tesis süzgecini saklar. *@

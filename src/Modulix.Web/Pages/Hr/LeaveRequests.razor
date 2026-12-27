@@ -19,11 +19,15 @@
 
     @if (creating)
     {
-        <LeaveRequestEditor Lookups="Lookups" Saved="SavedAsync" Cancelled="() => creating = false" />
+        <RecordDialog Message="@message">
+            <LeaveRequestEditor Lookups="Lookups" Saved="SavedAsync" Cancelled="() => creating = false" />
+        </RecordDialog>
     }
     else if (selected is not null)
     {
-        <LeaveRequestCard Request="selected" Changed="ChangedAsync" Closed="() => selected = null" />
+        <RecordDialog Message="@message">
+            <LeaveRequestCard Request="selected" Changed="ChangedAsync" Closed="() => selected = null" />
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.leave-requests.views")" NewView="StartNaming" />

@@ -27,49 +27,52 @@
 
     @if (form is not null)
     {
-        <FormTabs Title="@Texts.Get("admin.exchangeRates.rateForm")" Label="@Texts.Get("admin.exchangeRates.rateFormSections")">
-            <form class="form-grid" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                <div>
-                    <label class="form-label" for="rateFrom">@Texts.Get("admin.exchangeRates.field.from")</label>
-                    <input id="rateFrom" class="form-control" maxlength="3" @bind="form.From" />
-                    <FieldError Field="fromCurrency" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="rateTo">@Texts.Get("admin.exchangeRates.field.to")</label>
-                    <input id="rateTo" class="form-control" maxlength="3" @bind="form.To" />
-                    <FieldError Field="toCurrency" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="rateValue">@Texts.Get("admin.exchangeRates.field.rateValue")</label>
-                    <input id="rateValue" class="form-control" type="number" step="any" min="0" @bind="form.Rate" />
-                    <FieldError Field="rate" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="rateDay">@Texts.Get("admin.exchangeRates.field.validOn")</label>
-                    <input id="rateDay" class="form-control" type="date" @bind="form.ValidOn" />
-                    <FieldError Field="validOn" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="rateSource">@Texts.Get("admin.exchangeRates.col.source")</label>
-                    <select id="rateSource" class="form-select" @bind="form.Source">
-                        @foreach (var source in PricingLabels.RateSources)
-                        {
-                            <option value="@source.Key">@source.Label</option>
-                        }
-                    </select>
-                    <FieldError Field="source" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="rateNote">@Texts.Get("admin.exchangeRates.col.note")</label>
-                    <input id="rateNote" class="form-control" maxlength="500" @bind="form.Note" />
-                    <FieldError Field="note" Errors="errors" />
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : null)">@Texts.Get("common.save")</button>
-                    <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
-                </div>
-            </form>
-        </FormTabs>
+        <RecordDialog Message="@message">
+            <h2>@Texts.Get("admin.exchangeRates.rateForm")</h2>
+            <FormTabs Title="@Texts.Get("admin.exchangeRates.rateForm")" Label="@Texts.Get("admin.exchangeRates.rateFormSections")">
+                <form class="form-grid" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <div>
+                        <label class="form-label" for="rateFrom">@Texts.Get("admin.exchangeRates.field.from")</label>
+                        <input id="rateFrom" class="form-control" maxlength="3" @bind="form.From" />
+                        <FieldError Field="fromCurrency" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rateTo">@Texts.Get("admin.exchangeRates.field.to")</label>
+                        <input id="rateTo" class="form-control" maxlength="3" @bind="form.To" />
+                        <FieldError Field="toCurrency" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rateValue">@Texts.Get("admin.exchangeRates.field.rateValue")</label>
+                        <input id="rateValue" class="form-control" type="number" step="any" min="0" @bind="form.Rate" />
+                        <FieldError Field="rate" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rateDay">@Texts.Get("admin.exchangeRates.field.validOn")</label>
+                        <input id="rateDay" class="form-control" type="date" @bind="form.ValidOn" />
+                        <FieldError Field="validOn" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rateSource">@Texts.Get("admin.exchangeRates.col.source")</label>
+                        <select id="rateSource" class="form-select" @bind="form.Source">
+                            @foreach (var source in PricingLabels.RateSources)
+                            {
+                                <option value="@source.Key">@source.Label</option>
+                            }
+                        </select>
+                        <FieldError Field="source" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="rateNote">@Texts.Get("admin.exchangeRates.col.note")</label>
+                        <input id="rateNote" class="form-control" maxlength="500" @bind="form.Note" />
+                        <FieldError Field="note" Errors="errors" />
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : null)">@Texts.Get("common.save")</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
+                    </div>
+                </form>
+            </FormTabs>
+        </RecordDialog>
     }
 
     @if (page is null)

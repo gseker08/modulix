@@ -16,7 +16,9 @@
 
     @if (editing)
     {
-        <AccountEditor Account="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+        <RecordDialog Message="@message">
+            <AccountEditor Account="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+        </RecordDialog>
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@

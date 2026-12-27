@@ -16,23 +16,35 @@
 
     @if (editing)
     {
-        <EmployeeEditor Employee="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close"
-                        CanUpdate="@(selected is null || RecordAllowed.CanUpdate(flags, selected.Id))" />
-        @if (selected is not null)
-        {
-            <EmployeePositionHistory @key="(selected.Id, selected.Version)" EmployeeId="selected.Id" Lookups="Lookups" />
-            @* Özlük belgeleri yalnızca özlük izniyle ve kendi kartında (ADR-0079); asıl denetim sunucudadır. *@
-            @if (Session.Can(HrAccess.EmployeesPersonal) || IsOwnCard(selected))
-            {
-                <CredentialsPanel OwnerEntityKey="@HrAccess.EmployeeEntityKey" OwnerId="selected.Id" Category="@CredentialAccess.Employee" Lookups="Lookups"
-                                  CanWrite="@(Session.Can(HrAccess.EmployeesWrite) && Session.Can(HrAccess.EmployeesPersonal) && RecordAllowed.CanUpdate(flags, selected.Id))" Title="@Texts.Get("hr.employees.credentials")"
-                                  EmptyText="@Texts.Get("hr.employees.credentials-empty")" />
-            }
-            @if (Session.Can(HrAccess.AssetsRead))
-            {
-                <AssetAssignmentList Title="@Texts.Get("hr.employees.assignments")" EmptyText="@Texts.Get("hr.employees.assignments-empty")" Query="@($"employeeId={selected.Id}")" ShowEmployee="false" />
-            }
-        }
+        <RecordDialog Message="@message" OnClose="Close" RelatedTabs="RelatedTabs">
+            <ChildContent>
+                <EmployeeEditor Employee="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close"
+                                CanUpdate="@(selected is null || RecordAllowed.CanUpdate(flags, selected.Id))" />
+            </ChildContent>
+            <Related Context="tabs">
+                @if (selected is not null)
+                {
+                    <TabPanel State="tabs" Key="dlg-gorev">
+                        <EmployeePositionHistory @key="(selected.Id, selected.Version)" EmployeeId="selected.Id" Lookups="Lookups" />
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="dlg-belgeler">
+                        @* Özlük belgeleri yalnızca özlük izniyle ve kendi kartında (ADR-0079); asıl denetim sunucudadır. *@
+                        @if (Session.Can(HrAccess.EmployeesPersonal) || IsOwnCard(selected))
+                        {
+                            <CredentialsPanel OwnerEntityKey="@HrAccess.EmployeeEntityKey" OwnerId="selected.Id" Category="@CredentialAccess.Employee" Lookups="Lookups"
+                                              CanWrite="@(Session.Can(HrAccess.EmployeesWrite) && Session.Can(HrAccess.EmployeesPersonal) && RecordAllowed.CanUpdate(flags, selected.Id))" Title="@Texts.Get("hr.employees.credentials")"
+                                              EmptyText="@Texts.Get("hr.employees.credentials-empty")" />
+                        }
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="dlg-zimmet">
+                        @if (Session.Can(HrAccess.AssetsRead))
+                        {
+                            <AssetAssignmentList Title="@Texts.Get("hr.employees.assignments")" EmptyText="@Texts.Get("hr.employees.assignments-empty")" Query="@($"employeeId={selected.Id}")" ShowEmployee="false" />
+                        }
+                    </TabPanel>
+                }
+            </Related>
+        </RecordDialog>
     }
 
     @if (Session.Can(HrAccess.EmployeesWrite) && !editing)
@@ -121,6 +133,31 @@
 </AuthGate>
 
 @code {
+    /// <summary>Çalışan kartının yanındaki sekmeler; yetkisi olmayan sekme listeye girmez (asıl denetim sunucudadır).</summary>
+    private IReadOnlyList<TabItem>? RelatedTabs
+    {
+        get
+        {
+            if (selected is null)
+            {
+                return null;
+            }
+
+            List<TabItem> tabs = [new("dlg-gorev", Texts.Get("hr.positions.title"))];
+            if (Session.Can(HrAccess.EmployeesPersonal) || IsOwnCard(selected))
+            {
+                tabs.Add(new("dlg-belgeler", Texts.Get("hr.employees.credentials")));
+            }
+
+            if (Session.Can(HrAccess.AssetsRead))
+            {
+                tabs.Add(new("dlg-zimmet", Texts.Get("hr.employees.assignments")));
+            }
+
+            return tabs;
+        }
+    }
+
     private static readonly string Url = "/api/records/" + HrAccess.EmployeeEntityKey;
 
     private const string CurrentView = "current";

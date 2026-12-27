@@ -21,17 +21,23 @@
 
     @if (creating)
     {
-        <StockMovementEditor Lookups="Lookups" LotId="lotId" Saved="CreatedAsync" Cancelled="() => creating = false" />
+        <RecordDialog Message="@message">
+            <StockMovementEditor Lookups="Lookups" LotId="lotId" Saved="CreatedAsync" Cancelled="() => creating = false" />
+        </RecordDialog>
     }
 
     @if (reversing is { } target)
     {
         @* Onay adımı: ters kayıt geri alınamaz (bir düzeltme yeniden düzeltilemez); düz kırmızı düğme onay adımındadır. *@
-        <div class="alert alert-warning" role="alertdialog" aria-labelledby="reverse-title">
-            <h2 id="reverse-title" class="h6">@Texts.Get("warehouse.stockMovements.reverseTitle")</h2>
-            <p>
+        <Modal KeepOpen="true" Open="true" Title="@Texts.Get("warehouse.stockMovements.reverseTitle")" OnClose="() => reversing = null">
+            <ChildContent>
+            @if (message is not null)
+            {
+                <div class="alert alert-danger" role="alert">@message</div>
+            }
+                <p>
                 @Texts.Get("warehouse.stockMovements.reverseText", Lookups.Label(WarehouseAccess.MovementTypeList, WarehouseLabels.Text(target, "typeKey")), WarehouseLabels.NameOf(lotNames, WarehouseLabels.Id(target, "lotId")), WarehouseLabels.Number(WarehouseLabels.Decimal(target, "quantity")))
-            </p>
+                </p>
             @if (AdjustmentTypes.Count > 1)
             {
                 <label class="form-label" for="reverse-type">@Texts.Get("warehouse.stockMovements.adjustmentType")</label>
@@ -46,11 +52,12 @@
             {
                 <p class="text-danger">@Texts.Get("warehouse.stockMovements.noAdjustmentType")</p>
             }
-            <div class="d-flex gap-2">
+            </ChildContent>
+            <Footer>
                 <button type="button" class="btn btn-outline-secondary" @onclick="() => reversing = null">@Texts.Get("common.dismiss")</button>
                 <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrEmpty(reverseTypeKey))" aria-busy="@(busy ? "true" : "false")" @onclick="ReverseAsync">@Texts.Get("warehouse.stockMovements.reverse")</button>
-            </div>
-        </div>
+            </Footer>
+        </Modal>
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. Gün sınırları sunucuda UTC'dir. *@

@@ -16,7 +16,9 @@
 
     @if (editing)
     {
-        <LaneEditor Lane="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
+        <RecordDialog Message="@message">
+            <LaneEditor Lane="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
+        </RecordDialog>
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@

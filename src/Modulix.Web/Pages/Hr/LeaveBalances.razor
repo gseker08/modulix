@@ -18,7 +18,9 @@
 
     @if (editing)
     {
-        <LeaveBalanceEditor Balance="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="() => editing = false" />
+        <RecordDialog Message="@message">
+            <LeaveBalanceEditor Balance="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="() => editing = false" />
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.leave-balances.views")" />

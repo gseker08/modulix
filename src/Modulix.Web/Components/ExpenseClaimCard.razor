@@ -21,7 +21,9 @@
 
     @if (editingHeader)
     {
-        <ExpenseClaimEditor Claim="Claim" EmployeeName="@WarehouseLabels.Text(Claim, "employeeName")" Lookups="Lookups" Saved="HeaderSavedAsync" Cancelled="() => editingHeader = false" />
+        <RecordDialog>
+            <ExpenseClaimEditor Claim="Claim" EmployeeName="@WarehouseLabels.Text(Claim, "employeeName")" Lookups="Lookups" Saved="HeaderSavedAsync" Cancelled="() => editingHeader = false" />
+        </RecordDialog>
     }
 
     <LeaveActionsBar Record="Claim" BaseUrl="/api/hr/expense-claims" Changed="ChangedAsync" />
@@ -62,7 +64,9 @@
 
     @if (editingLine)
     {
-        <ExpenseLineEditor ClaimId="Claim.Id" Currency="@Currency" Line="selectedLine" Lookups="Lookups" Saved="LineSavedAsync" Cancelled="() => editingLine = false" />
+        <RecordDialog>
+            <ExpenseLineEditor ClaimId="Claim.Id" Currency="@Currency" Line="selectedLine" Lookups="Lookups" Saved="LineSavedAsync" Cancelled="() => editingLine = false" />
+        </RecordDialog>
     }
 
     <div class="list-toolbar mt-3">

@@ -18,8 +18,10 @@
 
     @if (editing)
     {
-        <TripEditor Record="selected" Lookups="Lookups" Drivers="drivers" Saved="SavedAsync" Cancelled="Close"
-                    CanUpdate="@(selected is null || RecordAllowed.CanUpdate(flags, selected.Id))" />
+        <RecordDialog Message="@message">
+            <TripEditor Record="selected" Lookups="Lookups" Drivers="drivers" Saved="SavedAsync" Cancelled="Close"
+                        CanUpdate="@(selected is null || RecordAllowed.CanUpdate(flags, selected.Id))" />
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("logistics.trips.views")" NewView="StartNaming" />

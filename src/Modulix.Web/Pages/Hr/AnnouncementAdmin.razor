@@ -18,30 +18,40 @@
 
     @if (editing)
     {
-        <AnnouncementEditor @key="selected?.Id" Announcement="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="() => editing = false" />
-        @if (selected is not null)
-        {
-            <AttachmentPanel EntityKey="@HrAccess.AnnouncementEntityKey" RecordId="selected.Id" CanWrite="true" Title="@Texts.Get("hr.content.attachments")" EmptyText="@Texts.Get("hr.announcements.attachments-empty")" />
-            <section aria-label="@Texts.Get("hr.announcement-admin.readers")">
-                <div class="list-toolbar mt-3"><h3 class="h6 mb-0 me-auto">@Texts.Get("hr.announcement-admin.readers")</h3></div>
-                @if (reads is null || reads.Count == 0)
+        <RecordDialog Message="@message" OnClose="() => editing = false" RelatedTabs="@(selected is null ? null : [new TabItem("dlg-ekler", Texts.Get("hr.content.attachments")), new TabItem("dlg-okuyan", Texts.Get("hr.announcement-admin.readers"))])">
+            <ChildContent>
+                <AnnouncementEditor @key="selected?.Id" Announcement="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="() => editing = false" />
+            </ChildContent>
+            <Related Context="tabs">
+                @if (selected is not null)
                 {
-                    <EmptyState Compact="true" Icon="eye" Title="@Texts.Get("hr.announcement-admin.no-readers")" />
+                    <TabPanel State="tabs" Key="dlg-ekler">
+                        <AttachmentPanel EntityKey="@HrAccess.AnnouncementEntityKey" RecordId="selected.Id" CanWrite="true" Title="@Texts.Get("hr.content.attachments")" EmptyText="@Texts.Get("hr.announcements.attachments-empty")" />
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="dlg-okuyan">
+                        <section aria-label="@Texts.Get("hr.announcement-admin.readers")">
+                            <div class="list-toolbar mt-3"><h3 class="h6 mb-0 me-auto">@Texts.Get("hr.announcement-admin.readers")</h3></div>
+                            @if (reads is null || reads.Count == 0)
+                            {
+                                <EmptyState Compact="true" Icon="eye" Title="@Texts.Get("hr.announcement-admin.no-readers")" />
+                            }
+                            else
+                            {
+                                <ul class="profile-cards list-unstyled">
+                                    @foreach (var read in reads)
+                                    {
+                                        <li class="profile-card">
+                                            <strong>@Lookups.MemberName(WarehouseLabels.Id(read, "userId"))</strong>
+                                            <span>@(DateTimeOffset.TryParse(WarehouseLabels.Text(read, "readAt"), out var at) ? at.LocalDateTime.ToString("dd.MM.yyyy HH:mm") : "")</span>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </section>
+                    </TabPanel>
                 }
-                else
-                {
-                    <ul class="profile-cards list-unstyled">
-                        @foreach (var read in reads)
-                        {
-                            <li class="profile-card">
-                                <strong>@Lookups.MemberName(WarehouseLabels.Id(read, "userId"))</strong>
-                                <span>@(DateTimeOffset.TryParse(WarehouseLabels.Text(read, "readAt"), out var at) ? at.LocalDateTime.ToString("dd.MM.yyyy HH:mm") : "")</span>
-                            </li>
-                        }
-                    </ul>
-                }
-            </section>
-        }
+            </Related>
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.announcement-admin.views")" NewView="StartNaming" />

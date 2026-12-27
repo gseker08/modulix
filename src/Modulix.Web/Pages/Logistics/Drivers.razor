@@ -16,13 +16,21 @@
 
     @if (editing)
     {
-        <DriverEditor Driver="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
-        @if (selected is not null)
-        {
-            <CredentialsPanel OwnerEntityKey="@LogisticsAccess.DriverEntityKey" OwnerId="selected.Id" Category="@CredentialAccess.Driver" Lookups="Lookups"
-                              CanWrite="@Session.Can(LogisticsAccess.DriversWrite)" Title="@Texts.Get("nav.app.logistics.credentials")"
-                              EmptyText="@Texts.Get("logistics.drivers.credentials-empty")" />
-        }
+        <RecordDialog Message="@message" OnClose="Close" RelatedTabs="@(selected is null ? null : [new TabItem("dlg-belgeler", Texts.Get("nav.app.logistics.credentials"))])">
+            <ChildContent>
+                <DriverEditor Driver="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+            </ChildContent>
+            <Related Context="tabs">
+                @if (selected is not null)
+                {
+                    <TabPanel State="tabs" Key="dlg-belgeler">
+                        <CredentialsPanel OwnerEntityKey="@LogisticsAccess.DriverEntityKey" OwnerId="selected.Id" Category="@CredentialAccess.Driver" Lookups="Lookups"
+                                          CanWrite="@Session.Can(LogisticsAccess.DriversWrite)" Title="@Texts.Get("nav.app.logistics.credentials")"
+                                          EmptyText="@Texts.Get("logistics.drivers.credentials-empty")" />
+                    </TabPanel>
+                }
+            </Related>
+        </RecordDialog>
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@

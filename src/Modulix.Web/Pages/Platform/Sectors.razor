@@ -41,79 +41,81 @@
 
         @if (form is not null)
         {
-            <section class="record-form settings-group" aria-live="polite">
-                <h2>@(form.Id is null ? (form.ParentName is null ? Texts.Get("platform.sectors.new") : Texts.Get("platform.sectors.newChild", form.ParentName)) : Texts.Get("platform.sectors.editTitle", form.Code))</h2>
-                <form @onsubmit="SaveNodeAsync">
-                    <div class="form-grid">
-                        @if (form.Id is null)
-                        {
-                            <div>
-                                <label class="form-label" for="nodeCode">@Texts.Get("platform.codeRequired")</label>
-                                <input id="nodeCode" class="form-control" maxlength="50" placeholder="@Texts.Get("platform.sectors.codePlaceholder")" @bind="form.Code" @bind:event="oninput" />
-                                <div class="form-text">@Texts.Get("platform.codeHint")</div>
-                            </div>
-                            @if (form.ParentId is not null)
+            <RecordDialog Message="@message">
+                <section class="record-form settings-group" aria-live="polite">
+                    <h2>@(form.Id is null ? (form.ParentName is null ? Texts.Get("platform.sectors.new") : Texts.Get("platform.sectors.newChild", form.ParentName)) : Texts.Get("platform.sectors.editTitle", form.Code))</h2>
+                    <form @onsubmit="SaveNodeAsync">
+                        <div class="form-grid">
+                            @if (form.Id is null)
                             {
                                 <div>
-                                    <label class="form-label" for="nodeKind">@Texts.Get("common.field.kind")</label>
-                                    <select id="nodeKind" class="form-select" @bind="form.Kind">
-                                        @foreach (var (key, label) in PlatformLabels.NodeKinds.Where(k => k.Key != PlatformLabels.SectorKind))
+                                    <label class="form-label" for="nodeCode">@Texts.Get("platform.codeRequired")</label>
+                                    <input id="nodeCode" class="form-control" maxlength="50" placeholder="@Texts.Get("platform.sectors.codePlaceholder")" @bind="form.Code" @bind:event="oninput" />
+                                    <div class="form-text">@Texts.Get("platform.codeHint")</div>
+                                </div>
+                                @if (form.ParentId is not null)
+                                {
+                                    <div>
+                                        <label class="form-label" for="nodeKind">@Texts.Get("common.field.kind")</label>
+                                        <select id="nodeKind" class="form-select" @bind="form.Kind">
+                                            @foreach (var (key, label) in PlatformLabels.NodeKinds.Where(k => k.Key != PlatformLabels.SectorKind))
+                                            {
+                                                <option value="@key">@label</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                            }
+                            <div>
+                                <label class="form-label" for="nodeName">@Texts.Get("common.field.nameRequired")</label>
+                                <input id="nodeName" class="form-control" maxlength="100" @bind="form.Name" @bind:event="oninput" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="nodeOrder">@Texts.Get("platform.sectors.order")</label>
+                                <input id="nodeOrder" class="form-control" type="number" @bind="form.SortOrder" />
+                            </div>
+                            @if (form.Id is not null)
+                            {
+                                <div>
+                                    <label class="form-label" for="nodeReadiness">@Texts.Get("platform.sectors.readiness")</label>
+                                    <select id="nodeReadiness" class="form-select" @bind="form.Readiness">
+                                        @foreach (var (key, label) in PlatformLabels.NodeReadinesses)
                                         {
                                             <option value="@key">@label</option>
                                         }
                                     </select>
                                 </div>
                             }
-                        }
-                        <div>
-                            <label class="form-label" for="nodeName">@Texts.Get("common.field.nameRequired")</label>
-                            <input id="nodeName" class="form-control" maxlength="100" @bind="form.Name" @bind:event="oninput" />
+                            <div>
+                                <label class="form-label" for="nodeDescription">@Texts.Get("common.field.description")</label>
+                                <textarea id="nodeDescription" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
+                            </div>
                         </div>
-                        <div>
-                            <label class="form-label" for="nodeOrder">@Texts.Get("platform.sectors.order")</label>
-                            <input id="nodeOrder" class="form-control" type="number" @bind="form.SortOrder" />
-                        </div>
+
                         @if (form.Id is not null)
                         {
-                            <div>
-                                <label class="form-label" for="nodeReadiness">@Texts.Get("platform.sectors.readiness")</label>
-                                <select id="nodeReadiness" class="form-select" @bind="form.Readiness">
-                                    @foreach (var (key, label) in PlatformLabels.NodeReadinesses)
-                                    {
-                                        <option value="@key">@label</option>
-                                    }
-                                </select>
+                            <div class="mt-3">
+                                <label class="form-label" for="node-capabilities">@Texts.Get("platform.sectors.requiredCapabilities")</label>
+                                @if (catalog.Capabilities.Count == 0)
+                                {
+                                    <p class="text-muted">@Texts.Get("platform.sectors.noCapabilities")</p>
+                                }
+                                else
+                                {
+                                    <PickField TKey="string" Id="node-capabilities" Title="@Texts.Get("platform.sectors.requiredCapabilities")"
+                                               Items="@([.. catalog.Capabilities.Select(c => new PickItem<string>(c.Code, c.Name, c.Code))])"
+                                               Selected="form.Capabilities" SelectedChanged="codes => form.Capabilities = [.. codes]" />
+                                }
                             </div>
                         }
-                        <div>
-                            <label class="form-label" for="nodeDescription">@Texts.Get("common.field.description")</label>
-                            <textarea id="nodeDescription" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
-                        </div>
-                    </div>
 
-                    @if (form.Id is not null)
-                    {
-                        <div class="mt-3">
-                            <label class="form-label" for="node-capabilities">@Texts.Get("platform.sectors.requiredCapabilities")</label>
-                            @if (catalog.Capabilities.Count == 0)
-                            {
-                                <p class="text-muted">@Texts.Get("platform.sectors.noCapabilities")</p>
-                            }
-                            else
-                            {
-                                <PickField TKey="string" Id="node-capabilities" Title="@Texts.Get("platform.sectors.requiredCapabilities")"
-                                           Items="@([.. catalog.Capabilities.Select(c => new PickItem<string>(c.Code, c.Name, c.Code))])"
-                                           Selected="form.Capabilities" SelectedChanged="codes => form.Capabilities = [.. codes]" />
-                            }
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(form.Name) || (form.Id is null && string.IsNullOrWhiteSpace(form.Code)))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
                         </div>
-                    }
-
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(form.Name) || (form.Id is null && string.IsNullOrWhiteSpace(form.Code)))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
-                    </div>
-                </form>
-            </section>
+                    </form>
+                </section>
+            </RecordDialog>
         }
 
         @if (catalog.Nodes.Count == 0)

@@ -18,31 +18,39 @@
 
     @if (editing)
     {
-        @if (selected is not null)
-        {
-            @if (WarehouseLabels.Text(selected, "status") == "returned" && WarehouseLabels.Text(selected, "reviewNote") is { Length: > 0 } note)
-            {
-                <div class="alert alert-warning" role="status">@Texts.Get("hr.my-posts.return-reason", note)</div>
-            }
-            <LeaveActionsBar Record="selected" BaseUrl="/api/hr/blog-posts" Changed="SubmittedAsync" />
-        }
-        @if (Editable(selected))
-        {
-            <BlogPostEditor @key="selected?.Id" Post="selected" Lookups="Lookups" CanPublish="false" Saved="SavedAsync" Cancelled="Close" />
-        }
-        else if (selected is not null)
-        {
-            <section class="summary-card mb-3" aria-label="@Texts.Get("hr.blog-form.title")">
-                <h2 class="h6 mb-1">@WarehouseLabels.Text(selected, "title")</h2>
-                <p class="text-muted mb-2">@Texts.Get("hr.my-posts.locked", HrLabels.BlogStatus(WarehouseLabels.Text(selected, "status")).Label)</p>
-                <p class="preline mb-2">@WarehouseLabels.Text(selected, "body")</p>
-                <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.close")</button>
-            </section>
-        }
-        @if (selected is not null)
-        {
-            <AttachmentPanel EntityKey="@HrAccess.BlogPostEntityKey" RecordId="selected.Id" CanWrite="@Editable(selected)" Title="@Texts.Get("hr.content.attachments")" EmptyText="@Texts.Get("hr.blog.attachments-empty")" />
-        }
+        <RecordDialog Message="@message" OnClose="Close" RelatedTabs="@(selected is null ? null : [new TabItem("dlg-ekler", Texts.Get("hr.content.attachments"))])">
+            <ChildContent>
+                @if (selected is not null)
+                {
+                    @if (WarehouseLabels.Text(selected, "status") == "returned" && WarehouseLabels.Text(selected, "reviewNote") is { Length: > 0 } note)
+                    {
+                        <div class="alert alert-warning" role="status">@Texts.Get("hr.my-posts.return-reason", note)</div>
+                    }
+                    <LeaveActionsBar Record="selected" BaseUrl="/api/hr/blog-posts" Changed="SubmittedAsync" />
+                }
+                @if (Editable(selected))
+                {
+                    <BlogPostEditor @key="selected?.Id" Post="selected" Lookups="Lookups" CanPublish="false" Saved="SavedAsync" Cancelled="Close" />
+                }
+                else if (selected is not null)
+                {
+                    <section class="summary-card mb-3" aria-label="@Texts.Get("hr.blog-form.title")">
+                        <h2 class="h6 mb-1">@WarehouseLabels.Text(selected, "title")</h2>
+                        <p class="text-muted mb-2">@Texts.Get("hr.my-posts.locked", HrLabels.BlogStatus(WarehouseLabels.Text(selected, "status")).Label)</p>
+                        <p class="preline mb-2">@WarehouseLabels.Text(selected, "body")</p>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.close")</button>
+                    </section>
+                }
+            </ChildContent>
+            <Related Context="tabs">
+                @if (selected is not null)
+                {
+                    <TabPanel State="tabs" Key="dlg-ekler">
+                        <AttachmentPanel EntityKey="@HrAccess.BlogPostEntityKey" RecordId="selected.Id" CanWrite="@Editable(selected)" Title="@Texts.Get("hr.content.attachments")" EmptyText="@Texts.Get("hr.blog.attachments-empty")" />
+                    </TabPanel>
+                }
+            </Related>
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.my-posts.views")" />
