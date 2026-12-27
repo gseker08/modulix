@@ -160,7 +160,7 @@ internal sealed class LookupService(
         var size = request.PageSize <= 0 ? definition.PageSize : Math.Min(request.PageSize, RecordLookupLimits.MaxPageSize);
         return definition.IsMember
             ? await SearchMembersAsync(info, text, page, size, cancellationToken)
-            : await SearchRecordsAsync(info, text, page, size, request.ParentId, cancellationToken);
+            : await SearchRecordsAsync(info, text, page, size, request, cancellationToken);
     }
 
     public async Task<RecordResult<IReadOnlyList<LookupItem>>> ResolveAsync(
@@ -207,7 +207,7 @@ internal sealed class LookupService(
     }
 
     private async Task<RecordResult<LookupPage>> SearchRecordsAsync(
-        LookupInfo info, string? text, int page, int size, Guid? parentId, CancellationToken cancellationToken)
+        LookupInfo info, string? text, int page, int size, LookupSearch request, CancellationToken cancellationToken)
     {
         var definition = info.Definition;
         var filters = new Dictionary<string, string>();
@@ -216,9 +216,16 @@ internal sealed class LookupService(
             filters[fixedName] = fixedValue;
         }
 
-        if (definition.DependsOnFilter is { } filter && parentId is { } parent)
+        if (definition.DependsOnFilter is { } filter)
         {
-            filters[filter] = parent.ToString();
+            if (request.ParentId is { } parent)
+            {
+                filters[filter] = parent.ToString();
+            }
+            else if (request.ParentValue?.Trim() is { Length: > 0 and <= RecordLookupLimits.MaxSearchLength } parentValue)
+            {
+                filters[filter] = parentValue;
+            }
         }
 
         var query = new RecordQuery(definition.TargetEntityKey!, page, size, text, filters)
