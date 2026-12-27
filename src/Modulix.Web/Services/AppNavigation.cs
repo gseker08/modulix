@@ -88,7 +88,7 @@ public sealed class AppNavigation(SessionState session)
 
     /// <summary>
     /// Açık sayfanın sekme çubuğu: yalnızca yol bir sekme ekranının route'una tam eşitse (ayrıntı ve alt sayfalarda sekme yoktur).
-    /// Sekmeli sayfa değilse, ekran kullanıcıya kapalıysa ya da görünür sekme kalmadıysa <c>null</c>.
+    /// Sekmeli sayfa değilse, ekran kullanıcıya kapalıysa ya da rol menü düzeninde gizliyse <c>null</c>.
     /// </summary>
     public TabSet? TabsFor(string relativePath)
     {
@@ -101,8 +101,9 @@ public sealed class AppNavigation(SessionState session)
             return null;
         }
 
+        // Rol menü düzeninde gizlenmiş ekran doğrudan adresle açılmışsa sekme çubuğu çizilmez: etkin sekmesi olmayan çubuk yanıltır.
         IReadOnlyList<MenuEntry> tabs = Tabs(host.Id);
-        return tabs.Count == 0 ? null : new TabSet(host, tabs, member);
+        return tabs.Any(t => t.App.Id == member.Id) ? new TabSet(host, tabs, member) : null;
     }
 
     /// <summary>Kullanıcının kullanabildiği panel kısayolları, sıralı: modülü açık ve izni olanlar.</summary>

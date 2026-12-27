@@ -87,6 +87,9 @@ public class MenuTabsTests
         Assert.DoesNotContain("hr.announcements", hidden.TabsFor("ik/anketler")!.Tabs.Select(t => t.App.Id));
         Assert.Equal("ik/anketler", Row(hidden, AppCatalog.Hr, "hr.company")!.Link);
 
+        // Gizlenmiş ekran doğrudan adresle açılırsa etkin sekmesi olmayan çubuk çizilmez.
+        Assert.Null(hidden.TabsFor("ik/duyurular"));
+
         AppNavigation ordered = Nav(Modules, AllPermissions, new RoleMenuRowDto(RoleA, "hr.directory", 1, false));
         Assert.Equal("ik/rehber", Row(ordered, AppCatalog.Hr, "hr.people")!.Link);
         Assert.Equal("hr.directory", ordered.TabsFor("ik/calisanlar")!.Tabs[0].App.Id);
