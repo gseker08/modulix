@@ -33,304 +33,308 @@
 
     @if (form is not null)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? Texts.Get("crm.priceLists.new") : Texts.Get("crm.priceLists.edit"))</h2>
-            <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("crm.priceLists.formSections")" />
-            <TabPanel State="tabs" Key="form-genel">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="name">@Texts.Get("common.field.nameRequired")</label>
-                    <input id="name" class="form-control" maxlength="150" @bind="form.Name" />
-                    <FieldError Field="name" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="currency">@Texts.Get("common.field.currencyRequired")</label>
-                    <input id="currency" class="form-control" maxlength="3" @bind="form.Currency" />
-                    <FieldError Field="currency" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="scope">@Texts.Get("crm.priceLists.field.scope")</label>
-                    <select id="scope" class="form-select" @bind="form.Scope">
-                        @foreach (var scope in PricingLabels.Scopes)
-                        {
-                            <option value="@scope.Key">@scope.Label</option>
-                        }
-                    </select>
-                    <FieldError Field="scope" Errors="errors" />
-                </div>
-                @if (form.Scope == "Customer")
-                {
+        <RecordDialog Message="@message">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <h2>@(form.Id is null ? Texts.Get("crm.priceLists.new") : Texts.Get("crm.priceLists.edit"))</h2>
+                <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("crm.priceLists.formSections")" />
+                <TabPanel State="tabs" Key="form-genel">
+                <div class="form-grid">
                     <div>
-                        <label class="form-label" for="company">@Texts.Get("crm.priceLists.field.company")</label>
-                        <select id="company" class="form-select" @bind="form.CompanyId">
-                            <option value="">—</option>
-                            @foreach (var company in companies)
+                        <label class="form-label" for="name">@Texts.Get("common.field.nameRequired")</label>
+                        <input id="name" class="form-control" maxlength="150" @bind="form.Name" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="currency">@Texts.Get("common.field.currencyRequired")</label>
+                        <input id="currency" class="form-control" maxlength="3" @bind="form.Currency" />
+                        <FieldError Field="currency" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="scope">@Texts.Get("crm.priceLists.field.scope")</label>
+                        <select id="scope" class="form-select" @bind="form.Scope">
+                            @foreach (var scope in PricingLabels.Scopes)
                             {
-                                <option value="@company.Id">@company.Name</option>
+                                <option value="@scope.Key">@scope.Label</option>
                             }
                         </select>
-                        <FieldError Field="companyId" Errors="errors" />
+                        <FieldError Field="scope" Errors="errors" />
                     </div>
-                }
-                @if (form.Scope == "Segment")
-                {
+                    @if (form.Scope == "Customer")
+                    {
+                        <div>
+                            <label class="form-label" for="company">@Texts.Get("crm.priceLists.field.company")</label>
+                            <select id="company" class="form-select" @bind="form.CompanyId">
+                                <option value="">—</option>
+                                @foreach (var company in companies)
+                                {
+                                    <option value="@company.Id">@company.Name</option>
+                                }
+                            </select>
+                            <FieldError Field="companyId" Errors="errors" />
+                        </div>
+                    }
+                    @if (form.Scope == "Segment")
+                    {
+                        <div>
+                            <label class="form-label" for="segment">@Texts.Get("crm.priceLists.field.segment")</label>
+                            <input id="segment" class="form-control" maxlength="100" @bind="form.Segment" />
+                            <FieldError Field="segment" Errors="errors" />
+                        </div>
+                    }
+                </div>
+                </TabPanel>
+                <TabPanel State="tabs" Key="form-gecerlilik">
+                <div class="form-grid">
                     <div>
-                        <label class="form-label" for="segment">@Texts.Get("crm.priceLists.field.segment")</label>
-                        <input id="segment" class="form-control" maxlength="100" @bind="form.Segment" />
-                        <FieldError Field="segment" Errors="errors" />
+                        <label class="form-label" for="method">@Texts.Get("crm.priceLists.field.tierMethod")</label>
+                        <select id="method" class="form-select" @bind="form.TierMethod">
+                            @foreach (var method in PricingLabels.TierMethods)
+                            {
+                                <option value="@method.Key">@method.Label</option>
+                            }
+                        </select>
+                        <FieldError Field="tierMethod" Errors="errors" />
+                        @if (form.TierMethod == "Flat") { <small class="text-muted">@Texts.Get("crm.priceLists.flatHint")</small> }
                     </div>
-                }
-            </div>
-            </TabPanel>
-            <TabPanel State="tabs" Key="form-gecerlilik">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="method">@Texts.Get("crm.priceLists.field.tierMethod")</label>
-                    <select id="method" class="form-select" @bind="form.TierMethod">
-                        @foreach (var method in PricingLabels.TierMethods)
-                        {
-                            <option value="@method.Key">@method.Label</option>
-                        }
-                    </select>
-                    <FieldError Field="tierMethod" Errors="errors" />
-                    @if (form.TierMethod == "Flat") { <small class="text-muted">@Texts.Get("crm.priceLists.flatHint")</small> }
+                    <div>
+                        <label class="form-label" for="from">@Texts.Get("crm.priceLists.field.validFrom")</label>
+                        <input id="from" class="form-control" type="datetime-local" @bind="form.ValidFrom" />
+                        <FieldError Field="validFrom" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="to">@Texts.Get("crm.priceLists.field.validTo")</label>
+                        <input id="to" class="form-control" type="datetime-local" @bind="form.ValidTo" />
+                        <FieldError Field="validTo" Errors="errors" />
+                    </div>
                 </div>
-                <div>
-                    <label class="form-label" for="from">@Texts.Get("crm.priceLists.field.validFrom")</label>
-                    <input id="from" class="form-control" type="datetime-local" @bind="form.ValidFrom" />
-                    <FieldError Field="validFrom" Errors="errors" />
+                </TabPanel>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
+                    @if (form.Id is not null)
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
+                    }
                 </div>
-                <div>
-                    <label class="form-label" for="to">@Texts.Get("crm.priceLists.field.validTo")</label>
-                    <input id="to" class="form-control" type="datetime-local" @bind="form.ValidTo" />
-                    <FieldError Field="validTo" Errors="errors" />
-                </div>
-            </div>
-            </TabPanel>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
-                @if (form.Id is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     @if (opened is not null)
     {
-        <section class="record-form">
-            <h2>@Texts.Get("crm.priceLists.itemsTitle", opened.Name) <span class="badge status-@PricingLabels.ListBadge(opened.Status)">@PricingLabels.Label(PricingLabels.ListStatuses, opened.Status)</span></h2>
-            @if (items is null)
-            {
-                <LoadingState Kind="LoadingKind.Table" />
-            }
-            else if (items.Count == 0)
-            {
-                <EmptyState Title="@Texts.Get("crm.priceLists.noItems")" />
-            }
-            else
-            {
-                <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("crm.priceLists.col.product")</th><th>@Texts.Get("crm.priceLists.col.unit")</th><th>@Texts.Get("crm.priceLists.col.method")</th><th>@Texts.Get("crm.priceLists.item.discountList")</th><th>@Texts.Get("crm.priceLists.col.min")</th><th>@Texts.Get("crm.priceLists.col.max")</th><th>@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")</th><th></th></tr></thead>
-                    <tbody>
-                        @foreach (var item in items)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("crm.priceLists.col.product")" class="primary">@item.ProductCode — @item.ProductName</td>
-                                <td data-label="@Texts.Get("crm.priceLists.col.unit")">@(item.UnitCode ?? "—")</td>
-                                <td data-label="@Texts.Get("crm.priceLists.col.method")">@MethodText(item)</td>
-                                <td data-label="@Texts.Get("crm.priceLists.item.discountList")">@if (item.DiscountListId is { } discountId) { <span class="badge status-info">@DiscountListName(discountId)</span> }</td>
-                                <td data-label="@Texts.Get("crm.priceLists.col.min")">@item.MinQuantity.ToString("0.######")</td>
-                                <td data-label="@Texts.Get("crm.priceLists.col.maxShort")">@(item.MaxQuantity?.ToString("0.######") ?? Texts.Get("crm.priceLists.unlimited"))</td>
-                                <td data-label="@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")">@PriceText(item)</td>
-                                <td class="actions">
-                                    @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
-                                    {
-                                        <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenItemAsync(item)" />
-                                        <ConfirmAction OnConfirm="() => DeleteItemAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-
-            @if (itemMessage is not null)
-            {
-                <div class="alert alert-danger" role="alert">@itemMessage</div>
-            }
-
-            @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
-            {
-                <div class="form-actions">
-                    <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="OpenNewItemAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.priceLists.addItem")</button>
-                </div>
-                <Modal Open="itemOpen" Class="wide" Title="@Texts.Get("crm.priceLists.item.title")" Subtitle="@opened.Name" OnClose="CloseItemModal">
-                    <ChildContent>
-                        <div class="form-grid">
-                            <div>
-                                <label class="form-label" for="itemProduct">@Texts.Get("crm.priceLists.item.product")</label>
-                                <select id="itemProduct" class="form-select" disabled="@(itemForm.Id is not null)" @bind="itemForm.ProductId" @bind:after="ProductChangedAsync">
-                                    <option value="@Guid.Empty">—</option>
-                                    @foreach (var product in products)
-                                    {
-                                        <option value="@product.Id">@product.Code — @product.Name</option>
-                                    }
-                                </select>
-                                <FieldError Field="productId" Errors="itemErrors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="itemUnit">@Texts.Get("crm.priceLists.item.unit")</label>
-                                <select id="itemUnit" class="form-select" @bind="itemForm.UnitId" @bind:after="PreviewAsync">
-                                    @foreach (var unit in itemUnits)
-                                    {
-                                        <option value="@unit.Id">@unit.Name (@unit.Code)</option>
-                                    }
-                                </select>
-                                <FieldError Field="unitId" Errors="itemErrors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="itemMethod">@Texts.Get("crm.priceLists.item.method")</label>
-                                <select id="itemMethod" class="form-select" @bind="itemForm.Method" @bind:after="PreviewAsync">
-                                    @foreach (var method in MethodChoices)
-                                    {
-                                        <option value="@method.Key">@method.Label</option>
-                                    }
-                                </select>
-                                <FieldError Field="pricingMethod" Errors="itemErrors" />
-                            </div>
-                            @if (itemForm.Method == "Amount")
+        <RecordDialog Label="@opened.Name" Message="@message">
+            <section class="record-form">
+                <h2>@Texts.Get("crm.priceLists.itemsTitle", opened.Name) <span class="badge status-@PricingLabels.ListBadge(opened.Status)">@PricingLabels.Label(PricingLabels.ListStatuses, opened.Status)</span></h2>
+                @if (items is null)
+                {
+                    <LoadingState Kind="LoadingKind.Table" />
+                }
+                else if (items.Count == 0)
+                {
+                    <EmptyState Title="@Texts.Get("crm.priceLists.noItems")" />
+                }
+                else
+                {
+                    <table class="table record-table">
+                        <thead><tr><th>@Texts.Get("crm.priceLists.col.product")</th><th>@Texts.Get("crm.priceLists.col.unit")</th><th>@Texts.Get("crm.priceLists.col.method")</th><th>@Texts.Get("crm.priceLists.item.discountList")</th><th>@Texts.Get("crm.priceLists.col.min")</th><th>@Texts.Get("crm.priceLists.col.max")</th><th>@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var item in items)
                             {
-                                <div>
-                                    <label class="form-label" for="itemPrice">@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.item.bandAmount" : "crm.priceLists.item.unitPrice")</label>
-                                    <input id="itemPrice" class="form-control" type="number" step="any" min="0" disabled="@itemForm.IsFree" @bind="itemForm.Price" />
-                                    <FieldError Field="unitPrice" Errors="itemErrors" />
-                                </div>
-                            }
-                            else
-                            {
-                                <div>
-                                    <label class="form-label" for="itemPercent">@Texts.Get("crm.priceLists.item.percent")</label>
-                                    <input id="itemPercent" class="form-control" type="number" step="any" @bind="itemForm.Percent" @bind:after="PreviewAsync" />
-                                    <FieldError Field="@(PricingLabels.IsCostBased(itemForm.Method) ? "costPercent" : "percent")" Errors="itemErrors" />
-                                </div>
-                            }
-                            <div>
-                                <label class="form-label" for="itemDiscountList">@Texts.Get("crm.priceLists.item.discountList")</label>
-                                <select id="itemDiscountList" class="form-select" @bind="itemForm.DiscountListId">
-                                    <option value="">@Texts.Get("crm.priceLists.item.discountListNone")</option>
-                                    @foreach (var discountList in DiscountListChoices)
-                                    {
-                                        <option value="@discountList.Id">@discountList.Name</option>
-                                    }
-                                </select>
-                                <small class="text-muted">@Texts.Get("crm.priceLists.item.discountListHint")</small>
-                                <FieldError Field="discountListId" Errors="itemErrors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="itemQuantitySelling">@Texts.Get("crm.priceLists.item.quantitySelling")</label>
-                                <select id="itemQuantitySelling" class="form-select" @bind="itemForm.QuantitySelling">
-                                    @foreach (var option in PricingLabels.QuantitySellings)
-                                    {
-                                        <option value="@option.Key">@option.Label</option>
-                                    }
-                                </select>
-                                <FieldError Field="quantitySelling" Errors="itemErrors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="itemMin">@Texts.Get("crm.priceLists.item.min")</label>
-                                <input id="itemMin" class="form-control" type="number" step="any" min="0" @bind="itemForm.Min" />
-                                <FieldError Field="minQuantity" Errors="itemErrors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="itemMax">@Texts.Get("crm.priceLists.col.max")</label>
-                                <input id="itemMax" class="form-control" type="number" step="any" min="0" @bind="itemForm.Max" />
-                                <FieldError Field="maxQuantity" Errors="itemErrors" />
-                            </div>
-                            @if (itemForm.Method == "Amount")
-                            {
-                                <div>
-                                    <label class="form-label" for="itemFree">@Texts.Get("crm.priceLists.item.free")</label>
-                                    <select id="itemFree" class="form-select" @bind="itemForm.IsFree">
-                                        <option value="False">@Texts.Get("common.no")</option>
-                                        <option value="True">@Texts.Get("common.yes")</option>
-                                    </select>
-                                </div>
-                            }
-                        </div>
-                        @if (itemForm.Method != "Amount")
-                        {
-                            <p class="text-muted">@Texts.Get("crm.priceLists.item.methodHint")</p>
-                            <div class="form-grid">
-                                <div>
-                                    <label class="form-label" for="itemRounding">@Texts.Get("crm.priceLists.item.rounding")</label>
-                                    <select id="itemRounding" class="form-select" @bind="itemForm.RoundingPolicy" @bind:after="PreviewAsync">
-                                        @foreach (var policy in PricingLabels.RoundingPolicies)
+                                <tr>
+                                    <td data-label="@Texts.Get("crm.priceLists.col.product")" class="primary">@item.ProductCode — @item.ProductName</td>
+                                    <td data-label="@Texts.Get("crm.priceLists.col.unit")">@(item.UnitCode ?? "—")</td>
+                                    <td data-label="@Texts.Get("crm.priceLists.col.method")">@MethodText(item)</td>
+                                    <td data-label="@Texts.Get("crm.priceLists.item.discountList")">@if (item.DiscountListId is { } discountId) { <span class="badge status-info">@DiscountListName(discountId)</span> }</td>
+                                    <td data-label="@Texts.Get("crm.priceLists.col.min")">@item.MinQuantity.ToString("0.######")</td>
+                                    <td data-label="@Texts.Get("crm.priceLists.col.maxShort")">@(item.MaxQuantity?.ToString("0.######") ?? Texts.Get("crm.priceLists.unlimited"))</td>
+                                    <td data-label="@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")">@PriceText(item)</td>
+                                    <td class="actions">
+                                        @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
                                         {
-                                            <option value="@policy.Key">@policy.Label</option>
+                                            <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenItemAsync(item)" />
+                                            <ConfirmAction OnConfirm="() => DeleteItemAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
                                         }
-                                    </select>
-                                    <FieldError Field="roundingPolicy" Errors="itemErrors" />
-                                </div>
-                                @if (itemForm.RoundingPolicy != "None")
-                                {
-                                    <div>
-                                        <label class="form-label" for="itemRoundingOption">@Texts.Get("crm.priceLists.item.roundingOption")</label>
-                                        <select id="itemRoundingOption" class="form-select" @bind="itemForm.RoundingOption" @bind:after="PreviewAsync">
-                                            @foreach (var option in PricingLabels.RoundingOptions)
-                                            {
-                                                <option value="@option.Key">@option.Label</option>
-                                            }
-                                        </select>
-                                        <FieldError Field="roundingOption" Errors="itemErrors" />
-                                    </div>
-                                    <div>
-                                        <label class="form-label" for="itemRoundingAmount">@Texts.Get("crm.priceLists.item.roundingAmount")</label>
-                                        <input id="itemRoundingAmount" class="form-control" type="number" step="any" min="0" @bind="itemForm.RoundingAmount" @bind:after="PreviewAsync" />
-                                        <FieldError Field="roundingAmount" Errors="itemErrors" />
-                                    </div>
-                                }
-                            </div>
-                            <section class="alert alert-info mt-3" aria-live="polite">
-                                <h3>@Texts.Get("crm.priceLists.item.summary")</h3>
-                                @if (previewMessage is not null)
-                                {
-                                    <div class="alert alert-warning" role="alert">@previewMessage</div>
-                                }
-                                else if (preview is not null)
-                                {
-                                    <dl>
-                                        <dt>@Texts.Get("crm.priceLists.item.summaryMethod")</dt><dd>@CatalogLabels.Label(PricingLabels.Methods, itemForm.Method) · %@(itemForm.Percent?.ToString("0.####"))</dd>
-                                        <dt>@Texts.Get("crm.priceLists.item.summaryRounding")</dt><dd>@preview.RoundingDifference.ToString("+0.00##;-0.00##;0.00") @opened.Currency</dd>
-                                        <dt>@Texts.Get("crm.priceLists.item.summaryUnitPrice")</dt><dd><strong>@preview.ItemUnitPrice.ToString("0.00####") @opened.Currency</strong></dd>
-                                    </dl>
-                                }
-                                <small class="text-muted">@Texts.Get("crm.priceLists.item.summaryHint")</small>
-                            </section>
-                        }
-                    </ChildContent>
-                    <Footer>
-                        <button type="button" class="btn btn-outline-secondary" @onclick="CloseItemModal">@Texts.Get("common.dismiss")</button>
-                        <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveItemAsync">@Texts.Get("common.save")</button>
-                    </Footer>
-                </Modal>
-            }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
 
-            <div class="form-actions">
+                @if (itemMessage is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@itemMessage</div>
+                }
+
                 @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
                 {
-                    <button type="button" class="btn btn-primary" disabled="@busy" @onclick='() => ChangeStatusAsync(opened, "Published")'>@Texts.Get("crm.priceLists.publish")</button>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="OpenNewItemAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.priceLists.addItem")</button>
+                    </div>
+                    <Modal Open="itemOpen" Class="wide" Title="@Texts.Get("crm.priceLists.item.title")" Subtitle="@opened.Name" OnClose="CloseItemModal">
+                        <ChildContent>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="itemProduct">@Texts.Get("crm.priceLists.item.product")</label>
+                                    <select id="itemProduct" class="form-select" disabled="@(itemForm.Id is not null)" @bind="itemForm.ProductId" @bind:after="ProductChangedAsync">
+                                        <option value="@Guid.Empty">—</option>
+                                        @foreach (var product in products)
+                                        {
+                                            <option value="@product.Id">@product.Code — @product.Name</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="productId" Errors="itemErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="itemUnit">@Texts.Get("crm.priceLists.item.unit")</label>
+                                    <select id="itemUnit" class="form-select" @bind="itemForm.UnitId" @bind:after="PreviewAsync">
+                                        @foreach (var unit in itemUnits)
+                                        {
+                                            <option value="@unit.Id">@unit.Name (@unit.Code)</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="unitId" Errors="itemErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="itemMethod">@Texts.Get("crm.priceLists.item.method")</label>
+                                    <select id="itemMethod" class="form-select" @bind="itemForm.Method" @bind:after="PreviewAsync">
+                                        @foreach (var method in MethodChoices)
+                                        {
+                                            <option value="@method.Key">@method.Label</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="pricingMethod" Errors="itemErrors" />
+                                </div>
+                                @if (itemForm.Method == "Amount")
+                                {
+                                    <div>
+                                        <label class="form-label" for="itemPrice">@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.item.bandAmount" : "crm.priceLists.item.unitPrice")</label>
+                                        <input id="itemPrice" class="form-control" type="number" step="any" min="0" disabled="@itemForm.IsFree" @bind="itemForm.Price" />
+                                        <FieldError Field="unitPrice" Errors="itemErrors" />
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div>
+                                        <label class="form-label" for="itemPercent">@Texts.Get("crm.priceLists.item.percent")</label>
+                                        <input id="itemPercent" class="form-control" type="number" step="any" @bind="itemForm.Percent" @bind:after="PreviewAsync" />
+                                        <FieldError Field="@(PricingLabels.IsCostBased(itemForm.Method) ? "costPercent" : "percent")" Errors="itemErrors" />
+                                    </div>
+                                }
+                                <div>
+                                    <label class="form-label" for="itemDiscountList">@Texts.Get("crm.priceLists.item.discountList")</label>
+                                    <select id="itemDiscountList" class="form-select" @bind="itemForm.DiscountListId">
+                                        <option value="">@Texts.Get("crm.priceLists.item.discountListNone")</option>
+                                        @foreach (var discountList in DiscountListChoices)
+                                        {
+                                            <option value="@discountList.Id">@discountList.Name</option>
+                                        }
+                                    </select>
+                                    <small class="text-muted">@Texts.Get("crm.priceLists.item.discountListHint")</small>
+                                    <FieldError Field="discountListId" Errors="itemErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="itemQuantitySelling">@Texts.Get("crm.priceLists.item.quantitySelling")</label>
+                                    <select id="itemQuantitySelling" class="form-select" @bind="itemForm.QuantitySelling">
+                                        @foreach (var option in PricingLabels.QuantitySellings)
+                                        {
+                                            <option value="@option.Key">@option.Label</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="quantitySelling" Errors="itemErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="itemMin">@Texts.Get("crm.priceLists.item.min")</label>
+                                    <input id="itemMin" class="form-control" type="number" step="any" min="0" @bind="itemForm.Min" />
+                                    <FieldError Field="minQuantity" Errors="itemErrors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="itemMax">@Texts.Get("crm.priceLists.col.max")</label>
+                                    <input id="itemMax" class="form-control" type="number" step="any" min="0" @bind="itemForm.Max" />
+                                    <FieldError Field="maxQuantity" Errors="itemErrors" />
+                                </div>
+                                @if (itemForm.Method == "Amount")
+                                {
+                                    <div>
+                                        <label class="form-label" for="itemFree">@Texts.Get("crm.priceLists.item.free")</label>
+                                        <select id="itemFree" class="form-select" value="@(itemForm.IsFree ? "True" : "False")" @onchange="e => itemForm.IsFree = bool.Parse((string)e.Value!)">
+                                            <option value="False">@Texts.Get("common.no")</option>
+                                            <option value="True">@Texts.Get("common.yes")</option>
+                                        </select>
+                                    </div>
+                                }
+                            </div>
+                            @if (itemForm.Method != "Amount")
+                            {
+                                <p class="text-muted">@Texts.Get("crm.priceLists.item.methodHint")</p>
+                                <div class="form-grid">
+                                    <div>
+                                        <label class="form-label" for="itemRounding">@Texts.Get("crm.priceLists.item.rounding")</label>
+                                        <select id="itemRounding" class="form-select" @bind="itemForm.RoundingPolicy" @bind:after="PreviewAsync">
+                                            @foreach (var policy in PricingLabels.RoundingPolicies)
+                                            {
+                                                <option value="@policy.Key">@policy.Label</option>
+                                            }
+                                        </select>
+                                        <FieldError Field="roundingPolicy" Errors="itemErrors" />
+                                    </div>
+                                    @if (itemForm.RoundingPolicy != "None")
+                                    {
+                                        <div>
+                                            <label class="form-label" for="itemRoundingOption">@Texts.Get("crm.priceLists.item.roundingOption")</label>
+                                            <select id="itemRoundingOption" class="form-select" @bind="itemForm.RoundingOption" @bind:after="PreviewAsync">
+                                                @foreach (var option in PricingLabels.RoundingOptions)
+                                                {
+                                                    <option value="@option.Key">@option.Label</option>
+                                                }
+                                            </select>
+                                            <FieldError Field="roundingOption" Errors="itemErrors" />
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="itemRoundingAmount">@Texts.Get("crm.priceLists.item.roundingAmount")</label>
+                                            <input id="itemRoundingAmount" class="form-control" type="number" step="any" min="0" @bind="itemForm.RoundingAmount" @bind:after="PreviewAsync" />
+                                            <FieldError Field="roundingAmount" Errors="itemErrors" />
+                                        </div>
+                                    }
+                                </div>
+                                <section class="alert alert-info mt-3" aria-live="polite">
+                                    <h3>@Texts.Get("crm.priceLists.item.summary")</h3>
+                                    @if (previewMessage is not null)
+                                    {
+                                        <div class="alert alert-warning" role="alert">@previewMessage</div>
+                                    }
+                                    else if (preview is not null)
+                                    {
+                                        <dl>
+                                            <dt>@Texts.Get("crm.priceLists.item.summaryMethod")</dt><dd>@CatalogLabels.Label(PricingLabels.Methods, itemForm.Method) · %@(itemForm.Percent?.ToString("0.####"))</dd>
+                                            <dt>@Texts.Get("crm.priceLists.item.summaryRounding")</dt><dd>@preview.RoundingDifference.ToString("+0.00##;-0.00##;0.00") @opened.Currency</dd>
+                                            <dt>@Texts.Get("crm.priceLists.item.summaryUnitPrice")</dt><dd><strong>@preview.ItemUnitPrice.ToString("0.00####") @opened.Currency</strong></dd>
+                                        </dl>
+                                    }
+                                    <small class="text-muted">@Texts.Get("crm.priceLists.item.summaryHint")</small>
+                                </section>
+                            }
+                        </ChildContent>
+                        <Footer>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CloseItemModal">@Texts.Get("common.dismiss")</button>
+                            <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveItemAsync">@Texts.Get("common.save")</button>
+                        </Footer>
+                    </Modal>
                 }
-                @if (opened.Status != "Archived" && Session.Can(CrmAccess.PricesWrite))
-                {
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick='() => ChangeStatusAsync(opened, "Archived")'>@Texts.Get("crm.priceLists.archive")</button>
-                }
-                <button type="button" class="btn btn-outline-secondary" @onclick="CloseItems">@Texts.Get("common.close")</button>
-            </div>
-        </section>
+
+                <div class="form-actions">
+                    @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
+                    {
+                        <button type="button" class="btn btn-primary" disabled="@busy" @onclick='() => ChangeStatusAsync(opened, "Published")'>@Texts.Get("crm.priceLists.publish")</button>
+                    }
+                    @if (opened.Status != "Archived" && Session.Can(CrmAccess.PricesWrite))
+                    {
+                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick='() => ChangeStatusAsync(opened, "Archived")'>@Texts.Get("crm.priceLists.archive")</button>
+                    }
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CloseItems">@Texts.Get("common.close")</button>
+                </div>
+            </section>
+        </RecordDialog>
     }
 
     @if (page is null)

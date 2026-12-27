@@ -56,33 +56,35 @@
             <div class="side-content">
                 @if (groupForm is not null)
                 {
-                    <form class="record-form" novalidate @onsubmit="SaveGroupAsync" @onsubmit:preventDefault>
-                        <h2>@(groupForm.Id is null ? Texts.Get("crm.unitGroups.groupNew") : Texts.Get("crm.unitGroups.groupRename"))</h2>
-                        <div class="form-grid">
-                            <div>
-                                <label class="form-label" for="groupName">@Texts.Get("crm.unitGroups.field.groupName")</label>
-                                <input id="groupName" class="form-control" maxlength="100" @bind="groupForm.Name" />
-                                <FieldError Field="name" Errors="errors" />
+                    <RecordDialog Message="@message">
+                        <form class="record-form" novalidate @onsubmit="SaveGroupAsync" @onsubmit:preventDefault>
+                            <h2>@(groupForm.Id is null ? Texts.Get("crm.unitGroups.groupNew") : Texts.Get("crm.unitGroups.groupRename"))</h2>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="groupName">@Texts.Get("crm.unitGroups.field.groupName")</label>
+                                    <input id="groupName" class="form-control" maxlength="100" @bind="groupForm.Name" />
+                                    <FieldError Field="name" Errors="errors" />
+                                </div>
+                                @if (groupForm.Id is null)
+                                {
+                                    <div>
+                                        <label class="form-label" for="baseName">@Texts.Get("crm.unitGroups.field.baseName")</label>
+                                        <input id="baseName" class="form-control" maxlength="100" @bind="groupForm.BaseName" />
+                                        <FieldError Field="baseUnitName" Errors="errors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="baseCode">@Texts.Get("crm.unitGroups.field.baseCode")</label>
+                                        <input id="baseCode" class="form-control" maxlength="20" @bind="groupForm.BaseCode" />
+                                        <FieldError Field="baseUnitCode" Errors="errors" />
+                                    </div>
+                                }
                             </div>
-                            @if (groupForm.Id is null)
-                            {
-                                <div>
-                                    <label class="form-label" for="baseName">@Texts.Get("crm.unitGroups.field.baseName")</label>
-                                    <input id="baseName" class="form-control" maxlength="100" @bind="groupForm.BaseName" />
-                                    <FieldError Field="baseUnitName" Errors="errors" />
-                                </div>
-                                <div>
-                                    <label class="form-label" for="baseCode">@Texts.Get("crm.unitGroups.field.baseCode")</label>
-                                    <input id="baseCode" class="form-control" maxlength="20" @bind="groupForm.BaseCode" />
-                                    <FieldError Field="baseUnitCode" Errors="errors" />
-                                </div>
-                            }
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                            <button type="button" class="btn btn-outline-secondary" @onclick="CancelForms">@Texts.Get("common.dismiss")</button>
-                        </div>
-                    </form>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                <button type="button" class="btn btn-outline-secondary" @onclick="CancelForms">@Texts.Get("common.dismiss")</button>
+                            </div>
+                        </form>
+                    </RecordDialog>
                 }
 
                 @if (selected is null)
@@ -117,52 +119,54 @@
 
                     @if (unitForm is not null)
                     {
-                        <form class="record-form" novalidate @onsubmit="SaveUnitAsync" @onsubmit:preventDefault>
-                            <h2>@(unitForm.Id is null ? Texts.Get("crm.unitGroups.unitNew") : Texts.Get("crm.measureUnits.edit"))</h2>
-                            <div class="form-grid">
-                                <div>
-                                    <label class="form-label" for="unitName">@Texts.Get("common.field.nameRequired")</label>
-                                    <input id="unitName" class="form-control" maxlength="100" @bind="unitForm.Name" />
-                                    <FieldError Field="name" Errors="errors" />
+                        <RecordDialog Message="@message">
+                            <form class="record-form" novalidate @onsubmit="SaveUnitAsync" @onsubmit:preventDefault>
+                                <h2>@(unitForm.Id is null ? Texts.Get("crm.unitGroups.unitNew") : Texts.Get("crm.measureUnits.edit"))</h2>
+                                <div class="form-grid">
+                                    <div>
+                                        <label class="form-label" for="unitName">@Texts.Get("common.field.nameRequired")</label>
+                                        <input id="unitName" class="form-control" maxlength="100" @bind="unitForm.Name" />
+                                        <FieldError Field="name" Errors="errors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="unitCode">@Texts.Get("crm.products.field.code")</label>
+                                        <input id="unitCode" class="form-control" maxlength="20" @bind="unitForm.Code" />
+                                        <FieldError Field="code" Errors="errors" />
+                                    </div>
+                                    @if (!selected.HasBase)
+                                    {
+                                        <div>
+                                            <label class="form-label" for="unitFactor">@Texts.Get("crm.measureUnits.field.factor")</label>
+                                            <input id="unitFactor" class="form-control" type="number" step="any" min="0" @bind="unitForm.Factor" />
+                                            <FieldError Field="factorToBase" Errors="errors" />
+                                        </div>
+                                    }
+                                    else if (!unitForm.IsBase)
+                                    {
+                                        <div>
+                                            <label class="form-label" for="unitParent">@Texts.Get("crm.unitGroups.field.parent")</label>
+                                            <select id="unitParent" class="form-select" @bind="unitForm.ParentUnitId">
+                                                <option value="">—</option>
+                                                @foreach (var option in units.Where(u => u.Id != unitForm.Id))
+                                                {
+                                                    <option value="@option.Id">@option.Name</option>
+                                                }
+                                            </select>
+                                            <FieldError Field="parentUnitId" Errors="errors" />
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="unitQuantity">@Texts.Get("crm.unitGroups.field.quantity")</label>
+                                            <input id="unitQuantity" class="form-control" type="number" step="any" min="0" @bind="unitForm.Quantity" />
+                                            <FieldError Field="quantity" Errors="errors" />
+                                        </div>
+                                    }
                                 </div>
-                                <div>
-                                    <label class="form-label" for="unitCode">@Texts.Get("crm.products.field.code")</label>
-                                    <input id="unitCode" class="form-control" maxlength="20" @bind="unitForm.Code" />
-                                    <FieldError Field="code" Errors="errors" />
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelForms">@Texts.Get("common.dismiss")</button>
                                 </div>
-                                @if (!selected.HasBase)
-                                {
-                                    <div>
-                                        <label class="form-label" for="unitFactor">@Texts.Get("crm.measureUnits.field.factor")</label>
-                                        <input id="unitFactor" class="form-control" type="number" step="any" min="0" @bind="unitForm.Factor" />
-                                        <FieldError Field="factorToBase" Errors="errors" />
-                                    </div>
-                                }
-                                else if (!unitForm.IsBase)
-                                {
-                                    <div>
-                                        <label class="form-label" for="unitParent">@Texts.Get("crm.unitGroups.field.parent")</label>
-                                        <select id="unitParent" class="form-select" @bind="unitForm.ParentUnitId">
-                                            <option value="">—</option>
-                                            @foreach (var option in units.Where(u => u.Id != unitForm.Id))
-                                            {
-                                                <option value="@option.Id">@option.Name</option>
-                                            }
-                                        </select>
-                                        <FieldError Field="parentUnitId" Errors="errors" />
-                                    </div>
-                                    <div>
-                                        <label class="form-label" for="unitQuantity">@Texts.Get("crm.unitGroups.field.quantity")</label>
-                                        <input id="unitQuantity" class="form-control" type="number" step="any" min="0" @bind="unitForm.Quantity" />
-                                        <FieldError Field="quantity" Errors="errors" />
-                                    </div>
-                                }
-                            </div>
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                                <button type="button" class="btn btn-outline-secondary" @onclick="CancelForms">@Texts.Get("common.dismiss")</button>
-                            </div>
-                        </form>
+                            </form>
+                        </RecordDialog>
                     }
 
                     <div class="section-card">

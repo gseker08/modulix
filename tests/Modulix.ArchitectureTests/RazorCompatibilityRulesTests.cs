@@ -68,6 +68,36 @@ public sealed partial class RazorCompatibilityRulesTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
+    /// <summary>
+    /// <c>bool</c> alana <c>&lt;select @bind&gt;</c> ile bağlanan seçim değerini göstermez: Blazor <c>value</c>'yu mantıksal öznitelik olarak çizer, <c>true</c> boş
+    /// kutu, <c>false</c> ilk seçenek görünür (27.12.2026'da on ekranda bulundu). <c>value="@(x ? "True" : "False")"</c> ve <c>@onchange</c> yazılır.
+    /// </summary>
+    [Fact]
+    public void Boolean_selects_do_not_use_bind()
+    {
+        var web = new DirectoryInfo(Path.Combine(RepositoryLayout.Root.FullName, "src", "Modulix.Web"));
+        var separator = Path.DirectorySeparatorChar;
+        var violations = new List<string>();
+        foreach (var file in web.EnumerateFiles("*.razor", SearchOption.AllDirectories)
+                     .Where(f => !f.FullName.Contains($"{separator}obj{separator}") && !f.FullName.Contains($"{separator}bin{separator}")))
+        {
+            var text = File.ReadAllText(file.FullName);
+            foreach (Match match in BooleanSelect().Matches(text))
+            {
+                var name = match.Groups["name"].Value;
+                if (Regex.IsMatch(text, $@"\bbool {Regex.Escape(name)}\b"))
+                {
+                    violations.Add($"{Path.GetRelativePath(web.FullName, file.FullName)}: {name} için @bind yerine value ve @onchange yazın");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [GeneratedRegex(@"<select [^\n]*@bind=""(?:\w+\.)*(?<name>\w+)""[^\n]*>\s*<option value=""(?:[Tt]rue|[Ff]alse)""")]
+    private static partial Regex BooleanSelect();
+
     [GeneratedRegex(@"<AnalyticsStatus\b[^>]*\bError=""[^@""]")]
     private static partial Regex LiteralAnalyticsError();
 

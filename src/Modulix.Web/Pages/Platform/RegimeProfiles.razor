@@ -132,7 +132,7 @@
                     <div class="form-grid">
                         <div>
                             <label class="form-label" for="publish-verified">@Texts.Get("platform.regimeProfiles.verification")</label>
-                            <select id="publish-verified" class="form-select" @bind="verified">
+                            <select id="publish-verified" class="form-select" value="@(verified ? "True" : "False")" @onchange="e => verified = bool.Parse((string)e.Value!)">
                                 <option value="False">@Texts.Get("platform.regimeProfiles.unverifiedOption")</option>
                                 <option value="True">@Texts.Get("warehouse.verified")</option>
                             </select>

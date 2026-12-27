@@ -19,167 +19,169 @@
 
     @if (form is not null)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? Texts.Get("crm.surcharge.formNew") : Texts.Get("crm.surcharge.formEdit"))</h2>
-            <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("crm.surcharge.formSections")" />
-            <TabPanel State="tabs" Key="genel">
-                <div class="form-grid">
-                    <div>
-                        <label class="form-label" for="s-name">@Texts.Get("crm.surcharge.field.name")</label>
-                        <input id="s-name" class="form-control" maxlength="150" required aria-required="true" @bind="form.Name" />
-                        <FieldError Field="name" Errors="errors" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="s-priority">@Texts.Get("crm.surcharge.field.priority")</label>
-                        <input id="s-priority" class="form-control" type="number" step="1" @bind="form.Priority" />
-                        <FieldError Field="priority" Errors="errors" />
-                        <div class="form-text">@Texts.Get("crm.surcharge.help.priority")</div>
-                    </div>
-                    <div>
-                        <label class="form-label" for="s-presentation">@Texts.Get("crm.surcharge.field.presentation")</label>
-                        <select id="s-presentation" class="form-select" @bind="form.Presentation">
-                            @foreach (var p in SurchargeLabels.Presentations)
-                            {
-                                <option value="@p.Key">@p.Label</option>
-                            }
-                        </select>
-                        <FieldError Field="presentation" Errors="errors" />
-                        <div class="form-text">@Texts.Get("crm.surcharge.help.presentation")</div>
-                    </div>
-                    <div class="form-check">
-                        <input id="s-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
-                        <label class="form-check-label" for="s-active">@Texts.Get("crm.surcharge.field.active")</label>
-                    </div>
-                    <div class="form-check">
-                        <input id="s-stackable" class="form-check-input" type="checkbox" @bind="form.Stackable" />
-                        <label class="form-check-label" for="s-stackable">@Texts.Get("crm.surcharge.field.stackable")</label>
-                    </div>
-                    <div class="wide">
-                        <label class="form-label" for="s-description">@Texts.Get("crm.surcharge.field.description")</label>
-                        <textarea id="s-description" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
-                        <FieldError Field="description" Errors="errors" />
-                    </div>
-                </div>
-            </TabPanel>
-            <TabPanel State="tabs" Key="hesap">
-                <div class="form-grid">
-                    <div>
-                        <label class="form-label" for="s-kind">@Texts.Get("crm.surcharge.field.kind")</label>
-                        <select id="s-kind" class="form-select" @bind="form.Kind">
-                            @foreach (var k in SurchargeLabels.Kinds)
-                            {
-                                <option value="@k.Key">@k.Label</option>
-                            }
-                        </select>
-                        <FieldError Field="kind" Errors="errors" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="s-currency">@Texts.Get("crm.surcharge.field.currency")</label>
-                        <input id="s-currency" class="form-control" maxlength="3" @bind="form.Currency" />
-                        <FieldError Field="currency" Errors="errors" />
-                        <div class="form-text">@Texts.Get("crm.surcharge.help.currency")</div>
-                    </div>
-                    @if (form.Kind is "Fixed" or "Minimum" or "Duration")
-                    {
-                        <div>
-                            <label class="form-label" for="s-amount">@Texts.Get("crm.surcharge.field.amount")</label>
-                            <input id="s-amount" class="form-control" type="number" step="0.01" min="0" @bind="form.Amount" />
-                            <FieldError Field="amount" Errors="errors" />
-                        </div>
-                    }
-                    @if (form.Kind is "Percent" or "Duration")
-                    {
-                        <div>
-                            <label class="form-label" for="s-percent">@Texts.Get("crm.surcharge.field.percent")</label>
-                            <input id="s-percent" class="form-control" type="number" step="0.01" min="0" @bind="form.Percent" />
-                            <FieldError Field="percent" Errors="errors" />
-                            <div class="form-text">@Texts.Get("crm.surcharge.help.percent")</div>
-                        </div>
-                    }
-                    @if (form.Kind is "Percent" or "Duration")
-                    {
-                        <div>
-                            <label class="form-label" for="s-base">@Texts.Get("crm.surcharge.field.base")</label>
-                            <input id="s-base" class="form-control" maxlength="100" placeholder="quote.subtotal" @bind="form.BaseKey" />
-                            <FieldError Field="baseKey" Errors="errors" />
-                            <div class="form-text">@Texts.Get("crm.surcharge.help.base")</div>
-                        </div>
-                    }
-                    @if (form.Kind is "Minimum")
-                    {
-                        <div>
-                            <label class="form-label" for="s-group">@Texts.Get("crm.surcharge.field.group")</label>
-                            <input id="s-group" class="form-control" maxlength="100" @bind="form.Group" />
-                            <FieldError Field="group" Errors="errors" />
-                            <div class="form-text">@Texts.Get("crm.surcharge.help.group")</div>
-                        </div>
-                    }
-                    @if (form.Kind is "Duration")
-                    {
-                        <div>
-                            <label class="form-label" for="s-duration">@Texts.Get("crm.surcharge.field.durationKey")</label>
-                            <input id="s-duration" class="form-control" maxlength="100" placeholder="quantity.gun" @bind="form.DurationKey" />
-                            <FieldError Field="durationKey" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="s-free">@Texts.Get("crm.surcharge.field.freeUnits")</label>
-                            <input id="s-free" class="form-control" type="number" step="0.01" min="0" @bind="form.FreeUnits" />
-                            <FieldError Field="freeUnits" Errors="errors" />
-                        </div>
-                    }
-                    @if (form.Kind is "Fixed" or "Duration")
-                    {
-                        <div class="wide">
-                            <label class="form-label" for="s-qty">@Texts.Get("crm.surcharge.field.quantityKeys")</label>
-                            <input id="s-qty" class="form-control" maxlength="400" placeholder="quantity.konteyner, quantity.arac" @bind="form.QuantityKeys" />
-                            <FieldError Field="quantityKeys" Errors="errors" />
-                            <div class="form-text">@Texts.Get("crm.surcharge.help.quantityKeys")</div>
-                        </div>
-                    }
-                    <div>
-                        <label class="form-label" for="s-tax">@Texts.Get("crm.surcharge.field.taxRate")</label>
-                        <input id="s-tax" class="form-control" type="number" step="0.01" min="0" max="100" @bind="form.TaxRatePercent" />
-                        <FieldError Field="taxRatePercent" Errors="errors" />
-                        <div class="form-text">@Texts.Get("crm.surcharge.help.taxRate")</div>
-                    </div>
-                </div>
-            </TabPanel>
-            <TabPanel State="tabs" Key="kosul">
-                <p class="text-muted">@Texts.Get("crm.surcharge.conditions.help")</p>
-                <FieldError Field="conditions" Errors="errors" />
-                @foreach (var condition in form.Conditions)
-                {
-                    var current = condition;
+        <RecordDialog Message="@message">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <h2>@(form.Id is null ? Texts.Get("crm.surcharge.formNew") : Texts.Get("crm.surcharge.formEdit"))</h2>
+                <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("crm.surcharge.formSections")" />
+                <TabPanel State="tabs" Key="genel">
                     <div class="form-grid">
                         <div>
-                            <label class="form-label">@Texts.Get("crm.surcharge.conditions.key")</label>
-                            <input class="form-control" maxlength="100" aria-label="@Texts.Get("crm.surcharge.conditions.keyLabel")" @bind="current.Key" />
+                            <label class="form-label" for="s-name">@Texts.Get("crm.surcharge.field.name")</label>
+                            <input id="s-name" class="form-control" maxlength="150" required aria-required="true" @bind="form.Name" />
+                            <FieldError Field="name" Errors="errors" />
                         </div>
                         <div>
-                            <label class="form-label">@Texts.Get("crm.surcharge.conditions.operator")</label>
-                            <select class="form-select" aria-label="@Texts.Get("crm.surcharge.conditions.operatorLabel")" @bind="current.Operator">
-                                @foreach (var op in SurchargeLabels.Operators)
+                            <label class="form-label" for="s-priority">@Texts.Get("crm.surcharge.field.priority")</label>
+                            <input id="s-priority" class="form-control" type="number" step="1" @bind="form.Priority" />
+                            <FieldError Field="priority" Errors="errors" />
+                            <div class="form-text">@Texts.Get("crm.surcharge.help.priority")</div>
+                        </div>
+                        <div>
+                            <label class="form-label" for="s-presentation">@Texts.Get("crm.surcharge.field.presentation")</label>
+                            <select id="s-presentation" class="form-select" @bind="form.Presentation">
+                                @foreach (var p in SurchargeLabels.Presentations)
                                 {
-                                    <option value="@op.Key">@op.Label</option>
+                                    <option value="@p.Key">@p.Label</option>
                                 }
                             </select>
+                            <FieldError Field="presentation" Errors="errors" />
+                            <div class="form-text">@Texts.Get("crm.surcharge.help.presentation")</div>
                         </div>
-                        <div>
-                            <label class="form-label">@Texts.Get("crm.surcharge.conditions.value")</label>
-                            <input class="form-control" maxlength="100" aria-label="@Texts.Get("crm.surcharge.conditions.valueLabel")" @bind="current.Value" />
+                        <div class="form-check">
+                            <input id="s-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
+                            <label class="form-check-label" for="s-active">@Texts.Get("crm.surcharge.field.active")</label>
                         </div>
-                        <div>
-                            <IconAction Icon="x" Label="@Texts.Get("crm.surcharge.conditions.remove")" OnClick="() => RemoveCondition(current)" />
+                        <div class="form-check">
+                            <input id="s-stackable" class="form-check-input" type="checkbox" @bind="form.Stackable" />
+                            <label class="form-check-label" for="s-stackable">@Texts.Get("crm.surcharge.field.stackable")</label>
+                        </div>
+                        <div class="wide">
+                            <label class="form-label" for="s-description">@Texts.Get("crm.surcharge.field.description")</label>
+                            <textarea id="s-description" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
+                            <FieldError Field="description" Errors="errors" />
                         </div>
                     </div>
-                }
-                <button type="button" class="btn btn-tonal" @onclick="AddCondition"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.surcharge.conditions.add")</button>
-            </TabPanel>
-            <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.cancel")</button>
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-            </div>
-        </form>
+                </TabPanel>
+                <TabPanel State="tabs" Key="hesap">
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="s-kind">@Texts.Get("crm.surcharge.field.kind")</label>
+                            <select id="s-kind" class="form-select" @bind="form.Kind">
+                                @foreach (var k in SurchargeLabels.Kinds)
+                                {
+                                    <option value="@k.Key">@k.Label</option>
+                                }
+                            </select>
+                            <FieldError Field="kind" Errors="errors" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="s-currency">@Texts.Get("crm.surcharge.field.currency")</label>
+                            <input id="s-currency" class="form-control" maxlength="3" @bind="form.Currency" />
+                            <FieldError Field="currency" Errors="errors" />
+                            <div class="form-text">@Texts.Get("crm.surcharge.help.currency")</div>
+                        </div>
+                        @if (form.Kind is "Fixed" or "Minimum" or "Duration")
+                        {
+                            <div>
+                                <label class="form-label" for="s-amount">@Texts.Get("crm.surcharge.field.amount")</label>
+                                <input id="s-amount" class="form-control" type="number" step="0.01" min="0" @bind="form.Amount" />
+                                <FieldError Field="amount" Errors="errors" />
+                            </div>
+                        }
+                        @if (form.Kind is "Percent" or "Duration")
+                        {
+                            <div>
+                                <label class="form-label" for="s-percent">@Texts.Get("crm.surcharge.field.percent")</label>
+                                <input id="s-percent" class="form-control" type="number" step="0.01" min="0" @bind="form.Percent" />
+                                <FieldError Field="percent" Errors="errors" />
+                                <div class="form-text">@Texts.Get("crm.surcharge.help.percent")</div>
+                            </div>
+                        }
+                        @if (form.Kind is "Percent" or "Duration")
+                        {
+                            <div>
+                                <label class="form-label" for="s-base">@Texts.Get("crm.surcharge.field.base")</label>
+                                <input id="s-base" class="form-control" maxlength="100" placeholder="quote.subtotal" @bind="form.BaseKey" />
+                                <FieldError Field="baseKey" Errors="errors" />
+                                <div class="form-text">@Texts.Get("crm.surcharge.help.base")</div>
+                            </div>
+                        }
+                        @if (form.Kind is "Minimum")
+                        {
+                            <div>
+                                <label class="form-label" for="s-group">@Texts.Get("crm.surcharge.field.group")</label>
+                                <input id="s-group" class="form-control" maxlength="100" @bind="form.Group" />
+                                <FieldError Field="group" Errors="errors" />
+                                <div class="form-text">@Texts.Get("crm.surcharge.help.group")</div>
+                            </div>
+                        }
+                        @if (form.Kind is "Duration")
+                        {
+                            <div>
+                                <label class="form-label" for="s-duration">@Texts.Get("crm.surcharge.field.durationKey")</label>
+                                <input id="s-duration" class="form-control" maxlength="100" placeholder="quantity.gun" @bind="form.DurationKey" />
+                                <FieldError Field="durationKey" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="s-free">@Texts.Get("crm.surcharge.field.freeUnits")</label>
+                                <input id="s-free" class="form-control" type="number" step="0.01" min="0" @bind="form.FreeUnits" />
+                                <FieldError Field="freeUnits" Errors="errors" />
+                            </div>
+                        }
+                        @if (form.Kind is "Fixed" or "Duration")
+                        {
+                            <div class="wide">
+                                <label class="form-label" for="s-qty">@Texts.Get("crm.surcharge.field.quantityKeys")</label>
+                                <input id="s-qty" class="form-control" maxlength="400" placeholder="quantity.konteyner, quantity.arac" @bind="form.QuantityKeys" />
+                                <FieldError Field="quantityKeys" Errors="errors" />
+                                <div class="form-text">@Texts.Get("crm.surcharge.help.quantityKeys")</div>
+                            </div>
+                        }
+                        <div>
+                            <label class="form-label" for="s-tax">@Texts.Get("crm.surcharge.field.taxRate")</label>
+                            <input id="s-tax" class="form-control" type="number" step="0.01" min="0" max="100" @bind="form.TaxRatePercent" />
+                            <FieldError Field="taxRatePercent" Errors="errors" />
+                            <div class="form-text">@Texts.Get("crm.surcharge.help.taxRate")</div>
+                        </div>
+                    </div>
+                </TabPanel>
+                <TabPanel State="tabs" Key="kosul">
+                    <p class="text-muted">@Texts.Get("crm.surcharge.conditions.help")</p>
+                    <FieldError Field="conditions" Errors="errors" />
+                    @foreach (var condition in form.Conditions)
+                    {
+                        var current = condition;
+                        <div class="form-grid">
+                            <div>
+                                <label class="form-label">@Texts.Get("crm.surcharge.conditions.key")</label>
+                                <input class="form-control" maxlength="100" aria-label="@Texts.Get("crm.surcharge.conditions.keyLabel")" @bind="current.Key" />
+                            </div>
+                            <div>
+                                <label class="form-label">@Texts.Get("crm.surcharge.conditions.operator")</label>
+                                <select class="form-select" aria-label="@Texts.Get("crm.surcharge.conditions.operatorLabel")" @bind="current.Operator">
+                                    @foreach (var op in SurchargeLabels.Operators)
+                                    {
+                                        <option value="@op.Key">@op.Label</option>
+                                    }
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label">@Texts.Get("crm.surcharge.conditions.value")</label>
+                                <input class="form-control" maxlength="100" aria-label="@Texts.Get("crm.surcharge.conditions.valueLabel")" @bind="current.Value" />
+                            </div>
+                            <div>
+                                <IconAction Icon="x" Label="@Texts.Get("crm.surcharge.conditions.remove")" OnClick="() => RemoveCondition(current)" />
+                            </div>
+                        </div>
+                    }
+                    <button type="button" class="btn btn-tonal" @onclick="AddCondition"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.surcharge.conditions.add")</button>
+                </TabPanel>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.cancel")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            </form>
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("crm.surcharge.views")" />

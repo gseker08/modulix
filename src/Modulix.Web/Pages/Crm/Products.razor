@@ -20,383 +20,391 @@
 
     @if (form is not null)
     {
-        <div class="record-form">
-            <h2>@(form.Id is null ? Texts.Get("crm.products.new") : Texts.Get("crm.products.edit"))</h2>
-            <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("crm.products.formSections")" Changed="_ => { }" />
-            <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault hidden="@(tabs.Active == PackageTab || tabs.Active == RelatedTab)">
-                <TabPanel State="tabs" Key="form-genel">
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="code">@Texts.Get("crm.products.field.code")</label>
-                            <input id="code" class="form-control" maxlength="50" @bind="form.Code" />
-                            <FieldError Field="code" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="name">@Texts.Get("common.field.nameRequired")</label>
-                            <input id="name" class="form-control" maxlength="200" @bind="form.Name" />
-                            <FieldError Field="name" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="kind">@Texts.Get("common.field.kind")</label>
-                            <select id="kind" class="form-select" @bind="form.Kind">
-                                @foreach (var kind in CatalogLabels.Kinds)
-                                {
-                                    <option value="@kind.Key">@kind.Label</option>
-                                }
-                            </select>
-                            <FieldError Field="kind" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="status">@Texts.Get("common.field.status")</label>
-                            <select id="status" class="form-select" @bind="form.Status">
-                                @foreach (var status in CatalogLabels.Statuses)
-                                {
-                                    <option value="@status.Key">@status.Label</option>
-                                }
-                            </select>
-                            <FieldError Field="status" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="category">@Texts.Get("crm.products.field.category")</label>
-                            <select id="category" class="form-select" @bind="form.CategoryId">
-                                <option value="">—</option>
-                                @foreach (var category in categories)
-                                {
-                                    <option value="@category.Id">@category.Name</option>
-                                }
-                            </select>
-                            <FieldError Field="categoryId" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="unit">@Texts.Get("crm.products.field.baseUnit")</label>
-                            <select id="unit" class="form-select" @bind="form.BaseUnitId">
-                                <option value="@Guid.Empty">—</option>
-                                @foreach (var unit in units)
-                                {
-                                    <option value="@unit.Id">@unit.Code — @unit.Name</option>
-                                }
-                            </select>
-                            <FieldError Field="baseUnitId" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="precision">@Texts.Get("crm.products.field.precision")</label>
-                            <input id="precision" class="form-control" type="number" min="0" max="4" @bind="form.QuantityPrecision" />
-                            <FieldError Field="quantityPrecision" Errors="errors" />
-                        </div>
-                    </div>
-                </TabPanel>
-                <TabPanel State="tabs" Key="form-fiyat">
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="taxCategory">@Texts.Get("crm.products.field.taxCategory")</label>
-                            <input id="taxCategory" class="form-control" maxlength="30" @bind="form.TaxCategory" />
-                            <FieldError Field="taxCategory" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="includesTax">@Texts.Get("crm.products.field.prices")</label>
-                            <select id="includesTax" class="form-select" @bind="form.PriceIncludesTax">
-                                <option value="False">@Texts.Get("crm.products.taxExcluded")</option>
-                                <option value="True">@Texts.Get("crm.products.taxIncluded")</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="form-label" for="chargeType">@Texts.Get("crm.products.field.chargeType")</label>
-                            <select id="chargeType" class="form-select" @bind="form.ChargeType">
-                                @foreach (var charge in CatalogLabels.ChargeTypes)
-                                {
-                                    <option value="@charge.Key">@charge.Label</option>
-                                }
-                            </select>
-                            <FieldError Field="chargeType" Errors="errors" />
-                        </div>
-                        @if (form.ChargeType == "Recurring")
-                        {
+        <RecordDialog Message="@message">
+            <div class="record-form">
+                <h2>@(form.Id is null ? Texts.Get("crm.products.new") : Texts.Get("crm.products.edit"))</h2>
+                <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("crm.products.formSections")" Changed="_ => { }" />
+                <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault hidden="@(tabs.Active == PackageTab || tabs.Active == RelatedTab)">
+                    <TabPanel State="tabs" Key="form-genel">
+                        <div class="form-grid">
                             <div>
-                                <label class="form-label" for="period">@Texts.Get("crm.products.field.period")</label>
-                                <select id="period" class="form-select" @bind="form.RecurringPeriod">
-                                    <option value="">—</option>
-                                    @foreach (var period in CatalogLabels.RecurringPeriods)
+                                <label class="form-label" for="code">@Texts.Get("crm.products.field.code")</label>
+                                <input id="code" class="form-control" maxlength="50" @bind="form.Code" />
+                                <FieldError Field="code" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="name">@Texts.Get("common.field.nameRequired")</label>
+                                <input id="name" class="form-control" maxlength="200" @bind="form.Name" />
+                                <FieldError Field="name" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="kind">@Texts.Get("common.field.kind")</label>
+                                <select id="kind" class="form-select" @bind="form.Kind">
+                                    @foreach (var kind in CatalogLabels.Kinds)
                                     {
-                                        <option value="@period.Key">@period.Label</option>
+                                        <option value="@kind.Key">@kind.Label</option>
                                     }
                                 </select>
-                                <FieldError Field="recurringPeriod" Errors="errors" />
-                            </div>
-                        }
-                        <div>
-                            <label class="form-label" for="saleStart">@Texts.Get("crm.products.field.saleStart")</label>
-                            <input id="saleStart" class="form-control" type="date" @bind="form.SaleStart" />
-                            <FieldError Field="saleStart" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="saleEnd">@Texts.Get("crm.products.field.saleEnd")</label>
-                            <input id="saleEnd" class="form-control" type="date" @bind="form.SaleEnd" />
-                            <FieldError Field="saleEnd" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="listPrice">@Texts.Get("crm.products.field.listPrice")</label>
-                            <input id="listPrice" class="form-control" type="number" step="any" min="0" @bind="form.ListPrice" />
-                            <FieldError Field="listPrice" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="listPriceCurrency">@Texts.Get("crm.products.field.listPriceCurrency")</label>
-                            <input id="listPriceCurrency" class="form-control" maxlength="3" @bind="form.ListPriceCurrency" />
-                            <FieldError Field="listPriceCurrency" Errors="errors" />
-                        </div>
-                        @if (Session.Can(CrmAccess.ProductCostsRead))
-                        {
-                            <div>
-                                <label class="form-label" for="standardCost">@Texts.Get("crm.products.field.standardCost")</label>
-                                <input id="standardCost" class="form-control" type="number" step="any" min="0" @bind="form.StandardCost" />
-                                <FieldError Field="standardCost" Errors="errors" />
+                                <FieldError Field="kind" Errors="errors" />
                             </div>
                             <div>
-                                <label class="form-label" for="cost">@Texts.Get("crm.products.field.cost")</label>
-                                <input id="cost" class="form-control" type="number" step="any" min="0" @bind="form.Cost" />
-                                <FieldError Field="cost" Errors="errors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="costCurrency">@Texts.Get("crm.products.field.costCurrency")</label>
-                                <input id="costCurrency" class="form-control" maxlength="3" @bind="form.CostCurrency" />
-                                <FieldError Field="costCurrency" Errors="errors" />
-                            </div>
-                        }
-                    </div>
-                </TabPanel>
-                <TabPanel State="tabs" Key="form-detay">
-                    <div class="form-grid">
-                        @if (form.Kind == "Service")
-                        {
-                            <div>
-                                <label class="form-label" for="duration">@Texts.Get("crm.products.field.duration")</label>
-                                <input id="duration" class="form-control" type="number" min="1" @bind="form.ServiceDurationMinutes" />
-                                <FieldError Field="serviceDurationMinutes" Errors="errors" />
-                            </div>
-                            <div>
-                                <label class="form-label" for="delivery">@Texts.Get("crm.products.field.delivery")</label>
-                                <select id="delivery" class="form-select" @bind="form.DeliveryMode">
-                                    <option value="">—</option>
-                                    @foreach (var mode in CatalogLabels.DeliveryModes)
+                                <label class="form-label" for="status">@Texts.Get("common.field.status")</label>
+                                <select id="status" class="form-select" @bind="form.Status">
+                                    @foreach (var status in CatalogLabels.Statuses)
                                     {
-                                        <option value="@mode.Key">@mode.Label</option>
+                                        <option value="@status.Key">@status.Label</option>
                                     }
                                 </select>
-                                <FieldError Field="deliveryMode" Errors="errors" />
+                                <FieldError Field="status" Errors="errors" />
                             </div>
-                        }
-                        <div>
-                            <label class="form-label" for="barcode">@Texts.Get("crm.products.field.barcode")</label>
-                            <input id="barcode" class="form-control" maxlength="50" @bind="form.Barcode" />
-                            <FieldError Field="barcode" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="externalCode">@Texts.Get("crm.products.field.externalCode")</label>
-                            <input id="externalCode" class="form-control" maxlength="50" @bind="form.ExternalCode" />
-                            <FieldError Field="externalCode" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="brand">@Texts.Get("crm.products.field.brand")</label>
-                            <input id="brand" class="form-control" maxlength="100" @bind="form.Brand" />
-                            <FieldError Field="brand" Errors="errors" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="model">@Texts.Get("crm.products.field.model")</label>
-                            <input id="model" class="form-control" maxlength="100" @bind="form.Model" />
-                            <FieldError Field="model" Errors="errors" />
-                        </div>
-                        <div class="span-all">
-                            <label class="form-label" for="tags">@Texts.Get("common.field.tags")</label>
-                            <input id="tags" class="form-control" maxlength="500" placeholder="@Texts.Get("crm.products.field.tagsPlaceholder")" @bind="form.Tags" />
-                            <FieldError Field="tags" Errors="errors" />
-                        </div>
-                        <div class="span-all">
-                            <label class="form-label" for="description">@Texts.Get("crm.products.field.description")</label>
-                            <textarea id="description" class="form-control" rows="3" maxlength="4000" @bind="form.Description"></textarea>
-                            <FieldError Field="description" Errors="errors" />
-                        </div>
-                    </div>
-                </TabPanel>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                    <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
-                    @if (form.Id is not null)
-                    {
-                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
-                    }
-                </div>
-            </form>
-            @if (form.Id is { } packageId)
-            {
-                <TabPanel State="tabs" Key="form-paket">
-            <h3>@Texts.Get("crm.products.components.title")</h3>
-            <p class="text-muted">@Texts.Get("crm.products.components.help")</p>
-            @if (components.Count == 0)
-            {
-                <EmptyState Title="@Texts.Get("crm.products.components.none")" />
-            }
-            else
-            {
-                <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("crm.products.components.col.component")</th><th>@Texts.Get("crm.products.components.col.quantity")</th><th>@Texts.Get("crm.products.components.col.unit")</th><th>@Texts.Get("crm.products.components.col.requirement")</th><th></th></tr></thead>
-                    <tbody>
-                        @foreach (var component in components)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("crm.products.components.col.component")" class="primary">@component.ComponentCode — @component.ComponentName</td>
-                                <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")">@component.Quantity.ToString("0.####")</td>
-                                <td data-label="@Texts.Get("crm.products.components.col.unit")">@(allProducts.FirstOrDefault(p => p.Id == component.ComponentId)?.BaseUnitCode ?? "—")</td>
-                                <td data-label="@Texts.Get("crm.products.components.col.requirement")">
-                                    <span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span>
-                                </td>
-                                <td class="actions">
-                                    @if (Session.Can(CrmAccess.ProductsWrite))
+                            <div>
+                                <label class="form-label" for="category">@Texts.Get("crm.products.field.category")</label>
+                                <select id="category" class="form-select" @bind="form.CategoryId">
+                                    <option value="">—</option>
+                                    @foreach (var category in categories)
                                     {
-                                        <ConfirmAction OnConfirm="() => DeleteComponentAsync(component)">@Texts.Get("common.delete")</ConfirmAction>
+                                        <option value="@category.Id">@category.Name</option>
                                     }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-
-            @if (componentMessage is not null)
-            {
-                <div class="alert alert-danger" role="alert">@componentMessage</div>
-            }
-
-            @if (Session.Can(CrmAccess.ProductsWrite))
-            {
-                <form class="form-grid" novalidate @onsubmit="() => AddComponentAsync(packageId)" @onsubmit:preventDefault>
-                    <div>
-                        <label class="form-label" for="componentProduct">@Texts.Get("crm.products.components.product")</label>
-                        <select id="componentProduct" class="form-select" @bind="componentForm.ComponentId">
-                            <option value="@Guid.Empty">—</option>
-                            @foreach (var candidate in allProducts.Where(p => p.Id != packageId))
+                                </select>
+                                <FieldError Field="categoryId" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="unit">@Texts.Get("crm.products.field.baseUnit")</label>
+                                <select id="unit" class="form-select" @bind="form.BaseUnitId">
+                                    <option value="@Guid.Empty">—</option>
+                                    @foreach (var unit in units)
+                                    {
+                                        <option value="@unit.Id">@unit.Code — @unit.Name</option>
+                                    }
+                                </select>
+                                <FieldError Field="baseUnitId" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="precision">@Texts.Get("crm.products.field.precision")</label>
+                                <input id="precision" class="form-control" type="number" min="0" max="4" @bind="form.QuantityPrecision" />
+                                <FieldError Field="quantityPrecision" Errors="errors" />
+                            </div>
+                        </div>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="form-fiyat">
+                        <div class="form-grid">
+                            <div>
+                                <label class="form-label" for="taxCategory">@Texts.Get("crm.products.field.taxCategory")</label>
+                                <input id="taxCategory" class="form-control" maxlength="30" @bind="form.TaxCategory" />
+                                <FieldError Field="taxCategory" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="includesTax">@Texts.Get("crm.products.field.prices")</label>
+                                <select id="includesTax" class="form-select" value="@(form.PriceIncludesTax ? "True" : "False")" @onchange="e => form.PriceIncludesTax = bool.Parse((string)e.Value!)">
+                                    <option value="False">@Texts.Get("crm.products.taxExcluded")</option>
+                                    <option value="True">@Texts.Get("crm.products.taxIncluded")</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label" for="chargeType">@Texts.Get("crm.products.field.chargeType")</label>
+                                <select id="chargeType" class="form-select" @bind="form.ChargeType">
+                                    @foreach (var charge in CatalogLabels.ChargeTypes)
+                                    {
+                                        <option value="@charge.Key">@charge.Label</option>
+                                    }
+                                </select>
+                                <FieldError Field="chargeType" Errors="errors" />
+                            </div>
+                            @if (form.ChargeType == "Recurring")
                             {
-                                <option value="@candidate.Id">@candidate.Code — @candidate.Name</option>
+                                <div>
+                                    <label class="form-label" for="period">@Texts.Get("crm.products.field.period")</label>
+                                    <select id="period" class="form-select" @bind="form.RecurringPeriod">
+                                        <option value="">—</option>
+                                        @foreach (var period in CatalogLabels.RecurringPeriods)
+                                        {
+                                            <option value="@period.Key">@period.Label</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="recurringPeriod" Errors="errors" />
+                                </div>
                             }
-                        </select>
-                        <FieldError Field="componentId" Errors="componentErrors" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="componentQty">@Texts.Get("crm.products.components.quantity")</label>
-                        <input id="componentQty" class="form-control" type="number" step="any" min="0" @bind="componentForm.Quantity" />
-                        <FieldError Field="quantity" Errors="componentErrors" />
-                    </div>
-                    <div>
-                        <label class="form-check">
-                            <input type="checkbox" class="form-check-input" @bind="componentForm.IsOptional" />
-                            <span class="form-check-label">@Texts.Get("crm.products.components.isOptional")</span>
-                        </label>
-                        <div class="form-text">@Texts.Get("crm.products.components.optionalHelp")</div>
-                    </div>
+                            <div>
+                                <label class="form-label" for="saleStart">@Texts.Get("crm.products.field.saleStart")</label>
+                                <input id="saleStart" class="form-control" type="date" @bind="form.SaleStart" />
+                                <FieldError Field="saleStart" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="saleEnd">@Texts.Get("crm.products.field.saleEnd")</label>
+                                <input id="saleEnd" class="form-control" type="date" @bind="form.SaleEnd" />
+                                <FieldError Field="saleEnd" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="listPrice">@Texts.Get("crm.products.field.listPrice")</label>
+                                <input id="listPrice" class="form-control" type="number" step="any" min="0" @bind="form.ListPrice" />
+                                <FieldError Field="listPrice" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="listPriceCurrency">@Texts.Get("crm.products.field.listPriceCurrency")</label>
+                                <input id="listPriceCurrency" class="form-control" maxlength="3" @bind="form.ListPriceCurrency" />
+                                <FieldError Field="listPriceCurrency" Errors="errors" />
+                            </div>
+                            @if (Session.Can(CrmAccess.ProductCostsRead))
+                            {
+                                <div>
+                                    <label class="form-label" for="standardCost">@Texts.Get("crm.products.field.standardCost")</label>
+                                    <input id="standardCost" class="form-control" type="number" step="any" min="0" @bind="form.StandardCost" />
+                                    <FieldError Field="standardCost" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="cost">@Texts.Get("crm.products.field.cost")</label>
+                                    <input id="cost" class="form-control" type="number" step="any" min="0" @bind="form.Cost" />
+                                    <FieldError Field="cost" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="costCurrency">@Texts.Get("crm.products.field.costCurrency")</label>
+                                    <input id="costCurrency" class="form-control" maxlength="3" @bind="form.CostCurrency" />
+                                    <FieldError Field="costCurrency" Errors="errors" />
+                                </div>
+                            }
+                        </div>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="form-detay">
+                        <div class="form-grid">
+                            @if (form.Kind == "Service")
+                            {
+                                <div>
+                                    <label class="form-label" for="duration">@Texts.Get("crm.products.field.duration")</label>
+                                    <input id="duration" class="form-control" type="number" min="1" @bind="form.ServiceDurationMinutes" />
+                                    <FieldError Field="serviceDurationMinutes" Errors="errors" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="delivery">@Texts.Get("crm.products.field.delivery")</label>
+                                    <select id="delivery" class="form-select" @bind="form.DeliveryMode">
+                                        <option value="">—</option>
+                                        @foreach (var mode in CatalogLabels.DeliveryModes)
+                                        {
+                                            <option value="@mode.Key">@mode.Label</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="deliveryMode" Errors="errors" />
+                                </div>
+                            }
+                            <div>
+                                <label class="form-label" for="barcode">@Texts.Get("crm.products.field.barcode")</label>
+                                <input id="barcode" class="form-control" maxlength="50" @bind="form.Barcode" />
+                                <FieldError Field="barcode" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="externalCode">@Texts.Get("crm.products.field.externalCode")</label>
+                                <input id="externalCode" class="form-control" maxlength="50" @bind="form.ExternalCode" />
+                                <FieldError Field="externalCode" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="brand">@Texts.Get("crm.products.field.brand")</label>
+                                <input id="brand" class="form-control" maxlength="100" @bind="form.Brand" />
+                                <FieldError Field="brand" Errors="errors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="model">@Texts.Get("crm.products.field.model")</label>
+                                <input id="model" class="form-control" maxlength="100" @bind="form.Model" />
+                                <FieldError Field="model" Errors="errors" />
+                            </div>
+                            <div class="span-all">
+                                <label class="form-label" for="tags">@Texts.Get("common.field.tags")</label>
+                                <input id="tags" class="form-control" maxlength="500" placeholder="@Texts.Get("crm.products.field.tagsPlaceholder")" @bind="form.Tags" />
+                                <FieldError Field="tags" Errors="errors" />
+                            </div>
+                            <div class="span-all">
+                                <label class="form-label" for="description">@Texts.Get("crm.products.field.description")</label>
+                                <textarea id="description" class="form-control" rows="3" maxlength="4000" @bind="form.Description"></textarea>
+                                <FieldError Field="description" Errors="errors" />
+                            </div>
+                        </div>
+                    </TabPanel>
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-outline-primary" disabled="@busy">@Texts.Get("crm.products.components.add")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
+                        @if (form.Id is not null)
+                        {
+                            <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
+                        }
                     </div>
                 </form>
-            }
-                </TabPanel>
-                <TabPanel State="tabs" Key="@RelatedTab">
-                    <h3>@Texts.Get("crm.products.related.title")</h3>
-                    <p class="text-muted">@Texts.Get("crm.products.related.help")</p>
-                    @if (relationships.Count == 0)
-                    {
-                        <EmptyState Title="@Texts.Get("crm.products.related.none")" />
-                    }
-                    else
-                    {
-                        <table class="table record-table">
-                            <thead><tr><th>@Texts.Get("crm.products.related.col.product")</th><th>@Texts.Get("crm.products.related.col.type")</th><th>@Texts.Get("crm.products.related.col.direction")</th><th>@Texts.Get("crm.products.related.col.validity")</th><th></th></tr></thead>
-                            <tbody>
-                                @foreach (ProductRelationshipDto rel in relationships)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("crm.products.related.col.product")" class="primary">@rel.RelatedProductCode — @rel.RelatedProductName</td>
-                                        <td data-label="@Texts.Get("crm.products.related.col.type")"><span class="badge status-info">@RelationTypeLabel(rel.Type)</span></td>
-                                        <td data-label="@Texts.Get("crm.products.related.col.direction")">@(rel.Direction == "TwoWay" ? Texts.Get("crm.products.related.direction.twoWay") : Texts.Get("crm.products.related.direction.oneWay"))</td>
-                                        <td data-label="@Texts.Get("crm.products.related.col.validity")">@(rel.ValidTo is { } validTo ? Texts.Get("crm.products.related.validUntil", validTo.ToString("dd.MM.yyyy")) : Texts.Get("crm.products.related.indefinite"))</td>
-                                        <td class="actions">
-                                            @if (Session.Can(CrmAccess.ProductsWrite))
-                                            {
-                                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => EditRelationship(rel)" />
-                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteRelationshipAsync(rel)">@Texts.Get("common.delete")</ConfirmAction>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    }
-                    @if (relationshipMessage is not null)
-                    {
-                        <div class="alert alert-danger" role="alert">@relationshipMessage</div>
-                    }
-                    @if (Session.Can(CrmAccess.ProductsWrite))
-                    {
-                        <div class="form-actions">
-                            <button type="button" class="btn btn-outline-primary" @onclick="() => StartRelationship(packageId)">@Texts.Get("crm.products.related.add")</button>
-                        </div>
-                    }
-                </TabPanel>
-            }
-            else if (tabs.Active == RelatedTab)
-            {
-                <EmptyState Title="@Texts.Get("crm.products.related.unsaved")" />
-            }
-        </div>
-
-        <Modal Open="relForm is not null" Title="@(relForm?.Id is null ? Texts.Get("crm.products.related.add") : Texts.Get("crm.products.related.edit"))" OnClose="CloseRelationship">
-            <ChildContent>
-                @if (relForm is not null)
+                @if (form.Id is { } packageId)
                 {
-                    <div class="form-grid">
+                    <TabPanel State="tabs" Key="form-paket">
+                <h3>@Texts.Get("crm.products.components.title")</h3>
+                <p class="text-muted">@Texts.Get("crm.products.components.help")</p>
+                @if (components.Count == 0)
+                {
+                    <EmptyState Title="@Texts.Get("crm.products.components.none")" />
+                }
+                else
+                {
+                    <table class="table record-table">
+                        <thead><tr><th>@Texts.Get("crm.products.components.col.component")</th><th>@Texts.Get("crm.products.components.col.quantity")</th><th>@Texts.Get("crm.products.components.col.unit")</th><th>@Texts.Get("crm.products.components.col.requirement")</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var component in components)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("crm.products.components.col.component")" class="primary">@component.ComponentCode — @component.ComponentName</td>
+                                    <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")">@component.Quantity.ToString("0.####")</td>
+                                    <td data-label="@Texts.Get("crm.products.components.col.unit")">@(allProducts.FirstOrDefault(p => p.Id == component.ComponentId)?.BaseUnitCode ?? "—")</td>
+                                    <td data-label="@Texts.Get("crm.products.components.col.requirement")">
+                                        <span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span>
+                                    </td>
+                                    <td class="actions">
+                                        @if (Session.Can(CrmAccess.ProductsWrite))
+                                        {
+                                            <ConfirmAction OnConfirm="() => DeleteComponentAsync(component)">@Texts.Get("common.delete")</ConfirmAction>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+
+                @if (componentMessage is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@componentMessage</div>
+                }
+
+                @if (Session.Can(CrmAccess.ProductsWrite))
+                {
+                    <form class="form-grid" novalidate @onsubmit="() => AddComponentAsync(packageId)" @onsubmit:preventDefault>
                         <div>
-                            <label class="form-label" for="relProduct">@Texts.Get("crm.products.related.col.product")</label>
-                            <select id="relProduct" class="form-select" @bind="relForm.RelatedProductId">
+                            <label class="form-label" for="componentProduct">@Texts.Get("crm.products.components.product")</label>
+                            <select id="componentProduct" class="form-select" @bind="componentForm.ComponentId">
                                 <option value="@Guid.Empty">—</option>
-                                @foreach (ProductDto candidate in allProducts.Where(p => p.Id != relForm.ProductId))
+                                @foreach (var candidate in allProducts.Where(p => p.Id != packageId))
                                 {
                                     <option value="@candidate.Id">@candidate.Code — @candidate.Name</option>
                                 }
                             </select>
-                            <FieldError Field="relatedProductId" Errors="relationshipErrors" />
+                            <FieldError Field="componentId" Errors="componentErrors" />
                         </div>
                         <div>
-                            <label class="form-label" for="relType">@Texts.Get("crm.products.related.col.type")</label>
-                            <select id="relType" class="form-select" @bind="relForm.Type">
-                                @foreach (string type in RelationTypes)
-                                {
-                                    <option value="@type">@RelationTypeLabel(type)</option>
-                                }
-                            </select>
-                            <FieldError Field="type" Errors="relationshipErrors" />
+                            <label class="form-label" for="componentQty">@Texts.Get("crm.products.components.quantity")</label>
+                            <input id="componentQty" class="form-control" type="number" step="any" min="0" @bind="componentForm.Quantity" />
+                            <FieldError Field="quantity" Errors="componentErrors" />
                         </div>
                         <div>
-                            <label class="form-label" for="relDirection">@Texts.Get("crm.products.related.col.direction")</label>
-                            <select id="relDirection" class="form-select" @bind="relForm.Direction">
-                                <option value="OneWay">@Texts.Get("crm.products.related.direction.oneWay")</option>
-                                <option value="TwoWay">@Texts.Get("crm.products.related.direction.twoWay")</option>
-                            </select>
-                            <FieldError Field="direction" Errors="relationshipErrors" />
+                            <label class="form-check">
+                                <input type="checkbox" class="form-check-input" @bind="componentForm.IsOptional" />
+                                <span class="form-check-label">@Texts.Get("crm.products.components.isOptional")</span>
+                            </label>
+                            <div class="form-text">@Texts.Get("crm.products.components.optionalHelp")</div>
                         </div>
-                        <div>
-                            <label class="form-label" for="relValidTo">@Texts.Get("crm.products.related.field.validTo")</label>
-                            <input id="relValidTo" class="form-control" type="date" @bind="relForm.ValidTo" />
-                            <FieldError Field="validTo" Errors="relationshipErrors" />
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-outline-primary" disabled="@busy">@Texts.Get("crm.products.components.add")</button>
                         </div>
-                    </div>
-                    @if (relationshipMessage is not null)
-                    {
-                        <div class="alert alert-danger" role="alert">@relationshipMessage</div>
-                    }
+                    </form>
                 }
-            </ChildContent>
-            <Footer>
-                <button type="button" class="btn btn-outline-secondary" @onclick="CloseRelationship">@Texts.Get("common.dismiss")</button>
-                <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveRelationshipAsync">@Texts.Get("common.save")</button>
-            </Footer>
-        </Modal>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="@RelatedTab">
+                        <h3>@Texts.Get("crm.products.related.title")</h3>
+                        <p class="text-muted">@Texts.Get("crm.products.related.help")</p>
+                        @if (relationships.Count == 0)
+                        {
+                            <EmptyState Title="@Texts.Get("crm.products.related.none")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <thead><tr><th>@Texts.Get("crm.products.related.col.product")</th><th>@Texts.Get("crm.products.related.col.type")</th><th>@Texts.Get("crm.products.related.col.direction")</th><th>@Texts.Get("crm.products.related.col.validity")</th><th></th></tr></thead>
+                                <tbody>
+                                    @foreach (ProductRelationshipDto rel in relationships)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("crm.products.related.col.product")" class="primary">@rel.RelatedProductCode — @rel.RelatedProductName</td>
+                                            <td data-label="@Texts.Get("crm.products.related.col.type")"><span class="badge status-info">@RelationTypeLabel(rel.Type)</span></td>
+                                            <td data-label="@Texts.Get("crm.products.related.col.direction")">@(rel.Direction == "TwoWay" ? Texts.Get("crm.products.related.direction.twoWay") : Texts.Get("crm.products.related.direction.oneWay"))</td>
+                                            <td data-label="@Texts.Get("crm.products.related.col.validity")">@(rel.ValidTo is { } validTo ? Texts.Get("crm.products.related.validUntil", validTo.ToString("dd.MM.yyyy")) : Texts.Get("crm.products.related.indefinite"))</td>
+                                            <td class="actions">
+                                                @if (Session.Can(CrmAccess.ProductsWrite))
+                                                {
+                                                    <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => EditRelationship(rel)" />
+                                                    <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteRelationshipAsync(rel)">@Texts.Get("common.delete")</ConfirmAction>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        @if (relationshipMessage is not null)
+                        {
+                            <div class="alert alert-danger" role="alert">@relationshipMessage</div>
+                        }
+                        @if (Session.Can(CrmAccess.ProductsWrite))
+                        {
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-outline-primary" @onclick="() => StartRelationship(packageId)">@Texts.Get("crm.products.related.add")</button>
+                            </div>
+                        }
+                    </TabPanel>
+                }
+                else if (tabs.Active == RelatedTab)
+                {
+                    <EmptyState Title="@Texts.Get("crm.products.related.unsaved")" />
+                }
+                @if (tabs.Active is PackageTab or RelatedTab)
+                {
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.close")</button>
+                    </div>
+                }
+            </div>
+
+            <Modal Open="relForm is not null" Title="@(relForm?.Id is null ? Texts.Get("crm.products.related.add") : Texts.Get("crm.products.related.edit"))" OnClose="CloseRelationship">
+                <ChildContent>
+                    @if (relForm is not null)
+                    {
+                        <div class="form-grid">
+                            <div>
+                                <label class="form-label" for="relProduct">@Texts.Get("crm.products.related.col.product")</label>
+                                <select id="relProduct" class="form-select" @bind="relForm.RelatedProductId">
+                                    <option value="@Guid.Empty">—</option>
+                                    @foreach (ProductDto candidate in allProducts.Where(p => p.Id != relForm.ProductId))
+                                    {
+                                        <option value="@candidate.Id">@candidate.Code — @candidate.Name</option>
+                                    }
+                                </select>
+                                <FieldError Field="relatedProductId" Errors="relationshipErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="relType">@Texts.Get("crm.products.related.col.type")</label>
+                                <select id="relType" class="form-select" @bind="relForm.Type">
+                                    @foreach (string type in RelationTypes)
+                                    {
+                                        <option value="@type">@RelationTypeLabel(type)</option>
+                                    }
+                                </select>
+                                <FieldError Field="type" Errors="relationshipErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="relDirection">@Texts.Get("crm.products.related.col.direction")</label>
+                                <select id="relDirection" class="form-select" @bind="relForm.Direction">
+                                    <option value="OneWay">@Texts.Get("crm.products.related.direction.oneWay")</option>
+                                    <option value="TwoWay">@Texts.Get("crm.products.related.direction.twoWay")</option>
+                                </select>
+                                <FieldError Field="direction" Errors="relationshipErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="relValidTo">@Texts.Get("crm.products.related.field.validTo")</label>
+                                <input id="relValidTo" class="form-control" type="date" @bind="relForm.ValidTo" />
+                                <FieldError Field="validTo" Errors="relationshipErrors" />
+                            </div>
+                        </div>
+                        @if (relationshipMessage is not null)
+                        {
+                            <div class="alert alert-danger" role="alert">@relationshipMessage</div>
+                        }
+                    }
+                </ChildContent>
+                <Footer>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CloseRelationship">@Texts.Get("common.dismiss")</button>
+                    <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveRelationshipAsync">@Texts.Get("common.save")</button>
+                </Footer>
+            </Modal>
+        </RecordDialog>
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır (tür); durum süzgeci "Filtrele" satırındadır ve görünümle birlikte kaydedilir. *@

@@ -17,7 +17,9 @@
 
     @if (editing)
     {
-        <ContactEditor Contact="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
+        <RecordDialog>
+            <ContactEditor Contact="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
+        </RecordDialog>
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@

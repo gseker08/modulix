@@ -22,66 +22,68 @@
 
     @if (form is not null)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? Texts.Get("crm.quoteRules.new") : Texts.Get("crm.quoteRules.edit"))</h2>
-            <FormTabs Title="@Texts.Get("crm.quoteRules.info")" Label="@Texts.Get("crm.quoteRules.formSections")">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="r-name">@Texts.Get("common.field.nameRequired")</label>
-                    <input id="r-name" class="form-control" maxlength="150" @bind="form.Name" />
-                    <FieldError Field="name" Errors="errors" />
+        <RecordDialog Message="@(failed ? message : null)">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <h2>@(form.Id is null ? Texts.Get("crm.quoteRules.new") : Texts.Get("crm.quoteRules.edit"))</h2>
+                <FormTabs Title="@Texts.Get("crm.quoteRules.info")" Label="@Texts.Get("crm.quoteRules.formSections")">
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="r-name">@Texts.Get("common.field.nameRequired")</label>
+                        <input id="r-name" class="form-control" maxlength="150" @bind="form.Name" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-step">@Texts.Get("crm.quoteRules.field.step")</label>
+                        <input id="r-step" class="form-control" type="number" min="1" max="9" @bind="form.Step" />
+                        <FieldError Field="step" Errors="errors" />
+                        <div class="form-text">@Texts.Get("crm.quoteRules.field.stepHelp")</div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-priority">@Texts.Get("crm.quoteRules.field.priority")</label>
+                        <input id="r-priority" class="form-control" type="number" min="0" @bind="form.Priority" />
+                        <FieldError Field="priority" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-discount">@Texts.Get("crm.quoteRules.field.discount")</label>
+                        <input id="r-discount" class="form-control" type="number" step="any" min="0" max="99.99" @bind="form.MinDiscountPercent" />
+                        <FieldError Field="minDiscountPercent" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-gross">@Texts.Get("crm.quoteRules.field.gross")</label>
+                        <input id="r-gross" class="form-control" type="number" step="0.01" min="0" @bind="form.MinGrossTotal" />
+                        <FieldError Field="minGrossTotal" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-currency">@Texts.Get("crm.quoteRules.field.currency")</label>
+                        <input id="r-currency" class="form-control" maxlength="3" placeholder="@Texts.Get("crm.quoteRules.field.currencyAll")" @bind="form.Currency" />
+                        <FieldError Field="currency" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="approverId">@Texts.Get("crm.quoteRules.field.approver")</label>
+                        <LookupPicker Id="approverId" LookupKey="crm.quote-approval-rule.approver" @bind-Value="form.ApproverId" Placeholder="@Texts.Get("crm.quoteRules.anyApprover")"
+                                      Invalid="@(errors?.ContainsKey("approverId") == true)" />
+                        <FieldError Field="approverId" Errors="errors" />
+                    </div>
+                    <div class="form-check">
+                        <input id="r-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
+                        <label class="form-check-label" for="r-active">@Texts.Get("crm.quoteRules.field.active")</label>
+                    </div>
+                    <div class="wide">
+                        <label class="form-label" for="r-description">@Texts.Get("crm.products.field.description")</label>
+                        <textarea id="r-description" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
+                    </div>
                 </div>
-                <div>
-                    <label class="form-label" for="r-step">@Texts.Get("crm.quoteRules.field.step")</label>
-                    <input id="r-step" class="form-control" type="number" min="1" max="9" @bind="form.Step" />
-                    <FieldError Field="step" Errors="errors" />
-                    <div class="form-text">@Texts.Get("crm.quoteRules.field.stepHelp")</div>
+                </FormTabs>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
+                    @if (form.Id is not null)
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
+                    }
                 </div>
-                <div>
-                    <label class="form-label" for="r-priority">@Texts.Get("crm.quoteRules.field.priority")</label>
-                    <input id="r-priority" class="form-control" type="number" min="0" @bind="form.Priority" />
-                    <FieldError Field="priority" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="r-discount">@Texts.Get("crm.quoteRules.field.discount")</label>
-                    <input id="r-discount" class="form-control" type="number" step="any" min="0" max="99.99" @bind="form.MinDiscountPercent" />
-                    <FieldError Field="minDiscountPercent" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="r-gross">@Texts.Get("crm.quoteRules.field.gross")</label>
-                    <input id="r-gross" class="form-control" type="number" step="0.01" min="0" @bind="form.MinGrossTotal" />
-                    <FieldError Field="minGrossTotal" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="r-currency">@Texts.Get("crm.quoteRules.field.currency")</label>
-                    <input id="r-currency" class="form-control" maxlength="3" placeholder="@Texts.Get("crm.quoteRules.field.currencyAll")" @bind="form.Currency" />
-                    <FieldError Field="currency" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="approverId">@Texts.Get("crm.quoteRules.field.approver")</label>
-                    <LookupPicker Id="approverId" LookupKey="crm.quote-approval-rule.approver" @bind-Value="form.ApproverId" Placeholder="@Texts.Get("crm.quoteRules.anyApprover")"
-                                  Invalid="@(errors?.ContainsKey("approverId") == true)" />
-                    <FieldError Field="approverId" Errors="errors" />
-                </div>
-                <div class="form-check">
-                    <input id="r-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
-                    <label class="form-check-label" for="r-active">@Texts.Get("crm.quoteRules.field.active")</label>
-                </div>
-                <div class="wide">
-                    <label class="form-label" for="r-description">@Texts.Get("crm.products.field.description")</label>
-                    <textarea id="r-description" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
-                </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
-                @if (form.Id is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     @if (rules is null)

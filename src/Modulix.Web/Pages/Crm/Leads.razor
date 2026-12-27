@@ -32,7 +32,9 @@
 
     @if (editing)
     {
-        <LeadEditor Lookups="Lookups" Saved="Saved" Cancelled="() => editing = false" />
+        <RecordDialog>
+            <LeadEditor Lookups="Lookups" Saved="Saved" Cancelled="() => editing = false" />
+        </RecordDialog>
     }
 
     @if (showReport)
