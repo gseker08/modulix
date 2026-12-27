@@ -197,3 +197,9 @@ Kalıcı olarak silen ya da ilişkiyi kaldıran hiçbir düğme tek tıkla çal�
 - Liste tablosunda ilk sütun onay kutusudur (`form-check-input`; başlıkta "sayfadakilerin tümü", satırda kaydın adıyla `aria-label`). Seçim yalnızca görünen sayfa için tutulur; sayfa ya da sıralama değişince temizlenir.
 - `SelectionBar`: seçim varken araç çubuğunun altında çıkar. `Count` (seçili sayısı, `badge`), `ChildContent` (eylem düğmeleri, `btn-tonal`) ve sonda "Seçimi temizle" (`IconAction Icon="x"`, `OnClear`). Yeni CSS yoktur: `list-toolbar`, `badge`, `btn-tonal` kullanılır. Eylem düğmesi yalnızca ilgili izni olana gösterilir (sunucu ayrıca denetler).
 - Kullanım: Firmalar, Kişiler ve Müşteri adayları listelerinde "Hızlı kampanya" (en çok 200 kayıt); sihirbaz `crm/hizli-kampanyalar/yeni`.
+
+## Not kartları ve ek hapları (NotesPanel, ADR-0057)
+
+- `NotesPanel`: her not `note-card` (başlık `note-head`: avatar + yazar + `note-date`; yazar için sağda `note-actions`: ataş, kalem, çöp). Ekler `ul.file-pills` > `li.file-pill` (indirme bağlantısı, boyut, yazar için `ConfirmAction Icon="x"`).
+- Dosya seçen düğme: `label.btn.file-trigger` içinde `visually-hidden` `InputFile` (klavye odağı etikette görünür).
+- `ShowAllFiles="true"`: "Notlar" / "Bütün dosyalar" `ViewTabs` görünümü (`note-toolbar`); sekme sayfasında başlık tekrar yazılmaz.

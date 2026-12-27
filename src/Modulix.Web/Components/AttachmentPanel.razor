@@ -70,16 +70,13 @@
                 }
                 @Texts.Get("files.add")
             </label>
-            <InputFile id="@inputId" class="visually-hidden" accept="@Accept" OnChange="UploadAsync" disabled="@busy" />
+            <InputFile id="@inputId" class="visually-hidden" accept="@AttachmentUpload.Accept" OnChange="UploadAsync" disabled="@busy" />
             <small class="text-muted">@Texts.Get("files.help")</small>
         </div>
     }
 </section>
 
 @code {
-    private const long MaxBytes = 10 * 1024 * 1024;
-    private const string Accept = ".pdf,.png,.jpg,.jpeg,.gif,.doc,.docx,.xls,.xlsx,.txt";
-
     private readonly string inputId = "file-" + Guid.NewGuid().ToString("N")[..8];
     private List<StoredFileDto>? files;
     private string? message;
@@ -123,7 +120,7 @@
     private async Task UploadAsync(InputFileChangeEventArgs e)
     {
         var file = e.File;
-        if (file.Size > MaxBytes)
+        if (file.Size > AttachmentUpload.MaxBytes)
         {
             message = Texts.Get("files.too-large");
             return;
@@ -131,19 +128,8 @@
 
         busy = true;
         message = null;
-        using var buffer = new MemoryStream();
-        await using (var stream = file.OpenReadStream(MaxBytes))
-        {
-            await stream.CopyToAsync(buffer);
-        }
-
-        using var content = new MultipartFormDataContent
-        {
-            { new StringContent(EntityKey), "entityKey" },
-            { new StringContent(RecordId.ToString()), "recordId" },
-            { new ByteArrayContent(buffer.ToArray()), "file", file.Name },
-        };
-        var result = await Api.PostFormAsync<StoredFileDto>("/api/files", content);
+        byte[] bytes = await AttachmentUpload.ReadAsync(file);
+        var result = await AttachmentUpload.PostAsync(Api, EntityKey, RecordId, file.Name, bytes);
         busy = false;
         if (!result.IsSuccess)
         {

@@ -178,11 +178,6 @@
 
                             <LocationsSection CompanyId="Id" CanWrite="false" Lookups="Lookups" />
                         }
-
-                        @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-                        <FormSection Title="@Texts.Get("notes.panel.title")" Icon="message-square">
-                            <NotesPanel ParentEntityKey="@CrmEntityKeys.Company" ParentId="Id" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" Title="@Texts.Get("notes.panel.title")" />
-                        </FormSection>
                     </div>
                 }
 
@@ -363,6 +358,15 @@
                     </div>
                 }
 
+                @if (tabs.Rendered(TabNotes))
+                {
+                    <div role="tabpanel" id="tabpanel-@TabNotes" aria-labelledby="tab-@TabNotes" class="record-tabpanel" hidden="@tabs.Hidden(TabNotes)">
+                        @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
+                        <NotesPanel ParentEntityKey="@CrmEntityKeys.Company" ParentId="Id" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" Title="@Texts.Get("crm.company.tab.notes")"
+                                    ShowAllFiles="true" CountChanged="count => noteTotal = count" />
+                    </div>
+                }
+
                 @if (tabs.Rendered(TabTimeline))
                 {
                     <div role="tabpanel" id="tabpanel-@TabTimeline" aria-labelledby="tab-@TabTimeline" class="record-tabpanel" hidden="@tabs.Hidden(TabTimeline)">
@@ -403,6 +407,7 @@
     private const string TabRelations = "iliskiler";
     private const string TabSales = "satis";
     private const string TabActivities = "aktiviteler";
+    private const string TabNotes = "notlar";
     private const string TabTimeline = "zaman-cizelgesi";
     private const string TabHistory = "gecmis";
 
@@ -413,6 +418,7 @@
 
     private CompanySummaryDto? summary;
     private int contactPage = 1, contactTotal, opportunityPage = 1, opportunityTotal, activityPage = 1, activityTotal;
+    private int noteTotal;
 
     private CompanyDto? company;
     private IReadOnlyList<CompanyContactDto>? links;
@@ -459,7 +465,7 @@
             return;
         }
 
-        await Task.WhenAll(LoadSummaryAsync(), LoadContactsAsync(), LoadOpportunitiesAsync(), LoadActivitiesAsync());
+        await Task.WhenAll(LoadSummaryAsync(), LoadContactsAsync(), LoadOpportunitiesAsync(), LoadActivitiesAsync(), LoadNoteCountAsync());
     }
 
     private async Task LoadSummaryAsync() => summary = (await Api.GetAsync<CompanySummaryDto>($"/api/crm/companies/{Id}/summary")).Value;
@@ -482,6 +488,8 @@
             {
                 list.Add(new(TabActivities, Texts.Get("crm.activities.title"), activityTotal));
             }
+
+            list.Add(new(TabNotes, Texts.Get("crm.company.tab.notes"), noteTotal));
 
             // Zaman çizelgesi her zaman vardır: kullanıcı yalnızca okuyabildiği kaynakların satırlarını görür (sunucuda süzülür).
             list.Add(new(TabTimeline, Texts.Get("crm.company.tab.timeline")));
@@ -579,6 +587,11 @@
             activityTotal = page?.TotalCount ?? 0;
         }
     }
+
+    // Sekme sayacı, sekme açılmadan da dolu olsun diye yalnızca toplam istenir; panel açılınca sayıyı kendisi bildirir.
+    private async Task LoadNoteCountAsync() =>
+        noteTotal = (await Api.GetAsync<RecordPageResponse>(
+            $"/api/records/{NoteAccess.EntityKey}?parentEntityKey={CrmEntityKeys.Company}&parentId={Id}&page=1&pageSize=1")).Value?.TotalCount ?? 0;
 
     private static bool IsOverdue(ActivityDto activity) =>
         activity.IsOverdue(DateTimeOffset.UtcNow);
