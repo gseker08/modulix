@@ -24,7 +24,7 @@ public enum ApprovalRequestView
     /// <summary>Açtığım talepler.</summary>
     Mine = 2,
 
-    /// <summary>Görebildiğim bütün talepler.</summary>
+    /// <summary>Görebildiğim bütün talepler (katıldıklarım ve kayıt kapsamımla görünenler).</summary>
     All = 3,
 }
 
@@ -66,7 +66,7 @@ public sealed record ApprovalDayCount(DateOnly Day, int Approved, int Rejected);
 
 public sealed record ApprovalProcessCount(string Name, int Open);
 
-/// <summary>Pano özeti: yalnızca kullanıcının görebildiği talepler sayılır.</summary>
+/// <summary>Pano özeti: yalnızca kullanıcının katıldığı talepler (yöneticide hepsi) sayılır; kapsamla görülenler girmez (ADR-0084).</summary>
 public sealed record ApprovalOverview(
     int WaitingForMe, int Overdue, int MyOpen, int Orphaned, int ApprovedLast30Days, int RejectedLast30Days, decimal? AverageDecisionHours,
     IReadOnlyList<ApprovalDayCount> Trend, IReadOnlyList<ApprovalProcessCount> OpenByProcess);
@@ -84,7 +84,8 @@ public sealed record ApproverOptions(IReadOnlyList<ApproverOption> People, IRead
 /// <summary>
 /// Genel onay (ADR-0027 Dilim 4a). Mevcut teklif ve sözleşme onaylarının yerine geçmez. Her yazma <c>core.approval-definition</c> ya da
 /// <c>core.approval-request</c> kaydı olarak denetime yazılır. <c>seeAll</c> parametreleri çağıranın <c>core.approvals.manage</c>
-/// iznini taşır; görünürlük sorgu seviyesinde uygulanır.
+/// iznini taşır; görünürlük sorgu seviyesinde uygulanır. Liste ve ayrıntı, karar ya da onay yönetimi izni veren rollerin kayıt kapsamıyla da görür
+/// (ADR-0084); karar, geri çekme ve sayaçlar kapsama bakmaz. Yalnız kapsamla görülen talepte, kaydı okuyamayana kayıt adı ve tutar boş döner.
 /// </summary>
 /// <remarks>Korunan alan değişince geçersiz kılma (<see cref="Contracts.Approvals.IRecordApprovalInvalidation"/>) modüllere sözleşmeden açıktır (ADR-0061).</remarks>
 public interface IApprovalService : Contracts.Approvals.IRecordApprovalInvalidation
@@ -124,7 +125,7 @@ public interface IApprovalService : Contracts.Approvals.IRecordApprovalInvalidat
     /// <summary>Talep sahibi açık talebi geri çeker. Talep yoksa ya da göremiyorsa null.</summary>
     Task<ApprovalRequestDetail?> WithdrawAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>Etkin adımın onaycısını değiştirir (yönetici). Talep yoksa null.</summary>
+    /// <summary>Etkin adımın onaycısını değiştirir (yönetici; talep sahibi güncelleme kapsamında olmalı). Talep yoksa null.</summary>
     Task<ApprovalRequestDetail?> ReassignAsync(Guid id, Guid stepId, Guid? userId, Guid? roleId, long expectedVersion, CancellationToken cancellationToken);
 
     /// <summary>Süresi geçen etkin adımları işler (arka plan): eskalasyon onaycısını açar, ilgilileri bir kez bilgilendirir. İşlenen adım sayısını döner.</summary>

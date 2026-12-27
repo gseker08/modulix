@@ -9,7 +9,8 @@ internal sealed record ScopedRecordType(string EntityKey, string ModuleKey, stri
 /// <summary>
 /// Veri kapsamı uygulanan üst düzey kayıt türleri: sorumlu alanı olan ve kapsamı kendi anahtarıyla çözülen kayıt depoları
 /// (ADR-0030). Alt kayıt türleri (ör. fırsat iletişimcisi) ana türünün kapsamını izlediği için listede yer almaz. Liste koda
-/// sabit yazılmaz; modüllerin kaydettiği depolardan gelir, görünen ad denetim ekranı tanımlarından alınır.
+/// sabit yazılmaz; modüllerin kaydettiği depolardan gelir (deposu olmayan onay talebi ayrıca eklenir, ADR-0084), görünen ad denetim
+/// ekranı tanımlarından alınır.
 /// </summary>
 internal sealed class ScopedRecordTypes(IRecordStoreRegistry stores, ModuleCatalog catalog)
 {
@@ -21,9 +22,12 @@ internal sealed class ScopedRecordTypes(IRecordStoreRegistry stores, ModuleCatal
     public IReadOnlyList<ScopedRecordType> All()
     {
         var labels = catalog.AuditedEntities.ToDictionary(e => e.EntityKey, e => e.DisplayName, StringComparer.OrdinalIgnoreCase);
+        // Onay talebinin kayıt deposu yoktur; kapsamı onay servisi talep sahibine göre uygular (ADR-0084).
         return [.. stores.Stores
             .Where(s => s.UsesOwnerScope && string.Equals(s.ScopeEntityKey, s.EntityKey, StringComparison.OrdinalIgnoreCase))
-            .Select(s => new ScopedRecordType(s.EntityKey, AccessKeys.ModuleOf(s.EntityKey), labels.GetValueOrDefault(s.EntityKey, s.EntityKey)))
+            .Select(s => s.EntityKey)
+            .Append(CoreModule.AuditedEntityKeys.ApprovalRequest)
+            .Select(key => new ScopedRecordType(key, AccessKeys.ModuleOf(key), labels.GetValueOrDefault(key, key)))
             .OrderBy(t => t.EntityKey, StringComparer.Ordinal)];
     }
 }

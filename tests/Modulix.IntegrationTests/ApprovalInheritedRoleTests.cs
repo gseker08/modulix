@@ -2,8 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Authorization;
 using Modulix.Core.Modules;
+using Modulix.Core.Organization;
 using Modulix.Core.Platform;
+using Modulix.Core.Teams;
 using Modulix.Infrastructure.Approvals;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
@@ -87,8 +90,8 @@ public class ApprovalInheritedRoleTests(ModulixApiFactory factory) : IClassFixtu
     public async Task Pending_request_follows_department_membership()
     {
         Setup s = await SetUpAsync();
-        // Karar izni doğrudan verilir: 404, iznin değil onaycılığın olmadığını gösterir.
-        await factory.CreateRoleAsync(s.Tenant.Id, Decider, s.Member);
+        // Karar izni doğrudan verilir: 404, iznin değil onaycılığın olmadığını gösterir. Kapsam "kendi": geniş kapsam salt okunur gösterirdi (ADR-0084).
+        await factory.CreateRoleAsync(s.Tenant.Id, Decider, Modulix.Core.Contracts.Authorization.RecordScope.Own, s.Member);
         using HttpClient admin = await LoginAsync(s.Admin);
         using HttpClient requester = await LoginAsync(s.Requester);
         using HttpClient member = await LoginAsync(s.Member);
@@ -202,8 +205,8 @@ public class ApprovalInheritedRoleTests(ModulixApiFactory factory) : IClassFixtu
     public async Task Non_inherited_role_disabled_and_support_memberships_are_not_approvers()
     {
         Setup s = await SetUpAsync();
-        // Karar izni doğrudan verilir: 404, iznin değil onaycılığın olmadığını gösterir.
-        await factory.CreateRoleAsync(s.Tenant.Id, Decider, s.Member);
+        // Karar izni doğrudan verilir: 404, iznin değil onaycılığın olmadığını gösterir. Kapsam "kendi": geniş kapsam salt okunur gösterirdi (ADR-0084).
+        await factory.CreateRoleAsync(s.Tenant.Id, Decider, Modulix.Core.Contracts.Authorization.RecordScope.Own, s.Member);
         using HttpClient admin = await LoginAsync(s.Admin);
         using HttpClient requester = await LoginAsync(s.Requester);
         using HttpClient member = await LoginAsync(s.Member);
@@ -258,6 +261,111 @@ public class ApprovalInheritedRoleTests(ModulixApiFactory factory) : IClassFixtu
         // Onaycı rolde karar izni yok: 403. Karar izni olup rolü taşımayan: talep yok (404).
         Assert.Equal(HttpStatusCode.Forbidden, (await DecideAsync(member, opened)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await DecideAsync(other, opened)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Support_membership_is_not_a_role_approver()
+    {
+        Setup s = await SetUpAsync();
+        // Onay izni "kendi" kapsamlı rolle verilir: görünürlük yalnızca onaycılıktan gelebilir (ADR-0084).
+        Guid direct = (await factory.CreateRoleAsync(s.Tenant.Id, Decider, Modulix.Core.Contracts.Authorization.RecordScope.Own, s.Member)).Id;
+        using HttpClient admin = await LoginAsync(s.Admin);
+        using HttpClient requester = await LoginAsync(s.Requester);
+        using HttpClient member = await LoginAsync(s.Member);
+        RoleDto inherited = await CreateRoleAsync(admin, []);
+        await MoveAsync(admin, s.MemberMembershipId, s.UnitA.Id);
+        await MoveAsync(admin, s.OtherMembershipId, s.UnitA.Id);
+        await SetUnitRolesAsync(admin, s.UnitA.Id, (inherited.Id, false));
+        await factory.CreateRoleAsync(s.Tenant.Id, Decider, s.Other);
+        using (IServiceScope scope = factory.OpenScope(s.Tenant.Id))
+        {
+            // Doğrudan rolün de ikinci bir etkin sahibi olsun ki talep açılabilsin.
+            IRoleService roles = scope.ServiceProvider.GetRequiredService<IRoleService>();
+            Guid admins = await factory.GetMembershipIdAsync(s.Admin.Id, s.Tenant.Id);
+            IReadOnlyList<Guid> current = await roles.GetEffectiveRoleIdsAsync(admins, CancellationToken.None);
+            Assert.True(await roles.SetMembershipRolesAsync(admins, [.. current, direct], CancellationToken.None));
+        }
+
+        ApprovalRequestDto viaDirect = await OpenAsync(requester, await CreateDefinitionAsync(admin, direct));
+        ApprovalRequestDto viaUnit = await OpenAsync(requester, await CreateDefinitionAsync(admin, inherited.Id));
+        Assert.Equal(2, (await GetAsync<ApprovalRequestPageDto>(member, "/api/approvals/requests?view=waiting")).Items.Count);
+
+        using (IServiceScope scope = factory.OpenScope(s.Tenant.Id))
+        {
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            db.SupportAccessGrants.Add(new SupportAccessGrant(
+                s.Tenant.Id, s.Member.Id, s.MemberMembershipId, "Test erişimi", DateTimeOffset.UtcNow, 60));
+            await db.SaveChangesAsync();
+            await db.Memberships.Where(m => m.Id == s.MemberMembershipId)
+                .ExecuteUpdateAsync(m => m.SetProperty(x => x.Status, MembershipStatus.Support));
+        }
+
+        using HttpClient support = await LoginAsync(s.Member);
+        Assert.Empty((await GetAsync<ApprovalRequestPageDto>(support, "/api/approvals/requests?view=waiting")).Items);
+        Assert.Equal(0, (await GetAsync<ApprovalOverviewDto>(support, "/api/approvals/overview")).WaitingForMe);
+        foreach (ApprovalRequestDto request in new[] { viaDirect, viaUnit })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await support.GetAsync($"/api/approvals/requests/{request.Id}")).StatusCode);
+            Assert.False((await DecideAsync(support, request)).IsSuccessStatusCode);
+            Assert.Equal("Pending", (await GetAsync<ApprovalRequestDto>(admin, $"/api/approvals/requests/{request.Id}")).Status);
+        }
+    }
+
+    [Fact]
+    public async Task System_role_assigned_to_a_department_or_team_does_not_make_an_approver()
+    {
+        Setup s = await SetUpAsync();
+        await factory.CreateRoleAsync(s.Tenant.Id, Decider, Modulix.Core.Contracts.Authorization.RecordScope.Own, s.Member);
+        using HttpClient admin = await LoginAsync(s.Admin);
+        using HttpClient requester = await LoginAsync(s.Requester);
+        using HttpClient member = await LoginAsync(s.Member);
+        await MoveAsync(admin, s.MemberMembershipId, s.UnitA.Id);
+        TeamDetailDto team = await ReadAsync<TeamDetailDto>(
+            await admin.PostAsJsonAsync("/api/teams", new SaveTeamRequest("Onay ekibi", null)), HttpStatusCode.Created);
+        await PutOkAsync(admin, $"/api/teams/{team.Id}/members", new SetTeamMembersRequest([s.MemberMembershipId]));
+        TeamDto unitTeam = (await GetAsync<List<TeamDto>>(admin, "/api/teams")).Single(t => t.BusinessUnitId == s.UnitA.Id);
+
+        Guid systemRole;
+        using (IServiceScope scope = factory.OpenScope(s.Tenant.Id))
+        {
+            // Arayüz sistem rolünü departmana ve ekibe atamaz; bozuk veri doğrudan yazılır.
+            ModulixDbContext db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            systemRole = (await db.Roles.SingleAsync(r => r.IsSystem)).Id;
+            db.BusinessUnitRoles.Add(new BusinessUnitRole(s.UnitA.Id, systemRole, true));
+            db.TeamRoles.Add(new TeamRole(team.Id, systemRole));
+            db.TeamRoles.Add(new TeamRole(unitTeam.Id, systemRole));
+            await db.SaveChangesAsync();
+        }
+
+        ApprovalRequestDto opened = await OpenAsync(requester, await CreateDefinitionAsync(admin, systemRole));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"/api/approvals/requests/{opened.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await DecideAsync(member, opened)).StatusCode);
+        Assert.Empty((await GetAsync<ApprovalRequestPageDto>(member, "/api/approvals/requests?view=waiting")).Items);
+        Assert.Empty((await GetAsync<NotificationPageDto>(member, "/api/notifications")).Items);
+    }
+
+    [Fact]
+    public async Task Role_holder_resolver_filters_memberships_by_tenant()
+    {
+        Setup a = await SetUpAsync();
+        Setup b = await SetUpAsync();
+        Guid roleB = (await factory.CreateRoleAsync(b.Tenant.Id, Decider, b.Member)).Id;
+
+        // Üyelikler platform tablosudur (RLS dışı): B'nin atamaları görünürken A'nın kimliğiyle sorulunca yalnız TenantId süzgeci korur.
+        Assert.Contains(b.Member.Id, await HoldersAsync(b.Tenant.Id, b.Tenant.Id, roleB));
+        Assert.Empty(await HoldersAsync(b.Tenant.Id, a.Tenant.Id, roleB));
+    }
+
+    // Çözümleyici Infrastructure'a özeldir; test onu yansımayla çağırır.
+    private async Task<List<Guid>> HoldersAsync(Guid scopeTenantId, Guid askedTenantId, Guid roleId)
+    {
+        using IServiceScope scope = factory.OpenScope(scopeTenantId);
+        Type type = typeof(ApprovalEscalationRunner).Assembly.GetType("Modulix.Infrastructure.Authorization.MembershipPermissions", throwOnError: true)!;
+        object resolver = scope.ServiceProvider.GetRequiredService(type);
+        Task<ILookup<Guid, Guid>> task = (Task<ILookup<Guid, Guid>>)type.GetMethod("GetActiveRoleHolderUserIdsAsync")!
+            .Invoke(resolver, [askedTenantId, new List<Guid> { roleId }, CancellationToken.None])!;
+        return [.. (await task)[roleId]];
     }
 
     private async Task<Setup> SetUpAsync()

@@ -75,6 +75,7 @@ internal sealed class MembershipPermissions
     private readonly ITenantContextAccessor tenantAccessor;
     private readonly Dictionary<Guid, List<GrantingRole>> rolesByMembership = [];
     private readonly Dictionary<Guid, MembershipUnit?> unitByMembership = [];
+    private readonly Dictionary<(Guid TenantId, Guid RoleId), List<Guid>> holdersByRole = [];
 
     public MembershipPermissions(ModulixDbContext db, ModuleCatalog catalog, AccessCache cache, ITenantContextAccessor tenantAccessor)
     {
@@ -170,10 +171,7 @@ internal sealed class MembershipPermissions
 
         foreach (var key in entityKeys)
         {
-            // Yazma işlemlerinde türün modülünde okuma dışı izni olmayan rol birleşime girmez.
-            IReadOnlyList<GrantingRole> contributing = operation == RecordScopeOperation.Read
-                ? effective
-                : WriteScopeRules.Contributors(key, effective, r => r.IsSystem, r => r.Permissions);
+            IReadOnlyList<GrantingRole> contributing = ContributingRoles(key, operation, effective);
             byType[key] = ScopesOf(false, contributing.Select(r =>
             {
                 if (operation != RecordScopeOperation.Read)
@@ -195,6 +193,23 @@ internal sealed class MembershipPermissions
         }
 
         return (false, byType);
+    }
+
+    /// <summary>
+    /// Türün kapsam birleşimine giren roller. Onay talebinde (ADR-0084) okuma ve yazmada yalnızca karar verme ya da onay yönetimi
+    /// izni içeren roller sayılır (talep açma izni sayılmaz: hemen her kullanıcıda vardır ve rol kapsamının varsayılanı "Tümü"dür);
+    /// hiçbiri yoksa kapsam "kendi" kalır (bütün rollere dönülmez: başka bir rolün kapsamı talepleri açmaz). Diğer türlerde okumada
+    /// bütün roller, yazma işlemlerinde türün modülünde okuma dışı izni olanlar (<see cref="WriteScopeRules"/>).
+    /// </summary>
+    private static IReadOnlyList<GrantingRole> ContributingRoles(string entityKey, RecordScopeOperation operation, List<GrantingRole> roles)
+    {
+        if (string.Equals(entityKey, CoreModule.AuditedEntityKeys.ApprovalRequest, StringComparison.Ordinal))
+        {
+            return [.. roles.Where(r => r.IsSystem || r.Permissions.Contains(CoreModule.Permissions.DecideApprovals)
+                || r.Permissions.Contains(CoreModule.Permissions.ManageApprovals))];
+        }
+
+        return operation == RecordScopeOperation.Read ? roles : WriteScopeRules.Contributors(entityKey, roles, r => r.IsSystem, r => r.Permissions);
     }
 
     /// <summary>Üyeliğin rolleri kapsam dışı ortak kayıtları gizliyor mu (ADR-0026 K8); bkz. <see cref="MembershipAccess.HidesOutOfScopeShared"/>.</summary>
@@ -302,6 +317,7 @@ internal sealed class MembershipPermissions
     {
         rolesByMembership.Clear();
         unitByMembership.Clear();
+        holdersByRole.Clear();
     }
 
     /// <summary>Doğrudan roller ve departmandan gelenler (yinelenen rol önce doğrudan olarak sayılır); istek içinde üyelik başına bir kez.</summary>
@@ -331,15 +347,19 @@ internal sealed class MembershipPermissions
             units[membershipId] = unit;
         }
 
-        return (await ReadRolesAsync([membershipId], units, cancellationToken))[membershipId];
+        return (await ReadRolesAsync([membershipId], units, onlyRoleIds: null, cancellationToken))[membershipId];
     }
 
     /// <summary>
     /// Birçok üyeliğin etkin rolleri (kullanıcı listesi ve dışa aktarma); tek üyelikle aynı kural, üyelik sayısından bağımsız
     /// sorgu sayısıyla. Önbelleğe girmez.
     /// </summary>
-    public async Task<IReadOnlyDictionary<Guid, List<GrantingRole>>> GetRolesAsync(
-        IReadOnlyCollection<Guid> membershipIds, CancellationToken cancellationToken)
+    public Task<IReadOnlyDictionary<Guid, List<GrantingRole>>> GetRolesAsync(
+        IReadOnlyCollection<Guid> membershipIds, CancellationToken cancellationToken) =>
+        GetRolesAsync(membershipIds, onlyRoleIds: null, cancellationToken);
+
+    private async Task<IReadOnlyDictionary<Guid, List<GrantingRole>>> GetRolesAsync(
+        IReadOnlyCollection<Guid> membershipIds, IReadOnlyCollection<Guid>? onlyRoleIds, CancellationToken cancellationToken)
     {
         var units = await (
             from member in db.BusinessUnitMembers.AsNoTracking()
@@ -348,16 +368,24 @@ internal sealed class MembershipPermissions
             select new { member.MembershipId, unit.Id, unit.Name, unit.Path })
             .ToListAsync(cancellationToken);
         return await ReadRolesAsync(
-            membershipIds, units.ToDictionary(u => u.MembershipId, u => new MembershipUnit(u.Id, u.Name, u.Path)), cancellationToken);
+            membershipIds, units.ToDictionary(u => u.MembershipId, u => new MembershipUnit(u.Id, u.Name, u.Path)), onlyRoleIds, cancellationToken);
     }
 
+    // onlyRoleIds doluysa yalnızca o roller okunur; kaynak önceliği rol başına işlediği için sonuç süzülmüş tam hesapla aynıdır.
     private async Task<Dictionary<Guid, List<GrantingRole>>> ReadRolesAsync(
-        IReadOnlyCollection<Guid> membershipIds, IReadOnlyDictionary<Guid, MembershipUnit> units, CancellationToken cancellationToken)
+        IReadOnlyCollection<Guid> membershipIds, IReadOnlyDictionary<Guid, MembershipUnit> units, IReadOnlyCollection<Guid>? onlyRoleIds,
+        CancellationToken cancellationToken)
     {
+        IQueryable<Role> roleSet = db.Roles.AsNoTracking();
+        if (onlyRoleIds is not null)
+        {
+            roleSet = roleSet.Where(r => onlyRoleIds.Contains(r.Id));
+        }
+
         // Roller ve atamalar tenant verisidir: sorgu filtresi ve RLS yalnızca aktif tenant'ınkileri döndürür.
         var direct = (await (
             from assignment in db.MembershipRoles.AsNoTracking()
-            join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+            join role in roleSet on assignment.RoleId equals role.Id
             where membershipIds.Contains(assignment.MembershipId)
             orderby role.Name
             select new { assignment.MembershipId, Role = role })
@@ -371,7 +399,7 @@ internal sealed class MembershipPermissions
             : await (
                 from assignment in db.BusinessUnitRoles.AsNoTracking()
                 join owner in db.BusinessUnits.AsNoTracking() on assignment.BusinessUnitId equals owner.Id
-                join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+                join role in roleSet on assignment.RoleId equals role.Id
                 select new { assignment.InheritToChildren, OwnerId = owner.Id, OwnerName = owner.Name, OwnerPath = owner.Path, Role = role })
                 .ToListAsync(cancellationToken);
 
@@ -382,7 +410,7 @@ internal sealed class MembershipPermissions
             join membership in db.Memberships.AsNoTracking() on member.MembershipId equals membership.Id
             join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
             join assignment in db.TeamRoles.AsNoTracking() on team.Id equals assignment.TeamId
-            join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+            join role in roleSet on assignment.RoleId equals role.Id
             where membershipIds.Contains(member.MembershipId) && membership.Status != MembershipStatus.Support && !role.IsSystem
             select new
             {
@@ -442,16 +470,24 @@ internal sealed class MembershipPermissions
     /// <see cref="GetEffectiveRoleIdsAsync"/>'in tersi (rol onaycısı, ADR-0027): rol kimliğinden o role etkin olarak sahip olan
     /// kullanıcılara. Yalnızca bu firmanın etkin üyeleri sayılır (destek ve pasif üyelik değil). Atamaların dokunabileceği üyelikler
     /// geniş tutularak toplanır, kimin role gerçekten sahip olduğuna <see cref="GetRolesAsync"/> karar verir; böylece devralma kuralı
-    /// tek yerdedir. Sorgu sayısı rol ve üye sayısından bağımsızdır.
+    /// tek yerdedir. Sorgu sayısı rol ve üye sayısından bağımsızdır. Bir rolün sahipleri istek içinde bir kez çözülür (yazmada unutulur).
     /// </summary>
     public async Task<ILookup<Guid, Guid>> GetActiveRoleHolderUserIdsAsync(
         Guid tenantId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken)
     {
-        if (roleIds.Count == 0)
+        List<Guid> unknown = [.. roleIds.Distinct().Where(id => !holdersByRole.ContainsKey((tenantId, id)))];
+        if (unknown.Count > 0)
         {
-            return Enumerable.Empty<Guid>().ToLookup(id => id);
+            await ResolveRoleHoldersAsync(tenantId, unknown, cancellationToken);
         }
 
+        return roleIds.Distinct()
+            .SelectMany(id => holdersByRole[(tenantId, id)].Select(userId => (RoleId: id, UserId: userId)))
+            .ToLookup(h => h.RoleId, h => h.UserId);
+    }
+
+    private async Task ResolveRoleHoldersAsync(Guid tenantId, List<Guid> roleIds, CancellationToken cancellationToken)
+    {
         var candidates = await db.MembershipRoles.AsNoTracking()
             .Where(a => roleIds.Contains(a.RoleId))
             .Select(a => a.MembershipId)
@@ -484,10 +520,14 @@ internal sealed class MembershipPermissions
             .Where(m => m.TenantId == tenantId && m.Status == MembershipStatus.Active && candidates.Contains(m.Id))
             .Select(m => new { m.Id, m.UserId })
             .ToListAsync(cancellationToken);
-        var roles = await GetRolesAsync([.. members.Select(m => m.Id)], cancellationToken);
-        return members
-            .SelectMany(m => roles[m.Id].Where(r => IsEffective(r) && roleIds.Contains(r.Id)).Select(r => (RoleId: r.Id, m.UserId)))
+        var roles = await GetRolesAsync([.. members.Select(m => m.Id)], roleIds, cancellationToken);
+        var holders = members
+            .SelectMany(m => roles[m.Id].Where(IsEffective).Select(r => (RoleId: r.Id, m.UserId)))
             .ToLookup(h => h.RoleId, h => h.UserId);
+        foreach (var roleId in roleIds)
+        {
+            holdersByRole[(tenantId, roleId)] = [.. holders[roleId]];
+        }
     }
 
     /// <summary>Doğrudan atanmamış sistem rolü yetki vermez.</summary>

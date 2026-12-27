@@ -177,7 +177,8 @@ public class ApprovalTests(ModulixApiFactory factory) : IClassFixture<ModulixApi
     {
         Team team = await SetUpAsync();
         ModulixUser outsider = await factory.CreateUserAsync(team.Tenant);
-        await factory.CreateRoleAsync(team.Tenant.Id, Decider, outsider);
+        // "Kendi" kapsamı: "Tümü" kapsamlı onay rolü talebi salt okunur gösterirdi (ADR-0084).
+        await factory.CreateRoleAsync(team.Tenant.Id, Decider, Modulix.Core.Contracts.Authorization.RecordScope.Own, outsider);
         using HttpClient requester = await LoginAsync(team.Requester);
         using HttpClient stranger = await LoginAsync(outsider);
         using HttpClient admin = await LoginAsync(team.Admin);

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Approvals;
 using Modulix.Core.Contracts.Approvals;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Calendar;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Notifications;
@@ -33,6 +34,7 @@ internal sealed class ApprovalService(
     ITenantWorkCalendar workCalendar,
     IRecipientLanguage languages,
     MembershipPermissions permissions,
+    IRecordAccess recordAccess,
     TimeProvider time) : IApprovalService, IApprovalStatusReader, IApprovalGate
 {
     private const int TrendDays = 14;
@@ -138,7 +140,8 @@ internal sealed class ApprovalService(
         Me me = await MeAsync(tenant, cancellationToken);
         DateTimeOffset now = time.GetUtcNow();
         DateTimeOffset summaryStart = now.AddDays(-SummaryDays);
-        IQueryable<ApprovalRequest> visible = Visible(tenant, me, seeAll);
+        // Sayaçlar yalnızca katılınan (ya da yöneticinin gördüğü) talepleri sayar; kapsamla görülenler girmez (ADR-0084).
+        IQueryable<ApprovalRequest> visible = Participating(tenant, me, seeAll);
         IQueryable<ApprovalRequestStep> activeSteps =
             from step in db.ApprovalRequestSteps.AsNoTracking()
             join request in visible on step.RequestId equals request.Id
@@ -200,7 +203,7 @@ internal sealed class ApprovalService(
         {
             ApprovalRequestView.Waiting => WaitingForMe(tenant, me),
             ApprovalRequestView.Mine => db.ApprovalRequests.AsNoTracking().Where(r => r.RequesterId == tenant.UserId),
-            _ => Visible(tenant, me, seeAll),
+            _ => await VisibleAsync(tenant, me, seeAll, cancellationToken),
         };
 
         if (query.Status is { } status)
@@ -216,31 +219,46 @@ internal sealed class ApprovalService(
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             string search = query.Search.Trim();
-            requests = requests.Where(r => r.Title.Contains(search) || r.DefinitionName.Contains(search));
+            // Yalnız kapsamla görülen talepte kayıt adından dolan başlık aranmaz: arama adı açığa çıkarmasın (ADR-0084).
+            IQueryable<ApprovalRequest> participating = Participating(tenant, me, seeAll);
+            requests = requests.Where(r => r.DefinitionName.Contains(search)
+                || (r.Title.Contains(search)
+                    && (r.TargetLabel == null || r.Title != r.TargetLabel || participating.Any(p => p.Id == r.Id))));
         }
 
         int total = await requests.CountAsync(cancellationToken);
+        // Yalnız kapsamla görülen, kayda bağlı talepte tutar ve başlık sıralama anahtarı nötrdür: sıralama gizli değeri
+        // (ikili aramayla tutarı, kayıt adını) açığa çıkarmasın (ADR-0084). Katılanın gördüğü sıra değişmez.
+        IQueryable<ApprovalRequest> mine = Participating(tenant, me, seeAll);
         requests = query.Sort switch
         {
-            "title" => requests.OrderBy(r => r.Title).ThenBy(r => r.Id),
-            "-title" => requests.OrderByDescending(r => r.Title).ThenBy(r => r.Id),
+            "title" => requests.OrderBy(r => r.TargetEntityKey == null || mine.Any(p => p.Id == r.Id) ? r.Title : r.DefinitionName).ThenBy(r => r.Id),
+            "-title" => requests.OrderByDescending(r => r.TargetEntityKey == null || mine.Any(p => p.Id == r.Id) ? r.Title : r.DefinitionName).ThenBy(r => r.Id),
             "process" => requests.OrderBy(r => r.DefinitionName).ThenBy(r => r.Id),
             "-process" => requests.OrderByDescending(r => r.DefinitionName).ThenBy(r => r.Id),
-            "amount" => requests.OrderBy(r => r.Amount).ThenBy(r => r.Id),
-            "-amount" => requests.OrderByDescending(r => r.Amount).ThenBy(r => r.Id),
+            "amount" => requests.OrderBy(r => r.TargetEntityKey == null || mine.Any(p => p.Id == r.Id) ? r.Amount : null).ThenBy(r => r.Id),
+            "-amount" => requests.OrderByDescending(r => r.TargetEntityKey == null || mine.Any(p => p.Id == r.Id) ? r.Amount : null).ThenBy(r => r.Id),
             "submitted" => requests.OrderBy(r => r.SubmittedAt).ThenBy(r => r.Id),
             _ => requests.OrderByDescending(r => r.SubmittedAt).ThenBy(r => r.Id),
         };
         List<ApprovalRequest> items = await requests.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
-        return new ApprovalRequestPage(await DetailsAsync(tenant, me, items, cancellationToken), page, pageSize, total);
+        List<ApprovalRequestDetail> details = await DetailsAsync(tenant, me, items, cancellationToken);
+        return new ApprovalRequestPage(await MaskAsync(tenant, me, seeAll, details, cancellationToken), page, pageSize, total);
     }
 
     public async Task<ApprovalRequestDetail?> GetRequestAsync(Guid id, bool seeAll, CancellationToken cancellationToken)
     {
         TenantContext tenant = RequireTenant();
         Me me = await MeAsync(tenant, cancellationToken);
-        ApprovalRequest? request = await Visible(tenant, me, seeAll).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
-        return request is null ? null : (await DetailsAsync(tenant, me, [request], cancellationToken))[0];
+        IQueryable<ApprovalRequest> visible = await VisibleAsync(tenant, me, seeAll, cancellationToken);
+        ApprovalRequest? request = await visible.SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        if (request is null)
+        {
+            return null;
+        }
+
+        List<ApprovalRequestDetail> details = await DetailsAsync(tenant, me, [request], cancellationToken);
+        return (await MaskAsync(tenant, me, seeAll, details, cancellationToken))[0];
     }
 
     public async Task<ApprovalRequestDetail> OpenRequestAsync(ApprovalRequestInput input, CancellationToken cancellationToken)
@@ -335,8 +353,9 @@ internal sealed class ApprovalService(
         TenantContext tenant = RequireTenant();
         Me me = await MeAsync(tenant, cancellationToken);
 
-        // Görmediği talebin varlığını öğrenmesin: yalnızca onaycısı olduğu ya da sahibi olduğu talepler "var"dır.
-        ApprovalRequest? request = await Tracked(Visible(tenant, me, seeAll: false)).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        // Görmediği talebin varlığını öğrenmesin: yalnızca onaycısı olduğu ya da sahibi olduğu talepler "var"dır. Kayıt kapsamıyla
+        // görmek karar hakkı vermez (ADR-0084).
+        ApprovalRequest? request = await Tracked(Participating(tenant, me, seeAll: false)).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (request is null)
         {
             return null;
@@ -433,6 +452,13 @@ internal sealed class ApprovalService(
         if (request is null)
         {
             return null;
+        }
+
+        // Yeniden atama yazmadır: yönetici izni yetmez, talep sahibi güncelleme kapsamında olmalı (ADR-0084).
+        if (await recordAccess.GetOwnersAsync(CoreModule.AuditedEntityKeys.ApprovalRequest, RecordScopeOperation.Update, cancellationToken) is { } owners
+            && !owners.Contains(request.RequesterId))
+        {
+            throw new ApprovalForbiddenException("Bu talep kayıt kapsamınızın dışında; onaycısını değiştiremezsiniz.");
         }
 
         CheckVersion(request, expectedVersion);
@@ -881,7 +907,7 @@ internal sealed class ApprovalService(
         tenantAccessor.Current ?? throw new InvalidOperationException("Aktif tenant olmadan onay işlemi yapılamaz.");
 
     // Kişinin karar kimlikleri: kendisi, o an vekili olduğu kişiler ve etkin rolleri (doğrudan, departman, ekip).
-    // Etkin olmayan (destek) üyelik devralınan rolle onaycı olmaz; onda yalnızca doğrudan atama sayılır.
+    // Destek üyeliği ve etkin olmayan üyelik rol onaycısı sayılmaz (ADR-0028: etkin üye değildir); bildirim ve sahipsiz adım hesabıyla aynı.
     private async Task<Me> MeAsync(TenantContext tenant, CancellationToken cancellationToken)
     {
         DateTimeOffset now = time.GetUtcNow();
@@ -890,28 +916,97 @@ internal sealed class ApprovalService(
             .Select(d => d.PrincipalUserId).ToListAsync(cancellationToken);
         bool active = await db.Memberships.AsNoTracking().AnyAsync(
             m => m.Id == tenant.MembershipId && m.TenantId == tenant.TenantId && m.Status == MembershipStatus.Active, cancellationToken);
-        List<Guid> roles = active
-            ? [.. await permissions.GetEffectiveRoleIdsAsync(tenant.MembershipId, cancellationToken)]
-            : await db.MembershipRoles.AsNoTracking()
-                .Where(r => r.MembershipId == tenant.MembershipId).Select(r => r.RoleId).ToListAsync(cancellationToken);
+        List<Guid> roles = active ? [.. await permissions.GetEffectiveRoleIdsAsync(tenant.MembershipId, cancellationToken)] : [];
         return new Me([tenant.UserId, .. principals], roles);
     }
 
-    // Görünürlük sorgu seviyesindedir: talep sahibi, adımlarda onaycı ya da karar veren olanlar; yönetici hepsini görür.
-    private IQueryable<ApprovalRequest> Visible(TenantContext tenant, Me me, bool seeAll)
+    // Katılım sorgu seviyesindedir: talep sahibi, adımlarda onaycı (vekil dahil) ya da karar veren olanlar; yönetici hepsine katılır.
+    // Karar ve sayaçlar yalnızca buna bakar.
+    private IQueryable<ApprovalRequest> Participating(TenantContext tenant, Me me, bool seeAll) =>
+        seeAll ? db.ApprovalRequests.AsNoTracking() : Matching(tenant, me, []);
+
+    // Görünürlük (liste ve ayrıntı, ADR-0084): katılınan talepler ya da talep sahibi karar ya da onay yönetimi izni veren rollerin okuma kapsamında olanlar.
+    private async Task<IQueryable<ApprovalRequest>> VisibleAsync(TenantContext tenant, Me me, bool seeAll, CancellationToken cancellationToken)
     {
-        IQueryable<ApprovalRequest> requests = db.ApprovalRequests.AsNoTracking();
+        if (seeAll)
+        {
+            return db.ApprovalRequests.AsNoTracking();
+        }
+
+        IReadOnlySet<Guid>? owners = await recordAccess.GetOwnersAsync(
+            CoreModule.AuditedEntityKeys.ApprovalRequest, RecordScopeOperation.Read, cancellationToken);
+        return owners is null ? db.ApprovalRequests.AsNoTracking() : Matching(tenant, me, [.. owners]);
+    }
+
+    private IQueryable<ApprovalRequest> Matching(TenantContext tenant, Me me, List<Guid> scopedRequesters)
+    {
         List<Guid> users = me.Users;
         List<Guid> roles = me.Roles;
-        return seeAll
-            ? requests
-            : requests.Where(r => r.RequesterId == tenant.UserId || db.ApprovalRequestSteps.Any(s => s.RequestId == r.Id
+        return db.ApprovalRequests.AsNoTracking().Where(r => r.RequesterId == tenant.UserId || scopedRequesters.Contains(r.RequesterId)
+            || db.ApprovalRequestSteps.Any(s => s.RequestId == r.Id
                 && (s.DecidedBy == tenant.UserId
                     || (s.ApproverUserId != null && users.Contains(s.ApproverUserId.Value))
                     || (s.ApproverRoleId != null && roles.Contains(s.ApproverRoleId.Value))
                     || (s.EscalatedAt != null && s.EscalationUserId != null && users.Contains(s.EscalationUserId.Value))
                     || (s.EscalatedAt != null && s.EscalationRoleId != null && roles.Contains(s.EscalationRoleId.Value)))));
     }
+
+    // Yalnız kapsamla görülen talepte kayıt bilgisi, kaydı okuma yetkisi olmayana dönmez: ad, bağlantı ve tutar boşalır; başlık
+    // kayıt adından dolmuşsa süreç adı gösterilir. Okunamayan (hassas) alan da aynı şekilde boş kalır (ADR-0084).
+    private async Task<List<ApprovalRequestDetail>> MaskAsync(
+        TenantContext tenant, Me me, bool seeAll, List<ApprovalRequestDetail> details, CancellationToken cancellationToken)
+    {
+        List<Guid> ids = [.. details.Where(d => d.TargetEntityKey is not null).Select(d => d.Id)];
+        if (seeAll || ids.Count == 0)
+        {
+            return details;
+        }
+
+        HashSet<Guid> participating = [.. await Participating(tenant, me, seeAll).Where(r => ids.Contains(r.Id)).Select(r => r.Id)
+            .ToListAsync(cancellationToken)];
+        for (int i = 0; i < details.Count; i++)
+        {
+            ApprovalRequestDetail detail = details[i];
+            if (detail.TargetEntityKey is not { } entityKey || participating.Contains(detail.Id))
+            {
+                continue;
+            }
+
+            ApprovalTargetDefinition? target = modules.FindApprovalTarget(entityKey)?.Target;
+            JsonObject? values = null;
+            if (target is not null && detail.TargetRecordId is { } recordId)
+            {
+                RecordResult<RecordData> read = await pipeline.GetAsync(new RecordRef(entityKey, recordId), cancellationToken);
+                values = read.IsSuccess ? read.Value?.Values : null;
+            }
+
+            bool labelReadable = values is not null && values[target!.LabelField] is not null;
+            bool amountReadable = values is not null && target!.AmountField is { } amountField && values[amountField] is not null;
+            if (!labelReadable)
+            {
+                detail = detail with
+                {
+                    Title = IsDerivedFromRecord(detail) ? detail.DefinitionName : detail.Title,
+                    TargetLabel = null,
+                    TargetRecordId = null,
+                    TargetLink = null,
+                };
+            }
+
+            if (!amountReadable)
+            {
+                detail = detail with { Amount = null, Currency = null };
+            }
+
+            details[i] = detail;
+        }
+
+        return details;
+    }
+
+    // Başlık boş bırakıldığında kayıt adı yazılır (ikisi de aynı uzunluk sınırıyla saklanır).
+    private static bool IsDerivedFromRecord(ApprovalRequestDetail detail) =>
+        string.Equals(detail.Title, detail.TargetLabel?.Trim(), StringComparison.Ordinal);
 
     private IQueryable<ApprovalRequest> WaitingForMe(TenantContext tenant, Me me)
     {

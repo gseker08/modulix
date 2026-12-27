@@ -11,7 +11,8 @@ namespace Modulix.Api.Approvals;
 /// <summary>
 /// Genel onay (ADR-0027 Dilim 4a). Tanımlar <c>core.approvals.manage</c>, talep açma <c>core.approvals.request</c>, karar
 /// <c>core.approvals.decide</c> ister; karar için izin yetmez, kişi etkin adımın onaycısı da olmalıdır. Kullanıcı yalnızca kendi
-/// taleplerini ve onaycısı olduğu talepleri görür; <c>core.approvals.manage</c> hepsini görür. Başka tenant'ın kaydı "bulunamadı" döner.
+/// taleplerini ve onaycısı olduğu talepleri, ayrıca karar ya da onay yönetimi izni veren rollerinin kayıt kapsamındaki talepleri (salt okuma, ADR-0084) görür;
+/// <c>core.approvals.manage</c> hepsini görür. Başka tenant'ın kaydı "bulunamadı" döner.
 /// </summary>
 public static class ApprovalEndpoints
 {
