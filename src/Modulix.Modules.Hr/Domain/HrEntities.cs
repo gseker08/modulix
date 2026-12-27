@@ -262,6 +262,14 @@ public sealed class ExpenseClaim : HrEntity
         public static IReadOnlyList<string> All { get; } = [Draft, Submitted, Approved, Paid, Rejected, Cancelled];
     }
 
+    public static class PaymentMethods
+    {
+        public const string Bank = "bank";
+        public const string Cash = "cash";
+
+        public static IReadOnlyList<string> All { get; } = [Bank, Cash];
+    }
+
     public Guid EmployeeId { get; internal set; }
 
     /// <summary>Masrafın ait olduğu şirket (ADR-0077 K5); boşsa muhasebe yedek kuralı uygular. Görünürlüğü etkilemez.</summary>
@@ -302,6 +310,9 @@ public sealed class ExpenseClaim : HrEntity
 
     /// <summary>Ödemenin dekont/havale referansı (serbest metin).</summary>
     public string? PaymentReference { get; internal set; }
+
+    /// <summary>Ödeme yöntemi (<see cref="PaymentMethods"/>); ödenmemişse ya da eski kayıtta boş.</summary>
+    public string? PaymentMethod { get; internal set; }
 
     internal void SetTotals(decimal total, int count)
     {

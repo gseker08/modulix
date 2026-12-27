@@ -100,7 +100,10 @@ public class HrPayrollJournalTests(ModulixApiFactory factory) : IClassFixture<Mo
         var period = await LockablePeriodAsync(admin, s);
 
         var response = await LockAsync(admin, period);
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.Conflict, body);
+        Assert.Contains("999", body); // ileti eksik hesabı söyler
+        Assert.DoesNotContain("{0}", body);
         Assert.NotEqual("locked", (await GetAsync(admin, $"{Periods}/{period.Id}")).Values["status"]!.GetValue<string>());
         Assert.Empty(await EntriesAsync(s, period.Id));
     }

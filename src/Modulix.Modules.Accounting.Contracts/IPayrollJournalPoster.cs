@@ -46,6 +46,9 @@ public sealed record PayrollJournalResult
     /// <summary>İletinin sözlük anahtarı (çevrilebilir iletide); çağıran kendi dilinde göstermek için kullanabilir. Boşsa ileti olduğu gibi gösterilir.</summary>
     public string? MessageKey { get; private init; }
 
+    /// <summary>Sözlük iletisindeki yer tutucuların değerleri (ör. eksik hesabın kodu); çağıran iletiyi yeniden kurarken birlikte verir.</summary>
+    public IReadOnlyList<object?> MessageArgs { get; private init; } = [];
+
     /// <summary>Failed: hatalı alan (ör. "journal").</summary>
     public string? Field { get; private init; }
 
@@ -55,8 +58,8 @@ public sealed record PayrollJournalResult
     public static PayrollJournalResult Skipped(string reason, string? messageKey = null) =>
         new() { Outcome = PayrollJournalOutcome.Skipped, Message = reason, MessageKey = messageKey };
 
-    public static PayrollJournalResult Failed(string field, string message, string? messageKey = null) =>
-        new() { Outcome = PayrollJournalOutcome.Failed, Field = field, Message = message, MessageKey = messageKey };
+    public static PayrollJournalResult Failed(string field, string message, string? messageKey = null, IReadOnlyList<object?>? messageArgs = null) =>
+        new() { Outcome = PayrollJournalOutcome.Failed, Field = field, Message = message, MessageKey = messageKey, MessageArgs = messageArgs ?? [] };
 }
 
 public enum PayrollJournalOutcome

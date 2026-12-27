@@ -80,7 +80,7 @@ internal sealed class PayrollJournalPoster(
         }
         catch (RecordValidationException ex)
         {
-            return PayrollJournalResult.Failed(AutoJournal.ErrorField, ex.Errors[0].Message, ex.Errors[0].MessageKey);
+            return PayrollJournalResult.Failed(AutoJournal.ErrorField, ex.Errors[0].Message, ex.Errors[0].MessageKey, ex.Errors[0].MessageArgs);
         }
     }
 
@@ -109,7 +109,7 @@ internal sealed class PayrollJournalPoster(
     private static PayrollJournalResult Skip(Modulix.Core.Contracts.Localization.ServerMessage message) => PayrollJournalResult.Skipped(message.Text, message.Key);
 
     private static PayrollJournalResult Fail(Modulix.Core.Contracts.Localization.ServerMessage message) =>
-        PayrollJournalResult.Failed(AutoJournal.ErrorField, message.Text, message.Key);
+        PayrollJournalResult.Failed(AutoJournal.ErrorField, message.Text, message.Key, message.Args);
 
     /// <summary>Fiş satırları (sıfır tutarlı satır yazılmaz; aynı hesaba düşen satırlar WriteAsync'te ayrı satır kalır).</summary>
     internal static IReadOnlyList<AutoLine> Lines(

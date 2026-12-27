@@ -1,17 +1,29 @@
 @* İK iş akışı eylemleri (ADR-0042): izin talebinde onayla, reddet, iptal et; masraf beyanında gönder, onayla, iade et, reddet, ödendi, iptal.
    Eylemler ve yapılabilirlik sunucudan gelir ({BaseUrl}/{id}/actions);
    ilgisi olmayan kullanıcıya eylem gelmez, yapılamayan eylem nedeniyle pasif görünür. Ret gerekçe ister. Kararı sunucu verir; sürüm değiştiyse
-   409 iletisi gösterilir. *@
+   409 iletisi gösterilir. Ödeme (yalnız masraf beyanı) ödeme yöntemi ve isteğe bağlı referans ister. *@
 @inject ApiClient Api
 @inject ToastService Toasts
 
 @if (actions is { Count: > 0 })
 {
     <section class="list-toolbar" aria-label="@Texts.Get("hr.actions.label")">
-        @if (pending is { } asking)
+        @if (pending is { Action: "pay" } paying)
+        {
+            <label class="visually-hidden" for="pay-action-method">@Texts.Get("hr.actions.payment-method")</label>
+            <select id="pay-action-method" class="form-select" @bind="paymentMethod">
+                <option value="bank">@Texts.Get("meta.option.hr.expense-claim.paymentMethod.bank")</option>
+                <option value="cash">@Texts.Get("meta.option.hr.expense-claim.paymentMethod.cash")</option>
+            </select>
+            <label class="visually-hidden" for="pay-action-reference">@Texts.Get("hr.actions.payment-reference")</label>
+            <input id="pay-action-reference" class="form-control" maxlength="500" placeholder="@Texts.Get("hr.actions.payment-reference")" @bind="reason" @bind:event="oninput" />
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => pending = null">@Texts.Get("common.dismiss")</button>
+            <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => RunAsync(paying)">@paying.Label</button>
+        }
+        else if (pending is { } asking)
         {
             <label class="visually-hidden" for="leave-action-reason">@Texts.Get("hr.leave-card.reason")</label>
-            <input id="leave-action-reason" class="form-control" maxlength="500" placeholder="@(asking.Action == "pay" ? Texts.Get("hr.actions.payment-reference") : Texts.Get("hr.actions.reason-for", asking.Label))" @bind="reason" @bind:event="oninput" />
+            <input id="leave-action-reason" class="form-control" maxlength="500" placeholder="@Texts.Get("hr.actions.reason-for", asking.Label)" @bind="reason" @bind:event="oninput" />
             <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => pending = null">@Texts.Get("common.dismiss")</button>
             <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrWhiteSpace(reason))" aria-busy="@(busy ? "true" : null)" @onclick="() => RunAsync(asking)">@asking.Label</button>
         }
@@ -41,6 +53,7 @@
     private List<HrActionDto>? actions;
     private HrActionDto? pending;
     private string? reason;
+    private string paymentMethod = "bank";
     private string? message;
     private bool busy;
     private (Guid, long) loadedFor;
@@ -69,10 +82,11 @@
 
     private async Task StartAsync(HrActionDto action)
     {
-        if (action.RequiresReason)
+        if (action.RequiresReason || action.Action == "pay")
         {
             pending = action;
             reason = null;
+            paymentMethod = "bank";
             return;
         }
 
@@ -83,7 +97,7 @@
     {
         busy = true;
         message = null;
-        var result = await Api.PostAsync<RecordResponse>($"{BaseUrl}/{Record.Id}/actions", new RunHrActionRequest(action.Action, Record.Version, reason));
+        var result = await Api.PostAsync<RecordResponse>($"{BaseUrl}/{Record.Id}/actions", new RunHrActionRequest(action.Action, Record.Version, reason, action.Action == "pay" ? paymentMethod : null));
         busy = false;
         if (!result.IsSuccess)
         {
@@ -107,11 +121,11 @@
 
         if ((string?)info["status"] == "posted")
         {
-            Toasts.Info(Texts.Get("hr.payroll.lock.journal-posted", (string?)info["number"] ?? string.Empty));
+            Toasts.Info(Texts.Get("common.journal.posted", (string?)info["number"] ?? string.Empty));
             return;
         }
 
         string note = (string?)info["reasonKey"] is { } key ? Texts.GetOr(key, (string?)info["reason"] ?? string.Empty) : (string?)info["reason"] ?? string.Empty;
-        Toasts.Info(Texts.Get("hr.payroll.lock.journal-skipped", note));
+        Toasts.Info(Texts.Get("common.journal.skipped", note));
     }
 }

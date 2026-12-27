@@ -40,6 +40,72 @@ internal sealed class ExpenseJournalPoster(
         return await WriteAsync(request, checkExisting: true, cancellationToken);
     }
 
+    public async Task<ExpenseJournalResult> PostPaymentAsync(ExpensePaymentJournalRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Source != ExpenseJournalSources.HrExpense)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request), request.Source, "Ödeme fişi desteklenmeyen masraf kaynağı.");
+        }
+
+        if (!await IsWritableAsync(cancellationToken))
+        {
+            return Skip(AccountingMessages.Journal.ExpenseSkippedModule);
+        }
+
+        if (!await services.GetRequiredService<IFeatureAccess>().IsFeatureOpenAsync(AccountingModule.Features.GeneralLedger, cancellationToken))
+        {
+            return Skip(AccountingMessages.Journal.ExpenseSkippedLedgerClosed);
+        }
+
+        // Kaynak ayarı, para birimi ve şirket denetlenmez: tahakkuk yazılmışsa borç kapatılır.
+        ITenantSettingReader settings = services.GetRequiredService<ITenantSettingReader>();
+        if (!string.Equals(await settings.GetValueAsync(AccountingModule.SettingKeys.AutoPost, cancellationToken), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return Skip(AccountingMessages.Journal.ExpenseSkippedAutoPostOff);
+        }
+
+        JournalEntry? accrual = await store.Data.Set<JournalEntry>().AsNoTracking().Include(e => e.Lines).FirstOrDefaultAsync(
+            e => e.Source == request.Source && e.SourceId == request.SourceId && e.Status == JournalEntry.Statuses.Posted && e.ReversalOfId == null,
+            cancellationToken);
+        if (accrual is null)
+        {
+            return Skip(AccountingMessages.Journal.ExpenseSkippedNoAccrual);
+        }
+
+        JournalEntry? existing = await store.Data.Set<JournalEntry>().AsNoTracking().FirstOrDefaultAsync(
+            e => e.Source == JournalEntry.Sources.HrExpensePayment && e.SourceId == request.SourceId && e.Status == JournalEntry.Statuses.Posted
+                && e.ReversalOfId == null,
+            cancellationToken);
+        if (existing is not null)
+        {
+            return ExpenseJournalResult.Posted(existing.Id, existing.Number);
+        }
+
+        // Borç hesabı ve tutar güncel eşlemeden değil, tahakkuk fişinin alacak satırından okunur.
+        JournalLine credit = accrual.Lines.Single(l => l.Credit > 0m);
+        string payable = await store.Data.Set<LedgerAccount>().AsNoTracking().Where(a => a.Id == credit.LedgerAccountId)
+            .Select(a => a.Code).SingleAsync(cancellationToken);
+        (string moneyKey, string moneyDefault) = request.Method == "cash"
+            ? (AccountingModule.SettingKeys.MapCash, "100")
+            : (AccountingModule.SettingKeys.MapBank, "102");
+        string money = (await settings.GetValueAsync(moneyKey, cancellationToken)).Trim() is { Length: > 0 } code ? code : moneyDefault;
+
+        try
+        {
+            JournalEntry? entry = await AutoJournal.WriteAsync(
+                store, accrual.CompanyId, request.PaymentDate, JournalEntry.Sources.HrExpensePayment, request.SourceId, null,
+                AccountingMessages.Journal.ExpensePaymentDescription.Text,
+                [new(payable, credit.Credit, 0m), new(money, 0m, credit.Credit)], cancellationToken);
+            return entry is null
+                ? Skip(AccountingMessages.Journal.ExpenseSkippedZero)
+                : ExpenseJournalResult.Posted(entry.Id, entry.Number);
+        }
+        catch (RecordValidationException ex)
+        {
+            return ExpenseJournalResult.Failed(AutoJournal.ErrorField, ex.Errors[0].Message, ex.Errors[0].MessageKey, ex.Errors[0].MessageArgs);
+        }
+    }
+
     public async Task<ExpenseJournalResult> ReplaceAsync(ExpenseJournalRequest request, CancellationToken cancellationToken)
     {
         if (!await IsWritableAsync(cancellationToken))

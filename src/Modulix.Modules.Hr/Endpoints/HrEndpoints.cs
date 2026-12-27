@@ -68,7 +68,7 @@ internal static class HrEndpoints
 
         group.MapPost("/expense-claims/{id:guid}/actions", async (Guid id, RunHrActionRequest request, IExpenseWorkflow workflow, CancellationToken ct) =>
         {
-            var result = await workflow.RunAsync(id, request.Action ?? string.Empty, request.Version, request.Reason, ct);
+            var result = await workflow.RunAsync(id, request.Action ?? string.Empty, request.Version, request.Reason, request.PaymentMethod, ct);
             return result.IsSuccess
                 ? Results.Ok(new RecordResponse(result.Value!.EntityKey, result.Value.Id, result.Value.Version, result.Value.Values))
                 : RecordProblems.ToProblem(result.Error!);

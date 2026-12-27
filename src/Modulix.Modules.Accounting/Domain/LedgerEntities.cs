@@ -78,6 +78,8 @@ public sealed class JournalEntry : AccountingEntity
 
         /// <summary>Masraf fişleri (<c>SourceId</c> = kaynak kayıt kimliği; anahtarlar <c>ExpenseJournalSources</c> ile aynı).</summary>
         public const string HrExpense = "hr-expense";
+        /// <summary>İK masraf beyanının ödeme fişi (<c>SourceId</c> = beyan kimliği).</summary>
+        public const string HrExpensePayment = "hr-expense-payment";
         public const string TripExpense = "trip-expense";
         public const string FleetMaintenance = "fleet-maintenance";
 
@@ -85,7 +87,7 @@ public sealed class JournalEntry : AccountingEntity
         public const string FxRevaluation = "fx-revaluation";
         public const string FxRevaluationReversal = "fx-revaluation-reversal";
 
-        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, SalesRefund, PurchaseRefund, Payroll, PayrollPayment, Reversal, FxRevaluation, FxRevaluationReversal, HrExpense, TripExpense, FleetMaintenance];
+        public static IReadOnlyList<string> All { get; } = [Manual, SalesInvoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Receipt, Disbursement, SalesRefund, PurchaseRefund, Payroll, PayrollPayment, Reversal, FxRevaluation, FxRevaluationReversal, HrExpense, HrExpensePayment, TripExpense, FleetMaintenance];
 
         /// <summary>Kur değerlemesi fişi mi? Ters kaydı elle alınmaz; değerleme iptal edilir.</summary>
         public static bool IsFxRevaluation(string source) => source is FxRevaluation or FxRevaluationReversal;

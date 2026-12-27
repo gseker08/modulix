@@ -127,6 +127,7 @@ internal sealed class ExpenseClaimConfiguration : IEntityTypeConfiguration<Expen
         builder.Property(c => c.Status).HasMaxLength(20).IsUnicode(false).IsRequired();
         builder.Property(c => c.DecisionReason).HasMaxLength(ExpenseClaim.ReasonMaxLength);
         builder.Property(c => c.PaymentReference).HasMaxLength(ExpenseClaim.ReasonMaxLength);
+        builder.Property(c => c.PaymentMethod).HasMaxLength(10).IsUnicode(false);
 
         builder.HasOne<Employee>().WithMany().HasForeignKey(c => new { c.TenantId, c.EmployeeId })
             .HasPrincipalKey(e => new { e.TenantId, e.Id }).OnDelete(DeleteBehavior.Restrict);

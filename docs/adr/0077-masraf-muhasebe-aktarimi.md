@@ -14,10 +14,12 @@
 - **K7 Silme işlemi:** kayıt boru hattının silmesi artık oluşturma ve güncelleme gibi işlem açar; silmeye bağlı ters fiş ve belge numarası silmeyle birlikte kesinleşir ya da birlikte geri alınır.
 - **K8 Kişisel veri:** fişe çalışan adı ve beyan başlığı yazılmaz; açıklama yalnız belge numarasıdır (seferde fiş/fatura numarası).
 
+- **K9 İK ödeme fişi (ek karar):** "pay" eylemi `PostPaymentAsync` ile `hr-expense-payment` fişini aynı işlemde yazar. Borç hesabı ve tutar güncel eşlemeden değil tahakkuk fişinin alacak satırından, şirket tahakkuktan alınır; alacak yönteme göre banka ya da kasadır. Yöntem `hr.ExpenseClaims.PaymentMethod` sütununda saklanır (migration `ExpensePaymentMethod`, tek nullable sütun). Sefer ve filo ödemeleri kapsam dışıdır, ödemeyi geri alma yoktur, tahakkuk elle terslenirse ödeme fişi açıkta kalır, geriye dönük fiş yazılmaz.
+
 ## Kabul edilen riskler ve açık noktalar
 
 - Onaylayan kişi, erişimi olmayan bir şirketin defterine fiş yazdırabilir (bordrodaki gibi bilinçli): şirket istemciden alınmaz, yanıtta yalnız fiş numarası ya da atlama nedeni döner.
 - Otomatik fişlerin ayrı denetim satırı yoktur (fatura ve bordro fişleri dahil); kaynak kaydın denetim kaydı ve fişteki kaynak bağı izlenebilirliği sağlar. Ayrı denetim satırı bütün otomatik fişler için ayrı iştir.
 - Otomatik fişi açık firmada eşlenen hesap (ör. 740) planda yoksa onay durur; ileti hangi hesabın eksik olduğunu söyler.
-- "Ödendi" adımı fiş yazmaz; 335 ödeme kaydıyla kapanana kadar açık kalır. Dövizli masraf, sürücüye rücu (136) ve KKEG ayrımı kapsam dışıdır.
+- Sefer ve filo masrafında ödeme fişi yoktur (İK için K9). Dövizli masraf, sürücüye rücu (136) ve KKEG ayrımı kapsam dışıdır.
 - Elle terslenen İK ya da sefer fişi yeniden üretilemez (yeniden tetikleyici yok).
