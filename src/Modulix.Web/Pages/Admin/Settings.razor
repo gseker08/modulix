@@ -77,7 +77,7 @@
                     @foreach (IGrouping<string?, SettingDto> block in group.Where(s => s.Section is not null).GroupBy(s => s.Section))
                     {
                         string sectionTitle = block.Key ?? string.Empty;
-                        <FormSection Title="@sectionTitle" Collapsible InitiallyCollapsed="@(sectionIndex > 0)" ForceOpen="@block.Any(HasError)">
+                        <FormSection Title="@sectionTitle" Collapsible InitiallyCollapsed="@(sectionIndex > 0)" ForceOpen="@block.Any(HasError)" Count="@block.Count()">
                             <div class="form-grid">
                                 @foreach (SettingDto setting in block)
                                 {

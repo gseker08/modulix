@@ -3,16 +3,28 @@
    "Temel Bilgiler", "Finans", "Genel İletişim Bilgileri" kartları bu bileşenle kurulur. *@
 <section class="section-card @Class" aria-labelledby="@headingId">
     <div class="section-card-head">
-        @if (Marker is not null)
+        @if (!Collapsible)
         {
-            <span class="section-card-icon section-card-marker" aria-hidden="true"><strong>@Marker</strong></span>
-        }
-        else if (Icon is not null)
-        {
-            <span class="section-card-icon" aria-hidden="true"><AppIcon Name="@Icon" Size="18" /></span>
+            @Badge
         }
         <div class="section-card-heading">
-            <h2 id="@headingId" class="section-card-title">@Title</h2>
+            <h2 id="@headingId" class="section-card-title">
+                @if (Collapsible)
+                {
+                    <button type="button" class="section-card-toggle" aria-expanded="@(collapsed ? "false" : "true")"
+                            aria-controls="@bodyId" @onclick="Toggle">
+                        <AppIcon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="18" />
+                        @Badge
+                        <span>@Title</span>
+                        @CountBadge
+                    </button>
+                }
+                else
+                {
+                    @Title
+                    @CountBadge
+                }
+            </h2>
             @if (Description is not null)
             {
                 <p class="section-card-description">@Description</p>
@@ -21,12 +33,6 @@
         @if (Actions is not null)
         {
             <div class="section-card-actions">@Actions</div>
-        }
-        @if (Collapsible)
-        {
-            <IconAction Icon="@(collapsed ? "chevron-right" : "chevron-down")"
-                        Label="@Texts.Get(collapsed ? "common.expand" : "common.collapse")"
-                        OnClick="Toggle" aria-expanded="@(collapsed ? "false" : "true")" aria-controls="@bodyId" />
         }
     </div>
     @if (!Collapsible || !collapsed)
@@ -61,6 +67,25 @@
 
     private void Toggle() => collapsed = !collapsed;
 
+    // Başlığın ikon ya da işaret kutusu; açılır kartta başlık düğmesinin içinde çizilir.
+    private RenderFragment Badge => @<text>
+        @if (Marker is not null)
+        {
+            <span class="section-card-icon section-card-marker" aria-hidden="true"><strong>@Marker</strong></span>
+        }
+        else if (Icon is not null)
+        {
+            <span class="section-card-icon" aria-hidden="true"><AppIcon Name="@Icon" Size="18" /></span>
+        }
+    </text>;
+
+    private RenderFragment CountBadge => @<text>
+        @if (Count is int count)
+        {
+            <span class="record-tab-count">@count</span>
+        }
+    </text>;
+
     /// <summary><see cref="Collapsible"/> kartı dışarıdan açar (ör. araç çubuğundaki "Alan ekle").</summary>
     public void Open()
     {
@@ -68,7 +93,7 @@
         StateHasChanged();
     }
 
-    /// <summary>Başlığın sağına aç/kapa düğmesi koyar; kapalıyken gövde çizilmez.</summary>
+    /// <summary>Başlığı, solunda ok bulunan aç/kapa düğmesine çevirir; kapalıyken gövde çizilmez.</summary>
     [Parameter]
     public bool Collapsible { get; set; }
 
@@ -97,6 +122,10 @@
     /// <summary>Ek CSS sınıfı (ör. <c>side-card</c>).</summary>
     [Parameter]
     public string? Class { get; set; }
+
+    /// <summary>Başlığın yanında rozetle gösterilen sayı (ör. bölümdeki ayar sayısı).</summary>
+    [Parameter]
+    public int? Count { get; set; }
 
     /// <summary>Başlığın sağındaki düğmeler.</summary>
     [Parameter]
