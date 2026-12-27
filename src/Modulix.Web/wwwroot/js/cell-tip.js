@@ -15,7 +15,7 @@
         }
 
         const cell = target.closest('table.record-table > tbody > tr > td');
-        if (!cell || cell.hasAttribute('colspan') || (cell.hasAttribute('title') && !cell.dataset.cellTip)) {
+        if (!cell || cell.hasAttribute('colspan') || cell.matches('.actions, .row-menu-cell') || (cell.hasAttribute('title') && !cell.dataset.cellTip)) {
             return;
         }
 
