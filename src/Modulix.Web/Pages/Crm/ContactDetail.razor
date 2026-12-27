@@ -136,10 +136,6 @@
                                 <h2>@Texts.Get("crm.contact.companies.title")</h2>
                             </div>
                             <p class="text-muted small">@Texts.Get("crm.contact.companies.help")</p>
-                            @if (editingLink is not null)
-                            {
-                                <CompanyContactEditor CompanyId="editingLink.CompanyId" Link="editingLink" Lookups="Lookups" Saved="LinkSaved" Cancelled="() => editingLink = null" />
-                            }
                             @if (links is { Count: > 0 })
                             {
                                 <ul class="item-list">
@@ -165,7 +161,7 @@
                                             </div>
                                             @if (Session.Can(CrmAccess.ContactsWrite))
                                             {
-                                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => editingLink = link" />
+                                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenLink(link)" />
                                                 @if (link.IsActive)
                                                 {
                                                     <IconAction Icon="unlink" Label="@Texts.Get("crm.company.people.end")" Disabled="@busy" OnClick="() => EndLinkAsync(link)" />
@@ -278,6 +274,19 @@
     }
 
     <RecordAccessDialog Open="accessOpen" EntityKey="contacts" RecordId="Id" RecordName="@(contact is null ? null : $"{contact.FirstName} {contact.LastName}")" OnClose="() => accessOpen = false" />
+
+    <Modal Open="editingLink is not null" Title="@Texts.Get("crm.link.editor.edit")" Subtitle="@editingLink?.CompanyName" Class="form-dialog" OnClose="() => editingLink = null">
+        <ChildContent>
+            @if (editingLink is { } editing)
+            {
+                <CompanyContactEditor FormId="@EditLinkForm" CompanyId="editing.CompanyId" Link="editing" Lookups="Lookups" Saved="LinkSaved" BusyChanged="value => linkBusy = value" />
+            }
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => editingLink = null">@Texts.Get("common.cancel")</button>
+            <button type="submit" form="@EditLinkForm" class="btn btn-primary" disabled="@linkBusy" aria-busy="@(linkBusy ? "true" : "false")">@Texts.Get("common.save")</button>
+        </Footer>
+    </Modal>
 </AuthGate>
 
 @code {
@@ -290,6 +299,8 @@
     private IReadOnlyList<ActivityDto>? activities;
     private IReadOnlyList<OpportunityDto>? opportunities;
     private CompanyContactDto? editingLink;
+    private bool linkBusy;
+    private const string EditLinkForm = "contact-link-edit";
     private bool busy;
     private string? message;
     private int activityPage = 1, activityTotal, opportunityPage = 1, opportunityTotal;
@@ -409,6 +420,12 @@
     }
 
     private void ContactDeleted() => Navigation.NavigateTo("crm/kisiler");
+
+    private void OpenLink(CompanyContactDto link)
+    {
+        linkBusy = false;
+        editingLink = link;
+    }
 
     private async Task LinkSaved()
     {
