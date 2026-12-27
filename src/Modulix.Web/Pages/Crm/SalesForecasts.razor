@@ -9,18 +9,12 @@
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@SalesAccess.ForecastsRead">
     <a class="back-link" href="crm/satis-gorunumu">← @Texts.Get("crm.salesOverview.title")</a>
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("crm.salesForecasts.title")</h1>
-            <p class="text-muted mb-0">
-                @Texts.Get("crm.salesForecasts.intro")
-            </p>
-        </div>
+    <PageHeader Title="@Texts.Get("crm.salesForecasts.title")" Icon="trending-up" Subtitle="@Texts.Get("crm.salesForecasts.intro")">
         @if (CanWrite && !creating)
         {
-            <div class="header-actions"><button type="button" class="btn btn-primary" @onclick="StartCreate">@Texts.Get("crm.salesForecasts.newDraft")</button></div>
+            <button type="button" class="btn btn-primary" @onclick="StartCreate">@Texts.Get("crm.salesForecasts.newDraft")</button>
         }
-    </div>
+    </PageHeader>
 
     @if (creating)
     {

@@ -5,13 +5,10 @@
 <PageTitle>@Texts.Get("orders.dashboard.title") · Modulix</PageTitle>
 
 <AuthGate Module="@OrdersAccess.ModuleKey" Permission="@OrdersAccess.OrdersRead">
-    <div class="page-header">
-        <h1>@Texts.Get("orders.dashboard.title")</h1>
-        <div class="header-actions">
-            <a class="btn btn-outline-secondary" href="siparisler">@Texts.Get("orders.dashboard.list-link")</a>
-            <a class="btn btn-outline-secondary" href="siparisler/isler">@Texts.Get("orders.jobs.title")</a>
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("orders.dashboard.title")" Icon="dashboard">
+        <a class="btn btn-outline-secondary" href="siparisler">@Texts.Get("orders.dashboard.list-link")</a>
+        <a class="btn btn-outline-secondary" href="siparisler/isler">@Texts.Get("orders.jobs.title")</a>
+    </PageHeader>
     <p class="text-muted">
         @Texts.Get("orders.dashboard.intro")
     </p>

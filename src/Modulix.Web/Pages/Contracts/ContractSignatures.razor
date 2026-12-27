@@ -6,9 +6,7 @@
 <PageTitle>@Texts.Get("nav.app.contracts.signatures.menu") · Modulix</PageTitle>
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsRead">
-    <div class="page-header">
-        <h1>@Texts.Get("nav.app.contracts.signatures.menu")</h1>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.contracts.signatures.menu")" Icon="check-circle" />
     <p class="text-muted">@Texts.Get("contracts.signatures.intro")</p>
 
     <Notice Text="@notice" Failed="true" />

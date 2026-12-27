@@ -1,8 +1,11 @@
 using System.Reflection;
 using Modulix.Shared.Access;
 using Modulix.Shared.Auth;
+using Modulix.Shared.Contracts;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Hr;
+using Modulix.Shared.Marketing;
+using Modulix.Shared.Orders;
 using Modulix.Shared.Warehouse;
 using Modulix.Web.Services;
 
@@ -203,12 +206,76 @@ public class MenuTabsTests
         Assert.Empty(nav.EditableTabs("hr.assets"));
     }
 
+    private static readonly string[] CrmModules =
+        [CrmAccess.ModuleKey, ContractsAccess.ModuleKey, OrdersAccess.ModuleKey, MarketingAccess.ModuleKey];
+
+    private static string[] FullCrm =>
+        [.. AppCatalog.All.Where(a => a.ModuleKey is not null && CrmModules.Contains(a.ModuleKey))
+            .SelectMany(a => (a.AnyPermission ?? []).Append(a.Permission).Concat(a.AllPermissions ?? [])).OfType<string>().Distinct()];
+
+    private static List<string> CrmRows(AppNavigation nav) =>
+        [.. nav.MenuSections(AppCatalog.Crm).SelectMany(s => s.Entries).Select(e => e.App.Id)];
+
+    [Fact]
+    public void Full_access_shows_twenty_eight_crm_rows()
+    {
+        AppNavigation nav = Nav(CrmModules, FullCrm);
+
+        Assert.Equal(28, CrmRows(nav).Count);
+        Assert.Equal(
+            ["crm.leads", "crm.opportunities", "crm.quotes", "crm.contracts-hub", "orders.list", "crm.sales-resources", "crm.outreach"],
+            nav.MenuSections(AppCatalog.Crm).Single(s => s.Group!.Id == AppCatalog.CrmSalesGroup).Entries.Select(e => e.App.Id));
+        Assert.Equal("sozlesmeler?gorunum=sales", Row(nav, AppCatalog.Crm, "crm.contracts-hub")!.Link);
+        Assert.Equal(["crm.lead-scoring", "crm.assignment-rules"], nav.Tabs("crm.lead-rules").Select(t => t.App.Id));
+        Assert.Equal(
+            ["crm.settings", "contracts.settings", "orders.settings", "marketing.settings"],
+            nav.TabsFor("modul-ayarlari/orders")!.Tabs.Select(t => t.App.Id));
+
+        TabSet renewals = nav.TabsFor("sozlesmeler/yenileme")!;
+        Assert.Equal(("crm.contract-tracking", "contracts.renewals"), (renewals.Host.Id, renewals.Active.Id));
+        Assert.Equal(["contracts.renewals", "contracts.commitments", "contracts.signatures"], renewals.Tabs.Select(t => t.App.Id));
+        Assert.Null(nav.TabsFor($"sozlesmeler/{Guid.NewGuid()}"));
+    }
+
+    [Fact]
+    public void Crm_alone_has_no_guest_hosts()
+    {
+        // Tenant izolasyonu: izin olsa da etkin firmada kapalı modülün satırı ve sekmesi yoktur.
+        AppNavigation nav = Nav([CrmAccess.ModuleKey], FullCrm);
+
+        Assert.DoesNotContain(CrmRows(nav), id => id is "crm.contracts-hub" or "crm.contract-tracking" or "crm.campaigns-hub" or "crm.boards");
+        Assert.Equal(["crm.settings"], nav.TabsFor("modul-ayarlari/crm")!.Tabs.Select(t => t.App.Id));
+        Assert.Null(nav.TabsFor("sozlesmeler"));
+    }
+
+    [Fact]
+    public void Contracts_without_crm_keeps_its_own_menu_without_tabs()
+    {
+        AppNavigation nav = Nav([ContractsAccess.ModuleKey], FullCrm);
+
+        Assert.Null(nav.TabsFor("sozlesmeler"));
+        Assert.Contains(nav.Roots(), r => r.Id == AppCatalog.Contracts);
+        Assert.NotNull(Row(nav, AppCatalog.Contracts, "contracts.list"));
+        Assert.Null(nav.Context("sozlesmeler")!.Tab);
+    }
+
+    [Fact]
+    public void Quote_rule_permission_alone_shows_approval_rules_with_two_tabs()
+    {
+        // Yetki: yalnızca izni olan sekmeler görünür.
+        AppNavigation nav = Nav(CrmModules, [CrmAccess.QuoteRulesManage]);
+
+        Assert.Equal(["crm.quote-rules", "crm.quote-delegations"], nav.TabsFor("crm/teklif-kurallari")!.Tabs.Select(t => t.App.Id));
+        Assert.Null(nav.TabsFor("sozlesmeler/onay-kurallari"));
+    }
+
     [Fact]
     public void Every_tab_host_has_members_and_every_screen_keeps_its_route()
     {
         List<AppDefinition> hosts = [.. AppCatalog.All.Where(AppNavigation.IsTabHost)];
 
-        Assert.All(hosts, h => Assert.Contains(AppCatalog.All, a => a.MenuParentId == h.Id && a.ParentId == h.ParentId));
+        Assert.All(hosts, h => Assert.Contains(AppCatalog.All,
+            a => (a.MenuParentId == h.Id && a.ParentId == h.ParentId) || a.Hosted?.ParentEntryId == h.Id));
         Assert.All(AppCatalog.All.Where(a => a.MenuParentId is not null), a => Assert.NotNull(a.Route));
     }
 }

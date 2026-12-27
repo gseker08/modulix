@@ -5,12 +5,7 @@
 <PageTitle>@Texts.Get("nav.app.marketing.campaigns") · Modulix</PageTitle>
 
 <AuthGate Module="@MarketingAccess.ModuleKey" Permission="@MarketingAccess.CampaignsRead">
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("nav.app.marketing.campaigns")</h1>
-            <p class="text-muted mb-0">@Texts.Get("marketing.campaigns.intro")</p>
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.marketing.campaigns")" Icon="target" Subtitle="@Texts.Get("marketing.campaigns.intro")" />
 
     @if (message is not null)
     {

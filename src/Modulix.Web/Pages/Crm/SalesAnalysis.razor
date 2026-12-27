@@ -8,20 +8,11 @@
 <PageTitle>@Texts.Get("crm.salesAnalysis.title") · Modulix</PageTitle>
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@SalesAccess.ReportsRead">
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("crm.salesAnalysis.title")</h1>
-            <p class="text-muted mb-0">
-                @Texts.Get("crm.salesAnalysis.intro")
-                @Texts.Get("crm.sales.scopeNote")
-            </p>
-        </div>
-        <div class="header-actions">
-            <a class="btn btn-outline-secondary" href="crm/satis-gorunumu">@Texts.Get("crm.salesOverview.title")</a>
-            <a class="btn btn-outline-secondary" href="crm/ekip-performansi">@Texts.Get("crm.salesTeam.title")</a>
-            <a class="btn btn-outline-secondary" href="crm/veri-kalitesi">@Texts.Get("crm.dataQuality.title")</a>
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("crm.salesAnalysis.title")" Icon="percent" Subtitle="@($"{Texts.Get("crm.salesAnalysis.intro")} {Texts.Get("crm.sales.scopeNote")}")">
+        <a class="btn btn-outline-secondary" href="crm/satis-gorunumu">@Texts.Get("crm.salesOverview.title")</a>
+        <a class="btn btn-outline-secondary" href="crm/ekip-performansi">@Texts.Get("crm.salesTeam.title")</a>
+        <a class="btn btn-outline-secondary" href="crm/veri-kalitesi">@Texts.Get("crm.dataQuality.title")</a>
+    </PageHeader>
 
     <div class="filters" role="group" aria-label="@Texts.Get("crm.sales.periodKind")">
         <div class="segmented">

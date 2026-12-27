@@ -16,13 +16,12 @@
     }
     else
     {
-        <div class="page-header">
-            <h1>@Title</h1>
+        <PageHeader Title="@Title" Icon="wrench">
             @if (ModuleKey is not null && settings is not null && settings.Any(s => s.ModuleKey == ModuleKey && IsFeaturePreference(s)))
             {
                 <a class="btn btn-tonal" href="modul-ayarlari/@ModuleKey/bolumler">@Texts.Get("modulefeatures.title")</a>
             }
-        </div>
+        </PageHeader>
     }
 
     @if (message is not null)

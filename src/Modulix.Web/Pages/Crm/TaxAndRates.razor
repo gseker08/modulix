@@ -5,9 +5,7 @@
 <PageTitle>@Texts.Get("crm.taxAndRates.pageTitle") · Modulix</PageTitle>
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.PricesRead">
-    <div class="page-header">
-        <h1>@Texts.Get("crm.taxAndRates.title")</h1>
-    </div>
+    <PageHeader Title="@Texts.Get("crm.taxAndRates.title")" Icon="landmark" />
 
     @if (message is not null)
     {

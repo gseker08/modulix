@@ -6,13 +6,10 @@
 <PageTitle>@Texts.Get("nav.app.contracts.dashboard.menu") · Modulix</PageTitle>
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsRead">
-    <div class="page-header">
-        <h1>@Texts.Get("nav.app.contracts.dashboard.menu")</h1>
-        <div class="header-actions">
-            <a class="btn btn-outline-secondary" href="sozlesmeler">@Texts.Get("contracts.dashboard.list")</a>
-            <a class="btn btn-outline-secondary" href="sozlesmeler/yenileme">@Texts.Get("contracts.renewals.calendar")</a>
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.contracts.dashboard.menu")" Icon="dashboard">
+        <a class="btn btn-outline-secondary" href="sozlesmeler">@Texts.Get("contracts.dashboard.list")</a>
+        <a class="btn btn-outline-secondary" href="sozlesmeler/yenileme">@Texts.Get("contracts.renewals.calendar")</a>
+    </PageHeader>
     <p class="text-muted">@Texts.Get("contracts.dashboard.intro")</p>
 
     <Notice Text="@error" Failed="true" />

@@ -6,15 +6,12 @@
 <PageTitle>@Texts.Get("contracts.renewals.title") · Modulix</PageTitle>
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsRead">
-    <div class="page-header">
-        <h1>@Texts.Get("contracts.renewals.title")</h1>
+    <PageHeader Title="@Texts.Get("contracts.renewals.title")" Icon="calendar">
         @if (Session.Can(ContractsAccess.RenewalsManage))
         {
-            <div class="header-actions">
                 <button type="button" class="btn btn-outline-secondary" disabled="@running" @onclick="RunAsync">@Texts.Get("contracts.renewals.runNow")</button>
-            </div>
         }
-    </div>
+    </PageHeader>
     <p class="text-muted">@Texts.Get("contracts.renewals.intro")</p>
 
     <Notice Text="@notice" Failed="@noticeFailed" />
