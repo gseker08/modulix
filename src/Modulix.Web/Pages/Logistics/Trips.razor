@@ -18,7 +18,8 @@
 
     @if (editing)
     {
-        <TripEditor Record="selected" Lookups="Lookups" Drivers="drivers" Saved="SavedAsync" Cancelled="Close" />
+        <TripEditor Record="selected" Lookups="Lookups" Drivers="drivers" Saved="SavedAsync" Cancelled="Close"
+                    CanUpdate="@(selected is null || RecordAllowed.CanUpdate(flags, selected.Id))" />
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("logistics.trips.views")" NewView="StartNaming" />
@@ -87,7 +88,10 @@
                         }
                         <td class="row-menu-cell">
                             <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(record, "number"))">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(record)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                                @{
+                                    var editable = Session.Can(LogisticsAccess.TripsWrite) && RecordAllowed.CanUpdate(flags, record.Id);
+                                }
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(record)"><AppIcon Name="@(editable ? "pencil" : "eye")" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                             </RowMenu>
                         </td>
                     </tr>
@@ -222,8 +226,15 @@
         }
     }
 
+    // Kayıt başına güncelleme bayrakları; yüklenemezse null (düğmeler bayraksız davranır, karar sunucudadır).
+    private IReadOnlyDictionary<Guid, RecordAllowedDto>? flags;
+
+    // Eski isteğin geç gelen yanıtı yeni listeyi ve bayraklarını ezmez.
+    private int loadSequence;
+
     private async Task LoadAsync(int pageNumber)
     {
+        int sequence = ++loadSequence;
         var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
         if (grid.Sort != grid.DefaultSort)
         {
@@ -238,6 +249,11 @@
         url += LogisticsOwnership.Query(mine) + LogisticsCompanyColumn.Query(company);
 
         var result = await Api.GetAsync<RecordPageResponse>(url);
+        if (sequence != loadSequence)
+        {
+            return;
+        }
+
         page = result.Value;
         message = result.Error;
         if (page is not null)
@@ -246,6 +262,16 @@
                 page.Items.SelectMany(t => new[] { WarehouseLabels.Id(t, "vehicleId"), WarehouseLabels.Id(t, "trailerId") }).OfType<Guid>(), plates);
             await WarehouseLabels.ResolveNamesAsync(Api, LogisticsAccess.TripCarrierLookup,
                 page.Items.Select(t => WarehouseLabels.Id(t, "carrierPartyId")).OfType<Guid>(), carriers);
+            if (sequence == loadSequence && Session.Can(LogisticsAccess.TripsWrite))
+            {
+                // Açık sefer de sorulur: süzgeç onu listeden çıkarsa bile formu bayraksız kalmaz.
+                IEnumerable<Guid> open = selected is null ? [] : [selected.Id];
+                var loaded = await RecordAllowed.LoadAsync(Api, LogisticsAccess.TripEntityKey, page.Items.Select(t => t.Id).Concat(open));
+                if (sequence == loadSequence)
+                {
+                    flags = loaded;
+                }
+            }
         }
     }
 
@@ -293,6 +319,18 @@
         return parts.Length == 0 ? "—" : string.Join(", ", parts);
     }
 
+    /// <summary>Seferi, bayrağı yüklendikten sonra açar (yazma düğmeleri görünüp kaybolmaz).</summary>
+    private async Task OpenAsync(RecordResponse record)
+    {
+        if (Session.Can(LogisticsAccess.TripsWrite) && (flags is null || !flags.ContainsKey(record.Id)))
+        {
+            var loaded = await RecordAllowed.LoadAsync(Api, LogisticsAccess.TripEntityKey, [record.Id]);
+            flags = RecordAllowed.Merge(flags, loaded);
+        }
+
+        Open(record);
+    }
+
     private void Open(RecordResponse? record)
     {
         selected = record;
@@ -305,8 +343,8 @@
     /// <summary>Kayıt ya da eylem sonrası liste yenilenir; düzenlenen sefer güncel haliyle açık kalır.</summary>
     private async Task SavedAsync(RecordResponse saved)
     {
-        await LoadAsync(page?.Page ?? 1);
         selected = saved;
         editing = true;
+        await LoadAsync(page?.Page ?? 1);
     }
 }

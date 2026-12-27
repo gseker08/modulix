@@ -237,6 +237,10 @@ internal sealed class TripStopRecordStore(LogisticsStoreContext context) : Logis
     protected override Task<bool> CanWriteAsync(TripStop entity, CancellationToken cancellationToken) =>
         LogisticsOwnerScope.CanUpdateTripAsync(Context, entity.TripId, cancellationToken);
 
+    /// <summary>Silme sürücüye açık değildir (<see cref="BeforeDeleteAsync"/> ile aynı kural); silme bayrağı da bunu sorar.</summary>
+    protected override Task<bool> CanDeleteAsync(TripStop entity, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.OwnsTripAsync(Context, entity.TripId, cancellationToken);
+
     protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         record.Values["tripId"] is { } trip
         && await LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Trip>().Where(t => t.Id == Guid.Parse(trip.GetValue<string>())), owners)

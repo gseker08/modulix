@@ -16,7 +16,8 @@
 
     @if (editing)
     {
-        <EmployeeEditor Employee="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+        <EmployeeEditor Employee="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close"
+                        CanUpdate="@(selected is null || RecordAllowed.CanUpdate(flags, selected.Id))" />
         @if (selected is not null)
         {
             <EmployeePositionHistory @key="(selected.Id, selected.Version)" EmployeeId="selected.Id" Lookups="Lookups" />
@@ -24,7 +25,7 @@
             @if (Session.Can(HrAccess.EmployeesPersonal) || IsOwnCard(selected))
             {
                 <CredentialsPanel OwnerEntityKey="@HrAccess.EmployeeEntityKey" OwnerId="selected.Id" Category="@CredentialAccess.Employee" Lookups="Lookups"
-                                  CanWrite="@(Session.Can(HrAccess.EmployeesWrite) && Session.Can(HrAccess.EmployeesPersonal))" Title="@Texts.Get("hr.employees.credentials")"
+                                  CanWrite="@(Session.Can(HrAccess.EmployeesWrite) && Session.Can(HrAccess.EmployeesPersonal) && RecordAllowed.CanUpdate(flags, selected.Id))" Title="@Texts.Get("hr.employees.credentials")"
                                   EmptyText="@Texts.Get("hr.employees.credentials-empty")" />
             }
             @if (Session.Can(HrAccess.AssetsRead))
@@ -103,8 +104,11 @@
                         }
                         <td class="row-menu-cell">
                             <RowMenu Label="@($"{HrLabels.Name(employee)} eylemleri")">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(employee)">
-                                    <AppIcon Name="@(Session.Can(HrAccess.EmployeesWrite) ? "pencil" : "eye")" Size="16" /> <span>@(Session.Can(HrAccess.EmployeesWrite) ? Texts.Get("common.edit") : Texts.Get("hr.employees.open-card"))</span>
+                                @{
+                                    var editable = Session.Can(HrAccess.EmployeesWrite) && RecordAllowed.CanUpdate(flags, employee.Id);
+                                }
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(employee)">
+                                    <AppIcon Name="@(editable ? "pencil" : "eye")" Size="16" /> <span>@(editable ? Texts.Get("common.edit") : Texts.Get("hr.employees.open-card"))</span>
                                 </button>
                             </RowMenu>
                         </td>
@@ -252,8 +256,15 @@
         }
     }
 
+    // Kayıt başına güncelleme bayrakları; yüklenemezse null (düğmeler bayraksız davranır, karar sunucudadır).
+    private IReadOnlyDictionary<Guid, RecordAllowedDto>? flags;
+
+    // Eski isteğin geç gelen yanıtı yeni listeyi ve bayraklarını ezmez.
+    private int loadSequence;
+
     private async Task LoadAsync(int pageNumber)
     {
+        int sequence = ++loadSequence;
         var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
         if (grid.Sort != grid.DefaultSort)
         {
@@ -281,12 +292,27 @@
         }
 
         var result = await Api.GetAsync<RecordPageResponse>(url);
+        if (sequence != loadSequence)
+        {
+            return;
+        }
+
         page = result.Value;
         message = result.Error;
         if (page is not null)
         {
             // Yöneticinin adı rehberden gelir: kartı kullanıcının kayıt kapsamında olmayabilir (ADR-0082).
             await HrLabels.ResolveEmployeeNamesAsync(Api, page.Items.Select(e => WarehouseLabels.Id(e, "managerEmployeeId")).OfType<Guid>(), managerNames);
+            if (sequence == loadSequence && Session.Can(HrAccess.EmployeesWrite))
+            {
+                // Açık kart da sorulur: süzgeç onu listeden çıkarsa bile formu bayraksız kalmaz.
+                IEnumerable<Guid> open = selected is null ? [] : [selected.Id];
+                var loaded = await RecordAllowed.LoadAsync(Api, HrAccess.EmployeeEntityKey, page.Items.Select(e => e.Id).Concat(open));
+                if (sequence == loadSequence)
+                {
+                    flags = loaded;
+                }
+            }
         }
     }
 
@@ -310,6 +336,18 @@
     };
 
     private static string Dash(string value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+
+    /// <summary>Kartı, bayrağı yüklendikten sonra açar (yazma düğmeleri görünüp kaybolmaz).</summary>
+    private async Task OpenAsync(RecordResponse employee)
+    {
+        if (Session.Can(HrAccess.EmployeesWrite) && (flags is null || !flags.ContainsKey(employee.Id)))
+        {
+            var loaded = await RecordAllowed.LoadAsync(Api, HrAccess.EmployeeEntityKey, [employee.Id]);
+            flags = RecordAllowed.Merge(flags, loaded);
+        }
+
+        Open(employee);
+    }
 
     private void Open(RecordResponse? employee)
     {
