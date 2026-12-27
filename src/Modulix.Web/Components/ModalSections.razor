@@ -1,0 +1,34 @@
+@* Pencere içi sol bölüm sekmeleri (docs/design-system/component-catalog.md → ModalSections): uzun liste pencerede modüllere bölünür,
+   solda modüller (seçili / toplam), sağda etkin modülün içeriği. Pencerenin sınıfı "sectioned" olmalıdır (sabit yükseklik: modül
+   değişince pencere zıplamaz). Dar ekranda sekmeler üstte yatay kayar. *@
+<div class="side-layout modal-sections">
+    <div class="side-tabs" role="tablist" aria-orientation="vertical" aria-label="@Label">
+        @foreach (var item in Items)
+        {
+            var active = item.Key == Active;
+            <button type="button" role="tab" class="side-tab @(active ? "active" : null)" aria-selected="@(active ? "true" : "false")"
+                    @onclick="() => OnSelect.InvokeAsync(item.Key)">
+                <span>@item.Name</span>
+                <span class="record-tab-count">@item.Count / @item.Total</span>
+                @if (item.Warning is not null)
+                {
+                    <span class="record-tab-count record-tab-invalid"><span aria-hidden="true">!</span><span class="visually-hidden">@item.Warning</span></span>
+                }
+            </button>
+        }
+    </div>
+    <div class="side-content" role="tabpanel" aria-label="@Items.FirstOrDefault(i => i.Key == Active)?.Name">@ChildContent</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SectionSummary> Items { get; set; } = [];
+
+    [Parameter, EditorRequired] public string? Active { get; set; }
+
+    /// <summary>Ekran okuyucu için sekme grubunun adı.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

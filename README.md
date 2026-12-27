@@ -197,7 +197,7 @@ Ekran: **Yönetim → Kullanıcılar** (`/yonetim/kullanicilar`). Uç noktalar `
 
 Ekran: **Yönetim → Roller** (`/yonetim/roller`). Uç noktalar `/api/roles` altındadır ve `core.roles.manage` ister.
 
-- **İzin matrisi:** rol formunda izinler modüle ve kaynağa göre gruplanır (Firmalar, Sevkiyatlar…; sütunlar görüntüleme ve düzenleme). Satır adı `PermissionDefinition.ResourceName`'den gelir; verilmezse anahtardaki kaynak adı kullanılır. Düzenleme seçilince görüntüleme de seçilir. Yalnızca tenant için açık modüllerin izinleri görünür; kapalı modülün izni rolde korunur ve modül açılınca yeniden geçerli olur.
+- **İzin seçimi:** rol formunun İzinler sekmesinde modül kartları (seçili / toplam) durur; karta ya da "İzin ata / kaldır"a basınca solda modül sekmeleri olan pencere açılır ve seçim "Uygula" ile forma geçer. Kayıt türüne göre kapsam da "Kapsam ve düzey" sekmesinde modül kartlarından açılan pencerede ayarlanır. Düzenleme seçilince görüntüleme de seçilir. Yalnızca tenant için açık modüllerin izinleri görünür; kapalı modülün izni rolde korunur ve modül açılınca yeniden geçerli olur.
 - **Yetki yükseltmeye karşı kural:** yönetici olmayan kişi bir role yalnızca kendisinde olan izni ekleyebilir veya rolden çıkarabilir (403). Böylece `core.roles.manage` izni olan biri kendine başka izin veremez. Yönetici her izni verir.
 - **Silme:** `DELETE /api/roles/{id}`. Üyesi olan rol için `?moveTo={rolId}` gerekir (yoksa 409): üyeler o role taşınır, taşıma ve silme tek işlemdedir. Üye taşımak rol atamasıdır, bu yüzden `core.users.manage` de gerekir; hedef Yönetici rolüyse işlemi yapan yönetici olmalıdır. Sistem rolü silinemez. Silme ve taşıma denetim kaydına yazılır.
 - **Kopyalama:** "Kopyala", yeni rol formunu aynı izinlerle ve "(kopya)" adıyla açar.
