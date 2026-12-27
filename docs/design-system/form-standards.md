@@ -79,7 +79,7 @@ Ekleme/düzenleme formları yerleşimi koddan değil **firmanın form düzeninde
 - İzne/duruma bağlı alanlar (`FixedCompanyId`, tutar izni) `Shows` süzgeciyle atlanır; bütün alanları gizli bölüm çizilmez.
 - Özel alanlar aynı düzende yer alır (`custom.{anahtar}`), `CustomFieldInputs Only="…"` ile tek tek çizilir; zorunluluk düzenden artırılabilir.
 - Firmanın zorunlu kıldığı alan sunucuda da denetlenir; `FieldError` sunucu iletisini alanın altında gösterir.
-- Yönetim ekranı: `Pages/Admin/FormDesigner.razor` (`/yonetim/form-tasarimi`) — sekme/bölüm ekleme ve silme (içerik ilk sekmeye/bölüme taşınır), ok düğmeleriyle sıralama, "taşı" listeleri, genişlik, zorunlu, görünür, varsayılana dön.
+- Yönetim ekranı: `Pages/Admin/FormDesigner.razor` (`/yonetim/form-tasarimi`) — formun görünümü (gerçek sekmeler, yalnız etkin sekmenin bölüm kartları, 12 kolonlu ızgarada genişliğine göre alan kutuları; 768 px altında tek kolon). Alan, bölüm ve sekme ayarları `Modal` penceresinde ("İptal" + "Uygula"): genişlik, zorunlu, görünür, bölüm/sekme seçimi, ok düğmeleriyle sıra, bölüm simgesi, silme (içerik ilk sekmeye/bölüme taşınır). Sunucuya yalnız sayfadaki "Kaydet" yazar; "Varsayılana dön" durur. Sürükleme yoktur.
 
 ## Alan durumları
 
