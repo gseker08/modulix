@@ -188,54 +188,56 @@
                             }
                             else
                             {
-                                <table class="table record-table">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">@Texts.Get("crm.unitGroups.col.unit")</th>
-                                            <th scope="col">@Texts.Get("crm.products.col.code")</th>
-                                            @if (selected.HasBase)
-                                            {
-                                                <th scope="col">@Texts.Get("crm.unitGroups.col.quantity")</th>
-                                                <th scope="col">@Texts.Get("crm.unitGroups.col.parent")</th>
-                                            }
-                                            <th scope="col">@Texts.Get("crm.unitGroups.col.toBase")</th>
-                                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var unit in units)
-                                        {
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <thead>
                                             <tr>
-                                                <td data-label="@Texts.Get("crm.unitGroups.col.unit")" class="primary">@unit.Name</td>
-                                                <td data-label="@Texts.Get("crm.products.col.code")">@unit.Code</td>
+                                                <th scope="col">@Texts.Get("crm.unitGroups.col.unit")</th>
+                                                <th scope="col">@Texts.Get("crm.products.col.code")</th>
                                                 @if (selected.HasBase)
                                                 {
-                                                    <td data-label="@Texts.Get("crm.unitGroups.col.quantity")">@unit.Quantity.ToString("0.######")</td>
-                                                    <td data-label="@Texts.Get("crm.unitGroups.col.parent")">@(ParentName(unit))</td>
+                                                    <th scope="col">@Texts.Get("crm.unitGroups.col.quantity")</th>
+                                                    <th scope="col">@Texts.Get("crm.unitGroups.col.parent")</th>
                                                 }
-                                                <td data-label="@Texts.Get("crm.unitGroups.col.toBase")">
-                                                    @if (unit.IsBase)
-                                                    {
-                                                        <span class="badge status-success">@Texts.Get("crm.unitGroups.baseBadge")</span>
-                                                    }
-                                                    else
-                                                    {
-                                                        @($"{unit.FactorToBase:0.######} {BaseUnit?.Name}".TrimEnd())
-                                                    }
-                                                </td>
-                                                <td class="row-menu-cell">
-                                                    @if (canWrite && groupForm is null && unitForm is null)
-                                                    {
-                                                        <RowMenu RowOpen="() => EditUnit(unit)" Label="@Texts.Get("common.rowActionsOf", unit.Name)">
-                                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => EditUnit(unit)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                                            <RowMenuDelete Question="@Texts.Get("crm.unitGroups.deleteUnitQuestion")" OnConfirm="() => DeleteUnitAsync(unit)" />
-                                                        </RowMenu>
-                                                    }
-                                                </td>
+                                                <th scope="col">@Texts.Get("crm.unitGroups.col.toBase")</th>
+                                                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                             </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var unit in units)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.unitGroups.col.unit")" class="primary">@unit.Name</td>
+                                                    <td data-label="@Texts.Get("crm.products.col.code")">@unit.Code</td>
+                                                    @if (selected.HasBase)
+                                                    {
+                                                        <td data-label="@Texts.Get("crm.unitGroups.col.quantity")">@unit.Quantity.ToString("0.######")</td>
+                                                        <td data-label="@Texts.Get("crm.unitGroups.col.parent")">@(ParentName(unit))</td>
+                                                    }
+                                                    <td data-label="@Texts.Get("crm.unitGroups.col.toBase")">
+                                                        @if (unit.IsBase)
+                                                        {
+                                                            <span class="badge status-success">@Texts.Get("crm.unitGroups.baseBadge")</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            @($"{unit.FactorToBase:0.######} {BaseUnit?.Name}".TrimEnd())
+                                                        }
+                                                    </td>
+                                                    <td class="row-menu-cell">
+                                                        @if (canWrite && groupForm is null && unitForm is null)
+                                                        {
+                                                            <RowMenu RowOpen="() => EditUnit(unit)" Label="@Texts.Get("common.rowActionsOf", unit.Name)">
+                                                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => EditUnit(unit)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                                                <RowMenuDelete Question="@Texts.Get("crm.unitGroups.deleteUnitQuestion")" OnConfirm="() => DeleteUnitAsync(unit)" />
+                                                            </RowMenu>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             }
                         </div>
                     </div>
