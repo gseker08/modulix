@@ -44,7 +44,7 @@ Bağlantıyı yalnızca `migrate`, `tenant-export`, `tenant-delete` ve `audit-ar
 iş yapmadan sıfır dışı kodla çıkar. Komutu, `ConnectionStrings__ModulixMigrations` değişkeni yalnızca o süreçte tanımlı olacak
 şekilde çalıştırın.
 
-Compose'da yerel kurulum kolaylığı için `api` servisi bağlantıyı varsayılan olarak alır (eski `docker compose run --rm api migrate` çalışmaya devam eder). Sunucu kurulumunda `.env` dosyasına `MODULIX_API_MIGRATIONS_CONNECTION=` (boş) yazın: web süreci bağlantıyı almaz ve komutlar `tools` profilindeki `api-cli` servisiyle çalıştırılır:
+Compose'da `api` servisinde bu bağlantı yoktur; komutlar `tools` profilindeki `api-cli` servisiyle çalıştırılır:
 
 ```bash
 docker compose run --rm api-cli migrate
@@ -363,7 +363,7 @@ dotnet run --project src/Modulix.Api -- audit-archive
 Tablolar koddan değil veritabanı kataloğundan bulunur (`TenantId` kolonu taşıyan her tablo: tenant şemaları ve platform
 şemasındaki üyelik, modül hakkı, e-posta, outbox, teslim); yeni tablo kendiliğinden kapsama girer. `tenant.json` tenant kaydını,
 `manifest.json` tablo ve satır sayılarını içerir. Migration kullanıcısıyla, oturum tenant'ı yazılarak çalışır (RLS ikinci katman);
-`tenant-export` ve `tenant-delete` migrator bağlantısı ister (web sürecine vermeyin; compose'da sunucu kurulumunda `MODULIX_API_MIGRATIONS_CONNECTION=` ile `api` servisinden kaldırıp `api-cli` kullanın, yukarıdaki "bağlantılar" bölümü).
+`tenant-export` ve `tenant-delete` migrator bağlantısı ister (compose'da `api-cli`; web sürecine vermeyin).
 
 ```bash
 dotnet run --project src/Modulix.Api -- tenant-export acme --dir exports/acme
