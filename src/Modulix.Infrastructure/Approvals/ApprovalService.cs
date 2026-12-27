@@ -12,6 +12,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Platform;
 using Modulix.Core.Records;
+using Modulix.Infrastructure.Authorization;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Approvals;
@@ -31,6 +32,7 @@ internal sealed class ApprovalService(
     ModuleCatalog modules,
     ITenantWorkCalendar workCalendar,
     IRecipientLanguage languages,
+    MembershipPermissions permissions,
     TimeProvider time) : IApprovalService, IApprovalStatusReader, IApprovalGate
 {
     private const int TrendDays = 14;
@@ -310,9 +312,10 @@ internal sealed class ApprovalService(
             ApprovalRequest.Open(definition, title, input.Description, amount, currency, requesterId, now, target, sourceKey, calendar));
 
         // Süreç açılışta sahipsiz kalmasın: her adımda talep sahibinden başka etkin bir onaycı olmalı (dört göz).
+        Dictionary<Guid, List<Guid>> approvers = await ApproversAsync(tenant, steps, withDelegates: false, cancellationToken);
         foreach (ApprovalRequestStep step in steps)
         {
-            if ((await ApproversAsync(tenant, step, withDelegates: false, cancellationToken)).All(id => id == requesterId))
+            if (approvers[step.Id].All(id => id == requesterId))
             {
                 throw new ApprovalException($"\"{step.Name}\" adımında talep sahibinden başka etkin onaycı yok; yöneticinize başvurun.");
             }
@@ -490,17 +493,23 @@ internal sealed class ApprovalService(
 
         List<Guid> ids = [.. due.Select(s => s.RequestId).Distinct()];
         List<ApprovalRequest> requests = await db.ApprovalRequests.AsTracking().Where(r => ids.Contains(r.Id)).ToListAsync(cancellationToken);
+        // Eskalasyon onaycıları çözüme girsin diye adımlar önce işaretlenir; onaycılar bütün tur için tek seferde çözülür.
+        foreach (ApprovalRequestStep step in due)
+        {
+            step.Escalate(now);
+        }
+
+        Dictionary<Guid, List<Guid>> approvers = await ApproversAsync(tenant, due, withDelegates: true, cancellationToken);
         foreach (ApprovalRequest request in requests)
         {
             foreach (ApprovalRequestStep step in due.Where(s => s.RequestId == request.Id))
             {
-                step.Escalate(now);
                 bool hasTarget = (step.EscalationUserId ?? step.EscalationRoleId) is not null;
                 Audit(tenant, CoreModule.AuditedEntityKeys.ApprovalRequest, request.Id, AuditAction.Updated,
                     new JsonObject { ["step"] = step.Name },
                     new JsonObject { ["step"] = step.Name, ["escalated"] = hasTarget ? await EscalationNameAsync(step, cancellationToken) : "Hatırlatma" },
                     background: true);
-                foreach (Guid userId in await ApproversAsync(tenant, step, withDelegates: true, cancellationToken))
+                foreach (Guid userId in approvers[step.Id])
                 {
                     if (userId == request.RequesterId)
                     {
@@ -871,15 +880,20 @@ internal sealed class ApprovalService(
     private TenantContext RequireTenant() =>
         tenantAccessor.Current ?? throw new InvalidOperationException("Aktif tenant olmadan onay işlemi yapılamaz.");
 
-    // Kişinin karar kimlikleri: kendisi, o an vekili olduğu kişiler ve doğrudan rolleri.
+    // Kişinin karar kimlikleri: kendisi, o an vekili olduğu kişiler ve etkin rolleri (doğrudan, departman, ekip).
+    // Etkin olmayan (destek) üyelik devralınan rolle onaycı olmaz; onda yalnızca doğrudan atama sayılır.
     private async Task<Me> MeAsync(TenantContext tenant, CancellationToken cancellationToken)
     {
         DateTimeOffset now = time.GetUtcNow();
         List<Guid> principals = await db.ApprovalDelegations.AsNoTracking()
             .Where(d => d.DelegateUserId == tenant.UserId && d.RevokedAt == null && d.StartsAt <= now && d.EndsAt > now)
             .Select(d => d.PrincipalUserId).ToListAsync(cancellationToken);
-        List<Guid> roles = await db.MembershipRoles.AsNoTracking()
-            .Where(r => r.MembershipId == tenant.MembershipId).Select(r => r.RoleId).ToListAsync(cancellationToken);
+        bool active = await db.Memberships.AsNoTracking().AnyAsync(
+            m => m.Id == tenant.MembershipId && m.TenantId == tenant.TenantId && m.Status == MembershipStatus.Active, cancellationToken);
+        List<Guid> roles = active
+            ? [.. await permissions.GetEffectiveRoleIdsAsync(tenant.MembershipId, cancellationToken)]
+            : await db.MembershipRoles.AsNoTracking()
+                .Where(r => r.MembershipId == tenant.MembershipId).Select(r => r.RoleId).ToListAsync(cancellationToken);
         return new Me([tenant.UserId, .. principals], roles);
     }
 
@@ -920,7 +934,7 @@ internal sealed class ApprovalService(
         List<Guid> ids = [.. requests.Select(r => r.Id)];
         List<ApprovalRequestStep> steps = await db.ApprovalRequestSteps.AsNoTracking().Where(s => ids.Contains(s.RequestId))
             .OrderBy(s => s.StepOrder).ThenBy(s => s.Id).ToListAsync(cancellationToken);
-        HashSet<Guid> covered = await CoveredAsync(tenant, steps, cancellationToken);
+        HashSet<Guid> covered = await CoveredAsync(tenant, [.. steps.Where(s => s.Status == ApprovalStepStatus.Active)], cancellationToken);
         List<Guid> userIds = [.. steps.SelectMany(s => new[] { s.ApproverUserId, s.DecidedBy, s.OnBehalfOf, s.EscalationUserId }).OfType<Guid>().Concat(requests.Select(r => r.RequesterId)).Distinct()];
         List<Guid> roleIds = [.. steps.SelectMany(s => new[] { s.ApproverRoleId, s.EscalationRoleId }).OfType<Guid>().Distinct()];
         Dictionary<Guid, string> users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
@@ -953,56 +967,60 @@ internal sealed class ApprovalService(
         })];
     }
 
-    // Adımı üstlenebilecek biri olan kişi ve rol kimlikleri: etkin üyeler (destek üyeliği sayılmaz, ADR-0028) ve etkin üyesi olan roller.
+    // Adımı üstlenebilecek biri olan kişi ve rol kimlikleri: etkin üyeler (destek üyeliği sayılmaz, ADR-0028) ve etkin sahibi olan
+    // roller (doğrudan, departman ya da ekip üzerinden).
     private async Task<HashSet<Guid>> CoveredAsync(TenantContext tenant, IReadOnlyList<ApprovalRequestStep> steps, CancellationToken cancellationToken)
     {
         List<Guid> users = [.. steps.SelectMany(s => new[] { s.ApproverUserId, s.EscalationUserId }).OfType<Guid>().Distinct()];
         List<Guid> roles = [.. steps.SelectMany(s => new[] { s.ApproverRoleId, s.EscalationRoleId }).OfType<Guid>().Distinct()];
-        List<Guid> activeUsers = await db.Memberships.AsNoTracking()
-            .Where(m => m.TenantId == tenant.TenantId && m.Status == MembershipStatus.Active && users.Contains(m.UserId))
+        List<Guid> activeUsers = await ActiveUsersAsync(tenant, users, cancellationToken);
+        ILookup<Guid, Guid> holders = await permissions.GetActiveRoleHolderUserIdsAsync(tenant.TenantId, roles, cancellationToken);
+        return [.. activeUsers, .. holders.Select(h => h.Key)];
+    }
+
+    // Adım başına onaycı kullanıcılar (anahtar adım kimliği); bütün adımların kişi, rol ve vekâletleri tek turda okunur.
+    private async Task<Dictionary<Guid, List<Guid>>> ApproversAsync(
+        TenantContext tenant, IReadOnlyList<ApprovalRequestStep> steps, bool withDelegates, CancellationToken cancellationToken)
+    {
+        List<Guid> users = [.. steps.SelectMany(s => new[] { s.ApproverUserId, s.EscalatedAt is null ? null : s.EscalationUserId }).OfType<Guid>().Distinct()];
+        List<Guid> roles = [.. steps.SelectMany(s => new[] { s.ApproverRoleId, s.EscalatedAt is null ? null : s.EscalationRoleId }).OfType<Guid>().Distinct()];
+        HashSet<Guid> activeUsers = [.. await ActiveUsersAsync(tenant, users, cancellationToken)];
+        ILookup<Guid, Guid> holders = await permissions.GetActiveRoleHolderUserIdsAsync(tenant.TenantId, roles, cancellationToken);
+
+        List<Guid> principals = withDelegates ? [.. steps.Select(s => s.ApproverUserId).OfType<Guid>().Distinct()] : [];
+        DateTimeOffset now = time.GetUtcNow();
+        ILookup<Guid, Guid> delegates = (await db.ApprovalDelegations.AsNoTracking()
+                .Where(d => principals.Contains(d.PrincipalUserId) && d.RevokedAt == null && d.StartsAt <= now && d.EndsAt > now)
+                .Select(d => new { d.PrincipalUserId, d.DelegateUserId })
+                .ToListAsync(cancellationToken))
+            .ToLookup(d => d.PrincipalUserId, d => d.DelegateUserId);
+
+        IEnumerable<Guid> Resolve(Guid? userId, Guid? roleId) =>
+            userId is { } id ? (activeUsers.Contains(id) ? [id] : [])
+            : roleId is { } role ? holders[role]
+            : [];
+
+        return steps.ToDictionary(s => s.Id, s =>
+        {
+            IEnumerable<Guid> approvers = Resolve(s.ApproverUserId, s.ApproverRoleId);
+            if (s.EscalatedAt is not null)
+            {
+                approvers = approvers.Concat(Resolve(s.EscalationUserId, s.EscalationRoleId));
+            }
+
+            if (s.ApproverUserId is { } principal)
+            {
+                approvers = approvers.Concat(delegates[principal]);
+            }
+
+            return approvers.Distinct().ToList();
+        });
+    }
+
+    private Task<List<Guid>> ActiveUsersAsync(TenantContext tenant, IReadOnlyList<Guid> userIds, CancellationToken cancellationToken) =>
+        db.Memberships.AsNoTracking()
+            .Where(m => m.TenantId == tenant.TenantId && m.Status == MembershipStatus.Active && userIds.Contains(m.UserId))
             .Select(m => m.UserId).ToListAsync(cancellationToken);
-        List<Guid> activeRoles = await (
-            from assignment in db.MembershipRoles.AsNoTracking()
-            join member in db.Memberships.AsNoTracking() on assignment.MembershipId equals member.Id
-            where roles.Contains(assignment.RoleId) && member.Status == MembershipStatus.Active
-            select assignment.RoleId).Distinct().ToListAsync(cancellationToken);
-        return [.. activeUsers, .. activeRoles];
-    }
-
-    private async Task<List<Guid>> ApproversAsync(TenantContext tenant, ApprovalRequestStep step, bool withDelegates, CancellationToken cancellationToken)
-    {
-        List<Guid> approvers = await ResolveAsync(tenant, step.ApproverUserId, step.ApproverRoleId, cancellationToken);
-        if (step.EscalatedAt is not null)
-        {
-            approvers.AddRange(await ResolveAsync(tenant, step.EscalationUserId, step.EscalationRoleId, cancellationToken));
-        }
-
-        if (withDelegates && step.ApproverUserId is { } principal)
-        {
-            DateTimeOffset now = time.GetUtcNow();
-            approvers.AddRange(await db.ApprovalDelegations.AsNoTracking()
-                .Where(d => d.PrincipalUserId == principal && d.RevokedAt == null && d.StartsAt <= now && d.EndsAt > now)
-                .Select(d => d.DelegateUserId).ToListAsync(cancellationToken));
-        }
-
-        return [.. approvers.Distinct()];
-    }
-
-    private async Task<List<Guid>> ResolveAsync(TenantContext tenant, Guid? userId, Guid? roleId, CancellationToken cancellationToken)
-    {
-        if (userId is { } id)
-        {
-            return await db.Memberships.AsNoTracking()
-                .Where(m => m.TenantId == tenant.TenantId && m.UserId == id && m.Status == MembershipStatus.Active)
-                .Select(m => m.UserId).ToListAsync(cancellationToken);
-        }
-
-        return roleId is null ? [] : await (
-            from assignment in db.MembershipRoles.AsNoTracking()
-            join member in db.Memberships.AsNoTracking() on assignment.MembershipId equals member.Id
-            where assignment.RoleId == roleId && member.Status == MembershipStatus.Active
-            select member.UserId).ToListAsync(cancellationToken);
-    }
 
     private async Task<string> UserNameAsync(Guid userId, CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.DisplayName).SingleOrDefaultAsync(cancellationToken) ?? "—";
@@ -1031,9 +1049,11 @@ internal sealed class ApprovalService(
     {
         string? link = recipients.Link(CenterPath(request));
         HashSet<Guid> sent = [request.RequesterId];
-        foreach (ApprovalRequestStep step in steps.Where(s => s.Status == ApprovalStepStatus.Active))
+        List<ApprovalRequestStep> active = [.. steps.Where(s => s.Status == ApprovalStepStatus.Active)];
+        Dictionary<Guid, List<Guid>> approvers = await ApproversAsync(tenant, active, withDelegates: true, cancellationToken);
+        foreach (ApprovalRequestStep step in active)
         {
-            foreach (Guid userId in await ApproversAsync(tenant, step, withDelegates: true, cancellationToken))
+            foreach (Guid userId in approvers[step.Id])
             {
                 if (!sent.Add(userId))
                 {

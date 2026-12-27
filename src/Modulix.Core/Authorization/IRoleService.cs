@@ -149,7 +149,7 @@ public interface IRoleService
     Task EnsureActorMayAssignRolesAsync(Guid actingMembershipId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Üyeliğin etkin rol kimlikleri: doğrudan, departman ve ekip üzerinden gelenler (menü düzeni, ADR-0068). Atama ve yönetici
+    /// Üyeliğin etkin rol kimlikleri: doğrudan, departman ve ekip üzerinden gelenler (menü düzeni, ADR-0068; rol onaycısı, ADR-0027). Atama ve yönetici
     /// kararı için kullanılmaz; onlar doğrudan atamaya bakar (<see cref="GetMembershipRolesAsync"/>).
     /// </summary>
     Task<IReadOnlyList<Guid>> GetEffectiveRoleIdsAsync(Guid membershipId, CancellationToken cancellationToken);

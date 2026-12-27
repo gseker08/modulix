@@ -436,7 +436,60 @@ internal sealed class MembershipPermissions
 
     /// <summary>Üyeliğin etkin rolleri (doğrudan, departman, ekip); doğrudan atanmamış sistem rolü yetki vermediği için hariçtir.</summary>
     public async Task<IReadOnlyList<Guid>> GetEffectiveRoleIdsAsync(Guid membershipId, CancellationToken cancellationToken) =>
-        [.. (await LoadRolesAsync(membershipId, cancellationToken))
-            .Where(r => !r.IsSystem || r.Source == RoleSourceKind.Direct)
-            .Select(r => r.Id)];
+        [.. (await LoadRolesAsync(membershipId, cancellationToken)).Where(IsEffective).Select(r => r.Id)];
+
+    /// <summary>
+    /// <see cref="GetEffectiveRoleIdsAsync"/>'in tersi (rol onaycısı, ADR-0027): rol kimliğinden o role etkin olarak sahip olan
+    /// kullanıcılara. Yalnızca bu firmanın etkin üyeleri sayılır (destek ve pasif üyelik değil). Atamaların dokunabileceği üyelikler
+    /// geniş tutularak toplanır, kimin role gerçekten sahip olduğuna <see cref="GetRolesAsync"/> karar verir; böylece devralma kuralı
+    /// tek yerdedir. Sorgu sayısı rol ve üye sayısından bağımsızdır.
+    /// </summary>
+    public async Task<ILookup<Guid, Guid>> GetActiveRoleHolderUserIdsAsync(
+        Guid tenantId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken)
+    {
+        if (roleIds.Count == 0)
+        {
+            return Enumerable.Empty<Guid>().ToLookup(id => id);
+        }
+
+        var candidates = await db.MembershipRoles.AsNoTracking()
+            .Where(a => roleIds.Contains(a.RoleId))
+            .Select(a => a.MembershipId)
+            .Union(
+                from assignment in db.TeamRoles.AsNoTracking()
+                join member in db.TeamMembers.AsNoTracking() on assignment.TeamId equals member.TeamId
+                where roleIds.Contains(assignment.RoleId)
+                select member.MembershipId)
+            .ToListAsync(cancellationToken);
+
+        var ownerPaths = await (
+            from assignment in db.BusinessUnitRoles.AsNoTracking()
+            join owner in db.BusinessUnits.AsNoTracking() on assignment.BusinessUnitId equals owner.Id
+            where roleIds.Contains(assignment.RoleId)
+            select owner.Path)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        if (ownerPaths.Count > 0)
+        {
+            var units = await db.BusinessUnits.AsNoTracking().Select(u => new { u.Id, u.Path }).ToListAsync(cancellationToken);
+            var unitIds = units.Where(u => ownerPaths.Any(p => u.Path.StartsWith(p, StringComparison.Ordinal))).Select(u => u.Id).ToList();
+            candidates.AddRange(await db.BusinessUnitMembers.AsNoTracking()
+                .Where(m => unitIds.Contains(m.BusinessUnitId))
+                .Select(m => m.MembershipId)
+                .ToListAsync(cancellationToken));
+        }
+
+        // Üyelikler platform tablosudur (RLS dışı): firma süzgeci zorunludur.
+        var members = await db.Memberships.AsNoTracking()
+            .Where(m => m.TenantId == tenantId && m.Status == MembershipStatus.Active && candidates.Contains(m.Id))
+            .Select(m => new { m.Id, m.UserId })
+            .ToListAsync(cancellationToken);
+        var roles = await GetRolesAsync([.. members.Select(m => m.Id)], cancellationToken);
+        return members
+            .SelectMany(m => roles[m.Id].Where(r => IsEffective(r) && roleIds.Contains(r.Id)).Select(r => (RoleId: r.Id, m.UserId)))
+            .ToLookup(h => h.RoleId, h => h.UserId);
+    }
+
+    /// <summary>Doğrudan atanmamış sistem rolü yetki vermez.</summary>
+    private static bool IsEffective(GrantingRole role) => !role.IsSystem || role.Source == RoleSourceKind.Direct;
 }
