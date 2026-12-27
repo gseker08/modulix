@@ -46,3 +46,8 @@
 - **Paylaşım ve şablon hedefi olarak departman ekibi.** Rapor paylaşımı ve şablon görünürlüğü ekip üyeliğini okur ve departman
   ekibini de hedef olarak sunar. Bu bilinçli bir seçimdir (hedefi yetkili kullanıcı kendisi seçer); kayıt kapsamı (`Team`)
   bundan etkilenmez. Sonuç: departman değiştiren kullanıcı, departman ekibiyle paylaşılmış rapor ve şablonları da değiştirir.
+
+## Ek: ekip rollerinin kaynağı (27.12.2026)
+
+Ekipten gelen rol kaynağıyla ayrılır: elle kurulan ekipte "Ekip: <ad>", departman ekibinde "Departman ekibi: <departman>". Ekip adı
+departman adı olarak sunulmaz. Menü düzeni ekip rollerini de sayar; gösterim ve maskeleme kuralı ADR-0026 ekindedir.

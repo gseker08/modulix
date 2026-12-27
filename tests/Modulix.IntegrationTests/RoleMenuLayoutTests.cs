@@ -7,6 +7,7 @@ using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Access;
 using Modulix.Shared.Auth;
+using Modulix.Shared.Users;
 using static Modulix.Core.Modules.CoreModule.Permissions;
 
 namespace Modulix.IntegrationTests;
@@ -169,6 +170,68 @@ public class RoleMenuLayoutTests(ModulixApiFactory factory) : IClassFixture<Modu
         Assert.Equal(HttpStatusCode.NoContent, (await clientA.DeleteAsync($"/api/roles/{roleA}")).StatusCode);
         using var check = factory.OpenScope(tenantA);
         Assert.False(await check.ServiceProvider.GetRequiredService<ModulixDbContext>().RoleMenuItems.AnyAsync());
+    }
+
+    [Fact]
+    public async Task Inherited_department_and_team_roles_shape_the_members_menu_until_the_membership_ends()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        var admin = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        var member = await factory.CreateUserAsync(tenant);
+        var membershipId = await factory.GetMembershipIdAsync(member.Id, tenant.Id);
+        using var client = await LoginAsync(admin);
+        var root = (await client.GetFromJsonAsync<List<BusinessUnitDto>>("/api/business-units"))!.Single(u => u.ParentId is null);
+        var createdUnit = await client.PostAsJsonAsync(
+            "/api/business-units", new CreateBusinessUnitRequest(root.Id, "Bayi", null, BusinessUnitKindLabels.Dealer));
+        var unit = (await createdUnit.Content.ReadFromJsonAsync<BusinessUnitDetailDto>())!.Unit;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(
+            $"/api/users/{membershipId}/business-unit", new SetMembershipBusinessUnitRequest(unit.Id))).StatusCode);
+
+        var own = await RoleWithLayoutAsync(client, "Departman rolü");
+        var parent = await RoleWithLayoutAsync(client, "Üst departman rolü");
+        var team = await RoleWithLayoutAsync(client, "Ekip rolü");
+        var unitTeam = await RoleWithLayoutAsync(client, "Departman ekibi rolü");
+        await PutOkAsync(client, $"/api/business-units/{unit.Id}/roles", new SetBusinessUnitRolesRequest([new(own, false)]));
+        await PutOkAsync(client, $"/api/business-units/{root.Id}/roles", new SetBusinessUnitRolesRequest([new(parent, true)]));
+        var manual = (await (await client.PostAsJsonAsync("/api/teams", new SaveTeamRequest("Menü ekibi", null))).Content.ReadFromJsonAsync<TeamDetailDto>())!;
+        await PutOkAsync(client, $"/api/teams/{manual.Id}/members", new SetTeamMembersRequest([membershipId]));
+        await PutOkAsync(client, $"/api/teams/{manual.Id}/roles", new SetTeamRolesRequest([team]));
+        var departmentTeam = (await client.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!.Single(x => x.BusinessUnitId == unit.Id);
+        await PutOkAsync(client, $"/api/teams/{departmentTeam.Id}/roles", new SetTeamRolesRequest([unitTeam]));
+
+        using var memberClient = await LoginAsync(member);
+        var access = (await memberClient.GetFromJsonAsync<MyAccessResponse>("/api/tenant/access"))!;
+        Assert.False(access.IsAdministrator);
+        Guid[] all = [own, parent, team, unitTeam];
+        Assert.Equal(all.Order(), access.RoleIds.Order());
+        Assert.Equal(all.Order(), access.MenuLayout.Select(r => r.RoleId).Order());
+
+        // Üyelik kalkınca rol ve menü satırı da kalkar; departman değişince departman ve departman ekibi rolleri gider.
+        await PutOkAsync(client, $"/api/teams/{manual.Id}/members", new SetTeamMembersRequest([]));
+        access = (await memberClient.GetFromJsonAsync<MyAccessResponse>("/api/tenant/access"))!;
+        Assert.DoesNotContain(team, access.RoleIds);
+        Assert.DoesNotContain(access.MenuLayout, r => r.RoleId == team);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(
+            $"/api/users/{membershipId}/business-unit", new SetMembershipBusinessUnitRequest(root.Id))).StatusCode);
+        access = (await memberClient.GetFromJsonAsync<MyAccessResponse>("/api/tenant/access"))!;
+        Assert.Equal([parent], access.RoleIds);
+        Assert.Equal(parent, Assert.Single(access.MenuLayout).RoleId);
+    }
+
+    private static async Task<Guid> RoleWithLayoutAsync(HttpClient client, string name)
+    {
+        var created = await client.PostAsJsonAsync("/api/roles", new SaveRoleRequest(name, [], RecordScope.Own, RoleAssignLevel.All));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<RoleDto>())!.Id;
+        await PutOkAsync(client, $"/api/roles/{id}/menu", new SaveRoleMenuRequest([new("crm.leads", 1, true)]));
+        return id;
+    }
+
+    private static async Task PutOkAsync<T>(HttpClient client, string path, T body)
+    {
+        var response = await client.PutAsJsonAsync(path, body);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
     }
 
     private async Task<(HttpClient Client, Guid TenantId, Guid RoleId)> ManagerWithRoleAsync()

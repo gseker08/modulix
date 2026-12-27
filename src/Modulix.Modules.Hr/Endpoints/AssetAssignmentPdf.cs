@@ -1,3 +1,4 @@
+using Modulix.Core.Contracts.Records;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -38,6 +39,18 @@ public static class AssetAssignmentPdf
     {
         // QuestPDF Community lisansı (docs/adr/0019-teklif-yonetimi.md).
         QuestPDF.Settings.License = LicenseType.Community;
+    }
+
+    /// <summary>
+    /// Tutanaktaki sicil ve unvan. Tutanağı gören kişi çalışan kartını kendi kayıt kapsamında görmeyebilir; yalnız sorumlu kapsamı atlanır
+    /// (ADR-0082). Çalışan okuma izni yoksa ya da alan gizliyse değer boş kalır.
+    /// </summary>
+    public static async Task<(string? EmployeeNumber, string? JobTitle)> EmployeeFieldsAsync(
+        IRecordPipeline pipeline, Guid employeeId, CancellationToken cancellationToken)
+    {
+        var card = await pipeline.GetIgnoringOwnerScopeAsync(new RecordRef(HrModule.Entities.Employee, employeeId), cancellationToken);
+        var values = card.Value?.Values;
+        return (values?["employeeNumber"]?.GetValue<string>(), values?["jobTitle"]?.GetValue<string>());
     }
 
     public static byte[] Render(AssetAssignmentPdfModel model) => Document.Create(container => container.Page(page =>

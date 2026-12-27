@@ -68,6 +68,42 @@ public partial class UserManagementTests(ModulixApiFactory factory) : IClassFixt
     }
 
     [Fact]
+    public async Task Saving_the_cards_roles_does_not_turn_inherited_roles_into_direct_assignments()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        var admin = await factory.CreateUserAsync(tenant);
+        var member = await factory.CreateUserAsync(tenant);
+        await MakeAdministratorsAsync(tenant.Id, admin);
+        var direct = await factory.CreateRoleAsync(tenant.Id, ["crm.companies.read"], member);
+        var membershipId = await factory.GetMembershipIdAsync(member.Id, tenant.Id);
+        using var client = await LoginAsync(admin);
+        var teamRole = await (await client.PostAsJsonAsync(
+            "/api/roles", new SaveRoleRequest("Ekip rolü", [], Shared.Access.RecordScope.Own, Shared.Access.RoleAssignLevel.Team)))
+            .Content.ReadFromJsonAsync<RoleDto>();
+        var team = await (await client.PostAsJsonAsync("/api/teams", new SaveTeamRequest("Ekip", null)))
+            .Content.ReadFromJsonAsync<TeamDetailDto>();
+        Assert.True((await client.PutAsJsonAsync($"/api/teams/{team!.Id}/members", new SetTeamMembersRequest([membershipId]))).IsSuccessStatusCode);
+        Assert.True((await client.PutAsJsonAsync($"/api/teams/{team.Id}/roles", new SetTeamRolesRequest([teamRole!.Id]))).IsSuccessStatusCode);
+
+        // Kart rolleri olduğu gibi geri gönderir: yalnızca doğrudan olanlar.
+        var card = (await client.GetFromJsonAsync<UserDto>($"/api/users/{membershipId}"))!;
+        Assert.Equal([direct.Id], card.Roles.Select(r => r.Id));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(
+            $"/api/memberships/{membershipId}/roles", new SetMembershipRolesRequest([.. card.Roles.Select(r => r.Id)]))).StatusCode);
+        var assigned = (await client.GetFromJsonAsync<List<RoleDto>>($"/api/memberships/{membershipId}/roles"))!;
+        Assert.Equal([direct.Id], assigned.Select(r => r.Id));
+
+        // Rol süzgeci yalnızca doğrudan atamaya bakar.
+        Assert.Equal(0, (await client.GetFromJsonAsync<UserPageResponse>($"/api/users?roleId={teamRole.Id}"))!.TotalCount);
+        var csv = await client.GetStringAsync("/api/users/export");
+        Assert.Contains("Devralınan roller", csv);
+        Assert.Contains("Ekip rolü (Ekip: Ekip)", csv);
+
+        Assert.True((await client.PutAsJsonAsync($"/api/teams/{team.Id}/members", new SetTeamMembersRequest([]))).IsSuccessStatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<UserDto>($"/api/users/{membershipId}"))!.InheritedRoles!);
+    }
+
+    [Fact]
     public async Task User_management_requires_permission()
     {
         var tenant = await factory.CreateTenantAsync();

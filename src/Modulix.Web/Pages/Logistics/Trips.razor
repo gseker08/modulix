@@ -109,6 +109,7 @@
         ("ready", Texts.Get("logistics.trips.view.ready"), "check", "ready"),
         ("road", Texts.Get("logistics.trips.view.road"), "truck", "inProgress"),
         ("closed", Texts.Get("logistics.trips.view.closed"), "check-circle", "completed,cancelled"),
+        (LogisticsOwnership.MineView, Texts.Get("logistics.trips.view.mine"), "user", null),
         ("all", Texts.Get("logistics.trips.view.all"), "list", null),
     ];
 
@@ -124,6 +125,7 @@
     private string? search;
     private string view = Views[0].Key;
     private string? status;
+    private bool mine;
     private string? company;
     private bool filtersOpen;
 
@@ -151,6 +153,7 @@
             new("driver", Texts.Get("logistics.trips.col.driver"), "user"),
             new("carrier", Texts.Get("logistics.trips.col.carrier"), "building", DefaultVisible: false),
             new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+            new("owner", Texts.Get("common.field.owner"), "user"),
             .. (Session.HasMultipleCompanies ? new GridColumnDef[] { new(LogisticsCompanyColumn.Key, Texts.Get("logistics.list.company"), "building") } : []),
             .. Lookups.FieldsOf(LogisticsAccess.TripEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList)),
         ]);
@@ -167,12 +170,14 @@
         {
             grid.Apply(saved);
             status = GridFilters.Parse(saved.Filters).GetValueOrDefault("status");
+            mine = GridFilters.Parse(saved.Filters).GetValueOrDefault("ownerId") == LogisticsOwnership.Me;
             company = LogisticsCompanyColumn.FromView(Session.Companies, GridFilters.Parse(saved.Filters).GetValueOrDefault("companyId"));
         }
         else
         {
             grid.Reset();
             status = Views.FirstOrDefault(v => v.Key == key).Status;
+            mine = key == LogisticsOwnership.MineView;
             company = null;
         }
 
@@ -187,7 +192,7 @@
 
     private Task ColumnsChanged() => Task.CompletedTask;
 
-    private string? CurrentFilters => GridFilters.Build(status is { } s ? ("status", s) : null, company is { Length: > 0 } c ? ("companyId", c) : null);
+    private string? CurrentFilters => GridFilters.Build(mine ? ("ownerId", LogisticsOwnership.Me) : null, status is { } s ? ("status", s) : null, company is { Length: > 0 } c ? ("companyId", c) : null);
 
     private void StartNaming() => views.StartNaming(true);
 
@@ -230,7 +235,7 @@
             url += $"&status={Uri.EscapeDataString(status)}";
         }
 
-        url += LogisticsCompanyColumn.Query(company);
+        url += LogisticsOwnership.Query(mine) + LogisticsCompanyColumn.Query(company);
 
         var result = await Api.GetAsync<RecordPageResponse>(url);
         page = result.Value;
@@ -254,6 +259,7 @@
         "vehicle" => @<text>@Vehicle(record)</text>,
         "driver" => @<text>@Driver(record)</text>,
         "carrier" => @<text>@WarehouseLabels.NameOf(carriers, WarehouseLabels.Id(record, "carrierPartyId"))</text>,
+        "owner" => @<OwnerCell Name="@Lookups.MemberName(WarehouseLabels.Id(record, "ownerId"))" />,
         "company" => @<text>@LogisticsCompanyColumn.NameOf(Session, record)</text>,
         "status" => @<span class="badge @LogisticsLabels.TripStatusBadge(WarehouseLabels.Text(record, "status"))">@LogisticsLabels.TripStatus(WarehouseLabels.Text(record, "status"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(LogisticsAccess.TripEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>

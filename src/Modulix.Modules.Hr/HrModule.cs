@@ -98,6 +98,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
         public const string PayrollPeriod = "hr.payroll-period";
         public const string PayrollLine = "hr.payroll-line";
         public const string PayrollLineItem = "hr.payroll-line-item";
+        public const string PayrollPayment = "hr.payroll-payment";
     }
 
     public static class Lists
@@ -394,7 +395,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
             ["year"] = "Yıl", ["month"] = "Ay", ["status"] = "Durum", ["notes"] = "Notlar", ["lockedAt"] = "Kilit zamanı",
             ["parameterSetId"] = "Mevzuat tablosu", ["cancelReason"] = "İptal gerekçesi",
             ["paidOn"] = "Ödeme tarihi", ["paymentMethod"] = "Ödeme yöntemi", ["journalRequestedAt"] = "Fiş üretme zamanı",
-            ["paymentUndoReason"] = "Ödeme geri alma gerekçesi",
+            ["paymentUndoReason"] = "Ödeme geri alma gerekçesi", ["paymentRevision"] = "Ödeme sürümü",
         }, "year")
         {
             References = new Dictionary<string, string> { ["parameterSetId"] = Entities.PayrollParameterSet },
@@ -408,6 +409,25 @@ public sealed class HrModule : IModule, IModuleEndpoints
                 ["paymentMethod"] = new Dictionary<string, string>
                 {
                     [Domain.PayrollPeriod.PaymentMethods.Bank] = "Banka", [Domain.PayrollPeriod.PaymentMethods.Cash] = "Kasa",
+                },
+            },
+        },
+        new(Entities.PayrollPayment, "Bordro ödemesi", Permissions.PayrollView, new Dictionary<string, string>
+        {
+            ["periodId"] = "Dönem", ["paidOn"] = "Ödeme tarihi", ["method"] = "Ödeme yöntemi", ["peopleCount"] = "Kişi sayısı",
+            ["status"] = "Durum", ["cancelReason"] = "Geri alma gerekçesi",
+        }, "paidOn")
+        {
+            References = new Dictionary<string, string> { ["periodId"] = Entities.PayrollPeriod },
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["method"] = new Dictionary<string, string>
+                {
+                    [Domain.PayrollPeriod.PaymentMethods.Bank] = "Banka", [Domain.PayrollPeriod.PaymentMethods.Cash] = "Kasa",
+                },
+                ["status"] = new Dictionary<string, string>
+                {
+                    [Domain.PayrollPayment.Statuses.Active] = "Geçerli", [Domain.PayrollPayment.Statuses.Cancelled] = "Geri alındı",
                 },
             },
         },
@@ -573,7 +593,10 @@ public sealed class HrModule : IModule, IModuleEndpoints
 
     IReadOnlyList<LookupDefinition> IModule.Lookups => HrLookupDefinitions.All;
 
-    /// <summary>Özlük belgeleri (iş sözleşmesi, sağlık raporu, diploma, sertifika...) Core süreli belgesidir (ADR-0038 K3); çalışan kartında yönetilir.</summary>
+    /// <summary>
+    /// Özlük belgeleri (iş sözleşmesi, sağlık raporu, diploma, sertifika...) Core süreli belgesidir (ADR-0038 K3); çalışan kartında yönetilir.
+    /// Tümünü okumak çalışan okumaya ek olarak özlük izni ister; kartın bağlı kullanıcısı yalnızca kendi belgelerini okur (ADR-0079).
+    /// </summary>
     IReadOnlyList<CredentialOwner> IModule.CredentialOwners { get; } =
     [
         new(Entities.Employee, CredentialCategories.Employee, "Çalışan", Permissions.EmployeesRead),
@@ -699,6 +722,7 @@ public sealed class HrModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, PayrollPeriodRecordStore>();
         services.AddScoped<IRecordStore, PayrollLineRecordStore>();
         services.AddScoped<IRecordStore, PayrollLineItemRecordStore>();
+        services.AddScoped<IRecordStore, PayrollPaymentRecordStore>();
         services.AddScoped<IPayrollWorkflow, PayrollWorkflow>();
         services.AddScoped<HrAutomationRecordSource>();
         services.AddScoped<Automation.StartChecklistAction>();

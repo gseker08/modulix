@@ -101,17 +101,21 @@
                                 <span>@LogisticsLabels.Route(shipment)</span>
                                 <span class="badge @LogisticsLabels.CargoStatusBadge(WarehouseLabels.Text(shipment, "status"))">@LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, WarehouseLabels.Text(shipment, "status"))</span>
                             }
-                            else
+                            else if (shipmentId is null)
                             {
                                 <span class="text-muted">@Texts.Get("logistics.trip-stops.intermediate")</span>
                             }
+                            else
+                            {
+                                <span>—</span>
+                            }
                         </td>
                         <td class="row-menu-cell actions">
-                            @if (CanWrite && Planning && shipmentId is { } assigned)
+                            @if (CanWrite && Planning && shipment is not null && shipmentId is { } assigned)
                             {
                                 <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => UnassignAsync(assigned)">@Texts.Get("logistics.trip-stops.unassign")</button>
                             }
-                            else if (CanWrite && Planning)
+                            else if (CanWrite && Planning && shipmentId is null)
                             {
                                 <ConfirmAction Disabled="@busy" OnConfirm="() => RemoveStopAsync(stop)">@Texts.Get("logistics.trip-stops.remove")</ConfirmAction>
                             }
@@ -125,12 +129,18 @@
             </tbody>
         </table>
     }
+
+    @if (stops is not null && shipmentsLoaded && LogisticsOwnership.HiddenShipments(ShipmentCount, shipments) is var hidden && hidden > 0)
+    {
+        <p class="text-muted" role="status">@Texts.Get("logistics.trip-stops.hidden-shipments", hidden)</p>
+    }
 </section>
 
 @code {
     private List<RecordResponse>? stops;
     private List<RecordResponse> shipments = [];
     private List<RecordResponse> pending = [];
+    private bool shipmentsLoaded;
     private Guid? pickShipment;
     private NewStop newStop = new();
     private IReadOnlyDictionary<string, string[]>? errors;
@@ -141,6 +151,9 @@
     [Parameter, EditorRequired] public RecordResponse Trip { get; set; } = default!;
 
     [Parameter] public bool CanWrite { get; set; }
+
+    /// <summary>Seferin kapsamsız sevkiyat sayısı (uygunluk denetiminden); bilinmiyorsa <c>null</c>.</summary>
+    [Parameter] public int? ShipmentCount { get; set; }
 
     /// <summary>Durak ya da sevkiyat değişti (uygunluk denetimi yenilenir).</summary>
     [Parameter] public EventCallback Changed { get; set; }
@@ -181,6 +194,8 @@
 
         var onTrip = await Api.GetAsync<RecordPageResponse>($"/api/records/{LogisticsAccess.ShipmentEntityKey}?tripId={Trip.Id}&pageSize=200");
         shipments = onTrip.Value?.Items.ToList() ?? [];
+        // Sevkiyat okunamıyorsa (izin yok ya da hata) ya da liste sayfaya sığmadıysa "kapsam dışı" denmez (sayı yanlış çıkardı).
+        shipmentsLoaded = onTrip.Value is not null && onTrip.Value.TotalCount <= onTrip.Value.Items.Count;
 
         if (Planning && CanWrite)
         {

@@ -63,6 +63,23 @@
         line-height: 1.15;
     }
 
+/* Telefonda iki sütunlu kartın metni (uzun tutar) simgenin yanına sığmaz: simge üstte, metin altta, tutar gerekirse satır kırar. */
+@media (max-width: 575.98px) {
+    .stat-card.kpi-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--mx-space-2);
+    }
+
+    .stat-card .kpi-text {
+        width: 100%;
+    }
+
+        .stat-card .kpi-text strong {
+            overflow-wrap: anywhere;
+        }
+}
+
 @media (min-width: 992px) {
     .kpi-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));

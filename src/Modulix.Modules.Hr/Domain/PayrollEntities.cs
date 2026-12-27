@@ -127,14 +127,20 @@ public sealed class PayrollPeriod : HrCompanyScopedEntity
 
     public string? CancelReason { get; internal set; }
 
-    /// <summary>Maaşların ödendiği gün; doluysa dönem ödenmiştir (durum kilitli kalır).</summary>
+    /// <summary>
+    /// Özet: dönemin tamamı ödendiyse en geç ödeme günü, aksi halde boş (durum kilitli kalır). Ödeme kaydı olmadan dolu olan eski dönem tek
+    /// "tam ödeme" sayılır.
+    /// </summary>
     public DateOnly? PaidOn { get; internal set; }
 
-    /// <summary>Ödeme yöntemi (<see cref="PaymentMethods"/>).</summary>
+    /// <summary>Özet: dönemi tamamlayan son ödemenin yöntemi (<see cref="PaymentMethods"/>).</summary>
     public string? PaymentMethod { get; internal set; }
 
-    /// <summary>Son ödeme geri almanın gerekçesi; dönem yeniden ödendiğinde temizlenir (denetim farkında görünür).</summary>
+    /// <summary>Son ödeme geri almanın gerekçesi; yeni ödemede temizlenir (denetim farkında görünür).</summary>
     public string? PaymentUndoReason { get; internal set; }
+
+    /// <summary>Her ödeme ve geri almada artar: ödenme özeti değişmese de dönemin sürümü değişsin (eşzamanlılık, 409).</summary>
+    public int PaymentRevision { get; internal set; }
 
     /// <summary>Komutla en son eksik muhasebe fişi üretildiği an.</summary>
     public DateTimeOffset? JournalRequestedAt { get; internal set; }
@@ -231,6 +237,46 @@ public sealed class PayrollLineItem : HrCompanyScopedEntity
     public string Kind { get; internal set; } = Kinds.Addition;
 
     public string Description { get; internal set; } = string.Empty;
+
+    public decimal Amount { get; internal set; }
+}
+
+/// <summary>
+/// Kilitli dönemin bir maaş ödemesi (toplu ya da seçili çalışanlara, kısmi olabilir). Tutar taşımaz (denetime ve olaylara gitmesin); tutarlar
+/// <see cref="PayrollPaymentLine"/> satırlarındadır. Düzenlenmez ve silinmez; yalnız bütünüyle geri alınır.
+/// </summary>
+public sealed class PayrollPayment : HrCompanyScopedEntity
+{
+    public static class Statuses
+    {
+        public const string Active = "active";
+        public const string Cancelled = "cancelled";
+
+        public static IReadOnlyList<string> All { get; } = [Active, Cancelled];
+    }
+
+    public Guid PeriodId { get; internal set; }
+
+    public DateOnly PaidOn { get; internal set; }
+
+    /// <summary>Ödeme yöntemi (<see cref="PayrollPeriod.PaymentMethods"/>).</summary>
+    public string Method { get; internal set; } = PayrollPeriod.PaymentMethods.Bank;
+
+    public int PeopleCount { get; internal set; }
+
+    public string Status { get; internal set; } = Statuses.Active;
+
+    public string? CancelReason { get; internal set; }
+}
+
+/// <summary>Ödemenin bordro satırı başına tutarı (iç tablo: yalnız ödeme iş akışı yazar).</summary>
+public sealed class PayrollPaymentLine : HrCompanyScopedEntity
+{
+    public Guid PaymentId { get; internal set; }
+
+    public Guid PeriodId { get; internal set; }
+
+    public Guid PayrollLineId { get; internal set; }
 
     public decimal Amount { get; internal set; }
 }

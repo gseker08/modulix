@@ -58,7 +58,7 @@ internal sealed class LogisticsStoreContext(
     /// </summary>
     public IQueryable<TEntity> ScopedSet<TEntity>()
         where TEntity : LogisticsEntityBase =>
-        LogisticsCompanyScope.Restrict(data.Set<TEntity>().AsNoTracking(), LogisticsCompanyScope.Visible(companies.Current));
+        LogisticsCompanyScope.ScopedSet<TEntity>(data, companies.Current);
 
     public IChoiceLists ChoiceLists => choiceLists;
 

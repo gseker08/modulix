@@ -2,8 +2,8 @@ namespace Modulix.Shared.Hr;
 
 /// <summary>
 /// İnsan Kaynakları modülünün izin, kayıt türü, liste ve lookup anahtarları (arayüz için); sunucudaki <c>HrModule</c> ile aynıdır (birim testle
-/// denetlenir). Çalışan kartları genel kayıt uçlarından (<c>/api/records/hr.employee</c>) okunur ve yazılır; rehber ve organizasyon şeması
-/// aynı kayıtları okur.
+/// denetlenir). Çalışan kartları genel kayıt uçlarından (<c>/api/records/hr.employee</c>, kayıt kapsamıyla) okunur ve yazılır; rehber ve
+/// organizasyon şeması dar alanlı ayrı uçlardan okur (<see cref="HrDirectoryEntryDto"/>, ADR-0082).
 /// </summary>
 public static class HrAccess
 {
@@ -261,3 +261,17 @@ public sealed record WriteCommentRequest(string? Body);
 
 /// <summary>Kendi pusulam listesi satırı (ADR-0063 dilim 2): kilitli dönemin kendi satırı; şirket adı okunamıyorsa boştur.</summary>
 public sealed record MyPayslipDto(Guid LineId, int Year, int Month, string? CompanyName, decimal TotalGross, decimal NetPay);
+
+/// <summary>
+/// Rehber ve organizasyon şemasının bir çalışanı (ADR-0082). Alanlar beyaz listedir: sicil numarası, kullanıcı hesabı, özel alan, kişisel ve
+/// özlük alanı buraya eklenmez (çalışan kartı kayıt kapsamındadır; rehber kapsamsız okur). Gizlenen alan boş gelir.
+/// </summary>
+public sealed record HrDirectoryEntryDto(
+    Guid Id, string FullName, string? JobTitle, Guid? BusinessUnitId, string? BusinessUnitName, Guid? ManagerEmployeeId, string? Email, string? Phone,
+    bool OnLeave);
+
+/// <summary>Rehber sayfası (<c>GET /api/hr/directory</c>).</summary>
+public sealed record HrDirectoryPageDto(IReadOnlyList<HrDirectoryEntryDto> Items, int Page, int PageSize, int TotalCount);
+
+/// <summary>Organizasyon şeması (<c>GET /api/hr/org-chart</c>): ayrılmamış çalışanlar; sınır aşılırsa <see cref="Truncated"/>.</summary>
+public sealed record HrOrgChartDto(IReadOnlyList<HrDirectoryEntryDto> Items, bool Truncated);

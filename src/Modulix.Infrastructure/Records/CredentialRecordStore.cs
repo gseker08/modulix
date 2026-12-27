@@ -19,8 +19,9 @@ namespace Modulix.Infrastructure.Records;
 /// Süreli belgeler (ADR-0038 K3): <c>core.credential</c>. Belgeye erişim sahip kaydın erişimidir: sahip kayıt türünü okuyabilen o türün
 /// belgelerini görür, güncelleyebilen ekler, değiştirir ve siler (modül lisansı yazılabilir evredeyken). Okuyamadığı türün belgesi
 /// sorgudan elenir ve tekil okumada "bulunamadı"dır. Sahip türleri modüller bildirir (<see cref="ModuleCatalog.CredentialOwners"/>);
-/// türün kategorisi sahip türün kategorisiyle aynı olmalıdır. Sahip kayıt türü veri kapsamlı (sorumlu ya da şirket alanı) olamaz: o
-/// durumda satır düzeyinde sahip kapsamı gerekir ve bu depo bunu uygulamaz, açılışta değil ilk kullanımda hata verir.
+/// türün kategorisi sahip türün kategorisiyle aynı olmalıdır. Sahip kayıt deposu <see cref="ICredentialOwnerAccess"/> uygularsa belgeler
+/// sahip kimliğine göre de süzülür (ADR-0079). Uygulamayan sahip kayıt türü veri kapsamlı (sorumlu ya da şirket alanı) olamaz: o
+/// durumda satır düzeyinde sahip kapsamı gerekir ve bu depo bunu uygulayamaz, açılışta değil ilk kullanımda hata verir.
 /// </summary>
 internal sealed class CredentialRecordStore(
     ModulixDbContext db,
@@ -86,16 +87,14 @@ internal sealed class CredentialRecordStore(
 
     public async Task<RecordData?> FindAsync(Guid id, CancellationToken cancellationToken)
     {
-        var readable = await OwnerTypesAsync(RecordOperation.Read, cancellationToken);
-        var entity = await db.Credentials.AsNoTracking()
-            .SingleOrDefaultAsync(c => c.Id == id && readable.Contains(c.OwnerEntityKey), cancellationToken);
+        var source = await VisibleAsync(db.Credentials.AsNoTracking(), cancellationToken);
+        var entity = await source.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
         return entity is null ? null : ToData(entity);
     }
 
     public async Task<RecordPage> QueryAsync(RecordQuery query, CancellationToken cancellationToken)
     {
-        var readable = await OwnerTypesAsync(RecordOperation.Read, cancellationToken);
-        var source = db.Credentials.AsNoTracking().Where(c => readable.Contains(c.OwnerEntityKey));
+        var source = await VisibleAsync(db.Credentials.AsNoTracking(), cancellationToken);
         string? sort = null;
         var errors = new List<RecordFieldError>();
         foreach (var (name, value) in query.Filters ?? new Dictionary<string, string>())
@@ -178,6 +177,13 @@ internal sealed class CredentialRecordStore(
             throw Invalid("ownerId", ServerMessages.Record.NotFound);
         }
 
+        // Sahibin satır kuralı: belgeleri okunamayan sahip "bulunamadı", okunan ama yazılamayan sahip yetkisizdir.
+        if (!await IsOwnerAllowedAsync(ownerKey, ownerId, RecordOperation.Read, cancellationToken))
+        {
+            throw Invalid("ownerId", ServerMessages.Record.NotFound);
+        }
+
+        await EnsureOwnerWritableAsync(ownerKey, ownerId, RecordOperation.Create, cancellationToken);
         var entity = new Credential { OwnerEntityKey = ownerKey, OwnerId = ownerId };
         await ApplyAsync(entity, values, owner.Owner, isNew: true, cancellationToken);
         db.Credentials.Add(entity);
@@ -186,7 +192,7 @@ internal sealed class CredentialRecordStore(
 
     public async Task<RecordData?> UpdateAsync(Guid id, JsonObject values, long? expectedVersion, CancellationToken cancellationToken)
     {
-        if (await VisibleForWriteAsync(id, cancellationToken) is not { } found)
+        if (await VisibleForWriteAsync(id, RecordOperation.Update, cancellationToken) is not { } found)
         {
             return null;
         }
@@ -205,7 +211,7 @@ internal sealed class CredentialRecordStore(
 
     public async Task<bool> DeleteAsync(Guid id, long? expectedVersion, CancellationToken cancellationToken)
     {
-        if (await VisibleForWriteAsync(id, cancellationToken) is not { } found)
+        if (await VisibleForWriteAsync(id, RecordOperation.Delete, cancellationToken) is not { } found)
         {
             return false;
         }
@@ -227,7 +233,7 @@ internal sealed class CredentialRecordStore(
     {
         try
         {
-            return await VisibleForWriteAsync(id, cancellationToken) is null ? ServerMessages.Record.NotFound : null;
+            return await VisibleForWriteAsync(id, RecordOperation.Update, cancellationToken) is null ? ServerMessages.Record.NotFound : null;
         }
         catch (RecordAccessDeniedException denied)
         {
@@ -235,18 +241,50 @@ internal sealed class CredentialRecordStore(
         }
     }
 
-    /// <summary>Okunabilir sahip türündeki belge; yazma izni ya da yazılabilir lisans yoksa yetkisiz.</summary>
-    private async Task<(Credential Entity, CredentialOwner Owner)?> VisibleForWriteAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>Okunabilir belge; yazma izni, yazılabilir lisans ya da sahibin yazma kuralı yoksa yetkisiz.</summary>
+    private async Task<(Credential Entity, CredentialOwner Owner)?> VisibleForWriteAsync(
+        Guid id, RecordOperation operation, CancellationToken cancellationToken)
     {
-        var readable = await OwnerTypesAsync(RecordOperation.Read, cancellationToken);
-        var entity = await db.Credentials.SingleOrDefaultAsync(c => c.Id == id && readable.Contains(c.OwnerEntityKey), cancellationToken);
+        var source = await VisibleAsync(db.Credentials, cancellationToken);
+        var entity = await source.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (entity is null || catalog.FindCredentialOwner(entity.OwnerEntityKey) is not { } owner)
         {
             return null;
         }
 
         await EnsureWritableAsync(owner.ModuleKey, entity.OwnerEntityKey, cancellationToken);
+        await EnsureOwnerWritableAsync(entity.OwnerEntityKey, entity.OwnerId, operation, cancellationToken);
         return (entity, owner.Owner);
+    }
+
+    /// <summary>Okunabilir sahip türlerindeki ve sahibin satır kuralına uyan belgeler.</summary>
+    private async Task<IQueryable<Credential>> VisibleAsync(IQueryable<Credential> source, CancellationToken cancellationToken)
+    {
+        var readable = await OwnerTypesAsync(cancellationToken);
+        source = source.Where(c => readable.Contains(c.OwnerEntityKey));
+        foreach (var key in readable)
+        {
+            if (OwnerStore(key) is ICredentialOwnerAccess scoped
+                && await scoped.OwnerIdsAsync(RecordOperation.Read, cancellationToken) is { } ids)
+            {
+                source = source.Where(c => c.OwnerEntityKey != key || ids.Contains(c.OwnerId));
+            }
+        }
+
+        return source;
+    }
+
+    private async Task<bool> IsOwnerAllowedAsync(string ownerKey, Guid ownerId, RecordOperation operation, CancellationToken cancellationToken) =>
+        OwnerStore(ownerKey) is not ICredentialOwnerAccess scoped
+        || await scoped.OwnerIdsAsync(operation, cancellationToken) is not { } ids
+        || await ids.ContainsAsync(ownerId, cancellationToken);
+
+    private async Task EnsureOwnerWritableAsync(string ownerKey, Guid ownerId, RecordOperation operation, CancellationToken cancellationToken)
+    {
+        if (!await IsOwnerAllowedAsync(ownerKey, ownerId, operation, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Credential.UpdateRequired);
+        }
     }
 
     private async Task EnsureWritableAsync(string moduleKey, string ownerKey, CancellationToken cancellationToken)
@@ -262,13 +300,13 @@ internal sealed class CredentialRecordStore(
         }
     }
 
-    /// <summary>Kullanıcının işlem izni olduğu sahip türleri (modül tenant için açık ve izin rollerinde).</summary>
-    private async Task<List<string>> OwnerTypesAsync(RecordOperation operation, CancellationToken cancellationToken)
+    /// <summary>Kullanıcının belgelerini okuyabildiği sahip türleri (modül tenant için açık ve izin rollerinde).</summary>
+    private async Task<List<string>> OwnerTypesAsync(CancellationToken cancellationToken)
     {
         var types = new List<string>();
         foreach (var (_, owner) in catalog.CredentialOwners)
         {
-            if (OwnerStore(owner.EntityKey) is not null && await access.CanAsync(owner.EntityKey, operation, cancellationToken))
+            if (OwnerStore(owner.EntityKey) is not null && await access.CanAsync(owner.EntityKey, RecordOperation.Read, cancellationToken))
             {
                 types.Add(owner.EntityKey);
             }
@@ -284,7 +322,7 @@ internal sealed class CredentialRecordStore(
             return null;
         }
 
-        if (store.UsesOwnerScope || store.CompanyField is not null)
+        if ((store.UsesOwnerScope || store.CompanyField is not null) && store is not ICredentialOwnerAccess)
         {
             throw new InvalidOperationException(
                 $"Süreli belge sahibi '{ownerKey}' veri kapsamlı bir kayıt türü; belge deposu sahip kapsamını satır düzeyinde uygulamaz.");

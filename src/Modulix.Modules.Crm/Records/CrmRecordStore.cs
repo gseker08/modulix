@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Modules;
@@ -92,6 +93,14 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
 
     Task<bool> IRecordStore.IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         IsInScopeAsync(record, owners, cancellationToken);
+
+    /// <summary>İşleme duyarlı kapsam kuralı; varsayılan işlemden bağımsız <see cref="IsInScopeAsync"/>.</summary>
+    public virtual Task<bool> IsInOwnerScopeAsync(
+        RecordData record, IReadOnlySet<Guid> owners, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        IsInScopeAsync(record, owners, cancellationToken);
+
+    /// <summary>Tür paylaşılabilir mi (ADR-0069)?</summary>
+    public virtual bool SupportsSharing => true;
 
     /// <summary>Kayıt veri kapsamında mı? Varsayılan: sorumlu alanı kapsamdaki kullanıcılardan biri.</summary>
     protected virtual Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>

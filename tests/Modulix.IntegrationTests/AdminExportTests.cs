@@ -36,7 +36,7 @@ public class AdminExportTests(ModulixApiFactory factory) : IClassFixture<Modulix
         Assert.True(bytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble()));
         string csv = Encoding.UTF8.GetString(bytes)[1..];
         string[] lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("Ad;E-posta;Departman;Roller;Durum;Son giriş", lines[0]);
+        Assert.Equal("Ad;E-posta;Departman;Roller;Durum;Son giriş;Devralınan roller", lines[0]);
         Assert.Equal(3, lines.Length);
         Assert.Contains(lines, l => l.Contains(admin.Email!) && l.Contains("Etkin"));
         // Formül başlatan ad ham yazılmaz.
@@ -106,7 +106,7 @@ public class AdminExportTests(ModulixApiFactory factory) : IClassFixture<Modulix
         string users = Encoding.UTF8.GetString(await client.GetByteArrayAsync("/api/users/export"))[1..];
         string teams = Encoding.UTF8.GetString(await client.GetByteArrayAsync("/api/teams/export"))[1..];
 
-        Assert.Equal("Name;Email;Department;Roles;Status;Last sign-in", users.Split("\r\n")[0]);
+        Assert.Equal("Name;Email;Department;Roles;Status;Last sign-in;Inherited roles", users.Split("\r\n")[0]);
         Assert.Contains(";Active;", users, StringComparison.Ordinal);
         Assert.Equal("Name;Description;Member count", teams.Split("\r\n")[0]);
     }

@@ -1,8 +1,11 @@
+using Modulix.Core.Contracts.Records;
+
 namespace Modulix.Core.Contracts.Credentials;
 
 // Süreli belge (ADR-0038 K3): araç muayenesi, sigorta, ehliyet, SRC gibi geçerlilik süresi olan belgeler Core'da tek tabloda tutulur. Belgenin
 // sahibi bir modül kaydıdır (ör. Filo aracı, Lojistik sürücüsü); hangi kayıt türünün belge taşıyabileceğini sahip modül bildirir
 // (IModule.CredentialOwners). Belgeye erişim sahip kaydın erişimidir: sahip kaydı okuyabilen belgesini görür, güncelleyebilen belge ekler.
+// Belgeleri sahip kayıttan daha dar kümeye açık olan sahip (ör. özlük belgeleri) kayıt deposunda ICredentialOwnerAccess uygular (ADR-0079).
 
 /// <summary>Süreli belge kayıt türü ve seçim listesi anahtarları.</summary>
 public static class CredentialEntities
@@ -41,6 +44,20 @@ public static class CredentialStatuses
 /// <see cref="ReadPermission"/>: sahip türü okuma izni (modülün izni); kural düzenleyicide "Süreli belge" kayıt türü bu izinlerden biri olana görünür.
 /// </summary>
 public sealed record CredentialOwner(string EntityKey, string Category, string DisplayName, string ReadPermission);
+
+/// <summary>
+/// Belge sahibinin satır düzeyinde erişim kuralı (ADR-0079): sahip türün kayıt deposu isteğe bağlı uygular. Belge deposu her okuma ve yazmada,
+/// sahip kayıt türünün izinlerine ek olarak belgenin sahibinin bu kümede olmasını ister: okuma kümesi dışındaki belge "bulunamadı"dır, okunabilen
+/// ama yazma kümesi dışındaki belge yetkisizdir.
+/// </summary>
+public interface ICredentialOwnerAccess
+{
+    /// <summary>
+    /// Kullanıcının belgelerine verilen işlemle erişebildiği sahip kayıt kimlikleri; <c>null</c> hepsi demektir. Sorgu belge sorgusunun alt
+    /// sorgusu olur: aynı veri bağlamından gelmeli ve izleme ayarı (AsNoTracking) taşımamalıdır.
+    /// </summary>
+    Task<IQueryable<Guid>?> OwnerIdsAsync(RecordOperation operation, CancellationToken cancellationToken);
+}
 
 /// <summary>
 /// Süreli belgelerin modüller arası okuma sözleşmesi (ADR-0038 K3: "sahip modül belgenin zorunluluğunu kendi kuralıyla söyler; Core saklar ve

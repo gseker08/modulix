@@ -29,10 +29,52 @@ internal static class DeclarationRules
 /// rejim profilindedir (K7, sonraki adım), burada yalnızca harf, rakam ve <c>- _ . /</c> denetlenir. İthalatçı "ithalatçı / malik",
 /// müşavir "gümrük müşaviri" ilişki rolüne sahip olmalıdır (taraf seçilirken ya da değiştirilirken denetlenir). Satırı olan beyanname
 /// silinemez.
+/// <para>Kayıt kapsamı kişi bazlıdır (ADR-0083): sorumlu (<c>ownerId</c>) kapsamı boru hattının verdiği sahip kümesiyle süzülür. Tescil no ve dış
+/// referans tekilliği ile "satırı olan silinemez" kuralı kapsamsızdır. Beyanname paylaşılamaz.</para>
 /// </summary>
-internal sealed partial class CustomsDeclarationRecordStore(WarehouseStoreContext context) : WarehouseRecordStore<CustomsDeclaration>(context)
+internal sealed partial class CustomsDeclarationRecordStore(WarehouseStoreContext context)
+    : WarehouseRecordStore<CustomsDeclaration>(context), IRecordWriteGuard
 {
     public override string EntityKey => WarehouseModule.Entities.CustomsDeclaration;
+
+    public override string? OwnerField => Field.OwnerName;
+
+    public override bool SupportsSharing => false;
+
+    public override Task<bool> IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        Task.FromResult(Guid.TryParse(record.Values[Field.OwnerName]?.GetValue<string>(), out var owner) && owners.Contains(owner));
+
+    protected override IQueryable<CustomsDeclaration> ScopeToOwners(IQueryable<CustomsDeclaration> source, IReadOnlySet<Guid> owners) =>
+        WarehouseOwnerScope.Restrict(source, owners);
+
+    /// <summary>Kayda bağlı dosya ve not yazımı: okunabilen ama güncelleme kapsamı dışındaki beyannameye yazılamaz (ADR-0040).</summary>
+    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken) =>
+        await Context.Data.Set<CustomsDeclaration>().AsNoTracking().AnyAsync(d => d.Id == id, cancellationToken)
+            && !await WarehouseOwnerScope.CanUpdateAsync(Context, id, cancellationToken)
+            ? ServerMessages.Record.PermissionDenied
+            : null;
+
+    // "ownerId": "me" isteği yapan kullanıcıdır. "open": taslak kategorisindeki beyannameler (kayıt devri); durum anahtarları firmanın listesindendir.
+    protected override bool IsContextFilter(string name) => name is Field.OwnerName or "open";
+
+    protected override async Task<IQueryable<CustomsDeclaration>?> ApplyContextFilterAsync(
+        IQueryable<CustomsDeclaration> source, string name, string value, CancellationToken cancellationToken)
+    {
+        if (name == Field.OwnerName)
+        {
+            Guid? owner = string.Equals(value, "me", StringComparison.OrdinalIgnoreCase) ? Context.CurrentUserId : FilterValue.Id(value);
+            return owner is { } ownerId ? source.Where(d => d.OwnerId == ownerId) : null;
+        }
+
+        if (FilterValue.Bool(value) is not { } open)
+        {
+            return null;
+        }
+
+        var list = await Context.ChoiceLists.GetAsync(WarehouseModule.Lists.DeclarationStatus, cancellationToken);
+        var drafts = list.KeysIn(WarehouseModule.DeclarationStatusCategories.Draft).ToList();
+        return open ? source.Where(d => drafts.Contains(d.StatusKey)) : source.Where(d => !drafts.Contains(d.StatusKey));
+    }
 
     protected override string ReadPermission => WarehouseModule.Permissions.DeclarationsRead;
 
@@ -49,6 +91,7 @@ internal sealed partial class CustomsDeclarationRecordStore(WarehouseStoreContex
         Field.PartyRef<CustomsDeclaration>("brokerPartyId", WarehouseMessages.NotFound.Broker, d => d.BrokerPartyId, (d, v) => d.BrokerPartyId = v),
         Field.Text<CustomsDeclaration>("externalReference", CustomsDeclaration.ExternalReferenceMaxLength, d => d.ExternalReference, (d, v) => d.ExternalReference = v),
         Field.Text<CustomsDeclaration>("description", CustomsDeclaration.DescriptionMaxLength, d => d.Description, (d, v) => d.Description = v),
+        Field.Owner<CustomsDeclaration>(d => d.OwnerId, (d, v) => d.OwnerId = v),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<CustomsDeclaration>> Filters { get; } = new Dictionary<string, RecordFilter<CustomsDeclaration>>

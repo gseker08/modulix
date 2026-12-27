@@ -17,6 +17,7 @@ using Modulix.Shared.Automation;
 using Modulix.Shared.Notifications;
 using Modulix.Shared.Records;
 using static Modulix.Modules.Fleet.FleetModule.Permissions;
+using static Modulix.Modules.Hr.HrModule.Permissions;
 using static Modulix.Modules.Logistics.LogisticsModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -148,6 +149,49 @@ public class CredentialExpiryTests(CrmAutomationFixture fixture) : IClassFixture
         Assert.Empty((await driverClerk.GetFromJsonAsync<RecordPageResponse>(Credentials))!.Items);
     }
 
+    [Fact]
+    public async Task The_background_scan_includes_employee_documents_and_notifies_only_those_who_can_see_them()
+    {
+        var s = await SetUpAsync();
+        await fixture.Factory.SetModuleAsync(s.TenantId, "hr", enabled: true);
+        var officer = await fixture.Factory.CreateUserAsync(s.Tenant);
+        var staff = await fixture.Factory.CreateUserAsync(s.Tenant);
+        await fixture.Factory.CreateRoleAsync(s.TenantId, [EmployeesRead, EmployeesPersonal], Scope.All, officer);
+        await fixture.Factory.CreateRoleAsync(s.TenantId, [EmployeesRead], Scope.Own, staff);
+        var colleague = await fixture.Factory.CreateUserAsync(s.Tenant); // çalışanları okur; özlük izni yok, kart sahibi değil
+        await fixture.Factory.CreateRoleAsync(s.TenantId, [EmployeesRead], Scope.All, colleague);
+        using var admin = await LoginAsync(s.Admin);
+        var person = await PostAsync(admin, People, new JsonObject { ["firstName"] = "Ece", ["lastName"] = "Kaya" });
+        var card = await PostAsync(admin, "/api/records/hr.employee",
+            new JsonObject { ["personId"] = person.Id.ToString(), ["hireDate"] = "2024-01-02", ["userId"] = staff.Id.ToString() });
+        var document = await PostAsync(admin, Credentials, new JsonObject
+        {
+            ["ownerEntityKey"] = "hr.employee",
+            ["ownerId"] = card.Id.ToString(),
+            ["typeKey"] = "EmploymentContract",
+            ["documentNo"] = "OZL-30",
+            ["validTo"] = Iso(Today.AddDays(30)),
+        });
+
+        // Bağlı kullanıcı ve özlük izinli alır; özlük izinsiz başka çalışan okuyan ve yalnızca araç gören yönetici almaz.
+        var rule = await PublishRuleAsync(admin, new AutomationDefinition(
+            new DateRelativeTrigger("core.credential.validTo", -30), null,
+            [.. new[] { officer.Id, staff.Id, colleague.Id, s.FleetManager.Id }.Select((id, i) => new AutomationActionStep(
+                $"bildir{i}", NotifyAutomation.NotifyAction, new JsonObject { ["recipientId"] = id.ToString(), ["title"] = "{{core.credential.documentNo}} bitiyor" }))]));
+        await RunAsync(s.TenantId);
+
+        var run = Assert.Single((await admin.GetFromJsonAsync<AutomationRunPageDto>($"/api/automation/runs?ruleId={rule}"))!.Items);
+        Assert.Equal(document.Id, run.RecordId);
+        var detail = (await admin.GetFromJsonAsync<AutomationRunDetailDto>($"/api/automation/runs/{run.Id}"))!;
+        Assert.Equal(["Succeeded", "Succeeded", "Skipped", "Skipped"], detail.Steps.OrderBy(st => st.StepNo).Select(st => st.Status));
+        foreach (var (user, expected) in new[] { (officer, 1), (staff, 1), (colleague, 0), (s.FleetManager, 0) })
+        {
+            using var client = await LoginAsync(user);
+            var inbox = (await client.GetFromJsonAsync<NotificationPageDto>("/api/notifications"))!;
+            Assert.Equal(expected, inbox.Items.Count(n => n.Title == "OZL-30 bitiyor"));
+        }
+    }
+
     // --- yardımcılar ---
 
     [Fact]
@@ -182,7 +226,10 @@ public class CredentialExpiryTests(CrmAutomationFixture fixture) : IClassFixture
         }
     }
 
-    private sealed record Setup(Guid TenantId, ModulixUser Admin, ModulixUser FleetManager, ModulixUser DriverClerk);
+    private sealed record Setup(Tenant Tenant, ModulixUser Admin, ModulixUser FleetManager, ModulixUser DriverClerk)
+    {
+        public Guid TenantId => Tenant.Id;
+    }
 
     private async Task<Setup> SetUpAsync()
     {
@@ -201,7 +248,7 @@ public class CredentialExpiryTests(CrmAutomationFixture fixture) : IClassFixture
 
         await fixture.Factory.CreateRoleAsync(tenant.Id, [VehiclesRead, VehiclesWrite], Scope.All, manager);
         await fixture.Factory.CreateRoleAsync(tenant.Id, [DriversRead], Scope.All, clerk);
-        return new Setup(tenant.Id, admin, manager, clerk);
+        return new Setup(tenant, admin, manager, clerk);
     }
 
     private static AutomationDefinition Notify(Guid recipient, string title) => new(
