@@ -150,6 +150,13 @@ internal static class Field
         };
 
     /// <summary>
+    /// Başka bir modülün kaydına isteğe bağlı bağ. Burada yalnızca kimlik biçimi denetlenir; hedef tablo bu modülün değildir, varlık ve
+    /// erişim denetimini depo değer değiştiğinde kayıt boru hattından yapar.
+    /// </summary>
+    public static RecordField<T> ExternalRef<T>(string name, Func<T, Guid?> get, Action<T, Guid?> set) =>
+        new(name, required: false, nullable: true, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v));
+
+    /// <summary>
     /// Ortak kayda (firma) bağ (ADR-0006: <c>core.party</c>). Tenant filtresi ve RLS sorguya uygulanır; başka tenant'ın ortak kaydı
     /// "bulunamadı" sayılır. Ortak kaydın okunabilirliği modülün bildirdiği okuma izniyle sağlanır.
     /// </summary>

@@ -201,6 +201,19 @@ public class BusinessEventPublisherTests
     }
 
     [Fact]
+    public void Staging_adds_to_the_outbox_without_saving_and_validates_the_same_way()
+    {
+        var (publisher, outbox, work) = Publisher(new TenantContext(Tenant, User, Guid.NewGuid()));
+
+        publisher.Stage(new BusinessEvent(Won, Guid.NewGuid(), new JsonObject { ["amount"] = 1 }));
+
+        Assert.Single(outbox.Events);
+        Assert.Throws<ArgumentException>(() => publisher.Stage(new BusinessEvent(Won, Guid.NewGuid(), new JsonObject { ["margin"] = 5 })));
+        Assert.Single(outbox.Events);
+        Assert.Equal(0, work.Saves);
+    }
+
+    [Fact]
     public async Task Undeclared_type_undeclared_field_missing_tenant_and_empty_record_are_programming_errors()
     {
         var (publisher, outbox, work) = Publisher(new TenantContext(Tenant, User, Guid.NewGuid()));

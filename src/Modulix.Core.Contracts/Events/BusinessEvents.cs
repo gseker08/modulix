@@ -53,5 +53,12 @@ public sealed record BusinessEvent(string EventType, Guid RecordId, JsonObject P
 /// </summary>
 public interface IBusinessEventPublisher
 {
+    /// <summary>
+    /// Aynı doğrulamalarla olayı outbox'a ekler, <b>kaydetmez</b>: olayı çağıranın iş birimini kaydeden taraf yazar. Yalnızca hazırlayan kod
+    /// (ör. kayıt deposu) kullanır; olay, kayıt ve denetimle boru hattının tek kaydetmesinde birlikte yazılır.
+    /// </summary>
+    void Stage(BusinessEvent businessEvent);
+
+    /// <summary><see cref="Stage"/> ve ardından iş biriminin kaydedilmesi.</summary>
     Task PublishAsync(BusinessEvent businessEvent, CancellationToken cancellationToken);
 }

@@ -1,0 +1,355 @@
+@page "/depo/siparisten/{DeliveryId:guid}"
+@using System.Globalization
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("warehouse.orderIssue.title") · Modulix</PageTitle>
+
+@* Sipariş teslimatından depodan çıkış (ADR-0032, köprü). Satırlar ya hepsi ya hiçbiri yazılır; çıkış teslim sayılmaz, sipariş ve teslimat
+   değişmez. Tekrar anahtarı sayfa açılışında bir kez üretilir: çift gönderim ikinci çıkışı yazmaz. Tutar bu ekranda yer almaz. *@
+<AuthGate Module="@WarehouseAccess.ModuleKey" Permission="@WarehouseAccess.MovementsWrite">
+    <div class="page-header">
+        <div>
+            <h1>@Texts.Get("warehouse.orderIssue.title")</h1>
+            <p class="text-muted mb-0">@Texts.Get("warehouse.orderIssue.intro")</p>
+        </div>
+    </div>
+
+    @if (notFound)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("warehouse.orderIssue.notFound") <a href="siparisler">@Texts.Get("orders.detail.back-to-list")</a></div>
+    }
+    else if (loadError is not null && preview is null)
+    {
+        <Notice Text="@loadError" Failed="true" />
+    }
+    else if (preview is null)
+    {
+        <LoadingState />
+    }
+    else
+    {
+        <Notice Text="@message" Failed="true" />
+        @foreach (var error in OtherErrors)
+        {
+            <div class="alert alert-danger" role="alert">@error</div>
+        }
+
+        @if (!preview.OrderApproved)
+        {
+            <div class="alert alert-warning" role="alert">@Texts.Get("warehouse.orderIssue.orderNotApproved")</div>
+        }
+        else if (!preview.DeliveryOpen)
+        {
+            <div class="alert alert-warning" role="alert">@Texts.Get("warehouse.orderIssue.deliveryClosed")</div>
+        }
+
+        <section aria-labelledby="issue-summary-title">
+            <h2 id="issue-summary-title">@Texts.Get("warehouse.orderIssue.summary")</h2>
+            <dl class="detail-list">
+                <dt>@Texts.Get("warehouse.orderIssue.order")</dt><dd><strong>@preview.OrderNumber</strong></dd>
+                <dt>@Texts.Get("warehouse.orderIssue.delivery")</dt><dd>@preview.DeliveryNumber · @OrderLabels.Date(preview.PlannedDate)</dd>
+                <dt>@Texts.Get("warehouse.orderIssue.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd>
+            </dl>
+        </section>
+
+        @if (preview.OrderApproved && preview.DeliveryOpen && preview.Lines.Count > 0)
+        {
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <fieldset disabled="@saving">
+                    <legend class="visually-hidden">@Texts.Get("warehouse.orderIssue.title")</legend>
+                    @foreach (var state in lines)
+                    {
+                        var line = state.Line;
+                        <section class="mb-4 pb-3 border-bottom" aria-labelledby="line-@line.OrderLineId">
+                            <h2 id="line-@line.OrderLineId" class="h6">@line.Name</h2>
+                            <dl class="detail-list">
+                                <dt>@Texts.Get("warehouse.orderIssue.planned")</dt><dd>@OrderLabels.Quantity(line.PlannedQuantity, line.UnitName)</dd>
+                                <dt>@Texts.Get("warehouse.orderIssue.issued")</dt>
+                                <dd>@(line.Issued.Count == 0 ? "—" : string.Join(", ", line.Issued.Select(q => OrderLabels.Quantity(q.Quantity, q.UnitName))))</dd>
+                                @if (line.SuggestedQuantity is { } remaining)
+                                {
+                                    <dt>@Texts.Get("warehouse.orderIssue.remaining")</dt><dd>@OrderLabels.Quantity(remaining, line.UnitName)</dd>
+                                }
+                            </dl>
+
+                            <div class="form-grid">
+                                <div class="span-6">
+                                    <label class="form-label" for="item-@line.OrderLineId">@Texts.Get("warehouse.orderIssue.stockItem")</label>
+                                    @if (line.MatchedItems.Count > 0)
+                                    {
+                                        <select id="item-@line.OrderLineId" class="form-select" value="@state.StockItemId"
+                                                @onchange="e => ChooseItemAsync(state, Guid.TryParse(e.Value?.ToString(), out var id) ? id : null)">
+                                            <option value="">@Texts.Get("common.choose")</option>
+                                            @foreach (var item in line.MatchedItems)
+                                            {
+                                                <option value="@item.StockItemId">@item.Code · @item.Name (@item.UnitName)</option>
+                                            }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <LookupPicker Id="@($"item-{line.OrderLineId}")" LookupKey="@WarehouseAccess.LotStockItemLookup" Value="state.StockItemId" ValueChanged="id => ChooseItemAsync(state, id)" />
+                                    }
+                                </div>
+                            </div>
+
+                            @if (line.MatchedItems.Count == 0)
+                            {
+                                <div class="alert alert-warning" role="status">@Texts.Get("warehouse.orderIssue.noMatch")</div>
+                            }
+
+                            @if (state.SourceError is not null)
+                            {
+                                <div class="alert alert-warning" role="alert">@state.SourceError</div>
+                            }
+                            else if (state.Loading)
+                            {
+                                <LoadingState Kind="LoadingKind.Table" Rows="2" />
+                            }
+                            else if (state.Sources is { } sources)
+                            {
+                                @if (!UnitMatches(state))
+                                {
+                                    <div class="alert alert-warning" role="status">@Texts.Get("warehouse.orderIssue.unitMismatch", sources.UnitName, line.UnitName ?? "—")</div>
+                                }
+
+                                @if (state.Rows.Count == 0)
+                                {
+                                    <EmptyState Compact="true" Title="@Texts.Get("warehouse.orderIssue.noSources")" />
+                                }
+                                else
+                                {
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("warehouse.orderIssue.sourcesCaption", line.Name)</caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">@Texts.Get("warehouse.lot")</th>
+                                                <th scope="col">@Texts.Get("warehouse.orderIssue.owner")</th>
+                                                <th scope="col">@Texts.Get("warehouse.orderIssue.location")</th>
+                                                <th scope="col" class="text-end">@Texts.Get("warehouse.orderIssue.balance")</th>
+                                                <th scope="col">@Texts.Get("warehouse.quantity")</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var row in state.Rows)
+                                            {
+                                                var source = row.Source;
+                                                var inputId = $"q-{line.OrderLineId}-{source.LotId}-{source.LocationId}";
+                                                <tr>
+                                                    <td data-label="@Texts.Get("warehouse.lot")" class="primary">@source.LotNo</td>
+                                                    <td data-label="@Texts.Get("warehouse.orderIssue.owner")">@(source.OwnerName ?? "—")</td>
+                                                    <td data-label="@Texts.Get("warehouse.orderIssue.location")">@source.LocationCode</td>
+                                                    <td data-label="@Texts.Get("warehouse.orderIssue.balance")" class="text-end">@OrderLabels.Quantity(source.Quantity, sources.UnitName)</td>
+                                                    <td data-label="@Texts.Get("warehouse.quantity")">
+                                                        <input id="@inputId" type="number" min="0" step="any" class="form-control"
+                                                               aria-label="@Texts.Get("warehouse.orderIssue.quantityOf", source.LotNo, source.LocationCode, sources.UnitName)"
+                                                               @bind="row.Quantity" />
+                                                        @if (row.SentIndex is { } index)
+                                                        {
+                                                            @foreach (var field in LineFields)
+                                                            {
+                                                                <FieldError Field="@($"lines[{index}].{field}")" Errors="errors" />
+                                                            }
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            }
+                        </section>
+                    }
+                </fieldset>
+                <div class="form-actions">
+                    <a class="btn btn-outline-secondary" href="siparisler/@preview.OrderId/teslimat">@Texts.Get("common.cancel")</a>
+                    <button type="submit" class="btn btn-primary" disabled="@saving" aria-busy="@(saving ? "true" : "false")">@Texts.Get("warehouse.orderIssue.submit")</button>
+                </div>
+            </form>
+        }
+        else
+        {
+            @if (preview.Lines.Count == 0)
+            {
+                <EmptyState Compact="true" Title="@Texts.Get("warehouse.orderIssue.noLines")" />
+            }
+
+            <div class="form-actions">
+                <a class="btn btn-outline-secondary" href="siparisler/@preview.OrderId/teslimat">@Texts.Get("common.cancel")</a>
+            </div>
+        }
+    }
+</AuthGate>
+
+@code {
+    [Parameter] public Guid DeliveryId { get; set; }
+
+    private static readonly string[] LineFields = ["quantity", "lotId", "locationId", "orderLineId"];
+
+    private OrderStockIssuePreviewDto? preview;
+    private List<LineState> lines = [];
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private string? loadError;
+    private bool notFound;
+    private bool saving;
+    private Guid idempotencyKey;
+    private Guid? loadedDeliveryId;
+
+    // Satırın yanında gösterilemeyen alan hataları (ör. satır listesi, hareket türü) sayfanın üstünde yazılır.
+    private IEnumerable<string> OtherErrors => (errors ?? new Dictionary<string, string[]>())
+        .Where(e => !lines.SelectMany(l => l.Rows).Any(r => r.SentIndex is { } i && LineFields.Any(f => e.Key == $"lines[{i}].{f}")))
+        .SelectMany(e => e.Value)
+        .Distinct();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(WarehouseAccess.MovementsWrite) || loadedDeliveryId == DeliveryId)
+        {
+            return;
+        }
+
+        loadedDeliveryId = DeliveryId;
+        idempotencyKey = Guid.NewGuid();
+        preview = null;
+        errors = null;
+        message = null;
+        await LoadPreviewAsync();
+    }
+
+    private async Task LoadPreviewAsync()
+    {
+        var result = await Api.GetAsync<OrderStockIssuePreviewDto>($"/api/warehouse/order-issues/deliveries/{DeliveryId}/preview");
+        notFound = false;
+        loadError = null;
+        if (!result.IsSuccess)
+        {
+            notFound = result.Status == System.Net.HttpStatusCode.NotFound;
+            loadError = result.Error;
+            return;
+        }
+
+        preview = result.Value;
+        lines = [.. preview!.Lines.Select(l => new LineState(l))];
+        foreach (var state in lines.Where(s => s.Line.SelectedStockItemId is not null))
+        {
+            await ChooseItemAsync(state, state.Line.SelectedStockItemId);
+        }
+    }
+
+    private async Task ChooseItemAsync(LineState state, Guid? stockItemId)
+    {
+        state.StockItemId = stockItemId;
+        state.Sources = null;
+        state.SourceError = null;
+        state.Rows = [];
+        state.Loading = stockItemId is not null;
+        if (stockItemId is not { } id)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<OrderStockIssueSourcesDto>($"/api/warehouse/order-issues/stock-items/{id}/sources");
+
+        // Bu arada başka kart seçildiyse eski yanıt yok sayılır.
+        if (state.StockItemId != id)
+        {
+            return;
+        }
+
+        state.Loading = false;
+        if (!result.IsSuccess)
+        {
+            // Etkin olmayan kart da "bulunamadı" döner.
+            state.SourceError = result.Status == System.Net.HttpStatusCode.NotFound ? Texts.Get("warehouse.orderIssue.itemUnavailable") : result.Error;
+            return;
+        }
+
+        state.Sources = result.Value;
+        state.Rows = [.. result.Value!.Sources.Select(s => new SourceRow(s))];
+
+        // Ön dolum yalnızca birim eşleşiyorsa ve tek kaynak varsa: birden çok partide kaynağı kullanıcı seçer.
+        if (state.Rows.Count == 1 && state.Line.SuggestedQuantity is > 0m && UnitMatches(state))
+        {
+            state.Rows[0].Quantity = Math.Min(state.Line.SuggestedQuantity.Value, state.Rows[0].Source.Quantity);
+        }
+    }
+
+    // Eşleşen kartta sunucunun sonucu; elle seçilen kartta birim adları karşılaştırılır. Sınırı her durumda sunucu uygular.
+    private static bool UnitMatches(LineState state) =>
+        state.Line.MatchedItems.FirstOrDefault(m => m.StockItemId == state.StockItemId) is { } matched
+            ? matched.UnitMatches
+            : state.Sources is { } sources && state.Line.UnitName is { } unit
+                && (SameUnit(unit, sources.UnitName) || string.Equals(unit.Trim(), sources.UnitKey, StringComparison.OrdinalIgnoreCase));
+
+    private static bool SameUnit(string left, string right) =>
+        CultureInfo.GetCultureInfo("tr-TR").CompareInfo.Compare(left.Trim(), right.Trim(), CompareOptions.IgnoreCase) == 0;
+
+    private async Task SaveAsync()
+    {
+        if (saving || preview is null) { return; }
+        message = null;
+        errors = null;
+
+        List<OrderStockIssueLineRequest> requested = [];
+        foreach (var state in lines)
+        {
+            foreach (var row in state.Rows)
+            {
+                row.SentIndex = null;
+                if (row.Quantity is { } quantity && quantity != 0m)
+                {
+                    row.SentIndex = requested.Count;
+                    requested.Add(new OrderStockIssueLineRequest(state.Line.OrderLineId, row.Source.LotId, row.Source.LocationId, quantity));
+                }
+            }
+        }
+
+        if (requested.Count == 0)
+        {
+            message = Texts.Get("warehouse.orderIssue.quantityRequired");
+            return;
+        }
+
+        saving = true;
+        var result = await Api.PostAsync<OrderStockIssueResultDto>(
+            $"/api/warehouse/order-issues/deliveries/{DeliveryId}", new CreateOrderStockIssueRequest(idempotencyKey, requested));
+        saving = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("warehouse.orderIssue.saved"));
+            Navigation.NavigateTo($"siparisler/{preview.OrderId}/teslimat");
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+
+        // Sipariş, teslimat ya da önceki çıkışlar değişmiş olabilir: güncel durum görünsün.
+        if (result.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            await LoadPreviewAsync();
+        }
+    }
+
+    private sealed class LineState(OrderStockIssueLineDto line)
+    {
+        public OrderStockIssueLineDto Line { get; } = line;
+        public Guid? StockItemId { get; set; }
+        public OrderStockIssueSourcesDto? Sources { get; set; }
+        public string? SourceError { get; set; }
+        public bool Loading { get; set; }
+        public List<SourceRow> Rows { get; set; } = [];
+    }
+
+    private sealed class SourceRow(OrderStockIssueSourceDto source)
+    {
+        public OrderStockIssueSourceDto Source { get; } = source;
+        public decimal? Quantity { get; set; }
+        public int? SentIndex { get; set; }
+    }
+}

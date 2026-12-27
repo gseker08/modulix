@@ -19,6 +19,7 @@ public static class WarehouseLookupDefinitions
     public const string AttorneyBroker = "warehouse.power-of-attorney.broker";
     public const string DeclarationImporter = "warehouse.customs-declaration.importer";
     public const string DeclarationBroker = "warehouse.customs-declaration.broker";
+    public const string StockItemProduct = "warehouse.stock-item.product";
     public const string DeclarationOwner = "warehouse.customs-declaration.owner";
     public const string LotStockItem = "warehouse.lot.stock-item";
     public const string LotOwner = "warehouse.lot.owner";
@@ -29,6 +30,7 @@ public static class WarehouseLookupDefinitions
 
     private static readonly string[] FacilityLabel = ["code", "name"];
     private static readonly string[] StockItemLabel = ["code", "name"];
+    private static readonly string[] ProductLabel = ["code", "name"];
     private static readonly string[] LotLabel = ["lotNo"];
     private static readonly string[] LotSecondary = ["description"];
     private static readonly string[] ZoneLabel = ["code", "name"];
@@ -98,6 +100,12 @@ public static class WarehouseLookupDefinitions
             SearchDescription = "Ünvan, vergi numarası, e-posta, telefon ve şehir (yalnızca \"Gümrük müşaviri\" rolündeki firmalar)",
             FixedFilterName = "relationshipRole",
             FixedFilterValue = WarehouseModule.RelationshipRoles.Broker,
+        },
+        // Stok kartının isteğe bağlı CRM ürün bağı; CRM kapalıysa ya da ürün okuma izni yoksa arama reddedilir.
+        new(StockItemProduct, WarehouseModule.Entities.StockItem, "productId", "CRM ürünü", LookupTargetKind.Record, "crm.product")
+        {
+            LabelFields = ProductLabel,
+            SearchDescription = "Ürün kodu ve adı",
         },
         new(DeclarationOwner, WarehouseModule.Entities.CustomsDeclaration, "ownerId", "Sorumlu", LookupTargetKind.Member),
         // Parti (dilim 6b ekranları): stok kartı, malik ve faturalanan taraf. Malik herhangi bir firma olabilir (rol denetimi yok, LotRecordStore).

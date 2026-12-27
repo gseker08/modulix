@@ -4,9 +4,10 @@ using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Numbering;
 using Modulix.Core.Contracts.Persistence;
-using Modulix.Core.Contracts.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Settings;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Accounting.Domain;
 using Modulix.Modules.Accounting.EDocuments;
 using Modulix.Modules.Orders.Contracts.Billing;
@@ -88,9 +89,16 @@ internal sealed class AccountingStoreContext(
         services.GetRequiredService<ITransactionLock>().AcquireAsync(
             OrderBillingLock.Resource(tenant.Current?.TenantId ?? throw new InvalidOperationException("Aktif tenant yok."), orderId), cancellationToken);
 
+    /// <summary>Firma ayarı "siparişten faturada yalnızca teslim edilen" açık mı? Her çağrıda güncel değer okunur.</summary>
+    public async Task<bool> DeliveredOnlyAsync(CancellationToken cancellationToken) =>
+        string.Equals(
+            await services.GetRequiredService<ITenantSettingReader>().GetValueAsync(AccountingModule.SettingKeys.DeliveredOnlyBilling, cancellationToken),
+            "true", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Kesim denetimi: kaynak sipariş doğrulanamıyorsa, onaylı ya da kapalı değilse (iptal edilmiş dahil) ya da bir kalemde faturalanan miktar etkin miktarı aşıyorsa
-    /// çakışma fırlatır. Siparişler modülünün açık olmasına ve kullanıcının sipariş iznine bakılmaz.
+    /// çakışma fırlatır. Teslim ayarı açıksa teslim sınırı olan kalemde faturalanan miktar (diğer taslaklar dahil) sınırı aşamaz; sınır
+    /// okunamıyorsa da kesim reddedilir. Siparişler modülünün açık olmasına ve kullanıcının sipariş iznine bakılmaz.
     /// </summary>
     public async Task EnsureSourceOrderBillableAsync(Guid? orderId, IReadOnlyDictionary<Guid, decimal> quantities, CancellationToken cancellationToken)
     {
@@ -105,6 +113,17 @@ internal sealed class AccountingStoreContext(
         if (quantities.Any(q => Math.Max(billed.GetValueOrDefault(q.Key), q.Value) > state.EffectiveQuantities.GetValueOrDefault(q.Key)))
         {
             throw new RecordConflictException(AccountingMessages.OrderBilling.SourceOrderChanged);
+        }
+
+        if (!await DeliveredOnlyAsync(cancellationToken))
+        {
+            return;
+        }
+
+        if (state.DeliveredLimits is not { } limits
+            || quantities.Any(q => limits.TryGetValue(q.Key, out decimal limit) && Math.Max(billed.GetValueOrDefault(q.Key), q.Value) > limit))
+        {
+            throw new RecordConflictException(AccountingMessages.OrderBilling.DeliveredNotReached);
         }
     }
 

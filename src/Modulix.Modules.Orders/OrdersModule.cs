@@ -385,6 +385,12 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
             [ShipmentNoticeSubscriber.ShipmentDelivered, ShipmentNoticeSubscriber.ShipmentDeliveryFailed],
             [ShipmentNoticeSubscriber.ShipmentEntity],
             [Permissions.OrdersRead, Permissions.FulfillmentRecord]),
+        // Siparişe bağlı depo çıkışı ve geri alınması sipariş tarihçesine bilgi satırı olarak düşer; teslimat değişmez.
+        EventSubscription.For<StockIssueNoticeSubscriber>(
+            StockIssueNoticeSubscriber.Identity,
+            [StockIssueNoticeSubscriber.StockIssued, StockIssueNoticeSubscriber.StockIssueReversed],
+            [StockIssueNoticeSubscriber.StockMovementEntity],
+            [Permissions.OrdersRead, Permissions.FulfillmentRecord]),
     ];
 
     /// <summary>
@@ -405,6 +411,7 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
     {
         services.AddScoped<OrderJobs>();
         services.AddScoped<ShipmentNoticeSubscriber>();
+        services.AddScoped<StockIssueNoticeSubscriber>();
         services.AddScoped<DeliveryEvidenceMove>();
         services.AddScoped<DeliveryEvidenceMoveAnchor>();
         services.AddScoped<IOrderPolicyProvider, OrderPolicyProvider>();

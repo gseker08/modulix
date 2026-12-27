@@ -22695,6 +22695,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -22718,6 +22721,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "Gtip");
 
+                    b.HasIndex("TenantId", "ProductId");
+
                     b.ToTable("StockItems", "warehouse");
                 });
 
@@ -22734,6 +22739,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("CustomFields")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("DeliveryId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("DocumentReference")
                         .HasMaxLength(200)
@@ -22754,6 +22762,12 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
@@ -22791,6 +22805,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "CorrelationId");
 
+                    b.HasIndex("TenantId", "DeliveryId");
+
                     b.HasIndex("TenantId", "FromLocationId");
 
                     b.HasIndex("TenantId", "IdempotencyKey")
@@ -22799,6 +22815,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.HasIndex("TenantId", "OccurredAt");
+
+                    b.HasIndex("TenantId", "OrderId");
 
                     b.HasIndex("TenantId", "ReversesMovementId")
                         .IsUnique()
@@ -22812,6 +22830,8 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.ToTable("StockMovements", "warehouse", t =>
                         {
                             t.HasTrigger("TR_StockMovements_AppendOnly");
+
+                            t.HasCheckConstraint("CK_StockMovements_OrderLink", "([OrderId] IS NULL AND [DeliveryId] IS NULL AND [OrderLineId] IS NULL) OR ([OrderId] IS NOT NULL AND [DeliveryId] IS NOT NULL AND [OrderLineId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_StockMovements_Quantity", "[Quantity] > 0");
                         });

@@ -202,6 +202,7 @@ public static class OrderLabels
         "ServiceCompleted" => "Hizmet tamamlandı",
         "FulfillmentChanged" => "Gerçekleşme durumu değişti",
         "ShipmentNotice" => "Sevkiyat teslim bildirimi",
+        "StockIssueNotice" => "Depo çıkışı bildirimi",
         _ => kind,
     });
 
@@ -223,6 +224,11 @@ public static class OrderLabels
         if (!string.IsNullOrEmpty(notice.FailureReason)) { parts.Add(Texts.Get("orders.notice.reason", notice.FailureReason)); }
         return string.Join(" · ", parts);
     }
+
+    /// <summary>Depo çıkışı satırının okunur metni: kalem, miktar, birim ve teslimat numarası.</summary>
+    public static string StockIssue(StockIssueNoticeDto issue) => Texts.Get(
+        issue.Reversed ? "orders.notice.stock-reversed" : "orders.notice.stock-issued",
+        $"{issue.StockItemCode} {issue.StockItemName}".Trim(), Quantity(issue.Quantity, issue.UnitName), issue.DeliveryNumber);
 
     /// <summary>Tutar; izin yoksa (null) gizli olduğu söylenir. Para birimleri karıştırılmaz: her tutar kendi para biriminde gösterilir.</summary>
     public static string Money(decimal? amount, string currency) =>

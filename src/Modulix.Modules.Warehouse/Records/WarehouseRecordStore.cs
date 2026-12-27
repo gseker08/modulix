@@ -164,6 +164,7 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
         }
 
         Data.Set<TEntity>().Add(entity);
+        await AddedAsync(entity, cancellationToken);
         return ToData(entity);
     }
 
@@ -215,6 +216,9 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
 
     /// <summary>Alanlar yazıldıktan sonra (çapraz alan kuralları, benzersizlik); oluşturma ve güncellemede çağrılır.</summary>
     protected virtual Task AppliedAsync(TEntity entity, JsonObject values, bool isNew, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Yeni kayıt eklenmek üzere hazırlandıktan sonra, boru hattının oluşturma işlemi içinde (kayıtla birlikte yayınlanacak iş olayı için).</summary>
+    protected virtual Task AddedAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Liste sırası. Eşit kayıtlar kimliğe göre sıralanır; sayfalar kararlı kalır.</summary>
     protected abstract IOrderedQueryable<TEntity> Order(IQueryable<TEntity> source);

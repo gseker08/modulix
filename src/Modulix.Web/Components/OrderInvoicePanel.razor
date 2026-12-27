@@ -39,12 +39,17 @@
                     {
                         <LoadingState Kind="LoadingKind.Table" />
                     }
-                    else if (preview is not null)
+                    else if (preview is null)
+                    {
+                        <FieldError Field="lines" Errors="errors" />
+                    }
+                    else
                     {
                         @foreach (var warning in preview.Warnings)
                         {
                             <div class="alert alert-warning mt-3" role="status">@warning</div>
                         }
+                        <FieldError Field="lines" Errors="errors" />
                         @if (preview.Lines.Count == 0)
                         {
                             <EmptyState Compact="true" Title="@Texts.Get("orders.invoice.empty")" />
@@ -52,11 +57,19 @@
                         else
                         {
                             <p class="text-muted mt-3">@Texts.Get("orders.invoice.account", preview.AccountName ?? "—", preview.Currency)</p>
+                            @if (preview.DeliveredOnly)
+                            {
+                                <p class="text-muted">@Texts.Get("orders.invoice.delivered-only-note")</p>
+                            }
                             <table class="table record-table">
                                 <caption class="visually-hidden">@Texts.Get("orders.invoice.caption")</caption>
                                 <thead><tr>
                                     <th scope="col">@Texts.Get("orders.change.col.line")</th>
                                     <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.ordered")</th>
+                                    @if (preview.DeliveredOnly)
+                                    {
+                                        <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.delivered")</th>
+                                    }
                                     <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.billed")</th>
                                     <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.remaining")</th>
                                     <th scope="col" class="text-end">@Texts.Get("orders.invoice.col.quantity")</th>
@@ -68,6 +81,10 @@
                                         <tr>
                                             <td data-label="@Texts.Get("orders.change.col.line")" class="primary">@line.Name</td>
                                             <td data-label="@Texts.Get("orders.invoice.col.ordered")" class="text-end">@OrderLabels.Quantity(line.OrderedQuantity, line.UnitName)</td>
+                                            @if (preview.DeliveredOnly)
+                                            {
+                                                <td data-label="@Texts.Get("orders.invoice.col.delivered")" class="text-end">@(line.DeliveredQuantity is { } delivered ? OrderLabels.Quantity(delivered, line.UnitName) : "—")</td>
+                                            }
                                             <td data-label="@Texts.Get("orders.invoice.col.billed")" class="text-end">@OrderLabels.Quantity(line.BilledQuantity, line.UnitName)</td>
                                             <td data-label="@Texts.Get("orders.invoice.col.remaining")" class="text-end">@OrderLabels.Quantity(line.RemainingQuantity, line.UnitName)</td>
                                             <td data-label="@Texts.Get("orders.invoice.col.quantity")" class="text-end">
@@ -79,7 +96,7 @@
                                     }
                                 </tbody>
                                 <tfoot><tr>
-                                    <th scope="row" colspan="5" class="text-end">@Texts.Get("orders.detail.col.total")</th>
+                                    <th scope="row" colspan="@(preview.DeliveredOnly ? 6 : 5)" class="text-end">@Texts.Get("orders.detail.col.total")</th>
                                     <td class="text-end"><strong>@OrderLabels.Money(preview.GrossTotal, preview.Currency)</strong></td>
                                 </tr></tfoot>
                             </table>

@@ -28,7 +28,14 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
 {
     private sealed record PlannedLine(BillableOrderLine Source, decimal Billed, decimal Remaining, decimal Quantity, decimal UnitPrice, decimal ExpectedNet);
 
-    private sealed record Plan(BillableOrder Order, Account Account, string? AccountName, IReadOnlyList<PlannedLine> Lines, InvoiceTotals Totals, IReadOnlyList<string> Warnings);
+    private sealed record Plan(BillableOrder Order, Account Account, string? AccountName, IReadOnlyList<PlannedLine> Lines, InvoiceTotals Totals, IReadOnlyList<string> Warnings)
+    {
+        /// <summary>Teslim ayarı açık mı (plan bu değerle yapıldı).</summary>
+        public bool DeliveredOnly { get; init; }
+
+        /// <summary>Kalem başına faturalanabilecek en çok toplam miktar; defter rezervi bununla denetlenir.</summary>
+        public required IReadOnlyDictionary<Guid, decimal> Limits { get; init; }
+    }
 
     public async Task<RecordResult<FromOrderPreviewDto>> PreviewAsync(FromOrderRequest request, CancellationToken cancellationToken)
     {
@@ -46,7 +53,10 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
             LineAmounts amounts = plan.Totals.Lines[index];
             lines.Add(new FromOrderPreviewLineDto(
                 line.Source.Id, line.Source.Position, line.Source.Name, line.Source.UnitName, line.Source.Quantity, line.Billed, line.Remaining,
-                line.Quantity, line.UnitPrice, line.Source.TaxRatePercent, amounts.Net, amounts.Tax, amounts.Gross));
+                line.Quantity, line.UnitPrice, line.Source.TaxRatePercent, amounts.Net, amounts.Tax, amounts.Gross)
+            {
+                DeliveredQuantity = plan.DeliveredOnly ? line.Source.DeliveredLimit : null,
+            });
         }
 
         // Kur yokken taslak yine oluşur (kur kesimde zorunlu); önizleme yalnızca uyarır.
@@ -62,7 +72,10 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
 
         return RecordResult<FromOrderPreviewDto>.Ok(new FromOrderPreviewDto(
             plan.Order.Id, plan.Order.Number, plan.Account.Id, plan.AccountName, plan.Order.Currency, lines,
-            plan.Totals.Net, plan.Totals.Tax, plan.Totals.Gross, warnings));
+            plan.Totals.Net, plan.Totals.Tax, plan.Totals.Gross, warnings)
+        {
+            DeliveredOnly = plan.DeliveredOnly,
+        });
     }
 
     public async Task<RecordResult<RecordData>> CreateAsync(FromOrderRequest request, CancellationToken cancellationToken) =>
@@ -80,8 +93,7 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
 
             // Önce defter (kalan aşımı ve başka şirket denetimi, eşzamanlı rezervde sürüm belirteci); sonra fatura taslağı. Biri başarısızsa işlem geri alınır.
             Dictionary<Guid, decimal> quantities = plan.Lines.ToDictionary(l => l.Source.Id, l => l.Quantity);
-            Dictionary<Guid, decimal> effective = plan.Order.Lines.ToDictionary(l => l.Id, l => l.Quantity);
-            List<RecordFieldError> errors = await context.Billing.ReserveAsync(request.CompanyId, plan.Order.Id, quantities, effective, ct);
+            List<RecordFieldError> errors = await context.Billing.ReserveAsync(request.CompanyId, plan.Order.Id, quantities, plan.Limits, ct);
             if (errors.Count > 0)
             {
                 return RecordResult<RecordData>.Fail(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed, errors);
@@ -168,6 +180,8 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
 
         Dictionary<Guid, decimal> billed = await context.Billing.BilledAsync(order.Id, cancellationToken);
         Dictionary<Guid, BillableOrderLine> byId = order.Lines.ToDictionary(l => l.Id);
+        bool deliveredOnly = await context.DeliveredOnlyAsync(cancellationToken);
+        Dictionary<Guid, decimal> limits = DeliveredOnlyBilling.Limits(order.Lines, deliveredOnly);
         List<(BillableOrderLine Line, decimal? Quantity)> chosen = [];
         if (request.Lines is { Count: > 0 } requested)
         {
@@ -190,13 +204,18 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
         }
         else
         {
-            chosen.AddRange(order.Lines.Where(l => l.IsBillable && BillingMath.Remaining(l.Quantity, billed.GetValueOrDefault(l.Id)) > 0m)
+            chosen.AddRange(order.Lines.Where(l => l.IsBillable && BillingMath.Remaining(limits[l.Id], billed.GetValueOrDefault(l.Id)) > 0m)
                 .OrderBy(l => l.Position).Select(l => (l, (decimal?)null)));
         }
 
+        // Sipariş miktarına göre kalan varken teslim sınırı yüzünden alınacak kalem yoksa neden açıkça söylenir.
+        ServerMessage nothingLeft = deliveredOnly
+            && order.Lines.Any(l => l.IsBillable && BillingMath.Remaining(l.Quantity, billed.GetValueOrDefault(l.Id)) > 0m)
+                ? AccountingMessages.OrderBilling.NothingDelivered
+                : AccountingMessages.OrderBilling.NoBillableLines;
         if (errors.Count == 0 && chosen.Count == 0)
         {
-            errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.NoBillableLines));
+            errors.Add(new RecordFieldError("lines", nothingLeft));
         }
 
         if (chosen.Count > Invoice.MaxLines)
@@ -209,17 +228,19 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
         foreach ((BillableOrderLine line, decimal? requestedQuantity) in chosen)
         {
             decimal alreadyBilled = billed.GetValueOrDefault(line.Id);
-            decimal remaining = BillingMath.Remaining(line.Quantity, alreadyBilled);
+            decimal remaining = BillingMath.Remaining(limits[line.Id], alreadyBilled);
             decimal quantity = requestedQuantity ?? remaining;
             if (quantity <= 0m || quantity > InvoiceLine.MaxQuantity || decimal.Round(quantity, 4) != quantity)
             {
-                errors.Add(new RecordFieldError("lines", requestedQuantity is null ? AccountingMessages.OrderBilling.NoBillableLines : AccountingMessages.Line.Quantity));
+                errors.Add(new RecordFieldError("lines", requestedQuantity is null ? nothingLeft : AccountingMessages.Line.Quantity));
                 continue;
             }
 
             if (quantity > remaining)
             {
-                errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.QuantityExceeds(remaining)));
+                errors.Add(new RecordFieldError("lines", deliveredOnly && line.DeliveredLimit is not null
+                    ? AccountingMessages.OrderBilling.DeliveredExceeds(remaining)
+                    : AccountingMessages.OrderBilling.QuantityExceeds(remaining)));
                 continue;
             }
 
@@ -262,7 +283,7 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
         }
 
         string? name = await context.Data.Set<Party>().AsNoTracking().Where(p => p.Id == account.PartyId).Select(p => p.Name).SingleOrDefaultAsync(cancellationToken);
-        return RecordResult<Plan>.Ok(new Plan(order, account, name, planned, totals, warnings));
+        return RecordResult<Plan>.Ok(new Plan(order, account, name, planned, totals, warnings) { DeliveredOnly = deliveredOnly, Limits = limits });
     }
 
     /// <summary>

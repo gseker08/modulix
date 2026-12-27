@@ -309,9 +309,10 @@
                     {
                         <li>
                             <strong>@OrderLabels.History(item.Kind)</strong>
-                            <span class="text-muted"> · @CrmLabels.Time(item.At) · @(Lookups.MemberName(item.ActorId) is { Length: > 0 } actor ? actor : Texts.Get(item.ShipmentNotice is null ? "orders.change.system" : "orders.notice.actor"))</span>
+                            <span class="text-muted"> · @CrmLabels.Time(item.At) · @(Lookups.MemberName(item.ActorId) is { Length: > 0 } actor ? actor : Texts.Get(item.ShipmentNotice is not null ? "orders.notice.actor" : item.StockIssue is not null ? "orders.notice.stock-actor" : "orders.change.system"))</span>
                             @if (!string.IsNullOrEmpty(item.Reason)) { <div>@item.Reason</div> }
                             @if (item.ShipmentNotice is { } notice) { <div>@notice.DeliveryNumber: @OrderLabels.ShipmentNotice(notice)</div> }
+                            @if (item.StockIssue is { } issue) { <div>@OrderLabels.StockIssue(issue)</div> }
                         </li>
                     }
                 </ol>

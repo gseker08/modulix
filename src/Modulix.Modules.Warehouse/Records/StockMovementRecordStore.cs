@@ -2,9 +2,11 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Customization;
+using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Warehouse.Domain;
+using Modulix.Modules.Warehouse.Lifecycle;
 
 namespace Modulix.Modules.Warehouse.Records;
 
@@ -13,10 +15,13 @@ namespace Modulix.Modules.Warehouse.Records;
 /// Hareket, hareket kaydıyla <b>aynı işlemde</b> bakiyeyi günceller (boru hattı kaydı, denetimi ve olayı tek seferde yazar): bakiye satırının sürümü
 /// eşzamanlılık belirtecidir (aynı bakiyeye eşzamanlı çıkışlardan biri 409 alır), veritabanı kısıtı eksi bakiyeyi ayrıca engeller. Hareketin zamanı, kullanıcısı,
 /// üyeliği ve işlem kimliği sunucuca yazılır; istemciden gelen değerler yok sayılır. Aynı <c>idempotencyKey</c> ikinci hareket üretmez (409).
+/// Siparişe bağlı hareket (çıkış ve ters kaydı) iş olayını outbox'a ekler; olay hareketle aynı kaydetmede yazılır (ADR-0039).
 /// </summary>
-internal sealed class StockMovementRecordStore(WarehouseStoreContext context) : WarehouseRecordStore<StockMovement>(context)
+internal sealed class StockMovementRecordStore(
+    WarehouseStoreContext context, OrderIssueGate gate, OrderIssueQueries queries, IBusinessEventPublisher events) : WarehouseRecordStore<StockMovement>(context)
 {
     private static readonly string[] ReversalForbidden = ["lotId", "fromLocationId", "toLocationId", "quantity"];
+    private static readonly string[] OrderLinkFields = ["orderId", "deliveryId", "orderLineId"];
 
     public override string EntityKey => WarehouseModule.Entities.StockMovement;
 
@@ -41,6 +46,9 @@ internal sealed class StockMovementRecordStore(WarehouseStoreContext context) : 
         Field.Computed<StockMovement>("userId", m => m.UserId == Guid.Empty ? null : m.UserId.ToString()),
         Field.Computed<StockMovement>("membershipId", m => m.MembershipId == Guid.Empty ? null : m.MembershipId.ToString()),
         Field.Computed<StockMovement>("correlationId", m => m.CorrelationId == Guid.Empty ? null : m.CorrelationId.ToString()),
+        Field.Computed<StockMovement>("orderId", m => m.OrderId?.ToString()),
+        Field.Computed<StockMovement>("deliveryId", m => m.DeliveryId?.ToString()),
+        Field.Computed<StockMovement>("orderLineId", m => m.OrderLineId?.ToString()),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<StockMovement>> Filters { get; } = new Dictionary<string, RecordFilter<StockMovement>>
@@ -51,6 +59,7 @@ internal sealed class StockMovementRecordStore(WarehouseStoreContext context) : 
         ["typeKey"] = (q, v) => ChoiceValueKeys.IsValid(v) ? q.Where(m => m.TypeKey == v) : null,
         ["reversesMovementId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(m => m.ReversesMovementId == id) : null,
         ["correlationId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(m => m.CorrelationId == id) : null,
+        ["orderId"] = (q, v) => FilterValue.Id(v) is { } id ? q.Where(m => m.OrderId == id) : null,
         // Zaman aralığı (yyyy-AA-gg, uçlar dahil; UTC gün sınırları).
         ["occurredFrom"] = (q, v) => ParseDay(v) is { } day ? q.Where(m => m.OccurredAt >= new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)) : null,
         ["occurredTo"] = (q, v) => ParseDay(v) is { } day ? q.Where(m => m.OccurredAt < new DateTimeOffset(day.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)) : null,
@@ -87,6 +96,14 @@ internal sealed class StockMovementRecordStore(WarehouseStoreContext context) : 
             throw new RecordValidationException(errors);
         }
 
+        // Sipariş bağı genel uçtan yazılamaz (K10); yalnızca teslimattan çıkış kapıyı açarak yazar.
+        errors.AddRange(OrderLinkFields.Where(name => Supplied(values, name))
+            .Select(name => new RecordFieldError(name, WarehouseMessages.OrderIssue.LinkNotWritable)));
+        if (errors.Count > 0)
+        {
+            throw new RecordValidationException(errors);
+        }
+
         // Tekrarlanan istek (barkod/terminal): aynı anahtarla yazılmış hareket varsa ikinci hareket üretilmez.
         if (entity.IdempotencyKey is { } key)
         {
@@ -109,6 +126,10 @@ internal sealed class StockMovementRecordStore(WarehouseStoreContext context) : 
         entity.MembershipId = tenant.MembershipId;
         entity.CorrelationId = Guid.CreateVersion7();
         entity.OccurredAt = DateTimeOffset.UtcNow;
+        if (gate.Link is { } link)
+        {
+            (entity.OrderId, entity.DeliveryId, entity.OrderLineId) = (link.OrderId, link.DeliveryId, link.OrderLineId);
+        }
 
         if (category == MovementCategories.Adjustment)
         {
@@ -129,6 +150,35 @@ internal sealed class StockMovementRecordStore(WarehouseStoreContext context) : 
         {
             throw new RecordValidationException(errors);
         }
+    }
+
+    /// <summary>
+    /// Siparişe bağlı hareketin iş olayı. Genel uçtan yapılan ters kayıt da buradan geçtiği için yayın depodadır. Depo yalnız hazırlar:
+    /// olay outbox'a eklenir, hareket, bakiye, denetim ve olay boru hattının tek kaydetmesiyle birlikte yazılır. Fiyat ve tutar taşınmaz.
+    /// </summary>
+    protected override async Task AddedAsync(StockMovement entity, CancellationToken cancellationToken)
+    {
+        if (entity.OrderId is not { } orderId)
+        {
+            return;
+        }
+
+        IssueLotLabel lot = await queries.LotLabelAsync(entity.LotId, cancellationToken);
+        ChoiceList units = await Context.ChoiceLists.GetAsync(WarehouseModule.Lists.StockUnit, cancellationToken);
+        var payload = new JsonObject
+        {
+            ["orderId"] = orderId.ToString(),
+            ["deliveryId"] = entity.DeliveryId?.ToString(),
+            ["orderLineId"] = entity.OrderLineId?.ToString(),
+            ["movementId"] = entity.Id.ToString(),
+            ["stockItemCode"] = lot.StockItemCode,
+            ["stockItemName"] = lot.StockItemName,
+            ["quantity"] = entity.Quantity,
+            ["unitName"] = units.Find(lot.UnitKey)?.Label ?? lot.UnitKey,
+            ["lotNo"] = lot.LotNo,
+        };
+        string type = entity.ReversesMovementId is null ? WarehouseModule.Events.StockOrderIssued : WarehouseModule.Events.StockOrderIssueReversed;
+        events.Stage(new BusinessEvent(type, entity.Id, payload) { RecordVersion = entity.Version });
     }
 
     /// <summary>Düzeltme: özgün hareketin partisini, miktarını ve ters yöndeki lokasyonlarını alır; kendi başına parti/lokasyon/miktar verilmez.</summary>
@@ -163,6 +213,7 @@ internal sealed class StockMovementRecordStore(WarehouseStoreContext context) : 
             return;
         }
 
+        (entity.OrderId, entity.DeliveryId, entity.OrderLineId) = (original.OrderId, original.DeliveryId, original.OrderLineId);
         entity.LotId = original.LotId;
         entity.Quantity = original.Quantity;
         (entity.FromLocationId, entity.ToLocationId) = LedgerRules.Reverse(original.FromLocationId, original.ToLocationId);

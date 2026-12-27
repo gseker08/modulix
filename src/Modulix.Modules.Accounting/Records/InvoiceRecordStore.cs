@@ -386,11 +386,37 @@ internal abstract class InvoiceRecordStore(AccountingStoreContext context) : Acc
             return errors;
         }
 
+        // Artış teslim sınırına takılıyorsa deftere dokunmadan teslimat nedeni söylenir. Sipariş yalnız artış varsa okunur.
+        RecordResult<Modulix.Modules.Orders.Contracts.Billing.BillableOrder>? order = null;
+        Dictionary<Guid, decimal> increases = BillingMath.Deltas(before, after).Where(d => d.Value > 0m).ToDictionary(d => d.Key, d => d.Value);
+        if (increases.Count > 0 && await Context.DeliveredOnlyAsync(cancellationToken))
+        {
+            order = await Context.LoadBillableOrderAsync(orderId, cancellationToken);
+            if (order.IsSuccess)
+            {
+                Dictionary<Guid, decimal> limits = DeliveredOnlyBilling.Limits(order.Value!.Lines, deliveredOnly: true);
+                Dictionary<Guid, decimal> billed = await Context.Billing.BilledAsync(orderId, cancellationToken);
+                foreach (var line in order.Value.Lines.Where(l => l.DeliveredLimit is not null && increases.ContainsKey(l.Id)))
+                {
+                    if (!BillingMath.Fits(limits[line.Id], billed.GetValueOrDefault(line.Id), increases[line.Id]))
+                    {
+                        decimal remaining = BillingMath.Remaining(limits[line.Id], billed.GetValueOrDefault(line.Id));
+                        errors.Add(new RecordFieldError("lines", AccountingMessages.OrderBilling.DeliveredExceeds(remaining)));
+                    }
+                }
+
+                if (errors.Count > 0)
+                {
+                    return errors;
+                }
+            }
+        }
+
         return await Context.Billing.AdjustAsync(entity.CompanyId, orderId, before, after, async ct =>
         {
-            RecordResult<Modulix.Modules.Orders.Contracts.Billing.BillableOrder> order = await Context.LoadBillableOrderAsync(orderId, ct);
+            order ??= await Context.LoadBillableOrderAsync(orderId, ct);
             return order.IsSuccess
-                ? (order.Value!.Lines.ToDictionary(l => l.Id, l => l.Quantity), null)
+                ? (DeliveredOnlyBilling.Limits(order.Value!.Lines, await Context.DeliveredOnlyAsync(ct)), null)
                 : (null, order.Error);
         }, cancellationToken);
     }

@@ -20,7 +20,7 @@ public class OrdersReportDatasetsTests
     public void Catalog_accepts_the_dataset_with_its_ready_reports()
     {
         // Sipariş modülü Lojistik iş olaylarına abonedir (ADR-0039): katalog yayıncı modülün taslağını da ister.
-        var catalog = ModuleCatalog.Create(new OrdersModule(), new LogisticsStub());
+        var catalog = ModuleCatalog.Create(new OrdersModule(), new LogisticsStub(), new WarehouseStub());
 
         var (moduleKey, dataset) = catalog.FindDataset("orders.orders")!.Value;
 
@@ -76,6 +76,28 @@ public class OrdersReportDatasetsTests
     {
         Assert.DoesNotContain(Dataset.Columns, c => c.Field.StartsWith("sourceQuote", StringComparison.Ordinal));
         Assert.All(Dataset.Columns.Where(c => c.Kind == DatasetColumnKind.Money), c => Assert.Equal("currency", c.CurrencyField));
+    }
+
+    private sealed class WarehouseStub : IModule
+    {
+        public string Key => "warehouse";
+
+        public string DisplayName => "Depo";
+
+        IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
+            [new("warehouse.stock-movement", "Stok hareketi", "warehouse.movements.read", new Dictionary<string, string> { ["quantity"] = "Miktar" })];
+
+        IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } = [new("warehouse.movements.read", "Stok hareketi", "Depo")];
+
+        IReadOnlyList<BusinessEventDefinition> IModule.BusinessEvents { get; } =
+        [
+            new("warehouse.stock.order-issued", 1, "warehouse.stock-movement", "Çıkış", ["quantity"]),
+            new("warehouse.stock.order-issue-reversed", 1, "warehouse.stock-movement", "Geri alma", ["quantity"]),
+        ];
+
+        public void ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services)
+        {
+        }
     }
 
     private sealed class LogisticsStub : IModule

@@ -7,6 +7,7 @@ AccessCheckTests	24.9
 AccessKeyMcpTests	69.5
 AccessKeyStatusTests	32.2
 AccountSecurityTests	57.6
+AccountingDeliveredOnlyTests	45.0
 AccountingEDocumentTests	47.5
 AccountingFromOrderTests	57.0
 AccountingFxRevaluationTests	33.6
@@ -328,6 +329,7 @@ SettingsTests	20.3
 SharedRecordHidingTests	65.9
 SharedRecordTests	50.8
 ShipmentDeliveryNoticeTests	45.0
+StockIssueNoticeTests	40.0
 ShipmentTrackingNotifyTests	66.8
 ShipmentTrackingTests	78.3
 StarterPackageRetireTests	18.1
@@ -369,6 +371,7 @@ WarehouseFacilityTests	28.8
 WarehouseLocationLevelTests	46.8
 WarehouseLocationTests	31.3
 WarehouseLookupTests	20.5
+WarehouseOrderIssueTests	60.0
 WarehousePowerOfAttorneyTests	25.2
 WarehouseRegimeBindingTests	25.6
 WarehouseSortTests	33.0
