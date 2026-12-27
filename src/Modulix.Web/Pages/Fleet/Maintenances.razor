@@ -83,7 +83,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(FleetAccess.MaintenanceWrite))
                             {
-                                <RowMenu Label="@Texts.Get("fleet.maintenance.row-actions", PlateOf(record))">
+                                <RowMenu RowOpen="() => Open(record)" Label="@Texts.Get("fleet.maintenance.row-actions", PlateOf(record))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(record)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 </RowMenu>
                             }

@@ -62,7 +62,7 @@
                                 <td data-label="@Texts.Get("hr.checklist-templates.col.offset")">@WarehouseLabels.Number(item, "dueOffsetDays")</td>
                                 <td data-label="@Texts.Get("common.field.kind")">@HrLabels.TaskType(WarehouseLabels.Text(item, "taskType"))</td>
                                 <td class="row-menu-cell">
-                                    <RowMenu Label="@($"{WarehouseLabels.Text(item, "title")} eylemleri")">
+                                    <RowMenu RowOpen="() => OpenItem(item)" Label="@($"{WarehouseLabels.Text(item, "title")} eylemleri")">
                                         <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenItem(item)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                         <RowMenuDelete OnConfirm="() => DeleteItemAsync(item)" />
                                     </RowMenu>
@@ -122,7 +122,7 @@
                             @Cell(column, template)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(template, "name"))">
+                            <RowMenu RowOpen="() => Open(template)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(template, "name"))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(template)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("hr.checklist-templates.edit-steps")</span></button>
                                 <RowMenuDelete OnConfirm="() => DeleteAsync(template)" />
                             </RowMenu>

@@ -103,7 +103,7 @@
                             @Cell(column, employee)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@($"{HrLabels.Name(employee)} eylemleri")">
+                            <RowMenu RowOpen="() => OpenAsync(employee)" Label="@($"{HrLabels.Name(employee)} eylemleri")">
                                 @{
                                     var editable = Session.Can(HrAccess.EmployeesWrite) && RecordAllowed.CanUpdate(flags, employee.Id);
                                 }

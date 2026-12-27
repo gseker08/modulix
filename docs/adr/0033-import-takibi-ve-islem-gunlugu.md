@@ -4,6 +4,8 @@
 - **Karar:** Excel/CSV içe aktarma, iş (`ImportRun`) ve satır hatası (`ImportRowIssue`) kayıtlarıyla izlenir. Bu kayıtlar, mevcut hata kaynaklarıyla (e-posta, otomasyon, olay teslimi, rapor zamanlama) birlikte tek bir **işlem günlüğü** ekranında (`/yonetim/gunluk`) sunulur. Ekran üç kademede görünür: kullanıcı kendi içe aktarmasını, tenant yöneticisi firmanın tamamını, platform yöneticisi bütün firmaların özetini görür; kademeler rol izinleriyle verilir. İçe aktarma kayıt boru hattından geçer; kısmi başarı varsayılandır.
 - **İlgili:** ADR-0007 (olay altyapısı), ADR-0013 (mükerrer), ADR-0016 (lookup), ADR-0027 (otomasyon), ADR-0028 (platform yönetimi ve veri görmeme ilkesi); yol haritası Ç7.1–Ç7.5, Y9.1, Ç2.3, Ç23.2, M1.2j, M1.7
 
+> **Güncelleme (27 Aralık 2026):** işlem günlüğü ve denetim ekranları artık ayrı menü girdisi değildir; "Yönetim > Günlükler" sayfasının sekmeleridir (`/yonetim/gunlukler/ice-aktarmalar`, `/yonetim/gunlukler/denetim`). Aşağıdaki eski adresler yönlendirilir; `/yonetim/gunluk/yeni` değişmedi.
+
 ## Problem
 
 Excel taşıma, CRM pilotunun ön koşuludur (M1.7) ama bugün içe aktarma yoktur; yalnızca dışa aktarma vardır. Hata alan işlemler de dağınıktır: denetim kaydı `/yonetim/denetim`'de, olay teslim hataları yalnızca platform yöneticisinin ekranında, otomasyon hataları kendi ekranında, e-posta hataları ve rapor zamanlama hataları ise yalnızca `ILogger` çıktısındadır. Firma yöneticisi "ne yüklendi, neden 40 satır alınmadı, hangi e-posta gitmedi" sorusunu tek yerden yanıtlayamaz.

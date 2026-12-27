@@ -10,6 +10,8 @@
    sekmeli form kuralının dışındadır. İzin gün sayısından düşülür; tarihler koda yazılmaz (dinî bayramlar her yıl değişir). Listeyi her üye okur, yazmak
    core.holidays.manage ister. Listedeki değişiklik açılmış taleplerin gün sayısını değiştirmez. *@
 <AuthGate>
+    <AdminBackLink />
+
     <PageHeader Title="@Texts.Get("nav.app.admin.holidays")" Icon="calendar" Subtitle="@Texts.Get("admin.holidays.intro")" />
 
     @if (message is not null)

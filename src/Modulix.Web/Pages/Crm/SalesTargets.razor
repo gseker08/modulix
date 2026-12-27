@@ -380,7 +380,7 @@
                             @if (CanManage)
                             {
                                 var editable = RecordAllowed.CanUpdate(flags, target.Id) || RecordAllowed.CanDelete(flags, target.Id);
-                                <td class="actions"><button type="button" class="btn btn-outline-primary btn-sm" aria-label="@Texts.Get(editable ? "crm.salesTargets.editAria" : "crm.salesTargets.openAria", SalesLabels.Period(target.PeriodStart, target.PeriodEnd))" @onclick="() => StartEdit(target)">@(editable ? Texts.Get("common.edit") : Texts.Get("common.open"))</button></td>
+                                <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" aria-label="@Texts.Get(editable ? "crm.salesTargets.editAria" : "crm.salesTargets.openAria", SalesLabels.Period(target.PeriodStart, target.PeriodEnd))" @onclick="() => StartEdit(target)">@(editable ? Texts.Get("common.edit") : Texts.Get("common.open"))</button></td>
                             }
                         </tr>
                     }

@@ -453,7 +453,7 @@
                                     @Cell(column, line)
                                 }
                                 <td class="row-menu-cell">
-                                    <RowMenu Label="@Texts.Get("hr.payroll.lines.row-actions", WarehouseLabels.Text(line, "employeeName"))">
+                                    <RowMenu RowOpen="() => OpenLineAsync(line)" Label="@Texts.Get("hr.payroll.lines.row-actions", WarehouseLabels.Text(line, "employeeName"))">
                                         <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenLineAsync(line)"><AppIcon Name="@(Draft && CanManage ? "pencil" : "eye")" Size="16" /> <span>@(Draft && CanManage ? Texts.Get("common.edit") : Texts.Get("common.open"))</span></button>
                                         @if (Draft && CanManage)
                                         {

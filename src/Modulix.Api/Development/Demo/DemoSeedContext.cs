@@ -25,7 +25,7 @@ public sealed class DemoSeedContext(
 {
     private readonly Dictionary<string, DemoApi> clients = new(StringComparer.Ordinal);
 
-    // İçerik bölümlerinin kullandığı üyeler; sınırlı rolli üyeler (yalnızca roller bölümünde kullanılır) dışarıda tutulur.
+    // İçerik bölümlerinin kullandığı üyeler; sınırlı rolli üyeler (yalnızca rollerini kuran bölümlerde kullanılır) dışarıda tutulur.
     private readonly IReadOnlyList<DemoUser> users = [.. allUsers.Where(u => !u.Limited)];
 
     public Tenant Tenant => tenant;
@@ -71,6 +71,11 @@ public sealed class DemoSeedContext(
 
     /// <summary>Verilen demo üyesinin oturumuyla istemci (kayıt sahibi, onaylayan, talep açan farklı kişiler olsun diye).</summary>
     public Task<DemoApi> AsAsync(string userKey) => ClientAsync(User(userKey).Email, selectTenant: true);
+
+    /// <summary>Sınırlı rolli üyeler dahil herhangi bir demo üyesinin oturumu (rolü kuran bölüm kendi kayıtlarını onunla yazar).</summary>
+    public Task<DemoApi> AsMemberAsync(string userKey) =>
+        ClientAsync((allUsers.FirstOrDefault(u => u.Key == userKey)
+            ?? throw new DemoSeedException($"Örnek veri: '{userKey}' kullanıcısı {tenant.Slug} firmasının üyesi değil.")).Email, selectTenant: true);
 
     public async Task OpenAsync() => Api = await AsAsync(users[0].Key);
 

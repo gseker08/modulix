@@ -132,7 +132,7 @@
                             @Cell(column, record)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("logistics.expenses.row-actions", WarehouseLabels.Text(record, "description"))">
+                            <RowMenu RowOpen="() => OpenAsync(record)" Label="@Texts.Get("logistics.expenses.row-actions", WarehouseLabels.Text(record, "description"))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(record)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                             </RowMenu>
                         </td>

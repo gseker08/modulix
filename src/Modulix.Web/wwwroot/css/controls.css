@@ -713,6 +713,18 @@ code {
         width: min(46rem, calc(100vw - 2 * var(--mx-space-4)));
     }
 
+    /* Form penceresi: en az yükseklik, açılan arama listesinin (LookupPicker) pencereye sığmasını sağlar. */
+    .mx-modal.form-dialog {
+        width: min(60rem, calc(100vw - 2 * var(--mx-space-4)));
+        min-height: min(34rem, calc(100vh - 2 * var(--mx-space-6)));
+    }
+
+    /* Solda bölüm sekmeli pencere (ModalSections): yükseklik sabittir, bölüm değişince pencere zıplamaz. */
+    .mx-modal.sectioned {
+        width: min(68rem, calc(100vw - 2 * var(--mx-space-4)));
+        height: min(46rem, calc(100vh - 2 * var(--mx-space-6)));
+    }
+
     .mx-modal:focus {
         outline: none;
     }
@@ -889,8 +901,11 @@ code {
 
 @media (max-width: 640.98px) {
     .mx-modal,
-    .mx-modal.wide {
+    .mx-modal.wide,
+    .mx-modal.form-dialog,
+    .mx-modal.sectioned {
         inset: 0;
+        height: auto;
         width: 100vw;
         max-height: none;
         border-radius: 0;
@@ -1033,6 +1048,28 @@ code {
 .side-content {
     min-width: 0;
 }
+
+/* Pencere içi bölümler: sekmeler pencere gövdesiyle kaymaz, izin satırları iki sütun. */
+.modal-sections {
+    gap: var(--mx-space-4);
+}
+
+    .modal-sections > .side-tabs {
+        top: 0;
+    }
+
+    .modal-sections .side-tab {
+        min-height: 2.25rem;
+    }
+
+    .modal-sections .pick-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    }
+
+    .modal-sections .record-table {
+        margin: 0;
+    }
 
 @media (max-width: 991.98px) {
     .side-layout {

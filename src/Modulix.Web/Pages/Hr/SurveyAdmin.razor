@@ -72,7 +72,7 @@
                                     <td class="row-menu-cell">
                                         @if (IsDraft)
                                         {
-                                            <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(q, "text"))">
+                                            <RowMenu RowOpen="() => { question = q; addingQuestion = false; }" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(q, "text"))">
                                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => { question = q; addingQuestion = false; }"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                                 <RowMenuDelete OnConfirm="() => DeleteQuestionAsync(q)" />
                                             </RowMenu>
@@ -139,7 +139,7 @@
                             @Cell(column, survey)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(survey, "title"))">
+                            <RowMenu RowOpen="() => OpenAsync(survey)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(survey, "title"))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(survey)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                                 @if (WarehouseLabels.Number(survey, "responseCount") == 0)
                                 {

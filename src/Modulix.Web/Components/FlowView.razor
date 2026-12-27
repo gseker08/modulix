@@ -2,7 +2,7 @@
 
 @* Otomasyon kuralının akışı (ADR-0056, E6-1 ve E6-2): tetikleyici → koşul → adımlar. Ayrı bir model değildir; aynı kural sürümü tanımı çizilir. Koşullu adım
    (dallanma) "Koşul sağlanmazsa atlanır" notuyla işaretlenir. Editable=true iken (kural düzenleyicisi) adımlar arasına "adım ekle" noktaları ve adım başına taşı/kaldır
-   düğmeleri konur; yalnızca sırayı değiştirir, adımın alanları düzenleyici formunda doldurulur. Salt okunur kullanımda (kural ayrıntısı) hiçbiri çizilmez. *@
+   düğmeleri adımın hemen yanına konur; kalem tetikleyiciyi, koşulu ya da adımı pencerede düzenletir. Salt okunur kullanımda (kural ayrıntısı) hiçbiri çizilmez. *@
 @if (Nodes.Count > 0 || Editable)
 {
     <ol class="flow" aria-label="@Texts.Get("admin.flow.title")">
@@ -50,7 +50,20 @@
                         <IconAction Icon="trash" Label="@Texts.Get("admin.flow.remove", index + 1)" OnClick="() => OnRemove.InvokeAsync(index)" />
                     </div>
                 }
+                else if (Editable)
+                {
+                    <div class="flow-actions">
+                        <IconAction Icon="pencil" Label="@Texts.Get("admin.flow.editNode", node.KindLabel)"
+                                    OnClick="() => node.Kind == FlowNodeKind.Trigger ? OnEditTrigger.InvokeAsync() : OnEditCondition.InvokeAsync()" />
+                    </div>
+                }
             </li>
+            @if (Editable && node.Kind == FlowNodeKind.Trigger && Nodes.All(n => n.Kind != FlowNodeKind.Condition))
+            {
+                <li class="flow-insert">
+                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => OnEditCondition.InvokeAsync()"><AppIcon Name="filter" Size="14" /> @Texts.Get("admin.automationEditor.addCondition")</button>
+                </li>
+            }
         }
 
         @if (Editable)
@@ -73,8 +86,13 @@
 
     [Parameter] public EventCallback<int> OnRemove { get; set; }
 
-    /// <summary>Adımın alanlarının düzenlendiği forma geçer (E6-2b): düzenleyici ilgili adım kartının aksiyon seçicisine odaklanır. Alan düzenleyicisi tek yerdedir (form).</summary>
+    /// <summary>Adımı düzenleme penceresini açar (sıra 0'dan).</summary>
     [Parameter] public EventCallback<int> OnEdit { get; set; }
+
+    [Parameter] public EventCallback OnEditTrigger { get; set; }
+
+    /// <summary>Koşul penceresini açar; koşul düğümü yoksa tetikleyicinin altındaki "Koşul ekle" de bunu çağırır.</summary>
+    [Parameter] public EventCallback OnEditCondition { get; set; }
 
     /// <summary>Sürüm karşılaştırmasında (E6-3) adım kimliğine göre değişiklik işareti: eklendi, kaldırıldı, değişti, taşındı. Rozet metinle de yazılır; renk tek başına anlam taşımaz.</summary>
     [Parameter] public IReadOnlyDictionary<string, FlowChangeKind>? Marks { get; set; }

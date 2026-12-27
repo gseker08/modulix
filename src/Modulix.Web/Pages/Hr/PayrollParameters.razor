@@ -160,7 +160,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(HrAccess.PayrollManage))
                             {
-                                <RowMenu Label="@Texts.Get("hr.payroll.params.row-actions", HrLabels.Date(WarehouseLabels.Text(set, "effectiveFrom")))">
+                                <RowMenu RowOpen="() => Open(set)" Label="@Texts.Get("hr.payroll.params.row-actions", HrLabels.Date(WarehouseLabels.Text(set, "effectiveFrom")))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(set)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 </RowMenu>
                             }

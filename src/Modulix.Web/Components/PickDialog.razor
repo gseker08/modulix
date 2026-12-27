@@ -1,11 +1,12 @@
 @* Atama penceresi (docs/design-system/component-catalog.md → PickDialog): tek liste, işaret kutulu; seçilenler üstte etiket
    olarak durur. Seçim pencerenin çalışma kopyasında tutulur, "Kaydet" ile sayfaya verilir; "İptal" hiçbir şeyi değiştirmez.
    Satırlar gruplanabilir (izinler modüle göre) ve seçili satır ek alan taşıyabilir (şirket görevinin bitiş tarihi, şubesi).
-   Single ile tek seçimli çalışır: satırlar seçenek düğmesidir, sayaç, "Yalnızca seçilenler" ve grup "Tümü" kutusu çizilmez. *@
+   Single ile tek seçimli çalışır: satırlar seçenek düğmesidir, sayaç, "Yalnızca seçilenler" ve grup "Tümü" kutusu çizilmez.
+   GroupTabs ile gruplar solda sekme olur (uzun gruplu liste: rol izinleri); arama bütün gruplarda çalışır, eşleşmesi olmayan grup düşer. *@
 @typeparam TKey where TKey : notnull
 @inject IJSRuntime Js
 
-<Modal Open="Open" Title="@Title" Subtitle="@Subtitle" OnClose="OnClose" Class="@(Wide ? "pick-dialog wide" : "pick-dialog")">
+<Modal Open="Open" Title="@Title" Subtitle="@Subtitle" OnClose="OnClose" Class="@(GroupTabs ? "pick-dialog sectioned" : Wide ? "pick-dialog wide" : "pick-dialog")">
     <ChildContent>
         @if (selection is { } current)
         {
@@ -43,7 +44,7 @@
             <div class="pick-filters">
                 <input class="form-control" type="search" aria-label="@SearchPlaceholder" placeholder="@SearchPlaceholder"
                        @ref="searchInput" @bind="search" @bind:event="oninput" />
-                @if (Groups.Count > 1)
+                @if (Groups.Count > 1 && !GroupTabs)
                 {
                     <select class="form-select" aria-label="@GroupLabel" @bind="group">
                         <option value="">@GroupLabel: @Texts.Get("support.all")</option>
@@ -55,35 +56,24 @@
                 }
             </div>
 
-            var visible = current.Visible(search, group, onlySelected);
+            var visible = current.Visible(search, GroupTabs ? null : group, onlySelected);
             @if (visible.Count == 0)
             {
                 <EmptyState Compact="true" Title="@Texts.Get("pick.noMatch")" />
+            }
+            else if (GroupTabs)
+            {
+                var sections = Sections(current, visible);
+                var active = SectionSummary.ActiveKey(sections, group);
+                <ModalSections Items="sections" Active="@active" Label="@(GroupLabel ?? Title)" OnSelect="key => group = key">
+                    @GroupSection(current, active ?? string.Empty, visible.Where(i => (i.Group ?? string.Empty) == active).ToList())
+                </ModalSections>
             }
             else if (Grouped)
             {
                 @foreach (var bucket in visible.GroupBy(i => i.Group ?? string.Empty))
                 {
-                    var open = bucket.Where(i => !i.Locked).ToList();
-                    <section class="pick-group" aria-label="@bucket.Key">
-                        <header>
-                            <h3>@bucket.Key @if (!Single) { <span class="badge tag">@bucket.Count(i => current.IsSelected(i.Key)) / @bucket.Count()</span> }</h3>
-                            @if (!Single && open.Count > 0)
-                            {
-                                <label class="form-check">
-                                    <input class="form-check-input" type="checkbox" checked="@open.All(i => current.IsSelected(i.Key))"
-                                           @onchange="e => current.SetAll(open, e.Value is true)" />
-                                    <span class="form-check-label">@Texts.Get("support.all")</span>
-                                </label>
-                            }
-                        </header>
-                        <div class="pick-list">
-                            @foreach (var item in bucket)
-                            {
-                                @Row(current, item)
-                            }
-                        </div>
-                    </section>
+                    @GroupSection(current, bucket.Key, bucket.ToList())
                 }
             }
             else
@@ -98,10 +88,13 @@
         }
     </ChildContent>
     <Footer>
-        <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="OnClose">@Texts.Get("common.cancel")</button>
-        <button type="button" class="btn btn-primary" disabled="@Busy" aria-busy="@(Busy ? "true" : "false")" @onclick="SaveAsync">
-            <AppIcon Name="check" Size="16" /> @(SaveLabel ?? Texts.Get("common.save"))
-        </button>
+        <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="OnClose">@Texts.Get(ReadOnly ? "common.close" : "common.cancel")</button>
+        @if (!ReadOnly)
+        {
+            <button type="button" class="btn btn-primary" disabled="@Busy" aria-busy="@(Busy ? "true" : "false")" @onclick="SaveAsync">
+                <AppIcon Name="check" Size="16" /> @(SaveLabel ?? Texts.Get("common.save"))
+            </button>
+        }
     </Footer>
 </Modal>
 
@@ -147,6 +140,15 @@
     /// <summary>Tek seçimli pencere: en çok bir satır seçilir; <see cref="OnSave"/> sıfır ya da bir anahtar verir.</summary>
     [Parameter] public bool Single { get; set; }
 
+    /// <summary>Gruplar solda sekme olarak çizilir (<c>ModalSections</c>); çok gruplu uzun listeler içindir.</summary>
+    [Parameter] public bool GroupTabs { get; set; }
+
+    /// <summary>Pencere açılırken etkin grup (<see cref="PickItem{TKey}.Group"/> değeri); verilmezse ilk grup ya da "Tümü".</summary>
+    [Parameter] public string? InitialGroup { get; set; }
+
+    /// <summary>Yalnızca gösterim: satırlar <c>Locked</c> verilir, pencerede tek "Kapat" düğmesi olur.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+
     [Parameter] public bool Busy { get; set; }
 
     /// <summary>Kayıt hatası; pencere açık kalır ve hata içinde gösterilir.</summary>
@@ -167,7 +169,7 @@
         if (Open && !wasOpen)
         {
             selection = new PickSelection<TKey>(Items, Selected, Linked);
-            (search, group, onlySelected) = (null, string.Empty, false);
+            (search, group, onlySelected) = (null, InitialGroup ?? string.Empty, false);
             guardPending = true;
         }
 
@@ -186,10 +188,45 @@
 
     private Task SaveAsync() => selection is { } current ? OnSave.InvokeAsync(current.Result) : Task.CompletedTask;
 
+    // Sekmedeki sayılar grubun tamamınındır; arama yalnızca hangi grupların kaldığını belirler.
+    private List<SectionSummary> Sections(PickSelection<TKey> current, IReadOnlyList<PickItem<TKey>> visible)
+    {
+        HashSet<string> remaining = visible.Select(i => i.Group ?? string.Empty).ToHashSet();
+        return Items
+            .GroupBy(i => i.Group ?? string.Empty)
+            .Where(g => remaining.Contains(g.Key))
+            .Select(g => new SectionSummary(g.Key, g.Key, g.Count(i => current.IsSelected(i.Key)), g.Count()))
+            .ToList();
+    }
+
+    private RenderFragment GroupSection(PickSelection<TKey> current, string name, IReadOnlyList<PickItem<TKey>> rows) => __builder =>
+    {
+        var open = rows.Where(i => !i.Locked).ToList();
+        <section class="pick-group" aria-label="@name">
+            <header>
+                <h3>@name @if (!Single && !GroupTabs) { <span class="badge tag">@rows.Count(i => current.IsSelected(i.Key)) / @rows.Count</span> }</h3>
+                @if (!Single && open.Count > 0)
+                {
+                    <label class="form-check">
+                        <input class="form-check-input" type="checkbox" checked="@open.All(i => current.IsSelected(i.Key))"
+                               @onchange="e => current.SetAll(open, e.Value is true)" />
+                        <span class="form-check-label">@Texts.Get("support.all")</span>
+                    </label>
+                }
+            </header>
+            <div class="pick-list">
+                @foreach (var item in rows)
+                {
+                    @Row(current, item)
+                }
+            </div>
+        </section>
+    };
+
     private RenderFragment Row(PickSelection<TKey> current, PickItem<TKey> item) => __builder =>
     {
         var on = current.IsSelected(item.Key);
-        <div class="pick-item @(on ? "selected" : null)">
+        <div @key="item.Key" class="pick-item @(on ? "selected" : null)">
             <label class="form-check">
                 @if (Single)
                 {

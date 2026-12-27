@@ -109,7 +109,7 @@
                         <td data-label="@Texts.Get("crm.quoteRules.col.approver")">@(rule.ApproverId is null ? Texts.Get("crm.quoteRules.anyApprover") : Lookups.MemberName(rule.ApproverId))</td>
                         <td data-label="@Texts.Get("common.field.status")">@(rule.IsActive ? Texts.Get("crm.quoteRules.active") : Texts.Get("common.inactive"))</td>
                         <td class="actions">
-                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
+                            <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
                         </td>
                     </tr>
                 }

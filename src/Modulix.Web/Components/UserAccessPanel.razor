@@ -62,17 +62,7 @@
                 @(access.Teams is { Count: > 0 } teams ? $" ({string.Join(", ", teams)})" : " " + Texts.Get("admin.access.noTeam"))
             }
         </p>
-        <div class="access-modules">
-            @foreach (AccessModule module in modules)
-            {
-                <button type="button" class="pick-item access-module @(module.GrantedCount > 0 ? "selected" : null)" @onclick="() => OpenDialog(module.Key)">
-                    <AppIcon Name="shield" Size="18" />
-                    <span class="access-module-name">@module.Name</span>
-                    <span class="badge tag">@module.GrantedCount / @module.Total</span>
-                    <AppIcon Name="chevron-right" Size="16" />
-                </button>
-            }
-        </div>
+        <ModuleCards Items="AccessOverview.Summaries(modules)" OnSelect="key => OpenDialog(key)" />
     }
 </section>
 

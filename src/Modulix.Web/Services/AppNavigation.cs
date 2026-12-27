@@ -108,6 +108,12 @@ public sealed class AppNavigation(SessionState session)
 
         foreach (AppDefinition hosted in AppCatalog.All.Where(a => a.ParentId is null && a.HostId == rootId && visible(a)))
         {
+            // Kendi route'u olan tek ekranlı uygulama (ör. Şablonlar) ev sahibinin menüsünde kendisi satır olur.
+            if (hosted is { Route: not null, Hosted: { } own })
+            {
+                entries.Add(new MenuEntry(hosted, AppNames.MenuNameOf(hosted), own.Group, own.Order, own.Route));
+            }
+
             foreach (AppDefinition child in Children(hosted.Id, visible).Where(c => c.Hosted is { ParentEntryId: null }))
             {
                 HostPlacement place = child.Hosted!;
@@ -119,14 +125,14 @@ public sealed class AppNavigation(SessionState session)
     }
 
     /// <summary>
-    /// Görünür ana uygulamalar. Erişilebilir ekranı ya da kendi giriş ekranı olmayan boş modül listelenmez; menüsü
-    /// görünür bir ev sahibinin (ör. CRM) içinde gösterilen uygulama ayrı listelenmez. Rol düzenindeki uygulama sırası (<c>app.&lt;uygulama&gt;</c> satırı)
+    /// Görünür ana uygulamalar. Erişilebilir ekranı ya da kendi giriş ekranı olmayan boş modül listelenmez; kendi giriş
+    /// ekranı olmayıp menüsü görünür bir ev sahibinin (ör. CRM) içinde gösterilen uygulama ayrı listelenmez. Rol düzenindeki uygulama sırası (<c>app.&lt;uygulama&gt;</c> satırı)
     /// grubu içinde uygulanır (<see cref="MenuLayoutRules.OrderApps"/>).
     /// </summary>
     public IReadOnlyList<AppDefinition> Roots() =>
         MenuLayoutRules.OrderApps(
             [.. AppCatalog.All
-                .Where(a => a.ParentId is null && IsVisible(a) && (a.Route is not null || CatalogEntries(a.Id, IsVisible).Count > 0) && HostOf(a) is null)
+                .Where(a => a.ParentId is null && IsVisible(a) && (a.Route is not null || CatalogEntries(a.Id, IsVisible).Count > 0) && (a.Route is not null || HostOf(a) is null))
                 .OrderBy(a => a.Order)],
             session.Access?.MenuLayout);
 
@@ -263,6 +269,7 @@ public sealed class AppNavigation(SessionState session)
     {
         string path = Normalize(relativePath);
         AppDefinition? best = null;
+        int bestLength = 0;
         foreach (AppDefinition app in AppCatalog.All)
         {
             if (app.Route is null)
@@ -270,12 +277,16 @@ public sealed class AppNavigation(SessionState session)
                 continue;
             }
 
-            bool matches = app.ExactMatch
-                ? path == app.Route
-                : path == app.Route || path.StartsWith(app.Route + "/", StringComparison.Ordinal);
-            if (matches && (best is null || app.Route.Length > best.Route!.Length))
+            foreach (string route in (app.AlsoRoutes ?? []).Prepend(app.Route))
             {
-                best = app;
+                bool matches = app.ExactMatch
+                    ? path == route
+                    : path == route || path.StartsWith(route + "/", StringComparison.Ordinal);
+                if (matches && route.Length > bestLength)
+                {
+                    best = app;
+                    bestLength = route.Length;
+                }
             }
         }
 

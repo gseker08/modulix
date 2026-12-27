@@ -79,7 +79,7 @@
                             <td data-label="@Texts.Get("hr.leave.col.days")">@HrLabels.Days(HrLabels.Decimal(request, "days"))</td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @HrLabels.LeaveStatusBadge(WarehouseLabels.Text(request, "status"))">@HrLabels.LeaveStatus(WarehouseLabels.Text(request, "status"))</span></td>
                             <td class="row-menu-cell">
-                                <RowMenu Label="@($"{HrLabels.Range(request)} eylemleri")">
+                                <RowMenu RowOpen="() => Open(request)" Label="@($"{HrLabels.Range(request)} eylemleri")">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(request)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                                 </RowMenu>
                             </td>

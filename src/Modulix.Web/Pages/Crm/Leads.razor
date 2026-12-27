@@ -157,7 +157,7 @@
                                 @Cell(column, lead)
                             }
                             <td class="row-menu-cell">
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", lead.LeadNumber)">
+                                <RowMenu RowOpen="@(() => Navigation.NavigateTo($"crm/leadler/{lead.Id}"))" Label="@Texts.Get("common.rowActionsOf", lead.LeadNumber)">
                                     <a class="view-menu-item" role="menuitem" href="crm/leadler/@lead.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
                                 </RowMenu>
                             </td>

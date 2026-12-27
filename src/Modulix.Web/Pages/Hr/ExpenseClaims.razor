@@ -73,7 +73,7 @@
                             @Cell(column, claim)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@($"{WarehouseLabels.Text(claim, "title")} eylemleri")">
+                            <RowMenu RowOpen="() => Open(claim)" Label="@($"{WarehouseLabels.Text(claim, "title")} eylemleri")">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(claim)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                             </RowMenu>
                         </td>

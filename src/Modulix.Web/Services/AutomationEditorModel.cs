@@ -43,6 +43,9 @@ public sealed class EditorDefinition
         };
     }
 
+    /// <summary>Pencerede düzenlenecek bağımsız kopya; gösterilemeyen (kilitli) parçalar da korunur.</summary>
+    public EditorDefinition Clone() => Parse(JsonSerializer.SerializeToElement(Build()));
+
     /// <summary>Adımı verilen sıraya ekler (akış tuvalinde "buraya adım ekle"); sıra sınır dışıysa uca kırpılır. Eklenen adımın aksiyonu henüz seçilmemiştir.</summary>
     public EditorAction InsertAction(int index)
     {

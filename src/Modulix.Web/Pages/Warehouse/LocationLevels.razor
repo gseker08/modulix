@@ -147,7 +147,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(WarehouseAccess.LocationLevelsWrite))
                             {
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(level, "name"))">
+                                <RowMenu RowOpen="() => Edit(level)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(level, "name"))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(level)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 </RowMenu>
                             }

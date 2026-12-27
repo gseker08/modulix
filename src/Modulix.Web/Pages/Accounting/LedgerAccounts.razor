@@ -69,7 +69,7 @@
                             @Cell(column, account)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "code"))">
+                            <RowMenu RowOpen="@(Session.Can(AccountingAccess.LedgerWrite) ? EventCallback.Factory.Create(this, () => Open(account)) : default)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "code"))">
                                 <a class="view-menu-item" role="menuitem" href="@($"muhasebe/yevmiye?hesap={account.Id}")"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("accounting.ledger.entries")</span></a>
                                 @if (Session.Can(AccountingAccess.LedgerWrite))
                                 {

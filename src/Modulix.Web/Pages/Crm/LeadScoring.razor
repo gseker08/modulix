@@ -148,7 +148,7 @@
                             }
                         </td>
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("crm.leadScoring.rowActions", WarehouseLabels.Text(rule, "name"))">
+                            <RowMenu RowOpen="() => Edit(rule)" Label="@Texts.Get("crm.leadScoring.rowActions", WarehouseLabels.Text(rule, "name"))">
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
                                 <RowMenuDelete Question="@Texts.Get("crm.leadScoring.deleteQuestion")" OnConfirm="() => DeleteAsync(rule)" />
                             </RowMenu>

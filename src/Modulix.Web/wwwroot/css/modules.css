@@ -604,8 +604,8 @@ button.hero-stat {
 .flow-actions {
     display: flex;
     flex: none;
+    align-self: flex-start;
     gap: var(--mx-space-1);
-    margin-left: auto;
 }
 
 .flow-insert {

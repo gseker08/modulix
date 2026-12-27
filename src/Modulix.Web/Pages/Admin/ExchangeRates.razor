@@ -9,6 +9,8 @@
    kuralının dışındadır. Kurları her üye okur, yazmak core.exchange-rates.manage ister. Kur, geçerli olduğu günden itibaren uygulanır; belgeye
    uygulanan kur belgede saklanır, sonradan eklenen kur eski belgeyi değiştirmez. *@
 <AuthGate>
+    <AdminBackLink />
+
     <PageHeader Title="@Texts.Get("admin.exchangeRates.pageTitle")" Icon="landmark" Subtitle="@Texts.Get("admin.exchangeRates.intro")" />
 
     @if (message is not null)
@@ -104,7 +106,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(CoreAccess.ManageExchangeRates))
                             {
-                                <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(rate, "fromCurrency") + " → " + WarehouseLabels.Text(rate, "toCurrency"))">
+                                <RowMenu RowOpen="() => Edit(rate)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(rate, "fromCurrency") + " → " + WarehouseLabels.Text(rate, "toCurrency"))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(rate)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                     <RowMenuDelete OnConfirm="() => DeleteAsync(rate)" />
                                 </RowMenu>

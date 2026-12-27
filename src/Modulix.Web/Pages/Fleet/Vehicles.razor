@@ -97,7 +97,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(FleetAccess.VehiclesWrite))
                             {
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(vehicle, "plate"))">
+                                <RowMenu RowOpen="() => OpenAsync(vehicle)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(vehicle, "plate"))">
                                     @{
                                         var editable = RecordAllowed.CanUpdate(flags, vehicle.Id);
                                     }

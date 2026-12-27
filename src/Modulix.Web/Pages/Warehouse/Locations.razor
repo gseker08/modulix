@@ -92,7 +92,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(WarehouseAccess.LocationsWrite))
                             {
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(location, "code"))">
+                                <RowMenu RowOpen="() => Open(location, null)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(location, "code"))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(null, location)"><AppIcon Name="plus" Size="16" /> <span>@Texts.Get("warehouse.locations.addChild")</span></button>
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(location, null)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 </RowMenu>

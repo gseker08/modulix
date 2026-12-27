@@ -103,7 +103,7 @@
                         <td data-label="@Texts.Get("common.field.description")">@(WarehouseLabels.Text(line, "description") is { Length: > 0 } d ? d : "—")</td>
                         <td data-label="@Texts.Get("hr.expense.col.amount")" class="text-end">@HrLabels.Money(HrLabels.Decimal(line, "amount"), Currency)</td>
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("hr.expense-card.line-actions", HrLabels.Date(WarehouseLabels.Text(line, "expenseDate")))">
+                            <RowMenu RowOpen="@(CanEdit ? EventCallback.Factory.Create(this, () => OpenLine(line)) : default)" Label="@Texts.Get("hr.expense-card.line-actions", HrLabels.Date(WarehouseLabels.Text(line, "expenseDate")))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => receiptsFor = line.Id"><AppIcon Name="file-text" Size="16" /> <span>@Texts.Get("hr.expense-card.receipts")</span></button>
                                 @if (CanEdit)
                                 {

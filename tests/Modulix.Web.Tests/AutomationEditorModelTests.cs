@@ -34,6 +34,22 @@ public class AutomationEditorModelTests
         Assert.Null(built["condition"]);
     }
 
+    /// <summary>Düzenleme penceresi kopya üzerinde çalışır: "İptal" özgün tanıma döner, kopyadaki değişiklik ona sızmaz.</summary>
+    [Fact]
+    public void A_clone_is_equal_but_independent()
+    {
+        var definition = EditorDefinition.Parse(Json(Full));
+        var clone = definition.Clone();
+        Assert.True(JsonNode.DeepEquals(definition.Build(), clone.Build()));
+
+        clone.InsertAction(0);
+        clone.Actions[1].SetValue("subject", "Text", "Değişti");
+        clone.Condition.Leaves.Clear();
+        clone.Trigger.Fields.Clear();
+
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Full), definition.Build()));
+    }
+
     /// <summary>Core.Tests'teki <c>AutomationEditorJsonShapeTests.Full</c> ile aynı metin: sunucunun tipli modeline çözüldüğü orada sabitlenir.</summary>
     private const string Full =
         """{"trigger":{"type":"fieldChanged","fields":["crm.opportunity.status"]},"condition":{"type":"group","logic":"or","items":[{"type":"leaf","field":"crm.opportunity.status","operator":"changedTo","values":["Won"],"source":"old"},{"type":"leaf","field":"crm.opportunity.amount","operator":"gt","values":["1000"],"currency":"TRY"}]},"actions":[{"id":"adim1","action":"crm.follow-up.create","parameters":{"subject":"Ara","dueInDays":2}}]}""";

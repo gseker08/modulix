@@ -49,7 +49,7 @@
                             <span class="badge @(item.IsCustomized ? "stage-open" : "tag")">@(item.IsCustomized ? Texts.Get("admin.numbering.customized") : Texts.Get("admin.numbering.default"))</span>
                         </td>
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", item.DisplayName)">
+                            <RowMenu RowOpen="() => Edit(item)" Label="@Texts.Get("common.rowActionsOf", item.DisplayName)">
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(item)">@Texts.Get("common.edit")</button>
                             </RowMenu>
                         </td>

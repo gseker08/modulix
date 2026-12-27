@@ -224,7 +224,7 @@
                                                 <td class="row-menu-cell">
                                                     @if (canWrite && groupForm is null && unitForm is null)
                                                     {
-                                                        <RowMenu Label="@Texts.Get("common.rowActionsOf", unit.Name)">
+                                                        <RowMenu RowOpen="() => EditUnit(unit)" Label="@Texts.Get("common.rowActionsOf", unit.Name)">
                                                             <button type="button" class="view-menu-item" role="menuitem" @onclick="() => EditUnit(unit)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                                             <RowMenuDelete Question="@Texts.Get("crm.unitGroups.deleteUnitQuestion")" OnConfirm="() => DeleteUnitAsync(unit)" />
                                                         </RowMenu>

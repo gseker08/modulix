@@ -162,7 +162,7 @@
                                 }
                                 else
                                 {
-                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Edit(field)">@Texts.Get("common.edit")</button>
+                                    <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => Edit(field)">@Texts.Get("common.edit")</button>
                                     <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => SetArchivedAsync(field, true)">@Texts.Get("marketing.archive")</button>
                                 }
                             </td>

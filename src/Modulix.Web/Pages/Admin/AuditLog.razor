@@ -1,20 +1,16 @@
-@page "/yonetim/denetim"
+@using Microsoft.AspNetCore.Components.Sections
 @inject ApiClient Api
-
-<PageTitle>@Texts.Get("nav.app.admin.audit") · Modulix</PageTitle>
 
 @* Denetim kaydı (Y5): kim, neyi, ne zaman, nereden değiştirdi. Yalnızca okunur; kayıtlar değiştirilemez. Okurun
    görüntüleme izni olmayan kayıt türlerinde değişen alanların adları görünür, değerleri gizlidir. *@
 <AuthGate Permission="@CoreAccess.ReadAudit">
-    <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
-
-    <div class="page-header">
-        <h1>@Texts.Get("nav.app.admin.audit")</h1>
+    @* CSV indirme "Günlükler" başlığının yanında durur (yalnızca Kayıtlar görünümünde). *@
+    <SectionContent SectionId="LogTabs.ActionsSection">
         @if (view == EntriesView)
         {
-            <a class="btn btn-outline-primary" href="@ExportUrl" download>@Texts.Get("admin.audit.export")</a>
+            <a class="btn btn-tonal" href="@ExportUrl" download>@Texts.Get("admin.audit.export")</a>
         }
-    </div>
+    </SectionContent>
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseView" Label="@Texts.Get("nav.app.admin.audit")" />
 
