@@ -433,6 +433,12 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         new(SharedEntities.Person, Permissions.RecipientsRead),
     ];
 
+    /// <summary>Yanıt ve teslimatlardaki kişi bağı birleştirmede taşınır (ADR-0013); gönderim izi olduğu için kişiyi silmeyi engellemez.</summary>
+    IReadOnlyList<SharedRecordReference> IModule.SharedRecordReferences { get; } =
+    [
+        new(SharedEntities.Person, Entities.CampaignResponse, "personId", "pazarlama gönderim/yanıtı", BlocksDelete: false),
+    ];
+
     /// <summary>
     /// Sistem kimliği (oturumsuz çağıran, dilim 10): gönderim işçisi bu kimlikle, kendi tenant kapsamında ve yalnızca bildirilen izinlerle çalışır. Onay ve başlatma
     /// izinleri yoktur: işçi çalıştırmayı başlatmaz, onaylamaz; yalnızca bir kullanıcının zaten başlattığı çalıştırmanın sıradaki satırlarını gönderir.

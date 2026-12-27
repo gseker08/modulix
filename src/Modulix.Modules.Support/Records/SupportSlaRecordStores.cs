@@ -75,7 +75,7 @@ internal sealed class SlaCalendarRecordStore(SupportStoreContext context) : Supp
 /// onları sessizce değiştirmez. Hedeflerden en az biri zorunludur; yedek (varsayılan) politika kısıtsız olmalı ve tenant başına tek olmalıdır; eskalasyon kurallarındaki
 /// kullanıcı ve kuyruk aynı tenant'ın etkin kayıtları olmalıdır. SLA örneklerinde kullanılan politika silinmez.
 /// </summary>
-internal sealed class SlaPolicyRecordStore(SupportStoreContext context) : SupportRecordStore<SlaPolicy>(context)
+internal sealed partial class SlaPolicyRecordStore(SupportStoreContext context) : SupportRecordStore<SlaPolicy>(context)
 {
     public override string EntityKey => SupportModule.Entities.SlaPolicy;
 
@@ -109,6 +109,7 @@ internal sealed class SlaPolicyRecordStore(SupportStoreContext context) : Suppor
     protected override IReadOnlyDictionary<string, RecordFilter<SlaPolicy>> Filters { get; } = new Dictionary<string, RecordFilter<SlaPolicy>>
     {
         ["isActive"] = (q, v, _) => FilterValue.Bool(v) is { } flag ? q.Where(x => x.IsActive == flag) : null,
+        ["partyId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(x => x.PartyId == id) : null,
     };
 
     protected override IOrderedQueryable<SlaPolicy> Order(IQueryable<SlaPolicy> source) => source.OrderBy(p => p.Precedence).ThenBy(p => p.Name);

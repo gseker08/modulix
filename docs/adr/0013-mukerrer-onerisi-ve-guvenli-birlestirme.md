@@ -39,9 +39,15 @@ Tipli istekler `partyId` (firma) ve `personId` (kişi) taşır (ADR-0006'dan ber
 | Adres, iletişim noktası | Taşınır; aynı değer (aynı tür/kanal) tek kalır. Ana kayıt varsayılan olarak hedefinki; eski alan (`phone`, `email`, `city`, `address`) "source" seçilirse kaynağın ana kaydı öne geçer |
 | Firma–firma ilişkisi | Taşınır; kendine dönen ve yinelenen aktif ilişki kaldırılır; sonuçta aktif ilişkilerde **döngü** oluşuyorsa engel |
 | Fırsat, aktivite | `companyId` hedefe geçer |
+| Teklif | Her durumda taşınır; müşteri adı ve hizmet kapsamı anlık görüntüsü, tutar ve satırlar değişmez |
+| Müşteri adayı | `companyId` ve `convertedCompanyId` taşınır; serbest metin firma adı değişmez |
+| Müşteriye özel fiyat listesi | Taşınır |
+| E-posta (BCC) bağı | Taşınır; aynı iletide hedefe aynı bağ varsa kaynak satırı silinir |
+| Hızlı kampanya hedefi | Taşınır (hedef adı değişmez); aynı kampanyada hedef zaten varsa kaynak satırı olduğu gibi kalır |
+| Birleştirme izi | Kaynağa birleştirilmiş kayıtların izi hedefe çevrilir (A→B→C zinciri) |
 | Ortak taraf (Party) | Kaynağınki kaldırılır; tarafa başka modüllerin başvuruları aşağıdaki sözleşmeyle taşınır |
 
-Tüzel kişi ile gerçek kişi firması birleştirilmez (engel). **Kişi birleştirmesinde** ilişkiler, iletişim noktaları (aynı kanal/değer/ilişkide tek kalır), fırsat/aktivite/lokasyon yetkilisi başvuruları hedef kişiye geçer; ortak kişi kaydı kaldırılır.
+Tüzel kişi ile gerçek kişi firması birleştirilmez (engel). **Kişi birleştirmesinde** ilişkiler, iletişim noktaları (aynı kanal/değer/ilişkide tek kalır), fırsat/aktivite/lokasyon yetkilisi başvuruları hedef kişiye geçer; ortak kişi kaydı kaldırılır. Teklif, müşteri adayı (`contactId`, `convertedContactId`), BCC bağı, hızlı kampanya hedefi ve birleştirme izi firmadaki kurallarla taşınır. Fırsat kişisi: aynı fırsatta iki kişi de varsa tek satır kalır (roller birleşir, notlar alt alta yazılır ve 500 karakterde kesilir, ana irtibat işareti korunur).
 
 **Ana kayıt işaretini çevirmeden içerik takası.** Kaynağın ana adresi/telefonu öne geçecekse iki satırın "ana" işareti çevrilmez, **içerikleri takas edilir** (hedefin ana satırı kaynağın değerini alır, taşınan satır hedefin eski değeriyle ikincil olur). Sebep: tek ana kayıt indeksi filtrelidir ve EF'in güncelleme sırası iki satırın bayrağını çevirirken geçici olarak iki ana satır üretip indeksi ihlal edebilir (gerçekte yaşandı); içerik takası hiçbir sırada iki ana satır oluşturmaz.
 
@@ -59,7 +65,43 @@ Hedef için `AuditAction.Merged` (değişen alanlar + `mergedFrom`) ve olay `Rec
 
 ### Başka modüllerin başvuruları: genişletilmiş başvuru sözleşmesi
 
-`SharedRecordReference` (ADR-0006) başvuruyu yalnızca saymak (silme koruması) içindi. Birleştirme için: başvuran kayıt deposu `IReferenceMover.RepointAsync(field, fromId, toId)` uygularsa başvuru yeni kayda taşınır (kaydetmeden; aynı işlemde). Uygulamıyorsa ve başvuru varsa birleştirme **engellenir** ("N sevkiyat bu kayda başvuruyor ve taşınamıyor"); eski kayda bakar kalan başvuru oluşmaz. Birleştiren modülün kendi başvuruları (`crm.*`) deposunca taşınır; yalnızca diğer modüllerinki bu mekanizmaya girer. Çekirdek bunu `ISharedReferenceMerger` ile yapar, kayıt türlerini ve tablolarını bilmez. Bugün tek taşıyıcı `core.person.partyId`'dir (kişinin çalıştığı taraf); Lojistik henüz ortak kayda başvuran bir alan bildirmiyor, o zaman `IReferenceMover` uygulamak onun sorumluluğundadır.
+`SharedRecordReference` (ADR-0006) başvuruyu yalnızca saymak (silme koruması) içindi. Birleştirme için başvuran kayıt deposu `IReferenceMover` uygular:
+
+- `PlanRepointAsync(field, fromId, toId)` yazmadan taşınacak sayıyı ve engelleri (`ReferenceMovePlan`) verir. Sayım ve engel yalnızca taşıyıcıdan gelir; çağıranın izni, veri kapsamı ve şirket süzgeci uygulanmaz (tenant süzgeci ve RLS geçerlidir), tenant'ın bütün şirketlerindeki kayıtlar taşınır. Modül kapalı ya da salt okunur olsa da taşınır. Engel metni yalnızca kayıt türünü, sayıyı ve yapılacak işi söyler.
+- `RepointAsync(field, fromId, toId)` başvuruyu hedefe çevirir (kaydetmez; birleştirmeyle aynı işlemde). Yalnızca kimlik değişir ve kaydın sürümü artar (kilitli ya da kapalı kayıt dahil); kopyalanmış bilgiler (sipariş müşteri adı ve adresleri, destek talebi müşteri adı, sözleşme anlık görüntüsü) eski haliyle kalır. Taşınan kayıtlar tek tek audit ve olay yazmaz; etki sayıları yanıttadır.
+
+Taşıyıcı olmayan depoda başvuru varsa birleştirme **engellenir** ("N sevkiyat bu kayda başvuruyor ve taşınamıyor"); eski kayda bakar kalan başvuru oluşmaz. `SharedRecordReference.BlocksDelete = false` bildirimi ortak kaydın silinmesini engellemez, yalnızca birleştirmede taşınır (pazarlama gönderim/yanıt izi). Birleştiren modülün kendi başvuruları (`crm.*`) deposunca taşınır; yalnızca diğerleri bu mekanizmaya girer. Çekirdek bunu `ISharedReferenceMerger` ile yapar, kayıt türlerini ve tablolarını bilmez.
+
+| Taşıyan | Alanlar |
+| --- | --- |
+| Çekirdek | `core.person.partyId` |
+| Destek | talep `partyId`/`personId`; SLA politikası ve yönlendirme kuralı `partyId` |
+| Sipariş | sipariş `partyId`/`personId` |
+| Sözleşme | sözleşme ve sözleşme tarafı `partyId`/`personId` |
+| Filo | araç `carrierPartyId`, bakım `supplierPartyId` |
+| Pazarlama | kampanya yanıtı ve teslimat satırı `personId` (`BlocksDelete = false`) |
+| Muhasebe | cari `partyId` (fatura, tahsilat, yevmiye ve kopyalanmış cari bilgileri değişmez) |
+| İK | çalışan kartı `personId` |
+| Lojistik | sürücü `personId`/`carrierPartyId`; taşıyıcı anlaşması, güzergâh; taşıma talebi ve sevkiyatın müşteri, gönderen, alıcı alanları; sefer taşıyıcısı; sefer masrafı tedarikçisi |
+| Depo | vekâlet ve gümrük beyannamesi ithalatçı/müşavir; parti malik/faturalanan taraf (stok hareketi değişmez) |
+
+Bütün modüller taşır; tamlık testi her modül bildiriminin taşıyıcısı olduğunu denetler.
+
+### Notlar ve dosyalar
+
+Kaynağın notları (`core.RecordNotes`) ve dosyaları (`StoredFile`) hedefe taşınır: hem uzantı kimliğine (`crm.company`, `crm.contact`) hem ortak kayda (`core.party`, `core.person`) bağlı olanlar. Çekirdek bunu `IRecordAttachmentMover` ile aynı işlemde yapar; önizleme ve yanıt "Not taşınır" / "Dosya taşınır" sayılarını verir. Yalnızca bağlı kayıt kimliği değişir: notun yazarı, tarihi ve sürümü, dosyanın depo anahtarı ve içeriği aynı kalır. Not ekleri nota bağlı olduğundan notla gelir. Modüle ait (`ModuleOwned`) dosyalar da taşınır, ama sayıya girmez. İki tarafta aynı içerikli dosya varsa ikisi de kalır. Satır başına denetim kaydı yazılmaz.
+
+### Çakışma engelleri
+
+Benzersizlik ya da iş kuralını bozacak taşıma yapılmaz; engeller birlikte listelenir, engel varsa hiçbir şey yazılmaz.
+
+| Kayıt | Engel koşulu |
+| --- | --- |
+| Cari | İki kayıtta da aynı şirket ve para biriminde cari var (durumdan bağımsız) |
+| Çalışan kartı, sürücü kartı | İki kişinin de kartı var |
+| Güzergâh | İki tarafta etkin ve aynı rol, çıkış, varış, ülke ve taşıma türü |
+| Taşıyıcı anlaşması | Aynı dolu anlaşma numarası ya da kesişen etkin dönem |
+| Vekâlet, gümrük beyannamesi | Birleşince ithalatçı ile müşavir aynı taraf olur |
 
 ### Çekirdek mi CRM mi
 
@@ -79,7 +121,16 @@ Birleştirme **sözleşmesi** çekirdekte (`IMergeableRecordStore`, `MergeReques
 
 - Mükerrer önerisi yalnızca CRM kayıtlarını ve (vergi numarası için) ortak taraf kaydını arar; kişi için ortak kişi (CRM'siz) araması yoktur, o yüzden arayüzde kişi için "Bu kaydı kullan" yoktur (API'de `personId` ile mümkün).
 - Ünvan benzerliği basit bir ön-ek/eşitlik kuralıdır (bulanık/yazım hatası eşleşmesi yok); olası eşleşmeler kaçabilir, yanlış pozitifler kullanıcı kararına bırakılır. Arama, ünvandaki en uzun sözcükle yapılır.
-- Çözülemeyen başvuru engeli, depo `IReferenceMover` uygulamadığı durumda boru hattı birim testleriyle doğrulandı; gerçek bir ikinci modülün başvuru bildirdiği uçtan uca senaryo yok (Lojistik henüz bildirmiyor).
+- İletişim tercihindeki "son bilinen" taraf/kişi kimliği (`CommunicationEntities`) birleştirmede eski kimlikte kalır; izin kararı adres üzerinden verildiği için davranış değişmez.
+- Aynı sözleşmede kaynak ve hedef ayrı taraf satırlarıysa birleştirme sonrası aynı taraf iki satırda görünür (benzersiz dizin yok, tekilleştirilmez).
+- Engel ve etki metinleri, ilgili modülde yetkisi olmayan birleştiriciye kayıt türünü ve sayısını söyler (ör. iki kişinin de çalışan kartı var); ad, tutar ve kayıt içeriği verilmez. Bilinçli kabul: engelin anlaşılması için gereklidir, birleştirme izni hazır hiçbir role verilmez.
+- Başvuru taşımada hedefin eksik ilişki rolü (taşıyıcı, ithalatçı...) eklenmez; taşınan kayıt sonraki düzenlemede rol denetimine takılabilir.
+- Önizleme/plan ile kayıt arasında kaynağa açılan yeni başvuru taşınmaz; yabancı anahtar varsa birleştirme 409 ile reddedilir, yoksa (ör. pazarlama teslimatı) eski kimlikte kalır.
+- Taşınan kayıt başına audit satırı ve olay yoktur.
+- Not ve dosya taşımada hedefte kayıt başına dosya sınırı (20) aşılabilir; sınır yalnızca yeni yüklemede denetlenir.
+- Bu özellikten önce yapılmış birleştirmelerde eski kimlikte kalan yetim not ve dosyalar geri gelmez.
+- Teklif paylaşım belgesindeki vergi numarası ve şehir ile kabul anlık görüntüsündeki adres canlı okunur; birleştirme sonrası hedef firmanın bilgisi görünebilir.
+- İki firmanın da müşteriye özel fiyat listesi varsa hedefte iki liste oluşur.
 - Lokasyon kodu çakışması ve döngü kullanıcıya engel olarak gösterilir ama arayüzde çözüm aracı yoktur (kullanıcı kodu yeniden adlandırır / ilişkiyi kaldırır, sonra tekrar dener).
 - Birleştirmenin geri alınması ve toplu (arka plan) birleştirme yoktur.
 - Arayüz (öneri paneli, birleştirme sihirbazı) derlenir ve API'si entegrasyon testlerinden geçer; tarayıcıda elle denenmedi.

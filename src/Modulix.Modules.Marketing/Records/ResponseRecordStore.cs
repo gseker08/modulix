@@ -10,7 +10,7 @@ namespace Modulix.Modules.Marketing.Records;
 /// Kampanya yanıtı kayıt deposu (ADR-0025, dilim 7). Bütün alanlar yalnızca yanıt servisinin eylemleriyle (kapı açıkken) yazılır: kampanya, çalıştırma, teslimat ve hedef
 /// kimlikleri gönderim kaydından kopyalanır, istemci veremez; durum yalnızca eylemle değişir. Görünürlük yanıtın sorumlusuna bağlıdır (veri kapsamı). Yanıt kaydı silinmez, kapatılır.
 /// </summary>
-internal sealed class CampaignResponseRecordStore(MarketingStoreContext context) : MarketingRecordStore<CampaignResponse>(context)
+internal sealed partial class CampaignResponseRecordStore(MarketingStoreContext context) : MarketingRecordStore<CampaignResponse>(context)
 {
     public override string EntityKey => MarketingModule.Entities.CampaignResponse;
 

@@ -81,6 +81,9 @@ public sealed class StoredFile : ITenantEntity, ICompanyShared
     /// <summary>Silme için eşzamanlılık belirteci.</summary>
     public long Version { get; private set; }
 
+    /// <summary>Kayıt birleştirmesinde dosyayı aynı türdeki hedef kayda bağlar (ADR-0013); içerik ve depo anahtarı değişmez.</summary>
+    public void Rebind(Guid recordId) => RecordId = recordId;
+
     public static string NewStorageKey() => Convert.ToHexString(RandomNumberGenerator.GetBytes(StorageKeyLength / 2)).ToLowerInvariant();
 }
 

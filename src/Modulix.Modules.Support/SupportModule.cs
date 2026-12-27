@@ -488,6 +488,8 @@ public sealed class SupportModule : IModule, IModuleEndpoints, IModulePublicEndp
     [
         new(SharedEntities.Party, Entities.Ticket, "partyId", "destek talebi"),
         new(SharedEntities.Person, Entities.Ticket, "personId", "destek talebi"),
+        new(SharedEntities.Party, Entities.SlaPolicy, "partyId", "SLA politikası"),
+        new(SharedEntities.Party, Entities.RoutingRule, "partyId", "yönlendirme kuralı"),
     ];
 
     /// <summary>

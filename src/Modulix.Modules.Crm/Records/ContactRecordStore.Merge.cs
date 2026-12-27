@@ -7,7 +7,7 @@ using Modulix.Modules.Crm.Domain;
 namespace Modulix.Modules.Crm.Records;
 
 // Kişi birleştirme (ADR-0013). Kaynak kişi ve ortak kişi kaydı kaldırılır; firma ilişkileri, iletişim noktaları, fırsat,
-// aktivite ve lokasyon yetkilisi başvuruları hedef kişiye taşınır. Kaydetmez; boru hattı tek işlemde yazar.
+// aktivite, lokasyon yetkilisi ve diğer CRM başvuruları hedef kişiye taşınır. Kaydetmez; boru hattı tek işlemde yazar.
 internal sealed partial class ContactRecordStore
 {
     protected override string? MergePermission => CrmModule.Permissions.ContactsMerge;
@@ -88,6 +88,7 @@ internal sealed partial class ContactRecordStore
 
         await ActivityMergeSupport.MoveLinksAsync(data, EntityKey, source.Id, target.Id, impacts, cancellationToken);
         await ActivityMergeSupport.MoveParticipantsAsync(data, source.Id, target.Id, impacts, cancellationToken);
+        await ReferenceMergeSupport.MoveContactAsync(data, EntityKey, source.Id, target.Id, impacts, cancellationToken);
 
         foreach (var location in await data.Set<Location>().Where(l => l.ContactId == source.Id).ToListAsync(cancellationToken))
         {

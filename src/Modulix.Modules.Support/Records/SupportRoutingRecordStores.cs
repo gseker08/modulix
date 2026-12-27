@@ -61,7 +61,7 @@ internal sealed class PriorityMatrixRecordStore(SupportStoreContext context) : S
 /// Yönlendirme kuralı kayıt deposu (yönetim izni). En az bir eylem (kuyruk ya da sorumlu) zorunludur; kuyruk, kategori, müşteri ve sorumlu aynı tenant'ın etkin kayıtları olmalıdır.
 /// Kural yalnızca yeni talep açılırken değerlendirilir; mevcut talepler yeniden yönlendirilmez (atama/devir eylemleri kullanılır).
 /// </summary>
-internal sealed class TicketRoutingRuleRecordStore(SupportStoreContext context) : SupportRecordStore<TicketRoutingRule>(context)
+internal sealed partial class TicketRoutingRuleRecordStore(SupportStoreContext context) : SupportRecordStore<TicketRoutingRule>(context)
 {
     public override string EntityKey => SupportModule.Entities.RoutingRule;
 
@@ -88,6 +88,7 @@ internal sealed class TicketRoutingRuleRecordStore(SupportStoreContext context) 
     protected override IReadOnlyDictionary<string, RecordFilter<TicketRoutingRule>> Filters { get; } = new Dictionary<string, RecordFilter<TicketRoutingRule>>
     {
         ["isActive"] = (q, v, _) => FilterValue.Bool(v) is { } flag ? q.Where(x => x.IsActive == flag) : null,
+        ["partyId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(x => x.PartyId == id) : null,
     };
 
     protected override bool DefaultsOwnerToCurrentUser => false;

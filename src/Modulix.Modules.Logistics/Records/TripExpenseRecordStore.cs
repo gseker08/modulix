@@ -17,7 +17,7 @@ namespace Modulix.Modules.Logistics.Records;
 /// eklenir (okuma = masraf okuma izni, ekleme ve silme = masraf yazma izni ve kaydın kuralı, ADR-0038 bölüm 24: onaylanmış masrafta ve iptal edilmiş
 /// seferde belge eklenmez, silinmez).
 /// </summary>
-internal sealed class TripExpenseRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<TripExpense>(context)
+internal sealed partial class TripExpenseRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<TripExpense>(context)
 {
     /// <summary>Seferi iptal edilmiş masrafların seferleri (<see cref="PrepareAsync"/> doldurur; <c>tripCancelled</c> alanı okur).</summary>
     private readonly HashSet<Guid> cancelledTrips = [];

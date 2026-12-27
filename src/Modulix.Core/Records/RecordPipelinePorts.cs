@@ -158,11 +158,27 @@ public enum AuditAction
 /// </summary>
 public interface ISharedReferenceMerger
 {
-    /// <summary>Kaynak ortak kayda başka modüllerden kaç başvuru var ve hepsi taşınabilir mi.</summary>
-    Task<SharedReferencePlan> PlanAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, CancellationToken cancellationToken);
+    /// <summary>Kaynak ortak kayda başka modüllerden kaç başvuru var ve hepsi hedefe taşınabilir mi.</summary>
+    Task<SharedReferencePlan> PlanAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, Guid toId, CancellationToken cancellationToken);
 
     /// <summary>Planlanan başvuruları hedefe çevirir (kaydetmez).</summary>
     Task ApplyAsync(string sharedEntityKey, string ownerPrefix, Guid fromId, Guid toId, CancellationToken cancellationToken);
+}
+
+/// <summary>Birleştirmede bir kayıt kimliğine bağlı satırların taşınacağı yer (<see cref="EntityKey"/> türünde kaynak → hedef).</summary>
+public sealed record RecordRebind(string EntityKey, Guid SourceId, Guid TargetId);
+
+/// <summary>
+/// Birleştirmede kaynak kaydın notları ve dosyaları hedefe taşınır (ADR-0013). Uzantı kimliği (ör. <c>crm.company</c>) ve ortak kimlik
+/// (ör. <c>core.party</c>) ayrı ayrı verilir.
+/// </summary>
+public interface IRecordAttachmentMover
+{
+    /// <summary>Yalnız sayar (türe göre toplanmış "Not taşınır" / "Dosya taşınır"; 0 olan satır yok).</summary>
+    Task<IReadOnlyList<MergeImpact>> PlanAsync(IReadOnlyList<RecordRebind> moves, CancellationToken cancellationToken);
+
+    /// <summary>Satırları hedefe bağlar; kaydetmez.</summary>
+    Task MoveAsync(IReadOnlyList<RecordRebind> moves, CancellationToken cancellationToken);
 }
 
 /// <summary>Taşınacak başvurular (<see cref="Impacts"/>) ve taşınamayanlar (<see cref="Blockers"/>).</summary>
