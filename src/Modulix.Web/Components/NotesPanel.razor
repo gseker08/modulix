@@ -28,7 +28,7 @@
             }
             @if (CanWrite && !composing && view == NotesView)
             {
-                <button type="button" class="btn btn-tonal" @onclick="() => composing = true"><AppIcon Name="plus" Size="16" /> @Texts.Get("notes.panel.add")</button>
+                <button type="button" class="btn btn-tonal" @onclick="StartCompose"><AppIcon Name="plus" Size="16" /> @Texts.Get("notes.panel.add")</button>
             }
         </div>
     }
@@ -87,7 +87,7 @@
             {
                 <form class="note-card" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
                     <label class="form-label" for="@newId">@Texts.Get("notes.panel.new")</label>
-                    <textarea id="@newId" class="form-control" rows="3" maxlength="@NoteAccess.BodyMaxLength" @bind="draft" @bind:event="oninput"></textarea>
+                    <textarea id="@newId" class="form-control" rows="3" maxlength="@NoteAccess.BodyMaxLength" disabled="@busy" @bind="draft" @bind:event="oninput"></textarea>
                     <div class="note-compose-actions">
                         <label class="btn btn-tonal file-trigger">
                             <AppIcon Name="paperclip" Size="16" /> @Texts.Get("files.add")
@@ -310,6 +310,17 @@
         foreach (RecordResponse[] batch in items.Chunk(6))
         {
             await Task.WhenAll(batch.Select(note => LoadFilesAsync(note.Id)));
+            if (target != loadedFor)
+            {
+                // Bağlı kayıt değişti: bu yükleme eskidi, bayrağı yeni yükleme kapatır.
+                return;
+            }
+        }
+
+        // Silinen notların ekleri sayımda kalmasın.
+        foreach (Guid stale in attachments.Keys.Where(id => items.All(note => note.Id != id)).ToList())
+        {
+            attachments.Remove(stale);
         }
 
         filesLoading = false;
@@ -317,7 +328,13 @@
 
     private async Task LoadFilesAsync(Guid noteId)
     {
+        (string, Guid) target = loadedFor;
         var result = await Api.GetAsync<List<StoredFileDto>>($"/api/files?entityKey={Uri.EscapeDataString(NoteAccess.EntityKey)}&recordId={noteId}");
+        if (target != loadedFor)
+        {
+            return;
+        }
+
         if (result.Value is { } list)
         {
             attachments[noteId] = [.. list.OrderBy(f => f.CreatedAt)];
@@ -340,19 +357,34 @@
 
         // Dosya başvurusu girdi yeniden seçilince geçersizleşir; içerik seçim anında okunur.
         busy = true;
-        foreach (IBrowserFile file in e.GetMultipleFiles(MaxPending))
+        try
         {
-            if (file.Size > AttachmentUpload.MaxBytes)
+            foreach (IBrowserFile file in e.GetMultipleFiles(MaxPending))
             {
-                message = $"{file.Name}: {Texts.Get("files.too-large")}";
-                continue;
+                if (file.Size > AttachmentUpload.MaxBytes)
+                {
+                    message = $"{file.Name}: {Texts.Get("files.too-large")}";
+                    continue;
+                }
+
+                pending.Add(new PendingFile(file.Name, await AttachmentUpload.ReadAsync(file)));
             }
-
-            pending.Add(new PendingFile(file.Name, await AttachmentUpload.ReadAsync(file)));
         }
+        catch (IOException)
+        {
+            message = Texts.Get("files.too-large");
+        }
+        finally
+        {
+            busy = false;
+            pickerVersion++;
+        }
+    }
 
-        busy = false;
-        pickerVersion++;
+    private void StartCompose()
+    {
+        editingId = null;
+        composing = true;
     }
 
     private void CancelCompose()
@@ -382,19 +414,26 @@
 
         // Not kaydedildi: dosya yüklemesi başarısız olsa da not kalır.
         string? failure = null;
-        foreach (PendingFile file in pending.ToList())
+        try
         {
-            var upload = await AttachmentUpload.PostAsync(Api, NoteAccess.EntityKey, note.Id, file.Name, file.Bytes);
-            if (!upload.IsSuccess)
+            foreach (PendingFile file in pending.ToList())
             {
-                failure ??= $"{file.Name}: {upload.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? upload.Error}";
+                var upload = await AttachmentUpload.PostAsync(Api, NoteAccess.EntityKey, note.Id, file.Name, file.Bytes);
+                if (!upload.IsSuccess)
+                {
+                    failure ??= $"{file.Name}: {upload.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? upload.Error}";
+                }
             }
+
+            CancelCompose();
+            Toasts.Success(Texts.Get("common.saved"));
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
         }
 
-        CancelCompose();
-        Toasts.Success(Texts.Get("common.saved"));
-        await LoadAsync();
-        busy = false;
         message = failure ?? message;
     }
 
@@ -411,19 +450,28 @@
         busy = true;
         uploadingId = note.Id;
         message = null;
-        var result = await AttachmentUpload.PostAsync(Api, NoteAccess.EntityKey, note.Id, file.Name, await AttachmentUpload.ReadAsync(file));
-        if (result.IsSuccess)
+        try
         {
-            await LoadFilesAsync(note.Id);
+            var result = await AttachmentUpload.PostAsync(Api, NoteAccess.EntityKey, note.Id, file.Name, await AttachmentUpload.ReadAsync(file));
+            if (result.IsSuccess)
+            {
+                await LoadFilesAsync(note.Id);
+            }
+            else
+            {
+                message = result.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error;
+            }
         }
-        else
+        catch (IOException)
         {
-            message = result.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error;
+            message = Texts.Get("files.too-large");
         }
-
-        busy = false;
-        uploadingId = null;
-        pickerVersion++;
+        finally
+        {
+            busy = false;
+            uploadingId = null;
+            pickerVersion++;
+        }
     }
 
     private async Task DeleteFileAsync(RecordResponse note, StoredFileDto file)
@@ -441,6 +489,8 @@
 
     private void Edit(RecordResponse note)
     {
+        // Aynı anda tek form (tek birincil düğme): düzenleme açılınca yeni not formu kapanır.
+        CancelCompose();
         editingId = note.Id;
         editText = Body(note);
     }

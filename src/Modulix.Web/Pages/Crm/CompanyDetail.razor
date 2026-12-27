@@ -444,7 +444,7 @@
 
     private CompanySummaryDto? summary;
     private int contactPage = 1, contactTotal, opportunityPage = 1, opportunityTotal, activityPage = 1, activityTotal;
-    private int noteTotal;
+    private int? noteTotal;
 
     private CompanyDto? company;
     private IReadOnlyList<CompanyContactDto>? links;
@@ -626,10 +626,10 @@
         }
     }
 
-    // Sekme sayacı, sekme açılmadan da dolu olsun diye yalnızca toplam istenir; panel açılınca sayıyı kendisi bildirir.
+    // Sekme sayacı, sekme açılmadan da dolu olsun diye yalnızca toplam istenir; panel açılınca sayıyı kendisi bildirir. Okunamazsa sayaç gösterilmez.
     private async Task LoadNoteCountAsync() =>
         noteTotal = (await Api.GetAsync<RecordPageResponse>(
-            $"/api/records/{NoteAccess.EntityKey}?parentEntityKey={CrmEntityKeys.Company}&parentId={Id}&page=1&pageSize=1")).Value?.TotalCount ?? 0;
+            $"/api/records/{NoteAccess.EntityKey}?parentEntityKey={CrmEntityKeys.Company}&parentId={Id}&page=1&pageSize=1")).Value?.TotalCount;
 
     private static bool IsOverdue(ActivityDto activity) =>
         activity.IsOverdue(DateTimeOffset.UtcNow);
