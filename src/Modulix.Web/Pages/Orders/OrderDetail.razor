@@ -428,6 +428,12 @@
         }
 
         order = result.Value;
+        // Durum değişince Fatura sekmesi kalkabilir; ekran seçili sekmesiz kalmaz.
+        if (OrderTabs.All(t => t.Key != tabs.Active))
+        {
+            tabs.Select(TabGeneral);
+        }
+
         // Durum eylemleri siparişi yeniler: yazılmış ama kaydedilmemiş alanlar korunur.
         if (!dirty)
         {
