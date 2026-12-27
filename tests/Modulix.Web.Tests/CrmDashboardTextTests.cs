@@ -46,6 +46,6 @@ public class CrmDashboardTextTests
         Assert.Equal("Hedefin %40 gerçekleşti, dönemin %55 geçti", string.Format(tr["crm.dashboard.meter-tempo"], "%40", "%55"));
         Assert.Equal("Tempo %55 · 15 puan geride", string.Format(tr["crm.my-day.tempo-behind"], "%55", "15"));
         Assert.Equal("Bugün 3 işiniz var", string.Format(tr["crm.dashboard.today-count"], 3));
-        Assert.Equal("En uzun bekleyen aşama: Teklif (ort. 4,5 gün)", string.Format(tr["crm.dashboard.slowest"], "Teklif", "4,5"));
+        Assert.Equal("En uzun bekleyen durum: Teklif (ort. 4,5 gün)", string.Format(tr["crm.dashboard.slowest"], "Teklif", "4,5"));
     }
 }

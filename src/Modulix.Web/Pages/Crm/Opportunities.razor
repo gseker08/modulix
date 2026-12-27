@@ -31,9 +31,9 @@
             <button type="button" class="chip @(board ? "active" : null)" @onclick="() => SwitchAsync(true)">@Texts.Get("home.funnel.title")</button>
             <button type="button" class="chip @(!board ? "active" : null)" @onclick="() => SwitchAsync(false)">@Texts.Get("crm.opportunities.list")</button>
         </div>
-        <label class="visually-hidden" for="status-filter">@Texts.Get("common.field.status")</label>
+        <label class="visually-hidden" for="status-filter">@Texts.Get("crm.opportunities.col.recordStatus")</label>
         <select id="status-filter" class="form-select form-select-sm filter-select" @bind="status" @bind:after="() => LoadAsync(1)">
-            <option value="">@Texts.Get("common.allStatuses")</option>
+            <option value="">@Texts.Get("crm.opportunities.allRecordStatuses")</option>
             @foreach (var s in OpportunityStatus.All)
             {
                 <option value="@s">@CrmText.OpportunityStatusName(s)</option>

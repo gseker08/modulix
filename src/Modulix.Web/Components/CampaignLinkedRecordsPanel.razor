@@ -68,7 +68,7 @@
                 <thead>
                     <tr>
                         <th scope="col">@Texts.Get("crm.opportunities.col.title")</th>
-                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col">@Texts.Get("crm.opportunities.col.recordStatus")</th>
                         @if (ShowAmounts) { <th scope="col">@Texts.Get("crm.sales.col.amount")</th> }
                         <th scope="col">@Texts.Get("crm.opportunities.col.closeDate")</th>
                     </tr>
@@ -78,7 +78,7 @@
                     {
                         <tr>
                             <td data-label="@Texts.Get("crm.opportunities.col.title")" class="primary"><a href="crm/firsatlar/@opportunity.Id">@opportunity.Title</a></td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span></td>
+                            <td data-label="@Texts.Get("crm.opportunities.col.recordStatus")"><span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span></td>
                             @if (ShowAmounts)
                             {
                                 <td data-label="@Texts.Get("crm.sales.col.amount")">@(opportunity.Amount is { } amount ? CrmLabels.Amount(amount, opportunity.Currency) : "—")</td>
