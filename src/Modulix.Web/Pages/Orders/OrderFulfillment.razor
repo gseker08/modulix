@@ -35,296 +35,316 @@
             @Texts.Get("orders.fulfillment-page.intro")
         </p>
 
+        @if (PageTabs.Count > 0)
+        {
+            <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("orders.fulfillment-page.tabs")" />
+        }
+
         @if (view.Products.Count > 0)
         {
-            <section aria-labelledby="products-title">
-                <h2 id="products-title">@Texts.Get("orders.fulfillment-page.products")</h2>
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("orders.fulfillment-page.products-caption")</caption>
-                    <thead>
-                        <tr><th scope="col">@Texts.Get("orders.change.col.line")</th><th scope="col" class="text-end">@Texts.Get("orders.col.order")</th><th scope="col" class="text-end">@Texts.Get("orders.fulfillment-page.col.effective")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.delivered")</th><th scope="col" class="text-end">@Texts.Get("orders.fromquote.col.remaining")</th><th scope="col" class="text-end">@Texts.Get("orders.fulfillment-page.col.planned-open")</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var p in view.Products)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("orders.change.col.line")" class="primary">@p.Name</td>
-                                <td data-label="@Texts.Get("orders.col.order")" class="text-end">@OrderLabels.Quantity(p.Ordered, p.Unit)</td>
-                                <td data-label="@Texts.Get("orders.fulfillment-page.col.effective")" class="text-end">@OrderLabels.Quantity(p.Effective, p.Unit)</td>
-                                <td data-label="@Texts.Get("orders.change.col.delivered")" class="text-end">@OrderLabels.Quantity(p.Delivered, p.Unit)</td>
-                                <td data-label="@Texts.Get("orders.fromquote.col.remaining")" class="text-end">@OrderLabels.Quantity(p.Remaining, p.Unit)</td>
-                                <td data-label="@Texts.Get("orders.fulfillment-page.col.planned-open")" class="text-end">@OrderLabels.Quantity(p.PlannedOpen, p.Unit)</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </section>
+            <TabPanel State="tabs" Key="@TabProducts">
+                <section aria-labelledby="products-title">
+                    <h2 id="products-title">@Texts.Get("orders.fulfillment-page.products")</h2>
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("orders.fulfillment-page.products-caption")</caption>
+                        <thead>
+                            <tr><th scope="col">@Texts.Get("orders.change.col.line")</th><th scope="col" class="text-end">@Texts.Get("orders.col.order")</th><th scope="col" class="text-end">@Texts.Get("orders.fulfillment-page.col.effective")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.delivered")</th><th scope="col" class="text-end">@Texts.Get("orders.fromquote.col.remaining")</th><th scope="col" class="text-end">@Texts.Get("orders.fulfillment-page.col.planned-open")</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in view.Products)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("orders.change.col.line")" class="primary">@p.Name</td>
+                                    <td data-label="@Texts.Get("orders.col.order")" class="text-end">@OrderLabels.Quantity(p.Ordered, p.Unit)</td>
+                                    <td data-label="@Texts.Get("orders.fulfillment-page.col.effective")" class="text-end">@OrderLabels.Quantity(p.Effective, p.Unit)</td>
+                                    <td data-label="@Texts.Get("orders.change.col.delivered")" class="text-end">@OrderLabels.Quantity(p.Delivered, p.Unit)</td>
+                                    <td data-label="@Texts.Get("orders.fromquote.col.remaining")" class="text-end">@OrderLabels.Quantity(p.Remaining, p.Unit)</td>
+                                    <td data-label="@Texts.Get("orders.fulfillment-page.col.planned-open")" class="text-end">@OrderLabels.Quantity(p.PlannedOpen, p.Unit)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+            </TabPanel>
 
-            <section aria-labelledby="deliveries-title">
-                <h2 id="deliveries-title">@Texts.Get("orders.fulfillment-page.deliveries")</h2>
-                @if (CanRecord && view.Products.Any(p => p.Remaining - p.PlannedOpen > 0m))
-                {
-                    @if (!planning)
+            <TabPanel State="tabs" Key="@TabDeliveries">
+                <section aria-labelledby="deliveries-title">
+                    <h2 id="deliveries-title">@Texts.Get("orders.fulfillment-page.deliveries")</h2>
+                    @if (CanRecord && view.Products.Any(p => p.Remaining - p.PlannedOpen > 0m))
                     {
                         <button type="button" class="btn btn-primary" disabled="@busy" @onclick="StartPlan">@Texts.Get("orders.fulfillment-page.plan")</button>
-                    }
-                    else
-                    {
-                        <form class="record-form" novalidate @onsubmit="PlanAsync" @onsubmit:preventDefault>
-                            <fieldset disabled="@busy">
-                                <legend>@Texts.Get("orders.fulfillment-page.new-delivery")</legend>
-                                <FormTabs Title="@Texts.Get("orders.fulfillment-page.plan-tabs-title")" Label="@Texts.Get("orders.fulfillment-page.plan-tabs-label")">
-                                <div class="form-grid">
-                                    <div class="span-4"><label class="form-label" for="plan-date">@Texts.Get("orders.fulfillment-page.plan-date")</label><input id="plan-date" type="date" class="form-control" @bind="planDate" /></div>
-                                    <div class="span-8"><label class="form-label" for="plan-notes">@Texts.Get("orders.fulfillment-page.note")</label><input id="plan-notes" class="form-control" maxlength="2000" @bind="planNotes" /></div>
-                                    @foreach (var p in view.Products.Where(p => p.Remaining - p.PlannedOpen > 0m))
-                                    {
-                                        <div class="span-4">
-                                            <label class="form-label" for="plan-q-@p.LineId">@Texts.Get("orders.fulfillment-page.plannable", p.Name, OrderLabels.Quantity(p.Remaining - p.PlannedOpen, p.Unit))</label>
-                                            <input id="plan-q-@p.LineId" type="number" min="0" step="any" class="form-control" @bind="quantities[p.LineId]" />
-                                        </div>
-                                    }
-                                </div>
-                                </FormTabs>
-                            </fieldset>
-                            @if (formError is not null) { <div class="invalid-feedback d-block" role="alert">@formError</div> }
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.fulfillment-page.plan-submit")</button>
-                                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => planning = false">@Texts.Get("common.dismiss")</button>
-                            </div>
-                        </form>
-                    }
-                }
-
-                @if (view.Deliveries.Count == 0)
-                {
-                    <p class="text-muted mt-2">@Texts.Get("orders.fulfillment-page.no-deliveries")</p>
-                }
-
-                @foreach (var d in view.Deliveries)
-                {
-                    <article class="mb-4 pb-3 border-bottom" aria-labelledby="del-@d.Id">
-                        <h3 id="del-@d.Id">
-                            @d.Number
-                            <span class="badge stage-@DeliveryBadge(d.Status)">@DeliveryLabel(d.Status)</span>
-                            @if (d.IsOverdue) { <span class="badge stage-lost">@Texts.Get("orders.fulfillment-page.overdue")</span> }
-                        </h3>
-                        <dl class="detail-list">
-                            <dt>@Texts.Get("orders.fulfillment-page.planned")</dt><dd>@OrderLabels.Date(d.PlannedDate)</dd>
-                            @if (d.ActualDate is not null) { <dt>@Texts.Get("orders.fulfillment-page.actual")</dt><dd>@OrderLabels.Date(d.ActualDate)</dd> }
-                            @if (!string.IsNullOrEmpty(d.ReceiverName)) { <dt>@Texts.Get("orders.fulfillment-page.receiver")</dt><dd>@d.ReceiverName@(string.IsNullOrEmpty(d.ReceiverNote) ? null : " · " + d.ReceiverNote)</dd> }
-                            @if (!string.IsNullOrEmpty(d.FailureReason)) { <dt>@Texts.Get(d.Status == "Cancelled" ? "orders.fulfillment-page.cancel-reason" : "orders.fulfillment-page.failure-reason")</dt><dd>@d.FailureReason</dd> }
-                            @if (d.RescheduledFromId is not null) { <dt>@Texts.Get("orders.fulfillment-page.rescheduled")</dt><dd>@d.RescheduleReason</dd> }
-                            @if (!string.IsNullOrEmpty(d.Notes)) { <dt>@Texts.Get("orders.fulfillment-page.note")</dt><dd>@d.Notes</dd> }
-                        </dl>
-                        @if (d.ShipmentNotice is { } notice)
+                        @if (planning)
                         {
-                            <div class="alert @(notice.Outcome == "delivered" && !notice.Damaged && !notice.Shortage ? "alert-info" : "alert-warning")" role="status">
-                                <strong>@OrderLabels.ShipmentNotice(notice)</strong>
-                                <span> · @CrmLabels.Time(notice.ReceivedAt)</span>
-                                @if (d.Status == "Planned" && notice.Outcome != "failed")
-                                {
-                                    <div>@Texts.Get("orders.notice.confirm")</div>
-                                    @if (NeedsQuantityCheck(notice))
-                                    {
-                                        <div>@Texts.Get("orders.notice.check-quantities")</div>
-                                    }
-                                }
-                            </div>
-                        }
-                        <ul>
-                            @foreach (var l in d.Lines)
-                            {
-                                <li>@Texts.Get("orders.fulfillment-page.line-planned", l.Name, OrderLabels.Quantity(l.Planned, l.Unit))@(d.Status == "Delivered" ? Texts.Get("orders.fulfillment-page.line-delivered", OrderLabels.Quantity(l.Delivered, l.Unit)) : null)</li>
-                            }
-                        </ul>
-
-                        @if (transportRequests is not null)
-                        {
-                            <DeliveryTransportRequests Requests="RequestsOf(d.Id)" DeliveryStatus="@d.Status" />
-                        }
-                        @if (stockIssues is not null)
-                        {
-                            <DeliveryStockIssues Issues="IssuesOf(d.Id)" LineNames="d.Lines.ToDictionary(l => l.OrderLineId, l => l.Name)" DeliveryStatus="@d.Status" />
-                        }
-                        @if (CanRequestTransport(d) || CanIssueStock(d))
-                        {
-                            <div class="d-flex flex-wrap gap-2 mb-2">
-                                @if (CanRequestTransport(d))
-                                {
-                                    <a class="btn btn-tonal" href="lojistik/talepler/siparisten/@d.Id">@Texts.Get("logistics.fromorder.submit")</a>
-                                }
-                                @if (CanIssueStock(d))
-                                {
-                                    <a class="btn btn-tonal" href="depo/siparisten/@d.Id">@Texts.Get("warehouse.orderIssue.title")</a>
-                                }
-                            </div>
-                        }
-
-                        <h4 class="h6">@Texts.Get("orders.fulfillment-page.evidence")</h4>
-                        @if (d.Evidence.Count == 0) { <p class="text-muted small">@Texts.Get("orders.fulfillment-page.no-evidence")</p> }
-                        else
-                        {
-                            <ul class="small">
-                                @foreach (var e in d.Evidence)
-                                {
-                                    <li>
-                                        <a href="api/orders/deliveries/@d.Id/evidence/@e.Id" download="@e.FileName">@e.FileName</a>
-                                        <span class="text-muted"> · @(e.SizeBytes / 1024) KB · @CrmLabels.Time(e.At)@(string.IsNullOrEmpty(e.Description) ? null : " · " + e.Description)</span>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                        @if (CanRecord && d.Status != "Cancelled")
-                        {
-                            <div class="mb-2">
-                                <label class="form-label" for="ev-@d.Id">@Texts.Get("orders.fulfillment-page.add-evidence")</label>
-                                <InputFile id="@("ev-" + d.Id)" class="form-control" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" disabled="@busy"
-                                           OnChange="e => UploadAsync(d, e)" />
-                            </div>
-                        }
-
-                        @if (CanRecord && d.Actions.Count > 0)
-                        {
-                            <div class="header-actions" role="group" aria-label="@Texts.Get("orders.fulfillment-page.actions-of", d.Number)">
-                                @foreach (var a in d.Actions.Where(a => a.Allowed))
-                                {
-                                    <button type="button" class="btn @(a.Action == "deliver" ? "btn-primary" : a.Action == "cancel" ? "btn-outline-danger" : "btn-outline-secondary")"
-                                            disabled="@busy" @onclick="() => ChooseDelivery(d, a.Action)">@DeliveryAction(a.Action)</button>
-                                }
-                            </div>
-                            @if (activeDelivery == d.Id && activeAction is { } act)
-                            {
-                                <form class="record-form" novalidate @onsubmit="RunDeliveryAsync" @onsubmit:preventDefault>
-                                    <fieldset disabled="@busy">
-                                        <legend>@DeliveryAction(act)</legend>
-                                        <div class="form-grid">
-                                            @if (act == "deliver")
-                                            {
-                                                <div class="span-6"><label class="form-label" for="f-receiver">@Texts.Get("orders.fulfillment-page.f.receiver")</label><input id="f-receiver" class="form-control" maxlength="300" @bind="receiver" /></div>
-                                                <div class="span-6"><label class="form-label" for="f-actual">@Texts.Get("orders.fulfillment-page.f.actual")</label><input id="f-actual" type="date" class="form-control" @bind="actualDate" /></div>
-                                                <div class="span-12"><label class="form-label" for="f-rnote">@Texts.Get("orders.fulfillment-page.f.receiver-note")</label><input id="f-rnote" class="form-control" maxlength="2000" @bind="receiverNote" /></div>
-                                                @foreach (var l in d.Lines)
+                            <Modal Open="true" Title="@Texts.Get("orders.fulfillment-page.new-delivery")" Subtitle="@view.OrderNumber" Class="form-dialog" OnClose="() => planning = false">
+                                <ChildContent>
+                                    <form id="plan-form" class="record-form" novalidate @onsubmit="PlanAsync" @onsubmit:preventDefault>
+                                        <fieldset disabled="@busy">
+                                            <legend class="visually-hidden">@Texts.Get("orders.fulfillment-page.new-delivery")</legend>
+                                            <div class="form-grid">
+                                                <div class="span-4"><label class="form-label" for="plan-date">@Texts.Get("orders.fulfillment-page.plan-date")</label><input id="plan-date" type="date" class="form-control" @bind="planDate" /></div>
+                                                <div class="span-8"><label class="form-label" for="plan-notes">@Texts.Get("orders.fulfillment-page.note")</label><input id="plan-notes" class="form-control" maxlength="2000" @bind="planNotes" /></div>
+                                                @foreach (var p in view.Products.Where(p => p.Remaining - p.PlannedOpen > 0m))
                                                 {
                                                     <div class="span-4">
-                                                        <label class="form-label" for="f-q-@l.OrderLineId">@Texts.Get("orders.fulfillment-page.f.line-delivered", l.Name, OrderLabels.Quantity(l.Planned, l.Unit))</label>
-                                                        <input id="f-q-@l.OrderLineId" type="number" min="0" step="any" class="form-control" @bind="quantities[l.OrderLineId]" />
+                                                        <label class="form-label" for="plan-q-@p.LineId">@Texts.Get("orders.fulfillment-page.plannable", p.Name, OrderLabels.Quantity(p.Remaining - p.PlannedOpen, p.Unit))</label>
+                                                        <input id="plan-q-@p.LineId" type="number" min="0" step="any" class="form-control" @bind="quantities[p.LineId]" />
                                                     </div>
                                                 }
-                                            }
-                                            else
-                                            {
-                                                <div class="span-12"><label class="form-label" for="f-reason">@Texts.Get("orders.change.reason")</label><textarea id="f-reason" class="form-control" rows="2" maxlength="500" @bind="reason"></textarea></div>
-                                                @if (act == "reschedule")
-                                                {
-                                                    <div class="span-4"><label class="form-label" for="f-new-date">@Texts.Get("orders.fulfillment-page.f.new-date")</label><input id="f-new-date" type="date" class="form-control" @bind="rescheduleDate" /></div>
-                                                }
-                                            }
-                                        </div>
-                                    </fieldset>
-                                    @if (formError is not null) { <div class="invalid-feedback d-block" role="alert">@formError</div> }
-                                    <div class="form-actions">
-                                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelForm">@Texts.Get("common.dismiss")</button>
-                                    </div>
-                                </form>
-                            }
+                                            </div>
+                                        </fieldset>
+                                        @if (formError is not null) { <div class="invalid-feedback d-block" role="alert">@formError</div> }
+                                    </form>
+                                </ChildContent>
+                                <Footer>
+                                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => planning = false">@Texts.Get("common.dismiss")</button>
+                                    <button type="submit" form="plan-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.fulfillment-page.plan-submit")</button>
+                                </Footer>
+                            </Modal>
                         }
-                    </article>
-                }
-            </section>
+                    }
+
+                    @if (view.Deliveries.Count == 0)
+                    {
+                        <p class="text-muted mt-2">@Texts.Get("orders.fulfillment-page.no-deliveries")</p>
+                    }
+
+                    @foreach (var d in view.Deliveries)
+                    {
+                        <FormSection @key="d.Id" Title="@d.Number" Icon="truck" Collapsible="true" InitiallyCollapsed="@(d.Status != "Planned")">
+                            <Actions>
+                                <span class="badge stage-@DeliveryBadge(d.Status)">@DeliveryLabel(d.Status)</span>
+                                @if (d.IsOverdue) { <span class="badge stage-lost">@Texts.Get("orders.fulfillment-page.overdue")</span> }
+                            </Actions>
+                            <ChildContent>
+                                <dl class="detail-list">
+                                    <dt>@Texts.Get("orders.fulfillment-page.planned")</dt><dd>@OrderLabels.Date(d.PlannedDate)</dd>
+                                    @if (d.ActualDate is not null) { <dt>@Texts.Get("orders.fulfillment-page.actual")</dt><dd>@OrderLabels.Date(d.ActualDate)</dd> }
+                                    @if (!string.IsNullOrEmpty(d.ReceiverName)) { <dt>@Texts.Get("orders.fulfillment-page.receiver")</dt><dd>@d.ReceiverName@(string.IsNullOrEmpty(d.ReceiverNote) ? null : " · " + d.ReceiverNote)</dd> }
+                                    @if (!string.IsNullOrEmpty(d.FailureReason)) { <dt>@Texts.Get(d.Status == "Cancelled" ? "orders.fulfillment-page.cancel-reason" : "orders.fulfillment-page.failure-reason")</dt><dd>@d.FailureReason</dd> }
+                                    @if (d.RescheduledFromId is not null) { <dt>@Texts.Get("orders.fulfillment-page.rescheduled")</dt><dd>@d.RescheduleReason</dd> }
+                                    @if (!string.IsNullOrEmpty(d.Notes)) { <dt>@Texts.Get("orders.fulfillment-page.note")</dt><dd>@d.Notes</dd> }
+                                </dl>
+                                @if (d.ShipmentNotice is { } notice)
+                                {
+                                    <div class="alert @(notice.Outcome == "delivered" && !notice.Damaged && !notice.Shortage ? "alert-info" : "alert-warning")" role="status">
+                                        <strong>@OrderLabels.ShipmentNotice(notice)</strong>
+                                        <span> · @CrmLabels.Time(notice.ReceivedAt)</span>
+                                        @if (d.Status == "Planned" && notice.Outcome != "failed")
+                                        {
+                                            <div>@Texts.Get("orders.notice.confirm")</div>
+                                            @if (NeedsQuantityCheck(notice))
+                                            {
+                                                <div>@Texts.Get("orders.notice.check-quantities")</div>
+                                            }
+                                        }
+                                    </div>
+                                }
+                                <ul>
+                                    @foreach (var l in d.Lines)
+                                    {
+                                        <li>@Texts.Get("orders.fulfillment-page.line-planned", l.Name, OrderLabels.Quantity(l.Planned, l.Unit))@(d.Status == "Delivered" ? Texts.Get("orders.fulfillment-page.line-delivered", OrderLabels.Quantity(l.Delivered, l.Unit)) : null)</li>
+                                    }
+                                </ul>
+
+                                @if (transportRequests is not null)
+                                {
+                                    <DeliveryTransportRequests Requests="RequestsOf(d.Id)" DeliveryStatus="@d.Status" />
+                                }
+                                @if (stockIssues is not null)
+                                {
+                                    <DeliveryStockIssues Issues="IssuesOf(d.Id)" LineNames="d.Lines.ToDictionary(l => l.OrderLineId, l => l.Name)" DeliveryStatus="@d.Status" />
+                                }
+                                @if (CanRequestTransport(d) || CanIssueStock(d))
+                                {
+                                    <div class="d-flex flex-wrap gap-2 mb-2">
+                                        @if (CanRequestTransport(d))
+                                        {
+                                            <a class="btn btn-tonal" href="lojistik/talepler/siparisten/@d.Id">@Texts.Get("logistics.fromorder.submit")</a>
+                                        }
+                                        @if (CanIssueStock(d))
+                                        {
+                                            <a class="btn btn-tonal" href="depo/siparisten/@d.Id">@Texts.Get("warehouse.orderIssue.title")</a>
+                                        }
+                                    </div>
+                                }
+
+                                <h4 class="h6">@Texts.Get("orders.fulfillment-page.evidence")</h4>
+                                @if (d.Evidence.Count == 0) { <p class="text-muted small">@Texts.Get("orders.fulfillment-page.no-evidence")</p> }
+                                else
+                                {
+                                    <ul class="small">
+                                        @foreach (var e in d.Evidence)
+                                        {
+                                            <li>
+                                                <a href="api/orders/deliveries/@d.Id/evidence/@e.Id" download="@e.FileName">@e.FileName</a>
+                                                <span class="text-muted"> · @(e.SizeBytes / 1024) KB · @CrmLabels.Time(e.At)@(string.IsNullOrEmpty(e.Description) ? null : " · " + e.Description)</span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                                @if (CanRecord && d.Status != "Cancelled")
+                                {
+                                    <div class="mb-2">
+                                        <label class="form-label" for="ev-@d.Id">@Texts.Get("orders.fulfillment-page.add-evidence")</label>
+                                        <InputFile id="@("ev-" + d.Id)" class="form-control" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" disabled="@busy"
+                                                   OnChange="e => UploadAsync(d, e)" />
+                                    </div>
+                                }
+
+                                @if (CanRecord && d.Actions.Count > 0)
+                                {
+                                    <div class="header-actions" role="group" aria-label="@Texts.Get("orders.fulfillment-page.actions-of", d.Number)">
+                                        @foreach (var a in d.Actions.Where(a => a.Allowed))
+                                        {
+                                            <button type="button" class="btn @(a.Action == "deliver" ? "btn-primary" : a.Action == "cancel" ? "btn-outline-danger" : "btn-outline-secondary")"
+                                                    disabled="@busy" @onclick="() => ChooseDelivery(d, a.Action)">@DeliveryAction(a.Action)</button>
+                                        }
+                                    </div>
+                                    @if (activeDelivery == d.Id && activeAction is { } act)
+                                    {
+                                        <Modal Open="true" Title="@DeliveryAction(act)" Subtitle="@d.Number" OnClose="CancelForm">
+                                            <ChildContent>
+                                                <form id="delivery-action-form" class="record-form" novalidate @onsubmit="RunDeliveryAsync" @onsubmit:preventDefault>
+                                                    <fieldset disabled="@busy">
+                                                        <legend class="visually-hidden">@DeliveryAction(act)</legend>
+                                                        <div class="form-grid">
+                                                            @if (act == "deliver")
+                                                            {
+                                                                <div class="span-6"><label class="form-label" for="f-receiver">@Texts.Get("orders.fulfillment-page.f.receiver")</label><input id="f-receiver" class="form-control" maxlength="300" @bind="receiver" /></div>
+                                                                <div class="span-6"><label class="form-label" for="f-actual">@Texts.Get("orders.fulfillment-page.f.actual")</label><input id="f-actual" type="date" class="form-control" @bind="actualDate" /></div>
+                                                                <div class="span-12"><label class="form-label" for="f-rnote">@Texts.Get("orders.fulfillment-page.f.receiver-note")</label><input id="f-rnote" class="form-control" maxlength="2000" @bind="receiverNote" /></div>
+                                                                @foreach (var l in d.Lines)
+                                                                {
+                                                                    <div class="span-4">
+                                                                        <label class="form-label" for="f-q-@l.OrderLineId">@Texts.Get("orders.fulfillment-page.f.line-delivered", l.Name, OrderLabels.Quantity(l.Planned, l.Unit))</label>
+                                                                        <input id="f-q-@l.OrderLineId" type="number" min="0" step="any" class="form-control" @bind="quantities[l.OrderLineId]" />
+                                                                    </div>
+                                                                }
+                                                            }
+                                                            else
+                                                            {
+                                                                <div class="span-12"><label class="form-label" for="f-reason">@Texts.Get("orders.change.reason")</label><textarea id="f-reason" class="form-control" rows="2" maxlength="500" @bind="reason"></textarea></div>
+                                                                @if (act == "reschedule")
+                                                                {
+                                                                    <div class="span-4"><label class="form-label" for="f-new-date">@Texts.Get("orders.fulfillment-page.f.new-date")</label><input id="f-new-date" type="date" class="form-control" @bind="rescheduleDate" /></div>
+                                                                }
+                                                            }
+                                                        </div>
+                                                    </fieldset>
+                                                    @if (formError is not null) { <div class="invalid-feedback d-block" role="alert">@formError</div> }
+                                                </form>
+                                            </ChildContent>
+                                            <Footer>
+                                                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelForm">@Texts.Get("common.dismiss")</button>
+                                                <button type="submit" form="delivery-action-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                            </Footer>
+                                        </Modal>
+                                    }
+                                }
+                            </ChildContent>
+                        </FormSection>
+                    }
+                </section>
+            </TabPanel>
         }
 
         @if (view.Services.Count > 0)
         {
-            <section aria-labelledby="services-title">
-                <h2 id="services-title">@Texts.Get("orders.fulfillment-page.services")</h2>
-                @foreach (var s in view.Services)
-                {
-                    <article class="mb-4 pb-3 border-bottom" aria-labelledby="svc-@s.LineId">
-                        <h3 id="svc-@s.LineId">
-                            @s.Name
-                            <span class="badge stage-@ServiceBadge(s.Start?.Status)">@ServiceLabel(s.Start?.Status)</span>
-                            @if (s.IsOverdue) { <span class="badge stage-lost">@Texts.Get("orders.fulfillment-page.start-overdue")</span> }
-                        </h3>
-                        <dl class="detail-list">
-                            <dt>@Texts.Get("orders.detail.col.quantity")</dt><dd>@OrderLabels.Quantity(s.Quantity, null)@(string.IsNullOrEmpty(s.RecurringPeriod) ? null : " · " + s.RecurringPeriod)</dd>
-                            @if (s.Start is { } st)
-                            {
-                                <dt>@Texts.Get("orders.jobs.field.start")</dt><dd>@OrderLabels.Date(st.PlannedStartDate)</dd>
-                                @if (st.ActualStartAt is { } started) { <dt>@Texts.Get("orders.fulfillment-page.actual-start")</dt><dd>@CrmLabels.Time(started)</dd> }
-                                @if (st.CustomerConfirmedAt is { } confirmedAt) { <dt>@Texts.Get("orders.fulfillment-page.customer-confirmation")</dt><dd>@st.CustomerConfirmedBy · @CrmLabels.Time(confirmedAt)@(string.IsNullOrEmpty(st.ConfirmationNote) ? null : " · " + st.ConfirmationNote)</dd> }
-                                @if (st.CompletedAt is { } completedAt) { <dt>@Texts.Get("orders.fulfillment-page.completed")</dt><dd>@CrmLabels.Time(completedAt)</dd> }
-                                @if (!string.IsNullOrEmpty(st.DelayReason)) { <dt>@Texts.Get("orders.fulfillment-page.delay-reason")</dt><dd>@st.DelayReason</dd> }
-                            }
-                        </dl>
-                        @if (s.OngoingObligation)
-                        {
-                            <p class="small text-muted">@Texts.Get("orders.fulfillment-page.ongoing")</p>
-                        }
-                        @if (s.Blockers.Count > 0)
-                        {
-                            <div class="alert alert-warning" role="status">
-                                <strong>@Texts.Get("orders.fulfillment-page.blockers")</strong>
-                                <ul class="mb-0">@foreach (var b in s.Blockers) { <li>@b</li> }</ul>
-                            </div>
-                        }
+            <TabPanel State="tabs" Key="@TabServices">
+                <section aria-labelledby="services-title">
+                    <h2 id="services-title">@Texts.Get("orders.fulfillment-page.services")</h2>
+                    @foreach (var s in view.Services)
+                    {
+                        <FormSection @key="s.LineId" Title="@s.Name" Icon="activity" Collapsible="true" InitiallyCollapsed="@(s.Start?.Status == "Completed")">
+                            <Actions>
+                                <span class="badge stage-@ServiceBadge(s.Start?.Status)">@ServiceLabel(s.Start?.Status)</span>
+                                @if (s.IsOverdue) { <span class="badge stage-lost">@Texts.Get("orders.fulfillment-page.start-overdue")</span> }
+                            </Actions>
+                            <ChildContent>
+                                <dl class="detail-list">
+                                    <dt>@Texts.Get("orders.detail.col.quantity")</dt><dd>@OrderLabels.Quantity(s.Quantity, null)@(string.IsNullOrEmpty(s.RecurringPeriod) ? null : " · " + s.RecurringPeriod)</dd>
+                                    @if (s.Start is { } st)
+                                    {
+                                        <dt>@Texts.Get("orders.jobs.field.start")</dt><dd>@OrderLabels.Date(st.PlannedStartDate)</dd>
+                                        @if (st.ActualStartAt is { } started) { <dt>@Texts.Get("orders.fulfillment-page.actual-start")</dt><dd>@CrmLabels.Time(started)</dd> }
+                                        @if (st.CustomerConfirmedAt is { } confirmedAt) { <dt>@Texts.Get("orders.fulfillment-page.customer-confirmation")</dt><dd>@st.CustomerConfirmedBy · @CrmLabels.Time(confirmedAt)@(string.IsNullOrEmpty(st.ConfirmationNote) ? null : " · " + st.ConfirmationNote)</dd> }
+                                        @if (st.CompletedAt is { } completedAt) { <dt>@Texts.Get("orders.fulfillment-page.completed")</dt><dd>@CrmLabels.Time(completedAt)</dd> }
+                                        @if (!string.IsNullOrEmpty(st.DelayReason)) { <dt>@Texts.Get("orders.fulfillment-page.delay-reason")</dt><dd>@st.DelayReason</dd> }
+                                    }
+                                </dl>
+                                @if (s.OngoingObligation)
+                                {
+                                    <p class="small text-muted">@Texts.Get("orders.fulfillment-page.ongoing")</p>
+                                }
+                                @if (s.Blockers.Count > 0)
+                                {
+                                    <div class="alert alert-warning" role="status">
+                                        <strong>@Texts.Get("orders.fulfillment-page.blockers")</strong>
+                                        <ul class="mb-0">@foreach (var b in s.Blockers) { <li>@b</li> }</ul>
+                                    </div>
+                                }
 
-                        @if (CanRecord)
-                        {
-                            @if (s.Start is null)
-                            {
-                                <div class="search">
-                                    <label class="visually-hidden" for="svc-date-@s.LineId">@Texts.Get("orders.jobs.field.start")</label>
-                                    <input id="svc-date-@s.LineId" type="date" class="form-control" @bind="servicePlanDates[s.LineId]" />
-                                    <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => PlanServiceAsync(s)">@Texts.Get("orders.fulfillment-page.plan-start")</button>
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="header-actions" role="group" aria-label="@Texts.Get("orders.fulfillment-page.actions-of", s.Name)">
-                                    @foreach (var a in s.Actions)
-                                    {
-                                        <button type="button" class="btn @(a.Action == "start" ? "btn-primary" : "btn-outline-secondary")" disabled="@(!a.Allowed || busy)"
-                                                aria-describedby="@(a.Allowed ? null : $"why-{s.LineId}-{a.Action}")" @onclick="() => ChooseService(s, a.Action)">@ServiceAction(a.Action)</button>
-                                    }
-                                </div>
-                                <ul class="small text-muted mt-2">
-                                    @foreach (var a in s.Actions.Where(a => !a.Allowed))
-                                    {
-                                        <li id="why-@s.LineId-@a.Action"><strong>@ServiceAction(a.Action):</strong> @a.Message</li>
-                                    }
-                                </ul>
-                                @if (activeService == s.LineId && activeServiceAction == "confirm")
+                                @if (CanRecord)
                                 {
-                                    <form class="record-form" novalidate @onsubmit="RunServiceAsync" @onsubmit:preventDefault>
-                                        <fieldset disabled="@busy">
-                                            <legend>@Texts.Get("orders.fulfillment-page.confirm-legend")</legend>
-                                            <div class="form-grid">
-                                                <div class="span-6"><label class="form-label" for="c-by">@Texts.Get("orders.fulfillment-page.f.confirmed-by")</label><input id="c-by" class="form-control" maxlength="300" @bind="confirmedBy" /></div>
-                                                <div class="span-6"><label class="form-label" for="c-note">@Texts.Get("orders.fulfillment-page.note")</label><input id="c-note" class="form-control" maxlength="500" @bind="confirmNote" /></div>
-                                            </div>
-                                        </fieldset>
-                                        @if (formError is not null) { <div class="invalid-feedback d-block" role="alert">@formError</div> }
-                                        <div class="form-actions">
-                                            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelForm">@Texts.Get("common.dismiss")</button>
+                                    @if (s.Start is null)
+                                    {
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <label class="visually-hidden" for="svc-date-@s.LineId">@Texts.Get("orders.jobs.field.start")</label>
+                                            <input id="svc-date-@s.LineId" type="date" class="form-control w-auto" @bind="servicePlanDates[s.LineId]" />
+                                            <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="() => PlanServiceAsync(s)">@Texts.Get("orders.fulfillment-page.plan-start")</button>
                                         </div>
-                                    </form>
+                                    }
+                                    else
+                                    {
+                                        <div class="header-actions" role="group" aria-label="@Texts.Get("orders.fulfillment-page.actions-of", s.Name)">
+                                            @foreach (var a in s.Actions)
+                                            {
+                                                <button type="button" class="btn @(a.Action == "start" ? "btn-primary" : "btn-outline-secondary")" disabled="@(!a.Allowed || busy)"
+                                                        aria-describedby="@(a.Allowed ? null : $"why-{s.LineId}-{a.Action}")" @onclick="() => ChooseService(s, a.Action)">@ServiceAction(a.Action)</button>
+                                            }
+                                        </div>
+                                        <ul class="small text-muted mt-2">
+                                            @foreach (var a in s.Actions.Where(a => !a.Allowed))
+                                            {
+                                                <li id="why-@s.LineId-@a.Action"><strong>@ServiceAction(a.Action):</strong> @a.Message</li>
+                                            }
+                                        </ul>
+                                        @if (activeService == s.LineId && activeServiceAction == "confirm")
+                                        {
+                                            <Modal Open="true" Title="@Texts.Get("orders.fulfillment-page.confirm-legend")" Subtitle="@s.Name" OnClose="CancelForm">
+                                                <ChildContent>
+                                                    <form id="service-confirm-form" class="record-form" novalidate @onsubmit="RunServiceAsync" @onsubmit:preventDefault>
+                                                        <fieldset disabled="@busy">
+                                                            <legend class="visually-hidden">@Texts.Get("orders.fulfillment-page.confirm-legend")</legend>
+                                                            <div class="form-grid">
+                                                                <div class="span-6"><label class="form-label" for="c-by">@Texts.Get("orders.fulfillment-page.f.confirmed-by")</label><input id="c-by" class="form-control" maxlength="300" @bind="confirmedBy" /></div>
+                                                                <div class="span-6"><label class="form-label" for="c-note">@Texts.Get("orders.fulfillment-page.note")</label><input id="c-note" class="form-control" maxlength="500" @bind="confirmNote" /></div>
+                                                            </div>
+                                                        </fieldset>
+                                                        @if (formError is not null) { <div class="invalid-feedback d-block" role="alert">@formError</div> }
+                                                    </form>
+                                                </ChildContent>
+                                                <Footer>
+                                                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelForm">@Texts.Get("common.dismiss")</button>
+                                                    <button type="submit" form="service-confirm-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                                </Footer>
+                                            </Modal>
+                                        }
+                                        @if (s.Start.Status == "Planned" && s.IsOverdue)
+                                        {
+                                            <form class="search" novalidate @onsubmit="() => SaveDelayAsync(s)" @onsubmit:preventDefault>
+                                                <label class="visually-hidden" for="delay-@s.LineId">@Texts.Get("orders.fulfillment-page.delay-reason")</label>
+                                                <input id="delay-@s.LineId" class="form-control" maxlength="500" placeholder="@Texts.Get("orders.fulfillment-page.delay-placeholder")" @bind="delayReasons[s.LineId]" />
+                                                <button type="submit" class="btn btn-outline-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(delayReasons.GetValueOrDefault(s.LineId)))">@Texts.Get("orders.fulfillment-page.delay-save")</button>
+                                            </form>
+                                        }
+                                    }
                                 }
-                                @if (s.Start.Status == "Planned" && s.IsOverdue)
-                                {
-                                    <form class="search" novalidate @onsubmit="() => SaveDelayAsync(s)" @onsubmit:preventDefault>
-                                        <label class="visually-hidden" for="delay-@s.LineId">@Texts.Get("orders.fulfillment-page.delay-reason")</label>
-                                        <input id="delay-@s.LineId" class="form-control" maxlength="500" placeholder="@Texts.Get("orders.fulfillment-page.delay-placeholder")" @bind="delayReasons[s.LineId]" />
-                                        <button type="submit" class="btn btn-outline-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(delayReasons.GetValueOrDefault(s.LineId)))">@Texts.Get("orders.fulfillment-page.delay-save")</button>
-                                    </form>
-                                }
-                            }
-                        }
-                    </article>
-                }
-            </section>
+                            </ChildContent>
+                        </FormSection>
+                    }
+                </section>
+            </TabPanel>
         }
 
         @if (view.Products.Count == 0 && view.Services.Count == 0)
@@ -362,6 +382,19 @@
     private string? activeServiceAction;
     private string confirmedBy = string.Empty;
     private string confirmNote = string.Empty;
+
+    private const string TabDeliveries = "teslimatlar";
+    private const string TabProducts = "urunler";
+    private const string TabServices = "hizmetler";
+
+    private readonly TabState tabs = new(TabDeliveries);
+
+    /// <summary>Sekmeler siparişin kalemlerine göredir: ürün kalemi yoksa teslimat, hizmet kalemi yoksa hizmet sekmesi çizilmez.</summary>
+    private IReadOnlyList<TabItem> PageTabs =>
+    [
+        .. (view is { Products.Count: > 0 } ? [new TabItem(TabDeliveries, Texts.Get("orders.fulfillment-page.deliveries"), view.Deliveries.Count), new TabItem(TabProducts, Texts.Get("orders.fulfillment-page.products"), view.Products.Count)] : Array.Empty<TabItem>()),
+        .. (view is { Services.Count: > 0 } ? [new TabItem(TabServices, Texts.Get("orders.fulfillment-page.services"), view.Services.Count)] : Array.Empty<TabItem>()),
+    ];
 
     private bool CanRecord => Session.Can(OrderFulfillmentAccess.FulfillmentRecord);
 
@@ -460,12 +493,20 @@
         }
 
         view = result.Value;
+        if (PageTabs.Count > 0 && PageTabs.All(tab => tab.Key != tabs.Active))
+        {
+            tabs.Select(PageTabs[0].Key);
+        }
+
         foreach (var s in view!.Services)
         {
             servicePlanDates.TryAdd(s.LineId, null);
             delayReasons.TryAdd(s.LineId, s.Start?.DelayReason ?? string.Empty);
         }
     }
+
+    /// <summary>Pencerede alan bazında gösterilecek yer yoksa kuralın kendi iletisi yazılır ("işaretli alanları düzeltin" tek başına yol göstermez).</summary>
+    private static string? FirstError(IReadOnlyDictionary<string, string[]> fields, string? error) => fields.Values.SelectMany(m => m).FirstOrDefault() ?? error;
 
     private void Report(bool ok, string success, string? error)
     {
@@ -496,7 +537,7 @@
         var result = await Api.PostAsync<DeliveryViewDto>($"/api/orders/orders/{Id}/deliveries", new PlanDeliveryRequest(planDate.Value, lines, null, string.IsNullOrWhiteSpace(planNotes) ? null : planNotes.Trim()));
         busy = false;
         Report(result.IsSuccess, Texts.Get("orders.fulfillment-page.msg.planned"), result.Error);
-        formError = result.IsSuccess ? null : result.Error;
+        formError = result.IsSuccess ? null : FirstError(result.FieldErrors, result.Error);
         if (result.IsSuccess) { planning = false; await LoadAsync(); }
     }
 
@@ -557,7 +598,7 @@
         var result = await Api.PostAsync<DeliveryViewDto>($"/api/orders/deliveries/{id}/{action}", request);
         busy = false;
         Report(result.IsSuccess, Texts.Get("orders.fulfillment-page.saved", DeliveryAction(action)), result.Error);
-        formError = result.IsSuccess ? null : result.Error;
+        formError = result.IsSuccess ? null : FirstError(result.FieldErrors, result.Error);
         if (result.IsSuccess) { CancelForm(); await LoadAsync(); }
     }
 
@@ -630,7 +671,7 @@
         var result = await Api.PostAsync<ServiceLineDto>($"/api/orders/service-starts/{service.Start.Id}/{action}", request);
         busy = false;
         Report(result.IsSuccess, Texts.Get("orders.fulfillment-page.saved", ServiceAction(action)), result.Error);
-        formError = result.IsSuccess ? null : result.Error;
+        formError = result.IsSuccess ? null : FirstError(result.FieldErrors, result.Error);
         if (result.IsSuccess) { CancelForm(); }
         await LoadAsync();
     }

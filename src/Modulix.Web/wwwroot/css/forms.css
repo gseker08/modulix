@@ -570,6 +570,17 @@
     gap: var(--mx-space-2);
 }
 
+/* Telefonda durum hapları başlığı sıkıştırmaz, altına iner. */
+@media (max-width: 575.98px) {
+    .section-card-head {
+        flex-wrap: wrap;
+    }
+
+    .section-card-heading {
+        flex-basis: 60%;
+    }
+}
+
 /* Kart içindeki ızgaralar kendi çerçevesini tekrarlamaz. */
 .section-card .detail-grid {
     margin: 0;
@@ -605,11 +616,18 @@
 }
 
 /* ---- Bölümlü kayıt formu: çerçeveyi bölüm kartları taşır; üstte başlık + İptal / Kaydet araç çubuğu ---- */
-.record-form.sectioned {
+.record-form.sectioned,
+.mx-modal .record-form {
     padding: 0;
     border: 0;
     background: transparent;
     box-shadow: none;
+}
+
+/* Pencere gövdesi zaten yüzeydir; form ikinci bir kart çizmez. */
+.mx-modal .record-form {
+    max-width: none;
+    margin: 0;
 }
 
 /* Üst kayıt çubuğu: sayfa kayarken üstte kalır, İptal / Kaydet her zaman erişilebilir. Açılır listeler (1050) üstünden geçer. */

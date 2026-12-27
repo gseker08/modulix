@@ -5,7 +5,10 @@
 
 <section aria-labelledby="change-title">
     <h2 id="change-title">@Texts.Get("orders.change.title")</h2>
-    <Notice Text="@message" Failed="@failed" />
+    @if (!creating)
+    {
+        <Notice Text="@message" Failed="@failed" />
+    }
 
     @if (requests is null)
     {
@@ -15,85 +18,87 @@
     {
         @if (CanCreate)
         {
-            @if (!creating)
+            <button type="button" class="btn btn-outline-primary mb-2" @onclick="StartCreate">@Texts.Get("orders.change.open")</button>
+            @if (creating)
             {
-                <button type="button" class="btn btn-outline-primary mb-2" @onclick="StartCreate">@Texts.Get("orders.change.open")</button>
-            }
-            else
-            {
-                <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
-                    <fieldset disabled="@busy">
-                        <legend class="visually-hidden">@Texts.Get("orders.change.new")</legend>
-                        <p class="text-muted">@Texts.Get("orders.change.new-note")</p>
-                        <div class="form-grid">
-                            <div class="span-12">
-                                <label class="form-label" for="cr-reason">@Texts.Get("orders.change.reason")</label>
-                                <textarea id="cr-reason" class="form-control" rows="2" maxlength="500" @bind="reason"></textarea>
-                                <FieldError Field="reason" Errors="errors" />
-                            </div>
-                            @foreach (var (key, label) in OrderLabels.HeaderFields)
-                            {
-                                <div class="@(key is "plannedStartDate" or "plannedDeliveryDate" or "location" ? "span-6" : "span-12")">
-                                    <label class="form-label" for="cr-@key">@label</label>
-                                    @if (key is "plannedStartDate" or "plannedDeliveryDate")
+                <Modal Open="true" Title="@Texts.Get("orders.change.new")" Subtitle="@Order.Number" Class="form-dialog" OnClose="() => creating = false">
+                    <ChildContent>
+                        <Notice Text="@message" Failed="@failed" />
+                        <form id="order-change-form" class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+                            <fieldset disabled="@busy">
+                                <legend class="visually-hidden">@Texts.Get("orders.change.new")</legend>
+                                <p class="text-muted">@Texts.Get("orders.change.new-note")</p>
+                                <div class="form-grid">
+                                    <div class="span-12">
+                                        <label class="form-label" for="cr-reason">@Texts.Get("orders.change.reason")</label>
+                                        <textarea id="cr-reason" class="form-control" rows="2" maxlength="500" @bind="reason"></textarea>
+                                        <FieldError Field="reason" Errors="errors" />
+                                    </div>
+                                    @foreach (var (key, label) in OrderLabels.HeaderFields)
                                     {
-                                        <input id="cr-@key" type="date" class="form-control" value="@header[key]" @onchange="e => header[key] = e.Value?.ToString() ?? string.Empty" />
-                                    }
-                                    else
-                                    {
-                                        <textarea id="cr-@key" class="form-control" rows="@(key == "location" ? 1 : 2)" maxlength="4000" @onchange="e => header[key] = e.Value?.ToString() ?? string.Empty">@header[key]</textarea>
-                                    }
-                                    <FieldError Field="@key" Errors="errors" />
-                                </div>
-                            }
-                        </div>
-                        <h3 class="h6 mt-3">@Texts.Get("orders.change.quantities")</h3>
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("orders.change.quantities-caption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("orders.change.col.line")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.effective")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.delivered")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.new")</th></tr></thead>
-                            <tbody>
-                                @{ HashSet<Guid> components = OrderPackageLines.Components(Lines); }
-                                @foreach (var line in OrderPackageLines.Arrange(Lines, components).Where(l => !l.IsCancelled))
-                                {
-                                    bool component = components.Contains(line.Id);
-                                    <tr>
-                                        <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
-                                            @if (component) { <span aria-hidden="true">↳ </span> }
-                                            <label for="cr-q-@line.Id">@line.Name</label>
-                                            @if (component)
+                                        <div class="@(key is "plannedStartDate" or "plannedDeliveryDate" or "location" ? "span-6" : "span-12")">
+                                            <label class="form-label" for="cr-@key">@label</label>
+                                            @if (key is "plannedStartDate" or "plannedDeliveryDate")
                                             {
-                                                <span class="badge stage-open">@Texts.Get("orders.line.component-badge")</span>
-                                                <small id="cr-h-@line.Id" class="text-muted d-block">@Texts.Get("orders.change.component-hint")</small>
+                                                <input id="cr-@key" type="date" class="form-control" value="@header[key]" @onchange="e => header[key] = e.Value?.ToString() ?? string.Empty" />
                                             }
-                                        </td>
-                                        <td data-label="@Texts.Get("orders.change.col.effective")" class="text-end">@OrderLabels.Quantity(line.Quantity - line.CancelledQuantity, line.UnitName)</td>
-                                        <td data-label="@Texts.Get("orders.change.col.delivered")" class="text-end">@OrderLabels.Quantity(line.DeliveredQuantity, line.UnitName)</td>
-                                        <td data-label="@Texts.Get("orders.change.col.new")" class="text-end">
-                                            <input id="cr-q-@line.Id" type="number" min="@line.DeliveredQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="@((line.Quantity - line.CancelledQuantity).ToString(System.Globalization.CultureInfo.InvariantCulture))"
-                                                   step="any" class="form-control form-control-sm text-end" disabled="@component" aria-describedby="@(component ? $"cr-h-{line.Id}" : null)" placeholder="@Texts.Get("orders.change.unchanged")" value="@quantities.GetValueOrDefault(line.Id)" @onchange="e => quantities[line.Id] = e.Value?.ToString() ?? string.Empty" />
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                        <FieldError Field="lines" Errors="errors" />
-                        <FieldError Field="changes" Errors="errors" />
-                        <FieldError Field="status" Errors="errors" />
+                                            else
+                                            {
+                                                <textarea id="cr-@key" class="form-control" rows="@(key == "location" ? 1 : 2)" maxlength="4000" @onchange="e => header[key] = e.Value?.ToString() ?? string.Empty">@header[key]</textarea>
+                                            }
+                                            <FieldError Field="@key" Errors="errors" />
+                                        </div>
+                                    }
+                                </div>
+                                <h3 class="h6 mt-3">@Texts.Get("orders.change.quantities")</h3>
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("orders.change.quantities-caption")</caption>
+                                    <thead><tr><th scope="col">@Texts.Get("orders.change.col.line")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.effective")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.delivered")</th><th scope="col" class="text-end">@Texts.Get("orders.change.col.new")</th></tr></thead>
+                                    <tbody>
+                                        @{ HashSet<Guid> components = OrderPackageLines.Components(Lines); }
+                                        @foreach (var line in OrderPackageLines.Arrange(Lines, components).Where(l => !l.IsCancelled))
+                                        {
+                                            bool component = components.Contains(line.Id);
+                                            <tr>
+                                                <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
+                                                    @if (component) { <span aria-hidden="true">↳ </span> }
+                                                    <label for="cr-q-@line.Id">@line.Name</label>
+                                                    @if (component)
+                                                    {
+                                                        <span class="badge stage-open">@Texts.Get("orders.line.component-badge")</span>
+                                                        <small id="cr-h-@line.Id" class="text-muted d-block">@Texts.Get("orders.change.component-hint")</small>
+                                                    }
+                                                </td>
+                                                <td data-label="@Texts.Get("orders.change.col.effective")" class="text-end">@OrderLabels.Quantity(line.Quantity - line.CancelledQuantity, line.UnitName)</td>
+                                                <td data-label="@Texts.Get("orders.change.col.delivered")" class="text-end">@OrderLabels.Quantity(line.DeliveredQuantity, line.UnitName)</td>
+                                                <td data-label="@Texts.Get("orders.change.col.new")" class="text-end">
+                                                    <input id="cr-q-@line.Id" type="number" min="@line.DeliveredQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="@((line.Quantity - line.CancelledQuantity).ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                                                           step="any" class="form-control form-control-sm text-end" disabled="@component" aria-describedby="@(component ? $"cr-h-{line.Id}" : null)" placeholder="@Texts.Get("orders.change.unchanged")" value="@quantities.GetValueOrDefault(line.Id)" @onchange="e => quantities[line.Id] = e.Value?.ToString() ?? string.Empty" />
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                <FieldError Field="lines" Errors="errors" />
+                                <FieldError Field="changes" Errors="errors" />
+                                <FieldError Field="status" Errors="errors" />
 
-                        @if (preview is not null)
-                        {
-                            <div class="alert alert-info" role="status" aria-live="polite">
-                                <strong>@Texts.Get("orders.change.impact")</strong>
-                                <ImpactLists Operations="preview.Operations" Deliveries="preview.Deliveries" Contracts="preview.Contracts" NetDelta="preview.NetDelta" TaxDelta="preview.TaxDelta" Currency="@Order.Currency" />
-                            </div>
-                        }
-                    </fieldset>
-                    <div class="form-actions">
-                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="PreviewAsync">@Texts.Get("orders.change.preview")</button>
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.change.submit")</button>
+                                @if (preview is not null)
+                                {
+                                    <div class="alert alert-info" role="status" aria-live="polite">
+                                        <strong>@Texts.Get("orders.change.impact")</strong>
+                                        <ImpactLists Operations="preview.Operations" Deliveries="preview.Deliveries" Contracts="preview.Contracts" NetDelta="preview.NetDelta" TaxDelta="preview.TaxDelta" Currency="@Order.Currency" />
+                                    </div>
+                                }
+                            </fieldset>
+                        </form>
+                    </ChildContent>
+                    <Footer>
                         <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => creating = false">@Texts.Get("common.dismiss")</button>
-                    </div>
-                </form>
+                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="PreviewAsync">@Texts.Get("orders.change.preview")</button>
+                        <button type="submit" form="order-change-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.change.submit")</button>
+                    </Footer>
+                </Modal>
             }
         }
         else if (Order.Status != "Approved" && Session.Can(OrdersAccess.OrdersWrite))
@@ -196,6 +201,7 @@
     private void StartCreate()
     {
         creating = true;
+        message = null;
         preview = null;
         errors = null;
         reason = string.Empty;
