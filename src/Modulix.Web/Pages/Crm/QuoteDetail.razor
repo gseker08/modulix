@@ -197,7 +197,7 @@
                                         break;
                                     case "priceListId":
                                         <label class="@f.LabelClass()" for="priceListId">@f.Label</label>
-                                        <LookupPicker Id="priceListId" LookupKey="crm.quote.price-list" @bind-Value="form.PriceListId" Placeholder="@Texts.Get("crm.quoteDetail.field.priceListPlaceholder")" Required="f.Required"
+                                        <LookupPicker Id="priceListId" LookupKey="crm.quote.price-list" ParentValue="@(form.Currency?.Trim().Length == 3 ? form.Currency : null)" @bind-Value="form.PriceListId" Placeholder="@Texts.Get("crm.quoteDetail.field.priceListPlaceholder")" Required="f.Required"
                                                       Invalid="@(errors?.ContainsKey("priceListId") == true)" ReadOnly="@(!CanEditHeader)" />
                                         <FieldError Field="priceListId" Errors="errors" />
                                         break;
@@ -294,7 +294,7 @@
                                     <div class="form-grid" @oninput="() => lineDirty = true">
                                         <div>
                                             <label class="form-label" for="l-kind">@Texts.Get("crm.quoteDetail.line.kind")</label>
-                                            <select id="l-kind" class="form-select" @bind="lineForm.Kind">
+                                            <select id="l-kind" class="form-select" @bind="lineForm.Kind" @bind:after="RefreshLinePriceAsync">
                                                 @foreach (var kind in QuoteLabels.LineKinds.Where(k => k.Key != "Free" || Session.Can(CrmAccess.QuotesManualPrice)))
                                                 {
                                                     <option value="@kind.Key">@kind.Label</option>
@@ -318,13 +318,14 @@
                                         </div>
                                         <div>
                                             <label class="form-label" for="l-qty">@Texts.Get("crm.quoteDetail.line.quantity")</label>
-                                            <input id="l-qty" type="number" step="any" min="0" class="form-control" @bind="lineForm.Quantity" />
+                                            <input id="l-qty" type="number" step="any" min="0" class="form-control" @bind="lineForm.Quantity" @bind:after="RefreshLinePriceAsync" />
                                             <FieldError Field="quantity" Errors="lineErrors" />
                                         </div>
                                         <div>
                                             <label class="form-label" for="l-price">@(lineForm.ProductId is not null ? Texts.Get("crm.quoteDetail.line.unitPriceFromList") : Texts.Get("crm.quoteDetail.line.unitPriceRequired"))</label>
                                             <input id="l-price" type="number" step="any" min="0" class="form-control" @bind="lineForm.UnitPrice"
                                                    disabled="@(lineForm.ProductId is not null && !Session.Can(CrmAccess.QuotesManualPrice))" />
+                                            @if (linePrice.Hint(lineForm.UnitPrice) is { } priceHint) { <small class="text-muted">@priceHint</small> }
                                             <FieldError Field="unitPrice" Errors="lineErrors" />
                                         </div>
                                         <div class="span-all">
@@ -943,10 +944,44 @@
     private async Task ChooseLineProductAsync(Guid? productId)
     {
         if (lineForm is null) { return; }
+        if (lineForm.ProductId != productId)
+        {
+            // Birim ve otomatik fiyat eski ürüne aittir; yeni üründe ürünün varsayılan birimi kullanılır.
+            lineForm.UnitId = null;
+            lineForm.UnitPrice = linePrice.Clear(lineForm.UnitPrice);
+        }
+
         lineForm.ProductId = productId;
         lineDirty = true;
+        await RefreshLinePriceAsync();
         await LoadSuggestionsAsync(productId);
         await LoadPropertyDefinitionsAsync(productId, null);
+    }
+
+    private readonly LinePricePreview linePrice = new();
+    private Task linePriceTask = Task.CompletedTask;
+
+    // Son hesap görevi saklanır: kayıt, yoldaki fiyat yanıtını bekler.
+    private Task RefreshLinePriceAsync() => linePriceTask = CalculateLinePriceAsync();
+
+    private async Task CalculateLinePriceAsync()
+    {
+        if (lineForm is not { } f || quote is not { } q)
+        {
+            return;
+        }
+
+        if (f.ProductId is not { } productId || f.Kind == "Free")
+        {
+            f.UnitPrice = linePrice.Clear(f.UnitPrice);
+            return;
+        }
+
+        decimal quantity = f.Quantity <= 0m ? 1m : f.Quantity;
+        int ticket = linePrice.Begin();
+        ApiResult<PriceCalculationDto> result = await Api.PostAsync<PriceCalculationDto>("/api/crm/pricing/calculate",
+            new PriceCalculationRequestDto(productId, quantity, q.Currency, f.UnitId, null, q.PriceListId, q.CompanyId));
+        f.UnitPrice = linePrice.Apply(ticket, f.UnitPrice, quantity, result);
     }
 
     // ---- Ürün ailesi özellikleri: satır formunda sorulur, satırla birlikte kaydedilir; 403/404'te bölüm çizilmez.
@@ -1028,6 +1063,7 @@
     private void NewLine()
     {
         lineForm = new LineForm();
+        linePrice.Reset();
         suggestions = null;
         suggestedComponents = [];
         propertyDefs = [];
@@ -1041,10 +1077,13 @@
     private async Task EditLine(QuoteLineDto line)
     {
         lineForm = LineForm.From(line);
+        linePrice.Reset();
         lineTabs.Select("line-kalem");
         lineErrors = null;
         lineMessage = null;
         lineDirty = false;
+        // Kayıtlı fiyat korunur; hesap yalnızca liste fiyatını öğrenir.
+        await RefreshLinePriceAsync();
         await LoadSuggestionsAsync(line.ProductId);
         await LoadPropertyDefinitionsAsync(line.ProductId, line.Id);
     }
@@ -1052,6 +1091,7 @@
     private void CancelLine()
     {
         lineForm = null;
+        linePrice.Reset();
         lineDirty = false;
     }
 
@@ -1059,8 +1099,11 @@
     {
         if (busy || lineForm is not { } f || quote is null) { return; }
         busy = true;
+        await linePriceTask;
+        // Elle fiyat izni olmayan kullanıcıda otomatik yazılan fiyat gönderilmez: sunucu listeden kendisi çözer.
+        bool autoOnly = f.ProductId is not null && !Session.Can(CrmAccess.QuotesManualPrice) && f.UnitPrice == linePrice.LastAuto;
         var request = new SaveQuoteLineRequest(
-            quote.Id, Blank(f.Name), f.Kind, f.ProductId, f.Quantity, f.UnitPrice, null, f.DiscountKind, f.DiscountValue, f.TaxRatePercent, null, f.Role,
+            quote.Id, Blank(f.Name), f.Kind, f.ProductId, f.Quantity, autoOnly ? null : f.UnitPrice, f.UnitId, f.DiscountKind, f.DiscountValue, f.TaxRatePercent, null, f.Role,
             f.IsSelected, f.Role == "PackageChild" ? f.ParentStableKey : null, Blank(f.RecurringPeriod), Blank(f.Description), null, f.Position,
             Session.Can(CrmAccess.QuoteCostsRead) ? f.UnitCost : null, f.Version, CustomFieldText.ForSave(LineCustomFields, f.Custom),
             Properties: propertyDefs.Count > 0 && f.Kind != "Free" && f.ProductId is not null
@@ -1267,6 +1310,10 @@
         public string? Name { get; set; }
         public decimal Quantity { get; set; } = 1m;
         public decimal? UnitPrice { get; set; }
+
+        /// <summary>Kayıtlı satırın birimi; fiyat önizlemesi ve kayıt aynı birimle yapılır, ürün değişince temizlenir.</summary>
+        public Guid? UnitId { get; set; }
+
         public decimal TaxRatePercent { get; set; }
         public string DiscountKind { get; set; } = "None";
         public decimal DiscountValue { get; set; }
@@ -1281,7 +1328,7 @@
         public static LineForm From(QuoteLineDto l) => new()
         {
             Id = l.Id, Version = l.Version, Position = l.Position, Kind = l.Kind, ProductId = l.ProductId, Name = l.Name, Quantity = l.Quantity,
-            UnitPrice = l.UnitPrice, TaxRatePercent = l.TaxRatePercent, DiscountKind = l.DiscountKind, DiscountValue = l.DiscountValue, Role = l.Role,
+            UnitPrice = l.UnitPrice, UnitId = l.UnitId, TaxRatePercent = l.TaxRatePercent, DiscountKind = l.DiscountKind, DiscountValue = l.DiscountValue, Role = l.Role,
             IsSelected = l.IsSelected, ParentStableKey = l.ParentStableKey, RecurringPeriod = l.RecurringPeriod ?? string.Empty, UnitCost = l.UnitCost,
             Description = l.Description, Custom = l.Custom?.DeepClone().AsObject() ?? [],
         };

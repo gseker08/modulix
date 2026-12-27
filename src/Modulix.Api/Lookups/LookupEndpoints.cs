@@ -30,9 +30,9 @@ public static class LookupEndpoints
         });
 
         lookups.MapGet("/{key}/search", async (
-            string key, string? q, int? page, int? pageSize, Guid? parentId, ILookupSearch search, CancellationToken ct) =>
+            string key, string? q, int? page, int? pageSize, Guid? parentId, string? parentValue, ILookupSearch search, CancellationToken ct) =>
         {
-            var result = await search.SearchAsync(new LookupSearch(key, q, page ?? 1, pageSize ?? 0, parentId), ct);
+            var result = await search.SearchAsync(new LookupSearch(key, q, page ?? 1, pageSize ?? 0, parentId, parentValue), ct);
             return result.IsSuccess
                 ? Results.Ok(new LookupPageDto(
                     [.. result.Value!.Items.Select(ToDto)], result.Value.Page, result.Value.PageSize, result.Value.TotalCount,
