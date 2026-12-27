@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Pricing;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Pricing;
@@ -92,5 +93,34 @@ public class QuoteSurchargeContextTests
 
         Assert.Empty(result.Applied);
         Assert.Contains("Eksik değer: sure", Assert.Single(result.Skipped).Reason.Text);
+    }
+
+    [Theory]
+    [InlineData("quantity.beyan", "Beyanname", 0, "server.surcharge.skip.product-not-in-quote", "Teklifte Beyanname ürünü yok.")]
+    [InlineData("line.beyan", null, 0, "server.surcharge.skip.product-not-in-quote", "Teklifte beyan ürünü yok.")]
+    [InlineData("quantity.beyan", "Beyanname", 1, "server.surcharge.skip.product-not-in-total", "Beyanname teklif toplamına dahil değil.")]
+    [InlineData("quantity.beyan", "Beyanname", 2, "server.surcharge.skip.product-quantity", "Koşul sağlanmadı: Beyanname miktarı > 5.")]
+    [InlineData("line.beyan", "Beyanname", 2, "server.surcharge.skip.product-amount", "Koşul sağlanmadı: Beyanname tutarı > 5.")]
+    [InlineData("quantity.BEYAN%", "Beyanname", 2, "server.surcharge.skip.condition", "Koşul sağlanmadı: quantity.BEYAN% > 5.")]
+    [InlineData("sure-gun", "Beyanname", 2, "server.surcharge.skip.condition", "Koşul sağlanmadı: sure-gun > 5.")]
+    public void Skip_reasons_name_the_product_instead_of_its_key(string key, string? name, int presence, string messageKey, string text)
+    {
+        QuoteLine[] lines = presence == 0 ? [] : [Line(null, "BEYAN", 3m, 30m, included: presence == 2)];
+        var result = new SurchargeResult([], [new SurchargeSkip(Guid.NewGuid(), "Kural", ServerMessages.Surcharge.ConditionFailed(key, ">", "5"))], new Dictionary<string, decimal>());
+        Dictionary<string, string> names = name is null ? [] : new() { ["beyan"] = name };
+
+        var reason = Assert.Single(QuoteSurchargeReasons.WithProductNames(result, lines, names).Skipped).Reason;
+
+        Assert.Equal((messageKey, text), (reason.Key, reason.Text));
+        Assert.Equal(messageKey == "server.surcharge.skip.condition" ? [] : ["beyan"], QuoteSurchargeReasons.ProductSlugs(result));
+    }
+
+    [Fact]
+    public void A_missing_quantity_multiplier_is_also_reported_with_the_product_name()
+    {
+        var result = new SurchargeResult([], [new SurchargeSkip(Guid.NewGuid(), "Kural", ServerMessages.Surcharge.MissingValue("quantity.beyan"))], new Dictionary<string, decimal>());
+
+        Assert.Equal("Teklifte Beyanname ürünü yok.",
+            Assert.Single(QuoteSurchargeReasons.WithProductNames(result, [], new Dictionary<string, string> { ["beyan"] = "Beyanname" }).Skipped).Reason.Text);
     }
 }
