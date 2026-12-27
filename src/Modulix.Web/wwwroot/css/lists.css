@@ -333,6 +333,7 @@ tr.done td.primary {
     border: 0;
     text-align: start;
     vertical-align: baseline;
+    min-height: 0;
 }
 
 /* Tablo içindeki dar seçim kutusu (ör. KDV oranı) değeri ok simgesinin altında kesmesin. */
@@ -546,6 +547,77 @@ tr.done td.primary {
             font-size: var(--mx-fs-table);
             color: var(--mx-text-quiet);
         }
+
+        /* Tek satır kuralı: metin taşmaz, "…" ile kısalır; tamamı ipucunda (js/cell-tip.js). Giriş alanlı, eylem ve colspan (ayrıntı paneli) hücreleri hariç. */
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)) {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Genişlik: kısa hücreler (tarih, tutar, rozet, sorumlu) içeriği kadar yer alır; kayıt adı ve kayıt bağlantısı hücreleri
+           esnektir (max-width: 0 + yüzde genişlik), kalan yeri paylaşır ve yer yoksa ilk onlar kısalır. Böylece tablo sayfadan taşmaz. */
+        .record-table > tbody > tr > td.primary:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)) {
+            max-width: 0;
+            min-width: 8rem;
+            width: 40%;
+        }
+
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)):not(.primary):has(> a:only-child) {
+            max-width: 0;
+            min-width: 7rem;
+            width: 20%;
+        }
+
+        /* Öteki hücrelerde uzun düz metin (açıklama, not) için üst sınır. */
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)):not(.primary):not(.text-end):not(:has(> a:only-child, .owner-cell)) {
+            max-width: 16rem;
+        }
+
+        /* Çok sütunlu listede (7+, 10+ sütun) bu sınır küçülür. */
+        .record-table > tbody > tr:has(> :nth-child(7)) > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)):not(.primary):not(.text-end):not(:has(> a:only-child, .owner-cell)) {
+            max-width: 11rem;
+        }
+
+        .record-table > tbody > tr:has(> :nth-child(10)) > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)):not(.primary):not(.text-end):not(:has(> a:only-child, .owner-cell)) {
+            max-width: 9rem;
+        }
+
+        /* Hücre içinde elle alt satıra yazılan ikincil bilgi (<br />, küçük/soluk blok) aynı satırda, metnin yanında durur. */
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)) > br {
+            display: none;
+        }
+
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)) > br + *,
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)) > div[class*="small"],
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)) > .d-block,
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)) > div[class*="text-"] {
+            display: inline !important; /* Bootstrap d-block !important olduğundan */
+            margin-left: var(--mx-space-2);
+        }
+
+        /* Sarmaya ayarlı rozet (text-wrap) de tek satırda kalır; Bootstrap yardımcı sınıfı !important olduğundan burada da öyle. */
+        .record-table > tbody > tr > td:not(.row-menu-cell):not(.actions):not([colspan]):not(:has(.form-control, .form-select, .form-check, .lookup, .row-menu, textarea)) .text-wrap {
+            white-space: nowrap !important;
+        }
+
+        /* Kayıt adı düğmesi satır içi akar ki uzun ad düğmenin tamamı yerine sonundan kısalsın. */
+        .record-table td.primary > .btn-link {
+            display: inline;
+        }
+
+        .record-table td .badge + .badge {
+            margin-left: var(--mx-space-1);
+        }
+
+        .record-table .owner-cell {
+            max-width: 100%;
+        }
+
+            .record-table .owner-cell > span:last-child {
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
 
         .record-table > tbody > tr > td.actions,
         .record-table > tbody > tr > td.row-menu-cell {
