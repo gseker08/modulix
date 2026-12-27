@@ -8,24 +8,16 @@
 <PageTitle>@Texts.Get("crm.salesOverview.title") · Modulix</PageTitle>
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@SalesAccess.ReportsRead">
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("crm.salesOverview.title")</h1>
-            <p class="text-muted mb-0">
-                @Texts.Get("crm.salesOverview.intro")
-            </p>
-        </div>
-        <div class="header-actions">
-            @if (Session.Can(SalesAccess.TargetsRead))
-            {
-                <a class="btn btn-outline-secondary" href="crm/satis-hedefleri">@Texts.Get("crm.salesOverview.targetsLink")</a>
-            }
-            @if (Session.Can(SalesAccess.ForecastsRead))
-            {
-                <a class="btn btn-outline-secondary" href="crm/satis-tahmini">@Texts.Get("crm.salesOverview.forecastLink")</a>
-            }
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("crm.salesOverview.title")" Icon="dashboard" Subtitle="@Texts.Get("crm.salesOverview.intro")">
+        @if (Session.Can(SalesAccess.TargetsRead))
+        {
+            <a class="btn btn-outline-secondary" href="crm/satis-hedefleri">@Texts.Get("crm.salesOverview.targetsLink")</a>
+        }
+        @if (Session.Can(SalesAccess.ForecastsRead))
+        {
+            <a class="btn btn-outline-secondary" href="crm/satis-tahmini">@Texts.Get("crm.salesOverview.forecastLink")</a>
+        }
+    </PageHeader>
 
     <div class="filters" role="group" aria-label="@Texts.Get("crm.sales.periodKind")">
         <div class="segmented">

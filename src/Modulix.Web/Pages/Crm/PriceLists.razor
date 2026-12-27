@@ -6,9 +6,7 @@
 <PageTitle>@Texts.Get("crm.priceLists.title") · Modulix</PageTitle>
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.PricesRead">
-    <div class="page-header">
-        <h1>@Texts.Get("crm.priceLists.title")</h1>
-    </div>
+    <PageHeader Title="@Texts.Get("crm.priceLists.title")" Icon="list" />
 
     <p class="text-muted">@Texts.Get("crm.priceLists.help")</p>
 

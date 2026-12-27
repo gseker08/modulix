@@ -8,9 +8,7 @@
 <AuthGate Permission="@CoreAccess.ManageCompanies">
     <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
 
-    <div class="page-header">
-        <h1>@Texts.Get("nav.app.admin.companies")</h1>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.admin.companies")" Icon="landmark" />
 
     <p class="text-muted">@((MarkupString)Texts.Get("admin.companies.intro", "<a href=\"yonetim/kullanicilar\">", "</a>"))</p>
 

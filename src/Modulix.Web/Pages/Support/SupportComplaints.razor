@@ -6,15 +6,9 @@
 <PageTitle>@Texts.Get("nav.app.support.complaints") · Modulix</PageTitle>
 
 <AuthGate Module="@SupportAccess.ModuleKey" Permission="@SupportAccess.ReportsRead">
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("nav.app.support.complaints")</h1>
-            <p class="text-muted mb-0">
-                @Texts.Get("support.complaints.intro")
-            </p>
-        </div>
-        <div class="header-actions"><a class="btn btn-outline-secondary" href="destek/raporlar">@Texts.Get("support.reports.title")</a></div>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.support.complaints")" Icon="shield" Subtitle="@Texts.Get("support.complaints.intro")">
+        <a class="btn btn-outline-secondary" href="destek/raporlar">@Texts.Get("support.reports.title")</a>
+    </PageHeader>
 
     <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault aria-label="@Texts.Get("support.complaints.filters")">
         <label class="visually-hidden" for="cp-from">@Texts.Get("support.reports.from")</label>

@@ -6,16 +6,13 @@
 <PageTitle>@Texts.Get("nav.app.contracts") · Modulix</PageTitle>
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsRead">
-    <div class="page-header">
-        <h1>@Texts.Get("nav.app.contracts")</h1>
-        <div class="header-actions">
-            <a class="btn btn-outline-secondary" href="sozlesmeler/ozet">@Texts.Get("nav.app.contracts.dashboard")</a>
-            @if (Session.Can(ContractsAccess.ContractsExport))
-            {
-                <a class="btn btn-outline-secondary" href="@ExportUrl()" download="sozlesmeler.csv">@Texts.Get("crm.leads.csv")</a>
-            }
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.contracts")" Icon="file-text">
+        <a class="btn btn-outline-secondary" href="sozlesmeler/ozet">@Texts.Get("nav.app.contracts.dashboard")</a>
+        @if (Session.Can(ContractsAccess.ContractsExport))
+        {
+            <a class="btn btn-outline-secondary" href="@ExportUrl()" download="sozlesmeler.csv">@Texts.Get("crm.leads.csv")</a>
+        }
+    </PageHeader>
 
     @if (message is not null)
     {

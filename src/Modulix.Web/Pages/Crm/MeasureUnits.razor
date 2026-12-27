@@ -6,9 +6,7 @@
 <PageTitle>@Texts.Get("crm.measureUnits.title") · Modulix</PageTitle>
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.ProductsRead">
-    <div class="page-header">
-        <h1>@Texts.Get("crm.measureUnits.title")</h1>
-    </div>
+    <PageHeader Title="@Texts.Get("crm.measureUnits.title")" Icon="sliders" />
 
     <p class="text-muted">@Texts.Get("crm.unitGroups.intro")</p>
 

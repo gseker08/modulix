@@ -6,7 +6,7 @@
 @* Firma × modül (Y4b). Açma ve kapama firmanın bir sonraki isteğinde geçerli olur ve firmanın denetim kaydına yazılır. *@
 <PlatformGate>
     <a class="back-link" href="platform">← @Texts.Get("nav.app.platform")</a>
-    <h1>@Texts.Get("nav.app.platform.modules")</h1>
+    <PageHeader Title="@Texts.Get("nav.app.platform.modules")" Icon="toggle" />
     <p class="text-muted">@Texts.Get("platform.moduleRights.intro")</p>
 
     @if (notice is not null)

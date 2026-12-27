@@ -8,7 +8,7 @@
    Son dokunuş: lead açılan yanıt bu kampanyanın iletisine verilmişti. Fırsat ve ciro atfı yoktur; maliyet para birimleri arasında toplanmaz. *@
 <AuthGate Module="@MarketingAccess.ModuleKey" Permission="@MarketingAccess.ReportsRead">
     <a class="back-link" href="pazarlama/kampanyalar">← @Texts.Get("nav.app.marketing.campaigns")</a>
-    <div class="page-header"><h1>@Texts.Get("nav.app.marketing.report")</h1></div>
+    <PageHeader Title="@Texts.Get("nav.app.marketing.report")" Icon="dashboard" />
 
     <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>
         <label class="form-label" for="cr-channel">@Texts.Get("crm.contactPoint.channel")</label>
