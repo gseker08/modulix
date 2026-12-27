@@ -1,15 +1,32 @@
 using Modulix.Core.Contracts.Customization;
 using Modulix.Modules.Warehouse.Contracts.Customs;
 using Modulix.Core.Contracts.Persistence;
+using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 
 namespace Modulix.Modules.Warehouse.Records;
 
 /// <summary>Kayıt depolarının ihtiyaç duyduğu servisler. Tenant filtresi ve RLS <see cref="IModuleData"/> üzerinden uygulanır.</summary>
-internal sealed class WarehouseStoreContext(IModuleData data, IChoiceLists choiceLists, IRegimeProfileCatalog regimeProfiles, ITenantContextAccessor tenant)
+internal sealed class WarehouseStoreContext(
+    IModuleData data, IChoiceLists choiceLists, IRegimeProfileCatalog regimeProfiles, ITenantContextAccessor tenant, ITenantMembers members,
+    IRecordAccess access)
 {
     /// <summary>İsteğin doğrulanmış tenant, kullanıcı ve üyelik bilgisi (hareketi kimin yazdığı sunucuca belirlenir).</summary>
     public ITenantContextAccessor Tenant => tenant;
+
+    public ITenantMembers Members => members;
+
+    /// <summary>İsteği yapan kullanıcının erişim bilgisi (ADR-0010).</summary>
+    public IRecordAccess Access => access;
+
+    /// <summary>İsteği yapan kullanıcı; kullanıcısız sistem işinde boş.</summary>
+    public Guid? CurrentUserId => tenant.Current?.UserId;
+
+    /// <summary>
+    /// Sorumlusu verilmeyen yeni kaydın sorumlusu: işlemi yapan kullanıcı, yalnız etkin üyeyse (destek üyeliği ve kullanıcısız sistem işi boş kalır).
+    /// </summary>
+    public async Task<Guid?> DefaultOwnerAsync(CancellationToken cancellationToken) =>
+        tenant.Current?.UserId is { } userId && await members.IsActiveMemberAsync(userId, cancellationToken) ? userId : null;
 
     public IModuleData Data => data;
 

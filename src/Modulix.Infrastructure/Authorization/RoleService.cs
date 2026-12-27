@@ -478,6 +478,9 @@ internal sealed class RoleService(
         }
     }
 
+    public Task<IReadOnlyList<Guid>> GetEffectiveRoleIdsAsync(Guid membershipId, CancellationToken cancellationToken) =>
+        membershipPermissions.GetEffectiveRoleIdsAsync(membershipId, cancellationToken);
+
     public async Task<IReadOnlyList<RoleSummary>?> GetMembershipRolesAsync(Guid membershipId, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();

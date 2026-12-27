@@ -67,12 +67,16 @@ public class WarehouseFormDefaultsTests
         Assert.All(Module.Lookups, lookup =>
         {
             Assert.Contains(lookup.SourceEntityKey, entities);
+            // Üye seçicisinin (sorumlu) kayıt hedefi yoktur.
             Assert.True(
-                entities.Contains(lookup.TargetEntityKey!) || lookup.TargetEntityKey == Modulix.Core.Contracts.SharedRecords.SharedEntities.Party
-                || (lookup.Key == WarehouseLookupDefinitions.StockItemProduct && lookup.TargetEntityKey == "crm.product"),
+                lookup.Kind == LookupTargetKind.Member
+                    || entities.Contains(lookup.TargetEntityKey!) || lookup.TargetEntityKey == Modulix.Core.Contracts.SharedRecords.SharedEntities.Party
+                    || (lookup.Key == WarehouseLookupDefinitions.StockItemProduct && lookup.TargetEntityKey == "crm.product"),
                 $"Bilinmeyen hedef: {lookup.TargetEntityKey}");
             Assert.StartsWith(WarehouseModule.ModuleKey + ".", lookup.Key, StringComparison.Ordinal);
         });
+        var member = Assert.Single(Module.Lookups, l => l.Kind == LookupTargetKind.Member);
+        Assert.Equal((WarehouseModule.Entities.CustomsDeclaration, "ownerId"), (member.SourceEntityKey, member.Field));
         // Sabit süzgeç ya ikisiyle tanımlıdır ya hiç; yalnızca firma lookup'larında ve ilişki rolüyle kullanılır.
         foreach (var fixedFilter in Module.Lookups.Where(l => l.FixedFilterName is not null))
         {
@@ -134,7 +138,7 @@ public class WarehouseFormDefaultsTests
             {
                 WarehouseAccess.ZoneFacilityLookup, WarehouseAccess.LocationLevelFacilityLookup, WarehouseAccess.LocationFacilityLookup,
                 WarehouseAccess.LocationParentLookup, WarehouseAccess.LocationZoneLookup,
-                WarehouseAccess.AttorneyImporterLookup, WarehouseAccess.AttorneyBrokerLookup,
+                WarehouseAccess.AttorneyImporterLookup, WarehouseAccess.AttorneyBrokerLookup, WarehouseAccess.DeclarationOwnerLookup,
                 WarehouseAccess.DeclarationImporterLookup, WarehouseAccess.DeclarationBrokerLookup,
                 WarehouseAccess.StockItemProductLookup,
                 WarehouseAccess.LotStockItemLookup, WarehouseAccess.LotOwnerLookup, WarehouseAccess.LotBillToLookup,

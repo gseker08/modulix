@@ -133,6 +133,7 @@ public static class WarehouseForms
             new("customsOffice", "Gümrük idaresi", "kimlik", 6),
             new("importerPartyId", "İthalatçı", "taraflar", 6, Required: true, Fixed: true),
             new("brokerPartyId", "Gümrük müşaviri", "taraflar", 6),
+            new("ownerId", "Sorumlu", "taraflar", 6),
             new("externalReference", "Dış referans", "aciklama", 6),
             new("description", "Açıklama", "aciklama", 12),
         ]),

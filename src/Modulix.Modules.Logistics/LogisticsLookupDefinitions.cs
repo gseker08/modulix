@@ -37,6 +37,9 @@ public static class LogisticsLookupDefinitions
     public const string ShipmentCustomer = "logistics.shipment.customer";
     public const string ShipmentSender = "logistics.shipment.sender";
     public const string ShipmentReceiver = "logistics.shipment.receiver";
+    public const string RequestOwner = "logistics.transport-request.owner";
+    public const string ShipmentOwner = "logistics.shipment.owner";
+    public const string TripOwner = "logistics.trip.owner";
 
     /// <summary>Talep ve sevkiyatın taraf lookup'ları: müşteri, gönderen, alıcı firma (rol süzgeci yok; her firma taraf olabilir).</summary>
     private static IEnumerable<LookupDefinition> CargoParties(string entity, string customer, string sender, string receiver) =>
@@ -65,6 +68,9 @@ public static class LogisticsLookupDefinitions
             SearchDescription = "Ad, soyad ve e-posta",
         },
         new(DriverUser, LogisticsModule.Entities.Driver, "userId", "Kullanıcı hesabı", LookupTargetKind.Member),
+        new(RequestOwner, LogisticsModule.Entities.TransportRequest, "ownerId", "Sorumlu", LookupTargetKind.Member),
+        new(ShipmentOwner, LogisticsModule.Entities.Shipment, "ownerId", "Sorumlu", LookupTargetKind.Member),
+        new(TripOwner, LogisticsModule.Entities.Trip, "ownerId", "Sorumlu", LookupTargetKind.Member),
         new(DriverCarrier, LogisticsModule.Entities.Driver, "carrierPartyId", "Taşıyıcı firma", LookupTargetKind.Record, SharedEntities.Party)
         {
             LabelFields = PartyLabel,
@@ -92,12 +98,18 @@ public static class LogisticsLookupDefinitions
             LabelFields = VehicleLabel,
             SecondaryFields = VehicleSecondary,
             SearchDescription = "Plaka, marka, model ve şasi numarası (Filo modülü; çekici ya da kamyon)",
+
+            // Dağıtıcı bütün filodan seçer (ADR-0080).
+            IgnoresOwnerScope = true,
         },
         new(TripTrailer, LogisticsModule.Entities.Trip, "trailerId", "Dorse", LookupTargetKind.Record, VehicleEntityKey)
         {
             LabelFields = VehicleLabel,
             SecondaryFields = VehicleSecondary,
             SearchDescription = "Plaka, marka, model ve şasi numarası (Filo modülü; dorse ya da römork)",
+
+            // Dağıtıcı bütün filodan seçer (ADR-0080).
+            IgnoresOwnerScope = true,
         },
         new(TripCarrier, LogisticsModule.Entities.Trip, "carrierPartyId", "Taşıyıcı firma", LookupTargetKind.Record, SharedEntities.Party)
         {
@@ -121,6 +133,9 @@ public static class LogisticsLookupDefinitions
             LabelFields = VehicleLabel,
             SecondaryFields = VehicleSecondary,
             SearchDescription = "Plaka, marka, model ve şasi numarası (Filo modülü)",
+
+            // Dağıtıcı bütün filodan seçer (ADR-0080).
+            IgnoresOwnerScope = true,
         },
     ];
 }

@@ -168,6 +168,15 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         new(Permissions.MovementsWrite, "Stok hareketi kaydeder (giriş, çıkış, transfer, düzeltme); defter yalnızca eklenir", "Stok hareketleri"),
     ];
 
+    /// <summary>Kişiye atanan kayıtlar (ADR-0083): yalnız taslak beyannameler devredilir; satırlar beyannameyi izler.</summary>
+    IReadOnlyList<OwnedRecordType> IModule.OwnedRecords { get; } =
+    [
+        new(Entities.CustomsDeclaration, "taslak beyanname", new Dictionary<string, string> { ["open"] = "true" })
+        {
+            Path = "depo/beyannameler?ac={id}",
+        },
+    ];
+
     /// <summary>Denetim kaydında görünen kayıt türleri (Y5): tesis değişiklikleri kim, ne zaman, neyi değiştirdi olarak izlenir.</summary>
     IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
     [
@@ -222,7 +231,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         {
             ["registrationNo"] = "Tescil no", ["registrationDate"] = "Tescil tarihi", ["customsOffice"] = "Gümrük idaresi", ["regimeKey"] = "Rejim",
             ["statusKey"] = "Durum", ["importerPartyId"] = "İthalatçı", ["brokerPartyId"] = "Gümrük müşaviri",
-            ["externalReference"] = "Dış referans", ["description"] = "Açıklama",
+            ["externalReference"] = "Dış referans", ["description"] = "Açıklama", ["ownerId"] = "Sorumlu",
         }, "registrationNo")
         {
             References = new Dictionary<string, string>

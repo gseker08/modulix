@@ -62,6 +62,12 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
     /// </summary>
     protected virtual Task<bool> CanWriteAsync(TEntity entity, CancellationToken cancellationToken) => Task.FromResult(true);
 
+    /// <summary>
+    /// Kayıt silme kapsamında mı? Sürücü bağı boru hattının silme kapısını da genişlettiği için sorumlu alanı olan depo yalnız sorumluya, silme
+    /// kapsamıyla bakar. Alt kayıtta silme üst kaydın güncellemesidir; varsayılan budur.
+    /// </summary>
+    protected virtual Task<bool> CanDeleteAsync(TEntity entity, CancellationToken cancellationToken) => CanWriteAsync(entity, cancellationToken);
+
     /// <summary>Alt kayıt: oluştururken de üst kaydın güncelleme kapsamı denetlenir.</summary>
     protected virtual bool ChecksScopeOnCreate => false;
 
@@ -273,7 +279,11 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
             return false;
         }
 
-        await EnsureCanWriteAsync(entity, cancellationToken);
+        if (!context.Gate.Cascade && !await CanDeleteAsync(entity, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+
         EnsureVersion(entity, expectedVersion);
         await BeforeDeleteAsync(entity, cancellationToken);
         Data.Set<TEntity>().Remove(entity);

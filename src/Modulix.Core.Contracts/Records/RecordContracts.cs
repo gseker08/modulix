@@ -84,6 +84,13 @@ public sealed record RecordQuery(
     public bool Bulk { get; init; }
 
     /// <summary>
+    /// Sorumlu kapsamı uygulanmaz; izin, lisans, şirket kapsamı ve hassas alan kuralları kalır. Lookup servisi
+    /// (<c>LookupDefinition.IgnoresOwnerScope</c>, ADR-0080) ve dar alanlı yanıt veren İK rehber uçları (ADR-0082) kurar; istemci girdisinden
+    /// doldurulmaz.
+    /// </summary>
+    public bool IgnoreOwnerScope { get; init; }
+
+    /// <summary>
     /// Veri kapsamı (Y8): doluysa yalnızca sorumlusu bu kullanıcılardan biri olan kayıtlar döner; sorumlusu boş kayıt
     /// dönmez. Boru hattı doldurur (çağıranın verdiği değer yok sayılır); sorumlu alanı olmayan depo bunu yok sayar.
     /// </summary>
@@ -225,6 +232,13 @@ public interface IRecordPipeline
 {
     Task<RecordResult<RecordData>> GetAsync(RecordRef record, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// <see cref="GetAsync"/> ile aynı, sorumlu kapsamı olmadan (<see cref="RecordQuery.IgnoreOwnerScope"/>); izinli çağıranlar mimari testte sabittir.
+    /// Uygulamayan boru hattında kapsamlı okumaya düşer.
+    /// </summary>
+    Task<RecordResult<RecordData>> GetIgnoringOwnerScopeAsync(RecordRef record, CancellationToken cancellationToken) =>
+        GetAsync(record, cancellationToken);
+
     Task<RecordResult<RecordPage>> QueryAsync(RecordQuery query, CancellationToken cancellationToken);
 
     Task<RecordResult<RecordData>> CreateAsync(RecordCommand command, CancellationToken cancellationToken);
@@ -308,6 +322,17 @@ public interface IRecordStore
             && owners.Contains(owner);
         return Task.FromResult(inScope);
     }
+
+    /// <summary>
+    /// <see cref="IsInOwnerScopeAsync(RecordData, IReadOnlySet{Guid}, CancellationToken)"/> ile aynı, işleme duyarlı hali: okuma ve yazma
+    /// kuralı farklı olan depo (ör. satış hedefi) bunu verir. <paramref name="owners"/> o işlemin sahip kümesidir. Varsayılan: işlemden bağımsız kural.
+    /// </summary>
+    Task<bool> IsInOwnerScopeAsync(
+        RecordData record, IReadOnlySet<Guid> owners, Authorization.RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        IsInOwnerScopeAsync(record, owners, cancellationToken);
+
+    /// <summary>Sahip kapsamlı kayıt paylaşılabilir mi (ADR-0069)? Hayır diyen tür paylaşılamaz ve paylaşım satırları okunmaz.</summary>
+    bool SupportsSharing => true;
 
     /// <summary>Veri kapsamı bu depoda uygulanır mı? Varsayılan: sorumlu alanı varsa.</summary>
     bool UsesOwnerScope => OwnerField is not null;

@@ -78,7 +78,7 @@ public interface ISalesOverview
 /// </summary>
 internal sealed class SalesOverview(
     SalesOpportunityReader reader, SalesPlanningData planning, Modulix.Core.Contracts.Currency.IExchangeRateReader rateReader, ICurrentAccess access, IRecordAccess recordAccess, TimeProvider time,
-    ISalesReportingPolicyProvider? policyProvider = null) : ISalesOverview
+    SalesTargetScope targetScope, ISalesReportingPolicyProvider? policyProvider = null) : ISalesOverview
 {
     public const int DetailLimit = 500;
     private const int TrendPeriods = 6;
@@ -256,11 +256,15 @@ internal sealed class SalesOverview(
         var period = load.Period;
         var targets = await planning.TargetsOverlappingAsync(period.Start, period.LastDay, cancellationToken);
 
+        // Hedef kapsamı gerçekleşenin kapsamından darsa kullanıcı hedeflerinin toplamı kısmidir; bütün gerçekleşenle kıyaslanmaz (ADR-0081).
+        var targetOwners = await targetScope.ReadOwnersAsync(cancellationToken);
+        var partialTargets = targetOwners is not null && (load.Owners is null || !load.Owners.All(targetOwners.Contains));
+
         TargetBlock Block(string metric, string? currency, decimal realized, decimal expectedOpen)
         {
             var sameMetric = targets.Where(t => t.Metric == metric && t.Currency == currency).ToList();
             var foreign = metric == TargetMetric.WonAmount && targets.Any(t => t.Metric == metric && t.Currency != currency);
-            var (source, resolved, excess) = ResolveScope(sameMetric, query, load);
+            var (source, resolved, excess) = ResolveScope(sameMetric, query, load, partialTargets);
             var problem = resolved.Problem ?? (resolved.Value is null && foreign
                 ? $"Hedef başka para biriminde tanımlı; raporlama para birimi {currency} ile eşleşmiyor."
                 : null);
@@ -291,7 +295,8 @@ internal sealed class SalesOverview(
     /// Kapsama göre hedef: kullanıcı seçiliyse onun hedefi; veri kapsamı kısıtlıysa kapsamdaki kullanıcıların hedef toplamı (tenant hedefiyle karşılaştırılmaz, çünkü
     /// gerçekleşen yalnızca kapsamdaki fırsatlardır); aksi halde tenant hedefi, yoksa kullanıcı hedeflerinin toplamı. Üst ve alt hedefler birlikte toplanmaz.
     /// </summary>
-    private static (string Source, ResolvedTarget Resolved, decimal? Excess) ResolveScope(List<SalesTarget> targets, SalesOverviewQuery query, Loaded load)
+    private static (string Source, ResolvedTarget Resolved, decimal? Excess) ResolveScope(
+        List<SalesTarget> targets, SalesOverviewQuery query, Loaded load, bool partialTargets)
     {
         static TargetSlice Slice(SalesTarget t) => new(t.PeriodStart, t.PeriodEnd.AddDays(1), t.Value);
 
@@ -315,6 +320,11 @@ internal sealed class SalesOverview(
 
         if (load.Owners is { } scoped)
         {
+            if (partialTargets)
+            {
+                return ("None", new ResolvedTarget(null, null), null);
+            }
+
             return ("UserSum", Sum(scoped), null);
         }
 
@@ -323,7 +333,13 @@ internal sealed class SalesOverview(
         var children = Sum(users);
         if (tenant.Value is not null)
         {
-            return ("Tenant", tenant, children.Value is { } sum ? TargetRules.ChildExcess(tenant.Value.Value, sum) : null);
+            // Kısmi kapsamda alt hedeflerin yalnız görünenleri toplanır; eksik toplamla aşım uyarısı verilmez.
+            return ("Tenant", tenant, !partialTargets && children.Value is { } sum ? TargetRules.ChildExcess(tenant.Value.Value, sum) : null);
+        }
+
+        if (tenant.Problem is null && partialTargets)
+        {
+            return ("None", tenant, null);
         }
 
         return tenant.Problem is not null ? ("Tenant", tenant, null) : children.Value is not null || children.Problem is not null ? ("UserSum", children, null) : ("None", tenant, null);

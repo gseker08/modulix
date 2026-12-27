@@ -169,10 +169,19 @@
                             }
                             break;
                         case "managerEmployeeId":
-                            <label class="@f.LabelClass()" for="employee-manager">@f.Label</label>
-                            <LookupPicker Id="employee-manager" LookupKey="@HrAccess.EmployeeManagerLookup" @bind-Value="form.ManagerEmployeeId" Placeholder="@Texts.Get("hr.employee-form.choose-manager")" Invalid="@(errors?.ContainsKey("managerEmployeeId") == true)" />
-                            <FieldError Field="managerEmployeeId" Errors="errors" />
-                            <small class="text-muted">@Texts.Get("hr.employee-form.manager-help")</small>
+                            @if (CanWrite)
+                            {
+                                <label class="@f.LabelClass()" for="employee-manager">@f.Label</label>
+                                <LookupPicker Id="employee-manager" LookupKey="@HrAccess.EmployeeManagerLookup" @bind-Value="form.ManagerEmployeeId" Placeholder="@Texts.Get("hr.employee-form.choose-manager")" Invalid="@(errors?.ContainsKey("managerEmployeeId") == true)" />
+                                <FieldError Field="managerEmployeeId" Errors="errors" />
+                                <small class="text-muted">@Texts.Get("hr.employee-form.manager-help")</small>
+                            }
+                            else
+                            {
+                                @* Salt okur yönetici adını rehberden görür (ADR-0082): seçici yalnızca kart kapsamındaki kayıtları çözer. *@
+                                <span class="@f.LabelClass()">@f.Label</span>
+                                <p class="mb-0">@(form.ManagerEmployeeId is { } boss ? WarehouseLabels.NameOf(managerNames, boss) : "—")</p>
+                            }
                             break;
                         case "workLocation":
                             <label class="@f.LabelClass()" for="employee-location">@f.Label</label>
@@ -363,6 +372,17 @@
 
         // Çalışanın adı kayıttaki hesaplanan alandan gelir (kişi kaydından okunur).
         personName = Employee is { } e ? HrLabels.Name(e) : "—";
+    }
+
+    private readonly Dictionary<Guid, string> managerNames = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (!CanWrite && form.ManagerEmployeeId is { } boss)
+        {
+            await HrLabels.ResolveEmployeeNamesAsync(Api, [boss], managerNames);
+        }
     }
 
     private async Task SaveAsync()

@@ -202,3 +202,12 @@ K5 birleşimi, rol o türde yazma izni vermese bile her rolün kapsamını günc
 - **Neden türün kendi izni değil:** iş akışı kapısı izinleri, alt depoların üst tür denetimi ve kayıt deposu kayıt defterine bağımlılık döngüsü yüzünden depo izin tanımına dayanan kural güvenli değildir.
 - **Kalan boşluk (kabul edildi):** kural modül düzeyindedir. Aynı modülde başka bir okuma dışı izni olan rol (ör. "Ekip" kapsamlı `crm.activities.write`) `crm.leads` yazma kapsamını yine genişletir.
 - Kural `Modulix.Core.Authorization.WriteScopeRules` içindedir.
+
+## Ek: devralınan rollerin menü ve kullanıcı ekranlarında görünmesi (27.12.2026)
+
+- `GET /api/tenant/access` içindeki `RoleIds` ve `MenuLayout` etkin rollerin tamamından (doğrudan, departman, ekip) kurulur; yönetici
+  sayılma yalnızca doğrudan sistem rolüyle olur. Menü birleştirmesi yalnızca düzen satırı olan rolleri saydığından, devralınan bir
+  rolün gizleme satırı menüyü daraltabilir (yalnızca arayüz; yetki değişmez).
+- Kullanıcı listesi, kartı, erişim görünümü ve CSV devralınan rolleri kaynağıyla gösterir; `UserDto.Roles` yalnızca doğrudan atamadır.
+- Departmanla kısıtlı yönetici, görünür kümesi dışındaki departman ve departman ekibi adlarını göremez; maskeleme önbellekten sonra,
+  işlemi yapana göre uygulanır. Elle kurulan ekip adı maskelenmez.

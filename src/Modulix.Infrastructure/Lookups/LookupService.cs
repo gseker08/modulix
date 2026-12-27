@@ -184,6 +184,7 @@ internal sealed class LookupService(
 
         var items = new List<LookupItem>();
         var all = info.Definition.IsMember ? await members.ListActiveAsync(cancellationToken) : null;
+        var unscoped = await IgnoresOwnerScopeAsync(info.Definition, cancellationToken);
         foreach (var id in ids.Distinct())
         {
             if (all is not null)
@@ -195,7 +196,10 @@ internal sealed class LookupService(
             }
 
             // Silinmiş, erişimi kalkmış ve hiç olmamış kayıt aynı cevabı alır: ad ve varlık sızmaz.
-            var result = await pipeline.GetAsync(new RecordRef(info.Definition.TargetEntityKey!, id), cancellationToken);
+            var target = new RecordRef(info.Definition.TargetEntityKey!, id);
+            var result = unscoped
+                ? await pipeline.GetIgnoringOwnerScopeAsync(target, cancellationToken)
+                : await pipeline.GetAsync(target, cancellationToken);
             items.Add(result.IsSuccess ? ToItem(info.Definition, result.Value!) : Unavailable(id));
         }
 
@@ -217,8 +221,11 @@ internal sealed class LookupService(
             filters[filter] = parent.ToString();
         }
 
-        var result = await pipeline.QueryAsync(
-            new RecordQuery(definition.TargetEntityKey!, page, size, text, filters), cancellationToken);
+        var query = new RecordQuery(definition.TargetEntityKey!, page, size, text, filters)
+        {
+            IgnoreOwnerScope = await IgnoresOwnerScopeAsync(definition, cancellationToken),
+        };
+        var result = await pipeline.QueryAsync(query, cancellationToken);
         if (!result.IsSuccess)
         {
             return RecordResult<LookupPage>.Fail(result.Error!.Code, result.Error.Message, result.Error.FieldErrors);
@@ -245,6 +252,10 @@ internal sealed class LookupService(
             [.. matches.Skip((page - 1) * size).Take(size).Select(m => new LookupItem(m.UserId, m.DisplayName, null, false))],
             page, size, matches.Count, info.Searchable, CanView: false));
     }
+
+    // Sorumlu kapsamından muaf seçici (ADR-0080) yalnız seçicinin kullanıldığı türe yazabilene açılır; diğerinde kapsam aynen uygulanır.
+    private async Task<bool> IgnoresOwnerScopeAsync(LookupDefinition definition, CancellationToken cancellationToken) =>
+        definition.IgnoresOwnerScope && await access.CanAsync(definition.SourceEntityKey, RecordOperation.Update, cancellationToken);
 
     private static RecordResult<LookupPage> SearchError(string message) =>
         RecordResult<LookupPage>.Fail(RecordErrorCode.ValidationFailed, message, [new RecordFieldError("search", message)]);

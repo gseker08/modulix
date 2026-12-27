@@ -19,3 +19,8 @@
 - Rapor erişim damgası (`ReportAccessStamp`) yalnız sorumlu kümesini özetler; sürücü bağındaki değişiklik damgayı değiştirmez.
 - Migration'dan sonra eski sürümün yazdığı satırlar sorumlusuz kalır (yalnız "Tümü" görür).
 - Sürücü seferi başlatamaz ve tamamlayamaz. Varış girişi `trips.write` ister ve bu izin sefer oluşturmaya da yeter; ayrı bir "varış" izni sonraki iştir.
+
+## Ek: ekranlar (26.12.2026)
+
+- Sorumlu seçimi üye lookup'ıyla yapılır (`logistics.request-owner`, `logistics.shipment-owner`, `logistics.trip-owner`). Lookup, Sipariş ve Destek'teki üye lookup'ları gibi yalnız oturum ve tenant ile korunur, ayrıca izin aramaz: firmanın etkin üyelerinin adı firma içinde gizli sayılmaz (destek üyeliği ve başka firma hariçtir). Seçilen sorumlu sunucuda yine atama kapsamıyla doğrulanır.
+- Sefer ekranı kullanıcının göremediği sevkiyatların yalnız sayısını söyler (denetimdeki iptal edilmemiş sevkiyat sayısı eksi görünenler); sevkiyat listesi tek sayfaya sığmazsa satır gösterilmez.

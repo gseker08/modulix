@@ -20,6 +20,7 @@ public static class WarehouseLookupDefinitions
     public const string DeclarationImporter = "warehouse.customs-declaration.importer";
     public const string DeclarationBroker = "warehouse.customs-declaration.broker";
     public const string StockItemProduct = "warehouse.stock-item.product";
+    public const string DeclarationOwner = "warehouse.customs-declaration.owner";
     public const string LotStockItem = "warehouse.lot.stock-item";
     public const string LotOwner = "warehouse.lot.owner";
     public const string LotBillTo = "warehouse.lot.bill-to";
@@ -106,6 +107,7 @@ public static class WarehouseLookupDefinitions
             LabelFields = ProductLabel,
             SearchDescription = "Ürün kodu ve adı",
         },
+        new(DeclarationOwner, WarehouseModule.Entities.CustomsDeclaration, "ownerId", "Sorumlu", LookupTargetKind.Member),
         // Parti (dilim 6b ekranları): stok kartı, malik ve faturalanan taraf. Malik herhangi bir firma olabilir (rol denetimi yok, LotRecordStore).
         new(LotStockItem, WarehouseModule.Entities.Lot, "stockItemId", "Stok kartı", LookupTargetKind.Record, WarehouseModule.Entities.StockItem)
         {

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Teams;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Access;
@@ -349,6 +350,83 @@ public class UserDirectoryScopeTests(ModulixApiFactory factory) : IClassFixture<
     {
         var response = await client.PutAsJsonAsync($"/api/teams/{teamId}/members", new SetTeamMembersRequest(membershipIds));
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_restricted_manager_does_not_see_the_names_of_departments_outside_the_scope_in_inherited_roles()
+    {
+        var t = await SetUpAsync();
+        using var admin = await LoginAsync(t.Admin);
+        using var manager = await LoginAsync(t.UnitManager);
+        var a2 = await factory.GetMembershipIdAsync(t.A2.Id, t.Tenant.Id);
+        var units = (await admin.GetFromJsonAsync<List<BusinessUnitDto>>("/api/business-units"))!;
+        var root = units.Single(u => u.ParentId is null);
+        var other = units.Single(u => u.Name == "Bayi B");
+
+        async Task<Guid> RoleAsync(string name, string[] permissions)
+        {
+            var response = await admin.PostAsJsonAsync("/api/roles", new SaveRoleRequest(name, permissions, SharedScope.Own, RoleAssignLevel.All));
+            return (await response.Content.ReadFromJsonAsync<RoleDto>())!.Id;
+        }
+
+        var fromRoot = await RoleAsync("Merkezden gelen", [ManageCompanies]);
+        var fromOtherTeam = await RoleAsync("Başka ekipten gelen", []);
+        var fromManualTeam = await RoleAsync("Elle ekipten gelen", []);
+        Assert.True((await admin.PutAsJsonAsync(
+            $"/api/business-units/{root.Id}/roles", new SetBusinessUnitRolesRequest([new(fromRoot, true)]))).IsSuccessStatusCode);
+        var departmentTeam = (await admin.GetFromJsonAsync<List<TeamDto>>("/api/teams"))!.Single(x => x.BusinessUnitId == other.Id);
+        // Departman ekibinin üyeleri elle değiştirilemez; uyumsuz üyelik (eksik eşitleme) doğrudan veritabanında kurulur.
+        using (var scope = factory.OpenScope(t.Tenant.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            db.TeamMembers.Add(new TeamMember(departmentTeam.Id, a2));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.True((await admin.PutAsJsonAsync($"/api/teams/{departmentTeam.Id}/roles", new SetTeamRolesRequest([fromOtherTeam]))).IsSuccessStatusCode);
+        var manual = await CreateTeamAsync(admin, "Proje ekibi");
+        await SetMembersAsync(admin, manual, a2);
+        Assert.True((await admin.PutAsJsonAsync($"/api/teams/{manual}/roles", new SetTeamRolesRequest([fromManualTeam]))).IsSuccessStatusCode);
+
+        static void AssertMasked(UserDto user, Guid rootRole, Guid otherRole, Guid manualRole)
+        {
+            Assert.Null(user.InheritedRoles!.Single(r => r.Id == rootRole).SourceName);
+            Assert.Null(user.InheritedRoles!.Single(r => r.Id == otherRole).SourceName);
+            Assert.Equal("Proje ekibi", user.InheritedRoles!.Single(r => r.Id == manualRole).SourceName);
+        }
+
+        AssertMasked((await manager.GetFromJsonAsync<UserDto>($"/api/users/{a2}"))!, fromRoot, fromOtherTeam, fromManualTeam);
+        AssertMasked(
+            (await manager.GetFromJsonAsync<UserPageResponse>("/api/users?pageSize=100"))!.Items.Single(u => u.MembershipId == a2),
+            fromRoot, fromOtherTeam, fromManualTeam);
+
+        var access = (await manager.GetFromJsonAsync<UserAccessDto>($"/api/users/{a2}/access"))!;
+        var rootSource = access.Roles!.Single(r => r.Id == fromRoot);
+        Assert.Equal((UserRoleSourceKind.Department, null, null), (rootSource.Source, rootSource.SourceName, rootSource.ViaBusinessUnit));
+        Assert.Null(access.Roles!.Single(r => r.Id == fromOtherTeam).SourceName);
+        Assert.All(
+            access.Permissions.SelectMany(p => p.GrantedBy).Where(r => r.Id == fromRoot),
+            r => Assert.Equal((null, null), (r.SourceName, r.ViaBusinessUnit)));
+
+        var csv = await manager.GetStringAsync("/api/users/export");
+        Assert.Contains("Merkezden gelen (Başka departman)", csv);
+        Assert.Contains("Başka ekipten gelen (Başka departman)", csv);
+        Assert.DoesNotContain("Bayi B", csv);
+        Assert.DoesNotContain($"Departman: {root.Name}", csv);
+
+        // Kısıtlanmayan yönetici adları görür; maske önbellekte kalmaz.
+        var full = (await admin.GetFromJsonAsync<UserDto>($"/api/users/{a2}"))!;
+        Assert.Equal(root.Name, full.InheritedRoles!.Single(r => r.Id == fromRoot).SourceName);
+        Assert.Equal("Bayi B", full.InheritedRoles!.Single(r => r.Id == fromOtherTeam).SourceName);
+
+        // Yetkisiz kullanıcı göremez; başka tenant için kayıt yoktur.
+        using var plain = await LoginAsync(await factory.CreateUserAsync(t.Tenant));
+        Assert.Equal(HttpStatusCode.Forbidden, (await plain.GetAsync($"/api/users/{a2}")).StatusCode);
+        var otherTenant = await factory.CreateTenantAsync();
+        var otherAdmin = await factory.CreateUserAsync(otherTenant);
+        await factory.MakeAdministratorAsync(otherTenant.Id, otherAdmin);
+        using var otherClient = await LoginAsync(otherAdmin);
+        Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync($"/api/users/{a2}/access")).StatusCode);
     }
 
     private sealed record Setup(

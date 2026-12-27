@@ -80,6 +80,7 @@ public static class WarehouseAccess
     public const string DeclarationImporterLookup = "warehouse.customs-declaration.importer";
     public const string DeclarationBrokerLookup = "warehouse.customs-declaration.broker";
     public const string StockItemProductLookup = "warehouse.stock-item.product";
+    public const string DeclarationOwnerLookup = "warehouse.customs-declaration.owner";
     public const string LotStockItemLookup = "warehouse.lot.stock-item";
     public const string LotOwnerLookup = "warehouse.lot.owner";
     public const string LotBillToLookup = "warehouse.lot.bill-to";
