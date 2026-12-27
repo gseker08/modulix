@@ -700,6 +700,8 @@ button.pipeline-label {
     border: 1px solid var(--mx-border);
     border-radius: var(--mx-radius-card);
     background: var(--mx-surface);
+    /* Huni dar ekranda kendi içinde kayar; en az genişliği sayfayı yatay taşırmasın. */
+    contain: inline-size;
 }
 
     .stage-card .pipeline {
