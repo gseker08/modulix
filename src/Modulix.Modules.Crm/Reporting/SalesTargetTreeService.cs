@@ -66,6 +66,9 @@ internal sealed class SalesTargetTreeService(
             unavailable.Add(metric);
         }
 
+        // Hedef kapsamı kısıtlıysa görünmeyen hedefler ağaca ve üst toplamlara girmez (ADR-0081).
+        partial |= await ScopedAsync(CrmModule.Entities.SalesTarget, cancellationToken);
+
         var rates = await RateBook.LoadAsync(rateReader, cancellationToken);
         var oppScoped = await recordAccess.GetOwnersAsync(CrmModule.Entities.Opportunity, RecordScopeOperation.Read, cancellationToken) is not null;
 

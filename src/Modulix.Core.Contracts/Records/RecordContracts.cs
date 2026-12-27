@@ -322,6 +322,17 @@ public interface IRecordStore
         return Task.FromResult(inScope);
     }
 
+    /// <summary>
+    /// <see cref="IsInOwnerScopeAsync(RecordData, IReadOnlySet{Guid}, CancellationToken)"/> ile aynı, işleme duyarlı hali: okuma ve yazma
+    /// kuralı farklı olan depo (ör. satış hedefi) bunu verir. <paramref name="owners"/> o işlemin sahip kümesidir. Varsayılan: işlemden bağımsız kural.
+    /// </summary>
+    Task<bool> IsInOwnerScopeAsync(
+        RecordData record, IReadOnlySet<Guid> owners, Authorization.RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        IsInOwnerScopeAsync(record, owners, cancellationToken);
+
+    /// <summary>Sahip kapsamlı kayıt paylaşılabilir mi (ADR-0069)? Hayır diyen tür paylaşılamaz ve paylaşım satırları okunmaz.</summary>
+    bool SupportsSharing => true;
+
     /// <summary>Veri kapsamı bu depoda uygulanır mı? Varsayılan: sorumlu alanı varsa.</summary>
     bool UsesOwnerScope => OwnerField is not null;
 

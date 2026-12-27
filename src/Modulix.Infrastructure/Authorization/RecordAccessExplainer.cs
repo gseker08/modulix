@@ -54,7 +54,7 @@ internal sealed class RecordAccessExplainer(
         }
 
         // Paylaşılabilir tür: ana kayıt ve sahip kapsamlı (paylaşım yönetimiyle aynı kural).
-        if (store.ScopeEntityKey != store.EntityKey || !store.UsesOwnerScope)
+        if (store.ScopeEntityKey != store.EntityKey || !store.UsesOwnerScope || !store.SupportsSharing)
         {
             return RecordResult<RecordAccessReport>.Fail(
                 RecordErrorCode.ValidationFailed, ServerMessages.RecordShare.NotShareable,

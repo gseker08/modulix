@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Reporting;
@@ -84,7 +86,8 @@ internal sealed class ForecastItemRecordStore(CrmStoreContext context) : CrmReco
 /// Satış hedefinin değer revizyonu (eski/yeni değer, gerekçe, yapan, zaman), <b>salt okunur</b> ve değişmez (ADR-0035). Revizyon yalnızca hedef değeri
 /// değiştiğinde hedef deposu tarafından yazılır; bu depo yazma izni vermez. Okuma izni hedefi okuma iznidir.
 /// </summary>
-internal sealed class SalesTargetRevisionRecordStore(CrmStoreContext context) : CrmRecordStore<SalesTargetRevision>(context), IRecordStore
+internal sealed class SalesTargetRevisionRecordStore(CrmStoreContext context, SalesTargetScope targetScope)
+    : CrmRecordStore<SalesTargetRevision>(context), IRecordStore
 {
     public override string EntityKey => CrmModule.Entities.SalesTargetRevision;
 
@@ -95,6 +98,38 @@ internal sealed class SalesTargetRevisionRecordStore(CrmStoreContext context) : 
     protected override bool DefaultsOwnerToCurrentUser => false;
 
     IReadOnlyList<string>? IRecordStore.AnyPermissionFor(RecordOperation operation) => operation == RecordOperation.Read ? null : [];
+
+    // Revizyon hedefin kapsamını izler (ADR-0081).
+    protected override string ScopeEntityKey => CrmModule.Entities.SalesTarget;
+
+    protected override bool UsesScope => true;
+
+    public override bool SupportsSharing => false;
+
+    // Alt kayıt ana kaydın paylaşımını izler (ADR-0069). Hedef paylaşılamadığı için bugün boştur; ikisi birlikte tanımlı kalır.
+    protected override Guid? ParentIdOf(RecordData record) =>
+        record.Values["targetId"] is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var targetId) ? targetId : null;
+
+    protected override Expression<Func<SalesTargetRevision, bool>>? SharedParentFilter(List<Guid> sharedParentIds) =>
+        r => sharedParentIds.Contains(r.TargetId);
+
+    protected override async Task<IQueryable<SalesTargetRevision>> ScopeToOwnersAsync(
+        IQueryable<SalesTargetRevision> source, IReadOnlySet<Guid> owners, CancellationToken cancellationToken)
+    {
+        var visible = await targetScope.VisibleAsync(Context.Data.Set<SalesTarget>(), owners, cancellationToken);
+        return source.Where(r => visible.Any(t => t.Id == r.TargetId));
+    }
+
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken)
+    {
+        if (record.Values["targetId"] is not JsonValue value || !value.TryGetValue<string>(out var text) || !Guid.TryParse(text, out var targetId))
+        {
+            return false;
+        }
+
+        var visible = await targetScope.VisibleAsync(Context.Data.Set<SalesTarget>().AsNoTracking(), owners, cancellationToken);
+        return await visible.AnyAsync(t => t.Id == targetId, cancellationToken);
+    }
 
     protected override IReadOnlyList<RecordField<SalesTargetRevision>> Fields { get; } =
     [

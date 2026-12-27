@@ -707,7 +707,7 @@ public sealed class RecordPipeline(
             return true;
         }
 
-        if (await store.IsInOwnerScopeAsync(record, owners, cancellationToken))
+        if (await store.IsInOwnerScopeAsync(record, owners, operation, cancellationToken))
         {
             return true;
         }
@@ -734,7 +734,7 @@ public sealed class RecordPipeline(
 
     // Paylaşım ana kayıtta ya da ana kaydın kimliğini bildiren alt kayıt deposunda uygulanır.
     private static bool SharesApply(IRecordStore store) =>
-        store.ScopeEntityKey == store.EntityKey || store is IParentScopedRecordStore;
+        store.SupportsSharing && (store.ScopeEntityKey == store.EntityKey || store is IParentScopedRecordStore);
 
     private static RecordShareRights ToShareRight(RecordScopeOperation operation) => operation switch
     {

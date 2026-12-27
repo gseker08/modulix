@@ -38,6 +38,7 @@ public class RecordShareCoverageTests
         ["src/Modulix.Core/Reporting/ReportAccessStamp.cs"] = "Rapor damgası sahip kapsamına bağlıdır; paylaşım rapora sızmaz.",
         ["src/Modulix.Modules.Crm/Records/QuickCampaignRecordStores.cs"] = "Yalnızca okuyanın aktivite kapsamının sınırlı olup olmadığına bakar; kampanya sahipsizdir, paylaşılmaz.",
         ["src/Modulix.Modules.Crm/Reporting/SalesAnalytics.cs"] = "Toplu satış analizi sahip kapsamıyla sınırlı kalır.",
+        ["src/Modulix.Modules.Crm/Records/SalesTargetScope.cs"] = "Satış hedefinin sahip kapsamı; hedef paylaşılamaz (ADR-0081).",
         ["src/Modulix.Modules.Crm/Reporting/SalesOverview.cs"] = "Toplu özet sahip kapsamıyla sınırlı kalır.",
         ["src/Modulix.Modules.Crm/Reporting/SalesTargetTreeService.cs"] = "Yalnızca \"kapsamınız kısıtlı\" uyarısı için sahip kümesinin var olup olmadığına bakar; gerçekleşen kayıt boru hattından (paylaşım dahil) gelir.",
         ["src/Modulix.Modules.Crm/Reporting/ForecastWorkflow.cs"] = "Tahmin akışı sahip kapsamıyla sınırlı kalır.",

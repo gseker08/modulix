@@ -8,6 +8,8 @@ Durum: kabul edildi (2 Kasım 2026). Uygulama dilimlerle ilerler; her dilimin du
 
 İlke: raporlama **yetki kazandırmaz**. Her sayı, kayıt boru hattının fırsat listesi için uyguladığı izin, veri kapsamı ve hassas alan (tutar/olasılık) kurallarıyla okunur; kapsam dışı kayıt hiçbir toplama, grafik etiketine ya da dışa aktarmaya girmez.
 
+Satış hedeflerinin kayıt kapsamı sonradan [ADR-0081](0081-satis-hedefi-kayit-kapsami.md) ile tanımlandı.
+
 ## 2. Mevcut durum ve boşluk matrisi (kod kanıtıyla)
 
 | Gereksinim | Durum | Kanıt | Risk | Çözüm | Dilim |

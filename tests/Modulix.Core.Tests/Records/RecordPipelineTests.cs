@@ -1,5 +1,5 @@
-using Modulix.Core.Contracts.Authorization;
 using System.Text.Json.Nodes;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Events;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
@@ -410,6 +410,24 @@ public class RecordPipelineTests
         Assert.Equal(RecordErrorCode.NotFound, read.Error!.Code);
         Assert.Equal(RecordErrorCode.NotFound, update.Error!.Code);
         Assert.Equal(RecordErrorCode.NotFound, delete.Error!.Code);
+    }
+
+    [Fact]
+    public async Task Operation_aware_scope_rule_lets_a_record_be_read_but_not_written()
+    {
+        var created = (await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "a" }), default)).Value!;
+        _inScope = false;
+        _store.ScopeByOperation = operation => operation == RecordScopeOperation.Read;
+
+        var read = await Pipeline().GetAsync(new RecordRef(Entity, created.Id), default);
+        var update = await Pipeline().UpdateAsync(new RecordCommand(Entity, created.Id, new JsonObject { ["text"] = "b" }), default);
+        var delete = await Pipeline().DeleteAsync(new RecordRef(Entity, created.Id), null, default);
+        var create = await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "c" }), default);
+
+        Assert.True(read.IsSuccess);
+        Assert.Equal(RecordErrorCode.PermissionDenied, update.Error!.Code);
+        Assert.Equal(RecordErrorCode.PermissionDenied, delete.Error!.Code);
+        Assert.Equal(RecordErrorCode.ValidationFailed, create.Error!.Code);
     }
 
     [Fact]
@@ -843,6 +861,13 @@ public class RecordPipelineTests
 
         public Task<bool> IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
             Task.FromResult(VisibleTexts?.Contains(record.Values["text"]!.GetValue<string>()) == true);
+
+        /// <summary>Doluysa kapsam kuralı işleme göre değişir; boşsa arayüzün varsayılanı gibi eski yönteme gider.</summary>
+        public Func<RecordScopeOperation, bool>? ScopeByOperation { get; set; }
+
+        public Task<bool> IsInOwnerScopeAsync(
+            RecordData record, IReadOnlySet<Guid> owners, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+            ScopeByOperation is { } rule ? Task.FromResult(rule(operation)) : IsInOwnerScopeAsync(record, owners, cancellationToken);
 
         public IReadOnlyList<RecordFieldError> Validate(RecordOperation operation, JsonObject values) =>
             values.ContainsKey("text") ? [] : [new RecordFieldError("text", "Zorunlu.")];
