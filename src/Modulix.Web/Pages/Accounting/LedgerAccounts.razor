@@ -19,7 +19,9 @@
 
     @if (editing)
     {
-        <LedgerAccountEditor Account="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+        <RecordDialog Message="@message">
+            <LedgerAccountEditor Account="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("accounting.ledger.views")" />

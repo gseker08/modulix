@@ -25,24 +25,26 @@
 
     @if (adding)
     {
-        <form class="record-form settings-group" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
-            <h2>@Texts.Get("platform.industries.new")</h2>
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="industryName">@Texts.Get("common.field.nameRequired")</label>
-                    <input id="industryName" class="form-control" maxlength="100" placeholder="@Texts.Get("platform.industries.namePlaceholder")" @bind="draftName" @bind:event="oninput" @onchange="SuggestCode" />
+        <RecordDialog Message="@(failed ? notice : null)">
+            <form class="record-form settings-group" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("platform.industries.new")</h2>
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="industryName">@Texts.Get("common.field.nameRequired")</label>
+                        <input id="industryName" class="form-control" maxlength="100" placeholder="@Texts.Get("platform.industries.namePlaceholder")" @bind="draftName" @bind:event="oninput" @onchange="SuggestCode" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="industryCode">@Texts.Get("platform.codeRequired")</label>
+                        <input id="industryCode" class="form-control" maxlength="50" placeholder="@Texts.Get("platform.industries.codePlaceholder")" @bind="draftCode" @bind:event="oninput" @onchange="() => codeEdited = true" />
+                        <div class="form-text">@Texts.Get("platform.codeHint")</div>
+                    </div>
                 </div>
-                <div>
-                    <label class="form-label" for="industryCode">@Texts.Get("platform.codeRequired")</label>
-                    <input id="industryCode" class="form-control" maxlength="50" placeholder="@Texts.Get("platform.industries.codePlaceholder")" @bind="draftCode" @bind:event="oninput" @onchange="() => codeEdited = true" />
-                    <div class="form-text">@Texts.Get("platform.codeHint")</div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.cancel")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.add")</button>
                 </div>
-            </div>
-            <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.cancel")</button>
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.add")</button>
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     @if (industries is null)

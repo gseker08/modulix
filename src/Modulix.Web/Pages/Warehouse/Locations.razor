@@ -16,9 +16,11 @@
 
     @if (editing)
     {
-        @* Her açılışta yeni bileşen: ön ayar (alt lokasyon ekle) değişince form baştan kurulur. *@
-        <LocationEditor @key="editorKey" Location="selected" ParentPreset="parentPreset" FacilityPreset="FacilityFilter" Lookups="Lookups"
-                        Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
+        <RecordDialog Message="@message">
+            @* Her açılışta yeni bileşen: ön ayar (alt lokasyon ekle) değişince form baştan kurulur. *@
+            <LocationEditor @key="editorKey" Location="selected" ParentPreset="parentPreset" FacilityPreset="FacilityFilter" Lookups="Lookups"
+                            Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
+        </RecordDialog>
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@

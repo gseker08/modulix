@@ -21,35 +21,37 @@
 
     @if (creating)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <div class="form-toolbar">
-                <div><h2>@Texts.Get("hr.payroll.period-form.new")</h2></div>
-                <div class="form-toolbar-actions">
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => creating = false">@Texts.Get("common.cancel")</button>
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                </div>
-            </div>
-            <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.period-form.sections")" />
-            <TabPanel State="tabs" Key="general">
-                <div class="form-grid">
-                    <div class="span-3">
-                        <label class="form-label required" for="pp-year">@Texts.Get("hr.payroll.col.year")</label>
-                        <input id="pp-year" class="form-control" type="number" min="2000" max="2100" required aria-required="true" @bind="year" />
-                        <FieldError Field="year" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="pp-month">@Texts.Get("hr.payroll.col.month")</label>
-                        <input id="pp-month" class="form-control" type="number" min="1" max="12" required aria-required="true" @bind="monthNo" />
-                        <FieldError Field="month" Errors="errors" />
-                    </div>
-                    <div class="span-12">
-                        <label class="form-label" for="pp-notes">@Texts.Get("common.field.notes")</label>
-                        <textarea id="pp-notes" class="form-control" rows="2" maxlength="1000" @bind="notes"></textarea>
-                        <FieldError Field="notes" Errors="errors" />
+        <RecordDialog Message="@message">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <div class="form-toolbar">
+                    <div><h2>@Texts.Get("hr.payroll.period-form.new")</h2></div>
+                    <div class="form-toolbar-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => creating = false">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                     </div>
                 </div>
-            </TabPanel>
-        </form>
+                <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.period-form.sections")" />
+                <TabPanel State="tabs" Key="general">
+                    <div class="form-grid">
+                        <div class="span-3">
+                            <label class="form-label required" for="pp-year">@Texts.Get("hr.payroll.col.year")</label>
+                            <input id="pp-year" class="form-control" type="number" min="2000" max="2100" required aria-required="true" @bind="year" />
+                            <FieldError Field="year" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label required" for="pp-month">@Texts.Get("hr.payroll.col.month")</label>
+                            <input id="pp-month" class="form-control" type="number" min="1" max="12" required aria-required="true" @bind="monthNo" />
+                            <FieldError Field="month" Errors="errors" />
+                        </div>
+                        <div class="span-12">
+                            <label class="form-label" for="pp-notes">@Texts.Get("common.field.notes")</label>
+                            <textarea id="pp-notes" class="form-control" rows="2" maxlength="1000" @bind="notes"></textarea>
+                            <FieldError Field="notes" Errors="errors" />
+                        </div>
+                    </div>
+                </TabPanel>
+            </form>
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.payroll.periods.views")" />

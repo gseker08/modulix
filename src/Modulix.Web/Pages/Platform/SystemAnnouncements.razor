@@ -21,9 +21,11 @@
 
     @if (editorOpen)
     {
-        <SystemAnnouncementEditor @key="editorKey" Item="editing" ReadOnly="@EditorReadOnly" Modules="modules" TenantItems="tenantItems"
-                                  Saved="SavedAsync" Cancelled="() => editorOpen = false" Conflicted="ConflictedAsync"
-                                  SavingChanged="value => saving = value" />
+        <RecordDialog Message="@message">
+            <SystemAnnouncementEditor @key="editorKey" Item="editing" ReadOnly="@EditorReadOnly" Modules="modules" TenantItems="tenantItems"
+                                      Saved="SavedAsync" Cancelled="() => editorOpen = false" Conflicted="ConflictedAsync"
+                                      SavingChanged="value => saving = value" />
+        </RecordDialog>
     }
 
     <ViewTabs Items="Views" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("system-announcement.views")" />

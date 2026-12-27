@@ -18,51 +18,53 @@
 
     @if (editing)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
-            <div class="form-toolbar">
-                <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.card-form.new") : Texts.Get("hr.payroll.card-form.title"))</h2></div>
-                <div class="form-toolbar-actions">
-                    <UnsavedChanges IsDirty="() => dirty" />
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = false">@Texts.Get("common.cancel")</button>
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                </div>
-            </div>
-            <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.card-form.sections")" />
-            <TabPanel State="tabs" Key="general">
-                <div class="form-grid">
-                    <div class="span-6">
-                        <label class="form-label required" for="sc-employee">@Texts.Get("hr.leave.col.employee")</label>
-                        <select id="sc-employee" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.EmployeeId">
-                            <option value="">@Texts.Get("hr.leave-form.choose-employee")</option>
-                            @foreach (var employee in employees)
-                            {
-                                <option value="@employee.Id">@employee.Name</option>
-                            }
-                        </select>
-                        <FieldError Field="employeeId" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="sc-from">@Texts.Get("hr.payroll.col.effective-from")</label>
-                        <input id="sc-from" class="form-control" type="date" required aria-required="true" @bind="form.EffectiveFrom" />
-                        <FieldError Field="effectiveFrom" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="sc-kind">@Texts.Get("hr.payroll.col.kind")</label>
-                        <select id="sc-kind" class="form-select" @bind="form.Kind">
-                            <option value="gross">@Texts.Get("hr.payroll.kind.gross")</option>
-                            <option value="net">@Texts.Get("hr.payroll.kind.net")</option>
-                        </select>
-                        <FieldError Field="kind" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="sc-amount">@Texts.Get("hr.payroll.col.amount")</label>
-                        <input id="sc-amount" class="form-control" type="number" min="0.01" step="0.01" required aria-required="true" @bind="form.Amount" />
-                        <FieldError Field="amount" Errors="errors" />
-                        <small class="text-muted">@Texts.Get("hr.payroll.card-form.amount-help")</small>
+        <RecordDialog Message="@message">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+                <div class="form-toolbar">
+                    <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.card-form.new") : Texts.Get("hr.payroll.card-form.title"))</h2></div>
+                    <div class="form-toolbar-actions">
+                        <UnsavedChanges IsDirty="() => dirty" />
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = false">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                     </div>
                 </div>
-            </TabPanel>
-        </form>
+                <TabBar Tabs="FormTabItems" State="tabs" Label="@Texts.Get("hr.payroll.card-form.sections")" />
+                <TabPanel State="tabs" Key="general">
+                    <div class="form-grid">
+                        <div class="span-6">
+                            <label class="form-label required" for="sc-employee">@Texts.Get("hr.leave.col.employee")</label>
+                            <select id="sc-employee" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.EmployeeId">
+                                <option value="">@Texts.Get("hr.leave-form.choose-employee")</option>
+                                @foreach (var employee in employees)
+                                {
+                                    <option value="@employee.Id">@employee.Name</option>
+                                }
+                            </select>
+                            <FieldError Field="employeeId" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label required" for="sc-from">@Texts.Get("hr.payroll.col.effective-from")</label>
+                            <input id="sc-from" class="form-control" type="date" required aria-required="true" @bind="form.EffectiveFrom" />
+                            <FieldError Field="effectiveFrom" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label required" for="sc-kind">@Texts.Get("hr.payroll.col.kind")</label>
+                            <select id="sc-kind" class="form-select" @bind="form.Kind">
+                                <option value="gross">@Texts.Get("hr.payroll.kind.gross")</option>
+                                <option value="net">@Texts.Get("hr.payroll.kind.net")</option>
+                            </select>
+                            <FieldError Field="kind" Errors="errors" />
+                        </div>
+                        <div class="span-3">
+                            <label class="form-label required" for="sc-amount">@Texts.Get("hr.payroll.col.amount")</label>
+                            <input id="sc-amount" class="form-control" type="number" min="0.01" step="0.01" required aria-required="true" @bind="form.Amount" />
+                            <FieldError Field="amount" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("hr.payroll.card-form.amount-help")</small>
+                        </div>
+                    </div>
+                </TabPanel>
+            </form>
+        </RecordDialog>
     }
 
     @if (cancelling is not null)

@@ -19,8 +19,10 @@
 
     @if (editing)
     {
-        <DeclarationLineEditor DeclarationId="DeclarationId" Line="selected" NextLineNo="NextLineNo" Lookups="Lookups"
-                               Saved="SavedAsync" Deleted="SavedAsync" Cancelled="Close" />
+        <RecordDialog Message="@message">
+            <DeclarationLineEditor DeclarationId="DeclarationId" Line="selected" NextLineNo="NextLineNo" Lookups="Lookups"
+                                   Saved="SavedAsync" Deleted="SavedAsync" Cancelled="Close" />
+        </RecordDialog>
     }
     else if (CanWrite && !Locked)
     {

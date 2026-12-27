@@ -1191,6 +1191,7 @@
    transform kullanılmaz: içeride açılan ikinci pencere ve seçiciler (position: fixed) ekrana göre yerleşir. */
 .mx-modal.record-dialog {
     --dialog-gap: var(--mx-space-5);
+    --dialog-top: 0;
     inset: var(--mx-space-6) var(--mx-space-4) auto;
     width: auto;
     max-width: 68rem;
@@ -1202,11 +1203,11 @@
 }
 
     .record-dialog .form-toolbar,
-    .record-dialog > .record-form > h2:first-child,
-    .record-dialog > h2,
-    .record-dialog > .template-editor > h2:first-child {
+    .record-dialog > .record-tabpanel > .record-form > h2:first-child,
+    .record-dialog > .record-tabpanel > h2,
+    .record-dialog > .record-tabpanel > .template-editor > h2:first-child {
         position: sticky;
-        top: 0;
+        top: var(--dialog-top);
         z-index: 20;
         margin: 0 calc(-1 * var(--dialog-gap)) var(--mx-space-4);
         padding: var(--mx-space-3) var(--dialog-gap);
@@ -1219,15 +1220,47 @@
         font-weight: 800;
     }
 
+    /* Yan bölümlü pencere: sekme çubuğu ve kapat düğmesi en üstte, formun araç çubuğu onun altında sabit. */
+    .record-dialog-head {
+        position: sticky;
+        top: 0;
+        order: -3;
+        z-index: 21;
+        display: flex;
+        align-items: center;
+        gap: var(--mx-space-3);
+        height: 3.75rem;
+        flex: none;
+        margin: 0 calc(-1 * var(--dialog-gap));
+        padding: 0 var(--dialog-gap);
+        border-bottom: 1px solid var(--mx-border);
+        background: var(--mx-surface);
+    }
+
+        .record-dialog-head > .record-tabs-wrap {
+            flex: 1;
+            min-width: 0;
+            margin: 0;
+        }
+
+    .mx-modal.record-dialog.tabbed {
+        --dialog-top: 3.75rem;
+    }
+
+    .record-dialog.tabbed > .record-tabpanel:not([hidden]):not([id^="tabpanel-dlg-kayit"]) {
+        padding-top: var(--mx-space-4);
+    }
+
     /* Form kutusu pencerenin sütununa açılır: başlık, sayfa hatası, alanlar, en altta düğmeler. */
-    .record-dialog > .record-form:not(.sectioned),
-    .record-dialog > .template-editor {
+    .record-dialog > [id^="tabpanel-dlg-kayit"]:not([hidden]),
+    .record-dialog > .record-tabpanel > .record-form:not(.sectioned),
+    .record-dialog > .record-tabpanel > .template-editor {
         display: contents;
     }
 
-    .record-dialog > .record-form > h2:first-child,
-    .record-dialog > h2,
-    .record-dialog > .template-editor > h2:first-child {
+    .record-dialog > .record-tabpanel > .record-form > h2:first-child,
+    .record-dialog > .record-tabpanel > h2,
+    .record-dialog > .record-tabpanel > .template-editor > h2:first-child {
         order: -2;
     }
 
@@ -1235,7 +1268,7 @@
         order: -1;
     }
 
-    .record-dialog > .record-form > .form-actions {
+    .record-dialog > .record-tabpanel > .record-form > .form-actions {
         position: sticky;
         bottom: calc(-1 * var(--mx-space-5));
         z-index: 20;

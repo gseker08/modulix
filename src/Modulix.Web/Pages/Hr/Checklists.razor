@@ -18,54 +18,58 @@
 
     @if (starting)
     {
-        <form class="record-form" novalidate @onsubmit="StartAsync" @onsubmit:preventDefault aria-label="@Texts.Get("hr.checklists.start")">
-            <div class="form-toolbar">
-                <div><h2>@Texts.Get("hr.checklists.start")</h2><p>@Texts.Get("hr.checklists.start-help")</p></div>
-                <div class="form-toolbar-actions">
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => starting = false">@Texts.Get("common.cancel")</button>
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : null)">@Texts.Get("hr.checklists.start-submit")</button>
+        <RecordDialog Message="@message">
+            <form class="record-form" novalidate @onsubmit="StartAsync" @onsubmit:preventDefault aria-label="@Texts.Get("hr.checklists.start")">
+                <div class="form-toolbar">
+                    <div><h2>@Texts.Get("hr.checklists.start")</h2><p>@Texts.Get("hr.checklists.start-help")</p></div>
+                    <div class="form-toolbar-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => starting = false">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : null)">@Texts.Get("hr.checklists.start-submit")</button>
+                    </div>
                 </div>
-            </div>
-            <div class="form-grid">
-                <div class="span-6">
-                    <label class="form-label required" for="start-employee">@Texts.Get("hr.leave.col.employee")</label>
-                    <LookupPicker Id="start-employee" LookupKey="@HrAccess.ChecklistEmployeeLookup" @bind-Value="startEmployee" Required="true" Placeholder="@Texts.Get("hr.leave-form.choose-employee")" Invalid="@(errors?.ContainsKey("employeeId") == true)" />
-                    <FieldError Field="employeeId" Errors="errors" />
+                <div class="form-grid">
+                    <div class="span-6">
+                        <label class="form-label required" for="start-employee">@Texts.Get("hr.leave.col.employee")</label>
+                        <LookupPicker Id="start-employee" LookupKey="@HrAccess.ChecklistEmployeeLookup" @bind-Value="startEmployee" Required="true" Placeholder="@Texts.Get("hr.leave-form.choose-employee")" Invalid="@(errors?.ContainsKey("employeeId") == true)" />
+                        <FieldError Field="employeeId" Errors="errors" />
+                    </div>
+                    <div class="span-6">
+                        <label class="form-label required" for="start-template">@Texts.Get("hr.checklists.template")</label>
+                        <LookupPicker Id="start-template" LookupKey="@HrAccess.ChecklistTemplateLookup" @bind-Value="startTemplate" Required="true" Placeholder="@Texts.Get("hr.checklists.choose-template")" Invalid="@(errors?.ContainsKey("templateId") == true)" />
+                        <FieldError Field="templateId" Errors="errors" />
+                    </div>
+                    <div class="span-6">
+                        <label class="form-label required" for="start-date">@Texts.Get("hr.checklists.start-date")</label>
+                        <input id="start-date" class="form-control" type="date" required aria-required="true" @bind="startDate" />
+                        <FieldError Field="startDate" Errors="errors" />
+                        <small class="text-muted">@Texts.Get("hr.checklists.start-date-help")</small>
+                    </div>
                 </div>
-                <div class="span-6">
-                    <label class="form-label required" for="start-template">@Texts.Get("hr.checklists.template")</label>
-                    <LookupPicker Id="start-template" LookupKey="@HrAccess.ChecklistTemplateLookup" @bind-Value="startTemplate" Required="true" Placeholder="@Texts.Get("hr.checklists.choose-template")" Invalid="@(errors?.ContainsKey("templateId") == true)" />
-                    <FieldError Field="templateId" Errors="errors" />
-                </div>
-                <div class="span-6">
-                    <label class="form-label required" for="start-date">@Texts.Get("hr.checklists.start-date")</label>
-                    <input id="start-date" class="form-control" type="date" required aria-required="true" @bind="startDate" />
-                    <FieldError Field="startDate" Errors="errors" />
-                    <small class="text-muted">@Texts.Get("hr.checklists.start-date-help")</small>
-                </div>
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     @if (selected is not null)
     {
-        <section class="record-form sectioned" aria-label="@Texts.Get("hr.checklists.process")">
-            <div class="form-toolbar">
-                <div>
-                    <h2>@WarehouseLabels.Text(selected, "name")</h2>
-                    <p>@WarehouseLabels.Text(selected, "employeeName") · @HrLabels.ChecklistKind(WarehouseLabels.Text(selected, "kind")) · @Texts.Get("hr.checklists.started-on", HrLabels.Date(WarehouseLabels.Text(selected, "startDate")))</p>
+        <RecordDialog Message="@message">
+            <section class="record-form sectioned" aria-label="@Texts.Get("hr.checklists.process")">
+                <div class="form-toolbar">
+                    <div>
+                        <h2>@WarehouseLabels.Text(selected, "name")</h2>
+                        <p>@WarehouseLabels.Text(selected, "employeeName") · @HrLabels.ChecklistKind(WarehouseLabels.Text(selected, "kind")) · @Texts.Get("hr.checklists.started-on", HrLabels.Date(WarehouseLabels.Text(selected, "startDate")))</p>
+                    </div>
+                    <div class="form-toolbar-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => selected = null">@Texts.Get("common.close")</button>
+                    </div>
                 </div>
-                <div class="form-toolbar-actions">
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => selected = null">@Texts.Get("common.close")</button>
+                <LeaveActionsBar Record="selected" BaseUrl="/api/hr/employee-checklists" Changed="ChecklistChangedAsync" />
+                <div class="stat-grid">
+                    <div class="stat-card"><span>@Texts.Get("hr.checklists.col.progress")</span><strong>@WarehouseLabels.Number(selected, "closedCount") / @WarehouseLabels.Number(selected, "taskCount")</strong></div>
+                    <div class="stat-card"><span>@Texts.Get("common.field.status")</span><strong><span class="badge @HrLabels.ChecklistStatusBadge(WarehouseLabels.Text(selected, "status"))">@HrLabels.ChecklistStatus(WarehouseLabels.Text(selected, "status"))</span></strong></div>
                 </div>
-            </div>
-            <LeaveActionsBar Record="selected" BaseUrl="/api/hr/employee-checklists" Changed="ChecklistChangedAsync" />
-            <div class="stat-grid">
-                <div class="stat-card"><span>@Texts.Get("hr.checklists.col.progress")</span><strong>@WarehouseLabels.Number(selected, "closedCount") / @WarehouseLabels.Number(selected, "taskCount")</strong></div>
-                <div class="stat-card"><span>@Texts.Get("common.field.status")</span><strong><span class="badge @HrLabels.ChecklistStatusBadge(WarehouseLabels.Text(selected, "status"))">@HrLabels.ChecklistStatus(WarehouseLabels.Text(selected, "status"))</span></strong></div>
-            </div>
-            <ChecklistTaskList EmptyText="@Texts.Get("hr.checklists.tasks-empty")" Query="@($"checklistId={selected.Id}")" Changed="RefreshSelectedAsync" />
-        </section>
+                <ChecklistTaskList EmptyText="@Texts.Get("hr.checklists.tasks-empty")" Query="@($"checklistId={selected.Id}")" Changed="RefreshSelectedAsync" />
+            </section>
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.checklists.views")" NewView="StartNaming" />

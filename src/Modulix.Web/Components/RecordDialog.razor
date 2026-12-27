@@ -1,17 +1,38 @@
 @* Kayıt formu penceresi (docs/design-system/component-catalog.md → RecordDialog): listedeki "Yeni …" ve "Düzenle" formu listeyi aşağı
    itmeden pencerede açılır. İçerik kendi başlığını ve İptal / Kaydet düğmelerini taşır: form-toolbar ya da ilk h2 üstte, form-actions altta
-   sabit kalır, arası kayar. Escape ve arka plana tıklama kapatmaz; yazılan bilgi yanlışlıkla kaybolmaz. *@
+   sabit kalır, arası kayar. Kaydın yan bölümleri (belgeler, kalemler, geçmiş) RelatedTabs + Related ile formun yanında sekme olur; formun
+   altına eklenmez. Escape ve arka plana tıklama kapatmaz; yazılan bilgi yanlışlıkla kaybolmaz. *@
 <div class="mx-modal-backdrop"></div>
-<div class="mx-modal record-dialog" role="dialog" aria-modal="true" aria-label="@(Label ?? Texts.Get("common.recordForm"))" tabindex="-1" @ref="panel">
+<div class="mx-modal record-dialog @(RelatedTabs is null ? null : "tabbed")" role="dialog" aria-modal="true" aria-label="@(Label ?? Texts.Get("common.recordForm"))" tabindex="-1" @ref="panel">
+    @if (RelatedTabs is not null)
+    {
+        <div class="record-dialog-head">
+            <TabBar Tabs="AllTabs" State="tabs" Label="@Texts.Get("common.recordSections")" Changed="_ => StateHasChanged()" />
+            <IconAction Icon="x" Label="@Texts.Get("common.close")" OnClick="() => OnClose.InvokeAsync()" />
+        </div>
+    }
     @if (!string.IsNullOrEmpty(Message))
     {
         <div class="alert alert-danger" role="alert">@Message</div>
     }
-    @ChildContent
+    <TabPanel State="tabs" Key="@formTab">
+        @ChildContent
+    </TabPanel>
+    @if (RelatedTabs is not null && Related is not null)
+    {
+        @Related(tabs)
+    }
 </div>
 
 @code {
+    // İç içe pencerede (kayıt + alt kayıt formu) sekme kimlikleri çakışmasın diye her pencerenin anahtarı ayrıdır.
+    private static int count;
+    private readonly string formTab = $"dlg-kayit-{++count}";
+
+    private TabState tabs = default!;
     private ElementReference panel;
+
+    private IReadOnlyList<TabItem> AllTabs => [new(formTab, Texts.Get("common.tab.record")), .. RelatedTabs ?? []];
 
     /// <summary>Ekran okuyucu için pencerenin adı; verilmezse genel "Kayıt formu".</summary>
     [Parameter]
@@ -23,6 +44,20 @@
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Kayıtlı kaydın yan bölümleri; null ise (yeni kayıt ya da tek bölüm) sekme çubuğu çizilmez. Anahtarlar formun kendi sekmeleriyle çakışmasın diye "dlg-" ile başlar.</summary>
+    [Parameter]
+    public IReadOnlyList<TabItem>? RelatedTabs { get; set; }
+
+    /// <summary>Yan bölümlerin <c>TabPanel</c>'leri; sekme durumu içeriğe verilir.</summary>
+    [Parameter]
+    public RenderFragment<TabState>? Related { get; set; }
+
+    /// <summary>Sekmeli pencerenin kapat düğmesi (yan sekmelerde formun İptal düğmesi görünmez).</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized() => tabs = new TabState(formTab);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

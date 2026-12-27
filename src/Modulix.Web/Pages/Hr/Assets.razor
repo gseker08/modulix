@@ -18,23 +18,33 @@
 
     @if (editing)
     {
-        <AssetEditor Asset="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
-        @if (selected is not null)
-        {
-            @if (assigning)
-            {
-                <AssetAssignmentEditor AssetId="selected.Id" AssetLabel="@($"{WarehouseLabels.Text(selected, "assetTag")} · {WarehouseLabels.Text(selected, "name")}")"
-                                       Lookups="Lookups" Saved="AssignedAsync" Cancelled="() => assigning = false" />
-            }
-            <AssetAssignmentList @ref="history" Title="@Texts.Get("hr.assets.history")" EmptyText="@Texts.Get("hr.assets.history-empty")" Query="@($"assetId={selected.Id}")" ShowAsset="false" Changed="AssignmentChangedAsync">
-                <AddButton>
-                    @if (Session.Can(HrAccess.AssetsManage) && WarehouseLabels.Text(selected, "status") == "inStock" && !assigning)
-                    {
-                        <button type="button" class="btn btn-tonal" @onclick="() => assigning = true"><AppIcon Name="user-check" Size="16" /> @Texts.Get("hr.assignment-form.title")</button>
-                    }
-                </AddButton>
-            </AssetAssignmentList>
-        }
+        <RecordDialog Message="@message" OnClose="Close" RelatedTabs="@(selected is null ? null : [new TabItem("dlg-gecmis", Texts.Get("hr.assets.history"))])">
+            <ChildContent>
+                <AssetEditor Asset="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+            </ChildContent>
+            <Related Context="tabs">
+                @if (selected is not null)
+                {
+                    <TabPanel State="tabs" Key="dlg-gecmis">
+                        @if (assigning)
+                        {
+                            <RecordDialog>
+                                <AssetAssignmentEditor AssetId="selected.Id" AssetLabel="@($"{WarehouseLabels.Text(selected, "assetTag")} · {WarehouseLabels.Text(selected, "name")}")"
+                                                       Lookups="Lookups" Saved="AssignedAsync" Cancelled="() => assigning = false" />
+                            </RecordDialog>
+                        }
+                        <AssetAssignmentList @ref="history" Title="@Texts.Get("hr.assets.history")" EmptyText="@Texts.Get("hr.assets.history-empty")" Query="@($"assetId={selected.Id}")" ShowAsset="false" Changed="AssignmentChangedAsync">
+                            <AddButton>
+                                @if (Session.Can(HrAccess.AssetsManage) && WarehouseLabels.Text(selected, "status") == "inStock" && !assigning)
+                                {
+                                    <button type="button" class="btn btn-tonal" @onclick="() => assigning = true"><AppIcon Name="user-check" Size="16" /> @Texts.Get("hr.assignment-form.title")</button>
+                                }
+                            </AddButton>
+                        </AssetAssignmentList>
+                    </TabPanel>
+                }
+            </Related>
+        </RecordDialog>
     }
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("hr.assets.views")" NewView="StartNaming" />
