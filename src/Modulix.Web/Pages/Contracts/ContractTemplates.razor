@@ -9,7 +9,7 @@
 <NavigationLock ConfirmExternalNavigation="@dirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsRead">
-    <PageHeader Title="@Texts.Get("nav.app.contracts.templates.menu")" Icon="layers">
+    <PageHeader Title="@Texts.Get("nav.app.contracts.templates.menu")" Icon="layers" SubtitleMarkup="@Intro">
         <a class="btn btn-outline-secondary" href="sozlesmeler">@Texts.Get("nav.app.contracts")</a>
         @if (CanEdit)
         {
@@ -17,8 +17,6 @@
             <button type="button" class="btn btn-primary" @onclick="NewTemplate">@Texts.Get("contracts.templates.new")</button>
         }
     </PageHeader>
-
-    <p class="text-muted">@((MarkupString)Texts.Get("contracts.templates.intro", $"<code>{{{{{Texts.Get("contracts.templates.variableExample")}}}}}</code>"))</p>
 
     <Notice Text="@notice" Failed="@noticeFailed" />
 
@@ -247,6 +245,9 @@
 </AuthGate>
 
 @code {
+    // Açıklamadaki değişken örneği sözlük metnidir (kullanıcı girdisi değil); <code> ile vurgulanır.
+    private static MarkupString Intro => (MarkupString)Texts.Get("contracts.templates.intro", $"<code>{{{{{Texts.Get("contracts.templates.variableExample")}}}}}</code>");
+
     private PagedResult<ContractTemplateDto>? page;
     private IReadOnlyList<ContractTemplateDto>? templates => page?.Items;
     private ContractTemplateDto? selected;
