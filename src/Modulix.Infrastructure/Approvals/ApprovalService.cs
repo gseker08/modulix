@@ -35,6 +35,7 @@ internal sealed class ApprovalService(
     IRecipientLanguage languages,
     MembershipPermissions permissions,
     IRecordAccess recordAccess,
+    ICurrentAccess currentAccess,
     TimeProvider time) : IApprovalService, IApprovalStatusReader, IApprovalGate
 {
     private const int TrendDays = 14;
@@ -455,8 +456,7 @@ internal sealed class ApprovalService(
         }
 
         // Yeniden atama yazmadır: yönetici izni yetmez, talep sahibi güncelleme kapsamında olmalı (ADR-0084).
-        if (await recordAccess.GetOwnersAsync(CoreModule.AuditedEntityKeys.ApprovalRequest, RecordScopeOperation.Update, cancellationToken) is { } owners
-            && !owners.Contains(request.RequesterId))
+        if (!InReassignScope(await ReassignOwnersAsync(cancellationToken), request.RequesterId))
         {
             throw new ApprovalForbiddenException("Bu talep kayıt kapsamınızın dışında; onaycısını değiştiremezsiniz.");
         }
@@ -489,6 +489,12 @@ internal sealed class ApprovalService(
         await SaveAsync(cancellationToken);
         return (await DetailsAsync(tenant, await MeAsync(tenant, cancellationToken), [request], cancellationToken))[0];
     }
+
+    // Yeniden atama kapsamı: yazma (ReassignAsync) ve ayrıntıdaki CanReassign bayrağı aynı kuralı kullanır.
+    private Task<IReadOnlySet<Guid>?> ReassignOwnersAsync(CancellationToken cancellationToken) =>
+        recordAccess.GetOwnersAsync(CoreModule.AuditedEntityKeys.ApprovalRequest, RecordScopeOperation.Update, cancellationToken);
+
+    private static bool InReassignScope(IReadOnlySet<Guid>? owners, Guid requesterId) => owners is null || owners.Contains(requesterId);
 
     private static bool IsMine(ApprovalRequestStep step, Me me) =>
         Matches(step.ApproverUserId, step.ApproverRoleId, me)
@@ -1037,6 +1043,8 @@ internal sealed class ApprovalService(
         Dictionary<Guid, string> roles = await db.Roles.AsNoTracking().Where(r => roleIds.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, r => r.Name, cancellationToken);
         DateTimeOffset now = time.GetUtcNow();
+        bool manages = await currentAccess.HasPermissionAsync(CoreModule.Permissions.ManageApprovals, cancellationToken);
+        IReadOnlySet<Guid>? reassignOwners = manages ? await ReassignOwnersAsync(cancellationToken) : null;
 
         return [.. requests.Select(request =>
         {
@@ -1058,6 +1066,7 @@ internal sealed class ApprovalService(
                 request.SubmittedAt, request.CompletedAt, request.Version, details,
                 pending && request.RequesterId != tenant.UserId && own.Any(s => s.Status == ApprovalStepStatus.Active && IsMine(s, Without(me, request.RequesterId))),
                 pending && request.RequesterId == tenant.UserId,
+                pending && manages && InReassignScope(reassignOwners, request.RequesterId),
                 request.TargetEntityKey, request.TargetRecordId, request.TargetLabel, TargetLink(request));
         })];
     }

@@ -20,6 +20,8 @@ else
         var key = TabKey(tab.Key);
         <div role="@(multi ? "tabpanel" : null)" id="@(multi ? $"tabpanel-{key}" : null)" aria-labelledby="@(multi ? $"tab-{key}" : null)"
              class="@(multi ? "record-tabpanel" : null)" hidden="@(multi && tabs is not null && tabs.Hidden(key))">
+            @* Salt okunurda yalnız girdiler kilitlenir; sekme çubuğu kilidin dışındadır, sekmeler gezilebilir. *@
+            <fieldset disabled="@ReadOnly">
             @foreach (var section in Layout.Sections.Where(s => s.Tab == tab.Key))
             {
                 var fields = Layout.Fields.Where(f => f.Section == section.Key && f.Visible && Shows(f)).ToList();
@@ -50,6 +52,7 @@ else
                     </div>
                 </FormSection>
             }
+            </fieldset>
         </div>
     }
 }
@@ -75,6 +78,9 @@ else
     [Parameter] public IReadOnlyDictionary<string, string[]>? Errors { get; set; }
 
     [Parameter] public string? TabsLabel { get; set; }
+
+    /// <summary>Kayıt güncellenemiyorsa alanlar kilitli çizilir.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
 
     // Sekme anahtarları "form-" önekiyle: aynı sayfadaki kayıt sekmeleriyle (tabpanel-genel) çakışmaz.
     private static string TabKey(string key) => "form-" + key;

@@ -18,14 +18,17 @@
         </div>
         <div class="form-toolbar-actions">
             <UnsavedChanges IsDirty="() => dirty" />
-            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
-            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">
-                @if (busy)
-                {
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                }
-                @Texts.Get("common.save")
-            </button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@(ReadOnly ? Texts.Get("common.close") : Texts.Get("common.cancel"))</button>
+            @if (!ReadOnly)
+            {
+                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">
+                    @if (busy)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    @Texts.Get("common.save")
+                </button>
+            }
         </div>
     </div>
 
@@ -58,7 +61,7 @@
         </aside>
 
         <div class="record-main">
-            <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("fleet.vehicle-form.tabs")">
+            <LayoutForm ReadOnly="ReadOnly" Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("fleet.vehicle-form.tabs")">
                 <Field Context="f">
                     @switch (f.Key)
                     {
@@ -157,8 +160,11 @@
             </LayoutForm>
 
             <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
-                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@(ReadOnly ? Texts.Get("common.close") : Texts.Get("common.cancel"))</button>
+                @if (!ReadOnly)
+                {
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                }
             </div>
         </div>
     </div>
@@ -167,7 +173,7 @@
 @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır; yalnızca kayıtlı kayıtta. Not formu iç içe olmasın diye form dışındadır. *@
 @if (form.Id is { } noteParentId)
 {
-    <NotesPanel ParentEntityKey="@FleetAccess.VehicleEntityKey" ParentId="noteParentId" CanWrite="Session.Can(FleetAccess.VehiclesWrite)" />
+    <NotesPanel ParentEntityKey="@FleetAccess.VehicleEntityKey" ParentId="noteParentId" CanWrite="@(Session.Can(FleetAccess.VehiclesWrite) && !ReadOnly)" />
 }
 
 @code {
@@ -192,6 +198,11 @@
     [Parameter] public EventCallback<RecordResponse> Saved { get; set; }
 
     [Parameter] public EventCallback Cancelled { get; set; }
+
+    /// <summary>Kayıtlı araç güncellenebiliyor mu? Hayırsa (ör. sürücü) kart salt okunurdur.</summary>
+    [Parameter] public bool CanUpdate { get; set; } = true;
+
+    private bool ReadOnly => Vehicle is not null && !CanUpdate;
 
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
 

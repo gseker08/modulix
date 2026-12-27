@@ -42,7 +42,7 @@ public sealed record ApprovalStepDetail(
 public sealed record ApprovalRequestDetail(
     Guid Id, Guid DefinitionId, string DefinitionName, int DefinitionRevision, string Title, string? Description, decimal? Amount, string? Currency,
     Guid RequesterId, string RequesterName, ApprovalRequestStatus Status, DateTimeOffset SubmittedAt, DateTimeOffset? CompletedAt, long Version,
-    IReadOnlyList<ApprovalStepDetail> Steps, bool CanDecide, bool CanWithdraw,
+    IReadOnlyList<ApprovalStepDetail> Steps, bool CanDecide, bool CanWithdraw, bool CanReassign,
     string? TargetEntityKey = null, Guid? TargetRecordId = null, string? TargetLabel = null, string? TargetLink = null);
 
 /// <summary>

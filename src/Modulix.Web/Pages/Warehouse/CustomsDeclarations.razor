@@ -19,10 +19,11 @@
 
     @if (editing)
     {
-        <CustomsDeclarationEditor Declaration="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
+        <CustomsDeclarationEditor Declaration="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close"
+                                  CanUpdate="@CanUpdateSelected" CanDelete="@(selected is null || RecordAllowed.CanDelete(flags, selected.Id))" />
         @if (selected is not null)
         {
-            <DeclarationLinesPanel DeclarationId="selected.Id" Lookups="Lookups" CanWrite="@Session.Can(WarehouseAccess.DeclarationsWrite)"
+            <DeclarationLinesPanel DeclarationId="selected.Id" Lookups="Lookups" CanWrite="@(Session.Can(WarehouseAccess.DeclarationsWrite) && CanUpdateSelected)"
                                    Locked="@(Lookups.CategoryOf(WarehouseAccess.DeclarationStatusList, WarehouseLabels.Text(selected, "statusKey")) == WarehouseAccess.DeclarationCancelled)" />
         }
     }
@@ -87,8 +88,8 @@
                         }
                         <td class="row-menu-cell">
                             <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(declaration, "registrationNo"))">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(declaration)">
-                                    <AppIcon Name="@(Session.Can(WarehouseAccess.DeclarationsWrite) ? "pencil" : "eye")" Size="16" /> <span>@(Session.Can(WarehouseAccess.DeclarationsWrite) ? Texts.Get("common.edit") : Texts.Get("common.open"))</span>
+                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(declaration)">
+                                    <AppIcon Name="@(CanEdit(declaration) ? "pencil" : "eye")" Size="16" /> <span>@(CanEdit(declaration) ? Texts.Get("common.edit") : Texts.Get("common.open"))</span>
                                 </button>
                             </RowMenu>
                         </td>
@@ -161,7 +162,7 @@
     {
         if (OpenId is { } id && (await Api.GetAsync<RecordResponse>($"{Url}/{id}")).Value is { } record)
         {
-            Open(record);
+            await OpenAsync(record);
         }
     }
 
@@ -309,6 +310,7 @@
         {
             var ids = page.Items.SelectMany(d => new[] { WarehouseLabels.Id(d, "importerPartyId"), WarehouseLabels.Id(d, "brokerPartyId") }).OfType<Guid>();
             await WarehouseLabels.ResolveNamesAsync(Api, WarehouseAccess.DeclarationImporterLookup, ids, partyNames);
+            await LoadFlagsAsync(page.Items.Select(d => d.Id));
         }
     }
 
@@ -332,6 +334,36 @@
         DateOnly.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date.ToString("d", CultureInfo.GetCultureInfo("tr-TR"))
             : isoDate;
+
+    // Kayıt başına güncelleme/silme bayrakları; yüklenemezse null (düğmeler bayraksız davranır, karar sunucudadır).
+    private IReadOnlyDictionary<Guid, RecordAllowedDto>? flags;
+
+    private bool CanUpdateSelected => selected is null || RecordAllowed.CanUpdate(flags, selected.Id);
+
+    private bool CanEdit(RecordResponse declaration) =>
+        Session.Can(WarehouseAccess.DeclarationsWrite) && RecordAllowed.CanUpdate(flags, declaration.Id);
+
+    private async Task LoadFlagsAsync(IEnumerable<Guid> ids)
+    {
+        // Listedeki kayıtların yanında açık kayıt da sorulur: süzgeç onu listeden çıkarsa bile formu bayraksız kalmaz.
+        IEnumerable<Guid> open = selected is null ? [] : [selected.Id];
+        flags = await RecordAllowed.LoadAsync(Api, WarehouseAccess.CustomsDeclarationEntityKey, ids.Concat(open));
+    }
+
+    /// <summary>Kaydı, bayrakları yüklendikten sonra açar (yazma düğmeleri görünüp kaybolmaz).</summary>
+    private async Task OpenAsync(RecordResponse declaration)
+    {
+        if (flags is null || !flags.ContainsKey(declaration.Id))
+        {
+            var loaded = await RecordAllowed.LoadAsync(Api, WarehouseAccess.CustomsDeclarationEntityKey, [declaration.Id]);
+            flags = loaded is null ? null : new Dictionary<Guid, RecordAllowedDto>(flags ?? new Dictionary<Guid, RecordAllowedDto>())
+            {
+                [declaration.Id] = loaded[declaration.Id],
+            };
+        }
+
+        Open(declaration);
+    }
 
     private void Open(RecordResponse? declaration)
     {

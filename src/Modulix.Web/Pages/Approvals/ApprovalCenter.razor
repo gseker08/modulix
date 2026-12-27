@@ -155,7 +155,7 @@
                                 @if (step.IsEscalated && step.Status == "Active") { <span class="badge stage-onhold">@Texts.Get("approvals.center.escalated")@(step.EscalationName is { } target ? $" · {target}" : null)</span> }
                                 @if (step.OnBehalfOfName is { } principal) { <small>@Texts.Get("approvals.center.onBehalfOf", principal)</small> }
                                 @if (!string.IsNullOrWhiteSpace(step.Comment)) { <p>@step.Comment</p> }
-                                @if (step.Status == "Active" && Session.Can(CoreAccess.ManageApprovals) && options is not null)
+                                @if (step.Status == "Active" && detail.CanReassign && options is not null)
                                 {
                                     <div class="inline-form">
                                         <select class="form-select" aria-label="@Texts.Get("approvals.center.newApprover")" @bind="reassignTo">

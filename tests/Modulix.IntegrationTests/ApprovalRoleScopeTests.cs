@@ -283,6 +283,11 @@ public class ApprovalRoleScopeTests(ModulixApiFactory factory) : IClassFixture<M
         // Yönetici izni hepsini göstermeye devam eder; yeniden atama ayrıca kapsam ister.
         ApprovalRequestDto seen = await GetAsync<ApprovalRequestDto>(narrow, $"/api/approvals/requests/{opened.Id}");
         ReassignApprovalStepRequest reassign = new(seen.Steps[0].Id, s.Outsider.Id, null, seen.Version);
+
+        // Ayrıntıdaki CanReassign bayrağı yazma kararıyla aynıdır; yönetim izni olmayan talep sahibinde kapalıdır.
+        Assert.False(seen.CanReassign);
+        Assert.True((await GetAsync<ApprovalRequestDto>(wide, $"/api/approvals/requests/{opened.Id}")).CanReassign);
+        Assert.False((await GetAsync<ApprovalRequestDto>(requester, $"/api/approvals/requests/{opened.Id}")).CanReassign);
         Assert.Equal(HttpStatusCode.Forbidden, (await narrow.PostAsJsonAsync($"/api/approvals/requests/{opened.Id}/reassign", reassign)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await wide.PostAsJsonAsync($"/api/approvals/requests/{opened.Id}/reassign", reassign)).StatusCode);
     }

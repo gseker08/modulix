@@ -227,6 +227,15 @@ public sealed class RecordResult<T>
     public static RecordResult<T> Fail(RecordError error) => new(default, error);
 }
 
+/// <summary>
+/// Okunabilen bir kayıtta oturum sahibinin güncelleme ve silme yapıp yapamayacağı (arayüz düğmeleri için). Yetki vermez: karar yazmada yeniden verilir.
+/// </summary>
+public sealed record RecordAllowedActions(Guid Id, bool CanUpdate, bool CanDelete)
+{
+    /// <summary>Tek istekte sorulabilecek en çok kayıt.</summary>
+    public const int MaxIds = 100;
+}
+
 /// <summary>Kayıtlara erişimin tek yolu. Adımlar: tenant → lisans → yetki → veri kapsamı → doğrulama → kayıt → audit → olay.</summary>
 public interface IRecordPipeline
 {
@@ -240,6 +249,14 @@ public interface IRecordPipeline
         GetAsync(record, cancellationToken);
 
     Task<RecordResult<RecordPage>> QueryAsync(RecordQuery query, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Verilen kayıtlarda izin verilen yazma işlemleri (izin, veri ve şirket kapsamı, satır kuralı, lisans). Okunamayan ve var olmayan kayıt sonuçta
+    /// yer almaz. Uygulamayan boru hattı hiçbir kayıt bildirmez.
+    /// </summary>
+    Task<RecordResult<IReadOnlyList<RecordAllowedActions>>> GetAllowedAsync(
+        string entityKey, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult(RecordResult<IReadOnlyList<RecordAllowedActions>>.Ok([]));
 
     Task<RecordResult<RecordData>> CreateAsync(RecordCommand command, CancellationToken cancellationToken);
 
@@ -330,6 +347,14 @@ public interface IRecordStore
     Task<bool> IsInOwnerScopeAsync(
         RecordData record, IReadOnlySet<Guid> owners, Authorization.RecordScopeOperation operation, CancellationToken cancellationToken) =>
         IsInOwnerScopeAsync(record, owners, cancellationToken);
+
+    /// <summary>
+    /// Kapsam kapısının ayıramadığı satır kuralı (ör. okuma kapsamını genişleten sürücü bağı yazma vermez): depo <see cref="UpdateAsync"/> ve
+    /// <see cref="DeleteAsync"/> içinde uyguladığı kuralın aynısını burada bildirir (<see cref="IRecordPipeline.GetAllowedAsync"/>).
+    /// <paramref name="operation"/> Update ya da Delete'tir. Varsayılan iyimserdir: yazmada kendi 403 kuralı olan ama bunu ezmeyen depoda
+    /// bayrak true dönebilir; bayrak yalnız arayüz içindir, karar her zaman yazma yolunda verilir. Bayrağı kullanan ekranın deposu ezmelidir.
+    /// </summary>
+    Task<bool> AllowsRowWriteAsync(Guid id, RecordOperation operation, CancellationToken cancellationToken) => Task.FromResult(true);
 
     /// <summary>Sahip kapsamlı kayıt paylaşılabilir mi (ADR-0069)? Hayır diyen tür paylaşılamaz ve paylaşım satırları okunmaz.</summary>
     bool SupportsSharing => true;

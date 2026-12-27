@@ -7,6 +7,7 @@ using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Events;
+using Modulix.Core.Modules;
 
 namespace Modulix.Core.Records;
 
@@ -39,7 +40,8 @@ public sealed class RecordPipeline(
     ClosedFeatureFields? closedFields = null,
     IRecordShareResolver? shares = null,
     IRecordShareCleanup? shareCleanup = null,
-    IRecordAttachmentMover? attachments = null) : IRecordPipeline
+    IRecordAttachmentMover? attachments = null,
+    IModuleLicense? license = null) : IRecordPipeline
 {
     public Task<RecordResult<RecordData>> GetAsync(RecordRef record, CancellationToken cancellationToken) =>
         ReadOneAsync(record, ignoreOwnerScope: false, cancellationToken);
@@ -67,6 +69,54 @@ public sealed class RecordPipeline(
         }
 
         return RecordResult<RecordData>.Ok(Present(data, hidden, custom));
+    }
+
+    public async Task<RecordResult<IReadOnlyList<RecordAllowedActions>>> GetAllowedAsync(
+        string entityKey, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var (gate, tenant, store) = await AuthorizeAsync<IReadOnlyList<RecordAllowedActions>>(entityKey, RecordOperation.Read, cancellationToken);
+        if (gate is not null)
+        {
+            return gate;
+        }
+
+        if (ids.Count > RecordAllowedActions.MaxIds)
+        {
+            return Invalid<IReadOnlyList<RecordAllowedActions>>([new RecordFieldError("ids", ServerMessages.Record.TooManyIds(RecordAllowedActions.MaxIds))]);
+        }
+
+        // Yazma işlemlerinin geçtiği kapıların aynısı: tür izni (ve salt okunur oturum), lisans evresi, kayıt başına kapsam ve satır kuralı.
+        bool writable = license is null || !await IsModuleReadOnlyAsync(license, tenant!.TenantId, store!, cancellationToken);
+        bool mayUpdate = writable && (await AuthorizeAsync<bool>(entityKey, RecordOperation.Update, cancellationToken)).Gate is null;
+        bool mayDelete = writable && (await AuthorizeAsync<bool>(entityKey, RecordOperation.Delete, cancellationToken)).Gate is null;
+
+        var allowed = new List<RecordAllowedActions>(ids.Count);
+        foreach (Guid id in ids.Distinct())
+        {
+            var data = await store!.FindAsync(id, cancellationToken);
+            if (data is null || !await InScopeAsync(tenant!, store, data, RecordScopeOperation.Read, cancellationToken))
+            {
+                continue;
+            }
+
+            bool canUpdate = mayUpdate
+                && await InScopeAsync(tenant!, store, data, RecordScopeOperation.Update, cancellationToken)
+                && await store.AllowsRowWriteAsync(id, RecordOperation.Update, cancellationToken);
+            bool canDelete = mayDelete
+                && await InScopeAsync(tenant!, store, data, RecordScopeOperation.Delete, cancellationToken)
+                && await store.AllowsRowWriteAsync(id, RecordOperation.Delete, cancellationToken);
+            allowed.Add(new RecordAllowedActions(id, canUpdate, canDelete));
+        }
+
+        return RecordResult<IReadOnlyList<RecordAllowedActions>>.Ok(allowed);
+    }
+
+    /// <summary>Kayıt türünün modülü lisans süresi bittiği için salt okunur mu (ADR-0028)? Yazma uçları ve izin sorgusu bunu kullanır.</summary>
+    public static async Task<bool> IsModuleReadOnlyAsync(
+        IModuleLicense license, Guid tenantId, IRecordStore store, CancellationToken cancellationToken)
+    {
+        IReadOnlyDictionary<string, ModuleLicenseInfo> licenses = await license.GetAsync(tenantId, cancellationToken);
+        return licenses.TryGetValue(AccessKeys.ModuleOf(store.FeatureKey), out ModuleLicenseInfo? info) && info.Phase == EntitlementPhase.ReadOnly;
     }
 
     public async Task<RecordResult<RecordPage>> QueryAsync(RecordQuery query, CancellationToken cancellationToken)

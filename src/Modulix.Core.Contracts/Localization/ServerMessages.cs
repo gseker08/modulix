@@ -137,6 +137,9 @@ public static class ServerMessages
         public static ServerMessage TooManyFilters(int max) =>
             ServerMessage.Of("server.record.too-many-filters", "En fazla {0} filtre verilebilir.", max);
 
+        public static ServerMessage TooManyIds(int max) =>
+            ServerMessage.Of("server.record.too-many-ids", "En fazla {0} kayıt kimliği verilebilir.", max);
+
         public static ServerMessage FilterDenied => ServerMessage.Of("server.record.filter-denied", "Bu alana göre süzme yetkiniz yok.");
 
         public static ServerMessage SortDenied => ServerMessage.Of("server.record.sort-denied", "Bu alana göre sıralama yetkiniz yok.");
