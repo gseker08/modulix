@@ -1,4 +1,5 @@
 using System.Globalization;
+using Modulix.Shared.Hr;
 using Modulix.Shared.Records;
 
 namespace Modulix.Web.Services;
@@ -44,7 +45,6 @@ public static class PayrollLabels
     public const string ItemUrl = "/api/records/hr.payroll-line-item";
     public const string CardUrl = "/api/records/hr.salary-card";
     public const string SetUrl = "/api/records/hr.payroll-parameter-set";
-    public const string EmployeeUrl = "/api/records/hr.employee";
 
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -80,12 +80,12 @@ public static class PayrollLabels
 
     public static decimal Decimal(RecordResponse record, string field) => record.Values[field]?.GetValue<decimal>() ?? 0m;
 
-    /// <summary>Çalışan seçim listesi (ad, kimlik); bordro kullanıcısı çalışan okuma iznine sahiptir.</summary>
+    /// <summary>Çalışan seçim listesi (ad, kimlik), ayrılanlar dahil; rehber ucundan gelir (ADR-0082), bordro kullanıcısının kart kapsamına bağlı değildir.</summary>
     public static async Task<List<(Guid Id, string Name)>> LoadEmployeesAsync(ApiClient api)
     {
-        var result = await api.GetAsync<RecordPageResponse>($"{EmployeeUrl}?page=1&pageSize=200&sort=name");
+        var result = await api.GetAsync<HrDirectoryPageDto>($"{HrLabels.DirectoryUrl}?page=1&pageSize=200&includeFormer=true");
         return result.Value is { } page
-            ? [.. page.Items.Select(e => (e.Id, HrLabels.Name(e)))]
+            ? [.. page.Items.Select(e => (e.Id, e.FullName))]
             : [];
     }
 }

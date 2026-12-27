@@ -191,6 +191,31 @@ public class TeamRoleTests(ModulixApiFactory factory) : IClassFixture<ModulixApi
         Assert.Contains(entries, a => a.Changes.Contains("Denetlenen rol", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Team_role_is_shown_as_inherited_from_the_team_and_is_not_a_direct_role()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var team = await CreateTeamAsync(admin, "Destek ekibi");
+        var role = await CreateRoleAsync(admin, "Ekipten gelen", [CompaniesRead], RoleAssignLevel.Team);
+        await PutRolesAsync(admin, team.Id, role.Id);
+        await SetMembersAsync(admin, team.Id, s.MemberMembershipId);
+
+        var card = (await admin.GetFromJsonAsync<UserDto>($"/api/users/{s.MemberMembershipId}"))!;
+        Assert.Empty(card.Roles);
+        Assert.False(card.IsAdministrator);
+        var inherited = Assert.Single(card.InheritedRoles!);
+        Assert.Equal((role.Id, UserRoleSourceKind.Team, "Destek ekibi"), (inherited.Id, inherited.Source, inherited.SourceName));
+
+        var access = (await admin.GetFromJsonAsync<UserAccessDto>($"/api/users/{s.MemberMembershipId}/access"))!;
+        var source = Assert.Single(access.Roles!);
+        Assert.Equal((UserRoleSourceKind.Team, "Destek ekibi"), (source.Source, source.SourceName));
+        Assert.Null(source.ViaBusinessUnit);
+        var grant = Assert.Single(access.Permissions.Single(p => p.Key == CompaniesRead).GrantedBy);
+        Assert.Equal(UserRoleSourceKind.Team, grant.Source);
+        Assert.Null(grant.ViaBusinessUnit);
+    }
+
     private static Task<HttpResponseMessage> PutRolesAsync(HttpClient client, Guid teamId, params Guid[] roleIds) =>
         client.PutAsJsonAsync($"/api/teams/{teamId}/roles", new SetTeamRolesRequest(roleIds));
 

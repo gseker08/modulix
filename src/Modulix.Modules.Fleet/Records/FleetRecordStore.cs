@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
@@ -11,9 +12,11 @@ namespace Modulix.Modules.Fleet.Records;
 /// <summary>
 /// Filo kayıt depolarının ortak kalıbı (diğer modüllerdeki kayıt deposu ile aynı sözleşme). Alt sınıf yalnızca anahtarı, izinleri,
 /// alan listesini, filtreleri, sıralamayı ve aramayı verir. Kaydetmez: boru hattı kaydı, audit'i ve olayı tek seferde yazar.
-/// Tenant filtresi ve RLS <see cref="IModuleData"/> üzerinden uygulanır.
+/// Tenant filtresi ve RLS <see cref="IModuleData"/> üzerinden uygulanır. Veri kapsamı (<see cref="FleetOwnerScope"/>, ADR-0080): araç kendi
+/// sorumlusuyla, bakım aracıyla süzülür (<see cref="OwnerScopeKey"/>). Sürücü bağı yalnız okumayı genişlettiği için güncelleme ve silmede
+/// depo yazma kuralını ayrıca sorar.
 /// </summary>
-internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : IRecordStore
+internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : IRecordStore, IRecordWriteGuard
     where TEntity : FleetEntity, new()
 {
     private static readonly IReadOnlyDictionary<string, RecordFilter<TEntity>> NoFilters = new Dictionary<string, RecordFilter<TEntity>>();
@@ -24,6 +27,58 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
 
     /// <summary>Lisans kontrolü modül düzeyindedir: modül tenant için açıksa tüm kayıtları kullanılabilir.</summary>
     public string FeatureKey => EntityKey;
+
+    /// <summary>Veri kapsamının çözüldüğü kayıt türü (alt kayıtta üst tür).</summary>
+    protected abstract string OwnerScopeKey { get; }
+
+    string? IRecordStore.OwnerField => OwnerScopeKey == EntityKey ? Field.OwnerName : null;
+
+    bool IRecordStore.UsesOwnerScope => true;
+
+    string IRecordStore.ScopeEntityKey => OwnerScopeKey;
+
+    Task<bool> IRecordStore.IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        IsInScopeAsync(record, owners, cancellationToken);
+
+    /// <summary>Kayıt (henüz kaydedilmemiş olabilir) kapsamda mı?</summary>
+    protected abstract Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken);
+
+    /// <summary>Listeye kapsamı sorguda uygular (sayfalama ve toplam doğru kalır).</summary>
+    protected abstract Task<IQueryable<TEntity>> ScopeToOwnersAsync(
+        IQueryable<TEntity> source, IReadOnlySet<Guid> owners, CancellationToken cancellationToken);
+
+    /// <summary><c>ownerId</c> süzgeci; sorumlusu olmayan türde <c>null</c> (bilinmeyen süzgeç).</summary>
+    protected virtual IQueryable<TEntity>? FilterByOwner(IQueryable<TEntity> source, Guid ownerId) => null;
+
+    /// <summary>
+    /// Kaydın güncelleme kapsamında yazılabilir mi? Güncelleme ve silmeyi boru hattı denetler; depo bunu dosya/not yazmada ve alt kayıt
+    /// oluştururken sorar.
+    /// </summary>
+    protected abstract Task<bool> CanWriteAsync(TEntity entity, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Kayıt silme kapsamında mı? Sürücü bağı boru hattının silme kapısını da genişlettiği için depo yalnız sahibe bakar. Alt kayıtta silme üst
+    /// kaydın güncellemesidir; varsayılan budur.
+    /// </summary>
+    protected virtual Task<bool> CanDeleteAsync(TEntity entity, CancellationToken cancellationToken) => CanWriteAsync(entity, cancellationToken);
+
+    /// <summary>Alt kayıt: oluştururken de üst kaydın güncelleme kapsamı denetlenir.</summary>
+    protected virtual bool ChecksScopeOnCreate => false;
+
+    /// <summary>
+    /// Sürücü bağı boru hattının atama denetimini genişlettiği için (araç) yeni sorumlunun atama kapsamında olduğu ayrıca denetlenir.
+    /// </summary>
+    protected virtual bool ChecksNewOwner => false;
+
+    /// <summary>
+    /// Kayda bağlı yan yazma (dosya ve not, ADR-0040): tür izninden ve okuma kapsamından sonra satırın güncelleme kapsamı da aranır. Kayıt
+    /// bulunamazsa karar okuma denetimine kalır.
+    /// </summary>
+    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken) =>
+        await Data.Set<TEntity>().AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is { } entity
+            && !await CanWriteAsync(entity, cancellationToken)
+            ? ServerMessages.Record.PermissionDenied
+            : null;
 
     protected abstract string ReadPermission { get; }
 
@@ -91,6 +146,11 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
     {
         var (queryFilters, sort) = SplitSort(query.Filters);
         var source = ApplyFilters(Data.Set<TEntity>().AsNoTracking(), queryFilters);
+        if (query.Owners is { } owners)
+        {
+            source = await ScopeToOwnersAsync(source, owners, cancellationToken);
+        }
+
         if (query.Search is { } term)
         {
             source = Search(source, term);
@@ -124,6 +184,11 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
         }
 
         await ApplyAsync(entity, values, isNew: true, cancellationToken);
+        if (FieldsByName.TryGetValue(Field.OwnerName, out var owner) && owner.Read(entity) is null)
+        {
+            owner.Write(entity, await context.DefaultOwnerAsync(cancellationToken));
+        }
+
         Data.Set<TEntity>().Add(entity);
         return ToData(entity);
     }
@@ -141,9 +206,11 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
             return null;
         }
 
+        await EnsureCanWriteAsync(entity, cancellationToken);
         EnsureVersion(entity, expectedVersion);
         var before = ToData(entity).Values;
         await ApplyAsync(entity, values, isNew: false, cancellationToken);
+        await EnsureNewOwnerAsync(before, ToData(entity).Values, cancellationToken);
         if (!JsonNode.DeepEquals(before, ToData(entity).Values))
         {
             entity.Touch();
@@ -165,10 +232,37 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
             return false;
         }
 
+        if (!await CanDeleteAsync(entity, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+
         EnsureVersion(entity, expectedVersion);
         await BeforeDeleteAsync(entity, cancellationToken);
         Data.Set<TEntity>().Remove(entity);
         return true;
+    }
+
+    private async Task EnsureCanWriteAsync(TEntity entity, CancellationToken cancellationToken)
+    {
+        if (!await CanWriteAsync(entity, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+    }
+
+    private async Task EnsureNewOwnerAsync(JsonObject before, JsonObject after, CancellationToken cancellationToken)
+    {
+        if (!ChecksNewOwner || JsonNode.DeepEquals(before[Field.OwnerName], after[Field.OwnerName])
+            || await FleetOwnerScope.OwnersAsync(context.Access, RecordScopeOperation.Assign, cancellationToken) is not { } owners)
+        {
+            return;
+        }
+
+        if (after[Field.OwnerName] is not { } node || !owners.Contains(Guid.Parse(node.GetValue<string>())))
+        {
+            throw new RecordValidationException([new RecordFieldError(Field.OwnerName, ServerMessages.Record.OwnerOutOfScope)]);
+        }
     }
 
     /// <summary>Kayıt silinmeden önce (bağlı kayıtları denetlemek ya da kaldırmak için).</summary>
@@ -228,6 +322,22 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
         var errors = new List<RecordFieldError>();
         foreach (var (name, value) in filters)
         {
+            if (name == Field.OwnerName && OwnerScopeKey == EntityKey)
+            {
+                // "me" isteği yapan kullanıcıdır.
+                Guid? owner = string.Equals(value, "me", StringComparison.OrdinalIgnoreCase) ? context.CurrentUserId : FilterValue.Id(value);
+                if (owner is { } ownerId && FilterByOwner(source, ownerId) is { } owned)
+                {
+                    source = owned;
+                }
+                else
+                {
+                    errors.Add(new RecordFieldError(name, ServerMessages.Validation.InvalidFilterValue));
+                }
+
+                continue;
+            }
+
             if (!Filters.TryGetValue(name, out var filter))
             {
                 errors.Add(new RecordFieldError(name, ServerMessages.Validation.UnknownFilter));
@@ -286,7 +396,9 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
                 continue;
             }
 
-            if (field.Exists is { } exists && value is Guid id && !await exists(context, id, cancellationToken))
+            // Değişmeyen sorumlu yeniden denetlenmez: sonradan devre dışı kalmış olabilir (oku-değiştir-yaz PUT'u geçerli kalır).
+            var sameOwner = !isNew && name == Field.OwnerName && value is Guid current && field.Read(entity)?.GetValue<string>() == current.ToString();
+            if (!sameOwner && field.Exists is { } exists && value is Guid id && !await exists(context, id, cancellationToken))
             {
                 // Başka tenant'ın kaydı da "bulunamadı" sayılır; varlığı belli edilmez.
                 errors.Add(new RecordFieldError(name, field.NotFoundMessage ?? ServerMessages.Record.NotFound));
@@ -312,6 +424,12 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
+        }
+
+        // Üst kayıt okunamıyorsa yukarıda "bulunamadı" verildi; okunup güncellenemiyorsa 403.
+        if (isNew && ChecksScopeOnCreate && !await CanWriteAsync(entity, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
         }
 
         await AppliedAsync(entity, values, isNew, cancellationToken);

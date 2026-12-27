@@ -13,13 +13,32 @@ public enum UserStatus
     Invited = 3,
 }
 
-public sealed record UserRoleDto(Guid Id, string Name, bool IsSystem, string? ViaBusinessUnit = null);
+/// <summary>Rolün kullanıcıya nereden geldiği (ADR-0026, ADR-0068).</summary>
+public enum UserRoleSourceKind
+{
+    Direct = 0,
+    Department = 1,
+    Team = 2,
+    DepartmentTeam = 3,
+}
 
 /// <summary>
-/// Kullanıcının etkin rolü ve kaynağı (ADR-0026): <see cref="ViaBusinessUnit"/> boşsa kullanıcıya doğrudan atanmıştır, doluysa
-/// o departmandan gelir. <see cref="Scope"/> rolün kayıt kapsamıdır.
+/// Rol ve kaynağı. <see cref="SourceName"/> kaynak departman ya da ekip adıdır; doğrudan atamada ve işlemi yapanın göremediği
+/// departmanda boştur.
 /// </summary>
-public sealed record UserRoleSourceDto(Guid Id, string Name, bool IsSystem, RecordScope Scope, string? ViaBusinessUnit);
+public sealed record UserRoleDto(
+    Guid Id, string Name, bool IsSystem, string? ViaBusinessUnit = null, UserRoleSourceKind Source = UserRoleSourceKind.Direct, string? SourceName = null);
+
+/// <summary>Devralınan (doğrudan atanmamış) rol; salt okunurdur, atama isteğine girmez.</summary>
+public sealed record InheritedRoleDto(Guid Id, string Name, UserRoleSourceKind Source, string? SourceName);
+
+/// <summary>
+/// Kullanıcının etkin rolü ve kaynağı (ADR-0026): kaynağı <see cref="Source"/> söyler, <see cref="ViaBusinessUnit"/> yalnızca
+/// departman kaynaklarında doludur. <see cref="Scope"/> rolün kayıt kapsamıdır.
+/// </summary>
+public sealed record UserRoleSourceDto(
+    Guid Id, string Name, bool IsSystem, RecordScope Scope, string? ViaBusinessUnit,
+    UserRoleSourceKind Source = UserRoleSourceKind.Direct, string? SourceName = null);
 
 /// <summary>Kuruluşun bir üyesi. Kimlik <see cref="MembershipId"/>'dir; işlemler bu kimlikle yapılır.</summary>
 public sealed record UserDto(
@@ -39,7 +58,8 @@ public sealed record UserDto(
     Guid? ManagerMembershipId = null,
     string? ManagerName = null,
     Guid? PositionId = null,
-    string? PositionName = null)
+    string? PositionName = null,
+    IReadOnlyList<InheritedRoleDto>? InheritedRoles = null)
 {
     public bool IsAdministrator => Roles.Any(r => r.IsSystem);
 }

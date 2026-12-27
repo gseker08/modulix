@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Modulix.Shared.Records;
 
@@ -5,7 +6,8 @@ namespace Modulix.Api.Development.Demo;
 
 /// <summary>
 /// İK bordro örnek verisi: yılın mevzuat parametre seti (şablondan), her çalışana ücret kartı (unvana göre brüt; biri asgari ücretli,
-/// biri net ücretli) ve üç bordro dönemi: iki ay öncesi ve geçen ay kilitli (kesinleşmiş), bu ay hesaplanmış taslak (iki satırda prim eki).
+/// biri net ücretli) ve üç bordro dönemi: iki ay öncesi ve geçen ay kilitli (kesinleşmiş; eskisi
+/// toplu ödenmiş, yenisi kısmen ödenmiş), bu ay hesaplanmış taslak (iki satırda prim eki).
 /// İK bölümünün oluşturduğu çalışanları kullanır.
 /// </summary>
 public sealed class PayrollDemoPart : IDemoSeedPart
@@ -87,8 +89,70 @@ public sealed class PayrollDemoPart : IDemoSeedPart
 
             long version = (await hr.GetAsync($"/api/records/{PeriodKey}/{periodId}", ct))!["version"]!.GetValue<long>();
             await hr.PostAsync($"{Api}/periods/{periodId}/lock", new { version }, ct);
+            await PayAsync(context, hr, periodId, months[i], partial: i > 0, ct);
         }
     }
+
+    /// <summary>
+    /// Kilitli dönemi bankadan öder: toplu (bütün kalanlar) ya da kısmi (çalışanların yarısına kalanın tamamı, birine yarısı). Kimse kendi satırını
+    /// ödeyemez: İK uzmanının satırı varsa firma yöneticisi öder; onun da satırı varsa kendi satırı dışındakiler seçilir.
+    /// </summary>
+    private static async Task PayAsync(DemoSeedContext context, DemoApi hr, Guid periodId, DateOnly month, bool partial, CancellationToken ct)
+    {
+        string url = $"{Api}/periods/{periodId}";
+        DemoApi payer = hr;
+        JsonNode status = (await payer.GetAsync($"{url}/payment", ct))!;
+        if (HasOwnDue(status) && payer != context.Api)
+        {
+            JsonNode adminStatus = (await context.Api.GetAsync($"{url}/payment", ct))!;
+            if (!HasOwnDue(adminStatus))
+            {
+                (payer, status) = (context.Api, adminStatus);
+            }
+        }
+
+        List<(Guid LineId, decimal Remaining)> due = [.. status["lines"]!.AsArray()
+            .Where(l => !l!["isOwn"]!.GetValue<bool>() && l["remaining"]!.GetValue<decimal>() > 0m)
+            .Select(l => (l!["lineId"]!.GetValue<Guid>(), l["remaining"]!.GetValue<decimal>()))];
+        if (due.Count == 0)
+        {
+            return;
+        }
+
+        object[]? lines = null;
+        if (partial)
+        {
+            int full = due.Count / 2;
+            lines = [.. due.Take(full).Select(l => new { lineId = l.LineId, amount = l.Remaining }),
+                new { lineId = due[full].LineId, amount = Math.Max(Math.Round(due[full].Remaining / 2m, 2), 0.01m) }];
+        }
+        else if (HasOwnDue(status))
+        {
+            lines = [.. due.Select(l => new { lineId = l.LineId, amount = l.Remaining })];
+        }
+
+        // Ödeme günü izleyen ayın beşidir; henüz gelmediyse bugün.
+        DateOnly today = DateOnly.Parse(status["today"]!.GetValue<string>(), CultureInfo.InvariantCulture);
+        DateOnly payDay = month.AddMonths(1).AddDays(4);
+        try
+        {
+            await payer.PostAsync($"{url}/payments", new
+            {
+                version = status["version"]!.GetValue<long>(),
+                paidOn = (payDay > today ? today : payDay).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                method = "bank",
+                lines,
+            }, ct);
+        }
+        catch (DemoSeedException exception)
+        {
+            // Ödeme yazılamazsa örnek dönem ödenmemiş kalır; veri yüklemesi sürer.
+            context.Services.GetRequiredService<ILogger<PayrollDemoPart>>().LogWarning("Örnek bordro ödemesi yazılamadı: {Reason}", exception.Message);
+        }
+    }
+
+    private static bool HasOwnDue(JsonNode status) =>
+        status["lines"]!.AsArray().Any(l => l!["isOwn"]!.GetValue<bool>() && l["remaining"]!.GetValue<decimal>() > 0m);
 
     /// <summary>Yılın parametre seti yoksa mevzuat şablonundan oluşturur; asgari brüt ücreti döner.</summary>
     private static async Task<decimal> EnsureParameterSetAsync(DemoApi api, int year, CancellationToken ct)

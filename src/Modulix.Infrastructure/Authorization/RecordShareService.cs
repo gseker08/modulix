@@ -202,7 +202,7 @@ internal sealed class RecordShareService(
         }
 
         // Alt kayıt türü ana kaydın paylaşımını izler; ayrıca paylaşılamaz. Sahip kapsamı olmayan tür de paylaşılamaz (kapsamı genişletecek bir şey yok).
-        if (store.ScopeEntityKey != store.EntityKey || !store.UsesOwnerScope)
+        if (store.ScopeEntityKey != store.EntityKey || !store.UsesOwnerScope || !store.SupportsSharing)
         {
             return Gate.Fail(new RecordError(
                 RecordErrorCode.ValidationFailed, ServerMessages.RecordShare.NotShareable,

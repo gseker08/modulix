@@ -24,17 +24,18 @@ internal static class PayrollPaymentEndpoints
             PayrollEndpoints.Respond(await workflow.GenerateJournalsAsync(id, ct)))
             .RequirePermission(HrModule.Permissions.PayrollManage);
 
-        group.MapPost("/periods/{id:guid}/payment", async (Guid id, PayrollPaymentRequest request, IPayrollWorkflow workflow, CancellationToken ct) =>
-            PayrollEndpoints.Respond(await workflow.PayAsync(id, request.Version, request.PaidOn, request.Method, ct)))
+        group.MapPost("/periods/{id:guid}/payments", async (Guid id, PayrollPaymentCreateRequest request, IPayrollWorkflow workflow, CancellationToken ct) =>
+            PayrollEndpoints.Respond(await workflow.PayAsync(id, request.Version, request.PaidOn, request.Method, request.Lines, ct)))
             .RequirePermission(HrModule.Permissions.PayrollManage);
 
-        group.MapPost("/periods/{id:guid}/payment/cancel", async (Guid id, PayrollCancelRequest request, IPayrollWorkflow workflow, CancellationToken ct) =>
-            PayrollEndpoints.Respond(await workflow.CancelPaymentAsync(id, request.Version, request.Reason, ct)))
+        group.MapPost("/periods/{id:guid}/payments/{paymentId:guid}/cancel", async (
+                Guid id, Guid paymentId, PayrollCancelRequest request, IPayrollWorkflow workflow, CancellationToken ct) =>
+            PayrollEndpoints.Respond(await workflow.CancelPaymentAsync(id, paymentId, request.Version, request.Reason, ct)))
             .RequirePermission(HrModule.Permissions.PayrollManage);
 
-        group.MapGet("/periods/{id:guid}/bank-list.csv", async (Guid id, IPayrollWorkflow workflow, CancellationToken ct) =>
+        group.MapGet("/periods/{id:guid}/bank-list.csv", async (Guid id, Guid? paymentId, IPayrollWorkflow workflow, CancellationToken ct) =>
         {
-            RecordResult<PayrollCsvFile> result = await workflow.BankListAsync(id, ct);
+            RecordResult<PayrollCsvFile> result = await workflow.BankListAsync(id, paymentId, ct);
             return result.IsSuccess
                 ? Results.File(result.Value!.Content, "text/csv; charset=utf-8", result.Value.FileName)
                 : RecordProblems.ToProblem(result.Error!);

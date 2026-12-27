@@ -33,6 +33,9 @@ internal sealed partial class TripRecordStore(LogisticsStoreContext context) : L
     protected override Task<bool> CanWriteAsync(Trip entity, CancellationToken cancellationToken) =>
         LogisticsOwnerScope.OwnsAsync(Context.Access, EntityKey, entity.OwnerId, RecordScopeOperation.Update, cancellationToken);
 
+    protected override Task<bool> CanDeleteAsync(Trip entity, CancellationToken cancellationToken) =>
+        LogisticsOwnerScope.OwnsAsync(Context.Access, EntityKey, entity.OwnerId, RecordScopeOperation.Delete, cancellationToken);
+
     protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         (record.Values[Field.OwnerName] is { } owner && owners.Contains(Guid.Parse(owner.GetValue<string>())))
         || await LogisticsOwnerScope.Restrict(Context, Context.ScopedSet<Trip>().Where(t => t.Id == record.Id), owners)

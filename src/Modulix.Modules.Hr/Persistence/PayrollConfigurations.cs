@@ -63,6 +63,8 @@ internal sealed class PayrollPeriodConfiguration : IEntityTypeConfiguration<Payr
         builder.Property(p => p.CancelReason).HasMaxLength(PayrollPeriod.CancelReasonMaxLength);
         builder.Property(p => p.PaymentMethod).HasMaxLength(10).IsUnicode(false);
         builder.Property(p => p.PaymentUndoReason).HasMaxLength(PayrollPeriod.CancelReasonMaxLength);
+        // Veritabanı varsayılanı şart: yayın sırasında eski sürüm sütunu vermeden satır ekler.
+        builder.Property(p => p.PaymentRevision).HasDefaultValue(0);
         builder.ToTable(t => t.HasCheckConstraint("CK_PayrollPeriods_Month", "[Month] BETWEEN 1 AND 12"));
 
         builder.HasOne<PayrollParameterSet>().WithMany().HasForeignKey(p => new { p.TenantId, p.ParameterSetId })
@@ -124,5 +126,42 @@ internal sealed class PayrollLineItemConfiguration : IEntityTypeConfiguration<Pa
         builder.HasOne<PayrollLine>().WithMany().HasForeignKey(i => new { i.TenantId, i.LineId })
             .HasPrincipalKey(l => new { l.TenantId, l.Id }).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(i => new { i.TenantId, i.LineId }).HasDatabaseName("IX_PayrollLineItems_Line");
+    }
+}
+
+internal sealed class PayrollPaymentConfiguration : IEntityTypeConfiguration<PayrollPayment>
+{
+    public void Configure(EntityTypeBuilder<PayrollPayment> builder)
+    {
+        HrCompanyTables.ConfigureCommon(builder, "PayrollPayments");
+        builder.Property(p => p.Method).HasMaxLength(10).IsUnicode(false).IsRequired();
+        builder.Property(p => p.Status).HasMaxLength(20).IsUnicode(false).IsRequired();
+        builder.Property(p => p.CancelReason).HasMaxLength(PayrollPeriod.CancelReasonMaxLength);
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_PayrollPayments_Method", "[Method] IN ('bank','cash')");
+            t.HasCheckConstraint("CK_PayrollPayments_Status", "[Status] IN ('active','cancelled')");
+        });
+
+        builder.HasOne<PayrollPeriod>().WithMany().HasForeignKey(p => new { p.TenantId, p.PeriodId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(p => new { p.TenantId, p.PeriodId, p.Status }).HasDatabaseName("IX_PayrollPayments_Period");
+    }
+}
+
+internal sealed class PayrollPaymentLineConfiguration : IEntityTypeConfiguration<PayrollPaymentLine>
+{
+    public void Configure(EntityTypeBuilder<PayrollPaymentLine> builder)
+    {
+        HrCompanyTables.ConfigureCommon(builder, "PayrollPaymentLines");
+        builder.Property(l => l.Amount).HasPrecision(18, 2);
+        builder.ToTable(t => t.HasCheckConstraint("CK_PayrollPaymentLines_Amount", "[Amount] > 0"));
+
+        builder.HasOne<PayrollPayment>().WithMany().HasForeignKey(l => new { l.TenantId, l.PaymentId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<PayrollLine>().WithMany().HasForeignKey(l => new { l.TenantId, l.PayrollLineId })
+            .HasPrincipalKey(p => new { p.TenantId, p.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(l => new { l.TenantId, l.PaymentId, l.PayrollLineId }).IsUnique().HasDatabaseName("UX_PayrollPaymentLines_PaymentLine");
+        builder.HasIndex(l => new { l.TenantId, l.PeriodId }).HasDatabaseName("IX_PayrollPaymentLines_Period");
     }
 }

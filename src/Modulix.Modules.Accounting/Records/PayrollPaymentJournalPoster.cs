@@ -22,7 +22,7 @@ internal static class PayrollPaymentMessages
 
 /// <summary>
 /// Bordro maaş ödemesi fişi (İK sözleşmesi, ADR-0063 dilim 4): borç ödenecek ücretler (335), alacak banka (102) ya da kasa (100); eşlemeler güncel
-/// ayarlardan okunur. Atlama koşulları tahakkuk fişiyle aynıdır. Kaynak <c>payroll-payment</c>, kaynak kimliği dönem kimliği; aynı dönem için ikinci
+/// ayarlardan okunur. Atlama koşulları tahakkuk fişiyle aynıdır. Kaynak <c>payroll-payment</c>, kaynak kimliği ödeme (eski kayıtta dönem) kimliği; aynı kaynak için ikinci
 /// fiş yazılmaz. Çağıranın işlemi içinde, kaydetmeden yazar.
 /// </summary>
 internal sealed class PayrollPaymentJournalPoster(
@@ -44,6 +44,23 @@ internal sealed class PayrollPaymentJournalPoster(
             entries.FirstOrDefault(e => e.Source == source) is { } entry ? new PayrollJournalRef(entry.Id, entry.Number) : null;
 
         return new PayrollPeriodJournals(true, Ref(JournalEntry.Sources.Payroll), Ref(JournalEntry.Sources.PayrollPayment));
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, PayrollJournalRef>> FindPaymentsAsync(
+        IReadOnlyCollection<Guid> sourceIds, CancellationToken cancellationToken)
+    {
+        if (sourceIds.Count == 0
+            || !await services.GetRequiredService<ICurrentAccess>().IsModuleEnabledAsync(AccountingModule.ModuleKey, cancellationToken))
+        {
+            return new Dictionary<Guid, PayrollJournalRef>();
+        }
+
+        List<Guid> ids = [.. sourceIds];
+        List<JournalEntry> entries = await store.Data.Set<JournalEntry>().AsNoTracking()
+            .Where(e => e.Source == JournalEntry.Sources.PayrollPayment && e.SourceId != null && ids.Contains(e.SourceId.Value)
+                && e.Status == JournalEntry.Statuses.Posted && e.ReversalOfId == null)
+            .ToListAsync(cancellationToken);
+        return entries.GroupBy(e => (Guid)e.SourceId!).ToDictionary(g => g.Key, g => new PayrollJournalRef(g.First().Id, g.First().Number));
     }
 
     public async Task<PayrollJournalResult> PostPaymentAsync(PayrollPaymentJournalRequest request, CancellationToken cancellationToken)
@@ -70,8 +87,9 @@ internal sealed class PayrollPaymentJournalPoster(
             return Skip(AccountingMessages.Journal.PayrollSkippedNoChart);
         }
 
+        Guid sourceId = request.PaymentId ?? request.PeriodId;
         JournalEntry? existing = await store.Data.Set<JournalEntry>().AsNoTracking().FirstOrDefaultAsync(
-            e => e.Source == JournalEntry.Sources.PayrollPayment && e.SourceId == request.PeriodId && e.Status == JournalEntry.Statuses.Posted && e.ReversalOfId == null,
+            e => e.Source == JournalEntry.Sources.PayrollPayment && e.SourceId == sourceId && e.Status == JournalEntry.Statuses.Posted && e.ReversalOfId == null,
             cancellationToken);
         if (existing is not null)
         {
@@ -101,7 +119,7 @@ internal sealed class PayrollPaymentJournalPoster(
         try
         {
             JournalEntry? entry = await AutoJournal.WriteAsync(
-                store, request.CompanyId, request.PaymentDate, JournalEntry.Sources.PayrollPayment, request.PeriodId, request.PeriodLabel,
+                store, request.CompanyId, request.PaymentDate, JournalEntry.Sources.PayrollPayment, sourceId, request.PeriodLabel,
                 PayrollPaymentMessages.Description.Text, [new(payable, request.NetPay, 0m), new(money, 0m, request.NetPay)], cancellationToken);
             return entry is null
                 ? Skip(AccountingMessages.Journal.PayrollSkippedZero)
@@ -113,10 +131,10 @@ internal sealed class PayrollPaymentJournalPoster(
         }
     }
 
-    public async Task<PayrollJournalResult> ReversePaymentAsync(Guid periodId, string reason, CancellationToken cancellationToken)
+    public async Task<PayrollJournalResult> ReversePaymentAsync(Guid sourceId, string reason, CancellationToken cancellationToken)
     {
         List<JournalEntry> entries = await store.Data.Set<JournalEntry>().Include(e => e.Lines)
-            .Where(e => e.Source == JournalEntry.Sources.PayrollPayment && e.SourceId == periodId && e.Status == JournalEntry.Statuses.Posted && e.ReversalOfId == null)
+            .Where(e => e.Source == JournalEntry.Sources.PayrollPayment && e.SourceId == sourceId && e.Status == JournalEntry.Statuses.Posted && e.ReversalOfId == null)
             .ToListAsync(cancellationToken);
         if (entries.Count == 0)
         {

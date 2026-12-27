@@ -9,8 +9,11 @@ namespace Modulix.Modules.Hr.Records;
 internal sealed class HrStoreContext(
     IModuleData data, IChoiceLists choiceLists, ITenantMembers members, ITenantContextAccessor tenant, ICurrentAccess access, HrWorkflowGate gate,
     IBusinessUnitDirectory businessUnits, Modulix.Core.Contracts.Calendar.IHolidayCalendar holidays, Modulix.Core.Contracts.Calendar.ITenantWorkCalendar workCalendar,
-    Modulix.Core.Contracts.Tenancy.ICompanyContextAccessor companies)
+    Modulix.Core.Contracts.Tenancy.ICompanyContextAccessor companies, Modulix.Core.Contracts.Records.IRecordAccess records)
 {
+    /// <summary>Kayıt kapsamı soruları (sahip kümesi; ADR-0082).</summary>
+    public Modulix.Core.Contracts.Records.IRecordAccess Records => records;
+
     /// <summary>İsteğin şirket bağlamı; masraf beyanının şirketi bununla doldurulur ve doğrulanır.</summary>
     public Modulix.Core.Contracts.Tenancy.CompanyContext? Company => companies.Current;
 

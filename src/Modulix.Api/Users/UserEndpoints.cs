@@ -74,7 +74,7 @@ public static class UserEndpoints
     }
 
     /// <summary>
-    /// CSV: ad, e-posta, departman, roller, durum, son giriş. Liste ile aynı süzgeç, kapsam ve sıralama (<see cref="IUserAdministration.ExportAsync"/>);
+    /// CSV: ad, e-posta, departman, doğrudan roller, durum, son giriş, devralınan roller. Liste ile aynı süzgeç, kapsam ve sıralama (<see cref="IUserAdministration.ExportAsync"/>);
     /// sayfalama yoktur. Dışa aktarma denetim kaydına yazılır.
     /// </summary>
     private static async Task<IResult> ExportAsync(
@@ -108,7 +108,19 @@ public static class UserEndpoints
             await localizer.TextAsync("admin.teams.col.roles", ct),
             await localizer.TextAsync("common.field.status", ct),
             await localizer.TextAsync("admin.users.col.lastSignIn", ct),
+            await localizer.TextAsync("admin.users.col.inheritedRoles", ct),
         ]));
+        // Devralınan rolün kaynak etiketi: "Rol (Departman: X)"; görülemeyen departmanın adı yerine genel etiket.
+        var sourceLabels = new Dictionary<RoleSourceKind, string>
+        {
+            [RoleSourceKind.Department] = await localizer.TextAsync("admin.access.viaUnit", ct),
+            [RoleSourceKind.Team] = await localizer.TextAsync("admin.access.viaTeam", ct),
+            [RoleSourceKind.DepartmentTeam] = await localizer.TextAsync("admin.access.viaDepartmentTeam", ct),
+        };
+        var hiddenUnit = await localizer.TextAsync("admin.access.viaParentUnit", ct);
+        string SourceLabel(InheritedRole role) => role.SourceName is { } name
+            ? string.Format(CultureInfo.InvariantCulture, sourceLabels[role.Source], name)
+            : hiddenUnit;
         var statuses = new Dictionary<MembershipStatus, string>
         {
             [MembershipStatus.Active] = await localizer.TextAsync("admin.user-status.active", ct),
@@ -127,6 +139,7 @@ public static class UserEndpoints
                 user.LastSignInAt is { } last
                     ? RegionalTime.ToLocal(last, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
                     : null,
+                string.Join(", ", user.InheritedRoles.Select(r => $"{r.Name} ({SourceLabel(r)})")),
             ]));
         }
 
@@ -288,12 +301,13 @@ public static class UserEndpoints
             return Results.Ok(new UserAccessDto(
                 result.IsAdministrator,
                 await AccessEndpoints.AssignablePermissionsAsync(catalog, access, language, texts, ct),
-                result.Permissions.Select(p => new PermissionGrantDto(p.Key, p.GrantedBy.Select(r => new UserRoleDto(r.Id, r.Name, r.IsSystem, r.ViaBusinessUnit)).ToList())).ToList(),
+                result.Permissions.Select(p => new PermissionGrantDto(p.Key, p.GrantedBy.Select(r => new UserRoleDto(r.Id, r.Name, r.IsSystem, r.ViaBusinessUnit, (Shared.Users.UserRoleSourceKind)r.Source, r.SourceName)).ToList())).ToList(),
                 (Shared.Access.RecordScope)result.Scope,
                 result.Teams,
                 result.BusinessUnit,
                 result.Scopes.Select(s => (Shared.Access.RecordScope)s).ToList(),
-                result.Roles.Select(r => new UserRoleSourceDto(r.Id, r.Name, r.IsSystem, (Shared.Access.RecordScope)r.Scope, r.ViaBusinessUnit)).ToList()));
+                result.Roles.Select(r => new UserRoleSourceDto(
+                    r.Id, r.Name, r.IsSystem, (Shared.Access.RecordScope)r.Scope, r.ViaBusinessUnit, (Shared.Users.UserRoleSourceKind)r.Source, r.SourceName)).ToList()));
         }
         catch (Exception ex) when (ToProblem(ex) is { } problem)
         {
@@ -383,7 +397,8 @@ public static class UserEndpoints
         user.ManagerMembershipId,
         user.ManagerName,
         user.PositionId,
-        user.PositionName);
+        user.PositionName,
+        [.. user.InheritedRoles.Select(r => new InheritedRoleDto(r.Id, r.Name, (Shared.Users.UserRoleSourceKind)r.Source, r.SourceName))]);
 
     // ArgumentException.Message sonuna " (Parameter 'x')" ekler; kullanıcıya yalnızca asıl mesaj gösterilir.
     private static string FieldMessage(ArgumentException ex) =>

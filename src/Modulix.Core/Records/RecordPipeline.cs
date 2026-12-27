@@ -41,7 +41,13 @@ public sealed class RecordPipeline(
     IRecordShareCleanup? shareCleanup = null,
     IRecordAttachmentMover? attachments = null) : IRecordPipeline
 {
-    public async Task<RecordResult<RecordData>> GetAsync(RecordRef record, CancellationToken cancellationToken)
+    public Task<RecordResult<RecordData>> GetAsync(RecordRef record, CancellationToken cancellationToken) =>
+        ReadOneAsync(record, ignoreOwnerScope: false, cancellationToken);
+
+    public Task<RecordResult<RecordData>> GetIgnoringOwnerScopeAsync(RecordRef record, CancellationToken cancellationToken) =>
+        ReadOneAsync(record, ignoreOwnerScope: true, cancellationToken);
+
+    private async Task<RecordResult<RecordData>> ReadOneAsync(RecordRef record, bool ignoreOwnerScope, CancellationToken cancellationToken)
     {
         var (gate, tenant, store) = await AuthorizeAsync<RecordData>(record.EntityKey, RecordOperation.Read, cancellationToken);
         if (gate is not null)
@@ -52,7 +58,9 @@ public sealed class RecordPipeline(
         var hidden = await fieldAccess.GetHiddenFieldsAsync(tenant!, store!.EntityKey, cancellationToken);
         var custom = await CustomFieldsAsync(tenant!, store, cancellationToken);
         var data = await store.FindAsync(record.Id, cancellationToken);
-        if (data is null || !await InScopeAsync(tenant!, store!, data, RecordScopeOperation.Read, cancellationToken))
+        if (data is null || !(ignoreOwnerScope
+                ? InCompanyScope(store, data)
+                : await InScopeAsync(tenant!, store, data, RecordScopeOperation.Read, cancellationToken)))
         {
             // Kapsam dışı kayıt, var olmayan kayıtla aynı cevabı alır; varlığı belli edilmez.
             return NotFound<RecordData>();
@@ -73,7 +81,7 @@ public sealed class RecordPipeline(
         var normalized = query with
         {
             // Kapsam sorguda uygulanır; sayfalama ve toplam sayı doğru kalır.
-            Owners = !store!.UsesOwnerScope ? null : await dataScope.GetOwnersAsync(tenant!, store.ScopeEntityKey, RecordScopeOperation.Read, cancellationToken),
+            Owners = !store!.UsesOwnerScope || query.IgnoreOwnerScope ? null : await dataScope.GetOwnersAsync(tenant!, store.ScopeEntityKey, RecordScopeOperation.Read, cancellationToken),
             // Şirket kapsamı (ADR-0008): şirket kapsamlı depoda yalnızca erişilebilir şirketlerin kayıtları.
             Companies = store.CompanyField is null ? null : CompanyScope(),
             // Çağıranın verdiği paylaşım kimlikleri yok sayılır; yalnızca aşağıda çözücüden doldurulur.
@@ -729,7 +737,7 @@ public sealed class RecordPipeline(
             return true;
         }
 
-        if (await store.IsInOwnerScopeAsync(record, owners, cancellationToken))
+        if (await store.IsInOwnerScopeAsync(record, owners, operation, cancellationToken))
         {
             return true;
         }
@@ -756,7 +764,7 @@ public sealed class RecordPipeline(
 
     // Paylaşım ana kayıtta ya da ana kaydın kimliğini bildiren alt kayıt deposunda uygulanır.
     private static bool SharesApply(IRecordStore store) =>
-        store.ScopeEntityKey == store.EntityKey || store is IParentScopedRecordStore;
+        store.SupportsSharing && (store.ScopeEntityKey == store.EntityKey || store is IParentScopedRecordStore);
 
     private static RecordShareRights ToShareRight(RecordScopeOperation operation) => operation switch
     {

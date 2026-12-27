@@ -4,12 +4,13 @@ using Modulix.Core.Contracts.SharedRecords;
 namespace Modulix.Modules.Fleet;
 
 /// <summary>
-/// Filo modülünün lookup alanları (ADR-0016): taşeron aracın taşıyıcı firması, bakım kaydının aracı ve servis firması. Seçim "Taşıyıcı" ilişki rolüne göre süzülür (sabit süzgeç);
+/// Filo modülünün lookup alanları (ADR-0016): taşeron aracın taşıyıcı firması, aracın sorumlusu, bakım kaydının aracı ve servis firması. Seçim "Taşıyıcı" ilişki rolüne göre süzülür (sabit süzgeç);
 /// rol denetimi kayıt sırasında ayrıca yapılır (<c>VehicleRecordStore</c>).
 /// </summary>
 public static class FleetLookupDefinitions
 {
     public const string VehicleCarrier = "fleet.vehicle.carrier";
+    public const string VehicleOwner = "fleet.vehicle.owner";
     public const string MaintenanceVehicle = "fleet.maintenance.vehicle";
     public const string MaintenanceSupplier = "fleet.maintenance.supplier";
 
@@ -28,6 +29,8 @@ public static class FleetLookupDefinitions
             FixedFilterName = "relationshipRole",
             FixedFilterValue = FleetModule.RelationshipRoles.Carrier,
         },
+        // Aracın sorumlusu: yalnız etkin üyeler (ADR-0080).
+        new(VehicleOwner, FleetModule.Entities.Vehicle, "ownerId", "Sorumlu", LookupTargetKind.Member),
         new(MaintenanceVehicle, FleetModule.Entities.Maintenance, "vehicleId", "Araç", LookupTargetKind.Record, FleetModule.Entities.Vehicle)
         {
             LabelFields = VehicleLabel,

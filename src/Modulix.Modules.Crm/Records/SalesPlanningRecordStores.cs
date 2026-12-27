@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Domain;
@@ -42,7 +43,7 @@ internal sealed class ForecastWorkflowGate
 /// Satış hedefi (ADR-0035). Metrik, kapsam, para birimi ve dönem oluştururken verilir, sonra değişmez; yalnızca hedef değeri (gerekçeyle, sürümlü) ve not
 /// değişir. Aynı kapsam, metrik ve para biriminde dönemler çakışamaz. Tutar hedefi para birimi ister, adet hedefi tam sayıdır ve para birimi taşımaz.
 /// </summary>
-internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecordStore<SalesTarget>(context)
+internal sealed class SalesTargetRecordStore(CrmStoreContext context, SalesTargetScope targetScope) : CrmRecordStore<SalesTarget>(context)
 {
     public override string EntityKey => CrmModule.Entities.SalesTarget;
 
@@ -51,6 +52,21 @@ internal sealed class SalesTargetRecordStore(CrmStoreContext context) : CrmRecor
     protected override string WritePermission => CrmModule.Permissions.SalesTargetsManage;
 
     protected override bool DefaultsOwnerToCurrentUser => false;
+
+    // Kayıt kapsamı (ADR-0081): sorumlu alanı yoktur; kapsam hedefin kendi kapsamından (firma, ekip, kullanıcı) çözülür. Hedef paylaşılamaz.
+    protected override bool UsesScope => true;
+
+    public override bool SupportsSharing => false;
+
+    protected override Task<IQueryable<SalesTarget>> ScopeToOwnersAsync(IQueryable<SalesTarget> source, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        targetScope.VisibleAsync(source, owners, cancellationToken);
+
+    protected override Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        targetScope.AllowsAsync(record, owners, RecordScopeOperation.Read, cancellationToken);
+
+    public override Task<bool> IsInOwnerScopeAsync(
+        RecordData record, IReadOnlySet<Guid> owners, RecordScopeOperation operation, CancellationToken cancellationToken) =>
+        targetScope.AllowsAsync(record, owners, operation, cancellationToken);
 
     protected override IReadOnlyList<RecordField<SalesTarget>> Fields { get; } =
     [

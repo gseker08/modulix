@@ -106,6 +106,7 @@ public class HrModuleTests
 
         var owner = Assert.Single(Module.CredentialOwners);
         Assert.Equal(CredentialCategories.Employee, owner.Category);
+        Assert.Equal(HrModule.Permissions.EmployeesRead, owner.ReadPermission);
         Assert.Contains(CredentialCategories.Employee, CredentialCategories.All);
     }
 

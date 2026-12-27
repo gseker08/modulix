@@ -104,6 +104,10 @@
     private static readonly string Url = "/api/records/" + WarehouseAccess.CustomsDeclarationEntityKey;
     private const string AllViews = "all";
     private const string StatusPrefix = "status:";
+    private const string MineView = "mine";
+
+    // Kayıtlı görünümde ve sorguda "isteği yapan kullanıcı" (ownerId=me).
+    private const string Me = "me";
 
     // Sütunların sırası varsayılan sıradır; sıralama anahtarları kayıt deposunun beyanıdır (WarehouseRecordStore.SortKeys).
     // Taraflar (firma adı) sunucuda sıralanamaz: firma görünürlüğü sıralamayla dolanılmasın. Varsayılan sıra tescil tarihine göre en yenidir.
@@ -115,6 +119,7 @@
         new("broker", Texts.Get("warehouse.broker"), "user"),
         new("regimeKey", Texts.Get("warehouse.regime"), "landmark", "regimeKey", "-regimeKey"),
         new("statusKey", Texts.Get("common.field.status"), "tag", "statusKey", "-statusKey"),
+        new("owner", Texts.Get("common.field.owner"), "user"),
     ];
 
     private readonly GridViewState grid = new("warehouse.customs-declarations", "-registrationDate");
@@ -129,6 +134,7 @@
     private string? search;
     private string view = AllViews;
     private string? statusKey;
+    private bool mine;
     private Guid? importerId;
     private Guid? brokerId;
     private DateTime? from;
@@ -161,9 +167,10 @@
 
     private GridViewDto? Active => views.Find(view);
 
-    // Görünümler yalnızca süzgeçtir (Tümü, firmanın beyanname durumları, kişisel); taraf ve tarih süzgeçleri "Filtrele" ile açılır. Yetki ve kapsamı sunucu uygular.
+    // Görünümler yalnızca süzgeçtir (Benim, Tümü, firmanın beyanname durumları, kişisel); taraf ve tarih süzgeçleri "Filtrele" ile açılır. Yetki ve kapsamı sunucu uygular.
     private IReadOnlyList<ViewOption> ViewOptions =>
     [
+        new(MineView, Texts.Get("warehouse.declarations.view.mine"), Icon: "user"),
         new(AllViews, Texts.Get("warehouse.declarations.view.all"), Icon: "clipboard-list"),
         .. Lookups.ValuesOf(WarehouseAccess.DeclarationStatusList).Where(v => v.Active).Select(v => new ViewOption(StatusPrefix + v.Key, v.Label, Icon: "tag")),
         .. views.Options,
@@ -181,6 +188,7 @@
             grid.Apply(saved);
             var filters = GridFilters.Parse(saved.Filters);
             statusKey = filters.GetValueOrDefault("statusKey");
+            mine = filters.GetValueOrDefault("ownerId") == Me;
             importerId = Guid.TryParse(filters.GetValueOrDefault("importerPartyId"), out var importer) ? importer : null;
             brokerId = Guid.TryParse(filters.GetValueOrDefault("brokerPartyId"), out var broker) ? broker : null;
             from = ParseDay(filters.GetValueOrDefault("registeredFrom"));
@@ -189,6 +197,7 @@
         else
         {
             grid.Reset();
+            mine = key == MineView;
             statusKey = key.StartsWith(StatusPrefix, StringComparison.Ordinal) ? key[StatusPrefix.Length..] : null;
             importerId = brokerId = null;
             from = to = null;
@@ -219,6 +228,7 @@
     private Task ColumnsChanged() => Task.CompletedTask;
 
     private string? CurrentFilters => GridFilters.Build(
+        mine ? ("ownerId", Me) : null,
         statusKey is { } s ? ("statusKey", s) : null,
         importerId is { } i ? ("importerPartyId", i.ToString()) : null, brokerId is { } b ? ("brokerPartyId", b.ToString()) : null,
         from is { } f ? ("registeredFrom", $"{f:yyyy-MM-dd}") : null, to is { } t ? ("registeredTo", $"{t:yyyy-MM-dd}") : null);
@@ -260,6 +270,11 @@
         if (grid.Sort != grid.DefaultSort)
         {
             url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        if (mine)
+        {
+            url += $"&ownerId={Me}";
         }
 
         if (statusKey is { } status)
@@ -305,6 +320,7 @@
         "registrationDate" => @<text>@Display(WarehouseLabels.Text(declaration, "registrationDate"))</text>,
         "importer" => @<text>@WarehouseLabels.NameOf(partyNames, WarehouseLabels.Id(declaration, "importerPartyId"))</text>,
         "broker" => @<text>@WarehouseLabels.NameOf(partyNames, WarehouseLabels.Id(declaration, "brokerPartyId"))</text>,
+        "owner" => @<OwnerCell Name="@Lookups.MemberName(WarehouseLabels.Id(declaration, "ownerId"))" />,
         "regimeKey" => @<text>@Lookups.Label(WarehouseAccess.CustomsRegimeList, WarehouseLabels.Text(declaration, "regimeKey"))</text>,
         "statusKey" => @<span class="badge @WarehouseLabels.DeclarationBadge(Lookups.CategoryOf(WarehouseAccess.DeclarationStatusList, WarehouseLabels.Text(declaration, "statusKey")))">@Lookups.Label(WarehouseAccess.DeclarationStatusList, WarehouseLabels.Text(declaration, "statusKey"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(WarehouseAccess.CustomsDeclarationEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>

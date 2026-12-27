@@ -13,12 +13,54 @@ namespace Modulix.Modules.Warehouse.Records;
 /// zorunludur ve liste alanları sessizce varsayılana düşmez. Net kilo brüt kilodan büyük olamaz, satır numarası beyanname içinde
 /// benzersizdir, GTİP yalnızca rakamdır. İptal kategorisindeki beyannamenin satırları değiştirilemez. GTİP'in katalogda bulunması
 /// engel değil uyarıdır (K9; formda gösterilir).
+/// <para>Kayıt kapsamı beyannameyi izler (ADR-0083): satır ekleme, güncelleme ve silme beyanname güncellemesidir. Satır numarası tekilliği ve
+/// iptal kuralı kapsamsız doğrulanır.</para>
 /// </summary>
-internal sealed class CustomsDeclarationLineRecordStore(WarehouseStoreContext context) : WarehouseRecordStore<CustomsDeclarationLine>(context)
+internal sealed class CustomsDeclarationLineRecordStore(WarehouseStoreContext context)
+    : WarehouseRecordStore<CustomsDeclarationLine>(context), IRecordWriteGuard
 {
     private static readonly string[] RequiredLists = ["containerTypeKey", "originCountryKey", "unitKey"];
 
     public override string EntityKey => WarehouseModule.Entities.CustomsDeclarationLine;
+
+    public override bool UsesOwnerScope => true;
+
+    public override string ScopeEntityKey => WarehouseModule.Entities.CustomsDeclaration;
+
+    public override bool SupportsSharing => false;
+
+    public override async Task<bool> IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(record.Values["declarationId"]?.GetValue<string>(), out var declarationId))
+        {
+            return false;
+        }
+
+        return await WarehouseOwnerScope.Restrict(Context.Data.Set<CustomsDeclaration>().AsNoTracking(), owners)
+            .AnyAsync(d => d.Id == declarationId, cancellationToken);
+    }
+
+    protected override IQueryable<CustomsDeclarationLine> ScopeToOwners(IQueryable<CustomsDeclarationLine> source, IReadOnlySet<Guid> owners)
+    {
+        var declarations = WarehouseOwnerScope.Restrict(Context.Data.Set<CustomsDeclaration>().AsNoTracking(), owners).Select(d => d.Id);
+        return source.Where(l => declarations.Contains(l.DeclarationId));
+    }
+
+    protected override async Task EnsureCanCreateAsync(CustomsDeclarationLine entity, CancellationToken cancellationToken)
+    {
+        if (!await WarehouseOwnerScope.CanUpdateAsync(Context, entity.DeclarationId, cancellationToken))
+        {
+            throw new RecordAccessDeniedException(ServerMessages.Record.PermissionDenied);
+        }
+    }
+
+    /// <summary>Satıra bağlı dosya ve not yazımı beyannamenin güncelleme kapsamını ister (ADR-0040).</summary>
+    public async Task<ServerMessage?> WriteDeniedAsync(Guid id, CancellationToken cancellationToken) =>
+        await Context.Data.Set<CustomsDeclarationLine>().AsNoTracking().Where(l => l.Id == id).Select(l => (Guid?)l.DeclarationId)
+            .SingleOrDefaultAsync(cancellationToken) is { } declarationId
+            && !await WarehouseOwnerScope.CanUpdateAsync(Context, declarationId, cancellationToken)
+            ? ServerMessages.Record.PermissionDenied
+            : null;
 
     protected override string ReadPermission => WarehouseModule.Permissions.DeclarationsRead;
 

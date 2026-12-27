@@ -75,6 +75,34 @@ public static class HrLabels
         return string.Concat(first is { Length: > 0 } f ? f[..1] : string.Empty, last is { Length: > 0 } l ? l[..1] : string.Empty).ToUpper(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
     }
 
+    /// <summary>Rehber satırının avatar baş harfleri: ilk ve son sözcüğün ilk harfi.</summary>
+    public static string Initials(string fullName)
+    {
+        var words = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return string.Concat(words.Length > 0 ? words[0][..1] : string.Empty, words.Length > 1 ? words[^1][..1] : string.Empty)
+            .ToUpper(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+    }
+
+    /// <summary>
+    /// Çalışan adlarını rehber ucundan kimlikle çözer (ADR-0082): çalışan kartı kayıt kapsamındadır, ad herkese rehberden gelir.
+    /// </summary>
+    public static async Task ResolveEmployeeNamesAsync(ApiClient api, IEnumerable<Guid> ids, IDictionary<Guid, string> names)
+    {
+        var missing = ids.Distinct().Where(id => !names.ContainsKey(id)).ToList();
+        foreach (var chunk in missing.Chunk(100))
+        {
+            var result = await api.GetAsync<HrDirectoryPageDto>($"{DirectoryUrl}?pageSize=100&{string.Join('&', chunk.Select(id => $"ids={id}"))}");
+            foreach (var item in result.Value?.Items ?? [])
+            {
+                names[item.Id] = item.FullName;
+            }
+        }
+    }
+
+    public const string DirectoryUrl = "/api/hr/directory";
+
+    public const string OrgChartUrl = "/api/hr/org-chart";
+
     /// <summary>İzin talebi durumları; metin sözlükten (<c>hr.leave-status.&lt;değer&gt;</c>), yoksa Türkçe kaynak (ADR-0034, İK dilim 19d).</summary>
     public static IReadOnlyList<(string Key, string Label)> LeaveStatuses => WarehouseLabels.Translate("hr.leave-status", HrAccess.LeaveStatuses);
 
