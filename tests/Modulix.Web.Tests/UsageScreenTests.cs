@@ -24,10 +24,10 @@ public class UsageScreenTests
     public void Menu_YalnizAyarYonetimiIzniyleGorunur()
     {
         var context = Nav(CoreAccess.ManageSettings).Context("yonetim/kullanim")!;
-        Assert.Equal("admin.usage", context.Active.Id);
+        Assert.Equal(("admin.organization", "admin.usage"), (context.Active.Id, context.Tab!.Id));
 
-        var other = Nav(CoreAccess.ManageUsers).Context("yonetim/kullanicilar")!;
-        Assert.DoesNotContain(other.Sections.SelectMany(s => s.Entries), e => e.Name == "Kullanım ve plan");
+        var other = Nav(CoreAccess.ManageUsers);
+        Assert.DoesNotContain(other.Screens(AppCatalog.Admin), e => e.Name == "Kullanım ve plan");
     }
 
     [Fact]

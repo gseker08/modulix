@@ -12,14 +12,18 @@
     @if (ModuleKey is null)
     {
         <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
+        <PageHeader Title="@Title" Icon="wrench" />
     }
-    <div class="page-header">
-        <h1>@Title</h1>
-        @if (ModuleKey is not null && settings is not null && settings.Any(s => s.ModuleKey == ModuleKey && IsFeaturePreference(s)))
-        {
-            <a class="btn btn-tonal" href="modul-ayarlari/@ModuleKey/bolumler">@Texts.Get("modulefeatures.title")</a>
-        }
-    </div>
+    else
+    {
+        <div class="page-header">
+            <h1>@Title</h1>
+            @if (ModuleKey is not null && settings is not null && settings.Any(s => s.ModuleKey == ModuleKey && IsFeaturePreference(s)))
+            {
+                <a class="btn btn-tonal" href="modul-ayarlari/@ModuleKey/bolumler">@Texts.Get("modulefeatures.title")</a>
+            }
+        </div>
+    }
 
     @if (message is not null)
     {

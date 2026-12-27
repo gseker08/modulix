@@ -1,6 +1,7 @@
 using System.Reflection;
 using Modulix.Shared.Access;
 using Modulix.Shared.Auth;
+using Modulix.Shared.Crm;
 using Modulix.Shared.Hr;
 using Modulix.Shared.Warehouse;
 using Modulix.Web.Services;
@@ -109,6 +110,86 @@ public class MenuTabsTests
         Assert.Null(nav.TabsFor(path));
         MenuContext menu = nav.Context(path)!;
         Assert.Equal(("hr.people", "hr.employees"), (menu.Active.Id, menu.Tab!.Id));
+    }
+
+    private static AppNavigation AdminNav(string[] permissions, bool platformAdmin = false)
+    {
+        SessionState session = new(new ApiClient(new HttpClient()));
+        Set(session, nameof(SessionState.Access), new MyAccessResponse([CrmAccess.ModuleKey], permissions));
+        Set(session, nameof(SessionState.User), new MeResponse(Guid.NewGuid(), "a@example.com", "Test", Guid.NewGuid(), [], platformAdmin));
+        return new AppNavigation(session);
+    }
+
+    private static string[] FullAdmin =>
+        [.. CoreAccess.AdministrationPermissions
+            .Concat(AppCatalog.All.Where(a => a.Id == AppCatalog.Admin || a.ParentId == AppCatalog.Admin || a.HostId == AppCatalog.Admin)
+                .SelectMany(a => (a.AnyPermission ?? []).Append(a.Permission)).OfType<string>())
+            .Distinct()];
+
+    [Fact]
+    public void Full_access_shows_fourteen_admin_rows_and_six_platform_rows()
+    {
+        AppNavigation nav = AdminNav(FullAdmin, platformAdmin: true);
+
+        Assert.Equal(
+            ["admin.home", "admin.users", "admin.roles", "admin.org", "admin.organization", "admin.definitions", "admin.customization",
+                "admin.automation-hub", "admin.messaging", "admin.integrations", "admin.logs", AppCatalog.SystemJobs, AppCatalog.DataManagement,
+                "admin.system-announcements"],
+            nav.MenuSections(AppCatalog.Admin).SelectMany(s => s.Entries).Select(e => e.App.Id));
+        Assert.Equal(
+            ["platform.home", "platform.tenants", "platform.licensing", "platform.catalogs", "platform.system-announcements", "platform.events"],
+            nav.MenuSections(AppCatalog.Platform).SelectMany(s => s.Entries).Select(e => e.App.Id));
+        Assert.Equal(
+            ["admin.companies", "admin.business-units", "admin.positions", "admin.teams"],
+            nav.TabsFor("yonetim/ekipler")!.Tabs.Select(t => t.App.Id));
+        Assert.Equal(
+            ["platform.sectors", "platform.industries", "platform.gtip", "platform.regime-profiles"],
+            nav.TabsFor("platform/gtip")!.Tabs.Select(t => t.App.Id));
+        Assert.Equal(["admin.settings", "admin.usage"], nav.Tabs("admin.organization").Select(t => t.App.Id));
+    }
+
+    [Fact]
+    public void Holiday_permission_alone_shows_definitions_with_a_single_tab()
+    {
+        AppNavigation nav = AdminNav([CoreAccess.ManageHolidays]);
+
+        Assert.Equal("yonetim/resmi-tatiller", Row(nav, AppCatalog.Admin, "admin.definitions")!.Link);
+        Assert.Equal(["admin.holidays"], nav.TabsFor("yonetim/resmi-tatiller")!.Tabs.Select(t => t.App.Id));
+        Assert.Null(nav.TabsFor("yonetim/doviz-kurlari"));
+    }
+
+    [Fact]
+    public void Templates_has_no_tab_bar_when_administration_is_not_visible()
+    {
+        AppNavigation nav = AdminNav([CoreAccess.ReadTemplates]);
+
+        Assert.Null(nav.TabsFor("yonetim/sablonlar"));
+        Assert.Equal([AppCatalog.Templates], nav.Roots().Select(r => r.Id));
+        Assert.Null(nav.Context("yonetim/sablonlar")!.Tab);
+    }
+
+    [Fact]
+    public void Templates_is_a_tab_of_the_messaging_row_when_administration_is_visible()
+    {
+        AppNavigation nav = AdminNav([CoreAccess.ManageTemplates, CoreAccess.ReadEmail, CoreAccess.ReadCommunication]);
+
+        TabSet tabs = nav.TabsFor("yonetim/sablonlar")!;
+        Assert.Equal("admin.messaging", tabs.Host.Id);
+        Assert.Equal([AppCatalog.Templates, AppCatalog.Email, "admin.communication"], tabs.Tabs.Select(t => t.App.Id));
+        Assert.Null(Row(nav, AppCatalog.Admin, AppCatalog.Templates));
+        MenuContext menu = nav.Context("yonetim/sablonlar")!;
+        Assert.Equal((AppCatalog.Admin, "admin.messaging", AppCatalog.Templates), (menu.Root.Id, menu.Active.Id, menu.Tab!.Id));
+    }
+
+    [Fact]
+    public void Platform_tabs_are_not_visible_without_platform_administrator()
+    {
+        // Yetki: platform ev sahipleri ve sekmeleri yalnızca platform yöneticisine görünür.
+        AppNavigation nav = AdminNav(FullAdmin);
+
+        Assert.Null(nav.TabsFor("platform/planlar"));
+        Assert.Empty(nav.Tabs("platform.licensing"));
+        Assert.DoesNotContain(nav.Roots(), r => r.Id == AppCatalog.Platform);
     }
 
     [Fact]

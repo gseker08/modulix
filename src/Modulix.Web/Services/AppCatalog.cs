@@ -27,7 +27,7 @@ public enum AppTone
 /// <param name="Name">Ev sahibinin menüsündeki ad; <c>null</c> ise ekranın kendi adı.</param>
 /// <param name="Order">Bölüm içindeki sıra.</param>
 /// <param name="Route">Ev sahibinin menüsündeki bağlantı (ör. hazır bir görünümle açan sorgu); <c>null</c> ise ekranın kendi route'u. Aktif ekran yine route yolundan bulunur.</param>
-/// <param name="ParentEntryId">Verilirse ekran ev sahibinin menüsünde ayrı satır olmaz; bu menü satırının (kimlik) altında sayılır, o ekran aktifken o satır işaretlenir.</param>
+/// <param name="ParentEntryId">Verilirse ekran ev sahibinin menüsünde ayrı satır olmaz; bu menü satırının (kimlik) altında sayılır, o ekran aktifken o satır işaretlenir (satır sekme ev sahibiyse ekran onun sekmesidir).</param>
 public sealed record HostPlacement(string? Group, string? Name, int Order, string? Route = null, string? ParentEntryId = null);
 
 /// <summary>
@@ -383,56 +383,67 @@ public static class AppCatalog
         new(Approvals, null, "Onay merkezi", "badge-check", "onaylar", 84, AnyPermission: [CoreAccess.RequestApprovals, CoreAccess.DecideApprovals, CoreAccess.ManageApprovals], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Bekleyen onayları görüntüleyin ve hızlıca sonuçlandırın."),
 
         // E-posta şablonları ve imzaları çekirdeğe aittir (ADR-0066): tek kök öge; salt okuma izni olan Yönetim bölümünü görmeden bu ögeyi görür.
-        new(Templates, null, "Şablonlar", "mail", "yonetim/sablonlar", 83, AnyPermission: [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 76), Description: "E-posta şablonlarını ve imzalarını yönetin."),
+        new(Templates, null, "Şablonlar", "mail", "yonetim/sablonlar", 83, AnyPermission: [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 10, ParentEntryId: "admin.messaging"), Description: "E-posta şablonlarını ve imzalarını yönetin."),
 
         // E-posta gönderim ayarları ve kayıtları çekirdeğe aittir (ADR-0067): tek kök öge, yalnız izne bağlıdır.
-        new(Email, null, "E-posta", "arrow-left-right", "yonetim/eposta", 82, AnyPermission: [CoreAccess.ReadEmail, CoreAccess.ManageEmail], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 77), Description: "Gönderen kimliğini ve e-posta gönderim kayıtlarını yönetin."),
+        new(Email, null, "E-posta", "arrow-left-right", "yonetim/eposta", 82, AnyPermission: [CoreAccess.ReadEmail, CoreAccess.ManageEmail], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 20, ParentEntryId: "admin.messaging"), Description: "Gönderen kimliğini ve e-posta gönderim kayıtlarını yönetin."),
 
         // Veri yönetimi: CRM mükerrer algılama kuralları (ADR-0013 eki); modül anahtarı ve izne bağlı tek kök öge.
-        new(DataManagement, null, "Veri yönetimi", "layers", "yonetim/veri", 81, ModuleKey: CrmAccess.ModuleKey, AnyPermission: [CrmAccess.DuplicateRulesRead, CrmAccess.DuplicateRulesManage, CrmAccess.DuplicateScansRun, CrmAccess.DuplicateScansRead, CrmAccess.BulkDeletesRun, CrmAccess.BulkDeletesRead], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 78), Description: "Mükerrer algılama kurallarını yönetin."),
+        new(DataManagement, null, "Veri yönetimi", "layers", "yonetim/veri", 81, ModuleKey: CrmAccess.ModuleKey, AnyPermission: [CrmAccess.DuplicateRulesRead, CrmAccess.DuplicateRulesManage, CrmAccess.DuplicateScansRun, CrmAccess.DuplicateScansRead, CrmAccess.BulkDeletesRun, CrmAccess.BulkDeletesRead], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 72), Description: "Mükerrer algılama kurallarını yönetin."),
 
         // Sistem işleri: zamanlanmış işleri izleme, duraklatma ve geçmiş; çekirdeğe aittir, tek kök öge, yalnız izne bağlıdır.
-        new(SystemJobs, null, "Sistem işleri", "clock", "yonetim/sistem-isleri", 80, AnyPermission: [CoreAccess.ReadJobs, CoreAccess.ManageJobs], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 79), Description: "Zamanlanmış işleri izleyin, duraklatın ve çalışma geçmişini görün."),
+        new(SystemJobs, null, "Sistem işleri", "clock", "yonetim/sistem-isleri", 80, AnyPermission: [CoreAccess.ReadJobs, CoreAccess.ManageJobs], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 71), Description: "Zamanlanmış işleri izleyin, duraklatın ve çalışma geçmişini görün."),
 
         new(Admin, null, "Yönetim", "settings", null, 90, AnyPermission: CoreAccess.AdministrationPermissions, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Sistem, kullanıcı ve genel yönetim ayarlarını belirleyin."),
         new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true),
+        // Sekme ev sahipleri (bkz. İK): menüde tek satır, bağlı ekranlar sayfada sekmedir.
+        new("admin.org", Admin, "Organizasyon", "building", null, 45),
+        new("admin.organization", Admin, "Kuruluş", "wrench", null, 50),
+        new("admin.definitions", Admin, "Tanımlar", "hash", null, 55),
+        new("admin.customization", Admin, "Özelleştirme", "square-pen", null, 60),
+        new("admin.automation-hub", Admin, "Otomasyon ve onay", "zap", null, 65),
+        new("admin.messaging", Admin, "E-posta ve şablonlar", "mail", null, 67),
+        new("admin.integrations", Admin, "Entegrasyonlar", "globe", null, 69),
         new("admin.users", Admin, "Kullanıcılar", "user-check", "yonetim/kullanicilar", 20, Permission: CoreAccess.ManageUsers, Tone: AppTone.Teal),
-        new("admin.teams", Admin, "Ekipler", "users", "yonetim/ekipler", 30, Permission: CoreAccess.ManageUsers),
-        new("admin.business-units", Admin, "Departmanlar", "building", "yonetim/departmanlar", 35, Permission: CoreAccess.ManageUsers),
-        new("admin.positions", Admin, "Pozisyonlar", "layers", "yonetim/pozisyonlar", 36, Permission: CoreAccess.ManageUsers),
+        new("admin.teams", Admin, "Ekipler", "users", "yonetim/ekipler", 40, Permission: CoreAccess.ManageUsers, MenuParentId: "admin.org"),
+        new("admin.business-units", Admin, "Departmanlar", "building", "yonetim/departmanlar", 20, Permission: CoreAccess.ManageUsers, MenuParentId: "admin.org"),
+        new("admin.positions", Admin, "Pozisyonlar", "layers", "yonetim/pozisyonlar", 30, Permission: CoreAccess.ManageUsers, MenuParentId: "admin.org"),
         new("admin.roles", Admin, "Roller", "key", "yonetim/roller", 40, Permission: CoreAccess.ManageRoles, Tone: AppTone.Teal),
-        new("admin.companies", Admin, "Şirketler", "landmark", "yonetim/sirketler", 50, Permission: CoreAccess.ManageCompanies),
-        new("admin.settings", Admin, "Kuruluş ayarları", "wrench", "yonetim/ayarlar", 60, Permission: CoreAccess.ManageSettings, Tone: AppTone.Teal),
-        new("admin.usage", Admin, "Kullanım ve plan", "dashboard", "yonetim/kullanim", 61, Permission: CoreAccess.ManageSettings),
-        new("admin.system-announcements", Admin, "Sistem duyuruları", "megaphone", "yonetim/sistem-duyurulari", 61, AnyPermission: CoreAccess.AdministrationPermissions),
-        new("admin.holidays", Admin, "Resmî tatiller", "sun", "yonetim/resmi-tatiller", 62, Permission: CoreAccess.ManageHolidays),
-        new("admin.exchange-rates", Admin, "Döviz kurları", "landmark", "yonetim/doviz-kurlari", 62, Permission: CoreAccess.ManageExchangeRates), // ADR-0049 dilim 5a; CRM'den taşındı
-        new("admin.numbering", Admin, "Belge numaraları", "hash", "yonetim/belge-numaralari", 63, Permission: CoreAccess.ManageNumbering), // ADR-0049 dilim 2b
-        new("admin.webhooks", Admin, "Webhook'lar", "globe", "yonetim/webhooklar", 64, Permission: CoreAccess.ManageWebhooks), // ADR-0064 dilim 1b
-        new("admin.ai-access", Admin, "Yapay zekâ erişimi", "zap", "yonetim/yapay-zeka", 65, Permission: CoreAccess.ManageSettings),
+        new("admin.companies", Admin, "Şirketler", "landmark", "yonetim/sirketler", 10, Permission: CoreAccess.ManageCompanies, MenuParentId: "admin.org"),
+        new("admin.settings", Admin, "Kuruluş ayarları", "wrench", "yonetim/ayarlar", 10, Permission: CoreAccess.ManageSettings, Tone: AppTone.Teal, MenuParentId: "admin.organization"),
+        new("admin.usage", Admin, "Kullanım ve plan", "dashboard", "yonetim/kullanim", 20, Permission: CoreAccess.ManageSettings, MenuParentId: "admin.organization"),
+        new("admin.system-announcements", Admin, "Sistem duyuruları", "megaphone", "yonetim/sistem-duyurulari", 80, AnyPermission: CoreAccess.AdministrationPermissions),
+        new("admin.holidays", Admin, "Resmî tatiller", "sun", "yonetim/resmi-tatiller", 10, Permission: CoreAccess.ManageHolidays, MenuParentId: "admin.definitions"),
+        new("admin.exchange-rates", Admin, "Döviz kurları", "landmark", "yonetim/doviz-kurlari", 20, Permission: CoreAccess.ManageExchangeRates, MenuParentId: "admin.definitions"), // ADR-0049 dilim 5a; CRM'den taşındı
+        new("admin.numbering", Admin, "Belge numaraları", "hash", "yonetim/belge-numaralari", 30, Permission: CoreAccess.ManageNumbering, MenuParentId: "admin.definitions"), // ADR-0049 dilim 2b
+        new("admin.webhooks", Admin, "Webhook'lar", "globe", "yonetim/webhooklar", 10, Permission: CoreAccess.ManageWebhooks, MenuParentId: "admin.integrations"), // ADR-0064 dilim 1b
+        new("admin.ai-access", Admin, "Yapay zekâ erişimi", "zap", "yonetim/yapay-zeka", 20, Permission: CoreAccess.ManageSettings, MenuParentId: "admin.integrations"),
         // Denetim kaydı, içe aktarmalar ve otomasyon çalışmaları tek girdide, sekmeli (LogTabs). İçe aktarma ve çalışma ayrıntısı
         // sayfalarının adresleri eski yerlerindedir; bu girdi onlarda da etkin kalır.
         new("admin.logs", Admin, "Günlükler", "history", LogTabs.Route, 70, AnyPermission: LogTabs.Permissions,
             AlsoRoutes: ["yonetim/gunluk", "yonetim/otomasyon/calismalar"]),
-        new("admin.automation", Admin, "Otomasyon", "zap", "yonetim/otomasyon", 74, Permission: CoreAccess.ReadAutomation, Tone: AppTone.Teal),
-        new("admin.approvals", Admin, "Onay süreçleri", "check-circle", "yonetim/onay-surecleri", 74, Permission: CoreAccess.ManageApprovals),
-        new("admin.communication", Admin, "İletişim tercihleri", "mail", "yonetim/iletisim-tercihleri", 75, Permission: CoreAccess.ReadCommunication),
-        new("admin.custom-fields", Admin, "Özel alanlar", "square-pen", "yonetim/ozel-alanlar", 80, Permission: CoreAccess.ManageCustomization, Tone: AppTone.Teal),
-        new("admin.lists", Admin, "Listeler", "list", "yonetim/listeler", 90, Permission: CoreAccess.ManageCustomization),
-        new("admin.sector-profile", Admin, "Sektör profili", "layers", "yonetim/sektor-profili", 100, Permission: CoreAccess.ManageCustomization, Tone: AppTone.Teal),
-        new("admin.form-designer", Admin, "Form tasarımı", "clipboard-list", "yonetim/form-tasarimi", 85, Permission: CoreAccess.ManageCustomization),
-        new("admin.import-design", Admin, "İçe aktarma tasarımı", "clipboard-list", "yonetim/ice-aktarma-tasarimi", 86, Permission: CoreAccess.ManageCustomization),
+        new("admin.automation", Admin, "Otomasyon", "zap", "yonetim/otomasyon", 10, Permission: CoreAccess.ReadAutomation, Tone: AppTone.Teal, MenuParentId: "admin.automation-hub"),
+        new("admin.approvals", Admin, "Onay süreçleri", "check-circle", "yonetim/onay-surecleri", 20, Permission: CoreAccess.ManageApprovals, MenuParentId: "admin.automation-hub"),
+        new("admin.communication", Admin, "İletişim tercihleri", "mail", "yonetim/iletisim-tercihleri", 30, Permission: CoreAccess.ReadCommunication, MenuParentId: "admin.messaging"),
+        new("admin.custom-fields", Admin, "Özel alanlar", "square-pen", "yonetim/ozel-alanlar", 10, Permission: CoreAccess.ManageCustomization, Tone: AppTone.Teal, MenuParentId: "admin.customization"),
+        new("admin.lists", Admin, "Listeler", "list", "yonetim/listeler", 20, Permission: CoreAccess.ManageCustomization, MenuParentId: "admin.customization"),
+        new("admin.sector-profile", Admin, "Sektör profili", "layers", "yonetim/sektor-profili", 50, Permission: CoreAccess.ManageCustomization, Tone: AppTone.Teal, MenuParentId: "admin.customization"),
+        new("admin.form-designer", Admin, "Form tasarımı", "clipboard-list", "yonetim/form-tasarimi", 30, Permission: CoreAccess.ManageCustomization, MenuParentId: "admin.customization"),
+        new("admin.import-design", Admin, "İçe aktarma tasarımı", "clipboard-list", "yonetim/ice-aktarma-tasarimi", 40, Permission: CoreAccess.ManageCustomization, MenuParentId: "admin.customization"),
 
         new(Platform, null, "Platform", "shield-check", null, 100, PlatformOnly: true, Group: ManagementGroup, Description: "Firmaları, lisansları ve platform ayarlarını yönetin."),
         new("platform.home", Platform, "Genel bakış", "dashboard", "platform", 10, PlatformOnly: true, ExactMatch: true),
         new("platform.tenants", Platform, "Firmalar", "building", "platform/firmalar", 20, PlatformOnly: true, Tone: AppTone.Teal),
-        new("platform.modules", Platform, "Modül hakları", "toggle", "platform/moduller", 30, PlatformOnly: true),
-        new("platform.plans", Platform, "Planlar", "tag", "platform/planlar", 35, PlatformOnly: true),
-        new("platform.catalog", Platform, "Modül kataloğu", "package", "platform/katalog", 40, PlatformOnly: true, Tone: AppTone.Teal),
-        new("platform.sectors", Platform, "Sektörler", "layers", "platform/sektorler", 45, PlatformOnly: true),
-        new("platform.industries", Platform, "Firma sektörleri", "briefcase", "platform/firma-sektorleri", 46, PlatformOnly: true),
-        new("platform.gtip", Platform, "GTİP kataloğu", "clipboard-list", "platform/gtip", 47, PlatformOnly: true),
-        new("platform.regime-profiles", Platform, "Rejim profilleri", "shield", "platform/rejim-profilleri", 48, PlatformOnly: true),
+        // Sekme ev sahipleri: menüde tek satır, bağlı ekranlar sayfada sekmedir.
+        new("platform.licensing", Platform, "Lisanslama", "tag", null, 30, PlatformOnly: true),
+        new("platform.catalogs", Platform, "Kataloglar", "layers", null, 40, PlatformOnly: true),
+        new("platform.modules", Platform, "Modül hakları", "toggle", "platform/moduller", 10, PlatformOnly: true, MenuParentId: "platform.licensing"),
+        new("platform.plans", Platform, "Planlar", "tag", "platform/planlar", 20, PlatformOnly: true, MenuParentId: "platform.licensing"),
+        new("platform.catalog", Platform, "Modül kataloğu", "package", "platform/katalog", 30, PlatformOnly: true, Tone: AppTone.Teal, MenuParentId: "platform.licensing"),
+        new("platform.sectors", Platform, "Sektörler", "layers", "platform/sektorler", 10, PlatformOnly: true, MenuParentId: "platform.catalogs"),
+        new("platform.industries", Platform, "Firma sektörleri", "briefcase", "platform/firma-sektorleri", 20, PlatformOnly: true, MenuParentId: "platform.catalogs"),
+        new("platform.gtip", Platform, "GTİP kataloğu", "clipboard-list", "platform/gtip", 30, PlatformOnly: true, MenuParentId: "platform.catalogs"),
+        new("platform.regime-profiles", Platform, "Rejim profilleri", "shield", "platform/rejim-profilleri", 40, PlatformOnly: true, MenuParentId: "platform.catalogs"),
         new("platform.events", Platform, "Olaylar", "zap", "platform/olaylar", 50, PlatformOnly: true),
         new("platform.system-announcements", Platform, "Sistem duyuruları", "megaphone", "platform/sistem-duyurulari", 49, PlatformOnly: true),
     ];

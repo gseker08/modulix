@@ -82,7 +82,7 @@ public class AppNavigationTests
         Assert.Single(AppCatalog.All, a => a.Route == "yonetim/eposta");
     }
 
-    private static readonly string[] AdminHosted = [AppCatalog.Templates, AppCatalog.Email, AppCatalog.DataManagement, AppCatalog.SystemJobs];
+    private static readonly string[] AdminHosted = [AppCatalog.Templates, AppCatalog.Email, AppCatalog.SystemJobs, AppCatalog.DataManagement];
 
     private static string[] AdminHostedPermissions =>
         [CoreAccess.ManageUsers, CoreAccess.ReadTemplates, CoreAccess.ReadEmail, CrmAccess.DuplicateRulesRead, CoreAccess.ReadJobs];
@@ -99,8 +99,9 @@ public class AppNavigationTests
 
         var menu = nav.Context(route)!;
 
-        Assert.Equal((AppCatalog.Admin, appId), (menu.Root.Id, menu.Active.Id));
-        Assert.Equal(AdminHosted, menu.Sections.SelectMany(s => s.Entries).Select(e => e.App.Id).Where(AdminHosted.Contains));
+        // Şablonlar ve E-posta "E-posta ve şablonlar" satırının sekmesidir; diğerleri kendi satırıdır.
+        Assert.Equal((AppCatalog.Admin, appId), (menu.Root.Id, (menu.Tab ?? menu.Active).Id));
+        Assert.Equal(AdminHosted.Order(), nav.Screens(AppCatalog.Admin).Select(e => e.App.Id).Where(AdminHosted.Contains).Order());
     }
 
     [Fact]
@@ -118,7 +119,7 @@ public class AppNavigationTests
     public void Ekran_izni_olmayan_yoneticinin_Yonetim_menusunde_o_satir_yoktur()
     {
         // Yetki: Yönetim'i görmek barındırılan ekranları açmaz; her satır kendi izniyle süzülür.
-        var ids = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageUsers]).MenuEntries(AppCatalog.Admin).Select(e => e.App.Id).ToList();
+        var ids = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageUsers]).Screens(AppCatalog.Admin).Select(e => e.App.Id).ToList();
 
         Assert.Contains("admin.users", ids);
         Assert.DoesNotContain(ids, AdminHosted.Contains);
@@ -128,7 +129,7 @@ public class AppNavigationTests
     public void Veri_yonetimi_CRM_kapali_firmada_Yonetim_menusunde_yoktur()
     {
         // Tenant izolasyonu: satır etkin firmanın açık modüllerine göre süzülür.
-        var ids = Nav([], AdminHostedPermissions).MenuEntries(AppCatalog.Admin).Select(e => e.App.Id).ToList();
+        var ids = Nav([], AdminHostedPermissions).Screens(AppCatalog.Admin).Select(e => e.App.Id).ToList();
 
         Assert.Contains(AppCatalog.Templates, ids);
         Assert.DoesNotContain(AppCatalog.DataManagement, ids);
@@ -147,10 +148,14 @@ public class AppNavigationTests
     [Fact]
     public void Rol_menu_duzeninde_barindirilan_ekranlar_Yonetim_altinda_tek_kez_listelenir()
     {
-        var menus = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageRoles]).EditableMenus();
+        AppNavigation nav = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageRoles]);
+        var menus = nav.EditableMenus();
 
         var admin = menus.Single(m => m.Root.Id == AppCatalog.Admin);
-        Assert.Equal(AdminHosted, admin.Sections.SelectMany(s => s.Entries).Select(e => e.App.Id).Where(AdminHosted.Contains));
+        IEnumerable<string> screens = admin.Sections.SelectMany(s => s.Entries)
+            .SelectMany(e => AppNavigation.IsTabHost(e.App) ? nav.EditableTabs(e.App.Id) : [e])
+            .Select(e => e.App.Id);
+        Assert.Equal(AdminHosted, screens.Where(AdminHosted.Contains));
         Assert.DoesNotContain(menus, m => AdminHosted.Contains(m.Root.Id));
     }
 
@@ -284,8 +289,8 @@ public class AppNavigationTests
         Assert.Equal((AppCatalog.Crm, "contracts.settings"), (contracts.Root.Id, contracts.Active.Id));
 
         var core = nav.Context("yonetim/ayarlar")!;
-        Assert.Equal((AppCatalog.Admin, "admin.settings"), (core.Root.Id, core.Active.Id));
-        Assert.Equal("Kuruluş ayarları", core.Active.Name);
+        Assert.Equal((AppCatalog.Admin, "admin.organization", "admin.settings"), (core.Root.Id, core.Active.Id, core.Tab!.Id));
+        Assert.Equal("Kuruluş ayarları", core.Tab.Name);
     }
 
     [Fact]
@@ -562,8 +567,8 @@ public class AppNavigationTests
 
         // Belge numaraları ekranı (ADR-0049 dilim 2b) yalnızca numaralama izniyle görünür; kuruluş ayarları izni yetmez.
         Assert.Equal("yonetim/belge-numaralari", Nav([], [CoreAccess.ManageNumbering]).Find("admin.numbering")!.Route);
-        Assert.Contains("Belge numaraları", Nav([], [CoreAccess.ManageNumbering]).MenuEntries(AppCatalog.Admin).Select(e => e.Name));
-        Assert.DoesNotContain("Belge numaraları", Nav([], [CoreAccess.ManageSettings]).MenuEntries(AppCatalog.Admin).Select(e => e.Name));
+        Assert.Contains("Belge numaraları", Nav([], [CoreAccess.ManageNumbering]).Screens(AppCatalog.Admin).Select(e => e.Name));
+        Assert.DoesNotContain("Belge numaraları", Nav([], [CoreAccess.ManageSettings]).Screens(AppCatalog.Admin).Select(e => e.Name));
 
         // Masraf: çalışan "Masraflarım"ı, onaylayan/İK/finans "Masraf beyanları"nı görür.
         Assert.Equal(["Masraflarım"], Nav([HrAccess.ModuleKey], [HrAccess.ExpensesRead, HrAccess.ExpensesRequest]).Screens(AppCatalog.Hr).Select(e => e.Name));

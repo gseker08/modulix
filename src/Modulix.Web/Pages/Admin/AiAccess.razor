@@ -8,7 +8,7 @@
    sürüm denetimi sunucudadır, menüde gizlemek yetkilendirme değildir. *@
 <AuthGate Permission="@CoreAccess.ManageSettings">
     <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
-    <h1>@Texts.Get("nav.app.admin.ai-access")</h1>
+    <PageHeader Title="@Texts.Get("nav.app.admin.ai-access")" Icon="zap" />
 
     @if (message is not null)
     {
