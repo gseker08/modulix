@@ -22,6 +22,8 @@
     }
     else
     {
+        @* Kayıt formunun Geri al / Kaydet ikonları: başlığın sağında durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock"><SectionOutlet SectionName="@RecordActions.Section" /></div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="building" Size="24" /></span>
@@ -133,7 +135,7 @@
                         @* Yazma izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); izin yoksa salt okunur özet. *@
                         @if (Session.Can(CrmAccess.CompaniesWrite))
                         {
-                            <CompanyEditor Embedded="true" Company="company" Lookups="Lookups" Saved="CompanySaved" Deleted="CompanyDeleted" ContactsChanged="ReloadCompanyAsync" />
+                            <CompanyEditor Embedded="true" DirtyChanged="d => editorDirty = d" Company="company" Lookups="Lookups" Saved="CompanySaved" Deleted="CompanyDeleted" ContactsChanged="ReloadCompanyAsync" />
                         }
                         else
                         {
@@ -178,11 +180,6 @@
 
                             <LocationsSection CompanyId="Id" CanWrite="false" Lookups="Lookups" />
                         }
-
-                        @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-                        <FormSection Title="@Texts.Get("notes.panel.title")" Icon="message-square">
-                            <NotesPanel ParentEntityKey="@CrmEntityKeys.Company" ParentId="Id" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" Title="@Texts.Get("notes.panel.title")" />
-                        </FormSection>
                     </div>
                 }
 
@@ -353,6 +350,15 @@
                     </div>
                 }
 
+                @if (tabs.Rendered(TabNotes))
+                {
+                    <div role="tabpanel" id="tabpanel-@TabNotes" aria-labelledby="tab-@TabNotes" class="record-tabpanel" hidden="@tabs.Hidden(TabNotes)">
+                        @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
+                        <NotesPanel ParentEntityKey="@CrmEntityKeys.Company" ParentId="Id" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" Title="@Texts.Get("crm.company.tab.notes")"
+                                    ShowAllFiles="true" CountChanged="count => noteTotal = count" />
+                    </div>
+                }
+
                 @if (tabs.Rendered(TabTimeline))
                 {
                     <div role="tabpanel" id="tabpanel-@TabTimeline" aria-labelledby="tab-@TabTimeline" class="record-tabpanel" hidden="@tabs.Hidden(TabTimeline)">
@@ -423,6 +429,7 @@
     private const string TabRelations = "iliskiler";
     private const string TabSales = "satis";
     private const string TabActivities = "aktiviteler";
+    private const string TabNotes = "notlar";
     private const string TabTimeline = "zaman-cizelgesi";
     private const string TabHistory = "gecmis";
 
@@ -437,8 +444,12 @@
 
     private readonly TabState tabs = new(TabGeneral);
 
+    /// <summary>Kayıt formunda kaydedilmemiş değişiklik var; sekme başlığında işaretlenir.</summary>
+    private bool editorDirty;
+
     private CompanySummaryDto? summary;
     private int contactPage = 1, contactTotal, opportunityPage = 1, opportunityTotal, activityPage = 1, activityTotal;
+    private int? noteTotal;
 
     private CompanyDto? company;
     private IReadOnlyList<CompanyContactDto>? links;
@@ -486,7 +497,7 @@
             return;
         }
 
-        await Task.WhenAll(LoadSummaryAsync(), LoadContactsAsync(), LoadOpportunitiesAsync(), LoadActivitiesAsync());
+        await Task.WhenAll(LoadSummaryAsync(), LoadContactsAsync(), LoadOpportunitiesAsync(), LoadActivitiesAsync(), LoadNoteCountAsync());
     }
 
     private async Task LoadSummaryAsync() => summary = (await Api.GetAsync<CompanySummaryDto>($"/api/crm/companies/{Id}/summary")).Value;
@@ -499,7 +510,7 @@
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record")), new(TabRelations, Texts.Get("crm.company.tab.relations"), Session.Can(CrmAccess.ContactsRead) ? (int?)contactTotal : null)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record"), Dirty: editorDirty), new(TabRelations, Texts.Get("crm.company.tab.relations"), Session.Can(CrmAccess.ContactsRead) ? (int?)contactTotal : null)];
             if (Session.Can(CrmAccess.OpportunitiesRead) || Session.Can(CrmAccess.LeadsRead))
             {
                 list.Add(new(TabSales, Texts.Get("crm.company.tab.sales"), Session.Can(CrmAccess.OpportunitiesRead) ? (int?)opportunityTotal : null));
@@ -509,6 +520,8 @@
             {
                 list.Add(new(TabActivities, Texts.Get("crm.activities.title"), activityTotal));
             }
+
+            list.Add(new(TabNotes, Texts.Get("crm.company.tab.notes"), noteTotal));
 
             // Zaman çizelgesi her zaman vardır: kullanıcı yalnızca okuyabildiği kaynakların satırlarını görür (sunucuda süzülür).
             list.Add(new(TabTimeline, Texts.Get("crm.company.tab.timeline")));
@@ -617,6 +630,11 @@
             activityTotal = page?.TotalCount ?? 0;
         }
     }
+
+    // Sekme sayacı, sekme açılmadan da dolu olsun diye yalnızca toplam istenir; panel açılınca sayıyı kendisi bildirir. Okunamazsa sayaç gösterilmez.
+    private async Task LoadNoteCountAsync() =>
+        noteTotal = (await Api.GetAsync<RecordPageResponse>(
+            $"/api/records/{NoteAccess.EntityKey}?parentEntityKey={CrmEntityKeys.Company}&parentId={Id}&page=1&pageSize=1")).Value?.TotalCount;
 
     private static bool IsOverdue(ActivityDto activity) =>
         activity.IsOverdue(DateTimeOffset.UtcNow);

@@ -23,6 +23,8 @@
     }
     else
     {
+        @* Kayıt formunun Geri al / Kaydet ikonları: başlığın sağında durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock"><SectionOutlet SectionName="@RecordActions.Section" /></div>
         <div class="page-header">
             <div>
                 <h1>@lead.Subject</h1>

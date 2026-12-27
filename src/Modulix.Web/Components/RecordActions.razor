@@ -1,0 +1,62 @@
+@* Kayıt işlemleri (27.12.2026 kararı): gömülü kayıt formunun Geri al / Kaydet düğmeleri ayrı bir satırda değil,
+   detay sayfasının başlığının sağındaki yuvada (record-actions-dock) ikon olarak durur ve sayfa kayarken üstte kalır.
+   Editör bunu <SectionContent SectionName="@RecordActions.Section"> içinde çizer; sayfa yuvayı SectionOutlet ile verir.
+   İkonların adı title + aria-label ile verilir. Değişiklik varken durum yazısı görünür ve Kaydet birincil (dolu) olur;
+   değişiklik yokken nötrdür (ekranda dolu düğme yalnızca yapılacak iş varken görünür). *@
+<span class="record-actions" role="group" aria-label="@Texts.Get("form.actions.aria")">
+    <UnsavedChanges IsDirty="IsDirty" />
+    <button type="button" class="btn btn-icon record-action" disabled="@Busy" title="@Texts.Get("form.revert")" aria-label="@Texts.Get("form.revert")" @onclick="OnRevert">
+        <AppIcon Name="undo" Size="18" />
+    </button>
+    @if (FormId is not null)
+    {
+        <button type="submit" form="@FormId" class="@SaveClass" disabled="@(Busy || Disabled)" aria-busy="@(Busy ? "true" : "false")" title="@SaveText" aria-label="@SaveText">
+            @SaveIcon
+        </button>
+    }
+    else
+    {
+        <button type="button" class="@SaveClass" disabled="@(Busy || Disabled)" aria-busy="@(Busy ? "true" : "false")" title="@SaveText" aria-label="@SaveText" @onclick="OnSave">
+            @SaveIcon
+        </button>
+    }
+</span>
+
+@code {
+    /// <summary>Detay sayfasındaki yuvanın bölüm adı (SectionOutlet / SectionContent).</summary>
+    public const string Section = "record-actions";
+
+    /// <summary>Formda kaydedilmemiş değişiklik var mı; her çizimde güncel değeri verir.</summary>
+    [Parameter, EditorRequired] public Func<bool> IsDirty { get; set; } = () => false;
+
+    /// <summary>Kaydetme sürüyor: düğmeler kapanır, Kaydet ikonunun yerinde dönen işaret görünür.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>Kaydet kapalı (ör. form düzeni henüz yüklenmedi).</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Kaydet'in göndereceği form öğesinin kimliği; düğme formun dışında çizildiği için gerekir. Boşsa <see cref="OnSave"/> çağrılır.</summary>
+    [Parameter] public string? FormId { get; set; }
+
+    [Parameter] public EventCallback OnSave { get; set; }
+
+    [Parameter] public EventCallback OnRevert { get; set; }
+
+    /// <summary>Kaydet ikonunun adı; verilmezse "Kaydet".</summary>
+    [Parameter] public string? SaveLabel { get; set; }
+
+    private string SaveText => SaveLabel ?? Texts.Get("common.save");
+
+    private string SaveClass => IsDirty() ? "btn btn-icon btn-primary" : "btn btn-icon record-action";
+
+    private RenderFragment SaveIcon => @<text>
+        @if (Busy)
+        {
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        }
+        else
+        {
+            <AppIcon Name="save" Size="18" />
+        }
+    </text>;
+}
