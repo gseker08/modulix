@@ -1,22 +1,23 @@
-@* Firma–kişi ilişkisi ekleme/düzenleme formu (ADR-0011); firma detay sayfası kullanır. İlişki rolleri güvenlik rolü değildir. *@
+@* Firma–kişi ilişkisi ekleme/düzenleme formu (ADR-0011); firma ve kişi detay sayfaları pencere (Modal) içinde kullanır. Gönder düğmesi
+   pencerenin altındadır ve forma FormId ile bağlanır. Bitiş alanı yalnızca düzenlemede vardır. İlişki rolleri güvenlik rolü değildir. *@
 @inject ApiClient Api
 @inject ToastService Toasts
 
-<form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-    <h2>@Texts.Get(Link is null ? "crm.company.people.link" : "crm.link.editor.edit")</h2>
-
+<form id="@FormId" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
     @if (message is not null)
     {
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    <FormTabs Title="@Texts.Get("crm.link.editor.info")" Label="@Texts.Get("crm.link.editor.tabs")">
     <div class="form-grid">
         <div class="span-all">
             <label class="form-label" for="link-contact">@Texts.Get("crm.link.editor.contact")</label>
             @if (Link is null)
             {
-                <LookupPicker Id="link-contact" LookupKey="crm.company-contact.contact" @bind-Value="form.ContactId" Required="true" Placeholder="@Texts.Get("common.choose")" Invalid="@(errors?.ContainsKey("contactId") == true)" />
+                @* Escape açık listeyi kapatır; pencereye taşınıp formu da kapatmaz. *@
+                <div @onkeydown:stopPropagation="true">
+                    <LookupPicker Id="link-contact" LookupKey="crm.company-contact.contact" @bind-Value="form.ContactId" Required="true" Placeholder="@Texts.Get("common.choose")" Invalid="@(errors?.ContainsKey("contactId") == true)" />
+                </div>
             }
             else
             {
@@ -36,8 +37,11 @@
         </div>
         <div class="span-all">
             <label class="form-label" for="link-roles">@Texts.Get("crm.link.editor.roles")</label>
-            <PickField TKey="string" Id="link-roles" Title="@Texts.Get("crm.link.editor.roles")" Icon="users" Items="@([.. RelationshipRoleNames.All().Select(r => new PickItem<string>(r.Key, r.Value))])"
-                       Selected="form.Roles" SelectedChanged="keys => form.Roles = [.. keys]" />
+            @* Rol seçim penceresindeki Escape yalnızca o pencereyi kapatır. *@
+            <div @onkeydown:stopPropagation="true">
+                <PickField TKey="string" Id="link-roles" Title="@Texts.Get("crm.link.editor.roles")" Icon="users" Items="@([.. RelationshipRoleNames.All().Select(r => new PickItem<string>(r.Key, r.Value))])"
+                           Selected="form.Roles" SelectedChanged="keys => form.Roles = [.. keys]" />
+            </div>
             <FieldError Field="roles" Errors="errors" />
         </div>
         <div>
@@ -56,16 +60,14 @@
             <input id="link-start" class="form-control" type="date" @bind="form.StartDate" />
             <FieldError Field="startDate" Errors="errors" />
         </div>
-        <div>
-            <label class="form-label" for="link-end">@Texts.Get("crm.link.editor.end")</label>
-            <input id="link-end" class="form-control" type="date" @bind="form.EndDate" />
-            <FieldError Field="endDate" Errors="errors" />
-        </div>
-    </div>
-    </FormTabs>
-    <div class="form-actions">
-        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-        <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.dismiss")</button>
+        @if (Link is not null)
+        {
+            <div>
+                <label class="form-label" for="link-end">@Texts.Get("crm.link.editor.end")</label>
+                <input id="link-end" class="form-control" type="date" @bind="form.EndDate" />
+                <FieldError Field="endDate" Errors="errors" />
+            </div>
+        }
     </div>
 </form>
 
@@ -86,9 +88,13 @@
 
     [Parameter, EditorRequired] public CrmLookups Lookups { get; set; } = default!;
 
+    /// <summary>Formun kimliği; penceredeki gönder düğmesi <c>form</c> özniteliğiyle buna bağlanır.</summary>
+    [Parameter, EditorRequired] public string FormId { get; set; } = string.Empty;
+
     [Parameter] public EventCallback Saved { get; set; }
 
-    [Parameter] public EventCallback Cancelled { get; set; }
+    /// <summary>Kayıt sürerken true; pencere gönder düğmesini bununla kilitler.</summary>
+    [Parameter] public EventCallback<bool> BusyChanged { get; set; }
 
     protected override void OnParametersSet()
     {
@@ -108,22 +114,34 @@
         }
     }
 
+    private async Task SetBusyAsync(bool value)
+    {
+        busy = value;
+        await BusyChanged.InvokeAsync(value);
+    }
+
     private async Task SaveAsync()
     {
+        if (busy)
+        {
+            return;
+        }
+
+        message = null;
         if (form.ContactId is not { } contactId)
         {
             errors = new Dictionary<string, string[]> { ["contactId"] = [Texts.Get("crm.link.editor.chooseContact")] };
             return;
         }
 
-        busy = true;
+        await SetBusyAsync(true);
         var request = new SaveCompanyContactRequest(
             CompanyId, contactId, form.Department, form.JobTitle, [.. form.Roles.Order()], form.IsPrimary, form.IsDecisionMaker,
             form.StartDate, form.EndDate, form.Version);
         var result = form.Id is { } id
             ? await Api.PutAsync<CompanyContactDto>($"{Url}/{id}", request)
             : await Api.PostAsync<CompanyContactDto>(Url, request);
-        busy = false;
+        await SetBusyAsync(false);
 
         if (result.IsSuccess)
         {

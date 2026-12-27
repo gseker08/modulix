@@ -5,20 +5,26 @@
 <section class="detail-section">
     <div class="section-header">
         <h2>@Texts.Get("crm.relation.title")</h2>
-        @if (CanWrite && form is null)
+        @if (CanWrite)
         {
-            <button type="button" class="btn btn-primary btn-sm" @onclick="Open">@Texts.Get("crm.relation.add")</button>
+            <button type="button" class="btn btn-tonal btn-sm" @onclick="Open"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.relation.add")</button>
         }
     </div>
 
-    @if (message is not null)
+    @if (message is not null && form is null)
     {
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (form is not null)
-    {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <Modal Open="form is not null" Title="@Texts.Get("crm.relation.add")" Subtitle="@CompanyName" Class="form-dialog" OnClose="Close">
+        <ChildContent>
+        @if (message is not null)
+        {
+            <div class="alert alert-danger" role="alert">@message</div>
+        }
+        @if (form is not null)
+        {
+        <form id="@FormId" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <FormTabs Title="@Texts.Get("crm.link.editor.info")" Label="@Texts.Get("crm.relation.tabs")">
             <div class="form-grid">
                 <div>
@@ -30,7 +36,10 @@
                 </div>
                 <div>
                     <label class="form-label" for="relation-other">@Texts.Get("crm.relation.other")</label>
-                    <LookupPicker Id="relation-other" LookupKey="crm.company-relation.child" @bind-Value="form.OtherId" Required="true" Placeholder="@Texts.Get("common.choose")" Invalid="@(errors?.ContainsKey(form.ThisIsParent ? "childCompanyId" : "parentCompanyId") == true)" />
+                    @* Escape açık listeyi kapatır; pencereye taşınıp formu da kapatmaz. *@
+                    <div @onkeydown:stopPropagation="true">
+                        <LookupPicker Id="relation-other" LookupKey="crm.company-relation.child" @bind-Value="form.OtherId" Required="true" Placeholder="@Texts.Get("common.choose")" Invalid="@(errors?.ContainsKey(form.ThisIsParent ? "childCompanyId" : "parentCompanyId") == true)" />
+                    </div>
                     <FieldError Field="@(form.ThisIsParent ? "childCompanyId" : "parentCompanyId")" Errors="errors" />
                 </div>
                 <div>
@@ -49,12 +58,14 @@
                 </div>
             </div>
             </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary btn-sm" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
-            </div>
         </form>
-    }
+        }
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.cancel")</button>
+            <button type="submit" form="@FormId" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        </Footer>
+    </Modal>
 
     @if (items is { Count: > 0 })
     {
@@ -90,6 +101,7 @@
 @code {
     private const string Url = "/api/crm/company-relations";
     private const int PageSize = 20;
+    private const string FormId = "company-relation-form";
 
     private IReadOnlyList<CompanyRelationDto>? items;
     private RelationForm? form;
@@ -102,6 +114,9 @@
     [Parameter, EditorRequired] public Guid CompanyId { get; set; }
 
     [Parameter] public bool CanWrite { get; set; }
+
+    /// <summary>Pencere başlığının yanında gösterilen firma adı.</summary>
+    [Parameter] public string? CompanyName { get; set; }
 
     [Parameter, EditorRequired] public CrmLookups Lookups { get; set; } = default!;
 
@@ -137,9 +152,22 @@
         message = null;
     }
 
+    private void Close()
+    {
+        form = null;
+        errors = null;
+        message = null;
+    }
+
     private async Task SaveAsync()
     {
-        if (form!.OtherId is not { } other)
+        if (busy || form is null)
+        {
+            return;
+        }
+
+        message = null;
+        if (form.OtherId is not { } other)
         {
             errors = new Dictionary<string, string[]> { [form.ThisIsParent ? "childCompanyId" : "parentCompanyId"] = [Texts.Get("crm.relation.chooseCompany")] };
             return;
