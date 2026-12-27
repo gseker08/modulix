@@ -1,9 +1,9 @@
 @* Ortada açılan pencere (docs/design-system/component-catalog.md → Modal). Başlık bandı, kaydırılabilir gövde ve altta
-   eylem satırı taşır; Escape'le, arka plana ya da kapatma düğmesine tıklayınca kapanır. Açılınca odak pencereye geçer,
-   telefonda tam ekran açılır. *@
+   eylem satırı taşır; Escape'le, arka plana ya da kapatma düğmesine tıklayınca kapanır (KeepOpen verilirse yalnızca düğmeyle).
+   Açılınca odak pencereye geçer, telefonda tam ekran açılır. *@
 @if (Open)
 {
-    <div class="mx-modal-backdrop" @onclick="CloseAsync"></div>
+    <div class="mx-modal-backdrop" @onclick="DismissAsync"></div>
     <div class="mx-modal @Class" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1"
          @ref="panel" @onkeydown="OnKeyDownAsync">
         <header class="mx-modal-head">
@@ -39,6 +39,10 @@
     [Parameter]
     public string? Class { get; set; }
 
+    /// <summary>Form penceresi: Escape ve arka plana tıklama kapatmaz, yazılan bilgi yanlışlıkla kaybolmaz. Kapatma düğmesi ve İptal çalışır.</summary>
+    [Parameter]
+    public bool KeepOpen { get; set; }
+
     [Parameter]
     public EventCallback OnClose { get; set; }
 
@@ -72,9 +76,11 @@
     {
         if (e.Key == "Escape")
         {
-            await CloseAsync();
+            await DismissAsync();
         }
     }
+
+    private Task DismissAsync() => KeepOpen ? Task.CompletedTask : CloseAsync();
 
     private Task CloseAsync() => OnClose.InvokeAsync();
 }

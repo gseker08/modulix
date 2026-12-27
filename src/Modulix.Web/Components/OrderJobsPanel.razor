@@ -5,7 +5,10 @@
 
 <section aria-labelledby="order-jobs-title">
     <h2 id="order-jobs-title">@Texts.Get("orders.jobs.title")</h2>
-    <Notice Text="@message" Failed="@failed" />
+    @if (!creating)
+    {
+        <Notice Text="@message" Failed="@failed" />
+    }
     @if (jobs is null)
     {
         <LoadingState />
@@ -45,42 +48,44 @@
 
         @if (CanCreate)
         {
-            @if (!creating)
+            <button type="button" class="btn btn-outline-primary" @onclick="StartCreate">@Texts.Get("orders.jobs.create")</button>
+            @if (creating)
             {
-                <button type="button" class="btn btn-outline-primary" @onclick="StartCreate">@Texts.Get("orders.jobs.create")</button>
-            }
-            else
-            {
-                <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
-                    <fieldset disabled="@busy">
-                        <legend class="visually-hidden">@Texts.Get("orders.jobs.new")</legend>
-                        <p class="text-muted">@Texts.Get("orders.jobs.new-note")</p>
-                        <div class="form-grid">
-                            <div class="span-12"><label class="form-label" for="mj-title">@Texts.Get("orders.jobs.field.title")</label><input id="mj-title" class="form-control" maxlength="200" @bind="title" /></div>
-                            <div class="span-12">
-                                <fieldset>
-                                    <legend class="form-label">@Texts.Get("orders.jobs.field.lines")</legend>
-                                    @foreach (var line in Lines.Where(l => !l.IsCancelled))
-                                    {
-                                        <div class="form-check">
-                                            <input class="form-check-input" type="checkbox" id="mj-line-@line.Id" checked="@selected.Contains(line.Id)" @onchange="e => Toggle(line.Id, (bool)e.Value!)" />
-                                            <label class="form-check-label" for="mj-line-@line.Id">@line.Name</label>
-                                        </div>
-                                    }
-                                    <FieldError Field="lineIds" Errors="errors" />
-                                </fieldset>
-                            </div>
-                            <div class="span-6"><label class="form-label" for="mj-user">@Texts.Get("orders.jobs.field.user")</label><LookupPicker Id="mj-user" LookupKey="orders.operation-job.responsible" @bind-Value="responsible" Placeholder="@Texts.Get("orders.job-status.awaitingassignment")" /></div>
-                            <div class="span-6"><label class="form-label" for="mj-team">@Texts.Get("orders.jobs.field.team")</label><input id="mj-team" class="form-control" maxlength="300" @bind="team" /></div>
-                            <div class="span-6"><label class="form-label" for="mj-start">@Texts.Get("orders.jobs.field.start")</label><input id="mj-start" type="date" class="form-control" @bind="start" /></div>
-                            <div class="span-6"><label class="form-label" for="mj-end">@Texts.Get("orders.jobs.field.end")</label><input id="mj-end" type="date" class="form-control" @bind="end" /></div>
-                        </div>
-                    </fieldset>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@(busy || selected.Count == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.jobs.submit")</button>
+                <Modal KeepOpen="true" Open="true" Title="@Texts.Get("orders.jobs.new")" Subtitle="@Order.Number" Class="form-dialog" OnClose="() => creating = false">
+                    <ChildContent>
+                        <Notice Text="@message" Failed="@failed" />
+                        <form id="order-job-form" class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+                            <fieldset disabled="@busy">
+                                <legend class="visually-hidden">@Texts.Get("orders.jobs.new")</legend>
+                                <p class="text-muted">@Texts.Get("orders.jobs.new-note")</p>
+                                <div class="form-grid">
+                                    <div class="span-12"><label class="form-label" for="mj-title">@Texts.Get("orders.jobs.field.title")</label><input id="mj-title" class="form-control" maxlength="200" @bind="title" /></div>
+                                    <div class="span-12">
+                                        <fieldset>
+                                            <legend class="form-label">@Texts.Get("orders.jobs.field.lines")</legend>
+                                            @foreach (var line in Lines.Where(l => !l.IsCancelled))
+                                            {
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" id="mj-line-@line.Id" checked="@selected.Contains(line.Id)" @onchange="e => Toggle(line.Id, (bool)e.Value!)" />
+                                                    <label class="form-check-label" for="mj-line-@line.Id">@line.Name</label>
+                                                </div>
+                                            }
+                                            <FieldError Field="lineIds" Errors="errors" />
+                                        </fieldset>
+                                    </div>
+                                    <div class="span-6"><label class="form-label" for="mj-user">@Texts.Get("orders.jobs.field.user")</label><LookupPicker Id="mj-user" LookupKey="orders.operation-job.responsible" @bind-Value="responsible" Placeholder="@Texts.Get("orders.job-status.awaitingassignment")" /></div>
+                                    <div class="span-6"><label class="form-label" for="mj-team">@Texts.Get("orders.jobs.field.team")</label><input id="mj-team" class="form-control" maxlength="300" @bind="team" /></div>
+                                    <div class="span-6"><label class="form-label" for="mj-start">@Texts.Get("orders.jobs.field.start")</label><input id="mj-start" type="date" class="form-control" @bind="start" /></div>
+                                    <div class="span-6"><label class="form-label" for="mj-end">@Texts.Get("orders.jobs.field.end")</label><input id="mj-end" type="date" class="form-control" @bind="end" /></div>
+                                </div>
+                            </fieldset>
+                        </form>
+                    </ChildContent>
+                    <Footer>
                         <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => creating = false">@Texts.Get("common.dismiss")</button>
-                    </div>
-                </form>
+                        <button type="submit" form="order-job-form" class="btn btn-primary" disabled="@(busy || selected.Count == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.jobs.submit")</button>
+                    </Footer>
+                </Modal>
             }
         }
     }
@@ -126,6 +131,7 @@
     private void StartCreate()
     {
         creating = true;
+        message = null;
         errors = null;
         selected.Clear();
         title = string.Empty;

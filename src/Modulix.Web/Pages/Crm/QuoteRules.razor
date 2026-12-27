@@ -6,13 +6,12 @@
 <PageTitle>@Texts.Get("crm.quoteRules.title") · Modulix</PageTitle>
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.QuoteRulesManage">
-    <div class="page-header">
-        <h1>@Texts.Get("crm.quoteRules.title")</h1>
+    <PageHeader Title="@Texts.Get("crm.quoteRules.title")" Icon="shield">
         @if (form is null)
         {
             <button type="button" class="btn btn-primary" @onclick="NewRule">@Texts.Get("crm.quoteRules.new")</button>
         }
-    </div>
+    </PageHeader>
 
     <p class="text-muted">
         @Texts.Strong("crm.quoteRules.intro1", Texts.Get("crm.quoteRules.introAll"), Texts.Get("crm.quoteRules.introAny"))

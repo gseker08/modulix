@@ -10,18 +10,12 @@
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@SalesAccess.TargetsRead">
     <a class="back-link" href="crm/satis-gorunumu">← @Texts.Get("crm.salesOverview.title")</a>
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("crm.salesTargets.title")</h1>
-            <p class="text-muted mb-0">
-                @Texts.Get("crm.salesTargets.intro")
-            </p>
-        </div>
+    <PageHeader Title="@Texts.Get("crm.salesTargets.title")" Icon="target" Subtitle="@Texts.Get("crm.salesTargets.intro")">
         @if (CanManage && form is null)
         {
-            <div class="header-actions"><button type="button" class="btn btn-primary" @onclick="StartCreate">@Texts.Get("crm.salesTargets.new")</button></div>
+            <button type="button" class="btn btn-primary" @onclick="StartCreate">@Texts.Get("crm.salesTargets.new")</button>
         }
-    </div>
+    </PageHeader>
 
     <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("crm.salesTargets.views")" />
 

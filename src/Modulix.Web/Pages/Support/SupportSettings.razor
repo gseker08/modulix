@@ -5,15 +5,9 @@
 <PageTitle>@Texts.Get("support.settings.pageTitle") · Modulix</PageTitle>
 
 <AuthGate Module="@SupportAccess.ModuleKey" Permission="@SupportAccess.SettingsManage">
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("nav.app.support.settings")</h1>
-            <p class="text-muted mb-0">@Texts.Get("support.settings.intro")</p>
-        </div>
-        <div class="header-actions">
-            <a class="btn btn-outline-secondary" href="modul-ayarlari/support">@Texts.Get("nav.app.support.policy-settings")</a>
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.support.settings")" Icon="wrench" Subtitle="@Texts.Get("support.settings.intro")">
+        <a class="btn btn-outline-secondary" href="modul-ayarlari/support">@Texts.Get("nav.app.support.policy-settings")</a>
+    </PageHeader>
 
     <Notice Text="@message" Failed="@failed" />
 

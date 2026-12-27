@@ -7,14 +7,7 @@
 <AuthGate Permission="@CoreAccess.ReadCommunication">
     <AdminBackLink />
 
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("nav.app.admin.communication")</h1>
-            <p class="text-muted mb-0">
-                @Texts.Get("admin.commPrefs.intro")
-            </p>
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.admin.communication")" Icon="mail" Subtitle="@Texts.Get("admin.commPrefs.intro")" />
 
     <Notice Text="@message" Failed="@failed" />
 

@@ -8,18 +8,9 @@
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@SalesAccess.ReportsRead">
     <a class="back-link" href="crm/satis-analizi">← @Texts.Get("crm.salesAnalysis.title")</a>
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("crm.dataQuality.title")</h1>
-            <p class="text-muted mb-0">
-                @Texts.Get("crm.dataQuality.intro1")
-                @Texts.Get("crm.dataQuality.intro2")
-            </p>
-        </div>
-        <div class="header-actions">
-            <a class="btn btn-outline-secondary" href="crm/ekip-performansi">@Texts.Get("crm.salesTeam.title")</a>
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("crm.dataQuality.title")" Icon="shield" Subtitle="@($"{Texts.Get("crm.dataQuality.intro1")} {Texts.Get("crm.dataQuality.intro2")}")">
+        <a class="btn btn-outline-secondary" href="crm/ekip-performansi">@Texts.Get("crm.salesTeam.title")</a>
+    </PageHeader>
 
     <form class="form-grid mb-3" @onsubmit="LoadAsync" @onsubmit:preventDefault aria-label="@Texts.Get("crm.dataQuality.filters")">
         <div class="span-4">

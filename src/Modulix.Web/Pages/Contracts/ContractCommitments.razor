@@ -6,9 +6,7 @@
 <PageTitle>@Texts.Get("contracts.commitments.title") · Modulix</PageTitle>
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsRead">
-    <div class="page-header">
-        <h1>@Texts.Get("contracts.commitments.title")</h1>
-    </div>
+    <PageHeader Title="@Texts.Get("contracts.commitments.title")" Icon="clipboard-list" />
     <p class="text-muted">@Texts.Get("contracts.commitments.intro")</p>
 
     <Notice Text="@notice" Failed="true" />

@@ -9,20 +9,14 @@
 <NavigationLock ConfirmExternalNavigation="@dirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsRead">
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("nav.app.contracts.templates.menu")</h1>
-            <p class="text-muted mb-0">@((MarkupString)Texts.Get("contracts.templates.intro", $"<code>{{{{{Texts.Get("contracts.templates.variableExample")}}}}}</code>"))</p>
-        </div>
-        <div class="header-actions">
-            <a class="btn btn-outline-secondary" href="sozlesmeler">@Texts.Get("nav.app.contracts")</a>
-            @if (CanEdit)
-            {
-                <button type="button" class="btn btn-outline-primary" @onclick="NewFromSampleAsync">@Texts.Get("contracts.templates.fromSample")</button>
-                <button type="button" class="btn btn-primary" @onclick="NewTemplate">@Texts.Get("contracts.templates.new")</button>
-            }
-        </div>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.contracts.templates.menu")" Icon="layers" SubtitleMarkup="@Intro">
+        <a class="btn btn-outline-secondary" href="sozlesmeler">@Texts.Get("nav.app.contracts")</a>
+        @if (CanEdit)
+        {
+            <button type="button" class="btn btn-outline-primary" @onclick="NewFromSampleAsync">@Texts.Get("contracts.templates.fromSample")</button>
+            <button type="button" class="btn btn-primary" @onclick="NewTemplate">@Texts.Get("contracts.templates.new")</button>
+        }
+    </PageHeader>
 
     <Notice Text="@notice" Failed="@noticeFailed" />
 
@@ -251,6 +245,9 @@
 </AuthGate>
 
 @code {
+    // Açıklamadaki değişken örneği sözlük metnidir (kullanıcı girdisi değil); <code> ile vurgulanır.
+    private static MarkupString Intro => (MarkupString)Texts.Get("contracts.templates.intro", $"<code>{{{{{Texts.Get("contracts.templates.variableExample")}}}}}</code>");
+
     private PagedResult<ContractTemplateDto>? page;
     private IReadOnlyList<ContractTemplateDto>? templates => page?.Items;
     private ContractTemplateDto? selected;

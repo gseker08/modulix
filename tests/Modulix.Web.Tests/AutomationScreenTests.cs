@@ -28,19 +28,19 @@ public class AutomationScreenTests
     {
         var reader = Nav(CoreAccess.ReadAutomation);
         Assert.Contains(AppCatalog.Admin, reader.Roots().Select(r => r.Id));
-        Assert.Contains(reader.MenuEntries(AppCatalog.Admin), e => e.App.Id == "admin.automation");
+        Assert.Contains(reader.Screens(AppCatalog.Admin), e => e.App.Id == "admin.automation");
 
         // Yalnızca yönetme izni olan okuyamaz: menüde girdi çıkmaz (sunucu da 403 verir).
         var manageOnly = Nav(CoreAccess.ManageAutomation);
-        Assert.DoesNotContain(manageOnly.MenuEntries(AppCatalog.Admin), e => e.App.Id == "admin.automation");
+        Assert.DoesNotContain(manageOnly.Screens(AppCatalog.Admin), e => e.App.Id == "admin.automation");
 
-        Assert.DoesNotContain(Nav(CoreAccess.ReadAudit).MenuEntries(AppCatalog.Admin), e => e.App.Id == "admin.automation");
+        Assert.DoesNotContain(Nav(CoreAccess.ReadAudit).Screens(AppCatalog.Admin), e => e.App.Id == "admin.automation");
 
         // Yalnızca çalışma günlüğü izni olan kural listesini göremez ama geçmişe "Günlükler" girdisinden ulaşır (ADR-0027 kalan madde).
         var logsOnly = Nav(CoreAccess.ReadAutomationLogs);
-        Assert.DoesNotContain(logsOnly.MenuEntries(AppCatalog.Admin), e => e.App.Id == "admin.automation");
-        Assert.Contains(logsOnly.MenuEntries(AppCatalog.Admin), e => e.App.Id == "admin.logs" && e.App.Route == "yonetim/gunlukler");
-        Assert.DoesNotContain(manageOnly.MenuEntries(AppCatalog.Admin), e => e.App.Id == "admin.logs");
+        Assert.DoesNotContain(logsOnly.Screens(AppCatalog.Admin), e => e.App.Id == "admin.automation");
+        Assert.Contains(logsOnly.Screens(AppCatalog.Admin), e => e.App.Id == "admin.logs" && e.App.Route == "yonetim/gunlukler");
+        Assert.DoesNotContain(manageOnly.Screens(AppCatalog.Admin), e => e.App.Id == "admin.logs");
     }
 
     [Fact]

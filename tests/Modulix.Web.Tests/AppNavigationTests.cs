@@ -82,7 +82,7 @@ public class AppNavigationTests
         Assert.Single(AppCatalog.All, a => a.Route == "yonetim/eposta");
     }
 
-    private static readonly string[] AdminHosted = [AppCatalog.Templates, AppCatalog.Email, AppCatalog.DataManagement, AppCatalog.SystemJobs];
+    private static readonly string[] AdminHosted = [AppCatalog.Templates, AppCatalog.Email, AppCatalog.SystemJobs, AppCatalog.DataManagement];
 
     private static string[] AdminHostedPermissions =>
         [CoreAccess.ManageUsers, CoreAccess.ReadTemplates, CoreAccess.ReadEmail, CrmAccess.DuplicateRulesRead, CoreAccess.ReadJobs];
@@ -99,8 +99,9 @@ public class AppNavigationTests
 
         var menu = nav.Context(route)!;
 
-        Assert.Equal((AppCatalog.Admin, appId), (menu.Root.Id, menu.Active.Id));
-        Assert.Equal(AdminHosted, menu.Sections.SelectMany(s => s.Entries).Select(e => e.App.Id).Where(AdminHosted.Contains));
+        // Şablonlar ve E-posta "E-posta ve şablonlar" satırının sekmesidir; diğerleri kendi satırıdır.
+        Assert.Equal((AppCatalog.Admin, appId), (menu.Root.Id, (menu.Tab ?? menu.Active).Id));
+        Assert.Equal(AdminHosted.Order(), nav.Screens(AppCatalog.Admin).Select(e => e.App.Id).Where(AdminHosted.Contains).Order());
     }
 
     [Fact]
@@ -118,7 +119,7 @@ public class AppNavigationTests
     public void Ekran_izni_olmayan_yoneticinin_Yonetim_menusunde_o_satir_yoktur()
     {
         // Yetki: Yönetim'i görmek barındırılan ekranları açmaz; her satır kendi izniyle süzülür.
-        var ids = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageUsers]).MenuEntries(AppCatalog.Admin).Select(e => e.App.Id).ToList();
+        var ids = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageUsers]).Screens(AppCatalog.Admin).Select(e => e.App.Id).ToList();
 
         Assert.Contains("admin.users", ids);
         Assert.DoesNotContain(ids, AdminHosted.Contains);
@@ -128,7 +129,7 @@ public class AppNavigationTests
     public void Veri_yonetimi_CRM_kapali_firmada_Yonetim_menusunde_yoktur()
     {
         // Tenant izolasyonu: satır etkin firmanın açık modüllerine göre süzülür.
-        var ids = Nav([], AdminHostedPermissions).MenuEntries(AppCatalog.Admin).Select(e => e.App.Id).ToList();
+        var ids = Nav([], AdminHostedPermissions).Screens(AppCatalog.Admin).Select(e => e.App.Id).ToList();
 
         Assert.Contains(AppCatalog.Templates, ids);
         Assert.DoesNotContain(AppCatalog.DataManagement, ids);
@@ -147,10 +148,14 @@ public class AppNavigationTests
     [Fact]
     public void Rol_menu_duzeninde_barindirilan_ekranlar_Yonetim_altinda_tek_kez_listelenir()
     {
-        var menus = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageRoles]).EditableMenus();
+        AppNavigation nav = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageRoles]);
+        var menus = nav.EditableMenus();
 
         var admin = menus.Single(m => m.Root.Id == AppCatalog.Admin);
-        Assert.Equal(AdminHosted, admin.Sections.SelectMany(s => s.Entries).Select(e => e.App.Id).Where(AdminHosted.Contains));
+        IEnumerable<string> screens = admin.Sections.SelectMany(s => s.Entries)
+            .SelectMany(e => AppNavigation.IsTabHost(e.App) ? nav.EditableTabs(e.App.Id) : [e])
+            .Select(e => e.App.Id);
+        Assert.Equal(AdminHosted, screens.Where(AdminHosted.Contains));
         Assert.DoesNotContain(menus, m => AdminHosted.Contains(m.Root.Id));
     }
 
@@ -186,7 +191,7 @@ public class AppNavigationTests
 
         var menu = nav.Context("crm/teklifler")!;
         Assert.Equal(AppCatalog.Crm, menu.Root.Id);
-        Assert.Equal(["Müşteri adayları", "Fırsatlar", "Teklifler", "Satış sözleşmeleri", "Sözleşme şablonları", "Satış siparişleri"], EntryNames(menu, AppCatalog.CrmSalesGroup));
+        Assert.Equal(["Müşteri adayları", "Fırsatlar", "Teklifler", "Satış sözleşmeleri", "Satış siparişleri"], EntryNames(menu, AppCatalog.CrmSalesGroup));
         Assert.Contains("Kampanyalar", EntryNames(menu, AppCatalog.CrmMarketingGroup));
     }
 
@@ -216,11 +221,17 @@ public class AppNavigationTests
     {
         var nav = Nav(AllModules, SalesUser);
 
-        foreach (var (path, activeId) in new[] { ("sozlesmeler", "contracts.list"), ("sozlesmeler/123", "contracts.list"), ("siparisler", "orders.list"), ("pazarlama/kampanyalar", "marketing.campaigns") })
+        // Sekmeli ekranda etkin satır sekme ev sahibidir, ekran etkin sekmedir.
+        foreach (var (path, activeId, tabId) in new[]
+        {
+            ("sozlesmeler", "crm.contracts-hub", "contracts.list"), ("sozlesmeler/123", "crm.contracts-hub", "contracts.list"),
+            ("siparisler", "orders.list", null), ("pazarlama/kampanyalar", "crm.campaigns-hub", "marketing.campaigns"),
+        })
         {
             var menu = nav.Context(path)!;
             Assert.Equal(AppCatalog.Crm, menu.Root.Id);
             Assert.Equal(activeId, menu.Active.Id);
+            Assert.Equal(tabId, menu.Tab?.Id);
         }
     }
 
@@ -265,10 +276,12 @@ public class AppNavigationTests
         var noContracts = Nav([CrmAccess.ModuleKey], [CrmAccess.QuotesRead]).Context("crm/teklifler")!;
         Assert.DoesNotContain(noContracts.Sections, s => s.Group?.Id == AppCatalog.CrmSettingsGroup);
 
-        var manager = Nav(AllModules, [.. SalesUser, CrmAccess.QuoteRulesManage]).Context("crm/teklifler")!;
+        var managerNav = Nav(AllModules, [.. SalesUser, CrmAccess.QuoteRulesManage]);
+        var manager = managerNav.Context("crm/teklifler")!;
         var settings = Assert.Single(manager.Sections, s => s.Group?.Id == AppCatalog.CrmSettingsGroup);
         Assert.True(settings.Group!.Footer);
-        Assert.Contains(settings.Entries, e => e.Name == "Teklif kuralları");
+        Assert.Contains(settings.Entries, e => e.Name == "Onay kuralları");
+        Assert.Contains(managerNav.Tabs("crm.approval-rules"), e => e.Name == "Teklif kuralları");
     }
 
     [Fact]
@@ -277,15 +290,15 @@ public class AppNavigationTests
         var nav = Nav(AllModules, [.. SalesUser, CoreAccess.ManageSettings]);
 
         var crm = nav.Context(AppCatalog.ModuleSettingsRoute(CrmAccess.ModuleKey))!;
-        Assert.Equal((AppCatalog.Crm, "crm.settings"), (crm.Root.Id, crm.Active.Id));
-        Assert.Contains("Genel CRM ayarları", EntryNames(crm, AppCatalog.CrmSettingsGroup));
+        Assert.Equal((AppCatalog.Crm, "crm.module-settings", "crm.settings"), (crm.Root.Id, crm.Active.Id, crm.Tab!.Id));
+        Assert.Contains("Modül ayarları", EntryNames(crm, AppCatalog.CrmSettingsGroup));
 
         var contracts = nav.Context(AppCatalog.ModuleSettingsRoute(ContractsAccess.ModuleKey))!;
-        Assert.Equal((AppCatalog.Crm, "contracts.settings"), (contracts.Root.Id, contracts.Active.Id));
+        Assert.Equal((AppCatalog.Crm, "crm.module-settings", "contracts.settings"), (contracts.Root.Id, contracts.Active.Id, contracts.Tab!.Id));
 
         var core = nav.Context("yonetim/ayarlar")!;
-        Assert.Equal((AppCatalog.Admin, "admin.settings"), (core.Root.Id, core.Active.Id));
-        Assert.Equal("Kuruluş ayarları", core.Active.Name);
+        Assert.Equal((AppCatalog.Admin, "admin.organization", "admin.settings"), (core.Root.Id, core.Active.Id, core.Tab!.Id));
+        Assert.Equal("Kuruluş ayarları", core.Tab.Name);
     }
 
     [Fact]
@@ -318,13 +331,13 @@ public class AppNavigationTests
         var nav = Nav(AllModules, [.. SalesUser, SalesAccess.ReportsRead]);
 
         var menu = nav.Context("crm/veri-kalitesi")!;
-        Assert.Equal((AppCatalog.Crm, "crm.sales-data-quality"), (menu.Root.Id, menu.Active.Id));
-        Assert.Contains("Veri kalitesi", EntryNames(menu, AppCatalog.CrmReportsGroup));
+        Assert.Equal((AppCatalog.Crm, "crm.sales-reports", "crm.sales-data-quality"), (menu.Root.Id, menu.Active.Id, menu.Tab!.Id));
+        Assert.Contains("Veri kalitesi", menu.Tabs.Select(e => e.Name));
         Assert.DoesNotContain(menu.Sections, s => s.Group?.Id == AppCatalog.CrmSettingsGroup);
 
         var templates = nav.Context("sozlesmeler/sablonlar")!;
-        Assert.Equal((AppCatalog.Crm, "contracts.templates"), (templates.Root.Id, templates.Active.Id));
-        Assert.Contains("Sözleşme şablonları", EntryNames(templates, AppCatalog.CrmSalesGroup));
+        Assert.Equal((AppCatalog.Crm, "crm.contracts-hub", "contracts.templates"), (templates.Root.Id, templates.Active.Id, templates.Tab!.Id));
+        Assert.Contains("Satış sözleşmeleri", EntryNames(templates, AppCatalog.CrmSalesGroup));
     }
 
     [Fact]
@@ -370,7 +383,7 @@ public class AppNavigationTests
         var nav = Nav(AllModules, SalesUser);
 
         Assert.Equal("crm.quotes", nav.Context("crm/teklifler/3fa85f64")!.Active.Id);
-        Assert.Equal("contracts.templates", nav.Context("sozlesmeler/sablonlar")!.Active.Id);
+        Assert.Equal("contracts.templates", nav.Context("sozlesmeler/sablonlar")!.Tab!.Id);
     }
 
     [Fact]
@@ -419,7 +432,8 @@ public class AppNavigationTests
         var entry = nav.MenuEntries(AppCatalog.Crm).Single(e => e.Name == "Satış sözleşmeleri");
 
         Assert.Equal("sozlesmeler?gorunum=sales", entry.Link);
-        Assert.Equal("contracts.list", entry.App.Id);
+        Assert.Equal("crm.contracts-hub", entry.App.Id);
+        Assert.Equal("contracts.list", nav.Tabs(entry.App.Id)[0].App.Id);
         // Standalone (CRM'siz) uygulamada liste tüm sözleşmeleri açar: bağlantı kısayolun adresini taşımaz.
         Assert.Equal("sozlesmeler", nav.Find("contracts.list")!.Route);
     }
@@ -446,7 +460,7 @@ public class AppNavigationTests
 
         var root = Assert.Single(nav.Roots());
         Assert.Equal((AppCatalog.Logistics, "Lojistik"), (root.Id, root.Name));
-        Assert.Equal(["Pano", "Sürücüler", "Sürücü belgeleri"], nav.MenuEntries(AppCatalog.Logistics).Select(e => e.Name)); // belge takibi ve pano sürücü okuma iznine bağlı
+        Assert.Equal(["Pano", "Sürücüler", "Sürücü belgeleri"], nav.Screens(AppCatalog.Logistics).Select(e => e.Name)); // belge takibi ve pano sürücü okuma iznine bağlı
         Assert.Equal(AppCatalog.Logistics, nav.Context("lojistik/suruculer")!.Root.Id);
         Assert.Equal(AppCatalog.Logistics, nav.Context("lojistik/surucu-belgeleri")!.Root.Id);
 
@@ -454,11 +468,11 @@ public class AppNavigationTests
         Assert.Empty(Nav([LogisticsAccess.ModuleKey], []).Roots());
 
         // Taşıyıcı anlaşmaları kendi iznine bağlıdır: sürücü izni yetmez.
-        Assert.Equal(["Pano", "Sürücüler", "Taşıyıcı anlaşmaları", "Sürücü belgeleri"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.DriversRead, LogisticsAccess.CarriersRead]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
-        Assert.Equal(["Taşıyıcı anlaşmaları"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.CarriersRead]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Equal(["Pano", "Sürücüler", "Sürücü belgeleri", "Taşıyıcı anlaşmaları"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.DriversRead, LogisticsAccess.CarriersRead]).Screens(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Equal(["Taşıyıcı anlaşmaları"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.CarriersRead]).Screens(AppCatalog.Logistics).Select(e => e.Name));
 
         // Pano talep, sevkiyat, sefer ya da sürücü okuma izinlerinden biriyle görünür; taşıyıcı izni yetmez.
-        Assert.Equal("Pano", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead]).MenuEntries(AppCatalog.Logistics).First().Name);
+        Assert.Equal("Pano", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead]).Screens(AppCatalog.Logistics).First().Name);
         Assert.Equal("lojistik/pano", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead]).Find("logistics.dashboard")!.Route);
     }
 
@@ -466,11 +480,11 @@ public class AppNavigationTests
     public void Logistics_profitability_screen_needs_freight_trips_and_expenses_read_together()
     {
         string[] all = [LogisticsAccess.FreightRead, LogisticsAccess.TripsRead, LogisticsAccess.ExpensesRead];
-        Assert.Contains("Kârlılık", Nav([LogisticsAccess.ModuleKey], all).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Contains("Kârlılık", Nav([LogisticsAccess.ModuleKey], all).Screens(AppCatalog.Logistics).Select(e => e.Name));
         Assert.Equal("lojistik/karlilik", Nav([LogisticsAccess.ModuleKey], all).Find("logistics.profitability")!.Route);
         foreach (string missing in all)
         {
-            Assert.DoesNotContain("Kârlılık", Nav([LogisticsAccess.ModuleKey], [.. all.Where(p => p != missing)]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+            Assert.DoesNotContain("Kârlılık", Nav([LogisticsAccess.ModuleKey], [.. all.Where(p => p != missing)]).Screens(AppCatalog.Logistics).Select(e => e.Name));
         }
 
         Assert.DoesNotContain("Kârlılık", Nav([], all).Roots().Select(e => e.Name));
@@ -480,11 +494,11 @@ public class AppNavigationTests
     public void Logistics_expenses_screen_needs_its_own_read_permission_and_the_module()
     {
         // Masraflar kendi okuma iznine bağlıdır: sefer ya da sürücü izni yetmez; modül kapalıysa hiç görünmez.
-        Assert.Equal(["Masraflar"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.ExpensesRead]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Equal(["Masraflar"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.ExpensesRead]).Screens(AppCatalog.Logistics).Select(e => e.Name));
         var nav = Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.ExpensesRead]);
         Assert.Equal("lojistik/masraflar", nav.Find("logistics.expenses")!.Route);
         Assert.Equal(AppCatalog.Logistics, nav.Context("lojistik/masraflar")!.Root.Id);
-        Assert.DoesNotContain("Masraflar", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead, LogisticsAccess.DriversRead]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.DoesNotContain("Masraflar", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead, LogisticsAccess.DriversRead]).Screens(AppCatalog.Logistics).Select(e => e.Name));
         Assert.Empty(Nav([], [LogisticsAccess.ExpensesRead]).Roots());
     }
 
@@ -504,8 +518,8 @@ public class AppNavigationTests
         Assert.Empty(Nav([FleetAccess.ModuleKey], []).Roots());
 
         // Bakım kayıtları kendi iznine bağlıdır: araç izni yetmez.
-        Assert.Equal(["Araçlar", "Araç belgeleri"], nav.MenuEntries(AppCatalog.Fleet).Select(e => e.Name)); // belge takibi araç okuma iznine bağlı
-        Assert.Equal(["Araçlar", "Bakım kayıtları", "Araç belgeleri"], Nav([FleetAccess.ModuleKey], [FleetAccess.VehiclesRead, FleetAccess.MaintenanceRead]).MenuEntries(AppCatalog.Fleet).Select(e => e.Name));
+        Assert.Equal(["Araçlar", "Araç belgeleri"], nav.Screens(AppCatalog.Fleet).Select(e => e.Name)); // belge takibi araç okuma iznine bağlı
+        Assert.Equal(["Araçlar", "Araç belgeleri", "Bakım kayıtları"], Nav([FleetAccess.ModuleKey], [FleetAccess.VehiclesRead, FleetAccess.MaintenanceRead]).Screens(AppCatalog.Fleet).Select(e => e.Name));
     }
 
     [Fact]
@@ -562,8 +576,8 @@ public class AppNavigationTests
 
         // Belge numaraları ekranı (ADR-0049 dilim 2b) yalnızca numaralama izniyle görünür; kuruluş ayarları izni yetmez.
         Assert.Equal("yonetim/belge-numaralari", Nav([], [CoreAccess.ManageNumbering]).Find("admin.numbering")!.Route);
-        Assert.Contains("Belge numaraları", Nav([], [CoreAccess.ManageNumbering]).MenuEntries(AppCatalog.Admin).Select(e => e.Name));
-        Assert.DoesNotContain("Belge numaraları", Nav([], [CoreAccess.ManageSettings]).MenuEntries(AppCatalog.Admin).Select(e => e.Name));
+        Assert.Contains("Belge numaraları", Nav([], [CoreAccess.ManageNumbering]).Screens(AppCatalog.Admin).Select(e => e.Name));
+        Assert.DoesNotContain("Belge numaraları", Nav([], [CoreAccess.ManageSettings]).Screens(AppCatalog.Admin).Select(e => e.Name));
 
         // Masraf: çalışan "Masraflarım"ı, onaylayan/İK/finans "Masraf beyanları"nı görür.
         Assert.Equal(["Masraflarım"], Nav([HrAccess.ModuleKey], [HrAccess.ExpensesRead, HrAccess.ExpensesRequest]).Screens(AppCatalog.Hr).Select(e => e.Name));

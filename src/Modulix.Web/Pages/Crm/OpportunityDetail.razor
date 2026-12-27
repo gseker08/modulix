@@ -849,7 +849,7 @@
             </aside>
         </div>
 
-        <Modal Open="panel is not null" Title="@PanelTitle" Subtitle="@opportunity.Title" Class="@(NeedsContactPicker ? "stage-dialog" : null)" OnClose="ClosePanel">
+        <Modal Open="panel is not null" Title="@PanelTitle" Subtitle="@opportunity.Title" Class="@(NeedsContactPicker ? "stage-dialog" : null)" OnClose="ClosePanel" KeepOpen="true">
             <ChildContent>
                 @Problems
                 <div class="stage-form">

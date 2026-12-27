@@ -8,13 +8,9 @@
 <PageTitle>@Texts.Get("support.sla.pageTitle") · Modulix</PageTitle>
 
 <AuthGate Module="@SupportAccess.ModuleKey" Permission="@SupportAccess.SlaManage">
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("nav.app.support.sla")</h1>
-            <p class="text-muted mb-0">@Texts.Strong("support.sla.intro", Texts.Get("support.sla.introNotChange"))</p>
-        </div>
-        <div class="header-actions"><a class="btn btn-outline-secondary" href="destek/ayarlar">@Texts.Get("nav.app.support.settings")</a></div>
-    </div>
+    <PageHeader Title="@Texts.Get("nav.app.support.sla")" Icon="shield" SubtitleMarkup="@Texts.Strong("support.sla.intro", Texts.Get("support.sla.introNotChange"))">
+        <a class="btn btn-outline-secondary" href="destek/ayarlar">@Texts.Get("nav.app.support.settings")</a>
+    </PageHeader>
 
     <Notice Text="@message" Failed="@failed" />
 

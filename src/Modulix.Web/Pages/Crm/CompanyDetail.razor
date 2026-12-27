@@ -194,21 +194,11 @@
                             <section class="detail-section">
                                 <div class="section-header">
                                     <h2>@Texts.Get("crm.company.people.title")</h2>
-                                    @if (Session.Can(CrmAccess.ContactsWrite) && !editingLink)
+                                    @if (Session.Can(CrmAccess.ContactsWrite))
                                     {
-                                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenLink(null)">@Texts.Get("crm.company.people.link")</button>
-                                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => creatingPerson = true">@Texts.Get("crm.company.people.create")</button>
-                                        <a class="btn btn-outline-secondary btn-sm" href="crm/kisiler">@Texts.Get("crm.company.people.goto")</a>
+                                        <button type="button" class="btn btn-primary btn-sm" @onclick="OpenAddPerson"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.company.people.add")</button>
                                     }
                                 </div>
-                                @if (creatingPerson)
-                                {
-                                    <NewCompanyPerson CompanyId="Id" Saved="PersonCreated" Cancelled="() => creatingPerson = false" />
-                                }
-                                @if (editingLink)
-                                {
-                                    <CompanyContactEditor CompanyId="Id" Link="selectedLink" Lookups="Lookups" Saved="LinkSaved" Cancelled="() => editingLink = false" />
-                                }
                                 @if (links is { Count: > 0 })
                                 {
                                     <ul class="item-list">
@@ -246,7 +236,7 @@
                             </section>
                         }
 
-                            <CompanyRelationsSection CompanyId="Id" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" Lookups="Lookups" />
+                            <CompanyRelationsSection CompanyId="Id" CompanyName="@company.Name" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" Lookups="Lookups" />
                     </div>
                 }
 
@@ -379,6 +369,36 @@
             </div>
         </div>
 
+        @* Kişi ekleme: iki yol tek pencerede sekmelidir; sekme değişince girilen veri kalır, pencere kapanınca atılır. *@
+        <Modal Open="addingPerson" Title="@Texts.Get("crm.company.people.add")" Subtitle="@company.Name" Class="form-dialog" OnClose="() => addingPerson = false">
+            <ChildContent>
+                <TabBar Tabs="AddPersonTabs" State="addTabs" Label="@Texts.Get("crm.person.tabs")" Changed="_ => { }" />
+                <TabPanel State="addTabs" Key="@TabExistingPerson">
+                    <CompanyContactEditor FormId="@ExistingPersonForm" CompanyId="Id" Lookups="Lookups" Saved="LinkSaved" BusyChanged="value => personBusy = value" />
+                </TabPanel>
+                <TabPanel State="addTabs" Key="@TabNewPerson">
+                    <NewCompanyPerson FormId="@NewPersonForm" CompanyId="Id" Saved="PersonCreated" BusyChanged="value => personBusy = value" />
+                </TabPanel>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => addingPerson = false">@Texts.Get("common.cancel")</button>
+                <button type="submit" form="@(addTabs.Active == TabExistingPerson ? ExistingPersonForm : NewPersonForm)" class="btn btn-primary"
+                        disabled="@personBusy" aria-busy="@(personBusy ? "true" : "false")">
+                    @Texts.Get(addTabs.Active == TabExistingPerson ? "crm.link.editor.submit" : "crm.person.submit")
+                </button>
+            </Footer>
+        </Modal>
+
+        <Modal Open="selectedLink is not null" Title="@Texts.Get("crm.link.editor.edit")" Subtitle="@company.Name" Class="form-dialog" OnClose="() => selectedLink = null">
+            <ChildContent>
+                <CompanyContactEditor FormId="@EditLinkForm" CompanyId="Id" Link="selectedLink" Lookups="Lookups" Saved="LinkSaved" BusyChanged="value => personBusy = value" />
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => selectedLink = null">@Texts.Get("common.cancel")</button>
+                <button type="submit" form="@EditLinkForm" class="btn btn-primary" disabled="@personBusy" aria-busy="@(personBusy ? "true" : "false")">@Texts.Get("common.save")</button>
+            </Footer>
+        </Modal>
+
         <Drawer Open="editingActivity" Label="@Texts.Get(selectedActivity is null ? "crm.activities.new" : "crm.activities.edit")" OnClose="() => editingActivity = false">
             <ActivityEditor Activity="selectedActivity" FixedCompanyId="Id" Lookups="Lookups"
                             Saved="ActivitySaved" Deleted="ActivitySaved" Cancelled="() => editingActivity = false" />
@@ -406,6 +426,12 @@
     private const string TabTimeline = "zaman-cizelgesi";
     private const string TabHistory = "gecmis";
 
+    private const string TabExistingPerson = "kisi-var-olan";
+    private const string TabNewPerson = "kisi-yeni";
+    private const string ExistingPersonForm = "company-person-existing";
+    private const string NewPersonForm = "company-person-new";
+    private const string EditLinkForm = "company-link-edit";
+
     // Aktivite ya da fırsat kaydedilince artar; açık zaman çizelgesi yeniden yüklenir.
     private long timelineVersion;
 
@@ -417,8 +443,9 @@
     private CompanyDto? company;
     private IReadOnlyList<CompanyContactDto>? links;
     private CompanyContactDto? selectedLink;
-    private bool editingLink;
-    private bool creatingPerson;
+    private bool addingPerson;
+    private bool personBusy;
+    private TabState addTabs = new(TabExistingPerson);
     private IReadOnlyList<OpportunityDto>? opportunities;
     private IReadOnlyList<ActivityDto>? activities;
     private ActivityDto? selectedActivity;
@@ -494,15 +521,25 @@
     private static string Initials(string name) =>
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpper(p[0], new System.Globalization.CultureInfo("tr-TR"))));
 
-    private void OpenLink(CompanyContactDto? link)
+    private IReadOnlyList<TabItem> AddPersonTabs =>
+        [new(TabExistingPerson, Texts.Get("crm.person.tab.existing")), new(TabNewPerson, Texts.Get("crm.person.tab.new"))];
+
+    private void OpenAddPerson()
     {
+        addTabs = new TabState(TabExistingPerson);
+        personBusy = false;
+        addingPerson = true;
+    }
+
+    private void OpenLink(CompanyContactDto link)
+    {
+        personBusy = false;
         selectedLink = link;
-        editingLink = true;
     }
 
     private async Task PersonCreated(string? warning)
     {
-        creatingPerson = false;
+        addingPerson = false;
         message = warning;
         await LoadContactsAsync();
     }
@@ -516,7 +553,8 @@
 
     private async Task LinkSaved()
     {
-        editingLink = false;
+        addingPerson = false;
+        selectedLink = null;
         await LoadContactsAsync();
     }
 

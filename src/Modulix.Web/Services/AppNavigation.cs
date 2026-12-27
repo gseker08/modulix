@@ -88,7 +88,8 @@ public sealed class AppNavigation(SessionState session)
 
     /// <summary>
     /// Açık sayfanın sekme çubuğu: yalnızca yol bir sekme ekranının route'una tam eşitse (ayrıntı ve alt sayfalarda sekme yoktur).
-    /// Sekmeli sayfa değilse, ekran kullanıcıya kapalıysa ya da rol menü düzeninde gizliyse <c>null</c>.
+    /// Sekmeli sayfa değilse, ekran ya da ev sahibinin uygulaması (ör. Şablonlar'ı gören ama Yönetim'i görmeyen kullanıcı) kullanıcıya
+    /// kapalıysa ya da ekran rol menü düzeninde gizliyse <c>null</c>.
     /// </summary>
     public TabSet? TabsFor(string relativePath)
     {
@@ -96,7 +97,8 @@ public sealed class AppNavigation(SessionState session)
         AppDefinition? member = AppCatalog.All.FirstOrDefault(a => a.Route == path);
         if (member is null || !IsVisible(member)
             || (member.MenuParentId ?? member.Hosted?.ParentEntryId) is not { } hostId
-            || Find(hostId) is not { } host || !IsTabHost(host))
+            || Find(hostId) is not { } host || !IsTabHost(host)
+            || Find(host.ParentId!) is not { } hostRoot || !IsVisible(hostRoot))
         {
             return null;
         }
@@ -197,7 +199,7 @@ public sealed class AppNavigation(SessionState session)
         foreach (AppDefinition hosted in AppCatalog.All.Where(a => a.ParentId is null && a.HostId == rootId && visible(a)))
         {
             // Kendi route'u olan tek ekranlı uygulama (ör. Şablonlar) ev sahibinin menüsünde kendisi satır olur.
-            if (hosted is { Route: not null, Hosted: { } own })
+            if (hosted is { Route: not null, Hosted: { ParentEntryId: null } own })
             {
                 entries.Add(new MenuEntry(hosted, AppNames.MenuNameOf(hosted), own.Group, own.Order, own.Route));
             }

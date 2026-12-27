@@ -6,13 +6,9 @@
 <PageTitle>@Texts.Get("nav.app.support.routing") · Modulix</PageTitle>
 
 <AuthGate Module="@SupportAccess.ModuleKey" Permission="@SupportAccess.SettingsManage">
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("support.routing.title")</h1>
-            <p class="text-muted mb-0">@Texts.Strong("support.routing.intro", Texts.Get("support.routing.introLater"))</p>
-        </div>
-        <div class="header-actions"><a class="btn btn-outline-secondary" href="destek/ayarlar">@Texts.Get("nav.app.support.settings")</a></div>
-    </div>
+    <PageHeader Title="@Texts.Get("support.routing.title")" Icon="list" SubtitleMarkup="@Texts.Strong("support.routing.intro", Texts.Get("support.routing.introLater"))">
+        <a class="btn btn-outline-secondary" href="destek/ayarlar">@Texts.Get("nav.app.support.settings")</a>
+    </PageHeader>
 
     <Notice Text="@message" Failed="@failed" />
 

@@ -1,17 +1,16 @@
 @* Firma ekranından yeni kişi oluşturup firmaya bağlar (ADR-0011). Kişi ve ilişki kaydı tek istekle oluşur (kişi API'si firmayla
    birlikte ilişkiyi açar); departman, rol ve ana irtibat gibi ayrıntılar ikinci bir istekle ilişkiye yazılır. İkinci istek
    başarısız olursa kişi ve ilişki yine de kayıtlıdır; ayrıntılar ilişkinin "Düzenle" ekranından tamamlanır. *@
+@* "Kişi ekle" penceresinin "Yeni kişi" sekmesidir; gönder düğmesi pencerenin altındadır ve forma FormId ile bağlanır. *@
 @inject ApiClient Api
+@inject ToastService Toasts
 
-<form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-    <h2>@Texts.Get("crm.person.title")</h2>
-
+<form id="@FormId" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
     @if (message is not null)
     {
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    <FormTabs Title="@Texts.Get("crm.person.info")" Label="@Texts.Get("crm.person.tabs")">
     <div class="form-grid">
         <div>
             <label class="form-label" for="np-first">@Texts.Get("crm.person.firstName")</label>
@@ -44,8 +43,11 @@
         </div>
         <div class="span-all">
             <label class="form-label" for="new-person-roles">@Texts.Get("crm.link.editor.roles")</label>
-            <PickField TKey="string" Id="new-person-roles" Title="@Texts.Get("crm.link.editor.roles")" Icon="users" Items="@([.. RelationshipRoleNames.All().Select(r => new PickItem<string>(r.Key, r.Value))])"
-                       Selected="form.Roles" SelectedChanged="SetRoles" />
+            @* Rol seçim penceresindeki Escape yalnızca o pencereyi kapatır. *@
+            <div @onkeydown:stopPropagation="true">
+                <PickField TKey="string" Id="new-person-roles" Title="@Texts.Get("crm.link.editor.roles")" Icon="users" Items="@([.. RelationshipRoleNames.All().Select(r => new PickItem<string>(r.Key, r.Value))])"
+                           Selected="form.Roles" SelectedChanged="SetRoles" />
+            </div>
         </div>
         <div>
             <label class="form-check-inline"><input type="checkbox" @bind="form.IsPrimary" /> @Texts.Get("crm.company.people.primary")</label>
@@ -54,12 +56,7 @@
             <label class="form-check-inline"><input type="checkbox" @bind="form.IsDecisionMaker" /> @Texts.Get("crm.company.people.decisionMaker")</label>
         </div>
     </div>
-    </FormTabs>
     <small class="text-muted">@Texts.Get("crm.person.hint")</small>
-    <div class="form-actions">
-        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.person.submit")</button>
-        <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.dismiss")</button>
-    </div>
 </form>
 
 @code {
@@ -73,7 +70,11 @@
     /// <summary>Kaydedildi; ayrıntılar yazılamadıysa uyarı metni verilir (üst sayfa gösterir).</summary>
     [Parameter] public EventCallback<string?> Saved { get; set; }
 
-    [Parameter] public EventCallback Cancelled { get; set; }
+    /// <summary>Formun kimliği; penceredeki gönder düğmesi <c>form</c> özniteliğiyle buna bağlanır.</summary>
+    [Parameter, EditorRequired] public string FormId { get; set; } = string.Empty;
+
+    /// <summary>Kayıt sürerken true; pencere gönder düğmesini bununla kilitler.</summary>
+    [Parameter] public EventCallback<bool> BusyChanged { get; set; }
 
     private void SetRoles(IReadOnlyList<string> keys)
     {
@@ -81,16 +82,27 @@
         form.Roles.UnionWith(keys);
     }
 
+    private async Task SetBusyAsync(bool value)
+    {
+        busy = value;
+        await BusyChanged.InvokeAsync(value);
+    }
+
     private async Task SaveAsync()
     {
-        busy = true;
+        if (busy)
+        {
+            return;
+        }
+
+        await SetBusyAsync(true);
         errors = null;
         message = null;
         var created = await Api.PostAsync<ContactDto>("/api/crm/contacts",
             new SaveContactRequest(form.FirstName, form.LastName, CompanyId, form.Title, form.Email, form.Phone));
         if (!created.IsSuccess)
         {
-            busy = false;
+            await SetBusyAsync(false);
             errors = created.FieldErrors;
             message = created.Error;
             return;
@@ -107,13 +119,14 @@
                     form.IsPrimary, form.IsDecisionMaker, link.StartDate, null, link.Version));
             if (updated is null || !updated.IsSuccess)
             {
-                busy = false;
+                await SetBusyAsync(false);
                 await Saved.InvokeAsync(Texts.Get("crm.person.partialFailure", updated?.Error ?? Texts.Get("crm.person.linkNotFound")));
                 return;
             }
         }
 
-        busy = false;
+        await SetBusyAsync(false);
+        Toasts.Success(Texts.Get("common.saved"));
         await Saved.InvokeAsync(null);
     }
 
