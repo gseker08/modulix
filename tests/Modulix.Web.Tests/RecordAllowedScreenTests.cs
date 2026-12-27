@@ -86,7 +86,8 @@ public class RecordAllowedScreenTests
 
         Assert.Contains("<LayoutForm ReadOnly=\"ReadOnly\"", source);
         Assert.Contains("private bool ReadOnly => StatusLocked || Denied;", source);
-        Assert.Equal(Count(source, "type=\"submit\""), Count(source, $"@if (!{flag})"));
+        // Gönder düğmesi düz button ya da ToolbarButton Submit="true" olabilir; her biri bayrakla gizlenir.
+        Assert.Equal(Count(source, "type=\"submit\"") + Count(source, "<ToolbarButton Submit=\"true\""), Count(source, $"@if (!{flag})"));
         // Kilitli kayıtta sorumlu değişikliği de yazmadır.
         Assert.Contains("@if (StatusLocked && !Denied && Record is not null)", source);
     }

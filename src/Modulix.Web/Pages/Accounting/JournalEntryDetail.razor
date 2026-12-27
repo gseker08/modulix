@@ -48,13 +48,7 @@
                     @if (CanEdit)
                     {
                         <UnsavedChanges IsDirty="() => dirty" />
-                        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">
-                            @if (saving)
-                            {
-                                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                            }
-                            @Texts.Get("common.save")
-                        </button>
+                        <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="saving" Disabled="@(busy || layout is null)" />
                     }
                 </div>
             </div>

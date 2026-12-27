@@ -290,8 +290,8 @@
                         <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.line-form.new") : Texts.Get("hr.payroll.line-form.title", form.EmployeeName))</h2></div>
                         <div class="form-toolbar-actions">
                             <UnsavedChanges IsDirty="() => dirty" />
-                            <button type="button" class="btn btn-outline-secondary" @onclick="CloseEditor">@Texts.Get("common.close")</button>
-                            <button type="submit" class="btn btn-primary" disabled="@(busy || !Draft)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                            <ToolbarButton Icon="x" Label="@Texts.Get("common.close")" OnClick="CloseEditor" />
+                            <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="busy" Disabled="@(!Draft)" />
                         </div>
                     </div>
                     <TabBar Tabs="LineTabItems" State="lineTabs" Label="@Texts.Get("hr.payroll.line-form.sections")" />

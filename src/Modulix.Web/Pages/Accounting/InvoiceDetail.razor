@@ -50,13 +50,7 @@
                         {
                             <ConfirmAction Class="btn btn-tonal" Disabled="@(busy || dirty)" Question="@Kind.Text("issue-question")" OnConfirm="IssueAsync">@Kind.Text("issue")</ConfirmAction>
                         }
-                        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(saving ? "true" : "false")">
-                            @if (saving)
-                            {
-                                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                            }
-                            @Texts.Get("common.save")
-                        </button>
+                        <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="saving" Disabled="@(busy || layout is null)" />
                     }
                     @if (!Kind.IsReturn && !Editable && Status == AccountingLabels.Issued && Amount("openAmount") > 0m && Session.Can(PaymentOf.Write))
                     {
