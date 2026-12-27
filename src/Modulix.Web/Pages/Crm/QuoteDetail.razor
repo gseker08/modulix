@@ -1,6 +1,5 @@
 @page "/crm/teklifler/yeni"
 @page "/crm/teklifler/{Id:guid}"
-@using System.Text.Json
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 @inject SessionState Session
@@ -582,25 +581,38 @@
 
                 <section aria-labelledby="totals-title" class="quote-totals">
                     <h2 id="totals-title">@Texts.Get("crm.quoteDetail.totals.title") <small class="text-muted">@Texts.Get("crm.quoteDetail.totals.note", quote.Currency)</small></h2>
-                    <dl class="summary-list">
-                        <div><dt>@Texts.Get("crm.quoteDetail.totals.list")</dt><dd>@QuoteLabels.Money(quote.ListTotal, quote.Currency)</dd></div>
-                        <div><dt>@Texts.Get("crm.quoteDetail.totals.discounts")</dt><dd>@QuoteLabels.Money(quote.DiscountTotal, quote.Currency)</dd></div>
-                        <div><dt>@Texts.Get("crm.quoteDetail.totals.net")</dt><dd>@QuoteLabels.Money(quote.NetTotal, quote.Currency)</dd></div>
-                        <div><dt>@Texts.Get("crm.quoteDetail.totals.tax")</dt><dd>@QuoteLabels.Money(quote.TaxTotal, quote.Currency)</dd></div>
-                        <div><dt><strong>@Texts.Get("crm.quoteDetail.totals.gross")</strong></dt><dd><strong>@QuoteLabels.Money(quote.GrossTotal, quote.Currency)</strong></dd></div>
-                        @if (quote.OptionalNet > 0)
+                    @{
+                        QuotePeriodTotal oneTime = QuotePeriodTotals.OneTime(quote, lines);
+                        IReadOnlyList<QuotePeriodTotal> recurring = QuotePeriodTotals.Recurring(quote, lines);
+                    }
+                    <div class="row g-3">
+                        <div class="col-lg-6">
+                            @if (recurring.Count > 0) { <h3 class="h6">@QuoteLabels.Label(QuoteLabels.Periods, string.Empty)</h3> }
+                            <dl class="summary-list">
+                                @PeriodRows(oneTime)
+                                <div><dt><strong>@Texts.Get("crm.quoteDetail.totals.gross")</strong></dt><dd><strong>@QuoteLabels.Money(oneTime.Gross, quote.Currency)</strong></dd></div>
+                                @if (quote.OptionalNet > 0)
+                                {
+                                    <div><dt>@Texts.Get("crm.quoteDetail.totals.optional")</dt><dd>@QuoteLabels.Money(quote.OptionalNet, quote.Currency)</dd></div>
+                                }
+                                @if (quote.ReportingCurrency is { } reporting && quote.ExchangeRate is { } reportingRate)
+                                {
+                                    <div><dt>Gösterge (@reporting)</dt><dd>≈ @QuoteLabels.Money(decimal.Round(quote.GrossTotal * reportingRate, 2), reporting) <small class="text-muted">(1 @quote.Currency = @reportingRate.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) @reporting@(quote.ExchangeRateDate is { } rateDate ? $", {rateDate:dd.MM.yyyy} kuru" : ""))</small></dd></div>
+                                }
+                            </dl>
+                        </div>
+                        @foreach (QuotePeriodTotal period in recurring)
                         {
-                            <div><dt>@Texts.Get("crm.quoteDetail.totals.optional")</dt><dd>@QuoteLabels.Money(quote.OptionalNet, quote.Currency)</dd></div>
+                            <div class="col-lg-6" @key="period.Period">
+                                <h3 class="h6">@Texts.Get("crm.quoteDetail.totals.recurring", QuoteLabels.Label(QuoteLabels.Periods, period.Period))</h3>
+                                <dl class="summary-list">
+                                    @PeriodRows(period)
+                                    <div><dt><strong>@Texts.Get("crm.quoteDetail.totals.periodTotal")</strong></dt><dd><strong>@QuoteLabels.Money(period.Gross, quote.Currency)</strong></dd></div>
+                                </dl>
+                                <p class="small text-muted mb-0">@Texts.Get("crm.quoteDetail.totals.recurringNote")</p>
+                            </div>
                         }
-                        @if (quote.ReportingCurrency is { } reporting && quote.ExchangeRate is { } reportingRate)
-                        {
-                            <div><dt>Gösterge (@reporting)</dt><dd>≈ @QuoteLabels.Money(decimal.Round(quote.GrossTotal * reportingRate, 2), reporting) <small class="text-muted">(1 @quote.Currency = @reportingRate.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) @reporting@(quote.ExchangeRateDate is { } rateDate ? $", {rateDate:dd.MM.yyyy} kuru" : ""))</small></dd></div>
-                        }
-                        @foreach (var period in Recurring())
-                        {
-                            <div><dt>@Texts.Get("crm.quoteDetail.totals.recurring", QuoteLabels.Label(QuoteLabels.Periods, period.Period))</dt><dd>@QuoteLabels.Money(period.Gross, quote.Currency)</dd></div>
-                        }
-                    </dl>
+                    </div>
                     @if (quote.CalculatedAt is { } calculated) { <small class="text-muted">@Texts.Get("crm.quoteDetail.totals.calculatedAt", CrmLabels.Time(calculated))</small> }
                 </section>
 
@@ -1250,15 +1262,12 @@
         Notify(result.Error, failed: true);
     }
 
-    private IEnumerable<(string Period, decimal Gross)> Recurring()
-    {
-        if (string.IsNullOrWhiteSpace(quote?.RecurringSummary)) { yield break; }
-        using var doc = JsonDocument.Parse(quote.RecurringSummary);
-        foreach (var item in doc.RootElement.EnumerateArray())
-        {
-            yield return (item.GetProperty("period").GetString() ?? string.Empty, item.GetProperty("gross").GetDecimal());
-        }
-    }
+    private RenderFragment PeriodRows(QuotePeriodTotal total) => @<text>
+        <div><dt>@Texts.Get("crm.quoteDetail.totals.list")</dt><dd>@QuoteLabels.Money(total.List, quote!.Currency)</dd></div>
+        <div><dt>@Texts.Get("crm.quoteDetail.totals.discounts")</dt><dd>@QuoteLabels.Money(total.Discount, quote.Currency)</dd></div>
+        <div><dt>@Texts.Get("crm.quoteDetail.totals.net")</dt><dd>@QuoteLabels.Money(total.Net, quote.Currency)</dd></div>
+        <div><dt>@Texts.Get("crm.quoteDetail.totals.tax")</dt><dd>@QuoteLabels.Money(total.Tax, quote.Currency)</dd></div>
+    </text>;
 
     private void Notify(string? text, bool failed = false)
     {

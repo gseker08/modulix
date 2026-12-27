@@ -25,6 +25,18 @@ public static class ServerMessages
         public static ServerMessage MissingBase(string key) =>
             ServerMessage.Of("server.surcharge.skip.missing-base", "Eksik taban: {0}.", key);
 
+        public static ServerMessage ProductNotInQuote(string product) =>
+            ServerMessage.Of("server.surcharge.skip.product-not-in-quote", "Teklifte {0} ürünü yok.", product);
+
+        public static ServerMessage ProductNotInTotal(string product) =>
+            ServerMessage.Of("server.surcharge.skip.product-not-in-total", "{0} teklif toplamına dahil değil.", product);
+
+        public static ServerMessage ProductQuantityCondition(string product, string symbol, string value) =>
+            ServerMessage.Of("server.surcharge.skip.product-quantity", "Koşul sağlanmadı: {0} miktarı {1} {2}.", product, symbol, value);
+
+        public static ServerMessage ProductAmountCondition(string product, string symbol, string value) =>
+            ServerMessage.Of("server.surcharge.skip.product-amount", "Koşul sağlanmadı: {0} tutarı {1} {2}.", product, symbol, value);
+
         public static ServerMessage NoGroupItems => ServerMessage.Of("server.surcharge.skip.no-group-items", "Grupta kalem yok.");
 
         public static ServerMessage MinimumMet(string total, string minimum) =>

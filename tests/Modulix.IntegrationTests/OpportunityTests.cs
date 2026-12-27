@@ -144,6 +144,43 @@ public class OpportunityTests(ModulixApiFactory factory) : IClassFixture<Modulix
     }
 
     [Fact]
+    public async Task Settings_return_the_stage_requirements_used_by_the_stage_dialog()
+    {
+        var (client, _, _) = await ClientAsync();
+        using var _c = client;
+
+        var settings = await client.GetFromJsonAsync<OpportunitySettingsDto>("/api/crm/opportunities/settings");
+
+        Assert.NotNull(settings?.StageRequirements);
+        Assert.Equal(["amount", "expectedCloseDate"], settings.StageRequirements["Proposal"]);
+        Assert.Equal(["amount", "expectedCloseDate", "contactId"], settings.StageRequirements["Negotiation"]);
+    }
+
+    [Fact]
+    public async Task User_without_amount_permission_can_fill_a_missing_stage_field_and_the_hidden_amount_is_kept()
+    {
+        // Aşama penceresinin akışı: eksik alan tipli PUT ile yazılır (gizli tutar boş gider), sonra aşama değişir.
+        var (client, tenantId, _) = await ClientAsync();
+        using var _c = client;
+        var company = await CompanyAsync(client);
+        var opp = await PutAsync(client, await OpportunityAsync(client, company.Id, "Tutarı gizli fırsat"), amount: 75_000m);
+
+        var tenant = await TenantAsync(tenantId);
+        var seller = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenantId, [OpportunitiesRead, OpportunitiesWrite, OpportunitiesChangeStage], seller);
+        using var sellerClient = await LoginAsync(seller.Email!);
+
+        var seen = await GetAsync(sellerClient, opp.Id);
+        Assert.Null(seen.Amount);
+        var filled = await ReadAsync<OpportunityDto>(await sellerClient.PutAsJsonAsync($"/api/crm/opportunities/{opp.Id}",
+            new SaveOpportunityRequest(seen.Title, seen.CompanyId, Currency: seen.Currency, ExpectedCloseDate: Today.AddDays(20), Version: seen.Version)));
+        var moved = await StageAsync(sellerClient, filled, "Proposal", null);
+
+        Assert.Equal("Proposal", moved.Opportunity.Stage);
+        Assert.Equal(75_000m, (await GetAsync(client, opp.Id)).Amount);
+    }
+
+    [Fact]
     public async Task Manual_probability_survives_stage_changes_and_closing_sets_it_explicitly()
     {
         var (client, _, _) = await ClientAsync();

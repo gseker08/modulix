@@ -133,7 +133,8 @@ public sealed record OpportunityHistoryDto(
     Guid Id, string Kind, DateTimeOffset At, Guid? ChangedBy, int Cycle, string? FromStage, string? ToStage, string? FromStatus,
     string? ToStatus, DateOnly? FromCloseDate, DateOnly? ToCloseDate, string? Reason, string? Details);
 
-public sealed record OpportunitySettingsDto(int StaleDays);
+/// <summary><see cref="StageRequirements"/>: aşama anahtarı → o aşamaya geçerken dolu olması gereken kayıt alanları.</summary>
+public sealed record OpportunitySettingsDto(int StaleDays, IReadOnlyDictionary<string, IReadOnlyList<string>>? StageRequirements = null);
 
 // ---- Rapor
 
