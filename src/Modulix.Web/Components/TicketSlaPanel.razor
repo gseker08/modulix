@@ -4,8 +4,17 @@
 @inject SessionState Session
 
 <section aria-labelledby="sla-title">
-    <h2 id="sla-title">SLA</h2>
-    <Notice Text="@message" Failed="@failed" />
+    <div class="section-header">
+        <h2 id="sla-title">SLA</h2>
+        @if (CanRecalculate)
+        {
+            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="StartRecalculate">@Texts.Get("support.slaPanel.recalcTitle")</button>
+        }
+    </div>
+    @if (!recalculating)
+    {
+        <Notice Text="@message" Failed="@failed" />
+    }
     @if (instances is null)
     {
         <LoadingState />
@@ -72,18 +81,23 @@
             </div>
         }
 
-        @if (Session.Can(SupportAccess.SlaRecalculate) && instances.Any(i => i.Status is "Running" or "Paused"))
+        @if (recalculating && CanRecalculate)
         {
-            <details>
-                <summary>@Texts.Get("support.slaPanel.recalcTitle")</summary>
-                <form class="record-form" novalidate @onsubmit="RecalculateAsync" @onsubmit:preventDefault>
-                    <p class="small text-muted">@Texts.Get("support.slaPanel.recalcHelp")</p>
-                    <label class="form-label" for="sla-reason">@Texts.Get("orders.change.reason")</label>
-                    <textarea id="sla-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(reasonError is not null ? "true" : null)"></textarea>
-                    @if (reasonError is not null) { <div class="invalid-feedback d-block" role="alert">@reasonError</div> }
-                    <div class="form-actions"><button type="submit" class="btn btn-outline-secondary" disabled="@busy">@Texts.Get("support.slaPanel.recalc")</button></div>
-                </form>
-            </details>
+            <Modal KeepOpen="true" Open="true" Title="@Texts.Get("support.slaPanel.recalcTitle")" Subtitle="@Ticket.Number" OnClose="CancelRecalculate">
+                <ChildContent>
+                    <Notice Text="@message" Failed="@failed" />
+                    <form id="ticket-sla-form" class="record-form" novalidate @onsubmit="RecalculateAsync" @onsubmit:preventDefault>
+                        <p class="small text-muted">@Texts.Get("support.slaPanel.recalcHelp")</p>
+                        <label class="form-label" for="sla-reason">@Texts.Get("orders.change.reason")</label>
+                        <textarea id="sla-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(reasonError is not null ? "true" : null)"></textarea>
+                        @if (reasonError is not null) { <div class="invalid-feedback d-block" role="alert">@reasonError</div> }
+                    </form>
+                </ChildContent>
+                <Footer>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelRecalculate">@Texts.Get("common.dismiss")</button>
+                    <button type="submit" form="ticket-sla-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.slaPanel.recalc")</button>
+                </Footer>
+            </Modal>
         }
     }
 </section>
@@ -104,7 +118,24 @@
     private string? message;
     private bool failed;
     private bool busy;
+    private bool recalculating;
     private Timer? timer;
+
+    private bool CanRecalculate => Session.Can(SupportAccess.SlaRecalculate) && instances?.Any(i => i.Status is "Running" or "Paused") == true;
+
+    private void StartRecalculate()
+    {
+        reason = string.Empty;
+        reasonError = null;
+        message = null;
+        recalculating = true;
+    }
+
+    private void CancelRecalculate()
+    {
+        message = null;
+        recalculating = false;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -140,6 +171,7 @@
         if (result.IsSuccess)
         {
             reason = string.Empty;
+            recalculating = false;
             await Changed.InvokeAsync(result.Value!);
         }
     }

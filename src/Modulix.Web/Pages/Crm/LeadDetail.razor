@@ -9,21 +9,9 @@
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.LeadsRead">
     <a class="back-link" href="crm/leadler">← @Texts.Get("crm.leads.title")</a>
 
-    @if (message is not null)
+    @if (panel is null)
     {
-        <div class="alert alert-danger" role="alert">@message</div>
-    }
-    @if (actionErrors is { Count: > 0 })
-    {
-        <ul class="alert alert-danger">
-            @foreach (var (_, texts) in actionErrors)
-            {
-                @foreach (var text in texts)
-                {
-                    <li>@text</li>
-                }
-            }
-        </ul>
+        @PanelError
     }
 
     @if (lead is null)
@@ -67,145 +55,6 @@
             </div>
         }
 
-        @* Düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); izin yoksa ya da Lead dönüştürülmüşse salt okunur. *@
-        @if (CanEdit)
-        {
-            <LeadEditor Embedded="true" Lead="lead" Lookups="Lookups" Saved="LeadSaved" Deleted="LeadDeleted" />
-        }
-        else
-        {
-        <FormSection Title="@Texts.Get("crm.lead.section.request")" Icon="inbox">
-            <dl class="detail-grid">
-                <div><dt>@Texts.Get("crm.leads.col.requester")</dt><dd>@(string.Join(' ', new[] { lead.FirstName, lead.LastName }.Where(n => !string.IsNullOrWhiteSpace(n))) is { Length: > 0 } name ? name : "—")</dd></div>
-                <div><dt>@Texts.Get("crm.company.editor.nameFallback")</dt><dd>@(lead.CompanyName ?? "—")</dd></div>
-                <div><dt>@Texts.Get("crm.contacts.col.title")</dt><dd>@(lead.JobTitle ?? "—")</dd></div>
-                <div><dt>@Texts.Get("common.field.email")</dt><dd>@if (lead.Email is { } email) { <a href="mailto:@email">@email</a> } else { <text>—</text> }</dd></div>
-                <div><dt>@Texts.Get("common.field.phone")</dt><dd>@if (lead.Phone is { } phone) { <a href="tel:@phone">@phone</a> } else { <text>—</text> }</dd></div>
-                <div><dt>@Texts.Get("crm.merge.field.website")</dt><dd>@(lead.Website ?? "—")</dd></div>
-                <div><dt>@Texts.Get("crm.lead.location")</dt><dd>@(string.Join(", ", new[] { lead.City, lead.Country }.Where(n => !string.IsNullOrWhiteSpace(n))) is { Length: > 0 } place ? place : "—")</dd></div>
-                @if (lead.CompanyId is { } existingCompany)
-                {
-                    <div><dt>@Texts.Get("crm.lead.existingCompany")</dt><dd><a href="crm/firmalar/@existingCompany">@Lookups.CompanyName(existingCompany)</a></dd></div>
-                }
-                @if (lead.ContactId is { } existingContact)
-                {
-                    <div><dt>@Texts.Get("crm.lead.existingContact")</dt><dd><a href="crm/kisiler/@existingContact">@Lookups.ContactName(existingContact)</a></dd></div>
-                }
-                <div><dt>@Texts.Get("crm.lead.productInterest")</dt><dd>@(lead.ProductInterest ?? "—")</dd></div>
-                @if (lead.ServiceScope is { Count: > 0 } serviceScope)
-                {
-                    <div class="span-all">
-                        <dt>@Texts.Get("crm.leads.filter.scope")</dt>
-                        <dd>
-                            @foreach (var code in serviceScope)
-                            {
-                                <span class="badge tag">@ActivityNames.NameOf(code)</span>
-                            }
-                        </dd>
-                    </div>
-                }
-                <div><dt>@Texts.Get("crm.lead.budget")</dt><dd>@(lead.EstimatedBudget is { } budget ? CrmLabels.Amount(budget, lead.Currency) : Texts.Get("crm.lead.unknown"))</dd></div>
-                <div><dt>@Texts.Get("crm.lead.targetPurchase")</dt><dd>@(lead.TargetPurchaseDate is { } target ? CrmLabels.Date(target) : Texts.Get("crm.lead.unknown"))</dd></div>
-                <div><dt>@Texts.Get("crm.companies.col.industry")</dt><dd>@(lead.IndustryName ?? lead.LegacyIndustry ?? "—")</dd></div>
-                @if (lead.NeedDescription is { } need)
-                {
-                    <div class="span-all"><dt>@Texts.Get("crm.lead.need")</dt><dd class="notes">@need</dd></div>
-                }
-                @if (lead.Description is { } description)
-                {
-                    <div class="span-all"><dt>@Texts.Get("crm.lead.description")</dt><dd class="notes">@description</dd></div>
-                }
-                @if (lead.StatusReason is { } statusReason)
-                {
-                    <div class="span-all"><dt>@Texts.Get("crm.lead.statusReason")</dt><dd class="notes">@statusReason</dd></div>
-                }
-            </dl>
-        </FormSection>
-
-        }
-
-        @* Formda düzenlenmeyen izleme bilgileri; kaynak ve özel alanlar form açıkken formdadır, burada yinelenmez. *@
-        <FormSection Title="@Texts.Get("crm.lead.section.source")" Icon="user-check">
-            <dl class="detail-grid">
-                @if (!CanEdit)
-                {
-                    <div><dt>@Texts.Get("crm.company.source")</dt><dd>@(lead.Source is null ? "—" : Lookups.Label(CrmLeadLists.Source, lead.Source))@(lead.SourceDetail is { } sd ? $" · {sd}" : null)</dd></div>
-                }
-                <div><dt>@Texts.Get("crm.lead.firstReceived")</dt><dd>@CrmLabels.Time(lead.FirstReceivedAt)</dd></div>
-                @if (lead.ExternalSource is { } external)
-                {
-                    <div><dt>@Texts.Get("crm.lead.externalSource")</dt><dd>@external</dd></div>
-                }
-                @if (lead.Referrer is { } referrer)
-                {
-                    <div><dt>@Texts.Get("crm.lead.referrer")</dt><dd>@referrer</dd></div>
-                }
-                @if (lead.UtmSource is not null || lead.UtmMedium is not null || lead.UtmCampaign is not null)
-                {
-                    <div><dt>UTM</dt><dd>@string.Join(" / ", new[] { lead.UtmSource, lead.UtmMedium, lead.UtmCampaign }.Where(u => !string.IsNullOrWhiteSpace(u)))</dd></div>
-                }
-                <div><dt>@Texts.Get("common.field.owner")</dt><dd>@(lead.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(lead.OwnerId))@(lead.AssignedAt is { } assigned ? $" · {CrmLabels.Time(assigned)}" : null)</dd></div>
-                <div><dt>@Texts.Get("crm.leads.col.firstContact")</dt><dd>@(lead.FirstContactAt is { } first ? CrmLabels.Time(first) : Texts.Get("crm.lead.notYet"))</dd></div>
-                @if (lead.FollowUpAt is { } follow)
-                {
-                    <div><dt>@Texts.Get("crm.lead.followUpDate")</dt><dd>@CrmLabels.Time(follow)</dd></div>
-                }
-                @if (lead.QualifiedAt is { } qualified)
-                {
-                    <div><dt>@Texts.Get("crm.lead.qualifiedAt")</dt><dd>@CrmLabels.Time(qualified)</dd></div>
-                }
-                @if (lead.DisqualifiedAt is { } disqualified)
-                {
-                    <div><dt>@Texts.Get("crm.lead.disqualifiedAt")</dt><dd>@CrmLabels.Time(disqualified) · @Lookups.Label(CrmLeadLists.DisqualificationReason, lead.DisqualificationReason)</dd></div>
-                }
-                @if (CanEdit && lead.StatusReason is { } openReason)
-                {
-                    <div class="span-all"><dt>@Texts.Get("crm.lead.statusReason")</dt><dd class="notes">@openReason</dd></div>
-                }
-                @if (!CanEdit)
-                {
-                    @foreach (var field in Lookups.FieldsOf(CrmEntityKeys.Lead))
-                    {
-                        var text = CustomFieldText.Format(field, lead.Custom);
-                        @if (text.Length > 0)
-                        {
-                            <div><dt>@field.Label</dt><dd>@text</dd></div>
-                        }
-                    }
-                }
-            </dl>
-        </FormSection>
-
-        @if (score is not null)
-        {
-            <FormSection Title="@Texts.Get("crm.lead.score.title", score.Score)" Icon="trending-up">
-                @if (score.Calculated != score.Score)
-                {
-                    <p class="text-muted small">@Texts.Get(LeadStatus.IsOpen(lead.Status) ? "crm.lead.score.pending" : "crm.lead.score.frozen", score.Calculated)</p>
-                }
-                @if (score.Reasons.Count == 0)
-                {
-                    <EmptyState Compact="true" Title="@Texts.Get("crm.lead.score.none")" />
-                }
-                else
-                {
-                    <p class="text-muted small">@Texts.Get("crm.lead.score.help")</p>
-                    <ul class="item-list">
-                        @foreach (var reason in score.Reasons)
-                        {
-                            <li>
-                                <div class="item-main">
-                                    <strong>@reason.Name</strong>
-                                    <span class="text-muted">@CrmText.LeadScoreCondition(reason.Field, reason.Operator, reason.Value)</span>
-                                </div>
-                                <span class="badge @(reason.Points > 0 ? "stage-won" : "stage-lost")">@LeadScoreCatalog.PointsText(reason.Points)</span>
-                            </li>
-                        }
-                    </ul>
-                }
-            </FormSection>
-        }
-
         <section class="detail-section lead-actions">
             <div class="section-header"><h2>@Texts.Get("crm.lead.actions")</h2></div>
             @if (!anyAction)
@@ -224,157 +73,369 @@
                 }
                 @if (CanQualify)
                 {
-                    <button type="button" class="btn btn-outline-success" disabled="@busy" @onclick="() => Toggle(PanelName.Qualify)">@Texts.Get("crm.lead.qualify")</button>
+                    <button type="button" class="btn btn-outline-success" disabled="@busy" @onclick="() => OpenPanel(PanelName.Qualify)">@Texts.Get("crm.lead.qualify")</button>
                 }
                 @if (CanNurture)
                 {
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => Toggle(PanelName.Nurture)">@Texts.Get("crm.lead.nurture")</button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => OpenPanel(PanelName.Nurture)">@Texts.Get("crm.lead.nurture")</button>
                 }
                 @if (CanDisqualify)
                 {
-                    <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="() => Toggle(PanelName.Disqualify)">@Texts.Get("crm.lead.disqualify")</button>
+                    <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="() => OpenPanel(PanelName.Disqualify)">@Texts.Get("crm.lead.disqualify")</button>
                 }
                 @if (CanReopen)
                 {
-                    <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="() => Toggle(PanelName.Reopen)">@Texts.Get("crm.lead.reopen")</button>
+                    <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="() => OpenPanel(PanelName.Reopen)">@Texts.Get("crm.lead.reopen")</button>
                 }
                 @if (CanConvert)
                 {
-                    <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => Toggle(PanelName.Convert)">@Texts.Get("crm.lead.convert")</button>
+                    <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => OpenPanel(PanelName.Convert)">@Texts.Get("crm.lead.convert")</button>
                 }
             </div>
 
             @switch (panel)
             {
-                case "qualify":
-                    <div class="inline-form">
-                        <label class="form-label" for="q-note">@Texts.Get("crm.lead.noteOptional")</label>
-                        <textarea id="q-note" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
-                        <small class="text-muted">@Texts.Get("crm.lead.qualifyHelp")</small>
-                        <button type="button" class="btn btn-success" disabled="@busy" @onclick="QualifyAsync">@Texts.Get("crm.lead.qualifyDo")</button>
-                    </div>
+                case PanelName.Qualify:
+                    <Modal KeepOpen="true" Open="true" Title="@Texts.Get("crm.lead.qualify")" Subtitle="@lead.Subject" OnClose="ClosePanel">
+                        <ChildContent>
+                            @PanelError
+                            <label class="form-label" for="q-note">@Texts.Get("crm.lead.noteOptional")</label>
+                            <textarea id="q-note" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
+                            <small class="text-muted">@Texts.Get("crm.lead.qualifyHelp")</small>
+                        </ChildContent>
+                        <Footer>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ClosePanel">@Texts.Get("common.dismiss")</button>
+                            <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="QualifyAsync">@Texts.Get("crm.lead.qualifyDo")</button>
+                        </Footer>
+                    </Modal>
                     break;
-                case "nurture":
-                    <div class="inline-form">
-                        <label class="form-label" for="n-date">@Texts.Get("crm.lead.followUpDate")</label>
-                        <input id="n-date" class="form-control" type="datetime-local" @bind="followUp" />
-                        <small class="text-muted">@Texts.Get("crm.lead.nurtureHelp")</small>
-                        <label class="form-label" for="n-note">@Texts.Get("crm.party.note")</label>
-                        <textarea id="n-note" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
-                        <button type="button" class="btn btn-secondary" disabled="@busy" @onclick="NurtureAsync">@Texts.Get("crm.lead.nurtureDo")</button>
-                    </div>
+                case PanelName.Nurture:
+                    <Modal KeepOpen="true" Open="true" Title="@Texts.Get("crm.lead.nurture")" Subtitle="@lead.Subject" OnClose="ClosePanel">
+                        <ChildContent>
+                            @PanelError
+                            <label class="form-label" for="n-date">@Texts.Get("crm.lead.followUpDate")</label>
+                            <input id="n-date" class="form-control" type="datetime-local" @bind="followUp" />
+                            <small class="text-muted">@Texts.Get("crm.lead.nurtureHelp")</small>
+                            <label class="form-label" for="n-note">@Texts.Get("crm.party.note")</label>
+                            <textarea id="n-note" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
+                        </ChildContent>
+                        <Footer>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ClosePanel">@Texts.Get("common.dismiss")</button>
+                            <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="NurtureAsync">@Texts.Get("crm.lead.nurtureDo")</button>
+                        </Footer>
+                    </Modal>
                     break;
-                case "disqualify":
-                    <div class="inline-form">
-                        <label class="form-label" for="d-reason">@Texts.Get("crm.lead.disqualifyReason")</label>
-                        <select id="d-reason" class="form-select" @bind="reason">
-                            <option value="">@Texts.Get("common.choose")</option>
-                            @foreach (var r in Lookups.Choices(CrmLeadLists.DisqualificationReason))
-                            {
-                                <option value="@r.Key">@r.Label</option>
-                            }
-                        </select>
-                        <label class="form-label" for="d-note">@Texts.Get("crm.party.note")</label>
-                        <textarea id="d-note" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
-                        <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrEmpty(reason))" @onclick="DisqualifyAsync">@Texts.Get("crm.lead.disqualify")</button>
-                    </div>
+                case PanelName.Disqualify:
+                    <Modal KeepOpen="true" Open="true" Title="@Texts.Get("crm.lead.disqualify")" Subtitle="@lead.Subject" OnClose="ClosePanel">
+                        <ChildContent>
+                            @PanelError
+                            <label class="form-label" for="d-reason">@Texts.Get("crm.lead.disqualifyReason")</label>
+                            <select id="d-reason" class="form-select" @bind="reason">
+                                <option value="">@Texts.Get("common.choose")</option>
+                                @foreach (var r in Lookups.Choices(CrmLeadLists.DisqualificationReason))
+                                {
+                                    <option value="@r.Key">@r.Label</option>
+                                }
+                            </select>
+                            <label class="form-label" for="d-note">@Texts.Get("crm.party.note")</label>
+                            <textarea id="d-note" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
+                        </ChildContent>
+                        <Footer>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ClosePanel">@Texts.Get("common.dismiss")</button>
+                            <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrEmpty(reason))" aria-busy="@(busy ? "true" : "false")" @onclick="DisqualifyAsync">@Texts.Get("crm.lead.disqualify")</button>
+                        </Footer>
+                    </Modal>
                     break;
-                case "reopen":
-                    <div class="inline-form">
-                        <label class="form-label" for="r-reason">@Texts.Get("crm.lead.reopenReason")</label>
-                        <textarea id="r-reason" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
-                        <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(note))" @onclick="ReopenAsync">@Texts.Get("crm.lead.reopen")</button>
-                    </div>
+                case PanelName.Reopen:
+                    <Modal KeepOpen="true" Open="true" Title="@Texts.Get("crm.lead.reopen")" Subtitle="@lead.Subject" OnClose="ClosePanel">
+                        <ChildContent>
+                            @PanelError
+                            <label class="form-label" for="r-reason">@Texts.Get("crm.lead.reopenReason")</label>
+                            <textarea id="r-reason" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
+                        </ChildContent>
+                        <Footer>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ClosePanel">@Texts.Get("common.dismiss")</button>
+                            <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(note))" aria-busy="@(busy ? "true" : "false")" @onclick="ReopenAsync">@Texts.Get("crm.lead.reopen")</button>
+                        </Footer>
+                    </Modal>
                     break;
-                case "convert":
-                    <LeadConvertPanel Lead="lead" Lookups="Lookups" Converted="ConvertedAsync" Cancelled="() => panel = null" />
+                case PanelName.Convert:
+                    <LeadConvertPanel Lead="lead" Lookups="Lookups" Converted="ConvertedAsync" Cancelled="ClosePanel" />
                     break;
             }
         </section>
 
-        @if (matches is { Count: > 0 })
-        {
-            <section class="detail-section">
-                <div class="section-header"><h2>@Texts.Get("crm.lead.matches.title")</h2></div>
-                <p class="text-muted small">@Texts.Get("crm.lead.matches.help")</p>
-                <ul class="item-list">
-                    @foreach (var match in matches)
-                    {
-                        <li>
-                            <div class="item-main">
-                                <a href="@MatchLink(match)">@match.Title</a>
-                                <span class="text-muted">@MatchKind(match.Kind)@(match.Status is { } ms ? $" · {CrmText.LeadStatusName(ms)}" : null) · @string.Join(", ", match.Reasons)</span>
-                            </div>
-                        </li>
-                    }
-                </ul>
-            </section>
-        }
+        <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("crm.lead.tabs")" />
 
-        <SequenceNextStep TargetType="lead" TargetId="Id" CanWrite="CanEdit" Closed="!LeadStatus.IsOpen(lead.Status)" OnChanged="LoadActivitiesAsync" />
-
-        <section class="detail-section">
-            <div class="section-header">
-                <h2>@Texts.Get("crm.activities.title")</h2>
-                @if (Session.Can(CrmAccess.ActivitiesWrite) && !addingActivity && LeadStatus.IsOpen(lead.Status))
-                {
-                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => addingActivity = true">@Texts.Get("crm.company.acts.add")</button>
-                }
-            </div>
-            @if (addingActivity)
+        <TabPanel State="tabs" Key="@TabRecord">
+            @* Düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); izin yoksa ya da Lead dönüştürülmüşse salt okunur. *@
+            @if (CanEdit)
             {
-                <ActivityEditor Lookups="Lookups" FixedLeadId="Id" Saved="ActivitySavedAsync" Cancelled="() => addingActivity = false" />
-            }
-            @if (activities is null)
-            {
-                <LoadingState />
-            }
-            else if (activities.Count == 0)
-            {
-                <EmptyState Compact="true" Title="@Texts.Get("crm.lead.acts.none")" />
+                <LeadEditor Embedded="true" Lead="lead" Lookups="Lookups" Saved="LeadSaved" Deleted="LeadDeleted" />
             }
             else
             {
-                var nextPlanned = activities.Where(a => ActivityStatus.IsOpen(a.Status) && a.DueAt is not null).OrderBy(a => a.DueAt).FirstOrDefault();
-                var lastDone = activities.Where(a => a.CompletedAt is not null).OrderByDescending(a => a.CompletedAt).FirstOrDefault();
-                <p class="text-muted small">
-                    @Texts.Get("crm.lead.acts.lastDone"): @(lastDone is null ? Texts.Get("common.none") : $"{lastDone.Subject} · {CrmLabels.Time(lastDone.CompletedAt!.Value)}")
-                    · @Texts.Get("crm.lead.acts.nextPlanned"): @(nextPlanned is null ? Texts.Get("common.none") : $"{nextPlanned.Subject} · {CrmLabels.Time(nextPlanned.DueAt!.Value)}")
-                </p>
-                <ul class="item-list timeline">
-                    @foreach (var a in activities.OrderByDescending(x => x.CompletedAt ?? x.DueAt ?? DateTimeOffset.MaxValue))
+            <FormSection Title="@Texts.Get("crm.lead.section.request")" Icon="inbox">
+                <dl class="detail-grid">
+                    <div><dt>@Texts.Get("crm.leads.col.requester")</dt><dd>@(string.Join(' ', new[] { lead.FirstName, lead.LastName }.Where(n => !string.IsNullOrWhiteSpace(n))) is { Length: > 0 } name ? name : "—")</dd></div>
+                    <div><dt>@Texts.Get("crm.company.editor.nameFallback")</dt><dd>@(lead.CompanyName ?? "—")</dd></div>
+                    <div><dt>@Texts.Get("crm.contacts.col.title")</dt><dd>@(lead.JobTitle ?? "—")</dd></div>
+                    <div><dt>@Texts.Get("common.field.email")</dt><dd>@if (lead.Email is { } email) { <a href="mailto:@email">@email</a> } else { <text>—</text> }</dd></div>
+                    <div><dt>@Texts.Get("common.field.phone")</dt><dd>@if (lead.Phone is { } phone) { <a href="tel:@phone">@phone</a> } else { <text>—</text> }</dd></div>
+                    <div><dt>@Texts.Get("crm.merge.field.website")</dt><dd>@(lead.Website ?? "—")</dd></div>
+                    <div><dt>@Texts.Get("crm.lead.location")</dt><dd>@(string.Join(", ", new[] { lead.City, lead.Country }.Where(n => !string.IsNullOrWhiteSpace(n))) is { Length: > 0 } place ? place : "—")</dd></div>
+                    @if (lead.CompanyId is { } existingCompany)
                     {
-                        var overdue = a.IsOverdue(DateTimeOffset.UtcNow);
-                        <li>
-                            <div class="item-main">
-                                <strong>@Lookups.Label(CrmLists.ActivityType, a.Type) · @a.Subject</strong>
-                                <span class="text-muted">
-                                    @(a.CompletedAt is { } done ? Texts.Get("crm.lead.acts.completedAt", CrmLabels.Time(done)) : a.DueAt is { } d ? Texts.Get("crm.lead.acts.plannedAt", CrmLabels.Time(d)) : Texts.Get("crm.lead.acts.undated"))
-                                    @(a.Outcome is { } outcome ? $" · {CrmText.ActivityOutcomeName(outcome)}" : null)
-                                    · @Lookups.MemberName(a.OwnerId)
-                                </span>
-                                @if (overdue) { <span class="badge stage-lost">@Texts.Get("crm.lead.acts.overdue")</span> }
-                            </div>
-                            @if (a.CompletedAt is null && Session.Can(CrmAccess.ActivitiesWrite))
-                            {
-                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => CompleteAsync(a)">@Texts.Get("crm.company.acts.complete")</button>
-                            }
-                        </li>
+                        <div><dt>@Texts.Get("crm.lead.existingCompany")</dt><dd><a href="crm/firmalar/@existingCompany">@Lookups.CompanyName(existingCompany)</a></dd></div>
                     }
-                </ul>
-            }
-        </section>
+                    @if (lead.ContactId is { } existingContact)
+                    {
+                        <div><dt>@Texts.Get("crm.lead.existingContact")</dt><dd><a href="crm/kisiler/@existingContact">@Lookups.ContactName(existingContact)</a></dd></div>
+                    }
+                    <div><dt>@Texts.Get("crm.lead.productInterest")</dt><dd>@(lead.ProductInterest ?? "—")</dd></div>
+                    @if (lead.ServiceScope is { Count: > 0 } serviceScope)
+                    {
+                        <div class="span-all">
+                            <dt>@Texts.Get("crm.leads.filter.scope")</dt>
+                            <dd>
+                                @foreach (var code in serviceScope)
+                                {
+                                    <span class="badge tag">@ActivityNames.NameOf(code)</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    <div><dt>@Texts.Get("crm.lead.budget")</dt><dd>@(lead.EstimatedBudget is { } budget ? CrmLabels.Amount(budget, lead.Currency) : Texts.Get("crm.lead.unknown"))</dd></div>
+                    <div><dt>@Texts.Get("crm.lead.targetPurchase")</dt><dd>@(lead.TargetPurchaseDate is { } target ? CrmLabels.Date(target) : Texts.Get("crm.lead.unknown"))</dd></div>
+                    <div><dt>@Texts.Get("crm.companies.col.industry")</dt><dd>@(lead.IndustryName ?? lead.LegacyIndustry ?? "—")</dd></div>
+                    @if (lead.NeedDescription is { } need)
+                    {
+                        <div class="span-all"><dt>@Texts.Get("crm.lead.need")</dt><dd class="notes">@need</dd></div>
+                    }
+                    @if (lead.Description is { } description)
+                    {
+                        <div class="span-all"><dt>@Texts.Get("crm.lead.description")</dt><dd class="notes">@description</dd></div>
+                    }
+                    @if (lead.StatusReason is { } statusReason)
+                    {
+                        <div class="span-all"><dt>@Texts.Get("crm.lead.statusReason")</dt><dd class="notes">@statusReason</dd></div>
+                    }
+                </dl>
+            </FormSection>
 
-        @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-        <NotesPanel ParentEntityKey="@CrmEntityKeys.Lead" ParentId="Id" CanWrite="Session.Can(CrmAccess.LeadsUpdate)" />
-        <RecordHistory EntityKey="@CrmEntityKeys.Lead" RecordId="Id" Version="lead.Version" />
+            }
+
+            @* Formda düzenlenmeyen izleme bilgileri; kaynak ve özel alanlar form açıkken formdadır, burada yinelenmez. *@
+            <FormSection Title="@Texts.Get("crm.lead.section.source")" Icon="user-check" Collapsible="true" InitiallyCollapsed="@CanEdit">
+                <dl class="detail-grid">
+                    @if (!CanEdit)
+                    {
+                        <div><dt>@Texts.Get("crm.company.source")</dt><dd>@(lead.Source is null ? "—" : Lookups.Label(CrmLeadLists.Source, lead.Source))@(lead.SourceDetail is { } sd ? $" · {sd}" : null)</dd></div>
+                    }
+                    <div><dt>@Texts.Get("crm.lead.firstReceived")</dt><dd>@CrmLabels.Time(lead.FirstReceivedAt)</dd></div>
+                    @if (lead.ExternalSource is { } external)
+                    {
+                        <div><dt>@Texts.Get("crm.lead.externalSource")</dt><dd>@external</dd></div>
+                    }
+                    @if (lead.Referrer is { } referrer)
+                    {
+                        <div><dt>@Texts.Get("crm.lead.referrer")</dt><dd>@referrer</dd></div>
+                    }
+                    @if (lead.UtmSource is not null || lead.UtmMedium is not null || lead.UtmCampaign is not null)
+                    {
+                        <div><dt>UTM</dt><dd>@string.Join(" / ", new[] { lead.UtmSource, lead.UtmMedium, lead.UtmCampaign }.Where(u => !string.IsNullOrWhiteSpace(u)))</dd></div>
+                    }
+                    <div><dt>@Texts.Get("common.field.owner")</dt><dd>@(lead.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(lead.OwnerId))@(lead.AssignedAt is { } assigned ? $" · {CrmLabels.Time(assigned)}" : null)</dd></div>
+                    <div><dt>@Texts.Get("crm.leads.col.firstContact")</dt><dd>@(lead.FirstContactAt is { } first ? CrmLabels.Time(first) : Texts.Get("crm.lead.notYet"))</dd></div>
+                    @if (lead.FollowUpAt is { } follow)
+                    {
+                        <div><dt>@Texts.Get("crm.lead.followUpDate")</dt><dd>@CrmLabels.Time(follow)</dd></div>
+                    }
+                    @if (lead.QualifiedAt is { } qualified)
+                    {
+                        <div><dt>@Texts.Get("crm.lead.qualifiedAt")</dt><dd>@CrmLabels.Time(qualified)</dd></div>
+                    }
+                    @if (lead.DisqualifiedAt is { } disqualified)
+                    {
+                        <div><dt>@Texts.Get("crm.lead.disqualifiedAt")</dt><dd>@CrmLabels.Time(disqualified) · @Lookups.Label(CrmLeadLists.DisqualificationReason, lead.DisqualificationReason)</dd></div>
+                    }
+                    @if (CanEdit && lead.StatusReason is { } openReason)
+                    {
+                        <div class="span-all"><dt>@Texts.Get("crm.lead.statusReason")</dt><dd class="notes">@openReason</dd></div>
+                    }
+                    @if (!CanEdit)
+                    {
+                        @foreach (var field in Lookups.FieldsOf(CrmEntityKeys.Lead))
+                        {
+                            var text = CustomFieldText.Format(field, lead.Custom);
+                            @if (text.Length > 0)
+                            {
+                                <div><dt>@field.Label</dt><dd>@text</dd></div>
+                            }
+                        }
+                    }
+                </dl>
+            </FormSection>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabScore">
+            @if (score is not null)
+            {
+                <FormSection Title="@Texts.Get("crm.lead.score.title", score.Score)" Icon="trending-up">
+                    @if (score.Calculated != score.Score)
+                    {
+                        <p class="text-muted small">@Texts.Get(LeadStatus.IsOpen(lead.Status) ? "crm.lead.score.pending" : "crm.lead.score.frozen", score.Calculated)</p>
+                    }
+                    @if (score.Reasons.Count == 0)
+                    {
+                        <EmptyState Compact="true" Title="@Texts.Get("crm.lead.score.none")" />
+                    }
+                    else
+                    {
+                        <p class="text-muted small">@Texts.Get("crm.lead.score.help")</p>
+                        <ul class="item-list">
+                            @foreach (var reason in score.Reasons)
+                            {
+                                <li>
+                                    <div class="item-main">
+                                        <strong>@reason.Name</strong>
+                                        <span class="text-muted">@CrmText.LeadScoreCondition(reason.Field, reason.Operator, reason.Value)</span>
+                                    </div>
+                                    <span class="badge @(reason.Points > 0 ? "stage-won" : "stage-lost")">@LeadScoreCatalog.PointsText(reason.Points)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </FormSection>
+            }
+
+            @if (matches is { Count: > 0 })
+            {
+                <section class="detail-section">
+                    <div class="section-header"><h2>@Texts.Get("crm.lead.matches.title")</h2></div>
+                    <p class="text-muted small">@Texts.Get("crm.lead.matches.help")</p>
+                    <ul class="item-list">
+                        @foreach (var match in matches)
+                        {
+                            <li>
+                                <div class="item-main">
+                                    <a href="@MatchLink(match)">@match.Title</a>
+                                    <span class="text-muted">@MatchKind(match.Kind)@(match.Status is { } ms ? $" · {CrmText.LeadStatusName(ms)}" : null) · @string.Join(", ", match.Reasons)</span>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabActivities">
+            <SequenceNextStep TargetType="lead" TargetId="Id" CanWrite="CanEdit" Closed="!LeadStatus.IsOpen(lead.Status)" OnChanged="LoadActivitiesAsync" />
+
+            <section class="detail-section">
+                <div class="section-header">
+                    <h2>@Texts.Get("crm.activities.title")</h2>
+                    @if (Session.Can(CrmAccess.ActivitiesWrite) && !addingActivity && LeadStatus.IsOpen(lead.Status))
+                    {
+                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => addingActivity = true">@Texts.Get("crm.company.acts.add")</button>
+                    }
+                </div>
+                @if (addingActivity)
+                {
+                    <ActivityEditor Lookups="Lookups" FixedLeadId="Id" Saved="ActivitySavedAsync" Cancelled="() => addingActivity = false" />
+                }
+                @if (activities is null)
+                {
+                    <LoadingState />
+                }
+                else if (activities.Count == 0)
+                {
+                    <EmptyState Compact="true" Title="@Texts.Get("crm.lead.acts.none")" />
+                }
+                else
+                {
+                    var nextPlanned = activities.Where(a => ActivityStatus.IsOpen(a.Status) && a.DueAt is not null).OrderBy(a => a.DueAt).FirstOrDefault();
+                    var lastDone = activities.Where(a => a.CompletedAt is not null).OrderByDescending(a => a.CompletedAt).FirstOrDefault();
+                    <p class="text-muted small">
+                        @Texts.Get("crm.lead.acts.lastDone"): @(lastDone is null ? Texts.Get("common.none") : $"{lastDone.Subject} · {CrmLabels.Time(lastDone.CompletedAt!.Value)}")
+                        · @Texts.Get("crm.lead.acts.nextPlanned"): @(nextPlanned is null ? Texts.Get("common.none") : $"{nextPlanned.Subject} · {CrmLabels.Time(nextPlanned.DueAt!.Value)}")
+                    </p>
+                    <ul class="item-list timeline">
+                        @foreach (var a in activities.OrderByDescending(x => x.CompletedAt ?? x.DueAt ?? DateTimeOffset.MaxValue))
+                        {
+                            var overdue = a.IsOverdue(DateTimeOffset.UtcNow);
+                            <li>
+                                <div class="item-main">
+                                    <strong>@Lookups.Label(CrmLists.ActivityType, a.Type) · @a.Subject</strong>
+                                    <span class="text-muted">
+                                        @(a.CompletedAt is { } done ? Texts.Get("crm.lead.acts.completedAt", CrmLabels.Time(done)) : a.DueAt is { } d ? Texts.Get("crm.lead.acts.plannedAt", CrmLabels.Time(d)) : Texts.Get("crm.lead.acts.undated"))
+                                        @(a.Outcome is { } outcome ? $" · {CrmText.ActivityOutcomeName(outcome)}" : null)
+                                        · @Lookups.MemberName(a.OwnerId)
+                                    </span>
+                                    @if (overdue) { <span class="badge stage-lost">@Texts.Get("crm.lead.acts.overdue")</span> }
+                                </div>
+                                @if (a.CompletedAt is null && Session.Can(CrmAccess.ActivitiesWrite))
+                                {
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => CompleteAsync(a)">@Texts.Get("crm.company.acts.complete")</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabNotes">
+            @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
+            <NotesPanel ParentEntityKey="@CrmEntityKeys.Lead" ParentId="Id" CanWrite="Session.Can(CrmAccess.LeadsUpdate)" />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabHistory">
+            <RecordHistory EntityKey="@CrmEntityKeys.Lead" RecordId="Id" Version="lead.Version" />
+        </TabPanel>
     }
 
     <RecordAccessDialog Open="accessOpen" EntityKey="leads" RecordId="Id" RecordName="@(lead?.Subject)" OnClose="() => accessOpen = false" />
 </AuthGate>
 
 @code {
+    private const string TabRecord = "kayit";
+    private const string TabScore = "puan";
+    private const string TabActivities = "aktiviteler";
+    private const string TabNotes = "notlar";
+    private const string TabHistory = "gecmis";
+
+    private readonly TabState tabs = new(TabRecord);
+    private Guid shownId;
     private bool accessOpen;
+
+    private IReadOnlyList<TabItem> PageTabs =>
+    [
+        new(TabRecord, Texts.Get("common.tab.record")),
+        new(TabScore, Texts.Get("crm.lead.tab.score"), Count: matches is { Count: > 0 } ? matches.Count : null),
+        new(TabActivities, Texts.Get("crm.activities.title"), Count: activities?.Count),
+        new(TabNotes, Texts.Get("notes.panel.title")),
+        new(TabHistory, Texts.Get("common.history.tab")),
+    ];
+
+    private RenderFragment PanelError => @<text>
+        @if (message is not null)
+        {
+            <div class="alert alert-danger" role="alert">@message</div>
+        }
+        @if (actionErrors is { Count: > 0 })
+        {
+            <ul class="alert alert-danger">
+                @foreach (var (_, texts) in actionErrors)
+                {
+                    @foreach (var text in texts)
+                    {
+                        <li>@text</li>
+                    }
+                }
+            </ul>
+        }
+    </text>;
 
     private LeadDto? lead;
     private IReadOnlyList<ActivityDto>? activities;
@@ -401,6 +462,14 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        // Eşleşme bağlantısı aynı sayfada başka adayı açar: ilk sekmeden başlanır.
+        if (shownId != Id)
+        {
+            shownId = Id;
+            panel = null;
+            tabs.Select(TabRecord);
+        }
+
         await Session.EnsureLoadedAsync();
         if (!Session.Can(CrmAccess.LeadsRead))
         {
@@ -444,7 +513,21 @@
         public const string Convert = "convert";
     }
 
-    private void Toggle(string name) => panel = panel == name ? null : name;
+    private void OpenPanel(string name)
+    {
+        note = null;
+        reason = string.Empty;
+        message = null;
+        actionErrors = null;
+        panel = name;
+    }
+
+    private void ClosePanel()
+    {
+        message = null;
+        actionErrors = null;
+        panel = null;
+    }
 
     private async Task LoadAsync()
     {

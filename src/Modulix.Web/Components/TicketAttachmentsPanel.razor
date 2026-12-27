@@ -4,8 +4,17 @@
 @inject SessionState Session
 
 <section aria-labelledby="attachments-title">
-    <h2 id="attachments-title">@Texts.Get("support.attachmentsPanel.title")</h2>
-    <Notice Text="@message" Failed="@failed" />
+    <div class="section-header">
+        <h2 id="attachments-title">@Texts.Get("support.attachmentsPanel.title")</h2>
+        @if (targets.Count > 0)
+        {
+            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartAdd">@Texts.Get("support.attachmentsPanel.add")</button>
+        }
+    </div>
+    @if (!adding)
+    {
+        <Notice Text="@message" Failed="@failed" />
+    }
     @if (items is null)
     {
         <LoadingState />
@@ -36,34 +45,42 @@
         </ul>
     }
 
-    @if (targets.Count > 0)
+    @if (adding && targets.Count > 0)
     {
-        <form class="record-form" novalidate @onsubmit="UploadAsync" @onsubmit:preventDefault>
-            <fieldset disabled="@busy">
-                <legend class="h6">@Texts.Get("support.attachmentsPanel.add")</legend>
-                <p class="small text-muted">
-                    @Texts.Get("support.attachmentsPanel.help", "pdf, png, jpg, gif, docx, xlsx, doc, xls, txt, csv")
-                </p>
-                <div class="form-grid">
-                    <div class="span-6">
-                        <label class="form-label" for="attach-message">@Texts.Get("support.attachmentsPanel.message")</label>
-                        <select id="attach-message" class="form-select" @bind="targetId">
-                            <option value="">@Texts.Get("support.attachmentsPanel.chooseMessage")</option>
-                            @foreach (var m in targets)
-                            {
-                                <option value="@m.Id">@(m.Visibility == "Internal" ? Texts.Get("support.attachmentsPanel.kind.note") : m.Direction == "Inbound" ? Texts.Get("support.attachmentsPanel.kind.inbound") : Texts.Get("support.attachmentsPanel.kind.reply")) · @CrmLabels.Time(m.CreatedAt) · @Preview(m.Body)</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="span-6">
-                        <label class="form-label" for="attach-file">@Texts.Get("support.attachmentsPanel.file")</label>
-                        <InputFile @key="inputKey" id="attach-file" class="form-control" OnChange="OnFileChosen" />
-                        <FieldError Field="file" Errors="errors" />
-                    </div>
-                </div>
-            </fieldset>
-            <div class="form-actions"><button type="submit" class="btn btn-outline-secondary" disabled="@(busy || file is null || targetId == string.Empty)">@Texts.Get("support.attachmentsPanel.upload")</button></div>
-        </form>
+        <Modal KeepOpen="true" Open="true" Title="@Texts.Get("support.attachmentsPanel.add")" Subtitle="@Ticket.Number" OnClose="CancelAdd">
+            <ChildContent>
+                <Notice Text="@message" Failed="@failed" />
+                <form id="ticket-attachment-form" class="record-form" novalidate @onsubmit="UploadAsync" @onsubmit:preventDefault>
+                    <fieldset disabled="@busy">
+                        <legend class="visually-hidden">@Texts.Get("support.attachmentsPanel.add")</legend>
+                        <p class="small text-muted">
+                            @Texts.Get("support.attachmentsPanel.help", "pdf, png, jpg, gif, docx, xlsx, doc, xls, txt, csv")
+                        </p>
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="attach-message">@Texts.Get("support.attachmentsPanel.message")</label>
+                                <select id="attach-message" class="form-select" @bind="targetId">
+                                    <option value="">@Texts.Get("support.attachmentsPanel.chooseMessage")</option>
+                                    @foreach (var m in targets)
+                                    {
+                                        <option value="@m.Id">@(m.Visibility == "Internal" ? Texts.Get("support.attachmentsPanel.kind.note") : m.Direction == "Inbound" ? Texts.Get("support.attachmentsPanel.kind.inbound") : Texts.Get("support.attachmentsPanel.kind.reply")) · @CrmLabels.Time(m.CreatedAt) · @Preview(m.Body)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="attach-file">@Texts.Get("support.attachmentsPanel.file")</label>
+                                <InputFile @key="inputKey" id="attach-file" class="form-control" OnChange="OnFileChosen" />
+                                <FieldError Field="file" Errors="errors" />
+                            </div>
+                        </div>
+                    </fieldset>
+                </form>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelAdd">@Texts.Get("common.dismiss")</button>
+                <button type="submit" form="ticket-attachment-form" class="btn btn-primary" disabled="@(busy || file is null || targetId == string.Empty)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.attachmentsPanel.upload")</button>
+            </Footer>
+        </Modal>
     }
 </section>
 
@@ -84,6 +101,25 @@
     private IBrowserFile? file;
     private Guid loadedFor;
     private int inputKey;
+    private bool adding;
+
+    private void StartAdd()
+    {
+        file = null;
+        targetId = string.Empty;
+        inputKey++;
+        errors = null;
+        message = null;
+        adding = true;
+    }
+
+    private void CancelAdd()
+    {
+        errors = null;
+        message = null;
+        adding = false;
+    }
+
     private int loadedCount = -1;
 
     private bool IsFinal => Ticket.Status is "Closed" or "Cancelled" or "Merged";
@@ -140,6 +176,7 @@
                 file = null;
                 inputKey++;
                 targetId = string.Empty;
+                adding = false;
                 await LoadAsync();
             }
         }

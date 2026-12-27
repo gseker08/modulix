@@ -38,171 +38,205 @@
 
         <TicketActionsPanel Ticket="ticket" Changed="OnChangedAsync" />
 
-        <TicketSlaPanel Ticket="ticket" Changed="OnChangedAsync" />
+        <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("support.detail.tabs")" />
 
-        <TicketTasksPanel Ticket="ticket" Changed="ReloadAsync" />
-
-        <TicketMergePanel Ticket="ticket" />
-
-        <TicketLinksPanel Ticket="ticket" Changed="ReloadAsync" />
-
-        <TicketCorrectiveActionsPanel Ticket="ticket" />
-
-        <TicketAttachmentsPanel Ticket="ticket" Messages="messages" />
-
-        <TicketSurveyPanel Ticket="ticket" />
-
-        <div class="detail-columns">
-            <div>
-                <section aria-labelledby="messages-title">
-                    <h2 id="messages-title">@Texts.Get("support.detail.messages")</h2>
-                    @if (messages is null)
-                    {
-                        <LoadingState />
-                    }
-                    else if (messages.Count == 0)
-                    {
-                        <EmptyState Compact="true" Title="@Texts.Get("support.detail.noMessages")" />
-                    }
-                    else
-                    {
-                        <ol class="timeline">
-                            @foreach (var m in messages)
-                            {
-                                <li class="@(m.Visibility == "Internal" ? "timeline-internal" : null)">
-                                    <strong>@Describe(m)</strong>
-                                    <span class="text-muted small"> · @CrmLabels.Time(m.CreatedAt) · @(m.AuthorId is null ? Texts.Get("support.system") : Lookups.MemberName(m.AuthorId))</span>
-                                    @if (m.IsAutomatic) { <span class="badge stage-open">@Texts.Get("support.detail.automatic")</span> }
-                                    @if (m.Channel is { } channel) { <span class="badge stage-open">@SupportLabels.Label(SupportLabels.Channels, channel)</span> }
-                                    @if (m.SourceTicketId is { } source) { <span class="badge stage-open">@Texts.Get("support.detail.fromMerged")</span> <a class="small" href="destek/talepler/@source">@Texts.Get("support.detail.sourceTicket")</a> }
-                                    <div class="message-body">@m.Body</div>
-                                    @if (SupportLabels.Delivery(m.DeliveryStatus) is { Length: > 0 } delivery) { <small class="text-muted">@delivery</small> }
-                                </li>
-                            }
-                        </ol>
-                    }
-
-                    @if (CanWrite)
-                    {
-                        <form class="record-form" novalidate @onsubmit="SendAsync" @onsubmit:preventDefault>
-                            <fieldset disabled="@sending">
-                                <legend class="h6">@Texts.Get("support.detail.newMessage")</legend>
-                                <div role="radiogroup" aria-label="@Texts.Get("support.detail.messageKind")" class="filters">
-                                    @foreach (var (key, label) in KindsAllowed)
-                                    {
-                                        <label class="chip @(kind == key ? "active" : null)">
-                                            <input type="radio" class="visually-hidden" name="msg-kind" value="@key" checked="@(kind == key)" @onchange="() => kind = key" />@label
-                                        </label>
-                                    }
-                                </div>
-                                @if (kind == "note")
-                                {
-                                    <p class="small text-muted mb-1">@Texts.Get("support.detail.noteHelp")</p>
-                                }
-                                else if (kind == "reply")
-                                {
-                                    <p class="small text-muted mb-1">@Texts.Get("support.detail.replyHelp")</p>
-                                }
-                                @if (kind == "reply" && Session.Can(SupportAccess.MessagesReply))
-                                {
-                                    <TemplateInsert EntityKey="support.ticket" RecordId="Id" OnInsert="InsertTemplate" />
-                                }
-                                <label class="form-label visually-hidden" for="msg-body">@Texts.Get("support.detail.messageBody")</label>
-                                <textarea id="msg-body" class="form-control" rows="3" maxlength="8000" @bind="body" aria-invalid="@(Has("body") ? "true" : null)"></textarea>
-                                <FieldError Field="body" Errors="sendErrors" />
-                            </fieldset>
-                            <Notice Text="@sendMessage" Failed="true" />
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary" disabled="@sending" aria-busy="@(sending ? "true" : "false")">@Texts.Get("support.detail.send")</button>
-                            </div>
-                        </form>
-                    }
-                </section>
-
-                <section aria-labelledby="history-title">
-                    <h2 id="history-title">@Texts.Get("contracts.detail.tab.history")</h2>
-                    @if (history is null)
-                    {
-                        <LoadingState />
-                    }
-                    else
-                    {
-                        <ol class="history-list">
-                            @foreach (var h in history)
-                            {
-                                <li>
-                                    <strong>@HistoryText(h.Kind)</strong>
-                                    <span class="text-muted small"> · @CrmLabels.Time(h.At) · @(h.ActorId is null ? Texts.Get("support.system") : Lookups.MemberName(h.ActorId))</span>
-                                    @if (h.FromStatus != h.ToStatus && h.ToStatus is not null) { <div class="small">@SupportLabels.Label(SupportLabels.Statuses, h.FromStatus) → @SupportLabels.Label(SupportLabels.Statuses, h.ToStatus)</div> }
-                                    @if (h.FromOwnerId != h.ToOwnerId) { <div class="small">@Texts.Get("support.detail.ownerChange", h.FromOwnerId is null ? "—" : Lookups.MemberName(h.FromOwnerId), h.ToOwnerId is null ? Texts.Get("support.unassigned") : Lookups.MemberName(h.ToOwnerId))</div> }
-                                    @if (!string.IsNullOrEmpty(h.Reason)) { <div class="small">@Texts.Get("support.detail.reason", h.Reason)</div> }
-                                </li>
-                            }
-                        </ol>
-                    }
-                </section>
-            </div>
-
-            <aside aria-labelledby="info-title">
-                <h2 id="info-title">@Texts.Get("support.detail.info")</h2>
-                <dl class="detail-list">
-                    <dt>@Texts.Get("support.tickets.col.customer")</dt>
-                    <dd>
-                        @if (ticket.PartyId is { } party)
+        <TabPanel State="tabs" Key="@TabMessages">
+            <div class="detail-columns">
+                <div>
+                    <section aria-labelledby="messages-title">
+                        <h2 id="messages-title">@Texts.Get("support.detail.messages")</h2>
+                        @if (messages is null)
                         {
-                            @(ticket.CustomerName ?? "—")
+                            <LoadingState />
+                        }
+                        else if (messages.Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("support.detail.noMessages")" />
                         }
                         else
                         {
-                            <span>
-                                @if (Session.Can(SupportAccess.TicketReportersRead)) { @(ticket.ReporterName ?? "—") }
-                                <span class="badge stage-open">@Texts.Get("support.detail.customerUndefined")</span>
-                            </span>
+                            <ol class="timeline">
+                                @foreach (var m in messages)
+                                {
+                                    <li class="@(m.Visibility == "Internal" ? "timeline-internal" : null)">
+                                        <strong>@Describe(m)</strong>
+                                        <span class="text-muted small"> · @CrmLabels.Time(m.CreatedAt) · @(m.AuthorId is null ? Texts.Get("support.system") : Lookups.MemberName(m.AuthorId))</span>
+                                        @if (m.IsAutomatic) { <span class="badge stage-open">@Texts.Get("support.detail.automatic")</span> }
+                                        @if (m.Channel is { } channel) { <span class="badge stage-open">@SupportLabels.Label(SupportLabels.Channels, channel)</span> }
+                                        @if (m.SourceTicketId is { } source) { <span class="badge stage-open">@Texts.Get("support.detail.fromMerged")</span> <a class="small" href="destek/talepler/@source">@Texts.Get("support.detail.sourceTicket")</a> }
+                                        <div class="message-body">@m.Body</div>
+                                        @if (SupportLabels.Delivery(m.DeliveryStatus) is { Length: > 0 } delivery) { <small class="text-muted">@delivery</small> }
+                                    </li>
+                                }
+                            </ol>
                         }
-                    </dd>
-                    @if (ticket.ReporterEmail is { Length: > 0 }) { <dt>@Texts.Get("support.reporterEmail")</dt><dd>@ticket.ReporterEmail</dd> }
-                    @if (ticket.ReporterPhone is { Length: > 0 }) { <dt>@Texts.Get("support.reporterPhone")</dt><dd>@ticket.ReporterPhone</dd> }
-                    <dt>@Texts.Get("crm.contactPoint.channel")</dt><dd>@SupportLabels.Label(SupportLabels.Channels, ticket.Channel)</dd>
-                    <dt>@Texts.Get("support.detail.impactUrgency")</dt><dd>@SupportLabels.Label(SupportLabels.Levels, ticket.Impact) / @SupportLabels.Label(SupportLabels.Levels, ticket.Urgency)</dd>
-                    @if (ticket.PriorityReason is { Length: > 0 }) { <dt>@Texts.Get("support.detail.priorityReason")</dt><dd>@ticket.PriorityReason</dd> }
-                    @if (ticket.StatusReason is { Length: > 0 }) { <dt>@Texts.Get("support.detail.statusReason")</dt><dd>@ticket.StatusReason</dd> }
-                    @if (ticket.ParentTicketId is { } parent) { <dt>@Texts.Get("support.detail.related")</dt><dd><a href="destek/talepler/@parent">@Texts.Get("support.detail.previous")</a></dd> }
-                    @if (ticket.MergedIntoId is { } mergedInto) { <dt>@Texts.Get("support.status.merged")</dt><dd><a href="destek/talepler/@mergedInto">@Texts.Get("support.detail.target")</a></dd> }
-                    @if (ticket.EventDate is { } eventDate) { <dt>@Texts.Get("support.eventDate")</dt><dd>@SupportLabels.Date(eventDate)</dd> }
-                    @if (ticket.ExpectedOutcome is { Length: > 0 }) { <dt>@Texts.Get("support.expectedOutcome")</dt><dd>@ticket.ExpectedOutcome</dd> }
-                    @if (ticket.Description is { Length: > 0 }) { <dt>@Texts.Get("common.field.description")</dt><dd class="message-body">@ticket.Description</dd> }
-                </dl>
 
-                @if (ticket.ResolutionCode is not null)
-                {
-                    <h3 class="h6">@Texts.Get("support.sla-metric.resolution")</h3>
+                        @if (CanWrite)
+                        {
+                            <form class="record-form" novalidate @onsubmit="SendAsync" @onsubmit:preventDefault>
+                                <fieldset disabled="@sending">
+                                    <legend class="h6">@Texts.Get("support.detail.newMessage")</legend>
+                                    <div role="radiogroup" aria-label="@Texts.Get("support.detail.messageKind")" class="filters">
+                                        @foreach (var (key, label) in KindsAllowed)
+                                        {
+                                            <label class="chip @(kind == key ? "active" : null)">
+                                                <input type="radio" class="visually-hidden" name="msg-kind" value="@key" checked="@(kind == key)" @onchange="() => kind = key" />@label
+                                            </label>
+                                        }
+                                    </div>
+                                    @if (kind == "note")
+                                    {
+                                        <p class="small text-muted mb-1">@Texts.Get("support.detail.noteHelp")</p>
+                                    }
+                                    else if (kind == "reply")
+                                    {
+                                        <p class="small text-muted mb-1">@Texts.Get("support.detail.replyHelp")</p>
+                                    }
+                                    @if (kind == "reply" && Session.Can(SupportAccess.MessagesReply))
+                                    {
+                                        <TemplateInsert EntityKey="support.ticket" RecordId="Id" OnInsert="InsertTemplate" />
+                                    }
+                                    <label class="form-label visually-hidden" for="msg-body">@Texts.Get("support.detail.messageBody")</label>
+                                    <textarea id="msg-body" class="form-control" rows="3" maxlength="8000" @bind="body" aria-invalid="@(Has("body") ? "true" : null)"></textarea>
+                                    <FieldError Field="body" Errors="sendErrors" />
+                                </fieldset>
+                                <Notice Text="@sendMessage" Failed="true" />
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary" disabled="@sending" aria-busy="@(sending ? "true" : "false")">@Texts.Get("support.detail.send")</button>
+                                </div>
+                            </form>
+                        }
+                    </section>
+                </div>
+
+                <aside aria-labelledby="info-title">
+                    <h2 id="info-title">@Texts.Get("support.detail.info")</h2>
                     <dl class="detail-list">
-                        <dt>@Texts.Get("support.detail.code")</dt><dd>@Lookups.Label(SupportLabels.ResolutionCodeList, ticket.ResolutionCode)</dd>
-                        <dt>@Texts.Get("common.field.description")</dt><dd class="message-body">@ticket.ResolutionNote</dd>
-                        @if (ticket.RootCause is { Length: > 0 }) { <dt>@Texts.Get("support.rootCause")</dt><dd>@ticket.RootCause</dd> }
-                        @if (ticket.CorrectiveAction is { Length: > 0 }) { <dt>@Texts.Get("support.correctiveAction")</dt><dd>@ticket.CorrectiveAction</dd> }
-                        <dt>@Texts.Get("support.detail.resolvedBy")</dt><dd>@Lookups.MemberName(ticket.ResolvedBy) · @(ticket.ResolvedAt is { } at ? CrmLabels.Time(at) : "—")</dd>
-                        @if (ticket.ReopenCount > 0) { <dt>@Texts.Get("support.detail.reopens")</dt><dd>@Texts.Get("support.detail.reopenCount", ticket.ReopenCount)</dd> }
+                        <dt>@Texts.Get("support.tickets.col.customer")</dt>
+                        <dd>
+                            @if (ticket.PartyId is { } party)
+                            {
+                                @(ticket.CustomerName ?? "—")
+                            }
+                            else
+                            {
+                                <span>
+                                    @if (Session.Can(SupportAccess.TicketReportersRead)) { @(ticket.ReporterName ?? "—") }
+                                    <span class="badge stage-open">@Texts.Get("support.detail.customerUndefined")</span>
+                                </span>
+                            }
+                        </dd>
+                        @if (ticket.ReporterEmail is { Length: > 0 }) { <dt>@Texts.Get("support.reporterEmail")</dt><dd>@ticket.ReporterEmail</dd> }
+                        @if (ticket.ReporterPhone is { Length: > 0 }) { <dt>@Texts.Get("support.reporterPhone")</dt><dd>@ticket.ReporterPhone</dd> }
+                        <dt>@Texts.Get("crm.contactPoint.channel")</dt><dd>@SupportLabels.Label(SupportLabels.Channels, ticket.Channel)</dd>
+                        <dt>@Texts.Get("support.detail.impactUrgency")</dt><dd>@SupportLabels.Label(SupportLabels.Levels, ticket.Impact) / @SupportLabels.Label(SupportLabels.Levels, ticket.Urgency)</dd>
+                        @if (ticket.PriorityReason is { Length: > 0 }) { <dt>@Texts.Get("support.detail.priorityReason")</dt><dd>@ticket.PriorityReason</dd> }
+                        @if (ticket.StatusReason is { Length: > 0 }) { <dt>@Texts.Get("support.detail.statusReason")</dt><dd>@ticket.StatusReason</dd> }
+                        @if (ticket.ParentTicketId is { } parent) { <dt>@Texts.Get("support.detail.related")</dt><dd><a href="destek/talepler/@parent">@Texts.Get("support.detail.previous")</a></dd> }
+                        @if (ticket.MergedIntoId is { } mergedInto) { <dt>@Texts.Get("support.status.merged")</dt><dd><a href="destek/talepler/@mergedInto">@Texts.Get("support.detail.target")</a></dd> }
+                        @if (ticket.EventDate is { } eventDate) { <dt>@Texts.Get("support.eventDate")</dt><dd>@SupportLabels.Date(eventDate)</dd> }
+                        @if (ticket.ExpectedOutcome is { Length: > 0 }) { <dt>@Texts.Get("support.expectedOutcome")</dt><dd>@ticket.ExpectedOutcome</dd> }
+                        @if (ticket.Description is { Length: > 0 }) { <dt>@Texts.Get("common.field.description")</dt><dd class="message-body">@ticket.Description</dd> }
                     </dl>
-                }
 
-                @if (Session.Can(SupportAccess.TicketsWrite) && ticket.PartyId is null && !TicketStatusFinal)
+                    @if (ticket.ResolutionCode is not null)
+                    {
+                        <h3 class="h6">@Texts.Get("support.sla-metric.resolution")</h3>
+                        <dl class="detail-list">
+                            <dt>@Texts.Get("support.detail.code")</dt><dd>@Lookups.Label(SupportLabels.ResolutionCodeList, ticket.ResolutionCode)</dd>
+                            <dt>@Texts.Get("common.field.description")</dt><dd class="message-body">@ticket.ResolutionNote</dd>
+                            @if (ticket.RootCause is { Length: > 0 }) { <dt>@Texts.Get("support.rootCause")</dt><dd>@ticket.RootCause</dd> }
+                            @if (ticket.CorrectiveAction is { Length: > 0 }) { <dt>@Texts.Get("support.correctiveAction")</dt><dd>@ticket.CorrectiveAction</dd> }
+                            <dt>@Texts.Get("support.detail.resolvedBy")</dt><dd>@Lookups.MemberName(ticket.ResolvedBy) · @(ticket.ResolvedAt is { } at ? CrmLabels.Time(at) : "—")</dd>
+                            @if (ticket.ReopenCount > 0) { <dt>@Texts.Get("support.detail.reopens")</dt><dd>@Texts.Get("support.detail.reopenCount", ticket.ReopenCount)</dd> }
+                        </dl>
+                    }
+
+                    @if (Session.Can(SupportAccess.TicketsWrite) && ticket.PartyId is null && !TicketStatusFinal)
+                    {
+                        <h3 class="h6">@Texts.Get("support.detail.linkCustomer")</h3>
+                        <p class="small text-muted">@Texts.Get("support.detail.linkHelp")</p>
+                        <label class="form-label" for="link-party">@Texts.Get("support.tickets.col.customer")</label>
+                        <LookupPicker Id="link-party" LookupKey="support.ticket.party" @bind-Value="linkPartyId" Placeholder="@Texts.Get("support.searchCustomer")" />
+                        <FieldError Field="partyId" Errors="linkErrors" />
+                        <Notice Text="@linkMessage" Failed="true" />
+                        <div class="form-actions"><button type="button" class="btn btn-outline-secondary" disabled="@(linkPartyId is null || sending)" @onclick="LinkAsync">@Texts.Get("crm.opp.link")</button></div>
+                    }
+
+                    <TicketSurveyPanel Ticket="ticket" />
+                </aside>
+            </div>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabSla">
+            <TicketSlaPanel Ticket="ticket" Changed="OnChangedAsync" />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabTasks">
+            <TicketTasksPanel Ticket="ticket" Changed="ReloadAsync" />
+
+            <TicketCorrectiveActionsPanel Ticket="ticket" />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabRecords">
+            <TicketLinksPanel Ticket="ticket" Changed="ReloadAsync" />
+
+            <TicketMergePanel Ticket="ticket" />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabAttachments">
+            <TicketAttachmentsPanel Ticket="ticket" Messages="messages" />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabHistory">
+            <section aria-labelledby="history-title">
+                <h2 id="history-title">@Texts.Get("contracts.detail.tab.history")</h2>
+                @if (history is null)
                 {
-                    <h3 class="h6">@Texts.Get("support.detail.linkCustomer")</h3>
-                    <p class="small text-muted">@Texts.Get("support.detail.linkHelp")</p>
-                    <label class="form-label" for="link-party">@Texts.Get("support.tickets.col.customer")</label>
-                    <LookupPicker Id="link-party" LookupKey="support.ticket.party" @bind-Value="linkPartyId" Placeholder="@Texts.Get("support.searchCustomer")" />
-                    <FieldError Field="partyId" Errors="linkErrors" />
-                    <Notice Text="@linkMessage" Failed="true" />
-                    <div class="form-actions"><button type="button" class="btn btn-outline-secondary" disabled="@(linkPartyId is null || sending)" @onclick="LinkAsync">@Texts.Get("crm.opp.link")</button></div>
+                    <LoadingState />
                 }
-            </aside>
-        </div>
+                else
+                {
+                    <ol class="history-list">
+                        @foreach (var h in history)
+                        {
+                            <li>
+                                <strong>@HistoryText(h.Kind)</strong>
+                                <span class="text-muted small"> · @CrmLabels.Time(h.At) · @(h.ActorId is null ? Texts.Get("support.system") : Lookups.MemberName(h.ActorId))</span>
+                                @if (h.FromStatus != h.ToStatus && h.ToStatus is not null) { <div class="small">@SupportLabels.Label(SupportLabels.Statuses, h.FromStatus) → @SupportLabels.Label(SupportLabels.Statuses, h.ToStatus)</div> }
+                                @if (h.FromOwnerId != h.ToOwnerId) { <div class="small">@Texts.Get("support.detail.ownerChange", h.FromOwnerId is null ? "—" : Lookups.MemberName(h.FromOwnerId), h.ToOwnerId is null ? Texts.Get("support.unassigned") : Lookups.MemberName(h.ToOwnerId))</div> }
+                                @if (!string.IsNullOrEmpty(h.Reason)) { <div class="small">@Texts.Get("support.detail.reason", h.Reason)</div> }
+                            </li>
+                        }
+                    </ol>
+                }
+            </section>
+        </TabPanel>
     }
 </AuthGate>
 
 @code {
+    private const string TabMessages = "yazisma";
+    private const string TabSla = "sla";
+    private const string TabTasks = "isler";
+    private const string TabRecords = "kayitlar";
+    private const string TabAttachments = "ekler";
+    private const string TabHistory = "gecmis";
+
     [Parameter] public Guid Id { get; set; }
+
+    private readonly TabState tabs = new(TabMessages);
+    private Guid shownId;
+
+    private IReadOnlyList<TabItem> PageTabs =>
+    [
+        new(TabMessages, Texts.Get("support.detail.messages"), Count: messages?.Count),
+        new(TabSla, "SLA"),
+        new(TabTasks, Texts.Get("support.detail.tab.tasks")),
+        new(TabRecords, Texts.Get("support.linksPanel.title")),
+        new(TabAttachments, Texts.Get("support.attachmentsPanel.title")),
+        new(TabHistory, Texts.Get("contracts.detail.tab.history")),
+    ];
 
     private TicketDto? ticket;
     private List<TicketMessageDto>? messages;
@@ -232,6 +266,13 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        // Birleştirme ve ilişkili talep bağlantısı aynı sayfada başka talebi açar: ilk sekmeden başlanır.
+        if (shownId != Id)
+        {
+            shownId = Id;
+            tabs.Select(TabMessages);
+        }
+
         await Session.EnsureLoadedAsync();
         if (!Session.Can(SupportAccess.TicketsRead)) { return; }
         await Lookups.LoadAsync();

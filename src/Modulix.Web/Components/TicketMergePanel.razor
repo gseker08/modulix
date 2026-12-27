@@ -6,36 +6,48 @@
 @if (CanMerge)
 {
     <section aria-labelledby="merge-title">
-        <h2 id="merge-title">@Texts.Get("support.mergePanel.title")</h2>
-        <details>
-            <summary>@Texts.Get("support.mergePanel.summary")</summary>
-            <p class="small text-muted">
-                @Texts.Strong("support.mergePanel.help", Texts.Get("support.status.merged"))
-            </p>
-            <Notice Text="@message" Failed="true" />
-            @if (candidates is { Count: > 0 })
-            {
-                <fieldset>
-                    <legend class="h6">@Texts.Get("support.mergePanel.candidates")</legend>
-                    @foreach (var c in candidates)
+        <div class="section-header">
+            <h2 id="merge-title">@Texts.Get("support.mergePanel.title")</h2>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Start">@Texts.Get("support.mergePanel.summary")</button>
+        </div>
+        @if (candidates is { Count: > 0 })
+        {
+            <p class="small text-muted">@Texts.Get("support.mergePanel.candidates"): @string.Join(", ", candidates.Select(c => c.Number))</p>
+        }
+        @if (open)
+        {
+            <Modal KeepOpen="true" Open="true" Title="@Texts.Get("support.mergePanel.summary")" Subtitle="@Ticket.Number" Class="form-dialog" OnClose="Cancel">
+                <ChildContent>
+                    <p class="small text-muted">
+                        @Texts.Strong("support.mergePanel.help", Texts.Get("support.status.merged"))
+                    </p>
+                    <Notice Text="@message" Failed="true" />
+                    @if (candidates is { Count: > 0 })
                     {
-                        <div class="form-check">
-                            <input id="cand-@c.Id" class="form-check-input" type="radio" name="merge-target" checked="@(targetId == c.Id)" @onchange="() => targetId = c.Id" />
-                            <label class="form-check-label" for="cand-@c.Id"><a href="destek/talepler/@c.Id">@c.Number</a> · @c.Subject <small class="text-muted">(@SupportLabels.Label(SupportLabels.Statuses, c.Status) · @Texts.Get("support.new.similarity", (int)Math.Round(c.Score * 100)) · @c.Reason)</small></label>
-                        </div>
+                        <fieldset>
+                            <legend class="h6">@Texts.Get("support.mergePanel.candidates")</legend>
+                            @foreach (var c in candidates)
+                            {
+                                <div class="form-check">
+                                    <input id="cand-@c.Id" class="form-check-input" type="radio" name="merge-target" checked="@(targetId == c.Id)" @onchange="() => targetId = c.Id" />
+                                    <label class="form-check-label" for="cand-@c.Id"><a href="destek/talepler/@c.Id">@c.Number</a> · @c.Subject <small class="text-muted">(@SupportLabels.Label(SupportLabels.Statuses, c.Status) · @Texts.Get("support.new.similarity", (int)Math.Round(c.Score * 100)) · @c.Reason)</small></label>
+                                </div>
+                            }
+                        </fieldset>
                     }
-                </fieldset>
-            }
-            <label class="form-label" for="merge-target">@Texts.Get("support.mergePanel.search")</label>
-            <LookupPicker Id="merge-target" LookupKey="support.ticket.parent" @bind-Value="targetId" Placeholder="@Texts.Get("support.searchTicket")" />
-            <FieldError Field="targetId" Errors="errors" />
-            <label class="form-label mt-2" for="merge-reason">@Texts.Get("orders.change.reason")</label>
-            <textarea id="merge-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(Has("reason") ? "true" : null)"></textarea>
-            <FieldError Field="reason" Errors="errors" />
-            <div class="form-actions">
-                <button type="button" class="btn btn-outline-danger" disabled="@(busy || targetId is null)" @onclick="MergeAsync">@Texts.Get("support.mergePanel.merge")</button>
-            </div>
-        </details>
+                    <label class="form-label" for="merge-target">@Texts.Get("support.mergePanel.search")</label>
+                    <LookupPicker Id="merge-target" LookupKey="support.ticket.parent" @bind-Value="targetId" Placeholder="@Texts.Get("support.searchTicket")" />
+                    <FieldError Field="targetId" Errors="errors" />
+                    <label class="form-label mt-2" for="merge-reason">@Texts.Get("orders.change.reason")</label>
+                    <textarea id="merge-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(Has("reason") ? "true" : null)"></textarea>
+                    <FieldError Field="reason" Errors="errors" />
+                </ChildContent>
+                <Footer>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
+                    <button type="button" class="btn btn-danger" disabled="@(busy || targetId is null)" aria-busy="@(busy ? "true" : "false")" @onclick="MergeAsync">@Texts.Get("support.mergePanel.merge")</button>
+                </Footer>
+            </Modal>
+        }
     </section>
 }
 
@@ -48,6 +60,7 @@
     private IReadOnlyDictionary<string, string[]>? errors;
     private string? message;
     private bool busy;
+    private bool open;
     private Guid? targetId;
     private string reason = string.Empty;
     private Guid loadedFor;
@@ -68,6 +81,17 @@
         candidates = (await Api.GetAsync<List<TicketDuplicateDto>>($"/api/support/tickets/duplicates?{string.Join('&', query)}")).Value ?? [];
     }
 
+    private void Start()
+    {
+        targetId = null;
+        reason = string.Empty;
+        message = null;
+        errors = null;
+        open = true;
+    }
+
+    private void Cancel() => open = false;
+
     private async Task MergeAsync()
     {
         if (busy || targetId is null) { return; }
@@ -78,6 +102,7 @@
         busy = false;
         if (result.IsSuccess)
         {
+            open = false;
             Navigation.NavigateTo($"destek/talepler/{targetId}");
             return;
         }
