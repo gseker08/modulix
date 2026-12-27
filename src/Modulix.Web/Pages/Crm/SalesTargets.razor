@@ -31,13 +31,14 @@
     @if (form is not null)
     {
         <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault aria-labelledby="st-form-title">
-            <h2 id="st-form-title">@(form.Id is null ? Texts.Get("crm.salesTargets.new") : Texts.Get("crm.salesTargets.edit"))</h2>
+            <h2 id="st-form-title">@(form.Id is null ? Texts.Get("crm.salesTargets.new") : Texts.Get(FormReadOnly ? "crm.salesTargets.details" : "crm.salesTargets.edit"))</h2>
             <ErrorSummary Errors="errors" />
             @if (formMessage is not null)
             {
                 <div class="alert alert-danger" role="alert">@formMessage</div>
             }
 
+            <fieldset disabled="@FormReadOnly">
             <FormTabs Title="@Texts.Get("crm.salesTargets.info")" Label="@Texts.Get("crm.salesTargets.formSections")">
             @if (form.Id is null)
             {
@@ -147,13 +148,17 @@
                 </div>
             </div>
             </FormTabs>
+            </fieldset>
 
             <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
-                    @if (busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
-                    @Texts.Get("common.save")
-                </button>
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelForm">@Texts.Get("common.dismiss")</button>
+                @if (!FormReadOnly)
+                {
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
+                        @if (busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
+                        @Texts.Get("common.save")
+                    </button>
+                }
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelForm">@(FormReadOnly ? Texts.Get("common.close") : Texts.Get("common.dismiss"))</button>
                 @if (form.Id is not null && confirmDelete)
                 {
                     <span class="confirm ms-auto" role="alert">
@@ -162,7 +167,7 @@
                         <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => confirmDelete = false">@Texts.Get("common.dismiss")</button>
                     </span>
                 }
-                else if (form.Id is not null)
+                else if (form.Id is { } deletable && RecordAllowed.CanDelete(flags, deletable))
                 {
                     <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="() => confirmDelete = true">@Texts.Get("common.delete")</button>
                 }
@@ -374,7 +379,8 @@
                             <td data-label="@Texts.Get("crm.salesTargets.note")">@(target.Note ?? "—")</td>
                             @if (CanManage)
                             {
-                                <td class="actions"><button type="button" class="btn btn-outline-primary btn-sm" aria-label="@Texts.Get("crm.salesTargets.editAria", SalesLabels.Period(target.PeriodStart, target.PeriodEnd))" @onclick="() => StartEdit(target)">@Texts.Get("common.edit")</button></td>
+                                var editable = RecordAllowed.CanUpdate(flags, target.Id) || RecordAllowed.CanDelete(flags, target.Id);
+                                <td class="actions"><button type="button" class="btn btn-outline-primary btn-sm" aria-label="@Texts.Get(editable ? "crm.salesTargets.editAria" : "crm.salesTargets.openAria", SalesLabels.Period(target.PeriodStart, target.PeriodEnd))" @onclick="() => StartEdit(target)">@(editable ? Texts.Get("common.edit") : Texts.Get("common.open"))</button></td>
                             }
                         </tr>
                     }
@@ -388,6 +394,7 @@
 
 @code {
     private const string Url = "/api/crm/sales-targets";
+    private const string EntityKey = "crm.sales-target";
 
     private CrmPage<SalesTargetDto>? page;
     private TargetForm? form;
@@ -440,6 +447,11 @@
         SalesTargetTreeRows.CurrencyOptions([Regional.Currency, treeCurrency, .. page?.Items.Select(t => t.Currency) ?? []]);
 
     private bool CanManage => Session.Can(SalesAccess.TargetsManage);
+
+    // Kayıt başına güncelleme/silme bayrakları; yüklenemezse null (düğmeler bayraksız davranır, karar sunucudadır).
+    private IReadOnlyDictionary<Guid, RecordAllowedDto>? flags;
+
+    private bool FormReadOnly => form?.Id is { } id && !RecordAllowed.CanUpdate(flags, id);
 
     private bool ValueEdited => form is { OriginalValue: { } original } && form.Value != original;
 
@@ -587,6 +599,15 @@
         if (result.IsSuccess)
         {
             page = result.Value;
+            if (CanManage && page is not null)
+            {
+                IEnumerable<Guid> open = form?.Id is { } openId ? [openId] : [];
+                var loaded = await RecordAllowed.LoadAsync(Api, EntityKey, page.Items.Select(t => t.Id).Concat(open));
+                if (id == requestId)
+                {
+                    flags = loaded;
+                }
+            }
         }
         else
         {

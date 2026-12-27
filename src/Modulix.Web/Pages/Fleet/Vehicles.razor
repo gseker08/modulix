@@ -16,11 +16,12 @@
 
     @if (editing)
     {
-        <VehicleEditor Vehicle="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+        <VehicleEditor Vehicle="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close"
+                       CanUpdate="@(selected is null || RecordAllowed.CanUpdate(flags, selected.Id))" />
         @if (selected is not null)
         {
             <CredentialsPanel OwnerEntityKey="@FleetAccess.VehicleEntityKey" OwnerId="selected.Id" Category="@CredentialAccess.Vehicle" Lookups="Lookups"
-                              CanWrite="@Session.Can(FleetAccess.VehiclesWrite)" Title="@Texts.Get("fleet.vehicles.credentials-title")"
+                              CanWrite="@(Session.Can(FleetAccess.VehiclesWrite) && RecordAllowed.CanUpdate(flags, selected.Id))" Title="@Texts.Get("fleet.vehicles.credentials-title")"
                               EmptyText="@Texts.Get("fleet.vehicles.credentials-empty")" />
         }
     }
@@ -97,7 +98,10 @@
                             @if (Session.Can(FleetAccess.VehiclesWrite))
                             {
                                 <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(vehicle, "plate"))">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(vehicle)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    @{
+                                        var editable = RecordAllowed.CanUpdate(flags, vehicle.Id);
+                                    }
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(vehicle)"><AppIcon Name="@(editable ? "pencil" : "eye")" Size="16" /> <span>@(editable ? Texts.Get("common.edit") : Texts.Get("common.open"))</span></button>
                                 </RowMenu>
                             }
                         </td>
@@ -178,7 +182,7 @@
     {
         if (OpenId is { } id && (await Api.GetAsync<RecordResponse>($"{Url}/{id}")).Value is { } record)
         {
-            Open(record);
+            await OpenAsync(record);
         }
     }
 
@@ -296,6 +300,10 @@
         {
             var ids = page.Items.Select(v => WarehouseLabels.Id(v, "carrierPartyId")).OfType<Guid>();
             await WarehouseLabels.ResolveNamesAsync(Api, FleetAccess.VehicleCarrierLookup, ids, carrierNames);
+            if (Session.Can(FleetAccess.VehiclesWrite))
+            {
+                await LoadFlagsAsync(page.Items.Select(v => v.Id));
+            }
         }
     }
 
@@ -328,6 +336,31 @@
     {
         var text = $"{WarehouseLabels.Text(vehicle, "brand")} {WarehouseLabels.Text(vehicle, "model")}".Trim();
         return text.Length == 0 ? "—" : text;
+    }
+
+    // Kayıt başına güncelleme bayrakları; yüklenemezse null (düğmeler bayraksız davranır, karar sunucudadır).
+    private IReadOnlyDictionary<Guid, RecordAllowedDto>? flags;
+
+    private async Task LoadFlagsAsync(IEnumerable<Guid> ids)
+    {
+        // Listedeki kayıtların yanında açık kayıt da sorulur: süzgeç onu listeden çıkarsa bile formu bayraksız kalmaz.
+        IEnumerable<Guid> open = selected is null ? [] : [selected.Id];
+        flags = await RecordAllowed.LoadAsync(Api, FleetAccess.VehicleEntityKey, ids.Concat(open));
+    }
+
+    /// <summary>Aracı, bayrakları yüklendikten sonra açar (yazma düğmeleri görünüp kaybolmaz).</summary>
+    private async Task OpenAsync(RecordResponse vehicle)
+    {
+        if (flags is null || !flags.ContainsKey(vehicle.Id))
+        {
+            var loaded = await RecordAllowed.LoadAsync(Api, FleetAccess.VehicleEntityKey, [vehicle.Id]);
+            flags = loaded is null ? null : new Dictionary<Guid, RecordAllowedDto>(flags ?? new Dictionary<Guid, RecordAllowedDto>())
+            {
+                [vehicle.Id] = loaded[vehicle.Id],
+            };
+        }
+
+        Open(vehicle);
     }
 
     private void Open(RecordResponse? vehicle)

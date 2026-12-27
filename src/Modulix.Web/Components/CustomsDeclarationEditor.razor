@@ -19,13 +19,16 @@
         <div class="form-toolbar-actions">
             <UnsavedChanges IsDirty="() => dirty" />
             <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@(Declaration is null ? Texts.Get("common.cancel") : Texts.Get("common.close"))</button>
-            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">
-                @if (busy)
-                {
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                }
-                @Texts.Get("common.save")
-            </button>
+            @if (!ReadOnly)
+            {
+                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">
+                    @if (busy)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    @Texts.Get("common.save")
+                </button>
+            }
         </div>
     </div>
 
@@ -55,7 +58,7 @@
         </aside>
 
         <div class="record-main">
-            <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("warehouse.declarationEditor.tabs")">
+            <LayoutForm ReadOnly="ReadOnly" Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("warehouse.declarationEditor.tabs")">
                 <Field Context="f">
                     @switch (f.Key)
                     {
@@ -131,9 +134,12 @@
             </LayoutForm>
 
             <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                @if (!ReadOnly)
+                {
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                }
                 <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@(Declaration is null ? Texts.Get("common.cancel") : Texts.Get("common.close"))</button>
-                @if (form.Id is not null)
+                @if (form.Id is not null && CanDelete)
                 {
                     <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
                 }
@@ -161,11 +167,18 @@
 
     [Parameter, EditorRequired] public CrmLookups Lookups { get; set; } = default!;
 
+    /// <summary>Kayıtlı beyanname güncellenebiliyor mu? Hayırsa form salt okunurdur.</summary>
+    [Parameter] public bool CanUpdate { get; set; } = true;
+
+    [Parameter] public bool CanDelete { get; set; } = true;
+
     [Parameter] public EventCallback<RecordResponse> Saved { get; set; }
 
     [Parameter] public EventCallback Deleted { get; set; }
 
     [Parameter] public EventCallback Cancelled { get; set; }
+
+    private bool ReadOnly => Declaration is not null && !CanUpdate;
 
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
 

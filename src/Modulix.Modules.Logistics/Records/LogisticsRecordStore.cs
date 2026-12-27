@@ -90,6 +90,19 @@ internal abstract class LogisticsRecordStore<TEntity>(LogisticsStoreContext cont
         }
     }
 
+    async Task<bool> IRecordStore.AllowsRowWriteAsync(Guid id, RecordOperation operation, CancellationToken cancellationToken)
+    {
+        if (await Data.Set<TEntity>().AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is not { } entity)
+        {
+            return true;
+        }
+
+        // UpdateAsync ve DeleteAsync'teki kuralın aynısı.
+        return operation == RecordOperation.Delete
+            ? context.Gate.Cascade || await CanDeleteAsync(entity, cancellationToken)
+            : await MayWriteAsync(entity, cancellationToken);
+    }
+
     /// <summary>
     /// Kayıt düzeyinde yan yazma kuralı (ADR-0040 K2, ADR-0038 bölüm 24): kayda dosya eklemek ve silmek, tür izninden sonra kaydın kendi kuralına da
     /// uymalıdır. Kural <see cref="FileWriteDeniedAsync"/>'tedir; kayıt bulunamazsa karar okuma denetimine kalır.

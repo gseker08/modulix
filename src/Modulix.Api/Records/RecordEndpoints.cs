@@ -38,6 +38,27 @@ public static class RecordEndpoints
                 : ToProblem(result.Error!);
         });
 
+        // İzin verilen yazma işlemleri (arayüz düğmeleri): yazmaz, salt okunur lisansta da çalışır. Okunamayan ve olmayan kayıt yanıtta yoktur.
+        group.MapGet("/allowed", async (string entityKey, string[]? ids, IRecordPipeline pipeline, CancellationToken ct) =>
+        {
+            var parsed = new List<Guid>();
+            foreach (string text in (ids ?? []).SelectMany(v => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+            {
+                if (!Guid.TryParse(text, out Guid id))
+                {
+                    return ToProblem(new RecordError(RecordErrorCode.ValidationFailed, ServerMessages.Record.ValidationFailed,
+                        [new RecordFieldError("ids", ServerMessages.Validation.InvalidFilterValue)]));
+                }
+
+                parsed.Add(id);
+            }
+
+            var result = await pipeline.GetAllowedAsync(entityKey, parsed, ct);
+            return result.IsSuccess
+                ? Results.Ok(result.Value!.Select(a => new RecordAllowedDto(a.Id, a.CanUpdate, a.CanDelete)).ToList())
+                : ToProblem(result.Error!);
+        });
+
         group.MapGet("/{id:guid}", async (string entityKey, Guid id, IRecordPipeline pipeline, CancellationToken ct) =>
         {
             var result = await pipeline.GetAsync(new RecordRef(entityKey, id), ct);
@@ -106,13 +127,11 @@ public static class RecordEndpoints
             && services.GetRequiredService<IRecordStoreRegistry>().Find(entityKey) is { } store
             && services.GetRequiredService<ITenantContextAccessor>().Current is { } tenant)
         {
-            string moduleKey = AccessKeys.ModuleOf(store.FeatureKey);
-            IReadOnlyDictionary<string, ModuleLicenseInfo> licenses =
-                await services.GetRequiredService<IModuleLicense>().GetAsync(tenant.TenantId, http.RequestAborted);
-            if (licenses.TryGetValue(moduleKey, out ModuleLicenseInfo? license) && license.Phase == EntitlementPhase.ReadOnly)
+            if (await RecordPipeline.IsModuleReadOnlyAsync(services.GetRequiredService<IModuleLicense>(), tenant.TenantId, store, http.RequestAborted))
             {
                 return LocalizedProblems.Problem(
-                    StatusCodes.Status403Forbidden, ServerMessages.Access.ForbiddenTitle, ServerMessages.Access.ModuleReadOnly(moduleKey));
+                    StatusCodes.Status403Forbidden, ServerMessages.Access.ForbiddenTitle,
+                    ServerMessages.Access.ModuleReadOnly(AccessKeys.ModuleOf(store.FeatureKey)));
             }
         }
 

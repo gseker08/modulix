@@ -70,6 +70,12 @@ internal abstract class FleetRecordStore<TEntity>(FleetStoreContext context) : I
     /// </summary>
     protected virtual bool ChecksNewOwner => false;
 
+    async Task<bool> IRecordStore.AllowsRowWriteAsync(Guid id, RecordOperation operation, CancellationToken cancellationToken) =>
+        await Data.Set<TEntity>().AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken) is not { } entity
+            || (operation == RecordOperation.Delete
+                ? await CanDeleteAsync(entity, cancellationToken)
+                : await CanWriteAsync(entity, cancellationToken));
+
     /// <summary>
     /// Kayda bağlı yan yazma (dosya ve not, ADR-0040): tür izninden ve okuma kapsamından sonra satırın güncelleme kapsamı da aranır. Kayıt
     /// bulunamazsa karar okuma denetimine kalır.
