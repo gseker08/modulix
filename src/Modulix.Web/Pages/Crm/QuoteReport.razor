@@ -42,132 +42,155 @@
             <div class="alert alert-warning" role="status">@Texts.Get("crm.sales.reportTruncated")</div>
         }
 
-        <section class="detail-section" aria-labelledby="qr-now">
-            <div class="section-header"><h2 id="qr-now">@Texts.Get("crm.quoteReport.now")</h2></div>
-            <dl class="detail-grid">
-                <div><dt>@Texts.Get("crm.forecast-status.draft")</dt><dd>@report.DraftCount</dd></div>
-                <div><dt>@Texts.Get("crm.quoteReport.awaitingApproval")</dt><dd>@report.PendingApprovalCount</dd></div>
-                <div><dt>@Texts.Get("crm.quoteReport.waiting")</dt><dd>@report.WaitingCount</dd></div>
-            </dl>
-            <h3 class="h6">@Texts.Get("crm.quoteReport.waitingAmount")</h3>
-            @Totals(report.WaitingTotals)
-        </section>
+        <TabBar Tabs="TabsItems" State="tabs" Label="@Texts.Get("common.reportSections")" Changed="_ => StateHasChanged()" />
 
-        <section class="detail-section" aria-labelledby="qr-period">
-            <div class="section-header"><h2 id="qr-period">@Texts.Get("crm.quoteReport.period", CrmLabels.Date(report.From), CrmLabels.Date(report.To))</h2></div>
-            <dl class="detail-grid">
-                <div><dt>@Texts.Get("crm.quoteReport.presented")</dt><dd>@report.PresentedCount</dd></div>
-                <div><dt>@Texts.Get("crm.quoteReport.accepted")</dt><dd>@report.AcceptedCount</dd></div>
-                <div><dt>@Texts.Get("crm.quoteReport.rejected")</dt><dd>@report.RejectedCount</dd></div>
-                <div><dt>@Texts.Get("crm.quoteReport.cancelled")</dt><dd>@report.CancelledCount</dd></div>
-                <div><dt>@Texts.Get("crm.salesAnalysis.outcome.expired")</dt><dd>@report.ExpiredCount</dd></div>
-                <div><dt>@Texts.Get("crm.salesAnalysis.q.acceptanceRate")</dt><dd>@(report.AcceptanceRate is { } rate ? $"%{(rate * 100).ToString("0.#", Regional.Numbers)}" : "—")</dd></div>
-                <div><dt>@Texts.Get("crm.quoteReport.avgDecision")</dt><dd>@Number(report.AverageDaysToDecision)</dd></div>
-                <div><dt>@Texts.Get("crm.quoteReport.avgDiscount")</dt><dd>@(report.AverageDiscountPercent is { } d ? $"%{d.ToString("0.##", Regional.Numbers)}" : "—")</dd></div>
-                <div><dt>@Texts.Get("crm.quoteReport.avgRevisions")</dt><dd>@Number(report.AverageRevisionsToAccept)</dd></div>
-            </dl>
-            <h3 class="h6">@Texts.Get("crm.quoteReport.presentedAmount")</h3>
-            @Totals(report.PresentedTotals)
-            <h3 class="h6">@Texts.Get("crm.quoteReport.acceptedAmount")</h3>
-            @Totals(report.AcceptedTotals)
-        </section>
+        <TabPanel State="tabs" Key="ozet">
+            <section class="detail-section" aria-labelledby="qr-now">
+                <div class="section-header"><h2 id="qr-now">@Texts.Get("crm.quoteReport.now")</h2></div>
+                <dl class="detail-grid">
+                    <div><dt>@Texts.Get("crm.forecast-status.draft")</dt><dd>@report.DraftCount</dd></div>
+                    <div><dt>@Texts.Get("crm.quoteReport.awaitingApproval")</dt><dd>@report.PendingApprovalCount</dd></div>
+                    <div><dt>@Texts.Get("crm.quoteReport.waiting")</dt><dd>@report.WaitingCount</dd></div>
+                </dl>
+                <h3 class="h6">@Texts.Get("crm.quoteReport.waitingAmount")</h3>
+                @Totals(report.WaitingTotals)
+            </section>
 
-        <section class="detail-section" aria-labelledby="qr-owner">
-            <div class="section-header"><h2 id="qr-owner">@Texts.Get("crm.sales.byOwner")</h2></div>
-            @if (report.ByOwner.Count == 0)
-            {
-                <EmptyState Title="@Texts.Get("crm.quoteReport.noOwnerRows")" />
-            }
-            else
-            {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("crm.quoteReport.ownerCaption")</caption>
-                    <thead><tr><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.quoteReport.presented")</th><th scope="col">@Texts.Get("crm.quoteReport.accepted")</th><th scope="col">@Texts.Get("crm.quoteReport.rejected")</th><th scope="col">@Texts.Get("crm.quoteReport.acceptedAmount")</th></tr></thead>
-                    <tbody>
-                        @foreach (var o in report.ByOwner)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("common.field.owner")" class="primary">@(o.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(o.OwnerId))</td>
-                                <td data-label="@Texts.Get("crm.quoteReport.presented")">@o.Presented</td>
-                                <td data-label="@Texts.Get("crm.quoteReport.accepted")">@o.Accepted</td>
-                                <td data-label="@Texts.Get("crm.quoteReport.rejected")">@o.Rejected</td>
-                                <td data-label="@Texts.Get("crm.quoteReport.acceptedAmount")">@Amounts(o.AcceptedTotals)</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-        </section>
+            <section class="detail-section" aria-labelledby="qr-period">
+                <div class="section-header"><h2 id="qr-period">@Texts.Get("crm.quoteReport.period", CrmLabels.Date(report.From), CrmLabels.Date(report.To))</h2></div>
+                <dl class="detail-grid">
+                    <div><dt>@Texts.Get("crm.quoteReport.presented")</dt><dd>@report.PresentedCount</dd></div>
+                    <div><dt>@Texts.Get("crm.quoteReport.accepted")</dt><dd>@report.AcceptedCount</dd></div>
+                    <div><dt>@Texts.Get("crm.quoteReport.rejected")</dt><dd>@report.RejectedCount</dd></div>
+                    <div><dt>@Texts.Get("crm.quoteReport.cancelled")</dt><dd>@report.CancelledCount</dd></div>
+                    <div><dt>@Texts.Get("crm.salesAnalysis.outcome.expired")</dt><dd>@report.ExpiredCount</dd></div>
+                    <div><dt>@Texts.Get("crm.salesAnalysis.q.acceptanceRate")</dt><dd>@(report.AcceptanceRate is { } rate ? $"%{(rate * 100).ToString("0.#", Regional.Numbers)}" : "—")</dd></div>
+                    <div><dt>@Texts.Get("crm.quoteReport.avgDecision")</dt><dd>@Number(report.AverageDaysToDecision)</dd></div>
+                    <div><dt>@Texts.Get("crm.quoteReport.avgDiscount")</dt><dd>@(report.AverageDiscountPercent is { } d ? $"%{d.ToString("0.##", Regional.Numbers)}" : "—")</dd></div>
+                    <div><dt>@Texts.Get("crm.quoteReport.avgRevisions")</dt><dd>@Number(report.AverageRevisionsToAccept)</dd></div>
+                </dl>
+                <h3 class="h6">@Texts.Get("crm.quoteReport.presentedAmount")</h3>
+                @Totals(report.PresentedTotals)
+                <h3 class="h6">@Texts.Get("crm.quoteReport.acceptedAmount")</h3>
+                @Totals(report.AcceptedTotals)
+            </section>
+        </TabPanel>
 
-        @Attention(Texts.Get("crm.quoteReport.expiringSoon"), "qr-soon", report.ExpiringSoon, Texts.Get("crm.quoteReport.validity"))
-        @Attention(Texts.Get("crm.quoteReport.overdue"), "qr-over", report.Overdue, Texts.Get("crm.quoteReport.validity"))
-        @Attention(Texts.Get("crm.quoteReport.awaitingApproval"), "qr-appr", report.AwaitingApproval, null)
-        @Attention(Texts.Get("crm.quoteReport.notDelivered"), "qr-deliv", report.NotDelivered, Texts.Get("crm.quoteReport.delivery"))
-
-        @if (Session.Can(CrmAccess.QuoteCostsRead))
-        {
-            <section class="detail-section" aria-labelledby="qr-margin">
-                <div class="section-header"><h2 id="qr-margin">@Texts.Get("crm.quoteReport.margin")</h2></div>
-                @if (margin is null)
+        <TabPanel State="tabs" Key="sorumlu">
+            <section class="detail-section" aria-labelledby="qr-owner">
+                <div class="section-header"><h2 id="qr-owner">@Texts.Get("crm.sales.byOwner")</h2></div>
+                @if (report.ByOwner.Count == 0)
                 {
-                    <p class="text-muted">@(marginError ?? Texts.Get("common.loading"))</p>
+                    <EmptyState Title="@Texts.Get("crm.quoteReport.noOwnerRows")" />
                 }
                 else
                 {
-                    <h3 class="h6">@Texts.Get("crm.quoteReport.marginPresented")</h3>
-                    @MarginTable(margin.PresentedTotals)
-                    <h3 class="h6">@Texts.Get("crm.quoteReport.marginAccepted")</h3>
-                    @MarginTable(margin.AcceptedTotals)
-                    @if (margin.ByOwner.Count > 0)
-                    {
-                        <h3 class="h6">@Texts.Get("crm.quoteReport.marginByOwner")</h3>
-                        <ul>
-                            @foreach (var o in margin.ByOwner)
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("crm.quoteReport.ownerCaption")</caption>
+                        <thead><tr><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.quoteReport.presented")</th><th scope="col">@Texts.Get("crm.quoteReport.accepted")</th><th scope="col">@Texts.Get("crm.quoteReport.rejected")</th><th scope="col">@Texts.Get("crm.quoteReport.acceptedAmount")</th></tr></thead>
+                        <tbody>
+                            @foreach (var o in report.ByOwner)
                             {
-                                <li>@(o.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(o.OwnerId)): @MarginLine(o.Totals)</li>
+                                <tr>
+                                    <td data-label="@Texts.Get("common.field.owner")" class="primary">@(o.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(o.OwnerId))</td>
+                                    <td data-label="@Texts.Get("crm.quoteReport.presented")">@o.Presented</td>
+                                    <td data-label="@Texts.Get("crm.quoteReport.accepted")">@o.Accepted</td>
+                                    <td data-label="@Texts.Get("crm.quoteReport.rejected")">@o.Rejected</td>
+                                    <td data-label="@Texts.Get("crm.quoteReport.acceptedAmount")">@Amounts(o.AcceptedTotals)</td>
+                                </tr>
                             }
-                        </ul>
-                    }
-                    @if (margin.LowestMargin.Count > 0)
-                    {
-                        <h3 class="h6">@Texts.Get("crm.quoteReport.lowestMargin")</h3>
-                        <ul>
-                            @foreach (var item in margin.LowestMargin.Take(10))
-                            {
-                                <li><a href="crm/teklifler/@item.Id">@item.Title (@item.QuoteNumber · V@(item.RevisionNo))</a> — @Texts.Get("crm.quoteReport.marginValue", QuoteLabels.Money(item.Margin, item.Currency), Number(item.MarginPercent))@(item.LinesWithoutCost > 0 ? " · " + Texts.Get("crm.quoteReport.linesWithoutCost", item.LinesWithoutCost) : null)</li>
-                            }
-                        </ul>
-                    }
-                    @if (margin.MissingCost.Count > 0)
-                    {
-                        <h3 class="h6">@Texts.Get("crm.quoteReport.missingCost", margin.MissingCost.Count)</h3>
-                        <ul>
-                            @foreach (var item in margin.MissingCost.Take(10))
-                            {
-                                <li><a href="crm/teklifler/@item.Id">@item.Title (@item.QuoteNumber)</a> — @Texts.Get("crm.quoteReport.lineCount", item.LinesWithoutCost)</li>
-                            }
-                        </ul>
-                    }
-                    <ul class="small text-muted">
-                        @foreach (var definition in margin.Definitions) { <li>@definition</li> }
-                    </ul>
+                        </tbody>
+                    </table>
                 }
             </section>
-        }
+        </TabPanel>
 
-        <section class="detail-section" aria-labelledby="qr-defs">
-            <div class="section-header"><h2 id="qr-defs">@Texts.Get("crm.sales.definitionsTitle")</h2></div>
-            <ul class="small text-muted">
-                @foreach (var definition in report.Definitions)
-                {
-                    <li>@definition</li>
-                }
-            </ul>
-        </section>
+        <TabPanel State="tabs" Key="takip">
+            @Attention(Texts.Get("crm.quoteReport.expiringSoon"), "qr-soon", report.ExpiringSoon, Texts.Get("crm.quoteReport.validity"))
+            @Attention(Texts.Get("crm.quoteReport.overdue"), "qr-over", report.Overdue, Texts.Get("crm.quoteReport.validity"))
+            @Attention(Texts.Get("crm.quoteReport.awaitingApproval"), "qr-appr", report.AwaitingApproval, null)
+            @Attention(Texts.Get("crm.quoteReport.notDelivered"), "qr-deliv", report.NotDelivered, Texts.Get("crm.quoteReport.delivery"))
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="marj">
+            @if (Session.Can(CrmAccess.QuoteCostsRead))
+            {
+                <section class="detail-section" aria-labelledby="qr-margin">
+                    <div class="section-header"><h2 id="qr-margin">@Texts.Get("crm.quoteReport.margin")</h2></div>
+                    @if (margin is null)
+                    {
+                        <p class="text-muted">@(marginError ?? Texts.Get("common.loading"))</p>
+                    }
+                    else
+                    {
+                        <h3 class="h6">@Texts.Get("crm.quoteReport.marginPresented")</h3>
+                        @MarginTable(margin.PresentedTotals)
+                        <h3 class="h6">@Texts.Get("crm.quoteReport.marginAccepted")</h3>
+                        @MarginTable(margin.AcceptedTotals)
+                        @if (margin.ByOwner.Count > 0)
+                        {
+                            <h3 class="h6">@Texts.Get("crm.quoteReport.marginByOwner")</h3>
+                            <ul>
+                                @foreach (var o in margin.ByOwner)
+                                {
+                                    <li>@(o.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(o.OwnerId)): @MarginLine(o.Totals)</li>
+                                }
+                            </ul>
+                        }
+                        @if (margin.LowestMargin.Count > 0)
+                        {
+                            <h3 class="h6">@Texts.Get("crm.quoteReport.lowestMargin")</h3>
+                            <ul>
+                                @foreach (var item in margin.LowestMargin.Take(10))
+                                {
+                                    <li><a href="crm/teklifler/@item.Id">@item.Title (@item.QuoteNumber · V@(item.RevisionNo))</a> — @Texts.Get("crm.quoteReport.marginValue", QuoteLabels.Money(item.Margin, item.Currency), Number(item.MarginPercent))@(item.LinesWithoutCost > 0 ? " · " + Texts.Get("crm.quoteReport.linesWithoutCost", item.LinesWithoutCost) : null)</li>
+                                }
+                            </ul>
+                        }
+                        @if (margin.MissingCost.Count > 0)
+                        {
+                            <h3 class="h6">@Texts.Get("crm.quoteReport.missingCost", margin.MissingCost.Count)</h3>
+                            <ul>
+                                @foreach (var item in margin.MissingCost.Take(10))
+                                {
+                                    <li><a href="crm/teklifler/@item.Id">@item.Title (@item.QuoteNumber)</a> — @Texts.Get("crm.quoteReport.lineCount", item.LinesWithoutCost)</li>
+                                }
+                            </ul>
+                        }
+                        <ul class="small text-muted">
+                            @foreach (var definition in margin.Definitions) { <li>@definition</li> }
+                        </ul>
+                    }
+                </section>
+            }
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="tanim">
+            <section class="detail-section" aria-labelledby="qr-defs">
+                <div class="section-header"><h2 id="qr-defs">@Texts.Get("crm.sales.definitionsTitle")</h2></div>
+                <ul class="small text-muted">
+                    @foreach (var definition in report.Definitions)
+                    {
+                        <li>@definition</li>
+                    }
+                </ul>
+            </section>
+        </TabPanel>
     }
 </AuthGate>
 
 @code {
+    private readonly TabState tabs = new("ozet");
+
+    private IReadOnlyList<TabItem> TabsItems =>
+    [
+        new("ozet", Texts.Get("common.tab.summary")),
+        new("sorumlu", Texts.Get("crm.sales.byOwner")),
+        new("takip", Texts.Get("crm.opportunityReport.attention"), Count: report is null ? null : report.ExpiringSoon.Count + report.Overdue.Count + report.AwaitingApproval.Count + report.NotDelivered.Count),
+        .. (Session.Can(CrmAccess.QuoteCostsRead) ? [new TabItem("marj", Texts.Get("crm.quoteReport.tab.margin"))] : Array.Empty<TabItem>()),
+        new("tanim", Texts.Get("common.tab.definitions")),
+    ];
+
     private QuoteReportDto? report;
     private QuoteMarginReportDto? margin;
     private string? marginError;

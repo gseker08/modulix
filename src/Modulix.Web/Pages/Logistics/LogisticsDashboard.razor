@@ -131,146 +131,170 @@
             }
         </div>
 
-        @if (d.Shipments is { } mapShipments)
-        {
-            <RouteMap Routes="mapShipments.Routes" International="mapShipments.International" />
-        }
+        <TabBar Tabs="TabsItems" State="tabs" Label="@Texts.Get("common.reportSections")" Changed="_ => StateHasChanged()" />
 
-        <div class="dash-grid">
-            @if (d.Trips is { } tr)
+        <TabPanel State="tabs" Key="harita">
+            @if (d.Shipments is { } mapShipments)
             {
-                <section class="dash-card" aria-labelledby="lp-trips">
-                    <div class="dash-card-head">
-                        <h2 id="lp-trips">@Texts.Get("logistics.dashboard.active.title")</h2>
-                        <a href="lojistik/seferler">@Texts.Get("logistics.dashboard.active.link")</a>
-                    </div>
-                    @if (tr.Active.Count == 0)
-                    {
-                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.active.empty")" />
-                    }
-                    else
-                    {
-                        @foreach (var trip in tr.Active)
-                        {
-                            var width = trip.Stops > 0 ? trip.Arrived * 100m / trip.Stops : 0m;
-                            <div class="dash-stage">
-                                <span class="dash-stage-label" title="@TripTitle(trip)">@trip.Number</span>
-                                <div><div class="dash-stage-bar" style="width:@Math.Max(width, trip.Stops > 0 ? 8m : 0m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%">@trip.Arrived/@trip.Stops</div></div>
-                                <span class="badge @LogisticsLabels.TripStatusBadge(trip.Status)">@LogisticsLabels.TripStatus(trip.Status)</span>
-                            </div>
-                        }
-                        <p class="small text-muted mb-0 mt-3"><AppIcon Name="info" Size="14" /> @Texts.Get("logistics.dashboard.active.help")</p>
-                    }
-                </section>
+                <RouteMap Routes="mapShipments.Routes" International="mapShipments.International" />
             }
+        </TabPanel>
 
-            @if (d.Shipments is { } st)
-            {
-                <section class="dash-card" aria-labelledby="lp-status">
-                    <div class="dash-card-head">
-                        <h2 id="lp-status">@Texts.Get("logistics.cargo-list.view.open")</h2>
-                        <a href="lojistik/sevkiyatlar">@Texts.Get("logistics.dashboard.open.link")</a>
-                    </div>
-                    @if (st.ByStatus.All(x => x.Count == 0))
-                    {
-                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.open.empty")" />
-                    }
-                    else
-                    {
-                        <DonutChart Slices="@(st.ByStatus.Select(x => new ChartSlice(LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, x.Status), x.Count)).ToList())"
-                                    Title="@Texts.Get("logistics.dashboard.open.chart")" Caption="@Texts.Get("logistics.dashboard.open.caption")" />
-                    }
-                </section>
-            }
-
-            @if (d.Deliveries is { } dd)
-            {
-                <section class="dash-card" aria-labelledby="lp-deliveries">
-                    <div class="dash-card-head"><h2 id="lp-deliveries">@Texts.Get("logistics.dashboard.deliveries.title", dd.Days.Count)</h2></div>
-                    @if (dd.Days.All(x => x.Delivered + x.Partial + x.Failed == 0))
-                    {
-                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.deliveries.empty")" />
-                    }
-                    else
-                    {
-                        <ColumnChart Title="@Texts.Get("logistics.dashboard.deliveries.chart")"
-                                     Items="@(dd.Days.Select(x => new ColumnChart.Item(x.Day.Day.ToString(Regional.Numbers), FleetLabels.Date(x.Day), x.Delivered + x.Partial, Count(x.Delivered + x.Partial))).ToList())" />
-                        @if (dd.Failed > 0)
+        <TabPanel State="tabs" Key="sefer">
+            <div class="dash-day">
+                @if (d.Trips is { } tr)
+                {
+                    <section class="dash-card" aria-labelledby="lp-trips">
+                        <div class="dash-card-head">
+                            <h2 id="lp-trips">@Texts.Get("logistics.dashboard.active.title")</h2>
+                            <a href="lojistik/seferler">@Texts.Get("logistics.dashboard.active.link")</a>
+                        </div>
+                        @if (tr.Active.Count == 0)
                         {
-                            <p class="small text-muted mb-0 mt-3"><AppIcon Name="alert-circle" Size="14" /> @Texts.Get("logistics.dashboard.deliveries.failed", dd.Failed)</p>
+                            <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.active.empty")" />
                         }
-                    }
-                </section>
-            }
-
-            @if (d.Shipments is { } late)
-            {
-                <section class="dash-card" aria-labelledby="lp-late">
-                    <div class="dash-card-head">
-                        <h2 id="lp-late">@Texts.Get("logistics.dashboard.late.title")</h2>
-                        @if (late.Late > late.LateItems.Count)
+                        else
                         {
-                            <a href="lojistik/sevkiyatlar">@Texts.Get("logistics.dashboard.late.all", late.Late)</a>
-                        }
-                    </div>
-                    @if (late.LateItems.Count == 0)
-                    {
-                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.late.empty")" />
-                    }
-                    else
-                    {
-                        <ul class="dash-list">
-                            @foreach (var item in late.LateItems)
+                            @foreach (var trip in tr.Active)
                             {
-                                <li>
-                                    <div class="dash-list-main">
-                                        <a href="lojistik/sevkiyatlar" title="@($"{item.PickupCity} → {item.DeliveryCity}")">@item.PickupCity → @item.DeliveryCity</a>
-                                        <small>@Texts.Get("logistics.dashboard.late.item", FleetLabels.Date(item.DeliveryBy), LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, item.Status))</small>
-                                    </div>
-                                    <span class="badge stage-lost">@Texts.Get("logistics.dashboard.late.days", item.DaysLate)</span>
-                                </li>
+                                var width = trip.Stops > 0 ? trip.Arrived * 100m / trip.Stops : 0m;
+                                <div class="dash-stage">
+                                    <span class="dash-stage-label" title="@TripTitle(trip)">@trip.Number</span>
+                                    <div><div class="dash-stage-bar" style="width:@Math.Max(width, trip.Stops > 0 ? 8m : 0m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%">@trip.Arrived/@trip.Stops</div></div>
+                                    <span class="badge @LogisticsLabels.TripStatusBadge(trip.Status)">@LogisticsLabels.TripStatus(trip.Status)</span>
+                                </div>
                             }
-                        </ul>
-                    }
-                </section>
-            }
+                            <p class="small text-muted mb-0 mt-3"><AppIcon Name="info" Size="14" /> @Texts.Get("logistics.dashboard.active.help")</p>
+                        }
+                    </section>
+                }
 
-            @if (d.Credentials is { } cr)
-            {
-                <section class="dash-card" aria-labelledby="lp-credentials">
-                    <div class="dash-card-head">
-                        <h2 id="lp-credentials">@Texts.Get("logistics.dashboard.credentials.title")</h2>
-                        <a href="lojistik/surucu-belgeleri">@Texts.Get("logistics.dashboard.credentials.link")</a>
-                    </div>
-                    @if (cr.Items.Count == 0)
-                    {
-                        <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.credentials.empty")" />
-                    }
-                    else
-                    {
-                        <p class="small text-muted">@Texts.Get("logistics.dashboard.credentials.summary", cr.Expired, cr.ExpiringSoon)</p>
-                        <ul class="dash-list">
-                            @foreach (var item in cr.Items)
+                @if (d.Shipments is { } st)
+                {
+                    <section class="dash-card" aria-labelledby="lp-status">
+                        <div class="dash-card-head">
+                            <h2 id="lp-status">@Texts.Get("logistics.cargo-list.view.open")</h2>
+                            <a href="lojistik/sevkiyatlar">@Texts.Get("logistics.dashboard.open.link")</a>
+                        </div>
+                        @if (st.ByStatus.All(x => x.Count == 0))
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.open.empty")" />
+                        }
+                        else
+                        {
+                            <DonutChart Slices="@(st.ByStatus.Select(x => new ChartSlice(LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, x.Status), x.Count)).ToList())"
+                                        Title="@Texts.Get("logistics.dashboard.open.chart")" Caption="@Texts.Get("logistics.dashboard.open.caption")" />
+                        }
+                    </section>
+                }
+            </div>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="teslim">
+            <div class="dash-day">
+                @if (d.Deliveries is { } dd)
+                {
+                    <section class="dash-card" aria-labelledby="lp-deliveries">
+                        <div class="dash-card-head"><h2 id="lp-deliveries">@Texts.Get("logistics.dashboard.deliveries.title", dd.Days.Count)</h2></div>
+                        @if (dd.Days.All(x => x.Delivered + x.Partial + x.Failed == 0))
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.deliveries.empty")" />
+                        }
+                        else
+                        {
+                            <ColumnChart Title="@Texts.Get("logistics.dashboard.deliveries.chart")"
+                                         Items="@(dd.Days.Select(x => new ColumnChart.Item(x.Day.Day.ToString(Regional.Numbers), FleetLabels.Date(x.Day), x.Delivered + x.Partial, Count(x.Delivered + x.Partial))).ToList())" />
+                            @if (dd.Failed > 0)
                             {
-                                var expired = item.ValidTo < d.Today;
-                                <li>
-                                    <OwnerCell Name="@item.DriverName" AvatarOnly="true" />
-                                    <div class="dash-list-main">
-                                        <span>@item.DriverName</span>
-                                        <small>@($"{item.TypeLabel} · {FleetLabels.Date(item.ValidTo)}")</small>
-                                    </div>
-                                    <span class="badge @(expired ? "stage-lost" : "stage-negotiation")">@(expired ? Texts.Get("logistics.dashboard.credentials.expired") : Texts.Get("logistics.dashboard.late.days", item.ValidTo.DayNumber - d.Today.DayNumber))</span>
-                                </li>
+                                <p class="small text-muted mb-0 mt-3"><AppIcon Name="alert-circle" Size="14" /> @Texts.Get("logistics.dashboard.deliveries.failed", dd.Failed)</p>
                             }
-                        </ul>
-                    }
-                </section>
-            }
-        </div>
+                        }
+                    </section>
+                }
+
+                @if (d.Shipments is { } late)
+                {
+                    <section class="dash-card" aria-labelledby="lp-late">
+                        <div class="dash-card-head">
+                            <h2 id="lp-late">@Texts.Get("logistics.dashboard.late.title")</h2>
+                            @if (late.Late > late.LateItems.Count)
+                            {
+                                <a href="lojistik/sevkiyatlar">@Texts.Get("logistics.dashboard.late.all", late.Late)</a>
+                            }
+                        </div>
+                        @if (late.LateItems.Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.late.empty")" />
+                        }
+                        else
+                        {
+                            <ul class="dash-list">
+                                @foreach (var item in late.LateItems)
+                                {
+                                    <li>
+                                        <div class="dash-list-main">
+                                            <a href="lojistik/sevkiyatlar" title="@($"{item.PickupCity} → {item.DeliveryCity}")">@item.PickupCity → @item.DeliveryCity</a>
+                                            <small>@Texts.Get("logistics.dashboard.late.item", FleetLabels.Date(item.DeliveryBy), LogisticsLabels.CargoStatus(LogisticsLabels.Shipments, item.Status))</small>
+                                        </div>
+                                        <span class="badge stage-lost">@Texts.Get("logistics.dashboard.late.days", item.DaysLate)</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </section>
+                }
+            </div>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="belge">
+            <div class="dash-day">
+                @if (d.Credentials is { } cr)
+                {
+                    <section class="dash-card" aria-labelledby="lp-credentials">
+                        <div class="dash-card-head">
+                            <h2 id="lp-credentials">@Texts.Get("logistics.dashboard.credentials.title")</h2>
+                            <a href="lojistik/surucu-belgeleri">@Texts.Get("logistics.dashboard.credentials.link")</a>
+                        </div>
+                        @if (cr.Items.Count == 0)
+                        {
+                            <EmptyState Compact="true" Title="@Texts.Get("logistics.dashboard.credentials.empty")" />
+                        }
+                        else
+                        {
+                            <p class="small text-muted">@Texts.Get("logistics.dashboard.credentials.summary", cr.Expired, cr.ExpiringSoon)</p>
+                            <ul class="dash-list">
+                                @foreach (var item in cr.Items)
+                                {
+                                    var expired = item.ValidTo < d.Today;
+                                    <li>
+                                        <OwnerCell Name="@item.DriverName" AvatarOnly="true" />
+                                        <div class="dash-list-main">
+                                            <span>@item.DriverName</span>
+                                            <small>@($"{item.TypeLabel} · {FleetLabels.Date(item.ValidTo)}")</small>
+                                        </div>
+                                        <span class="badge @(expired ? "stage-lost" : "stage-negotiation")">@(expired ? Texts.Get("logistics.dashboard.credentials.expired") : Texts.Get("logistics.dashboard.late.days", item.ValidTo.DayNumber - d.Today.DayNumber))</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </section>
+                }
+            </div>
+        </TabPanel>
     }
 </AuthGate>
 
 @code {
+    private readonly TabState tabs = new("harita");
+
+    private IReadOnlyList<TabItem> TabsItems =>
+    [
+        .. (data?.Shipments is not null ? [new TabItem("harita", Texts.Get("logistics.dashboard.tab.map"))] : Array.Empty<TabItem>()),
+        .. (data?.Trips is not null || data?.Shipments is not null ? [new TabItem("sefer", Texts.Get("logistics.dashboard.tab.trips"))] : Array.Empty<TabItem>()),
+        .. (data?.Deliveries is not null || data?.Shipments is not null ? [new TabItem("teslim", Texts.Get("logistics.dashboard.tab.deliveries"))] : Array.Empty<TabItem>()),
+        .. (data?.Credentials is not null ? [new TabItem("belge", Texts.Get("logistics.dashboard.credentials.title"))] : Array.Empty<TabItem>()),
+    ];
+
     private readonly Dictionary<Guid, string> plates = [];
     private LogisticsDashboardDto? data;
     private string? error;

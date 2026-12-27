@@ -55,83 +55,87 @@
 
             <section class="detail-section" aria-labelledby="dq-issues">
                 <div class="section-header"><h2 id="dq-issues">@Texts.Get("crm.dataQuality.checks")</h2></div>
-                @foreach (var (issueCode, label, help) in SalesAnalysisLabels.QualityCodes)
-                {
-                    var issue = d.Issues.FirstOrDefault(i => i.Code == issueCode);
-                    var blocked = !r.AmountsVisible && SalesAnalysisLabels.AmountDependentCodes.Contains(issueCode);
-                    var count = issue?.Count ?? 0;
-                    var panelId = $"dq-samples-{issueCode}";
-                    var title = issueCode == DataQualityCodes.Stale ? Texts.Get("crm.dataQuality.staleTitle", label, d.StaleDays) : label;
-                    var description = issueCode == DataQualityCodes.Stale ? Texts.Get("crm.dataQuality.staleHelp", d.StaleDays) : help;
-                    <div class="detail-section" role="group" aria-labelledby="dq-title-@issueCode">
-                        <div class="section-header">
-                            <h3 id="dq-title-@issueCode" class="h6 mb-0">@title</h3>
-                            @if (blocked)
-                            {
-                                <span class="badge tag">@SalesAnalysisLabels.NoAmountPermission</span>
-                            }
-                            else if (count == 0)
-                            {
-                                <span class="badge stage-won">@Texts.Get("crm.dataQuality.noProblem")</span>
-                            }
-                            else
-                            {
-                                <span class="badge stage-lost">@Texts.Get("crm.dataQuality.opportunities", SalesLabels.Count(count))</span>
-                            }
-                        </div>
-                        <p class="small text-muted mb-1">@description</p>
-                        @if (blocked)
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("crm.dataQuality.checks")</caption>
+                    <thead><tr><th scope="col">@Texts.Get("crm.dataQuality.col.check")</th><th scope="col">@Texts.Get("crm.dataQuality.col.result")</th><th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var (issueCode, _, help) in SalesAnalysisLabels.QualityCodes)
                         {
-                            <p class="mb-0">@Texts.Get("crm.dataQuality.blocked")</p>
-                        }
-                        else if (count == 0)
-                        {
-                            <p class="mb-0">@Texts.Get("crm.dataQuality.noProblemSentence")</p>
-                        }
-                        else if (issue is not null)
-                        {
-                            <button type="button" class="btn btn-outline-secondary btn-sm" aria-expanded="@(expanded.Contains(issueCode) ? "true" : "false")" aria-controls="@panelId"
-                                    @onclick="() => Toggle(issueCode)">
-                                @(expanded.Contains(issueCode) ? Texts.Get("crm.dataQuality.hideSamples") : Texts.Get("crm.dataQuality.showSamples", issue.Samples.Count))
-                            </button>
-                            @if (expanded.Contains(issueCode))
-                            {
-                                <div id="@panelId" class="mt-2">
-                                    @if (issue.Samples.Count == 0)
+                            var issue = d.Issues.FirstOrDefault(i => i.Code == issueCode);
+                            var blocked = !r.AmountsVisible && SalesAnalysisLabels.AmountDependentCodes.Contains(issueCode);
+                            var count = issue?.Count ?? 0;
+                            <tr>
+                                <td data-label="@Texts.Get("crm.dataQuality.col.check")" class="primary">
+                                    @TitleOf(issueCode, d)
+                                    <div class="small text-muted">@(issueCode == DataQualityCodes.Stale ? Texts.Get("crm.dataQuality.staleHelp", d.StaleDays) : help)</div>
+                                </td>
+                                <td data-label="@Texts.Get("crm.dataQuality.col.result")">
+                                    @if (blocked)
                                     {
-                                        <EmptyState Title="@Texts.Get("crm.dataQuality.noSamples")" />
+                                        <span class="badge tag" title="@Texts.Get("crm.dataQuality.blocked")">@SalesAnalysisLabels.NoAmountPermission</span>
+                                    }
+                                    else if (count == 0)
+                                    {
+                                        <span class="badge stage-won">@Texts.Get("crm.dataQuality.noProblem")</span>
                                     }
                                     else
                                     {
-                                        <table class="table record-table">
-                                            <caption class="visually-hidden">@Texts.Get("crm.dataQuality.samplesCaption", title)</caption>
-                                            <thead>
-                                                <tr><th scope="col">@Texts.Get("crm.dataQuality.col.number")</th><th scope="col">@Texts.Get("crm.dataQuality.col.title")</th><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.dataQuality.col.detail")</th></tr>
-                                            </thead>
-                                            <tbody>
-                                                @foreach (var item in issue.Samples)
-                                                {
-                                                    <tr>
-                                                        <td data-label="@Texts.Get("crm.dataQuality.col.number")" class="primary"><a href="crm/firsatlar/@item.Id">@item.Number</a></td>
-                                                        <td data-label="@Texts.Get("crm.dataQuality.col.title")">@item.Title</td>
-                                                        <td data-label="@Texts.Get("common.field.owner")">@SalesAnalysisLabels.Owner(Lookups, item.OwnerId)</td>
-                                                        <td data-label="@Texts.Get("crm.dataQuality.col.detail")">@(string.IsNullOrWhiteSpace(item.Detail) ? "—" : item.Detail)</td>
-                                                    </tr>
-                                                }
-                                            </tbody>
-                                        </table>
-                                        @if (count > issue.Samples.Count)
-                                        {
-                                            <p class="small text-muted">@Texts.Get("crm.dataQuality.samplesTruncated", issue.Samples.Count, SalesLabels.Count(count))</p>
-                                        }
+                                        <span class="badge stage-lost">@Texts.Get("crm.dataQuality.opportunities", SalesLabels.Count(count))</span>
                                     }
-                                </div>
-                            }
+                                </td>
+                                <td class="actions">
+                                    @if (!blocked && count > 0 && issue is not null)
+                                    {
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => shown = issue">@Texts.Get("crm.dataQuality.showSamples", issue.Samples.Count)</button>
+                                    }
+                                </td>
+                            </tr>
                         }
-                    </div>
-                }
+                    </tbody>
+                </table>
             </section>
         </AnalyticsFrame>
+
+        @if (shown is not null)
+        {
+            <Modal Open="true" Class="wide" Title="@TitleOf(shown.Code, d)" OnClose="() => shown = null">
+                <ChildContent>
+                    @if (shown.Samples.Count == 0)
+                    {
+                        <EmptyState Title="@Texts.Get("crm.dataQuality.noSamples")" />
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("crm.dataQuality.samplesCaption", TitleOf(shown.Code, r.Data))</caption>
+                                <thead>
+                                    <tr><th scope="col">@Texts.Get("crm.dataQuality.col.number")</th><th scope="col">@Texts.Get("crm.dataQuality.col.title")</th><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.dataQuality.col.detail")</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in shown.Samples)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("crm.dataQuality.col.number")" class="primary"><a href="crm/firsatlar/@item.Id">@item.Number</a></td>
+                                            <td data-label="@Texts.Get("crm.dataQuality.col.title")">@item.Title</td>
+                                            <td data-label="@Texts.Get("common.field.owner")">@SalesAnalysisLabels.Owner(Lookups, item.OwnerId)</td>
+                                            <td data-label="@Texts.Get("crm.dataQuality.col.detail")">@(string.IsNullOrWhiteSpace(item.Detail) ? "—" : item.Detail)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        @if (shown.Count > shown.Samples.Count)
+                        {
+                            <p class="small text-muted">@Texts.Get("crm.dataQuality.samplesTruncated", shown.Samples.Count, SalesLabels.Count(shown.Count))</p>
+                        }
+                    }
+                </ChildContent>
+                <Footer>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => shown = null">@Texts.Get("common.close")</button>
+                </Footer>
+            </Modal>
+        }
     }
 </AuthGate>
 
@@ -144,7 +148,8 @@
     private bool forbidden;
     private bool loading;
     private int requestId;
-    private readonly HashSet<string> expanded = [];
+    /// <summary>Örnek kayıtları pencerede açık olan denetim.</summary>
+    private QualityIssueDto? shown;
 
     protected override async Task OnInitializedAsync()
     {
@@ -179,7 +184,7 @@
         loading = true;
         error = null;
         forbidden = false;
-        expanded.Clear();
+        shown = null;
 
         var result = await Api.GetAsync<AnalyticsDto<DataQualityDto>>($"/api/crm/sales/analytics/quality?{BuildQuery()}");
         if (id != requestId)
@@ -193,12 +198,10 @@
         forbidden = result.Status == HttpStatusCode.Forbidden;
     }
 
-    private void Toggle(string code)
+    private static string TitleOf(string code, DataQualityDto data)
     {
-        if (!expanded.Remove(code))
-        {
-            expanded.Add(code);
-        }
+        var label = SalesAnalysisLabels.QualityCodes.First(c => c.Item1 == code).Item2;
+        return code == DataQualityCodes.Stale ? Texts.Get("crm.dataQuality.staleTitle", label, data.StaleDays) : label;
     }
 
     private static int IssueCodeCount(AnalyticsDto<DataQualityDto> r) => r.Data.Issues.Count(i => i.Count > 0);

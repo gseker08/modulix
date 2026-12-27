@@ -40,73 +40,75 @@
             <AnalyticsStatus Loading="catalogLoading" Error="@catalogError" Forbidden="catalogForbidden" OnRetry="LoadCatalogAsync" />
             @if (catalog is not null)
             {
-                var datasets = ReadyDatasets();
-                var links = VisibleLinks();
-                @if (datasets.Count == 0 && links.Count == 0)
+                var modules = ReadyModules();
+                @if (modules.Count == 0)
                 {
-                    <p class="text-muted" role="status">
-                        @(appliedSearch.Length > 0 ? Texts.Get("reports.center.noReadyMatch") : Texts.Get("reports.center.noReady"))
-                    </p>
+                    <EmptyState Icon="file-text" Title="@(appliedSearch.Length > 0 ? Texts.Get("reports.center.noReadyMatch") : Texts.Get("reports.center.noReady"))" />
                 }
-
-                @foreach (var dataset in datasets)
+                else
                 {
-                    var headingId = $"rc-ds-{dataset.Key.Replace('.', '-')}";
-                    <section class="detail-section" aria-labelledby="@headingId">
-                        <div class="section-header"><h2 id="@headingId">@dataset.Name</h2></div>
-                        @if (!dataset.Available)
+                    var active = modules.FirstOrDefault(m => m.Tab.Key == moduleTabs.Active) ?? modules[0];
+                    <TabBar Tabs="@([.. modules.Select(m => m.Tab)])" State="moduleTabs" Label="@Texts.Get("reports.center.modules")" Changed="_ => StateHasChanged()" />
+                    <div id="tabpanel-@active.Tab.Key" role="tabpanel" aria-labelledby="tab-@active.Tab.Key">
+                        @foreach (var dataset in active.Datasets.Where(d => !d.Available))
                         {
                             <div class="alert alert-warning" role="status">
-                                <strong>@Texts.Get("reports.datasetUnavailable")</strong> @(dataset.UnavailableReason ?? Texts.Get("reports.unavailableFallback"))
+                                <strong>@dataset.Name: @Texts.Get("reports.datasetUnavailable")</strong> @(dataset.UnavailableReason ?? Texts.Get("reports.unavailableFallback"))
                             </div>
                         }
-                        else
+                        @if (active.Links.Count > 0 || active.Datasets.Any(d => d.Available))
                         {
-                            @foreach (var ready in dataset.ReadyReports.Where(MatchesReady))
-                            {
-                                <div class="report-row">
-                                    <div class="report-row-main">
-                                        <h3><a href="raporlar/hazir/@ready.Key.Replace('.', '~')">@ready.Title</a></h3>
-                                        <p class="text-muted mb-0">@ready.Description</p>
-                                        <div class="report-row-meta">
-                                            <span class="badge tag">@(ReportCenterLabels.IsSummary(ready.Spec) ? Texts.Get("reports.summaryReport") : Texts.Get("reports.tableReport"))</span>
-                                            @if (ready.Spec.Chart != "none")
-                                            {
-                                                <span class="badge tag">@Texts.Get("reports.center.chartBadge", ReportCenterLabels.Chart(ready.Spec.Chart))</span>
-                                            }
-                                        </div>
-                                    </div>
-                                    <div class="report-row-actions">
-                                        <a class="btn btn-outline-secondary btn-sm" href="raporlar/hazir/@ready.Key.Replace('.', '~')" aria-label="@Texts.Get("reports.center.openReadyAria", ready.Title)">@Texts.Get("common.open")</a>
-                                        @if (Session.Can(ReportAccess.Manage))
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@active.Tab.Label</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@Texts.Get("reports.center.col.report")</th>
+                                        <th scope="col">@Texts.Get("reports.center.col.subject")</th>
+                                        <th scope="col">@Texts.Get("reports.center.col.view")</th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var dataset in active.Datasets.Where(d => d.Available))
+                                    {
+                                        @foreach (var ready in ReportsOf(dataset))
                                         {
-                                            <a class="btn btn-outline-secondary btn-sm" href="raporlar/yeni?hazir=@Uri.EscapeDataString(ready.Key)" aria-label="@Texts.Get("reports.copyAria", ready.Title)">@Texts.Get("reports.copy")</a>
+                                            var path = $"raporlar/hazir/{ready.Key.Replace('.', '~')}";
+                                            <tr>
+                                                <td data-label="@Texts.Get("reports.center.col.report")" class="primary"><a href="@path" title="@ready.Description">@ready.Title</a></td>
+                                                <td data-label="@Texts.Get("reports.center.col.subject")">@dataset.Name</td>
+                                                <td data-label="@Texts.Get("reports.center.col.view")">
+                                                    <span class="badge tag">@(ReportCenterLabels.IsSummary(ready.Spec) ? Texts.Get("reports.summaryReport") : Texts.Get("reports.tableReport"))</span>
+                                                    @if (ready.Spec.Chart != "none")
+                                                    {
+                                                        <span class="badge tag">@Texts.Get("reports.center.chartBadge", ReportCenterLabels.Chart(ready.Spec.Chart))</span>
+                                                    }
+                                                </td>
+                                                <td class="actions">
+                                                    <a class="btn btn-outline-secondary btn-sm" href="@path" aria-label="@Texts.Get("reports.center.openReadyAria", ready.Title)">@Texts.Get("common.open")</a>
+                                                    @if (Session.Can(ReportAccess.Manage))
+                                                    {
+                                                        <a class="btn btn-outline-secondary btn-sm" href="raporlar/yeni?hazir=@Uri.EscapeDataString(ready.Key)" aria-label="@Texts.Get("reports.copyAria", ready.Title)">@Texts.Get("reports.copy")</a>
+                                                    }
+                                                </td>
+                                            </tr>
                                         }
-                                    </div>
-                                </div>
-                            }
+                                    }
+                                    @foreach (var link in active.Links)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("reports.center.col.report")" class="primary"><a href="@link.Path" title="@link.Description">@link.Title</a></td>
+                                            <td data-label="@Texts.Get("reports.center.col.subject")">@Texts.Get("reports.center.moduleReports")</td>
+                                            <td data-label="@Texts.Get("reports.center.col.view")"><span class="badge tag" title="@Texts.Get("reports.center.moduleReportsNote")">@Texts.Get("reports.center.screenBadge")</span></td>
+                                            <td class="actions">
+                                                <a class="btn btn-outline-secondary btn-sm" href="@link.Path" aria-label="@Texts.Get("reports.center.openScreenAria", link.Title)">@Texts.Get("common.open")</a>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
                         }
-                    </section>
-                }
-
-                @if (links.Count > 0)
-                {
-                    <section class="detail-section" aria-labelledby="rc-links">
-                        <div class="section-header"><h2 id="rc-links">@Texts.Get("reports.center.moduleReports")</h2></div>
-                        <p class="small text-muted">@Texts.Get("reports.center.moduleReportsNote")</p>
-                        @foreach (var link in links)
-                        {
-                            <div class="report-row">
-                                <div class="report-row-main">
-                                    <h3><a href="@link.Path">@link.Title</a></h3>
-                                    <p class="text-muted mb-0">@link.Description</p>
-                                </div>
-                                <div class="report-row-actions">
-                                    <a class="btn btn-outline-secondary btn-sm" href="@link.Path" aria-label="@Texts.Get("reports.center.openScreenAria", link.Title)">@Texts.Get("common.open")</a>
-                                </div>
-                            </div>
-                        }
-                    </section>
+                    </div>
                 }
             }
         </div>
@@ -126,62 +128,56 @@
             {
                 @if (items.Count == 0)
                 {
-                    <p class="text-muted" role="status">@EmptyText()</p>
+                    <EmptyState Icon="file-text" Title="@EmptyText()" />
                 }
                 else
                 {
                     <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("reports.center.listed", totalCount)</p>
-                    @foreach (var item in items)
-                    {
-                        <div class="report-row">
-                            <div class="report-row-main">
-                                <h3><a href="raporlar/@item.Id">@item.Name</a></h3>
-                                @if (!string.IsNullOrWhiteSpace(item.Description))
-                                {
-                                    <p class="text-muted mb-0">@item.Description</p>
-                                }
-                                <div class="report-row-meta">
-                                    <span class="badge tag">@(item.DatasetName ?? item.DatasetKey)</span>
-                                    <span class="badge tag">@Texts.Get("reports.ownerBadge", item.IsOwner ? Texts.Get("reports.ownerYou") : item.OwnerName ?? "—")</span>
-                                    <span class="badge tag">@Texts.Get("reports.sharingBadge", ReportCenterLabels.Visibility(item.Visibility, item.SharedWithCount))</span>
-                                    <span class="badge @ReportCenterLabels.HealthBadge(item.Health)">@Texts.Get("reports.healthBadge", ReportCenterLabels.Health(item.Health))</span>
-                                    <span class="badge tag">@Texts.Get("reports.center.updatedBadge", CrmLabels.Time(item.UpdatedAt))</span>
-                                </div>
-                                @if (item.Health != "ok")
-                                {
-                                    <p class="small text-warning-emphasis mt-2 mb-0">
-                                        <strong>@ReportCenterLabels.Health(item.Health).</strong>
-                                        @(item.HealthMessage ?? Texts.Get("reports.healthFallback"))
-                                    </p>
-                                }
-                            </div>
-                            <div class="report-row-actions">
-                                <button type="button" class="btn btn-outline-secondary report-star" aria-pressed="@(item.IsFavorite ? "true" : "false")"
-                                        aria-label="@(item.IsFavorite ? Texts.Get("reports.center.favoriteRemoveAria", item.Name) : Texts.Get("reports.center.favoriteAddAria", item.Name))" disabled="@busy"
-                                        @onclick="() => ToggleFavoriteAsync(item)">
-                                    <span aria-hidden="true">@(item.IsFavorite ? "★" : "☆")</span>
-                                </button>
-                                <a class="btn btn-outline-secondary btn-sm" href="raporlar/@item.Id" aria-label="@Texts.Get("reports.center.openAria", item.Name)">@Texts.Get("common.open")</a>
-                                @if (item.IsOwner && Session.Can(ReportAccess.Manage))
-                                {
-                                    <a class="btn btn-outline-secondary btn-sm" href="raporlar/@item.Id/duzenle" aria-label="@Texts.Get("reports.center.editAria", item.Name)">@Texts.Get("common.edit")</a>
-                                    @if (confirmDeleteId == item.Id)
-                                    {
-                                        <span class="confirm" role="alert">
-                                            <span>@Texts.Get("reports.center.deleteConfirm")</span>
-                                            <button type="button" class="btn btn-danger btn-sm" disabled="@busy" @onclick="() => DeleteAsync(item)">@Texts.Get("common.view.deleteYes")</button>
-                                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => confirmDeleteId = null">@Texts.Get("common.dismiss")</button>
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" aria-label="@Texts.Get("reports.center.deleteAria", item.Name)"
-                                                @onclick="() => confirmDeleteId = item.Id">@Texts.Get("common.delete")</button>
-                                    }
-                                }
-                            </div>
-                        </div>
-                    }
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("reports.center.listed", totalCount)</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("reports.center.col.report")</th>
+                                <th scope="col">@Texts.Get("reports.center.col.subject")</th>
+                                <th scope="col">@Texts.Get("common.field.owner")</th>
+                                <th scope="col">@Texts.Get("reports.center.col.sharing")</th>
+                                <th scope="col">@Texts.Get("common.field.status")</th>
+                                <th scope="col">@Texts.Get("reports.center.col.updated")</th>
+                                <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in items)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("reports.center.col.report")" class="primary"><a href="raporlar/@item.Id" title="@item.Description">@item.Name</a></td>
+                                    <td data-label="@Texts.Get("reports.center.col.subject")">@(item.DatasetName ?? item.DatasetKey)</td>
+                                    <td data-label="@Texts.Get("common.field.owner")">@(item.IsOwner ? Texts.Get("reports.ownerYou") : item.OwnerName ?? "—")</td>
+                                    <td data-label="@Texts.Get("reports.center.col.sharing")">@ReportCenterLabels.Visibility(item.Visibility, item.SharedWithCount)</td>
+                                    <td data-label="@Texts.Get("common.field.status")">
+                                        <span class="badge @ReportCenterLabels.HealthBadge(item.Health)">@ReportCenterLabels.Health(item.Health)</span>
+                                        @if (item.Health != "ok")
+                                        {
+                                            <div class="small text-warning-emphasis">@(item.HealthMessage ?? Texts.Get("reports.healthFallback"))</div>
+                                        }
+                                    </td>
+                                    <td data-label="@Texts.Get("reports.center.col.updated")">@CrmLabels.Time(item.UpdatedAt)</td>
+                                    <td class="actions">
+                                        <button type="button" class="btn btn-outline-secondary btn-sm report-star" aria-pressed="@(item.IsFavorite ? "true" : "false")"
+                                                aria-label="@(item.IsFavorite ? Texts.Get("reports.center.favoriteRemoveAria", item.Name) : Texts.Get("reports.center.favoriteAddAria", item.Name))" disabled="@busy"
+                                                @onclick="() => ToggleFavoriteAsync(item)">
+                                            <span aria-hidden="true">@(item.IsFavorite ? "★" : "☆")</span>
+                                        </button>
+                                        @if (item.IsOwner && Session.Can(ReportAccess.Manage))
+                                        {
+                                            <a class="btn btn-outline-secondary btn-sm" data-row-open href="raporlar/@item.Id/duzenle" aria-label="@Texts.Get("reports.center.editAria", item.Name)">@Texts.Get("common.edit")</a>
+                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("reports.center.deleteAria", item.Name)" OnConfirm="() => DeleteAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
 
                     <Pager Page="pageNumber" PageSize="PageSize" TotalCount="totalCount" PageChanged="LoadListAsync" />
                 }
@@ -207,6 +203,7 @@
     ];
 
     private readonly TabState tabs = new(ReadyTab);
+    private readonly TabState moduleTabs = new(string.Empty);
 
     private ReportCatalogDto? catalog;
     private string? catalogError;
@@ -226,7 +223,6 @@
     private string appliedSearch = string.Empty;
 
     private bool busy;
-    private Guid? confirmDeleteId;
     private string? actionMessage;
     private bool actionFailed;
 
@@ -251,7 +247,40 @@
         catalog = result.IsSuccess ? result.Value : null;
         catalogError = result.Error;
         catalogForbidden = result.Status == HttpStatusCode.Forbidden;
+        SelectVisibleModule();
     }
+
+    /// <summary>Seçili modül listede yoksa (ilk açılış, arama) ilk modül sekmesi seçilir.</summary>
+    private void SelectVisibleModule()
+    {
+        if (catalog is not null && ReadyModules() is { Count: > 0 } modules && modules.All(m => m.Tab.Key != moduleTabs.Active))
+        {
+            moduleTabs.Select(modules[0].Tab.Key);
+        }
+    }
+
+    /// <summary>Hazır raporlar ve modül ekranları modüle göre sekmelenir; sayaç aramadan sonra kalan rapor sayısıdır.</summary>
+    private List<ReadyModule> ReadyModules()
+    {
+        var datasets = ReadyDatasets();
+        var links = VisibleLinks();
+        return
+        [
+            .. datasets.Select(d => d.ModuleKey).Concat(links.Select(l => l.ModuleKey)).Distinct()
+                .Select(key =>
+                {
+                    List<ReportDatasetDto> own = [.. datasets.Where(d => d.ModuleKey == key)];
+                    List<ReportLinkDto> screens = [.. links.Where(l => l.ModuleKey == key)];
+                    var count = own.Where(d => d.Available).Sum(d => ReportsOf(d).Count()) + screens.Count;
+                    return new ReadyModule(new TabItem($"mod-{key}", Texts.Get($"meta.module.{key}"), count), own, screens);
+                })
+                .OrderBy(m => m.Tab.Label, StringComparer.CurrentCulture),
+        ];
+    }
+
+    /// <summary>Aramada veri kümesinin adı eşleşiyorsa bütün raporları, değilse yalnızca eşleşenler listelenir.</summary>
+    private IEnumerable<ReadyReportDto> ReportsOf(ReportDatasetDto dataset) =>
+        dataset.Name.Contains(appliedSearch, StringComparison.CurrentCultureIgnoreCase) ? dataset.ReadyReports : dataset.ReadyReports.Where(MatchesReady);
 
     private bool MatchesReady(ReadyReportDto ready) =>
         appliedSearch.Length == 0
@@ -281,7 +310,6 @@
     private async Task OnTabChangedAsync(string key)
     {
         actionMessage = null;
-        confirmDeleteId = null;
         if (key != ReadyTab)
         {
             await LoadListAsync(1);
@@ -291,6 +319,7 @@
     private async Task ApplySearchAsync()
     {
         appliedSearch = search.Trim();
+        SelectVisibleModule();
         if (tabs.Active != ReadyTab)
         {
             await LoadListAsync(1);
@@ -378,7 +407,6 @@
         actionMessage = null;
         var result = await Api.DeleteAsync($"/api/reports/{item.Id}");
         busy = false;
-        confirmDeleteId = null;
         if (!result.IsSuccess)
         {
             actionMessage = result.Error;
@@ -390,6 +418,8 @@
         actionFailed = false;
         await LoadListAsync(items.Count == 1 && pageNumber > 1 ? pageNumber - 1 : pageNumber);
     }
+
+    private sealed record ReadyModule(TabItem Tab, IReadOnlyList<ReportDatasetDto> Datasets, IReadOnlyList<ReportLinkDto> Links);
 
     private sealed record FavoriteResponse(bool Favorite);
 }
