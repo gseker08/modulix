@@ -78,15 +78,18 @@
                 <h2 id="actions-title" class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</h2>
                 @if (reasonAction is not null)
                 {
-                    <form class="record-form" novalidate @onsubmit="ConfirmReasonAsync" @onsubmit:preventDefault>
-                        <label class="form-label" for="reason">@Texts.Get(actions.FirstOrDefault(a => a.Action == reasonAction)?.RequiresReason == true ? "crm.quoteDetail.reasonFor" : "contracts.detail.reasonForOptional", ContractActionLabels.Action(reasonAction))</label>
-                        <textarea id="reason" class="form-control" rows="2" maxlength="500" @bind="reasonText"></textarea>
-                        <FieldError Field="reason" Errors="actionErrors" />
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.quoteDetail.confirm")</button>
-                            <button type="button" class="btn btn-outline-secondary" @onclick="() => reasonAction = null">@Texts.Get("common.dismiss")</button>
-                        </div>
-                    </form>
+                    <RecordDialog Label="@ContractActionLabels.Action(reasonAction)" Message="@(noticeFailed ? notice : null)">
+                        <form class="record-form" novalidate @onsubmit="ConfirmReasonAsync" @onsubmit:preventDefault>
+                            <h2>@ContractActionLabels.Action(reasonAction)</h2>
+                            <label class="form-label" for="reason">@Texts.Get(actions.FirstOrDefault(a => a.Action == reasonAction)?.RequiresReason == true ? "crm.quoteDetail.reasonFor" : "contracts.detail.reasonForOptional", ContractActionLabels.Action(reasonAction))</label>
+                            <textarea id="reason" class="form-control" rows="2" maxlength="500" @bind="reasonText"></textarea>
+                            <FieldError Field="reason" Errors="actionErrors" />
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.quoteDetail.confirm")</button>
+                                <button type="button" class="btn btn-outline-secondary" @onclick="() => reasonAction = null">@Texts.Get("common.dismiss")</button>
+                            </div>
+                        </form>
+                    </RecordDialog>
                 }
                 <div class="header-actions" role="group" aria-label="@Texts.Get("contracts.detail.actionsLabel")">
                     @foreach (var action in actions.Where(a => a.Allowed))
@@ -279,44 +282,45 @@
                 <section aria-labelledby="parties-title">
                     <h2 id="parties-title">@Texts.Get("contracts.detail.parties")</h2>
                     <p class="text-muted">@Texts.Get("contracts.detail.partiesIntro")</p>
-                    @if (Editable && CanWrite && partyForm is null)
+                    @if (Editable && CanWrite)
                     {
                         <button type="button" class="btn btn-outline-primary" @onclick="NewParty">@Texts.Get("contracts.detail.addParty")</button>
                     }
                     @if (partyForm is not null)
                     {
-                        <form class="record-form" novalidate @onsubmit="SavePartyAsync" @onsubmit:preventDefault>
-                            <h3>@Texts.Get(partyForm.Id is null ? "contracts.detail.newParty" : "contracts.detail.editParty")</h3>
-                            @if (childMessage is not null) { <div class="alert alert-danger" role="alert">@childMessage</div> }
-                            <div class="form-grid" @oninput="() => childDirty = true">
-                                <div>
-                                    <label class="form-label" for="p-role">@Texts.Get("contracts.detail.roleRequired")</label>
-                                    <select id="p-role" class="form-select" @bind="partyForm.Role">
-                                        @foreach (var r in ContractLabels.PartyRoles) { <option value="@r.Key">@r.Label</option> }
-                                    </select>
+                        <RecordDialog Label="@Texts.Get("contracts.detail.parties")" Message="@childMessage">
+                            <form class="record-form" novalidate @onsubmit="SavePartyAsync" @onsubmit:preventDefault>
+                                <h2>@Texts.Get(partyForm.Id is null ? "contracts.detail.newParty" : "contracts.detail.editParty")</h2>
+                                <div class="form-grid" @oninput="() => childDirty = true">
+                                    <div>
+                                        <label class="form-label" for="p-role">@Texts.Get("contracts.detail.roleRequired")</label>
+                                        <select id="p-role" class="form-select" @bind="partyForm.Role">
+                                            @foreach (var r in ContractLabels.PartyRoles) { <option value="@r.Key">@r.Label</option> }
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="p-party">@Texts.Get("contracts.detail.party")</label>
+                                        <LookupPicker Id="p-party" LookupKey="contracts.contract-party.party" @bind-Value="partyForm.PartyId" Placeholder="—"
+                                                      Invalid="@(childErrors?.ContainsKey("partyId") == true)" />
+                                        <FieldError Field="partyId" Errors="childErrors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="p-person">@Texts.Get("contracts.detail.person")</label>
+                                        <LookupPicker Id="p-person" LookupKey="contracts.contract-party.person" @bind-Value="partyForm.PersonId" ParentId="partyForm.PartyId" Placeholder="—"
+                                                      Invalid="@(childErrors?.ContainsKey("personId") == true)" />
+                                        <FieldError Field="personId" Errors="childErrors" />
+                                    </div>
+                                    <div class="span-all">
+                                        <label class="form-label" for="p-notes">@Texts.Get("contracts.field.notes")</label>
+                                        <input id="p-notes" class="form-control" maxlength="1000" @bind="partyForm.Notes" />
+                                    </div>
                                 </div>
-                                <div>
-                                    <label class="form-label" for="p-party">@Texts.Get("contracts.detail.party")</label>
-                                    <LookupPicker Id="p-party" LookupKey="contracts.contract-party.party" @bind-Value="partyForm.PartyId" Placeholder="—"
-                                                  Invalid="@(childErrors?.ContainsKey("partyId") == true)" />
-                                    <FieldError Field="partyId" Errors="childErrors" />
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelChild">@Texts.Get("common.dismiss")</button>
                                 </div>
-                                <div>
-                                    <label class="form-label" for="p-person">@Texts.Get("contracts.detail.person")</label>
-                                    <LookupPicker Id="p-person" LookupKey="contracts.contract-party.person" @bind-Value="partyForm.PersonId" ParentId="partyForm.PartyId" Placeholder="—"
-                                                  Invalid="@(childErrors?.ContainsKey("personId") == true)" />
-                                    <FieldError Field="personId" Errors="childErrors" />
-                                </div>
-                                <div class="span-all">
-                                    <label class="form-label" for="p-notes">@Texts.Get("contracts.field.notes")</label>
-                                    <input id="p-notes" class="form-control" maxlength="1000" @bind="partyForm.Notes" />
-                                </div>
-                            </div>
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                                <button type="button" class="btn btn-outline-secondary" @onclick="CancelChild">@Texts.Get("common.dismiss")</button>
-                            </div>
-                        </form>
+                            </form>
+                        </RecordDialog>
                     }
                     @if (parties.Count == 0)
                     {
@@ -358,77 +362,78 @@
             <div role="tabpanel" id="tabpanel-@TabLines" aria-labelledby="tab-@TabLines" class="record-tabpanel" hidden="@tabs.Hidden(TabLines)">
                 <section aria-labelledby="lines-title">
                     <h2 id="lines-title">@Texts.Get("contracts.detail.linesTitle")</h2>
-                    @if (Editable && CanWrite && lineForm is null)
+                    @if (Editable && CanWrite)
                     {
                         <button type="button" class="btn btn-outline-primary" @onclick="NewLine">@Texts.Get("crm.quoteDetail.addLine")</button>
                     }
                     @if (lineForm is not null)
                     {
-                        <form class="record-form" novalidate @onsubmit="SaveLineAsync" @onsubmit:preventDefault>
-                            <h3>@Texts.Get(lineForm.Id is null ? "crm.quoteDetail.newLine" : "crm.quoteDetail.editLine")</h3>
-                            @if (childMessage is not null) { <div class="alert alert-danger" role="alert">@childMessage</div> }
-                            <div class="form-grid" @oninput="() => childDirty = true">
-                                <div>
-                                    <label class="form-label" for="l-kind">@Texts.Get("contracts.field.type")</label>
-                                    <select id="l-kind" class="form-select" @bind="lineForm.Kind">
-                                        @foreach (var k in ContractLabels.LineKinds) { <option value="@k.Key">@k.Label</option> }
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="form-label" for="l-name">@Texts.Get("common.field.nameRequired")</label>
-                                    <input id="l-name" class="form-control" maxlength="200" @bind="lineForm.Name" />
-                                    <FieldError Field="name" Errors="childErrors" />
-                                </div>
-                                <div>
-                                    <label class="form-label" for="l-code">@Texts.Get("contracts.field.productcode")</label>
-                                    <input id="l-code" class="form-control" maxlength="50" @bind="lineForm.ProductCode" />
-                                </div>
-                                @if (lineForm.Kind != "Text")
-                                {
+                        <RecordDialog Label="@Texts.Get("contracts.detail.linesTitle")" Message="@childMessage">
+                            <form class="record-form" novalidate @onsubmit="SaveLineAsync" @onsubmit:preventDefault>
+                                <h2>@Texts.Get(lineForm.Id is null ? "crm.quoteDetail.newLine" : "crm.quoteDetail.editLine")</h2>
+                                <div class="form-grid" @oninput="() => childDirty = true">
                                     <div>
-                                        <label class="form-label" for="l-qty">@Texts.Get("crm.quoteDetail.line.quantity")</label>
-                                        <input id="l-qty" type="number" step="any" min="0" class="form-control" @bind="lineForm.Quantity" />
-                                        <FieldError Field="quantity" Errors="childErrors" />
-                                    </div>
-                                    <div>
-                                        <label class="form-label" for="l-unit">@Texts.Get("contracts.field.unitname")</label>
-                                        <input id="l-unit" class="form-control" maxlength="50" @bind="lineForm.UnitName" />
-                                    </div>
-                                    @if (Session.Can(ContractsAccess.FinancialsRead))
-                                    {
-                                        <div>
-                                            <label class="form-label" for="l-price">@Texts.Get("crm.quoteDetail.line.unitPriceRequired")</label>
-                                            <input id="l-price" type="number" step="any" min="0" class="form-control" @bind="lineForm.UnitPrice" />
-                                            <FieldError Field="unitPrice" Errors="childErrors" />
-                                        </div>
-                                        <div>
-                                            <label class="form-label" for="l-disc">@Texts.Get("contracts.detail.discountPercent")</label>
-                                            <input id="l-disc" type="number" step="any" min="0" max="100" class="form-control" @bind="lineForm.DiscountPercent" />
-                                            <FieldError Field="discountPercent" Errors="childErrors" />
-                                        </div>
-                                    }
-                                    <div>
-                                        <label class="form-label" for="l-tax">@Texts.Get("crm.quoteDetail.line.taxRate")</label>
-                                        <input id="l-tax" type="number" step="any" min="0" max="100" class="form-control" @bind="lineForm.TaxRatePercent" />
-                                        <FieldError Field="taxRatePercent" Errors="childErrors" />
-                                    </div>
-                                    <div>
-                                        <label class="form-label" for="l-period">@Texts.Get("contracts.detail.billingPeriod")</label>
-                                        <select id="l-period" class="form-select" @bind="lineForm.BillingPeriod">
-                                            @foreach (var p in ContractLabels.Periods) { <option value="@p.Key">@p.Label</option> }
+                                        <label class="form-label" for="l-kind">@Texts.Get("contracts.field.type")</label>
+                                        <select id="l-kind" class="form-select" @bind="lineForm.Kind">
+                                            @foreach (var k in ContractLabels.LineKinds) { <option value="@k.Key">@k.Label</option> }
                                         </select>
                                     </div>
-                                }
-                                <div class="span-all">
-                                    <label class="form-label" for="l-desc">@Texts.Get("contracts.field.description")</label>
-                                    <textarea id="l-desc" class="form-control" rows="2" maxlength="2000" @bind="lineForm.Description"></textarea>
+                                    <div>
+                                        <label class="form-label" for="l-name">@Texts.Get("common.field.nameRequired")</label>
+                                        <input id="l-name" class="form-control" maxlength="200" @bind="lineForm.Name" />
+                                        <FieldError Field="name" Errors="childErrors" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="l-code">@Texts.Get("contracts.field.productcode")</label>
+                                        <input id="l-code" class="form-control" maxlength="50" @bind="lineForm.ProductCode" />
+                                    </div>
+                                    @if (lineForm.Kind != "Text")
+                                    {
+                                        <div>
+                                            <label class="form-label" for="l-qty">@Texts.Get("crm.quoteDetail.line.quantity")</label>
+                                            <input id="l-qty" type="number" step="any" min="0" class="form-control" @bind="lineForm.Quantity" />
+                                            <FieldError Field="quantity" Errors="childErrors" />
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="l-unit">@Texts.Get("contracts.field.unitname")</label>
+                                            <input id="l-unit" class="form-control" maxlength="50" @bind="lineForm.UnitName" />
+                                        </div>
+                                        @if (Session.Can(ContractsAccess.FinancialsRead))
+                                        {
+                                            <div>
+                                                <label class="form-label" for="l-price">@Texts.Get("crm.quoteDetail.line.unitPriceRequired")</label>
+                                                <input id="l-price" type="number" step="any" min="0" class="form-control" @bind="lineForm.UnitPrice" />
+                                                <FieldError Field="unitPrice" Errors="childErrors" />
+                                            </div>
+                                            <div>
+                                                <label class="form-label" for="l-disc">@Texts.Get("contracts.detail.discountPercent")</label>
+                                                <input id="l-disc" type="number" step="any" min="0" max="100" class="form-control" @bind="lineForm.DiscountPercent" />
+                                                <FieldError Field="discountPercent" Errors="childErrors" />
+                                            </div>
+                                        }
+                                        <div>
+                                            <label class="form-label" for="l-tax">@Texts.Get("crm.quoteDetail.line.taxRate")</label>
+                                            <input id="l-tax" type="number" step="any" min="0" max="100" class="form-control" @bind="lineForm.TaxRatePercent" />
+                                            <FieldError Field="taxRatePercent" Errors="childErrors" />
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="l-period">@Texts.Get("contracts.detail.billingPeriod")</label>
+                                            <select id="l-period" class="form-select" @bind="lineForm.BillingPeriod">
+                                                @foreach (var p in ContractLabels.Periods) { <option value="@p.Key">@p.Label</option> }
+                                            </select>
+                                        </div>
+                                    }
+                                    <div class="span-all">
+                                        <label class="form-label" for="l-desc">@Texts.Get("contracts.field.description")</label>
+                                        <textarea id="l-desc" class="form-control" rows="2" maxlength="2000" @bind="lineForm.Description"></textarea>
+                                    </div>
                                 </div>
-                            </div>
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                                <button type="button" class="btn btn-outline-secondary" @onclick="CancelChild">@Texts.Get("common.dismiss")</button>
-                            </div>
-                        </form>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelChild">@Texts.Get("common.dismiss")</button>
+                                </div>
+                            </form>
+                        </RecordDialog>
                     }
                     @if (lines.Count == 0)
                     {
@@ -701,6 +706,7 @@
                     }
                     else
                     {
+                        <div class="scroll-frame" data-label="@Texts.Get("contracts.detail.timeline")">
                         <ol class="timeline">
                             @foreach (var h in history)
                             {
@@ -711,10 +717,23 @@
                                 </li>
                             }
                         </ol>
+                        </div>
                     }
                 </section>
+            </div>
+        }
+
+        @if (contract is not null && tabs.Rendered(TabNotes))
+        {
+            <div role="tabpanel" id="tabpanel-@TabNotes" aria-labelledby="tab-@TabNotes" class="record-tabpanel" hidden="@tabs.Hidden(TabNotes)">
                 @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
                 <NotesPanel ParentEntityKey="contracts.contract" ParentId="contract.Id" CanWrite="CanWrite" />
+            </div>
+        }
+
+        @if (contract is not null && tabs.Rendered(TabAudit))
+        {
+            <div role="tabpanel" id="tabpanel-@TabAudit" aria-labelledby="tab-@TabAudit" class="record-tabpanel" hidden="@tabs.Hidden(TabAudit)">
                 <section aria-labelledby="audit-title">
                     <h2 id="audit-title">@Texts.Get("contracts.detail.audit")</h2>
                     <RecordHistory EntityKey="contracts.contract" RecordId="contract.Id" Version="contract.Version" />
@@ -735,6 +754,8 @@
     private const string TabVersions = "versions";
     private const string TabDocuments = "documents";
     private const string TabHistory = "history";
+    private const string TabNotes = "notes";
+    private const string TabAudit = "audit";
 
     [Parameter] public Guid? Id { get; set; }
 
@@ -799,7 +820,9 @@
         new(TabRenewal, Texts.Get("contracts.detail.tab.renewal")),
         new(TabVersions, Texts.Get("contracts.detail.versions"), versions.Count),
         new(TabDocuments, Texts.Get("contracts.detail.documents"), documents.Count),
+        new(TabNotes, Texts.Get("notes.panel.title")),
         new(TabHistory, Texts.Get("contracts.detail.tab.history")),
+        new(TabAudit, Texts.Get("contracts.detail.audit")),
     ];
 
     protected override async Task OnParametersSetAsync()
