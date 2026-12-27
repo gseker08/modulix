@@ -19,16 +19,10 @@
         </div>
         <div class="form-toolbar-actions">
             <UnsavedChanges IsDirty="() => dirty" />
-            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@(Denied ? Texts.Get("common.close") : Texts.Get("common.cancel"))</button>
+            <ToolbarButton Icon="x" Label="@(Denied ? Texts.Get("common.close") : Texts.Get("common.cancel"))" OnClick="Cancelled" />
             @if (!Denied)
             {
-                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">
-                    @if (busy)
-                    {
-                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                    }
-                    @Texts.Get("common.save")
-                </button>
+                <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="busy" Disabled="@(layout is null || ReadOnly)" />
             }
         </div>
     </div>

@@ -1377,3 +1377,31 @@
             background: var(--mx-tone-warning-fg);
         }
 }
+
+/* Form üst çubuğu düğmesi (ToolbarButton, 27.12.2026): sayfadaki formda yalnız ikon (kare düğme), ad ekran okuyucuya ve ipucuna kalır.
+   Pencerede ve çekmecede ikon gizlenir, yazı görünür (oradaki İptal / Kaydet düzeni değişmez). */
+.toolbar-button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--mx-space-2);
+}
+
+    .toolbar-button:not(:is(.mx-modal, .drawer) *) {
+        --bs-btn-padding-x: 0;
+        width: var(--mx-control-height);
+    }
+
+        .toolbar-button:not(:is(.mx-modal, .drawer) *) .toolbar-button-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
+    :is(.mx-modal, .drawer) .toolbar-button > .app-icon {
+        display: none;
+    }
