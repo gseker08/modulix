@@ -79,7 +79,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(WarehouseAccess.LotsWrite) || Session.Can(WarehouseAccess.MovementsRead))
                             {
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(lot, "lotNo"))">
+                            <RowMenu RowOpen="@(Session.Can(WarehouseAccess.LotsWrite) ? EventCallback.Factory.Create(this, () => Open(lot)) : default)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(lot, "lotNo"))">
                                 @if (Session.Can(WarehouseAccess.LotsWrite))
                                 {
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(lot)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>

@@ -71,7 +71,7 @@
                             <td data-label="@Texts.Get("support.routing.col.constraints")">@Constraints(r)</td>
                             <td data-label="@Texts.Get("support.routing.col.action")">@Actions(r)</td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(r.IsActive ? "won" : "cancelled")">@(r.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
-                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => EditRule(r)" disabled="@busy">@Texts.Get("common.edit")</button></td>
+                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditRule(r)" disabled="@busy">@Texts.Get("common.edit")</button></td>
                         </tr>
                     }
                 </tbody>

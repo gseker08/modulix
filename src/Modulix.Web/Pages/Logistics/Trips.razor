@@ -87,7 +87,7 @@
                             @Cell(column, record)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(record, "number"))">
+                            <RowMenu RowOpen="() => OpenAsync(record)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(record, "number"))">
                                 @{
                                     var editable = Session.Can(LogisticsAccess.TripsWrite) && RecordAllowed.CanUpdate(flags, record.Id);
                                 }

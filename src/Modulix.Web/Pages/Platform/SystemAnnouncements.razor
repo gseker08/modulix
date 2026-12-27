@@ -97,7 +97,7 @@
                             </td>
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Title)">
+                            <RowMenu RowOpen="@(saving ? default : EventCallback.Factory.Create(this, () => OpenAsync(item.Id)))" Label="@Texts.Get("common.rowActionsOf", item.Title)">
                                 @if (CanWrite && item.Status != SystemAnnouncementStatusDto.Withdrawn)
                                 {
                                     <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>

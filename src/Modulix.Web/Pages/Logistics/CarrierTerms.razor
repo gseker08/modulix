@@ -69,7 +69,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(LogisticsAccess.CarriersWrite))
                             {
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(terms, "title"))">
+                                <RowMenu RowOpen="() => Open(terms)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(terms, "title"))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(terms)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 </RowMenu>
                             }

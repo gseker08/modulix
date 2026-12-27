@@ -98,7 +98,7 @@
                             @Cell(column, asset)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(asset, "assetTag"))">
+                            <RowMenu RowOpen="() => Open(asset)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(asset, "assetTag"))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(asset)"><AppIcon Name="@(Session.Can(HrAccess.AssetsManage) ? "pencil" : "eye")" Size="16" /> <span>@(Session.Can(HrAccess.AssetsManage) ? Texts.Get("hr.assets.edit-assign") : Texts.Get("common.open"))</span></button>
                             </RowMenu>
                         </td>

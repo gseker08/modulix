@@ -74,7 +74,7 @@
                             @Cell(column, album)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(album, "title"))">
+                            <RowMenu RowOpen="() => Open(album)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(album, "title"))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(album)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                                 <RowMenuDelete OnConfirm="() => DeleteAsync(album)" />
                             </RowMenu>

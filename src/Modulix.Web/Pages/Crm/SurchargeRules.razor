@@ -253,7 +253,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(CrmAccess.PricesWrite))
                             {
-                                <RowMenu Label="@Texts.Get("crm.surcharge.rowActions", rule.Name)">
+                                <RowMenu RowOpen="() => Edit(rule)" Label="@Texts.Get("crm.surcharge.rowActions", rule.Name)">
                                     <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
                                     <RowMenuDelete Question="@Texts.Get("crm.surcharge.deleteQuestion")" OnConfirm="() => DeleteAsync(rule)" />
                                 </RowMenu>

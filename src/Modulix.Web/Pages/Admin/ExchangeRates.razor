@@ -104,7 +104,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(CoreAccess.ManageExchangeRates))
                             {
-                                <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(rate, "fromCurrency") + " → " + WarehouseLabels.Text(rate, "toCurrency"))">
+                                <RowMenu RowOpen="() => Edit(rate)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(rate, "fromCurrency") + " → " + WarehouseLabels.Text(rate, "toCurrency"))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(rate)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                     <RowMenuDelete OnConfirm="() => DeleteAsync(rate)" />
                                 </RowMenu>

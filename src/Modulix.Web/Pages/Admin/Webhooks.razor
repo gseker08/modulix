@@ -82,7 +82,7 @@
                             }
                         </td>
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Name)">
+                            <RowMenu RowOpen="() => Edit(item)" Label="@Texts.Get("common.rowActionsOf", item.Name)">
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(item)">@Texts.Get("common.edit")</button>
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => TestAsync(item)">@Texts.Get("admin.webhooks.test")</button>
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => ShowDeliveriesAsync(item)">@Texts.Get("admin.webhooks.deliveries")</button>

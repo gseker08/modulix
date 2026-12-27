@@ -79,7 +79,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(WarehouseAccess.AttorneysWrite))
                             {
-                                <RowMenu Label="@Texts.Get("warehouse.powerOfAttorneys.rowActions", WarehouseLabels.NameOf(partyNames, WarehouseLabels.Id(attorney, "importerPartyId")))">
+                                <RowMenu RowOpen="() => Open(attorney)" Label="@Texts.Get("warehouse.powerOfAttorneys.rowActions", WarehouseLabels.NameOf(partyNames, WarehouseLabels.Id(attorney, "importerPartyId")))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(attorney)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 </RowMenu>
                             }

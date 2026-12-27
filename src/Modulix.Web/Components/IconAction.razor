@@ -1,8 +1,10 @@
 @* Satır eylemi ikon düğmesi (docs/design-system/component-catalog.md → IconAction; 22.11.2026 kararı): liste satırındaki
    "Düzenle", "Sonlandır", "Kaldır" gibi eylemler altı çizili metin bağlantısı değil, yalnızca ikonlu hayalet düğmedir.
-   Label hem erişilebilir ad (aria-label) hem ipucudur (title); yıkıcı eylem için ConfirmAction Icon="…" kullanılır. *@
+   Label hem erişilebilir ad (aria-label) hem ipucudur (title); yıkıcı eylem için ConfirmAction Icon="…" kullanılır.
+   Düzenle ikonlu (square-pen, pencil) düğme satıra çift tıklamanın hedefidir (data-row-open, js/row-open.js); Attributes ile
+   verilen data-row-open değeri bunun yerine geçer. *@
 <button type="button" class="btn btn-ghost btn-icon btn-sm" title="@Label" aria-label="@Label" disabled="@Disabled"
-        @onclick="OnClick" @attributes="Attributes">
+        @onclick="OnClick" data-row-open="@(Icon is "square-pen" or "pencil")" @attributes="Attributes">
     <AppIcon Name="@Icon" Size="16" />
 </button>
 

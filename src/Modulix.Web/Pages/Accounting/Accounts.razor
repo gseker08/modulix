@@ -64,7 +64,7 @@
                             @Cell(column, account)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "name"))">
+                            <RowMenu RowOpen="@(Session.Can(AccountingAccess.AccountsWrite) ? EventCallback.Factory.Create(this, () => Open(account)) : default)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "name"))">
                                 <a class="view-menu-item" role="menuitem" href="@($"muhasebe/cariler/{account.Id}/ekstre")"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("accounting.statement.open")</span></a>
                                 @if (Session.Can(AccountingAccess.AccountsWrite))
                                 {

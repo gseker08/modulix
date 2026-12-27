@@ -129,7 +129,7 @@
                             @Cell(column, checklist)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("hr.checklists.row-actions", WarehouseLabels.Text(checklist, "employeeName"))">
+                            <RowMenu RowOpen="() => Open(checklist)" Label="@Texts.Get("hr.checklists.row-actions", WarehouseLabels.Text(checklist, "employeeName"))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(checklist)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                             </RowMenu>
                         </td>

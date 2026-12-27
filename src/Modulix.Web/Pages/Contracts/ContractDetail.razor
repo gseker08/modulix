@@ -338,7 +338,7 @@
                                         <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
                                             @if (Editable && CanWrite)
                                             {
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => EditParty(p)">@Texts.Get("common.edit")</button>
+                                                <button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditParty(p)">@Texts.Get("common.edit")</button>
                                                 <ConfirmAction Class="btn btn-sm btn-outline-danger" OnConfirm="() => DeletePartyAsync(p)">@Texts.Get("contracts.signaturePanel.remove")</ConfirmAction>
                                             }
                                         </td>
@@ -459,7 +459,7 @@
                                         <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
                                             @if (Editable && CanWrite)
                                             {
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => EditLine(l)">@Texts.Get("common.edit")</button>
+                                                <button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditLine(l)">@Texts.Get("common.edit")</button>
                                                 <ConfirmAction Class="btn btn-sm btn-outline-danger" OnConfirm="() => DeleteLineAsync(l)">@Texts.Get("contracts.signaturePanel.remove")</ConfirmAction>
                                             }
                                         </td>

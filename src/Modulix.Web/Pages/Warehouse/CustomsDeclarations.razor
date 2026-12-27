@@ -87,7 +87,7 @@
                             @Cell(column, declaration)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(declaration, "registrationNo"))">
+                            <RowMenu RowOpen="() => OpenAsync(declaration)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(declaration, "registrationNo"))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(declaration)">
                                     <AppIcon Name="@(CanEdit(declaration) ? "pencil" : "eye")" Size="16" /> <span>@(CanEdit(declaration) ? Texts.Get("common.edit") : Texts.Get("common.open"))</span>
                                 </button>

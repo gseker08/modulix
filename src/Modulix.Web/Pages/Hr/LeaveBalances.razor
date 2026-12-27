@@ -67,7 +67,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(HrAccess.LeavesManage))
                             {
-                                <RowMenu Label="@Texts.Get("hr.leave-balances.row-actions", WarehouseLabels.Text(balance, "employeeName"))">
+                                <RowMenu RowOpen="() => Open(balance)" Label="@Texts.Get("hr.leave-balances.row-actions", WarehouseLabels.Text(balance, "employeeName"))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(balance)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 </RowMenu>
                             }

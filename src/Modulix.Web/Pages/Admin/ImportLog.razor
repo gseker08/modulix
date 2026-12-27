@@ -91,7 +91,7 @@
                             @Cell(column, run, open)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", run.FileName)">
+                            <RowMenu RowOpen="() => Toggle(run.Id)" Label="@Texts.Get("common.rowActionsOf", run.FileName)">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Toggle(run.Id)"><AppIcon Name="eye" Size="16" /> <span>@(open ? Texts.Get("admin.importLog.closeDetail") : Texts.Get("admin.importLog.openDetail"))</span></button>
                             </RowMenu>
                         </td>

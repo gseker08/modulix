@@ -52,7 +52,7 @@
                             <td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, definition)</td>
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", definition.Name)">
+                            <RowMenu RowOpen="() => Edit(definition)" Label="@Texts.Get("common.rowActionsOf", definition.Name)">
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(definition)">@Texts.Get("common.edit")</button>
                                 <button type="button" class="dropdown-item" role="menuitem" @onclick="() => ToggleAsync(definition)">@(definition.IsActive ? Texts.Get("admin.automationRule.turnOff") : Texts.Get("admin.automationRule.turnOn"))</button>
                             </RowMenu>

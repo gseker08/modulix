@@ -138,7 +138,7 @@
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @StatusTone(profile.Status)">@SettingsLabels.SubProfileStatus(profile.Status)</span></td>
                             <td class="actions">
                                 <button type="button" class="btn btn-outline-primary btn-sm" disabled="@busy" @onclick="() => OpenAsync(profile.Id)">@Texts.Get("admin.subProfiles.options")</button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => EditProfile(profile)">@Texts.Get("common.edit")</button>
+                                <button type="button" data-row-open class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => EditProfile(profile)">@Texts.Get("common.edit")</button>
                             </td>
                         </tr>
                     }
@@ -283,7 +283,7 @@
                                     <td class="actions">
                                         @if (option.AppliedAt is null)
                                         {
-                                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => EditOption(option)">@Texts.Get("common.edit")</button>
+                                            <button type="button" data-row-open class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => EditOption(option)">@Texts.Get("common.edit")</button>
                                             <ConfirmAction Disabled="@busy" OnConfirm="() => RemoveOptionAsync(option)">@Texts.Get("admin.subProfiles.remove")</ConfirmAction>
                                         }
                                     </td>
@@ -416,7 +416,7 @@
                                     <td class="actions">
                                         @if (IsEditable(rule.Rule))
                                         {
-                                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" aria-label="@Texts.Get("admin.subProfiles.editRule", rule.Name)" @onclick="() => EditRule(rule)">@Texts.Get("common.edit")</button>
+                                            <button type="button" data-row-open class="btn btn-outline-secondary btn-sm" disabled="@busy" aria-label="@Texts.Get("admin.subProfiles.editRule", rule.Name)" @onclick="() => EditRule(rule)">@Texts.Get("common.edit")</button>
                                         }
                                         <ConfirmAction Disabled="@busy" AriaLabel="@Texts.Get("admin.subProfiles.removeRule", rule.Name)" OnConfirm="() => RemoveRuleAsync(rule)">@Texts.Get("admin.subProfiles.remove")</ConfirmAction>
                                     </td>

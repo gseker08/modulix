@@ -89,7 +89,7 @@
                             @Cell(column, record)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("logistics.expenses.row-actions", LogisticsLabels.Route(record))">
+                            <RowMenu RowOpen="() => OpenAsync(record)" Label="@Texts.Get("logistics.expenses.row-actions", LogisticsLabels.Route(record))">
                                 @{
                                     var editable = Session.Can(WritePermission) && RecordAllowed.CanUpdate(flags, record.Id);
                                 }

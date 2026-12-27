@@ -364,7 +364,7 @@
                             @Cell(column, list)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", list.Name)">
+                            <RowMenu RowOpen="@(list.Status == "Draft" && Session.Can(CrmAccess.PricesWrite) ? EventCallback.Factory.Create(this, () => Edit(list)) : default)" Label="@Texts.Get("common.rowActionsOf", list.Name)">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenItemsAsync(list)"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("crm.priceLists.items")</span></button>
                                 @if (list.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
                                 {

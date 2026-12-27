@@ -78,7 +78,7 @@
                             @Cell(column, post)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(post, "title"))">
+                            <RowMenu RowOpen="() => Open(post)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(post, "title"))">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(post)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 <RowMenuDelete OnConfirm="() => DeleteAsync(post)" />
                             </RowMenu>

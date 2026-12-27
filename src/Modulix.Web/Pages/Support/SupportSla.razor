@@ -36,7 +36,7 @@
                             <td data-label="@Texts.Get("support.sla.workingHours")">@WeeklySummary(c)</td>
                             <td data-label="@Texts.Get("support.sla.holiday")">@HolidayCount(c)</td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(c.IsActive ? "won" : "cancelled")">@(c.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
-                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => EditCalendar(c)" disabled="@busy">@Texts.Get("common.edit")</button></td>
+                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditCalendar(c)" disabled="@busy">@Texts.Get("common.edit")</button></td>
                         </tr>
                     }
                 </tbody>
@@ -128,7 +128,7 @@
                             <td data-label="@Texts.Get("support.sla.calendar")">@(p.CalendarId is { } id ? calendars?.FirstOrDefault(c => c.Id == id)?.Name ?? "—" : "7/24")</td>
                             <td data-label="@Texts.Get("contracts.signaturePanel.order")">@p.Precedence</td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(p.IsActive ? "won" : "cancelled")">@(p.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
-                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => EditPolicy(p)" disabled="@busy">@Texts.Get("common.edit")</button></td>
+                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditPolicy(p)" disabled="@busy">@Texts.Get("common.edit")</button></td>
                         </tr>
                     }
                 </tbody>

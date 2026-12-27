@@ -71,7 +71,7 @@
                         <td class="actions">
                             @if (CanWrite && !Locked)
                             {
-                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Open(line)">@Texts.Get("common.edit")</button>
+                                <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => Open(line)">@Texts.Get("common.edit")</button>
                             }
                         </td>
                     </tr>
