@@ -1,79 +1,217 @@
-@* Bir kaydın notları (ADR-0057): her not ayrı kayıttır ve kendi ekleri vardır (AttachmentPanel, ADR-0040). Notlar genel kayıt uçlarından
-   (/api/records/core.note?parentEntityKey=&parentId=) okunur ve yazılır; erişim sunucuda bağlı kaydın erişimidir, notu yalnızca yazarı değiştirir ve siler.
-   Panel yalnızca düğmeleri gizler, kararı sunucu verir. *@
+@* Bir kaydın notları (ADR-0057): her not ayrı kayıttır ve kendi ekleri vardır (/api/files, ADR-0040). Notlar genel kayıt uçlarından
+   (/api/records/core.note?parentEntityKey=&parentId=) okunur ve yazılır; erişim sunucuda bağlı kaydın erişimidir, notu ve eklerini yalnızca yazarı
+   değiştirir ve siler. Panel yalnızca düğmeleri gizler, kararı sunucu verir. Her not bir karttır; ekler notun altında indirme haplarıdır.
+   ShowAllFiles ile bütün notların ekleri tek tabloda da görülür (sunucuda ayrı uç yoktur; not başına okunan listeler birleştirilir). *@
+@using System.Text.Json.Nodes
+@using Modulix.Shared.Auth
 @inject ApiClient Api
 @inject SessionState Session
 @inject ToastService Toasts
 
 <section class="settings-group" aria-label="@PanelTitle">
-    <h2>@PanelTitle</h2>
+    @if (!ShowAllFiles)
+    {
+        <h2>@PanelTitle</h2>
+    }
 
     @if (message is not null)
     {
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (CanWrite)
+    @if (ShowAllFiles || (CanWrite && !composing))
     {
-        <form class="record-form" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
-            <label class="form-label" for="@newId">@Texts.Get("notes.panel.new")</label>
-            <textarea id="@newId" class="form-control" rows="3" maxlength="@NoteAccess.BodyMaxLength" @bind="draft" @bind:event="oninput"></textarea>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-tonal" aria-busy="@busy" disabled="@(busy || string.IsNullOrWhiteSpace(draft))"><AppIcon Name="plus" Size="16" /> @Texts.Get("notes.panel.add")</button>
-            </div>
-        </form>
+        <div class="list-toolbar note-toolbar">
+            @if (ShowAllFiles)
+            {
+                <ViewTabs Items="Views" Value="@view" ValueChanged="value => view = value" Label="@Texts.Get("notes.panel.views")" />
+            }
+            @if (CanWrite && !composing && view == NotesView)
+            {
+                <button type="button" class="btn btn-tonal" @onclick="StartCompose"><AppIcon Name="plus" Size="16" /> @Texts.Get("notes.panel.add")</button>
+            }
+        </div>
     }
 
     @if (items is null)
     {
         <LoadingState Kind="LoadingKind.Table" />
     }
-    else if (items.Count == 0)
+    else if (view == FilesView)
     {
-        <EmptyState Compact="true" Title="@Texts.Get("notes.panel.empty")" />
+        @if (filesLoading)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+        else if (FileCount == 0)
+        {
+            <EmptyState Compact="true" Title="@Texts.Get("notes.panel.all-files-empty")" />
+        }
+        else
+        {
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("notes.panel.all-files")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("files.col.file")</th>
+                        <th scope="col">@Texts.Get("files.col.size")</th>
+                        <th scope="col">@Texts.Get("notes.panel.col.author")</th>
+                        <th scope="col">@Texts.Get("files.col.added")</th>
+                        <th scope="col">@Texts.Get("notes.panel.note")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var note in items)
+                    {
+                        @foreach (var file in FilesOf(note))
+                        {
+                            <tr @key="file.Id">
+                                <td data-label="@Texts.Get("files.col.file")" class="primary">
+                                    <a href="@ContentUrl(file)" download="@file.FileName" title="@ScanText(file)"><AppIcon Name="file-text" Size="16" /> @file.FileName</a>
+                                </td>
+                                <td data-label="@Texts.Get("files.col.size")">@CredentialLabels.Size(file.SizeBytes)</td>
+                                <td data-label="@Texts.Get("notes.panel.col.author")">@(AuthorName(note) ?? "—")</td>
+                                <td data-label="@Texts.Get("files.col.added")">@CrmLabels.Time(file.CreatedAt)</td>
+                                <td data-label="@Texts.Get("notes.panel.note")">@Summary(note)</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        }
     }
     else
     {
-        @foreach (var note in items)
-        {
-            var mine = IsMine(note);
-            <article class="settings-group" aria-label="@Texts.Get("notes.panel.note")">
-                <header class="list-toolbar">
-                    <small class="text-muted">@CrmLabels.Time(Created(note))</small>
-                    @if (mine && CanWrite)
-                    {
-                        <IconAction Icon="pencil" Label="@Texts.Get("common.edit")" OnClick="() => Edit(note)" />
-                        <ConfirmAction Icon="trash" Disabled="@busy" OnConfirm="() => DeleteAsync(note)">@Texts.Get("common.delete")</ConfirmAction>
-                    }
-                </header>
-                @if (editingId == note.Id)
-                {
-                    <textarea class="form-control" rows="3" maxlength="@NoteAccess.BodyMaxLength" aria-label="@Texts.Get("notes.panel.note")" @bind="editText" @bind:event="oninput"></textarea>
-                    <div class="form-actions">
-                        <button type="button" class="btn btn-outline-secondary" @onclick="() => editingId = null">@Texts.Get("common.cancel")</button>
-                        <button type="button" class="btn btn-primary" aria-busy="@busy" disabled="@(busy || string.IsNullOrWhiteSpace(editText))" @onclick="() => SaveEditAsync(note)">@Texts.Get("common.save")</button>
+        <div class="note-list">
+            @if (CanWrite && composing)
+            {
+                <form class="note-card" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
+                    <label class="form-label" for="@newId">@Texts.Get("notes.panel.new")</label>
+                    <textarea id="@newId" class="form-control" rows="3" maxlength="@NoteAccess.BodyMaxLength" disabled="@busy" @bind="draft" @bind:event="oninput"></textarea>
+                    <div class="note-compose-actions">
+                        <label class="btn btn-tonal file-trigger">
+                            <AppIcon Name="paperclip" Size="16" /> @Texts.Get("files.add")
+                            <InputFile @key="pickerVersion" class="visually-hidden" multiple accept="@AttachmentUpload.Accept" OnChange="PickAsync" disabled="@busy" />
+                        </label>
+                        @if (pending.Count > 0)
+                        {
+                            <ul class="file-pills">
+                                @foreach (var file in pending)
+                                {
+                                    <li class="file-pill" @key="file">
+                                        <AppIcon Name="file-text" Size="16" />
+                                        <span>@file.Name</span>
+                                        <small>@CredentialLabels.Size(file.Bytes.LongLength)</small>
+                                        <IconAction Icon="x" Label="@Texts.Get("notes.panel.remove-file", file.Name)" Disabled="@busy" OnClick="() => pending.Remove(file)" />
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelCompose">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" aria-busy="@(busy ? "true" : "false")" disabled="@(busy || string.IsNullOrWhiteSpace(draft))">@Texts.Get("common.save")</button>
                     </div>
-                }
-                else
-                {
-                    <p class="note-body">@WarehouseLabels.Text(note, "body")</p>
-                }
-                <AttachmentPanel EntityKey="@NoteAccess.EntityKey" RecordId="note.Id" CanWrite="@(mine && CanWrite)" Title="@Texts.Get("notes.panel.attachments")" EmptyText="@Texts.Get("notes.panel.attachments-empty")" />
-            </article>
-        }
+                    <small class="text-muted">@Texts.Get("files.help")</small>
+                </form>
+            }
+
+            @if (items.Count == 0 && !composing)
+            {
+                <EmptyState Compact="true" Title="@Texts.Get("notes.panel.empty")" />
+            }
+
+            @foreach (var note in items)
+            {
+                var mine = IsMine(note) && CanWrite;
+                var author = AuthorName(note);
+                var files = FilesOf(note);
+                <article class="note-card" @key="note.Id" aria-label="@Texts.Get("notes.panel.note")">
+                    <header class="note-head">
+                        @if (author is not null)
+                        {
+                            <OwnerCell Name="@author" AvatarOnly="true" />
+                            <strong class="note-author">@author</strong>
+                        }
+                        <span class="note-date">@CrmLabels.Time(Created(note))</span>
+                        @if (mine)
+                        {
+                            <span class="note-actions">
+                                <label class="btn btn-ghost btn-icon btn-sm file-trigger" title="@Texts.Get("files.add")">
+                                    @if (uploadingId == note.Id)
+                                    {
+                                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                                    }
+                                    else
+                                    {
+                                        <AppIcon Name="paperclip" Size="16" />
+                                    }
+                                    <InputFile @key="pickerVersion" class="visually-hidden" aria-label="@Texts.Get("files.add")" accept="@AttachmentUpload.Accept"
+                                               OnChange="e => UploadAsync(note, e)" disabled="@busy" />
+                                </label>
+                                <IconAction Icon="pencil" Label="@Texts.Get("common.edit")" OnClick="() => Edit(note)" />
+                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@busy" OnConfirm="() => DeleteAsync(note)">@Texts.Get("common.delete")</ConfirmAction>
+                            </span>
+                        }
+                    </header>
+                    @if (editingId == note.Id)
+                    {
+                        <textarea class="form-control" rows="3" maxlength="@NoteAccess.BodyMaxLength" aria-label="@Texts.Get("notes.panel.note")" @bind="editText" @bind:event="oninput"></textarea>
+                        <div class="note-compose-actions">
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => editingId = null">@Texts.Get("common.cancel")</button>
+                            <button type="button" class="btn btn-primary" aria-busy="@(busy ? "true" : "false")" disabled="@(busy || string.IsNullOrWhiteSpace(editText))" @onclick="() => SaveEditAsync(note)">@Texts.Get("common.save")</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="note-body">@Body(note)</p>
+                    }
+                    @if (files.Count > 0)
+                    {
+                        <ul class="file-pills" aria-label="@Texts.Get("notes.panel.attachments")">
+                            @foreach (var file in files)
+                            {
+                                <li class="file-pill" @key="file.Id">
+                                    <a href="@ContentUrl(file)" download="@file.FileName" title="@ScanText(file)"><AppIcon Name="file-text" Size="16" /> @file.FileName</a>
+                                    <small>@CredentialLabels.Size(file.SizeBytes)</small>
+                                    @if (mine)
+                                    {
+                                        <ConfirmAction Icon="x" AriaLabel="@Texts.Get("notes.panel.delete-file", file.FileName)" Disabled="@busy" OnConfirm="() => DeleteFileAsync(note, file)">@Texts.Get("common.delete")</ConfirmAction>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </article>
+            }
+        </div>
     }
 </section>
 
 @code {
+    private const string NotesView = "notes";
+    private const string FilesView = "files";
+    private const int MaxPending = 10;
+    private const int SummaryLength = 60;
+
     private static readonly string Url = "/api/records/" + NoteAccess.EntityKey;
 
     private readonly string newId = "note-" + Guid.NewGuid().ToString("N")[..8];
+    private readonly Dictionary<Guid, List<StoredFileDto>> attachments = [];
+    private readonly List<PendingFile> pending = [];
     private List<RecordResponse>? items;
+    private List<TenantMemberResponse>? members;
+    private int noteTotal;
+    private string view = NotesView;
     private string draft = string.Empty;
     private string editText = string.Empty;
     private Guid? editingId;
+    private Guid? uploadingId;
     private string? message;
+    private bool composing;
     private bool busy;
+    private bool filesLoading;
+
+    // Dosya girdisi her seçimden sonra yeniden kurulur; aynı dosya ikinci kez seçilebilsin.
+    private int pickerVersion;
     private (string, Guid) loadedFor;
 
     /// <summary>Notun bağlı olduğu kaydın türü (ör. <c>crm.company</c>).</summary>
@@ -87,10 +225,46 @@
     /// <summary>Boşsa "Notlar" (çeviriden).</summary>
     [Parameter] public string? Title { get; set; }
 
+    /// <summary>"Notlar" / "Bütün dosyalar" görünüm sekmelerini gösterir; başlık sayfanın sekmesinde olduğundan ayrıca yazılmaz.</summary>
+    [Parameter] public bool ShowAllFiles { get; set; }
+
+    /// <summary>Not sayısı yüklenince ya da değişince çağrılır.</summary>
+    [Parameter] public EventCallback<int> CountChanged { get; set; }
+
     private string PanelTitle => Title ?? Texts.Get("notes.panel.title");
 
-    private bool IsMine(RecordResponse note) =>
-        WarehouseLabels.Text(note, "createdByUserId") is { } author && Guid.TryParse(author, out var id) && id == Session.User?.UserId;
+    private IReadOnlyList<ViewOption> Views =>
+    [
+        new(NotesView, Texts.Get("notes.panel.title"), Count: items is null ? null : noteTotal),
+        new(FilesView, Texts.Get("notes.panel.all-files"), Count: items is null || filesLoading ? null : FileCount),
+    ];
+
+    private int FileCount => attachments.Values.Sum(list => list.Count);
+
+    private IReadOnlyList<StoredFileDto> FilesOf(RecordResponse note) =>
+        attachments.TryGetValue(note.Id, out List<StoredFileDto>? list) ? list : [];
+
+    private bool IsMine(RecordResponse note) => AuthorId(note) is { } id && id == Session.User?.UserId;
+
+    private static Guid? AuthorId(RecordResponse note) =>
+        Guid.TryParse(WarehouseLabels.Text(note, "createdByUserId"), out Guid id) ? id : null;
+
+    // Ad yalnızca etkin üyeler için çözülür; bulunamazsa kartta yalnızca tarih kalır.
+    private string? AuthorName(RecordResponse note) =>
+        AuthorId(note) is { } id ? members?.FirstOrDefault(m => m.UserId == id)?.DisplayName : null;
+
+    private static string Body(RecordResponse note) => WarehouseLabels.Text(note, "body") ?? string.Empty;
+
+    private static string Summary(RecordResponse note)
+    {
+        string text = Body(note).ReplaceLineEndings(" ");
+        return text.Length <= SummaryLength ? text : text[..SummaryLength].TrimEnd() + "…";
+    }
+
+    private static string ContentUrl(StoredFileDto file) => $"/api/files/{file.Id}/content";
+
+    private string ScanText(StoredFileDto file) =>
+        Texts.Get(file.ScanStatus == "Clean" ? "files.scan.clean" : "files.scan.notScanned");
 
     private static DateTimeOffset Created(RecordResponse note) =>
         DateTimeOffset.TryParse(WarehouseLabels.Text(note, "createdAt"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : default;
@@ -103,52 +277,229 @@
         }
 
         loadedFor = (ParentEntityKey, ParentId);
+        items = null;
+        attachments.Clear();
+        view = NotesView;
         editingId = null;
+        CancelCompose();
         await LoadAsync();
     }
 
     private async Task LoadAsync()
     {
+        (string, Guid) target = loadedFor;
+        filesLoading = true;
         var result = await Api.GetAsync<RecordPageResponse>(
             $"{Url}?parentEntityKey={Uri.EscapeDataString(ParentEntityKey)}&parentId={ParentId}&page=1&pageSize=100");
+        members ??= (await Api.GetAsync<List<TenantMemberResponse>>("/api/tenant/members")).Value;
+        if (target != loadedFor)
+        {
+            return;
+        }
+
         items = result.Value is { } page ? [.. page.Items] : [];
+        noteTotal = result.Value?.TotalCount ?? 0;
         message = result.Error;
+        if (result.IsSuccess)
+        {
+            await CountChanged.InvokeAsync(noteTotal);
+        }
+
+        // Notlar ekleri beklemeden görünür.
+        StateHasChanged();
+        foreach (RecordResponse[] batch in items.Chunk(6))
+        {
+            await Task.WhenAll(batch.Select(note => LoadFilesAsync(note.Id)));
+            if (target != loadedFor)
+            {
+                // Bağlı kayıt değişti: bu yükleme eskidi, bayrağı yeni yükleme kapatır.
+                return;
+            }
+        }
+
+        // Silinen notların ekleri sayımda kalmasın.
+        foreach (Guid stale in attachments.Keys.Where(id => items.All(note => note.Id != id)).ToList())
+        {
+            attachments.Remove(stale);
+        }
+
+        filesLoading = false;
+    }
+
+    private async Task LoadFilesAsync(Guid noteId)
+    {
+        (string, Guid) target = loadedFor;
+        var result = await Api.GetAsync<List<StoredFileDto>>($"/api/files?entityKey={Uri.EscapeDataString(NoteAccess.EntityKey)}&recordId={noteId}");
+        if (target != loadedFor)
+        {
+            return;
+        }
+
+        if (result.Value is { } list)
+        {
+            attachments[noteId] = [.. list.OrderBy(f => f.CreatedAt)];
+        }
+        else
+        {
+            message = result.Error;
+        }
+    }
+
+    private async Task PickAsync(InputFileChangeEventArgs e)
+    {
+        message = null;
+        if (pending.Count + e.FileCount > MaxPending)
+        {
+            message = Texts.Get("notes.panel.too-many-files");
+            pickerVersion++;
+            return;
+        }
+
+        // Dosya başvurusu girdi yeniden seçilince geçersizleşir; içerik seçim anında okunur.
+        busy = true;
+        try
+        {
+            foreach (IBrowserFile file in e.GetMultipleFiles(MaxPending))
+            {
+                if (file.Size > AttachmentUpload.MaxBytes)
+                {
+                    message = $"{file.Name}: {Texts.Get("files.too-large")}";
+                    continue;
+                }
+
+                pending.Add(new PendingFile(file.Name, await AttachmentUpload.ReadAsync(file)));
+            }
+        }
+        catch (IOException)
+        {
+            message = Texts.Get("files.too-large");
+        }
+        finally
+        {
+            busy = false;
+            pickerVersion++;
+        }
+    }
+
+    private void StartCompose()
+    {
+        editingId = null;
+        composing = true;
+    }
+
+    private void CancelCompose()
+    {
+        composing = false;
+        draft = string.Empty;
+        pending.Clear();
     }
 
     private async Task AddAsync()
     {
         busy = true;
         message = null;
-        var values = new System.Text.Json.Nodes.JsonObject
+        var values = new JsonObject
         {
             ["parentEntityKey"] = ParentEntityKey,
             ["parentId"] = ParentId.ToString(),
             ["body"] = draft.Trim(),
         };
         var result = await Api.PostAsync<RecordResponse>(Url, new RecordWriteRequest(values));
-        busy = false;
-        if (!result.IsSuccess)
+        if (result.Value is not { } note || !result.IsSuccess)
         {
+            busy = false;
             message = result.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error;
             return;
         }
 
-        draft = string.Empty;
-        Toasts.Success(Texts.Get("common.saved"));
-        await LoadAsync();
+        // Not kaydedildi: dosya yüklemesi başarısız olsa da not kalır.
+        string? failure = null;
+        try
+        {
+            foreach (PendingFile file in pending.ToList())
+            {
+                var upload = await AttachmentUpload.PostAsync(Api, NoteAccess.EntityKey, note.Id, file.Name, file.Bytes);
+                if (!upload.IsSuccess)
+                {
+                    failure ??= $"{file.Name}: {upload.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? upload.Error}";
+                }
+            }
+
+            CancelCompose();
+            Toasts.Success(Texts.Get("common.saved"));
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        message = failure ?? message;
+    }
+
+    private async Task UploadAsync(RecordResponse note, InputFileChangeEventArgs e)
+    {
+        IBrowserFile file = e.File;
+        if (file.Size > AttachmentUpload.MaxBytes)
+        {
+            message = Texts.Get("files.too-large");
+            pickerVersion++;
+            return;
+        }
+
+        busy = true;
+        uploadingId = note.Id;
+        message = null;
+        try
+        {
+            var result = await AttachmentUpload.PostAsync(Api, NoteAccess.EntityKey, note.Id, file.Name, await AttachmentUpload.ReadAsync(file));
+            if (result.IsSuccess)
+            {
+                await LoadFilesAsync(note.Id);
+            }
+            else
+            {
+                message = result.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error;
+            }
+        }
+        catch (IOException)
+        {
+            message = Texts.Get("files.too-large");
+        }
+        finally
+        {
+            busy = false;
+            uploadingId = null;
+            pickerVersion++;
+        }
+    }
+
+    private async Task DeleteFileAsync(RecordResponse note, StoredFileDto file)
+    {
+        busy = true;
+        var result = await Api.DeleteAsync($"/api/files/{file.Id}?version={file.Version}");
+        busy = false;
+        message = result.Error;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.deleted"));
+            await LoadFilesAsync(note.Id);
+        }
     }
 
     private void Edit(RecordResponse note)
     {
+        // Aynı anda tek form (tek birincil düğme): düzenleme açılınca yeni not formu kapanır.
+        CancelCompose();
         editingId = note.Id;
-        editText = WarehouseLabels.Text(note, "body") ?? string.Empty;
+        editText = Body(note);
     }
 
     private async Task SaveEditAsync(RecordResponse note)
     {
         busy = true;
         message = null;
-        var values = new System.Text.Json.Nodes.JsonObject { ["body"] = editText.Trim() };
+        var values = new JsonObject { ["body"] = editText.Trim() };
         var result = await Api.PutAsync<RecordResponse>($"{Url}/{note.Id}", new RecordWriteRequest(values, note.Version));
         busy = false;
         if (!result.IsSuccess)
@@ -170,8 +521,11 @@
         message = result.Error;
         if (result.IsSuccess)
         {
+            attachments.Remove(note.Id);
             Toasts.Success(Texts.Get("common.deleted"));
             await LoadAsync();
         }
     }
+
+    private sealed record PendingFile(string Name, byte[] Bytes);
 }
