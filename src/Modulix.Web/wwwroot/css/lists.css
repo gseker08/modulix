@@ -671,6 +671,15 @@ tr.done td.primary {
         white-space: nowrap;
     }
 
+    /* Tablo olmayan uzun liste (kartlar, oturumlar) için aynı yükseklik kuralı; dolgu kart gölgelerinin kırpılmasını önler. */
+    .scroll-frame {
+        overflow: auto;
+        padding: var(--mx-space-1);
+        margin: calc(-1 * var(--mx-space-1));
+        margin-bottom: var(--mx-space-3);
+        border-radius: var(--mx-radius-card);
+    }
+
     /* Uzun tablo çerçevesi: tablo sayfayı uzatmaz, çerçevede kayar (yükseklik js/table-frame.js); çerçeve kartın kenarını, köşesini ve
        gölgesini üstlenir, başlık satırı üstte sabit kalır. */
     .table-frame {
@@ -685,14 +694,15 @@ tr.done td.primary {
         background: var(--mx-surface);
     }
 
-        .table-frame:focus-visible {
-            outline: 2px solid var(--mx-primary);
-            outline-offset: 2px;
+        .table-frame:focus-visible,
+        .scroll-frame:focus-visible {
+            outline: 0;
+            box-shadow: var(--mx-focus-ring);
         }
 
         .table-frame > .record-table {
             margin-bottom: 0;
-            border: 0;
+            border-width: 0;
             border-radius: 0;
             box-shadow: none;
         }
@@ -702,8 +712,6 @@ tr.done td.primary {
                 top: 0;
                 z-index: 2;
             }
-<<<<<<< ours
-=======
 
             /* Toplam satırı da çerçevenin altında görünür kalır. */
             .table-frame > .record-table > tfoot > tr:last-child > * {
@@ -735,7 +743,6 @@ tr.done td.primary {
             .table-frame > .record-table > tbody > tr:hover > .row-menu-cell {
                 background: var(--mx-surface-hover);
             }
->>>>>>> theirs
 }
 
 /* Fareyle kullanımda "⋯" düğmesi satırı büyütmez; dokunmatikte 44 px hedef korunur. */

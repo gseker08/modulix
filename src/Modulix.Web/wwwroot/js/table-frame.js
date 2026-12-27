@@ -1,6 +1,6 @@
 // Uzun tablo çerçevesi (.table-frame): masaüstünde tablo sayfayı aşağı uzatmaz, kendi çerçevesinde kayar; başlık satırı ve altındaki
 // sayfalama görünür kalır. Çerçevenin yüksekliği sayfanın taştığı kadar kısaltılır (en az 320 px). Telefonda (768 px altı) tablo
-// kart listesidir, çerçeve devre dışıdır. Bileşen koduna dokunmaz; Blazor çizimini DOM'dan izler
+// kart listesidir, çerçeve devre dışıdır. Tablo olmayan uzun listelerde .scroll-frame aynı kuralı kullanır (adı data-label). Bileşen koduna dokunmaz; Blazor çizimini DOM'dan izler
 // (docs/design-system/component-catalog.md → "Uzun tablo çerçevesi").
 (function () {
     const least = 320;
@@ -8,13 +8,17 @@
     let queued = false;
 
     function visibleFrames() {
-        return Array.from(document.querySelectorAll('.content .table-frame'))
+        return Array.from(document.querySelectorAll('.content .table-frame, .content .scroll-frame'))
             .filter(frame => frame.offsetParent !== null && !frame.closest('.mx-modal'));
     }
 
     function fit() {
         queued = false;
         const frames = visibleFrames();
+        if (frames.length === 0) {
+            return;
+        }
+
         const positions = frames.map(frame => frame.scrollTop);
         frames.forEach(frame => { frame.style.maxHeight = ''; });
 
@@ -44,7 +48,7 @@
     // Kayan çerçeveye klavyeyle de girilebilir; adı tablonun başlığından gelir.
     function describe(frame) {
         if (frame.scrollHeight > frame.clientHeight + 1 || frame.scrollWidth > frame.clientWidth + 1) {
-            const name = frame.querySelector('caption')?.textContent.trim();
+            const name = frame.dataset.label ?? frame.querySelector('caption')?.textContent.trim();
             frame.tabIndex = 0;
             if (name) {
                 frame.setAttribute('role', 'region');

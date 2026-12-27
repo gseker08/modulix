@@ -119,27 +119,29 @@
                 }
                 else
                 {
-                    <ul class="session-list">
-                        @foreach (var session in sessions)
-                        {
-                            <li class="session-item">
-                                <div>
-                                    <strong>@session.Device</strong>
-                                    @if (session.IsCurrent)
-                                    {
-                                        <span class="badge user-active ms-1">@Texts.Get("account.sessions.current")</span>
-                                    }
-                                    <div class="text-muted small">
-                                        @Texts.Get("account.sessions.meta", session.IpAddress ?? Texts.Get("account.sessions.unknownIp"), CrmLabels.Time(session.LastSeenAt), CrmLabels.Time(session.CreatedAt))
+                    <div class="scroll-frame" data-label="@Texts.Get("account.sessions.title")">
+                        <ul class="session-list">
+                            @foreach (var session in sessions)
+                            {
+                                <li class="session-item">
+                                    <div>
+                                        <strong>@session.Device</strong>
+                                        @if (session.IsCurrent)
+                                        {
+                                            <span class="badge user-active ms-1">@Texts.Get("account.sessions.current")</span>
+                                        }
+                                        <div class="text-muted small">
+                                            @Texts.Get("account.sessions.meta", session.IpAddress ?? Texts.Get("account.sessions.unknownIp"), CrmLabels.Time(session.LastSeenAt), CrmLabels.Time(session.CreatedAt))
+                                        </div>
                                     </div>
-                                </div>
-                                @if (!session.IsCurrent)
-                                {
-                                    <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => CloseAsync(session)">@Texts.Get("account.sessions.close")</button>
-                                }
-                            </li>
-                        }
-                    </ul>
+                                    @if (!session.IsCurrent)
+                                    {
+                                        <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => CloseAsync(session)">@Texts.Get("account.sessions.close")</button>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </div>
                     @if (sessions.Count > 1)
                     {
                         <div class="form-actions">
