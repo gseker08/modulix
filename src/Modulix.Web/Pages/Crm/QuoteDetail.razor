@@ -946,8 +946,9 @@
         if (lineForm is null) { return; }
         if (lineForm.ProductId != productId)
         {
-            // Önizleme birimi eski ürüne aittir; yeni üründe ürünün varsayılan birimi kullanılır.
+            // Birim ve otomatik fiyat eski ürüne aittir; yeni üründe ürünün varsayılan birimi kullanılır.
             lineForm.UnitId = null;
+            lineForm.UnitPrice = linePrice.Clear(lineForm.UnitPrice);
         }
 
         lineForm.ProductId = productId;
@@ -1102,7 +1103,7 @@
         // Elle fiyat izni olmayan kullanıcıda otomatik yazılan fiyat gönderilmez: sunucu listeden kendisi çözer.
         bool autoOnly = f.ProductId is not null && !Session.Can(CrmAccess.QuotesManualPrice) && f.UnitPrice == linePrice.LastAuto;
         var request = new SaveQuoteLineRequest(
-            quote.Id, Blank(f.Name), f.Kind, f.ProductId, f.Quantity, autoOnly ? null : f.UnitPrice, null, f.DiscountKind, f.DiscountValue, f.TaxRatePercent, null, f.Role,
+            quote.Id, Blank(f.Name), f.Kind, f.ProductId, f.Quantity, autoOnly ? null : f.UnitPrice, f.UnitId, f.DiscountKind, f.DiscountValue, f.TaxRatePercent, null, f.Role,
             f.IsSelected, f.Role == "PackageChild" ? f.ParentStableKey : null, Blank(f.RecurringPeriod), Blank(f.Description), null, f.Position,
             Session.Can(CrmAccess.QuoteCostsRead) ? f.UnitCost : null, f.Version, CustomFieldText.ForSave(LineCustomFields, f.Custom),
             Properties: propertyDefs.Count > 0 && f.Kind != "Free" && f.ProductId is not null
@@ -1310,7 +1311,7 @@
         public decimal Quantity { get; set; } = 1m;
         public decimal? UnitPrice { get; set; }
 
-        /// <summary>Kayıtlı satırın birimi; yalnızca fiyat önizlemesinde kullanılır.</summary>
+        /// <summary>Kayıtlı satırın birimi; fiyat önizlemesi ve kayıt aynı birimle yapılır, ürün değişince temizlenir.</summary>
         public Guid? UnitId { get; set; }
 
         public decimal TaxRatePercent { get; set; }

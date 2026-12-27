@@ -63,10 +63,8 @@ public sealed class LinePricePreview
             return Clear(unitPrice, string.IsNullOrWhiteSpace(result.Error) ? Texts.Get("crm.linePrice.notInList") : result.Error);
         }
 
-        // Yetki (403) ve diğer hatalar sessizdir: alan olduğu gibi kalır.
-        currency = null;
-        message = null;
-        return unitPrice;
+        // Yetki (403) ve diğer hatalar sessizdir; yine de eski otomatik fiyat (ör. önceki ürünün fiyatı) alanda bırakılmaz.
+        return Clear(unitPrice);
     }
 
     /// <summary>Alanın altındaki ipucu; elle yazılan fiyat liste fiyatından farklıysa liste fiyatını gösterir.</summary>

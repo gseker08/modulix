@@ -74,6 +74,19 @@ public class LinePricePreviewTests
     }
 
     [Fact]
+    public void Yetki_hatasinda_eski_otomatik_fiyat_alanda_kalmaz()
+    {
+        LinePricePreview preview = new();
+        decimal? price = preview.Apply(preview.Begin(), null, 1m, Priced(10m));
+
+        price = preview.Apply(preview.Begin(), price, 1m, Failed(HttpStatusCode.Forbidden, "Yetki yok."));
+
+        Assert.Null(price);
+        Assert.Null(preview.LastAuto);
+        Assert.Null(preview.Hint(price));
+    }
+
+    [Fact]
     public void Eskiyen_yanit_yok_sayilir()
     {
         LinePricePreview preview = new();

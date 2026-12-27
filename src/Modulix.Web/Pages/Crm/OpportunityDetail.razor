@@ -1447,8 +1447,9 @@
 
         if (lineForm.ProductId != productId)
         {
-            // Birim eski ürüne aittir; yeni üründe sunucu ürünün varsayılan birimini kullanır.
+            // Birim ve otomatik fiyat eski ürüne aittir; yeni üründe sunucu ürünün varsayılan birimini kullanır.
             lineForm.UnitId = null;
+            lineForm.UnitPrice = linePrice.Clear(lineForm.UnitPrice);
         }
 
         lineForm.ProductId = productId;
