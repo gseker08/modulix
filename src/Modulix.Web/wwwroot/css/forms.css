@@ -887,6 +887,14 @@
         font-size: 1rem;
     }
 
+/* Telefonda tablo kart listesine döner; uzun bölüm adlı select'in en küçük genişliği paneli genişletmesin (yüzde genişlik 0 sayılır). */
+@media (max-width: 767.98px) {
+    .designer-fields td .form-select {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
 /* ---- Kurulum adımı (Sektör profili, 19.11.2026): FormSection Marker + Class="section-card-step" ---- */
 /* Adım numarası yuvarlak işaretle çizilir; başlığın altında ayırıcı çizgi yoktur ve gövde başlık metniyle aynı hizada başlar. */
 .section-card-icon.section-card-marker {
