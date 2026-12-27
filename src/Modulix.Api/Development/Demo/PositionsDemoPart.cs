@@ -37,7 +37,15 @@ public sealed class PositionsDemoPart : IDemoSeedPart
     public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
         JsonArray positions = (await context.Api.GetAsync("/api/positions", cancellationToken))!.AsArray();
-        return Tree.All(node => Find(positions, node.Name, node.Parent) is not null);
+        if (Tree.Any(node => Find(positions, node.Name, node.Parent) is null))
+        {
+            return false;
+        }
+
+        // Yarıda kalan çalıştırma tamamlanabilsin: atamalar ve kip de yerinde olmalı.
+        HashSet<Guid> placed = await PlacedAsync(context, positions, cancellationToken);
+        return Tree.All(node => node.Member is null || placed.Contains(context.User(node.Member).MembershipId))
+            && !await IsHierarchyOffAsync(context, cancellationToken);
     }
 
     public async Task SeedAsync(DemoSeedContext context, CancellationToken cancellationToken)
@@ -45,17 +53,7 @@ public sealed class PositionsDemoPart : IDemoSeedPart
         JsonArray positions = (await context.Api.GetAsync("/api/positions", cancellationToken))!.AsArray();
 
         // Zaten bir pozisyonu olan üyeye dokunulmaz (elle yapılmış atama korunur).
-        HashSet<Guid> placed = [];
-        foreach (JsonNode? position in positions)
-        {
-            if (position!["memberCount"]!.GetValue<int>() == 0)
-            {
-                continue;
-            }
-
-            JsonArray members = (await context.Api.GetAsync($"/api/positions/{position["id"]!.GetValue<Guid>()}/members", cancellationToken))!.AsArray();
-            placed.UnionWith(members.Select(m => m!["membershipId"]!.GetValue<Guid>()));
-        }
+        HashSet<Guid> placed = await PlacedAsync(context, positions, cancellationToken);
 
         Dictionary<string, Guid> ids = new(StringComparer.Ordinal);
         foreach ((string name, string? parent, string? member) in Tree)
@@ -66,9 +64,9 @@ public sealed class PositionsDemoPart : IDemoSeedPart
                 : await context.Api.CreateAsync("/api/positions", new { name, parentPositionId = parentId, isActive = true, version = 0 }, cancellationToken);
             ids[name] = id;
 
-            if (member is not null && context.FindUser(member) is { } user && placed.Add(user.MembershipId))
+            if (member is not null && placed.Add(context.User(member).MembershipId))
             {
-                await context.Api.PutAsync($"/api/users/{user.MembershipId}/position", new { positionId = id }, cancellationToken);
+                await context.Api.PutAsync($"/api/users/{context.User(member).MembershipId}/position", new { positionId = id }, cancellationToken);
             }
         }
 
@@ -84,13 +82,41 @@ public sealed class PositionsDemoPart : IDemoSeedPart
             ? positions.First(p => p!["id"]!.GetValue<Guid>() == parentId)!["name"]!.GetValue<string>()
             : null;
 
+    /// <summary>Herhangi bir pozisyona atanmış üyelikler.</summary>
+    private static async Task<HashSet<Guid>> PlacedAsync(DemoSeedContext context, JsonArray positions, CancellationToken ct)
+    {
+        HashSet<Guid> placed = [];
+        foreach (JsonNode? position in positions)
+        {
+            if (position!["memberCount"]!.GetValue<int>() == 0)
+            {
+                continue;
+            }
+
+            JsonArray members = (await context.Api.GetAsync($"/api/positions/{position["id"]!.GetValue<Guid>()}/members", ct))!.AsArray();
+            placed.UnionWith(members.Select(m => m!["membershipId"]!.GetValue<Guid>()));
+        }
+
+        return placed;
+    }
+
+    private static async Task<JsonNode> ModeSettingAsync(DemoSeedContext context, CancellationToken ct)
+    {
+        JsonNode settings = (await context.Api.GetAsync("/api/settings", ct))!;
+        return settings["settings"]!.AsArray().FirstOrDefault(s => s!["key"]!.GetValue<string>() == ModeKey)
+            ?? throw new DemoSeedException($"Örnek veri: '{ModeKey}' ayarı bulunamadı.");
+    }
+
+    private static bool IsOff(JsonNode mode) => mode["value"]?.GetValue<string>() is null or "" or "off";
+
+    private static async Task<bool> IsHierarchyOffAsync(DemoSeedContext context, CancellationToken ct) =>
+        IsOff(await ModeSettingAsync(context, ct));
+
     /// <summary>Hiyerarşi kapalıysa pozisyon kipine alır; yönetici kipini seçmiş firmada seçim korunur.</summary>
     private static async Task EnablePositionModeAsync(DemoSeedContext context, CancellationToken ct)
     {
-        JsonNode settings = (await context.Api.GetAsync("/api/settings", ct))!;
-        JsonNode? mode = settings["settings"]!.AsArray().FirstOrDefault(s => s!["key"]!.GetValue<string>() == ModeKey);
-        string? value = mode?["value"]?.GetValue<string>();
-        if (mode is null || !string.IsNullOrEmpty(value) && value != "off")
+        JsonNode mode = await ModeSettingAsync(context, ct);
+        if (!IsOff(mode))
         {
             return;
         }
