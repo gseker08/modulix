@@ -657,7 +657,7 @@
                             <div class="form-grid">
                                 <div>
                                     <label class="form-label" for="ol-product">@Texts.Get("crm.opp.lines.product")</label>
-                                    <LookupPicker Id="ol-product" LookupKey="crm.opportunity-line.product" @bind-Value="lineForm.ProductId" Placeholder="@Texts.Get("crm.opp.lines.productPlaceholder")"
+                                    <LookupPicker Id="ol-product" LookupKey="crm.opportunity-line.product" Value="lineForm.ProductId" ValueChanged="ChooseLineProductAsync" Placeholder="@Texts.Get("crm.opp.lines.productPlaceholder")"
                                                   Invalid="@(lineErrors?.ContainsKey("productId") == true)" />
                                     <FieldError Field="productId" Errors="lineErrors" />
                                 </div>
@@ -668,7 +668,7 @@
                                 </div>
                                 <div>
                                     <label class="form-label" for="ol-qty">@Texts.Get("crm.opp.lines.quantity")</label>
-                                    <input id="ol-qty" type="number" step="any" min="0" class="form-control" @bind="lineForm.Quantity" />
+                                    <input id="ol-qty" type="number" step="any" min="0" class="form-control" @bind="lineForm.Quantity" @bind:after="RefreshLinePriceAsync" />
                                     <FieldError Field="quantity" Errors="lineErrors" />
                                 </div>
                                 @if (lineForm.ProductId is null)
@@ -684,6 +684,7 @@
                                     <div>
                                         <label class="form-label" for="ol-price">@Texts.Get(lineForm.ProductId is null ? "crm.opp.lines.unitPrice" : "crm.opp.lines.unitPriceFromList")</label>
                                         <input id="ol-price" type="number" step="any" min="0" class="form-control" @bind="lineForm.UnitPrice" />
+                                        @if (linePrice.Hint(lineForm.UnitPrice) is { } priceHint) { <small class="text-muted">@priceHint</small> }
                                         <FieldError Field="unitPrice" Errors="lineErrors" />
                                     </div>
                                     <div>
@@ -1393,6 +1394,8 @@
     private IReadOnlyDictionary<string, string[]>? pricingErrors;
     private string? lineMessage;
     private string? pricingMessage;
+    private readonly LinePricePreview linePrice = new();
+    private Task linePriceTask = Task.CompletedTask;
 
     private bool OpportunityClosed => opportunity is not null && OpportunityStatus.IsClosed(opportunity.Status);
 
@@ -1410,22 +1413,76 @@
     private void NewLine()
     {
         lineForm = new OpportunityLineForm();
+        linePrice.Reset();
         lineErrors = null;
         lineMessage = null;
     }
 
-    private void EditLine(OpportunityLineDto line)
+    private Task EditLine(OpportunityLineDto line)
     {
         lineForm = new OpportunityLineForm
         {
             Id = line.Id, Version = line.Version, Position = line.Position, ProductId = line.ProductId, UnitId = line.UnitId, Name = line.Name, UnitName = line.UnitName,
             Quantity = line.Quantity, UnitPrice = line.UnitPrice, DiscountKind = line.DiscountKind ?? "None", DiscountValue = line.DiscountValue, Description = line.Description,
         };
+        linePrice.Reset();
         lineErrors = null;
         lineMessage = null;
+        // Kayıtlı fiyat korunur; hesap yalnızca liste fiyatını öğrenir.
+        return RefreshLinePriceAsync();
     }
 
-    private void CancelLine() => lineForm = null;
+    private void CancelLine()
+    {
+        lineForm = null;
+        linePrice.Reset();
+    }
+
+    private Task ChooseLineProductAsync(Guid? productId)
+    {
+        if (lineForm is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (lineForm.ProductId != productId)
+        {
+            // Birim eski ürüne aittir; yeni üründe sunucu ürünün varsayılan birimini kullanır.
+            lineForm.UnitId = null;
+        }
+
+        lineForm.ProductId = productId;
+        return RefreshLinePriceAsync();
+    }
+
+    // Son hesap görevi saklanır: kayıt, yoldaki fiyat yanıtını bekler.
+    private Task RefreshLinePriceAsync() => linePriceTask = CalculateLinePriceAsync();
+
+    private async Task CalculateLinePriceAsync()
+    {
+        if (lineForm is not { } f || opportunity is not { } o || !ShowAmounts)
+        {
+            return;
+        }
+
+        if (f.ProductId is not { } productId)
+        {
+            f.UnitPrice = linePrice.Clear(f.UnitPrice);
+            return;
+        }
+
+        if (o.PriceListId is not { } priceListId)
+        {
+            f.UnitPrice = linePrice.Clear(f.UnitPrice, Texts.Get("crm.linePrice.noList"));
+            return;
+        }
+
+        decimal quantity = f.Quantity <= 0m ? 1m : f.Quantity;
+        int ticket = linePrice.Begin();
+        var result = await Api.PostAsync<PriceCalculationDto>("/api/crm/pricing/calculate",
+            new PriceCalculationRequestDto(productId, quantity, o.Currency, f.UnitId, null, priceListId, o.CompanyId));
+        f.UnitPrice = linePrice.Apply(ticket, f.UnitPrice, quantity, result);
+    }
 
     private async Task SaveLineAsync()
     {
@@ -1436,6 +1493,7 @@
 
         busy = true;
         lineMessage = null;
+        await linePriceTask;
         var amounts = ShowAmounts;
         var request = new SaveOpportunityLineRequest(
             Id, string.IsNullOrWhiteSpace(f.Name) ? null : f.Name.Trim(), f.ProductId, f.UnitId, f.ProductId is null && !string.IsNullOrWhiteSpace(f.UnitName) ? f.UnitName.Trim() : null,
@@ -1480,7 +1538,11 @@
         await LoadAsync();
     }
 
-    private Task PriceListChangedAsync(Guid? priceListId) => SavePricingAsync(priceListId, opportunity!.AmountSource);
+    private async Task PriceListChangedAsync(Guid? priceListId)
+    {
+        await SavePricingAsync(priceListId, opportunity!.AmountSource);
+        await RefreshLinePriceAsync();
+    }
 
     private Task AmountSourceChangedAsync(ChangeEventArgs e) => SavePricingAsync(opportunity!.PriceListId, e.Value?.ToString() ?? "Manual");
 
