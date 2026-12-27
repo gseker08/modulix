@@ -4,8 +4,17 @@
 @inject CrmLookups Lookups
 
 <section aria-labelledby="tasks-title">
-    <h2 id="tasks-title">@Texts.Get("support.tasksPanel.title")</h2>
-    <Notice Text="@message" Failed="@failed" />
+    <div class="section-header">
+        <h2 id="tasks-title">@Texts.Get("support.tasksPanel.title")</h2>
+        @if (CanWrite)
+        {
+            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartAdd">@Texts.Get("support.tasksPanel.add")</button>
+        }
+    </div>
+    @if (!adding)
+    {
+        <Notice Text="@message" Failed="@failed" />
+    }
     @if (tasks is null)
     {
         <LoadingState />
@@ -32,30 +41,38 @@
         </ul>
     }
 
-    @if (CanWrite)
+    @if (adding && CanWrite)
     {
-        <form class="record-form" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
-            <fieldset disabled="@busy">
-                <legend class="h6">@Texts.Get("support.tasksPanel.add")</legend>
-                <div class="form-grid">
-                    <div class="span-6">
-                        <label class="form-label" for="task-title">@Texts.Get("support.title")</label>
-                        <input id="task-title" class="form-control" maxlength="200" @bind="title" aria-invalid="@(Has("title") ? "true" : null)" />
-                        <FieldError Field="title" Errors="errors" />
-                    </div>
-                    <div class="span-4">
-                        <label class="form-label" for="task-assignee">@Texts.Get("common.field.owner")</label>
-                        <LookupPicker Id="task-assignee" LookupKey="support.ticket.owner" @bind-Value="assignee" Placeholder="@Texts.Get("support.unassigned")" />
-                        <FieldError Field="assigneeId" Errors="errors" />
-                    </div>
-                    <div class="span-2 form-check align-self-end">
-                        <input id="task-blocking" class="form-check-input" type="checkbox" @bind="blocking" />
-                        <label class="form-check-label" for="task-blocking">@Texts.Get("support.tasksPanel.blocking")</label>
-                    </div>
-                </div>
-            </fieldset>
-            <div class="form-actions"><button type="submit" class="btn btn-outline-secondary" disabled="@busy">@Texts.Get("common.add")</button></div>
-        </form>
+        <Modal KeepOpen="true" Open="true" Title="@Texts.Get("support.tasksPanel.add")" Subtitle="@Ticket.Number" Class="form-dialog" OnClose="CancelAdd">
+            <ChildContent>
+                <Notice Text="@message" Failed="@failed" />
+                <form id="ticket-task-form" class="record-form" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
+                    <fieldset disabled="@busy">
+                        <legend class="visually-hidden">@Texts.Get("support.tasksPanel.add")</legend>
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="task-title">@Texts.Get("support.title")</label>
+                                <input id="task-title" class="form-control" maxlength="200" @bind="title" aria-invalid="@(Has("title") ? "true" : null)" />
+                                <FieldError Field="title" Errors="errors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="task-assignee">@Texts.Get("common.field.owner")</label>
+                                <LookupPicker Id="task-assignee" LookupKey="support.ticket.owner" @bind-Value="assignee" Placeholder="@Texts.Get("support.unassigned")" />
+                                <FieldError Field="assigneeId" Errors="errors" />
+                            </div>
+                            <div class="span-2 form-check align-self-end">
+                                <input id="task-blocking" class="form-check-input" type="checkbox" @bind="blocking" />
+                                <label class="form-check-label" for="task-blocking">@Texts.Get("support.tasksPanel.blocking")</label>
+                            </div>
+                        </div>
+                    </fieldset>
+                </form>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelAdd">@Texts.Get("common.dismiss")</button>
+                <button type="submit" form="ticket-task-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.add")</button>
+            </Footer>
+        </Modal>
     }
 </section>
 
@@ -73,6 +90,25 @@
     private string title = string.Empty;
     private Guid? assignee;
     private bool blocking;
+    private bool adding;
+
+    private void StartAdd()
+    {
+        title = string.Empty;
+        assignee = null;
+        blocking = false;
+        errors = null;
+        message = null;
+        adding = true;
+    }
+
+    private void CancelAdd()
+    {
+        errors = null;
+        message = null;
+        adding = false;
+    }
+
     private Guid loadedFor;
     private bool lookupsLoaded;
 
@@ -110,6 +146,7 @@
         title = string.Empty;
         assignee = null;
         blocking = false;
+        adding = false;
         await Changed.InvokeAsync();
     }
 

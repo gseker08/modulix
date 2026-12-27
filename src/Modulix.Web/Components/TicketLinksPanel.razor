@@ -4,8 +4,17 @@
 @inject SessionState Session
 
 <section aria-labelledby="links-title">
-    <h2 id="links-title">@Texts.Get("support.linksPanel.title")</h2>
-    <Notice Text="@message" Failed="@failed" />
+    <div class="section-header">
+        <h2 id="links-title">@Texts.Get("support.linksPanel.title")</h2>
+        @if (CanWrite && Ticket.PartyId is not null && Kinds.Count > 0)
+        {
+            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartAdd">@Texts.Get("support.linksPanel.add")</button>
+        }
+    </div>
+    @if (!adding)
+    {
+        <Notice Text="@message" Failed="@failed" />
+    }
     @if (links is null)
     {
         <LoadingState />
@@ -39,31 +48,39 @@
         {
             <p class="small text-muted">@Texts.Get("support.linksPanel.needCustomer")</p>
         }
-        else if (Kinds.Count > 0)
+        else if (adding && Kinds.Count > 0)
         {
-            <form class="record-form" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
-                <fieldset disabled="@busy">
-                    <legend class="h6">@Texts.Get("support.linksPanel.add")</legend>
-                    <p class="small text-muted">@Texts.Get("support.linksPanel.help")</p>
-                    <div class="form-grid">
-                        <div class="span-4">
-                            <label class="form-label" for="link-kind">@Texts.Get("common.field.kind")</label>
-                            <select id="link-kind" class="form-select" @bind="kind" @bind:after="LoadOptionsAsync">
-                                @foreach (var k in Kinds) { <option value="@k.Key">@k.Label</option> }
-                            </select>
-                        </div>
-                        <div class="span-8">
-                            <label class="form-label" for="link-record">@Texts.Get("support.linksPanel.record")</label>
-                            <select id="link-record" class="form-select" @bind="recordId" aria-invalid="@(Has("recordId") ? "true" : null)">
-                                <option value="">@(options is null ? Texts.Get("common.loading") : options.Count == 0 ? Texts.Get("support.linksPanel.noOptions") : Texts.Get("support.linksPanel.choose"))</option>
-                                @foreach (var o in options ?? []) { <option value="@o.Id">@o.Label</option> }
-                            </select>
-                            <FieldError Field="recordId" Errors="errors" />
-                        </div>
-                    </div>
-                </fieldset>
-                <div class="form-actions"><button type="submit" class="btn btn-outline-secondary" disabled="@(busy || string.IsNullOrEmpty(recordId))">@Texts.Get("crm.opp.link")</button></div>
-            </form>
+            <Modal KeepOpen="true" Open="true" Title="@Texts.Get("support.linksPanel.add")" Subtitle="@Ticket.Number" OnClose="CancelAdd">
+                <ChildContent>
+                    <Notice Text="@message" Failed="@failed" />
+                    <form id="ticket-link-form" class="record-form" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
+                        <fieldset disabled="@busy">
+                            <legend class="visually-hidden">@Texts.Get("support.linksPanel.add")</legend>
+                            <p class="small text-muted">@Texts.Get("support.linksPanel.help")</p>
+                            <div class="form-grid">
+                                <div class="span-4">
+                                    <label class="form-label" for="link-kind">@Texts.Get("common.field.kind")</label>
+                                    <select id="link-kind" class="form-select" @bind="kind" @bind:after="LoadOptionsAsync">
+                                        @foreach (var k in Kinds) { <option value="@k.Key">@k.Label</option> }
+                                    </select>
+                                </div>
+                                <div class="span-8">
+                                    <label class="form-label" for="link-record">@Texts.Get("support.linksPanel.record")</label>
+                                    <select id="link-record" class="form-select" @bind="recordId" aria-invalid="@(Has("recordId") ? "true" : null)">
+                                        <option value="">@(options is null ? Texts.Get("common.loading") : options.Count == 0 ? Texts.Get("support.linksPanel.noOptions") : Texts.Get("support.linksPanel.choose"))</option>
+                                        @foreach (var o in options ?? []) { <option value="@o.Id">@o.Label</option> }
+                                    </select>
+                                    <FieldError Field="recordId" Errors="errors" />
+                                </div>
+                            </div>
+                        </fieldset>
+                    </form>
+                </ChildContent>
+                <Footer>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelAdd">@Texts.Get("common.dismiss")</button>
+                    <button type="submit" form="ticket-link-form" class="btn btn-primary" disabled="@(busy || string.IsNullOrEmpty(recordId))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.opp.link")</button>
+                </Footer>
+            </Modal>
         }
     }
 </section>
@@ -84,6 +101,23 @@
     private bool busy;
     private string kind = "contracts.contract";
     private string recordId = string.Empty;
+    private bool adding;
+
+    private void StartAdd()
+    {
+        recordId = string.Empty;
+        errors = null;
+        message = null;
+        adding = true;
+    }
+
+    private void CancelAdd()
+    {
+        errors = null;
+        message = null;
+        adding = false;
+    }
+
     private Guid loadedFor;
 
     private bool CanWrite => Session.Can(SupportAccess.TicketsWrite) && Ticket.Status is not ("Closed" or "Cancelled" or "Merged");
@@ -160,6 +194,7 @@
         if (result.IsSuccess)
         {
             links = result.Value;
+            adding = false;
             await LoadOptionsAsync();
             await Changed.InvokeAsync();
         }
