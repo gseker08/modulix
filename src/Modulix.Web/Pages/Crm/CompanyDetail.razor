@@ -370,7 +370,7 @@
         </div>
 
         @* Kişi ekleme: iki yol tek pencerede sekmelidir; sekme değişince girilen veri kalır, pencere kapanınca atılır. *@
-        <Modal Open="addingPerson" Title="@Texts.Get("crm.company.people.add")" Subtitle="@company.Name" Class="form-dialog" OnClose="() => addingPerson = false">
+        <Modal KeepOpen="true" Open="addingPerson" Title="@Texts.Get("crm.company.people.add")" Subtitle="@company.Name" Class="form-dialog" OnClose="() => addingPerson = false">
             <ChildContent>
                 <TabBar Tabs="AddPersonTabs" State="addTabs" Label="@Texts.Get("crm.person.tabs")" Changed="_ => { }" />
                 <TabPanel State="addTabs" Key="@TabExistingPerson">
@@ -389,7 +389,7 @@
             </Footer>
         </Modal>
 
-        <Modal Open="selectedLink is not null" Title="@Texts.Get("crm.link.editor.edit")" Subtitle="@company.Name" Class="form-dialog" OnClose="() => selectedLink = null">
+        <Modal KeepOpen="true" Open="selectedLink is not null" Title="@Texts.Get("crm.link.editor.edit")" Subtitle="@company.Name" Class="form-dialog" OnClose="() => selectedLink = null">
             <ChildContent>
                 <CompanyContactEditor FormId="@EditLinkForm" CompanyId="Id" Link="selectedLink" Lookups="Lookups" Saved="LinkSaved" BusyChanged="value => personBusy = value" />
             </ChildContent>

@@ -275,7 +275,7 @@
 
     <RecordAccessDialog Open="accessOpen" EntityKey="contacts" RecordId="Id" RecordName="@(contact is null ? null : $"{contact.FirstName} {contact.LastName}")" OnClose="() => accessOpen = false" />
 
-    <Modal Open="editingLink is not null" Title="@Texts.Get("crm.link.editor.edit")" Subtitle="@editingLink?.CompanyName" Class="form-dialog" OnClose="() => editingLink = null">
+    <Modal KeepOpen="true" Open="editingLink is not null" Title="@Texts.Get("crm.link.editor.edit")" Subtitle="@editingLink?.CompanyName" Class="form-dialog" OnClose="() => editingLink = null">
         <ChildContent>
             @if (editingLink is { } editing)
             {

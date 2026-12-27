@@ -16,7 +16,7 @@
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    <Modal Open="form is not null" Title="@Texts.Get("crm.relation.add")" Subtitle="@CompanyName" Class="form-dialog" OnClose="Close">
+    <Modal KeepOpen="true" Open="form is not null" Title="@Texts.Get("crm.relation.add")" Subtitle="@CompanyName" Class="form-dialog" OnClose="Close">
         <ChildContent>
         @if (message is not null)
         {
