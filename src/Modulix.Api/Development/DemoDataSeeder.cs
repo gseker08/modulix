@@ -19,7 +19,7 @@ namespace Modulix.Api.Development;
 /// İki adımda çalışır: önce temel (2 tenant, demo kullanıcıları, platform yöneticisi, modül hakları; her tenant'ta tüm
 /// izinleri olan "Yönetici" rolü bütün demo üyelerine atanır), sonra içerik: her tenant için açık modüllerin
 /// <see cref="IDemoSeedPart"/> bölümleri gerçek API uçlarından demo kullanıcılarının oturumuyla yazar
-/// (<see cref="DemoSeedHost"/>). Acme ve Beta'da bütün modüller açıktır; Beta üyeleri Acme üyelerinin yerine geçer (<see cref="DemoMember.ActsAs"/>), sınırlı rolli üç Beta üyesi yönetici değildir.
+/// (<see cref="DemoSeedHost"/>). Acme ve Beta'da bütün modüller açıktır; Beta üyeleri Acme üyelerinin yerine geçer (<see cref="DemoMember.ActsAs"/>), sınırlı rolli üyeler (üç Beta, iki Boyss üyesi) yönetici değildir.
 /// Boyss Petrokimya kimyasal hammadde ithalatçısı/dağıtıcısıdır (<see cref="DemoProfiles.Petrochemical"/>): kendi sektörüne göre yazılmış
 /// bölümlerle dolar; bir bölüm hangi profillerde çalışacağını <see cref="IDemoSeedPart.AppliesTo"/> ile söyler.
 /// </summary>

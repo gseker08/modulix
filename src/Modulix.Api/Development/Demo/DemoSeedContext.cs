@@ -25,7 +25,7 @@ public sealed class DemoSeedContext(
 {
     private readonly Dictionary<string, DemoApi> clients = new(StringComparer.Ordinal);
 
-    // İçerik bölümlerinin kullandığı üyeler; sınırlı rolli üyeler (yalnızca roller bölümünde kullanılır) dışarıda tutulur.
+    // İçerik bölümlerinin kullandığı üyeler; sınırlı rolli üyeler (yalnızca rollerini kuran bölümlerde kullanılır) dışarıda tutulur.
     private readonly IReadOnlyList<DemoUser> users = [.. allUsers.Where(u => !u.Limited)];
 
     public Tenant Tenant => tenant;
