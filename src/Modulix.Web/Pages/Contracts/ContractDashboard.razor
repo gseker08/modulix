@@ -34,7 +34,38 @@
             </div>
         </section>
 
-        <div class="chart-grid">
+        <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("common.sections")" Changed="_ => StateHasChanged()" />
+
+        <TabPanel State="tabs" Key="yaklasan">
+            <section aria-labelledby="upcoming-title">
+                <h2 id="upcoming-title">@Texts.Get("contracts.dashboard.upcoming")</h2>
+                @if (data.Upcoming.Count == 0)
+                {
+                    <EmptyState Title="@Texts.Get("contracts.dashboard.noUpcoming")" />
+                }
+                else
+                {
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("contracts.dashboard.upcomingCaption")</caption>
+                            <thead><tr><th scope="col">@Texts.Get("contracts.list.col.contract")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th><th scope="col">@Texts.Get("contracts.dashboard.col.left")</th></tr></thead>
+                            <tbody>
+                                @foreach (var d in data.Upcoming)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("contracts.list.col.contract")" class="primary"><a href="sozlesmeler/@d.ContractId">@d.Title</a> <small class="text-muted">@d.Number</small></td>
+                                        <td data-label="@Texts.Get("contracts.dashboard.col.date")">@(d.Kind == "notice" ? Texts.Get("contracts.dashboard.noticeOn", ContractLabels.Date(d.Date)) : Texts.Get("contracts.dashboard.endOn", ContractLabels.Date(d.Date)))</td>
+                                        <td data-label="@Texts.Get("contracts.dashboard.col.left")">@RenewalLabels.Days(d.DaysLeft)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="small"><a href="sozlesmeler/yenileme">@Texts.Get("contracts.dashboard.openCalendar")</a></p>
+                }
+            </section>
+        </TabPanel>
+        <TabPanel State="tabs" Key="tur">
             <section class="chart-card" aria-labelledby="type-title">
                 <h2 id="type-title">@Texts.Get("contracts.dashboard.byType")</h2>
                 @if (data.ByType.Count == 0)
@@ -50,7 +81,8 @@
                     <p class="small text-muted">@Texts.Get("contracts.dashboard.truncated")</p>
                 }
             </section>
-
+        </TabPanel>
+        <TabPanel State="tabs" Key="tutar">
             <section class="chart-card" aria-labelledby="money-title">
                 <h2 id="money-title">@Texts.Get("contracts.dashboard.byCurrency")</h2>
                 @if (data.Money is null)
@@ -83,39 +115,20 @@
                     <p class="small text-muted">@Texts.Get("contracts.dashboard.oneTimeOnly")</p>
                 }
             </section>
-        </div>
-
-        <section aria-labelledby="upcoming-title">
-            <h2 id="upcoming-title">@Texts.Get("contracts.dashboard.upcoming")</h2>
-            @if (data.Upcoming.Count == 0)
-            {
-                <EmptyState Title="@Texts.Get("contracts.dashboard.noUpcoming")" />
-            }
-            else
-            {
-                <div class="table-frame">
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("contracts.dashboard.upcomingCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("contracts.list.col.contract")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th><th scope="col">@Texts.Get("contracts.dashboard.col.left")</th></tr></thead>
-                        <tbody>
-                            @foreach (var d in data.Upcoming)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("contracts.list.col.contract")" class="primary"><a href="sozlesmeler/@d.ContractId">@d.Title</a> <small class="text-muted">@d.Number</small></td>
-                                    <td data-label="@Texts.Get("contracts.dashboard.col.date")">@(d.Kind == "notice" ? Texts.Get("contracts.dashboard.noticeOn", ContractLabels.Date(d.Date)) : Texts.Get("contracts.dashboard.endOn", ContractLabels.Date(d.Date)))</td>
-                                    <td data-label="@Texts.Get("contracts.dashboard.col.left")">@RenewalLabels.Days(d.DaysLeft)</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-                <p class="small"><a href="sozlesmeler/yenileme">@Texts.Get("contracts.dashboard.openCalendar")</a></p>
-            }
-        </section>
+        </TabPanel>
     }
 </AuthGate>
 
 @code {
+    private readonly TabState tabs = new("yaklasan");
+
+    private IReadOnlyList<TabItem> TabItems =>
+    [
+        new("yaklasan", Texts.Get("contracts.dashboard.tab.upcoming"), data?.Upcoming.Count),
+        new("tur", Texts.Get("contracts.dashboard.tab.type")),
+        new("tutar", Texts.Get("contracts.dashboard.tab.amount")),
+    ];
+
     private ContractDashboardDto? data;
     private string? error;
 

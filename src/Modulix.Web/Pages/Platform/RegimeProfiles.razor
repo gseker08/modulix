@@ -14,27 +14,40 @@
     <PageHeader Title="@Texts.Get("nav.app.platform.regime-profiles")" Icon="shield" />
     <p class="text-muted">@Texts.Strong("platform.regimeProfiles.intro", Texts.Get("warehouse.regimeBindings.levelBlock"))</p>
 
-    <Notice Text="@notice" Failed="@failed" />
+    @if (detail is null && !creating)
+    {
+        <Notice Text="@notice" Failed="@failed" />
+    }
 
-    <form class="record-form settings-group" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
-        <h2>@Texts.Get("platform.regimeProfiles.new")</h2>
-        <div class="form-grid">
-            <div>
-                <label class="form-label" for="profile-code">@Texts.Get("platform.codeRequired")</label>
-                <input id="profile-code" class="form-control" maxlength="50" placeholder="@Texts.Get("platform.regimeProfiles.codePlaceholder")" @bind="newCode" @bind:event="oninput" />
-                <div class="form-text">@Texts.Get("platform.codeHint")</div>
-            </div>
-            <div>
-                <label class="form-label" for="profile-name">@Texts.Get("common.field.nameRequired")</label>
-                <input id="profile-name" class="form-control" maxlength="100" placeholder="@Texts.Get("platform.regimeProfiles.namePlaceholder")" @bind="newName" @bind:event="oninput" />
-            </div>
-        </div>
-        <div class="form-actions">
-            <button type="submit" class="btn btn-outline-secondary" disabled="@busy">@Texts.Get("platform.regimeProfiles.create")</button>
-        </div>
-    </form>
+    <div class="list-toolbar">
+        <span class="list-toolbar-spacer"></span>
+        <button type="button" class="btn btn-primary" @onclick="StartCreate"><AppIcon Name="plus" Size="16" /> @Texts.Get("platform.regimeProfiles.new")</button>
+    </div>
 
-    <h2 class="mt-4">@Texts.Get("platform.regimeProfiles.profiles")</h2>
+    @if (creating)
+    {
+        <RecordDialog Message="@(failed ? notice : null)">
+            <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("platform.regimeProfiles.new")</h2>
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="profile-code">@Texts.Get("platform.codeRequired")</label>
+                        <input id="profile-code" class="form-control" maxlength="50" placeholder="@Texts.Get("platform.regimeProfiles.codePlaceholder")" @bind="newCode" @bind:event="oninput" />
+                        <div class="form-text">@Texts.Get("platform.codeHint")</div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="profile-name">@Texts.Get("common.field.nameRequired")</label>
+                        <input id="profile-name" class="form-control" maxlength="100" placeholder="@Texts.Get("platform.regimeProfiles.namePlaceholder")" @bind="newName" @bind:event="oninput" />
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => creating = false">@Texts.Get("common.cancel")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("platform.regimeProfiles.create")</button>
+                </div>
+            </form>
+        </RecordDialog>
+    }
+
     @if (profiles is null)
     {
         <LoadingState Kind="LoadingKind.Table" />
@@ -45,139 +58,144 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.platform.regime-profiles")</caption>
-            <thead>
-                <tr><th scope="col">@Texts.Get("platform.tenantDetail.profileLabel")</th><th scope="col">@Texts.Get("warehouse.code")</th><th scope="col">@Texts.Get("platform.regimeProfiles.col.published")</th><th scope="col">@Texts.Get("platform.regimeProfiles.draft")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col"></th></tr>
-            </thead>
-            <tbody>
-                @foreach (var profile in profiles)
-                {
-                    <tr>
-                        <td data-label="@Texts.Get("platform.tenantDetail.profileLabel")" class="primary">@profile.Name</td>
-                        <td data-label="@Texts.Get("warehouse.code")">@profile.Code</td>
-                        <td data-label="@Texts.Get("platform.regimeProfiles.col.published")">
-                            @if (profile.PublishedNumber is { } number)
-                            {
-                                <span>@Texts.Get("platform.regimeProfiles.versionNumber", number)</span>
-                                <span class="badge @(profile.PublishedVerified ? "status-customer" : "stage-qualified")">@(profile.PublishedVerified ? Texts.Get("warehouse.verified") : Texts.Get("warehouse.unverified"))</span>
-                            }
-                            else
-                            {
-                                <span class="text-muted">@Texts.Get("platform.regimeProfiles.notPublished")</span>
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("platform.regimeProfiles.draft")">@(profile.HasDraft ? Texts.Get("platform.regimeProfiles.hasDraft") : "—")</td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @WarehouseLabels.ActiveBadge(profile.IsActive)">@WarehouseLabels.ActiveText(profile.IsActive)</span></td>
-                        <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => OpenAsync(profile.Id)">@Texts.Get("common.open")</button></td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.platform.regime-profiles")</caption>
+                <thead>
+                    <tr><th scope="col">@Texts.Get("platform.tenantDetail.profileLabel")</th><th scope="col">@Texts.Get("warehouse.code")</th><th scope="col">@Texts.Get("platform.regimeProfiles.col.published")</th><th scope="col">@Texts.Get("platform.regimeProfiles.draft")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col"></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var profile in profiles)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("platform.tenantDetail.profileLabel")" class="primary">@profile.Name</td>
+                            <td data-label="@Texts.Get("warehouse.code")">@profile.Code</td>
+                            <td data-label="@Texts.Get("platform.regimeProfiles.col.published")">
+                                @if (profile.PublishedNumber is { } number)
+                                {
+                                    <span>@Texts.Get("platform.regimeProfiles.versionNumber", number)</span>
+                                    <span class="badge @(profile.PublishedVerified ? "status-customer" : "stage-qualified")">@(profile.PublishedVerified ? Texts.Get("warehouse.verified") : Texts.Get("warehouse.unverified"))</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">@Texts.Get("platform.regimeProfiles.notPublished")</span>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("platform.regimeProfiles.draft")">@(profile.HasDraft ? Texts.Get("platform.regimeProfiles.hasDraft") : "—")</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @WarehouseLabels.ActiveBadge(profile.IsActive)">@WarehouseLabels.ActiveText(profile.IsActive)</span></td>
+                            <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => ShowAsync(profile.Id)">@Texts.Get("common.open")</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 
     @if (detail is not null)
     {
-        <section class="record-form settings-group" aria-label="@Texts.Get("platform.regimeProfiles.detail")">
-            <h2>@detail.Summary.Name <small class="text-muted">· @detail.Summary.Code</small></h2>
-
-            <form novalidate @onsubmit="SaveDraftAsync" @onsubmit:preventDefault>
-                <h3>@(detail.Summary.HasDraft ? Texts.Get("platform.regimeProfiles.draft") : Texts.Get("platform.regimeProfiles.newDraft"))</h3>
-                <div class="form-grid">
-                    <div>
-                        <label class="form-label" for="rule-regime">@Texts.Get("platform.regimeProfiles.regimeCode")</label>
-                        <input id="rule-regime" class="form-control" maxlength="20" placeholder="@Texts.Get("platform.regimeProfiles.example", "7100")" @bind="draft.RegimeCode" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="rule-min">@Texts.Get("platform.regimeProfiles.minLength")</label>
-                        <input id="rule-min" class="form-control" type="number" min="1" max="30" @bind="draft.MinLength" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="rule-max">@Texts.Get("platform.regimeProfiles.maxLength")</label>
-                        <input id="rule-max" class="form-control" type="number" min="1" max="30" @bind="draft.MaxLength" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="rule-pattern">@Texts.Get("platform.regimeProfiles.pattern")</label>
-                        <input id="rule-pattern" class="form-control" maxlength="200" placeholder="@Texts.Get("platform.regimeProfiles.example", PatternExample)" @bind="draft.Pattern" />
-                        <div class="form-text">@Texts.Get("platform.regimeProfiles.patternHint")</div>
-                    </div>
-                    <div>
-                        <label class="form-label" for="rule-example">@Texts.Get("platform.regimeProfiles.validExample")</label>
-                        <input id="rule-example" class="form-control" maxlength="30" @bind="draft.Example" />
-                        <div class="form-text">@Texts.Get("platform.regimeProfiles.validExampleHint")</div>
-                    </div>
-                    <div>
-                        <label class="form-label" for="rule-level">@Texts.Get("warehouse.regimeBindings.onViolation")</label>
-                        <select id="rule-level" class="form-select" @bind="draft.Enforcement">
-                            @foreach (var (key, label) in PlatformLabels.Enforcements)
+        <Modal KeepOpen="true" Open="true" Class="wide" Title="@detail.Summary.Name" Subtitle="@detail.Summary.Code" OnClose="Close">
+            <ChildContent>
+                <Notice Text="@notice" Failed="@failed" />
+                <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("platform.regimeProfiles.detail")" Changed="_ => StateHasChanged()" />
+                <TabPanel State="tabs" Key="taslak">
+                    <form novalidate @onsubmit="SaveDraftAsync" @onsubmit:preventDefault>
+                        <div class="form-grid">
+                            <div>
+                                <label class="form-label" for="rule-regime">@Texts.Get("platform.regimeProfiles.regimeCode")</label>
+                                <input id="rule-regime" class="form-control" maxlength="20" placeholder="@Texts.Get("platform.regimeProfiles.example", "7100")" @bind="draft.RegimeCode" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="rule-min">@Texts.Get("platform.regimeProfiles.minLength")</label>
+                                <input id="rule-min" class="form-control" type="number" min="1" max="30" @bind="draft.MinLength" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="rule-max">@Texts.Get("platform.regimeProfiles.maxLength")</label>
+                                <input id="rule-max" class="form-control" type="number" min="1" max="30" @bind="draft.MaxLength" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="rule-pattern">@Texts.Get("platform.regimeProfiles.pattern")</label>
+                                <input id="rule-pattern" class="form-control" maxlength="200" placeholder="@Texts.Get("platform.regimeProfiles.example", PatternExample)" @bind="draft.Pattern" />
+                                <div class="form-text">@Texts.Get("platform.regimeProfiles.patternHint")</div>
+                            </div>
+                            <div>
+                                <label class="form-label" for="rule-example">@Texts.Get("platform.regimeProfiles.validExample")</label>
+                                <input id="rule-example" class="form-control" maxlength="30" @bind="draft.Example" />
+                                <div class="form-text">@Texts.Get("platform.regimeProfiles.validExampleHint")</div>
+                            </div>
+                            <div>
+                                <label class="form-label" for="rule-level">@Texts.Get("warehouse.regimeBindings.onViolation")</label>
+                                <select id="rule-level" class="form-select" @bind="draft.Enforcement">
+                                    @foreach (var (key, label) in PlatformLabels.Enforcements)
+                                    {
+                                        <option value="@key">@label</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-outline-secondary" disabled="@busy">@Texts.Get("admin.automationEditor.saveDraft")</button>
+                            @if (detail.Summary.HasDraft)
                             {
-                                <option value="@key">@label</option>
+                                <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="DiscardDraftAsync">@Texts.Get("platform.regimeProfiles.discardDraft")</button>
                             }
-                        </select>
-                    </div>
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-outline-secondary" disabled="@busy">@Texts.Get("admin.automationEditor.saveDraft")</button>
-                    @if (detail.Summary.HasDraft)
+                        </div>
+                    </form>
+                </TabPanel>
+                @if (detail.Summary.HasDraft)
+                {
+                    <TabPanel State="tabs" Key="yayin">
+                        <form novalidate @onsubmit="PublishAsync" @onsubmit:preventDefault>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="publish-verified">@Texts.Get("platform.regimeProfiles.verification")</label>
+                                    <select id="publish-verified" class="form-select" value="@(verified ? "True" : "False")" @onchange="e => verified = bool.Parse((string)e.Value!)">
+                                        <option value="False">@Texts.Get("platform.regimeProfiles.unverifiedOption")</option>
+                                        <option value="True">@Texts.Get("warehouse.verified")</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label" for="publish-note">@(verified ? Texts.Get("platform.regimeProfiles.noteRequired") : Texts.Get("platform.regimeProfiles.note"))</label>
+                                    <input id="publish-note" class="form-control" maxlength="500" placeholder="@Texts.Get("platform.regimeProfiles.notePlaceholder")" @bind="note" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("platform.regimeProfiles.publish")</button>
+                            </div>
+                        </form>
+                    </TabPanel>
+                }
+                <TabPanel State="tabs" Key="surum">
+                    @if (detail.Versions.Count == 0)
                     {
-                        <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="DiscardDraftAsync">@Texts.Get("platform.regimeProfiles.discardDraft")</button>
+                        <EmptyState Title="@Texts.Get("platform.regimeProfiles.noVersions")" />
                     }
-                </div>
-            </form>
-
-            @if (detail.Summary.HasDraft)
-            {
-                <form class="mt-3" novalidate @onsubmit="PublishAsync" @onsubmit:preventDefault>
-                    <h3>@Texts.Get("platform.regimeProfiles.publish")</h3>
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="publish-verified">@Texts.Get("platform.regimeProfiles.verification")</label>
-                            <select id="publish-verified" class="form-select" value="@(verified ? "True" : "False")" @onchange="e => verified = bool.Parse((string)e.Value!)">
-                                <option value="False">@Texts.Get("platform.regimeProfiles.unverifiedOption")</option>
-                                <option value="True">@Texts.Get("warehouse.verified")</option>
-                            </select>
+                    else
+                    {
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("platform.regimeProfiles.versionsCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("platform.health.version")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("platform.regimeProfiles.verification")</th><th scope="col">@Texts.Get("warehouse.regimeBindings.rule")</th><th scope="col">@Texts.Get("platform.regimeProfiles.col.published")</th></tr></thead>
+                                <tbody>
+                                    @foreach (var version in detail.Versions)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("platform.health.version")" class="primary">@version.Number</td>
+                                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @StateBadge(version.State)">@PlatformLabels.RegimeStateOf(version.State)</span></td>
+                                            <td data-label="@Texts.Get("platform.regimeProfiles.verification")">@(version.State == "Draft" ? "—" : version.IsVerified ? Texts.Get("platform.regimeProfiles.verifiedWithNote", version.VerificationNote) : Texts.Get("warehouse.unverified"))</td>
+                                            <td data-label="@Texts.Get("warehouse.regimeBindings.rule")">@RuleText(version.Content.RegistrationNo)</td>
+                                            <td data-label="@Texts.Get("platform.regimeProfiles.col.published")">@(version.PublishedAt is { } at ? CrmLabels.Time(at) : "—")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
                         </div>
-                        <div>
-                            <label class="form-label" for="publish-note">@(verified ? Texts.Get("platform.regimeProfiles.noteRequired") : Texts.Get("platform.regimeProfiles.note"))</label>
-                            <input id="publish-note" class="form-control" maxlength="500" placeholder="@Texts.Get("platform.regimeProfiles.notePlaceholder")" @bind="note" />
-                        </div>
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("platform.regimeProfiles.publish")</button>
-                    </div>
-                </form>
-            }
-
-            <h3 class="mt-3">@Texts.Get("platform.versions")</h3>
-            @if (detail.Versions.Count == 0)
-            {
-                <EmptyState Title="@Texts.Get("platform.regimeProfiles.noVersions")" />
-            }
-            else
-            {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("platform.regimeProfiles.versionsCaption")</caption>
-                    <thead><tr><th scope="col">@Texts.Get("platform.health.version")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("platform.regimeProfiles.verification")</th><th scope="col">@Texts.Get("warehouse.regimeBindings.rule")</th><th scope="col">@Texts.Get("platform.regimeProfiles.col.published")</th></tr></thead>
-                    <tbody>
-                        @foreach (var version in detail.Versions)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("platform.health.version")" class="primary">@version.Number</td>
-                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @StateBadge(version.State)">@PlatformLabels.RegimeStateOf(version.State)</span></td>
-                                <td data-label="@Texts.Get("platform.regimeProfiles.verification")">@(version.State == "Draft" ? "—" : version.IsVerified ? Texts.Get("platform.regimeProfiles.verifiedWithNote", version.VerificationNote) : Texts.Get("warehouse.unverified"))</td>
-                                <td data-label="@Texts.Get("warehouse.regimeBindings.rule")">@RuleText(version.Content.RegistrationNo)</td>
-                                <td data-label="@Texts.Get("platform.regimeProfiles.col.published")">@(version.PublishedAt is { } at ? CrmLabels.Time(at) : "—")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-
-            <div class="form-actions">
+                    }
+                </TabPanel>
+            </ChildContent>
+            <Footer>
                 <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ToggleActiveAsync">@(detail.Summary.IsActive ? Texts.Get("admin.subProfiles.deactivate") : Texts.Get("admin.subProfiles.activate"))</button>
-                <button type="button" class="btn btn-ghost" @onclick="Close">@Texts.Get("common.close")</button>
-            </div>
-        </section>
+            </Footer>
+        </Modal>
     }
 </PlatformGate>
 
@@ -193,6 +211,8 @@
     private string? notice;
     private bool failed;
     private bool busy;
+    private bool creating;
+    private readonly TabState tabs = new("taslak");
     private string newCode = string.Empty;
     private string newName = string.Empty;
     private bool verified;
@@ -208,6 +228,11 @@
         {
             Fail(result.Error);
         }
+    }
+
+    private void StartCreate()
+    {
+        (creating, notice, newCode, newName) = (true, null, string.Empty, string.Empty);
     }
 
     private async Task CreateAsync()
@@ -227,9 +252,16 @@
         }
 
         Succeed(Texts.Get("platform.regimeProfiles.created", result.Value!.Name));
-        newCode = newName = string.Empty;
+        creating = false;
         await LoadAsync();
         await OpenAsync(result.Value.Id);
+    }
+
+    private Task ShowAsync(Guid id)
+    {
+        notice = null;
+        tabs.Select("taslak");
+        return OpenAsync(id);
     }
 
     private async Task OpenAsync(Guid id)
@@ -248,9 +280,20 @@
         // Taslak varsa taslak, yoksa yayındaki sürüm düzenleme başlangıcıdır; hiçbiri yoksa boş kural.
         var source = detail!.Versions.FirstOrDefault(v => v.State == "Draft") ?? detail.Versions.FirstOrDefault(v => v.State == "Published");
         draft = DraftForm.From(source?.Content);
+        if (!detail.Summary.HasDraft && tabs.Active == "yayin")
+        {
+            tabs.Select("surum");
+        }
     }
 
     private void Close() => detail = null;
+
+    private IReadOnlyList<TabItem> DetailTabs => detail is null ? [] :
+    [
+        new("taslak", detail.Summary.HasDraft ? Texts.Get("platform.regimeProfiles.draft") : Texts.Get("platform.regimeProfiles.newDraft")),
+        .. detail.Summary.HasDraft ? [new TabItem("yayin", Texts.Get("platform.regimeProfiles.publish"))] : Array.Empty<TabItem>(),
+        new("surum", Texts.Get("platform.versions"), detail.Versions.Count),
+    ];
 
     private async Task SaveDraftAsync()
     {

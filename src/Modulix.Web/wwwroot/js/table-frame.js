@@ -1,9 +1,9 @@
 // Uzun tablo çerçevesi (.table-frame): masaüstünde tablo sayfayı aşağı uzatmaz, kendi çerçevesinde kayar; başlık satırı ve altındaki
-// sayfalama görünür kalır. Çerçevenin yüksekliği sayfanın taştığı kadar kısaltılır (en az 320 px). Telefonda (768 px altı) tablo
+// sayfalama görünür kalır. Çerçevenin yüksekliği sayfanın taştığı kadar kısaltılır (en az 240 px). Telefonda (768 px altı) tablo
 // kart listesidir, çerçeve devre dışıdır. Tablo olmayan uzun listelerde .scroll-frame aynı kuralı kullanır (adı data-label). Bileşen koduna dokunmaz; Blazor çizimini DOM'dan izler
 // (docs/design-system/component-catalog.md → "Uzun tablo çerçevesi").
 (function () {
-    const least = 320;
+    const least = 240;
     const desktop = window.matchMedia('(min-width: 768px)');
     let queued = false;
 

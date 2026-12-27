@@ -16,97 +16,107 @@
 
     <Notice Text="@notice" Failed="@failed" />
 
-    <form class="record-form settings-group" novalidate @onsubmit="ImportAsync" @onsubmit:preventDefault>
-        <h2>@Texts.Get("platform.gtip.upload")</h2>
-        <div class="form-grid">
-            <div>
-                <label class="form-label" for="gtip-name">@Texts.Get("platform.gtip.versionNameRequired")</label>
-                <input id="gtip-name" class="form-control" maxlength="100" placeholder="@Texts.Get("platform.gtip.namePlaceholder")" @bind="name" @bind:event="oninput" />
-            </div>
-            <div>
-                <label class="form-label" for="gtip-date">@Texts.Get("platform.gtip.effectiveFromRequired")</label>
-                <input id="gtip-date" class="form-control" type="date" @bind="effectiveFrom" />
-                <div class="form-text">@Texts.Get("platform.gtip.effectiveFromHint")</div>
-            </div>
-            <div>
-                <label class="form-label" for="gtip-file">@Texts.Get("admin.importNew.file")</label>
-                <InputFile @key="inputKey" id="gtip-file" class="form-control" accept=".xlsx,.csv,.txt" OnChange="OnFileChosenAsync" disabled="@busy" />
-                <div class="form-text">@Texts.Get("platform.gtip.fileHint", GtipImportLimits.MaxFileBytes / (1024 * 1024))</div>
-            </div>
-        </div>
+    <div class="list-toolbar">
+        <span class="list-toolbar-spacer"></span>
+        <button type="button" class="btn btn-primary" @onclick="StartUpload"><AppIcon Name="plus" Size="16" /> @Texts.Get("platform.gtip.upload")</button>
+    </div>
 
-        @if (preview is not null)
-        {
-            <div class="mt-3" aria-live="polite">
-                @if (preview.FatalError is not null)
+    @if (uploading)
+    {
+        <RecordDialog Message="@(failed ? notice : null)">
+            <form class="record-form" novalidate @onsubmit="ImportAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("platform.gtip.upload")</h2>
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="gtip-name">@Texts.Get("platform.gtip.versionNameRequired")</label>
+                        <input id="gtip-name" class="form-control" maxlength="100" placeholder="@Texts.Get("platform.gtip.namePlaceholder")" @bind="name" @bind:event="oninput" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="gtip-date">@Texts.Get("platform.gtip.effectiveFromRequired")</label>
+                        <input id="gtip-date" class="form-control" type="date" @bind="effectiveFrom" />
+                        <div class="form-text">@Texts.Get("platform.gtip.effectiveFromHint")</div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="gtip-file">@Texts.Get("admin.importNew.file")</label>
+                        <InputFile @key="inputKey" id="gtip-file" class="form-control" accept=".xlsx,.csv,.txt" OnChange="OnFileChosenAsync" disabled="@busy" />
+                        <div class="form-text">@Texts.Get("platform.gtip.fileHint", GtipImportLimits.MaxFileBytes / (1024 * 1024))</div>
+                    </div>
+                </div>
+
+                @if (preview is not null)
                 {
-                    <div class="alert alert-danger" role="alert">@preview.FatalError</div>
-                }
-                else
-                {
-                    <p>
-                        @Texts.Strong("platform.gtip.validRows", preview.ValidCount.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                        @if (preview.HeadingRows > 0) { <text> · @Texts.Get("platform.gtip.headingRows", preview.HeadingRows)</text> }
-                        @if (preview.PaddedCodes > 0) { <text> · @Texts.Get("platform.gtip.paddedCodes", preview.PaddedCodes)</text> }
-                        @if (preview.ErrorCount > 0) { <text> · <strong>@Texts.Get("platform.gtip.errorRows", preview.ErrorCount)</strong></text> }
-                    </p>
-                    @if (preview.ErrorCount > 0)
-                    {
-                        <div class="alert alert-danger" role="alert">@Texts.Get("platform.gtip.hasErrors")</div>
-                        <div class="table-frame">
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("platform.gtip.errorsCaption")</caption>
-                                <thead><tr><th scope="col">@Texts.Get("warehouse.line")</th><th scope="col">@Texts.Get("admin.importRun.error")</th></tr></thead>
-                                <tbody>
-                                    @foreach (var error in preview.Errors)
-                                    {
-                                        <tr><td data-label="@Texts.Get("warehouse.line")" class="primary">@error.Row</td><td data-label="@Texts.Get("admin.importRun.error")">@error.Message</td></tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                        @if (preview.ErrorCount > preview.Errors.Count)
+                    <div class="mt-3" aria-live="polite">
+                        @if (preview.FatalError is not null)
                         {
-                            <p class="text-muted">@Texts.Get("platform.gtip.firstErrors", preview.Errors.Count)</p>
+                            <div class="alert alert-danger" role="alert">@preview.FatalError</div>
                         }
-                    }
-                    else if (preview.Sample.Count > 0)
-                    {
-                        <div class="table-frame">
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("platform.gtip.sampleCaption")</caption>
-                                <thead><tr><th scope="col">@Texts.Get("warehouse.gtip")</th><th scope="col">@Texts.Get("platform.gtip.description")</th><th scope="col">@Texts.Get("warehouse.unit")</th></tr></thead>
-                                <tbody>
-                                    @foreach (var entry in preview.Sample)
-                                    {
-                                        <tr>
-                                            <td data-label="@Texts.Get("warehouse.gtip")" class="primary">@entry.Code</td>
-                                            <td data-label="@Texts.Get("platform.gtip.description")">@entry.Description</td>
-                                            <td data-label="@Texts.Get("warehouse.unit")">@(entry.Unit ?? "—")</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                        <p class="text-muted">@Texts.Get("platform.gtip.firstRows", preview.Sample.Count)</p>
-                    }
+                        else
+                        {
+                            <p>
+                                @Texts.Strong("platform.gtip.validRows", preview.ValidCount.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                                @if (preview.HeadingRows > 0) { <text> · @Texts.Get("platform.gtip.headingRows", preview.HeadingRows)</text> }
+                                @if (preview.PaddedCodes > 0) { <text> · @Texts.Get("platform.gtip.paddedCodes", preview.PaddedCodes)</text> }
+                                @if (preview.ErrorCount > 0) { <text> · <strong>@Texts.Get("platform.gtip.errorRows", preview.ErrorCount)</strong></text> }
+                            </p>
+                            @if (preview.ErrorCount > 0)
+                            {
+                                <div class="alert alert-danger" role="alert">@Texts.Get("platform.gtip.hasErrors")</div>
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("platform.gtip.errorsCaption")</caption>
+                                        <thead><tr><th scope="col">@Texts.Get("warehouse.line")</th><th scope="col">@Texts.Get("admin.importRun.error")</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var error in preview.Errors)
+                                            {
+                                                <tr><td data-label="@Texts.Get("warehouse.line")" class="primary">@error.Row</td><td data-label="@Texts.Get("admin.importRun.error")">@error.Message</td></tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                                @if (preview.ErrorCount > preview.Errors.Count)
+                                {
+                                    <p class="text-muted">@Texts.Get("platform.gtip.firstErrors", preview.Errors.Count)</p>
+                                }
+                            }
+                            else if (preview.Sample.Count > 0)
+                            {
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("platform.gtip.sampleCaption")</caption>
+                                        <thead><tr><th scope="col">@Texts.Get("warehouse.gtip")</th><th scope="col">@Texts.Get("platform.gtip.description")</th><th scope="col">@Texts.Get("warehouse.unit")</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var entry in preview.Sample)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("warehouse.gtip")" class="primary">@entry.Code</td>
+                                                    <td data-label="@Texts.Get("platform.gtip.description")">@entry.Description</td>
+                                                    <td data-label="@Texts.Get("warehouse.unit")">@(entry.Unit ?? "—")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <p class="text-muted">@Texts.Get("platform.gtip.firstRows", preview.Sample.Count)</p>
+                            }
+                        }
+                    </div>
                 }
-            </div>
-        }
 
-        <div class="form-actions">
-            <button type="button" class="btn btn-outline-secondary" disabled="@(busy || bytes is null)" @onclick="PreviewAsync">@Texts.Get("platform.gtip.preview")</button>
-            <button type="submit" class="btn btn-primary" disabled="@(busy || preview is not { CanImport: true })" aria-busy="@(busy ? "true" : "false")">
-                @if (busy)
-                {
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                }
-                @Texts.Get("platform.gtip.import")
-            </button>
-        </div>
-    </form>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => uploading = false">@Texts.Get("common.cancel")</button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@(busy || bytes is null)" @onclick="PreviewAsync">@Texts.Get("platform.gtip.preview")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || preview is not { CanImport: true })" aria-busy="@(busy ? "true" : "false")">
+                        @if (busy)
+                        {
+                            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        }
+                        @Texts.Get("platform.gtip.import")
+                    </button>
+                </div>
+            </form>
+        </RecordDialog>
+    }
 
-    <h2 class="mt-4">@Texts.Get("platform.versions")</h2>
     @if (versions is null)
     {
         <LoadingState Kind="LoadingKind.Table" />
@@ -168,51 +178,51 @@
 
     @if (selected is not null)
     {
-        <section class="settings-group" aria-label="@Texts.Get("platform.gtip.entries")">
-            <h2>@Texts.Get("platform.gtip.entriesTitle", selected.Name)</h2>
-            <div class="list-toolbar">
-                <form class="search" @onsubmit="() => LoadEntriesAsync(1)" @onsubmit:preventDefault>
-                    <label class="visually-hidden" for="gtip-search">@Texts.Get("platform.gtip.search")</label>
-                    <input id="gtip-search" class="form-control" type="search" placeholder="@Texts.Get("platform.gtip.searchPlaceholder")" @bind="search" />
-                    <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
-                </form>
-                <button type="button" class="btn btn-ghost" @onclick="CloseEntries">@Texts.Get("common.close")</button>
-            </div>
-            @if (entries is null)
-            {
-                <LoadingState Kind="LoadingKind.Table" />
-            }
-            else if (entries.Items.Count == 0)
-            {
-                <EmptyState Compact="true" Title="@Texts.Get("platform.gtip.noMatch")" />
-            }
-            else
-            {
-                <div class="table-frame">
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("platform.gtip.entriesCaption")</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col"><SortHeader Label="@Texts.Get("warehouse.gtip")" ColumnIcon="hash" Asc="code" Desc="-code" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
-                                <th scope="col"><SortHeader Label="@Texts.Get("platform.gtip.description")" ColumnIcon="type" Asc="description" Desc="-description" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
-                                <th scope="col"><SortHeader Label="@Texts.Get("warehouse.unit")" ColumnIcon="tag" Asc="unit" Desc="-unit" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var entry in entries.Items)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("warehouse.gtip")" class="primary">@entry.Code</td>
-                                    <td data-label="@Texts.Get("platform.gtip.description")">@entry.Description</td>
-                                    <td data-label="@Texts.Get("warehouse.unit")">@(entry.Unit ?? "—")</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+        <Modal Open="true" Class="wide" Title="@Texts.Get("platform.gtip.entriesTitle", selected.Name)" OnClose="CloseEntries">
+            <ChildContent>
+                <div class="list-toolbar">
+                    <form class="search" @onsubmit="() => LoadEntriesAsync(1)" @onsubmit:preventDefault>
+                        <label class="visually-hidden" for="gtip-search">@Texts.Get("platform.gtip.search")</label>
+                        <input id="gtip-search" class="form-control" type="search" placeholder="@Texts.Get("platform.gtip.searchPlaceholder")" @bind="search" />
+                        <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
+                    </form>
                 </div>
-                <Pager PageSizeChoice="true" Page="entries.Page" PageSize="entries.PageSize" TotalCount="entries.TotalCount" PageChanged="LoadEntriesAsync" />
-            }
-        </section>
+                @if (entries is null)
+                {
+                    <LoadingState Kind="LoadingKind.Table" />
+                }
+                else if (entries.Items.Count == 0)
+                {
+                    <EmptyState Compact="true" Title="@Texts.Get("platform.gtip.noMatch")" />
+                }
+                else
+                {
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("platform.gtip.entriesCaption")</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col"><SortHeader Label="@Texts.Get("warehouse.gtip")" ColumnIcon="hash" Asc="code" Desc="-code" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
+                                    <th scope="col"><SortHeader Label="@Texts.Get("platform.gtip.description")" ColumnIcon="type" Asc="description" Desc="-description" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
+                                    <th scope="col"><SortHeader Label="@Texts.Get("warehouse.unit")" ColumnIcon="tag" Asc="unit" Desc="-unit" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in entries.Items)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("warehouse.gtip")" class="primary">@entry.Code</td>
+                                        <td data-label="@Texts.Get("platform.gtip.description")">@entry.Description</td>
+                                        <td data-label="@Texts.Get("warehouse.unit")">@(entry.Unit ?? "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <Pager PageSizeChoice="true" Page="entries.Page" PageSize="entries.PageSize" TotalCount="entries.TotalCount" PageChanged="LoadEntriesAsync" />
+                }
+            </ChildContent>
+        </Modal>
     }
 </PlatformGate>
 
@@ -246,6 +256,7 @@
     private string? notice;
     private bool failed;
     private bool busy;
+    private bool uploading;
     private int inputKey;
     private string name = string.Empty;
     private DateTime? effectiveFrom;
@@ -310,6 +321,11 @@
         }
     }
 
+    private void StartUpload()
+    {
+        (uploading, notice) = (true, null);
+    }
+
     private async Task ImportAsync()
     {
         if (busy || bytes is null || preview is not { CanImport: true })
@@ -337,6 +353,7 @@
 
         notice = Texts.Get("platform.gtip.imported", result.Value!.Name, result.Value.EntryCount, result.Value.EffectiveFrom.ToString("dd.MM.yyyy"));
         failed = false;
+        uploading = false;
         name = string.Empty;
         effectiveFrom = null;
         bytes = null;

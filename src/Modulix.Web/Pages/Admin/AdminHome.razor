@@ -24,64 +24,102 @@
         </section>
     }
 
-    <div class="tiles">
-        @foreach (var area in Sections.Where(a => (a.Permission is null || Session.Can(a.Permission))
-                     && (a.Href != LogTabs.Route || Session.CanAny(LogTabs.Permissions))))
-        {
-            @if (area.Href is null)
-            {
-                <div class="tile is-soon" aria-disabled="true">
-                    <strong>@area.Title</strong><span>@area.Description</span>
-                </div>
-            }
-            else
-            {
-                <a class="tile" href="@area.Href"><strong>@area.Title</strong><span>@area.Description</span></a>
-            }
-        }
-    </div>
+    <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("common.sections")" Changed="_ => StateHasChanged()" />
+
+    @foreach (var group in VisibleGroups)
+    {
+        <TabPanel State="tabs" Key="@group.Key">
+            <div class="tiles">
+                @foreach (var area in group.Areas)
+                {
+                    <a class="tile" href="@area.Href"><strong>@area.Title</strong><span>@area.Description</span></a>
+                }
+            </div>
+        </TabPanel>
+    }
 
     @* Modül ayarları kendi modülünde yaşar; buradan yalnızca bağlantı verilir. *@
     @if (Navigation.ModuleSettings() is { Count: > 0 } moduleSettings)
     {
-        <h2 class="mt-4">@Texts.Get("admin.home.moduleSettings")</h2>
-        <div class="tiles">
-            @foreach (AppDefinition screen in moduleSettings)
-            {
-                <a class="tile" href="@screen.Route"><strong>@AppNames.Of(screen)</strong><span>@Texts.Get("admin.home.moduleSettingsDescription", Navigation.RootOf(screen) is { } root ? AppNames.Of(root) : null)</span></a>
-            }
-        </div>
+        <TabPanel State="tabs" Key="@ModuleTab">
+            <div class="tiles">
+                @foreach (AppDefinition screen in moduleSettings)
+                {
+                    <a class="tile" href="@screen.Route"><strong>@AppNames.Of(screen)</strong><span>@Texts.Get("admin.home.moduleSettingsDescription", Navigation.RootOf(screen) is { } root ? AppNames.Of(root) : null)</span></a>
+                }
+            </div>
+        </TabPanel>
     }
 </AuthGate>
 
 @code {
-    // Href boş olan bölümün ekranı henüz yoktur; kart "Yakında" olarak görünür.
-    // Özellik olarak tanımlıdır: metinler her okunuşta etkin dilden çözülür (ADR-0034).
-    private static (string Title, string Description, string? Permission, string? Href)[] Sections =>
+    private const string ModuleTab = "modul";
+
+    private readonly TabState tabs = new("kullanici");
+
+    // Yetkisi olmayan kart çizilmez; hiç kartı kalmayan sekme de çizilmez. İlk görünen sekme açık gelir.
+    private List<AreaGroup> VisibleGroups =>
+        [.. Groups.Select(g => g with { Areas = [.. g.Areas.Where(IsVisible)] }).Where(g => g.Areas.Count > 0)];
+
+    private IReadOnlyList<TabItem> TabItems =>
     [
-        (Texts.Get("nav.app.admin.users"), Texts.Get("admin.home.users"), CoreAccess.ManageUsers, "yonetim/kullanicilar"),
-        (Texts.Get("nav.app.admin.teams"), Texts.Get("admin.home.teams"), CoreAccess.ManageUsers, "yonetim/ekipler"),
-        (Texts.Get("nav.app.admin.business-units"), Texts.Get("admin.home.units"), CoreAccess.ManageUsers, "yonetim/departmanlar"),
-        (Texts.Get("admin.supportAccess.title"), Texts.Get("admin.home.supportAccess"), CoreAccess.ManageUsers, "yonetim/destek-erisimi"),
-        (Texts.Get("nav.app.admin.roles"), Texts.Get("admin.home.roles"), CoreAccess.ManageRoles, "yonetim/roller"),
-        (Texts.Get("nav.app.admin.companies"), Texts.Get("admin.home.companies"), CoreAccess.ManageCompanies, "yonetim/sirketler"),
-        (Texts.Get("nav.app.admin.settings"), Texts.Get("admin.home.settings"), CoreAccess.ManageSettings, "yonetim/ayarlar"),
-        (Texts.Get("nav.app.admin.usage"), Texts.Get("admin.home.usage"), CoreAccess.ManageSettings, "yonetim/kullanim"),
-        // Yönetim izinlerinden herhangi biri yeter (sayfanın kendi kapısı).
-        (Texts.Get("nav.app.admin.system-announcements"), Texts.Get("admin.home.systemAnnouncements"), null, "yonetim/sistem-duyurulari"),
-        (Texts.Get("nav.app.admin.numbering"), Texts.Get("admin.home.numbering"), CoreAccess.ManageNumbering, "yonetim/belge-numaralari"),
-        (Texts.Get("nav.app.admin.webhooks"), Texts.Get("admin.home.webhooks"), CoreAccess.ManageWebhooks, "yonetim/webhooklar"),
-        // Sekme izinlerinden herhangi biri yeter (aşağıdaki süzgeç).
-        (Texts.Get("nav.app.admin.logs"), Texts.Get("admin.home.logs"), null, LogTabs.Route),
-        (Texts.Get("nav.app.admin.approvals"), Texts.Get("admin.home.approvals"), CoreAccess.ManageApprovals, "yonetim/onay-surecleri"),
-        (Texts.Get("nav.app.templates"), Texts.Get("admin.home.templates"), CoreAccess.ManageTemplates, "yonetim/sablonlar"),
-        (Texts.Get("nav.app.email"), Texts.Get("admin.home.email"), CoreAccess.ReadEmail, "yonetim/eposta"),
-        (Texts.Get("nav.app.admin.automation"), Texts.Get("admin.home.automation"), CoreAccess.ReadAutomation, "yonetim/otomasyon"),
-        (Texts.Get("nav.app.admin.communication"), Texts.Get("admin.home.communication"), CoreAccess.ReadCommunication, "yonetim/iletisim-tercihleri"),
-        (Texts.Get("nav.app.admin.custom-fields"), Texts.Get("admin.home.customFields"), CoreAccess.ManageCustomization, "yonetim/ozel-alanlar"),
-        (Texts.Get("nav.app.admin.form-designer"), Texts.Get("admin.home.formDesigner"), CoreAccess.ManageCustomization, "yonetim/form-tasarimi"),
-        (Texts.Get("nav.app.admin.lists"), Texts.Get("admin.home.lists"), CoreAccess.ManageCustomization, "yonetim/listeler"),
-        (Texts.Get("admin.home.lookupSettingsTitle"), Texts.Get("admin.home.lookupSettings"), CoreAccess.ManageCustomization, "yonetim/alan-ve-lookup-ayarlari"),
-        (Texts.Get("nav.app.admin.sector-profile"), Texts.Get("admin.home.sectorProfile"), CoreAccess.ManageCustomization, "yonetim/sektor-profili"),
+        .. VisibleGroups.Select(g => new TabItem(g.Key, g.Title, g.Areas.Count)),
+        .. Navigation.ModuleSettings() is { Count: > 0 } settings ? [new TabItem(ModuleTab, Texts.Get("admin.home.moduleSettings"), settings.Count)] : Array.Empty<TabItem>(),
     ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (TabItems is { Count: > 0 } items && items.All(t => t.Key != tabs.Active))
+        {
+            tabs.Select(items[0].Key);
+        }
+    }
+
+    // Günlükler ekranı sekme izinlerinden herhangi biriyle açılır.
+    private bool IsVisible(Area area) =>
+        (area.Permission is null || Session.Can(area.Permission)) && (area.Href != LogTabs.Route || Session.CanAny(LogTabs.Permissions));
+
+    // Özellik olarak tanımlıdır: metinler her okunuşta etkin dilden çözülür (ADR-0034).
+    private static AreaGroup[] Groups =>
+    [
+        new("kullanici", Texts.Get("admin.home.tab.users"),
+        [
+            new(Texts.Get("nav.app.admin.users"), Texts.Get("admin.home.users"), CoreAccess.ManageUsers, "yonetim/kullanicilar"),
+            new(Texts.Get("nav.app.admin.teams"), Texts.Get("admin.home.teams"), CoreAccess.ManageUsers, "yonetim/ekipler"),
+            new(Texts.Get("nav.app.admin.business-units"), Texts.Get("admin.home.units"), CoreAccess.ManageUsers, "yonetim/departmanlar"),
+            new(Texts.Get("nav.app.admin.roles"), Texts.Get("admin.home.roles"), CoreAccess.ManageRoles, "yonetim/roller"),
+            new(Texts.Get("admin.supportAccess.title"), Texts.Get("admin.home.supportAccess"), CoreAccess.ManageUsers, "yonetim/destek-erisimi"),
+        ]),
+        new("kurulus", Texts.Get("admin.home.tab.organization"),
+        [
+            new(Texts.Get("nav.app.admin.companies"), Texts.Get("admin.home.companies"), CoreAccess.ManageCompanies, "yonetim/sirketler"),
+            new(Texts.Get("nav.app.admin.settings"), Texts.Get("admin.home.settings"), CoreAccess.ManageSettings, "yonetim/ayarlar"),
+            new(Texts.Get("nav.app.admin.sector-profile"), Texts.Get("admin.home.sectorProfile"), CoreAccess.ManageCustomization, "yonetim/sektor-profili"),
+            new(Texts.Get("nav.app.admin.usage"), Texts.Get("admin.home.usage"), CoreAccess.ManageSettings, "yonetim/kullanim"),
+            new(Texts.Get("nav.app.admin.system-announcements"), Texts.Get("admin.home.systemAnnouncements"), null, "yonetim/sistem-duyurulari"),
+            new(Texts.Get("nav.app.admin.numbering"), Texts.Get("admin.home.numbering"), CoreAccess.ManageNumbering, "yonetim/belge-numaralari"),
+        ]),
+        new("ozellestirme", Texts.Get("admin.home.tab.customization"),
+        [
+            new(Texts.Get("nav.app.admin.custom-fields"), Texts.Get("admin.home.customFields"), CoreAccess.ManageCustomization, "yonetim/ozel-alanlar"),
+            new(Texts.Get("nav.app.admin.form-designer"), Texts.Get("admin.home.formDesigner"), CoreAccess.ManageCustomization, "yonetim/form-tasarimi"),
+            new(Texts.Get("nav.app.admin.lists"), Texts.Get("admin.home.lists"), CoreAccess.ManageCustomization, "yonetim/listeler"),
+            new(Texts.Get("admin.home.lookupSettingsTitle"), Texts.Get("admin.home.lookupSettings"), CoreAccess.ManageCustomization, "yonetim/alan-ve-lookup-ayarlari"),
+            new(Texts.Get("nav.app.templates"), Texts.Get("admin.home.templates"), CoreAccess.ManageTemplates, "yonetim/sablonlar"),
+        ]),
+        new("surec", Texts.Get("admin.home.tab.processes"),
+        [
+            new(Texts.Get("nav.app.admin.approvals"), Texts.Get("admin.home.approvals"), CoreAccess.ManageApprovals, "yonetim/onay-surecleri"),
+            new(Texts.Get("nav.app.admin.automation"), Texts.Get("admin.home.automation"), CoreAccess.ReadAutomation, "yonetim/otomasyon"),
+            new(Texts.Get("nav.app.email"), Texts.Get("admin.home.email"), CoreAccess.ReadEmail, "yonetim/eposta"),
+            new(Texts.Get("nav.app.admin.communication"), Texts.Get("admin.home.communication"), CoreAccess.ReadCommunication, "yonetim/iletisim-tercihleri"),
+            new(Texts.Get("nav.app.admin.webhooks"), Texts.Get("admin.home.webhooks"), CoreAccess.ManageWebhooks, "yonetim/webhooklar"),
+            new(Texts.Get("nav.app.admin.logs"), Texts.Get("admin.home.logs"), null, LogTabs.Route),
+        ]),
+    ];
+
+    private sealed record Area(string Title, string Description, string? Permission, string Href);
+
+    private sealed record AreaGroup(string Key, string Title, IReadOnlyList<Area> Areas);
 }

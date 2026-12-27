@@ -9,19 +9,23 @@
 
     <PageHeader Title="@Texts.Get("nav.app.admin.communication")" Icon="mail" Subtitle="@Texts.Get("admin.commPrefs.intro")" />
 
-    <Notice Text="@message" Failed="@failed" />
+    @if (dialog is null)
+    {
+        <Notice Text="@message" Failed="@failed" />
+    }
 
     <div class="record-tabs-wrap">
     <div class="record-tabs" role="tablist" aria-label="@Texts.Get("common.sections")">
         <button type="button" role="tab" class="record-tab @(tab == "prefs" ? "active" : null)" aria-selected="@(tab == "prefs")" @onclick='() => SwitchAsync("prefs")'>@Texts.Get("admin.commPrefs.tab.prefs")</button>
         <button type="button" role="tab" class="record-tab @(tab == "blocks" ? "active" : null)" aria-selected="@(tab == "blocks")" @onclick='() => SwitchAsync("blocks")'>@Texts.Get("admin.commPrefs.tab.blocks")</button>
         <button type="button" role="tab" class="record-tab @(tab == "topics" ? "active" : null)" aria-selected="@(tab == "topics")" @onclick='() => SwitchAsync("topics")'>@Texts.Get("admin.commPrefs.tab.topics")</button>
+        <button type="button" role="tab" class="record-tab @(tab == "optouts" ? "active" : null)" aria-selected="@(tab == "optouts")" @onclick='() => SwitchAsync("optouts")'>@Texts.Get("admin.commPrefs.optOuts")</button>
     </div>
     </div>
 
     @if (tab == "prefs")
     {
-        <div class="filters">
+        <div class="list-toolbar">
             <label class="visually-hidden" for="p-channel">@Texts.Get("admin.commPrefs.channel")</label>
             <select id="p-channel" class="form-select form-select-sm filter-select" @bind="channel" @bind:after="() => LoadPrefsAsync(1)">
                 <option value="">@Texts.Get("marketing.allChannels")</option>
@@ -32,12 +36,17 @@
                 <option value="">@Texts.Get("common.allStatuses")</option>
                 @foreach (var st in SettingsLabels.ConsentStatuses) { <option value="@st.Key">@st.Label</option> }
             </select>
+            <form class="search" @onsubmit="() => LoadPrefsAsync(1)" @onsubmit:preventDefault>
+                <label class="visually-hidden" for="p-search">@Texts.Get("admin.commPrefs.searchAddress")</label>
+                <input id="p-search" class="form-control" type="search" placeholder="@Texts.Get("admin.commPrefs.addressPlaceholder")" @bind="address" />
+                <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
+            </form>
+            <span class="list-toolbar-spacer"></span>
+            @if (Session.Can(CoreAccess.ManageCommunication))
+            {
+                <button type="button" class="btn btn-primary" @onclick="@(() => OpenDialog("consent"))"><AppIcon Name="plus" Size="16" /> @Texts.Get("admin.commPrefs.consentTitle")</button>
+            }
         </div>
-        <form class="search" @onsubmit="() => LoadPrefsAsync(1)" @onsubmit:preventDefault>
-            <label class="visually-hidden" for="p-search">@Texts.Get("admin.commPrefs.searchAddress")</label>
-            <input id="p-search" class="form-control" type="search" placeholder="@Texts.Get("admin.commPrefs.addressPlaceholder")" @bind="address" />
-            <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
-        </form>
 
         @if (prefs is null && message is null)
         {
@@ -50,21 +59,21 @@
         else if (prefs is not null)
         {
             <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("admin.commPrefs.listed", prefs.TotalCount)</p>
-            <div class="table-responsive">
-                <table class="table table-sm">
+            <div class="table-frame">
+                <table class="table record-table">
                     <caption class="visually-hidden">@Texts.Get("nav.app.admin.communication")</caption>
                     <thead><tr><th scope="col">@Texts.Get("admin.commPrefs.channel")</th><th scope="col">@Texts.Get("admin.commPrefs.address")</th><th scope="col">@Texts.Get("marketing.purpose")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("admin.automation.source")</th><th scope="col">@Texts.Get("admin.commPrefs.changed")</th><th scope="col"><span class="visually-hidden">@Texts.Get("admin.automationRun.col.action")</span></th></tr></thead>
                     <tbody>
                     @foreach (var p in prefs.Items)
                     {
                         <tr>
-                            <td>@ChannelText(p.Channel)</td>
-                            <td>@p.Address</td>
-                            <td>@PurposeText(p.Purpose)</td>
-                            <td><span class="badge @StatusClass(p.Status)">@StatusText(p.Status)</span></td>
-                            <td>@p.Source@(string.IsNullOrWhiteSpace(p.EvidenceRef) ? null : " · " + p.EvidenceRef)</td>
-                            <td>@CrmLabels.Time(p.ChangedAt)</td>
-                            <td><button type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@(openEvents == p.Id)" @onclick="() => ToggleEventsAsync(p)">@Texts.Get("common.history.tab")</button></td>
+                            <td data-label="@Texts.Get("admin.commPrefs.channel")" class="primary">@ChannelText(p.Channel)</td>
+                            <td data-label="@Texts.Get("admin.commPrefs.address")">@p.Address</td>
+                            <td data-label="@Texts.Get("marketing.purpose")">@PurposeText(p.Purpose)</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @StatusClass(p.Status)">@StatusText(p.Status)</span></td>
+                            <td data-label="@Texts.Get("admin.automation.source")">@p.Source@(string.IsNullOrWhiteSpace(p.EvidenceRef) ? null : " · " + p.EvidenceRef)</td>
+                            <td data-label="@Texts.Get("admin.commPrefs.changed")">@CrmLabels.Time(p.ChangedAt)</td>
+                            <td class="actions"><button type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@(openEvents == p.Id)" @onclick="() => ToggleEventsAsync(p)">@Texts.Get("common.history.tab")</button></td>
                         </tr>
                         @if (openEvents == p.Id)
                         {
@@ -91,58 +100,68 @@
             <Pager Page="prefs.Page" PageSize="prefs.PageSize" TotalCount="prefs.TotalCount" PageChanged="LoadPrefsAsync" />
         }
 
-        @if (Session.Can(CoreAccess.ManageCommunication))
+        @if (dialog == "consent" && Session.Can(CoreAccess.ManageCommunication))
         {
-            <form class="record-form" novalidate @onsubmit="SaveConsentAsync" @onsubmit:preventDefault>
-                <fieldset disabled="@busy">
-                    <legend class="h6">@Texts.Get("admin.commPrefs.consentTitle")</legend>
-                    <p class="text-muted small">@Texts.Get("admin.commPrefs.consentHint")</p>
-                    <div class="form-grid">
-                        <div class="span-3">
-                            <label class="form-label" for="c-ch">@Texts.Get("admin.commPrefs.channel")</label>
-                            <select id="c-ch" class="form-select" @bind="formChannel">
-                                @foreach (var c in Channels) { <option value="@c.Key">@c.Label</option> }
-                            </select>
-                            <FieldError Field="channel" Errors="errors" />
+            <RecordDialog Message="@(failed ? message : null)">
+                <form class="record-form" novalidate @onsubmit="SaveConsentAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("admin.commPrefs.consentTitle")</h2>
+                    <fieldset disabled="@busy">
+                        <p class="text-muted small">@Texts.Get("admin.commPrefs.consentHint")</p>
+                        <div class="form-grid">
+                            <div class="span-3">
+                                <label class="form-label" for="c-ch">@Texts.Get("admin.commPrefs.channel")</label>
+                                <select id="c-ch" class="form-select" @bind="formChannel">
+                                    @foreach (var c in Channels) { <option value="@c.Key">@c.Label</option> }
+                                </select>
+                                <FieldError Field="channel" Errors="errors" />
+                            </div>
+                            <div class="span-5">
+                                <label class="form-label" for="c-addr">@Texts.Get("admin.commPrefs.address")</label>
+                                <input id="c-addr" class="form-control" maxlength="254" @bind="formAddress" />
+                                <FieldError Field="address" Errors="errors" />
+                            </div>
+                            <div class="span-2">
+                                <label class="form-label" for="c-status2">@Texts.Get("common.field.status")</label>
+                                <select id="c-status2" class="form-select" @bind="formStatus">
+                                    <option value="Granted">@Texts.Get("admin.commPrefs.granted")</option>
+                                    <option value="Denied">@SettingsLabels.ConsentStatus("Denied")</option>
+                                </select>
+                                <FieldError Field="status" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="c-evidence">@Texts.Get("admin.commPrefs.evidence")</label>
+                                <input id="c-evidence" class="form-control" maxlength="200" @bind="formEvidence" />
+                                <FieldError Field="evidenceRef" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="c-reason">@Texts.Get("admin.supportAccess.col.reason")</label>
+                                <input id="c-reason" class="form-control" maxlength="500" @bind="formReason" />
+                                <FieldError Field="reason" Errors="errors" />
+                            </div>
                         </div>
-                        <div class="span-5">
-                            <label class="form-label" for="c-addr">@Texts.Get("admin.commPrefs.address")</label>
-                            <input id="c-addr" class="form-control" maxlength="254" @bind="formAddress" />
-                            <FieldError Field="address" Errors="errors" />
-                        </div>
-                        <div class="span-2">
-                            <label class="form-label" for="c-status2">@Texts.Get("common.field.status")</label>
-                            <select id="c-status2" class="form-select" @bind="formStatus">
-                                <option value="Granted">@Texts.Get("admin.commPrefs.granted")</option>
-                                <option value="Denied">@SettingsLabels.ConsentStatus("Denied")</option>
-                            </select>
-                            <FieldError Field="status" Errors="errors" />
-                        </div>
-                        <div class="span-6">
-                            <label class="form-label" for="c-evidence">@Texts.Get("admin.commPrefs.evidence")</label>
-                            <input id="c-evidence" class="form-control" maxlength="200" @bind="formEvidence" />
-                            <FieldError Field="evidenceRef" Errors="errors" />
-                        </div>
-                        <div class="span-6">
-                            <label class="form-label" for="c-reason">@Texts.Get("admin.supportAccess.col.reason")</label>
-                            <input id="c-reason" class="form-control" maxlength="500" @bind="formReason" />
-                            <FieldError Field="reason" Errors="errors" />
-                        </div>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => dialog = null">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(formAddress))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                     </div>
-                </fieldset>
-                <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(formAddress))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button></div>
-            </form>
+                </form>
+            </RecordDialog>
         }
     }
     else if (tab == "blocks")
     {
-        <div class="filters">
+        <div class="list-toolbar">
             <label class="visually-hidden" for="b-active">@Texts.Get("common.field.status")</label>
             <select id="b-active" class="form-select form-select-sm filter-select" @bind="blockActive" @bind:after="() => LoadBlocksAsync(1)">
                 <option value="">@Texts.Get("admin.subProfiles.all")</option>
                 <option value="true">@Texts.Get("admin.commPrefs.activeBlocks")</option>
                 <option value="false">@Texts.Get("admin.commPrefs.pastBlocks")</option>
             </select>
+            <span class="list-toolbar-spacer"></span>
+            @if (Session.Can(CoreAccess.SuppressCommunication))
+            {
+                <button type="button" class="btn btn-primary" @onclick="@(() => OpenDialog("block"))"><AppIcon Name="plus" Size="16" /> @Texts.Get("admin.commPrefs.blockTitle")</button>
+            }
         </div>
 
         @if (blocks is null && message is null)
@@ -155,21 +174,21 @@
         }
         else if (blocks is not null)
         {
-            <div class="table-responsive">
-                <table class="table table-sm">
+            <div class="table-frame">
+                <table class="table record-table">
                     <caption class="visually-hidden">@Texts.Get("admin.commPrefs.tab.blocks")</caption>
                     <thead><tr><th scope="col">@Texts.Get("admin.commPrefs.channel")</th><th scope="col">@Texts.Get("admin.commPrefs.address")</th><th scope="col">@Texts.Get("marketing.col.reason")</th><th scope="col">@Texts.Get("admin.supportAccess.col.start")</th><th scope="col">@Texts.Get("admin.supportAccess.col.end")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col"><span class="visually-hidden">@Texts.Get("admin.automationRun.col.action")</span></th></tr></thead>
                     <tbody>
                     @foreach (var b in blocks.Items)
                     {
                         <tr>
-                            <td>@ChannelText(b.Channel)</td>
-                            <td>@b.Address</td>
-                            <td>@ReasonText(b.Reason)@(string.IsNullOrWhiteSpace(b.Note) ? null : " · " + b.Note)</td>
-                            <td>@CrmLabels.Time(b.StartsAt)</td>
-                            <td>@(b.EndsAt is { } end ? CrmLabels.Time(end) : Texts.Get("admin.commPrefs.noEnd"))</td>
-                            <td>@(b.LiftedAt is not null ? Texts.Get("admin.commPrefs.lifted") + (string.IsNullOrWhiteSpace(b.LiftReason) ? null : " · " + b.LiftReason) : b.IsActive ? Texts.Get("admin.customFields.active") : Texts.Get("admin.supportAccess.state.expired"))</td>
-                            <td>
+                            <td data-label="@Texts.Get("admin.commPrefs.channel")" class="primary">@ChannelText(b.Channel)</td>
+                            <td data-label="@Texts.Get("admin.commPrefs.address")">@b.Address</td>
+                            <td data-label="@Texts.Get("marketing.col.reason")">@ReasonText(b.Reason)@(string.IsNullOrWhiteSpace(b.Note) ? null : " · " + b.Note)</td>
+                            <td data-label="@Texts.Get("admin.supportAccess.col.start")">@CrmLabels.Time(b.StartsAt)</td>
+                            <td data-label="@Texts.Get("admin.supportAccess.col.end")">@(b.EndsAt is { } end ? CrmLabels.Time(end) : Texts.Get("admin.commPrefs.noEnd"))</td>
+                            <td data-label="@Texts.Get("common.field.status")">@(b.LiftedAt is not null ? Texts.Get("admin.commPrefs.lifted") + (string.IsNullOrWhiteSpace(b.LiftReason) ? null : " · " + b.LiftReason) : b.IsActive ? Texts.Get("admin.customFields.active") : Texts.Get("admin.supportAccess.state.expired"))</td>
+                            <td class="actions">
                                 @if (b.IsActive && Session.Can(CoreAccess.SuppressCommunication))
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => AskLift(b)">@Texts.Get("admin.commPrefs.lift")</button>
@@ -196,48 +215,60 @@
             <Pager Page="blocks.Page" PageSize="blocks.PageSize" TotalCount="blocks.TotalCount" PageChanged="LoadBlocksAsync" />
         }
 
-        @if (Session.Can(CoreAccess.SuppressCommunication))
+        @if (dialog == "block" && Session.Can(CoreAccess.SuppressCommunication))
         {
-            <form class="record-form" novalidate @onsubmit="AddBlockAsync" @onsubmit:preventDefault>
-                <fieldset disabled="@busy">
-                    <legend class="h6">@Texts.Get("admin.commPrefs.blockTitle")</legend>
-                    <p class="text-muted small">@Texts.Get("admin.commPrefs.blockHint")</p>
-                    <div class="form-grid">
-                        <div class="span-3">
-                            <label class="form-label" for="s-ch">@Texts.Get("admin.commPrefs.channel")</label>
-                            <select id="s-ch" class="form-select" @bind="blockChannel">
-                                @foreach (var c in Channels) { <option value="@c.Key">@c.Label</option> }
-                            </select>
-                            <FieldError Field="channel" Errors="errors" />
+            <RecordDialog Message="@(failed ? message : null)">
+                <form class="record-form" novalidate @onsubmit="AddBlockAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("admin.commPrefs.blockTitle")</h2>
+                    <fieldset disabled="@busy">
+                        <p class="text-muted small">@Texts.Get("admin.commPrefs.blockHint")</p>
+                        <div class="form-grid">
+                            <div class="span-3">
+                                <label class="form-label" for="s-ch">@Texts.Get("admin.commPrefs.channel")</label>
+                                <select id="s-ch" class="form-select" @bind="blockChannel">
+                                    @foreach (var c in Channels) { <option value="@c.Key">@c.Label</option> }
+                                </select>
+                                <FieldError Field="channel" Errors="errors" />
+                            </div>
+                            <div class="span-5">
+                                <label class="form-label" for="s-addr">@Texts.Get("admin.commPrefs.address")</label>
+                                <input id="s-addr" class="form-control" maxlength="254" @bind="blockAddress" />
+                                <FieldError Field="address" Errors="errors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="s-reason">@Texts.Get("marketing.col.reason")</label>
+                                <select id="s-reason" class="form-select" @bind="blockReason">
+                                    @foreach (var r in SettingsLabels.SuppressionReasons) { <option value="@r.Key">@r.Label</option> }
+                                </select>
+                                <FieldError Field="reason" Errors="errors" />
+                            </div>
+                            <div class="span-12">
+                                <label class="form-label" for="s-note">@Texts.Get("admin.commPrefs.note")</label>
+                                <input id="s-note" class="form-control" maxlength="500" @bind="blockNote" />
+                                <FieldError Field="note" Errors="errors" />
+                            </div>
                         </div>
-                        <div class="span-5">
-                            <label class="form-label" for="s-addr">@Texts.Get("admin.commPrefs.address")</label>
-                            <input id="s-addr" class="form-control" maxlength="254" @bind="blockAddress" />
-                            <FieldError Field="address" Errors="errors" />
-                        </div>
-                        <div class="span-4">
-                            <label class="form-label" for="s-reason">@Texts.Get("marketing.col.reason")</label>
-                            <select id="s-reason" class="form-select" @bind="blockReason">
-                                @foreach (var r in SettingsLabels.SuppressionReasons) { <option value="@r.Key">@r.Label</option> }
-                            </select>
-                            <FieldError Field="reason" Errors="errors" />
-                        </div>
-                        <div class="span-12">
-                            <label class="form-label" for="s-note">@Texts.Get("admin.commPrefs.note")</label>
-                            <input id="s-note" class="form-control" maxlength="500" @bind="blockNote" />
-                            <FieldError Field="note" Errors="errors" />
-                        </div>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => dialog = null">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(blockAddress))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("admin.commPrefs.block")</button>
                     </div>
-                </fieldset>
-                <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(blockAddress))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("admin.commPrefs.block")</button></div>
-            </form>
+                </form>
+            </RecordDialog>
         }
     }
-    else
+    else if (tab == "topics")
     {
         <p class="text-muted">
             @Texts.Get("admin.commPrefs.topicsIntro")
         </p>
+        <div class="list-toolbar">
+            <span class="list-toolbar-spacer"></span>
+            @if (Session.Can(CoreAccess.ManageCommunication))
+            {
+                <button type="button" class="btn btn-primary" @onclick="@(() => OpenDialog("topic"))"><AppIcon Name="plus" Size="16" /> @Texts.Get("admin.commPrefs.addTopic")</button>
+            }
+        </div>
 
         @if (topics is null && message is null)
         {
@@ -249,18 +280,18 @@
         }
         else if (topics is not null)
         {
-            <div class="table-responsive">
-                <table class="table table-sm">
+            <div class="table-frame">
+                <table class="table record-table">
                     <caption class="visually-hidden">@Texts.Get("admin.commPrefs.tab.topics")</caption>
                     <thead><tr><th scope="col">@Texts.Get("admin.commPrefs.key")</th><th scope="col">@Texts.Get("common.field.name")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col"><span class="visually-hidden">@Texts.Get("admin.automationRun.col.action")</span></th></tr></thead>
                     <tbody>
                     @foreach (var t in topics)
                     {
                         <tr>
-                            <td><code>@t.Key</code></td>
-                            <td>@t.Name</td>
-                            <td><span class="badge @(t.IsActive ? "text-bg-success" : "text-bg-secondary")">@(t.IsActive ? Texts.Get("two-factor.on") : Texts.Get("two-factor.off"))</span></td>
-                            <td>
+                            <td data-label="@Texts.Get("admin.commPrefs.key")" class="primary"><code>@t.Key</code></td>
+                            <td data-label="@Texts.Get("common.field.name")">@t.Name</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @(t.IsActive ? "text-bg-success" : "text-bg-secondary")">@(t.IsActive ? Texts.Get("two-factor.on") : Texts.Get("two-factor.off"))</span></td>
+                            <td class="actions">
                                 @if (Session.Can(CoreAccess.ManageCommunication))
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => ToggleTopicAsync(t)">@(t.IsActive ? Texts.Get("common.close") : Texts.Get("common.open"))</button>
@@ -273,36 +304,48 @@
             </div>
         }
 
-        @if (Session.Can(CoreAccess.ManageCommunication))
+        @if (dialog == "topic" && Session.Can(CoreAccess.ManageCommunication))
         {
-            <form class="record-form" novalidate @onsubmit="SaveTopicAsync" @onsubmit:preventDefault>
-                <fieldset disabled="@busy">
-                    <legend class="h6">@Texts.Get("admin.commPrefs.addTopic")</legend>
-                    <p class="text-muted small">@Texts.Get("admin.commPrefs.topicHint")</p>
-                    <div class="form-grid">
-                        <div class="span-4">
-                            <label class="form-label" for="t-key">@Texts.Get("admin.commPrefs.key")</label>
-                            <input id="t-key" class="form-control" maxlength="40" @bind="topicKey" />
-                            <FieldError Field="key" Errors="errors" />
+            <RecordDialog Message="@(failed ? message : null)">
+                <form class="record-form" novalidate @onsubmit="SaveTopicAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("admin.commPrefs.addTopic")</h2>
+                    <fieldset disabled="@busy">
+                        <p class="text-muted small">@Texts.Get("admin.commPrefs.topicHint")</p>
+                        <div class="form-grid">
+                            <div class="span-4">
+                                <label class="form-label" for="t-key">@Texts.Get("admin.commPrefs.key")</label>
+                                <input id="t-key" class="form-control" maxlength="40" @bind="topicKey" />
+                                <FieldError Field="key" Errors="errors" />
+                            </div>
+                            <div class="span-8">
+                                <label class="form-label" for="t-name">@Texts.Get("common.field.name")</label>
+                                <input id="t-name" class="form-control" maxlength="100" @bind="topicName" />
+                                <FieldError Field="name" Errors="errors" />
+                            </div>
                         </div>
-                        <div class="span-8">
-                            <label class="form-label" for="t-name">@Texts.Get("common.field.name")</label>
-                            <input id="t-name" class="form-control" maxlength="100" @bind="topicName" />
-                            <FieldError Field="name" Errors="errors" />
-                        </div>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => dialog = null">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(topicKey) || string.IsNullOrWhiteSpace(topicName))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                     </div>
-                </fieldset>
-                <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(topicKey) || string.IsNullOrWhiteSpace(topicName))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button></div>
-            </form>
+                </form>
+            </RecordDialog>
         }
 
-        <h2 class="h6 mt-4">@Texts.Get("admin.commPrefs.optOuts")</h2>
-        <div class="filters">
+    }
+    else
+    {
+        <div class="list-toolbar">
             <label class="visually-hidden" for="tp-topic">@Texts.Get("admin.commPrefs.topic")</label>
             <select id="tp-topic" class="form-select form-select-sm filter-select" @bind="topicFilter" @bind:after="() => LoadTopicPrefsAsync(1)">
                 <option value="">@Texts.Get("admin.commPrefs.allTopics")</option>
                 @foreach (var t in topics ?? []) { <option value="@t.Key">@t.Name</option> }
             </select>
+            <span class="list-toolbar-spacer"></span>
+            @if (Session.Can(CoreAccess.ManageCommunication) && topics is { Count: > 0 })
+            {
+                <button type="button" class="btn btn-primary" @onclick="@(() => OpenDialog("optout"))"><AppIcon Name="plus" Size="16" /> @Texts.Get("admin.commPrefs.optOutTitle")</button>
+            }
         </div>
         @if (topicPrefs is null && message is null)
         {
@@ -314,20 +357,20 @@
         }
         else if (topicPrefs is not null)
         {
-            <div class="table-responsive">
-                <table class="table table-sm">
+            <div class="table-frame">
+                <table class="table record-table">
                     <caption class="visually-hidden">@Texts.Get("admin.commPrefs.topicPrefs")</caption>
                     <thead><tr><th scope="col">@Texts.Get("admin.commPrefs.channel")</th><th scope="col">@Texts.Get("admin.commPrefs.address")</th><th scope="col">@Texts.Get("admin.commPrefs.topic")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("admin.automation.source")</th><th scope="col">@Texts.Get("admin.commPrefs.changed")</th></tr></thead>
                     <tbody>
                     @foreach (var p in topicPrefs.Items)
                     {
                         <tr>
-                            <td>@ChannelText(p.Channel)</td>
-                            <td>@p.Address</td>
-                            <td>@TopicName(p.TopicKey)</td>
-                            <td><span class="badge @(p.OptedOut ? "text-bg-danger" : "text-bg-success")">@(p.OptedOut ? Texts.Get("admin.commPrefs.optedOut") : Texts.Get("admin.commPrefs.inTopic"))</span></td>
-                            <td>@p.Source</td>
-                            <td>@CrmLabels.Time(p.ChangedAt)</td>
+                            <td data-label="@Texts.Get("admin.commPrefs.channel")" class="primary">@ChannelText(p.Channel)</td>
+                            <td data-label="@Texts.Get("admin.commPrefs.address")">@p.Address</td>
+                            <td data-label="@Texts.Get("admin.commPrefs.topic")">@TopicName(p.TopicKey)</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @(p.OptedOut ? "text-bg-danger" : "text-bg-success")">@(p.OptedOut ? Texts.Get("admin.commPrefs.optedOut") : Texts.Get("admin.commPrefs.inTopic"))</span></td>
+                            <td data-label="@Texts.Get("admin.automation.source")">@p.Source</td>
+                            <td data-label="@Texts.Get("admin.commPrefs.changed")">@CrmLabels.Time(p.ChangedAt)</td>
                         </tr>
                     }
                     </tbody>
@@ -336,44 +379,49 @@
             <Pager Page="topicPrefs.Page" PageSize="topicPrefs.PageSize" TotalCount="topicPrefs.TotalCount" PageChanged="LoadTopicPrefsAsync" />
         }
 
-        @if (Session.Can(CoreAccess.ManageCommunication) && topics is { Count: > 0 })
+        @if (dialog == "optout" && Session.Can(CoreAccess.ManageCommunication) && topics is { Count: > 0 })
         {
-            <form class="record-form" novalidate @onsubmit="SaveTopicPrefAsync" @onsubmit:preventDefault>
-                <fieldset disabled="@busy">
-                    <legend class="h6">@Texts.Get("admin.commPrefs.optOutTitle")</legend>
-                    <p class="text-muted small">@Texts.Get("admin.commPrefs.optOutHint")</p>
-                    <div class="form-grid">
-                        <div class="span-3">
-                            <label class="form-label" for="tp-ch">@Texts.Get("admin.commPrefs.channel")</label>
-                            <select id="tp-ch" class="form-select" @bind="tpChannel">
-                                @foreach (var c in Channels) { <option value="@c.Key">@c.Label</option> }
-                            </select>
-                            <FieldError Field="channel" Errors="errors" />
+            <RecordDialog Message="@(failed ? message : null)">
+                <form class="record-form" novalidate @onsubmit="SaveTopicPrefAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("admin.commPrefs.optOutTitle")</h2>
+                    <fieldset disabled="@busy">
+                        <p class="text-muted small">@Texts.Get("admin.commPrefs.optOutHint")</p>
+                        <div class="form-grid">
+                            <div class="span-3">
+                                <label class="form-label" for="tp-ch">@Texts.Get("admin.commPrefs.channel")</label>
+                                <select id="tp-ch" class="form-select" @bind="tpChannel">
+                                    @foreach (var c in Channels) { <option value="@c.Key">@c.Label</option> }
+                                </select>
+                                <FieldError Field="channel" Errors="errors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="tp-addr">@Texts.Get("admin.commPrefs.address")</label>
+                                <input id="tp-addr" class="form-control" maxlength="254" @bind="tpAddress" />
+                                <FieldError Field="address" Errors="errors" />
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="tp-key">@Texts.Get("admin.commPrefs.topic")</label>
+                                <select id="tp-key" class="form-select" @bind="tpTopic">
+                                    <option value="">@Texts.Get("support.choose")</option>
+                                    @foreach (var t in topics) { <option value="@t.Key">@t.Name</option> }
+                                </select>
+                                <FieldError Field="topicKey" Errors="errors" />
+                            </div>
+                            <div class="span-2">
+                                <label class="form-label" for="tp-out">@Texts.Get("common.field.status")</label>
+                                <select id="tp-out" class="form-select" @bind="tpOptedOut">
+                                    <option value="true">@Texts.Get("admin.commPrefs.optedOut")</option>
+                                    <option value="false">@Texts.Get("admin.commPrefs.optedIn")</option>
+                                </select>
+                            </div>
                         </div>
-                        <div class="span-4">
-                            <label class="form-label" for="tp-addr">@Texts.Get("admin.commPrefs.address")</label>
-                            <input id="tp-addr" class="form-control" maxlength="254" @bind="tpAddress" />
-                            <FieldError Field="address" Errors="errors" />
-                        </div>
-                        <div class="span-3">
-                            <label class="form-label" for="tp-key">@Texts.Get("admin.commPrefs.topic")</label>
-                            <select id="tp-key" class="form-select" @bind="tpTopic">
-                                <option value="">@Texts.Get("support.choose")</option>
-                                @foreach (var t in topics) { <option value="@t.Key">@t.Name</option> }
-                            </select>
-                            <FieldError Field="topicKey" Errors="errors" />
-                        </div>
-                        <div class="span-2">
-                            <label class="form-label" for="tp-out">@Texts.Get("common.field.status")</label>
-                            <select id="tp-out" class="form-select" @bind="tpOptedOut">
-                                <option value="true">@Texts.Get("admin.commPrefs.optedOut")</option>
-                                <option value="false">@Texts.Get("admin.commPrefs.optedIn")</option>
-                            </select>
-                        </div>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => dialog = null">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(tpAddress) || tpTopic.Length == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                     </div>
-                </fieldset>
-                <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(tpAddress) || tpTopic.Length == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button></div>
-            </form>
+                </form>
+            </RecordDialog>
         }
     }
 </AuthGate>
@@ -411,6 +459,7 @@
     private string tpTopic = string.Empty;
     private string tpOptedOut = "true";
     private string? message;
+    private string? dialog;
     private bool failed;
     private bool busy;
     private IReadOnlyDictionary<string, string[]>? errors;
@@ -424,11 +473,17 @@
     private async Task SwitchAsync(string next)
     {
         tab = next;
+        dialog = null;
         message = null;
         errors = null;
         if (next == "prefs") { await LoadPrefsAsync(1); }
         else if (next == "blocks") { await LoadBlocksAsync(1); }
         else { await LoadTopicsAsync(); await LoadTopicPrefsAsync(1); }
+    }
+
+    private void OpenDialog(string key)
+    {
+        (dialog, message, errors) = (key, null, null);
     }
 
     private async Task LoadTopicsAsync()
@@ -452,6 +507,7 @@
         busy = false;
         if (result.IsSuccess)
         {
+            dialog = null;
             topicKey = string.Empty; topicName = string.Empty;
             await LoadTopicsAsync();
             Report(Texts.Get("admin.commPrefs.topicSaved"), false);
@@ -488,6 +544,7 @@
         busy = false;
         if (result.IsSuccess)
         {
+            dialog = null;
             tpAddress = string.Empty;
             await LoadTopicPrefsAsync(1);
             Report(Texts.Get("admin.commPrefs.topicPrefSaved"), false);
@@ -537,6 +594,7 @@
         busy = false;
         if (result.IsSuccess)
         {
+            dialog = null;
             formAddress = string.Empty; formEvidence = string.Empty; formReason = string.Empty;
             Report(Texts.Get("admin.commPrefs.prefSaved"), false);
             await LoadPrefsAsync(1);
@@ -557,6 +615,7 @@
         busy = false;
         if (result.IsSuccess)
         {
+            dialog = null;
             blockAddress = string.Empty; blockNote = string.Empty;
             Report(Texts.Get("admin.commPrefs.blocked"), false);
             await LoadBlocksAsync(1);

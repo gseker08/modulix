@@ -83,27 +83,29 @@
         }
         else
         {
-            <table class="table record-table">
-                <thead><tr><th>@Texts.Get("crm.products.col.code")</th><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("crm.taxAndRates.col.rate")</th><th>@Texts.Get("crm.priceLists.col.period")</th><th>@Texts.Get("common.field.status")</th><th></th></tr></thead>
-                <tbody>
-                    @foreach (var tax in taxes)
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("crm.products.col.code")" class="primary">@tax.Code</td>
-                            <td data-label="@Texts.Get("common.field.name")">@tax.Name</td>
-                            <td data-label="@Texts.Get("crm.taxAndRates.col.rate")">%@tax.RatePercent</td>
-                            <td data-label="@Texts.Get("crm.priceLists.col.period")">@tax.ValidFrom.ToString("yyyy-MM-dd") → @(tax.ValidTo?.ToString("yyyy-MM-dd") ?? Texts.Get("crm.taxAndRates.openEnded"))</td>
-                            <td data-label="@Texts.Get("common.field.status")">@(tax.IsActive ? Texts.Get("common.active") : Texts.Get("common.inactive"))</td>
-                            <td class="actions">
-                                @if (Session.Can(CrmAccess.PricesWrite))
-                                {
-                                    <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditTax(tax)">@Texts.Get("common.edit")</button>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <thead><tr><th>@Texts.Get("crm.products.col.code")</th><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("crm.taxAndRates.col.rate")</th><th>@Texts.Get("crm.priceLists.col.period")</th><th>@Texts.Get("common.field.status")</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var tax in taxes)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("crm.products.col.code")" class="primary">@tax.Code</td>
+                                <td data-label="@Texts.Get("common.field.name")">@tax.Name</td>
+                                <td data-label="@Texts.Get("crm.taxAndRates.col.rate")">%@tax.RatePercent</td>
+                                <td data-label="@Texts.Get("crm.priceLists.col.period")">@tax.ValidFrom.ToString("yyyy-MM-dd") → @(tax.ValidTo?.ToString("yyyy-MM-dd") ?? Texts.Get("crm.taxAndRates.openEnded"))</td>
+                                <td data-label="@Texts.Get("common.field.status")">@(tax.IsActive ? Texts.Get("common.active") : Texts.Get("common.inactive"))</td>
+                                <td class="actions">
+                                    @if (Session.Can(CrmAccess.PricesWrite))
+                                    {
+                                        <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditTax(tax)">@Texts.Get("common.edit")</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </section>
 </AuthGate>
