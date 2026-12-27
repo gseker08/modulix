@@ -196,6 +196,12 @@ public sealed class AppNavigation(SessionState session)
 
         foreach (AppDefinition hosted in AppCatalog.All.Where(a => a.ParentId is null && a.HostId == rootId && visible(a)))
         {
+            // Kendi route'u olan tek ekranlı uygulama (ör. Şablonlar) ev sahibinin menüsünde kendisi satır olur.
+            if (hosted is { Route: not null, Hosted: { } own })
+            {
+                entries.Add(new MenuEntry(hosted, AppNames.MenuNameOf(hosted), own.Group, own.Order, own.Route));
+            }
+
             foreach (AppDefinition child in Children(hosted.Id, visible).Where(c => c.Hosted is { ParentEntryId: null }))
             {
                 HostPlacement place = child.Hosted!;
@@ -207,14 +213,14 @@ public sealed class AppNavigation(SessionState session)
     }
 
     /// <summary>
-    /// Görünür ana uygulamalar. Erişilebilir ekranı ya da kendi giriş ekranı olmayan boş modül listelenmez; menüsü
-    /// görünür bir ev sahibinin (ör. CRM) içinde gösterilen uygulama ayrı listelenmez. Rol düzenindeki uygulama sırası (<c>app.&lt;uygulama&gt;</c> satırı)
+    /// Görünür ana uygulamalar. Erişilebilir ekranı ya da kendi giriş ekranı olmayan boş modül listelenmez; kendi giriş
+    /// ekranı olmayıp menüsü görünür bir ev sahibinin (ör. CRM) içinde gösterilen uygulama ayrı listelenmez. Rol düzenindeki uygulama sırası (<c>app.&lt;uygulama&gt;</c> satırı)
     /// grubu içinde uygulanır (<see cref="MenuLayoutRules.OrderApps"/>).
     /// </summary>
     public IReadOnlyList<AppDefinition> Roots() =>
         MenuLayoutRules.OrderApps(
             [.. AppCatalog.All
-                .Where(a => a.ParentId is null && IsVisible(a) && (a.Route is not null || CatalogEntries(a.Id, IsVisible).Count > 0) && HostOf(a) is null)
+                .Where(a => a.ParentId is null && IsVisible(a) && (a.Route is not null || CatalogEntries(a.Id, IsVisible).Count > 0) && (a.Route is not null || HostOf(a) is null))
                 .OrderBy(a => a.Order)],
             session.Access?.MenuLayout);
 

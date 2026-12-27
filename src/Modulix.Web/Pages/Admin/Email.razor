@@ -11,6 +11,8 @@
 @* Firma e-posta yönetimi (ADR-0067 d1): gönderen kimliği, gönderim özeti ve gönderim kayıtları. Okuma core.email.read, yazma core.email.manage
    ister (sunucuda denetlenir; düğmeleri gizlemek yetki değildir). Kayıt listesi sunucu tarafında aranır, sıralanır ve sayfalanır; e-posta gövdesi hiçbir yerde yoktur. *@
 <AuthGate AnyPermission="@AllowedPermissions">
+    <AdminBackLink />
+
     <PageHeader Title="@Texts.Get("emailadmin.title")" Icon="arrow-left-right" Subtitle="@Texts.Get("emailadmin.subtitle")" />
 
     <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTabAsync" Label="@Texts.Get("emailadmin.views")" />

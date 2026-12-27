@@ -82,6 +82,78 @@ public class AppNavigationTests
         Assert.Single(AppCatalog.All, a => a.Route == "yonetim/eposta");
     }
 
+    private static readonly string[] AdminHosted = [AppCatalog.Templates, AppCatalog.Email, AppCatalog.DataManagement, AppCatalog.SystemJobs];
+
+    private static string[] AdminHostedPermissions =>
+        [CoreAccess.ManageUsers, CoreAccess.ReadTemplates, CoreAccess.ReadEmail, CrmAccess.DuplicateRulesRead, CoreAccess.ReadJobs];
+
+    [Theory]
+    [InlineData("yonetim/sablonlar", AppCatalog.Templates)]
+    [InlineData("yonetim/sablonlar/yeni", AppCatalog.Templates)]
+    [InlineData("yonetim/eposta", AppCatalog.Email)]
+    [InlineData("yonetim/veri", AppCatalog.DataManagement)]
+    [InlineData("yonetim/sistem-isleri", AppCatalog.SystemJobs)]
+    public void Yonetimi_goren_kullanicida_tek_ekranli_uygulama_Yonetim_menusunde_acilir(string route, string appId)
+    {
+        var nav = Nav([CrmAccess.ModuleKey], AdminHostedPermissions);
+
+        var menu = nav.Context(route)!;
+
+        Assert.Equal((AppCatalog.Admin, appId), (menu.Root.Id, menu.Active.Id));
+        Assert.Equal(AdminHosted, menu.Sections.SelectMany(s => s.Entries).Select(e => e.App.Id).Where(AdminHosted.Contains));
+    }
+
+    [Fact]
+    public void Yonetimi_gormeyen_kullanicida_Sablonlar_ayri_uygulama_kalir()
+    {
+        var nav = Nav([], [CoreAccess.ReadTemplates]);
+
+        var menu = nav.Context("yonetim/sablonlar")!;
+
+        Assert.Equal((AppCatalog.Templates, AppCatalog.Templates), (menu.Root.Id, menu.Active.Id));
+        Assert.DoesNotContain(nav.Roots(), r => r.Id == AppCatalog.Admin);
+    }
+
+    [Fact]
+    public void Ekran_izni_olmayan_yoneticinin_Yonetim_menusunde_o_satir_yoktur()
+    {
+        // Yetki: Yönetim'i görmek barındırılan ekranları açmaz; her satır kendi izniyle süzülür.
+        var ids = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageUsers]).MenuEntries(AppCatalog.Admin).Select(e => e.App.Id).ToList();
+
+        Assert.Contains("admin.users", ids);
+        Assert.DoesNotContain(ids, AdminHosted.Contains);
+    }
+
+    [Fact]
+    public void Veri_yonetimi_CRM_kapali_firmada_Yonetim_menusunde_yoktur()
+    {
+        // Tenant izolasyonu: satır etkin firmanın açık modüllerine göre süzülür.
+        var ids = Nav([], AdminHostedPermissions).MenuEntries(AppCatalog.Admin).Select(e => e.App.Id).ToList();
+
+        Assert.Contains(AppCatalog.Templates, ids);
+        Assert.DoesNotContain(AppCatalog.DataManagement, ids);
+    }
+
+    [Fact]
+    public void Barindirilan_tek_ekranli_uygulamalar_panelde_ayri_kart_kalir()
+    {
+        var roots = Nav([CrmAccess.ModuleKey, ContractsAccess.ModuleKey], [.. AdminHostedPermissions, CrmAccess.CompaniesRead, ContractsAccess.ContractsRead])
+            .Roots().Select(r => r.Id).ToList();
+
+        Assert.All(AdminHosted, id => Assert.Contains(id, roots));
+        Assert.DoesNotContain(AppCatalog.Contracts, roots);
+    }
+
+    [Fact]
+    public void Rol_menu_duzeninde_barindirilan_ekranlar_Yonetim_altinda_tek_kez_listelenir()
+    {
+        var menus = Nav([CrmAccess.ModuleKey], [CoreAccess.ManageRoles]).EditableMenus();
+
+        var admin = menus.Single(m => m.Root.Id == AppCatalog.Admin);
+        Assert.Equal(AdminHosted, admin.Sections.SelectMany(s => s.Entries).Select(e => e.App.Id).Where(AdminHosted.Contains));
+        Assert.DoesNotContain(menus, m => AdminHosted.Contains(m.Root.Id));
+    }
+
     [Fact]
     public void Roots_list_only_enabled_apps_the_user_can_reach()
     {
@@ -668,10 +740,18 @@ public class AppNavigationTests
 
             if (app.Hosted is { } hosted)
             {
-                Assert.True(groupIds.Contains(hosted.Group), $"{app.Id}: tanımsız ev sahibi grubu {hosted.Group}");
+                Assert.True(hosted.Group is null || groupIds.Contains(hosted.Group), $"{app.Id}: tanımsız ev sahibi grubu {hosted.Group}");
                 Assert.True(hosted.ParentEntryId is null || AppCatalog.All.Any(a => a.Id == hosted.ParentEntryId), $"{app.Id}: tanımsız üst satır {hosted.ParentEntryId}");
-                var root = AppCatalog.All.Single(a => a.Id == app.ParentId);
-                Assert.NotNull(root.HostId);
+                if (app.ParentId is null)
+                {
+                    // Kökün kendisi ev sahibinin menüsünde satır oluyorsa ev sahibi ve route'u tanımlı olmalı.
+                    Assert.NotNull(app.HostId);
+                    Assert.NotNull(app.Route);
+                }
+                else
+                {
+                    Assert.NotNull(AppCatalog.All.Single(a => a.Id == app.ParentId).HostId);
+                }
             }
 
             if (app.HostId is not null)

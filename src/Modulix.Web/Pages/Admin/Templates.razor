@@ -11,6 +11,8 @@
 @* E-posta şablonları (ADR-0066): GET /api/templates/ görünür şablonların hepsini döndürür (en çok 500); arama, süzgeç, sıralama ve sayfalama istemcidedir.
    İkinci sekme E-posta imzalarıdır (SignaturePanel). Okuma core.templates.read ister; kuruluş/ekip şablonunu yazmak core.templates.manage (sunucuda denetlenir). *@
 <AuthGate AnyPermission="@AllowedPermissions">
+    <AdminBackLink />
+
     <PageHeader Title="@Texts.Get("templates.title")" Icon="mail" Subtitle="@Texts.Get("templates.subtitle")" />
 
     <ViewTabs Items="Views" Value="@tab" ValueChanged="SelectTab" Label="@Texts.Get("templates.views")" />
