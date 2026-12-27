@@ -77,87 +77,97 @@
                     }
                     else
                     {
-                        <div class="kpi-grid" role="group" aria-label="@Texts.Get("crm.salesAnalysis.q.summary")">
-                            <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.q.families")" Icon="file-text" Tone="info" Value="@SalesLabels.Count(q.Families)" Detail="@Texts.Get("crm.salesAnalysis.q.familiesDetail", q.Accepted, q.Pending)" />
-                            <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.q.acceptanceRate")" Icon="percent" Tone="success" Value="@SalesAnalysisLabels.Rate(q.AcceptanceRatePercent)"
-                                          Detail="@(q.AcceptanceRatePercent is null ? Texts.Get("crm.salesAnalysis.rateUnavailable") : Texts.Get("crm.salesAnalysis.q.acceptedOf", q.Accepted, q.Families))" />
-                            <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.q.timeToAccept")" Icon="calendar" Tone="brand" Value="@SalesAnalysisLabels.Days(q.AverageDaysToAccept)"
-                                          Detail="@Texts.Get("crm.salesAnalysis.averageMedian", SalesAnalysisLabels.Days(q.MedianDaysToAccept))" />
-                            <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.q.acceptedNet")" Icon="coins" Tone="success"
-                                          Value="@(qr.AmountsVisible ? CrmLabels.Amount(q.AcceptedNet.Amount, qr.Currency) : SalesAnalysisLabels.NoAmountPermission)"
-                                          Detail="@(qr.AmountsVisible ? Texts.Get("crm.salesAnalysis.q.acceptedNetDetail", q.AcceptedNet.Count) : Texts.Get("crm.sales.needsAmountPermission"))"
-                                          Partial="@(qr.AmountsVisible && q.AcceptedNet.IsPartial)" PartialHint="@SalesLabels.PartialHint(q.AcceptedNet)" />
-                        </div>
+                        <TabBar Tabs="QuoteTabsItems" State="quoteTabs" Label="@Texts.Get("common.reportSections")" Changed="_ => StateHasChanged()" />
 
-                        <section class="detail-section" aria-labelledby="sa-q-outcome">
-                            <div class="section-header"><h2 id="sa-q-outcome">@Texts.Get("crm.salesAnalysis.q.outcomes")</h2></div>
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.outcomesCaption")</caption>
-                                <thead>
-                                    <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.outcome")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.familyCount")</th></tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var (outcomeLabel, outcomeCount) in SalesAnalysisLabels.QuoteOutcomes(q))
-                                    {
-                                        <tr>
-                                            <td data-label="@Texts.Get("crm.salesAnalysis.col.outcome")" class="primary">@outcomeLabel</td>
-                                            <td data-label="@Texts.Get("crm.salesAnalysis.col.familyCount")">@SalesLabels.Count(outcomeCount)</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </section>
+                        <TabPanel State="quoteTabs" Key="ozet">
+                            <div class="kpi-grid" role="group" aria-label="@Texts.Get("crm.salesAnalysis.q.summary")">
+                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.q.families")" Icon="file-text" Tone="info" Value="@SalesLabels.Count(q.Families)" Detail="@Texts.Get("crm.salesAnalysis.q.familiesDetail", q.Accepted, q.Pending)" />
+                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.q.acceptanceRate")" Icon="percent" Tone="success" Value="@SalesAnalysisLabels.Rate(q.AcceptanceRatePercent)"
+                                              Detail="@(q.AcceptanceRatePercent is null ? Texts.Get("crm.salesAnalysis.rateUnavailable") : Texts.Get("crm.salesAnalysis.q.acceptedOf", q.Accepted, q.Families))" />
+                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.q.timeToAccept")" Icon="calendar" Tone="brand" Value="@SalesAnalysisLabels.Days(q.AverageDaysToAccept)"
+                                              Detail="@Texts.Get("crm.salesAnalysis.averageMedian", SalesAnalysisLabels.Days(q.MedianDaysToAccept))" />
+                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.q.acceptedNet")" Icon="coins" Tone="success"
+                                              Value="@(qr.AmountsVisible ? CrmLabels.Amount(q.AcceptedNet.Amount, qr.Currency) : SalesAnalysisLabels.NoAmountPermission)"
+                                              Detail="@(qr.AmountsVisible ? Texts.Get("crm.salesAnalysis.q.acceptedNetDetail", q.AcceptedNet.Count) : Texts.Get("crm.sales.needsAmountPermission"))"
+                                              Partial="@(qr.AmountsVisible && q.AcceptedNet.IsPartial)" PartialHint="@SalesLabels.PartialHint(q.AcceptedNet)" />
+                            </div>
+                        </TabPanel>
 
-                        <section class="detail-section" aria-labelledby="sa-q-revision">
-                            <div class="section-header"><h2 id="sa-q-revision">@Texts.Get("crm.salesAnalysis.q.revisions")</h2></div>
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.revisionsCaption")</caption>
-                                <thead>
-                                    <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.measure")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.value")</th></tr>
-                                </thead>
-                                <tbody>
-                                    <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.presentedRevisions")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesLabels.Count(q.PresentedRevisions)</td></tr>
-                                    <tr>
-                                        <td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.revisionsPerFamily")</td>
-                                        <td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@(q.AverageRevisionsPerFamily is { } perFamily ? perFamily.ToString("0.##", Regional.Numbers) : SalesAnalysisLabels.NoData)</td>
-                                    </tr>
-                                    <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.familyRate")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesAnalysisLabels.Rate(q.AcceptanceRatePercent)</td></tr>
-                                    <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.revisionRate")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesAnalysisLabels.Rate(q.RevisionAcceptanceRatePercent)</td></tr>
-                                </tbody>
-                            </table>
-                            <p class="small text-muted mt-2">
-                                @Texts.Get("crm.salesAnalysis.q.rateNote1")
-                                @Texts.Get("crm.salesAnalysis.q.rateNote2")
-                            </p>
-                        </section>
-
-                        <section class="detail-section" aria-labelledby="sa-q-owner">
-                            <div class="section-header"><h2 id="sa-q-owner">@Texts.Get("crm.sales.byOwner")</h2></div>
-                            @if (q.ByOwner.Count == 0)
-                            {
-                                <EmptyState Title="@Texts.Get("crm.salesAnalysis.noOwnerBreakdown")" />
-                            }
-                            else
-                            {
+                        <TabPanel State="quoteTabs" Key="sonuc">
+                            <section class="detail-section" aria-labelledby="sa-q-outcome">
+                                <div class="section-header"><h2 id="sa-q-outcome">@Texts.Get("crm.salesAnalysis.q.outcomes")</h2></div>
                                 <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.ownerCaption")</caption>
+                                    <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.outcomesCaption")</caption>
                                     <thead>
-                                        <tr><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.salesAnalysis.q.families")</th><th scope="col">@Texts.Get("crm.salesAnalysis.outcome.accepted")</th><th scope="col">@Texts.Get("crm.salesAnalysis.q.acceptanceRate")</th></tr>
+                                        <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.outcome")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.familyCount")</th></tr>
                                     </thead>
                                     <tbody>
-                                        @foreach (var row in q.ByOwner)
+                                        @foreach (var (outcomeLabel, outcomeCount) in SalesAnalysisLabels.QuoteOutcomes(q))
                                         {
                                             <tr>
-                                                <td data-label="@Texts.Get("common.field.owner")" class="primary">@SalesAnalysisLabels.Owner(Lookups, row.OwnerId)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.q.families")">@SalesLabels.Count(row.Families)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.outcome.accepted")">@SalesLabels.Count(row.Accepted)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.q.acceptanceRate")">@SalesAnalysisLabels.Rate(row.AcceptanceRatePercent)</td>
+                                                <td data-label="@Texts.Get("crm.salesAnalysis.col.outcome")" class="primary">@outcomeLabel</td>
+                                                <td data-label="@Texts.Get("crm.salesAnalysis.col.familyCount")">@SalesLabels.Count(outcomeCount)</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
-                            }
-                        </section>
+                            </section>
+                        </TabPanel>
+
+                        <TabPanel State="quoteTabs" Key="revizyon">
+                            <section class="detail-section" aria-labelledby="sa-q-revision">
+                                <div class="section-header"><h2 id="sa-q-revision">@Texts.Get("crm.salesAnalysis.q.revisions")</h2></div>
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.revisionsCaption")</caption>
+                                    <thead>
+                                        <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.measure")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.value")</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.presentedRevisions")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesLabels.Count(q.PresentedRevisions)</td></tr>
+                                        <tr>
+                                            <td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.revisionsPerFamily")</td>
+                                            <td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@(q.AverageRevisionsPerFamily is { } perFamily ? perFamily.ToString("0.##", Regional.Numbers) : SalesAnalysisLabels.NoData)</td>
+                                        </tr>
+                                        <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.familyRate")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesAnalysisLabels.Rate(q.AcceptanceRatePercent)</td></tr>
+                                        <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.revisionRate")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesAnalysisLabels.Rate(q.RevisionAcceptanceRatePercent)</td></tr>
+                                    </tbody>
+                                </table>
+                                <p class="small text-muted mt-2">
+                                    @Texts.Get("crm.salesAnalysis.q.rateNote1")
+                                    @Texts.Get("crm.salesAnalysis.q.rateNote2")
+                                </p>
+                            </section>
+                        </TabPanel>
+
+                        <TabPanel State="quoteTabs" Key="sorumlu">
+                            <section class="detail-section" aria-labelledby="sa-q-owner">
+                                <div class="section-header"><h2 id="sa-q-owner">@Texts.Get("crm.sales.byOwner")</h2></div>
+                                @if (q.ByOwner.Count == 0)
+                                {
+                                    <EmptyState Title="@Texts.Get("crm.salesAnalysis.noOwnerBreakdown")" />
+                                }
+                                else
+                                {
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.ownerCaption")</caption>
+                                        <thead>
+                                            <tr><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.salesAnalysis.q.families")</th><th scope="col">@Texts.Get("crm.salesAnalysis.outcome.accepted")</th><th scope="col">@Texts.Get("crm.salesAnalysis.q.acceptanceRate")</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var row in q.ByOwner)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("common.field.owner")" class="primary">@SalesAnalysisLabels.Owner(Lookups, row.OwnerId)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.q.families")">@SalesLabels.Count(row.Families)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.outcome.accepted")">@SalesLabels.Count(row.Accepted)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.q.acceptanceRate")">@SalesAnalysisLabels.Rate(row.AcceptanceRatePercent)</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </section>
+                        </TabPanel>
                     }
                 </AnalyticsFrame>
             }
@@ -186,53 +196,61 @@
                     }
                     else
                     {
-                        <div class="kpi-grid" role="group" aria-label="@Texts.Get("crm.salesAnalysis.l.summary")">
-                            <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.cohort")" Icon="inbox" Tone="info" Value="@SalesLabels.Count(l.Leads)" Detail="@Texts.Get("crm.salesAnalysis.l.cohortDetail")" />
-                            <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.converted")" Icon="check-circle" Tone="success" Value="@SalesLabels.Count(l.Converted)" Detail="@Texts.Get("crm.salesAnalysis.l.convertedDetail")" />
-                            <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.disqualified")" Icon="shield" Tone="danger" Value="@SalesLabels.Count(l.Disqualified)" Detail="@Texts.Get("crm.salesAnalysis.l.disqualifiedDetail")" />
-                            <SalesKpiCard Label="@Texts.Get("crm.opportunityReport.col.open")" Icon="layers" Tone="brand" Value="@SalesLabels.Count(l.Open)" Detail="@Texts.Get("crm.salesAnalysis.l.openDetail")" />
-                            <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.eligible")" Icon="user-check" Tone="info" Value="@SalesLabels.Count(l.Eligible)" Detail="@Texts.Get("crm.salesAnalysis.l.eligibleDetail")" />
-                        </div>
+                        <TabBar Tabs="LeadTabsItems" State="leadTabs" Label="@Texts.Get("common.reportSections")" Changed="_ => StateHasChanged()" />
 
-                        <section class="detail-section" aria-labelledby="sa-l-rates">
-                            <div class="section-header"><h2 id="sa-l-rates">@Texts.Get("crm.salesAnalysis.l.rate")</h2></div>
-                            <div class="kpi-grid" role="group" aria-label="@Texts.Get("crm.salesAnalysis.l.rates")">
-                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.rateOfAll")" Icon="percent" Tone="success" Value="@SalesAnalysisLabels.Rate(l.RateOfAllPercent)"
-                                              Detail="@Texts.Get("crm.salesAnalysis.l.rateOfAllDetail", l.Converted, l.Leads)" />
-                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.rateOfEligible")" Icon="percent" Tone="success" Value="@SalesAnalysisLabels.Rate(l.RateOfEligiblePercent)"
-                                              Detail="@(l.Eligible == 0 ? Texts.Get("crm.salesAnalysis.l.noEligible") : Texts.Get("crm.salesAnalysis.l.rateOfEligibleDetail", l.Converted, l.Eligible))" />
-                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.timeToConvert")" Icon="calendar" Tone="brand" Value="@SalesAnalysisLabels.Days(l.AverageDaysToConvert)"
-                                              Detail="@Texts.Get("crm.salesAnalysis.averageMedian", SalesAnalysisLabels.Days(l.MedianDaysToConvert))" />
+                        <TabPanel State="leadTabs" Key="ozet">
+                            <div class="kpi-grid" role="group" aria-label="@Texts.Get("crm.salesAnalysis.l.summary")">
+                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.cohort")" Icon="inbox" Tone="info" Value="@SalesLabels.Count(l.Leads)" Detail="@Texts.Get("crm.salesAnalysis.l.cohortDetail")" />
+                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.converted")" Icon="check-circle" Tone="success" Value="@SalesLabels.Count(l.Converted)" Detail="@Texts.Get("crm.salesAnalysis.l.convertedDetail")" />
+                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.disqualified")" Icon="shield" Tone="danger" Value="@SalesLabels.Count(l.Disqualified)" Detail="@Texts.Get("crm.salesAnalysis.l.disqualifiedDetail")" />
+                                <SalesKpiCard Label="@Texts.Get("crm.opportunityReport.col.open")" Icon="layers" Tone="brand" Value="@SalesLabels.Count(l.Open)" Detail="@Texts.Get("crm.salesAnalysis.l.openDetail")" />
+                                <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.eligible")" Icon="user-check" Tone="info" Value="@SalesLabels.Count(l.Eligible)" Detail="@Texts.Get("crm.salesAnalysis.l.eligibleDetail")" />
                             </div>
-                        </section>
+                        </TabPanel>
 
-                        <section class="detail-section" aria-labelledby="sa-l-source">
-                            <div class="section-header"><h2 id="sa-l-source">@Texts.Get("crm.salesAnalysis.l.bySource")</h2></div>
-                            @if (l.BySource.Count == 0)
-                            {
-                                <EmptyState Title="@Texts.Get("crm.salesAnalysis.l.noSourceBreakdown")" />
-                            }
-                            else
-                            {
-                                <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.l.sourceCaption")</caption>
-                                    <thead>
-                                        <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.source")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.lead")</th><th scope="col">@Texts.Get("crm.salesAnalysis.l.converted")</th><th scope="col">@Texts.Get("crm.salesAnalysis.l.rate")</th></tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var row in l.BySource)
-                                        {
-                                            <tr>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.col.source")" class="primary">@(string.IsNullOrWhiteSpace(row.Source) ? Texts.Get("crm.salesAnalysis.noSource") : Lookups.Label(CrmLeadLists.Source, row.Source))</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.col.lead")">@SalesLabels.Count(row.Leads)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.l.converted")">@SalesLabels.Count(row.Converted)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.l.rate")">@SalesAnalysisLabels.Rate(row.RatePercent)</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            }
-                        </section>
+                        <TabPanel State="leadTabs" Key="oran">
+                            <section class="detail-section" aria-labelledby="sa-l-rates">
+                                <div class="section-header"><h2 id="sa-l-rates">@Texts.Get("crm.salesAnalysis.l.rate")</h2></div>
+                                <div class="kpi-grid" role="group" aria-label="@Texts.Get("crm.salesAnalysis.l.rates")">
+                                    <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.rateOfAll")" Icon="percent" Tone="success" Value="@SalesAnalysisLabels.Rate(l.RateOfAllPercent)"
+                                                  Detail="@Texts.Get("crm.salesAnalysis.l.rateOfAllDetail", l.Converted, l.Leads)" />
+                                    <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.rateOfEligible")" Icon="percent" Tone="success" Value="@SalesAnalysisLabels.Rate(l.RateOfEligiblePercent)"
+                                                  Detail="@(l.Eligible == 0 ? Texts.Get("crm.salesAnalysis.l.noEligible") : Texts.Get("crm.salesAnalysis.l.rateOfEligibleDetail", l.Converted, l.Eligible))" />
+                                    <SalesKpiCard Label="@Texts.Get("crm.salesAnalysis.l.timeToConvert")" Icon="calendar" Tone="brand" Value="@SalesAnalysisLabels.Days(l.AverageDaysToConvert)"
+                                                  Detail="@Texts.Get("crm.salesAnalysis.averageMedian", SalesAnalysisLabels.Days(l.MedianDaysToConvert))" />
+                                </div>
+                            </section>
+                        </TabPanel>
+
+                        <TabPanel State="leadTabs" Key="kaynak">
+                            <section class="detail-section" aria-labelledby="sa-l-source">
+                                <div class="section-header"><h2 id="sa-l-source">@Texts.Get("crm.salesAnalysis.l.bySource")</h2></div>
+                                @if (l.BySource.Count == 0)
+                                {
+                                    <EmptyState Title="@Texts.Get("crm.salesAnalysis.l.noSourceBreakdown")" />
+                                }
+                                else
+                                {
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.l.sourceCaption")</caption>
+                                        <thead>
+                                            <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.source")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.lead")</th><th scope="col">@Texts.Get("crm.salesAnalysis.l.converted")</th><th scope="col">@Texts.Get("crm.salesAnalysis.l.rate")</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var row in l.BySource)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.col.source")" class="primary">@(string.IsNullOrWhiteSpace(row.Source) ? Texts.Get("crm.salesAnalysis.noSource") : Lookups.Label(CrmLeadLists.Source, row.Source))</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.col.lead")">@SalesLabels.Count(row.Leads)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.l.converted")">@SalesLabels.Count(row.Converted)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.l.rate")">@SalesAnalysisLabels.Rate(row.RatePercent)</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </section>
+                        </TabPanel>
                     }
                 </AnalyticsFrame>
             }
@@ -266,43 +284,49 @@
                     else
                     {
                         var ordered = s.Rows.OrderBy(r => r.Order).ToList();
-                        <section class="detail-section" aria-labelledby="sa-s-chart">
-                            <div class="section-header"><h2 id="sa-s-chart">@Texts.Get("crm.salesAnalysis.s.flow")</h2></div>
-                            <BarChart Title="@Texts.Get("crm.salesAnalysis.s.enteredChart")"
-                                      Slices="@ordered.Select(r => new ChartSlice(Lookups.Label(CrmLists.OpportunityStage, r.Stage), r.Entered)).ToList()" />
-                            <BarChart Title="@Texts.Get("crm.salesAnalysis.s.advancedChart")"
-                                      Slices="@ordered.Select(r => new ChartSlice(Lookups.Label(CrmLists.OpportunityStage, r.Stage), r.Advanced)).ToList()" />
-                            <p class="small text-muted">@Texts.Get("crm.salesAnalysis.s.chartNote")</p>
-                        </section>
+                        <TabBar Tabs="StageTabsItems" State="stageTabs" Label="@Texts.Get("common.reportSections")" Changed="_ => StateHasChanged()" />
 
-                        <section class="detail-section" aria-labelledby="sa-s-table">
-                            <div class="section-header"><h2 id="sa-s-table">@Texts.Get("crm.salesAnalysis.s.table")</h2></div>
-                            <div class="table-responsive">
-                                <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.s.tableCaption")</caption>
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">@Texts.Get("crm.opportunities.col.stage")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.entered")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.advanced")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.advanceRate")</th>
-                                            <th scope="col">@Texts.Get("crm.salesAnalysis.s.lostFrom")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.wonFrom")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.stillHere")</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var row in ordered)
-                                        {
+                        <TabPanel State="stageTabs" Key="akis">
+                            <section class="detail-section" aria-labelledby="sa-s-chart">
+                                <div class="section-header"><h2 id="sa-s-chart">@Texts.Get("crm.salesAnalysis.s.flow")</h2></div>
+                                <BarChart Title="@Texts.Get("crm.salesAnalysis.s.enteredChart")"
+                                          Slices="@ordered.Select(r => new ChartSlice(Lookups.Label(CrmLists.OpportunityStage, r.Stage), r.Entered)).ToList()" />
+                                <BarChart Title="@Texts.Get("crm.salesAnalysis.s.advancedChart")"
+                                          Slices="@ordered.Select(r => new ChartSlice(Lookups.Label(CrmLists.OpportunityStage, r.Stage), r.Advanced)).ToList()" />
+                                <p class="small text-muted">@Texts.Get("crm.salesAnalysis.s.chartNote")</p>
+                            </section>
+                        </TabPanel>
+
+                        <TabPanel State="stageTabs" Key="tablo">
+                            <section class="detail-section" aria-labelledby="sa-s-table">
+                                <div class="section-header"><h2 id="sa-s-table">@Texts.Get("crm.salesAnalysis.s.table")</h2></div>
+                                <div class="table-responsive">
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.s.tableCaption")</caption>
+                                        <thead>
                                             <tr>
-                                                <td data-label="@Texts.Get("crm.opportunities.col.stage")" class="primary">@Lookups.Label(CrmLists.OpportunityStage, row.Stage)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.s.entered")">@SalesLabels.Count(row.Entered)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.s.advanced")">@SalesLabels.Count(row.Advanced)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.s.advanceRate")">@SalesAnalysisLabels.Rate(row.AdvanceRatePercent)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.s.lostFrom")">@SalesLabels.Count(row.LostFrom)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.s.wonFrom")">@SalesLabels.Count(row.WonFrom)</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.s.stillHere")">@SalesLabels.Count(row.StillHere)</td>
+                                                <th scope="col">@Texts.Get("crm.opportunities.col.stage")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.entered")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.advanced")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.advanceRate")</th>
+                                                <th scope="col">@Texts.Get("crm.salesAnalysis.s.lostFrom")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.wonFrom")</th><th scope="col">@Texts.Get("crm.salesAnalysis.s.stillHere")</th>
                                             </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        </section>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var row in ordered)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.opportunities.col.stage")" class="primary">@Lookups.Label(CrmLists.OpportunityStage, row.Stage)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.s.entered")">@SalesLabels.Count(row.Entered)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.s.advanced")">@SalesLabels.Count(row.Advanced)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.s.advanceRate")">@SalesAnalysisLabels.Rate(row.AdvanceRatePercent)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.s.lostFrom")">@SalesLabels.Count(row.LostFrom)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.s.wonFrom")">@SalesLabels.Count(row.WonFrom)</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.s.stillHere")">@SalesLabels.Count(row.StillHere)</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
+                        </TabPanel>
                     }
                 </AnalyticsFrame>
             }
@@ -311,6 +335,33 @@
 </AuthGate>
 
 @code {
+    private readonly TabState quoteTabs = new("ozet");
+
+    private IReadOnlyList<TabItem> QuoteTabsItems =>
+    [
+        new("ozet", Texts.Get("common.tab.summary")),
+        new("sonuc", Texts.Get("crm.salesAnalysis.q.outcomes")),
+        new("revizyon", Texts.Get("crm.salesAnalysis.q.revisions")),
+        new("sorumlu", Texts.Get("crm.sales.byOwner")),
+    ];
+
+    private readonly TabState leadTabs = new("ozet");
+
+    private IReadOnlyList<TabItem> LeadTabsItems =>
+    [
+        new("ozet", Texts.Get("common.tab.summary")),
+        new("oran", Texts.Get("crm.salesAnalysis.l.rate")),
+        new("kaynak", Texts.Get("crm.salesAnalysis.l.bySource")),
+    ];
+
+    private readonly TabState stageTabs = new("akis");
+
+    private IReadOnlyList<TabItem> StageTabsItems =>
+    [
+        new("akis", Texts.Get("crm.salesAnalysis.s.flow")),
+        new("tablo", Texts.Get("crm.salesAnalysis.s.table")),
+    ];
+
     private const string QuotesTab = "quotes";
     private const string LeadsTab = "leads";
     private const string StagesTab = "stages";

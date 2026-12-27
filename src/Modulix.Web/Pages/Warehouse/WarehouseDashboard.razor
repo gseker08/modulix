@@ -64,8 +64,35 @@
             }
         </div>
 
-        <div class="dash-day">
-            <div class="dash-day-col">
+        <TabBar Tabs="TabsItems" State="tabs" Label="@Texts.Get("common.reportSections")" Changed="_ => StateHasChanged()" />
+
+        <TabPanel State="tabs" Key="dikkat">
+            <section class="dash-card" aria-labelledby="wh-attention">
+                <div class="dash-card-head"><h2 id="wh-attention" class="dash-card-title"><AppIcon Name="alert-circle" Size="18" /> @Texts.Get("warehouse.dashboard.attention.title")</h2></div>
+                @if (Attention(d).Count == 0)
+                {
+                    <EmptyState Compact="true" Title="@Texts.Get("warehouse.dashboard.attention.none")" />
+                }
+                else
+                {
+                    <ul class="dash-list">
+                        @foreach (var item in Attention(d))
+                        {
+                            <li>
+                                <span class="dash-kpi-icon tone-@item.Tone" aria-hidden="true"><AppIcon Name="@item.Icon" Size="18" /></span>
+                                <div class="dash-list-main">
+                                    <a href="@item.Href">@item.Title</a>
+                                    <small>@item.Detail</small>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="hareket">
+            <div class="dash-day">
                 @if (d.Movements is { } m)
                 {
                     <section class="dash-card" aria-labelledby="wh-movements">
@@ -84,39 +111,6 @@
                             <span>@Texts.Strong("warehouse.dashboard.totals.out", Count(m.Outbound))</span>
                             <span>@Texts.Strong("warehouse.dashboard.totals.transfer", Count(m.Transfer))</span>
                         </div>
-                    </section>
-                }
-
-                @if (d.Occupancy is { } occ)
-                {
-                    <section class="dash-card" aria-labelledby="wh-occupancy">
-                        <div class="dash-card-head">
-                            <h2 id="wh-occupancy">@Texts.Get("warehouse.dashboard.occupancy.title")</h2>
-                            <a href="depo/tesisler">@Texts.Get("warehouse.allFacilities")</a>
-                        </div>
-                        @if (occ.ByFacility.Count == 0)
-                        {
-                            <p class="text-muted mb-0">@Texts.Get("warehouse.dashboard.occupancy.none") <a href="depo/lokasyonlar">@Texts.Get("warehouse.dashboard.occupancy.define")</a></p>
-                        }
-                        else
-                        {
-                            <ul class="dash-list">
-                                @foreach (var row in occ.ByFacility)
-                                {
-                                    var share = row.Locations == 0 ? 0m : row.Occupied / (decimal)row.Locations * 100m;
-                                    <li>
-                                        <div class="dash-list-main">
-                                            <a href="depo/lokasyonlar" title="@row.Name">@row.Name</a>
-                                            <small>@row.Code@(row.CustomsEnabled ? $" · {Texts.Get("warehouse.dashboard.occupancy.customs")}" : null) · @Texts.Get("warehouse.dashboard.occupancy.locations", Count(row.Occupied), Count(row.Locations))</small>
-                                        </div>
-                                        <div class="dash-meter" aria-hidden="true">
-                                            <i class="@(share >= HighOccupancy ? "chart-fill-2" : "chart-fill-0")" style="width:@share.ToString("0.#", CultureInfo.InvariantCulture)%"></i>
-                                        </div>
-                                        <span class="dash-num">@Percent(row.Occupied, row.Locations)</span>
-                                    </li>
-                                }
-                            </ul>
-                        }
                     </section>
                 }
 
@@ -147,78 +141,100 @@
                     </section>
                 }
             </div>
+        </TabPanel>
 
-            <div class="dash-day-col">
-                @if (d.Declarations is { } decls)
-                {
-                    var total = decls.ByStatus.Sum(x => x.Count);
-                    <section class="dash-card" aria-labelledby="wh-declarations">
-                        <div class="dash-card-head">
-                            <h2 id="wh-declarations">@Texts.Get("warehouse.dashboard.declarations.title")</h2>
-                            <a href="depo/beyannameler">@Texts.Get("nav.app.warehouse.customs-declarations")</a>
-                        </div>
-                        @if (total == 0)
-                        {
-                            <EmptyState Compact="true" Title="@Texts.Get("warehouse.dashboard.declarations.none")" />
-                        }
-                        else
-                        {
-                            <div class="stack-bar" role="img" aria-label="@string.Join(", ", decls.ByStatus.Where(x => x.Count > 0).Select(x => $"{x.Label} {x.Count}"))">
-                                @foreach (var status in decls.ByStatus.Where(x => x.Count > 0))
-                                {
-                                    <i class="@StatusFill(status.Category)" style="width:@((status.Count / (decimal)total * 100m).ToString("0.##", CultureInfo.InvariantCulture))%"></i>
-                                }
-                            </div>
-                            <ul class="dash-list">
-                                @foreach (var status in decls.ByStatus)
-                                {
-                                    <li>
-                                        <span class="dash-swatch @StatusFill(status.Category)" aria-hidden="true"></span>
-                                        <span class="dash-list-main small">@status.Label</span>
-                                        <span class="dash-num">@Count(status.Count)</span>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    </section>
-                }
-
-                <section class="dash-card" aria-labelledby="wh-attention">
-                    <div class="dash-card-head"><h2 id="wh-attention" class="dash-card-title"><AppIcon Name="alert-circle" Size="18" /> @Texts.Get("warehouse.dashboard.attention.title")</h2></div>
-                    @if (Attention(d).Count == 0)
+        <TabPanel State="tabs" Key="doluluk">
+            @if (d.Occupancy is { } occ)
+            {
+                <section class="dash-card" aria-labelledby="wh-occupancy">
+                    <div class="dash-card-head">
+                        <h2 id="wh-occupancy">@Texts.Get("warehouse.dashboard.occupancy.title")</h2>
+                        <a href="depo/tesisler">@Texts.Get("warehouse.allFacilities")</a>
+                    </div>
+                    @if (occ.ByFacility.Count == 0)
                     {
-                        <EmptyState Compact="true" Title="@Texts.Get("warehouse.dashboard.attention.none")" />
+                        <p class="text-muted mb-0">@Texts.Get("warehouse.dashboard.occupancy.none") <a href="depo/lokasyonlar">@Texts.Get("warehouse.dashboard.occupancy.define")</a></p>
                     }
                     else
                     {
                         <ul class="dash-list">
-                            @foreach (var item in Attention(d))
+                            @foreach (var row in occ.ByFacility)
                             {
+                                var share = row.Locations == 0 ? 0m : row.Occupied / (decimal)row.Locations * 100m;
                                 <li>
-                                    <span class="dash-kpi-icon tone-@item.Tone" aria-hidden="true"><AppIcon Name="@item.Icon" Size="18" /></span>
                                     <div class="dash-list-main">
-                                        <a href="@item.Href">@item.Title</a>
-                                        <small>@item.Detail</small>
+                                        <a href="depo/lokasyonlar" title="@row.Name">@row.Name</a>
+                                        <small>@row.Code@(row.CustomsEnabled ? $" · {Texts.Get("warehouse.dashboard.occupancy.customs")}" : null) · @Texts.Get("warehouse.dashboard.occupancy.locations", Count(row.Occupied), Count(row.Locations))</small>
                                     </div>
+                                    <div class="dash-meter" aria-hidden="true">
+                                        <i class="@(share >= HighOccupancy ? "chart-fill-2" : "chart-fill-0")" style="width:@share.ToString("0.#", CultureInfo.InvariantCulture)%"></i>
+                                    </div>
+                                    <span class="dash-num">@Percent(row.Occupied, row.Locations)</span>
                                 </li>
                             }
                         </ul>
                     }
                 </section>
+            }
+        </TabPanel>
 
-                <p class="small text-muted mb-0">
-                    @Texts.Get("warehouse.dashboard.note")
-                    @if (d.FacilityId is not null)
+        <TabPanel State="tabs" Key="beyan">
+            @if (d.Declarations is { } decls)
+            {
+                var total = decls.ByStatus.Sum(x => x.Count);
+                <section class="dash-card" aria-labelledby="wh-declarations">
+                    <div class="dash-card-head">
+                        <h2 id="wh-declarations">@Texts.Get("warehouse.dashboard.declarations.title")</h2>
+                        <a href="depo/beyannameler">@Texts.Get("nav.app.warehouse.customs-declarations")</a>
+                    </div>
+                    @if (total == 0)
                     {
-                        <span>@Texts.Get("warehouse.dashboard.facilityNote")</span>
+                        <EmptyState Compact="true" Title="@Texts.Get("warehouse.dashboard.declarations.none")" />
                     }
-                </p>
-            </div>
-        </div>
+                    else
+                    {
+                        <div class="stack-bar" role="img" aria-label="@string.Join(", ", decls.ByStatus.Where(x => x.Count > 0).Select(x => $"{x.Label} {x.Count}"))">
+                            @foreach (var status in decls.ByStatus.Where(x => x.Count > 0))
+                            {
+                                <i class="@StatusFill(status.Category)" style="width:@((status.Count / (decimal)total * 100m).ToString("0.##", CultureInfo.InvariantCulture))%"></i>
+                            }
+                        </div>
+                        <ul class="dash-list">
+                            @foreach (var status in decls.ByStatus)
+                            {
+                                <li>
+                                    <span class="dash-swatch @StatusFill(status.Category)" aria-hidden="true"></span>
+                                    <span class="dash-list-main small">@status.Label</span>
+                                    <span class="dash-num">@Count(status.Count)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+        </TabPanel>
+
+        <p class="small text-muted mb-0">
+            @Texts.Get("warehouse.dashboard.note")
+            @if (d.FacilityId is not null)
+            {
+                <span>@Texts.Get("warehouse.dashboard.facilityNote")</span>
+            }
+        </p>
     }
 </AuthGate>
 
 @code {
+    private readonly TabState tabs = new("dikkat");
+
+    private IReadOnlyList<TabItem> TabsItems =>
+    [
+        new("dikkat", Texts.Get("warehouse.dashboard.attention.title"), Count: data is null ? null : Attention(data).Count),
+        .. (data?.Movements is not null ? [new TabItem("hareket", Texts.Get("nav.app.warehouse.stock-movements"))] : Array.Empty<TabItem>()),
+        .. (data?.Occupancy is not null ? [new TabItem("doluluk", Texts.Get("warehouse.dashboard.tab.occupancy"))] : Array.Empty<TabItem>()),
+        .. (data?.Declarations is not null ? [new TabItem("beyan", Texts.Get("warehouse.dashboard.tab.declarations"))] : Array.Empty<TabItem>()),
+    ];
+
     private const string DraftCategory = "draft";
     private const string RegisteredCategory = "registered";
     private const string CancelledCategory = "cancelled";

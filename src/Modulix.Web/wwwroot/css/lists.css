@@ -328,6 +328,11 @@ tr.done td.primary {
 
 /* Birincil hücredeki kayıt adı düğmesi (btn-link) bağlantı gibi hizalanır: düğme dolgusu adı başlığın sağına itmez,
    telefon kartında ortalanmaz (Firmalar'daki <a> bağlantısıyla aynı). */
+/* Koşullu çizilen satır düğmeleri arasında boşluk karakteri kalmaz; yan yana düğmeler yapışmasın. */
+.record-table td.actions > .btn + .btn {
+    margin-left: var(--mx-space-1);
+}
+
 .record-table td.primary > .btn-link {
     padding: 0;
     border: 0;
