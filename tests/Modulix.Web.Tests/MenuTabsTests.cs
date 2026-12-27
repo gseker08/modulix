@@ -1,11 +1,15 @@
 using System.Reflection;
+using Modulix.Shared.Accounting;
 using Modulix.Shared.Access;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Contracts;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Fleet;
 using Modulix.Shared.Hr;
+using Modulix.Shared.Logistics;
 using Modulix.Shared.Marketing;
 using Modulix.Shared.Orders;
+using Modulix.Shared.Support;
 using Modulix.Shared.Warehouse;
 using Modulix.Web.Services;
 
@@ -277,5 +281,92 @@ public class MenuTabsTests
         Assert.All(hosts, h => Assert.Contains(AppCatalog.All,
             a => (a.MenuParentId == h.Id && a.ParentId == h.ParentId) || a.Hosted?.ParentEntryId == h.Id));
         Assert.All(AppCatalog.All.Where(a => a.MenuParentId is not null), a => Assert.NotNull(a.Route));
+    }
+
+    private static readonly string[] OperationModules =
+        [AccountingAccess.ModuleKey, SupportAccess.ModuleKey, LogisticsAccess.ModuleKey, FleetAccess.ModuleKey];
+
+    private static string[] FullOperations =>
+        [.. AppCatalog.All.Where(a => a.ModuleKey is not null && OperationModules.Contains(a.ModuleKey))
+            .SelectMany(a => (a.AnyPermission ?? []).Append(a.Permission).Concat(a.AllPermissions ?? [])).OfType<string>().Distinct()];
+
+    private static IEnumerable<string> Rows(AppNavigation nav, string rootId) =>
+        nav.MenuSections(rootId).SelectMany(s => s.Entries).Select(e => e.App.Id);
+
+    [Fact]
+    public void Full_access_shows_accounting_support_logistics_and_fleet_rows()
+    {
+        AppNavigation nav = Nav(OperationModules, FullOperations);
+
+        Assert.Equal(
+            ["accounting.accounts", "accounting.sales-invoices", "accounting.purchase-invoices", "accounting.returns", "accounting.cash",
+                "accounting.books", "accounting.e-document-settings"],
+            Rows(nav, AppCatalog.Accounting));
+        Assert.Equal(["support.tickets", "support.new", "support.insights", "support.setup"], Rows(nav, AppCatalog.Support));
+        Assert.Equal(
+            ["logistics.dashboard", "logistics.requests", "logistics.shipments", "logistics.trips", "logistics.costs", "logistics.driver-hub",
+                "logistics.definitions"],
+            Rows(nav, AppCatalog.Logistics));
+        Assert.Equal(["fleet.vehicle-hub", "fleet.maintenance"], Rows(nav, AppCatalog.Fleet));
+        Assert.Equal(
+            ["support.settings", "support.routing", "support.sla", "support.policy-settings"],
+            nav.TabsFor("modul-ayarlari/support")!.Tabs.Select(t => t.App.Id));
+        Assert.Equal(
+            ["logistics.places", "logistics.lanes", "logistics.carrier-terms"],
+            nav.TabsFor("lojistik/yerler")!.Tabs.Select(t => t.App.Id));
+
+        // Aynı Razor sayfasına giden her adres kendi sekmesini etkin gösterir.
+        Assert.Equal("accounting.purchase-refunds", nav.TabsFor("muhasebe/alis-para-iadeleri")!.Active.Id);
+        Assert.Equal("logistics.credentials", nav.TabsFor("lojistik/surucu-belgeleri")!.Active.Id);
+        Assert.Equal("fleet.credentials", nav.TabsFor("filo/belgeler")!.Active.Id);
+    }
+
+    [Theory]
+    [InlineData(AccountingAccess.ModuleKey, AccountingAccess.SalesReturnsRead, "accounting.returns", "accounting.sales-returns")]
+    [InlineData(LogisticsAccess.ModuleKey, LogisticsAccess.ExpensesRead, "logistics.costs", "logistics.expenses")]
+    [InlineData(SupportAccess.ModuleKey, SupportAccess.SlaManage, "support.setup", "support.sla")]
+    public void One_permission_shows_the_host_with_a_single_tab(string module, string permission, string hostId, string tabId)
+    {
+        // Yetki: yalnızca izni olan sekme görünür (kârlılık üç izni birden ister).
+        AppNavigation nav = Nav([module], [permission]);
+
+        Assert.Equal(nav.Find(tabId)!.Route, Row(nav, module, hostId)!.Link);
+        Assert.Equal([tabId], nav.Tabs(hostId).Select(t => t.App.Id));
+    }
+
+    [Fact]
+    public void Closed_operation_modules_have_no_rows_or_tabs()
+    {
+        // Tenant izolasyonu: izin olsa da etkin firmada kapalı modülün satırı ve sekmesi yoktur.
+        AppNavigation nav = Nav(Modules, FullOperations);
+
+        Assert.Empty(Rows(nav, AppCatalog.Accounting));
+        Assert.Empty(Rows(nav, AppCatalog.Support));
+        Assert.Empty(Rows(nav, AppCatalog.Logistics));
+        Assert.Empty(Rows(nav, AppCatalog.Fleet));
+        Assert.Null(nav.TabsFor("muhasebe/yevmiye"));
+        Assert.Null(nav.TabsFor("modul-ayarlari/support"));
+        Assert.Null(nav.TabsFor("filo/belgeler"));
+    }
+
+    [Fact]
+    public void Every_tab_host_has_at_least_two_members_from_its_own_menu_and_no_member_has_two_hosts()
+    {
+        List<AppDefinition> hosts = [.. AppCatalog.All.Where(AppNavigation.IsTabHost)];
+
+        Assert.All(hosts, host =>
+        {
+            List<AppDefinition> members = [.. AppCatalog.All.Where(a => a.MenuParentId == host.Id || a.Hosted?.ParentEntryId == host.Id)];
+
+            Assert.True(members.Count >= 2, host.Id);
+            Assert.All(members, member =>
+            {
+                string rootId = member.ParentId ?? member.Id;
+                AppDefinition root = AppCatalog.All.Single(a => a.Id == rootId);
+                Assert.True(member.ParentId == host.ParentId || root.HostId == host.ParentId, member.Id);
+                Assert.DoesNotContain(hosts, other => other.Id != host.Id
+                    && (member.MenuParentId == other.Id || member.Hosted?.ParentEntryId == other.Id));
+            });
+        });
     }
 }

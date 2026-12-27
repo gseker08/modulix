@@ -460,7 +460,7 @@ public class AppNavigationTests
 
         var root = Assert.Single(nav.Roots());
         Assert.Equal((AppCatalog.Logistics, "Lojistik"), (root.Id, root.Name));
-        Assert.Equal(["Pano", "Sürücüler", "Sürücü belgeleri"], nav.MenuEntries(AppCatalog.Logistics).Select(e => e.Name)); // belge takibi ve pano sürücü okuma iznine bağlı
+        Assert.Equal(["Pano", "Sürücüler", "Sürücü belgeleri"], nav.Screens(AppCatalog.Logistics).Select(e => e.Name)); // belge takibi ve pano sürücü okuma iznine bağlı
         Assert.Equal(AppCatalog.Logistics, nav.Context("lojistik/suruculer")!.Root.Id);
         Assert.Equal(AppCatalog.Logistics, nav.Context("lojistik/surucu-belgeleri")!.Root.Id);
 
@@ -468,11 +468,11 @@ public class AppNavigationTests
         Assert.Empty(Nav([LogisticsAccess.ModuleKey], []).Roots());
 
         // Taşıyıcı anlaşmaları kendi iznine bağlıdır: sürücü izni yetmez.
-        Assert.Equal(["Pano", "Sürücüler", "Taşıyıcı anlaşmaları", "Sürücü belgeleri"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.DriversRead, LogisticsAccess.CarriersRead]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
-        Assert.Equal(["Taşıyıcı anlaşmaları"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.CarriersRead]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Equal(["Pano", "Sürücüler", "Sürücü belgeleri", "Taşıyıcı anlaşmaları"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.DriversRead, LogisticsAccess.CarriersRead]).Screens(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Equal(["Taşıyıcı anlaşmaları"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.CarriersRead]).Screens(AppCatalog.Logistics).Select(e => e.Name));
 
         // Pano talep, sevkiyat, sefer ya da sürücü okuma izinlerinden biriyle görünür; taşıyıcı izni yetmez.
-        Assert.Equal("Pano", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead]).MenuEntries(AppCatalog.Logistics).First().Name);
+        Assert.Equal("Pano", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead]).Screens(AppCatalog.Logistics).First().Name);
         Assert.Equal("lojistik/pano", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead]).Find("logistics.dashboard")!.Route);
     }
 
@@ -480,11 +480,11 @@ public class AppNavigationTests
     public void Logistics_profitability_screen_needs_freight_trips_and_expenses_read_together()
     {
         string[] all = [LogisticsAccess.FreightRead, LogisticsAccess.TripsRead, LogisticsAccess.ExpensesRead];
-        Assert.Contains("Kârlılık", Nav([LogisticsAccess.ModuleKey], all).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Contains("Kârlılık", Nav([LogisticsAccess.ModuleKey], all).Screens(AppCatalog.Logistics).Select(e => e.Name));
         Assert.Equal("lojistik/karlilik", Nav([LogisticsAccess.ModuleKey], all).Find("logistics.profitability")!.Route);
         foreach (string missing in all)
         {
-            Assert.DoesNotContain("Kârlılık", Nav([LogisticsAccess.ModuleKey], [.. all.Where(p => p != missing)]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+            Assert.DoesNotContain("Kârlılık", Nav([LogisticsAccess.ModuleKey], [.. all.Where(p => p != missing)]).Screens(AppCatalog.Logistics).Select(e => e.Name));
         }
 
         Assert.DoesNotContain("Kârlılık", Nav([], all).Roots().Select(e => e.Name));
@@ -494,11 +494,11 @@ public class AppNavigationTests
     public void Logistics_expenses_screen_needs_its_own_read_permission_and_the_module()
     {
         // Masraflar kendi okuma iznine bağlıdır: sefer ya da sürücü izni yetmez; modül kapalıysa hiç görünmez.
-        Assert.Equal(["Masraflar"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.ExpensesRead]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.Equal(["Masraflar"], Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.ExpensesRead]).Screens(AppCatalog.Logistics).Select(e => e.Name));
         var nav = Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.ExpensesRead]);
         Assert.Equal("lojistik/masraflar", nav.Find("logistics.expenses")!.Route);
         Assert.Equal(AppCatalog.Logistics, nav.Context("lojistik/masraflar")!.Root.Id);
-        Assert.DoesNotContain("Masraflar", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead, LogisticsAccess.DriversRead]).MenuEntries(AppCatalog.Logistics).Select(e => e.Name));
+        Assert.DoesNotContain("Masraflar", Nav([LogisticsAccess.ModuleKey], [LogisticsAccess.TripsRead, LogisticsAccess.DriversRead]).Screens(AppCatalog.Logistics).Select(e => e.Name));
         Assert.Empty(Nav([], [LogisticsAccess.ExpensesRead]).Roots());
     }
 
@@ -518,8 +518,8 @@ public class AppNavigationTests
         Assert.Empty(Nav([FleetAccess.ModuleKey], []).Roots());
 
         // Bakım kayıtları kendi iznine bağlıdır: araç izni yetmez.
-        Assert.Equal(["Araçlar", "Araç belgeleri"], nav.MenuEntries(AppCatalog.Fleet).Select(e => e.Name)); // belge takibi araç okuma iznine bağlı
-        Assert.Equal(["Araçlar", "Bakım kayıtları", "Araç belgeleri"], Nav([FleetAccess.ModuleKey], [FleetAccess.VehiclesRead, FleetAccess.MaintenanceRead]).MenuEntries(AppCatalog.Fleet).Select(e => e.Name));
+        Assert.Equal(["Araçlar", "Araç belgeleri"], nav.Screens(AppCatalog.Fleet).Select(e => e.Name)); // belge takibi araç okuma iznine bağlı
+        Assert.Equal(["Araçlar", "Araç belgeleri", "Bakım kayıtları"], Nav([FleetAccess.ModuleKey], [FleetAccess.VehiclesRead, FleetAccess.MaintenanceRead]).Screens(AppCatalog.Fleet).Select(e => e.Name));
     }
 
     [Fact]
