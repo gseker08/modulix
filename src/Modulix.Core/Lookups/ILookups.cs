@@ -15,7 +15,8 @@ public sealed record LookupItem(Guid Id, string? Label, string? Secondary, bool 
 public sealed record LookupPage(IReadOnlyList<LookupItem> Items, int Page, int PageSize, int TotalCount, bool Searchable, bool CanView);
 
 /// <param name="ParentId">Bağımlı lookup'ta üst alanın değeri (ör. firma); sunucuda süzgeç olarak uygulanır.</param>
-public sealed record LookupSearch(string Key, string? Text, int Page, int PageSize, Guid? ParentId);
+/// <param name="ParentValue">Kimlik (Guid) olmayan üst alan değeri (ör. para birimi kodu); <paramref name="ParentId"/> yoksa süzgeç olarak uygulanır.</param>
+public sealed record LookupSearch(string Key, string? Text, int Page, int PageSize, Guid? ParentId, string? ParentValue = null);
 
 /// <summary>
 /// Lookup ayarları (ADR-0016), aktif tenant için. Okuma her üyeye açıktır (formlar davranışı buradan öğrenir); yazma

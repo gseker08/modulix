@@ -139,6 +139,9 @@ public static class CrmLookupDefinitions
             SecondaryFields = ["currency"],
             SearchDescription = "Fiyat listesi adı ve segment",
             ViewPath = "crm/fiyat-listeleri",
+            // Yalnızca teklifin para birimindeki listeler gelir; uyuşmayan liste kayıtta da reddedilir.
+            DependsOnField = "currency",
+            DependsOnFilter = "currency",
         },
         Owner(QuoteOwner, CrmModule.Entities.Quote, "Sorumlu"),
         new(QuoteRuleApprover, CrmModule.Entities.QuoteApprovalRule, "approverId", "Onaylayan", LookupTargetKind.Member)
@@ -172,6 +175,9 @@ public static class CrmLookupDefinitions
             SecondaryFields = ["currency"],
             SearchDescription = "Fiyat listesi adı ve segment",
             ViewPath = "crm/fiyat-listeleri",
+            // Yalnızca fırsatın para birimindeki listeler gelir; uyuşmayan liste kayıtta da reddedilir.
+            DependsOnField = "currency",
+            DependsOnFilter = "currency",
         },
         new(OpportunityLineProduct, CrmModule.Entities.OpportunityLine, "productId", "Ürün", LookupTargetKind.Record, CrmModule.Entities.Product)
         {

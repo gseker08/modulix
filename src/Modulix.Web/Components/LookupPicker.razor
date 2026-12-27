@@ -111,6 +111,7 @@
     private Guid? resolvedFor;
     private bool resolvedOnce;
     private Guid? lastParent;
+    private string? lastParentValue;
     private bool parentSeen;
     private CancellationTokenSource? debounce;
 
@@ -125,6 +126,11 @@
 
     /// <summary>Bağımlı lookup'ta üst alanın değeri (ör. firma). Değişirse mevcut seçim temizlenir ve kullanıcıya söylenir.</summary>
     [Parameter] public Guid? ParentId { get; set; }
+
+    /// <summary>
+    /// Kimlik olmayan üst alan değeri (ör. belgenin para birimi). Sonuçlar buna göre süzülür; değer seçimle birlikte gelmeden değişirse seçim temizlenir.
+    /// </summary>
+    [Parameter] public string? ParentValue { get; set; }
 
     [Parameter] public bool Required { get; set; }
 
@@ -161,7 +167,12 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (parentSeen && ParentId != lastParent && current is not null)
+        // Üst değer yalnız başına değiştiyse seçim eskimiştir; kayıt yeniden yüklenip Value de değiştiyse gelen seçim korunur.
+        var parentValueChanged = parentSeen && Value == current
+            && !string.Equals(ParentValue?.Trim(), lastParentValue?.Trim(), StringComparison.OrdinalIgnoreCase);
+        lastParentValue = ParentValue;
+
+        if (parentSeen && current is not null && (ParentId != lastParent || parentValueChanged))
         {
             // Üst alan değişti: seçim yeni üst kayıtla ilişkili olmayabilir. Sessizce saklanmaz; temizlenir ve söylenir (sunucu da kayıtta doğrular).
             var title = AccessibleName;
@@ -306,6 +317,10 @@
         if (ParentId is { } parent)
         {
             url += $"&parentId={parent}";
+        }
+        else if (!string.IsNullOrWhiteSpace(ParentValue))
+        {
+            url += $"&parentValue={Uri.EscapeDataString(ParentValue)}";
         }
 
         var result = await Api.GetAsync<LookupPageDto>(url);

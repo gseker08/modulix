@@ -197,7 +197,7 @@
                                         break;
                                     case "priceListId":
                                         <label class="@f.LabelClass()" for="priceListId">@f.Label</label>
-                                        <LookupPicker Id="priceListId" LookupKey="crm.quote.price-list" @bind-Value="form.PriceListId" Placeholder="@Texts.Get("crm.quoteDetail.field.priceListPlaceholder")" Required="f.Required"
+                                        <LookupPicker Id="priceListId" LookupKey="crm.quote.price-list" ParentValue="@(form.Currency?.Trim().Length == 3 ? form.Currency : null)" @bind-Value="form.PriceListId" Placeholder="@Texts.Get("crm.quoteDetail.field.priceListPlaceholder")" Required="f.Required"
                                                       Invalid="@(errors?.ContainsKey("priceListId") == true)" ReadOnly="@(!CanEditHeader)" />
                                         <FieldError Field="priceListId" Errors="errors" />
                                         break;

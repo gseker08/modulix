@@ -628,7 +628,7 @@
                     <div class="form-grid">
                         <div>
                             <label class="form-label" for="ol-pricelist">@Texts.Get("crm.opp.lines.priceList")</label>
-                            <LookupPicker Id="ol-pricelist" LookupKey="crm.opportunity.price-list" Value="opportunity.PriceListId" ValueChanged="PriceListChangedAsync" Placeholder="—"
+                            <LookupPicker Id="ol-pricelist" LookupKey="crm.opportunity.price-list" ParentValue="@opportunity.Currency" Value="opportunity.PriceListId" ValueChanged="PriceListChangedAsync" Placeholder="—"
                                           Disabled="@(!CanChangeLines || busy)" Invalid="@(pricingErrors?.ContainsKey("priceListId") == true)" />
                             <FieldError Field="priceListId" Errors="pricingErrors" />
                         </div>

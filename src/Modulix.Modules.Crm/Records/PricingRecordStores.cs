@@ -114,6 +114,7 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
             ["status"] = (q, v, _) => PricingRules.ListStatuses.Contains(v) ? q.Where(l => l.Status == v) : null,
             ["scope"] = (q, v, _) => PricingRules.Scopes.Contains(v) ? q.Where(l => l.Scope == v) : null,
             ["companyId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(l => l.CompanyId == id) : null,
+            ["currency"] = (q, v, _) => v.Trim().ToUpperInvariant() is { Length: 3 } code ? q.Where(l => l.Currency == code) : null,
         };
 
     protected override IOrderedQueryable<PriceList> Order(IQueryable<PriceList> source) => source.OrderBy(l => l.Status).ThenBy(l => l.Name);
