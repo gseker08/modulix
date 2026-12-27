@@ -1,0 +1,20 @@
+@* Sekme ev sahibinin ekranları arasında geçiş (docs/design-system/component-catalog.md → MenuTabs): TabBar görünümünde bağlantılar.
+   Her sekme ayrı sayfadır; görünür sekmeleri AppNavigation.TabsFor verir. Gizlemek yetki değildir. *@
+<div class="record-tabs-wrap">
+    <nav class="record-tabs" aria-label="@Label">
+        @foreach (MenuEntry tab in Tabs)
+        {
+            bool active = tab.App.Id == ActiveId;
+            <a class="record-tab @(active ? "active" : null)" href="@tab.Link" aria-current="@(active ? "page" : null)">@tab.Name</a>
+        }
+    </nav>
+</div>
+
+@code {
+    /// <summary>Çubuğun erişilebilir adı: ev sahibinin adı.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    [Parameter, EditorRequired] public IReadOnlyList<MenuEntry> Tabs { get; set; } = [];
+
+    [Parameter, EditorRequired] public string ActiveId { get; set; } = "";
+}
