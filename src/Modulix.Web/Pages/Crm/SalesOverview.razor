@@ -207,7 +207,7 @@
                                         <td data-label="@Texts.Get("common.field.owner")">@(row.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(row.OwnerId))</td>
                                         <td data-label="@Texts.Get("crm.opportunities.col.stage")">
                                             <span class="badge stage-@Lookups.Badge(CrmLists.OpportunityStage, row.Stage)">@Lookups.Label(CrmLists.OpportunityStage, row.Stage)</span>
-                                            @if (row.Status != OpportunityStatus.Open)
+                                            @if (Lookups.ShowsStatusBeside(row.Stage, row.Status))
                                             {
                                                 <span class="badge stage-@row.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(row.Status)</span>
                                             }

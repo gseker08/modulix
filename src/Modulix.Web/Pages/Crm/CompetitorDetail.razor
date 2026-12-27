@@ -165,7 +165,7 @@
                                     {
                                         <th scope="col">@Texts.Get("crm.opp.kpi.amount")</th>
                                     }
-                                    <th scope="col">@Texts.Get("common.field.status")</th>
+                                    <th scope="col">@Texts.Get("crm.opportunities.col.recordStatus")</th>
                                     <th scope="col">@Texts.Get("crm.opportunities.col.closeDate")</th>
                                 </tr>
                             </thead>
@@ -180,7 +180,7 @@
                                         {
                                             <td data-label="@Texts.Get("crm.opp.kpi.amount")">@(item.Amount is { } amount && item.Currency is { } currency ? CrmLabels.Amount(amount, currency) : "—")</td>
                                         }
-                                        <td data-label="@Texts.Get("common.field.status")">
+                                        <td data-label="@Texts.Get("crm.opportunities.col.recordStatus")">
                                             <span class="badge stage-@item.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(item.Status)</span>
                                             @if (item.LostToCompetitor)
                                             {

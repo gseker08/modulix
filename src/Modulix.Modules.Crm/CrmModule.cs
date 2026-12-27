@@ -353,7 +353,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Permissions.ContactsMerge, "Mükerrer kişileri birleştirir", "Kişiler"),
         new(Permissions.OpportunitiesRead, "Fırsatları görüntüler", "Fırsatlar"),
         new(Permissions.OpportunitiesWrite, "Fırsat ekler, düzenler ve siler", "Fırsatlar"),
-        new(Permissions.OpportunitiesChangeStage, "Fırsatın aşamasını değiştirir, beklemeye alır ve çıkarır", "Fırsatlar"),
+        new(Permissions.OpportunitiesChangeStage, "Fırsatın durumunu değiştirir, beklemeye alır ve çıkarır", "Fırsatlar"),
         new(Permissions.OpportunitiesClose, "Fırsatı kazanıldı, kaybedildi ya da iptal olarak kapatır", "Fırsatlar"),
         new(Permissions.OpportunitiesReopen, "Kapanmış fırsatı gerekçeyle yeniden açar", "Fırsatlar"),
         new(Permissions.OpportunitiesExport, "Fırsat listesini dışa aktarır", "Fırsatlar"),
@@ -427,7 +427,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.Company, "Firma: müşteri, tedarikçi ya da iş ortağı kuruluş"),
         new(Entities.Contact, "Kişi: firmalarla ilişkili irtibat kişisi"),
         new(Entities.Lead, "Müşteri adayı: henüz fırsata dönüşmemiş potansiyel müşteri"),
-        new(Entities.Opportunity, "Fırsat: aşaması ve tutarı olan satış fırsatı"),
+        new(Entities.Opportunity, "Fırsat: durumu ve tutarı olan satış fırsatı"),
         new(Entities.Activity, "Aktivite: görev, görüşme, toplantı gibi yapılacak ya da yapılmış iş"),
         new(Entities.Quote, "Teklif: müşteriye sunulan fiyat teklifi ve durumu"),
         new(Entities.Product, "Ürün: satışı yapılan ürün ya da hizmet"),
@@ -641,7 +641,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
     [
         new(
             Lists.OpportunityStage,
-            "Fırsat aşamaları",
+            "Fırsat durumları",
             Entities.Opportunity,
             "stage",
             Required: true,
@@ -875,22 +875,22 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             Options = [new SettingOption("true", "Evet"), new SettingOption("false", "Hayır")],
         },
         // Fırsat politikası (ADR-0017). Modül ayarları yönetim ekranından düzenlenir; geçersiz biçim kaydedilmez.
-        new(SettingKeys.OpportunityStageRequirements, "Fırsat aşama koşulları", "CRM Fırsat", SettingType.Text,
+        new(SettingKeys.OpportunityStageRequirements, "Fırsat durum koşulları", "CRM Fırsat", SettingType.Text,
             "Proposal=amount|expectedCloseDate;Negotiation=amount|expectedCloseDate|contactId")
         {
-            Section = "Aşama kuralları",
-            Description = "Bir aşamaya geçerken dolu olması gereken alanlar. Biçim: Aşama=alan|alan;Aşama=alan (ör. Proposal=amount|expectedCloseDate). Boş bırakılırsa koşul uygulanmaz.",
+            Section = "Durum kuralları",
+            Description = "Bir duruma geçerken dolu olması gereken alanlar. Biçim: Durum=alan|alan;Durum=alan (ör. Proposal=amount|expectedCloseDate). Boş bırakılırsa koşul uygulanmaz.",
             Pattern = @"^$|^[A-Za-z][A-Za-z0-9_.-]*=[A-Za-z]+(\|[A-Za-z]+)*(;[A-Za-z][A-Za-z0-9_.-]*=[A-Za-z]+(\|[A-Za-z]+)*)*$",
-            PatternMessage = "Biçim: Aşama=alan|alan;Aşama=alan",
+            PatternMessage = "Biçim: Durum=alan|alan;Durum=alan",
             MaxLength = 400,
         },
-        new(SettingKeys.OpportunityStageProbabilities, "Fırsat aşama olasılıkları (%)", "CRM Fırsat", SettingType.Text,
+        new(SettingKeys.OpportunityStageProbabilities, "Fırsat durum olasılıkları (%)", "CRM Fırsat", SettingType.Text,
             "Lead=10;Qualified=25;Proposal=50;Negotiation=75")
         {
-            Section = "Aşama kuralları",
-            Description = "Aşamanın varsayılan kazanma olasılığı. Biçim: Aşama=yüzde;Aşama=yüzde. Kullanıcı olasılığı elle girdiyse aşama değişince ezilmez; kazanılanda 100, kaybedilen ve iptalde 0 uygulanır.",
+            Section = "Durum kuralları",
+            Description = "Durumun varsayılan kazanma olasılığı. Biçim: Durum=yüzde;Durum=yüzde. Kullanıcı olasılığı elle girdiyse durum değişince ezilmez; kazanılanda 100, kaybedilen ve iptalde 0 uygulanır.",
             Pattern = @"^$|^[A-Za-z][A-Za-z0-9_.-]*=(100|[0-9]{1,2})(;[A-Za-z][A-Za-z0-9_.-]*=(100|[0-9]{1,2}))*$",
-            PatternMessage = "Biçim: Aşama=yüzde;Aşama=yüzde (0-100)",
+            PatternMessage = "Biçim: Durum=yüzde;Durum=yüzde (0-100)",
             MaxLength = 400,
         },
         new(SettingKeys.OpportunityStaleDays, "Fırsat hareketsizlik eşiği (gün)", "CRM Fırsat", SettingType.Text, "30")
@@ -1091,15 +1091,15 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(Entities.Opportunity, "Fırsat (CRM)", Permissions.OpportunitiesRead, new Dictionary<string, string>
         {
-            ["title"] = "Başlık", ["companyId"] = "Firma", ["contactId"] = "Kişi", ["stage"] = "Aşama", ["amount"] = "Tutar",
+            ["title"] = "Başlık", ["companyId"] = "Firma", ["contactId"] = "Kişi", ["stage"] = "Durum", ["amount"] = "Tutar",
             ["currency"] = "Para birimi", ["expectedCloseDate"] = "Tahmini kapanış", ["probability"] = "Olasılık (%)",
             ["lostReason"] = "Kaybetme açıklaması", ["sourceLeadId"] = "Kaynak müşteri adayı", ["campaignId"] = "Kampanya", ["ownerId"] = "Sorumlu", ["notes"] = "Notlar",
-            ["opportunityNumber"] = "Fırsat no", ["description"] = "Açıklama", ["status"] = "Durum", ["statusReason"] = "Durum gerekçesi",
+            ["opportunityNumber"] = "Fırsat no", ["description"] = "Açıklama", ["status"] = "Kayıt durumu", ["statusReason"] = "Kayıt durumu gerekçesi",
             ["priority"] = "Öncelik", ["type"] = "Tür", ["source"] = "Kaynak", ["customerBudget"] = "Müşteri bütçesi",
             ["budgetStatus"] = "Bütçe durumu", ["needDescription"] = "İhtiyaç", ["currentProblem"] = "Mevcut sorun",
             ["expectedBenefit"] = "Beklenen fayda", ["scope"] = "Kapsam", ["serviceScope"] = "Hizmet kapsamı", ["successCriteria"] = "Başarı ölçütleri", ["risks"] = "Riskler",
             ["decisionProcess"] = "Karar süreci", ["targetDecisionDate"] = "Hedef karar tarihi", ["nextAction"] = "Sonraki aksiyon",
-            ["nextActionDate"] = "Aksiyon tarihi", ["lastInteractionAt"] = "Son müşteri etkileşimi", ["stageEnteredAt"] = "Aşamaya giriş",
+            ["nextActionDate"] = "Aksiyon tarihi", ["lastInteractionAt"] = "Son müşteri etkileşimi", ["stageEnteredAt"] = "Duruma giriş",
             ["probabilityManual"] = "Olasılık elle girildi", ["actualCloseDate"] = "Gerçek kapanış", ["wonAmount"] = "Kazanılan tutar", ["primaryQuoteId"] = "Esas teklif",
             ["priceListId"] = "Fiyat listesi", ["amountSource"] = "Tutar kaynağı",
             ["wonCurrency"] = "Kazanılan para birimi", ["winReason"] = "Kazanma nedeni", ["handoverNote"] = "Devir notu",

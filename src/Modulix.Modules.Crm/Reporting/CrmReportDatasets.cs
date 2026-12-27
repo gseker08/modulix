@@ -78,7 +78,7 @@ internal static class CrmReportDatasets
                 "Gerçekleşen, açık pipeline, ağırlıklı tahmin ve hedefe göre durum; kart toplamları detay listesiyle eşleşir.", "crm/satis-gorunumu", CrmModule.Permissions.SalesReportsRead),
             new("crm.reports.sales-targets", "Satış hedefleri", "Dönem, metrik ve kapsama göre hedefler, sürümler ve gerçekleşme.", "crm/satis-hedefleri", CrmModule.Permissions.SalesTargetsRead),
             new("crm.reports.sales-forecasts", "Satış tahmini", "Sürümlü tahmin çalışma alanı: kategori, düzeltme, sunma, kilit ve karşılaştırma.", "crm/satis-tahmini", CrmModule.Permissions.ForecastsRead),
-            new("crm.reports.sales-analysis", "Satış analizi", "Teklif ve müşteri adayı kohortları, aşama dönüşümü.", "crm/satis-analizi", CrmModule.Permissions.SalesReportsRead),
+            new("crm.reports.sales-analysis", "Satış analizi", "Teklif ve müşteri adayı kohortları, durum dönüşümü.", "crm/satis-analizi", CrmModule.Permissions.SalesReportsRead),
             new("crm.reports.sales-team", "Ekip performansı", "Kullanıcı bazında satış, kazanma oranı, iş yükü ve döngü süresi.", "crm/ekip-performansi", CrmModule.Permissions.SalesReportsRead),
             new("crm.reports.sales-data-quality", "Veri kalitesi", "Eksik tutar, kur, olasılık ve kapanış tarihi; geciken ve hareketsiz açık fırsatlar.", "crm/veri-kalitesi", CrmModule.Permissions.SalesReportsRead),
         ]);
@@ -88,8 +88,8 @@ internal static class CrmReportDatasets
         [
             new("opportunityNumber", "Fırsat no", DatasetColumnKind.Text, FilterShow),
             new("title", "Başlık", DatasetColumnKind.Text, FilterShow),
-            new("stage", "Aşama", DatasetColumnKind.Choice, All) { ChoiceList = CrmModule.Lists.OpportunityStage, StoreFilter = "stage" },
-            new("status", "Durum", DatasetColumnKind.Choice, All) { Options = OpportunityStatuses, StoreFilter = "status" },
+            new("stage", "Durum", DatasetColumnKind.Choice, All) { ChoiceList = CrmModule.Lists.OpportunityStage, StoreFilter = "stage" },
+            new("status", "Kayıt durumu", DatasetColumnKind.Choice, All) { Options = OpportunityStatuses, StoreFilter = "status" },
             new("priority", "Öncelik", DatasetColumnKind.Choice, All) { Options = Priorities, StoreFilter = "priority" },
             new("type", "Tür", DatasetColumnKind.Choice, All) { ChoiceList = CrmModule.Lists.OpportunityType, StoreFilter = "type" },
             new("source", "Kaynak", DatasetColumnKind.Choice, All) { ChoiceList = CrmModule.Lists.LeadSource, StoreFilter = "source" },
@@ -115,7 +115,7 @@ internal static class CrmReportDatasets
         RecordPath = "crm/firsatlar/{id}",
         ReadyReports =
         [
-            new("crm.opportunities.open-by-stage", "Aşamaya göre açık fırsatlar", "Açık fırsatların adedi ve tutarı, aşama bazında (para birimine göre ayrı).",
+            new("crm.opportunities.open-by-stage", "Duruma göre açık fırsatlar", "Açık fırsatların adedi ve tutarı, durum bazında (para birimine göre ayrı).",
                 new(Opportunities, [], [new("status", FilterOperator.Equals, "Open")], [new("stage")], [new(null, Aggregation.Count), new("amount", Aggregation.Sum)],
                     new("count", SortDirection.Descending), ChartKind.Bar)),
             new("crm.opportunities.expected-by-month", "Aylık beklenen kapanış", "Açık fırsatların beklenen kapanış ayına göre adedi ve tutarı.",
@@ -317,7 +317,7 @@ internal static class CrmReportDatasets
             new("opportunityNumber", "Fırsat no", DatasetColumnKind.Text, FilterShow),
             new("title", "Başlık", DatasetColumnKind.Text, FilterShow),
             new("ownerId", "Anlık görüntüdeki sorumlu", DatasetColumnKind.User, All),
-            new("stage", "Aşama", DatasetColumnKind.Text, All),
+            new("stage", "Durum", DatasetColumnKind.Text, All),
             new("sourceAmount", "Kaynak tutar", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "sourceCurrency" },
             new("sourceCurrency", "Kaynak para birimi", DatasetColumnKind.Text, All),
             new("probability", "Olasılık (%)", DatasetColumnKind.Number, FilterShow),

@@ -92,7 +92,7 @@ public class ReportDeliveryTests(ModulixApiFactory factory) : IClassFixture<Modu
         var bytes = await response.Content.ReadAsByteArrayAsync();
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
         var lines = Encoding.UTF8.GetString(bytes).TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("Aşama,Para birimi,Kayıt sayısı,Toplam Tutar", lines[0]);
+        Assert.Equal("Durum,Para birimi,Kayıt sayısı,Toplam Tutar", lines[0]);
         // Dosyadaki her satır ekrandaki satırla aynı (grup, para birimi, adet, tutar) ve toplam satırları eklidir.
         foreach (var row in screen.Rows)
         {

@@ -92,7 +92,7 @@ public class ChoiceListTests(ModulixApiFactory factory) : IClassFixture<ModulixA
 
         // Liste değişikliği denetim kaydına "Liste" olarak yazılır; başka firma varsayılanı görür.
         var audit = (await adminClient.GetFromJsonAsync<AuditPageResponse>("/api/audit?entityKey=core.choice-list"))!;
-        Assert.Contains(audit.Items, i => i.RecordTitle == "Fırsat aşamaları");
+        Assert.Contains(audit.Items, i => i.RecordTitle == "Fırsat durumları");
         var (_, otherAdmin, _) = await SetUpAsync();
         using var otherClient = await LoginAsync(otherAdmin);
         var other = (await otherClient.GetFromJsonAsync<List<ChoiceListDto>>("/api/choice-lists"))!;
