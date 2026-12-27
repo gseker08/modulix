@@ -12,7 +12,7 @@
                 @if (Collapsible)
                 {
                     <button type="button" class="section-card-toggle" aria-expanded="@(collapsed ? "false" : "true")"
-                            aria-controls="@bodyId" @onclick="Toggle">
+                            aria-controls="@(collapsed ? null : bodyId)" @onclick="Toggle">
                         <AppIcon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="18" />
                         @Badge
                         <span>@Title</span>
