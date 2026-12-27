@@ -21,7 +21,7 @@
                    autocomplete="off" placeholder="@(Placeholder ?? Texts.Get("common.choose"))" readonly="@(!Searchable)"
                    value="@(open && Searchable ? query : SelectedText)"
                    @onfocus="OpenAsync" @onclick="OpenAsync" @oninput="OnInputAsync" @onkeydown="OnKeyDownAsync" @onfocusout="Close" />
-            @if (current is not null && !Required)
+            @if ((current is not null || NewText is { Length: > 0 }) && !Required)
             {
                 <button type="button" class="lookup-clear" aria-label="@Texts.Get("lookup.clear", AccessibleName)" @onclick="ClearAsync">×</button>
             }
@@ -47,6 +47,13 @@
                     }
                 </li>
             }
+            @if (CanCreate)
+            {
+                <li id="@OptionId(Visible.Count)" role="option" class="lookup-option @(active == Visible.Count ? "is-active" : null)" aria-selected="false"
+                    @onmousedown="CreateAsync" @onmousedown:preventDefault>
+                    <strong>+ @Texts.Get("lookup.createNew", query.Trim())</strong>
+                </li>
+            }
             @if (open && loading)
             {
                 <li class="lookup-note" role="presentation">@Texts.Get("common.loading")</li>
@@ -62,7 +69,7 @@
             {
                 <li class="lookup-note text-muted" role="presentation">@hint</li>
             }
-            else if (open && Visible.Count == 0)
+            else if (open && Visible.Count == 0 && !CanCreate)
             {
                 <li class="lookup-note text-muted" role="presentation">@Texts.Get("lookup.noResults")</li>
             }
@@ -139,6 +146,17 @@
     /// <summary>Sonuç listesinde gösterilmeyecek kimlikler (ör. zaten bağlı hedefler). Yalnızca görünümdür; sunucu kendi denetimini yapar.</summary>
     [Parameter] public IReadOnlyCollection<Guid>? ExcludeIds { get; set; }
 
+    /// <summary>Verilirse aranan ad listede yoksa sonuçların altında "… yeni kayıt olarak ekle" satırı çıkar; seçilince yazılan ad buraya gelir. Kaydı çağıran form, kendi Kaydet'inde oluşturur.</summary>
+    [Parameter] public EventCallback<string> OnCreate { get; set; }
+
+    /// <summary>Henüz oluşturulmamış yeni kaydın adı; seçim yokken girdide gösterilir.</summary>
+    [Parameter] public string? NewText { get; set; }
+
+    private bool CanCreate => OnCreate.HasDelegate && open && !loading && error is null && hint is null && query.Trim().Length > 0
+        && !items.Any(i => string.Equals(i.Label, query.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+    private int OptionCount => Visible.Count + (CanCreate ? 1 : 0);
+
     private IReadOnlyList<LookupItemDto> Visible => ExcludeIds is { Count: > 0 } excluded ? [.. items.Where(i => !excluded.Contains(i.Id))] : items;
 
     private bool Searchable => info?.Searchable ?? true;
@@ -151,10 +169,10 @@
 
     private string OptionId(int index) => $"{Id}-opt-{index}";
 
-    private string? ActiveOptionId => open && active >= 0 && active < Visible.Count ? OptionId(active) : null;
+    private string? ActiveOptionId => open && active >= 0 && active < OptionCount ? OptionId(active) : null;
 
     private string SelectedText => selected is null
-        ? string.Empty
+        ? NewText ?? string.Empty
         : selected.Unavailable ? Texts.Get("lookup.unavailable") : selected.Label ?? string.Empty;
 
     protected override async Task OnInitializedAsync() => info = await Catalog.GetAsync(LookupKey);
@@ -350,6 +368,20 @@
         await NotifyFormAsync();
     }
 
+    // Yeni ad: eski seçim bırakılır, kayıt burada oluşturulmaz.
+    private async Task CreateAsync()
+    {
+        string name = query.Trim();
+        selected = null;
+        resolvedFor = null;
+        current = null;
+        notice = null;
+        Close();
+        await ValueChanged.InvokeAsync(null);
+        await OnCreate.InvokeAsync(name);
+        await NotifyFormAsync();
+    }
+
     private async Task ClearAsync()
     {
         selected = null;
@@ -374,19 +406,22 @@
                 {
                     await OpenAsync();
                 }
-                else if (Visible.Count > 0)
+                else if (OptionCount > 0)
                 {
-                    active = Math.Min(active + 1, Visible.Count - 1);
+                    active = Math.Min(active + 1, OptionCount - 1);
                     revealPending = true;
                 }
 
                 break;
-            case "ArrowUp" when open && Visible.Count > 0:
+            case "ArrowUp" when open && OptionCount > 0:
                 active = Math.Max(active - 1, 0);
                 revealPending = true;
                 break;
             case "Enter" when open && active >= 0 && active < Visible.Count:
                 await SelectAsync(Visible[active]);
+                break;
+            case "Enter" when CanCreate && active == Visible.Count:
+                await CreateAsync();
                 break;
             case "Escape" when open:
                 Close();
