@@ -34,6 +34,7 @@ public class RecordShareCoverageTests
         ["src/Modulix.Core.Contracts/Records/RecordAccess.cs"] = "Sözleşme tanımı; çağıran değil.",
         ["src/Modulix.Core/Records/RecordPipelinePorts.cs"] = "Sözleşme tanımı (IDataScopeService); çağıran değil.",
         ["src/Modulix.Infrastructure/Authorization/MembershipDataScope.cs"] = "Sahip kümesinin kendisini hesaplar.",
+        ["src/Modulix.Infrastructure/Approvals/ApprovalService.cs"] = "Onay talebi kapsamı talep sahibine göredir (ADR-0084); talep paylaşılamaz.",
         ["src/Modulix.Infrastructure/Records/RecordAccess.cs"] = "Sahip kümesini modüllere iletir; karar vermez.",
         ["src/Modulix.Core/Reporting/ReportAccessStamp.cs"] = "Rapor damgası sahip kapsamına bağlıdır; paylaşım rapora sızmaz.",
         ["src/Modulix.Modules.Crm/Records/QuickCampaignRecordStores.cs"] = "Yalnızca okuyanın aktivite kapsamının sınırlı olup olmadığına bakar; kampanya sahipsizdir, paylaşılmaz.",

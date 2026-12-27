@@ -474,7 +474,7 @@ Uçların dört kural testi Dilim 2'de entegrasyon testleriyle kapsanmıştır; 
 Ç6a'nın asgari hali; lojistik planındaki (ADR-0038 taslağı) masraf onayının ön koşuludur. Mevcut teklif ve sözleşme onayları değişmedi.
 
 - **Veri:** `core.ApprovalDefinitions` (adımlar JSON, `Revision`), `core.ApprovalRequests`, `core.ApprovalRequestSteps`; üçü de `ICompanyShared`, RLS altında. ADR'deki `ApprovalRequests/Steps` adları korundu; ayrı sürüm tablosu kurulmadı, çünkü talep açılırken adımlar satır olarak kopyalanır (Ç6a.2 anlık görüntüsü budur).
-- **Tanım:** firma kendi süreçlerini tanımlar. Adımda kişi ya da rol (rolün doğrudan üyelerinden biri yeter; departmandan gelen rol sayılmaz), tutar eşiği, süre. Aynı sıra numarası paralel çalışır. Eşikler sürecin para birimindedir, kur çevrilmez.
+- **Tanım:** firma kendi süreçlerini tanımlar. Adımda kişi ya da rol (rolün etkin sahiplerinden biri yeter; aşağıdaki "rol onaycısı" ekine bakın), tutar eşiği, süre. Aynı sıra numarası paralel çalışır. Eşikler sürecin para birimindedir, kur çevrilmez.
 - **Talep:** başlık ve tutar değişmez; değişecekse geri çekilip yeniden açılır (Ç6a.2 "tutar değişirse onay geçersizleşir" böyle sağlanır). Bütün adımlar eşik altında kalırsa talep kendiliğinden onaylanır.
 - **`ApprovalFlow` kullanılmadı:** o hesap rol onaycıyı ifade edemez ve onayları olay listesinden türetir; burada adım satırı durumu taşır.
 - **Dört göz:** talep sahibi kendi talebine karar veremez; açılışta her adımda talep sahibinden başka etkin onaycı aranır, yoksa talep açılmaz.
@@ -484,6 +484,15 @@ Uçların dört kural testi Dilim 2'de entegrasyon testleriyle kapsanmıştır; 
 - **Görünürlük:** talep sahibi, onaycı ve karar verenler görür; `manage` hepsini görür. Sorgu seviyesinde uygulanır; görünmeyen talep 404 döner.
 - **Bildirim:** sıradaki onaycılara ve sonuçta talep sahibine e-posta, kayıtla aynı işlemde (`IEmailQueue`).
 - **Arayüz:** `/onaylar` (pano bandı, grafikler, sekmeli liste, çekmecede adım izi ve karar), `/yonetim/onay-surecleri`. Yeni token `--mx-gradient-hero` ve `hero-band`, `step-track` sınıfları tasarım sistemine işlendi.
+
+#### Ek: rol onaycısı etkin rolle çözülür (27 Aralık 2026)
+
+**Karar:** bir role onaycı olarak bakan her yer, role doğrudan, departmanından (üst departmandan "alt departmanlara da uygula" ile gelen dahil) ya da ekibinden (departman ekibi dahil) sahip olan **etkin** üyeleri sayar: görme, karar, bildirim, süre aşımı bildirimi, sahipsiz adım denetimi ve talep açılışındaki dört göz denetimi. Önceden yalnızca doğrudan atama sayılıyordu; oysa izin ve kayıt kapsamı zaten etkin rollerden geliyordu (ADR-0026, ADR-0068). Destek ve pasif üyelik devralınan rolle onaycı olmaz; sistem rolü (Yönetici) yalnızca doğrudan atamayla sayılır; kişi vekâleti değişmez (role atanmış adım vekâlete girmez). Destek ve etkin olmayan üyelik oturumunda, rol doğrudan atanmış olsa da rol onaycılığı sayılmaz (görme, karar ve sayaçlar bildirim ve sahipsiz adım hesabıyla aynıdır); `core.approvals.manage` ile yapılan işler değişmez. Talebin kayıt kapsamıyla görünürlüğü ayrıdır: [ADR-0084](0084-onay-talebi-kayit-kapsami.md).
+
+**Yükseltme notu** (migration yok):
+- Büyük bir departmana ya da ekibe atanmış rol onaycıysa **bildirim ve e-posta alan kişi sayısı artar**.
+- Bekleyen taleplerde de hemen geçerlidir: rolü devralmış kişiler onaycı olur ve talebi görür; onlara geriye dönük bildirim gönderilmez. Departmandan ya da ekipten çıkan kişi onaycı olmaktan çıkar (karar verdiği talepleri görmeye devam eder).
+- Daha önce "Etkin onaycı yok" görünen adımlar, rolün devralan sahibi varsa sahipsiz olmaktan çıkar.
 
 **Bilerek yapılmadı:** süre aşımında eskalasyon (geciken talep yalnızca görünür), genel vekâlet, uygulama içi bildirim, kayda bağlı onay ve onay sonucunun hedef modül komutuna girdi olması (Ç6a.3), olay yayını (Ç0.4 bekler).
 

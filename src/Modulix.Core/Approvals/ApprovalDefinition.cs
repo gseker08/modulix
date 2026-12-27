@@ -6,7 +6,8 @@ namespace Modulix.Core.Approvals;
 
 /// <summary>
 /// Onay sürecinin bir adımı. Aynı <see cref="Order"/> değerine sahip adımlar paralel çalışır; küçükten büyüğe sırayla ilerlenir.
-/// Onaycı ya kişidir (<see cref="ApproverUserId"/>) ya roldür (<see cref="ApproverRoleId"/>; rolün doğrudan üyelerinden biri yeter).
+/// Onaycı ya kişidir (<see cref="ApproverUserId"/>) ya roldür (<see cref="ApproverRoleId"/>; role doğrudan, departmanından ya da
+/// ekibinden (departman ekibi dahil) sahip olan etkin üyelerden biri yeter, ADR-0027).
 /// <see cref="MinAmount"/> doluysa adım yalnızca talep tutarı bu değere ulaşınca talebe eklenir. Süre aşılınca eskalasyon kişisi ya da rolü
 /// de karar verebilir hale gelir (ADR-0027 Dilim 4b); ikisi de boşsa onaycılara yalnızca hatırlatma gider.
 /// </summary>
