@@ -262,9 +262,18 @@
 
     private void Close() => editing = false;
 
-    private async Task SavedAsync()
+    /// <summary>Yeni kayıt kaydedilince listeye dönülmez: form kaydın kendisiyle açık kalır.</summary>
+    private async Task SavedAsync(RecordResponse saved)
     {
-        editing = false;
+        if (selected is null)
+        {
+            selected = saved;
+        }
+        else
+        {
+            editing = false;
+        }
+
         await LoadAsync(page?.Page ?? 1);
     }
 }

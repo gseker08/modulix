@@ -16,7 +16,7 @@
 
     @if (editing)
     {
-        <ZoneEditor Zone="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="SavedAsync" Cancelled="Close" />
+        <ZoneEditor Zone="selected" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
     }
 
     @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@
@@ -273,7 +273,22 @@
 
     private void Close() => editing = false;
 
-    private async Task SavedAsync()
+    /// <summary>Yeni kayıt kaydedilince listeye dönülmez: form kaydın kendisiyle açık kalır.</summary>
+    private async Task SavedAsync(RecordResponse saved)
+    {
+        if (selected is null)
+        {
+            selected = saved;
+        }
+        else
+        {
+            editing = false;
+        }
+
+        await LoadAsync(page?.Page ?? 1);
+    }
+
+    private async Task DeletedAsync()
     {
         editing = false;
         await LoadAsync(page?.Page ?? 1);

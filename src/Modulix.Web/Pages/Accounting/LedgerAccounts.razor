@@ -199,9 +199,18 @@
 
     private void Close() => editing = false;
 
-    private async Task SavedAsync()
+    /// <summary>Yeni kayıt kaydedilince listeye dönülmez: form kaydın kendisiyle açık kalır. Silinince boş gelir.</summary>
+    private async Task SavedAsync(RecordResponse? saved)
     {
-        editing = false;
+        if (selected is null && saved is not null)
+        {
+            selected = saved;
+        }
+        else
+        {
+            editing = false;
+        }
+
         await LoadAsync(page?.Page ?? 1);
     }
 }
