@@ -13863,7 +13863,7 @@
   "meta.lookup.hr.employee.person": "Person",
   "meta.lookup.hr.employee.person.description": "First name, last name and email",
   "meta.lookup.hr.employee.manager": "Manager",
-  "meta.lookup.hr.employee.manager.description": "First name, last name, email, phone, registration number and job title",
+  "meta.lookup.hr.employee.manager.description": "First name, last name, email, phone and job title (current employees only)",
   "meta.lookup.hr.employee.user": "User account",
   "meta.lookup.hr.leave-request.employee": "Employee",
   "meta.lookup.hr.leave-request.employee.description": "First name, last name, email, phone, registration number and job title",

@@ -13863,7 +13863,7 @@
   "meta.lookup.hr.employee.person": "Şəxs",
   "meta.lookup.hr.employee.person.description": "Ad, soyad və e-poçt",
   "meta.lookup.hr.employee.manager": "Rəhbər",
-  "meta.lookup.hr.employee.manager.description": "Ad, soyad, e-poçt, telefon, sicil nömrəsi və vəzifə",
+  "meta.lookup.hr.employee.manager.description": "Ad, soyad, e-poçt, telefon və vəzifə (yalnız hazırkı işçilər)",
   "meta.lookup.hr.employee.user": "İstifadəçi hesabı",
   "meta.lookup.hr.leave-request.employee": "İşçi",
   "meta.lookup.hr.leave-request.employee.description": "Ad, soyad, e-poçt, telefon, sicil nömrəsi və vəzifə",
