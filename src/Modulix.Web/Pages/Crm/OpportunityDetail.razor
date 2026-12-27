@@ -60,7 +60,10 @@
                     </p>
                     <div class="header-meta">
                         <span>@opportunity.OpportunityNumber</span>
-                        <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span>
+                        @if (!Lookups.RepeatsStage(opportunity.Stage, opportunity.Status))
+                        {
+                            <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span>
+                        }
                         <span class="badge stage-@Lookups.Badge(CrmLists.OpportunityStage, opportunity.Stage)">@Lookups.Label(CrmLists.OpportunityStage, opportunity.Stage)</span>
                         <span>@Texts.Get("crm.lead.priorityLine", CrmText.LeadPriorityName(opportunity.Priority))</span>
                         @if (opportunity.Status == OpportunityStatus.Open && opportunity.ExpectedCloseDate is { } due && due < Today)

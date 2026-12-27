@@ -104,7 +104,7 @@
                             <article class="board-card" draggable="@(CanMove && opportunity.Status == OpportunityStatus.Open ? "true" : "false")"
                                      @ondragstart="() => dragged = opportunity">
                                 <a href="crm/firsatlar/@opportunity.Id"><strong>@opportunity.Title</strong></a>
-                                @if (opportunity.Status != OpportunityStatus.Open)
+                                @if (Lookups.ShowsStatusBeside(opportunity.Stage, opportunity.Status))
                                 {
                                     <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span>
                                 }
@@ -459,7 +459,7 @@
     private RenderFragment StagePart(OpportunityDto opportunity) =>
         @<text>
             <span class="badge stage-@Lookups.Badge(CrmLists.OpportunityStage, opportunity.Stage)">@Lookups.Label(CrmLists.OpportunityStage, opportunity.Stage)</span>
-            @if (opportunity.Status != OpportunityStatus.Open)
+            @if (Lookups.ShowsStatusBeside(opportunity.Stage, opportunity.Status))
             {
                 <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span>
             }
