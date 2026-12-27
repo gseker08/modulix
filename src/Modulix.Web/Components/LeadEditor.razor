@@ -12,7 +12,8 @@
     @if (Embedded)
     {
         <SectionContent SectionName="@RecordActions.Section">
-            <RecordActions IsDirty="() => dirty" Busy="busy" Disabled="layout is null" FormId="lead-form" OnRevert="Revert" />
+            <RecordActions IsDirty="() => dirty" Busy="busy" Disabled="layout is null" FormId="lead-form" OnRevert="Revert"
+                           SaveLabel="@Texts.Get(matches is { Count: > 0 } ? "crm.lead.editor.saveAnyway" : "common.save")" />
         </SectionContent>
     }
     else
