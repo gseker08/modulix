@@ -20,46 +20,61 @@
     }
     else
     {
-        <ul class="item-list history-list">
-            @foreach (var entry in entries)
-            {
-                <li>
-                    <div class="item-main">
-                        <strong>@entry.UserName <span class="history-action">@SettingsLabels.Audit(entry.Action).ToLower(UiLanguage.Culture)</span></strong>
-                        <span>@CrmLabels.Time(entry.OccurredAt)@(entry.Source == AuditSource.Api ? null : $" · {Source(entry)}")</span>
-                        @if (entry.Changes.Count == 0 && entry.Action == AuditOperation.Updated)
+        <div class="table-responsive">
+            <table class="table record-table history-table">
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("admin.audit.date")</th>
+                        <th scope="col">@Texts.Get("admin.lookups.user")</th>
+                        <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
+                        <th scope="col">@Texts.Get("admin.subProfiles.field")</th>
+                        <th scope="col">@Texts.Get("admin.audit.oldValue")</th>
+                        <th scope="col">@Texts.Get("admin.audit.newValue")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in entries)
+                    {
+                        // Her alan değişikliği bir satırdır; değişikliği olmayan kayıt da tek satır kaplar.
+                        int rows = Math.Max(entry.Changes.Count, 1);
+                        for (int index = 0; index < rows; index++)
                         {
-                            <span>@Texts.Get("common.history.noFieldChange")</span>
-                        }
-                        else if (entry.Changes.Count > 0)
-                        {
-                            <ul class="history-changes">
-                                @foreach (var change in entry.Changes)
+                            AuditFieldChangeDto? change = index < entry.Changes.Count ? entry.Changes[index] : null;
+                            bool first = index == 0;
+                            <tr class="@RowClass(index, rows)">
+                                <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@(first ? CrmLabels.Time(entry.OccurredAt) : null)</td>
+                                <td data-label="@Texts.Get("admin.lookups.user")">@(first ? entry.UserName : null)</td>
+                                @if (first)
                                 {
-                                    <li>
-                                        <span class="history-field">@change.Label: </span>
-                                        @switch (entry.Action)
+                                    <td data-label="@Texts.Get("admin.automationRun.col.action")">
+                                        @SettingsLabels.Audit(entry.Action)
+                                        @if (entry.Source != AuditSource.Api)
                                         {
-                                            case AuditOperation.Created:
-                                                <span>@Value(change, change.New)</span>
-                                                break;
-                                            case AuditOperation.Deleted:
-                                                <span>@Value(change, change.Old)</span>
-                                                break;
-                                            default:
-                                                <span class="history-old">@Value(change, change.Old)</span>
-                                                <span aria-label="@Texts.Get("common.history.replacedBy")"> → </span>
-                                                <span>@Value(change, change.New)</span>
-                                                break;
+                                            <span class="history-source">· @Source(entry)</span>
                                         }
-                                    </li>
+                                    </td>
                                 }
-                            </ul>
+                                else
+                                {
+                                    @* Boş hücre boşluksuz yazılır: telefonda :empty ile gizlenir. *@
+                                    <td data-label="@Texts.Get("admin.automationRun.col.action")"></td>
+                                }
+                                @if (change is null && entry.Action == AuditOperation.Updated)
+                                {
+                                    <td data-label="@Texts.Get("admin.subProfiles.field")" colspan="3" class="history-note">@Texts.Get("common.history.noFieldChange")</td>
+                                }
+                                else
+                                {
+                                    <td data-label="@Texts.Get("admin.subProfiles.field")">@change?.Label</td>
+                                    <td data-label="@Texts.Get("admin.audit.oldValue")" class="history-value">@(change is null || entry.Action == AuditOperation.Created ? null : Value(change, change.Old))</td>
+                                    <td data-label="@Texts.Get("admin.audit.newValue")" class="history-value">@(change is null || entry.Action == AuditOperation.Deleted ? null : Value(change, change.New))</td>
+                                }
+                            </tr>
                         }
-                    </div>
-                </li>
-            }
-        </ul>
+                    }
+                </tbody>
+            </table>
+        </div>
         @if (entries.Count < total)
         {
             <IconAction Icon="chevron-down" Label="@Texts.Get("common.history.older")" Disabled="@loading" OnClick="MoreAsync" />
@@ -112,6 +127,13 @@
     // İşlem ve kaynak adları okurun dilinde (ADR-0034, dilim 18c); abonelik anahtarı teknik addır, çevrilmez.
     private static string Source(AuditEntryDto entry) =>
         entry.Subscription is null ? SettingsLabels.Audit(entry.Source) : $"{SettingsLabels.Audit(entry.Source)} · {entry.Subscription}";
+
+    // Aynı kaydın satırları tek grup okunur: devamı olan satırın alt çizgisi kalkar (admin.css).
+    private static string? RowClass(int index, int rows)
+    {
+        string name = $"{(index > 0 ? "history-cont" : null)} {(index < rows - 1 ? "history-joined" : null)}".Trim();
+        return name.Length == 0 ? null : name;
+    }
 
     private static string Value(AuditFieldChangeDto change, string? value) =>
         change.Hidden ? Texts.Get("common.history.hidden") : string.IsNullOrEmpty(value) ? Texts.Get("common.history.empty") : value;

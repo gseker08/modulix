@@ -518,7 +518,6 @@
   "common.history.noFieldChange": "Saved, no field changed.",
   "common.history.none": "There are no recorded changes yet.",
   "common.history.older": "Older changes",
-  "common.history.replacedBy": "replaced by",
   "common.history.title": "Change history",
   "common.pager.info": "{0}–{1} of {2} {2:plural:record|records}",
   "common.pager.label": "Pages",

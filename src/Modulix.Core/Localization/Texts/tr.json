@@ -518,7 +518,6 @@
   "common.history.noFieldChange": "Kaydetti, alan değişmedi.",
   "common.history.none": "Henüz kayıtlı değişiklik yok.",
   "common.history.older": "Daha eski değişiklikler",
-  "common.history.replacedBy": "yerine",
   "common.history.title": "Değişiklik geçmişi",
   "common.pager.info": "{0}–{1} / {2} kayıt",
   "common.pager.label": "Sayfalar",

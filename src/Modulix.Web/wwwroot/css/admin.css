@@ -212,44 +212,45 @@
     white-space: nowrap;
 }
 
-/* Kayıt geçmişi (Y5b). */
-.history-list .item-main strong {
-    font-weight: 600;
+/* Kayıt geçmişi (Y5b): her alan değişikliği bir satır; aynı kaydın satırları aralarında çizgi olmadan gruplanır. */
+.history-table tbody tr.history-joined > * {
+    border-bottom: 0;
 }
 
-.history-action {
-    font-weight: 400;
-    color: inherit !important;
-    font-size: inherit !important;
+.history-table .history-date {
+    white-space: nowrap;
 }
 
-.history-changes {
-    list-style: none;
-    padding: 0;
-    margin: 0.35rem 0 0;
-    font-size: 0.875rem;
+/* Uzun değer (adres, bağlantı) tabloyu yana taşırmaz; dar sütunda da okunur kalsın diye alt genişlik verilir. */
+.history-table .history-value {
+    min-width: 10rem;
+    overflow-wrap: anywhere;
 }
 
-    .history-changes li {
-        display: block;
-        padding: 0.1rem 0;
-        border: 0;
-        overflow-wrap: anywhere;
+.history-source {
+    color: var(--mx-muted);
+    font-size: var(--mx-fs-helper);
+}
+
+/* Telefonda aynı kaydın satır kartları tek karta birleşir; "değişmedi" notu sütun etiketi almaz. */
+@media (max-width: 767.98px) {
+    .history-table tr.history-joined {
+        margin-bottom: 0;
+        border-bottom: 0;
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
     }
 
-    .history-changes span {
-        color: inherit;
-        font-size: inherit;
+    .history-table tr.history-cont {
+        border-top: 0;
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
     }
 
-    .history-changes .history-field {
-        color: var(--mx-muted);
+    .record-table.history-table td.history-note[data-label]:not(:empty)::before {
+        content: none;
     }
-
-    .history-changes .history-old {
-        text-decoration: line-through;
-        color: var(--mx-muted);
-    }
+}
 
 .audit-changes td:first-child, .audit-changes th:first-child {
     white-space: nowrap;
