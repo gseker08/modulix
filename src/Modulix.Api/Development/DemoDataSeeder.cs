@@ -19,7 +19,7 @@ namespace Modulix.Api.Development;
 /// İki adımda çalışır: önce temel (2 tenant, demo kullanıcıları, platform yöneticisi, modül hakları; her tenant'ta tüm
 /// izinleri olan "Yönetici" rolü bütün demo üyelerine atanır), sonra içerik: her tenant için açık modüllerin
 /// <see cref="IDemoSeedPart"/> bölümleri gerçek API uçlarından demo kullanıcılarının oturumuyla yazar
-/// (<see cref="DemoSeedHost"/>). Acme ve Beta'da bütün modüller açıktır; Beta üyeleri Acme üyelerinin yerine geçer (<see cref="DemoMember.ActsAs"/>), sınırlı rolli üç Beta üyesi yönetici değildir.
+/// (<see cref="DemoSeedHost"/>). Acme ve Beta'da bütün modüller açıktır; Beta üyeleri Acme üyelerinin yerine geçer (<see cref="DemoMember.ActsAs"/>), sınırlı rolli üyeler (üç Beta, iki Boyss üyesi) yönetici değildir.
 /// Boyss Petrokimya kimyasal hammadde ithalatçısı/dağıtıcısıdır (<see cref="DemoProfiles.Petrochemical"/>): kendi sektörüne göre yazılmış
 /// bölümlerle dolar; bir bölüm hangi profillerde çalışacağını <see cref="IDemoSeedPart.AppliesTo"/> ile söyler.
 /// </summary>
@@ -70,6 +70,11 @@ public static class DemoDataSeeder
                 new("irem", "irem@boyss.demo", "İrem Toprak", "Müşteri Hizmetleri ve Sipariş Uzmanı", "elif"),
                 new("volkan", "volkan@boyss.demo", "Volkan Erdem", "Tedarik Zinciri ve Lojistik Sorumlusu", "burak"),
                 new("ozge", "ozge@boyss.demo", "Özge Demirel", "Satış Temsilcisi (Katkılar ve Özel Kimyasallar)"),
+
+                // Sınırlı rolli üyeler (Yönetici rolü verilmez; rolü ve pozisyonları BoyssHierarchyDemoPart kurar): pozisyon
+                // hiyerarşisinin etkisi bütün kayıtları görmeyen bu iki üyede görülür. İçerik bölümlerinde yer almazlar.
+                new("tolga", "tolga@boyss.demo", "Tolga Şimşek", "Bölge Satış Şefi", null, Limited: true),
+                new("ece", "ece@boyss.demo", "Ece Karaca", "Saha Satış Temsilcisi", null, Limited: true),
             ],
             DemoProfiles.Petrochemical),
     ];
